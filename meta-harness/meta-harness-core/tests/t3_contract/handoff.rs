@@ -93,7 +93,7 @@ async fn moved_from_a(link: &Hosts, repo_a: &Path, repo_b: &Path) -> String {
     depart(link, &thread).await
 }
 
-async fn depart(link: &Hosts, thread: &remote::Thread) -> String {
+pub(super) async fn depart(link: &Hosts, thread: &remote::Thread) -> String {
     let environment = link.b.1.environment_id().await.unwrap();
     thread.handoff_start(&environment, None).await.unwrap();
     departed(&wait(thread, |s| departed(s).is_some()).await).unwrap()
@@ -109,7 +109,7 @@ async fn carrier(home: &remote::Host, url: &str) -> remote::Host {
     host
 }
 
-async fn linked_as(home: &Path) -> remote::Host {
+pub(super) async fn linked_as(home: &Path) -> remote::Host {
     let (address, token): (String, String) =
         rusqlite::Connection::open(home.join("meta-harness.sqlite"))
             .unwrap()
@@ -138,10 +138,11 @@ pub(crate) fn carried(instructions: &str) -> AgentCarry {
         routines: Vec::new(),
         handoff: String::new(),
         set: None,
+        paused: Vec::new(),
     }
 }
 
-fn routine_copy(title: &str) -> serde_json::Value {
+pub(super) fn routine_copy(title: &str) -> serde_json::Value {
     json!({
         "id": null,
         "title": title,
@@ -303,7 +304,7 @@ async fn an_adoption_that_was_cut_off_is_finished_by_the_same_carry() {
     assert_eq!(host.agents().await.unwrap().len(), 1);
 }
 
-fn keep_arrivals(store: &rusqlite::Connection) {
+pub(super) fn keep_arrivals(store: &rusqlite::Connection) {
     store
         .execute_batch(
             "CREATE TABLE kept_arrival AS SELECT * FROM agent_arrival;
@@ -317,7 +318,7 @@ fn keep_arrivals(store: &rusqlite::Connection) {
         .unwrap();
 }
 
-async fn cut_off(host: &remote::Host, store: &rusqlite::Connection) {
+pub(super) async fn cut_off(host: &remote::Host, store: &rusqlite::Connection) {
     settle("the opening message is sent", async || {
         let sql = "SELECT count(*) FROM agent_arrival";
         let open: i64 = store.query_row(sql, [], |row| row.get(0)).unwrap();
@@ -705,7 +706,7 @@ async fn a_restart_resumes_a_move_whose_carry_failed_even_when_another_agent_can
     assert_eq!(remaining, ["broken-bot"]);
 }
 
-async fn departing_bot(dir: &Path) -> (Hosts, remote::Thread) {
+pub(super) async fn departing_bot(dir: &Path) -> (Hosts, remote::Thread) {
     let (repo_a, repo_b, link) = linked_repos(dir).await;
     let created = link.a.1.agent_create(news_bot(&repo_a)).await.unwrap();
     let thread = link
@@ -742,7 +743,7 @@ async fn adopted_while_the_source_keeps_its_agent(dir: &Path) -> (Hosts, String)
     (link, id)
 }
 
-fn store(dir: &Path, side: &str) -> rusqlite::Connection {
+pub(super) fn store(dir: &Path, side: &str) -> rusqlite::Connection {
     rusqlite::Connection::open(dir.join(side).join("meta-harness.sqlite")).unwrap()
 }
 
@@ -756,7 +757,7 @@ fn move_failed(dir: &Path, name: &str) -> Option<String> {
         .unwrap()
 }
 
-async fn moved_once(a: &remote::Host, b: &remote::Host, id: &str) {
+pub(super) async fn moved_once(a: &remote::Host, b: &remote::Host, id: &str) {
     settle("the agent leaves the source", async || {
         a.agents().await.ok().filter(Vec::is_empty)
     })
@@ -835,7 +836,7 @@ async fn an_agent_refuses_every_change_on_the_host_it_leaves_until_its_carry_fin
     );
 }
 
-async fn refused_then_stopped(dir: &Path) -> (Service, remote::Host) {
+pub(super) async fn refused_then_stopped(dir: &Path) -> (Service, remote::Host) {
     let (link, thread) = departing_bot(dir).await;
     store(dir, "b")
         .execute_batch(
@@ -852,11 +853,160 @@ async fn refused_then_stopped(dir: &Path) -> (Service, remote::Host) {
             .ok()
     })
     .await;
+    let later = every_hour("Later", "Check the feeds.");
+    link.a.1.agent_routine_add("news-bot", later).await.unwrap();
     let Hosts {
         a: (stopped, _), b, ..
     } = link;
     stopped.stop().await;
     b
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_routine_added_after_a_refused_move_leaves_with_the_retry() {
+    let dir = tempdir::Dir::new();
+    let b = refused_then_stopped(dir.path()).await;
+    store(dir.path(), "b")
+        .execute_batch("DROP TRIGGER refuse_agent")
+        .unwrap();
+    let (_a, a) = start_service(&dir.path().join("a")).await;
+    left(&a).await;
+    assert_eq!(titles(&b.1).await, ["Later"]);
+    assert!(t3_tasks(&dir.path().join("a")).await.is_empty());
+}
+
+pub(super) async fn left(source: &remote::Host) {
+    settle("the agent leaves the source", async || {
+        source.agents().await.ok().filter(Vec::is_empty)
+    })
+    .await;
+}
+
+pub(super) async fn titles(host: &remote::Host) -> Vec<String> {
+    let routines = host.agent_routines("news-bot").await.unwrap();
+    routines.into_iter().map(|routine| routine.title).collect()
+}
+
+async fn answer_lost(
+    listener: tokio::net::TcpListener,
+    address: String,
+    b: &remote::Host,
+    arrives: bool,
+) {
+    use tokio::io::AsyncWriteExt;
+    let (here, _) = listener.accept().await.unwrap();
+    let there = tokio::net::TcpStream::connect(address.trim_start_matches("ws://"))
+        .await
+        .unwrap();
+    let ((mut from_a, mut to_a), (mut from_b, mut to_b)) = (here.into_split(), there.into_split());
+    let pass = async {
+        let (mut up, mut down, mut sent) = (vec![0; 64 * 1024], vec![0; 64 * 1024], 0);
+        loop {
+            tokio::select! {
+                read = from_a.read(&mut up) => {
+                    let read = read.unwrap();
+                    assert!(read > 0, "the source hung up after {sent} bytes");
+                    sent += read;
+                    if sent > LARGE / 2 && !arrives {
+                        return;
+                    }
+                    to_b.write_all(&up[..read]).await.unwrap();
+                }
+                read = from_b.read(&mut down) => {
+                    let answer = &down[..read.unwrap()];
+                    assert!(!answer.is_empty(), "the destination hung up");
+                    if sent > LARGE / 2 {
+                        let answer = String::from_utf8_lossy(answer);
+                        assert!(!answer.contains("error"), "{answer}");
+                    } else {
+                        to_a.write_all(answer).await.unwrap();
+                    }
+                }
+            }
+        }
+    };
+    let adopted = settle("the destination adopts the agent", async || {
+        (!b.agents().await.unwrap().is_empty()).then_some(())
+    });
+    tokio::select! {
+        () = pass => {}
+        () = adopted => {}
+    }
+}
+
+const LARGE: usize = 512 * 1024;
+
+pub(super) async fn answer_lost_once(
+    dir: &Path,
+    then_fails: bool,
+) -> (Hosts, remote::Thread, String) {
+    let (link, thread) = departing_bot(dir).await;
+    let address = move_lost_once(dir, &link, &thread, true, then_fails).await;
+    (link, thread, address)
+}
+
+pub(super) async fn move_lost_once(
+    dir: &Path,
+    link: &Hosts,
+    thread: &remote::Thread,
+    arrives: bool,
+    then_fails: bool,
+) -> String {
+    use std::os::unix::fs::PermissionsExt;
+    let a = &link.a.1;
+    let sent = every_hour("Sent", "Check the feeds.");
+    a.agent_routine_add("news-bot", sent).await.unwrap();
+    let notes = a.agents().await.unwrap()[0].memory.join("notes.md");
+    std::fs::write(&notes, "x".repeat(LARGE)).unwrap();
+    let mode = |mode| std::fs::set_permissions(&notes, std::fs::Permissions::from_mode(mode));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address: String = store(dir, "a")
+        .query_row("SELECT address FROM host_link", [], |row| row.get(0))
+        .unwrap();
+    point_at(dir, &format!("ws://{}", listener.local_addr().unwrap()));
+    let lost = async {
+        answer_lost(listener, address.clone(), &link.b.1, arrives).await;
+        if then_fails {
+            mode(0o000).unwrap();
+        }
+    };
+    tokio::join!(lost, depart(link, thread));
+    if then_fails {
+        settle("the next try fails for good", async || {
+            move_failed(dir, "news-bot").map(|_| ())
+        })
+        .await;
+        mode(0o600).unwrap();
+    }
+    address
+}
+
+pub(super) fn point_at(dir: &Path, address: &str) {
+    store(dir, "a")
+        .execute("UPDATE host_link SET address = ?1", [address])
+        .unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_routine_added_after_a_lost_answer_and_a_failed_try_stays_on_the_source() {
+    let dir = tempdir::Dir::new();
+    let (link, _, address) = answer_lost_once(dir.path(), true).await;
+    let added = every_hour("Added", "Check the feeds.");
+    let a = &link.a.1;
+    a.agent_routine_add("news-bot", added).await.unwrap();
+
+    let Hosts {
+        a: (stopped, _), b, ..
+    } = link;
+    stopped.stop().await;
+    point_at(dir.path(), &address);
+    let home = dir.path().join("a");
+    let (_a, a) = start_service(&home).await;
+    left(&a).await;
+    assert_eq!(titles(&b.1).await, ["Sent"]);
+    let kept = t3_tasks(&home).await;
+    let kept: Vec<_> = kept.iter().map(|task| &task["title"]).collect();
+    assert_eq!(kept, ["Added"]);
 }
 
 async fn destination_at(dir: &Path, answer: bool) -> tokio::sync::mpsc::UnboundedReceiver<()> {

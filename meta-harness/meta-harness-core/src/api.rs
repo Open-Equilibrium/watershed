@@ -17,7 +17,7 @@ pub const API_HEADER: &str = "meta-harness-api";
 
 pub const PAIRING_HEADER: &str = "meta-harness-pairing";
 
-pub const API_VERSION: u32 = 32;
+pub const API_VERSION: u32 = 33;
 
 pub const UNKNOWN_REQUEST: &str = "Meta-Harness does not understand this request";
 
@@ -224,6 +224,10 @@ pub(crate) enum HostsCall {
     CarryTools {
         thread: String,
         tools: crate::CarriedTools,
+    },
+    Adopted {
+        thread: String,
+        handoff: String,
     },
     Revoke(String),
     Add {

@@ -511,6 +511,14 @@ impl Thread {
         crate::thread_sets::from_t3(&self.state().projection.thread["toolOverrides"])
     }
 
+    pub(crate) fn deleted(&self) -> bool {
+        !self.state().projection.thread["deletedAt"].is_null()
+    }
+
+    pub(crate) async fn exists(&self) -> Result<bool, String> {
+        crate::host::thread_exists(&self.client, &self.id).await
+    }
+
     pub(crate) fn unused(&self) -> bool {
         let state = self.state();
         state.projection.runs.is_empty() && state.projection.messages.is_empty()

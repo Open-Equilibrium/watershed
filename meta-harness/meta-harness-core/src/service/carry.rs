@@ -7,7 +7,7 @@ use std::time::Duration;
 use tokio::sync::watch;
 
 use super::{Shared, agents, sets};
-use crate::agents::{AgentCarry, Mark};
+use crate::agents::{AgentCarry, Mark, Sent};
 use crate::handoff::Handoff;
 use crate::hosts;
 use crate::remote;
@@ -329,22 +329,47 @@ async fn deliver(
             Tries::Once => Failure::Lasting(error),
             Tries::UntilArrived => answered(error),
         })?;
-    let handoff = handoff.handoff_id().to_owned();
     let delivered = match (agent, tools) {
         (Some((id, agent)), set) => {
-            crate::agents::note_sent(&shared.store.db(), &id, &handoff, &agent.routines)
+            let sent = Sent {
+                handoff: handoff.handoff_id().to_owned(),
+                routines: agent.routines.clone(),
+                thread: thread.id().to_owned(),
+                environment: handoff.environment_id().to_owned(),
+                departed_as: departed_as.to_owned(),
+                ..Default::default()
+            };
+            let earlier = crate::agents::note_sent(&shared.store.db(), &id, sent)
                 .map_err(Failure::Lasting)?;
             let agent = AgentCarry {
-                handoff,
+                handoff: handoff.handoff_id().to_owned(),
                 set,
                 ..agent
             };
-            other.adopt_agent(departed_as, agent).await
+            let adopted = other.adopt_agent(departed_as, agent).await;
+            return adopted.map_err(|error| match answered(error) {
+                Failure::Lasting(refused) => {
+                    let db = shared.store.db();
+                    let kept = crate::agents::set_mark(&db, &id, Mark::Sent, earlier.as_deref());
+                    Failure::Lasting(match kept {
+                        Ok(()) => refused,
+                        Err(kept) => format!("{refused}; {kept}"),
+                    })
+                }
+                passing => passing,
+            });
         }
         (None, Some(tools)) => other.carry_tools(departed_as, tools).await,
         (None, None) => Ok(()),
     };
     delivered.map_err(answered)
+}
+
+pub(super) async fn adopted(shared: &Shared, sent: &Sent) -> Result<bool, String> {
+    let linked = hosts::linked_environment(&shared.store.db(), &sent.environment)?
+        .ok_or("The host the thread moved to is not linked here.")?;
+    let other = remote::Host::connect_to(&linked.address, &linked.token, &shared.name).await?;
+    other.agent_adopted(&sent.departed_as, &sent.handoff).await
 }
 
 pub(super) async fn pack_agent(
@@ -355,9 +380,19 @@ pub(super) async fn pack_agent(
     let agent = crate::agents::of_thread(&shared.store.db(), &shared.home, thread.id())?;
     match agent {
         Some(agent) => {
-            let (id, routines) = (agent.id.clone(), thread.routine_tasks().await?);
+            let id = agent.id.clone();
+            let mut routines = thread.routine_tasks().await?;
+            let mut paused = Vec::new();
+            if !thread.exists().await? {
+                let list = shared.host.scheduled_tasks().await?;
+                let seen = crate::agents::seen(&shared.store.db(), &agent.id)?;
+                let left = agents::left_behind(shared, &agent, thread.id(), &list, &seen)?;
+                let stopped = left.iter().enumerate().filter(|(_, (_, paused))| *paused);
+                paused = stopped.map(|(index, _)| index).collect();
+                routines = left.into_iter().map(|(routine, _)| routine).collect();
+            }
             let carry = agents::blocking(move || crate::agents::pack(&agent, routines)).await?;
-            Ok(Some((id, carry)))
+            Ok(Some((id, AgentCarry { paused, ..carry })))
         }
         None => Ok(None),
     }
@@ -372,11 +407,7 @@ async fn mark_failed(
     let agent = crate::agents::of_thread(&shared.store.db(), &shared.home, thread.id())?;
     match agent {
         Some(agent) => {
-            let db = shared.store.db();
-            if handoff.is_some() {
-                crate::agents::set_mark(&db, &agent.id, Mark::Sent, None)?;
-            }
-            crate::agents::set_mark(&db, &agent.id, Mark::MoveFailed, handoff)
+            crate::agents::set_mark(&shared.store.db(), &agent.id, Mark::MoveFailed, handoff)
         }
         None => Ok(()),
     }
@@ -400,14 +431,11 @@ async fn moved_away(shared: &Shared, thread: &Thread, handoff: &Handoff) -> Resu
     let Some(agent) = agent else {
         return sets::forget(shared, thread.id());
     };
-    let sent = crate::agents::sent(&shared.store.db(), &agent.id, handoff.handoff_id())?;
-    thread
-        .remove_sent_routines(&sent.unwrap_or_default())
-        .await?;
-    crate::agents::remove(&shared.store.db(), &agent.id)?;
-    shared.agents.stop(&agent.id);
-    agents::announce(shared);
-    sets::forget(shared, thread.id())
+    let sent = crate::agents::sent(&shared.store.db(), &agent.id)?
+        .filter(|sent| sent.handoff == handoff.handoff_id())
+        .unwrap_or_default();
+    thread.remove_sent_routines(&sent.routines).await?;
+    agents::left(shared, &agent)
 }
 
 #[cfg(test)]

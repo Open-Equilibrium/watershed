@@ -170,6 +170,11 @@ impl Host {
             Call::Hosts(HostsCall::Carry { thread: thread.to_owned(), carry: Box::new(carry) });
         carry_tools(thread: &str, tools: crate::CarriedTools) -> () =>
             Call::Hosts(HostsCall::CarryTools { thread: thread.to_owned(), tools });
+        agent_adopted(thread: &str, handoff: &str) -> bool =>
+            Call::Hosts(HostsCall::Adopted {
+                thread: thread.to_owned(),
+                handoff: handoff.to_owned(),
+            });
         revoke_client(name: &str) -> () => Call::Hosts(HostsCall::Revoke(name.to_owned()));
         host_add(address: &str, code: &str, access: Option<Access>) -> (String, Access) =>
             Call::Hosts(HostsCall::Add {

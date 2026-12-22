@@ -4,8 +4,8 @@ use serde_json::{Value, json};
 
 use super::{Shared, agents, sets};
 use crate::Permissions;
-use crate::agents::{AgentCarry, NewAgent, Snapshot};
-use crate::arrival::{self, Arrival};
+use crate::agents::{AgentCarry, AgentChangeKind, NewAgent, Snapshot};
+use crate::arrival::{self, Arrival, Change};
 use crate::hosts::Access;
 use crate::thread::Thread;
 
@@ -46,6 +46,28 @@ pub(super) async fn adopt(
     Ok(())
 }
 
+pub(super) async fn adopted(
+    shared: &Arc<Shared>,
+    thread: &Thread,
+    handoff: &str,
+) -> Result<bool, String> {
+    let _serial = shared.agents.serial.lock().await;
+    let unfinished = {
+        let db = shared.store.db();
+        if arrival::acknowledged(&db, thread.id(), handoff)? {
+            return Ok(true);
+        }
+        if arrival::may_be_forgotten(&db, thread.id())? {
+            return Err("Whether this move arrived here is no longer known.".to_owned());
+        }
+        arrival::unfinished(&db, thread.id())?
+    };
+    if let Some(id) = unfinished {
+        discard(shared, thread, &id).await?;
+    }
+    Ok(false)
+}
+
 async fn place(
     shared: &Arc<Shared>,
     root: &str,
@@ -63,7 +85,9 @@ async fn place(
     let instructions =
         agents::blocking(move || arrival::place_memory(&held.store, &held.home, &agent, &files))
             .await?;
-    let routines = place_routines(shared, thread, id, &carry.routines, permissions).await?;
+    let (routines, expired) =
+        place_routines(shared, thread, id, &carry.routines, permissions).await?;
+    let changes = arrived_changes(id, &carry, &routines, &expired);
     let set = match carry.set.take() {
         Some(tools) => sets::arrive(shared, thread, tools, true).await?,
         None => {
@@ -101,8 +125,39 @@ async fn place(
         set: set.as_deref(),
         handoff: &carry.handoff,
         seen: &seen,
+        changes,
     };
-    arrival::finish(&mut db, &arrival)
+    arrival::finish(&mut db, arrival)
+}
+
+fn arrived_changes(
+    id: &str,
+    carry: &AgentCarry,
+    placed: &[Value],
+    expired: &[Value],
+) -> Vec<Change> {
+    let ids: Vec<String> = carry
+        .paused
+        .iter()
+        .filter_map(|index| Some(arrival::routine_id(id, *index, carry.routines.get(*index)?)))
+        .collect();
+    let paused = placed
+        .iter()
+        .filter(|task| ids.iter().any(|id| task["id"] == id.as_str()))
+        .map(|task| {
+            let mut before = task.clone();
+            before["enabled"] = json!(true);
+            let (before, after) = (Some(before.to_string()), Some(task.to_string()));
+            (AgentChangeKind::RoutineChanged, before, after)
+        });
+    let removed = expired.iter().map(|task| {
+        (
+            AgentChangeKind::RoutineRemoved,
+            Some(task.to_string()),
+            None,
+        )
+    });
+    paused.chain(removed).collect()
 }
 
 async fn place_routines(
@@ -111,7 +166,7 @@ async fn place_routines(
     id: &str,
     carried: &[Value],
     permissions: Permissions,
-) -> Result<Vec<Value>, String> {
+) -> Result<(Vec<Value>, Vec<Value>), String> {
     let there = stored(shared).await?;
     let copies = arrival::routines(&shared.store.db(), id)?;
     let mut untouched = Vec::new();
@@ -122,7 +177,7 @@ async fn place_routines(
             None => {}
         }
     }
-    let wanted: Vec<Value> = carried
+    let (expired, wanted): (Vec<Value>, Vec<Value>) = carried
         .iter()
         .enumerate()
         .map(|(index, routine)| {
@@ -134,7 +189,10 @@ async fn place_routines(
             let ran = |copy| arrival::used_up(copy, routine, crate::store::now_ms());
             there.iter().any(|task| task["id"] == routine["id"]) || !copies.iter().any(ran)
         })
-        .collect();
+        .partition(|routine| {
+            !untouched.contains(&routine) && crate::agents::expired(routine, crate::store::now_ms())
+        });
+    let mut expired: Vec<Value> = expired.iter().map(crate::agents::routine_copy).collect();
     for task in untouched.iter().filter(|task| !wanted.contains(task)) {
         let routine = task["id"].as_str().unwrap_or_default();
         thread.remove_routine(routine).await?;
@@ -148,11 +206,19 @@ async fn place_routines(
             continue;
         }
         arrival::begin_routine(&shared.store.db(), id, routine)?;
-        let saved = thread.store_routine(routine).await?;
+        let saved = match thread.store_routine(routine).await {
+            Err(_) if crate::agents::expired(routine, crate::store::now_ms()) => {
+                let id_there = routine["id"].as_str().unwrap_or_default();
+                arrival::forget_routine(&shared.store.db(), id, id_there)?;
+                expired.push(crate::agents::routine_copy(routine));
+                continue;
+            }
+            saved => saved?,
+        };
         arrival::settle_routine(&shared.store.db(), id, &arrival::as_written(&saved))?;
         placed.push(crate::agents::routine_copy(&saved));
     }
-    Ok(placed)
+    Ok((placed, expired))
 }
 
 async fn discard(shared: &Arc<Shared>, thread: &Thread, id: &str) -> Result<(), String> {
