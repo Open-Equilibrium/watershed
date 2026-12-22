@@ -261,6 +261,11 @@ abstract class AgentHost implements RustOpaqueInterface {
 
   Future<BridgeModelChoice?> sourceControlWriterModel();
 
+  Future<String?> storePastedKey({
+    required String thread,
+    required String value,
+  });
+
   Future<BridgeModelChoice?> textGenerationModel();
 
   Stream<BridgeEvent> threadChanges();
