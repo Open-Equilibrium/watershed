@@ -8,6 +8,7 @@ Observational evidence for the [agent-surface slice](../../PLAN.md), kept under 
 - Rust 1.99.0, release builds; Flutter 3.47.9 `flutter test` (debug JIT).
 - Token streaming observed on 2026-11-12 at commit `aabc5b4c`, through pi, and on 2026-11-16 at commit `cdb7ab01`, through the pinned T3 Code 0.1.9; one run each.
 - Thread scrolling observed on 2026-12-21 at commit `32d0b7743` and on 2026-12-22 at commit `1f8b5f172` in the macOS app (1050 × 640 window), one profile and one debug run each, while other builds loaded the machine (load average about 30, then 11 to 20); on 2026-12-22 the display was off.
+- Composer typing observed on 2026-12-22 at commit `37ec93df4` in the macOS app, one profile run, while other builds loaded the machine (load average about 28).
 
 ## Workloads
 
@@ -15,6 +16,7 @@ Observational evidence for the [agent-surface slice](../../PLAN.md), kept under 
 | --- | --- | --- | --- |
 | Token streaming | `META_HARNESS_T3=<pinned t3> /usr/bin/time -l target/release/examples/stream_observe` after `cargo build --release -p liquid_bridge --example stream_observe` | One response of 20,000 text chunks of 16 bytes from a scripted ACP agent, through the pinned T3 Code server, the core and the bridge's event forwarding, which gathers streaming text for 50 ms and merges it as it arrives, to a consumer that takes and confirms each event at once, as Liquid does; 20 samples, each a fresh thread | No model; the Dart isolate and flutter_rust_bridge's transfer to Dart |
 | Thread scrolling | `flutter drive --driver=test_driver/integration_test.dart --target=integration_test/chat_scroll_test.dart -d macos --profile` in `liquid/app` (and without `--profile` for debug) | A thread of 150 turns, each a prompt, a reasoning line, five commands, a Markdown reply with a list and a Rust code block, and every third turn an HTML render, shown by the agent shell with the Rust Markdown parser; 400 wheel events of 60 px, one every 16 ms after its frame, 200 up and 200 back; then the same with the last turn running, one event every 50 ms: a reply of 15 text deltas of 59 characters, then a command, repeated; per event the time until its frame is built, and how far a visible row moved beyond the wheel's distance (`row_drift_px`), how long each frame waited between its vsync and its build (`vsync_to_build_ms`), and its build and raster time; the run holds off App Nap and fails when that wait exceeds 50 ms at p95 | The Meta-Harness and T3 Code; compositing and presenting the frame |
+| Composer typing | `flutter drive --driver=test_driver/integration_test.dart --target=integration_test/composer_typing_test.dart -d macos --profile` in `liquid/app` | A prompt of 2,000 lines (headings, prose with marks, a file and a skill, lists, a task, quotes and code blocks) in the rich text composer's field, then in the plain one; 300 characters typed into its middle, one every 30 ms, each delivered as the system's text input delivers it; per keystroke the time to apply it, and per frame its build and raster time; the run holds off App Nap and fails when frames wait more than 50 ms at p95 | The keyboard and the system's text input before the app gets the text, the rest of the Chat, and compositing and presenting the frame |
 
 ## Observations
 
@@ -26,7 +28,15 @@ The workload changed because some runs had shown a p95 of 145 to 195 ms while st
 
 Thread scrolling (`32d0b7743`), before the workload held off App Nap, while a turn streams: profile event to frame median 15.0 ms, p95 16.7 ms, max 19.3 ms; debug median 14.5 ms, p95 25.4 ms, max 54.7 ms.
 
+Composer typing (`37ec93df4`): in the rich text composer a keystroke was applied in a median 0.64 ms, p95 0.81 ms and max 1.60 ms, and frames built in at most 2.00 ms (p95 1.10 ms). In the plain one: median 0.61 ms, p95 0.76 ms, max 1.43 ms, and frames built in at most 10.08 ms (p95 6.89 ms), as it lays out the whole prompt.
+
 ### Raw output
+
+Composer typing at `37ec93df4`, profile:
+
+```json
+{"lines":2000,"keystrokes":300,"rich":{"edit_ms":{"p50":0.641,"p95":0.805,"max":1.599},"build_ms":{"p50":0.108,"p95":1.095,"max":2.003},"vsync_to_build_ms":{"p50":0.581,"p95":1.199,"max":10.721},"raster_ms":{"p50":0.346,"p95":0.427,"max":0.862}},"plain":{"edit_ms":{"p50":0.612,"p95":0.756,"max":1.426},"build_ms":{"p50":0.106,"p95":6.887,"max":10.083},"vsync_to_build_ms":{"p50":0.58,"p95":0.608,"max":1.613},"raster_ms":{"p50":0.358,"p95":0.689,"max":1.595}}}
+```
 
 Thread scrolling at `1f8b5f172`, profile then debug, each without and with a streaming turn:
 
