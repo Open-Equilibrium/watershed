@@ -1,0 +1,469 @@
+use std::path::Path;
+use std::time::Duration;
+
+use meta_harness_core::{
+    HostThread, ItemKind, Outgoing, PendingRequest, Question, Request, Snapshot, ThreadState, Turn,
+    TurnStatus, remote, visible_lines, visible_name,
+};
+use serde_json::{Value, json};
+
+use crate::args::{Given, folder, given};
+use crate::{USAGE, pretty};
+
+const MESSAGES: usize = 10;
+const LOOKS: usize = 100;
+const LOOK: Duration = Duration::from_millis(100);
+const LONGEST_MESSAGE: u64 = 1024 * 1024;
+
+pub(crate) fn message(text: &str, input: impl std::io::Read) -> Result<String, String> {
+    use std::io::Read as _;
+    let text = if text == "-" {
+        let mut read = String::new();
+        input
+            .take(LONGEST_MESSAGE + 1)
+            .read_to_string(&mut read)
+            .map_err(|e| format!("Could not read the message from standard input: {e}"))?;
+        if read.len() as u64 > LONGEST_MESSAGE {
+            return Err("The message is longer than 1 MiB.".to_owned());
+        }
+        read
+    } else {
+        text.to_owned()
+    };
+    if text.trim().is_empty() {
+        return Err("The message is empty.".to_owned());
+    }
+    Ok(text)
+}
+
+pub(crate) async fn sessions(host: &remote::Host, args: &[&str]) -> Result<String, String> {
+    match args {
+        ["list", rest @ ..] => list(host, rest).await,
+        ["show", rest @ ..] => show(host, rest).await,
+        ["send", rest @ ..] => {
+            let given = given("meta sessions send", rest, &[], &["--steer", "--json"])?;
+            let [id, text] = given.words("needs a thread and a message")?;
+            let text = message(text, std::io::stdin().lock())?;
+            let (_, thread) = open(host, id).await?;
+            let before = heard(&thread.snapshot().await?);
+            thread
+                .send_with(&text, given.is("--steer"), Outgoing::default())
+                .await?;
+            until(&thread, |now| heard(now) != before).await?;
+            told(&given, id, "Sent.")
+        }
+        ["answer", rest @ ..] => {
+            let given = given("meta sessions answer", rest, &[], &["--json"])?;
+            let [id, request, answers @ ..] = &given.words[..] else {
+                return Err("meta sessions answer needs a thread, a request and an answer".into());
+            };
+            let (_, thread) = open(host, id).await?;
+            answer(&thread, request, answers).await?;
+            let open = |now: &Snapshot| now.requests.iter().any(|open| open.id.0 == *request);
+            until(&thread, |now| !open(now)).await?;
+            told(&given, id, "Answered.")
+        }
+        ["stop", rest @ ..] => {
+            let given = given("meta sessions stop", rest, &[], &["--json"])?;
+            let [id] = given.words("needs a thread")?;
+            let (_, thread) = open(host, id).await?;
+            thread.stop().await?;
+            told(&given, id, "Stopped.")
+        }
+        _ => Err(format!("unknown sessions command\n{USAGE}")),
+    }
+}
+
+fn heard(snapshot: &Snapshot) -> (usize, usize) {
+    let items = snapshot.transcript.iter();
+    let messages = items.filter(|item| item.kind == ItemKind::UserMessage);
+    (snapshot.turns.len(), messages.count())
+}
+
+async fn until(thread: &remote::Thread, shown: impl Fn(&Snapshot) -> bool) -> Result<(), String> {
+    for _ in 0..LOOKS {
+        if shown(&thread.snapshot().await?) {
+            break;
+        }
+        tokio::time::sleep(LOOK).await;
+    }
+    Ok(())
+}
+
+fn told(given: &Given<'_>, thread: &str, text: &str) -> Result<String, String> {
+    if given.is("--json") {
+        return pretty(&json!({"thread": thread}));
+    }
+    Ok(text.to_owned())
+}
+
+pub(crate) async fn listed(host: &remote::Host, id: &str) -> Result<HostThread, String> {
+    host.threads()
+        .await?
+        .into_iter()
+        .find(|listed| listed.thread.id == id)
+        .ok_or_else(|| format!("This host has no thread {id:?}; meta sessions list prints them."))
+}
+
+pub(crate) async fn open(
+    host: &remote::Host,
+    id: &str,
+) -> Result<(HostThread, remote::Thread), String> {
+    let listed = listed(host, id).await?;
+    let project = host.project(Path::new(&listed.root)).await?;
+    Ok((listed, project.open(id).await?))
+}
+
+pub(crate) async fn project(host: &remote::Host, given: &Given<'_>) -> Result<String, String> {
+    let folder = folder(given.one("--project")?.unwrap_or("."))?;
+    let holding = host.projects().await?.into_iter().map(|p| p.root);
+    Ok(holding
+        .filter(|root| Path::new(&folder).starts_with(root))
+        .max_by_key(String::len)
+        .unwrap_or(folder))
+}
+
+async fn list(host: &remote::Host, args: &[&str]) -> Result<String, String> {
+    let given = given("meta sessions list", args, &["--project"], &["--json"])?;
+    let [] = given.words("takes no name, only --project PATH")?;
+    let root = match given.one("--project")? {
+        Some(_) => Some(project(host, &given).await?),
+        None => None,
+    };
+    let threads = host.threads().await?.into_iter().filter(|listed| {
+        !listed.thread.archived && root.as_ref().is_none_or(|root| *root == listed.root)
+    });
+    if given.is("--json") {
+        return pretty(&threads.map(|listed| summary(&listed)).collect::<Vec<_>>());
+    }
+    Ok(threads
+        .map(|listed| {
+            format!(
+                "{}  {:<14}  {}",
+                listed.thread.id,
+                state_word(listed.thread.state).replace('_', " "),
+                visible_name(&listed.thread.title)
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n"))
+}
+
+pub(crate) fn state_word(state: Option<ThreadState>) -> String {
+    state
+        .and_then(|state| serde_json::to_value(state).ok())
+        .and_then(|word| word.as_str().map(str::to_owned))
+        .unwrap_or_else(|| "idle".to_owned())
+}
+
+fn summary(listed: &HostThread) -> Value {
+    let thread = &listed.thread;
+    json!({
+        "thread": thread.id,
+        "title": thread.title,
+        "project": listed.root,
+        "state": state_word(thread.state),
+        "branch": thread.branch,
+        "worktree": thread.worktree,
+        "updated_ms": thread.updated_ms,
+    })
+}
+
+async fn show(host: &remote::Host, args: &[&str]) -> Result<String, String> {
+    let given = given("meta sessions show", args, &["--messages"], &["--json"])?;
+    let [id] = given.words("needs a thread")?;
+    let count = match given.one("--messages")? {
+        Some(count) => count
+            .parse()
+            .map_err(|_| format!("{count:?} is not a number."))?,
+        None => MESSAGES,
+    };
+    let (listed, thread) = open(host, id).await?;
+    let (snapshot, model, permissions) =
+        tokio::try_join!(thread.snapshot(), thread.model(), thread.permissions())?;
+    let model = model.map(|model| format!("{}/{}", model.instance, model.model));
+    let permissions = permissions.map(|permissions| permissions.mode());
+    let spoken: Vec<_> = snapshot
+        .transcript
+        .iter()
+        .filter_map(|item| match item.kind {
+            ItemKind::UserMessage => Some(("user", item)),
+            ItemKind::AssistantMessage => Some(("assistant", item)),
+            _ => None,
+        })
+        .collect();
+    let latest = &spoken[spoken.len().saturating_sub(count)..];
+    let error = error(&snapshot);
+    if given.is("--json") {
+        let mut shown = summary(&listed);
+        shown["model"] = json!(model);
+        shown["permissions"] = json!(permissions);
+        shown["error"] = json!(error);
+        shown["requests"] = requests(&snapshot);
+        shown["messages"] = latest
+            .iter()
+            .map(|(role, item)| {
+                json!({"role": role, "turn": item.turn, "text": item.text, "at_ms": item.at_ms})
+            })
+            .collect();
+        return pretty(&shown);
+    }
+    let mut lines = vec![
+        visible_name(&listed.thread.title),
+        [
+            Some(state_word(listed.thread.state).replace('_', " ")),
+            model,
+            permissions.map(str::to_owned),
+        ]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join("  "),
+        visible_name(&match &listed.thread.worktree {
+            Some(worktree) => worktree.to_string_lossy(),
+            None => listed.root.as_str().into(),
+        }),
+    ];
+    lines.extend(error.map(|error| format!("Error: {}", visible_lines(&error))));
+    lines.extend(snapshot.requests.iter().map(|request| asked(id, request)));
+    for (role, item) in latest {
+        lines.push(format!("\n[{role}]\n{}", visible_lines(&item.text)));
+    }
+    Ok(lines.join("\n"))
+}
+
+pub(crate) fn latest_turn(snapshot: &Snapshot) -> Option<&Turn> {
+    let moved = |turn: &Turn| {
+        let mut items = snapshot.transcript.iter();
+        turn.status == TurnStatus::Aborted
+            && !items.any(|item| item.kind == ItemKind::UserMessage && item.turn.0 == turn.number)
+    };
+    let mut turns = snapshot.turns.iter();
+    turns.rfind(|turn| !moved(turn)).or(snapshot.turns.last())
+}
+
+pub(crate) fn error(snapshot: &Snapshot) -> Option<String> {
+    let turn = latest_turn(snapshot);
+    if turn.is_some_and(|turn| turn.status != TurnStatus::Aborted) {
+        return None;
+    }
+    if let Some(failure) = &snapshot.activity.failure {
+        return Some(match &failure.detail {
+            Some(detail) => format!("{} {detail}", failure.message),
+            None => failure.message.clone(),
+        });
+    }
+    snapshot
+        .transcript
+        .iter()
+        .rfind(|item| {
+            item.kind == ItemKind::Error && turn.is_some_and(|turn| turn.number == item.turn.0)
+        })
+        .map(|item| item.text.clone())
+}
+
+pub(crate) fn requests(snapshot: &Snapshot) -> Value {
+    let one = |pending: &PendingRequest| match &pending.request {
+        Request::Approval {
+            kind,
+            prompt,
+            reason,
+            options,
+        } => json!({
+            "request": pending.id,
+            "asks": "approval",
+            "kind": kind,
+            "prompt": prompt,
+            "reason": reason,
+            "answers": options.iter().filter(|option| !option.for_project()).map(|option| {
+                json!({"answer": option.decision, "label": option.label, "warning": option.warning})
+            }).collect::<Vec<_>>(),
+        }),
+        Request::Questions(questions) => json!({
+            "request": pending.id,
+            "asks": "questions",
+            "questions": questions.iter().map(|question| json!({
+                "header": question.header,
+                "question": question.question,
+                "answers": question.options.iter().map(|(label, about)| {
+                    json!({"answer": label, "description": about})
+                }).collect::<Vec<_>>(),
+                "several": question.multi_select,
+                "own_words": question.custom,
+            })).collect::<Vec<_>>(),
+        }),
+        Request::Secret(secret) => json!({
+            "request": pending.id,
+            "asks": "secret",
+            "label": secret.label,
+            "reason": secret.reason,
+        }),
+    };
+    snapshot.requests.iter().map(one).collect()
+}
+
+pub(crate) fn asked(thread: &str, pending: &PendingRequest) -> String {
+    let mut lines = Vec::new();
+    let mut option = |word: &str, about: &str| {
+        lines.push(format!("  {}: {}", visible_name(word), visible_name(about)));
+    };
+    let (asks, answers) = match &pending.request {
+        Request::Approval {
+            prompt,
+            reason,
+            options,
+            ..
+        } => {
+            for given in options.iter().filter(|option| !option.for_project()) {
+                let warning = given.warning.as_deref().unwrap_or_default();
+                option(
+                    &given.decision,
+                    format!("{} {warning}", given.label).trim_end(),
+                );
+            }
+            let reason = reason.as_deref().map(|reason| format!("\n{reason}"));
+            (
+                format!("Approval: {prompt}{}", reason.unwrap_or_default()),
+                "ANSWER".to_owned(),
+            )
+        }
+        Request::Questions(questions) => {
+            for question in questions {
+                option("Question", &question.question);
+                for (label, about) in &question.options {
+                    option(label, about);
+                }
+            }
+            (
+                "Questions, one answer each in this order; several options as \"A,B\"".to_owned(),
+                vec!["ANSWER"; questions.len()].join(" "),
+            )
+        }
+        Request::Secret(secret) => {
+            return format!(
+                "Secret: {}\n{}\nEnter it in Liquid.",
+                visible_name(&secret.label),
+                visible_lines(&secret.reason)
+            );
+        }
+    };
+    format!(
+        "{}\n{}\nAnswer with: meta sessions answer {thread} {} {answers}",
+        visible_lines(&asks),
+        lines.join("\n"),
+        visible_name(&pending.id.0)
+    )
+}
+
+async fn answer(thread: &remote::Thread, id: &str, answers: &[&str]) -> Result<(), String> {
+    let snapshot = thread.snapshot().await?;
+    let pending = snapshot
+        .requests
+        .iter()
+        .find(|pending| pending.id.0 == id)
+        .ok_or_else(|| {
+            format!("This thread waits for no request {id:?}; it may have its answer already.")
+        })?;
+    match &pending.request {
+        Request::Approval { options, .. } => {
+            let [decision] = answers else {
+                return Err("An approval takes one answer.".to_owned());
+            };
+            let chosen = options.iter().find(|option| option.decision == *decision);
+            match chosen {
+                Some(option) if option.for_project() => Err(
+                    "A tool is always allowed in a project only from the thread's Chat in Liquid."
+                        .to_owned(),
+                ),
+                Some(_) => thread.respond(&pending.id, decision).await,
+                None => Err(format!(
+                    "{decision:?} does not answer this approval.\n{}",
+                    asked(thread.id(), pending)
+                )),
+            }
+        }
+        Request::Questions(questions) => {
+            if questions.len() != answers.len() {
+                return Err(format!(
+                    "This request takes {} answers, one for each question.",
+                    questions.len()
+                ));
+            }
+            let answers = questions
+                .iter()
+                .zip(answers)
+                .map(|(question, given)| Ok((question.id.clone(), chosen(question, given)?)))
+                .collect::<Result<Vec<_>, String>>()?;
+            thread.answer(&pending.id, &answers).await
+        }
+        Request::Secret(_) => Err("This request asks for a secret; enter it in Liquid.".to_owned()),
+    }
+}
+
+fn chosen(question: &Question, given: &str) -> Result<Vec<String>, String> {
+    let option = |text: &str| {
+        let mut labels = question.options.iter().map(|(label, _)| label);
+        labels.find(|label| label.trim() == text.trim()).cloned()
+    };
+    if let Some(label) = option(given) {
+        return Ok(vec![label]);
+    }
+    if question.multi_select
+        && let Some(labels) = given.split(',').map(option).collect()
+    {
+        return Ok(labels);
+    }
+    if question.custom && !given.trim().is_empty() {
+        return Ok(vec![given.to_owned()]);
+    }
+    Err(format!(
+        "{given:?} is no answer to {:?}: {}.",
+        question.question,
+        question
+            .options
+            .iter()
+            .map(|(label, _)| format!("{label:?}"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_question_takes_its_options_and_own_words_only_where_it_allows_them() {
+        let options = ["Blue", "Red, warm", "Green"];
+        let mut question = Question {
+            id: "colour".to_owned(),
+            header: "Colour".to_owned(),
+            question: "Which?".to_owned(),
+            options: options
+                .map(|label| (label.to_owned(), String::new()))
+                .into(),
+            multi_select: false,
+            custom: false,
+        };
+        assert_eq!(chosen(&question, " Blue ").unwrap(), ["Blue"]);
+        assert_eq!(chosen(&question, "Red, warm").unwrap(), ["Red, warm"]);
+        assert!(chosen(&question, "Blue,Green").is_err());
+        assert!(chosen(&question, "Pink").unwrap_err().contains("\"Green\""));
+        question.multi_select = true;
+        assert_eq!(chosen(&question, "Blue, Green").unwrap(), ["Blue", "Green"]);
+        assert!(chosen(&question, "Blue,Pink").is_err());
+        question.custom = true;
+        assert_eq!(chosen(&question, "Blue,Pink").unwrap(), ["Blue,Pink"]);
+        assert!(chosen(&question, " ").is_err());
+    }
+
+    #[test]
+    fn a_message_comes_from_the_argument_or_standard_input_and_is_never_cut() {
+        assert_eq!(message("Hi", &b""[..]).unwrap(), "Hi");
+        assert_eq!(message("-", &b"Two\nlines\n"[..]).unwrap(), "Two\nlines\n");
+        let long = vec![b'a'; 1024 * 1024 + 1];
+        for (text, input) in [("-", &long[..]), ("-", b" \n"), (" ", b""), ("-", b"\xff")] {
+            assert!(message(text, input).is_err());
+        }
+    }
+}

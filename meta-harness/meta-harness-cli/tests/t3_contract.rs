@@ -318,7 +318,12 @@ async fn an_agent_cannot_use_the_commands_that_act_for_a_person() {
         )
     };
     assert_eq!(meta(&["status"], None).0, Some(0));
-    for args in [&["schedule", "list"][..]] {
+    for args in [
+        &["run", "Hi", "--model", "scripted/scripted"][..],
+        &["attach", "t"],
+        &["sessions", "answer", "t", "r", "accept"],
+        &["schedule", "list"],
+    ] {
         for thread in [None, Some("thread-1")] {
             let (code, error) = meta(args, thread);
             assert_eq!(code, Some(1), "{args:?}");

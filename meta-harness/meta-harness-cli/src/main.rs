@@ -5,7 +5,9 @@ mod hosts;
 mod install;
 mod login;
 mod pairing;
+mod runs;
 mod schedule;
+mod sessions;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -55,6 +57,22 @@ usage: meta <command>
                             auto-accept-edits, auto or full-access
   agent list                print the persistent agents as JSON
   agent remove NAME         remove an agent and its routines; its memory folder stays
+  run MESSAGE --model INSTANCE/MODEL [--option ID=VALUE] [--permissions MODE]
+        [--project PATH] [--worktree BASE [--branch NAME]] [--title TEXT] [--detach]
+                            start a thread in this folder's project and follow it: replies go to
+                            standard output, the rest to standard error; exits 0 when it is done,
+                            1 when it fails or is stopped and 2 when it waits for you; Ctrl-C and
+                            --detach leave it running; MESSAGE - reads standard input
+  attach THREAD             follow a thread from its latest turn on, with the exits of run
+  sessions list [--project PATH]
+                            print the threads of this host and what each one waits for
+  sessions show THREAD [--messages N]
+                            print a thread's state, its open requests and latest messages
+  sessions send THREAD MESSAGE [--steer]
+                            send a message as the next turn, or into the running one
+  sessions answer THREAD REQUEST ANSWER...
+                            answer an approval, or each question of a request
+  sessions stop THREAD      stop a thread, with what it has running
   schedule list             print the scheduled tasks of this host
   schedule add AGENT (--every 30m|2h|1d | --at HH:MM [--days mon,fri] | --once ISO | --webhook)
         --prompt TEXT [--title TEXT] [--delivery queue|steer]
@@ -69,8 +87,8 @@ usage: meta <command>
   service uninstall         stop and remove the login service
   uninstall                 remove the login service and this installation; data stays
 
-schedule takes --json for scripts and refuses to run inside an agent's session or a thread's
-terminal.
+run, attach, sessions and schedule take --json for scripts and refuse to run inside an
+agent's session or a thread's terminal.
 Meta-Harness keeps its data in META_HARNESS_HOME, else ~/.meta-harness.";
 
 const CLIENT: &str = "meta";
@@ -123,7 +141,19 @@ async fn run(args: &[&str]) -> Result<ExitCode, String> {
         return Err(message.to_owned());
     }
     let home = default_home()?;
+    let mut out = std::io::stdout();
     match args {
+        ["run", rest @ ..] => {
+            let host = guard::person(&home).await?;
+            return runs::run(&host, rest, &mut out).await.map(Into::into);
+        }
+        ["attach", rest @ ..] => {
+            let host = guard::person(&home).await?;
+            return runs::attach(&host, rest, &mut out).await.map(Into::into);
+        }
+        ["sessions", rest @ ..] => {
+            say(&sessions::sessions(&guard::person(&home).await?, rest).await?)
+        }
         ["schedule", rest @ ..] => {
             say(&schedule::schedule(&guard::person(&home).await?, rest).await?)
         }

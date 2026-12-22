@@ -1,9 +1,11 @@
 use std::path::PathBuf;
 
-use meta_harness_core::{Access, AcpAgent, ClientKind, Service, ServiceConfig, remote};
+use meta_harness_core::{Access, AcpAgent, ClientKind, Service, ServiceConfig, TurnStatus, remote};
 use serde_json::{Value, json};
 
+use crate::runs::{End, attach, run};
 use crate::schedule::schedule;
+use crate::sessions::{open, sessions};
 use crate::testing::Dir;
 use crate::{agents, hosts, value_from};
 
@@ -176,5 +178,158 @@ async fn the_host_and_agent_commands_reach_the_service_and_report_its_refusals()
     }
     let nobody = ["add", "nobody", "--every", "1h", "--prompt", "Check."];
     assert!(schedule(&host, &nobody).await.is_err());
+    service.stop().await;
+}
+
+#[cfg(unix)]
+async fn started(host: &remote::Host, repo: &str, text: &str, flags: &[&str]) -> (End, Value) {
+    let mut out = Vec::new();
+    let args = ["--json", "--project", repo, "--model", "scripted/scripted"];
+    let args = [&args[..], flags, &[text]].concat();
+    let end = run(host, &args, &mut out).await.unwrap();
+    (end, serde_json::from_slice(&out).unwrap())
+}
+
+#[cfg(unix)]
+async fn followed(host: &remote::Host, thread: &str) -> (End, Value) {
+    let mut out = Vec::new();
+    let end = attach(host, &[thread, "--json"], &mut out).await.unwrap();
+    (end, serde_json::from_slice(&out).unwrap())
+}
+
+#[cfg(unix)]
+async fn working(host: &remote::Host, id: &str) {
+    for _ in 0..200 {
+        let (_, thread) = open(host, id).await.unwrap();
+        let turns = thread.turns().await.unwrap();
+        if turns
+            .last()
+            .is_some_and(|turn| turn.status == TurnStatus::Running)
+        {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    panic!("{id} never ran");
+}
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_script_starts_reads_answers_steers_and_stops_threads() {
+    let dir = Dir::new();
+    let (service, host) = service(&dir.join("home")).await;
+    let repo = repository(&dir);
+
+    let error = run(&host, &["Hi", "--project", &repo], &mut Vec::new()).await;
+    let error = error.unwrap_err();
+    assert!(error.contains("\n  scripted/scripted"), "{error}");
+
+    let (end, asks) = started(&host, &repo, "ask", &[]).await;
+    assert_eq!((end, &asks["status"]), (End::Waits, &json!("waiting")));
+    let thread = asks["thread"].as_str().unwrap();
+    let request = asks["requests"][0]["request"].as_str().unwrap();
+    assert_eq!(asks["requests"][0]["asks"], "approval", "{asks}");
+    let shown = sessions(&host, &["show", thread]).await.unwrap();
+    assert!(
+        shown.contains(&format!("meta sessions answer {thread} {request} ANSWER")),
+        "{shown}"
+    );
+    let listed = sessions(&host, &["list", "--project", &repo])
+        .await
+        .unwrap();
+    assert!(
+        listed.starts_with(thread) && listed.contains("pending approval"),
+        "{listed}"
+    );
+    for refused in [
+        &["answer", thread, request, "maybe"][..],
+        &["answer", thread, "other", "accept"],
+        &["answer", thread, request],
+        &["show", "nobody"],
+        &["send", thread, " "],
+        &["bogus"],
+    ] {
+        assert!(sessions(&host, refused).await.is_err(), "{refused:?}");
+    }
+    sessions(&host, &["answer", thread, request, "accept"])
+        .await
+        .unwrap();
+    let (end, done) = followed(&host, thread).await;
+    assert_eq!((end, &done["reply"]), (End::Completed, &json!("Approved.")));
+
+    sessions(&host, &["send", thread, "Again"]).await.unwrap();
+    let mut out = Vec::new();
+    let end = attach(&host, &[thread], &mut out).await.unwrap();
+    assert_eq!((end, &out[..]), (End::Completed, &b"Done.\n"[..]));
+    let shown = sessions(&host, &["show", thread, "--messages", "1", "--json"]).await;
+    let shown: Value = serde_json::from_str(&shown.unwrap()).unwrap();
+    assert_eq!(
+        (&shown["messages"][0]["text"], &shown["model"]),
+        (&json!("Done."), &json!("scripted/scripted"))
+    );
+    assert_eq!(shown["permissions"], "approval-required");
+
+    let (end, waits) = started(&host, &repo, "wait", &["--detach"]).await;
+    assert_eq!(end, End::Completed);
+    let waits = waits["thread"].as_str().unwrap();
+    working(&host, waits).await;
+    sessions(&host, &["send", waits, "Go on", "--steer"])
+        .await
+        .unwrap();
+    let (end, steered) = followed(&host, waits).await;
+    assert_eq!((end, &steered["reply"]), (End::Completed, &json!("Done.")));
+
+    sessions(&host, &["send", waits, "wait"]).await.unwrap();
+    let (stopped, followed) = tokio::join!(
+        async {
+            working(&host, waits).await;
+            sessions(&host, &["stop", waits]).await
+        },
+        followed(&host, waits)
+    );
+    stopped.unwrap();
+    assert_eq!(
+        (followed.0, &followed.1["status"]),
+        (End::Failed, &json!("stopped"))
+    );
+
+    let (end, parent) = started(&host, &repo, "delegate ask", &[]).await;
+    assert_eq!((end, &parent["requests"]), (End::Waits, &json!([])));
+    let parent = parent["thread"].as_str().unwrap();
+    let children = sessions(&host, &["list", "--json"]).await.unwrap();
+    let children: Value = serde_json::from_str(&children).unwrap();
+    let child = children
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|listed| listed["state"] == "pending_approval" && listed["thread"] != parent)
+        .unwrap()["thread"]
+        .as_str()
+        .unwrap();
+    let asks = sessions(&host, &["show", child, "--json"]).await.unwrap();
+    let asks: Value = serde_json::from_str(&asks).unwrap();
+    let request = asks["requests"][0]["request"].as_str().unwrap();
+    sessions(&host, &["answer", child, request, "decline"])
+        .await
+        .unwrap();
+    let mut out = Vec::new();
+    attach(&host, &[parent], &mut out).await.unwrap();
+    let out = String::from_utf8(out).unwrap();
+    assert!(out.ends_with("Done.\n"), "{out}");
+    let (end, woken) = self::followed(&host, parent).await;
+    assert_eq!((end, &woken["reply"]), (End::Completed, &json!("Done.")));
+
+    let (end, secret) = started(&host, &repo, "secret", &["--detach"]).await;
+    assert_eq!(end, End::Completed);
+    let secret = secret["thread"].as_str().unwrap();
+    let (end, asks) = self::followed(&host, secret).await;
+    assert_eq!(
+        (end, &asks["requests"][0]["asks"]),
+        (End::Waits, &json!("secret"))
+    );
+    let request = asks["requests"][0]["request"].as_str().unwrap();
+    let refused = sessions(&host, &["answer", secret, request, "tok_1"]).await;
+    assert!(refused.unwrap_err().contains("enter it in Liquid"));
+
     service.stop().await;
 }
