@@ -221,9 +221,10 @@ fn a_grant_counts_only_on_the_agent_host_it_was_given_on() {
 }
 
 #[test]
-fn a_grant_from_before_hosts_were_recorded_is_asked_again_but_stays_denied() {
+fn grants_from_before_hosts_were_recorded_leave_on_open_and_are_asked_again() {
     let mut w = workspace();
     let scribe = AgentProfileId::new("scribe");
+    allow_grant(&mut w, "known", CanEdit, None, None);
     for thread in ["allowed", "denied"] {
         apply(
             &mut w,
@@ -246,16 +247,75 @@ fn a_grant_from_before_hosts_were_recorded_is_asked_again_but_stays_denied() {
         },
     )
     .unwrap();
-    for (thread, code) in [("allowed", "no_grant"), ("denied", "denied")] {
+    let refused = w.agent_actor("", "allowed", Some(&scribe), &mut vec![]);
+    assert_eq!(refused.unwrap_err().code, "no_grant");
+    let mut w = Workspace::open(w.into_store()).unwrap();
+    let grants = w.agent_grants().unwrap();
+    let kept: Vec<_> = grants.iter().map(|grant| grant.thread.as_str()).collect();
+    assert_eq!(kept, ["known"]);
+    for thread in ["allowed", "denied"] {
         let refused = w.agent_actor("desk", thread, Some(&scribe), &mut vec![]);
-        assert_eq!(refused.unwrap_err().code, code, "{thread}");
+        assert_eq!(refused.unwrap_err().code, "no_grant", "{thread}");
     }
-    let asked: Vec<_> = w
-        .agent_grants()
-        .unwrap()
-        .into_iter()
-        .filter(|grant| grant.host == "desk")
-        .map(|grant| (grant.thread, grant.state))
+}
+
+#[test]
+fn hosts_and_threads_that_read_alike_when_joined_have_their_own_grants() {
+    let mut w = workspace();
+    let scribe = AgentProfileId::new("scribe");
+    let pairs = [("team", "desk/t"), ("team/desk", "t")];
+    let change = |(host, thread): (&str, &str), allow| {
+        let (host, thread) = (host.to_owned(), thread.to_owned());
+        if allow {
+            Mutation::AllowAgentGrant {
+                host,
+                thread,
+                profile: AgentProfileId::new("scribe"),
+                role: CanEdit.id(),
+                area: None,
+                expires: None,
+            }
+        } else {
+            Mutation::RevokeAgentGrant { host, thread }
+        }
+    };
+    let ask = |w: &mut Workspace, (host, thread): (&str, &str)| {
+        w.agent_actor(host, thread, Some(&scribe), &mut vec![])
+            .map(|_| ())
+            .map_err(|refused| refused.code)
+    };
+    apply(&mut w, change(pairs[0], true)).unwrap();
+    assert_eq!(ask(&mut w, pairs[1]), Err("no_grant".into()));
+    apply(&mut w, change(pairs[1], true)).unwrap();
+    apply(&mut w, change(pairs[0], false)).unwrap();
+    assert_eq!(ask(&mut w, pairs[0]), Err("no_grant".into()));
+    assert_eq!(ask(&mut w, pairs[1]), Ok(()));
+}
+
+#[test]
+fn a_listing_of_one_host_ends_only_its_own_grant_of_a_shared_thread_id() {
+    let mut w = workspace();
+    for host in ["desk", "laptop"] {
+        let allow = Mutation::AllowAgentGrant {
+            host: host.into(),
+            thread: "t".into(),
+            profile: AgentProfileId::new("scribe"),
+            role: CanEdit.id(),
+            area: None,
+            expires: None,
+        };
+        apply(&mut w, allow).unwrap();
+    }
+    let ended = w.end_ended_agent_grants(i64::MAX, "laptop", &[]).unwrap();
+    assert_eq!(ended, ["t"]);
+    let grants = w.agent_grants().unwrap();
+    let states: Vec<_> = grants
+        .iter()
+        .map(|grant| (grant.host.as_str(), grant.state))
         .collect();
-    assert_eq!(asked, [("allowed".to_owned(), GrantState::Requested)]);
+    let expected = [
+        ("desk", GrantState::Allowed),
+        ("laptop", GrantState::Revoked),
+    ];
+    assert_eq!(states, expected);
 }

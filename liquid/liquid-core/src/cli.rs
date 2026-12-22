@@ -207,14 +207,8 @@ impl<S: Store> Workspace<S> {
         else {
             return Ok(false);
         };
-        let known = match self.agent_grant(&agent_grant::key(host, thread))? {
-            Some(grant) => Some(grant.state),
-            None => self
-                .agent_grant(thread)?
-                .map(|grant| grant.state)
-                .filter(|state| *state == GrantState::Denied),
-        };
-        match known {
+        let known = self.agent_grant(&agent_grant::key(host, thread))?;
+        match known.map(|grant| grant.state) {
             Some(GrantState::Requested) => return Ok(false),
             Some(GrantState::Denied) => {
                 return Err(Failure::new("denied", "The person denied this thread."));

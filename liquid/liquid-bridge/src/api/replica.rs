@@ -121,7 +121,7 @@ impl LiquidWorkspace {
         let registered = self
             .registry
             .as_deref()
-            .and_then(|registry| threads::profile_of(registry, &thread));
+            .and_then(|registry| threads::profile_on(registry, &host, &thread));
         self.done(Mutation::AllowAgentGrant {
             host,
             thread,

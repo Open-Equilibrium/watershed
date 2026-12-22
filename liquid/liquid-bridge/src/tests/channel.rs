@@ -11,7 +11,7 @@ use super::opening::Memory;
 use super::space::{all_of, query};
 use super::workspace::Folder;
 use crate::api::replica::LiquidWorkspace;
-use crate::api::workspace::BridgeResourceKind;
+use crate::api::workspace::{BridgeAgentGrant, BridgeGrantState, BridgeResourceKind};
 use crate::channel::{answer, link_liq};
 use crate::threads;
 
@@ -65,10 +65,14 @@ impl Served {
     }
 
     fn allow(&self, thread: &str, profile: &str, expires: Option<i64>) {
+        self.allow_on(DESK, thread, profile, expires);
+    }
+
+    fn allow_on(&self, host: &str, thread: &str, profile: &str, expires: Option<i64>) {
         let role = Template::CanView.id().to_string();
         self.workspace
             .allow_agent_grant(
-                DESK.into(),
+                host.into(),
                 thread.into(),
                 profile.into(),
                 role,
@@ -157,6 +161,41 @@ fn a_thread_asks_once_and_acts_under_its_registered_profile_once_allowed() {
     let expires = Some(threads::now_ms() + 3_600_000);
     served.allow("early", OTHER_AGENTS, expires);
     assert_eq!(served.status("early").unwrap()["agent"], LIQUID_AI);
+}
+
+#[test]
+fn a_thread_with_the_same_id_on_another_host_has_its_own_profile_and_grant() {
+    let served = Served::new("two-hosts");
+    let expires = Some(threads::now_ms() + 3_600_000);
+    served.remember("shared", LIQUID_AI);
+    served.allow_on("laptop", "shared", OTHER_AGENTS, expires);
+    assert_eq!(served.status("shared").unwrap_err().code, "no_grant");
+    served.allow("shared", OTHER_AGENTS, expires);
+    let grants = || {
+        let grants = served.workspace.find(query!(AgentGrants)).agent_grants;
+        let read = |grant: BridgeAgentGrant| (grant.host, grant.profile, grant.state);
+        grants.into_iter().map(read).collect::<Vec<_>>()
+    };
+    let granted = |host: &str, profile: &str, state| (host.into(), profile.into(), state);
+    assert_eq!(
+        grants(),
+        [
+            granted(DESK, LIQUID_AI, BridgeGrantState::Allowed),
+            granted("laptop", OTHER_AGENTS, BridgeGrantState::Allowed),
+        ]
+    );
+    let revoke = |host: &str| {
+        let revoked = served
+            .workspace
+            .revoke_agent_grant(host.into(), "shared".into());
+        revoked.unwrap();
+    };
+    revoke("laptop");
+    assert!(served.status("shared").is_ok());
+    served.allow_on("laptop", "shared", OTHER_AGENTS, expires);
+    revoke(DESK);
+    assert_eq!(grants()[1].2, BridgeGrantState::Allowed);
+    assert_eq!(served.status("shared").unwrap_err().code, "no_grant");
 }
 
 #[test]

@@ -4,7 +4,7 @@ use automerge::ReadDoc;
 use automerge::transaction::Transactable;
 
 use crate::model::{self, Entry};
-use crate::store::Store;
+use crate::store::{Store, Write};
 use crate::workspace::Written;
 use crate::{
     Actor, AgentProfileId, AreaId, Changed, Document, Error, Mutation, Origin, Request, RoleId,
@@ -65,18 +65,14 @@ pub struct AgentGrant {
 }
 
 pub(crate) fn key(host: &str, thread: &str) -> String {
-    if host.is_empty() {
-        thread.to_owned()
-    } else {
-        format!("{host}/{thread}")
-    }
+    serde_json::json!([host, thread]).to_string()
 }
 
 fn read(entry: &Entry) -> Option<AgentGrant> {
     let text = |key| entry.get(key).filter(|text| !text.is_empty());
     Some(AgentGrant {
         host: text(HOST).unwrap_or_default().to_owned(),
-        thread: text(THREAD).unwrap_or(&entry.id).to_owned(),
+        thread: text(THREAD)?.to_owned(),
         profile: AgentProfileId::new(entry.get(PROFILE)?),
         role: text(ROLE).map(RoleId::stored),
         area: text(AREA).map(AreaId::stored),
@@ -89,9 +85,8 @@ fn read(entry: &Entry) -> Option<AgentGrant> {
 fn ended(grant: &AgentGrant, now: i64) -> bool {
     match grant.state {
         GrantState::Revoked => true,
-        GrantState::Allowed => grant.host.is_empty() || grant.expires.is_some_and(|at| at <= now),
-        GrantState::Requested => grant.host.is_empty(),
-        GrantState::Denied => false,
+        GrantState::Allowed => grant.expires.is_some_and(|at| at <= now),
+        GrantState::Requested | GrantState::Denied => false,
     }
 }
 
@@ -106,6 +101,25 @@ impl<S: Store> Workspace<S> {
     pub fn agent_grants(&mut self) -> Result<Vec<AgentGrant>, Error> {
         let doc = self.doc(&Document::Workspace)?;
         Ok(model::sorted(doc, GRANTS).iter().filter_map(read).collect())
+    }
+
+    pub(crate) fn drop_hostless_agent_grants(&mut self) -> Result<(), Error> {
+        let document = Document::Workspace;
+        let doc = self.doc(&document)?;
+        let hostless: Vec<_> = model::sorted(doc, GRANTS)
+            .into_iter()
+            .filter(|entry| entry.get(HOST).is_none_or(str::is_empty))
+            .filter_map(|entry| model::live(doc, GRANTS, &entry.id))
+            .collect();
+        if hostless.is_empty() {
+            return Ok(());
+        }
+        for entry in &hostless {
+            model::mark_deleted(doc, entry)?;
+        }
+        let snapshot = doc.save();
+        self.docs.remove(&document);
+        self.store.migrate(&[Write::Replace { document, snapshot }])
     }
 
     pub fn end_ended_agent_grants(

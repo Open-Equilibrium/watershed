@@ -98,6 +98,11 @@ pub(crate) fn profile_of(folder: &Path, thread: &str) -> Option<AgentProfileId> 
         .map(|(_, profile)| AgentProfileId::new(profile))
 }
 
+pub(crate) fn profile_on(folder: &Path, on: &str, thread: &str) -> Option<AgentProfileId> {
+    let local = host().is_some_and(|host| host == on);
+    local.then(|| profile_of(folder, thread)).flatten()
+}
+
 pub(crate) fn threads_of(folder: &Path, profile: &str) -> Vec<String> {
     let of = stored(folder).unwrap_or_default().into_iter();
     of.filter(|(_, known)| known == profile)
