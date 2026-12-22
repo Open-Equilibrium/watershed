@@ -18,6 +18,7 @@ mod message;
 mod mirror;
 mod opening;
 mod replica_store;
+mod screen;
 mod state;
 mod stream;
 mod subscriptions;
