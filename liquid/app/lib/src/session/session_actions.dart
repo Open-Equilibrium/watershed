@@ -749,10 +749,19 @@ extension ThreadActions on ThreadSession {
     resume == null ? 'snooze thread' : 'change auto-resume',
   );
 
-  Future<void> downloadSent(BridgeAttachment file) => _state.act(() async {
-    final where = await _open.saveAttachment(file);
+  Future<void> downloadSent(BridgeAttachment file) =>
+      _download((session) => session.saveAttachment(file), file.shown);
+
+  Future<void> downloadMedia(String path) =>
+      _download((session) => session.saveMedia(path), path);
+
+  Future<void> _download(
+    Future<String> Function(SessionBackend session) save,
+    String name,
+  ) => _state.act(() async {
+    final where = await save(_open);
     _state.notify(NoticeLevel.info, 'Saved to $where');
-  }, 'save ${file.shown}');
+  }, 'save $name');
 
   Future<void> sendQueuedNow(BridgeTurn turn) => _state.act(
     () => _open.sendQueuedNow(turn.number),

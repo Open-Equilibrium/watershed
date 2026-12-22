@@ -205,7 +205,9 @@ void main() {
     await tap(tester, find.bySemanticsLabel('Preview Plan'));
     await _loaded(tester);
     expectOne(find.text('Plan (1/2)'));
-    expectNone(find.byTooltip('Download Plan'));
+    await tap(tester, find.byTooltip('Download Plan'));
+    expect(chat.session.calls, contains('save media out/plan.png'));
+    expect(chat.state.notices.value.last.text, 'Saved to /Downloads/plan.png');
     await key(tester, LogicalKeyboardKey.arrowRight);
     expectOne(find.text('Next (2/2)'));
     await key(tester, LogicalKeyboardKey.escape);

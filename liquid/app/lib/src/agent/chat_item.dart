@@ -170,7 +170,9 @@ class ItemTile extends StatelessWidget {
                   name: each.name,
                   picture: picture,
                   onDraw: null,
-                  onDownload: null,
+                  onDownload: () => unawaited(
+                    state.thread.downloadMedia(hostPath(each.source)!),
+                  ),
                 ),
           ],
         ),
