@@ -20,7 +20,6 @@ Future<Choice<T>?> chooseOne<T extends Object>(
   required Widget Function(T?) icon,
   required Key Function(T?) rowKey,
   bool withNew = false,
-  bool Function(T?)? current,
 }) => showDialog<Choice<T>>(
   context: context,
   barrierColor: context.ws.scrim,
@@ -34,7 +33,6 @@ Future<Choice<T>?> chooseOne<T extends Object>(
     label: label,
     icon: icon,
     rowKey: rowKey,
-    current: current,
   ),
 );
 
@@ -49,7 +47,6 @@ class _Chooser<T extends Object> extends StatefulWidget {
     required this.label,
     required this.icon,
     required this.rowKey,
-    this.current,
   });
 
   final Key dialogKey;
@@ -61,7 +58,6 @@ class _Chooser<T extends Object> extends StatefulWidget {
   final String Function(T?) label;
   final Widget Function(T?) icon;
   final Key Function(T?) rowKey;
-  final bool Function(T?)? current;
 
   @override
   State<_Chooser<T>> createState() => _ChooserState<T>();
@@ -150,7 +146,6 @@ class _ChooserState<T extends Object> extends State<_Chooser<T>> {
                         rowKey: widget.rowKey(rows[index]),
                         label: widget.label(rows[index]),
                         icon: widget.icon(rows[index]),
-                        current: widget.current?.call(rows[index]) ?? false,
                       ),
                     ),
                   ),
@@ -173,17 +168,11 @@ class _ChooserState<T extends Object> extends State<_Chooser<T>> {
 }
 
 class _Row extends StatelessWidget {
-  const _Row({
-    required this.rowKey,
-    required this.label,
-    required this.icon,
-    required this.current,
-  });
+  const _Row({required this.rowKey, required this.label, required this.icon});
 
   final Key rowKey;
   final String label;
   final Widget icon;
-  final bool current;
 
   @override
   Widget build(BuildContext context) {
@@ -193,7 +182,6 @@ class _Row extends StatelessWidget {
         key: rowKey,
         label: label,
         button: true,
-        selected: current,
         child: Row(
           children: [
             icon,
@@ -206,12 +194,6 @@ class _Row extends StatelessWidget {
                 style: uiStyle(ws.text),
               ),
             ),
-            if (current)
-              Icon(
-                LucideIcons.check,
-                size: WsMetrics.iconSm,
-                color: ws.textMuted,
-              ),
           ],
         ),
       ),

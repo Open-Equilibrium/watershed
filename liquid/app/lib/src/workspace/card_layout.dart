@@ -10,6 +10,7 @@ import '../rust/api/database.dart';
 import '../shortcuts/keymap.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'joined_data.dart';
 import 'row_popover.dart';
 import 'table_data.dart';
 import 'table_groups.dart';
@@ -34,6 +35,11 @@ abstract class CardLayout extends StatefulWidget {
 
 abstract class CardLayoutState<T extends CardLayout> extends State<T> {
   String? openRow;
+
+  JoinedData? get joined => switch (widget.data) {
+    final JoinedData joined => joined,
+    _ => null,
+  };
   String? _added;
   Object? _adding;
   final _popover = Object();
@@ -41,7 +47,7 @@ abstract class CardLayoutState<T extends CardLayout> extends State<T> {
   late List<BridgeField> cardFields = _cardFields;
 
   List<BridgeField> get _cardFields =>
-      cardFieldsOf(widget.tab, widget.data.database.fields, widget.field?.id);
+      cardFieldsOf(widget.tab, widget.data.cardable, widget.field?.id);
 
   @override
   void didUpdateWidget(T oldWidget) {
@@ -129,12 +135,12 @@ abstract class CardLayoutState<T extends CardLayout> extends State<T> {
   KeyEventResult _cardKey(BridgeRow row, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
     if (Keymap.of(context).pressed(event, Command.openRowInNewTab)) {
-      unawaited(widget.data.openRow(row.id));
+      unawaited(widget.data.open(row));
       return KeyEventResult.handled;
     }
     if (event.logicalKey == LogicalKeyboardKey.enter &&
         !HardwareKeyboard.instance.isMetaPressed) {
-      showRow(row.id);
+      showRow(rowKey(row));
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
@@ -146,7 +152,7 @@ abstract class CardLayoutState<T extends CardLayout> extends State<T> {
       focusNode: listed
           ? null
           : _cards.putIfAbsent(
-              row.id,
+              rowKey(row),
               () => FocusNode(debugLabel: 'Card ${row.id}'),
             ),
       onKeyEvent: (_, event) => _cardKey(row, event),
@@ -174,10 +180,10 @@ abstract class CardLayoutState<T extends CardLayout> extends State<T> {
 
   Widget withPopover(BridgeRow open, Widget child, {Key? key}) {
     return AnchoredMenu(
-      key: key ?? ValueKey('open ${open.id}'),
+      key: key ?? ValueKey('open ${rowKey(open)}'),
       beside: RowPopover.width,
       group: _popover,
-      height: RowPopover.heightFor(widget.data.database.fields.length),
+      height: RowPopover.heightFor(widget.data.of(open).database.fields.length),
       onTapOutside: (_) => setState(() => openRow = null),
       menu: (_) => RowPopover(
         data: widget.data,

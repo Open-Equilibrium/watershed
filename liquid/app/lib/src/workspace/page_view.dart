@@ -512,7 +512,9 @@ class _WorkspacePageState extends State<WorkspacePage> {
           index,
           switch (view.kind) {
             BridgeBlockKind.database => TableBlock(
-              key: ValueKey(view.block),
+              key: ValueKey(
+                view.tables.isEmpty ? view.block : view.tables.join(' '),
+              ),
               views: _views,
               view: view,
             ),

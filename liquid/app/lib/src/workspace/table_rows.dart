@@ -26,6 +26,7 @@ class TableRows extends ChangeNotifier {
     required this.page,
     required this.setup,
     required this.report,
+    this.view,
   }) {
     _window.addListener(notifyListeners);
   }
@@ -33,6 +34,7 @@ class TableRows extends ChangeNotifier {
   final WorkspaceState state;
   final String block;
   final String? page;
+  final String? view;
   final RowsSetup Function() setup;
   final void Function(Object error) report;
 
@@ -48,10 +50,12 @@ class TableRows extends ChangeNotifier {
   GroupLines? _lines;
   Map<String, BridgeComputed> _totals = const {};
   int? _allRows;
+  bool _incomplete = false;
 
   GroupLines? get lines => _lines;
   Map<String, BridgeComputed> get totals => _totals;
   int? get allRows => _allRows;
+  bool get incomplete => _incomplete;
 
   int? get count => _window.count;
 
@@ -73,6 +77,7 @@ class TableRows extends ChangeNotifier {
               BridgeQueryKind.rows,
               block: block,
               page: page,
+              view: view,
               limit: 0,
               filters: filters,
               search: search,
@@ -95,6 +100,7 @@ class TableRows extends ChangeNotifier {
         BridgeQueryKind.rows,
         block: block,
         page: page,
+        view: view,
         start: start,
         limit: limit,
         sorts: current.sorts,
@@ -103,12 +109,19 @@ class TableRows extends ChangeNotifier {
       ),
     );
     if (start == 0) {
+      _incomplete = answer.incomplete;
       _followed.sync(answer.follows);
       await readTotals(current.filters, current.search);
       _allRows = current.filters.isEmpty && current.search == null
           ? answer.count
           : (await state.read(
-              query(BridgeQueryKind.rows, block: block, page: page, limit: 0),
+              query(
+                BridgeQueryKind.rows,
+                block: block,
+                page: page,
+                view: view,
+                limit: 0,
+              ),
             )).count;
     }
     return (answer.count, null, answer.rows);
@@ -127,6 +140,7 @@ class TableRows extends ChangeNotifier {
           BridgeQueryKind.groups,
           block: block,
           page: page,
+          view: view,
           limit: 0,
           field: grouped.id,
           filters: current.filters,
@@ -145,7 +159,13 @@ class TableRows extends ChangeNotifier {
       _allRows = current.filters.isEmpty && current.search == null
           ? lines.total
           : (await state.read(
-              query(BridgeQueryKind.rows, block: block, page: page, limit: 0),
+              query(
+                BridgeQueryKind.rows,
+                block: block,
+                page: page,
+                view: view,
+                limit: 0,
+              ),
             )).count;
     }
     final rows = <BridgeRow>[];
@@ -156,6 +176,7 @@ class TableRows extends ChangeNotifier {
           BridgeQueryKind.rows,
           block: block,
           page: page,
+          view: view,
           start: part.start,
           limit: part.count,
           sorts: current.sorts,
@@ -168,6 +189,7 @@ class TableRows extends ChangeNotifier {
           search: current.search,
         ),
       );
+      _incomplete = answer.incomplete;
       rows.addAll(answer.rows);
       follows.addAll(answer.follows);
     }

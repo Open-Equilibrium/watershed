@@ -312,8 +312,10 @@ class DialogHeader extends StatelessWidget {
     required this.actions,
     required this.onClose,
     this.onBack,
+    this.backTo = 'All Automations',
   });
 
+  final String backTo;
   final Widget title;
   final List<Widget> actions;
   final VoidCallback onClose;
@@ -336,9 +338,8 @@ class DialogHeader extends StatelessWidget {
         children: [
           if (onBack case final back?)
             LiquidIconButton(
-              key: const Key('automations back'),
               icon: LucideIcons.arrowLeft,
-              tooltip: 'All Automations',
+              tooltip: backTo,
               onPressed: back,
             ),
           Expanded(

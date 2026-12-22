@@ -16,6 +16,7 @@ import 'lookup.dart';
 import 'media_block.dart';
 import 'paste.dart';
 import 'table_cells.dart';
+import 'table_data.dart';
 import '../menu.dart';
 
 class CellSelection extends ChangeNotifier {
@@ -35,6 +36,8 @@ class CellSelection extends ChangeNotifier {
     required this.removeRow,
     required this.openRow,
     required this.linkMenu,
+    this.fieldIn = _same,
+    this.absent,
   }) {
     editFocus.addListener(() {
       if (!editFocus.hasFocus && editing) commit(stay: false);
@@ -43,6 +46,12 @@ class CellSelection extends ChangeNotifier {
 
   final Widget Function(BridgeField field, BridgeRow row, VoidCallback done)
   linkMenu;
+
+  static BridgeField? _same(BridgeRow row, BridgeField column) => column;
+
+  final BridgeField? Function(BridgeRow row, BridgeField column) fieldIn;
+
+  final bool Function(BridgeRow row, BridgeField column)? absent;
 
   final BridgeRow? Function(int index) rowAt;
   final int Function() rowCount;
@@ -57,7 +66,12 @@ class CellSelection extends ChangeNotifier {
 
   final void Function(String problem) report;
 
-  final Future<String> Function(BridgeField field, String name, int color)
+  final Future<String> Function(
+    BridgeRow row,
+    BridgeField field,
+    String name,
+    int color,
+  )
   addOption;
 
   final Future<List<BridgeMedia>> Function(
@@ -80,6 +94,8 @@ class CellSelection extends ChangeNotifier {
   var editing = false;
 
   var picking = false;
+
+  var explaining = false;
   final pickText = TextEditingController();
 
   KeyEventResult Function(KeyEvent event)? pickKeys;
@@ -114,11 +130,35 @@ class CellSelection extends ChangeNotifier {
     final all = fields();
     final read = rowAt(row);
     if (read == null || field < 0 || field >= all.length) return null;
+    final native = fieldIn(read, all[field]);
+    if (native == null) return null;
     final value = read.cells
-        .where((cell) => cell.field == all[field].id)
+        .where((cell) => cell.field == native.id)
         .firstOrNull
         ?.value;
-    return (read, all[field], value);
+    return (read, native, value);
+  }
+
+  BridgeRow? get _selectedRow => switch (selected) {
+    (final row, _) => rowAt(row),
+    null => null,
+  };
+
+  bool _explain() {
+    final (_, at) = selected!;
+    final (row, all) = (_selectedRow, fields());
+    if (row == null || at >= all.length) return false;
+    if (!(absent?.call(row, all[at]) ?? false)) return false;
+    explaining = true;
+    _changed();
+    return true;
+  }
+
+  void closeExplained() {
+    if (!explaining) return;
+    explaining = false;
+    _changed();
+    cellsFocus.requestFocus();
   }
 
   Decoration? mark(BuildContext context, int row, int field) {
@@ -148,7 +188,10 @@ class CellSelection extends ChangeNotifier {
     cellsFocus.requestFocus();
     _changed();
     final target = _target;
-    if (target == null) return;
+    if (target == null) {
+      _explain();
+      return;
+    }
     final (read, column, cell) = target;
     if (column.kind == BridgeFieldKind.checkbox) {
       _toggle(read, column, cell);
@@ -170,15 +213,17 @@ class CellSelection extends ChangeNotifier {
   List<BridgeMedia> get pickedFiles => switch (_target) {
     (final row, final field, final cell?)
         when cell.kind == BridgeCellKind.files =>
-      _written[(row.id, field.id)] ?? cell.files,
+      _written[(rowKey(row), field.id)] ?? cell.files,
     _ => const [],
   };
 
   Future<void> addFiles(int row, int field, List<MediaSource> sources) {
     final all = fields();
-    final rowId = rowAt(row)?.id;
-    if (rowId == null || field >= all.length) return Future.value();
-    return _queue(rowId, all[field].id, sources);
+    final read = rowAt(row);
+    if (read == null || field >= all.length) return Future.value();
+    final native = fieldIn(read, all[field]);
+    if (native == null) return Future.value();
+    return _queue(rowKey(read), native.id, sources);
   }
 
   Future<void> _queue(String row, String field, List<MediaSource> sources) {
@@ -198,7 +243,7 @@ class CellSelection extends ChangeNotifier {
 
   BridgeRow? _rowById(String id) {
     for (var at = 0; at < rowCount(); at++) {
-      if (rowAt(at) case final found? when found.id == id) return found;
+      if (rowAt(at) case final found? when rowKey(found) == id) return found;
     }
     return null;
   }
@@ -208,15 +253,17 @@ class CellSelection extends ChangeNotifier {
     String fieldId,
     List<MediaSource> sources,
   ) async {
-    final column = fields().byId(fieldId);
     final read = _rowById(rowId);
+    final column = read == null
+        ? null
+        : [for (final shown in fields()) ?fieldIn(read, shown)].byId(fieldId);
     if (read == null ||
         column == null ||
         column.kind != BridgeFieldKind.file ||
         sources.isEmpty) {
       return;
     }
-    final key = (read.id, column.id);
+    final key = (rowId, column.id);
     List<BridgeMedia> filesOf(BridgeRow row) {
       final shown = [
         ...?row.cells
@@ -253,7 +300,7 @@ class CellSelection extends ChangeNotifier {
       _changed();
     }
     if (added.isEmpty || _disposed) return;
-    final now = _rowById(read.id);
+    final now = _rowById(rowId);
     if (now == null) {
       report(
         'Liquid did not add the files, as their row went; add them again.',
@@ -286,13 +333,13 @@ class CellSelection extends ChangeNotifier {
     if (target == null) return;
     final (row, field, _) = target;
     final sources = await MediaPlatform.pickFiles();
-    await _queue(row.id, field.id, sources);
+    await _queue(rowKey(row), field.id, sources);
   }
 
   void removeFile(int index) {
     if (_target case (final row, final field, final cell?)
         when cell.kind == BridgeCellKind.files && index < cell.files.length) {
-      final key = (row.id, field.id);
+      final key = (rowKey(row), field.id);
       final held = _written[key] ?? cell.files;
       if (index >= held.length) return;
       final files = [...held]..removeAt(index);
@@ -351,7 +398,7 @@ class CellSelection extends ChangeNotifier {
     closePick();
     if (target == null) return;
     final (row, field, _) = target;
-    addOption(field, name, nextColor(field))
+    addOption(row, field, name, nextColor(field))
         .then(
           (option) =>
               write(row, field, textValue(BridgeCellKind.select, option)),
@@ -420,7 +467,9 @@ class CellSelection extends ChangeNotifier {
 
   void _place(int row, int field) {
     selected = (row, field);
-    _rowId = rowAt(row)?.id;
+    explaining = false;
+    final shown = rowAt(row);
+    _rowId = shown == null ? null : rowKey(shown);
     final all = fields();
     _fieldId = field < all.length ? all[field].id : null;
   }
@@ -439,7 +488,7 @@ class CellSelection extends ChangeNotifier {
   var _relocating = false;
 
   void _relocate(int row, int? Function(String row) rowIndex) {
-    _rowId ??= rowAt(row)?.id;
+    if (rowAt(row) case final shown?) _rowId ??= rowKey(shown);
     final (rowId, fieldId) = (_rowId, _fieldId);
     if (rowId == null || fieldId == null) return;
     final at = fields().indexWhere((shown) => shown.id == fieldId);
@@ -447,6 +496,7 @@ class CellSelection extends ChangeNotifier {
     if (at >= 0 && found != null) {
       if ((found, at) == selected) return;
       selected = (found, at);
+      explaining = false;
       if (picking) {
         picking = false;
         error = null;
@@ -471,6 +521,7 @@ class CellSelection extends ChangeNotifier {
     selected = null;
     editing = false;
     picking = false;
+    explaining = false;
     _edited = null;
     error = null;
     _changed();
@@ -556,7 +607,7 @@ class CellSelection extends ChangeNotifier {
   }
 
   void _toggle(BridgeRow row, BridgeField field, BridgeCell? cell) {
-    final at = (row.id, field.id);
+    final at = (rowKey(row), field.id);
     final checked = !(_ticks[at] ?? cell?.checked ?? false);
     _ticks[at] = checked;
     write(row, field, checkedValue(checked)).then(
@@ -572,7 +623,7 @@ class CellSelection extends ChangeNotifier {
         field.kind == BridgeFieldKind.button) {
       return;
     }
-    _written.remove((row.id, field.id));
+    _written.remove((rowKey(row), field.id));
     write(row, field, cell).ignore();
   }
 
@@ -639,27 +690,30 @@ class CellSelection extends ChangeNotifier {
       );
       return KeyEventResult.handled;
     }
+    final row = _selectedRow;
+    if (row == null || fields().isEmpty) return KeyEventResult.ignored;
     final target = _target;
-    if (target == null) return KeyEventResult.ignored;
-    final (row, field, cell) = target;
+    final (field, cell) = (target?.$2, target?.$3);
+    final edits = field != null && _edits(field.kind);
+    final picks = field != null && _picks(field.kind);
     final keys = HardwareKeyboard.instance;
     if (pressed(event, Command.insertRowBelow)) {
-      if (event is! KeyRepeatEvent) insertBelow(row.id);
+      if (event is! KeyRepeatEvent) insertBelow(rowKey(row));
       return KeyEventResult.handled;
     }
     final (_, column) = selected!;
     if (column == 0 &&
-        field.kind != BridgeFieldKind.checkbox &&
+        field?.kind != BridgeFieldKind.checkbox &&
         pressed(event, Command.openRow)) {
-      if (event is! KeyRepeatEvent) openRow(row.id);
+      if (event is! KeyRepeatEvent) openRow(rowKey(row));
       return KeyEventResult.handled;
     }
     if (pressed(event, Command.openRowInNewTab)) {
-      if (event is! KeyRepeatEvent) openRow(row.id, aside: true);
+      if (event is! KeyRepeatEvent) openRow(rowKey(row), aside: true);
       return KeyEventResult.handled;
     }
     if (pressed(event, Command.deleteRow)) {
-      if (event is! KeyRepeatEvent) removeRow(row.id);
+      if (event is! KeyRepeatEvent) removeRow(rowKey(row));
       return KeyEventResult.handled;
     }
     switch (event.logicalKey) {
@@ -674,21 +728,29 @@ class CellSelection extends ChangeNotifier {
       case LogicalKeyboardKey.tab:
         _tab(back: keys.isShiftPressed);
       case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter
-          when _edits(field.kind):
+          when edits:
         _startEdit(_shown(field.kind, cell));
       case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter
-          when _picks(field.kind):
+          when picks:
         _startPick('');
+      case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter
+          when field == null:
+        if (!_explain()) return KeyEventResult.ignored;
       case LogicalKeyboardKey.escape:
         clear();
         leave();
-      case LogicalKeyboardKey.space when field.kind == BridgeFieldKind.checkbox:
-        if (event is! KeyRepeatEvent) _toggle(row, field, cell);
+      case LogicalKeyboardKey.space
+          when field?.kind == BridgeFieldKind.checkbox:
+        if (event is! KeyRepeatEvent) _toggle(row, field!, cell);
       case LogicalKeyboardKey.keyV
-          when field.kind == BridgeFieldKind.file && isPaste(event):
-        if (event is! KeyRepeatEvent) unawaited(_pasteFiles(row.id, field.id));
+          when field?.kind == BridgeFieldKind.file && isPaste(event):
+        if (event is! KeyRepeatEvent) {
+          unawaited(_pasteFiles(rowKey(row), field!.id));
+        }
       case LogicalKeyboardKey.backspace || LogicalKeyboardKey.delete:
-        if (cell != null && cell.kind != BridgeCellKind.empty) {
+        if (field != null &&
+            cell != null &&
+            cell.kind != BridgeCellKind.empty) {
           _write(row, field, emptyValue);
         }
       default:
@@ -699,9 +761,9 @@ class CellSelection extends ChangeNotifier {
             keys.isMetaPressed) {
           return KeyEventResult.ignored;
         }
-        if (_edits(field.kind)) {
+        if (edits) {
           _startEdit(typed);
-        } else if (_picks(field.kind)) {
+        } else if (picks) {
           _startPick(typed);
         } else {
           return KeyEventResult.ignored;

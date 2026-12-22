@@ -56,9 +56,14 @@ class TableWriter {
     change(BridgeMutationKind.setCell, row: row, field: field, cell: cell),
   );
 
-  Future<void> openRow(String row, {bool aside = false, bool write = false}) {
-    if (!aside) views.state.leftFor(views.page, block, row);
-    return views.state.openRow(block, row, aside: aside, write: write);
+  Future<void> open(BridgeRow row, {bool aside = false, bool write = false}) {
+    if (!aside) views.state.leftFor(views.page, block, rowKey(row));
+    return views.state.openRow(
+      row.table ?? block,
+      row.id,
+      aside: aside,
+      write: write,
+    );
   }
 
   Future<void> linkHere(String row, List<BridgeFilter> filters) async {
@@ -106,6 +111,26 @@ class TableData extends TableWriter {
       for (final option in field.options) option.id: option,
   };
 
+  String? get view => null;
+
+  List<BridgeField> get cardable => database.fields;
+
+  TableData of(BridgeRow row) => this;
+
+  BridgeField? fieldIn(BridgeRow row, BridgeField column) => column;
+
+  BridgeCell? valueIn(BridgeRow row, BridgeField column) =>
+      switch (fieldIn(row, column)) {
+        final field? => cellOf(row, field.id),
+        null => null,
+      };
+
+  BridgeCell? groupIn(BridgeRow row, BridgeField column) =>
+      valueIn(row, column);
+
+  Map<String, BridgeOption> optionsIn(BridgeRow row, BridgeField column) =>
+      of(row).options;
+
   Future<BridgeAnswer> read(BridgeQuery query) => views.state.read(query);
 
   Future<void> press(String row, String field) =>
@@ -151,6 +176,9 @@ class TableData extends TableWriter {
     );
   }
 }
+
+String rowKey(BridgeRow row) =>
+    row.table == null ? row.id : '${row.table}/${row.id}';
 
 BridgeCell? cellOf(BridgeRow row, String field) {
   if (row.cells.where((cell) => cell.field == field).firstOrNull

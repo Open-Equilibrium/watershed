@@ -233,8 +233,10 @@ class GroupHeader extends StatelessWidget {
     required this.folded,
     required this.onToggle,
     required this.numbers,
+    this.note,
   });
 
+  final String? note;
   final Widget label;
   final int count;
   final bool folded;
@@ -272,6 +274,17 @@ class GroupHeader extends StatelessWidget {
           Flexible(child: label),
           const SizedBox(width: WsMetrics.space2),
           Text(numbers.format(count), style: compactStyle(ws.textFaint)),
+          if (note case final note?) ...[
+            const SizedBox(width: WsMetrics.space3),
+            Flexible(
+              child: Text(
+                note,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: compactStyle(ws.textMuted),
+              ),
+            ),
+          ],
         ],
       ),
     );

@@ -82,13 +82,15 @@ extension _TableBlockLayouts on _TableBlockState {
   );
 
   TableData _data(BridgeDatabase database, NumberFormat numbers, String days) =>
-      TableData(
-        widget.views,
-        _block,
-        database: database,
-        numbers: numbers,
-        days: days,
-      );
+      _joined == null
+      ? TableData(
+          widget.views,
+          _block,
+          database: database,
+          numbers: numbers,
+          days: days,
+        )
+      : _joinedOf(_joined!, numbers, days);
 
   Future<void> _addGroupField() async {
     try {
@@ -122,7 +124,11 @@ extension _TableBlockLayouts on _TableBlockState {
             .firstOrNull ??
         (_tab.layout == BridgeLayout.board
             ? database.fields
-                  .where((field) => field.kind == BridgeFieldKind.select)
+                  .where(
+                    (field) =>
+                        field.kind == BridgeFieldKind.select &&
+                        field.id != tableColumn,
+                  )
                   .firstOrNull
             : null);
   }

@@ -10,6 +10,8 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'cell_values.dart';
 import 'card_layout.dart';
+import 'joined_data.dart';
+import 'new_row_entry.dart';
 import 'row_page_mark.dart';
 import 'table_data.dart';
 import 'table_cells.dart';
@@ -52,6 +54,9 @@ class _BoardLayoutState extends CardLayoutState<BoardLayout> {
   List<_Column>? _columns;
   final _limits = <String, int>{};
   int _reads = 0;
+  BridgeRow? _dragged;
+  String? _entering;
+
   @override
   void initState() {
     super.initState();
@@ -87,6 +92,7 @@ class _BoardLayoutState extends CardLayoutState<BoardLayout> {
           BridgeQueryKind.groups,
           block: data.block,
           page: data.onPage,
+          view: data.view,
           limit: _limits.values.fold(_cardsShown, math.max),
           field: group.id,
           sorts: tab.sorts,
@@ -117,16 +123,24 @@ class _BoardLayoutState extends CardLayoutState<BoardLayout> {
 
   @override
   bool shows(String id) =>
-      _columns?.any((column) => column.rows.any((row) => row.id == id)) ??
+      _columns?.any((column) => column.rows.any((row) => rowKey(row) == id)) ??
       false;
+
+  String? _refusal(BridgeRow row, _Column onto) =>
+      joined?.refusal(row, widget.group!, onto.group.value);
 
   void _dropped(BridgeRow row, _Column onto, BridgeRow? before) {
     final group = widget.group!;
-    final held = cellOf(row, group.id) ?? emptyValue;
+    final key = rowKey(row);
+    final held = widget.data.groupIn(row, group) ?? emptyValue;
     final from = _columns!.where(
-      (column) => column.rows.any((shown) => shown.id == row.id),
+      (column) => column.rows.any((shown) => rowKey(shown) == key),
     );
     final same = from.isNotEmpty && identical(from.first, onto);
+    if (joined case final joined?) {
+      _droppedInView(joined, row, onto, before, same: same);
+      return;
+    }
     if (!same) {
       final value = onto.group.value;
       if (sameGroup(held, value)) return;
@@ -152,8 +166,42 @@ class _BoardLayoutState extends CardLayoutState<BoardLayout> {
         .ignore();
   }
 
-  Future<void> _add(_Column column) {
+  void _droppedInView(
+    JoinedData joined,
+    BridgeRow row,
+    _Column onto,
+    BridgeRow? before, {
+    required bool same,
+  }) {
+    final (group, value, key) = (widget.group!, onto.group.value, rowKey(row));
+    if (!same && _refusal(row, onto) != null) return;
+    final placed =
+        widget.tab.sorts.isEmpty && before != null && rowKey(before) != key;
+    if (!placed) {
+      if (!same) joined.regroup(row, group, value).ignore();
+      return;
+    }
+    final rows = [
+      for (final shown in onto.rows)
+        if (rowKey(shown) != key) shown,
+    ];
+    final at = rows.indexWhere((shown) => rowKey(shown) == rowKey(before));
+    joined
+        .move(
+          row,
+          after: at <= 0 ? null : rows[at - 1],
+          column: same ? null : group,
+          group: same ? null : value,
+        )
+        .ignore();
+  }
+
+  Future<void> _add(_Column column) async {
     final value = column.group.value;
+    if (joined != null) {
+      setState(() => _entering = _key(value));
+      return;
+    }
     return addRow(
       value.kind == BridgeCellKind.empty ||
               value.kind == BridgeCellKind.checkbox && !value.checked
@@ -166,12 +214,14 @@ class _BoardLayoutState extends CardLayoutState<BoardLayout> {
     final ws = context.ws;
     final data = widget.data;
     final days = data.dayFormat;
-    final title = rowTitle(row, data.database);
+    final title = rowTitle(row, data.of(row).database);
+    final options = data.of(row).options;
     final shownFields = [
-      for (final field in cardFields)
-        if (field.kind == BridgeFieldKind.button ||
-            cellOf(row, field.id) != null)
-          field,
+      for (final column in cardFields)
+        if (data.fieldIn(row, column) case final field?)
+          if (field.kind == BridgeFieldKind.button ||
+              cellOf(row, field.id) != null)
+            field,
     ];
     Widget face({bool lifted = false}) => Container(
       width: _columnWidth - 2 * WsMetrics.space2,
@@ -214,7 +264,7 @@ class _BoardLayoutState extends CardLayoutState<BoardLayout> {
                   child: CellView(
                     cell: cellOf(row, field.id),
                     kind: field.kind,
-                    options: data.options,
+                    options: options,
                     numbers: data.numbers,
                     days: days,
                   ),
@@ -228,25 +278,33 @@ class _BoardLayoutState extends CardLayoutState<BoardLayout> {
                   alignment: Alignment.centerLeft,
                   child: CellButton(
                     label: field.name,
-                    onPressed: () => unawaited(data.press(row.id, field.id)),
+                    onPressed: () =>
+                        unawaited(data.of(row).press(row.id, field.id)),
                   ),
                 ),
               ),
+          if (joined case final joined?)
+            Padding(
+              padding: const EdgeInsets.only(top: WsMetrics.space1),
+              child: TableChip(joined.nameOf(row.table)),
+            ),
         ],
       ),
     );
     Widget shown = GestureDetector(
       key: const Key('board card'),
       behavior: HitTestBehavior.opaque,
-      onTap: () => showRow(row.id),
+      onTap: () => showRow(rowKey(row)),
       child: focusable(row, face()),
     );
-    if (openRow == row.id) {
+    if (openRow == rowKey(row)) {
       shown = withPopover(row, shown);
     }
     return Padding(
       padding: const EdgeInsets.only(bottom: WsMetrics.space2),
       child: DragTarget<BridgeRow>(
+        onWillAcceptWithDetails: (offered) =>
+            _refusal(offered.data, column) == null,
         onAcceptWithDetails: (dropped) => _dropped(dropped.data, column, row),
         builder: (context, offered, _) => Column(
           mainAxisSize: MainAxisSize.min,
@@ -259,6 +317,12 @@ class _BoardLayoutState extends CardLayoutState<BoardLayout> {
               ),
             Draggable<BridgeRow>(
               data: row,
+              onDragStarted: joined == null
+                  ? null
+                  : () => setState(() => _dragged = row),
+              onDragEnd: joined == null
+                  ? null
+                  : (_) => setState(() => _dragged = null),
               feedback: Material(
                 color: Colors.transparent,
                 child: face(lifted: true),
@@ -272,12 +336,52 @@ class _BoardLayoutState extends CardLayoutState<BoardLayout> {
     );
   }
 
+  double _strength(String? refused) => refused == null ? 1 : 0.45;
+
+  Widget _foot(JoinedData joined, _Column column, String? refused) {
+    if (refused != null) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: WsMetrics.space1),
+        child: Text(refused, style: smallStyle(context.ws.textMuted)),
+      );
+    }
+    final offered = joined.offered({
+      ...JoinedData.wanted(widget.tab.filters),
+      widget.group!.id: column.group.value,
+    });
+    if (_entering == _key(column.group.value) && offered.isNotEmpty) {
+      return NewRowEntry(
+        data: joined,
+        offered: offered,
+        filters: widget.tab.filters,
+        onClose: () => setState(() => _entering = null),
+      );
+    }
+    return InkWell(
+      borderRadius: BorderRadius.circular(WsMetrics.radius),
+      onTap: offered.isEmpty ? null : () => unawaited(_add(column)),
+      child: SizedBox(
+        height: 28,
+        child: NewRowButton(data: joined, offered: offered.keys),
+      ),
+    );
+  }
+
   Widget _column(_Column column, double? height) {
     final ws = context.ws;
     final group = widget.group!;
     final data = widget.data;
     final more = column.group.count - column.rows.length;
+    final refused = switch (_dragged) {
+      final dragged? => _refusal(dragged, column),
+      null => null,
+    };
+    Widget stepping(Widget child) => joined == null
+        ? child
+        : Opacity(opacity: _strength(refused), child: child);
     return DragTarget<BridgeRow>(
+      onWillAcceptWithDetails: (offered) =>
+          _refusal(offered.data, column) == null,
       onAcceptWithDetails: (dropped) => _dropped(dropped.data, column, null),
       builder: (context, offered, _) => Container(
         key: const Key('board column'),
@@ -294,30 +398,32 @@ class _BoardLayoutState extends CardLayoutState<BoardLayout> {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              SizedBox(
-                key: const Key('column header'),
-                height: 28,
-                child: Row(
-                  children: [
-                    Flexible(
-                      child: GroupLabel(
-                        field: group,
-                        value: column.group.value,
-                        days: data.dayFormat,
-                        numbers: data.numbers,
-                        unit: groupUnitOf(widget.tab),
+              stepping(
+                SizedBox(
+                  key: const Key('column header'),
+                  height: 28,
+                  child: Row(
+                    children: [
+                      Flexible(
+                        child: GroupLabel(
+                          field: group,
+                          value: column.group.value,
+                          days: data.dayFormat,
+                          numbers: data.numbers,
+                          unit: groupUnitOf(widget.tab),
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: WsMetrics.space2),
-                    Text(
-                      data.numbers.format(column.group.count),
-                      style: compactStyle(ws.textFaint),
-                    ),
-                  ],
+                      const SizedBox(width: WsMetrics.space2),
+                      Text(
+                        data.numbers.format(column.group.count),
+                        style: compactStyle(ws.textFaint),
+                      ),
+                    ],
+                  ),
                 ),
               ),
               const SizedBox(height: WsMetrics.space1),
-              for (final row in column.rows) _card(row, column),
+              for (final row in column.rows) stepping(_card(row, column)),
               if (more > 0)
                 TextButton(
                   onPressed: () {
@@ -327,20 +433,23 @@ class _BoardLayoutState extends CardLayoutState<BoardLayout> {
                   },
                   child: Text('${data.numbers.format(more)} more'),
                 ),
-              InkWell(
-                borderRadius: BorderRadius.circular(WsMetrics.radius),
-                onTap: () => unawaited(_add(column)),
-                child: SizedBox(
-                  height: 28,
-                  child: Row(
-                    children: [
-                      Icon(LucideIcons.plus, size: 14, color: ws.textFaint),
-                      const SizedBox(width: WsMetrics.space2),
-                      Text('New', style: compactStyle(ws.textFaint)),
-                    ],
+              if (joined case final joined?)
+                _foot(joined, column, refused)
+              else
+                InkWell(
+                  borderRadius: BorderRadius.circular(WsMetrics.radius),
+                  onTap: () => unawaited(_add(column)),
+                  child: SizedBox(
+                    height: 28,
+                    child: Row(
+                      children: [
+                        Icon(LucideIcons.plus, size: 14, color: ws.textFaint),
+                        const SizedBox(width: WsMetrics.space2),
+                        Text('New', style: compactStyle(ws.textFaint)),
+                      ],
+                    ),
                   ),
                 ),
-              ),
             ],
           ),
         ),

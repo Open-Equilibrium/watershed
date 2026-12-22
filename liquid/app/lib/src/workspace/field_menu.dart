@@ -470,7 +470,10 @@ class FieldMenus extends ChangeNotifier {
     required this.format,
     required this.remove,
     required this.confirm,
+    this.custom,
   });
+
+  final Widget Function(BridgeField field)? custom;
 
   final BridgeField? Function(String? id) fieldOf;
 
@@ -563,6 +566,7 @@ class FieldMenus extends ChangeNotifier {
   Widget view(BuildContext context) {
     final field = fieldOf(open);
     if (field == null) return const SizedBox.shrink();
+    if (custom case final custom?) return custom(field);
     return FieldMenu(
       field: field,
       name: name,

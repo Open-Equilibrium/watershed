@@ -19,6 +19,7 @@ extension _TableBlockEdits on _TableBlockState {
   }
 
   Future<void> _insertRow(String? after) async {
+    if (_joinedNow case final data?) return _insertInto(data, after);
     try {
       final added = await _table.write(
         _table.change(BridgeMutationKind.addRow, after: after),
@@ -28,14 +29,17 @@ extension _TableBlockEdits on _TableBlockState {
   }
 
   BridgeRow? _rowNamed(String row) {
-    final index = _rows.indexWhere((shown) => shown.id == row);
+    final index = _indexOf(row);
     return index == null ? null : _rows.at(index);
   }
 
   Future<void> _rowDropped(String row, int rowIndex) async {
     final target = _rows.at(rowIndex);
     final dragged = _rowNamed(row);
-    if (target == null || dragged == null || target.id == row) return;
+    if (target == null || dragged == null || rowKey(target) == row) return;
+    if (_joinedNow case final data?) {
+      return _movedInView(data, dragged, target, rowIndex);
+    }
     final grouped = _grouping;
     final value = grouped == null
         ? null
@@ -67,6 +71,12 @@ extension _TableBlockEdits on _TableBlockState {
     final grouped = _grouping;
     final dragged = _rowNamed(row);
     if (grouped == null || dragged == null) return;
+    if (_joinedNow case final data?) {
+      if (data.refusal(dragged, grouped, value) == null) {
+        data.regroup(dragged, grouped, value).ignore();
+      }
+      return;
+    }
     if (sameGroup(cellOf(dragged, grouped.id) ?? emptyValue, value)) return;
     try {
       await _setCell(dragged, grouped, value);
@@ -75,12 +85,21 @@ extension _TableBlockEdits on _TableBlockState {
 
   Future<void> _removeRow(String row) async {
     if (_rowNamed(row) case final shown?) {
-      await deleteRow(context, _table, shown);
+      await deleteRow(
+        context,
+        TableWriter(widget.views, shown.table ?? _block),
+        shown,
+      );
     }
   }
 
-  void _openRow(String row, {bool aside = false}) =>
-      unawaited(_table.openRow(row, aside: aside));
+  void _openRow(String key, {bool aside = false}) {
+    final (row, database) = (_rowNamed(key), _database);
+    if (row == null || database == null) return;
+    unawaited(
+      _data(database, _cells.numbers, _cells.days).open(row, aside: aside),
+    );
+  }
 
   Future<void> _takeFilterValue(String row) async {
     for (final filter in _liveFilters) {
@@ -95,9 +114,15 @@ extension _TableBlockEdits on _TableBlockState {
     await _table.linkHere(row, _liveFilters);
   }
 
-  Future<String> _addOption(BridgeField field, String name, int color) async {
-    final added = await _table.write(
-      _table.change(
+  Future<String> _addOption(
+    BridgeRow row,
+    BridgeField field,
+    String name,
+    int color,
+  ) async {
+    final table = TableWriter(widget.views, row.table ?? _block);
+    final added = await table.write(
+      table.change(
         BridgeMutationKind.addOption,
         field: field.id,
         text: name,
@@ -108,6 +133,7 @@ extension _TableBlockEdits on _TableBlockState {
   }
 
   Future<void> _addRow() async {
+    if (_overTables) return _update(() => _entering = true);
     _rowsWriting++;
     try {
       final added = await _table.write(
@@ -124,6 +150,7 @@ extension _TableBlockEdits on _TableBlockState {
   }
 
   void _togglePanel() {
+    if (_overTables) return _openFields();
     if (_panel.isShowing) return _panel.hide();
     _fieldMenus.close();
     _panelOpened++;

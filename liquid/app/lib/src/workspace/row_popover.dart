@@ -63,7 +63,7 @@ class _RowPopoverState extends State<RowPopover> {
     super.dispose();
   }
 
-  TableData get _data => widget.data;
+  TableData get _data => widget.data.of(widget.row);
 
   Future<void> _readExcerpt() async {
     try {
@@ -80,7 +80,7 @@ class _RowPopoverState extends State<RowPopover> {
 
   void _open({bool write = false}) {
     widget.onClose();
-    unawaited(_data.openRow(widget.row.id, write: write));
+    unawaited(widget.data.open(widget.row, write: write));
   }
 
   KeyEventResult _key(KeyEvent event) {

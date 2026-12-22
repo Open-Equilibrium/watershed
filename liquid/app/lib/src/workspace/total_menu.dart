@@ -20,9 +20,11 @@ class TotalMenu extends StatelessWidget {
     required this.numeric,
     required this.chosen,
     required this.onPick,
+    this.formula = true,
   });
 
   final bool numeric;
+  final bool formula;
   final BridgeTotal? chosen;
   final ValueChanged<BridgeTotal?> onPick;
 
@@ -36,7 +38,7 @@ class TotalMenu extends StatelessWidget {
             total == BridgeTotal.empty ||
             total == BridgeTotal.filled ||
             total == BridgeTotal.formula)
-          total,
+          if (formula || total != BridgeTotal.formula) total,
     ];
     return Menu(
       key: const Key('total menu'),
