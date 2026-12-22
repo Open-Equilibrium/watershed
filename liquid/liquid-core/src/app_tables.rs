@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use automerge::AutoCommit;
 use automerge::transaction::Transactable;
@@ -6,8 +6,8 @@ use automerge::transaction::Transactable;
 use automerge::{ObjType, ROOT};
 
 use crate::app::{
-    CONNECTIONS, Declaration, DeclaredTable, ENTRY, OWNING_APP, kind_of, read_connections,
-    read_files,
+    CONNECTIONS, Declaration, DeclaredField, DeclaredTable, ENTRY, OWNING_APP, kind_of,
+    read_connections, read_files,
 };
 use crate::model::{self, TABLES};
 use crate::store::Store;
@@ -190,7 +190,10 @@ impl<S: Store> Workspace<S> {
         for field in &database.fields {
             let holds = |option: Option<&Cell>| {
                 index.entries().any(|(_, cells)| match option {
-                    Some(cell) => cells.get(field.id.as_str()) == Some(cell),
+                    Some(cell) => {
+                        let wanted = crate::Match::AnyOf(cell.clone());
+                        crate::database_query::matches(cells.get(field.id.as_str()), &wanted)
+                    }
                     None => cells
                         .get(field.id.as_str())
                         .is_some_and(|cell| *cell != Cell::Empty),
@@ -206,8 +209,17 @@ impl<S: Store> Workspace<S> {
                 }
                 continue;
             };
-            if kind_of(&declared.kind)? != field.kind || field.kind != FieldKind::Select {
+            if kind_of(&declared.kind)? != field.kind {
                 continue;
+            }
+            if field.several && !holds_several(declared) {
+                let crowded = database::surplus(index, &database, &field.id, (0, 0))?.count;
+                if crowded > 0 {
+                    drops.push(format!(
+                        "all but one value of {} of {}",
+                        field.name, known.name
+                    ));
+                }
             }
             for option in &field.options {
                 if !declared.options.contains(&option.name)
@@ -247,15 +259,19 @@ fn declare_fields(
             .find(|field| field.name == declared.name);
         let (field, options) = match existing {
             Some(field) => {
+                let several = holds_several(declared);
                 if field.kind != kind {
-                    database::set_kind(doc, index, table, &field.id, kind)?;
+                    let several = kind == FieldKind::Select && several;
+                    database::set_kind(doc, index, table, &field.id, (kind, several))?;
                 }
+                hold(doc, index, table, &field.id, several)?;
                 (field.id.clone(), field.options.clone())
             }
-            None => (
-                database::add_field(doc, table, Place::Last, &declared.name, kind)?,
-                Vec::new(),
-            ),
+            None => {
+                let made = database::add_field(doc, table, Place::Last, &declared.name, kind)?;
+                hold(doc, index, table, &made, holds_several(declared))?;
+                (made, Vec::new())
+            }
         };
         if kind == FieldKind::Select {
             declare_options(doc, index, table, &field, &options, &declared.options)?;
@@ -270,6 +286,24 @@ fn declare_fields(
         }
     }
     Ok(())
+}
+
+fn hold(
+    doc: &mut AutoCommit,
+    index: &mut database::Index,
+    table: &BlockId,
+    field: &FieldId,
+    several: bool,
+) -> Result<(), Error> {
+    let names = HashMap::new();
+    match database::set_several(doc, index, table, field, several, None, &names) {
+        Err(Error::NoChange | Error::WrongKind) => Ok(()),
+        changed => changed,
+    }
+}
+
+fn holds_several(declared: &DeclaredField) -> bool {
+    declared.several.unwrap_or(declared.kind == "link")
 }
 
 fn declare_options(

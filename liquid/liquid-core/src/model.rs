@@ -306,6 +306,10 @@ fn entry_of(doc: &AutoCommit, id: &str, obj: &ObjId) -> Option<Entry> {
     })
 }
 
+pub(crate) fn entry_in(doc: &AutoCommit, map: &ObjId, id: &str) -> Option<Entry> {
+    entry_of(doc, id, &child(doc, map, id)?)
+}
+
 pub(crate) fn sorted_in(doc: &AutoCommit, map: &ObjId) -> Vec<Entry> {
     let mut entries: Vec<Entry> = doc
         .map_range(map, ..)

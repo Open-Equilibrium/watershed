@@ -13,8 +13,14 @@ use crate::row_page::id_of;
 use crate::store::Store;
 use crate::{
     BlockId, Cell, Created, Document, FieldId, FieldKind, Mutation, PageId, Place, Row, RowId,
-    TableEntry, Workspace,
+    TableEntry, ValueChange, Workspace,
 };
+
+fn listed(text: &str) -> Option<Vec<String>> {
+    text.starts_with('[')
+        .then(|| serde_json::from_str(text).ok())
+        .flatten()
+}
 
 pub(crate) fn cell_of(field: &Field, text: &str) -> Result<Cell, Failure> {
     let wrong = || {
@@ -33,12 +39,24 @@ pub(crate) fn cell_of(field: &Field, text: &str) -> Result<Cell, Failure> {
             _ => return Err(wrong()),
         }),
         FieldKind::Select => {
-            let option = field
-                .options
-                .iter()
-                .find(|option| option.name == text)
-                .ok_or_else(wrong)?;
-            Cell::Select(option.id.clone())
+            let named = |name: &str| field.options.iter().find(|option| option.name == name);
+            let given = match named(text) {
+                Some(option) => vec![option.id.clone()],
+                None => listed(text)
+                    .and_then(|names| {
+                        names
+                            .iter()
+                            .map(|name| Some(named(name)?.id.clone()))
+                            .collect()
+                    })
+                    .ok_or_else(wrong)?,
+            };
+            match given.as_slice() {
+                [] => Cell::Empty,
+                [option] => Cell::Select(option.clone()),
+                _ if !field.several => return Err(wrong()),
+                _ => Cell::Options(given),
+            }
         }
         _ => {
             return Err(Failure::new(
@@ -87,26 +105,16 @@ fn readable_field<'a>(
     Ok(field)
 }
 
-fn assigned<'a>(
-    database: &'a Database,
-    hidden: Option<&[FieldId]>,
-    pair: &str,
-) -> Result<(&'a Field, Cell), Failure> {
-    let (name, value) = pair
-        .split_once('=')
-        .ok_or_else(|| usage(format!("{pair} is not =-separated")))?;
-    let field = match hidden {
-        Some(hidden) => readable_field(database, hidden, name)?,
-        None => field_named(database, name)?,
-    };
-    Ok((field, cell_of(field, value)?))
+fn split(pair: &str) -> Result<(&str, &str), Failure> {
+    pair.split_once('=')
+        .ok_or_else(|| usage(format!("{pair} is not =-separated")))
 }
 
-fn set_cells(database: &Database, call: &Call) -> Result<Vec<(FieldId, Cell)>, Failure> {
-    let pairs = call.strings("set")?.into_iter();
-    pairs
-        .map(|pair| assigned(database, None, pair).map(|(field, cell)| (field.id.clone(), cell)))
-        .collect()
+pub(crate) fn any_of(field: &Field) -> Field {
+    Field {
+        several: true,
+        ..field.clone()
+    }
 }
 
 fn row_id(call: &Call) -> Result<RowId, Failure> {
@@ -115,6 +123,72 @@ fn row_id(call: &Call) -> Result<RowId, Failure> {
 }
 
 impl<S: Store> Workspace<S> {
+    fn given_cell(&mut self, call: &Call, field: &Field, text: &str) -> Result<Cell, Failure> {
+        if field.kind != FieldKind::Link {
+            return cell_of(field, text);
+        }
+        let wrong = |given: &str| {
+            let told = format!("{given} is no row {} can link to.", field.name);
+            Failure::new("bad_value", told)
+        };
+        let target = field.link.as_ref().ok_or_else(|| wrong(text))?;
+        if !self.may_read(call, &Scope::Table(target.clone()))? {
+            let told = format!(
+                "The agent's Role does not allow read on what {} links to.",
+                field.name
+            );
+            return Err(Failure::new("denied", told));
+        }
+        let given = listed(text).unwrap_or_else(|| vec![text.to_owned()]);
+        if given.len() > 1 && !field.several {
+            return Err(wrong(text));
+        }
+        let names = self.row_names(target)?;
+        let shown = self.database(target)?.ok_or_else(|| missing("Table"))?;
+        let hidden = self.hidden_fields(call.permission, target, &shown, &[])?;
+        let titles = shown
+            .fields
+            .first()
+            .is_some_and(|first| !hidden.contains(&first.id));
+        let mut linked = Vec::new();
+        for asked in given {
+            let mut titled = names
+                .iter()
+                .filter(|(_, (name, _))| titles && *name == asked);
+            let row = match (RowId::parse(&asked), titled.next(), titled.next()) {
+                (Some(row), _, _) if names.contains_key(&row) => row,
+                (_, Some((row, _)), None) => row.clone(),
+                _ => return Err(wrong(&asked)),
+            };
+            linked.push(row);
+        }
+        Ok(if linked.is_empty() {
+            Cell::Empty
+        } else {
+            Cell::Links(linked)
+        })
+    }
+
+    fn given_cells(
+        &mut self,
+        call: &Call,
+        database: &Database,
+        key: &str,
+    ) -> Result<Vec<(FieldId, Cell)>, Failure> {
+        let mut cells = Vec::new();
+        for pair in call.strings(key)? {
+            let (name, text) = split(pair)?;
+            let field = field_named(database, name)?;
+            let values = matches!(field.kind, FieldKind::Select | FieldKind::Link);
+            if key != "set" && !(values && field.several) {
+                let told = format!("{} holds one value, so it takes --set.", field.name);
+                return Err(Failure::new("bad_value", told));
+            }
+            cells.push((field.id.clone(), self.given_cell(call, field, text)?));
+        }
+        Ok(cells)
+    }
+
     pub(crate) fn readable_tables(&mut self, call: &Call) -> Result<Vec<TableEntry>, Failure> {
         let mut found = Vec::new();
         for table in self.tables()? {
@@ -173,6 +247,12 @@ impl<S: Store> Workspace<S> {
                             .map(|option| option.name.clone())
                             .collect::<Vec<_>>()
                     );
+                }
+                if matches!(field.kind, FieldKind::Select | FieldKind::Link) {
+                    value["several"] = json!(field.several);
+                }
+                if let Some(target) = &field.link {
+                    value["table"] = json!(target.to_string());
                 }
                 if !field.formula.is_empty() {
                     value["formula"] = json!(field.formula);
@@ -245,11 +325,11 @@ impl<S: Store> Workspace<S> {
         let hidden = self.hidden_fields(call.permission, &table, &database, &[])?;
         let mut filters = Vec::new();
         for pair in call.strings("where")? {
-            let (field, cell) = assigned(&database, Some(&hidden), pair)?;
-            filters.push(Filter {
-                field: field.id.clone(),
-                matches: Match::Is(cell),
-            });
+            let (name, text) = split(pair)?;
+            let field = any_of(readable_field(&database, &hidden, name)?);
+            let matches = Match::of(self.given_cell(call, &field, text)?);
+            let field = field.id;
+            filters.push(Filter { field, matches });
         }
         let mut sorts = Vec::new();
         for spec in call.strings("sort")? {
@@ -284,7 +364,7 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn row_add(&mut self, call: &mut Call) -> Answer {
         let (block, database) = self.table_named(call)?;
-        let cells = set_cells(&database, call)?;
+        let cells = self.given_cells(call, &database, "set")?;
         let filled = !cells.is_empty();
         let add = Mutation::AddRow {
             block,
@@ -308,11 +388,29 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn row_set(&mut self, call: &mut Call) -> Answer {
         let (block, database) = self.table_named(call)?;
         let row = row_id(call)?;
-        let cells = set_cells(&database, call)?;
-        if cells.is_empty() {
+        let cells = self.given_cells(call, &database, "set")?;
+        let mut values = Vec::new();
+        for (field, add) in self.given_cells(call, &database, "add")? {
+            let remove = Cell::Empty;
+            values.push(ValueChange { field, add, remove });
+        }
+        for (field, remove) in self.given_cells(call, &database, "remove")? {
+            let add = Cell::Empty;
+            values.push(ValueChange { field, add, remove });
+        }
+        if cells.is_empty() && values.is_empty() {
             return Ok(Value::Null);
         }
-        let set = Mutation::SetCells { block, row, cells };
+        let set = if values.is_empty() {
+            Mutation::SetCells { block, row, cells }
+        } else {
+            Mutation::ChangeValues {
+                block,
+                row,
+                cells,
+                values,
+            }
+        };
         Ok(answer(&self.write_as(call, set)?))
     }
 

@@ -51,7 +51,8 @@ commands! {
     "view rows" => " <view> [--tab name] [--where column=value] [--sort column[:desc]] [--limit n] [--cursor c]",
         ["view"], ["tab", "where", "sort", "limit", "cursor"], [];
     "row add" => " <table> [--set field=value]...", ["table"], ["set"], [];
-    "row set" => " <table> <row> [--set field=value]...", ["table", "row"], ["set"], [];
+    "row set" => " <table> <row> [--set field=value]... [--add field=value]... [--remove field=value]...",
+        ["table", "row"], ["set", "add", "remove"], [];
     "row rm" => " <table> <row>", ["table", "row"], [], [];
     "proposals" => "", [], [], [];
     "history" => " [--mine] [--limit n]", [], ["limit"], ["mine"];
@@ -105,7 +106,9 @@ Rows are read with table rows (filters, sorts, a limit and a cursor) and changed
 A row can have a Page of its own with more text: table rows then gives its id as \"page\", and page read takes that id or the row's id. A row Page belongs to its row: it has no title of its own and is not listed by pages.
 table rows returns a cursor while more rows remain: pass it back as --cursor to read the next page.
 A Table's fields are named by their name or id in --set field=value and --where field=value.
-table read <table> returns its fields (name, kind, the option names of a select, and the formula text where there is one) and the Views that show it.
+A select or link field holds one value or several; table read tells which (\"several\"). Set several as a list: --set 'Labels=[\"Export\",\"Safari\"]'; an empty list clears it. row set --add Labels=Export and --remove Labels=Export change one value and leave the others. A link takes a row's id, or its title when only one row has it.
+--where Labels=Export finds the rows that have the value, also among others; a list finds those with any of its values.
+table read <table> returns its fields (name, kind, the option names of a select, the table a link leads to, and the formula text where there is one) and the Views that show it.
 A View can show the rows of several Tables. view rows <view> reads them as its tab does, also for a View of one Table: each row names its table and its cells by column. Change a row with row set in its own table. incomplete is true when the View has Tables you may not read: their rows, counts and names are left out.
 ";
 

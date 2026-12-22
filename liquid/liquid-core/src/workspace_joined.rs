@@ -343,6 +343,7 @@ impl<S: Store> Workspace<S> {
         table: &BlockId,
         field: &FieldId,
         kind: crate::FieldKind,
+        several: bool,
     ) -> Result<database::Conversion, Error> {
         let known = self.database(table)?.ok_or(Error::NotFound)?;
         let (rows, _) = self.valued_rows(table)?;
@@ -351,7 +352,7 @@ impl<S: Store> Workspace<S> {
             table,
             known.field(field)?,
             &rows,
-            kind,
+            (kind, several),
         )
     }
 

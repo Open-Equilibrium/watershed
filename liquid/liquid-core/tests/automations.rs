@@ -136,6 +136,7 @@ fn moving_into_a_group_fires_change_and_test_uses_only_the_last_row() {
         row: first,
         place: Place::After(last),
         group: Some((b.category.clone(), Select(b.review.clone()))),
+        from: None,
     });
     assert_eq!(moved.ran.len(), 1);
     assert_eq!(moved.ran[0].notices, ["Changed"]);

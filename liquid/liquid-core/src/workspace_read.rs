@@ -353,7 +353,10 @@ impl<S: Store> Workspace<S> {
         Ok(())
     }
 
-    fn row_names(&mut self, table: &BlockId) -> Result<HashMap<RowId, (String, bool)>, Error> {
+    pub(crate) fn row_names(
+        &mut self,
+        table: &BlockId,
+    ) -> Result<HashMap<RowId, (String, bool)>, Error> {
         let Some(database) = self.database(table)? else {
             return Ok(HashMap::new());
         };

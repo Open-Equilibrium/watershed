@@ -455,6 +455,16 @@ fn renamed(mutation: &mut Mutation, from: &RowId, to: &RowId) {
             rename_row(row);
             cells.iter_mut().for_each(|(_, cell)| rename_cell(cell));
         }
+        Mutation::ChangeValues {
+            row, cells, values, ..
+        } => {
+            rename_row(row);
+            cells.iter_mut().for_each(|(_, cell)| rename_cell(cell));
+            for change in values {
+                rename_cell(&mut change.add);
+                rename_cell(&mut change.remove);
+            }
+        }
         Mutation::AddRow { cells, .. } => {
             cells.iter_mut().for_each(|(_, cell)| rename_cell(cell));
         }
@@ -779,7 +789,7 @@ fn filters_of(
             let matches = if given.is_null() {
                 Match::Empty
             } else {
-                Match::Is(cell_of(field, given)?)
+                Match::of(cell_of(field, given)?)
             };
             Ok(Filter {
                 field: field.id.clone(),
@@ -828,6 +838,13 @@ fn cell_of(field: &Field, value: &Value) -> Result<Cell, Error> {
         }
         (FieldKind::Checkbox, Value::Bool(checked)) => Cell::Checkbox(*checked),
         (FieldKind::Select, Value::String(name)) => Cell::Select(option_named(field, name)?),
+        (FieldKind::Select, Value::Array(names)) if names.is_empty() => Cell::Empty,
+        (FieldKind::Select, Value::Array(names)) => Cell::Options(
+            names
+                .iter()
+                .map(|name| option_named(field, name.as_str().ok_or_else(refused)?))
+                .collect::<Result<Vec<_>, _>>()?,
+        ),
         (FieldKind::Link, Value::Array(ids)) => Cell::Links(
             ids.iter()
                 .map(|id| id.as_str().map(RowId::stored).ok_or_else(refused))

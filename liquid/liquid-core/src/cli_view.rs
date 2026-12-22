@@ -2,12 +2,12 @@ use liquid_channel::{Failure, ROWS_DEFAULT, ROWS_MAX};
 use serde_json::{Map, Value, json};
 
 use crate::cli::{Answer, Call, missing, pick, sorting, usage};
-use crate::cli_table::cell_of;
+use crate::cli_table::{any_of, cell_of};
 use crate::database_query::{Filter, Match, RowQuery, Sort};
 use crate::joined::table_column;
 use crate::joined_query::{Plan, Source};
 use crate::role::Scope;
-use crate::row_json::{cell_json, value_json};
+use crate::row_json::{cell_json, empty_json, value_json};
 use crate::row_page::id_of;
 use crate::store::Store;
 use crate::{
@@ -45,7 +45,7 @@ fn wanted(plan: &Plan, pair: &str) -> Result<Filter, Failure> {
         .split_once('=')
         .ok_or_else(|| usage(format!("{pair} is not =-separated")))?;
     let field = &column_named(plan, name)?.field;
-    let cell = cell_of(field, value).map_err(|failure| {
+    let cell = cell_of(&any_of(field), value).map_err(|failure| {
         if field.options.is_empty() {
             return failure;
         }
@@ -65,7 +65,7 @@ fn wanted(plan: &Plan, pair: &str) -> Result<Filter, Failure> {
     })?;
     Ok(Filter {
         field: field.id.clone(),
-        matches: Match::Is(cell),
+        matches: Match::of(cell),
     })
 }
 
@@ -87,7 +87,7 @@ fn row_listed(plan: &Plan, member: &Source, group: Option<&FieldId>, row: &Joine
             (None, Ok(field)) => row
                 .row
                 .cell(native)
-                .map_or(Value::Null, |cell| cell_json(field, cell)),
+                .map_or_else(|| empty_json(field), |cell| cell_json(field, cell)),
             (None, Err(_)) => Value::Null,
         };
         cells.insert(name, shown);

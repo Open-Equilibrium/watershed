@@ -753,3 +753,37 @@ fn additional_views_share_app_data_but_do_not_confer_owner_access() {
     assert_eq!(query_value(&mut w, &p, &app, "open"), json!(["Walk"]));
     assert_eq!(w.apps().unwrap().len(), 1);
 }
+
+const LABELLED: &str = r#"import { app, query, action, table, text, select } from "liquid:app";
+const tickets = table("Tickets", {name:text(),labels:select(["Export","Safari"],{several:true})});
+export default app({tables:{tickets},
+ queries:{all:query(db=>db.table(tickets).list().map(row=>row.fields.labels)),
+  safari:query(db=>db.table(tickets).list({filter:{labels:"Safari"}}).length),
+  either:query(db=>db.table(tickets).list({filter:{labels:["Export","Safari"]}}).length)},
+ actions:{add:action({description:"Add",args:{labels:select(["Export","Safari"],{several:true})}},(db,args)=>
+   db.table(tickets).insert({name:"x",labels:args.labels}))}});"#;
+
+#[test]
+fn an_app_reads_and_writes_several_values_and_asks_before_it_keeps_only_one() {
+    let (mut w, _, p) = app_workspace();
+    let (app, _) = create_app(&mut w, &p, LABELLED);
+    let add = |w: &mut Workspace, labels: Value| {
+        w.run_action(&p, &app, &owner_call(), "add", json!({ "labels": labels }))
+    };
+    add(&mut w, json!(["Safari", "Export"])).unwrap();
+    add(&mut w, json!(["Export"])).unwrap();
+    add(&mut w, json!([])).unwrap();
+    assert!(app_error(add(&mut w, json!(["Lost"]))).contains("labels"));
+    let all = query_value(&mut w, &p, &app, "all");
+    assert_eq!(all, json!([["Export", "Safari"], ["Export"], []]));
+    assert_eq!(query_value(&mut w, &p, &app, "safari"), 1);
+    assert_eq!(query_value(&mut w, &p, &app, "either"), 2);
+
+    let one = LABELLED.replacen(",{several:true}", "", 1);
+    draft_file(&mut w, &p, &app, "app.ts", &one);
+    let refused = app_error(apply_draft(&mut w, &p, &app, 2, "One label", false));
+    assert!(refused.contains("all but one value of labels"), "{refused}");
+    apply_draft(&mut w, &p, &app, 2, "One label", true).unwrap();
+    let all = query_value(&mut w, &p, &app, "all");
+    assert_eq!(all, json!(["Export", "Export", null]));
+}

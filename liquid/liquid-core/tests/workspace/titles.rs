@@ -91,6 +91,7 @@ fn each_change_is_recorded_under_a_title_naming_what_it_changed() {
             row: second.clone(),
             place: Place::First,
             group: None,
+            from: None,
         },
         "Moved a row of “Spend”",
     );

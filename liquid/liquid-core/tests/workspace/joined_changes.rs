@@ -21,6 +21,7 @@ fn move_row(desk: &mut Desk, from: ViewRow, place: Place<ViewRow>) {
         row: from.row,
         place,
         group: None,
+        from: None,
     };
     apply(&mut desk.w, moved).unwrap();
 }
@@ -121,6 +122,7 @@ fn a_dropped_card_takes_the_columns_value_of_its_own_table() {
         row: refund.clone(),
         place: Place::After(after),
         group: Some((field.clone(), Cell::Select(backlog.clone()))),
+        from: None,
     };
     apply(&mut desk.w, drop).unwrap();
     let groups = desk.groups(&Permission::Owner, &all(), &status);
@@ -189,6 +191,7 @@ fn writing_through_a_view_needs_the_rows_own_table() {
             row: desk.requests.rows[0].clone(),
             place: Place::First,
             group: None,
+            from: None,
         },
         Mutation::AddColumn {
             page: desk.page.clone(),
@@ -507,6 +510,7 @@ fn an_automation_runs_for_a_row_added_and_moved_through_a_view() {
             desk.requests.status.clone(),
             Cell::Select(desk.requests.values[1].clone()),
         )),
+        from: None,
     };
     apply(&mut desk.w, drop).unwrap();
     assert_eq!(customer_of(&mut desk), Some(Cell::Text("Moved".into())));
@@ -637,6 +641,7 @@ fn a_view_writes_only_into_its_own_tables() {
         row: row.row.clone(),
         place,
         group: (row.table == ideas).then(|| cell.clone()),
+        from: None,
     };
     let outside = at(&ideas, &idea);
     let inside = at(&desk.tickets.id, &desk.tickets.rows[0]);

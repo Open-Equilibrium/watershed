@@ -128,8 +128,8 @@ fn quoted(name: &str) -> String {
 fn purged_title(kind: &str) -> &'static str {
     match kind {
         "EditText" | "AddSection" | "EditSection" | "BreakSection" | "JoinSection" => "Edited text",
-        "SetCell" | "SetCells" | "AddRow" | "RemoveRow" | "MoveRow" | "AddViewRow"
-        | "MoveViewRow" => "Changed rows",
+        "SetCell" | "SetCells" | "ChangeValues" | "AddRow" | "RemoveRow" | "MoveRow"
+        | "AddViewRow" | "MoveViewRow" => "Changed rows",
         "AddSource"
         | "RenameSource"
         | "RemoveSource"
@@ -142,7 +142,9 @@ fn purged_title(kind: &str) -> &'static str {
         | "MoveSourceTab"
         | "RemoveSourceTab" => "Changed a Source",
         "AddField" | "RenameField" | "RemoveField" | "SetFieldFormula" | "AddOption"
-        | "SetOption" | "RemoveOption" | "SetFieldKind" | "SetFieldFormat" => "Changed fields",
+        | "SetOption" | "RemoveOption" | "SetFieldSeveral" | "SetFieldKind" | "SetFieldFormat" => {
+            "Changed fields"
+        }
         "Proposed" | "Denied" => "Proposal",
         _ => "Changed a Block",
     }
@@ -652,6 +654,7 @@ impl<S: Store> Workspace<S> {
                 | Mutation::SetOption { block, .. }
                 | Mutation::RemoveOption { block, .. }
                 | Mutation::SetFieldKind { block, .. }
+                | Mutation::SetFieldSeveral { block, .. }
                 | Mutation::SetFieldFormat { block, .. } => {
                     format!("Changed the fields of {}", table(self, block))
                 }
@@ -670,7 +673,7 @@ impl<S: Store> Workspace<S> {
                 Mutation::SetCell { block, .. } | Mutation::SetFirstCell { block, .. } => {
                     format!("Changed a cell of {}", table(self, block))
                 }
-                Mutation::SetCells { block, .. } => {
+                Mutation::SetCells { block, .. } | Mutation::ChangeValues { block, .. } => {
                     format!("Changed cells of {}", table(self, block))
                 }
                 Mutation::CreateAutomation { setup } => {

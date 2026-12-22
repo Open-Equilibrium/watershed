@@ -8,6 +8,7 @@ use crate::revision_changes::{object, paths};
 const ROWS: &str = "rows";
 const CELLS: &str = "cells";
 use crate::store::Store;
+use crate::values::field_of;
 use crate::workspace::Workspace;
 use crate::{
     Action, ActionId, Actor, BlockId, Document, Error, FieldId, Operation, Origin, PageId, RowId,
@@ -222,12 +223,12 @@ impl<S: Store> Workspace<S> {
                                 }
                                 [CELLS, field, ..]
                                     if !added.contains(&(*table, *row))
-                                        && seen.insert(key("cell", field)) =>
+                                        && seen.insert(key("cell", field_of(field))) =>
                                 {
                                     marks.cells.push((
                                         BlockId::stored(table),
                                         RowId::stored(row),
-                                        FieldId::stored(field),
+                                        FieldId::stored(field_of(field)),
                                         id.clone(),
                                     ));
                                 }

@@ -69,6 +69,7 @@ mod store;
 mod tab;
 mod text_diff;
 mod total;
+mod values;
 mod workspace;
 mod workspace_commit;
 pub use agent::{LIQUID_AI, OTHER_AGENTS, sensitive_kind};
@@ -122,7 +123,7 @@ pub use conversation::{
 };
 pub use database::{
     Conversion, Database, Field, MAX_FIELDS, MAX_FILES, MAX_OPTIONS, NumberFormat, NumberStyle,
-    Row, SelectOption,
+    Row, SelectOption, Surplus,
 };
 pub use database_query::{Filter, Group, GroupUnit, MAX_FILTER_TEXT, Match, RowQuery, Rows, Sort};
 pub use drawing::{
@@ -155,7 +156,7 @@ pub use model::{
 };
 pub use mutation::{
     Actor, Applied, Cell, Changed, Created, Error, FieldKind, Limit, Mutation, Origin, Place,
-    Request, TextStyle,
+    Request, TextStyle, ValueChange,
 };
 pub use private_text::{MAX_PRIVATE_TEXT, PrivateText, PrivateTextStore};
 pub use proposal::Proposal;

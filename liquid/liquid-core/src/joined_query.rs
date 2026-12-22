@@ -101,6 +101,7 @@ enum Test {
     Always(bool),
     Cell(Option<FieldId>, Match),
     Option(FieldId, HashSet<OptionId>, bool),
+    Every(FieldId, Vec<HashSet<OptionId>>),
 }
 
 impl Plan {
@@ -262,6 +263,17 @@ impl Source {
         }
         match row.value(self.native(column)?)? {
             Cow::Borrowed(Cell::Select(option)) => self.options.get(option).map(Cow::Borrowed),
+            Cow::Borrowed(Cell::Options(held)) => {
+                let mut shown: Vec<OptionId> = Vec::new();
+                for option in held {
+                    if let Some(Cell::Select(value)) = self.options.get(option)
+                        && !shown.contains(value)
+                    {
+                        shown.push(value.clone());
+                    }
+                }
+                (!shown.is_empty()).then(|| Cow::Owned(Cell::Options(shown)))
+            }
             cell => Some(cell),
         }
     }
@@ -285,7 +297,7 @@ impl Source {
                 _ => Test::Always(false),
             },
             found if field.is_some_and(|field| field.kind == FieldKind::Select) => {
-                let within = |value: Option<&OptionId>| {
+                let within = |value: Option<&OptionId>| -> HashSet<OptionId> {
                     self.options
                         .iter()
                         .filter(|(_, group)| match (value, group) {
@@ -301,6 +313,15 @@ impl Source {
                     }
                     Match::IsNot(Cell::Select(value)) => {
                         Test::Option(native, within(Some(value)), false)
+                    }
+                    Match::AnyOf(Cell::Options(values)) | Match::NoneOf(Cell::Options(values)) => {
+                        let among = values.iter().flat_map(|value| within(Some(value)));
+                        let wanted = matches!(found, Match::AnyOf(_));
+                        Test::Option(native, among.collect(), wanted)
+                    }
+                    Match::AllOf(Cell::Options(values)) => {
+                        let each = values.iter().map(|value| within(Some(value)));
+                        Test::Every(native, each.collect())
                     }
                     Match::Empty | Match::Is(Cell::Empty) => {
                         Test::Option(native, within(None), false)
@@ -389,6 +410,7 @@ impl Source {
                 .any(|field| match row.value(field).as_deref() {
                     Some(Cell::Text(shown)) => shown.to_lowercase().contains(text),
                     Some(Cell::Select(option)) => options.contains(option),
+                    Some(Cell::Options(held)) => held.iter().any(|held| options.contains(held)),
                     _ => false,
                 })
         }
@@ -425,9 +447,18 @@ fn passes(test: &Test, row: &impl QueryRow) -> bool {
         Test::Option(field, among, wanted) => {
             let among = match row.value(field).as_deref() {
                 Some(Cell::Select(option)) => among.contains(option),
+                Some(Cell::Options(held)) => held.iter().any(|option| among.contains(option)),
                 _ => false,
             };
             among == *wanted
+        }
+        Test::Every(field, each) => {
+            let row = row.value(field);
+            each.iter().all(|among| match row.as_deref() {
+                Some(Cell::Select(option)) => among.contains(option),
+                Some(Cell::Options(held)) => held.iter().any(|option| among.contains(option)),
+                _ => false,
+            })
         }
     }
 }
@@ -451,6 +482,12 @@ fn key(cell: Option<&Cell>, positions: &HashMap<&str, usize>) -> Key {
         Some(Cell::Select(option)) => positions
             .get(option.as_str())
             .map_or(Key::Missing, |at| Key::Position(*at)),
+        Some(Cell::Options(held)) => {
+            let places = held
+                .iter()
+                .filter_map(|option| positions.get(option.as_str()));
+            places.min().map_or(Key::Missing, |at| Key::Position(*at))
+        }
         _ => Key::Missing,
     }
 }
