@@ -174,8 +174,9 @@ export async function record(stage, folder, out, { shots = SHOTS, planted = "", 
     }
     if (stage.faults.length > 0) return { faults: [...new Set(stage.faults)] };
     await page.evaluate(async () => {
-      const calm = () => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
-      await calm();
+      const next = globalThis.calmFrame ?? requestAnimationFrame;
+      const calm = () => new Promise(done => next(() => next(done)));
+      do await calm(); while (globalThis.drawing?.size > 0);
       await document.fonts.ready;
       for (const image of document.images) image.loading = "eager";
       await Promise.all([...document.images].map(image => image.decode().catch(() => {})));

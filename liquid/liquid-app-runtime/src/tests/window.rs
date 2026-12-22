@@ -60,6 +60,16 @@ fn a_canvas_from_a_ref_keeps_its_state_and_sends_what_was_drawn_once() {
 }
 
 #[test]
+fn a_property_nobody_sets_leaves_the_colour_as_it_was() {
+    let ui = effect(
+        r##"const pen = canvas.getContext("2d"); pen.fillStyle = "#010203";
+        pen.fillStyle = getComputedStyle(canvas).getPropertyValue("--nowhere"); say(pen.fillStyle);"##,
+    );
+    let seen = run(&ui, &[styled(400, 300), measured()]);
+    assert_eq!(shown(&seen[2]), "#010203", "{:?}", seen[2]);
+}
+
+#[test]
 fn a_canvas_from_a_ref_stays_within_its_bounds() {
     let refused = [
         (r#"canvas.getContext("webgl");"#, "context \\\"2d\\\""),
