@@ -1314,6 +1314,7 @@ class BridgeThreadSummary {
   final bool regeneratingTitle;
   final BridgeThreadPullRequest? pullRequest;
   final List<BridgeLinkedPullRequest>? links;
+  final List<BridgeLinkedIssue>? issues;
 
   const BridgeThreadSummary({
     required this.id,
@@ -1329,6 +1330,7 @@ class BridgeThreadSummary {
     required this.regeneratingTitle,
     this.pullRequest,
     this.links,
+    this.issues,
   });
 
   @override
@@ -1345,7 +1347,8 @@ class BridgeThreadSummary {
       placement.hashCode ^
       regeneratingTitle.hashCode ^
       pullRequest.hashCode ^
-      links.hashCode;
+      links.hashCode ^
+      issues.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1364,5 +1367,6 @@ class BridgeThreadSummary {
           placement == other.placement &&
           regeneratingTitle == other.regeneratingTitle &&
           pullRequest == other.pullRequest &&
-          links == other.links;
+          links == other.links &&
+          issues == other.issues;
 }

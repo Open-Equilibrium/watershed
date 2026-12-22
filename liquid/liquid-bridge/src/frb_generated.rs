@@ -21963,6 +21963,24 @@ impl SseDecode for crate::api::details::BridgeLineageRow {
     }
 }
 
+impl SseDecode for crate::api::git::BridgeLinkedIssue {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_reference = <crate::api::git::BridgeIssueRef>::sse_decode(deserializer);
+        let mut var_source = <String>::sse_decode(deserializer);
+        let mut var_url = <String>::sse_decode(deserializer);
+        let mut var_displayKey = <String>::sse_decode(deserializer);
+        let mut var_title = <String>::sse_decode(deserializer);
+        return crate::api::git::BridgeLinkedIssue {
+            reference: var_reference,
+            source: var_source,
+            url: var_url,
+            display_key: var_displayKey,
+            title: var_title,
+        };
+    }
+}
+
 impl SseDecode for crate::api::git::BridgeLinkedPullRequest {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -25131,6 +25149,8 @@ impl SseDecode for crate::api::session::BridgeThreadSummary {
             <Option<crate::api::session::BridgeThreadPullRequest>>::sse_decode(deserializer);
         let mut var_links =
             <Option<Vec<crate::api::git::BridgeLinkedPullRequest>>>::sse_decode(deserializer);
+        let mut var_issues =
+            <Option<Vec<crate::api::git::BridgeLinkedIssue>>>::sse_decode(deserializer);
         return crate::api::session::BridgeThreadSummary {
             id: var_id,
             title: var_title,
@@ -25145,6 +25165,7 @@ impl SseDecode for crate::api::session::BridgeThreadSummary {
             regenerating_title: var_regeneratingTitle,
             pull_request: var_pullRequest,
             links: var_links,
+            issues: var_issues,
         };
     }
 }
@@ -26886,6 +26907,20 @@ impl SseDecode for Vec<crate::api::details::BridgeLineageRow> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<crate::api::details::BridgeLineageRow>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::git::BridgeLinkedIssue> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::git::BridgeLinkedIssue>::sse_decode(
                 deserializer,
             ));
         }
@@ -29460,6 +29495,19 @@ impl SseDecode for Option<Vec<crate::api::capabilities::BridgeCapabilityText>> {
             return Some(
                 <Vec<crate::api::capabilities::BridgeCapabilityText>>::sse_decode(deserializer),
             );
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<Vec<crate::api::git::BridgeLinkedIssue>> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<Vec<crate::api::git::BridgeLinkedIssue>>::sse_decode(
+                deserializer,
+            ));
         } else {
             return None;
         }
@@ -35996,6 +36044,30 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::details::BridgeLineageRow>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::git::BridgeLinkedIssue {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.reference.into_into_dart().into_dart(),
+            self.source.into_into_dart().into_dart(),
+            self.url.into_into_dart().into_dart(),
+            self.display_key.into_into_dart().into_dart(),
+            self.title.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::git::BridgeLinkedIssue
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::git::BridgeLinkedIssue>
+    for crate::api::git::BridgeLinkedIssue
+{
+    fn into_into_dart(self) -> crate::api::git::BridgeLinkedIssue {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::git::BridgeLinkedPullRequest {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -40173,6 +40245,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::session::BridgeThreadSummary 
             self.regenerating_title.into_into_dart().into_dart(),
             self.pull_request.into_into_dart().into_dart(),
             self.links.into_into_dart().into_dart(),
+            self.issues.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -44045,6 +44118,17 @@ impl SseEncode for crate::api::details::BridgeLineageRow {
     }
 }
 
+impl SseEncode for crate::api::git::BridgeLinkedIssue {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <crate::api::git::BridgeIssueRef>::sse_encode(self.reference, serializer);
+        <String>::sse_encode(self.source, serializer);
+        <String>::sse_encode(self.url, serializer);
+        <String>::sse_encode(self.display_key, serializer);
+        <String>::sse_encode(self.title, serializer);
+    }
+}
+
 impl SseEncode for crate::api::git::BridgeLinkedPullRequest {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -46431,6 +46515,7 @@ impl SseEncode for crate::api::session::BridgeThreadSummary {
             serializer,
         );
         <Option<Vec<crate::api::git::BridgeLinkedPullRequest>>>::sse_encode(self.links, serializer);
+        <Option<Vec<crate::api::git::BridgeLinkedIssue>>>::sse_encode(self.issues, serializer);
     }
 }
 
@@ -47685,6 +47770,16 @@ impl SseEncode for Vec<crate::api::details::BridgeLineageRow> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <crate::api::details::BridgeLineageRow>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::git::BridgeLinkedIssue> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::git::BridgeLinkedIssue>::sse_encode(item, serializer);
         }
     }
 }
@@ -49645,6 +49740,16 @@ impl SseEncode for Option<Vec<crate::api::capabilities::BridgeCapabilityText>> {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <Vec<crate::api::capabilities::BridgeCapabilityText>>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<Vec<crate::api::git::BridgeLinkedIssue>> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <Vec<crate::api::git::BridgeLinkedIssue>>::sse_encode(value, serializer);
         }
     }
 }
