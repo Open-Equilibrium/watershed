@@ -159,18 +159,42 @@ class JoinedData extends TableData {
       }.length >
       1;
 
-  Map<String, BridgeCell> titleFor(String table, String title) {
-    final field = this.table(table).database.fields.firstOrNull;
+  Map<String, BridgeCell>? titleFor(String table, String title) {
+    final field = _titleOf(table);
     final cell = switch (field?.kind) {
       BridgeFieldKind.text => textValue(BridgeCellKind.text, title),
       BridgeFieldKind.number => switch (numbers.tryParse(title)) {
         final number? => numberValue(number),
         null => null,
       },
+      BridgeFieldKind.date => switch (parseDay(title, days)) {
+        final day? => textValue(BridgeCellKind.date, storedDays.format(day)),
+        null => null,
+      },
+      BridgeFieldKind.select => switch (field!.options
+          .where((option) => option.name.toLowerCase() == title.toLowerCase())
+          .firstOrNull) {
+        final option? => textValue(BridgeCellKind.select, option.id),
+        null => null,
+      },
       _ => null,
     };
-    return {?field?.id: ?cell};
+    return cell == null ? null : {field!.id: cell};
   }
+
+  String titleRefusal(String table) {
+    final field = _titleOf(table);
+    final takes = switch (field?.kind) {
+      BridgeFieldKind.number => 'a number',
+      BridgeFieldKind.date => 'a date',
+      BridgeFieldKind.select => 'one of its values',
+      _ => 'no text',
+    };
+    return '“${titled(field?.name)}” in ${nameOf(table)} takes $takes';
+  }
+
+  BridgeField? _titleOf(String table) =>
+      this.table(table).database.fields.firstOrNull;
 
   Map<String, Map<String, BridgeCell>> offered(
     Map<String, BridgeCell> wanted,

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -8,6 +10,7 @@ import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/joined_data.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
+import 'fake_workspace.dart';
 import 'focus_kit.dart';
 import 'page_kit.dart';
 
@@ -101,6 +104,8 @@ void main() {
     WidgetTester tester, {
     BridgeLayout layout = BridgeLayout.table,
     bool joined = true,
+    List<BridgeField>? firstFields,
+    List<BridgeField>? secondFields,
   }) async {
     await kit.show(tester, [
       TablePart([
@@ -114,7 +119,7 @@ void main() {
           'state': pick('done'),
           'owner': text('Ada'),
         }),
-      ], fields: ticketFields),
+      ], fields: firstFields ?? ticketFields),
       TablePart([
         row('q1', {
           'title': text('Refund'),
@@ -126,7 +131,7 @@ void main() {
           'progress': pick('waiting'),
           'size': text('large'),
         }),
-      ], fields: requestFields),
+      ], fields: secondFields ?? requestFields),
     ]);
     [tickets, requests] = [
       for (final view in kit.fake.views[kit.page]!) view.block,
@@ -421,6 +426,176 @@ void main() {
     await tap(tester, find.bySemanticsLabel('Show Table'));
     await key(tester, LogicalKeyboardKey.escape);
     expectOne(inside(card('Refund'), find.text('Requests')));
+  });
+
+  testWidgets('a Board without a select field gets one in every Table of the '
+      'View and groups by it', (tester) async {
+    await showBoth(
+      tester,
+      layout: BridgeLayout.board,
+      firstFields: [ticketFields.first],
+      secondFields: [requestFields.first],
+    );
+    await tap(tester, find.text('Add a select field to all Tables'));
+    expect(kit.applied(BridgeMutationKind.addField), isEmpty);
+    final added = kit.applied(BridgeMutationKind.addColumn).single;
+    expect(added.tables, [tickets, requests]);
+    expect(kit.fake.databases[tickets]!.fields.last.options.length, 3);
+    expect(kit.fake.databases[requests]!.fields.last.options.length, 3);
+    expectOne(column('In progress'));
+    await tester.timedDrag(
+      card('Refund'),
+      tester.getCenter(column('In progress')) -
+          tester.getCenter(card('Refund')),
+      const Duration(milliseconds: 400),
+    );
+    await tester.pumpAndSettle();
+    expectOne(inside(column('In progress'), find.text('Refund')));
+    final status = kit.fake.databases[requests]!.fields.last;
+    expect(held(requests, 'q1', status.id)?.text, status.options[1].id);
+  });
+
+  testWidgets('a Calendar without a date field gets one in every Table of the '
+      'View', (tester) async {
+    await showBoth(tester, layout: BridgeLayout.calendar);
+    await tap(tester, find.text('Add a date field to all Tables'));
+    final added = kit.applied(BridgeMutationKind.addColumn).single;
+    expect(added.tables, [tickets, requests]);
+    expectOne(find.byKey(const Key('calendar span')));
+    expectNone(find.text('Add a date field to all Tables'));
+  });
+
+  testWidgets('a title the first field of its Table does not take stays in '
+      'the line and says so', (tester) async {
+    await showBoth(
+      tester,
+      secondFields: [
+        field('amount', 'Amount', BridgeFieldKind.number),
+        ...requestFields,
+      ],
+    );
+    final typed = find.byKey(const Key('new row title'));
+    String text() => tester.widget<TextField>(typed).controller!.text;
+    const refusal = '“Amount” in Requests takes a number';
+    await tap(tester, find.text('New'));
+    await tap(tester, find.byKey(Key('new in $requests')));
+    await tester.enterText(typed, 'Acme March');
+    await key(tester, LogicalKeyboardKey.enter);
+    expect(kit.applied(BridgeMutationKind.addViewRow), isEmpty);
+    expect(text(), 'Acme March');
+    expectOne(find.text(refusal));
+    await tester.tapAt(const Offset(2, 2));
+    await tester.pumpAndSettle();
+    expect(text(), 'Acme March');
+    await tester.enterText(typed, '12');
+    await tester.pumpAndSettle();
+    expectNone(find.text(refusal));
+    await key(tester, LogicalKeyboardKey.enter);
+    final added = kit.applied(BridgeMutationKind.addViewRow).single;
+    expect(added.cells.single.value.number, 12);
+    await tester.enterText(typed, 'Acme March');
+    await key(tester, LogicalKeyboardKey.enter);
+    await tap(tester, find.byKey(const Key('new row table')));
+    await tap(tester, find.byKey(Key('new in $tickets')));
+    expectNone(find.text(refusal));
+    await key(tester, LogicalKeyboardKey.enter);
+    expect(kit.applied(BridgeMutationKind.addViewRow).last.block, tickets);
+  });
+
+  testWidgets('titles whose rows could not be added all come back into the '
+      'line', (tester) async {
+    await showBoth(tester);
+    final typed = find.byKey(const Key('new row title'));
+    String text() => tester.widget<TextField>(typed).controller!.text;
+    await tap(tester, find.text('New'));
+    await tap(tester, find.byKey(Key('new in $requests')));
+    final gate = Completer<void>();
+    kit.fake
+      ..refuseKinds = {BridgeMutationKind.addViewRow}
+      ..gate = gate;
+    await tester.enterText(typed, 'First');
+    await key(tester, LogicalKeyboardKey.enter);
+    await tester.enterText(typed, 'Second');
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(text(), 'Second');
+    await tester.tapAt(const Offset(2, 2));
+    await tester.pumpAndSettle();
+    expectOne(typed);
+    kit.fake.refuseKinds = {};
+    await key(tester, LogicalKeyboardKey.enter);
+    expect(text(), isNotEmpty);
+    await key(tester, LogicalKeyboardKey.enter);
+    final added = kit.applied(BridgeMutationKind.addViewRow);
+    expect(
+      {for (final row in added) row.cells.single.value.text},
+      {'First', 'Second'},
+    );
+    expect(text(), isEmpty);
+  });
+
+  testWidgets('a sum over several currencies says so in the footer and under '
+      'a group', (tester) async {
+    BridgeNumberFormat money(String code) => BridgeNumberFormat(
+      style: BridgeNumberStyle.currency,
+      currency: code,
+      decimals: 2,
+      thousands: true,
+    );
+    await showBoth(tester);
+    await kit.workspace.apply(
+      mutation(
+        BridgeMutationKind.setFieldKind,
+        block: requests,
+        field: 'size',
+        fieldKind: BridgeFieldKind.number,
+      ),
+    );
+    for (final (table, field, code) in [
+      (tickets, 'points', 'EUR'),
+      (requests, 'size', 'USD'),
+    ]) {
+      await kit.workspace.apply(
+        mutation(
+          BridgeMutationKind.setFieldFormat,
+          block: table,
+          field: field,
+          format: money(code),
+        ),
+      );
+    }
+    await kit.workspace.apply(
+      mutation(
+        BridgeMutationKind.setTabTotal,
+        page: kit.page,
+        view: view().id,
+        tab: view().tabs.first.id,
+        field: 'points',
+        total: BridgeTotal.sum,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expectOne(find.textContaining('Several currencies', findRichText: true));
+    await change(BridgeMutationKind.setTabGroup, field: 'state', tab: true);
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Several currencies', findRichText: true),
+      findsAtLeastNWidgets(2),
+    );
+  });
+
+  testWidgets('a View that names a deleted Table takes other Tables '
+      'again', (tester) async {
+    await showBoth(tester);
+    kit.fake.nameDeletedTable(kit.page, 'gone');
+    await tester.pumpAndSettle();
+    expect(view().tables, [tickets, requests, 'gone']);
+    kit.fake.applied.clear();
+    await tap(tester, find.byKey(const Key('view actions')));
+    await tap(tester, find.text('Tables…'));
+    await tap(tester, find.text('Show 4 rows'));
+    final set = kit.applied(BridgeMutationKind.setViewTables).single;
+    expect(set.tables, [tickets, requests]);
   });
 
   testWidgets('a day of the Calendar offers only the Tables with that '

@@ -104,6 +104,9 @@ class _NewRowEntryState extends State<NewRowEntry> {
   final _list = OverlayPortalController();
   String? _table;
   int? _pointed;
+  String? _refused;
+  String _refusedText = '';
+  final _returned = <String>[];
   Future<void> _adding = Future.value();
 
   JoinedData get _data => widget.data;
@@ -113,6 +116,7 @@ class _NewRowEntryState extends State<NewRowEntry> {
   @override
   void initState() {
     super.initState();
+    _title.addListener(_typed);
     afterBuild(_focus.requestFocus);
     unawaited(_recall());
   }
@@ -125,7 +129,9 @@ class _NewRowEntryState extends State<NewRowEntry> {
 
   @override
   void dispose() {
-    _title.dispose();
+    _title
+      ..removeListener(_typed)
+      ..dispose();
     _focus.dispose();
     super.dispose();
   }
@@ -156,6 +162,7 @@ class _NewRowEntryState extends State<NewRowEntry> {
   void _choose(String table) {
     setState(() {
       _table = table;
+      _refused = null;
       _list.hide();
     });
     _focus.requestFocus();
@@ -168,13 +175,31 @@ class _NewRowEntryState extends State<NewRowEntry> {
         : (now + by) % _tables.length;
   });
 
+  void _typed() {
+    if (_refused != null && _title.text != _refusedText) {
+      setState(() => _refused = null);
+    }
+  }
+
+  void _giveBack() {
+    if (!mounted || _title.text.isNotEmpty || _returned.isEmpty) return;
+    writeText(_title, TextEditingValue(text: _returned.removeAt(0)));
+  }
+
   void _add() {
     final (table, title) = (_table, _title.text.trim());
     if (title.isEmpty) return;
     if (table == null) return _open();
-    writeText(_title, TextEditingValue.empty);
     final data = _data;
-    final cells = {...?widget.offered[table], ...data.titleFor(table, title)};
+    final named = data.titleFor(table, title);
+    if (named == null) {
+      return setState(() {
+        _refusedText = _title.text;
+        _refused = data.titleRefusal(table);
+      });
+    }
+    writeText(_title, TextEditingValue.empty);
+    final cells = {...?widget.offered[table], ...named};
     _adding = _adding.then((_) async {
       try {
         await data.addTo(table, cells, widget.filters, last: true);
@@ -183,18 +208,19 @@ class _NewRowEntryState extends State<NewRowEntry> {
             .ignore();
         widget.onAdded?.call();
       } on Object {
-        if (mounted && _title.text.isEmpty) {
-          writeText(_title, TextEditingValue(text: title));
-        }
+        _returned.add(title);
       }
+      _giveBack();
     });
   }
 
-  void _leave() {
-    if (_title.text.trim().isEmpty) return widget.onClose();
-    if (_table == null) return;
-    _add();
-    widget.onClose();
+  Future<void> _leave() async {
+    if (_title.text.trim().isNotEmpty) {
+      if (_table == null) return;
+      _add();
+    }
+    await _adding;
+    if (mounted && _title.text.trim().isEmpty) widget.onClose();
   }
 
   KeyEventResult _key(FocusNode _, KeyEvent event) {
@@ -313,10 +339,22 @@ class _NewRowEntryState extends State<NewRowEntry> {
     ),
   );
 
+  Widget? _refusal() => _refused == null
+      ? null
+      : Semantics(
+          liveRegion: true,
+          child: Text(
+            _refused!,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: compactStyle(context.ws.warning),
+          ),
+        );
+
   @override
   Widget build(BuildContext context) => TapRegion(
     groupId: this,
-    onTapOutside: (_) => _leave(),
+    onTapOutside: (_) => unawaited(_leave()),
     child: _line(context.ws),
   );
 
@@ -341,7 +379,7 @@ class _NewRowEntryState extends State<NewRowEntry> {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           spacing: WsMetrics.space1,
-          children: [_chip(), _field()],
+          children: [_chip(), _field(), ?_refusal()],
         ),
       );
     }
@@ -366,14 +404,16 @@ class _NewRowEntryState extends State<NewRowEntry> {
             child: _chip(),
           ),
           Expanded(
-            child: Text(
-              _tables.length > 1
-                  ? '⏎ adds it, Tab changes the Table'
-                  : '⏎ adds it',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: compactStyle(ws.textFaint),
-            ),
+            child:
+                _refusal() ??
+                Text(
+                  _tables.length > 1
+                      ? '⏎ adds it, Tab changes the Table'
+                      : '⏎ adds it',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: compactStyle(ws.textFaint),
+                ),
           ),
         ],
       ),
