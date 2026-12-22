@@ -99,6 +99,11 @@ abstract class AgentHost implements RustOpaqueInterface {
 
   Future<List<BridgeAgent>> agents();
 
+  Future<bool> answerUsageAccess({
+    required String instance,
+    required bool allowed,
+  });
+
   Future<void> answerWorkflow({
     required String runId,
     required String name,
@@ -156,6 +161,11 @@ abstract class AgentHost implements RustOpaqueInterface {
     required String instance,
     required BridgeSetChoice choice,
     required BridgeToolChanges changes,
+  });
+
+  Future<void> changeUsageAccess({
+    required String instance,
+    required bool allowed,
   });
 
   Future<BridgeHostProject> cloneHostProject({
@@ -666,8 +676,6 @@ abstract class AgentSession implements RustOpaqueInterface {
 
   Future<void> terminalWrite({required String terminal, required String data});
 
-  Future<List<String>> terminals();
-
   Future<String> title();
 
   Future<List<BridgeFileChange>> turnChanges({
@@ -1102,6 +1110,8 @@ class BridgeProviderStatus {
   final String headline;
   final String? detail;
   final String? version;
+  final String driver;
+  final bool? usageAccess;
   final BridgeProviderUpdate? update;
   final BridgeProviderProblem? problem;
 
@@ -1113,6 +1123,8 @@ class BridgeProviderStatus {
     required this.headline,
     this.detail,
     this.version,
+    required this.driver,
+    this.usageAccess,
     this.update,
     this.problem,
   });
@@ -1126,6 +1138,8 @@ class BridgeProviderStatus {
       headline.hashCode ^
       detail.hashCode ^
       version.hashCode ^
+      driver.hashCode ^
+      usageAccess.hashCode ^
       update.hashCode ^
       problem.hashCode;
 
@@ -1141,6 +1155,8 @@ class BridgeProviderStatus {
           headline == other.headline &&
           detail == other.detail &&
           version == other.version &&
+          driver == other.driver &&
+          usageAccess == other.usageAccess &&
           update == other.update &&
           problem == other.problem;
 }

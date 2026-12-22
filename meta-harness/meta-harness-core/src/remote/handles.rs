@@ -256,7 +256,6 @@ impl Thread {
         browser_close(tab: &str) -> () => ThreadCall::BrowserClose(tab.to_owned());
         browser_input(connection: &str, message: Value) -> () =>
             ThreadCall::BrowserInput { connection: connection.to_owned(), message };
-        terminals() -> Vec<String> => ThreadCall::Terminals;
         terminal_open(terminal: &str, cols: u16, rows: u16) -> () =>
             ThreadCall::TerminalOpen { terminal: terminal.to_owned(), cols, rows };
         terminal_write(terminal: &str, data: &str) -> () =>

@@ -69,6 +69,19 @@ class CopyMessage extends StatelessWidget {
   );
 }
 
+class CopyPromptLink extends StatelessWidget {
+  const CopyPromptLink(this.link, {super.key});
+
+  final String link;
+
+  @override
+  Widget build(BuildContext context) => LiquidIconButton(
+    icon: LucideIcons.link,
+    tooltip: 'Copy prompt link',
+    onPressed: () => unawaited(Clipboard.setData(ClipboardData(text: link))),
+  );
+}
+
 class MessageTime extends StatelessWidget {
   const MessageTime(this.atMs, {super.key, required this.now});
 

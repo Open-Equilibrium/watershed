@@ -409,7 +409,7 @@ impl Thread {
             "dispatchMode": mode,
         });
         if let Some(intent) = intent {
-            command["dispatchIntent"] = json!(intent);
+            command["deliveryIntent"] = json!(intent);
         }
         if let Some(context) = context {
             command["context"] = context;

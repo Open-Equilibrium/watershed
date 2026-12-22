@@ -203,6 +203,8 @@ pub struct BridgeProviderStatus {
     pub headline: String,
     pub detail: Option<String>,
     pub version: Option<String>,
+    pub driver: String,
+    pub usage_access: Option<bool>,
     pub update: Option<BridgeProviderUpdate>,
     pub problem: Option<BridgeProviderProblem>,
 }
@@ -614,6 +616,8 @@ impl AgentHost {
                 headline: status.headline,
                 detail: status.detail,
                 version: status.version,
+                driver: status.driver,
+                usage_access: status.usage_access,
                 update: status.update.mirror(),
                 problem: status.problem.map(|problem| BridgeProviderProblem {
                     title: visible_name(&problem.title),
@@ -1684,10 +1688,6 @@ impl AgentSession {
 
     pub fn open_in_editor(&self, editor: String) -> Result<(), String> {
         run(self.thread.open_in_editor(&editor))
-    }
-
-    pub fn terminals(&self) -> Result<Vec<String>, String> {
-        run(self.thread.terminals())
     }
 
     pub fn terminal_open(&self, terminal: String, cols: i64, rows: i64) -> Result<(), String> {

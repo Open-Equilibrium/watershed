@@ -52,7 +52,7 @@ impl Around {
 
     pub fn weigh(&mut self, projection: &Projection) {
         let now = compactable(projection);
-        self.compacting &= now.is_some();
+        self.compacting &= !busy(projection);
         self.compactable.send_if_modified(|last| {
             let changed = *last != now;
             *last = now;
@@ -66,9 +66,9 @@ impl Around {
     }
 
     pub fn take_compaction(&mut self, projection: &Projection) -> bool {
-        let offered = self.compact_first(projection).is_some();
-        self.compacting |= offered;
-        offered
+        let free = !self.compacting && !busy(projection);
+        self.compacting |= free;
+        free
     }
 
     pub fn return_compaction(&mut self) {
@@ -100,16 +100,19 @@ fn withdrawn(run: &Value) -> bool {
     run["status"] == "cancelled" && run["startedAt"].is_null()
 }
 
-fn compactable(projection: &Projection) -> Compactable {
-    let thread = &projection.thread;
-    let instance = thread["modelSelection"]["instanceId"].as_str()?;
+fn busy(projection: &Projection) -> bool {
     let live = ["queued", "preparing", "starting", "running", "waiting"];
-    let busy = projection.runs.iter().any(|run| {
+    projection.runs.iter().any(|run| {
         run["status"]
             .as_str()
             .is_some_and(|status| live.contains(&status))
-    });
-    if busy {
+    })
+}
+
+fn compactable(projection: &Projection) -> Compactable {
+    let thread = &projection.thread;
+    let instance = thread["modelSelection"]["instanceId"].as_str()?;
+    if busy(projection) {
         return None;
     }
     let first = history(projection)?;

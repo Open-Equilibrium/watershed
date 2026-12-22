@@ -443,6 +443,10 @@ class HostBackend {
   Future<BridgeUsagePrices> usagePrices() => _host.usagePrices();
   Future<void> setUsagePrices(BridgeUsagePriceChanges changes) =>
       _host.setUsagePrices(changes: changes);
+  Future<bool> answerUsageAccess(String instance, {required bool allowed}) =>
+      _host.answerUsageAccess(instance: instance, allowed: allowed);
+  Future<void> changeUsageAccess(String instance, {required bool allowed}) =>
+      _host.changeUsageAccess(instance: instance, allowed: allowed);
   Future<BridgeResetCreditUse> useResetCredit(
     String instance,
     String? creditId,
@@ -723,8 +727,6 @@ class SessionBackend with HeldOpen {
   Future<void> openInEditor(String editor) =>
       _session.openInEditor(editor: editor);
   Future<BridgeHostResources> hostResources() => _session.hostResources();
-
-  Future<List<String>> terminals() => _session.terminals();
 
   Future<void> terminalOpen(
     String terminal, {

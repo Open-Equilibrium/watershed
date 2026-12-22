@@ -395,6 +395,13 @@ class RightPanels extends ChangeNotifier implements SideChats {
     open == null ? add(kind) : _open(open);
   }
 
+  String? addressOf(PanelTab tab) => switch (tab) {
+    BrowserPanelTab(:final page) =>
+      '${_browsers.pageOf(page).status.url ?? ''}',
+    ServerPanelTab(:final tab) => _servers.value?.tab(tab)?.url,
+    _ => null,
+  };
+
   bool shows(PanelKind kind) => tabs.shown && active?.kind == kind;
 
   void add(PanelKind kind) => _open(switch (kind) {
@@ -471,21 +478,12 @@ class RightPanels extends ChangeNotifier implements SideChats {
     }
   }
 
-  Future<void> runCommand(String command) async {
-    final session = state.thread.session;
-    if (session == null) return;
-    final List<String> held;
-    try {
-      held = await session.terminals();
-    } on Object catch (error) {
-      return _fail('The command did not run: $error');
-    }
-    if (!identical(state.thread.session, session)) {
-      return _fail('The command did not run: its thread was closed.');
-    }
-    final id = tabs.freeTerminal(held);
+  void runCommand(String command) {
+    final open = terminals;
+    if (open == null) return;
+    final id = tabs.unseenTerminal();
     _open(TerminalPanelTab.of(id));
-    terminals?.of(id).type('$command\r');
+    open.of(id).type('$command\r');
   }
 
   void openTerminal(String id) {
@@ -797,9 +795,8 @@ class ThreadRightPanel extends StatelessWidget {
           diffSettings: diffSettings,
           onOpenDiff: (turn) =>
               unawaited(_inMain(side, () => onOpenDiff(turn))),
-          onRun: (command) => unawaited(
-            _inMain(side, () => unawaited(panels.runCommand(command))),
-          ),
+          onRun: (command) =>
+              unawaited(_inMain(side, () => panels.runCommand(command))),
           onOpenTerminal: (id) =>
               unawaited(_inMain(side, () => panels.openTerminal(id))),
           onClose: () => onClose([tab.id]),

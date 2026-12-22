@@ -800,6 +800,11 @@ impl Session {
             HostCall::UsageLimits { fresh } => to(host.usage_limits(fresh).await?),
             HostCall::UsagePrices => to(host.usage_prices().await?),
             HostCall::SetUsagePrices(changes) => to(host.set_usage_prices(&changes).await?),
+            HostCall::SetUsageAccess {
+                instance,
+                allowed,
+                how,
+            } => to(host.set_usage_access(&instance, allowed, how).await?),
             HostCall::UseResetCredit {
                 instance,
                 credit_id,

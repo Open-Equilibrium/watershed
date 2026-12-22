@@ -1,12 +1,13 @@
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use serde_json::{Value, json};
 
-use super::fake_t3::{Fake, ok};
+use super::fake_t3::{Fake, fail, ok};
 use crate::host::usage::{
-    ModelAlias, ModelPrice, ResetCreditUse, UsagePeriod, UsagePriceChange, UsageRead, period, read,
-    read_limits, read_prices, use_reset_credit, write_prices,
+    ModelAlias, ModelPrice, ResetCreditUse, UsageAccessRequest, UsageAnswer, UsagePeriod,
+    UsagePriceChange, UsageRead, period, read, read_limits, read_prices, use_reset_credit,
+    write_access, write_prices,
 };
 
 const NOW: u64 = 1_796_644_800_000;
@@ -66,7 +67,7 @@ async fn a_summary_keeps_what_t3_sends_and_is_asked_as_t3_asks() {
     let client = fake.client().await;
     let day = period(1, NOW, "UTC").unwrap();
     let first = read(&client, &day, UsageRead::Provisional).await.unwrap();
-    assert!(first.chatgpt_sharing);
+    assert!(first.chatgpt_sharing && first.access_requests.is_empty());
     assert_eq!(first.pricing_source.as_deref(), Some("LiteLLM"));
     let bucket = &first.buckets[0];
     assert_eq!(
@@ -147,6 +148,7 @@ async fn the_limits_are_refreshed_before_they_are_read_and_name_missing_usage_ac
         let limits = read_limits(&client, fresh, NOW).await.unwrap();
         assert_eq!(limits.len(), 2);
         assert_eq!(limits[0].limits.windows[0].remaining_percent, remaining);
+        assert!(!limits[0].limits.needs_access && limits[1].limits.needs_access);
         assert_eq!(
             limits[1].limits.notice.as_deref(),
             Some("Allow usage access to show this agent's limits.")
@@ -354,4 +356,169 @@ async fn half_a_time_window_is_refused_rather_than_read_as_whole_days() {
         assert!(refused.contains("both"), "{refused}");
     }
     assert!(fake.payloads("server.getUsageSummary").is_empty());
+}
+
+fn access_config(instances: Value) -> Value {
+    json!({
+        "settings": {"providerInstances": instances},
+        "providers": [
+            {"instanceId": "codex", "driver": "codex", "enabled": true},
+            {"instanceId": "claude-work", "driver": "claudeAgent", "enabled": true,
+             "displayName": "Claude work"},
+            {"instanceId": "opencode", "driver": "opencode", "enabled": true},
+            {"instanceId": "off", "driver": "codex", "enabled": false},
+        ],
+    })
+}
+
+fn asking_reply() -> Value {
+    let mut reply = summary_reply();
+    reply["accessRequests"] = json!(["codex", "claude-work", "opencode", "off", "gone"].map(
+        |instance| json!({
+            "instanceId": instance, "driver": "codex", "provider": "codex",
+            "paths": ["/home/person/.codex/sessions"],
+        })
+    ));
+    reply
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn only_agents_nobody_has_answered_for_since_the_scan_began_are_asked_about() {
+    let scanned = AtomicBool::new(false);
+    let fake = Fake::start(move |tag, _, id| match tag {
+        "server.getUsageSummary" => {
+            scanned.store(true, Ordering::SeqCst);
+            vec![ok(id, asking_reply())]
+        }
+        "server.getConfig" => {
+            let mut opencode = json!({"driver": "opencode"});
+            if scanned.load(Ordering::SeqCst) {
+                opencode["usageAccess"] = json!("denied");
+            }
+            vec![ok(
+                id,
+                access_config(json!({
+                    "claude-work": {"driver": "claudeAgent"}, "opencode": opencode,
+                })),
+            )]
+        }
+        _ => vec![ok(id, json!({}))],
+    })
+    .await;
+    let day = period(1, NOW, "UTC").unwrap();
+    let summary = read(&fake.client().await, &day, UsageRead::Provisional)
+        .await
+        .unwrap();
+    let asked = |instance: &str, driver: &str, name: Option<&str>| UsageAccessRequest {
+        instance: instance.into(),
+        driver: driver.into(),
+        name: name.map(str::to_owned),
+    };
+    assert_eq!(summary.access_problem, None);
+    assert_eq!(
+        summary.access_requests,
+        [
+            asked("codex", "codex", None),
+            asked("claude-work", "claudeAgent", Some("Claude work")),
+        ]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn usage_already_read_survives_a_failed_check_of_who_answered() {
+    let scanned = AtomicBool::new(false);
+    let fake = Fake::start(move |tag, _, id| match tag {
+        "server.getUsageSummary" => {
+            scanned.store(true, Ordering::SeqCst);
+            vec![ok(id, asking_reply())]
+        }
+        "server.getConfig" if scanned.load(Ordering::SeqCst) => {
+            vec![fail(id, json!({"message": "settings are busy"}))]
+        }
+        _ => vec![ok(id, access_config(json!({})))],
+    })
+    .await;
+    let day = period(1, NOW, "UTC").unwrap();
+    let summary = read(&fake.client().await, &day, UsageRead::Provisional)
+        .await
+        .unwrap();
+    assert_eq!((summary.buckets.len(), summary.sources.len()), (1, 1));
+    assert!(summary.access_requests.is_empty());
+    let problem = summary.access_problem.unwrap();
+    assert!(problem.contains("settings are busy"), "{problem}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_question_never_replaces_an_answer_that_is_already_stored() {
+    let fake = Fake::start(|_, _, id| {
+        vec![ok(
+            id,
+            access_config(json!({
+                "claude-work": {"driver": "claudeAgent", "usageAccess": "denied"},
+                "codex": {"driver": "codex"},
+            })),
+        )]
+    })
+    .await;
+    let client = fake.client().await;
+    let answer = async |instance: &str, how| write_access(&client, instance, true, how).await;
+    assert!(!answer("claude-work", UsageAnswer::First).await.unwrap());
+    assert!(fake.payloads("server.updateSettings").is_empty());
+    assert!(answer("codex", UsageAnswer::First).await.unwrap());
+    assert!(answer("claude-work", UsageAnswer::Change).await.unwrap());
+    let written = fake.payloads("server.updateSettings");
+    let instances: Vec<_> = written
+        .iter()
+        .map(|sent| &sent["providerInstanceMutation"]["instanceId"])
+        .collect();
+    assert_eq!(instances, ["codex", "claude-work"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_answer_keeps_the_rest_of_its_instance_and_never_revives_a_removed_one() {
+    let fake = Fake::start(|_, _, id| {
+        vec![ok(
+            id,
+            json!({
+                "settings": {"providerInstances": {"claudeAgent": {"driver": "claudeAgent",
+                    "enabled": false, "usageAccess": "allowed",
+                    "environment": [{"name": "KEY", "value": "", "sensitive": true,
+                        "valueRedacted": true}],
+                    "config": {"homePath": "/m/claude"}}}},
+                "providers": [{"instanceId": "codex", "driver": "codex"}],
+            }),
+        )]
+    })
+    .await;
+    let client = fake.client().await;
+    write_access(&client, "claudeAgent", false, UsageAnswer::Change)
+        .await
+        .unwrap();
+    write_access(&client, "codex", true, UsageAnswer::Change)
+        .await
+        .unwrap();
+    let refused = write_access(&client, "gone", true, UsageAnswer::Change)
+        .await
+        .unwrap_err();
+    assert!(refused.contains("gone"), "{refused}");
+    let upsert = |instance: &str, value: Value| {
+        json!({"patch": {}, "providerInstanceMutation": {
+            "operation": "upsert", "instanceId": instance, "instance": value}})
+    };
+    assert_eq!(
+        fake.payloads("server.updateSettings"),
+        [
+            upsert(
+                "claudeAgent",
+                json!({"driver": "claudeAgent", "enabled": false, "usageAccess": "denied",
+                    "environment": [{"name": "KEY", "value": "", "sensitive": true,
+                        "valueRedacted": true}],
+                    "config": {"homePath": "/m/claude"}})
+            ),
+            upsert(
+                "codex",
+                json!({"driver": "codex", "usageAccess": "allowed"})
+            ),
+        ]
+    );
 }
