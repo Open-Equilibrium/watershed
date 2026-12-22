@@ -226,12 +226,14 @@ class HostBackend {
       _host.agentApply(name: name, change: change);
   Future<BridgeAddedRoutine> agentRoutineAdd(
     String name,
+    String id,
     String title,
     String prompt,
     BridgeSchedule schedule,
     BridgeDelivery delivery,
   ) => _host.agentRoutineAdd(
     name: name,
+    id: id,
     title: title,
     prompt: prompt,
     schedule: schedule,
@@ -272,21 +274,8 @@ class HostBackend {
   Future<void> deleteScheduledTask(String id) =>
       _host.deleteScheduledTask(id: id);
 
-  Future<BridgeAddedRoutine> addScheduledTask(
-    String title,
-    String prompt,
-    BridgeSchedule schedule,
-    BridgeDelivery delivery,
-    List<BridgeWebhookFilter> filters,
-    BridgeTaskSetup setup,
-  ) => _host.addScheduledTask(
-    title: title,
-    prompt: prompt,
-    schedule: schedule,
-    delivery: delivery,
-    filters: filters,
-    setup: setup,
-  );
+  Future<BridgeAddedRoutine> addScheduledTask(BridgeNewTask task) =>
+      _host.addScheduledTask(task: task);
 
   Future<List<BridgeTaskProject>> taskProjects() =>
       _host.scheduledTaskProjects();

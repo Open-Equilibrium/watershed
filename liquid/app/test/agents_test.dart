@@ -331,6 +331,8 @@ void main() {
     expectOne(find.textContaining('Waits for the current turn to finish'));
     await tap(tester, find.text('Steer or start'));
     expectOne(find.textContaining('Steers the current turn when it can'));
+    chat.host.failures['agentRoutineAdd'] = 'The connection closed.';
+    await tap(tester, find.byKey(const Key('routine-add')));
     await tap(tester, find.byKey(const Key('routine-add')));
     expect(
       chat.host.calls,
@@ -340,6 +342,7 @@ void main() {
       ),
     );
     expectOne(find.text('http://127.0.0.1:3773/api/hooks/task-9/secret'));
+    expect(chat.host.taskIds, [isNotEmpty, chat.host.taskIds.first]);
   });
 
   testWidgets('an agent’s changes show after its turn with undo and run now, '

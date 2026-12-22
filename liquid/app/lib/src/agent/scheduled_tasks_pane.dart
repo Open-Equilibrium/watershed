@@ -110,7 +110,7 @@ class _ScheduledTasksPaneState extends State<ScheduledTasksPane> {
         title: 'New task',
         action: 'Create task',
         setup: () => setup = TaskSetupDraft(_state, hosts, on),
-        save: (task) => _tasks.add(setup.on, task),
+        save: (id, task) => _tasks.add(setup.on, id, task),
       ),
     );
   }
@@ -311,7 +311,7 @@ class _TaskRow extends StatelessWidget {
               rotate: () => tasks.renewWebhook(on, _automation.id),
             )
           : null,
-      save: (edit) => tasks.edit(on, _automation.id, edit),
+      save: (id, edit) => tasks.edit(on, id, edit),
     ),
   );
 

@@ -7,6 +7,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
 import '../after_build.dart';
 import '../controls.dart';
 import '../owned_subtree.dart';
+import '../random_hex.dart';
 import '../rust/api/agents.dart';
 import '../rust/api/details.dart';
 import '../rust/api/scheduled_tasks.dart';
@@ -32,8 +33,9 @@ Future<void> showAddRoutine(
   builder: (_) => RoutineDialog(
     title: 'Add routine · ${hosted.name}',
     action: 'Add routine',
-    save: (routine) => agents.addRoutine(
+    save: (id, routine) => agents.addRoutine(
       hosted,
+      id,
       routine.title!,
       routine.prompt!,
       routine.schedule!,
@@ -55,7 +57,8 @@ class RoutineDialog extends StatefulWidget {
 
   final String title;
   final String action;
-  final Future<BridgeAddedRoutine?> Function(BridgeTaskEdit routine) save;
+  final Future<BridgeAddedRoutine?> Function(String id, BridgeTaskEdit routine)
+  save;
   final BridgeScheduledTask? task;
   final TaskSetupDraft Function()? setup;
   final Widget? address;
@@ -65,6 +68,8 @@ class RoutineDialog extends StatefulWidget {
 }
 
 class _RoutineDialogState extends State<RoutineDialog> {
+  late final _id =
+      widget.task?.automation.id ?? 'scheduled-task-${randomHex(12)}';
   var _runs = Runs.atTime;
   final _every = TextEditingController(text: '60');
   final _time = TextEditingController(text: '07:30');
@@ -234,6 +239,7 @@ class _RoutineDialogState extends State<RoutineDialog> {
     final title = _title.text.trim();
     setState(() => _saving = true);
     final added = await widget.save(
+      _id,
       BridgeTaskEdit(
         title: _title.text == task?.automation.title
             ? null

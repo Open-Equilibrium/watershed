@@ -816,21 +816,15 @@ class FakeAgentHost with CallHooks implements HostBackend {
 
   final taskEdits = <BridgeTaskEdit>[];
 
-  final taskSetups = <BridgeTaskSetup>[];
-  final taskFilters = <List<BridgeWebhookFilter>>[];
+  final taskIds = <String>[];
+  final newTasks = <BridgeNewTask>[];
 
   @override
-  Future<BridgeAddedRoutine> addScheduledTask(
-    String title,
-    String prompt,
-    BridgeSchedule schedule,
-    BridgeDelivery delivery,
-    List<BridgeWebhookFilter> filters,
-    BridgeTaskSetup setup,
-  ) async {
-    calls.add('add $title ${schedule.kind.name} ${delivery.name}');
-    taskSetups.add(setup);
-    taskFilters.add(filters);
+  Future<BridgeAddedRoutine> addScheduledTask(BridgeNewTask task) async {
+    final schedule = task.schedule;
+    calls.add('add ${task.title} ${schedule.kind.name} ${task.delivery.name}');
+    taskIds.add(task.id);
+    newTasks.add(task);
     await hook('addScheduledTask');
     return BridgeAddedRoutine(
       id: 'task-8',
@@ -858,6 +852,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
   Future<String> renewTaskWebhook(String id) async {
     calls.add('rotate $id');
     _rotated++;
+    await hook('renewTaskWebhook');
     return taskWebhook(id);
   }
 
@@ -1164,11 +1159,14 @@ class FakeAgentHost with CallHooks implements HostBackend {
   @override
   Future<BridgeAddedRoutine> agentRoutineAdd(
     String name,
+    String id,
     String title,
     String prompt,
     BridgeSchedule schedule,
     BridgeDelivery delivery,
   ) async {
+    taskIds.add(id);
+    await hook('agentRoutineAdd');
     calls.add(
       'agent routine $name $title ${schedule.kind.name}'
       '${delivery == BridgeDelivery.queue ? '' : ' ${delivery.name}'}',

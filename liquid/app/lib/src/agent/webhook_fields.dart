@@ -74,6 +74,9 @@ class SavedWebhookAddress extends StatefulWidget {
 class _SavedWebhookAddressState extends State<SavedWebhookAddress> {
   late var _address = widget.read();
 
+  Future<String> _renewed() async =>
+      await widget.rotate() ?? await widget.read();
+
   Future<void> _rotate() async {
     final confirmed = await confirmDanger(
       context,
@@ -81,11 +84,9 @@ class _SavedWebhookAddressState extends State<SavedWebhookAddress> {
       action: 'Rotate',
       text: 'The current URL stops working.',
     );
-    if (!confirmed) return;
-    final renewed = await widget.rotate();
-    if (renewed == null || !mounted) return;
+    if (!confirmed || !mounted) return;
     setState(() {
-      _address = Future.value(renewed);
+      _address = _renewed()..ignore();
     });
   }
 
@@ -93,6 +94,8 @@ class _SavedWebhookAddressState extends State<SavedWebhookAddress> {
   Widget build(BuildContext context) => FutureBuilder(
     future: _address,
     builder: (context, read) => switch (read) {
+      AsyncSnapshot(connectionState: ConnectionState.waiting) =>
+        const LoadingRow(),
       AsyncSnapshot(:final error?) => WarningNotice(
         'Could not read the webhook URL: ${messageOf(error)}',
         danger: true,
@@ -117,12 +120,14 @@ const _tests = [
 const _mostFilters = 16;
 
 class _FilterRow {
-  _FilterRow([BridgeWebhookFilter? saved])
-    : test = saved?.test ?? BridgeFilterTest.equals {
-    path.text = saved?.path ?? '';
-    value.text = saved?.values.join(', ') ?? '';
+  _FilterRow([this._saved]) : test = _saved?.test ?? BridgeFilterTest.equals {
+    path.text = _saved?.path ?? '';
+    value.text = _saved?.values.join(', ') ?? '';
+    _shown = entered;
   }
 
+  final BridgeWebhookFilter? _saved;
+  late final String _shown;
   final path = TextEditingController();
   final value = TextEditingController();
   BridgeFilterTest test;
@@ -132,6 +137,8 @@ class _FilterRow {
     test.name,
     if (test != BridgeFilterTest.exists) value.text,
   ].join('\n');
+
+  BridgeWebhookFilter? get unchanged => entered == _shown ? _saved : null;
 
   void dispose() {
     path.dispose();
@@ -170,6 +177,7 @@ class WebhookFilterDraft extends ChangeNotifier {
 
   String? get problem {
     for (final (index, row) in _rows.indexed) {
+      if (row.unchanged != null) continue;
       final known = RegExp(r'^(body|headers|query)(\.|$)')
           .hasMatch(row.path.text.trim());
       final empty = row.test == BridgeFilterTest.in_ && _values(row).isEmpty;
@@ -195,11 +203,12 @@ class WebhookFilterDraft extends ChangeNotifier {
 
   List<BridgeWebhookFilter> get filters => [
     for (final row in _rows)
-      BridgeWebhookFilter(
-        path: row.path.text.trim(),
-        test: row.test,
-        values: _values(row),
-      ),
+      row.unchanged ??
+          BridgeWebhookFilter(
+            path: row.path.text.trim(),
+            test: row.test,
+            values: _values(row),
+          ),
   ];
 
   @override

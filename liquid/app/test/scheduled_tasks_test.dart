@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
     show Int64List;
@@ -312,12 +314,16 @@ void main() {
     );
     await tester.ensureVisible(find.text('Steer or start'));
     await tap(tester, find.text('Steer or start'));
+    mac.failures['addScheduledTask'] = 'The connection closed.';
     await tap(tester, find.text('Create task'));
+    expectOne(find.text('Create task'));
+    await tap(tester, find.text('Create task'));
+    expect(mac.taskIds, [isNotEmpty, mac.taskIds.first]);
     expect(
       mac.calls,
       contains('add Triage the issues. fixedTime steerOrStart'),
     );
-    final setup = mac.taskSetups.single;
+    final setup = mac.newTasks.last.setup;
     expect(setup.project, 'acme');
     expect(setup.destination, BridgeTaskDestination.continue_);
     expect(
@@ -350,10 +356,10 @@ void main() {
     expectOne(find.text('GPT'));
     await tester.enterText(find.byKey(const Key('routine-prompt')), 'Build.');
     await tap(tester, find.text('Create task'));
-    expect(mac.taskSetups, isEmpty);
-    expect(mini.taskSetups.single.model.instance, 'codex');
+    expect(mac.newTasks, isEmpty);
+    expect(mini.newTasks.single.setup.model.instance, 'codex');
     expect(
-      mini.taskSetups.single.workspace,
+      mini.newTasks.single.setup.workspace,
       const BridgeTaskWorkspace(base: 'main', fromOrigin: true),
     );
   });
@@ -435,6 +441,19 @@ void main() {
     await tap(tester, find.text('Rotate'));
     expectOne(find.textContaining('/api/hooks/a/token-1'));
 
+    final answer = mac.gates['renewTaskWebhook'] = Completer();
+    mac.failures['renewTaskWebhook'] = 'The connection closed.';
+    await tap(tester, find.text('Rotate…'));
+    await tester.tap(find.text('Rotate'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Rotate…'), findsNothing);
+    expect(find.textContaining('/api/hooks/a/'), findsNothing);
+    answer.complete();
+    await tester.pumpAndSettle();
+    expectOne(find.textContaining('/api/hooks/a/token-2'));
+    expectOne(find.text('Rotate…'));
+
     await tap(tester, find.text('Add filter'));
     await tap(tester, find.text('Save'));
     expectOne(
@@ -460,6 +479,32 @@ void main() {
     expect(filter.values, isEmpty);
   });
 
+  testWidgets('a saved filter keeps its values unless its row is edited', (
+    tester,
+  ) async {
+    const names = BridgeWebhookFilter(
+      path: 'body.author',
+      test: BridgeFilterTest.in_,
+      values: ['Smith, Jane', ' Lee'],
+    );
+    await show(tester, [
+      _task(
+        'a',
+        'Triage',
+        schedule: _onWebhook,
+        delivery: null,
+        setup: _setup(),
+        webhook: const BridgeWebhookSettings(filters: [names]),
+      ),
+    ]);
+    await choose(tester, 'Triage', 'Edit');
+    await tap(tester, find.text('Add filter'));
+    await tester.enterText(find.byKey(const Key('filter-2-path')), 'body.kind');
+    await tester.enterText(find.byKey(const Key('filter-2-value')), 'bug');
+    await tap(tester, find.text('Save'));
+    expect(mac.taskEdits.single.filters!.first, names);
+  });
+
   testWidgets('a new webhook task starts from a prompt with the request and '
       'shows its address once created', (tester) async {
     await show(tester, const []);
@@ -474,7 +519,7 @@ void main() {
     );
     await tester.enterText(find.byKey(const Key('filter-1-value')), 'opened');
     await tap(tester, find.text('Create task'));
-    expect(mac.taskFilters.single.single.values, ['opened']);
+    expect(mac.newTasks.single.filters.single.values, ['opened']);
     expectOne(find.textContaining('/api/hooks/task-8/token-0'));
     await tap(tester, find.text('Done'));
   });
