@@ -25,14 +25,36 @@ class LineHistory {
   Timer? _open;
   _Kind? _kind;
   var _composing = false;
+  var _single = false;
+  String? _text;
 
   bool get canUndo => _done.isNotEmpty;
   bool get canRedo => _undone.isNotEmpty;
 
-  void clear() {
+  void open(String text) {
+    if (_text != null && _text != text) clear();
+    _text = text;
+  }
+
+  void seal() {
     _open?.cancel();
     _open = null;
     _composing = false;
+  }
+
+  void single(void Function() edits) {
+    seal();
+    _single = true;
+    try {
+      edits();
+    } finally {
+      _single = false;
+      seal();
+    }
+  }
+
+  void clear() {
+    seal();
     _done.clear();
     _undone.clear();
   }
@@ -49,7 +71,10 @@ class LineHistory {
         : change.inserted.isEmpty
         ? _Kind.deletion
         : _Kind.replacement;
-    final joins = _composing || _open != null && (!byKind || kind == _kind);
+    final joins =
+        _composing ||
+        _open != null &&
+            (_single || !byKind || kind == _kind && kind != _Kind.replacement);
     if (last != null && joins) {
       _done.last = (
         changes: _joined(last.changes, change),
@@ -67,7 +92,11 @@ class LineHistory {
       ));
     }
     _composing = now.composing.isValid && !now.composing.isCollapsed;
-    _open ??= Timer(together, () => _open = null);
+    if (byKind) _open?.cancel();
+    if (byKind || _open == null) {
+      _open = Timer(together, () => _open = null);
+    }
+    _text = now.text;
   }
 
   static List<TextChange> _joined(List<TextChange> changes, TextChange next) {
@@ -105,6 +134,7 @@ class LineHistory {
         change.removed,
       );
     }
+    _text = text;
     return TextEditingValue(text: text, selection: step.before);
   }
 
@@ -118,13 +148,12 @@ class LineHistory {
         change.inserted,
       );
     }
+    _text = text;
     return TextEditingValue(text: text, selection: step.after);
   }
 
   _Step _close(List<_Step> from, List<_Step> to) {
-    _open?.cancel();
-    _open = null;
-    _composing = false;
+    seal();
     final step = from.removeLast();
     to.add(step);
     return step;
