@@ -53,7 +53,7 @@ const shortcutScript = r'''(function () {
   if (window.__liquidShortcuts) return;
   window.__liquidShortcuts = true;
   window.addEventListener('keydown', function (event) {
-    if (event.defaultPrevented || event.repeat || !event.metaKey || event.ctrlKey || event.altKey) return;
+    if (!event.isTrusted || event.defaultPrevented || event.repeat || !event.metaKey || event.ctrlKey || event.altKey) return;
     var message = null;
     if (event.key === '=' || event.key === '+') message = 'zoom-in';
     else if (event.key === '-' && !event.shiftKey) message = 'zoom-out';

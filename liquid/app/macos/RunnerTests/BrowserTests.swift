@@ -879,6 +879,70 @@ final class BrowserTests: XCTestCase {
     XCTAssertEqual(answer as? Bool, true)
   }
 
+  private func script(_ name: String, in file: String) throws -> String {
+    let app = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+      .deletingLastPathComponent()
+    let source = try String(
+      contentsOf: app.appendingPathComponent("lib/src/browser/\(file)"), encoding: .utf8)
+    let start = try XCTUnwrap(source.range(of: "const \(name) = r'''"))
+    let end = try XCTUnwrap(source.range(of: "''';", range: start.upperBound..<source.endIndex))
+    return String(source[start.upperBound..<end.lowerBound])
+  }
+
+  func testLiquidsScriptsHearThePersonAndNotThePage() throws {
+    let pages = try LocalPages { _ in ("text/html", self.button("")) }
+    let window = NSWindow(
+      contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled],
+      backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    defer { window.close() }
+    var heard: [String] = []
+    let view = made { if case .message(let name, let text) = $0 { heard.append("\(name) \(text)") } }
+    window.contentView?.addSubview(view)
+    window.orderFront(nil)
+    load(pages.url("/"), in: view)
+    _ = asks(try script("shortcutScript", in: "browser_webkit.dart") + "; 0", view, in: browserWorld)
+    let palette = "{ accent: '#00f', onAccent: '#fff' }"
+    _ = asks(
+      try script("pickScript", in: "browser_pick_script.dart") + "(\(palette)); 0", view, in: browserWorld)
+    _ = asks(
+      """
+      window.seen = []
+      for (const kind of ['keydown', 'pointerdown', 'click'])
+        addEventListener(kind, (event) => seen.push(`${kind} ${event.defaultPrevented}`), true)
+      for (const key of ['r', 'f', 'l', '0']) dispatchEvent(new KeyboardEvent('keydown', { key, metaKey: true }));
+      for (const key of ['r', 'Escape']) dispatchEvent(new KeyboardEvent('keydown', { key }));
+      for (const kind of ['pointermove', 'pointerdown', 'pointerup', 'click'])
+        document.querySelector('button').dispatchEvent(
+          new PointerEvent(kind, { clientX: 100, clientY: 100, bubbles: true }));
+      0
+      """, view)
+    let seen = "seen.splice(0).join()"
+    XCTAssertEqual(
+      asks(seen, view) as? String,
+      (Array(repeating: "keydown false", count: 6) + ["pointerdown false", "click false"])
+        .joined(separator: ","))
+    RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+    XCTAssertEqual(heard, [])
+    try press(view, at: onButton)
+    spin("the page sees the press", until: { asks("seen.length", view) as? Int == 2 })
+    XCTAssertEqual(asks(seen, view) as? String, "pointerdown true,click true")
+    XCTAssertTrue(window.makeFirstResponder(view))
+    for (key, code, held, tells) in [
+      ("r", 15, .command, "keys reload"), ("\u{1b}", 53, [], "pick {\"type\":\"cancel\"}"),
+    ] as [(String, UInt16, NSEvent.ModifierFlags, String)] {
+      heard = []
+      view.keyDown(
+        with: try XCTUnwrap(
+          NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: held,
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+            context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false,
+            keyCode: code)))
+      spin("the person's key is heard", until: { heard == [tells] })
+    }
+  }
+
   func testAPopupWindowFitsTheScreenAndNamesItsHost() {
     let screen = NSSize(width: 1000, height: 700)
     XCTAssertEqual(
