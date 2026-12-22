@@ -17,6 +17,7 @@ import '../rust/api/github.dart';
 import '../rust/api/handoff.dart';
 import 'host_link.dart';
 import 'host_notices.dart';
+import '../rust/api/host_notices.dart';
 import '../rust/api/session.dart';
 import '../rust/api/source.dart';
 import '../rust/api/thread.dart';

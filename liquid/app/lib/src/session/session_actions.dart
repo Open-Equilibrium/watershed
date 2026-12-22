@@ -347,6 +347,33 @@ extension SessionActions on SessionState {
     return true;
   }
 
+  Future<void> forceStop(
+    String? address,
+    String environment,
+    String thread,
+  ) async {
+    final BridgeForceStop stop;
+    try {
+      stop = await liveHost(address, environment).forceStop(thread);
+    } on Object catch (error) {
+      notify(NoticeLevel.error, 'Could not force stop the agent: $error');
+      return;
+    }
+    final text = switch (stop.end) {
+      BridgeForceStopEnd.stopped => null,
+      BridgeForceStopEnd.shuttingDown =>
+        'Turn stopped; the agent is still shutting down',
+      BridgeForceStopEnd.shared =>
+        'Turn stopped; the agent process kept running. It is shared with '
+            '${switch (stop.sharedWith) {
+              0 => 'other working threads. Stop those',
+              1 => '1 working thread. Stop that thread',
+              final others => '$others working threads. Stop those',
+            }} to free it.',
+    };
+    if (text != null) notify(NoticeLevel.info, text);
+  }
+
   Future<bool> archive(HostThread listed, {required bool archived}) =>
       main?.archive(listed, archived: archived) ??
       act(() async {

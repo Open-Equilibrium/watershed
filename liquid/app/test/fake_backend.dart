@@ -783,6 +783,18 @@ class FakeAgentHost with CallHooks implements HostBackend {
     await hook('updateProvider');
   }
 
+  BridgeForceStop forceStopped = const BridgeForceStop(
+    end: BridgeForceStopEnd.stopped,
+    sharedWith: 0,
+  );
+
+  @override
+  Future<BridgeForceStop> forceStop(String thread) async {
+    calls.add('force stop $thread');
+    await hook('forceStop');
+    return forceStopped;
+  }
+
   List<BridgeToolApproval> toolApprovalList = [];
 
   @override

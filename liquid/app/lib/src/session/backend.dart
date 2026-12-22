@@ -240,6 +240,9 @@ class HostBackend {
   Future<void> updateProvider(String instance) =>
       _host.updateProvider(instance: instance);
 
+  Future<BridgeForceStop> forceStop(String thread) =>
+      _host.forceStop(thread: thread);
+
   Future<List<BridgeToolApproval>> toolApprovals() => _host.toolApprovals();
 
   Future<void> revokeToolApprovals(List<BridgeToolApproval> approvals) =>
