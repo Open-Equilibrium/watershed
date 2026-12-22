@@ -85,6 +85,7 @@ struct Flaky {
     unreadable_once: Option<Document>,
     discarded: Vec<String>,
     written_index: Vec<crate::IndexWrite>,
+    actions_read: usize,
 }
 
 impl Store for Flaky {
@@ -113,7 +114,9 @@ impl Store for Flaky {
     }
 
     fn history(&mut self, before: Option<&ActionId>, limit: usize) -> Result<Vec<Action>, Error> {
-        self.inner.history(before, limit)
+        let read = self.inner.history(before, limit)?;
+        self.actions_read += read.len();
+        Ok(read)
     }
 
     fn reviews(&mut self) -> Result<Vec<Action>, Error> {
@@ -129,7 +132,9 @@ impl Store for Flaky {
         if self.history_failing {
             return Err(Error::Storage("disk full".into()));
         }
-        self.inner.history_of(documents, before, limit)
+        let read = self.inner.history_of(documents, before, limit)?;
+        self.actions_read += read.len();
+        Ok(read)
     }
 
     fn history_strict(
@@ -3417,4 +3422,39 @@ fn the_patches_of_a_change_match_a_comparison_of_the_whole_document() {
         }
     }
     assert!(compared > 20);
+}
+
+#[test]
+fn the_newest_entries_are_read_without_the_whole_history() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+    let (area, _) = new_page(&mut workspace);
+    for number in 0..300 {
+        let add = Mutation::CreatePage {
+            id: None,
+            area: area.clone(),
+            parent: None,
+            title: format!("Page {number}"),
+        };
+        created(&mut workspace, add);
+    }
+    let query = |limit| crate::EntryQuery {
+        page: None,
+        actor: None,
+        origin: None,
+        before: None,
+        block: None,
+        agents: false,
+        to_review: false,
+        limit,
+    };
+    let all = workspace.entries(&query(1_000)).unwrap();
+    assert_eq!((all.entries.len(), all.more), (303, false));
+    for limit in [1, 63, 64, 65, 200] {
+        let read = workspace.entries(&query(limit)).unwrap();
+        assert_eq!(read.entries, all.entries[..limit]);
+        assert!(read.more);
+    }
+    workspace.store.actions_read = 0;
+    workspace.entries(&query(1)).unwrap();
+    assert_eq!(workspace.store.actions_read, 128);
 }

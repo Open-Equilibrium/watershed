@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use automerge::transaction::CommitOptions;
 use automerge::{AutoCommit, Change, ChangeHash, Patch, PatchAction};
 
-use crate::revision::{HISTORY_BATCH, Part, Parts, revertable, together};
+use crate::revision::{Part, Parts, batch_after, revertable, together};
 use crate::store::Store;
 use crate::workspace::{Recorded, Workspace, header};
 use crate::{
@@ -318,8 +318,10 @@ impl<S: Store> Workspace<S> {
         let mut undone = HashSet::new();
         let mut foreign: HashSet<Document> = HashSet::new();
         let mut before: Option<ActionId> = None;
+        let mut read = 0;
         loop {
-            let page = self.store.history(before.as_ref(), HISTORY_BATCH)?;
+            let page = self.store.history(before.as_ref(), batch_after(read))?;
+            read += page.len();
             let Some(last) = page.last() else {
                 return Ok(None);
             };

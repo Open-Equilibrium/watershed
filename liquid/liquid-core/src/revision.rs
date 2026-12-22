@@ -16,6 +16,12 @@ pub const SAVE_POINT_GAP_MS: i64 = 300_000;
 
 pub(crate) const HISTORY_BATCH: usize = 1_000;
 
+const FIRST_BATCH: usize = 64;
+
+pub(crate) fn batch_after(read: usize) -> usize {
+    read.clamp(FIRST_BATCH, HISTORY_BATCH)
+}
+
 pub(crate) enum Part {
     Texts(Vec<BlockId>),
     Rows { rows: Vec<RowId>, named: bool },
@@ -171,18 +177,18 @@ impl<S: Store> Workspace<S> {
         let mut listed: Vec<Action> = Vec::new();
         let mut before = query.before.clone();
         let mut starts = 0;
+        let mut read = 0;
         while starts <= query.limit {
+            let batch = batch_after(read);
             let page = match &documents {
-                Some(documents) => {
-                    self.store
-                        .history_of(documents, before.as_ref(), HISTORY_BATCH)?
-                }
-                None => self.store.history(before.as_ref(), HISTORY_BATCH)?,
+                Some(documents) => self.store.history_of(documents, before.as_ref(), batch)?,
+                None => self.store.history(before.as_ref(), batch)?,
             };
             let Some(last) = page.last() else {
                 break;
             };
             before = Some(last.id.clone());
+            read += page.len();
             for action in page {
                 let shown = query
                     .actor
@@ -777,9 +783,8 @@ impl<S: Store> Workspace<S> {
         let mut all: Vec<Action> = Vec::new();
         let mut missing: HashSet<&ActionId> = ids.iter().collect();
         while !missing.is_empty() {
-            let page = self
-                .store
-                .history(all.last().map(|action| &action.id), HISTORY_BATCH)?;
+            let before = all.last().map(|action| &action.id);
+            let page = self.store.history(before, batch_after(all.len()))?;
             if page.is_empty() {
                 break;
             }
