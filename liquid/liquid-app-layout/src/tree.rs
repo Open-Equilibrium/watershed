@@ -74,7 +74,7 @@ type Measure<'m> = dyn FnMut(usize, Asked) -> Measured + 'm;
 
 pub(crate) struct Node {
     pub(crate) style: Style,
-    seen: Option<Box<Seen>>,
+    pub(crate) seen: Option<Box<Seen>>,
     asked: Option<Box<Style>>,
     pub(crate) sized: Cell<bool>,
     natural: Option<Natural>,

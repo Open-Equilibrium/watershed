@@ -44,6 +44,7 @@ pub fn seen(style: &Style, given: &Map<String, Value>, ratio: Option<f32>) -> Op
         let limitless = style.max_size.width.is_auto();
         let stretched = style.align_self == Some(AlignItems::STRETCH);
         if style.size.width != free && style.size.height == free && !stretched {
+            sizing = Some(celled.clone());
             celled.size.height = Dimension::max_content();
         }
         if unsized_box && limitless && !stretched {
@@ -66,7 +67,7 @@ pub fn seen(style: &Style, given: &Map<String, Value>, ratio: Option<f32>) -> Op
             grid: celled,
             sizing,
             loose: shaped(true),
-            flex: shaped(unsized_box),
+            flex: shaped(unsized_box && (style.box_sizing == BoxSizing::BorderBox || bare(style))),
         }));
     }
     if given.contains_key("shrinks") && style.size.width == free {
@@ -81,6 +82,11 @@ pub fn seen(style: &Style, given: &Map<String, Value>, ratio: Option<f32>) -> Op
         }));
     }
     None
+}
+
+fn bare(style: &Style) -> bool {
+    let none = Rect::zero();
+    style.padding == none && style.border == none
 }
 
 pub fn asked(style: &Style, seen: Option<&Seen>) -> Option<Box<Style>> {

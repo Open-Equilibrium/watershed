@@ -6,7 +6,7 @@ use taffy::prelude::*;
 use taffy::tree::{LayoutInput, LayoutOutput, RequestedAxis, RunMode};
 use taffy::{
     DetailedGridInfo, DetailedGridTracksInfo, DetailedLayoutInfo, Direction, LengthPercentageAuto,
-    ResolveOrZero, compute_grid_layout,
+    MaybeResolve, ResolveOrZero, compute_grid_layout,
 };
 
 const ACROSS: usize = 0;
@@ -636,6 +636,43 @@ impl Pass<'_, '_, '_> {
             self.tree.nodes[kid].guise = None;
             self.tree.nodes[kid].sized.set(false);
         }
+        let node = self.node(id);
+        let mut kids = node.children.iter().map(|kid| &self.tree.nodes[*kid]);
+        if kids.any(Node::turns) {
+            return self.turned(id, inputs);
+        }
+        compute_grid_layout(self, id, inputs)
+    }
+
+    fn turned(&mut self, id: NodeId, mut inputs: LayoutInput) -> LayoutOutput {
+        let node = self.node(id);
+        let kids = node.children.clone();
+        let own = node.style.size;
+        let calc = |handle, basis| self.tree.resolve(handle, basis);
+        let sized = own.maybe_resolve(inputs.parent_size, calc);
+        let known = Size {
+            width: inputs.known_dimensions.width.or(sized.width).is_some(),
+            height: inputs.known_dimensions.height.or(sized.height).is_some(),
+        };
+        if inputs.run_mode != RunMode::PerformLayout {
+            if known.width || !known.height {
+                return compute_grid_layout(self, id, inputs);
+            }
+            let found = self.probe(id, inputs, kids, false);
+            return found.map_or(LayoutOutput::HIDDEN, |found| found.output);
+        }
+        if !known.height {
+            let asked = LayoutInput {
+                run_mode: RunMode::ComputeSize,
+                axis: RequestedAxis::Both,
+                ..inputs
+            };
+            let size = compute_grid_layout(self, id, asked).size;
+            inputs.known_dimensions.height = Some(size.height);
+            for kid in kids {
+                self.tree.nodes[kid].sized.set(false);
+            }
+        }
         compute_grid_layout(self, id, inputs)
     }
 
@@ -724,6 +761,11 @@ impl Node {
         }
         shares.cached = Some((gap, [across.clone(), down.clone()]));
         self.cache.clear();
+    }
+
+    fn turns(&self) -> bool {
+        let sizing = self.seen.as_deref().and_then(|seen| seen.sizing.as_ref());
+        sizing.is_some_and(|style| !style.size.width.is_auto())
     }
 
     pub(crate) fn item(&self) -> &Style {

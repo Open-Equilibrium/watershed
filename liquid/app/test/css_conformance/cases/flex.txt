@@ -436,3 +436,20 @@ span { padding: 0 0.45em; background: #ffffff; }
 .page { width: 200px; font: 10px Ahem; display: flex; flex-direction: column; gap: 4px; } .group { display: flex; flex-direction: column; gap: 2px; max-width: 82%; } .mine { align-self: flex-end; align-items: flex-end; } .bubble { margin: 0; padding: 4px; overflow-wrap: anywhere; display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; } .bubble span { min-width: 0; } time { margin-inline-start: auto; }
 ---
 <div className="page"><section className="group mine"><p className="bubble"><span>XXX XXXXX XX</span></p><p className="bubble"><span>XXXXX XX</span><time>XXX</time></p></section><section className="group"><p className="bubble"><span>XXXX XXXXXXXXX XXXXXXX</span><time>XXX</time></p></section><section className="group mine"><p className="bubble"><span>XXXX XXXXXXXXX XXXXXXX</span><time>XXX</time></p></section></div>
+
+=== shapes-with-borders-in-columns
+.page { width: 200px; }
+.g { display: grid; }
+.a { position: relative; aspect-ratio: 2 / 1; border: 5px solid; overflow: hidden; }
+.k { position: absolute; inset: 0; width: 100%; height: 100%; }
+.f { display: flex; flex-direction: column; }
+.h { min-height: 300px; }
+---
+<div className="page">
+  <div className="a"><div className="k"></div></div>
+  <div className="f"><div className="a"><div className="k"></div></div></div>
+  <div className="f h"><div className="a"><div className="k"></div></div></div>
+  <div className="f"><div className="a"><svg className="k"></svg></div></div>
+  <div className="g"><div className="a"><div className="k"></div></div></div>
+  <div className="g"><div><div className="a"><svg className="k"></svg></div></div></div>
+</div>

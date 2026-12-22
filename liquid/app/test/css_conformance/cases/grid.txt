@@ -464,3 +464,45 @@ button { aspect-ratio: 1; padding: 0; border: 1px solid; font: inherit; }
 .page { width: 200px; font: 10px Ahem; display: flex; flex-direction: column; gap: 4px; align-items: flex-end; } .w { display: grid; gap: 8px; padding: 2px; margin: 0; } .c { grid-template-columns: auto auto; } .d { grid-template-columns: 1fr 1fr; } .e { grid-template-columns: repeat(auto-fit, minmax(60px, 1fr)); } .f { float: left; } .i { display: inline-grid; } .b { width: 200px; display: flow-root; } .n { grid-template-columns: 30px minmax(0, 1fr); }
 ---
 <div className="page"><p className="w">XXXXXX XXXXXX XXXXXX XXXXXX</p><p className="w c"><span>XXXXXX XXXXXX XXXXXX XX</span><b>XXX XXX</b></p><p className="w d"><span>XXXXXX XXXXXX XXXXXX XX</span><b>XXX</b></p><p className="w d"><span>XXXXXX</span><b>XXX</b></p><p className="w e"><span>XXXXXX XXXXXX</span><b>XXX XXXX XXXXXX</b></p><div className="b"><p className="w c f"><span>XXXXXX XXXXXX XXXXXX XX</span><b>XXX</b></p></div><div className="b"><p className="w c i"><span>XXXXXX XXXXXX XXXXXX XX</span><b>XXX</b></p></div><p className="w n"><i>X</i><span>XXXXXX XXXXXX XXXXXX XXXXXXX</span></p></div>
+
+=== shapes-that-widen-their-column
+.page { width: 200px; }
+p { margin: 0; }
+.h { height: 200px; }
+.f { align-content: start; height: 200px; }
+.c { align-items: center; }
+.s { align-self: start; }
+.m { grid-template-columns: auto 1fr; }
+.w { width: 50%; }
+.x { width: auto; }
+.i { display: inline-grid; height: 150px; }
+.k { height: 50px; }
+.g { display: grid; }
+.a { width: 100%; aspect-ratio: 2 / 1; border: 5px solid; }
+.b { width: 100%; aspect-ratio: 1 / 2; border: 5px solid; padding: 3px; }
+---
+<div className="page">
+  <div className="g"><p>xx</p><div className="a"></div></div>
+  <div className="g"><p>xx</p><div className="b"></div></div>
+  <div className="g h"><div className="a"></div><p>x</p></div>
+  <div className="g h"><div className="a x"></div><p>x</p></div>
+  <div className="g f"><div className="a"></div><p>x</p></div>
+  <div className="g c"><div className="a"></div><p>x</p></div>
+  <div className="g"><div className="a s"></div><p>x</p></div>
+  <div className="g m"><div className="a w"></div><div className="k"></div><p>x</p></div>
+  <div className="g m"><div className="a x"></div><div className="k"></div><p>x</p></div>
+  <div className="i"><div className="a"></div><p>x</p></div>
+</div>
+
+=== shapes-in-buttons-widen-their-column
+.page { width: 200px; }
+button { display: grid; justify-items: center; gap: 8px; padding: 10px 6px 6px; border: 0; font: inherit; }
+.d { display: grid; place-items: center; width: 100%; aspect-ratio: 1.6; max-width: 150px; }
+.t { font-size: 13px; padding: 0 14px; }
+.s { font-size: 12px; }
+.g { display: grid; grid-template-columns: repeat(2, 1fr); }
+---
+<div className="page">
+  <button><span className="d"><span className="t">xxxxx</span></span><span className="s">xx xx</span></button>
+  <div className="g"><button><span className="d"><span className="t">xxxxx</span></span><span className="s">xx xx</span></button><button><span className="d"><span className="t">xxx</span></span><span className="s">xx xx xxxxx</span></button></div>
+</div>
