@@ -118,6 +118,23 @@ void main() {
     expect(indents(tester), [0, 0]);
   });
 
+  testWidgets('a selection in one of several paragraphs added since the '
+      'Section was opened takes a link', (tester) async {
+    await kit.show(tester, const [TextPart('Plan')]);
+    await place(tester, 0, (para: 0, offset: 4));
+    for (final line in ['One', 'Two']) {
+      await key(tester, LogicalKeyboardKey.enter);
+      await typeIn(tester, line);
+    }
+    editorOf(tester, 0).select((para: 2, offset: 0), (para: 2, offset: 3));
+    await tester.pump();
+    await chord(tester, LogicalKeyboardKey.meta, LogicalKeyboardKey.keyK);
+    await tester.enterText(find.byKey(const Key('link address')), 'plan.dev');
+    await tap(tester, find.text('Add link').last);
+    final added = editorOf(tester, 0).model.paras[2];
+    expect(added.marksAt(0)[BridgeMarkKind.link]?.url, 'https://plan.dev');
+  });
+
   testWidgets('a Page keeps the heights of its Blocks as one value and reads '
       'them back at once', (tester) async {
     await kit.show(tester, [

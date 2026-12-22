@@ -181,7 +181,7 @@ class SectionBlockState extends State<SectionBlock>
     if (sent != widget.views.sent(block)) return;
     if (answer.section.isEmpty) return;
     _chain = EditChain();
-    if (!model.same(answer.section)) model.load(answer.section);
+    model.adopt(answer.section);
     if (!_loaded) setState(() => _loaded = true);
     _loads.value++;
   }
