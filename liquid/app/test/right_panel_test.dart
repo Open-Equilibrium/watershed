@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flterm/flterm.dart' show TerminalView;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -10,6 +12,7 @@ import 'package:liquid/src/diff/diff_view.dart';
 import 'package:liquid/src/rust/api/terminal.dart';
 
 import 'chat_kit.dart';
+import 'fake_backend.dart';
 import 'focus_kit.dart';
 
 final _panel = find.byKey(const Key('right panel'));
@@ -115,6 +118,38 @@ void main() {
     await chat.press(LogicalKeyboardKey.keyW);
     expectNone(find.byType(ChatView));
   });
+
+  for (final fails in [false, true]) {
+    testWidgets('an edit typed just before a thread switch '
+        '${fails ? 'that cannot be written is told and kept' : 'is written'}', (
+      tester,
+    ) async {
+      final chat = await showTwoThreads(tester);
+      final first = chat.session..files['a.dart'] = 'a\n';
+      if (fails) first.writeError = StateError('disk full');
+      await chat.openPanel('Files');
+      await tap(tester, find.text('a.dart'));
+      final editor = find.byKey(const Key('file editor'));
+      await tester.enterText(editor, 'mine\n');
+      final writes = first.gates['write'] = Completer<void>();
+      await chat.pick('Add tests', FakeSession(id: 'thread-2'));
+      expect(first.calls, contains('write file a.dart'));
+      expect(first.closed, isFalse);
+      writes.complete();
+      await tester.pumpAndSettle();
+      expect(first.closed, isTrue);
+      expect(first.files['a.dart'], fails ? 'a\n' : 'mine\n');
+      final told = find.textContaining('Could not save a.dart');
+      fails ? expectOne(told) : expectNone(told);
+
+      final again = FakeSession()..files.addAll(first.files);
+      await chat.pick('Fix login', again);
+      expect(tester.widget<TextField>(editor).controller!.text, 'mine\n');
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pumpAndSettle();
+      expect(again.files['a.dart'], 'mine\n');
+    });
+  }
 
   testWidgets('a hidden panel detaches its terminal and attaches it again '
       'without ending the shell, whose exit closes the tab', (tester) async {

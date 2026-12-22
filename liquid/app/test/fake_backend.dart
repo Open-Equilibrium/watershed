@@ -27,6 +27,7 @@ import 'package:liquid/src/rust/api/usage.dart';
 import 'package:liquid/src/rust/api/workflows.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/backend.dart';
+import 'package:liquid/src/session/live.dart';
 import 'package:liquid/src/session/chat_items.dart' show idleActivity;
 import 'package:liquid/src/settings/host_settings_pane.dart';
 import 'package:liquid/src/settings/snooze_options.dart';
@@ -1005,7 +1006,7 @@ BridgeAgent agentOf(
   nextRunMs: nextRunMs,
 );
 
-class FakeSession with CallHooks implements SessionBackend {
+class FakeSession with CallHooks, HeldOpen implements SessionBackend {
   FakeSession({this.id = 'thread-1'});
 
   BridgeHandoff? handoff;
@@ -1053,12 +1054,12 @@ class FakeSession with CallHooks implements SessionBackend {
   void fail(Object error) => _events.addError(error);
 
   @override
-  void close() => closed = true;
+  void end() => closed = true;
 
   void _openOn(FakeAgentHost host, String thread) {
     _host = host;
     id = thread;
-    closed = false;
+    closing = closed = false;
   }
 
   @override

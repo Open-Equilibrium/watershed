@@ -473,7 +473,7 @@ class ConfigurationChanges {
   final List<handoff.BridgeConfigChange> changes;
 }
 
-class SessionBackend {
+class SessionBackend with HeldOpen {
   SessionBackend._(this._live, this.id);
 
   static Future<SessionBackend> _of(
@@ -721,7 +721,8 @@ class SessionBackend {
   Future<void> recoverFromLimit({bool? resume, bool? snooze}) =>
       _session.recoverFromLimit(resume: resume, snooze: snooze);
 
-  void close() => _live.close()?.dispose();
+  @override
+  void end() => _live.close()?.dispose();
 }
 
 class GitBackend {

@@ -143,6 +143,7 @@ class _FilesPanelState extends State<FilesPanel> {
   String? _noPreview;
   final _unsaved = ValueNotifier(false);
   late SessionBackend _readFrom = widget.session;
+  late VoidCallback _release;
   VoidCallback? _flushEditor;
   int _diskVersion = 0;
   late Future<EditorLinks?> _links = _readLinks();
@@ -161,8 +162,12 @@ class _FilesPanelState extends State<FilesPanel> {
     super.initState();
     widget.files.addListener(_opened);
     _unsaved.addListener(_edited);
+    _release = widget.session.hold();
     if (widget.files.path != null) _opened();
   }
+
+  void _releaseOnceWritten() =>
+      unawaited(widget.files._writes.whenComplete(_release));
 
   @override
   void didUpdateWidget(FilesPanel old) {
@@ -178,6 +183,8 @@ class _FilesPanelState extends State<FilesPanel> {
     }
     if (old.session != widget.session) {
       _flushEditor?.call();
+      _releaseOnceWritten();
+      _release = widget.session.hold();
       _folders.follow(widget.session);
       widget.files._written.clear();
       _reading = null;
@@ -190,6 +197,7 @@ class _FilesPanelState extends State<FilesPanel> {
   @override
   void dispose() {
     widget.files.removeListener(_opened);
+    _releaseOnceWritten();
     _find.dispose();
     _uncopied?.cancel();
     _folders.dispose();
@@ -356,17 +364,16 @@ class _FilesPanelState extends State<FilesPanel> {
     String baseline,
   ) {
     final files = widget.files;
+    final tell = widget.onError;
     final done = files._writes.then<FileWrite>((_) async {
       try {
         final current = await session.readFile(path);
         if (current.text != (files._written[path] ?? baseline)) {
           files._written.remove(path);
-          if (mounted) {
-            widget.onError(
-              '$path changed on disk, so it shows the new version. Your last '
-              'edits were not saved.',
-            );
-          }
+          tell(
+            '$path changed on disk, so it shows the new version. Your last '
+            'edits were not saved.',
+          );
           return (written: false, disk: current.text);
         }
         final text = change(current.text);
@@ -375,7 +382,11 @@ class _FilesPanelState extends State<FilesPanel> {
         if (identical(session, _readFrom)) files._written[path] = text;
         return (written: true, disk: null);
       } on Object {
-        if (mounted) widget.onError('Could not save file. Please try again.');
+        tell(
+          mounted && identical(session, widget.session)
+              ? 'Could not save file. Please try again.'
+              : 'Could not save $path. Open it in its thread to try again.',
+        );
         return (written: false, disk: null);
       }
     });
