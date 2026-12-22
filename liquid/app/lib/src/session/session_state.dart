@@ -71,6 +71,8 @@ typedef FoundNear = ({String before, String after, bool fromPerson});
 
 typedef MessageAsked = ({ThreadKey thread, String message});
 
+typedef TaskAsked = ({String? address, String task});
+
 typedef FindAsked = ({ThreadKey thread, String text, FoundNear? near});
 
 typedef UnsentDraft = ({ThreadSession draft, DraftPreview preview});
@@ -408,6 +410,8 @@ class SessionState {
   final scrollChatTo = ValueNotifier<int?>(null);
   final findAsked = ValueNotifier<FindAsked?>(null);
   final messageAsked = ValueNotifier<MessageAsked?>(null);
+  late final ValueNotifier<TaskAsked?> taskAsked =
+      main?.taskAsked ?? ValueNotifier(null);
   final scrollChatToEnd = ValueNotifier<int>(0);
   final stepChat = ValueNotifier<int?>(null);
 

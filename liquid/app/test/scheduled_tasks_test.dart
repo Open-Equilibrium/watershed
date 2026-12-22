@@ -11,35 +11,7 @@ import 'package:liquid/src/settings_page.dart';
 import 'chat_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
-
-BridgeScheduledTask _task(
-  String id,
-  String title, {
-  bool enabled = true,
-  String? thread,
-  String? failure,
-  BridgeDelivery? delivery = BridgeDelivery.queue,
-  BridgeRunStatus lastRun = BridgeRunStatus.never,
-  BridgeSchedule? schedule,
-}) => BridgeScheduledTask(
-  automation: BridgeAutomation(
-    id: id,
-    title: title,
-    schedule: schedule ?? _at('07:30', const [1, 3]),
-    enabled: enabled,
-    lastRun: lastRun,
-    delivery: delivery,
-  ),
-  prompt: 'Read the feeds of $title.',
-  thread: thread,
-  failure: failure,
-);
-
-BridgeSchedule _at(String time, List<int> days) => BridgeSchedule(
-  kind: BridgeScheduleKind.fixedTime,
-  timeOfDay: time,
-  weekdays: Int64List.fromList(days),
-);
+import 'scheduled_tasks_kit.dart';
 
 void main() {
   late FakeAgentHost mac;
@@ -81,9 +53,9 @@ void main() {
       'own host', (tester) async {
     await show(
       tester,
-      [_task('a', 'Morning', thread: 'thread-1')],
+      [scheduledTaskOf('a', 'Morning', thread: 'thread-1')],
       [
-        _task(
+        scheduledTaskOf(
           'b',
           'Digest',
           lastRun: BridgeRunStatus.failed,
@@ -105,14 +77,16 @@ void main() {
     );
     expect(mac.calls.where((call) => call.endsWith(' a')), isEmpty);
 
-    mini.taskNews.add([_task('b', 'Digest', lastRun: BridgeRunStatus.queued)]);
+    mini.taskNews.add([
+      scheduledTaskOf('b', 'Digest', lastRun: BridgeRunStatus.queued),
+    ]);
     await tester.pumpAndSettle();
     expectOne(find.text('Queued'));
     expectNone(find.text('No model'));
   });
 
   testWidgets('a task is deleted only after a confirmation', (tester) async {
-    await show(tester, [_task('a', 'Morning')]);
+    await show(tester, [scheduledTaskOf('a', 'Morning')]);
     await choose(tester, 'Morning', 'Delete');
     await tap(tester, find.text('Cancel'));
     expect(mac.calls, isNot(contains('delete a')));
@@ -129,8 +103,8 @@ void main() {
       weekdays: Int64List(0),
     );
     await show(tester, [
-      _task('a', 'Morning', schedule: once, delivery: null),
-      _task('b', 'Digest'),
+      scheduledTaskOf('a', 'Morning', schedule: once, delivery: null),
+      scheduledTaskOf('b', 'Digest'),
     ]);
     await choose(tester, 'Morning', 'Edit');
     expectNone(find.text('Steer or start'));
@@ -139,8 +113,13 @@ void main() {
       'Read the news.',
     );
     mac.taskNews.add([
-      _task('a', 'Evening', schedule: _at('19:00', const []), delivery: null),
-      _task('b', 'Digest'),
+      scheduledTaskOf(
+        'a',
+        'Evening',
+        schedule: scheduleAt('19:00', const []),
+        delivery: null,
+      ),
+      scheduledTaskOf('b', 'Digest'),
     ]);
     await tester.pumpAndSettle();
     await tap(tester, find.text('Save'));
@@ -184,7 +163,7 @@ void main() {
     expectOne(find.textContaining('T3 is too old.'));
     mac
       ..failures.clear()
-      ..scheduledTaskList = [_task('a', 'Morning')];
+      ..scheduledTaskList = [scheduledTaskOf('a', 'Morning')];
     await tap(tester, find.text('Try again'));
     expectOne(find.text('Morning'));
   });
@@ -197,7 +176,7 @@ void main() {
       agentOf('news-bot', title: 'Avalon', thread: 'agent-thread'),
     ];
     await state.agents.load();
-    mac.taskNews.add([_task('a', 'Morning', thread: 'agent-thread')]);
+    mac.taskNews.add([scheduledTaskOf('a', 'Morning', thread: 'agent-thread')]);
     await tester.pumpAndSettle();
     await tap(tester, find.text('Avalon'));
     expect(left, 1);
@@ -215,8 +194,9 @@ void main() {
       tester,
       size: const Size(1200, 900),
       threads: [threadOf('thread-2', title: 'Read the news')],
-      prepare: (host) =>
-          host.scheduledTaskList = [_task('a', 'Morning', thread: 'thread-2')],
+      prepare: (host) => host.scheduledTaskList = [
+        scheduledTaskOf('a', 'Morning', thread: 'thread-2'),
+      ],
     );
     Finder shown(String text) =>
         inside(find.byType(SettingsPage), find.text(text));

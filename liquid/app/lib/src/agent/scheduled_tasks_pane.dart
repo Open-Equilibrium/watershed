@@ -37,6 +37,35 @@ class _ScheduledTasksPaneState extends State<ScheduledTasksPane> {
 
   SessionState get _state => widget.state;
 
+  TaskAsked? _asked;
+  var _askedGone = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _asked = _state.taskAsked.value;
+    _state.taskAsked.value = null;
+    if (_asked != null) _tasks.addListener(_openAsked);
+  }
+
+  void _openAsked() {
+    final asked = _asked;
+    final on = _tasks.hosts
+        .where((host) => host.address == asked?.address)
+        .firstOrNull;
+    final tasks = on?.tasks;
+    if (asked == null || on == null || tasks == null) return;
+    _asked = null;
+    final task = tasks
+        .where((task) => task.automation.id == asked.task)
+        .firstOrNull;
+    if (task == null) {
+      setState(() => _askedGone = true);
+    } else if (ModalRoute.of(context)?.isCurrent ?? true) {
+      unawaited(_editTask(context, _tasks, on, task));
+    }
+  }
+
   @override
   void dispose() {
     _tasks.dispose();
@@ -53,6 +82,7 @@ class _ScheduledTasksPaneState extends State<ScheduledTasksPane> {
       return SettingsPane(
         title: 'Scheduled tasks',
         children: [
+          if (_askedGone) _note('Task unavailable. This task was deleted.'),
           if (agents.isNotEmpty) _newTask(agents, several: several),
           for (final on in hosts) ...[
             if (several) SettingsSectionTitle(_state.hostNameOf(on.address)),
@@ -116,6 +146,21 @@ class _ScheduledTasksPaneState extends State<ScheduledTasksPane> {
     };
   }
 }
+
+Future<void> _editTask(
+  BuildContext context,
+  ScheduledTasks tasks,
+  HostTasks on,
+  BridgeScheduledTask task,
+) => showOwnedDialog<void>(
+  context: context,
+  builder: (_) => RoutineDialog(
+    title: 'Edit task',
+    action: 'Save',
+    task: task,
+    save: (edit) => tasks.edit(on, task.automation.id, edit),
+  ),
+);
 
 enum _Act { run, edit, delete }
 
@@ -234,7 +279,7 @@ class _TaskRow extends StatelessWidget {
         tasks.setDelivery(on, _automation.id, delivery),
       ),
       _Act.run => unawaited(tasks.run(on, _automation.id)),
-      _Act.edit => unawaited(_edit(context)),
+      _Act.edit => unawaited(_editTask(context, tasks, on, task)),
       _ => unawaited(_delete(context)),
     },
     entries: (choose) => [
@@ -261,16 +306,6 @@ class _TaskRow extends StatelessWidget {
       const MenuDivider(),
       MenuRow(label: 'Delete', danger: true, onTap: () => choose(_Act.delete)),
     ],
-  );
-
-  Future<void> _edit(BuildContext context) => showOwnedDialog<void>(
-    context: context,
-    builder: (_) => RoutineDialog(
-      title: 'Edit task',
-      action: 'Save',
-      task: task,
-      save: (edit) => tasks.edit(on, _automation.id, edit),
-    ),
   );
 
   Future<void> _delete(BuildContext context) async {

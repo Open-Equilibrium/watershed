@@ -362,6 +362,11 @@ class _AgentShellState extends State<AgentShell> with Listening {
       state
         ..showThread = _showAside
         ..revealThread = _reveal;
+      listen(state.taskAsked, () {
+        if (state.taskAsked.value != null) {
+          _settings.value = SettingsSection.scheduledTasks;
+        }
+      });
       listen(state.findAsked, () {
         if (state.findAsked.value != null) _finding.value = true;
       });

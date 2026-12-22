@@ -177,7 +177,22 @@ class _ComposerQueueState extends State<ComposerQueue> {
     };
     if (icon == null) return null;
     final ws = context.ws;
-    final opens = queued.source == BridgeQueuedSource.agent && sender != null;
+    final routine = queued.routine;
+    final (String, VoidCallback)? opens = switch (queued.source) {
+      BridgeQueuedSource.agent when sender != null => (
+        'Open thread',
+        () => unawaited(
+          environment == null
+              ? thread.openRelated(sender)
+              : state.openSource(sender, environment: environment),
+        ),
+      ),
+      BridgeQueuedSource.routine when routine != null => (
+        'Open automation',
+        () => state.taskAsked.value = (address: thread.address, task: routine),
+      ),
+      _ => null,
+    };
     final line = Row(
       mainAxisSize: MainAxisSize.min,
       spacing: WsMetrics.space1,
@@ -193,17 +208,11 @@ class _ComposerQueueState extends State<ComposerQueue> {
         ),
       ],
     );
-    if (!opens) return line;
+    if (opens == null) return line;
+    final (tooltip, open) = opens;
     return Tooltip(
-      message: 'Open thread',
-      child: InkWell(
-        onTap: () => unawaited(
-          environment == null
-              ? thread.openRelated(sender)
-              : state.openSource(sender, environment: environment),
-        ),
-        child: line,
-      ),
+      message: tooltip,
+      child: InkWell(onTap: open, child: line),
     );
   }
 
