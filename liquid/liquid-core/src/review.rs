@@ -154,9 +154,11 @@ impl<S: Store> Workspace<S> {
     pub fn review_marks(&mut self, page: &PageId) -> Result<ReviewMarks, Error> {
         let mut documents = self.page_documents(page)?;
         documents.push(Document::Area(self.area_of(page)?));
-        if let Some((table, _)) = self.row_of(page)? {
-            documents.push(Document::Table(table));
-        }
+        let own = self
+            .row_of(page)?
+            .map(|(table, row)| (Document::Table(table), row))
+            .filter(|(table, _)| !documents.contains(table));
+        documents.extend(own.iter().map(|(table, _)| table.clone()));
         let mut marks = ReviewMarks::default();
         let mut seen: HashSet<(&str, String, String, String)> = HashSet::new();
         for action in self.store.reviews()? {
@@ -194,6 +196,10 @@ impl<S: Store> Workspace<S> {
                         {
                             marks.blocks.push((BlockId::stored(block), id.clone()));
                         }
+                        (Document::Table(_), [BLOCKS, _, ROWS, row, ..])
+                            if own.as_ref().is_some_and(|(table, own)| {
+                                table == document && own.as_str() != *row
+                            }) => {}
                         (Document::Table(_), [BLOCKS, table, ROWS, row, rest @ ..]) => {
                             let live = object(doc, &[BLOCKS, table, ROWS, row]).is_some();
                             let key = |kind, field: &str| {

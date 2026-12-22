@@ -412,8 +412,19 @@ impl<S: Store> Workspace<S> {
         field: &FieldId,
         value: &Cell,
     ) -> Result<Written, Error> {
-        let sized;
-        let value = match value {
+        let value = self.held_cell(block, field, value)?;
+        let (doc, index) = self.table_index(block)?;
+        database::set_cell(doc, index, block, row, field, &value)?;
+        Ok(table_changed(block, None))
+    }
+
+    pub(crate) fn held_cell(
+        &mut self,
+        block: &BlockId,
+        field: &FieldId,
+        value: &Cell,
+    ) -> Result<Cell, Error> {
+        match value {
             Cell::Files(files) => {
                 let mut checked = Vec::with_capacity(files.len().min(crate::MAX_FILES + 1));
                 for file in files.iter().take(crate::MAX_FILES + 1) {
@@ -426,21 +437,18 @@ impl<S: Store> Workspace<S> {
                         ..file.clone()
                     });
                 }
-                sized = Cell::Files(checked);
-                &sized
+                return Ok(Cell::Files(checked));
             }
-            value => value,
-        };
-        if let Cell::Links(rows) = value {
-            let target = self.link_target(block, field)?.ok_or(Error::WrongKind)?;
-            let doc = self.table_doc(&target)?;
-            for linked in rows {
-                database::row_exists(doc, &target, linked)?;
+            Cell::Links(rows) => {
+                let target = self.link_target(block, field)?.ok_or(Error::WrongKind)?;
+                let doc = self.table_doc(&target)?;
+                for linked in rows {
+                    database::row_exists(doc, &target, linked)?;
+                }
             }
+            _ => {}
         }
-        let (doc, index) = self.table_index(block)?;
-        database::set_cell(doc, index, block, row, field, value)?;
-        Ok(table_changed(block, None))
+        Ok(value.clone())
     }
 
     fn link_target(&mut self, block: &BlockId, field: &FieldId) -> Result<Option<BlockId>, Error> {

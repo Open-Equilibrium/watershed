@@ -196,10 +196,15 @@ impl<S: Store> Workspace<S> {
         for document in documents {
             if let Document::Page(page) = document
                 && !found.contains_key(document)
-                && self.row_pages.contains_key(page)
             {
-                let mut begun = self.unwritten_row_page(page)?;
-                found.insert(document.clone(), begun.doc.get_heads());
+                match self.row_then(page, to) {
+                    Ok(Some(_)) => {
+                        let mut begun = self.unwritten_row_page(page)?;
+                        found.insert(document.clone(), begun.doc.get_heads());
+                    }
+                    Ok(None) | Err(Error::Purged) => {}
+                    Err(error) => return Err(error),
+                }
             }
         }
         Ok(documents
@@ -208,34 +213,49 @@ impl<S: Store> Workspace<S> {
             .collect())
     }
 
+    fn row_then(&mut self, page: &PageId, to: &ActionId) -> Result<Option<AutoCommit>, Error> {
+        let Some((table, row)) = self.row_of(page)? else {
+            return Ok(None);
+        };
+        let document = Document::Table(table.clone());
+        let heads = self.heads_at(std::slice::from_ref(&document), to)?;
+        let Some((_, heads)) = heads.into_iter().next() else {
+            return Ok(None);
+        };
+        let doc = self.doc(&document)?;
+        if !model::has_all(doc, &heads) {
+            return Err(Error::Purged);
+        }
+        let then = doc.fork_at(&heads)?;
+        Ok(database::row_exists(&then, &table, &row)
+            .is_ok()
+            .then_some(then))
+    }
+
     fn row_at(&mut self, page: &PageId, to: &ActionId) -> Result<RowThen, Error> {
         let (table, row) = self.row_of(page)?.ok_or(Error::NotFound)?;
-        let document = Document::Table(table.clone());
-        let heads = self
-            .heads_at(std::slice::from_ref(&document), to)?
-            .into_iter()
-            .next()
-            .map(|(_, heads)| heads)
-            .ok_or(Error::Purged)?;
+        let then = self.row_then(page, to)?.ok_or(Error::NotFound)?;
         let now = self
             .table_index(&table)?
             .1
             .cells(&row)
             .cloned()
             .ok_or(Error::NotFound)?;
-        let doc = self.doc(&document)?;
-        if !model::has_all(doc, &heads) {
-            return Err(Error::Purged);
-        }
-        let then = doc.fork_at(&heads)?;
+        let doc = self.table_doc(&table)?;
         let fields = database::read(doc, &table)?.map_or_else(Vec::new, |read| read.fields);
         let mut changed = Vec::new();
         for field in fields {
             let before = database::any_cell(&then, &table, &row, &field).unwrap_or(Cell::Empty);
-            if now.get(field.id.as_str()).unwrap_or(&Cell::Empty) != &before
-                && database::check_cell(doc, &table, &field.id, &before).is_ok()
+            if now.get(field.id.as_str()).unwrap_or(&Cell::Empty) == &before
+                || database::check_cell(self.table_doc(&table)?, &table, &field.id, &before)
+                    .is_err()
             {
-                changed.push((field.id, before));
+                continue;
+            }
+            match self.held_cell(&table, &field.id, &before) {
+                Ok(_) => changed.push((field.id, before)),
+                Err(Error::NotFound | Error::WrongKind) => {}
+                Err(error) => return Err(error),
             }
         }
         Ok((table, row, changed))
@@ -243,7 +263,11 @@ impl<S: Store> Workspace<S> {
 
     pub fn row_version(&mut self, page: &PageId, to: &ActionId) -> Result<RowVersion, Error> {
         self.readable_after(std::slice::from_ref(to))?;
-        let (_, _, fields) = self.row_at(page, to)?;
+        let fields = match self.row_at(page, to) {
+            Ok((_, _, fields)) => fields,
+            Err(Error::NotFound | Error::Purged) => Vec::new(),
+            Err(error) => return Err(error),
+        };
         let mut text = false;
         for (document, target) in self.heads_at(&[Document::Page(page.clone())], to)? {
             let doc = self.doc(&document)?;
@@ -291,13 +315,22 @@ impl<S: Store> Workspace<S> {
 
     fn restoring(&mut self, actor: &Actor, page: &PageId, to: &ActionId) -> Result<Applied, Error> {
         self.readable_after(std::slice::from_ref(to))?;
-        let documents = self.page_documents_at(page, to)?;
+        let shown = Document::Page(page.clone());
+        let documents = if self.row_of(page)?.is_some() {
+            vec![shown.clone()]
+        } else {
+            self.page_documents_at(page, to)?
+        };
+        let heads = self.heads_at(&documents, to)?;
+        if !heads.iter().any(|(document, _)| *document == shown) {
+            return Err(Error::NotFound);
+        }
         let mut targets = Vec::new();
-        for (document, target) in self.heads_at(&documents, to)? {
+        for (document, target) in heads {
             let doc = self.doc(&document)?;
             if model::has_all(doc, &target) {
                 targets.push((document, target));
-            } else if document == Document::Page(page.clone()) {
+            } else if document == shown {
                 return Err(Error::Purged);
             }
         }
