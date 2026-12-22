@@ -5,6 +5,7 @@ import '../theme/glass.dart' show increaseContrast;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../workspace/open_aside.dart';
 
 const double sideInset = 10;
 
@@ -21,7 +22,11 @@ class SideTap extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Shortcuts(
     shortcuts: activateKeys,
-    child: InkWell(onTap: onTap, customBorder: sideRowShape, child: child),
+    child: OpensRow(
+      onOpen: onTap,
+      builder: (context, onTap) =>
+          InkWell(onTap: onTap, customBorder: sideRowShape, child: child),
+    ),
   );
 }
 

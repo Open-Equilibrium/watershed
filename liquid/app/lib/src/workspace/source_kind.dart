@@ -35,3 +35,15 @@ IconData sourceIcon(String name, {required bool folder}) {
     _ => LucideIcons.file,
   };
 }
+
+String sourceListName(BridgeSourceList list) => switch (list) {
+  BridgeSourceList.pullRequests => 'Pull requests',
+  BridgeSourceList.issues => 'Issues',
+  BridgeSourceList.branches => 'Branches',
+};
+
+IconData sourceListIcon(BridgeSourceList list) => switch (list) {
+  BridgeSourceList.pullRequests => LucideIcons.gitPullRequest,
+  BridgeSourceList.issues => LucideIcons.circleDot,
+  BridgeSourceList.branches => LucideIcons.gitBranch,
+};

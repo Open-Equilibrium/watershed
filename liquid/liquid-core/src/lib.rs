@@ -24,6 +24,7 @@ mod cli;
 mod cli_page;
 mod cli_table;
 mod connection;
+mod conversation;
 mod database;
 mod database_query;
 mod drawing;
@@ -101,6 +102,10 @@ pub use capability_set::{CapabilitySet, ExportedSet};
 pub use capability_transfer::CapabilityExport;
 pub use chart::{
     Chart, ChartKind, ChartPoint, ChartSetup, ChartSource, ChartValue, MAX_CHART_POINTS,
+};
+pub use conversation::{
+    Conversation, ConversationThread, MAX_CONVERSATION_HEIGHT, MAX_CONVERSATION_TEXT,
+    MIN_CONVERSATION_HEIGHT,
 };
 pub use database::{
     Database, Field, MAX_FIELDS, MAX_FILES, MAX_OPTIONS, NumberFormat, NumberStyle, Row,

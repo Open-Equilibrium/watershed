@@ -11,20 +11,6 @@ import 'chat_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 
-Future<void> _native(WidgetTester tester, String method, Object? args) async {
-  await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
-    'desktop_drop',
-    const StandardMethodCodec().encodeMethodCall(MethodCall(method, args)),
-    (_) {},
-  );
-  await tester.pump();
-}
-
-Future<void> _dragTo(WidgetTester tester, Offset at) async {
-  await _native(tester, 'entered', [at.dx, at.dy]);
-  await _native(tester, 'updated', [at.dx, at.dy]);
-}
-
 void main() {
   setUp(readPlainMarkdown);
 
@@ -43,14 +29,14 @@ void main() {
     addTearDown(() => folder.deleteSync(recursive: true));
     final file = File('${folder.path}/notes.txt')..writeAsStringSync('abc');
 
-    await _dragTo(tester, inChat(tester));
+    await dragFilesTo(tester, inChat(tester));
     expectOne(overlay);
-    await _native(tester, 'exited', null);
+    await nativeDrop(tester, 'exited', null);
     expectNone(overlay);
 
-    await _dragTo(tester, inChat(tester));
+    await dragFilesTo(tester, inChat(tester));
     await tester.runAsync(() async {
-      await _native(tester, 'performOperation', [file.path]);
+      await nativeDrop(tester, 'performOperation', [file.path]);
       await Future<void>.delayed(const Duration(milliseconds: 50));
     });
     await tester.pumpAndSettle();
@@ -67,8 +53,8 @@ void main() {
     addTearDown(() => folder.deleteSync(recursive: true));
     await chat.type('Read and list');
     chat.draft.selection = const TextSelection.collapsed(offset: 4);
-    await _dragTo(tester, inChat(tester));
-    await _native(tester, 'performOperation', [folder.path]);
+    await dragFilesTo(tester, inChat(tester));
+    await nativeDrop(tester, 'performOperation', [folder.path]);
     await tester.pumpAndSettle();
     expect(chat.draft.text, 'Read @${folder.path}  and list');
     expect(chat.state.composerDrafts.attachments.items, isEmpty);
@@ -140,14 +126,14 @@ void main() {
     final chat = await showChat(tester);
     await chat.openPanel('Files');
     final beside = tester.getRect(find.byType(ChatView)).topRight;
-    await _dragTo(tester, beside + const Offset(60, 200));
+    await dragFilesTo(tester, beside + const Offset(60, 200));
     expectNone(overlay);
-    await _native(tester, 'exited', null);
+    await nativeDrop(tester, 'exited', null);
 
     await chat.press(LogicalKeyboardKey.keyU);
-    await _dragTo(tester, inChat(tester));
+    await dragFilesTo(tester, inChat(tester));
     expectNone(overlay);
-    await _native(tester, 'exited', null);
+    await nativeDrop(tester, 'exited', null);
 
     await showChat(
       tester,
@@ -155,8 +141,8 @@ void main() {
         questionsOf('q1', [questionOf('q', 'Which one?')]),
       ],
     );
-    await _dragTo(tester, inChat(tester));
+    await dragFilesTo(tester, inChat(tester));
     expectNone(overlay);
-    await _native(tester, 'exited', null);
+    await nativeDrop(tester, 'exited', null);
   });
 }

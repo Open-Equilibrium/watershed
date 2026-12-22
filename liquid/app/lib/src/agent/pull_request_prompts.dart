@@ -273,6 +273,7 @@ bool fixesIn(ThreadSession thread, SessionState state, StartPlace? project) =>
 
 void _fillThread(SessionState state, ThreadSession thread, ComposerFill fill) {
   final open = identical(thread, state.thread);
+  if (open) state.revealThread?.call();
   fillComposer(state, fill, into: open ? null : thread);
   state.notify(
     NoticeLevel.info,
