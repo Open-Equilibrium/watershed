@@ -329,12 +329,16 @@ void main() {
       tester.getRect(find.byType(ChatView)).topCenter + const Offset(0, 80),
     );
     expectOne(find.text('Drop files to attach'));
-    await tester.runAsync(() async {
-      await nativeDrop(tester, 'performOperation', [file.path]);
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-    });
+    await tester.runAsync(
+      () => nativeDrop(tester, 'performOperation', [file.path]),
+    );
+    final dropped = find.descendant(
+      of: tiles,
+      matching: find.text('notes.txt'),
+    );
+    await pumpUntil(tester, () => dropped.evaluate().isNotEmpty);
     await tester.pumpAndSettle();
-    expectOne(find.descendant(of: tiles, matching: find.text('notes.txt')));
+    expectOne(dropped);
   });
 
   testWidgets('⌘⇧M in a conversation opens its own models and keeps the Page', (

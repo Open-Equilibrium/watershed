@@ -374,6 +374,17 @@ class ChatBench {
   }
 }
 
+Future<void> pumpUntil(WidgetTester tester, bool Function() done) async {
+  final waited = Stopwatch()..start();
+  while (!done()) {
+    expect(waited.elapsed, lessThan(const Duration(seconds: 20)));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 5)),
+    );
+    await tester.pump();
+  }
+}
+
 Future<void> nativeDrop(
   WidgetTester tester,
   String method,
