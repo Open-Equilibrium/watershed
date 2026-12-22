@@ -186,6 +186,35 @@ void main() {
       expectOne(find.text('Could not update Codex: offline'));
     });
 
+    testWidgets('forgets a lost answer once the host tells how the update '
+        'went on', (tester) async {
+      await show(tester, _update(_idle));
+      host.failures['updateProvider'] = 'offline';
+      await tap(tester, find.text('Update now'));
+      expectOne(find.text('Could not update Codex: offline'));
+      host.providerStatusList = [_status(_update(_done, at: 5))];
+      news.value++;
+      await tester.pumpAndSettle();
+      expectNone(find.textContaining('Could not update'));
+    });
+
+    testWidgets('keeps a text generation model that is being saved while the '
+        'state of an update changes', (tester) async {
+      await show(tester, _update(_idle));
+      final gate = host.textGenerationGates['claude-opus-5-5'] =
+          Completer<void>();
+      await tap(tester, find.text('Choose model'));
+      await tap(tester, find.text('Claude Opus 5.5').last);
+      host.providerStatusList = [_status(_update(_running))];
+      news.value++;
+      await tester.pumpAndSettle();
+      expectOne(find.text('Updating'));
+      expectOne(find.text('Claude Opus 5.5'));
+      gate.complete();
+      await tester.pumpAndSettle();
+      expectOne(find.text('Claude Opus 5.5'));
+    });
+
     testWidgets('follows an update that runs on the host', (tester) async {
       await show(tester, _update(_idle));
       host.providerStatusList = [_status(_update(_running))];

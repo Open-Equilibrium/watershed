@@ -25,6 +25,7 @@ class ProvidersPane extends HostPane {
 class _ProvidersPaneState extends HostPaneState<ProvidersPane> {
   List<BridgeProviderStatus>? _statuses;
   String? _problem;
+  int _reads = 0;
 
   void _updatesChanged() => unawaited(read());
 
@@ -50,15 +51,16 @@ class _ProvidersPaneState extends HostPaneState<ProvidersPane> {
 
   @override
   Future<void> read() async {
+    final reading = ++_reads;
     try {
       final statuses = await widget.host.providerStatuses();
-      if (!mounted) return;
+      if (!mounted || reading != _reads) return;
       setState(() {
         _problem = null;
         _statuses = statuses;
       });
     } on Object catch (error) {
-      if (mounted && _statuses == null) {
+      if (mounted && reading == _reads && _statuses == null) {
         setState(() => _problem = 'Could not read the providers: $error');
       }
     }
