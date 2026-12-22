@@ -197,7 +197,7 @@ const only = process.argv.slice(2).filter(word => !word.startsWith("--"));
 const check = process.argv.includes("--check");
 const files = readdirSync(new URL("cases/", folder)).filter(name => only.length === 0 || only.includes(name.replace(".txt", ""))).sort();
 const cases = files.flatMap(file => parse(readFileSync(new URL(`cases/${file}`, folder), "utf8")).map(item => ({ ...item, file })));
-const GPU = ["--enable-gpu", "--ignore-gpu-blocklist", "--enable-gpu-rasterization"];
+const GPU = ["--enable-gpu", "--ignore-gpu-blocklist", "--enable-gpu-rasterization", "--min-height-for-gpu-raster-tile=2048", "--disable-partial-raster"];
 
 async function drawn(options, scale) {
   const [waiting, found] = [[...cases], new Map()];
