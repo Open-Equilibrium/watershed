@@ -110,6 +110,11 @@ BridgeHostSettings fakeHostSettings({
   worktreeUnchanged: false,
   worktreePolicyOverrides: worktreePolicyOverrides,
   workflows: true,
+  mergeMethod: BridgeDefaultMergeMethod.lastSelected,
+  removeAgentCredits: false,
+  gitFetchSeconds: 30,
+  continueAfterRestarts: true,
+  keepAwake: true,
 );
 
 class FakeAgentHost with CallHooks implements HostBackend {
@@ -127,6 +132,8 @@ class FakeAgentHost with CallHooks implements HostBackend {
   List<BridgeProviderStatus> providerStatusList = [];
   BridgeModelChoice? textGeneration;
   BridgeModelChoice? sourceControlWriter;
+  BridgeModelChoice? fallback;
+  BridgeModelFallback? Function(BridgeModelChoice wanted)? fallbackFor;
   BridgeHostSettings hostSettingsValue = fakeHostSettings();
   Object? hostSettingsError;
   List<BridgeModelFavorite> favoriteList = [];
@@ -657,6 +664,21 @@ class FakeAgentHost with CallHooks implements HostBackend {
     calls.add('text generation ${model.model}');
     await textGenerationGates[model.model]?.future;
     textGeneration = model;
+  }
+
+  @override
+  Future<BridgeModelChoice?> fallbackModel() async => fallback;
+
+  @override
+  Future<void> setFallbackModel(BridgeModelChoice? model) async {
+    await hook('setFallbackModel');
+    fallback = model;
+  }
+
+  @override
+  Future<BridgeModelFallback?> modelFallback(BridgeModelChoice wanted) async {
+    await hook('modelFallback');
+    return fallbackFor?.call(wanted);
   }
 
   @override
@@ -2704,6 +2726,7 @@ BridgePullRequestDetail pullRequestDetailOf({
   bool inlineComment = true,
   bool rangeComment = true,
   List<String> mergeMethods = const ['squash'],
+  String? defaultMergeMethod,
   bool? autoMerge,
   String? autoMergeMethod,
   String? checksState,
@@ -2744,6 +2767,7 @@ BridgePullRequestDetail pullRequestDetailOf({
   action: action,
   mergeMethod: 'squash',
   mergeMethods: mergeMethods,
+  defaultMergeMethod: defaultMergeMethod,
   autoMerge: autoMerge,
   autoMergeMethod: autoMergeMethod,
   headSha: headSha,

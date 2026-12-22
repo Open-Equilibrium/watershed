@@ -198,6 +198,7 @@ extension SessionHosts on SessionState {
         draft.providers.value = listed;
         draft.favorites.value = starred;
         draft.model.value ??= _offeredDefault(listed) ?? _firstModel(listed);
+        await _standIn(draft, view);
       }
       final git = draft.git.value;
       if (draft.draft &&
@@ -209,6 +210,30 @@ extension SessionHosts on SessionState {
     } on Object catch (error) {
       notify(NoticeLevel.error, 'Could not read the threads: $error');
     }
+  }
+
+  Future<void> _standIn(ThreadSession draft, HostBackend host) async {
+    final wanted = draft.wantedModel;
+    if (wanted == null || !draft.draft || draft._modelPicked) return;
+    final BridgeModelFallback? found;
+    try {
+      found = await host.modelFallback(wanted);
+    } on Object catch (_) {
+      return;
+    }
+    if (!draft.draft ||
+        draft._modelPicked ||
+        !identical(draft.wantedModel, wanted)) {
+      return;
+    }
+    draft.model.value = found?.choice ?? wanted;
+    draft.fallback.value = found == null
+        ? null
+        : ModelStandIn(
+            wanted: wanted,
+            provider: found.provider,
+            resetsMs: found.resetsMs?.toInt(),
+          );
   }
 
   Future<List<HostThread>> _listSessions(String? address) async {
@@ -388,7 +413,7 @@ extension SessionHosts on SessionState {
     draft.base.value = null;
     draft.issue.value = null;
     if (thread.draft) {
-      thread.model.value = null;
+      thread._startWith(null);
       _showStartCheckout();
     }
     await loadStart();

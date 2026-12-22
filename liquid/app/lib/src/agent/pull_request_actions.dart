@@ -13,6 +13,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'armed_action.dart';
+import 'chat_settings.dart';
 import 'checkout_pull_request.dart';
 import 'failures.dart';
 import 'pull_request_prompts.dart';
@@ -51,11 +52,17 @@ String? pullRequestPrimary(BridgePullRequestDetail detail) {
 class MergeMethodPicks extends ValueNotifier<Map<String, String>> {
   MergeMethodPicks() : super(const {});
 
+  ChatSettingsController? kept;
+
   String? _last;
 
   String of(BridgePullRequestDetail detail) {
     final allowed = detail.mergeMethods;
-    for (final method in [value[detail.url], _last]) {
+    for (final method in [
+      value[detail.url],
+      detail.defaultMergeMethod,
+      kept?.value.lastMergeMethod ?? _last,
+    ]) {
       if (method != null && allowed.contains(method)) return method;
     }
     return allowed.firstOrNull ?? detail.mergeMethod;
@@ -63,6 +70,9 @@ class MergeMethodPicks extends ValueNotifier<Map<String, String>> {
 
   void pick(String url, String method) {
     _last = method;
+    if (kept case final settings?) {
+      settings.change(settings.value.copyWith(lastMergeMethod: method));
+    }
     value = {...value, url: method};
   }
 }

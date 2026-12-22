@@ -15,6 +15,7 @@ class ChatSettings {
     this.autoShowFloatingPreview = true,
     this.newThreadModel,
     this.newThreadPermissions,
+    this.lastMergeMethod,
     this.openAtLastMessage = false,
     this.resizeImages = true,
     this.confirmArchive = false,
@@ -31,6 +32,10 @@ class ChatSettings {
     newThreadModel: _choiceOf(json['newThreadModel']),
     newThreadPermissions: BridgePermissions.values
         .asNameMap()[json['newThreadPermissions']],
+    lastMergeMethod: switch (json['lastMergeMethod']) {
+      final String method => method,
+      _ => null,
+    },
     openAtLastMessage: json['openAtLastMessage'] == true,
     resizeImages: json['resizeImages'] != false,
     confirmArchive: json['confirmArchive'] == true,
@@ -48,6 +53,8 @@ class ChatSettings {
 
   final BridgePermissions? newThreadPermissions;
 
+  final String? lastMergeMethod;
+
   final bool openAtLastMessage;
 
   final bool resizeImages;
@@ -64,6 +71,7 @@ class ChatSettings {
     bool? autoShowFloatingPreview,
     ValueGetter<BridgeModelChoice?>? newThreadModel,
     ValueGetter<BridgePermissions?>? newThreadPermissions,
+    String? lastMergeMethod,
     bool? openAtLastMessage,
     bool? resizeImages,
     bool? confirmArchive,
@@ -80,6 +88,7 @@ class ChatSettings {
     newThreadPermissions: newThreadPermissions == null
         ? this.newThreadPermissions
         : newThreadPermissions(),
+    lastMergeMethod: lastMergeMethod ?? this.lastMergeMethod,
     openAtLastMessage: openAtLastMessage ?? this.openAtLastMessage,
     resizeImages: resizeImages ?? this.resizeImages,
     confirmArchive: confirmArchive ?? this.confirmArchive,
@@ -94,6 +103,7 @@ class ChatSettings {
     if (newThreadModel case final choice?) 'newThreadModel': _jsonOf(choice),
     if (newThreadPermissions case final mode?)
       'newThreadPermissions': mode.name,
+    'lastMergeMethod': ?lastMergeMethod,
     'openAtLastMessage': openAtLastMessage,
     'resizeImages': resizeImages,
     'confirmArchive': confirmArchive,

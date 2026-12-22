@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/armed_action.dart';
+import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/pull_request_actions.dart';
 import 'package:liquid/src/agent/pull_request_guide.dart';
 import 'package:liquid/src/agent/pull_request_tab.dart';
@@ -1324,6 +1325,33 @@ void main() {
     await tester.pumpAndSettle();
     expectOne(find.text('Done'));
     expectOne(find.text('Submit review (1)'));
+  });
+
+  test('a pull request merges by its own pick, then its project’s default, '
+      'then the method last picked on this device, then the first allowed', () {
+    const all = ['merge', 'squash', 'rebase'];
+    BridgePullRequestDetail pull(
+      int number, {
+      String? byDefault,
+      List<String> allowed = all,
+    }) => pullRequestDetailOf(
+      number: number,
+      mergeMethods: allowed,
+      defaultMergeMethod: byDefault,
+    );
+    final settings = ChatSettingsController();
+    final picks = MergeMethodPicks()..kept = settings;
+    expect(picks.of(pull(1)), 'merge');
+    picks.pick(pull(1).url, 'rebase');
+    expect(picks.of(pull(1, byDefault: 'squash')), 'rebase');
+    expect(picks.of(pull(2, byDefault: 'squash')), 'squash');
+    expect(picks.of(pull(2)), 'rebase');
+    expect(picks.of(pull(2, allowed: ['merge', 'squash'])), 'merge');
+    final later = MergeMethodPicks()
+      ..kept = ChatSettingsController(
+        ChatSettings.fromJson(settings.value.toJson()),
+      );
+    expect(later.of(pull(3)), 'rebase');
   });
 
   testWidgets('a merge armed on one checkout is not armed on the next one that '

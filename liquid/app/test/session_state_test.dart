@@ -666,6 +666,44 @@ void main() {
       expect(composer.thread.model.value, _opus);
     });
 
+    test('start with the fallback model while the wanted one is out of usage, '
+        'until another is picked or the limit resets', () async {
+      final spare = choiceOf('claude-sonnet');
+      project
+        ..providerList = [
+          providerOf(
+            models: [
+              modelOf('claude-opus-5-5', 'Claude Opus 5.5'),
+              modelOf('claude-sonnet', 'Claude Sonnet'),
+            ],
+          ),
+        ]
+        ..fallbackFor = (wanted) => wanted.model == 'claude-opus-5-5'
+            ? BridgeModelFallback(choice: spare, provider: 'Claude')
+            : null;
+      final (composer, _) = await composerWith(const ChatSettings());
+      expect(composer.thread.model.value, spare);
+      expect(composer.thread.fallback.value?.provider, 'Claude');
+      expect(composer.thread.fallback.value?.wanted.model, 'claude-opus-5-5');
+
+      composer.newSession();
+      await pumpEventQueue();
+      expect(composer.thread.model.value, spare);
+      expect(composer.thread.fallback.value, isNotNull);
+
+      final limited = project.fallbackFor;
+      project.fallbackFor = null;
+      await composer.loadStart();
+      expect(composer.thread.model.value?.model, 'claude-opus-5-5');
+      expect(composer.thread.fallback.value, isNull);
+
+      project.fallbackFor = limited;
+      await composer.thread.setModel(_opus);
+      await composer.loadStart();
+      expect(composer.thread.model.value, _opus);
+      expect(composer.thread.fallback.value, isNull);
+    });
+
     test(
       'use a saved model only while an available provider offers it',
       () async {

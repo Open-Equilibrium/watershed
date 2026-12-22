@@ -83,6 +83,19 @@ class Notice {
   final String? openLabel;
 }
 
+@immutable
+class ModelStandIn {
+  const ModelStandIn({
+    required this.wanted,
+    required this.provider,
+    this.resetsMs,
+  });
+
+  final BridgeModelChoice wanted;
+  final String provider;
+  final int? resetsMs;
+}
+
 const noticeLimit = 50;
 
 @immutable
@@ -270,9 +283,13 @@ class SessionState {
     if (choice != _modelSetting) {
       _modelSetting = choice;
       if (thread.draft) {
-        thread.model.value =
-            _offeredDefault(thread.providers.value) ??
-            _firstModel(thread.providers.value);
+        thread._startWith(
+          _offeredDefault(thread.providers.value) ??
+              _firstModel(thread.providers.value),
+        );
+        if (thread.viewHost case final host?) {
+          unawaited(_standIn(thread, host));
+        }
       }
     }
   }
