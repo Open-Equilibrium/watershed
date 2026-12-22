@@ -13,6 +13,7 @@ import 'table_cells.dart';
 import '../session/agents_state.dart' show HostAgent;
 import 'history_dialog.dart' show actorName;
 import 'workspace_state.dart';
+import '../format.dart';
 
 String draftWriter(
   WorkspaceState state,
@@ -379,9 +380,7 @@ class _AppVersionsViewState extends State<AppVersionsView> {
                       child: Text(
                         version.at == 0
                             ? ''
-                            : DateFormat.MMMd(locale).add_Hm().format(
-                                DateTime.fromMillisecondsSinceEpoch(version.at),
-                              ),
+                            : '${DateFormat.MMMd(locale).format(DateTime.fromMillisecondsSinceEpoch(version.at))} ${formatClockMs(version.at)}',
                         style: muted,
                       ),
                     ),

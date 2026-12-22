@@ -15,7 +15,6 @@ Follow ADR-0350 for Liquid's agent surface.
 - **Browser.** For screen recording, choose between WebKit snapshots and ScreenCaptureKit with macOS Screen Recording permission. Server tabs need downloads, file choosers, popups, sign-in dialogs, load failure pages, keyboard selection, floating preview on panel close and moves between hosts.
 - **Voice and files.** Add T3's microphone and speech models to composer and annotation editor. Resolve [Office previews](docs/decisions/open-decisions.html#d-123).
 - **Workflows.** Live updates, a feed with references and linked threads, Needs you shortcuts, external edit warning and remaining Labs settings.
-- **Usage.** Environment/provider filters, Day/Hour table, model dialog, type/speed shares, custom model prices, reset credits, ChatGPT shared usage, partial-scan notice and remembered tab/window.
 - **Recent searches.** Keep them across starts only once the maintainer decides how private text is stored on disk.
 - **Sidebar.** Supply provider badges plus model and handoff hover details through Meta-Harness. Add linked issues and PRs in the right panel, and Copy link once the maintainer decides what the link opens.
 - **Composer.** Queued messages need their images, source and order from Meta-Harness, and stashing one while it is edited needs to know its attachments. The stash leaves a pending reply, review comments and Browser annotations in the composer.

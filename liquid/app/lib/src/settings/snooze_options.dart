@@ -10,6 +10,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'host_settings_pane.dart';
+import '../format.dart';
 
 const defaultSnoozePresets = [
   BridgeSnoozePreset(
@@ -92,14 +93,13 @@ class SnoozeMenuItem {
 }
 
 SnoozeMenuItem? resolveSnoozePreset(BridgeSnoozePreset preset, DateTime now) {
-  final time = DateFormat.jm();
   if (preset.kind == BridgeSnoozeKind.after) {
     final wake = now.add(Duration(minutes: preset.minutes));
     return SnoozeMenuItem(
       label: _durationLabel(preset.minutes),
       when: _sameDay(wake, now)
-          ? time.format(wake)
-          : '${DateFormat.E().format(wake)} ${time.format(wake)}',
+          ? formatClock(wake)
+          : '${DateFormat.E().format(wake)} ${formatClock(wake)}',
       wake: wake,
     );
   }
@@ -116,8 +116,8 @@ SnoozeMenuItem? resolveSnoozePreset(BridgeSnoozePreset preset, DateTime now) {
   return SnoozeMenuItem(
     label: _atLabel(preset.day, daysAhead, hour),
     when: namesDay || _sameDay(wake, now)
-        ? time.format(wake)
-        : '${DateFormat.E().format(wake)} ${time.format(wake)}',
+        ? formatClock(wake)
+        : '${DateFormat.E().format(wake)} ${formatClock(wake)}',
     wake: wake,
   );
 }

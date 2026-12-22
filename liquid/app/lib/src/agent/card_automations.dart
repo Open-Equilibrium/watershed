@@ -18,16 +18,18 @@ String scheduleLabel(BridgeSchedule schedule) => switch (schedule.kind) {
   BridgeScheduleKind.once => 'Once, ${_onceLabel(schedule.runAt)}',
   BridgeScheduleKind.interval => _everyLabel(schedule.everyMs ?? 0),
   BridgeScheduleKind.fixedTime =>
-    '${_daysLabel(schedule.weekdays)} at ${schedule.timeOfDay}',
+    '${_daysLabel(schedule.weekdays)} at ${_timeLabel(schedule.timeOfDay)}',
 };
+
+String _timeLabel(String? time) {
+  final at = DateTime.tryParse('2000-01-01 $time');
+  return at == null ? '$time' : formatClock(at);
+}
 
 String _onceLabel(String? runAt) {
   final at = DateTime.tryParse(runAt ?? '')?.toLocal();
   if (at == null) return 'at an unknown time';
-  final hour = at.hour % 12 == 0 ? 12 : at.hour % 12;
-  final minute = at.minute.toString().padLeft(2, '0');
-  final half = at.hour < 12 ? 'AM' : 'PM';
-  return '${shortMonth(at)} ${at.day}, ${at.year}, $hour:$minute $half';
+  return '${shortMonth(at)} ${at.day}, ${at.year}, ${formatClock(at)}';
 }
 
 String _everyLabel(int ms) => ms % 60000 == 0

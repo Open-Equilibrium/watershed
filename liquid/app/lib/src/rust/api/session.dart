@@ -220,6 +220,8 @@ abstract class AgentHost implements RustOpaqueInterface {
 
   Future<void> setTextGenerationModel({required BridgeModelChoice choice});
 
+  Future<void> setUsagePrices({required BridgeUsagePriceChanges changes});
+
   Future<BridgeModelChoice?> sourceControlWriterModel();
 
   Future<BridgeModelChoice?> textGenerationModel();
@@ -244,9 +246,21 @@ abstract class AgentHost implements RustOpaqueInterface {
     required List<int> bytes,
   });
 
-  Future<BridgeUsageReport> usage({required PlatformInt64 days});
+  Future<BridgeUsageSummary> usage({
+    required BridgeUsagePeriod period,
+    required BridgeUsageRead how,
+  });
 
   Future<List<BridgeProviderLimits>> usageLimitsOfHost({required bool fresh});
+
+  BridgeUsagePeriod usagePeriod({required PlatformInt64 days});
+
+  Future<BridgeUsagePrices> usagePrices();
+
+  Future<BridgeResetCreditUse> useResetCredit({
+    required String instance,
+    String? creditId,
+  });
 
   Future<BridgeWorkflowDefinitions> workflowDefinitions();
 
