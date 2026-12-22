@@ -106,6 +106,17 @@ impl MemoryStore {
     }
 
     #[cfg(test)]
+    pub(crate) fn index_entries(&self) -> Vec<String> {
+        let mut entries: Vec<String> = self
+            .search
+            .iter()
+            .map(|(found, id, entry)| format!("{} {id} {entry:?}", found.key()))
+            .collect();
+        entries.sort();
+        entries
+    }
+
+    #[cfg(test)]
     pub(crate) fn spoil(&mut self, document: &Document) {
         self.chunks
             .insert(document.clone(), vec![b"spoiled".to_vec()]);

@@ -3124,72 +3124,91 @@ fn an_export_stops_reading_at_the_first_text_past_its_limit() {
     assert_eq!(export(50), Error::TooLarge);
 }
 
-#[test]
-fn the_patches_of_a_change_match_a_comparison_of_the_whole_document() {
-    let owner = Actor::Person(PersonId::new("benni"));
-    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
-    let (_, page) = new_page(&mut workspace);
+struct Varied {
+    workspace: Workspace<Flaky>,
+    mutations: Vec<Mutation>,
+}
+
+fn varied() -> Varied {
+    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+    let (area, page) = new_page(&mut workspace);
     let (block, first) = add_text(&mut workspace, &page, None, "one two");
     let (_, second) = add_text(&mut workspace, &page, Some(first.clone()), "three");
-    let splice = crate::SectionEdit::Splice {
-        at: 4,
-        delete: 2,
-        insert: "x".into(),
-    };
-    let split = crate::SectionEdit::Split {
-        at: 3,
-        style: crate::TextStyle::Bullet,
-    };
-    let Created::Block { block: table, .. } = created(
-        &mut workspace,
-        Mutation::AddDatabaseBlock {
+    let table = |workspace: &mut Workspace<Flaky>, name: &str| {
+        let add = Mutation::AddDatabaseBlock {
             id: None,
             page: page.clone(),
             after: None,
-            name: "Costs".into(),
+            name: name.into(),
             layout: Layout::Table,
-        },
-    ) else {
-        panic!("a Table")
+        };
+        let Created::Block { block, .. } = created(workspace, add) else {
+            panic!("a Table")
+        };
+        let field = workspace.database(&block).unwrap().unwrap().fields[0]
+            .id
+            .clone();
+        (block, field)
     };
-    let field = workspace.database(&table).unwrap().unwrap().fields[0]
-        .id
-        .clone();
-    let Created::Row(row) = created(
-        &mut workspace,
-        Mutation::AddRow {
+    let row = |workspace: &mut Workspace<Flaky>, table: &BlockId, cells| {
+        let add = Mutation::AddRow {
             block: table.clone(),
             place: Place::Last,
-            cells: vec![(field.clone(), crate::Cell::Text("Rent".into()))],
+            cells,
+        };
+        let Created::Row(row) = created(workspace, add) else {
+            panic!("a row")
+        };
+        row
+    };
+    let text = |text: &str| crate::Cell::Text(text.into());
+    let (costs, name) = table(&mut workspace, "Costs");
+    let rent = row(&mut workspace, &costs, vec![(name.clone(), text("Rent"))]);
+    let food = row(&mut workspace, &costs, vec![(name.clone(), text("Food"))]);
+    let (deals, deal) = table(&mut workspace, "Deals");
+    let Created::Field(link) = created(
+        &mut workspace,
+        Mutation::AddField {
+            block: deals.clone(),
+            place: Place::Last,
+            name: "Cost".into(),
+            kind: FieldKind::Link,
         },
     ) else {
-        panic!("a row")
+        panic!("a field")
     };
+    let link_to = Mutation::SetFieldLink {
+        block: deals.clone(),
+        field: link.clone(),
+        table: Some(costs.clone()),
+    };
+    apply(&mut workspace, link_to).unwrap();
+    for (name, linked) in [("Flat", &rent), ("Dinner", &food)] {
+        let cells = vec![
+            (deal.clone(), text(name)),
+            (link.clone(), crate::Cell::Links(vec![linked.clone()])),
+        ];
+        row(&mut workspace, &deals, cells);
+    }
     let cell = |value| Mutation::SetCell {
-        block: table.clone(),
-        row: row.clone(),
-        field: field.clone(),
+        block: costs.clone(),
+        row: rent.clone(),
+        field: name.clone(),
         value,
     };
-    for mutation in [
-        Mutation::EditSection {
-            page: page.clone(),
-            block: block.clone(),
-            edits: vec![splice, split],
-        },
+    let mutations = vec![
         Mutation::EditSection {
             page: page.clone(),
             block: block.clone(),
             edits: vec![
-                crate::SectionEdit::Indent { at: 3, level: 1 },
-                crate::SectionEdit::Split {
-                    at: 8,
-                    style: crate::TextStyle::Quote,
-                },
                 crate::SectionEdit::Splice {
+                    at: 4,
+                    delete: 2,
+                    insert: "x".into(),
+                },
+                crate::SectionEdit::Split {
                     at: 3,
-                    delete: 6,
-                    insert: String::new(),
+                    style: crate::TextStyle::Bullet,
                 },
             ],
         },
@@ -3199,17 +3218,183 @@ fn the_patches_of_a_change_match_a_comparison_of_the_whole_document() {
             last: second.clone(),
             after: None,
         },
-        cell(crate::Cell::Text("Food".into())),
+        cell(text("Lease")),
         cell(crate::Cell::Empty),
+        Mutation::MoveRow {
+            block: costs.clone(),
+            row: rent.clone(),
+            place: Place::Last,
+            group: None,
+        },
+        Mutation::AddRow {
+            block: costs.clone(),
+            place: Place::First,
+            cells: vec![(name.clone(), text("Travel"))],
+        },
         Mutation::RemoveRow {
-            block: table.clone(),
-            row: row.clone(),
+            block: costs.clone(),
+            row: rent.clone(),
+        },
+        Mutation::RenameField {
+            block: costs.clone(),
+            field: name.clone(),
+            name: "Item".into(),
+        },
+        Mutation::EditSection {
+            page: page.clone(),
+            block: block.clone(),
+            edits: vec![crate::SectionEdit::Style {
+                at: 3,
+                style: crate::TextStyle::Quote,
+            }],
+        },
+        Mutation::EditSection {
+            page: page.clone(),
+            block: block.clone(),
+            edits: vec![
+                crate::SectionEdit::Indent { at: 3, level: 1 },
+                crate::SectionEdit::Split {
+                    at: 8,
+                    style: crate::TextStyle::Bullet,
+                },
+                crate::SectionEdit::Splice {
+                    at: 3,
+                    delete: 6,
+                    insert: String::new(),
+                },
+            ],
         },
         Mutation::RemoveView {
             page: page.clone(),
-            view: second,
+            view: second.clone(),
         },
-    ] {
+        Mutation::TurnIntoCode {
+            page: page.clone(),
+            view: first,
+            at: 0,
+            id: None,
+        },
+        Mutation::RenamePage {
+            page: page.clone(),
+            title: "Porto".into(),
+        },
+        Mutation::CreatePage {
+            id: None,
+            area,
+            parent: None,
+            title: "Faro".into(),
+        },
+        Mutation::RenameDatabase {
+            block: deals,
+            name: "Trades".into(),
+        },
+        Mutation::DeleteTable { block: costs },
+        Mutation::DeletePage { page },
+    ];
+    Varied {
+        workspace,
+        mutations,
+    }
+}
+
+#[test]
+fn undo_and_redo_leave_the_search_index_and_the_rows_as_a_fresh_read_finds_them() {
+    fn read(workspace: &mut Workspace<Flaky>) -> (Vec<String>, String) {
+        let mut shown = String::new();
+        for table in workspace.tables().unwrap() {
+            let rows = workspace.rows(&table.id, &row_query()).unwrap();
+            shown.push_str(&format!("{table:?} {rows:?}"));
+        }
+        for area in workspace.areas().unwrap() {
+            for page in workspace.pages(&area.id).unwrap() {
+                let views = workspace.views(&page.id, 0, usize::MAX).unwrap();
+                shown.push_str(&format!("{page:?} {views:?}"));
+            }
+        }
+        (workspace.store.inner.index_entries(), shown)
+    }
+    let owner = Actor::Person(PersonId::new("benni"));
+    let Varied {
+        mut workspace,
+        mutations,
+    } = varied();
+    let agrees = |workspace: &mut Workspace<Flaky>, step: &str| {
+        let mut store = workspace.store.inner.clone();
+        store.drop_index();
+        let mut fresh = Workspace::open(Flaky {
+            inner: store,
+            ..Flaky::default()
+        })
+        .unwrap();
+        let found = read(workspace);
+        assert_eq!(found, read(&mut fresh), "after {step}");
+        found
+    };
+    for mutation in mutations {
+        let step = format!("{mutation:?}");
+        let before = agrees(&mut workspace, "the last step");
+        apply(&mut workspace, mutation).unwrap();
+        let after = agrees(&mut workspace, &step);
+        workspace.undo(&owner).unwrap().unwrap();
+        assert_eq!(agrees(&mut workspace, &format!("undoing {step}")), before);
+        workspace.redo(&owner).unwrap().unwrap();
+        assert_eq!(agrees(&mut workspace, &format!("redoing {step}")), after);
+    }
+    let Varied {
+        mut workspace,
+        mut mutations,
+    } = varied();
+    for at in [11, 9, 8, 3] {
+        mutations.remove(at);
+    }
+    let mut states = vec![agrees(&mut workspace, "the start")];
+    for mutation in mutations {
+        apply(&mut workspace, mutation).unwrap();
+        states.push(agrees(&mut workspace, "a step"));
+    }
+    for state in states[..states.len() - 1].iter().rev() {
+        workspace.undo(&owner).unwrap().unwrap();
+        assert_eq!(&agrees(&mut workspace, "one more undo"), state);
+    }
+    for state in &states[1..] {
+        workspace.redo(&owner).unwrap().unwrap();
+        assert_eq!(&agrees(&mut workspace, "one more redo"), state);
+    }
+}
+
+#[test]
+fn undoing_a_cell_writes_the_search_entry_of_its_row_alone() {
+    let owner = Actor::Person(PersonId::new("benni"));
+    let Varied {
+        mut workspace,
+        mut mutations,
+    } = varied();
+    let rename = mutations.swap_remove(2);
+    let Mutation::SetCell { block, row, .. } = &rename else {
+        panic!("a cell")
+    };
+    let row = crate::workspace_index::row_key(block, row);
+    apply(&mut workspace, rename.clone()).unwrap();
+    workspace.store.written_index.clear();
+    workspace.undo(&owner).unwrap().unwrap();
+    let written: Vec<&str> = workspace
+        .store
+        .written_index
+        .iter()
+        .filter_map(|write| Some(write.entry.as_ref()?.text.as_str()))
+        .collect();
+    assert_eq!(workspace.store.written_index[0].id, row);
+    assert_eq!(written, ["Rent", "Flat, Rent"]);
+}
+
+#[test]
+fn the_patches_of_a_change_match_a_comparison_of_the_whole_document() {
+    let owner = Actor::Person(PersonId::new("benni"));
+    let Varied {
+        mut workspace,
+        mutations,
+    } = varied();
+    for mutation in mutations {
         apply(&mut workspace, mutation).unwrap();
         workspace.undo(&owner).unwrap().unwrap();
         workspace.redo(&owner).unwrap().unwrap();

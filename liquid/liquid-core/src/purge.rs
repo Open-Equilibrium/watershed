@@ -479,7 +479,7 @@ impl<S: Store> Workspace<S> {
             .chain(touched.iter().cloned())
             .collect();
         for kept in &shown {
-            self.changes_of(kept, &mut changed, &mut index)?;
+            self.changes_of(kept, None, &mut changed, &mut index)?;
         }
         for source in &sources {
             index.push(removed_index(Found::Source, source.as_str()));

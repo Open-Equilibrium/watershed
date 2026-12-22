@@ -1,5 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
+use automerge::legacy::{Key, ObjectId, OpId, OpType};
 use automerge::{AutoCommit, ChangeHash, ObjType, Prop, ROOT, ReadDoc, Value};
 
 use crate::model::{self, AREAS, BLOCKS, KIND, NAME, PAGES, TABLES, TITLE};
@@ -43,12 +44,16 @@ enum Target {
     Area(String),
 }
 
+fn key(prop: &Prop) -> String {
+    match prop {
+        Prop::Map(key) => key.clone(),
+        Prop::Seq(at) => at.to_string(),
+    }
+}
+
 fn keys(path: &[(automerge::ObjId, Prop)], last: Option<&str>) -> Vec<String> {
     path.iter()
-        .map(|(_, prop)| match prop {
-            Prop::Map(key) => key.clone(),
-            Prop::Seq(at) => at.to_string(),
-        })
+        .map(|(_, prop)| key(prop))
         .chain(last.map(str::to_string))
         .collect()
 }
@@ -62,6 +67,7 @@ pub(crate) fn paths(
     };
     let deps = change.deps().to_vec();
     let mut found: Vec<Vec<String>> = Vec::new();
+    let mut seen = HashSet::new();
     for patch in patch::of_change(doc, &change, false) {
         let last = match &patch.action {
             automerge::PatchAction::PutMap { key, .. }
@@ -69,11 +75,39 @@ pub(crate) fn paths(
             _ => None,
         };
         let path = keys(&patch.path, last);
-        if !found.contains(&path) {
+        if seen.insert(path.clone()) {
             found.push(path);
         }
     }
     (deps, found)
+}
+
+pub(crate) fn written_paths(doc: &mut AutoCommit, hash: &ChangeHash) -> HashSet<Vec<String>> {
+    let Some(change) = doc.get_change_by_hash(hash) else {
+        return HashSet::new();
+    };
+    let mut above: HashMap<ObjectId, Vec<String>> = HashMap::new();
+    let mut found = HashSet::new();
+    for (id, operation) in (change.start_op().get()..).zip(change.decode().operations) {
+        let path = above.entry(operation.obj).or_insert_with_key(|object| {
+            let parents = doc.parents_at(patch::object(object), change.deps());
+            let mut path: Vec<_> = parents.into_iter().flatten().collect();
+            path.reverse();
+            path.iter().map(|parent| key(&parent.prop)).collect()
+        });
+        let mut path = path.clone();
+        if let Key::Map(last) = &operation.key {
+            path.push(last.to_string());
+        }
+        found.insert(path.clone());
+        if matches!(operation.action, OpType::Make(_)) {
+            if matches!(operation.key, Key::Seq(_)) {
+                path.push(String::new());
+            }
+            above.insert(ObjectId::Id(OpId(id, change.actor_id().clone())), path);
+        }
+    }
+    found
 }
 
 fn target(document: &Document, keys: &[String]) -> Option<Target> {

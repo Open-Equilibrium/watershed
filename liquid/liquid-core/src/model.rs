@@ -271,7 +271,7 @@ pub(crate) fn entry(doc: &AutoCommit, map: &str, id: &str) -> Option<Entry> {
     entry_of(doc, id, &child(doc, &top, id)?)
 }
 
-fn entry_of(doc: &AutoCommit, id: &str, obj: &ObjId) -> Option<Entry> {
+pub(crate) fn entry_of(doc: &AutoCommit, id: &str, obj: &ObjId) -> Option<Entry> {
     let mut live = false;
     let mut fields = Vec::new();
     for field in doc.map_range(obj, ..) {
