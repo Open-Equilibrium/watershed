@@ -25,6 +25,7 @@ fn checked_icon(icon: &str) -> Result<&str, Error> {
 
 impl<S: Store> Workspace<S> {
     pub(crate) fn write(&mut self, mutation: &Mutation) -> Result<Written, Error> {
+        self.refuse_outside_view(mutation)?;
         match mutation {
             Mutation::CreateArea { name, id } => self.write_create_area(name, id.as_ref()),
             Mutation::RenameArea { area, name } => self.write_rename_area(area, name),

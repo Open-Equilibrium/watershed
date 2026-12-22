@@ -581,3 +581,99 @@ fn a_version_after_a_view_went_back_to_one_table_still_shows_it() {
     let view = desk.w.view(&page, &desk.view).unwrap().unwrap();
     assert_eq!((view.block, view.joined.is_none()), (tickets, true));
 }
+
+#[test]
+fn a_restored_view_with_a_deleted_table_takes_other_tables_and_leaves_it_out() {
+    let mut desk = Desk::new();
+    let page = desk.page.clone();
+    let (tickets, requests) = (desk.tickets.id.clone(), desk.requests.id.clone());
+    let area = desk.support.clone();
+    let [ideas, bugs] = ["Ideas", "Bugs"].map(|name| table_in_area(&mut desk.w, &area, name));
+    desk.choose(&[tickets.clone(), requests.clone(), ideas.clone()]);
+    let version = last_action(&mut desk);
+    for change in [
+        Mutation::RemoveView {
+            page: page.clone(),
+            view: desk.view.clone(),
+        },
+        Mutation::DeleteTable {
+            block: ideas.clone(),
+        },
+    ] {
+        apply(&mut desk.w, change).unwrap();
+    }
+    desk.w.restore(&owner(), &page, &version).unwrap();
+    desk.choose(&[
+        tickets.clone(),
+        requests.clone(),
+        ideas.clone(),
+        bugs.clone(),
+    ]);
+    let view = desk.w.view(&page, &desk.view).unwrap().unwrap();
+    assert_eq!(view.tables(), [tickets.clone(), requests, bugs]);
+    let unknown = Mutation::SetViewTables {
+        page,
+        view: desk.view.clone(),
+        tables: vec![tickets, ideas],
+    };
+    assert_eq!(apply(&mut desk.w, unknown), Err(Error::NotFound));
+}
+
+#[test]
+fn a_view_writes_only_into_its_own_tables() {
+    let mut desk = Desk::new();
+    let area = desk.support.clone();
+    let ideas = table_in_area(&mut desk.w, &area, "Ideas");
+    let name = desk.w.database(&ideas).unwrap().unwrap().fields[0]
+        .id
+        .clone();
+    let idea = row(&mut desk.w, &ideas);
+    let (page, view) = (desk.page.clone(), desk.view.clone());
+    let cell = (name.clone(), Cell::Text("Changed".into()));
+    let moved = |place, row: &ViewRow| Mutation::MoveViewRow {
+        page: page.clone(),
+        view: view.clone(),
+        block: row.table.clone(),
+        row: row.row.clone(),
+        place,
+        group: (row.table == ideas).then(|| cell.clone()),
+    };
+    let outside = at(&ideas, &idea);
+    let inside = at(&desk.tickets.id, &desk.tickets.rows[0]);
+    let refused = [
+        moved(Place::After(outside.clone()), &outside),
+        moved(Place::First, &outside),
+        moved(Place::After(outside.clone()), &inside),
+        Mutation::AddViewRow {
+            page: page.clone(),
+            view: view.clone(),
+            block: ideas.clone(),
+            place: Place::Last,
+            cells: vec![cell.clone()],
+        },
+        Mutation::AddColumn {
+            page: page.clone(),
+            view: view.clone(),
+            tables: vec![ideas.clone()],
+            name: "Extra".into(),
+            kind: FieldKind::Text,
+            column: None,
+        },
+        Mutation::JoinField {
+            page: page.clone(),
+            view: view.clone(),
+            table: ideas.clone(),
+            field: name.clone(),
+            column: None,
+        },
+    ];
+    for write in refused {
+        assert_eq!(
+            apply(&mut desk.w, write.clone()),
+            Err(Error::NotFound),
+            "{write:?}"
+        );
+    }
+    let rows = desk.w.rows(&ideas, &all()).unwrap().rows;
+    assert_eq!((rows.len(), rows[0].cell(&name)), (1, None));
+}

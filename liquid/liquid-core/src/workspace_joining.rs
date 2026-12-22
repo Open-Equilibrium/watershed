@@ -63,6 +63,49 @@ impl<S: Store> Workspace<S> {
         self.put_joined(page, view, after)
     }
 
+    pub(crate) fn refuse_outside_view(&mut self, mutation: &Mutation) -> Result<(), Error> {
+        let (page, view, tables, after) = match mutation {
+            Mutation::JoinField {
+                page, view, table, ..
+            }
+            | Mutation::JoinValue {
+                page, view, table, ..
+            } => (page, view, std::slice::from_ref(table), None),
+            Mutation::AddColumn {
+                page, view, tables, ..
+            } => (page, view, tables.as_slice(), None),
+            Mutation::AddViewRow {
+                page,
+                view,
+                block,
+                place,
+                ..
+            }
+            | Mutation::MoveViewRow {
+                page,
+                view,
+                block,
+                place,
+                ..
+            } => (page, view, std::slice::from_ref(block), Some(place)),
+            _ => return Ok(()),
+        };
+        let joined = self.joined_in(page, view)?.ok_or(Error::WrongKind)?;
+        let beside = match after {
+            Some(Place::After(row)) => Some(&row.table),
+            _ => None,
+        };
+        if tables
+            .iter()
+            .chain(beside)
+            .all(|table| joined.tables.contains(table))
+        {
+            Ok(())
+        } else {
+            Err(Error::NotFound)
+        }
+    }
+
     pub(crate) fn write_set_view_tables(
         &mut self,
         page: &PageId,
@@ -73,15 +116,20 @@ impl<S: Store> Workspace<S> {
         if shown.kind != crate::BlockKind::Database {
             return Err(Error::WrongKind);
         }
+        let mut seen = HashSet::new();
         let mut chosen: Vec<BlockId> = Vec::new();
         for table in tables {
-            self.table_doc(table)?;
-            if !chosen.contains(table) {
-                chosen.push(table.clone());
+            if !seen.insert(table) {
+                continue;
             }
-        }
-        if chosen.len() > MAX_VIEW_TABLES {
-            return Err(Error::TooMany);
+            if self.table_name(table)?.is_some() {
+                chosen.push(table.clone());
+            } else if !shown.tables().contains(table) {
+                return Err(Error::NotFound);
+            }
+            if chosen.len() > MAX_VIEW_TABLES {
+                return Err(Error::TooMany);
+            }
         }
         let first = chosen.first().ok_or(Error::NotFound)?.clone();
         if shown.tables() == chosen {
@@ -405,8 +453,7 @@ impl<S: Store> Workspace<S> {
         kind: FieldKind,
         column: Option<&FieldId>,
     ) -> Result<Written, Error> {
-        let known = self.joined_in(page, view)?.ok_or(Error::WrongKind)?;
-        if tables.is_empty() || tables.iter().any(|table| !known.tables.contains(table)) {
+        if tables.is_empty() {
             return Err(Error::NotFound);
         }
         let mut made: Vec<(BlockId, FieldId)> = Vec::new();
@@ -485,7 +532,6 @@ impl<S: Store> Workspace<S> {
     ) -> Result<(), Error> {
         let before = self.joined_in(page, view)?.ok_or(Error::WrongKind)?;
         let after = match after {
-            Some(after) if !before.tables.contains(&after.table) => return Err(Error::NotFound),
             Some(after) => Some((after, self.sort_of(after)?)),
             None => None,
         };
@@ -503,9 +549,6 @@ impl<S: Store> Workspace<S> {
         cells: &[(FieldId, Cell)],
     ) -> Result<Written, Error> {
         let known = self.joined_in(page, view)?.ok_or(Error::WrongKind)?;
-        if !known.tables.contains(block) {
-            return Err(Error::NotFound);
-        }
         let after = match place {
             Place::First => None,
             Place::After(row) => Some(row.clone()),
