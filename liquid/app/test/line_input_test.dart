@@ -639,6 +639,18 @@ void main() {
     }
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
+  testWidgets('a whole text from a system without deltas lands in a field '
+      'that has no caret yet', (tester) async {
+    final kit = LineKit('');
+    await kit.show(tester, lineApp(kit.field()));
+    kit.text.value = TextEditingValue.empty;
+    await tester.pump();
+    tester.testTextInput.updateEditingValue(
+      const TextEditingValue(text: 'Follow up'),
+    );
+    expect(kit.text.text, 'Follow up');
+  });
+
   testWidgets('typing in a read-only text keeps its selection', (tester) async {
     final kit = LineKit('one two');
     kit.text.selection = const TextSelection(baseOffset: 4, extentOffset: 7);
