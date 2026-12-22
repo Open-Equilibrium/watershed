@@ -137,7 +137,8 @@ void main() {
 
       for (final send in <Future<Object?> Function()>[
         () => links.follow(studio, north, environment: 'env-old'),
-        () => links.apply(studio, north, desired, [], environment: 'env-old'),
+        () =>
+            links.apply(studio, north, desired, [], [], environment: 'env-old'),
         () => links.compare(studio, 'area', desired, environment: 'env-old'),
         () => links.current(studio, environment: 'env-old'),
         () => links.follows(studio, environment: 'env-old'),

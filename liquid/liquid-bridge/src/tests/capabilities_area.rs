@@ -110,6 +110,7 @@ fn a_host_version_is_imported_once_and_only_a_differing_one_is_taken_over() {
         skills: vec![skill("liquid-apps"), skill("notes")],
         mcp_servers: vec![text("github", server)],
         sets: None,
+        sent: None,
     };
     space.capabilities().unwrap();
     let import = || space.capabilities_import("This Mac".into(), desired.clone());

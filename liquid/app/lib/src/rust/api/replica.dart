@@ -112,7 +112,13 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<BridgeCapabilities> capabilitiesExport();
 
-  Future<void> capabilitiesImport({
+  Future<BridgeForHost> capabilitiesForHost({
+    required List<BridgeBlock> held,
+    BridgeSent? sent,
+    required List<BridgeSentBlock> sending,
+  });
+
+  Future<List<BridgeSetLeft>> capabilitiesImport({
     required String host,
     required BridgeCapabilities desired,
   });
@@ -180,6 +186,11 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required String description,
   });
 
+  Future<void> capabilitiesSetTools({
+    required String setId,
+    required BridgeToolChoice choice,
+  });
+
   Future<void> capabilitiesSkipVersion({
     required String server,
     required String version,
@@ -195,6 +206,10 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required String host,
     required BridgeBlockReport block,
   });
+
+  Future<List<String>> capabilitiesUnknownSets({required List<String> setIds});
+
+  Future<bool> capabilitiesUntouched();
 
   Future<void> changeRepository({
     required String sourceId,

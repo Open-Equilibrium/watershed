@@ -3,9 +3,10 @@ use std::collections::BTreeMap;
 
 use super::capabilities::{approve, keys, ok};
 use super::config::{Fixture, skill};
+use crate::ToolChoice;
 use crate::config::{
-    ApplyReport, Block, BlockKind, BlockState, Blocks, CapabilitySet, Follows, McpServer, Sets,
-    ValueKind,
+    ApplyReport, Block, BlockKind, BlockState, Blocks, CapabilitySet, Change, Follows, McpServer,
+    Sent, SentBlock, Sets, ValueKind,
 };
 
 fn workspace(id: &str, name: &str) -> Follows {
@@ -47,32 +48,40 @@ fn a_host_follows_one_workspace_and_a_failed_write_leaves_it_as_it_was() {
         true => Ok(()),
         false => Err("full".to_owned()),
     };
-    let failed = store.apply(&north(), &rules("x"), None, &[], full).unwrap();
+    let failed = store
+        .apply(&north(), &rules("x"), None, [&[], &[]], full)
+        .unwrap();
     assert_eq!(
         state(&failed, BlockKind::Instruction, "rules"),
         BlockState::Failed("full".to_owned())
     );
     assert_eq!(store.follows().unwrap(), None);
 
-    let report = store.apply(&north(), &rules("x"), None, &[], ok).unwrap();
+    let report = store
+        .apply(&north(), &rules("x"), None, [&[], &[]], ok)
+        .unwrap();
     assert_eq!(
         state(&report, BlockKind::Instruction, "rules"),
         BlockState::Applied
     );
     assert_eq!(store.follows().unwrap(), Some(north()));
     for error in [
-        store.apply(&home, &rules("y"), None, &[], ok).unwrap_err(),
+        store
+            .apply(&home, &rules("y"), None, [&[], &[]], ok)
+            .unwrap_err(),
         store.compare(&home.workspace, &rules("y")).unwrap_err(),
     ] {
         assert!(error.contains("Studio North"), "{error}");
     }
     store.set_reconciled(false);
-    let failed = store.apply(&north(), &rules("x"), None, &[], |_| Err("full".to_owned()));
+    let failed = store.apply(&north(), &rules("x"), None, [&[], &[]], |_| {
+        Err("full".to_owned())
+    });
     assert_eq!(failed.unwrap_err(), "full");
     assert!(!store.reconciled());
     let written = RefCell::new(Vec::new());
     store
-        .apply(&north(), &rules("x"), None, &[], |blocks| {
+        .apply(&north(), &rules("x"), None, [&[], &[]], |blocks| {
             written.borrow_mut().push(blocks.clone());
             Ok(())
         })
@@ -81,7 +90,9 @@ fn a_host_follows_one_workspace_and_a_failed_write_leaves_it_as_it_was() {
     assert!(store.reconciled());
 
     approve(store, vec![skill("local")]);
-    let report = store.apply(&north(), &rules("y"), None, &[], ok).unwrap();
+    let report = store
+        .apply(&north(), &rules("y"), None, [&[], &[]], ok)
+        .unwrap();
     assert_eq!(
         state(&report, BlockKind::Skill, "local"),
         BlockState::Differs(skill("local"))
@@ -91,9 +102,60 @@ fn a_host_follows_one_workspace_and_a_failed_write_leaves_it_as_it_was() {
         name: "local".to_owned(),
     }];
     store
-        .apply(&north(), &rules("y"), None, &overwrite, ok)
+        .apply(&north(), &rules("y"), None, [&overwrite, &[]], ok)
         .unwrap();
     assert_eq!(store.current().unwrap().blocks, rules("y"));
+}
+
+#[test]
+fn a_block_left_alone_is_neither_removed_nor_taken_as_the_workspaces() {
+    let fixture = Fixture::new();
+    let store = &fixture.store;
+    let rule = [Block {
+        kind: BlockKind::Instruction,
+        name: "rules".to_owned(),
+    }];
+    let record = Sets {
+        sent: Some(Sent {
+            workspace: north().workspace,
+            blocks: vec![SentBlock {
+                block: rule[0].clone(),
+                id: Some("p1".to_owned()),
+            }],
+            own: vec!["p1".to_owned(), "p2".to_owned()],
+        }),
+        sets: vec![CapabilitySet {
+            tools: [("docs".to_owned(), ToolChoice::ReadOnly)].into(),
+            ..set("hiring", "Hiring", &[], &["docs"])
+        }],
+        ..Sets::default()
+    };
+    let take = |blocks: &Blocks, leave: &[Block]| {
+        let report = store.apply(&north(), blocks, Some(&record), [&[], leave], ok);
+        let held = store.current().unwrap().sets.unwrap();
+        assert_eq!(held.sets, record.sets);
+        let sent = held.sent.unwrap();
+        let taken = (sent.blocks.len(), sent.own.len());
+        (
+            state(&report.unwrap(), BlockKind::Instruction, "rules"),
+            taken,
+        )
+    };
+    let text = |text: &str| Change::Instruction {
+        name: "rules".to_owned(),
+        text: Some(text.to_owned()),
+    };
+    let differs = BlockState::Differs(text("x"));
+    let none = Blocks::default();
+    approve(store, vec![text("x")]);
+    assert_eq!(take(&rules("y"), &[]), (differs.clone(), (0, 1)));
+    assert_eq!(take(&rules("x"), &[]), (BlockState::Applied, (1, 2)));
+    assert_eq!(take(&none, &rule), (differs.clone(), (0, 2)));
+    assert_eq!(take(&none, &[]), (differs.clone(), (0, 2)));
+    assert_eq!(take(&rules("y"), &[]), (differs.clone(), (0, 2)));
+    assert_eq!(take(&rules("x"), &[]), (BlockState::Applied, (1, 2)));
+    assert_eq!(take(&rules("y"), &rule), (differs, (0, 2)));
+    assert_eq!(store.current().unwrap().blocks, rules("x"));
 }
 
 #[test]
@@ -124,11 +186,11 @@ fn an_mcp_value_is_dropped_when_the_workspace_changes_its_servers_target() {
         let fixture = Fixture::new();
         let store = &fixture.store;
         store
-            .apply(&north(), &github(before, "x"), None, &[], ok)
+            .apply(&north(), &github(before, "x"), None, [&[], &[]], ok)
             .unwrap();
         store.set_value("github", kind, key, "the owner's").unwrap();
         store
-            .apply(&north(), &github(after.clone(), "y"), None, &[], ok)
+            .apply(&north(), &github(after.clone(), "y"), None, [&[], &[]], ok)
             .unwrap();
         let expected = kept.then_some("the owner's");
         let values = store.catalog().unwrap().values;
@@ -142,6 +204,7 @@ fn set(id: &str, name: &str, skills: &[&str], servers: &[&str]) -> CapabilitySet
         name: name.to_owned(),
         skills: keys(skills),
         servers: keys(servers),
+        tools: Default::default(),
     }
 }
 
@@ -157,18 +220,26 @@ fn sets(default: Option<&str>, sets: Vec<CapabilitySet>) -> Sets {
 fn a_host_takes_the_workspaces_sets_with_an_apply_and_keeps_them_until_the_next_ones() {
     let fixture = Fixture::new();
     let store = &fixture.store;
-    let take = |blocks: &Blocks, sets: Option<&Sets>| store.apply(&north(), blocks, sets, &[], ok);
+    let take =
+        |blocks: &Blocks, sets: Option<&Sets>| store.apply(&north(), blocks, sets, [&[], &[]], ok);
     take(&rules("x"), None).unwrap();
     assert_eq!(store.current().unwrap().sets, None);
 
+    let chosen = [("read".to_owned(), true), ("write".to_owned(), false)];
     let hiring = sets(
         Some("s2"),
         vec![
-            set("s2", "Hiring", &["screen"], &["docs", "gone"]),
-            set("s1", "Everyday", &[], &[]),
+            CapabilitySet {
+                tools: [("docs".to_owned(), ToolChoice::Selected(chosen.into()))].into(),
+                ..set("s2", "Hiring", &["screen"], &["docs", "gone"])
+            },
+            CapabilitySet {
+                tools: [("docs".to_owned(), ToolChoice::ReadOnly)].into(),
+                ..set("s1", "Everyday", &[], &["docs"])
+            },
         ],
     );
-    let refused = store.apply(&north(), &rules("y"), Some(&hiring), &[], |blocks| {
+    let refused = store.apply(&north(), &rules("y"), Some(&hiring), [&[], &[]], |blocks| {
         (*blocks != rules("y"))
             .then_some(())
             .ok_or("full".to_owned())
@@ -197,7 +268,7 @@ fn a_host_takes_the_workspaces_sets_with_an_apply_and_keeps_them_until_the_next_
 fn sets_a_host_cannot_hold_are_refused_with_their_reason() {
     let fixture = Fixture::new();
     let store = &fixture.store;
-    let take = |sets: &Sets| store.apply(&north(), &rules("x"), Some(sets), &[], ok);
+    let take = |sets: &Sets| store.apply(&north(), &rules("x"), Some(sets), [&[], &[]], ok);
     let many = |count: usize| -> Vec<CapabilitySet> {
         (0..count)
             .map(|n| set(&format!("s{n}"), &format!("Set {n}"), &[], &[]))
@@ -212,6 +283,17 @@ fn sets_a_host_cannot_hold_are_refused_with_their_reason() {
         let empty = named.map(|(id, name)| set(id, name, &[], &[]));
         sets(None, empty.into())
     };
+    let tools: Vec<String> = (0..513).map(|n| format!("t{n}")).collect();
+    let tools: Vec<&str> = tools.iter().map(String::as_str).collect();
+    let limited = |server: &str, tools: &[&str]| {
+        let tools = tools
+            .iter()
+            .map(|tool| ((*tool).to_owned(), true))
+            .collect();
+        let mut hiring = set("s", "Hiring", &[], &["docs"]);
+        hiring.tools = [(server.to_owned(), ToolChoice::Selected(tools))].into();
+        sets(None, vec![hiring])
+    };
     for (wanted, reason) in [
         (sets(None, many(65)), "64 capability sets"),
         (one("s", "Hiring", &entries, &[]), "256"),
@@ -224,6 +306,10 @@ fn sets_a_host_cannot_hold_are_refused_with_their_reason() {
         (two([("a", "Hiring"), ("b", "hiring")]), "share"),
         (two([("a", "One"), ("a", "Two")]), "share"),
         (sets(Some("gone"), many(1)), "default"),
+        (limited("docs", &["no\u{202E}te"]), "tool name"),
+        (limited("docs", &[""]), "tool name"),
+        (limited("docs", &tools), "512 tools"),
+        (limited("../x", &[]), "name"),
     ] {
         let error = take(&wanted).unwrap_err();
         assert!(error.contains(reason), "{error} lacks {reason}");

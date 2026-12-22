@@ -8,6 +8,7 @@ import 'agents.dart';
 import 'attachments.dart';
 import 'browser.dart';
 import 'capabilities.dart';
+import 'capability_sets.dart';
 import 'details.dart';
 import 'events.dart';
 import 'files.dart';
@@ -112,6 +113,7 @@ abstract class AgentHost implements RustOpaqueInterface {
     required BridgeFollows follows,
     required BridgeCapabilities desired,
     required List<BridgeBlock> overwrite,
+    required List<BridgeBlock> leave,
   });
 
   Future<BridgeCheck> capabilitiesCheck({
@@ -132,6 +134,10 @@ abstract class AgentHost implements RustOpaqueInterface {
   Future<void> capabilitiesFollow({required BridgeFollows follows});
 
   Future<BridgeFollows?> capabilitiesFollows();
+
+  Future<BridgeServerTools> capabilitiesLookUpTools({required String server});
+
+  Future<List<BridgeServerTools>> capabilitiesServerTools();
 
   Future<Map<String, BigInt>> capabilitiesSetThreads();
 

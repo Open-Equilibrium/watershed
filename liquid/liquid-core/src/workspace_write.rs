@@ -734,6 +734,7 @@ impl<S: Store> Workspace<S> {
             Mutation::SwitchSetEntry { set, entry, on } => {
                 self.write_switch_set_entry(set, entry, *on)
             }
+            Mutation::SetTools { set, server, tools } => self.write_set_tools(set, server, tools),
             Mutation::SetDefaultSet { set } => self.write_default_set(set.as_ref()),
             Mutation::NewCli {
                 name,
@@ -759,8 +760,9 @@ impl<S: Store> Workspace<S> {
                 instructions,
                 skills,
                 mcp_servers,
+                sets,
                 ..
-            } => self.write_take_over(instructions, skills, mcp_servers),
+            } => self.write_take_over(instructions, skills, mcp_servers, sets),
         }
     }
 

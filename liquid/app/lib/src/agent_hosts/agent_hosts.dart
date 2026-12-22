@@ -204,6 +204,7 @@ class CapabilitiesResult {
     this.failed = false,
     this.message,
     this.retry,
+    this.apply,
   });
 
   final String text;
@@ -213,6 +214,8 @@ class CapabilitiesResult {
   final String? message;
 
   final VoidCallback? retry;
+
+  final VoidCallback? apply;
 }
 
 abstract interface class AgentHostLinks {
@@ -236,7 +239,8 @@ abstract interface class AgentHostLinks {
     String? address,
     BridgeFollows follows,
     BridgeCapabilities desired,
-    List<BridgeBlock> overwrite, {
+    List<BridgeBlock> overwrite,
+    List<BridgeBlock> leave, {
     String? environment,
   });
 
@@ -268,6 +272,17 @@ abstract interface class AgentHostLinks {
   });
 
   Future<List<String>> fixVersion(
+    String? address,
+    String server, {
+    String? environment,
+  });
+
+  Future<List<BridgeServerTools>> serverTools(
+    String? address, {
+    String? environment,
+  });
+
+  Future<BridgeServerTools> lookUpTools(
     String? address,
     String server, {
     String? environment,
