@@ -1,6 +1,8 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
+use futures_util::FutureExt;
 use serde_json::{Value, json};
 
 mod attachments;
@@ -521,7 +523,9 @@ pub struct HostThread {
 }
 
 const TERMINALS: &str = "subscribeTerminalMetadata";
-const CHANGES_SETTLE: std::time::Duration = std::time::Duration::from_millis(500);
+const CHANGES_SETTLE: Duration = Duration::from_millis(500);
+const TERMINALS_RETRY: Duration = Duration::from_secs(1);
+const TERMINALS_RETRY_MOST: Duration = Duration::from_secs(60);
 
 fn undo_commands(thread: &str, action: Undoable, before: &Placement, now: u64) -> Vec<Value> {
     let mut pin = json!({"type": "thread.pin", "threadId": thread});
@@ -630,27 +634,47 @@ pub(crate) async fn threads_with_terminals(client: &Client) -> Result<Vec<HostTh
 }
 
 pub(crate) async fn thread_changes(client: &Client) -> Result<crate::Watch<()>, String> {
-    let (mut shells, mut terminals) = tokio::try_join!(
-        client.stream("orchestration.subscribeShell", json!({})),
-        client.stream(TERMINALS, json!({})),
-    )?;
+    let mut shells = client
+        .stream("orchestration.subscribeShell", json!({}))
+        .await?;
+    let client = client.clone();
     let (wake, latest) = tokio::sync::watch::channel(());
     let task = tokio::spawn(async move {
-        let mut terminals_open = true;
-        loop {
-            tokio::select! {
-                item = shells.recv() => if item.is_none() { break; },
-                item = terminals.recv(), if terminals_open => {
-                    terminals_open = item.is_some();
-                    if !terminals_open { continue; }
-                }
+        let changed = tokio::sync::Notify::new();
+        let follow_shells = async {
+            while shells.recv().await.is_some() {
+                changed.notify_one();
             }
-            tokio::time::sleep(CHANGES_SETTLE).await;
-            while shells.try_recv().is_some() || terminals.try_recv().is_some() {}
-            wake.send_replace(());
+        };
+        let tell = async {
+            loop {
+                changed.notified().await;
+                tokio::time::sleep(CHANGES_SETTLE).await;
+                let _ = changed.notified().now_or_never();
+                wake.send_replace(());
+            }
+        };
+        tokio::select! {
+            () = follow_shells => {}
+            () = follow_terminals(&client, &changed) => {}
+            () = tell => {}
         }
     });
     Ok(crate::Watch::of(latest, task))
+}
+
+async fn follow_terminals(client: &Client, changed: &tokio::sync::Notify) {
+    let mut pause = TERMINALS_RETRY;
+    loop {
+        if let Ok(mut terminals) = client.stream(TERMINALS, json!({})).await {
+            while terminals.recv().await.is_some() {
+                pause = TERMINALS_RETRY;
+                changed.notify_one();
+            }
+        }
+        tokio::time::sleep(pause).await;
+        pause = (pause * 2).min(TERMINALS_RETRY_MOST);
+    }
 }
 
 fn threads_of(snapshot: &Value) -> Vec<HostThread> {

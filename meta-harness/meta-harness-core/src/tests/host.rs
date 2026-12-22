@@ -397,7 +397,7 @@ fn a_catalog_offers_only_the_skills_and_commands_a_thread_s_set_leaves_on() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_host_lists_running_terminals_and_tells_when_its_threads_change() {
+async fn a_host_lists_the_running_terminals_of_its_threads() {
     use super::fake_t3::chunk;
     const SHELL: &str = "orchestration.subscribeShell";
     let fake = Fake::start(|tag, _, id| match tag {
@@ -428,14 +428,35 @@ async fn a_host_lists_running_terminals_and_tells_when_its_threads_change() {
         running,
         [("one".to_owned(), 2), ("two".to_owned(), 0)].into()
     );
+}
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_host_tells_each_change_of_its_threads_and_terminals_also_after_one_stream_ends() {
+    use super::fake_t3::{chunk, ok};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    const SHELL: &str = "orchestration.subscribeShell";
+    const TERMINALS: &str = "subscribeTerminalMetadata";
+    let ended = AtomicBool::new(false);
+    let fake = Fake::start(move |tag, payload, id| match tag {
+        TERMINALS if !ended.swap(true, Ordering::SeqCst) => {
+            vec![chunk(id, vec![json!({})]), ok(id, payload.clone())]
+        }
+        _ => vec![],
+    })
+    .await;
+    let client = fake.client().await;
     let mut changes = crate::host::thread_changes(&client).await.unwrap();
-    changes.changed().await.unwrap();
-    for tag in [SHELL, "subscribeTerminalMetadata"] {
-        fake.push(tag, vec![json!({"sequence": 2})]);
+    let mut told = async |by: &str| {
         tokio::time::timeout(std::time::Duration::from_secs(5), changes.changed())
             .await
-            .unwrap()
+            .unwrap_or_else(|_| panic!("no change was told after {by}"))
             .unwrap();
+    };
+    told("the first terminals").await;
+    fake.received(SHELL, 1).await;
+    fake.received(TERMINALS, 2).await;
+    for tag in [SHELL, TERMINALS] {
+        fake.push(tag, vec![json!({"sequence": 2})]);
+        told(tag).await;
     }
 }
