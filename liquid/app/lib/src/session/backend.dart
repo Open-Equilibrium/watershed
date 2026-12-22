@@ -208,11 +208,13 @@ class HostBackend {
     String title,
     String prompt,
     BridgeSchedule schedule,
+    BridgeDelivery delivery,
   ) => _host.agentRoutineAdd(
     name: name,
     title: title,
     prompt: prompt,
     schedule: schedule,
+    delivery: delivery,
   );
   Future<String> agentMention(
     String root,
@@ -644,6 +646,8 @@ class SessionBackend with HeldOpen {
   );
   Future<void> setAutomationEnabled(String id, {required bool enabled}) =>
       _session.setAutomationEnabled(id: id, enabled: enabled);
+  Future<void> setAutomationDelivery(String id, BridgeDelivery delivery) =>
+      _session.setAutomationDelivery(id: id, delivery: delivery);
   Future<void> runAutomationNow(String id) => _session.runAutomationNow(id: id);
   Future<void> visit() => _session.visit();
   Future<BridgeLineage> lineage() => _session.lineageSubscribe();

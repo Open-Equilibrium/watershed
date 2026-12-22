@@ -947,8 +947,12 @@ class FakeAgentHost with CallHooks implements HostBackend {
     String title,
     String prompt,
     BridgeSchedule schedule,
+    BridgeDelivery delivery,
   ) async {
-    calls.add('agent routine $name $title ${schedule.kind.name}');
+    calls.add(
+      'agent routine $name $title ${schedule.kind.name}'
+      '${delivery == BridgeDelivery.queue ? '' : ' ${delivery.name}'}',
+    );
     return BridgeAddedRoutine(
       id: 'task-9',
       webhook: schedule.kind == BridgeScheduleKind.webhook
@@ -1438,6 +1442,12 @@ class FakeSession with CallHooks, HeldOpen implements SessionBackend {
   @override
   Future<void> setAutomationEnabled(String id, {required bool enabled}) async =>
       calls.add('automation $id enabled=$enabled');
+
+  @override
+  Future<void> setAutomationDelivery(
+    String id,
+    BridgeDelivery delivery,
+  ) async => calls.add('automation $id delivery=${delivery.name}');
 
   @override
   Future<void> runAutomationNow(String id) async =>
