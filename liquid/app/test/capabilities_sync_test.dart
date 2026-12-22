@@ -506,6 +506,105 @@ void main() {
     );
   });
 
+  group('undoing the take-over of a differing item', () {
+    const theirs = '{"command":"theirs"}';
+    const ours = '{"command":"gh"}';
+
+    Future<CapabilitiesSync> differing(WidgetTester tester) async {
+      final s = start(saved: [saved('Laptop', laptop)]);
+      await s.start();
+      await settle(tester);
+      links.hosts[laptop]!.blocks[github] = theirs;
+      await s.retry(laptop);
+      expect(s.resultOf(github).differs.single.name, 'Laptop');
+      return s;
+    }
+
+    Future<void> differsUntilChosen(WidgetTester tester) async {
+      Future<void> differs() async {
+        expect(links.hosts[null]!.blocks[github], ours);
+        expect(links.hosts[laptop]!.blocks[github], theirs);
+        final report = sync!.resultOf(github).differs.single;
+        expect(report.name, 'Laptop');
+        expect((report.state as Differs).report.hostText, theirs);
+      }
+
+      await differs();
+      model.config[codeReview] = 'Newer';
+      await edited(tester);
+      await differs();
+      sync!.dispose();
+      await start(saved: [saved('Laptop', laptop)]).start();
+      await settle(tester);
+      await differs();
+
+      await sync!.overwriter(laptop, github)();
+      await settle(tester);
+      expect(links.hosts[laptop]!.blocks[github], ours);
+      expect(sync!.resultOf(github).differs, isEmpty);
+      model.config[github] = '{"command":"newer"}';
+      await edited(tester);
+      expect(links.hosts[laptop]!.blocks[github], '{"command":"newer"}');
+    }
+
+    testWidgets('gives the Workspace its version back and leaves the host '
+        'its own until a person chooses', (tester) async {
+      final s = await differing(tester);
+      await s.takeOver(laptop, github);
+      await settle(tester);
+      expect(links.hosts[null]!.blocks[github], theirs);
+      expect(s.resultOf(github).differs, isEmpty);
+
+      model.undoTakeOver();
+      await edited(tester);
+      await differsUntilChosen(tester);
+    });
+
+    testWidgets('does so too when it was undone before any host got it', (
+      tester,
+    ) async {
+      final s = await differing(tester);
+      final stall = model.stallExport = Completer();
+      final taking = s.takeOver(laptop, github);
+      await settle(tester);
+      model.undoTakeOver();
+      await edited(tester);
+      stall.complete();
+      await taking;
+      await settle(tester);
+      await differsUntilChosen(tester);
+    });
+
+    testWidgets('leaves an item away where it was deleted', (tester) async {
+      final s = start(saved: [saved('Laptop', laptop)]);
+      await s.start();
+      await settle(tester);
+      links.hosts[laptop]!.blocks.remove(github);
+      await s.retry(laptop);
+      await s.takeOver(laptop, github);
+      await settle(tester);
+      expect(links.hosts[null]!.blocks.containsKey(github), isFalse);
+
+      model.undoTakeOver();
+      final unread = {model.idAt(github)};
+      model.reviews = () async => [
+        for (final id in unread)
+          BridgeCodeReview(code: id, action: 'a1', line: 1),
+      ];
+      await edited(tester);
+      expect(links.hosts[laptop]!.blocks.containsKey(github), isFalse);
+      unread.clear();
+      await edited(tester);
+      expect(links.hosts[null]!.blocks[github], ours);
+      expect(links.hosts[laptop]!.blocks.containsKey(github), isFalse);
+      expect(s.resultOf(github).differs.single.name, 'Laptop');
+
+      await s.overwriter(laptop, github)();
+      await settle(tester);
+      expect(links.hosts[laptop]!.blocks[github], ours);
+    });
+  });
+
   group('another agent host at the same address', () {
     const theirs = '{"command":"theirs"}';
 
@@ -1391,6 +1490,7 @@ void main() {
             ),
           ],
           own: [],
+          taken: [],
         );
       await start().start();
       await settle(tester);

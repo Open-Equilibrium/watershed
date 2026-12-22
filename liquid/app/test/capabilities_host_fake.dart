@@ -60,6 +60,7 @@ class FakeHost {
     final next = {...baseline};
     final reports = <BridgeBlockReport>[];
     final differing = <CapabilityBlock>{};
+    final own = <CapabilityBlock>{};
     void put(Map<CapabilityBlock, Object> map, CapabilityBlock at, Object? v) =>
         v == null ? map.remove(at) : map[at] = v;
     for (final block in {...blocks.keys, ...baseline.keys, ...desired.keys}) {
@@ -80,7 +81,10 @@ class FakeHost {
       } else {
         state = BridgeBlockState.differs;
         differing.add(block);
-        if (leave.contains(block)) next.remove(block);
+        if (leave.contains(block)) put(next, block, h == null ? d : null);
+      }
+      if (!sameVersion(h, b) && state != BridgeBlockState.differs) {
+        own.add(block);
       }
       if (h == null && d == null) continue;
       reports.add(
@@ -106,7 +110,7 @@ class FakeHost {
       if (sending != null) {
         sets = sending.sets;
         sent = switch (sending.sent) {
-          final sent? => _taken(sent, differing, {...?this.sent?.own}),
+          final sent? => _taken(sent, differing, own, this.sent),
           null => null,
         };
       }
@@ -117,8 +121,11 @@ class FakeHost {
   BridgeSent _taken(
     BridgeSent sent,
     Set<CapabilityBlock> differing,
-    Set<String> had,
+    Set<CapabilityBlock> own,
+    BridgeSent? before,
   ) {
+    final had = {...?before?.own};
+    final hadTaken = {for (final taken in before?.taken ?? []) taken.takeOver};
     final lost = {
       for (final entry in sent.blocks)
         if (differing.contains(blockAt(entry.block))) entry.id,
@@ -134,6 +141,12 @@ class FakeHost {
       own: [
         for (final id in sent.own)
           if (had.contains(id) || !lost.contains(id)) id,
+      ],
+      taken: [
+        for (final taken in sent.taken)
+          if (hadTaken.contains(taken.takeOver) ||
+              own.contains(blockAt(taken.block)))
+            taken,
       ],
     );
   }
@@ -408,7 +421,10 @@ class FakeArea implements CapabilitiesModel {
   final deletedSets = <String>{};
   final ids = <CapabilityBlock, String>{};
   final removed = <String>{};
+  final takeOvers = <String, String>{};
+  final labels = <String, CapabilityBlock>{};
   int _made = 0;
+  late void Function() undoTakeOver;
   List<BridgeSetLeft> left = const [];
   bool refusesSets = false;
   final log = <String>[];
@@ -456,7 +472,7 @@ class FakeArea implements CapabilitiesModel {
       sent: _sent({
         for (final block in config.keys) block: idAt(block),
         for (final block in versionsOf(_liquid).keys) block: null,
-      }),
+      }, taken: _live),
     );
     final stall = stallExport;
     stallExport = null;
@@ -467,6 +483,18 @@ class FakeArea implements CapabilitiesModel {
   @override
   Future<List<BridgeCodeReview>> codeReviews() => reviews();
 
+  Map<String, CapabilityBlock> get _live {
+    for (final block in config.keys) {
+      labels[idAt(block)] = block;
+    }
+    return {
+      for (final MapEntry(key: takeOver, value: id) in takeOvers.entries)
+        if (labels[id] case final block?
+            when !config.containsKey(block) || idAt(block) == id)
+          takeOver: block,
+    };
+  }
+
   Object _taken(Object version) => version is String ? taken(version) : version;
 
   static const _liquid = BridgeCapabilities(
@@ -476,17 +504,37 @@ class FakeArea implements CapabilitiesModel {
   );
 
   @override
-  Future<void> takeOver(String host, BridgeBlockReport block) async {
+  Future<String?> takeOver(String host, BridgeBlockReport block) async {
     log.add('take over ${block.name} from $host');
     final version = hostVersion(block);
     final at = blockOf(block);
+    if (!config.containsKey(at)) {
+      if (version != null) create(at, _taken(version));
+      return null;
+    }
+    final id = idAt(at);
+    labels[id] = at;
+    final before = (config: {...config}, ids: {...ids});
     if (version == null) {
       config.remove(at);
-    } else if (config.containsKey(at)) {
-      config[at] = _taken(version);
+      ids.remove(at);
+      removed.add(id);
     } else {
-      create(at, _taken(version));
+      final text = _taken(version);
+      if (sameVersion(config[at], text)) return null;
+      config[at] = text;
     }
+    final takeOver = 'take-${_made++}/$id';
+    takeOvers[takeOver] = id;
+    undoTakeOver = () {
+      config = before.config;
+      ids
+        ..clear()
+        ..addAll(before.ids);
+      removed.remove(id);
+      takeOvers.remove(takeOver);
+    };
+    return takeOver;
   }
 
   @override
@@ -497,31 +545,50 @@ class FakeArea implements CapabilitiesModel {
   Future<ForHost> forHost({
     required Set<CapabilityBlock> held,
     required BridgeSent? sent,
-    required Map<CapabilityBlock, String?> sending,
+    required BridgeSent sending,
+    required Set<CapabilityBlock> overwritten,
   }) async {
+    final wanted = {
+      for (final entry in sending.blocks) blockAt(entry.block): entry.id,
+    };
     final ours = sent?.workspace == area ? sent : null;
     final before = {
       for (final entry in ours?.blocks ?? const <BridgeSentBlock>[])
         blockAt(entry.block): entry.id,
     };
     final had = {...?ours?.own};
-    final known = {...config.keys.map(idAt), ...removed, ...sending.values};
+    final known = {...config.keys.map(idAt), ...removed, ...wanted.values};
     bool left(CapabilityBlock block) =>
         held.contains(block) &&
         (!before.containsKey(block) ||
             had.contains(before[block]) && !known.contains(before[block]));
+    final taken = {
+      for (final entry in ours?.taken ?? const <BridgeTakenBlock>[])
+        entry.takeOver: blockAt(entry.block),
+    };
+    final now = {
+      for (final entry in sending.taken) entry.takeOver: blockAt(entry.block),
+    };
+    bool live(String takeOver) =>
+        now.containsKey(takeOver) || takeOvers.containsKey(takeOver);
     return (
       leave: {
         for (final block in held)
           if (left(block) &&
-              (!sending.containsKey(block) || before.containsKey(block)))
+              (!wanted.containsKey(block) || before.containsKey(block)))
             block,
-      },
+        for (final MapEntry(:key, :value) in taken.entries)
+          if (!live(key)) value,
+      }.difference(overwritten),
       sent: _sent(
-        sending,
+        wanted,
+        taken: {
+          for (final MapEntry(:key, :value) in {...taken, ...now}.entries)
+            if (live(key) && !overwritten.contains(value)) key: value,
+        },
         own: {
           ...had.where(known.contains),
-          for (final MapEntry(key: block, value: id) in sending.entries)
+          for (final MapEntry(key: block, value: id) in wanted.entries)
             if (left(block)) ?id,
         },
       ),
@@ -531,6 +598,7 @@ class FakeArea implements CapabilitiesModel {
   BridgeSent _sent(
     Map<CapabilityBlock, String?> ids, {
     Set<String> own = const {},
+    Map<String, CapabilityBlock> taken = const {},
   }) => BridgeSent(
     workspace: area,
     blocks: [
@@ -541,6 +609,13 @@ class FakeArea implements CapabilitiesModel {
         ),
     ],
     own: [...own],
+    taken: [
+      for (final MapEntry(key: takeOver, value: block) in taken.entries)
+        BridgeTakenBlock(
+          takeOver: takeOver,
+          block: BridgeBlock(kind: block.kind, name: block.name),
+        ),
+    ],
   );
 
   @override

@@ -10,20 +10,32 @@ typedef _Configuration = ({
   Map<CapabilityBlock, Object> config,
   Map<CapabilityBlock, String> ids,
   Set<String> removed,
+  Map<String, String> takeOvers,
 });
 
-typedef _Held = ({Object version, String? id, Set<String> equal, bool own});
+typedef _Held = ({
+  Object version,
+  String? id,
+  Set<String> equal,
+  bool own,
+  Set<String> taken,
+});
+
+_Held _itsOwn(Object version) =>
+    (version: version, id: null, equal: const {}, own: true, taken: const {});
 
 class _OnHost {
   _OnHost(Map<CapabilityBlock, Object> blocks)
     : items = {
         for (final MapEntry(:key, :value) in blocks.entries)
-          key: (version: value, id: null, equal: const {}, own: true),
+          key: _itsOwn(value),
       };
 
   final Map<CapabilityBlock, _Held> items;
   final own = <String>{};
+  final deleted = <CapabilityBlock, Set<String>?>{};
   final chosen = <CapabilityBlock, String?>{};
+  final overwritten = <CapabilityBlock>{};
   String? refuses;
   int applied = 0;
 }
@@ -63,6 +75,8 @@ class _World {
   _Configuration? seen;
   late CapabilitiesSync sync;
 
+  int edits = 0;
+
   String version() => '{"command":"v${random.nextInt(3)}"}';
 
   T pick<T>(List<T> from) => from[random.nextInt(from.length)];
@@ -74,6 +88,7 @@ class _World {
     config: {...model.config},
     ids: {for (final block in model.config.keys) block: model.idAt(block)},
     removed: {...model.removed},
+    takeOvers: {...model.takeOvers},
   );
 
   void restore(_Configuration to) {
@@ -82,7 +97,9 @@ class _World {
       ..ids.clear()
       ..ids.addAll(to.ids)
       ..removed.clear()
-      ..removed.addAll(to.removed);
+      ..removed.addAll(to.removed)
+      ..takeOvers.clear()
+      ..takeOvers.addAll(to.takeOvers);
   }
 
   Future<void> settle() async {
@@ -189,7 +206,9 @@ class _World {
       held[address]!.chosen[block] = idAt(block);
     } else {
       steps.add('overwrite ${block.name} on $address');
-      held[address]!.chosen[block] = idAt(block);
+      held[address]!
+        ..chosen[block] = idAt(block)
+        ..overwritten.add(block);
       await sync.overwriter(address, block)();
     }
   }
@@ -197,7 +216,7 @@ class _World {
   Future<void> disturb() async {
     final address = pick(hosts);
     final host = links.hosts[address]!;
-    switch (random.nextInt(5)) {
+    switch (random.nextInt(7)) {
       case 0 || 1:
         final online = links.online(address);
         steps.add('${online ? 'lose' : 'reach'} $address');
@@ -219,10 +238,34 @@ class _World {
         sync.dispose();
         for (final host in held.values) {
           host.chosen.clear();
+          host.overwritten.clear();
         }
         await start();
+      case 5 || 6 when settledOn(address) && host.blocks.isNotEmpty:
+        final block = pick(host.blocks.keys.toList());
+        held[address]!
+          ..chosen.remove(block)
+          ..overwritten.remove(block);
+        if (random.nextBool()) {
+          steps.add('$address edits ${block.name}');
+          final own = host.blocks[block] = '{"command":"own${edits++}"}';
+          held[address]!.items[block] = _itsOwn(own);
+        } else {
+          steps.add('$address deletes ${block.name}');
+          host.blocks.remove(block);
+          held[address]!
+            ..items.remove(block)
+            ..deleted[block] = null;
+        }
+        await sync.retry(address);
     }
   }
+
+  bool settledOn(String? address) =>
+      links.online(address) &&
+      held[address]!.refuses == null &&
+      sync.firstOpen == null &&
+      model.config.isNotEmpty;
 
   Future<void> step() async {
     count();
@@ -270,7 +313,46 @@ class _World {
         now,
       ].any((at) => at.removed.contains(id) || at.ids.containsValue(id));
 
-  bool known(_Held held) => {held.id, ...held.equal}.any(live);
+  bool liveTakeOver(String takeOver) =>
+      [seen!, now].any((at) => at.takeOvers.containsKey(takeOver));
+
+  bool known(_Held held) =>
+      {held.id, ...held.equal}.any(live) && held.taken.every(liveTakeOver);
+
+  Set<String> takeOversOf(String? id) => {
+    for (final MapEntry(:key, :value) in seen!.takeOvers.entries)
+      if (value == id) key,
+  };
+
+  void checkDeleted(
+    _OnHost host,
+    CapabilityBlock block, {
+    required bool chosen,
+    required bool applied,
+    required Object? version,
+    required String why,
+  }) {
+    if (!host.deleted.containsKey(block)) return;
+    final taken = host.deleted[block];
+    final undone = taken == null || !taken.every(liveTakeOver);
+    if (version != null) {
+      expect(chosen || !undone, isTrue, reason: 'came back: $why');
+      host.deleted.remove(block);
+    } else if (applied && seen!.config[block] == null) {
+      final by = {
+        for (final MapEntry(:key, :value) in seen!.takeOvers.entries)
+          if (!seen!.ids.containsValue(value) && model.labels[value] == block)
+            key,
+      };
+      if (taken == null && by.isEmpty) {
+        host.deleted.remove(block);
+      } else if (taken == null) {
+        host.deleted[block] = by;
+      }
+    } else if (applied && undone) {
+      host.deleted[block] = null;
+    }
+  }
 
   void check(String? address, _OnHost host) {
     final now = links.hosts[address]!.blocks;
@@ -288,7 +370,24 @@ class _World {
           !sameVersion(before.version, version)) {
         expect(chosen || known(before), isTrue, reason: 'lost $why');
       }
-      if (!chosen || applied && block != heldBack) host.chosen.remove(block);
+      checkDeleted(
+        host,
+        block,
+        chosen: chosen,
+        applied: applied,
+        version: version,
+        why: why,
+      );
+      final overwritten = chosen && host.overwritten.contains(block);
+      if (!chosen || applied && block != heldBack) {
+        host.chosen.remove(block);
+        host.overwritten.remove(block);
+      }
+      final unsynced =
+          before != null && before.id == null && before.equal.isEmpty;
+      final taken = overwritten
+          ? const <String>{}
+          : {...?before?.taken, if (unsynced) ...takeOversOf(id)};
       if (version == null) {
         host.items.remove(block);
         continue;
@@ -306,25 +405,29 @@ class _World {
           id: id,
           equal: const {},
           own: own,
+          taken: taken,
         );
         continue;
       }
       final from = before?.id;
-      if (applied && id == null && live(from)) {
+      if (applied && id == null && before != null && known(before)) {
         fail('stays: $why');
       }
       final moved = seen!.ids.entries.any(
         (at) => at.key != block && at.value == from,
       );
+      if (applied && before != null && !before.taken.every(liveTakeOver)) {
+        host.items[block] = _itsOwn(version);
+        continue;
+      }
+      final equal =
+          block == heldBack && sameVersion(version, seen!.config[block]);
       host.items[block] = (
         version: version,
         id: applied && !live(from) ? null : from,
-        equal: {
-          ...?before?.equal,
-          if (block == heldBack && sameVersion(version, seen!.config[block]))
-            id!,
-        },
+        equal: {...?before?.equal, if (equal) id!},
         own: (before?.own ?? false) && !(applied && moved),
+        taken: equal ? taken : before?.taken ?? const {},
       );
     }
     if (applied) host.own.removeWhere((id) => !live(id));

@@ -588,7 +588,7 @@ class FakeCapabilities implements LiquidWorkspace {
   );
 
   @override
-  Future<void> capabilitiesTakeOver({
+  Future<String?> capabilitiesTakeOver({
     required String host,
     required BridgeBlockReport block,
   }) async {
@@ -601,6 +601,7 @@ class FakeCapabilities implements LiquidWorkspace {
     code[id] = block.hostText!;
     edited[id] = byMara(DateTime.now().millisecondsSinceEpoch);
     fake.announce(const BridgeResource(kind: BridgeResourceKind.capabilities));
+    return null;
   }
 
   @override
@@ -611,13 +612,14 @@ class FakeCapabilities implements LiquidWorkspace {
   Future<BridgeForHost> capabilitiesForHost({
     required List<BridgeBlock> held,
     BridgeSent? sent,
-    required List<BridgeSentBlock> sending,
+    required BridgeSent sending,
+    required List<BridgeBlock> overwritten,
   }) async => BridgeForHost(
     leave: [
       for (final block in held)
-        if (!sending.any((entry) => entry.block == block)) block,
+        if (!sending.blocks.any((entry) => entry.block == block)) block,
     ],
-    sent: const BridgeSent(workspace: 'area', blocks: [], own: []),
+    sent: const BridgeSent(workspace: 'area', blocks: [], own: [], taken: []),
   );
 
   @override
