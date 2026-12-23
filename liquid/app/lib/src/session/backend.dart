@@ -831,8 +831,10 @@ class SessionBackend._(final Live<AgentSession> _live, final String id)
 
   static var _views = 0;
 
+  static int newView() => _views++;
+
   Stream<BridgeCommandOutput> commandOutput(int item) {
-    final view = _views++;
+    final view = newView();
     return _sessionStream(
       (session) => session.commandOutput(view: view, item: item),
       (session) => session.commandOutputStop(view: view),
@@ -840,21 +842,22 @@ class SessionBackend._(final Live<AgentSession> _live, final String id)
   }
 
   Stream<BridgeLinkedThreadFrame> linkedThread(
+    int view,
     String environment,
     String thread, {
     String? through,
-  }) {
-    final view = _views++;
-    return _sessionStream(
-      (session) => session.linkedThread(
-        view: view,
-        environment: environment,
-        thread: thread,
-        through: through,
-      ),
-      (session) => session.linkedThreadStop(view: view),
-    );
-  }
+  }) => _sessionStream(
+    (session) => session.linkedThread(
+      view: view,
+      environment: environment,
+      thread: thread,
+      through: through,
+    ),
+    (session) => session.linkedThreadStop(view: view),
+  );
+
+  Future<void> linkedThreadApplied(int view, int applied) =>
+      _session.linkedThreadApplied(view: view, applied: applied);
 
   Future<void> linkedThreadEarlier(String environment, String thread) =>
       _session.linkedThreadEarlier(environment: environment, thread: thread);

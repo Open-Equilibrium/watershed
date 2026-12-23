@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/chat_view.dart';
@@ -199,6 +201,28 @@ void main() {
     await tap(tester, chat.tab('Build it'));
     expect(chat.session.calls.last, 'linked env-studio far item-1');
     expectOne(_in(find.text('Build the app')));
+  });
+
+  testWidgets('what the tab has shown is confirmed one call at a time, and '
+      'counted anew when it is read again', (tester) async {
+    final chat = await open(tester);
+    final confirmed = chat.session.linkedApplied;
+    final first = chat.session.gates['linkedThreadApplied'] = Completer<void>();
+    await tell(tester, chat, _view([userMessage(1, 'Build the app')]));
+    await tell(tester, chat, const BridgeLinkedThreadFrame(title: 'Build'));
+    await tell(tester, chat, _failure(.unreachable));
+    expect(confirmed, isEmpty);
+    first.complete();
+    await tester.pumpAndSettle();
+    expect(confirmed.values, [
+      [1, 3],
+    ]);
+    await tap(tester, _in(find.text('Try again')));
+    await tell(tester, chat, _view([userMessage(1, 'Build the app')]));
+    expect(confirmed.values, [
+      [1, 3],
+      [1],
+    ]);
   });
 
   testWidgets('a thread longer than its host keeps says where the rest is', (

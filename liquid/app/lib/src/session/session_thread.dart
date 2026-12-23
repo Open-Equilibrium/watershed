@@ -102,9 +102,9 @@ class ThreadSession._(
   final _requestsById = <String, BridgeRequest>{};
   List<BridgeEvent>? _held;
   int _sequence = 0;
-  int _applied = 0;
-  int _confirmed = 0;
-  bool _confirming = false;
+  late final _confirmations = Confirmations(
+    (applied) => _left ? null : _session?.confirmApplied(applied),
+  );
   int _turnReads = 0;
   int _titleReads = 0;
   int _reloads = 0;

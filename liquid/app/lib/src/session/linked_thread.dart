@@ -25,9 +25,19 @@ class LinkedThread(
     leave();
     if (source == null) return;
     _source = source;
+    final view = SessionBackend.newView();
+    final shown = Confirmations(
+      (applied) => source.linkedThreadApplied(view, applied),
+    );
     _frames = source
-        .linkedThread(environment, thread, through: _oldest)
-        .listen(_take, onError: _lost);
+        .linkedThread(view, environment, thread, through: _oldest)
+        .listen((frame) {
+          try {
+            _take(frame);
+          } finally {
+            unawaited(shown.add());
+          }
+        }, onError: _lost);
   }
 
   void leave() {

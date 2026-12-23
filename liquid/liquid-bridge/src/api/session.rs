@@ -1135,7 +1135,7 @@ pub struct AgentSession {
     servers_generation: stream::Generation,
     automations_generation: stream::Generation,
     terminal_generations: Mutex<HashMap<String, stream::Generation>>,
-    pub(crate) views: Mutex<HashMap<i64, stream::Generation>>,
+    pub(crate) views: Mutex<HashMap<i64, stream::View>>,
     lineage: Mutex<Option<LineageChanges>>,
     events_generation: stream::Generation,
     lineage_generation: stream::Generation,
