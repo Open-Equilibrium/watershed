@@ -161,7 +161,7 @@ fn followers_hear_every_state_of_the_model() {
     assert_eq!(stage(), BridgeModelStage::Missing);
     assert_eq!(heard.lock().unwrap().len(), 5);
     d.space.cancel_model();
-    assert!(*d.model.canceled.lock().unwrap());
+    assert!(d.model.was_canceled());
 }
 
 #[test]
@@ -228,17 +228,15 @@ fn closing_ends_the_piece_and_the_workspace_opens_again_at_once() {
     d.automation();
     let row = d.ticket("urgent: export breaks");
     d.confirm();
-    *d.model.holds.lock().unwrap() = true;
+    d.model.hold(true);
     let turn = thread::scope(|scope| {
         let working = scope.spawn(|| d.space.work_on_next().unwrap());
-        while !*d.model.deciding.lock().unwrap() {
-            thread::yield_now();
-        }
+        assert!(d.model.is_deciding());
         d.space.close_model();
         working.join().unwrap()
     });
     assert_eq!(turn.kind, BridgeModelTurnKind::Canceled);
-    *d.model.holds.lock().unwrap() = false;
+    d.model.hold(false);
     let after = d.space.work_on_next().unwrap();
     assert_eq!(after.kind, BridgeModelTurnKind::Idle);
     assert_eq!(d.chosen(&row), None);
@@ -258,7 +256,13 @@ fn closing_ends_the_piece_and_the_workspace_opens_again_at_once() {
 #[test]
 fn the_rows_that_were_empty_before_are_filled_on_request() {
     let d = Desk::new("empty-ones", ModelState::Ready);
-    let rows = [d.ticket("urgent"), d.ticket("a question")];
+    let rows = [
+        d.ticket("urgent"),
+        d.ticket("a question"),
+        d.ticket("urgent, but not today"),
+    ];
+    let own = written(BridgeCellKind::Select, &d.low);
+    d.space.fill(&d.table, &rows[2], &d.priority, own);
     let automation = d.automation();
     assert_eq!(d.space.rows_to_fill(automation.clone()), Ok(2));
     assert_eq!(d.space.fill_empty_rows(automation), Ok(2));
@@ -267,7 +271,11 @@ fn the_rows_that_were_empty_before_are_filled_on_request() {
     assert_eq!(turns, [done, done, BridgeModelTurnKind::Idle]);
     assert_eq!(
         rows.map(|row| d.chosen(&row)),
-        [Some(d.high.clone()), Some(d.low.clone())]
+        [
+            Some(d.high.clone()),
+            Some(d.low.clone()),
+            Some(d.low.clone())
+        ]
     );
 }
 

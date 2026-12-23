@@ -1,6 +1,5 @@
 use std::collections::VecDeque;
-use std::sync::{Arc, Mutex};
-use std::thread;
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
 use liquid_core::{Answer, Ask, LocalModel, ModelFailure, ModelInfo, ModelState, Progress};
@@ -11,6 +10,14 @@ type Watcher = Box<dyn Fn() + Send + Sync>;
 
 const BYTES: u64 = 3_000_000_000;
 const LOADED: u64 = 1_200_000_000;
+const PATIENCE: Duration = Duration::from_secs(20);
+
+#[derive(Default)]
+struct Hold {
+    holds: bool,
+    deciding: bool,
+    canceled: bool,
+}
 
 pub(crate) struct FakeModel {
     state: Mutex<ModelState>,
@@ -18,10 +25,9 @@ pub(crate) struct FakeModel {
     pub(crate) failure: Mutex<Option<ModelFailure>>,
     pub(crate) next: Mutex<VecDeque<Option<ModelFailure>>>,
     watchers: Mutex<Vec<Watcher>>,
-    pub(crate) canceled: Mutex<bool>,
     pub(crate) sure: Mutex<u8>,
-    pub(crate) holds: Mutex<bool>,
-    pub(crate) deciding: Mutex<bool>,
+    hold: Mutex<Hold>,
+    held: Condvar,
 }
 
 impl FakeModel {
@@ -32,11 +38,30 @@ impl FakeModel {
             failure: Mutex::default(),
             next: Mutex::default(),
             watchers: Mutex::default(),
-            canceled: Mutex::default(),
             sure: Mutex::new(90),
-            holds: Mutex::default(),
-            deciding: Mutex::default(),
+            hold: Mutex::default(),
+            held: Condvar::new(),
         })
+    }
+
+    fn wait(&self, hold: MutexGuard<'_, Hold>, until: impl Fn(&Hold) -> bool) -> bool {
+        let waited = (self.held).wait_timeout_while(hold, PATIENCE, |hold| !until(hold));
+        waited.is_ok_and(|(_, waited)| !waited.timed_out())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn hold(&self, holds: bool) {
+        locked(&self.hold).holds = holds;
+    }
+
+    #[cfg(test)]
+    pub(crate) fn is_deciding(&self) -> bool {
+        self.wait(locked(&self.hold), |hold| hold.deciding)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn was_canceled(&self) -> bool {
+        locked(&self.hold).canceled
     }
 
     pub(crate) fn become_state(&self, state: ModelState) {
@@ -95,15 +120,16 @@ impl LocalModel for FakeModel {
         if let Some(failure) = next.unwrap_or_else(|| locked(&self.failure).clone()) {
             return Err(failure);
         }
-        if *locked(&self.holds) {
-            *locked(&self.deciding) = true;
-            thread::sleep(Duration::from_millis(50));
-            *locked(&self.canceled) = false;
-            while !*locked(&self.canceled) {
-                thread::yield_now();
-            }
-            return Err(ModelFailure::Canceled);
+        let mut hold = locked(&self.hold);
+        if hold.holds {
+            (hold.deciding, hold.canceled) = (true, false);
+            self.held.notify_all();
+            return Err(match self.wait(hold, |hold| hold.canceled) {
+                true => ModelFailure::Canceled,
+                false => ModelFailure::Stopped("nobody canceled".into()),
+            });
         }
+        drop(hold);
         let sure = *locked(&self.sure);
         let first = ask.row.iter().any(|(_, text)| text.contains("urgent"));
         let answers = ask.questions.iter().map(|question| {
@@ -120,6 +146,7 @@ impl LocalModel for FakeModel {
     }
 
     fn cancel(&self) {
-        *locked(&self.canceled) = true;
+        locked(&self.hold).canceled = true;
+        self.held.notify_all();
     }
 }

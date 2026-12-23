@@ -160,7 +160,8 @@ fn ask(port: i64, asked: &[u8]) -> Result<Value, String> {
 fn tell(model: &FakeModel, told: &Value) -> Result<(), String> {
     let number = |key: &str| told[key].as_u64().unwrap_or_default();
     if let Some(sure) = told["sure"].as_u64() {
-        *locked(&model.sure) = u8::try_from(sure).map_err(|error| error.to_string())?;
+        let sure = u8::try_from(sure).ok().filter(|sure| *sure <= 100);
+        *locked(&model.sure) = sure.ok_or("the model is at most 100 % sure")?;
     }
     if let Some(fails) = told.get("fails") {
         *locked(&model.failure) = failure(fails);
@@ -259,7 +260,11 @@ pub unsafe extern "C" fn liquid_test_open(
     match opened {
         Ok(mut workspace) => {
             let mut models = locked(&MODELS);
-            models.retain(|kept, model| *kept == port || Arc::strong_count(model) > 1);
+            let open = locked(&OPENED);
+            let closed =
+                |kept: &i64| (open.get(kept)).is_some_and(|state| state.strong_count() == 0);
+            models.retain(|kept, _| *kept == port || !closed(kept));
+            drop(open);
             if let Some(model) = models.get(&port) {
                 workspace.attach_model(model.clone(), COMPUTER);
             }

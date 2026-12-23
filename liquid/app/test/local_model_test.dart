@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/local_model.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/local_model.dart';
@@ -108,6 +109,41 @@ void main() {
     await _turn(tester, kit, last: true);
     final chosen = [for (var at = 0; at < 3; at++) kit.categoryOf('r$at')];
     expect(chosen.nonNulls, ['home']);
+  });
+
+  testWidgets('waiting rows go on or end as soon as their Automation says so', (
+    tester,
+  ) async {
+    for (final deleted in [false, true]) {
+      final kit = await _open(tester, rows: 3);
+      final automation = kit.automate(sorting(kit));
+      await tester.pump();
+      kit.core.holds['work_on_next'] = Completer();
+      kit.fillEmpty(automation);
+      await tester.pump();
+      kit.change(mutation(.setAutomationOn, automation: automation, on: false));
+      await _turn(tester, kit, last: true);
+      await tester.pump();
+      List<String> chosen() => [
+        for (var at = 0; at < 3; at++) ?kit.categoryOf('r$at'),
+      ];
+      final before = chosen().length;
+      expect(before, lessThan(3));
+      kit.change(
+        deleted
+            ? mutation(.removeAutomation, automation: automation)
+            : mutation(.setAutomationOn, automation: automation, on: true),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(chosen(), hasLength(deleted ? before : 3));
+      expect(kit.asks, isEmpty);
+      for (var at = 0; at < 3; at++) {
+        expect(kit.row('r$at').marks.map((mark) => mark.state), [
+          if (!deleted || at < before) BridgeMarkState.filled,
+        ]);
+      }
+    }
   });
 
   testWidgets('ten stops in a row end the work until a person tries again', (
