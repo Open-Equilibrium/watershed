@@ -280,8 +280,9 @@ impl<S: Store> Workspace<S> {
         let mut changed = Vec::new();
         for field in fields {
             let before = database::any_cell(&then, &table, &row, &field).unwrap_or(Cell::Empty);
+            let held = now.get(field.id.as_str()).map_or(0, crate::values::count);
             if now.get(field.id.as_str()).unwrap_or(&Cell::Empty) == &before
-                || database::check_cell(self.table_doc(&table)?, &table, &field.id, &before)
+                || database::check_cell(self.table_doc(&table)?, &table, &field.id, &before, held)
                     .is_err()
             {
                 continue;

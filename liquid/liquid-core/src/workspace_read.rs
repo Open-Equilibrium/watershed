@@ -206,6 +206,15 @@ impl<S: Store> Workspace<S> {
         table: &BlockId,
         mut query: database_query::RowQuery,
     ) -> Result<database_query::RowQuery, Error> {
+        if let Some(database) = self.database(table)? {
+            query = database_query::usable(&database, query);
+            query
+                .filters
+                .retain(|filter| database.field(&filter.field).is_ok());
+            query
+                .sorts
+                .retain(|sort| database.field(&sort.field).is_ok());
+        }
         let Some(page) = page else {
             return Ok(query);
         };
@@ -239,10 +248,9 @@ impl<S: Store> Workspace<S> {
         table: &BlockId,
         query: &database_query::RowQuery,
     ) -> Result<database_query::Rows, Error> {
-        if let Some(database) = self
-            .database(table)?
-            .filter(|database| database_query::by_formula(database, query))
-        {
+        let database = self.database(table)?.ok_or(Error::NotFound)?;
+        database_query::fits(&database, query)?;
+        if database_query::by_formula(&database, query) {
             return self.formula_page(table, &database, query);
         }
         let (doc, index) = self.table_index(table)?;
@@ -277,6 +285,7 @@ impl<S: Store> Workspace<S> {
         field: &FieldId,
     ) -> Result<Vec<database_query::Group>, Error> {
         let database = self.database(table)?.ok_or(Error::NotFound)?;
+        database_query::fits(&database, query)?;
         if database_query::by_formula(&database, query)
             || database_query::is_formula(&database, field)
         {
@@ -325,6 +334,10 @@ impl<S: Store> Workspace<S> {
             .iter()
             .filter(|field| field.kind == FieldKind::Link)
         {
+            let linked = |row: &database::Row| matches!(row.cell(&field.id), Some(Cell::Links(_)));
+            if !rows.iter().any(linked) {
+                continue;
+            }
             let Some(target) = field.link.clone() else {
                 continue;
             };
@@ -346,6 +359,11 @@ impl<S: Store> Workspace<S> {
                         row.linked.push(id.clone());
                     }
                     shown.push((id, name.clone()));
+                }
+                row.cells
+                    .retain(|(id, _)| *id != field.id || !shown.is_empty());
+                if let Some((_, cell)) = row.cells.iter_mut().find(|(id, _)| *id == field.id) {
+                    *cell = Cell::Links(shown.iter().map(|(id, _)| id.clone()).collect());
                 }
                 row.links.push((field.id.clone(), shown));
             }

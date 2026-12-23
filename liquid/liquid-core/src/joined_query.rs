@@ -176,7 +176,7 @@ impl Plan {
         group: Option<&FieldId>,
         this_row: Option<(BlockId, RowId)>,
     ) -> Asked {
-        let query = database_query::usable(&self.database, query);
+        let query = query.clone();
         Asked {
             filters: query
                 .filters
@@ -263,20 +263,21 @@ impl Source {
         if *column == table_column() {
             return Some(Cow::Borrowed(&self.table));
         }
-        match row.value(self.native(column)?)? {
-            Cow::Borrowed(Cell::Select(option)) => self.options.get(option).map(Cow::Borrowed),
-            Cow::Borrowed(Cell::Options(held)) => {
-                let mut shown: Vec<OptionId> = Vec::new();
-                for option in held {
-                    if let Some(Cell::Select(value)) = self.options.get(option)
-                        && !shown.contains(value)
-                    {
-                        shown.push(value.clone());
-                    }
-                }
+        let cell = row.value(self.native(column)?)?;
+        match cell.as_ref() {
+            Cell::Select(option) => self.options.get(option).map(Cow::Borrowed),
+            Cell::Options(held) => {
+                let mut seen = HashSet::new();
+                let shown: Vec<OptionId> = held
+                    .iter()
+                    .filter_map(|option| match self.options.get(option)? {
+                        Cell::Select(value) => seen.insert(value).then(|| value.clone()),
+                        _ => None,
+                    })
+                    .collect();
                 (!shown.is_empty()).then_some(Cow::Owned(Cell::Options(shown)))
             }
-            cell => Some(cell),
+            _ => Some(cell),
         }
     }
 

@@ -6,7 +6,7 @@ use automerge::{AutoCommit, ObjId, ObjType, ReadDoc, ScalarValue, Value};
 use serde::{Deserialize, Serialize};
 
 use crate::model::{self, BLOCKS, KIND, NAME, SORT, WRITTEN};
-use crate::values::{self, MAX_LINKS, Shape};
+use crate::values::{self, Shape};
 use crate::{BlockId, Cell, Error, FieldId, FieldKind, OptionId, Place, RowId};
 
 const DATABASE: &str = "database";
@@ -403,10 +403,16 @@ pub(crate) fn holds(
     Ok((kind, holds_several(doc, &entry, kind)))
 }
 
-fn fitted(doc: &AutoCommit, field: &ObjId, kind: FieldKind, value: &Cell) -> Result<Cell, Error> {
-    let given = values::ids(value);
+fn fitted(
+    doc: &AutoCommit,
+    field: &ObjId,
+    kind: FieldKind,
+    value: &Cell,
+    held: usize,
+) -> Result<Cell, Error> {
+    let given = values::distinct(values::ids(value));
     let several = holds_several(doc, field, kind);
-    if given.len() > values::MAX_VALUES {
+    if !values::fits(given.len(), held) {
         return Err(Error::TooMany);
     }
     if given.len() > 1 && !several {
@@ -422,7 +428,6 @@ fn fitted(doc: &AutoCommit, field: &ObjId, kind: FieldKind, value: &Cell) -> Res
         placed.push((model::string(doc, &option, SORT), id));
     }
     placed.sort_unstable();
-    placed.dedup();
     let ids: Vec<&str> = placed.into_iter().map(|(_, id)| id).collect();
     Ok(values::holding(kind, several, &ids))
 }
@@ -651,31 +656,45 @@ pub struct Surplus {
     pub shown: Vec<Row>,
 }
 
-fn crowded<'a>(index: &'a Index, field: &'a FieldId) -> impl Iterator<Item = &'a Indexed> {
-    index.rows.iter().filter(|row| {
-        let held = row.cells.get(field.as_str());
-        held.is_some_and(|cell| values::ids(cell).len() > 1)
-    })
+pub(crate) type Live<'a> = &'a dyn Fn(&str) -> bool;
+
+fn kept<'a>(row: &'a Indexed, field: &FieldId, live: Live) -> Vec<&'a str> {
+    let mut held = row
+        .cells
+        .get(field.as_str())
+        .map_or_else(Vec::new, values::ids);
+    held.retain(|id| live(id));
+    held
 }
 
 pub(crate) fn surplus(
     index: &Index,
     database: &Database,
     field: &FieldId,
+    live: Live,
     (start, limit): (usize, usize),
 ) -> Result<Surplus, Error> {
     if !Shape::of(database.field(field)?).holds_values() {
         return Err(Error::WrongKind);
     }
-    let live: Vec<&FieldId> = database.fields.iter().map(|field| &field.id).collect();
-    let shown = crowded(index, field).skip(start).take(limit);
+    let fields: Vec<&FieldId> = database.fields.iter().map(|field| &field.id).collect();
+    let rows = index.rows.iter();
+    let crowded: Vec<&Indexed> = rows
+        .filter(|row| kept(row, field, live).len() > 1)
+        .collect();
+    let shown = crowded.iter().skip(start).take(limit);
     Ok(Surplus {
         rows: index.rows.len(),
-        count: crowded(index, field).count(),
+        count: crowded.len(),
         shown: shown
-            .map(|row| crate::database_query::shown(&live, row))
+            .map(|row| crate::database_query::shown(&fields, row))
             .collect(),
     })
+}
+
+pub(crate) struct Rest<'a> {
+    pub(crate) field: Option<&'a FieldId>,
+    pub(crate) names: &'a HashMap<String, String>,
 }
 
 pub(crate) fn set_several(
@@ -684,33 +703,38 @@ pub(crate) fn set_several(
     block: &BlockId,
     field_id: &FieldId,
     several: bool,
-    rest: Option<&FieldId>,
-    names: &HashMap<String, String>,
+    live: Live,
+    rest: &Rest,
 ) -> Result<(), Error> {
-    let shape = shape(doc, block, field_id)?;
-    if !shape.holds_values() {
+    let known = shape(doc, block, field_id)?;
+    if !known.holds_values() {
         return Err(Error::WrongKind);
     }
-    if shape.several == several {
+    if known.several == several {
         return Err(Error::NoChange);
-    }
-    if !several {
-        let held: Vec<(RowId, Cell)> = crowded(index, field_id)
-            .map(|row| (row.id.clone(), row.cells[field_id.as_str()].clone()))
-            .collect();
-        for (row, cell) in held {
-            let ids = values::ids(&cell);
-            if let Some(rest) = rest {
-                let left = ids[1..].iter().filter_map(|id| names.get(*id));
-                let left = Cell::Text(values::join_names(left.map(String::as_str)));
-                set_cell(doc, index, block, &row, rest, &left)?;
-            }
-            let first = shape.cell(vec![ids[0].to_owned()]);
-            set_cell(doc, index, block, &row, field_id, &first)?;
-        }
     }
     let (field_entry, _) = field(doc, block, field_id)?;
     doc.put(&field_entry, SEVERAL, several)?;
+    if !several {
+        let mut narrowed: Vec<(RowId, Cell, Vec<String>)> = Vec::new();
+        for row in &index.rows {
+            let left = kept(row, field_id, live);
+            let held = row.cells.get(field_id.as_str());
+            let stands = held.and_then(|cell| values::ids(cell).first().copied());
+            if left.len() > 1 || (!left.is_empty() && left.first().copied() != stands) {
+                let first = values::holding(known.kind, false, &left[..1]);
+                let others = left[1..].iter().filter_map(|id| rest.names.get(*id));
+                narrowed.push((row.id.clone(), first, others.cloned().collect()));
+            }
+        }
+        for (row, first, others) in narrowed {
+            if let Some(rest) = rest.field.filter(|_| !others.is_empty()) {
+                let others = values::join_names(others.iter().map(String::as_str));
+                set_cell(doc, index, block, &row, rest, &Cell::Text(others), &[])?;
+            }
+            set_cell(doc, index, block, &row, field_id, &first, &[])?;
+        }
+    }
     *index = Index::read(doc, block)?;
     Ok(())
 }
@@ -938,7 +962,7 @@ pub(crate) fn remove_option(
     let gone = Cell::Select(option.clone());
     for (row, held) in holders {
         let left = values::changed(holds, Some(&held), &Cell::Empty, &gone);
-        set_cell(doc, index, block, &row, field_id, &left)?;
+        set_cell(doc, index, block, &row, field_id, &left, &[])?;
     }
     model::mark_deleted(doc, &option_entry)
 }
@@ -1110,32 +1134,25 @@ pub(crate) fn check_cell(
     block: &BlockId,
     field_id: &FieldId,
     value: &Cell,
+    held: usize,
 ) -> Result<FieldKind, Error> {
     let (field_entry, kind) = field(doc, block, field_id)?;
     match (kind, value) {
         (FieldKind::File, Cell::Files(files)) if files.len() > MAX_FILES => {
             return Err(Error::TooMany);
         }
-        (FieldKind::Link, Cell::Links(rows)) if rows.len() > MAX_LINKS => {
-            return Err(Error::TooMany);
-        }
-        (FieldKind::Link, Cell::Links(rows))
-            if rows.len() > 1 && !holds_several(doc, &field_entry, kind) =>
-        {
-            return Err(Error::WrongKind);
-        }
         (FieldKind::Link, Cell::Links(_)) if model::string(doc, &field_entry, LINK).is_none() => {
             return Err(Error::WrongKind);
         }
         (_, Cell::Empty)
         | (FieldKind::File, Cell::Files(_))
-        | (FieldKind::Link, Cell::Links(_))
         | (FieldKind::Text, Cell::Text(_))
         | (FieldKind::Checkbox, Cell::Checkbox(_)) => {}
         (FieldKind::Number, Cell::Number(number)) if number.is_finite() => {}
         (FieldKind::Date, Cell::Date(date)) if valid_date(date) => {}
-        (FieldKind::Select, Cell::Select(_) | Cell::Options(_)) => {
-            fitted(doc, &field_entry, kind, value)?;
+        (FieldKind::Select, Cell::Select(_) | Cell::Options(_))
+        | (FieldKind::Link, Cell::Links(_)) => {
+            fitted(doc, &field_entry, kind, value, held)?;
         }
         _ => return Err(Error::WrongKind),
     }
@@ -1149,9 +1166,12 @@ pub(crate) fn set_cell(
     row_id: &RowId,
     field_id: &FieldId,
     value: &Cell,
+    gone: &[String],
 ) -> Result<(), Error> {
-    check_cell(doc, block, field_id, value)?;
-    write_cell(doc, index, block, row_id, field_id, value)
+    let cells = index.cells(row_id).ok_or(Error::NotFound)?;
+    let held = cells.get(field_id.as_str()).map_or(0, values::count);
+    check_cell(doc, block, field_id, value, held.saturating_sub(gone.len()))?;
+    write_cell(doc, index, block, row_id, field_id, value, gone)
 }
 
 pub(crate) fn set_worker(
@@ -1166,7 +1186,7 @@ pub(crate) fn set_worker(
         return Err(Error::WrongKind);
     }
     let cell = Cell::Agent(Box::new(worker.clone()));
-    write_cell(doc, index, block, row_id, field_id, &cell)
+    write_cell(doc, index, block, row_id, field_id, &cell, &[])
 }
 
 fn write_cell(
@@ -1176,18 +1196,39 @@ fn write_cell(
     row_id: &RowId,
     field_id: &FieldId,
     value: &Cell,
+    gone: &[String],
 ) -> Result<(), Error> {
     let (field_entry, kind) = field(doc, block, field_id)?;
     let cells = map(doc, &row(doc, block, row_id)?, CELLS)?;
-    let stored = match value {
-        Cell::Number(number) => Cell::Number(*number + 0.0),
-        Cell::Files(files) if files.is_empty() => Cell::Empty,
-        Cell::Select(_) | Cell::Options(_) | Cell::Links(_) => {
-            fitted(doc, &field_entry, kind, value)?
+    let key = field_id.as_str();
+    let stored = match (kind, value) {
+        (FieldKind::Select | FieldKind::Link, value) => {
+            let given = values::count(value);
+            fitted(doc, &field_entry, kind, value, given)?
         }
-        value => value.clone(),
+        (_, Cell::Number(number)) => Cell::Number(*number + 0.0),
+        (_, Cell::Files(files)) if files.is_empty() => Cell::Empty,
+        (_, value) => value.clone(),
     };
-    put_cell(doc, &cells, field_id.as_str(), &stored)?;
+    if !holds_several(doc, &field_entry, kind) {
+        put_cell(doc, &cells, key, &stored)?;
+        index.set(row_id, field_id, &stored);
+        return Ok(());
+    }
+    if kind == FieldKind::Link {
+        values::put(doc, &cells, key, &stored, gone)?;
+        let held = values::stored(doc, &cells, key)?;
+        let held: Vec<&String> = held.iter().map(|(_, id)| id).collect();
+        index.set(row_id, field_id, &values::holding(kind, true, &held));
+        return Ok(());
+    }
+    let options = map(doc, &field_entry, OPTIONS)?;
+    let held = values::stored(doc, &cells, key)?.into_iter();
+    let gone: Vec<String> = held
+        .map(|(_, id)| id)
+        .filter(|id| model::live_in(doc, &options, id).is_none())
+        .collect();
+    values::put(doc, &cells, key, &stored, &gone)?;
     index.set(row_id, field_id, &stored);
     Ok(())
 }
@@ -1223,12 +1264,12 @@ pub(crate) fn set_first_cell(
         return Err(Error::WrongKind);
     }
     set_kind(doc, index, block, field_id, (kind, false))?;
-    set_cell(doc, index, block, row_id, field_id, value)
+    set_cell(doc, index, block, row_id, field_id, value, &[])
 }
 
 fn put_cell(doc: &mut AutoCommit, cells: &ObjId, field: &str, value: &Cell) -> Result<(), Error> {
     if matches!(value, Cell::Options(_) | Cell::Links(_)) {
-        return values::put(doc, cells, field, value);
+        return values::put(doc, cells, field, value, &[]);
     }
     values::clear(doc, cells, field)?;
     let scalar = match value {
@@ -1409,6 +1450,9 @@ fn cells(
         };
         let (key, id, conflict) = (item.key.to_string(), item.id(), item.conflict);
         let value = item.value.into_value();
+        if !shape.holds_values() && key.contains('/') {
+            continue;
+        }
         if shape.holds_values() {
             values::hold(doc, &cells, &key, &value, &id, conflict, &mut held);
             continue;

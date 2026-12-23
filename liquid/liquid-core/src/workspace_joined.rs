@@ -51,7 +51,8 @@ impl<S: Store> Workspace<S> {
         query: &RowQuery,
     ) -> Result<JoinedRows, Error> {
         let plan = self.joined_plan(reader, page, view)?;
-        self.planned_rows(&plan, page, query)
+        let query = database_query::usable(&plan.database, query.clone());
+        self.planned_rows(&plan, page, &query)
     }
 
     pub(crate) fn planned_rows(
@@ -104,6 +105,7 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Vec<JoinedGroup>, Error> {
         let plan = self.joined_plan(reader, page, view)?;
         let grouped = plan.database.field(field)?.clone();
+        let query = &database_query::usable(&plan.database, query.clone());
         let at = self.held_answer(&plan, page, query, Some(field))?;
         let buckets = joined_query::buckets(&grouped, query, &self.joined[at])?;
         let every: Vec<Vec<Pick>> = if query.totals.is_empty() {
@@ -491,7 +493,7 @@ impl<S: Store> Workspace<S> {
         Ok((summed, uses))
     }
 
-    fn held_index(&self, table: &BlockId) -> Option<&database::Index> {
+    pub(crate) fn held_index(&self, table: &BlockId) -> Option<&database::Index> {
         self.docs
             .get(&crate::Document::Table(table.clone()))?
             .databases

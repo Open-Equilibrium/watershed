@@ -2,14 +2,16 @@
 
 mod common;
 
+use std::collections::HashSet;
+
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjType, ROOT, ReadDoc};
 use common::*;
 use liquid_core::{
-    AutomationSetup, BlockId, Cell, ChartKind, ChartSetup, ChartSource, ChartValue, Created,
-    Document, Error, FieldId, FieldKind, FieldTotal, Filter, JoinedColumn, Match, MemoryStore,
-    Mutation, OptionId, PageId, Permission, Place, RowId, Sort, Step, Store, Template, Total,
-    Trigger, ValueChange, ViewId, Write,
+    ActionId, AutomationSetup, BlockId, Cell, ChartKind, ChartSetup, ChartSource, ChartValue,
+    Created, Document, Error, FieldId, FieldKind, FieldTotal, Filter, JoinedColumn, Match,
+    MemoryStore, Mutation, OptionId, PageId, Permission, Place, RowId, Sort, Step, Store, Template,
+    Total, Trigger, ValueChange, ViewId, Write,
 };
 use serde_json::{Value, json};
 
@@ -161,15 +163,34 @@ impl Tickets {
     }
 
     fn joined(self, other: Self) -> Self {
-        let table = Document::Table(self.table.clone());
-        let mut others = stored(&mut other.w.into_store(), &table);
-        self.edited(|doc| {
+        let table = self.table.clone();
+        self.joined_in(&mut other.w.into_store(), &table)
+    }
+
+    fn joined_in(self, other: &mut MemoryStore, table: &BlockId) -> Self {
+        let mut others = stored(other, &Document::Table(table.clone()));
+        self.edited_in(table, |doc| {
             doc.merge(&mut others).unwrap();
         })
     }
 
+    fn stored_rows(self) -> (Self, automerge::hydrate::Value) {
+        let table = self.table.clone();
+        let mut held = None;
+        let t = self.edited(|doc| {
+            let rows = at(doc, &["blocks", table.as_str(), "rows"]);
+            held = Some(doc.hydrate(rows, None).unwrap());
+        });
+        (t, held.unwrap())
+    }
+
     fn edited(self, edit: impl FnOnce(&mut AutoCommit)) -> Self {
-        let document = Document::Table(self.table.clone());
+        let table = self.table.clone();
+        self.edited_in(&table, edit)
+    }
+
+    fn edited_in(self, table: &BlockId, edit: impl FnOnce(&mut AutoCommit)) -> Self {
+        let document = Document::Table(table.clone());
         let mut store = self.w.into_store();
         let mut doc = stored(&mut store, &document);
         edit(&mut doc);
@@ -180,6 +201,11 @@ impl Tickets {
         let w = Workspace::open(store).unwrap();
         Self { w, ..self }
     }
+}
+
+fn at(doc: &AutoCommit, path: &[&str]) -> automerge::ObjId {
+    path.iter()
+        .fold(ROOT, |at, key| doc.get(&at, *key).unwrap().unwrap().1)
 }
 
 fn stored(store: &mut MemoryStore, document: &Document) -> AutoCommit {
@@ -254,7 +280,10 @@ fn a_field_that_starts_to_hold_several_values_reads_the_old_ones_and_rewrites_no
     let before = t.held();
     let (one, other) = (t.one(2), t.one(1));
     t.set(&t.rows[1].clone(), one).unwrap();
+    let (mut t, kept) = t.stored_rows();
     t.several(true, None).unwrap();
+    let (mut t, now) = t.stored_rows();
+    assert_eq!(now, kept);
     assert_eq!(t.held(), [t.of(&[1]), t.of(&[2]), t.of(&[0])]);
     t.change(0, t.of(&[0]), Empty).unwrap();
     assert_eq!(t.held()[0], t.of(&[0, 1]));
@@ -510,9 +539,7 @@ fn links_stored_as_a_list_before_read_change_and_merge_like_new_ones() {
     let rows = t.rows.clone();
     let t = t.edited(|doc| {
         let path = ["blocks", table.as_str(), "rows", rows[0].as_str(), "cells"];
-        let cells = path
-            .iter()
-            .fold(ROOT, |at, key| doc.get(&at, *key).unwrap().unwrap().1);
+        let cells = at(doc, &path);
         let list = doc
             .put_object(&cells, link.as_str(), ObjType::List)
             .unwrap();
@@ -834,4 +861,589 @@ fn an_agents_added_value_is_marked_at_its_cell() {
     let marks = t.w.review_marks(&t.page).unwrap();
     let cells: Vec<_> = marks.cells.iter().map(|(_, _, field, _)| field).collect();
     assert_eq!(cells, [&t.labels]);
+}
+
+struct Random(u64);
+
+impl Random {
+    fn below(&mut self, end: usize) -> usize {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        (self.0 % end as u64) as usize
+    }
+
+    fn some(&mut self, among: &[usize], most: usize) -> Vec<usize> {
+        let mut left = among.to_vec();
+        let count = (1 + self.below(most)).min(left.len());
+        (0..count)
+            .map(|_| left.swap_remove(self.below(left.len())))
+            .collect()
+    }
+}
+
+const VALUES: usize = 70;
+const LIMIT: usize = 50;
+const LISTED: usize = 5;
+
+#[derive(Clone, Default)]
+struct Model {
+    held: Vec<usize>,
+    gone: HashSet<usize>,
+    added: HashSet<usize>,
+    unsure: HashSet<usize>,
+    doubted: HashSet<usize>,
+    mixed: bool,
+    removed: Vec<(usize, ActionId, bool)>,
+}
+
+impl Model {
+    fn shown(&self) -> Vec<usize> {
+        let shown = self.held.iter().filter(|at| !self.gone.contains(at));
+        shown.copied().collect()
+    }
+
+    fn add(&mut self, at: usize) {
+        if !self.held.contains(&at) {
+            self.held.push(at);
+        }
+        self.added.insert(at);
+    }
+
+    fn remove(&mut self, at: usize) {
+        self.held.retain(|held| *held != at);
+        self.added.remove(&at);
+    }
+
+    fn set(&mut self, wanted: &[usize]) {
+        let hidden = |m: &Self| -> Vec<usize> {
+            let hidden = m.held.iter().filter(|at| m.gone.contains(at));
+            hidden.copied().collect()
+        };
+        let mut kept = self.shown();
+        kept.retain(|at| wanted.contains(at));
+        if !wanted.starts_with(&kept) {
+            let hidden = hidden(self);
+            for at in wanted.iter().chain(&hidden) {
+                if self.held.contains(at) {
+                    self.unsure.insert(*at);
+                } else {
+                    self.added.insert(*at);
+                }
+            }
+            self.held = wanted.iter().copied().chain(hidden).collect();
+            return;
+        }
+        for at in self.shown() {
+            if !wanted.contains(&at) {
+                self.remove(at);
+            }
+        }
+        for at in wanted {
+            if !self.held.contains(at) {
+                self.add(*at);
+            }
+        }
+    }
+
+    fn merged(&self, other: &Self, base: &Self) -> Self {
+        let gone = |at: &usize| match (self.gone.contains(at), other.gone.contains(at)) {
+            (one, two) if one == two => one,
+            _ => !base.gone.contains(at),
+        };
+        let held = |at: &usize| match (self.held.contains(at), other.held.contains(at)) {
+            (true, false) => self.added.contains(at),
+            (false, true) => other.added.contains(at),
+            (one, _) => one,
+        };
+        let unsure: HashSet<usize> = self.unsure.union(&other.unsure).copied().collect();
+        let doubted = unsure.iter().chain(&self.doubted).chain(&other.doubted);
+        Self {
+            held: (0..VALUES).filter(held).collect(),
+            gone: (0..VALUES).filter(gone).collect(),
+            added: HashSet::new(),
+            doubted: doubted.copied().filter(gone).collect(),
+            mixed: self.mixed || other.mixed,
+            removed: self.removed.clone(),
+            unsure,
+        }
+    }
+}
+
+struct Device {
+    t: Tickets,
+    m: Model,
+    side: usize,
+    linked: Option<(BlockId, Vec<RowId>)>,
+}
+
+impl Device {
+    fn select() -> Self {
+        let mut t = tickets(&[&[]]);
+        let table = t.table.clone();
+        for at in t.names.len()..VALUES {
+            let made = option(&mut t.w, &table, &t.labels, &format!("Label {at}"));
+            t.names.push(made);
+        }
+        t.several(false, None).unwrap();
+        t.set(&t.rows[0].clone(), t.one(4)).unwrap();
+        t.several(true, None).unwrap();
+        let held = vec![4];
+        let m = Model {
+            held,
+            ..Model::default()
+        };
+        Self {
+            t,
+            m,
+            side: 0,
+            linked: None,
+        }
+    }
+
+    fn link() -> Self {
+        let mut t = tickets(&[&[]]);
+        let home = area(&mut t.w, "Epics");
+        let epics = table_in_area(&mut t.w, &home, "Epics");
+        let rows: Vec<RowId> = (0..VALUES).map(|_| row(&mut t.w, &epics)).collect();
+        t.labels = field(&mut t.w, &t.table.clone(), "Epic", FieldKind::Link);
+        let target = Mutation::SetFieldLink {
+            block: t.table.clone(),
+            field: t.labels.clone(),
+            table: Some(epics.clone()),
+        };
+        apply(&mut t.w, target).unwrap();
+        let (table, row, link) = (t.table.clone(), t.rows[0].clone(), t.labels.clone());
+        let t = t.edited(|doc| {
+            let path = ["blocks", table.as_str(), "rows", row.as_str(), "cells"];
+            let cells = at(doc, &path);
+            let list = doc.put_object(&cells, link.as_str(), ObjType::List);
+            let list = list.unwrap();
+            for (at, row) in rows.iter().enumerate().take(LISTED) {
+                doc.insert(&list, at, row.as_str()).unwrap();
+            }
+        });
+        let m = Model {
+            held: (0..LISTED).collect(),
+            ..Model::default()
+        };
+        Self {
+            t,
+            m,
+            side: 0,
+            linked: Some((epics, rows)),
+        }
+    }
+
+    fn cell(&self, held: &[usize]) -> Cell {
+        match &self.linked {
+            _ if held.is_empty() => Empty,
+            Some((_, rows)) => Links(held.iter().map(|&at| rows[at].clone()).collect()),
+            None => self.t.of(held),
+        }
+    }
+
+    fn shown(&mut self) -> Vec<usize> {
+        match (self.t.held().remove(0), &self.linked) {
+            (Empty, _) => Vec::new(),
+            (Links(held), Some((_, rows))) => {
+                let at = |id: &RowId| rows.iter().position(|row| row == id).unwrap();
+                held.iter().map(at).collect()
+            }
+            (Options(held), None) => {
+                let names = &self.t.names;
+                let at = |id: &OptionId| names.iter().position(|name| name == id).unwrap();
+                held.iter().map(at).collect()
+            }
+            (cell, _) => panic!("{cell:?}"),
+        }
+    }
+
+    fn agrees(&mut self, told: &str) {
+        let mut expected = self.m.shown();
+        if self.linked.is_none() {
+            expected.sort_unstable();
+        }
+        assert_eq!(self.shown(), expected, "{told}");
+    }
+
+    fn undo(&mut self, before: Model, touched: HashSet<usize>) {
+        self.t.w.undo(&owner()).unwrap().unwrap();
+        self.m = Model {
+            mixed: before.mixed || touched.iter().any(|at| *at < LISTED),
+            unsure: before.unsure.union(&touched).copied().collect(),
+            ..before
+        };
+    }
+
+    fn write(&mut self, random: &mut Random) -> String {
+        let shown = self.m.shown();
+        let live: Vec<usize> = (0..VALUES).filter(|at| !self.m.gone.contains(at)).collect();
+        let before = self.m.clone();
+        let mut touched: HashSet<usize> = HashSet::new();
+        let (told, done) = if random.below(3) == 0 {
+            let mut wanted = random.some(&shown, shown.len().max(1));
+            if self.linked.is_none() {
+                wanted.sort_unstable();
+            } else if random.below(2) == 0 {
+                wanted.sort_by_key(|at| shown.iter().position(|held| held == at));
+            }
+            if random.below(2) == 0 {
+                let more = random.some(&live, 30);
+                wanted.extend(more.iter().filter(|at| !shown.contains(at)));
+            }
+            self.m.set(&wanted);
+            let (row, cell) = (self.t.rows[0].clone(), self.cell(&wanted));
+            (format!("set {wanted:?}"), self.t.set(&row, cell))
+        } else {
+            let most = if random.below(4) == 0 { 25 } else { 3 };
+            let (add, remove) = match random.below(3) {
+                0 => (Vec::new(), random.some(&shown, most)),
+                1 => (random.some(&live, most), random.some(&shown, most)),
+                _ => (random.some(&live, most), Vec::new()),
+            };
+            let mut wanted = shown.clone();
+            if self.linked.is_some() {
+                wanted.retain(|at| !remove.contains(at));
+            } else {
+                wanted.retain(|at| add.contains(at) || !remove.contains(at));
+            }
+            wanted.extend(
+                add.iter()
+                    .filter(|at| !shown.contains(at) || remove.contains(at)),
+            );
+            let mut seen = HashSet::new();
+            wanted.retain(|at| seen.insert(*at));
+            self.m.set(&wanted);
+            self.m.added.extend(&add);
+            self.m.unsure.retain(|at| !add.contains(at));
+            touched.extend(add.iter().chain(&remove));
+            let (more, less) = (self.cell(&add), self.cell(&remove));
+            let told = format!("add {add:?} remove {remove:?}");
+            (told, self.t.change(0, more, less))
+        };
+        if self.linked.is_none() {
+            self.m.held.sort_unstable();
+        }
+        let now = self.m.shown();
+        let told = format!("{told} from {shown:?}");
+        if now.len() > LIMIT.max(shown.len()) {
+            assert_eq!(done, Err(Error::TooMany), "{told}");
+            self.m = before;
+        } else if now == shown && done == Err(Error::NoChange) {
+            self.m = before;
+        } else {
+            assert_eq!(done, Ok(()), "{told}");
+            self.agrees(&told);
+            if self.m.mixed {
+                self.m.unsure.extend(&self.m.held);
+            }
+            if random.below(4) == 0 {
+                let both = now.iter().filter(|at| shown.contains(at));
+                let both: HashSet<usize> = both.copied().collect();
+                touched.extend(now.iter().chain(&shown).filter(|at| !both.contains(at)));
+                touched.extend(self.m.added.difference(&before.added));
+                touched.extend(self.m.unsure.difference(&before.unsure));
+                self.undo(before, touched);
+                return format!("undo {told}");
+            }
+        }
+        told
+    }
+
+    fn lose(&mut self, at: usize) -> String {
+        let gone = match &self.linked {
+            Some((epics, rows)) => Mutation::RemoveRow {
+                block: epics.clone(),
+                row: rows[at].clone(),
+            },
+            None => Mutation::RemoveOption {
+                block: self.t.table.clone(),
+                field: self.t.labels.clone(),
+                option: self.t.names[at].clone(),
+            },
+        };
+        let action = apply(&mut self.t.w, gone).unwrap().action;
+        let held = self.linked.is_none() && self.m.held.contains(&at);
+        if self.linked.is_none() {
+            self.m.remove(at);
+        }
+        self.m.gone.insert(at);
+        self.m.removed.push((at, action, held));
+        format!("lose {at}")
+    }
+
+    fn regain(&mut self) -> String {
+        let (at, action, held) = self.m.removed.pop().unwrap();
+        let done = self.t.w.revert(&owner(), &[action]);
+        if done == Err(Error::Conflict) {
+            let written = [&self.m.unsure, &self.m.doubted];
+            let written = written.iter().any(|known| known.contains(&at));
+            assert!(written || self.m.held.contains(&at), "regain {at}");
+            return format!("refused {at}");
+        }
+        done.unwrap();
+        self.m.gone.remove(&at);
+        let shown = self.shown();
+        if self.m.unsure.contains(&at) || self.m.doubted.remove(&at) {
+            self.m.held.retain(|held| *held != at);
+        } else {
+            let held = held || self.m.held.contains(&at);
+            assert_eq!(shown.contains(&at), held, "regain {at}");
+        }
+        self.m.held.retain(|held| self.m.gone.contains(held));
+        self.m.held.splice(0..0, shown);
+        self.m.unsure.insert(at);
+        format!("regain {at}")
+    }
+
+    fn step(&mut self, random: &mut Random) {
+        let told = match random.below(8) {
+            0 => {
+                let own = |at: &usize| at % 2 == self.side && !self.m.gone.contains(at);
+                let live: Vec<usize> = (0..VALUES).filter(own).collect();
+                let shown: Vec<usize> = self.m.shown().into_iter().filter(own).collect();
+                let among = if shown.is_empty() { live } else { shown };
+                self.lose(among[random.below(among.len())])
+            }
+            1 if !self.m.removed.is_empty() => self.regain(),
+            _ => self.write(random),
+        };
+        self.agrees(&told);
+    }
+
+    fn apart(self) -> (Self, Self) {
+        let (one, two) = self.t.apart();
+        let part = |t, side| Self {
+            t,
+            m: Model {
+                added: HashSet::new(),
+                unsure: HashSet::new(),
+                removed: match side {
+                    0 => self.m.removed.clone(),
+                    _ => Vec::new(),
+                },
+                ..self.m.clone()
+            },
+            side,
+            linked: self.linked.clone(),
+        };
+        (part(one, 0), part(two, 1))
+    }
+
+    fn joined(self, other: Self, base: &Model) -> Self {
+        let mut store = other.t.w.into_store();
+        let table = self.t.table.clone();
+        let mut t = self.t.joined_in(&mut store, &table);
+        if let Some((epics, _)) = &self.linked {
+            t = t.joined_in(&mut store, epics);
+        }
+        let m = self.m.merged(&other.m, base);
+        let mut both = Self { t, m, ..self };
+        let shown = both.shown();
+        let mut once = shown.clone();
+        once.sort_unstable();
+        once.dedup();
+        assert_eq!(once.len(), shown.len());
+        for at in (0..VALUES).filter(|at| !both.m.gone.contains(at)) {
+            if !both.m.unsure.contains(&at) {
+                let held = both.m.held.contains(&at);
+                assert_eq!(shown.contains(&at), held, "merged {at}");
+            }
+        }
+        both.m.held.retain(|at| both.m.gone.contains(at));
+        both.m.held.splice(0..0, shown);
+        both
+    }
+
+    fn narrow(mut self) {
+        let shown = self.shown();
+        let told = self.t.w.surplus(&self.t.table, &self.t.labels, 0, 9);
+        let told = told.unwrap();
+        assert_eq!(told.count, usize::from(shown.len() > 1));
+        let cell = self.cell(&shown);
+        for row in &told.shown {
+            assert_eq!(row.cell(&self.t.labels), Some(&cell));
+        }
+        self.t.several(false, None).unwrap();
+        let first = match (&self.linked, shown.first()) {
+            (_, None) => Empty,
+            (None, Some(&at)) => self.t.one(at),
+            (Some(_), Some(&at)) => self.cell(&[at]),
+        };
+        assert_eq!(self.t.held(), [first]);
+        self.t.w.undo(&owner()).unwrap().unwrap();
+        assert_eq!(self.shown(), shown);
+    }
+}
+
+#[test]
+fn values_behave_like_a_plain_list_through_edits_merges_undo_and_the_limit() {
+    let mut largest = 0;
+    for mut start in [Device::select(), Device::link()] {
+        for seed in 1..=5_u64 {
+            let mut random = Random(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15));
+            let mut both;
+            (start, both) = start.apart();
+            for _ in 0..3 {
+                let base = both.m.clone();
+                let (mut one, mut other) = both.apart();
+                for _ in 0..8 {
+                    one.step(&mut random);
+                    other.step(&mut random);
+                }
+                both = one.joined(other, &base);
+                largest = largest.max(both.m.shown().len());
+            }
+            both.narrow();
+        }
+    }
+    assert!(largest > LIMIT, "{largest}");
+}
+
+fn linked(t: &mut Tickets, name: &str, target: &BlockId) -> FieldId {
+    let link = field(&mut t.w, &t.table.clone(), name, FieldKind::Link);
+    let to = Mutation::SetFieldLink {
+        block: t.table.clone(),
+        field: link.clone(),
+        table: Some(target.clone()),
+    };
+    apply(&mut t.w, to).unwrap();
+    link
+}
+
+fn named(t: &mut Tickets, at: usize, name: &str) {
+    let (table, row) = (t.table.clone(), t.rows[at].clone());
+    let title = t.w.database(&table).unwrap().unwrap().fields[0].id.clone();
+    set_cell(&mut t.w, &table, &row, &title, Text(name.into()));
+}
+
+#[test]
+fn a_linked_row_that_is_gone_neither_counts_nor_stays_as_the_only_one() {
+    let mut t = tickets(&[&[], &[], &[], &[]]);
+    let table = t.table.clone();
+    t.labels = linked(&mut t, "Epic", &table);
+    let rows = t.rows.clone();
+    let to = |held: &[usize]| Links(held.iter().map(|&at| rows[at].clone()).collect());
+    for (row, held) in [(0, &[2, 3][..]), (1, &[2][..]), (3, &[2, 0, 1][..])] {
+        t.set(&rows[row], to(held)).unwrap();
+    }
+    let gone = Mutation::RemoveRow {
+        block: table.clone(),
+        row: rows[2].clone(),
+    };
+    apply(&mut t.w, gone).unwrap();
+    assert_eq!(t.held(), [to(&[3]), Empty, to(&[0, 1])]);
+    let told = t.w.surplus(&table, &t.labels, 0, 9).unwrap();
+    assert_eq!((told.rows, told.count, told.shown.len()), (3, 1, 1));
+    assert_eq!(told.shown[0].links[0].1.len(), 2);
+    named(&mut t, 0, "Login");
+    named(&mut t, 1, "Export");
+    t.several(false, Some("More")).unwrap();
+    assert_eq!(t.held(), [to(&[3]), Empty, to(&[0])]);
+    let database = t.w.database(&table).unwrap().unwrap();
+    let rest = database.fields.last().unwrap().id.clone();
+    assert_eq!(t.cells(&rest), [Empty, Empty, Text("Export".into())]);
+}
+
+#[test]
+fn a_filter_that_does_not_fit_is_refused_and_only_a_view_leaves_it_out() {
+    let mut t = tickets(&[&[0, 1], &[2], &[]]);
+    let day = field(&mut t.w, &t.table.clone(), "Day", FieldKind::Date);
+    let view = t.w.views(&t.page, 0, 9).unwrap();
+    let view = view
+        .iter()
+        .find(|view| view.block == t.table)
+        .unwrap()
+        .id
+        .clone();
+    for matches in [
+        Match::Contains("x".into()),
+        Match::AnyOf(Options(Vec::new())),
+    ] {
+        let mut query = all();
+        query.filters = vec![Filter {
+            field: t.labels.clone(),
+            matches,
+        }];
+        assert_eq!(t.w.rows(&t.table, &query), Err(Error::WrongKind));
+        assert_eq!(
+            t.w.groups(&t.table, &query, &t.labels),
+            Err(Error::WrongKind)
+        );
+        let shown = t.w.joined_rows(&Permission::Owner, &t.page, &view, &query);
+        assert_eq!(shown.unwrap().count, 3);
+        let fitting = t.w.on_page(None, &t.table, query).unwrap();
+        assert_eq!(t.w.rows(&t.table, &fitting).unwrap().count, 3);
+    }
+    let mut query = all();
+    query.filters = vec![Filter {
+        field: day.clone(),
+        matches: Match::Empty,
+    }];
+    let gone = Mutation::RemoveField {
+        block: t.table.clone(),
+        field: day,
+    };
+    field(&mut t.w, &t.table.clone(), "Due", FieldKind::Date);
+    apply(&mut t.w, gone).unwrap();
+    assert_eq!(t.w.rows(&t.table, &query), Err(Error::NotFound));
+    let (table, view) = (t.table.to_string(), view.to_string());
+    for (asked, count) in [
+        (r#"Labels=["Export"]"#, Ok(1)),
+        ("Labels=Export", Ok(1)),
+        (r#"Labels=["Export","Safari"]"#, Ok(2)),
+        ("Labels=[]", Ok(1)),
+        ("Due=soon", Err("bad_value")),
+    ] {
+        for (command, asked) in [
+            ("table rows", json!({"table": table, "where": [asked]})),
+            ("view rows", json!({"view": view, "where": [asked]})),
+        ] {
+            let found = t.liq(command, asked.clone());
+            let found = found.map(|answer| answer["count"].as_u64().unwrap());
+            assert_eq!(found, count.map_err(str::to_owned), "{command} {asked}");
+        }
+    }
+}
+
+#[test]
+fn an_automation_whose_condition_no_longer_fits_reports_it_and_does_not_run() {
+    let mut t = tickets(&[&[0]]);
+    let table = t.table.clone();
+    let done = field(&mut t.w, &table, "Done", FieldKind::Checkbox);
+    let note = field(&mut t.w, &table, "Note", FieldKind::Text);
+    let setup = AutomationSetup {
+        name: "Note".into(),
+        trigger: Some(Trigger::FieldChanged(table.clone(), done.clone())),
+        conditions: vec![Filter {
+            field: t.labels.clone(),
+            matches: Match::NoneOf(t.of(&[1])),
+        }],
+        steps: vec![Step::Set {
+            field: note.clone(),
+            value: Text("ran".into()),
+        }],
+    };
+    let create = Mutation::CreateAutomation {
+        setup: Box::new(setup),
+    };
+    apply(&mut t.w, create).unwrap();
+    let kind = Mutation::SetFieldKind {
+        block: table.clone(),
+        field: t.labels.clone(),
+        kind: FieldKind::Text,
+        several: false,
+    };
+    apply(&mut t.w, kind).unwrap();
+    let tick = Mutation::SetCell {
+        block: table,
+        row: t.rows[0].clone(),
+        field: done,
+        value: Cell::Checkbox(true),
+    };
+    let ran = apply(&mut t.w, tick).unwrap().ran;
+    assert_eq!(ran.len(), 1);
+    assert_eq!(ran[0].outcome, Err(Error::WrongKind));
+    assert_eq!(t.cells(&note), [Empty]);
 }

@@ -6,6 +6,7 @@ use automerge::{AutoCommit, ObjId, ReadDoc};
 use serde::{Deserialize, Serialize};
 
 use crate::Capability::{Apply, Read};
+use crate::database::Database;
 use crate::database_query;
 use crate::model;
 use crate::role::Scope;
@@ -359,6 +360,26 @@ fn from_entry(listed: model::Entry) -> Option<Automation> {
     })
 }
 
+fn check_condition(database: &Database, condition: &Filter) -> Result<(), Error> {
+    if matches!(condition.matches, Match::Between(..) | Match::ThisRow) {
+        return Err(Error::WrongKind);
+    }
+    if database.field(&condition.field)?.kind != FieldKind::Formula {
+        return database_query::check_filter(database, condition);
+    }
+    match condition.matches {
+        Match::Is(Cell::Number(number))
+        | Match::IsNot(Cell::Number(number))
+        | Match::Above(Cell::Number(number))
+        | Match::Below(Cell::Number(number))
+            if !number.is_finite() =>
+        {
+            Err(Error::WrongKind)
+        }
+        _ => Ok(()),
+    }
+}
+
 impl<S: Store> Workspace<S> {
     pub fn automations(&mut self) -> Result<Vec<Automation>, Error> {
         let mut listed = read(self.doc(&Document::Workspace)?);
@@ -418,23 +439,7 @@ impl<S: Store> Workspace<S> {
         }
         let database = database::live(self.table_doc(table)?, table)?;
         for condition in &setup.conditions {
-            if matches!(condition.matches, Match::Between(..) | Match::ThisRow) {
-                return Err(Error::WrongKind);
-            }
-            if kind(self, table, &condition.field)? == FieldKind::Formula {
-                if matches!(
-                    condition.matches,
-                    Match::Is(Cell::Number(number))
-                        | Match::IsNot(Cell::Number(number))
-                        | Match::Above(Cell::Number(number))
-                        | Match::Below(Cell::Number(number))
-                        if !number.is_finite()
-                ) {
-                    return Err(Error::WrongKind);
-                }
-            } else {
-                database_query::check_filter(&database, condition)?;
-            }
+            check_condition(&database, condition)?;
         }
         let assigning = |step: &&Step| matches!(step, Step::Assign(_));
         if setup.steps.iter().filter(assigning).count() > 1 {
@@ -570,7 +575,7 @@ impl<S: Store> Workspace<S> {
             return Err(Error::TooLong);
         }
         let doc = self.table_doc(table)?;
-        let kind = database::check_cell(doc, table, field, value)?;
+        let kind = database::check_cell(doc, table, field, value, 0)?;
         match (kind, value) {
             (FieldKind::Formula | FieldKind::Button | FieldKind::Agent, _)
             | (FieldKind::File, Cell::Files(_)) => Err(Error::WrongKind),
@@ -927,6 +932,14 @@ impl<S: Store> Workspace<S> {
         }
         if setup.conditions.is_empty() {
             return Ok(true);
+        }
+        let database = self.database(trigger.table())?.ok_or(Error::NotFound)?;
+        for condition in &setup.conditions {
+            database.field(&condition.field)?;
+            match check_condition(&database, &database_query::trimmed(&database, condition)) {
+                Ok(()) | Err(Error::NotFound) => {}
+                Err(error) => return Err(error),
+            }
         }
         let shown = self.calculated_row(trigger.table(), row)?;
         Ok(setup

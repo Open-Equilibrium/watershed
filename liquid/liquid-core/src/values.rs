@@ -5,7 +5,6 @@ use automerge::{AutoCommit, ObjId, ObjType, ReadDoc, ScalarValue, Value};
 
 use crate::{Cell, Error, Field, FieldKind, OptionId, RowId};
 
-pub const MAX_LINKS: usize = 50;
 pub const MAX_VALUES: usize = 50;
 
 #[derive(Clone, Debug)]
@@ -34,8 +33,7 @@ impl Shape {
             ids.retain(|id| self.places.contains_key(id));
             ids.sort_by_key(|id| self.places[id]);
         }
-        let mut seen = HashSet::new();
-        ids.retain(|id| seen.insert(id.clone()));
+        let mut ids = distinct(ids.iter().map(String::as_str));
         if !self.several {
             ids.truncate(1);
         }
@@ -61,6 +59,19 @@ pub(crate) fn ids(cell: &Cell) -> Vec<&str> {
         Cell::Links(rows) => rows.iter().map(RowId::as_str).collect(),
         _ => Vec::new(),
     }
+}
+
+pub(crate) fn count(cell: &Cell) -> usize {
+    distinct(ids(cell)).len()
+}
+
+pub(crate) fn distinct<'a>(ids: impl IntoIterator<Item = &'a str>) -> Vec<&'a str> {
+    let mut seen = HashSet::new();
+    ids.into_iter().filter(|id| seen.insert(*id)).collect()
+}
+
+pub(crate) fn fits(count: usize, held: usize) -> bool {
+    count <= held.max(MAX_VALUES)
 }
 
 pub(crate) fn changed(
@@ -223,25 +234,41 @@ impl Held {
 
     pub(crate) fn cell(mut self, shape: &Shape) -> Cell {
         self.ids.sort();
-        let ids = self.ids.into_iter().map(|(_, id)| id);
-        match shape.kind {
-            FieldKind::Link => shape.cell(ids.take(MAX_LINKS).collect()),
-            _ => shape.cell(ids.collect()),
-        }
+        shape.cell(self.ids.into_iter().map(|(_, id)| id).collect())
     }
 }
 
-fn keyed(doc: &AutoCommit, cells: &ObjId, field: &str) -> Vec<(String, i64)> {
+fn keyed(doc: &AutoCommit, cells: &ObjId, field: &str) -> Vec<(i64, String)> {
     let keys = doc.map_range(cells, format!("{field}/")..format!("{field}0"));
     keys.filter_map(|item| {
         let id = item.key.split_once('/')?.1.to_owned();
-        Some((id, rank_of(&item.value.into_value())))
+        Some((rank_of(&item.value.into_value()), id))
     })
     .collect()
 }
 
+pub(crate) fn stored(
+    doc: &AutoCommit,
+    cells: &ObjId,
+    field: &str,
+) -> Result<Vec<(i64, String)>, Error> {
+    let mut found = keyed(doc, cells, field);
+    match doc.get(cells, field)? {
+        Some((Value::Object(ObjType::List), list)) => found.extend(listed(doc, &list)),
+        Some(_) => {
+            let all = doc.get_all(cells, field)?;
+            found.extend(all.iter().filter_map(|(value, _)| Some((0, text(value)?))));
+        }
+        None => {}
+    }
+    found.sort();
+    let mut seen = HashSet::new();
+    found.retain(|(_, id)| seen.insert(id.clone()));
+    Ok(found)
+}
+
 pub(crate) fn clear(doc: &mut AutoCommit, cells: &ObjId, field: &str) -> Result<(), Error> {
-    for (id, _) in keyed(doc, cells, field) {
+    for (_, id) in keyed(doc, cells, field) {
         doc.delete(cells, format!("{field}/{id}"))?;
     }
     Ok(())
@@ -253,14 +280,11 @@ pub(crate) fn put_again(
     field: &str,
     added: &Cell,
 ) -> Result<(), Error> {
-    let mut stored = keyed(doc, cells, field);
-    if let Some((Value::Object(ObjType::List), list)) = doc.get(cells, field)? {
-        stored.extend(listed(doc, &list).into_iter().map(|(at, id)| (id, at)));
-    }
+    let stored = stored(doc, cells, field)?;
     let linked = matches!(added, Cell::Links(_));
     for id in ids(added) {
-        let known = stored.iter().find(|(known, _)| known == id);
-        let rank = known.map_or(0, |(_, rank)| *rank);
+        let known = stored.iter().find(|(_, known)| known == id);
+        let rank = known.map_or(0, |(rank, _)| *rank);
         let key = format!("{field}/{id}");
         let held = doc.get(cells, &key)?;
         let another = match held.as_ref().map(|(held, _)| held.as_scalar()) {
@@ -273,61 +297,66 @@ pub(crate) fn put_again(
     Ok(())
 }
 
+fn take_out(
+    doc: &mut AutoCommit,
+    cells: &ObjId,
+    field: &str,
+    stays: impl Fn(&str) -> bool,
+) -> Result<(), Error> {
+    for (_, id) in keyed(doc, cells, field) {
+        if !stays(&id) {
+            doc.delete(cells, format!("{field}/{id}"))?;
+        }
+    }
+    match doc.get(cells, field)? {
+        Some((Value::Object(ObjType::List), list)) => {
+            for (at, id) in listed(doc, &list).into_iter().rev() {
+                if !stays(&id) {
+                    doc.delete(&list, at as usize)?;
+                }
+            }
+        }
+        Some(_) => {
+            let all = doc.get_all(cells, field)?;
+            let old: Vec<Option<String>> = all.iter().map(|(value, _)| text(value)).collect();
+            if !old.iter().all(|id| id.as_deref().is_some_and(&stays)) {
+                doc.delete(cells, field)?;
+                for id in old.iter().flatten().filter(|id| stays(id)) {
+                    doc.put(cells, format!("{field}/{id}"), true)?;
+                }
+            }
+        }
+        None => {}
+    }
+    Ok(())
+}
+
 pub(crate) fn put(
     doc: &mut AutoCommit,
     cells: &ObjId,
     field: &str,
     value: &Cell,
+    unseen: &[String],
 ) -> Result<(), Error> {
     let wanted = ids(value);
-    let known = keyed(doc, cells, field);
-    let mut stored: Vec<(i64, String)> =
-        known.iter().map(|(id, rank)| (*rank, id.clone())).collect();
-    match doc.get(cells, field)? {
-        Some((Value::Object(ObjType::List), list)) => {
-            let old = listed(doc, &list);
-            for (at, _) in old
-                .iter()
-                .rev()
-                .filter(|(_, id)| !wanted.contains(&id.as_str()))
-            {
-                doc.delete(&list, *at as usize)?;
-            }
-            stored.extend(old);
-        }
-        Some(_) => {
-            let all = doc.get_all(cells, field)?;
-            let old: Vec<String> = all.iter().filter_map(|(value, _)| text(value)).collect();
-            if old.iter().any(|id| !wanted.contains(&id.as_str())) {
-                doc.delete(cells, field)?;
-            } else {
-                stored.extend(old.into_iter().map(|id| (0, id)));
-            }
-        }
-        None => {}
-    }
-    for (id, _) in &known {
-        if !wanted.contains(&id.as_str()) {
-            doc.delete(cells, format!("{field}/{id}"))?;
-        }
-    }
-    stored.retain(|(_, id)| wanted.contains(&id.as_str()));
-    stored.sort();
+    let hidden = |id: &str| unseen.iter().any(|known| known == id);
+    take_out(doc, cells, field, |id| wanted.contains(&id) || hidden(id))?;
     let linked = matches!(value, Cell::Links(_));
-    let mut kept: Vec<&str> = Vec::new();
-    for (_, id) in &stored {
-        if !kept.contains(&id.as_str()) {
-            kept.push(id);
-        }
-    }
-    let mut next = stored.last().map_or(0, |(rank, _)| rank + 1);
-    if linked && !wanted.starts_with(&kept) {
+    let left = stored(doc, cells, field)?;
+    let (mut kept, others): (Vec<&str>, Vec<&str>) = left
+        .iter()
+        .map(|(_, id)| id.as_str())
+        .partition(|id| wanted.contains(id));
+    let mut next = left.last().map_or(0, |(rank, _)| rank + 1);
+    let mut order = wanted;
+    if linked && !order.starts_with(&kept) {
         if doc.get(cells, field)?.is_some() {
             doc.delete(cells, field)?;
         }
+        order.extend(others);
         (kept, next) = (Vec::new(), 0);
     }
-    for id in wanted.iter().filter(|id| !kept.contains(id)) {
+    for id in order.iter().filter(|id| !kept.contains(id)) {
         let rank = if linked {
             ScalarValue::Int(next)
         } else {

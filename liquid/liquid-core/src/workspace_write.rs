@@ -9,8 +9,8 @@ use crate::workspace::{Workspace, Written};
 use crate::workspace_page::block_changed;
 use crate::workspace_table::table_changed;
 use crate::{
-    BlockKind, Changed, Content, Created, Document, Error, Mutation, Used, calculation, chart,
-    conversation, database, drawing, tab,
+    BlockKind, Cell, Changed, Content, Created, Document, Error, Mutation, Used, calculation,
+    chart, conversation, database, drawing, tab,
 };
 
 const MAX_ICON: usize = 64;
@@ -588,11 +588,11 @@ impl<S: Store> Workspace<S> {
                     written.absorb(self.write_set_cell(block, row, field, value)?);
                 }
                 for change in values {
-                    if self.holds_already(block, row, change)? {
+                    let again = self.held_of(block, row, change)?;
+                    written.absorb(self.write_change_values(block, row, change)?);
+                    if again != Cell::Empty {
                         let doc = self.table_doc(block)?;
-                        database::add_again(doc, block, row, &change.field, &change.add)?;
-                    } else {
-                        written.absorb(self.write_change_values(block, row, change)?);
+                        database::add_again(doc, block, row, &change.field, &again)?;
                     }
                 }
                 Ok(written)

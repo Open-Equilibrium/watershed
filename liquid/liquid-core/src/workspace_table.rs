@@ -1,8 +1,9 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ROOT};
 
+use crate::database::Rest;
 use crate::model::{self, AREA, BLOCK, BLOCKS, KIND, NAME, PAGE, SORT, TABLE, TABLES, VIEWS};
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
@@ -432,23 +433,20 @@ impl<S: Store> Workspace<S> {
         })
     }
 
-    pub(crate) fn holds_already(
+    pub(crate) fn held_of(
         &mut self,
         block: &BlockId,
         row: &RowId,
         change: &ValueChange,
-    ) -> Result<bool, Error> {
+    ) -> Result<Cell, Error> {
         let (doc, index) = self.table_index(block)?;
-        let (_, several) = database::holds(doc, block, &change.field)?;
+        let (kind, several) = database::holds(doc, block, &change.field)?;
         let cells = index.cells(row).ok_or(Error::NotFound)?;
         let held = cells.get(change.field.as_str()).map(values::ids);
-        let (held, add) = (held.unwrap_or_default(), values::ids(&change.add));
-        Ok(several
-            && !add.is_empty()
-            && add.iter().all(|id| held.contains(id))
-            && !values::ids(&change.remove)
-                .iter()
-                .any(|id| held.contains(id)))
+        let held = held.filter(|_| several).unwrap_or_default();
+        let mut again = values::ids(&change.add);
+        again.retain(|id| held.contains(id));
+        Ok(values::holding(kind, several, &again))
     }
 
     pub(crate) fn write_change_values(
@@ -484,7 +482,7 @@ impl<S: Store> Workspace<S> {
                 added.contains(&known.as_str()) || database::row_exists(doc, &target, known).is_ok()
             });
         }
-        self.write_set_cell(block, row, field, &value)
+        self.write_seen(block, row, field, &value, &values::ids(&change.remove))
     }
 
     pub(crate) fn write_drag(
@@ -516,10 +514,42 @@ impl<S: Store> Workspace<S> {
         limit: usize,
     ) -> Result<database::Surplus, Error> {
         let database = self.database(table)?.ok_or(Error::NotFound)?;
+        let known = self.live_links(table, database.field(field)?)?;
+        let live = |id: &str| known.as_ref().is_none_or(|known| known.contains(id));
         let (_, index) = self.table_index(table)?;
-        let mut found = database::surplus(index, &database, field, (start, limit))?;
+        let mut found = database::surplus(index, &database, field, &live, (start, limit))?;
         self.link_names(table, &mut found.shown)?;
         Ok(found)
+    }
+
+    pub(crate) fn live_links(
+        &mut self,
+        table: &BlockId,
+        field: &database::Field,
+    ) -> Result<Option<HashSet<String>>, Error> {
+        if field.kind != FieldKind::Link {
+            return Ok(None);
+        }
+        let mut live = HashSet::new();
+        let Some(target) = &field.link else {
+            return Ok(Some(live));
+        };
+        if self.database(target)?.is_none() {
+            return Ok(Some(live));
+        }
+        self.table_index(target)?;
+        self.table_index(table)?;
+        let (Some(own), Some(target)) = (self.held_index(table), self.held_index(target)) else {
+            return Ok(Some(live));
+        };
+        for (_, cells) in own.entries() {
+            if let Some(Cell::Links(linked)) = cells.get(field.id.as_str()) {
+                let known = linked.iter();
+                let known = known.filter(|id| target.positions.contains_key(*id));
+                live.extend(known.map(|id| id.to_string()));
+            }
+        }
+        Ok(Some(live))
     }
 
     pub(crate) fn write_set_several(
@@ -530,9 +560,15 @@ impl<S: Store> Workspace<S> {
         rest: Option<&str>,
     ) -> Result<Written, Error> {
         let mut names: HashMap<String, String> = HashMap::new();
+        let database = self.database(block)?.ok_or(Error::NotFound)?;
+        let known = database.field(field)?;
+        let linked = if several {
+            None
+        } else {
+            self.live_links(block, known)?
+        };
+        let live = |id: &str| linked.as_ref().is_none_or(|linked| linked.contains(id));
         if !several && rest.is_some() {
-            let database = self.database(block)?.ok_or(Error::NotFound)?;
-            let known = database.field(field)?;
             let options = known.options.iter();
             names.extend(options.map(|option| (option.id.to_string(), option.name.clone())));
             if known.kind == FieldKind::Link {
@@ -560,7 +596,11 @@ impl<S: Store> Workspace<S> {
             }
             None => None,
         };
-        database::set_several(doc, index, block, field, several, rest.as_ref(), &names)?;
+        let left = Rest {
+            field: rest.as_ref(),
+            names: &names,
+        };
+        database::set_several(doc, index, block, field, several, &live, &left)?;
         Ok(table_changed(block, rest.map(Created::Field)))
     }
 
@@ -571,9 +611,37 @@ impl<S: Store> Workspace<S> {
         field: &FieldId,
         value: &Cell,
     ) -> Result<Written, Error> {
+        self.write_seen(block, row, field, value, &[])
+    }
+
+    fn write_seen(
+        &mut self,
+        block: &BlockId,
+        row: &RowId,
+        field: &FieldId,
+        value: &Cell,
+        seen: &[&str],
+    ) -> Result<Written, Error> {
         let value = self.held_cell(block, field, value)?;
+        let (_, index) = self.table_index(block)?;
+        let now = index.cells(row).ok_or(Error::NotFound)?.get(field.as_str());
+        let mut gone: Vec<String> = Vec::new();
+        if let Some(Cell::Links(linked)) = now.cloned()
+            && let Some(target) = self.link_target(block, field)?
+        {
+            let doc = match self.table_doc(&target) {
+                Ok(doc) => Some(&*doc),
+                Err(Error::NotFound) => None,
+                Err(error) => return Err(error),
+            };
+            for id in linked.iter().filter(|id| !seen.contains(&id.as_str())) {
+                if doc.is_none_or(|doc| database::row_exists(doc, &target, id).is_err()) {
+                    gone.push(id.to_string());
+                }
+            }
+        }
         let (doc, index) = self.table_index(block)?;
-        database::set_cell(doc, index, block, row, field, &value)?;
+        database::set_cell(doc, index, block, row, field, &value, &gone)?;
         Ok(table_changed(block, None))
     }
 

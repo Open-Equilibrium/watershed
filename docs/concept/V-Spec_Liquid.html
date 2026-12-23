@@ -100,9 +100,10 @@
         <li><b>Several values in a field (ADR-0388):</b> a Select or Link field holds one value or several, as the field's setting; a new Select holds one, a new Link several.
           <ul>
             <li><b>Stored</b> as one entry for each value beside the row's cells, so values two devices add at once are both kept and a removed one stays removed. A cell written before the setting is read as it is and changes its form at its next edit. Two devices filling a field of one value at once: both values are kept, the first is shown, the next edit settles it.</li>
+            <li><b>Limit:</b> a cell takes up to 50 values. The limit stops only adding: a cell that merging brought above it shows them all and can be made smaller.</li>
             <li><b>Order:</b> options stand in the order of the field's list, linked rows in the order they were linked. The first one sorts the row.</li>
             <li><b>Groups:</b> a row stands in the group of each of its values; each group counts it, a total counts it once. A drag replaces the value of the group it came from and keeps the others; the group without a value refuses a row that has another. A value whose option is gone does not count, so its row falls to those without.</li>
-            <li><b>Filters:</b> contains any of, all of or none of; is empty or not.</li>
+            <li><b>Filters:</b> contains any of, all of or none of; is empty or not. A View leaves out a filter that no longer fits its field; one given by an App, an agent, <code>liq</code> or an Automation is refused, so it never means every row.</li>
             <li><b>Changing the setting:</b> to several, nothing is asked or lost. To one, each row keeps its first value, and the others go into a new text field if the person wants. Text becomes values at its commas (a name with a comma stands in quotes) and turns back into the same text.</li>
             <li><b>Elsewhere:</b> Apps declare <code>select(…, { several: true })</code> and read a list; <code>liq row set</code> takes a list, <code>--add</code> or <code>--remove</code>; an Automation step adds and removes values; a View over several Tables joins a field of one value with one of several.</li>
           </ul></li>

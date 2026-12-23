@@ -111,10 +111,17 @@ pub enum Match {
 
 impl Match {
     pub(crate) fn of(cell: Cell) -> Self {
-        if values::ids(&cell).len() > 1 {
-            Self::AnyOf(cell)
-        } else {
-            Self::Is(cell)
+        match cell {
+            Cell::Empty => Self::Empty,
+            Cell::Options(ids) if ids.is_empty() => Self::Empty,
+            Cell::Links(ids) if ids.is_empty() => Self::Empty,
+            Cell::Links(_) if values::count(&cell) > 1 => Self::AnyOf(cell),
+            Cell::Options(_) => Self::AnyOf(cell),
+            Cell::Links(mut ids) => {
+                ids.truncate(1);
+                Self::Is(Cell::Links(ids))
+            }
+            cell => Self::Is(cell),
         }
     }
 
@@ -178,7 +185,6 @@ pub(crate) fn rows(
     query: &RowQuery,
 ) -> Result<Rows, Error> {
     let database = read(doc, block)?.ok_or(Error::NotFound)?;
-    let query = &usable(&database, query);
     let live: Vec<&FieldId> = database.fields.iter().map(|field| &field.id).collect();
     let plain = query.filters.is_empty()
         && query.within.is_none()
@@ -213,7 +219,6 @@ pub(crate) fn indexed_groups(
     query: &RowQuery,
     field: &FieldId,
 ) -> Result<Vec<Group>, Error> {
-    let query = &usable(database, query);
     groups(
         database,
         query,
@@ -407,8 +412,22 @@ pub(crate) fn groups(
         .collect())
 }
 
-pub(crate) fn usable(database: &Database, query: &RowQuery) -> RowQuery {
-    let mut kept = query.clone();
+pub(crate) fn fits(database: &Database, query: &RowQuery) -> Result<(), Error> {
+    for sort in &query.sorts {
+        check_sort(database, sort)?;
+    }
+    for filter in &query.filters {
+        database.field(&filter.field)?;
+        match check_filter(database, filter) {
+            Ok(()) | Err(Error::NotFound) => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn usable(database: &Database, query: RowQuery) -> RowQuery {
+    let mut kept = query;
     for filter in kept
         .filters
         .iter_mut()
@@ -541,7 +560,7 @@ pub(crate) fn check_filter(database: &Database, filter: &Filter) -> Result<(), E
             | Match::AllOf(Cell::Links(rows))
             | Match::NoneOf(Cell::Links(rows)),
         ) if !rows.is_empty() => {
-            if rows.len() > values::MAX_VALUES {
+            if !values::fits(values::distinct(rows.iter().map(RowId::as_str)).len(), 0) {
                 Err(Error::TooMany)
             } else {
                 Ok(())
