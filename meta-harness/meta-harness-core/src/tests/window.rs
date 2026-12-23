@@ -437,20 +437,85 @@ async fn a_client_shows_what_t3_holds_when_its_reads_end_before_the_news() {
     }
 }
 
+fn write_in_the_oldest_turn(there: &mut There, some: usize) -> Vec<Value> {
+    let mut events = Vec::new();
+    while let Some(id) = there.writing().map(|item| item["id"].clone()) {
+        events.push(there.end(&id, 0));
+    }
+    let oldest = there.runs.iter().position(|run| !is_hidden(run));
+    if let Some(oldest) = oldest {
+        events.extend(there.answer(oldest));
+        events.extend(there.write(&format!("{some} ")));
+    }
+    events
+}
+
+async fn let_an_older_page_come_last(
+    host: &Host,
+    chance: &mut Chance,
+    client: &mut Client,
+    drops: &mut usize,
+) {
+    let connected = |drops| move || host.there.lock().unwrap().windows > drops;
+    until("the last connection".to_owned(), connected(*drops)).await;
+    let some = chance.below(1_000);
+    host.change(|there| write_in_the_oldest_turn(there, some));
+    host.send(usize::MAX);
+    let message = {
+        let mut there = host.there.lock().unwrap();
+        let Some(id) = there.writing().map(|item| item["id"].clone()) else {
+            return;
+        };
+        let rows = there.visible();
+        let at = rows.iter().position(|row| row["item"]["id"] == id);
+        if at >= rows.len().checked_sub(WINDOW) {
+            return;
+        }
+        id
+    };
+    let ended = async {
+        while client.is_waiting() {
+            client.take_answers(host, false).await;
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+    };
+    within("what the client asked before", ended).await;
+    let mut pages = host.hold_pages();
+    *drops += 1;
+    host.fake.drop_connection();
+    until("the next connection".to_owned(), connected(*drops)).await;
+    let recall = within("the recall", pages.recv()).await.unwrap();
+    client.reach = Reach::Start;
+    client.reload(host);
+    let old = loop {
+        let mut asked = within("the page of the message", pages.recv())
+            .await
+            .unwrap();
+        host.read(&mut asked);
+        let rows = asked.page.as_ref().unwrap()["items"].as_array().unwrap();
+        if rows.iter().any(|row| row["item"]["id"] == message) {
+            break asked;
+        }
+        host.answer(asked);
+    };
+    host.change(|there| there.write_last("the end"));
+    host.there.lock().unwrap().asked = None;
+    host.answer(recall);
+    let recalled = async {
+        while host.thread.send_once("new", "go on", true).await.is_err() {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+    };
+    within("the recall", recalled).await;
+    host.send(usize::MAX);
+    let sequence = host.there.lock().unwrap().sequence;
+    until("the end".to_owned(), || host.thread.applied() == sequence).await;
+    host.answer(old);
+}
+
 async fn let_a_read_end_before_the_news(host: &Host, chance: &mut Chance, client: &mut Client) {
     let some = chance.below(1_000);
-    host.change(|there| {
-        let mut events = Vec::new();
-        while let Some(id) = there.writing().map(|item| item["id"].clone()) {
-            events.push(there.end(&id, 0));
-        }
-        let oldest = there.runs.iter().position(|run| !is_hidden(run));
-        if let Some(oldest) = oldest {
-            events.extend(there.answer(oldest));
-        }
-        events
-    });
-    host.change(|there| act(there, 8, some));
+    host.change(|there| write_in_the_oldest_turn(there, some));
     if some.is_multiple_of(3) {
         client.read_page(host);
     } else {
@@ -547,10 +612,11 @@ async fn assert_shown(seed: u64, is_aimed: bool) {
             for asked in waiting.drain(..) {
                 host.answer(asked);
             }
-            if chance.below(3) == 0 {
-                revert_past_the_reach(&host, &mut clients[0]);
-            } else {
-                let_a_read_end_before_the_news(&host, &mut chance, &mut clients[0]).await;
+            let client = &mut clients[0];
+            match chance.below(4) {
+                0 => revert_past_the_reach(&host, client),
+                1 => let_an_older_page_come_last(&host, &mut chance, client, &mut drops).await,
+                _ => let_a_read_end_before_the_news(&host, &mut chance, client).await,
             }
         }
         let mut settled = async || {
@@ -708,6 +774,33 @@ async fn what_was_written_before_an_older_message_was_read_as_ended_is_passed_ov
     let whole = host.complete().await.transcript;
     assert!(whole.iter().any(|item| item.text == "one two "));
     assert_eq!(host.there.lock().unwrap().windows, 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_older_page_after_the_recall_keeps_the_end_of_a_message() {
+    let mut there = long(4, 3);
+    there.deltas = true;
+    let host = Host::open(there).await;
+    let mut client = Client::default();
+    let_an_older_page_come_last(&host, &mut Chance(1), &mut client, &mut 0).await;
+    client.take_answers(&host, true).await;
+    let written = client.views.iter().map(|view| &view.item);
+    let written = written.filter(|item| item.text.ends_with("the end"));
+    let ended: Vec<_> = written.map(|item| item.status).collect();
+    assert_eq!(ended, [Some(crate::ItemStatus::Completed)]);
+    assert_same(&host, "after the older page").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_window_without_a_cursor_never_passes_for_the_whole_thread() {
+    let host = Host::open(long(4, 3)).await;
+    let (_, mut events) = host.thread.subscribe_through(&Reach::Window).await.unwrap();
+    let mut broken = host.there.lock().unwrap().window();
+    broken["historyCursor"] = Value::Null;
+    host.fake.push(SUBSCRIBE, vec![broken]);
+    let ended = async { while events.recv().await.is_some() {} };
+    within("the end of the events", ended).await;
+    assert!(host.thread.snapshot().earlier.is_some());
 }
 
 #[tokio::test(flavor = "multi_thread")]

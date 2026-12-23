@@ -291,15 +291,28 @@ impl There {
     }
 
     pub fn write(&mut self, more: &str) -> Vec<Value> {
+        self.written(more, false)
+    }
+
+    pub fn write_last(&mut self, more: &str) -> Vec<Value> {
+        self.written(more, true)
+    }
+
+    fn written(&mut self, more: &str, is_last: bool) -> Vec<Value> {
         let item = self.writing().unwrap();
         let written = item["text"].as_str().unwrap().to_owned();
         let text = json!(format!("{written}{more}"));
         item["text"] = text.clone();
+        if is_last {
+            item["status"] = json!("completed");
+            item["completedAt"] = json!(at(0));
+        }
         let item = item.clone();
         let mut messages = self.messages.iter_mut();
         let message = messages.find(|message| message["id"] == item["messageId"]);
         let message = message.unwrap();
         message["text"] = text;
+        message["streaming"] = json!(!is_last);
         let message = message.clone();
         if !self.deltas {
             let message = self.told("message.updated", &message);
@@ -309,7 +322,8 @@ impl There {
         vec![
             json!({"kind": "text-delta", "sequence": self.sequence, "target": "message",
             "id": item["messageId"],
-            "mirrorItemId": item["id"], "offset": written.len(), "chunk": more, "occurredAt": at(0)}),
+            "mirrorItemId": item["id"], "offset": written.len(), "chunk": more, "occurredAt": at(0),
+            "done": is_last}),
         ]
     }
 
@@ -434,6 +448,9 @@ pub fn act(there: &mut There, act: usize, some: usize) -> Vec<Value> {
             there.settle(&running[some % running.len()], some as i64 % 2)
         }
         7 => there.answer(run),
+        9 if there.writing().is_some() && some.is_multiple_of(4) => {
+            there.write_last(&format!("{some} "))
+        }
         8 | 9 if there.writing().is_some() => there.write(&format!("{some} ")),
         _ => vec![there.command(newest, "completed")],
     }

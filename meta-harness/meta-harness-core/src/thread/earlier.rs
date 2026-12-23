@@ -383,6 +383,9 @@ fn hold(state: &mut State, mut items: Vec<Value>, sequence: Option<u64>) {
         .iter()
         .map(|item| newer(item).map_or(item, |(_, late)| late));
     say(&mut state.projection, shown);
+    if let Some(sequence) = sequence {
+        state.reads.keep_ended(&items, sequence);
+    }
     for item in items.iter_mut().filter(|item| is_open(item)) {
         grow(item, &state.reads.unheld, sequence);
     }
@@ -677,11 +680,7 @@ fn lay(state: &mut State, cursor: &str, page: Page) -> (EarlierItems, u64) {
         rows.insert(after.unwrap_or(rows.len()), item.clone());
     }
     say(&mut state.projection, rows.iter());
-    if state.reads.running > 1 {
-        for item in rows.iter().filter(|item| is_own(item) && !is_open(item)) {
-            state.reads.keep(item, sequence);
-        }
-    }
+    state.reads.keep_ended(&rows, sequence);
     remembered(state, open, Some(sequence));
     let is_new = |item: &&Value| {
         let id = item["id"].as_str().unwrap_or_default();
@@ -720,6 +719,13 @@ fn lay(state: &mut State, cursor: &str, page: Page) -> (EarlierItems, u64) {
 }
 
 impl Reads {
+    fn keep_ended(&mut self, rows: &[Value], sequence: u64) {
+        if self.running > 1 {
+            let ended = rows.iter().filter(|item| is_own(item) && !is_open(item));
+            ended.for_each(|item| self.keep(item, sequence));
+        }
+    }
+
     fn keep(&mut self, item: &Value, sequence: u64) {
         let id = item["id"].as_str().unwrap_or_default();
         let known = self.late.get(id).map(|(known, _)| *known);

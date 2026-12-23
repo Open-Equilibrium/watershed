@@ -312,9 +312,9 @@ impl Thread {
                         Ok(whole) => (stream, message) = whole,
                         Err(_) => break,
                     }
-                    if earlier::cursor_of(&message, "historyCursor").is_err() {
-                        break;
-                    }
+                }
+                if earlier::cursor_of(&message, "historyCursor").is_err() {
+                    break;
                 }
                 let Some(records) = earlier::records_again(&again, &thread).await else {
                     break;
