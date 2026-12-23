@@ -9,6 +9,7 @@ pub(super) struct Connection {
     pub writer: Box<dyn Write>,
     pub reader: Box<dyn BufRead>,
     pub unanswered: fn() -> Failure,
+    pub _ends: Option<relayed::Ends>,
 }
 
 pub(super) fn usage(text: &str) -> Failure {

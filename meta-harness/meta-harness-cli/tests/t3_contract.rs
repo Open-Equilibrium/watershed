@@ -309,28 +309,49 @@ fn device_call(home: &Path, thread: &str) -> tokio::process::Child {
 }
 
 async fn refused(home: &Path, thread: &str) -> Value {
-    let asked = device_call(home, thread).wait_with_output().await.unwrap();
+    let asked = device_call(home, thread).wait_with_output();
+    let asked = soon("the refusal", asked).await.unwrap();
     serde_json::from_slice(&asked.stdout).unwrap()
+}
+
+async fn soon<T>(what: &str, step: impl Future<Output = T>) -> T {
+    tokio::time::timeout(Duration::from_secs(30), step)
+        .await
+        .unwrap_or_else(|_| panic!("timed out waiting for {what}"))
+}
+
+async fn paired(local: &remote::Host, url: &str, name: &str) -> remote::Host {
+    let code = local.invite(ClientKind::Device, Access::Auto).await;
+    let paired = remote::pair(url, &code.unwrap(), name).await.unwrap();
+    let device = remote::Host::connect_to(url, &paired.token, name).await;
+    device.unwrap()
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_program_beside_a_thread_reaches_the_device_that_started_it() {
     let (dir, repo, home) = fixture();
-    let nowhere = refused(&dir.path().join("unserved"), "thread").await;
-    assert_eq!(nowhere, json!({"state": "not_passed"}));
+    let unserved = dir.path().join("unserved");
+    std::fs::create_dir(&unserved).unwrap();
+    let nowhere = refused(&unserved, "thread").await;
+    assert_eq!(nowhere, json!({"state": "unreachable"}));
+    std::fs::create_dir(unserved.join("connection.json")).unwrap();
+    let unreadable = refused(&unserved, "thread").await;
+    assert_eq!(unreadable["state"], "failed", "{unreadable}");
     let here = Some(vec![std::net::Ipv4Addr::LOCALHOST.into()]);
     let service = Service::start_with_remote(service_config(&home), here);
     let service = service.await.unwrap();
     let local = remote::Host::connect(&home, "contract").await.unwrap();
-    let free = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
-    let port = free.local_addr().unwrap().port();
-    drop(free);
-    local.remote_on(port).await.unwrap();
-    let url = format!("ws://127.0.0.1:{port}");
-    let code = local.invite(ClientKind::Device, Access::Auto).await;
-    let paired = remote::pair(&url, &code.unwrap(), "phone").await.unwrap();
-    let device = remote::Host::connect_to(&url, &paired.token, "phone").await;
-    let device = device.unwrap();
+    let url = loop {
+        let free = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = free.local_addr().unwrap().port();
+        drop(free);
+        match local.remote_on(port).await {
+            Ok(_) => break format!("ws://127.0.0.1:{port}"),
+            Err(error) => assert!(error.contains("already in use"), "{error}"),
+        }
+    };
+    let device = paired(&local, &url, "phone").await;
+    let laptop = paired(&local, &url, "laptop").await;
     let begun = StartThread {
         device_calls: true,
         ..start("Go", Workspace::Checkout, Permissions::FullAccess)
@@ -338,26 +359,40 @@ async fn a_program_beside_a_thread_reaches_the_device_that_started_it() {
     let project = device.project(&repo).await.unwrap();
     let thread = project.start(begun).await.unwrap().id().to_owned();
     assert_eq!(refused(&home, &thread).await, json!({"state": "away"}));
-    assert_eq!(refused(&home, "t").await, json!({"state": "not_passed"}));
+    let plain = start("Go", Workspace::Checkout, Permissions::FullAccess);
+    let plain = project.start(plain).await.unwrap().id().to_owned();
+    assert_eq!(refused(&home, &plain).await, json!({"state": "not_passed"}));
+    assert_eq!(refused(&home, "t").await, json!({"state": "refused"}));
 
+    let mut others = laptop.device_calls().await.unwrap();
+    assert_eq!(refused(&home, &thread).await, json!({"state": "away"}));
     let mut calls = device.device_calls().await.unwrap();
     let mut program = device_call(&home, &thread);
     let mut asks = program.stdin.take().unwrap();
     let mut heard = BufReader::new(program.stdout.take().unwrap()).lines();
-    let call = calls.recv().await.unwrap().unwrap();
+    let call = soon("the call", calls.recv()).await.unwrap().unwrap();
     assert_eq!(call.thread, thread);
+    assert!(laptop.take_device_call(&call.connection).await.is_err());
     let mut line = device.take_device_call(&call.connection).await.unwrap();
-    let state = heard.next_line().await.unwrap();
+    let state = soon("the state", heard.next_line()).await.unwrap();
     assert_eq!(state.as_deref(), Some(r#"{"state":"open"}"#));
     asks.write_all(b"asked\n").await.unwrap();
     assert_eq!(line.read().await.unwrap().as_deref(), Some(&b"asked\n"[..]));
     line.write(b"answered\n").await.unwrap();
     drop(line);
-    let answer = heard.next_line().await.unwrap();
+    let answer = soon("the answer", heard.next_line()).await.unwrap();
     assert_eq!(answer.as_deref(), Some("answered"));
     assert_eq!(heard.next_line().await.unwrap(), None);
-    assert!(program.wait().await.unwrap().success());
+    let ended = soon("the end", program.wait()).await.unwrap();
+    assert!(ended.success());
+    let quiet = Duration::from_millis(300);
+    let heard = tokio::time::timeout(quiet, others.recv()).await;
+    assert!(heard.is_err(), "another device hears nothing");
     service.stop().await;
+    assert_eq!(
+        refused(&home, &thread).await,
+        json!({"state": "unreachable"})
+    );
 }
 
 struct Serving(std::process::Child);

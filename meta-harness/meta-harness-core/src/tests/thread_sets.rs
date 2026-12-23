@@ -1887,6 +1887,8 @@ async fn a_failed_launch_restores_the_earlier_set_only_while_its_own_choice_stan
             .unlaunched(&store, &project, thread, Some(&tried), earlier)
             .await;
         assert_eq!(outcome.is_err(), thread == "unreadable");
+        let never_ran = ["unused", "switched", "missing"].contains(&thread);
+        assert_eq!(outcome.unwrap_or(false), never_ran, "{thread}");
         let bound = thread_sets::bound(&store.db(), thread).unwrap();
         assert_eq!(bound, kept, "{thread}");
     }

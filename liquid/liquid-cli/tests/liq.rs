@@ -39,6 +39,7 @@ impl Home {
         cmd.current_dir(&self.0)
             .env("HOME", &self.0)
             .env_remove("T3CODE_THREAD_ID")
+            .env_remove("META_HARNESS_HOME")
             .args(args.split_ascii_whitespace());
         cmd
     }
@@ -294,83 +295,139 @@ fn command_payloads_and_import_boundaries() -> std::io::Result<()> {
     peer.join().unwrap()
 }
 
-fn beside_meta(home: &Home, script: &str) -> impl Fn(&str) -> Value {
-    let bin = home.0.join("bin");
-    let _ = fs::remove_dir_all(&bin);
-    fs::create_dir(&bin).unwrap();
-    fs::copy(env!("CARGO_BIN_EXE_liq"), bin.join("liq")).unwrap();
-    fs::write(bin.join("meta"), format!("#!/bin/sh\n{script}\n")).unwrap();
-    fs::set_permissions(bin.join("meta"), fs::Permissions::from_mode(0o755)).unwrap();
-    let folder = home.0.clone();
-    move |args: &str| {
-        let output = Command::new(bin.join("liq"))
-            .env("HOME", &folder)
-            .env("T3CODE_THREAD_ID", "thread")
-            .args(args.split_ascii_whitespace())
-            .output()
-            .unwrap();
-        serde_json::from_slice(&output.stdout).unwrap()
+fn device_thread() -> Value {
+    json!({"thread": {"device": {"client": "phone", "since_ms": 1}}})
+}
+
+impl Home {
+    fn meta(&self, script: &str, threads: &Value) {
+        let folder = self.0.join(".meta-harness");
+        let meta = folder.join("meta program");
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(&meta, format!("#!/bin/sh\ntouch ran\n{script}\n")).unwrap();
+        fs::set_permissions(&meta, fs::Permissions::from_mode(0o755)).unwrap();
+        let kept = json!({"meta": meta, "threads": threads});
+        fs::write(folder.join("device-threads.json"), kept.to_string()).unwrap();
+    }
+
+    fn ran(&self) -> bool {
+        fs::remove_file(self.0.join("ran")).is_ok()
     }
 }
 
 #[test]
-fn beside_meta_a_call_goes_to_the_device_that_started_the_thread() {
+fn a_call_of_a_thread_a_device_started_goes_to_that_device() {
     let home = Home::new();
-    let reply = beside_meta(
-        &home,
+    home.meta(
         r#"[ "$*" = "device-call thread" ] || exit 1
 echo '{"state":"open"}'
 read -r asked
 printf '{"ok":true,"result":%s}\n' "$asked""#,
-    )("page read P");
+        &device_thread(),
+    );
     let asked = json!({"thread":"thread","command":"page read","args":{"page":"P"}});
-    assert_eq!(reply, json!({"ok":true,"result":asked}));
+    assert_eq!(home.call("page read P", "", true), asked);
 
     fs::write(home.0.join("a.md"), "# A").unwrap();
-    let import = beside_meta(
-        &home,
+    home.meta(
         r#"echo '{"state":"open"}'
 read -r asked; read -r record; read -r text
 echo '{"wants":[]}'
 read -r end
 [ "$text$end" = '# A{"kind":"end"}{"kind":"end"}' ] && echo '{"ok":true,"result":"imported"}'"#,
-    )(&format!("page import {}/a.md", home.0.display()));
-    assert_eq!(import["result"], "imported", "{import}");
+        &device_thread(),
+    );
+    assert_eq!(home.call("page import a.md", "", true), "imported");
+}
 
+#[test]
+fn only_a_thread_that_surely_belongs_here_reaches_the_liquid_of_this_computer() {
+    let home = Home::new();
     let socket = socket_path_in(&home.0);
     fs::create_dir_all(socket.parent().unwrap()).unwrap();
     let local = UnixListener::bind(socket).unwrap();
     local.set_nonblocking(true).unwrap();
-    for (script, code) in [
-        (r#"echo '{"state":"away"}'"#, "not_running"),
-        (r#"echo '{"state":"busy"}'"#, "busy"),
+    let refused = |code: &str| {
+        let refused = home.call("row rm T R", "", false);
+        assert_eq!(refused["code"], code, "{refused}");
+        let heard = local.accept();
+        assert!(heard.is_err(), "{code}: the call reached this computer");
+        home.ran()
+    };
+    let endless = format!(
+        "printf '{{\"state\":\"not_passed\"'; yes | head -c {}",
+        65 * 1024
+    );
+    let other = json!({"other": {"device": {"client": "phone", "since_ms": 1}}});
+    for (script, tied, untied) in [
+        (r#"echo '{"state":"away"}'"#, "not_running", "not_running"),
+        (r#"echo '{"state":"unreachable"}'"#, "not_running", "failed"),
+        (r#"echo '{"state":"refused"}'"#, "no_access", "no_access"),
+        (r#"echo '{"state":"busy"}'"#, "busy", "busy"),
         (
             r#"echo '{"state":"failed","error":"No token"}'; exit 1"#,
             "failed",
+            "failed",
         ),
-        ("echo open", "failed"),
-        ("exit 1", "failed"),
-        (r#"echo '{"state":"open"}'; read -r asked"#, "unanswered"),
+        ("echo open", "failed", "failed"),
+        ("exit 1", "failed", "failed"),
+        (r#"printf '{"state":"not_passed"}'"#, "failed", "failed"),
+        (endless.as_str(), "failed", "failed"),
+        (
+            r#"echo '{"state":"open"}'; read -r asked"#,
+            "unanswered",
+            "unanswered",
+        ),
         (
             r#"echo '{"state":"open"}'; read -r asked; printf '{"ok":true}'"#,
             "unanswered",
+            "unanswered",
         ),
     ] {
-        let refused = beside_meta(&home, script)("row rm T R");
-        assert_eq!(refused["error"]["code"], code, "{script}: {refused}");
-        assert!(
-            local.accept().is_err(),
-            "{script}: no call reaches the Liquid of this computer"
-        );
+        for (threads, code) in [(&device_thread(), tied), (&other, untied)] {
+            home.meta(script, threads);
+            assert!(refused(code), "{script}: meta was asked");
+        }
     }
+    home.meta(r#"echo '{"state":"not_passed"}'"#, &device_thread());
+    refused("failed");
+    for known in ["refused", "moved", "something newer"] {
+        home.meta("exit 1", &json!({"thread": known}));
+        assert!(!refused("no_access"), "{known}: known without meta");
+    }
+    let file = home.0.join(".meta-harness/device-threads.json");
+    for damaged in ["", "{}", "{\"meta\":\"/meta\",\"threads\":{"] {
+        fs::write(&file, damaged).unwrap();
+        refused("failed");
+    }
+    fs::remove_file(&file).unwrap();
+    fs::create_dir(&file).unwrap();
+    refused("failed");
+    fs::remove_dir(&file).unwrap();
+
     local.set_nonblocking(false).unwrap();
     let peer = std::thread::spawn(move || {
-        let (mut stream, _) = local.accept().unwrap();
-        read_json(&mut BufReader::new(&stream)).unwrap();
-        writeln!(stream, "{{\"ok\":true,\"result\":\"here\"}}").unwrap();
+        for _ in 0..4 {
+            let (mut stream, _) = local.accept().unwrap();
+            read_json(&mut BufReader::new(&stream)).unwrap();
+            writeln!(stream, "{{\"ok\":true,\"result\":\"here\"}}").unwrap();
+        }
     });
-    let here = beside_meta(&home, r#"echo '{"state":"not_passed"}'"#)("status");
-    assert_eq!(here["result"], "here");
+    let here = |asked: bool| {
+        assert_eq!(home.call("status", "", true), "here");
+        assert_eq!(home.ran(), asked);
+    };
+    here(false);
+    let mut known = other.clone();
+    known["thread"] = json!("here");
+    for (threads, asked) in [
+        (&json!({"else": "here"}), false),
+        (&known, false),
+        (&other, true),
+    ] {
+        home.meta(r#"echo '{"state":"not_passed"}'"#, threads);
+        here(asked);
+    }
     peer.join().unwrap();
 }
 

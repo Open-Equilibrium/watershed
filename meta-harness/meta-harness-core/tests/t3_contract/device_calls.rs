@@ -45,10 +45,8 @@ impl Paired {
     async fn take(&mut self, thread: &str) -> DeviceLine {
         let call = soon("the call", self.calls.recv()).await.unwrap().unwrap();
         assert_eq!(call.thread, thread);
-        self.device
-            .take_device_call(&call.connection)
-            .await
-            .unwrap()
+        let taken = self.device.take_device_call(&call.connection);
+        soon("the taken call", taken).await.unwrap()
     }
 
     async fn hears_nothing(&mut self) {
@@ -57,7 +55,8 @@ impl Paired {
     }
 
     async fn called(&mut self, host: &remote::Host, thread: &str) -> (DeviceLine, DeviceLine) {
-        let (program, device) = tokio::join!(host.call_device(thread), self.take(thread));
+        let called = soon("the answered call", host.call_device(thread));
+        let (program, device) = tokio::join!(called, self.take(thread));
         (program.unwrap().unwrap(), device)
     }
 }
@@ -104,9 +103,8 @@ async fn only_the_device_that_started_a_thread_gets_its_calls() {
     let error = project.start(local_start).await.err().unwrap();
     assert!(error.contains("paired device"), "{error}");
 
-    for thread in [plain.as_str(), "unknown"] {
-        assert_eq!(refused(&local, thread).await, DeviceCallRefusal::NotPassed);
-    }
+    assert_eq!(refused(&local, &plain).await, DeviceCallRefusal::NotPassed);
+    assert_eq!(refused(&local, "unknown").await, DeviceCallRefusal::Refused);
     for thread in [&phones, &laptops] {
         assert_eq!(refused(&other, thread).await, DeviceCallRefusal::NotPassed);
     }
@@ -166,19 +164,12 @@ async fn only_the_device_that_started_a_thread_gets_its_calls() {
     );
 
     let mut open = Vec::new();
-    let flooded = loop {
-        match tokio::join!(local.call_device(&phones), async {
-            tokio::time::timeout(Duration::from_secs(1), phone.take(&phones)).await
-        }) {
-            (Ok(Ok(program)), Ok(device)) => open.push((program, device)),
-            (Ok(Err(refusal)), _) => break refusal,
-            (called, _) => panic!("{:?}", called.map(|called| called.err())),
-        }
-        assert!(open.len() < 50, "calls are limited");
-    };
-    assert_eq!(flooded, DeviceCallRefusal::Busy);
+    for _ in 0..8 {
+        open.push(phone.called(&local, &phones).await);
+    }
     drop(laptop.called(&local, &laptops).await);
-    drop(open);
+    let (ninth, _) = tokio::join!(phone.called(&local, &phones), async { drop(open) });
+    drop(ninth);
 
     let (mut program, device) = phone.called(&local, &phones).await;
     program.write(b"asked").await.unwrap();
@@ -196,9 +187,9 @@ async fn only_the_device_that_started_a_thread_gets_its_calls() {
     let mut phone = connect(&url, &phone_token, "phone").await;
     let (_program, _device) = phone.called(&local, &phones).await;
     local.revoke_client("phone").await.unwrap();
-    assert_eq!(refused(&local, &phones).await, DeviceCallRefusal::NotPassed);
+    assert_eq!(refused(&local, &phones).await, DeviceCallRefusal::Refused);
     let (mut again, _) = paired(&local, &url, "phone").await;
-    assert_eq!(refused(&local, &phones).await, DeviceCallRefusal::NotPassed);
+    assert_eq!(refused(&local, &phones).await, DeviceCallRefusal::Refused);
     again.hears_nothing().await;
 
     let host_code = invite(&local, ClientKind::Host, Access::FullAccess).await;
@@ -228,8 +219,91 @@ async fn only_the_device_that_started_a_thread_gets_its_calls() {
     let listed = project.threads().await.unwrap();
     let listed = listed.iter().find(|thread| thread.id == laptops).unwrap();
     project.delete(listed, false).await.unwrap();
-    assert_eq!(
-        refused(&local, &laptops).await,
-        DeviceCallRefusal::NotPassed
-    );
+    drop(laptop.called(&local, &laptops).await);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_thread_made_from_a_device_s_thread_reaches_that_device_or_nothing() {
+    let dir = tempdir::Dir::new();
+    let repo = dir.path().join("repo");
+    seed_repo(&repo);
+    let (_service, local) = start_service(&dir.path().join("a")).await;
+    let url = format!("ws://127.0.0.1:{}", remote_on_free(&local).await);
+    let (mut phone, _) = paired(&local, &url, "phone").await;
+    let (mut laptop, _) = paired(&local, &url, "laptop").await;
+    let opened = async |host: &remote::Host, id: &str| {
+        let project = host.project(&repo).await.unwrap();
+        let thread = project.open(id).await.unwrap();
+        wait(&thread, completed(1)).await;
+        thread
+    };
+    let phones = begin(&phone.device, &repo, true).await;
+    let plain = begin(&laptop.device, &repo, false).await;
+
+    let source = opened(&phone.device, &phones).await;
+    let side = source.side_chat(None).await.unwrap();
+    let mine = source.fork(1, None).await.unwrap();
+    for thread in [&side, &mine] {
+        drop(phone.called(&local, thread).await);
+    }
+    let other = opened(&laptop.device, &phones).await;
+    let theirs = other.fork(1, None).await.unwrap();
+    let aside = other.side_chat(None).await.unwrap();
+    let here = opened(&local, &phones).await.fork(1, None).await.unwrap();
+    let middle = laptop.device.project(&repo).await.unwrap();
+    let middle = middle.open(&theirs).await.unwrap();
+    tell(&middle, "Go on").await;
+    let turns = wait(&middle, completed(1)).await.turns;
+    let next = middle
+        .fork(turns.last().unwrap().number, None)
+        .await
+        .unwrap();
+    let project = local.project(&repo).await.unwrap();
+    let listed = project.threads().await.unwrap();
+    let middle = listed.iter().find(|thread| thread.id == theirs).unwrap();
+    project.delete(middle, false).await.unwrap();
+    for (name, thread) in [
+        ("a fork of a deleted fork", &next),
+        ("a side chat", &aside),
+        ("a local fork", &here),
+        ("a deleted fork", &theirs),
+    ] {
+        let refusal = refused(&local, thread).await;
+        assert_eq!(refusal, DeviceCallRefusal::Refused, "{name}");
+    }
+    let copy = opened(&laptop.device, &plain).await;
+    let copy = copy.fork(1, None).await.unwrap();
+    let listed = listed.iter().find(|thread| thread.id == plain).unwrap();
+    project.delete(listed, false).await.unwrap();
+    assert_eq!(refused(&local, &copy).await, DeviceCallRefusal::NotPassed);
+    laptop.hears_nothing().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_moved_thread_never_reaches_the_workspace_of_the_host_it_moved_to() {
+    let dir = tempdir::Dir::new();
+    let (repo_a, repo_b, link) = super::handoff::linked_repos(dir.path()).await;
+    let _ = link.b.1.project(&repo_b).await.unwrap();
+    let url = format!("ws://127.0.0.1:{}", remote_on_free(&link.a.1).await);
+    let (phone, _) = paired(&link.a.1, &url, "phone").await;
+    let tied = begin(&phone.device, &repo_a, true).await;
+    let plain = begin(&phone.device, &repo_a, false).await;
+    let project = link.a.1.project(&repo_a).await.unwrap();
+    let mut moved = Vec::new();
+    for thread in [&tied, &plain] {
+        let thread = project.open(thread).await.unwrap();
+        wait(&thread, completed(1)).await;
+        moved.push(super::handoff::depart(&link, &thread).await);
+    }
+    let refusal = async || refused(&link.b.1, &moved[0]).await;
+    settle("the other host refuses the moved thread", async || {
+        (refusal().await == DeviceCallRefusal::Refused).then_some(())
+    })
+    .await;
+    let plain = refused(&link.b.1, &moved[1]).await;
+    assert_eq!(plain, DeviceCallRefusal::NotPassed);
+    settle("the move is noted", async || {
+        (refused(&link.a.1, &tied).await == DeviceCallRefusal::Refused).then_some(())
+    })
+    .await;
 }

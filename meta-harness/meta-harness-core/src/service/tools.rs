@@ -11,7 +11,7 @@ use crate::thread_sets::{self, Binding};
 use crate::util::TIMEOUT;
 use crate::{McpServer, ValueKind};
 
-const PARENTS: usize = 16;
+pub(super) const PARENTS: usize = 16;
 
 const REPEATS: &str = "its reason repeats a stored value.";
 
@@ -45,7 +45,7 @@ pub(crate) async fn inherited(
 ) -> Result<Option<Binding>, String> {
     let mut from = thread.to_owned();
     for _ in 0..PARENTS {
-        let Some(parent) = made_by(client, &from, answer).await? else {
+        let Maker::Thread(parent) = made_by(client, &from, answer).await? else {
             return Ok(None);
         };
         let db = store.db();
@@ -57,11 +57,17 @@ pub(crate) async fn inherited(
     Ok(None)
 }
 
-async fn made_by(
+pub(super) enum Maker {
+    Thread(String),
+    Person,
+    Unknown,
+}
+
+pub(super) async fn made_by(
     client: &Client,
     thread: &str,
     answer: Duration,
-) -> Result<Option<String>, String> {
+) -> Result<Maker, String> {
     let asked = json!({"threadId": thread, "requestCompletionMarker": true});
     let read = async {
         let mut stream = client
@@ -69,12 +75,13 @@ async fn made_by(
             .await?;
         while let Some(message) = stream.recv().await {
             if message["kind"] == "snapshot" {
-                return Ok(maker(&message["projection"]));
+                let maker = maker(&message["projection"]);
+                return Ok(maker.map_or(Maker::Person, Maker::Thread));
             }
         }
         match stream.failure() {
             Some(Failure::ConnectionLost) => Err("T3 closed the connection.".to_owned()),
-            Some(Failure::Refused(..)) | None => Ok(None),
+            Some(Failure::Refused(..)) | None => Ok(Maker::Unknown),
         }
     };
     tokio::time::timeout(answer, read)

@@ -9,7 +9,7 @@ use tokio::sync::{Mutex, Notify};
 use tokio::time::Instant;
 
 use super::{Shared, agents, carry::LAST_RETRY, to, tools};
-use crate::device_threads;
+use crate::device_threads::{Pairing, Starting};
 use crate::instruction_sources::{self, Found};
 use crate::store::{Store, failed};
 use crate::t3::Client;
@@ -87,12 +87,12 @@ impl ThreadSets {
         thread: &str,
         tried: Option<&Binding>,
         earlier: Option<Binding>,
-    ) -> Result<(), String> {
-        match (project.is_listed(thread).await, earlier) {
+    ) -> Result<bool, String> {
+        let never_ran = match (project.is_listed(thread).await, earlier) {
             (Ok(false), _) => {
                 instruction_sources::forget(&store.db(), thread)?;
-                device_threads::forget(&store.db(), thread)?;
                 thread_sets::forget(&store.db(), thread)?;
+                true
             }
             (Ok(true), Some(earlier)) => {
                 let unused = project.open(thread).await?.unused();
@@ -101,14 +101,16 @@ impl ThreadSets {
                 if unused && thread_sets::bound(&db, thread)?.as_ref() == tried {
                     thread_sets::set(&db, thread, Some(&earlier))?;
                 }
+                unused
             }
-            (Ok(true), None) => {}
+            (Ok(true), None) => false,
             (Err(_), _) => {
                 self.threads.lock().await.removed.insert(thread.to_owned());
+                false
             }
-        }
+        };
         self.wake();
-        Ok(())
+        Ok(never_ran)
     }
 
     pub(crate) async fn follow(
@@ -428,7 +430,9 @@ pub(super) async fn branched(
     shared: &Shared,
     thread: &Thread,
     id: String,
+    device: Option<Pairing>,
 ) -> Result<Value, String> {
+    shared.device_threads.branch(thread.id(), &id, device)?;
     thread_sets::copy(&shared.store.db(), thread.id(), &id)?;
     note_begun(shared, thread, &id).await;
     shared.thread_sets.wake();
@@ -451,20 +455,30 @@ pub(super) async fn start(
     shared: &Shared,
     project: &Project,
     mut start: StartThread,
-    device: Option<&str>,
+    device: Option<Pairing>,
 ) -> Result<(String, Option<Thread>), String> {
     let (id, left) = project.place(start.thread.as_deref()).await?;
-    device_threads::started(&shared.store.db(), &id, device)?;
+    let starting = shared.device_threads.begin(&id, device)?;
     let earlier = earlier(shared, &id, left.as_ref()).await?;
     let changes = std::mem::take(&mut start.changes);
     let turned = changes.servers.clone();
-    let binding = shared.store.rebind(&id, |offered, earlier| {
+    let bound = shared.store.rebind(&id, |offered, earlier| {
         Ok(offered.switched(earlier, &start.set, changes, &turned))
-    })?;
+    });
     shared.thread_sets.wake();
-    let tools = tools(shared, &id)?;
+    let prepared = bound.and_then(|binding| Ok((binding, tools(shared, &id)?)));
+    let (binding, tools) = match prepared {
+        Ok(prepared) => prepared,
+        Err(error) => {
+            starting.map_or(Ok(()), Starting::undo)?;
+            return Err(error);
+        }
+    };
     if let Err(error) = project.launch(&id, left, start, &tools).await {
-        unlaunched(shared, project, &id, binding.as_ref(), earlier).await;
+        let never_ran = unlaunched(shared, project, &id, binding.as_ref(), earlier).await;
+        if never_ran && !crate::remote::answer_lost(&error) {
+            starting.map_or(Ok(()), Starting::undo)?;
+        }
         return Err(error);
     }
     let thread = match project.open_started(&id).await {
@@ -586,12 +600,13 @@ pub(super) async fn unlaunched(
     thread: &str,
     tried: Option<&Binding>,
     earlier: Option<Binding>,
-) {
+) -> bool {
     let sets = &shared.thread_sets;
     let restored = sets.unlaunched(&shared.store, project, thread, tried, earlier);
-    if let Err(error) = restored.await {
+    restored.await.unwrap_or_else(|error| {
         eprintln!("meta: thread {thread} keeps the set of a launch that failed: {error}");
-    }
+        false
+    })
 }
 
 pub(super) async fn counted(shared: &Shared) -> Result<BTreeMap<String, u64>, String> {
@@ -602,13 +617,11 @@ pub(super) async fn counted(shared: &Shared) -> Result<BTreeMap<String, u64>, St
 
 pub(super) fn removed(store: &Store, thread: &str) -> Result<(), String> {
     instruction_sources::forget(&store.db(), thread)?;
-    device_threads::forget(&store.db(), thread)?;
     thread_sets::drop_removed(&store.db(), thread)
 }
 
 pub(super) fn forget(shared: &Shared, thread: &str) -> Result<(), String> {
     instruction_sources::forget(&shared.store.db(), thread)?;
-    device_threads::forget(&shared.store.db(), thread)?;
     thread_sets::forget(&shared.store.db(), thread)
 }
 

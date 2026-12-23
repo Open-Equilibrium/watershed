@@ -23,6 +23,7 @@ pub(super) fn open() -> Result<Connection, Failure> {
         writer: Box::new(stream.try_clone().map_err(failed)?),
         reader: Box::new(BufReader::new(stream)),
         unanswered: || failed("Liquid closed the channel without an answer."),
+        _ends: None,
     })
 }
 

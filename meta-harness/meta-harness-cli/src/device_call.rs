@@ -1,7 +1,7 @@
-use std::path::Path;
 use std::time::Duration;
 
-use meta_harness_core::{CONNECTION_FILE, DeviceCallRefusal, DeviceLine, default_home};
+use meta_harness_core::remote::connection_lost;
+use meta_harness_core::{DeviceCallRefusal, DeviceLine, default_home};
 use serde_json::{Value, json};
 use tokio::io::{AsyncRead, AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _};
 
@@ -31,6 +31,7 @@ async fn relay(
     let (state, line) = match open(thread).await {
         Ok(Ok(line)) => (json!({"state": "open"}), Some(line)),
         Ok(Err(refusal)) => (json!({"state": refusal}), None),
+        Err(error) if connection_lost(&error) => (json!({"state": "unreachable"}), None),
         Err(error) => (json!({"state": "failed", "error": error}), None),
     };
     say(&mut out, &state).await?;
@@ -41,11 +42,8 @@ async fn relay(
 }
 
 async fn open(thread: &str) -> Result<Result<DeviceLine, DeviceCallRefusal>, String> {
-    let home = default_home()?;
-    if !Path::new(&home).join(CONNECTION_FILE).exists() {
-        return Ok(Err(DeviceCallRefusal::NotPassed));
-    }
-    crate::connect(&home).await?.call_device(thread).await
+    let host = crate::connect(&default_home()?).await?;
+    host.call_device(thread).await
 }
 
 async fn say(out: &mut (impl AsyncWrite + Unpin), state: &Value) -> Result<(), String> {
@@ -59,11 +57,11 @@ fn gone(error: std::io::Error) -> String {
 }
 
 async fn pass(
-    mut line: DeviceLine,
+    line: DeviceLine,
     mut program: impl AsyncRead + Unpin,
     mut out: impl AsyncWrite + Unpin,
 ) -> Result<(), String> {
-    let writer = line.writer();
+    let (mut line, mut writer) = line.split();
     let (moved, mut idle) = tokio::sync::watch::channel(());
     let asks = async {
         let mut part = vec![0; PART];

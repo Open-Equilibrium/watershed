@@ -1,7 +1,8 @@
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
 use super::{Access, ClientKind, digest, new_token, random, same};
+use crate::device_threads::Pairing;
 use crate::store::{count, failed, sql};
 
 const CODE_TTL_MS: u64 = 5 * 60_000;
@@ -195,13 +196,30 @@ pub(crate) fn paired(db: &Connection, name: &str) -> Result<bool, String> {
 }
 
 pub(crate) fn revoke(db: &Connection, name: &str) -> Result<bool, String> {
-    crate::device_threads::forget_client(db, name)?;
-    db.execute("DELETE FROM host_label WHERE client = ?1", [name])
+    let tx = db.unchecked_transaction().map_err(failed)?;
+    tx.execute("DELETE FROM host_label WHERE client = ?1", [name])
         .map_err(failed)?;
-    let removed = db
+    let removed = tx
         .execute("DELETE FROM client WHERE name = ?1", [name])
         .map_err(failed)?;
+    tx.commit().map_err(failed)?;
     Ok(removed > 0)
+}
+
+pub(crate) fn pairing(db: &Connection, name: &str) -> Result<Option<Pairing>, String> {
+    db.query_row(
+        "SELECT created_ms FROM client WHERE name = ?1",
+        [name],
+        |row| row.get(0),
+    )
+    .optional()
+    .map(|since_ms| {
+        since_ms.map(|since_ms| Pairing {
+            client: name.to_owned(),
+            since_ms,
+        })
+    })
+    .map_err(failed)
 }
 
 pub(crate) fn clients(db: &Connection) -> Result<Vec<ClientInfo>, String> {

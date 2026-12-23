@@ -35,7 +35,7 @@ mod handles;
 pub(crate) mod preview;
 pub(crate) mod traffic;
 
-pub use device_calls::{DeviceLine, DeviceWriter};
+pub use device_calls::{DeviceLine, DeviceReader, DeviceWriter};
 pub use handles::{Git, Project, Thread};
 pub use preview::Preview;
 use traffic::{Counted, Heard, Line};
@@ -114,7 +114,10 @@ impl Endpoint {
                 let read = tokio::task::spawn_blocking(move || std::fs::read_to_string(file))
                     .await
                     .map_err(|_| "Could not read the Meta-Harness connection file.")?;
-                let text = read.map_err(|_| {
+                let text = read.map_err(|error| {
+                    if error.kind() != std::io::ErrorKind::NotFound {
+                        return format!("Could not read {}: {error}", path.display());
+                    }
                     format!(
                         "Meta-Harness is not running: {} is missing. Start it with \"meta serve\", \
                      or with \"meta service install\" for the login service, whose log is \

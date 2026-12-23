@@ -19,7 +19,7 @@ pub const API_HEADER: &str = "meta-harness-api";
 
 pub const PAIRING_HEADER: &str = "meta-harness-pairing";
 
-pub const API_VERSION: u32 = 50;
+pub const API_VERSION: u32 = 52;
 
 pub const UNKNOWN_REQUEST: &str = "Meta-Harness does not understand this request";
 
@@ -38,6 +38,7 @@ pub struct DeviceCall {
 #[serde(rename_all = "snake_case")]
 pub enum DeviceCallRefusal {
     NotPassed,
+    Refused,
     Away,
     Busy,
 }
@@ -332,6 +333,7 @@ pub(crate) enum HostsCall {
         thread: String,
         handoff: String,
     },
+    RefuseDeviceCalls(String),
     Revoke(String),
     Add {
         address: String,

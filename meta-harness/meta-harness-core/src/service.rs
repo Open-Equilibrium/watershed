@@ -33,6 +33,7 @@ use crate::api::{
 };
 use crate::backlog::{self, MOST_BYTES};
 use crate::config::{Homes, Person, provider_instances, sign_out_codex};
+use crate::device_threads::{DeviceThreads, Pairing};
 use crate::hosts::{self, Access, Links};
 use crate::store::{Store, now_ms};
 
@@ -109,6 +110,7 @@ struct Shared {
     remote_handshakes: Arc<tokio::sync::Semaphore>,
     detached: std::sync::Mutex<Vec<tokio::task::AbortHandle>>,
     device_calls: device_calls::DeviceCalls,
+    device_threads: DeviceThreads,
     liq: PathBuf,
 }
 
@@ -146,6 +148,10 @@ impl Service {
         let links = Links::new(name.clone(), links_t3, links_home);
         let liq = format!("liq{}", std::env::consts::EXE_SUFFIX);
         let liq = config.relay.with_file_name(liq);
+        let device_threads = DeviceThreads::new(&config.home, config.relay.clone());
+        if let Err(error) = device_threads.renew() {
+            eprintln!("meta: {error}");
+        }
         let tools = config::Tools::new(crate::relay::Relay {
             program: config.relay,
             home: config.home.clone(),
@@ -198,6 +204,7 @@ impl Service {
             remote_handshakes: Arc::new(tokio::sync::Semaphore::new(HANDSHAKES)),
             detached: std::sync::Mutex::default(),
             device_calls: device_calls::DeviceCalls::default(),
+            device_threads,
             liq,
         });
         let remembered = hosts::remote_port(&shared.store.db())?;
@@ -586,19 +593,6 @@ pub(super) fn keep(threads: &mut Vec<(String, Thread)>, thread: Thread) {
     threads.drain(..excess);
 }
 
-impl Shared {
-    async fn call_device(
-        &self,
-        thread: &str,
-    ) -> Result<Result<device_calls::Line, api::DeviceCallRefusal>, String> {
-        let client = crate::device_threads::device(&self.store.db(), thread)?;
-        Ok(match client {
-            Some(client) => self.device_calls.call(&client, thread).await,
-            None => Err(api::DeviceCallRefusal::NotPassed),
-        })
-    }
-}
-
 struct Session {
     shared: Arc<Shared>,
     client: String,
@@ -680,6 +674,13 @@ impl Session {
             Ok(&self.client)
         } else {
             Err("Only a paired device can take the calls of a thread.".to_owned())
+        }
+    }
+
+    fn pairing(&self) -> Result<Option<Pairing>, String> {
+        match self.caller {
+            Caller::Device => hosts::pairing(&self.shared.store.db(), &self.client),
+            Caller::Local | Caller::Host(_) => Ok(None),
         }
     }
 
@@ -839,6 +840,10 @@ impl Session {
             HostsCall::Adopted { thread, handoff } => {
                 let (_, handle) = self.arrived(&thread).await?;
                 to(adoption::adopted(shared, &handle, &handoff).await?)
+            }
+            HostsCall::RefuseDeviceCalls(thread) => {
+                self.arrived(&thread).await?;
+                to(shared.device_threads.refuse(&thread)?)
             }
             HostsCall::Revoke(name) => {
                 let had_client = shared.links.revoke(&shared.store, &name).await?;
@@ -1043,7 +1048,12 @@ impl Session {
             ProjectCall::Threads => to(project.threads().await?),
             ProjectCall::Find => to(()),
             ProjectCall::Start(start) => {
-                let device = start.device_calls.then(|| self.device()).transpose()?;
+                let device = if start.device_calls {
+                    self.device()?;
+                    self.pairing()?
+                } else {
+                    None
+                };
                 let (id, thread) = sets::start(&self.shared, &project, start, device).await?;
                 if let Some(thread) = thread {
                     self.keep(thread).await;
@@ -1059,10 +1069,12 @@ impl Session {
                     .lock()
                     .await
                     .retain(|(known, _)| *known != thread.id);
+                self.shared.settle_device_calls(&thread.id).await;
                 project.delete(&thread, worktree).await?;
                 to(sets::removed(&self.shared.store, &thread.id)?)
             }
             ProjectCall::DeleteUnused(thread) => {
+                self.shared.settle_device_calls(&thread).await;
                 let deleted = project.delete_unused(&thread).await?;
                 if deleted {
                     self.threads
@@ -1140,11 +1152,11 @@ impl Session {
             ThreadCall::Snapshot => sets::described(&self.shared, &thread, thread.snapshot()).await,
             ThreadCall::Fork { turn, thread: id } => {
                 let id = thread.fork(turn, id).await?;
-                sets::branched(&self.shared, &thread, id).await
+                sets::branched(&self.shared, &thread, id, self.pairing()?).await
             }
             ThreadCall::SideChat(id) => {
                 let id = thread.side_chat(id).await?;
-                sets::branched(&self.shared, &thread, id).await
+                sets::branched(&self.shared, &thread, id, self.pairing()?).await
             }
             ThreadCall::SetTools {
                 set,

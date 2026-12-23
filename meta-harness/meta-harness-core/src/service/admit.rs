@@ -41,6 +41,7 @@ impl Caller {
                         | HostsCall::Carry { .. }
                         | HostsCall::CarryTools { .. }
                         | HostsCall::Adopted { .. }
+                        | HostsCall::RefuseDeviceCalls(_)
                 )
             ),
         }
