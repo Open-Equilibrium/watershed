@@ -1,4 +1,3 @@
-import itertools
 import json
 import os
 import re
@@ -9,6 +8,8 @@ import tempfile
 import tomllib
 import unittest
 from pathlib import Path
+
+from scripts.mac_check import all_steps, field, jobs, run_text
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -104,53 +105,12 @@ def workflow_text() -> str:
     return (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
 
 
-def jobs(workflow: str) -> dict[str, list[str]]:
-    result: dict[str, list[str]] = {}
-    for line in workflow.split("\njobs:\n", 1)[1].splitlines():
-        if re.fullmatch(r"  [\w-]+:", line):
-            result[line.strip(" :")] = []
-        else:
-            result[list(result)[-1]].append(line)
-    return result
-
-
-def all_steps(workflow: str) -> dict[str, dict[str, list[str]]]:
-    anchors, result = {}, {}
-    for job, lines in jobs(workflow).items():
-        steps = []
-        for line in lines[lines.index("    steps:") + 1:]:
-            if line.startswith("      - "):
-                steps.append([line])
-            elif steps:
-                steps[-1].append(line)
-        result[job] = {}
-        for step in steps:
-            head = step[0][8:]
-            if head.startswith("&"):
-                step = anchors[head[1:]] = [f"      - {step[1].strip()}", *step[2:]]
-            elif head.startswith("*"):
-                step = anchors[head[1:]]
-            result[job][step[0].removeprefix("      - name: ")] = step
-    return result
-
-
 def step_lines(workflow: str, name: str, job: str | None = None) -> list[str]:
     return next(steps[name] for other, steps in all_steps(workflow).items() if job in (None, other) and name in steps)
 
 
-def field(lines: list[str], key: str) -> str | None:
-    return next((line.split(": ", 1)[1] for line in lines if re.match(rf"\s+(- )?{key}: ", line)), None)
-
-
 def step_run(workflow: str, name: str, job: str | None = None) -> str:
-    lines = step_lines(workflow, name, job)
-    start = next(index for index, line in enumerate(lines) if line.startswith("        run:"))
-    style = lines[start][13:].strip()
-    if style not in ("|", ">-"):
-        return style
-    body = list(itertools.takewhile(lambda line: line.startswith("          ") or not line.strip(), lines[start + 1:]))
-    body = [line[10:] for line in body]
-    return (" " if style == ">-" else "\n").join(body).strip()
+    return run_text(step_lines(workflow, name, job))
 
 
 class CiWorkflowContractTest(unittest.TestCase):
