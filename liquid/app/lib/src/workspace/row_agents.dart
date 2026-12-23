@@ -335,6 +335,12 @@ class RowAgents(final WorkspaceState _workspace, final SessionState _session)
       );
       return;
     }
+    if (start.state == .sending && start.thread != target.thread) {
+      await _workspace.workspace.unsendStart(
+        start: start.id,
+        thread: start.thread!,
+      );
+    }
     final sends = await _workspace.workspace.sendStart(
       start: start.id,
       thread: target.thread,
