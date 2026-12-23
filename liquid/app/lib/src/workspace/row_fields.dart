@@ -18,6 +18,7 @@ import 'lookup.dart';
 import 'moved_rows.dart' show movedLinks;
 import 'table_cells.dart';
 import 'table_data.dart';
+import 'values_menu.dart';
 import 'workspace_state.dart';
 
 class const RowFields({
@@ -333,6 +334,21 @@ class _RowFieldsState() extends State<RowFields> {
                 : _closePick();
           },
           onClear: () => _pickDay(field, null),
+          onClose: _closePick,
+          onTab: (_) => _closePick(),
+        ),
+      ),
+      .select when field.several => _picked(
+        field,
+        held,
+        height: SelectPicker.heightFor(field.options.length, several: true),
+        menu: () => ValuesMenu(
+          key: ValueKey('values menu ${field.id}'),
+          data: _data,
+          field: field,
+          row: widget.row,
+          text: _pickText,
+          onChanged: _changed,
           onClose: _closePick,
           onTab: (_) => _closePick(),
         ),

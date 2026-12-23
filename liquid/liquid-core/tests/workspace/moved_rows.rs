@@ -1,9 +1,9 @@
 use std::slice::from_ref;
 
 use liquid_core::{
-    Actor, Allows, AreaId, BlockId, Cell, Created, Error, FieldId, FieldKind, FieldMove, Found,
-    Grant, Mutation, Origin, PageId, Permission, Place, ProposalId, Request, RoleId, RowId, Since,
-    StaysBehind, Target, Template,
+    Actor, Allows, AreaId, BlockId, Cell, Copied, CopiedPart, Created, Error, FieldId, FieldKind,
+    FieldMove, Found, Grant, Mutation, Origin, PageId, Permission, Place, ProposalId, Request,
+    RoleId, RowId, Since, StaysBehind, Target, Template, ValueChange,
 };
 
 use crate::common::*;
@@ -886,4 +886,121 @@ fn rows_that_link_to_each_other_move_together_and_none_moves_twice() {
     assert!(titles(&mut s.w, &s.tickets).is_empty());
     assert_eq!(titles(&mut s.w, &s.requests), ["First", "Second"]);
     assert_eq!(texts(&mut s.w, &page), [["Blocks: First"]]);
+}
+
+fn several(w: &mut Workspace, table: &BlockId, field: &FieldId, several: bool) {
+    let holds = Mutation::SetFieldSeveral {
+        block: table.clone(),
+        field: field.clone(),
+        several,
+        rest: None,
+    };
+    apply(w, holds).unwrap();
+}
+
+#[test]
+fn of_several_values_those_known_there_go_along_and_the_rest_into_the_page() {
+    let mut s = support();
+    let from = field(&mut s.w, &s.tickets, "Labels", FieldKind::Select);
+    let to = field(&mut s.w, &s.requests, "Labels", FieldKind::Select);
+    let (epics, _) = table(&mut s.w, &s.page, "Epics");
+    let all_epics = linking(&mut s.w, &s.tickets, "Epics", &epics);
+    let one_epic = linking(&mut s.w, &s.requests, "Epic", &epics);
+    several(&mut s.w, &s.tickets, &from, true);
+    several(&mut s.w, &s.requests, &to, true);
+    several(&mut s.w, &s.requests, &one_epic, false);
+    let export = option(&mut s.w, &s.tickets, &from, "Export");
+    let customer = option(&mut s.w, &s.tickets, &from, "Customer");
+    let there = option(&mut s.w, &s.requests, &to, "Export");
+    let linked = ["Import", "Sign-in"].map(|name| named(&mut s.w, &epics, name));
+    let row = named(&mut s.w, &s.tickets, "CSV export breaks");
+    let labels = Cell::Options(vec![export, customer]);
+    set_cell(&mut s.w, &s.tickets, &row, &from, labels);
+    let links = Cell::Links(linked.to_vec());
+    set_cell(&mut s.w, &s.tickets, &row, &all_epics, links);
+    let page = s.w.row_page(&s.tickets, &row).unwrap();
+
+    let offer = s.w.move_offer(&s.tickets, from_ref(&row), &s.requests);
+    let offer = offer.unwrap();
+    let labels = offer.fields.iter().find(|field| field.field == from);
+    let landing = &labels.unwrap().into[0];
+    assert_eq!((&*landing.shown, &*landing.left), ("Export", "Customer"));
+
+    let fields = vec![(from, into(&to)), (all_epics, into(&one_epic))];
+    move_rows(&mut s.w, &s.tickets, &[row], &s.requests, fields);
+
+    let rows = s.w.rows(&s.requests, &all()).unwrap().rows;
+    assert_eq!(rows[0].cell(&to), Some(&Cell::Options(vec![there])));
+    assert_eq!(rows[0].cell(&one_epic), None);
+    assert_eq!(
+        texts(&mut s.w, &page),
+        [["Labels: Customer", "Epics: Import, Sign-in"]]
+    );
+}
+
+#[test]
+fn a_link_to_a_moved_row_stays_when_another_is_taken_out_or_only_one_may_stay() {
+    let mut s = support();
+    let (epics, _) = table(&mut s.w, &s.page, "Epics");
+    let link = linking(&mut s.w, &epics, "Tickets", &s.tickets);
+    let [first, second] = ["First", "Second"].map(|name| named(&mut s.w, &s.tickets, name));
+    let epic = named(&mut s.w, &epics, "Export");
+    let both = Cell::Links(vec![first.clone(), second.clone()]);
+    set_cell(&mut s.w, &epics, &epic, &link, both);
+    move_rows(
+        &mut s.w,
+        &s.tickets,
+        from_ref(&first),
+        &s.requests,
+        Vec::new(),
+    );
+
+    let taken_out = Mutation::ChangeValues {
+        block: epics.clone(),
+        row: epic,
+        cells: Vec::new(),
+        values: vec![ValueChange {
+            field: link.clone(),
+            add: Cell::Empty,
+            remove: Cell::Links(vec![second]),
+        }],
+    };
+    apply(&mut s.w, taken_out).unwrap();
+    several(&mut s.w, &epics, &link, false);
+
+    let rows = s.w.rows(&epics, &all()).unwrap().rows;
+    assert_eq!(rows[0].links[0].1[0].id, first);
+    assert_eq!(rows[0].links[0].1[0].table, Some(s.requests));
+}
+
+#[test]
+fn rows_of_a_template_stay_in_it() {
+    let mut s = support();
+    named(&mut s.w, &s.tickets, "CSV export breaks");
+    let save = Mutation::DuplicatePage {
+        id: None,
+        page: s.page.clone(),
+        template: true,
+        with: Copied {
+            tables: vec![CopiedPart {
+                part: s.tickets.clone(),
+                rows: true,
+            }],
+            ..Copied::default()
+        },
+    };
+    let Created::Page(template) = created(&mut s.w, save) else {
+        panic!("a template")
+    };
+    let views = s.w.views(&template, 0, 10).unwrap();
+    let known = [&s.tickets, &s.requests];
+    let copied = views.iter().find(|view| !known.contains(&&view.block));
+    let copy = copied.unwrap().block.clone();
+    let row = s.w.rows(&copy, &all()).unwrap().rows[0].id.clone();
+
+    let out = moving(&copy, from_ref(&row), &s.requests, Vec::new());
+    assert_eq!(apply(&mut s.w, out).unwrap_err(), Error::NotAllowed);
+    let row = named(&mut s.w, &s.requests, "Dark mode");
+    let offer = s.w.move_offer(&s.requests, from_ref(&row), &copy);
+    assert_eq!(offer.unwrap_err(), Error::NotAllowed);
 }

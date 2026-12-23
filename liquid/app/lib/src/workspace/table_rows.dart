@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../rust/api/database.dart';
 import '../rust/api/workspace.dart';
 import 'follow.dart';
+import 'table_data.dart';
 import 'table_groups.dart';
 import 'windowed_list.dart';
 import 'workspace_state.dart';
@@ -41,6 +42,7 @@ class TableRows({
   );
 
   GroupLines? _lines;
+  bool _several = false;
   Map<String, BridgeComputed> _totals = const {};
   int? _allRows;
   bool _incomplete = false;
@@ -53,6 +55,27 @@ class TableRows({
   int? get count => _window.count;
 
   BridgeRow? at(int index) => _window.at(index);
+
+  BridgeCell? groupAt(int index) => _lines?.groupOf(index)?.value;
+
+  String? keyAt(int index) => switch (_window.peek(index)) {
+    final row? => _lineKey(index, row),
+    null => null,
+  };
+
+  String _lineKey(int index, BridgeRow row) => _several && _lines != null
+      ? '${rowKey(row)}#${groupAt(index)?.text ?? ''}'
+      : rowKey(row);
+
+  int? indexOf(String key) {
+    final group = key.lastIndexOf('#');
+    if (group < 0) return indexWhere((row) => rowKey(row) == key);
+    final id = key.substring(0, group);
+    return _window.indexOf(
+          (index, row) => rowKey(row) == id && _lineKey(index, row) == key,
+        ) ??
+        indexWhere((row) => rowKey(row) == id);
+  }
 
   int? indexWhere(bool Function(BridgeRow row) test) =>
       _window.indexWhere(test);
@@ -127,6 +150,7 @@ class TableRows({
     var lines = _lines;
     final follows = <BridgeResource>[];
     if (start == 0 || lines == null) {
+      _several = grouped.several;
       final groups = await state.read(
         query(
           .groups,

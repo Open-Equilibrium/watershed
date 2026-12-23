@@ -29,6 +29,7 @@ pub enum BridgeCellKind {
     Checkbox,
     Files,
     Links,
+    Options,
     Agent,
     Id,
 }
@@ -53,6 +54,8 @@ pub struct BridgeCell {
     pub checked: bool,
     pub files: Vec<BridgeMedia>,
     pub links: Vec<BridgeLinkedRow>,
+    #[frb(default = "const []")]
+    pub options: Vec<String>,
     pub worker: Option<BridgeWorker>,
     #[frb(default = false)]
     pub shared: bool,
@@ -75,6 +78,9 @@ pub enum BridgeMatch {
     Above,
     Below,
     ThisRow,
+    AnyOf,
+    AllOf,
+    NoneOf,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -134,10 +140,15 @@ pub struct BridgeFieldTotal {
     pub formula: Option<String>,
 }
 
+#[frb]
 #[derive(Debug, Clone, PartialEq)]
 pub struct BridgeGroup {
     pub value: BridgeCell,
     pub count: i64,
+    #[frb(default = 0)]
+    pub again: i64,
+    #[frb(default = 0)]
+    pub spread: i64,
     pub rows: Vec<BridgeRow>,
     pub totals: Vec<BridgeComputed>,
 }
@@ -160,6 +171,8 @@ pub struct BridgeField {
     pub link: Option<String>,
     #[frb(default = "")]
     pub prefix: String,
+    #[frb(default = false)]
+    pub several: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

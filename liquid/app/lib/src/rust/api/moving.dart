@@ -44,18 +44,24 @@ class BridgeLanding {
   final String field;
   final String name;
   final String shown;
+  final String left;
   final PlatformInt64 lost;
 
   const BridgeLanding({
     required this.field,
     required this.name,
     required this.shown,
+    required this.left,
     required this.lost,
   });
 
   @override
   int get hashCode =>
-      field.hashCode ^ name.hashCode ^ shown.hashCode ^ lost.hashCode;
+      field.hashCode ^
+      name.hashCode ^
+      shown.hashCode ^
+      left.hashCode ^
+      lost.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -65,6 +71,7 @@ class BridgeLanding {
           field == other.field &&
           name == other.name &&
           shown == other.shown &&
+          left == other.left &&
           lost == other.lost;
 }
 

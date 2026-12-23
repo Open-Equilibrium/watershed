@@ -9,7 +9,7 @@ const ADDRESS: &str = "address";
 const ENVIRONMENT: &str = "environment";
 const THREAD: &str = "thread";
 const SEEN: &str = "seen";
-const HEIGHT: &str = "height";
+pub(crate) const HEIGHT: &str = "height";
 
 pub const MAX_CONVERSATION_TEXT: usize = 1_000;
 pub const MIN_CONVERSATION_HEIGHT: u16 = 360;
@@ -76,6 +76,13 @@ pub(crate) fn create(
     let entry = model::insert(doc, BLOCKS, block.as_str(), &fields)?;
     doc.put_object(&entry, SEEN, ObjType::Map)?;
     conversation.map_or(Ok(()), |conversation| put(doc, &entry, conversation))
+}
+
+pub(crate) fn keep_seen(doc: &mut AutoCommit, entry: &ObjId) -> Result<(), Error> {
+    if model::child(doc, entry, SEEN).is_none() {
+        doc.put_object(entry, SEEN, ObjType::Map)?;
+    }
+    Ok(())
 }
 
 fn entry(doc: &AutoCommit, block: &BlockId) -> Result<ObjId, Error> {

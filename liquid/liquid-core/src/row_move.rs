@@ -12,12 +12,15 @@ use crate::model::{self, DELETED, SORT};
 use crate::numbering;
 use crate::shown_id::NumberedId;
 use crate::store::Store;
+use crate::template_read::Threads;
+use crate::template_write::Spot;
+use crate::values;
 use crate::workspace::{Workspace, Written};
 use crate::workspace_markdown::PAGE_LINK;
 use crate::workspace_table::table_changed;
 use crate::{
-    BlockId, Cell, Changed, Created, Document, Error, Field, FieldId, FieldKind, OptionId, PageId,
-    Place, RowId, RowPlace, TextMark, TextStyle, ViewId,
+    BlockId, Cell, Changed, Copied, Created, Document, Error, Field, FieldId, FieldKind, OptionId,
+    PageId, Place, RowId, RowPlace, TextMark, TextStyle, ViewId,
 };
 
 pub const MAX_MOVED_ROWS: usize = 1_000;
@@ -242,20 +245,69 @@ fn take_in(
     Ok(row)
 }
 
+pub(crate) struct Carried {
+    pub(crate) taken: Option<Cell>,
+    pub(crate) left: Option<Cell>,
+}
+
+impl Carried {
+    fn whole(cell: Cell) -> Self {
+        Self {
+            taken: Some(cell),
+            left: None,
+        }
+    }
+
+    fn nothing(cell: &Cell) -> Self {
+        Self {
+            taken: None,
+            left: Some(cell.clone()),
+        }
+    }
+}
+
 pub(crate) fn carried(
     (from, cell, shown): (&Field, &Cell, &str),
     (to, options): (&Field, &[(OptionId, OptionId)]),
-) -> Option<Cell> {
+) -> Carried {
     match (cell, to.kind) {
-        (Cell::Select(option), FieldKind::Select) => {
-            let chosen = options.iter().find(|(from, _)| from == option);
-            let found = chosen.map(|(_, to)| to.clone());
-            let found = found.or_else(|| to.option_like(shown));
-            found.map(Cell::Select)
+        (Cell::Select(_) | Cell::Options(_), FieldKind::Select) => {
+            let lands = |option: &str| {
+                let chosen = options.iter().find(|(from, _)| from.as_str() == option);
+                let chosen = chosen.map(|(_, to)| to.clone());
+                let chosen = chosen.filter(|chosen| to.options.iter().any(|to| to.id == *chosen));
+                chosen.or_else(|| {
+                    let known = from
+                        .options
+                        .iter()
+                        .find(|known| known.id.as_str() == option)?;
+                    to.option_like(&known.name)
+                })
+            };
+            let mut landed = Vec::new();
+            let mut left = Vec::new();
+            for option in values::ids(cell) {
+                match lands(option) {
+                    Some(to) => landed.push(to.to_string()),
+                    None => left.push(option),
+                }
+            }
+            let landed = values::distinct(landed.iter().map(String::as_str));
+            if landed.is_empty() || landed.len() > 1 && !to.several {
+                return Carried::nothing(cell);
+            }
+            Carried {
+                taken: Some(values::holding(to.kind, to.several, &landed)),
+                left: Some(values::holding(from.kind, left.len() > 1, &left))
+                    .filter(|left| *left != Cell::Empty),
+            }
         }
-        (_, FieldKind::Text) => Some(Cell::Text(shown.to_owned())),
-        (cell, kind) if from.kind == kind => Some(cell.clone()),
-        _ => None,
+        (_, FieldKind::Text) => Carried::whole(Cell::Text(shown.to_owned())),
+        (Cell::Links(linked), FieldKind::Link) if linked.len() > 1 && !to.several => {
+            Carried::nothing(cell)
+        }
+        (cell, kind) if from.kind == kind => Carried::whole(cell.clone()),
+        _ => Carried::nothing(cell),
     }
 }
 
@@ -376,11 +428,21 @@ impl<S: Store> Workspace<S> {
         Ok(None)
     }
 
+    pub(crate) fn stay_in_template(&mut self, from: &BlockId, to: &BlockId) -> Result<(), Error> {
+        let owner = self.table_template(to)?;
+        self.stays_in_template(from, owner.as_ref())?;
+        let owner = self.table_template(from)?;
+        self.stays_in_template(to, owner.as_ref())
+    }
+
     fn add_like(&mut self, table: &BlockId, field: &Field) -> Result<Field, Error> {
         let doc = self.table_doc(table)?;
         let added = database::add_field(doc, table, Place::Last, &field.name, field.kind)?;
         if field.kind == FieldKind::Number {
             database::set_format(doc, table, &added, &field.format)?;
+        }
+        if values::holds_values(field.kind) {
+            database::hold_several(doc, table, &added, field.several)?;
         }
         if field.link.is_some() {
             database::set_link(doc, table, &added, field.link.as_ref())?;
@@ -515,6 +577,7 @@ impl<S: Store> Workspace<S> {
         if rows.len() > MAX_MOVED_ROWS {
             return Err(Error::TooMany);
         }
+        self.stay_in_template(from, to)?;
         let source = self.database(from)?.ok_or(Error::NotFound)?;
         let target = self.database(to)?.ok_or(Error::NotFound)?;
         let apart = apart && self.live_table_area(from)? != self.live_table_area(to)?;
@@ -559,7 +622,14 @@ impl<S: Store> Workspace<S> {
     ) -> Result<PageId, Error> {
         let now = self.row_page(table, row)?;
         if had_text {
-            self.copy_views(page, &now, None, written)?;
+            let area = self.area_of(page)?;
+            let (from, to) = (std::slice::from_ref(page), std::slice::from_ref(&now));
+            let parts = self.read_pages(&area, from, &Copied::default(), Threads::Kept, to)?;
+            let within = Spot::Within {
+                page: &now,
+                after: None,
+            };
+            written.absorb(self.write_definition(parts, within)?);
             written.index.extend(self.unindexed_page(page)?);
         }
         written.index.extend(self.uncommented(page)?);
@@ -614,19 +684,17 @@ impl<S: Store> Workspace<S> {
             let parts = self.shown_parts(field, &shown, &cell)?;
             let text: Vec<&str> = parts.iter().map(|(text, _)| text.as_str()).collect();
             let text = text.join(", ");
-            let taken = into.as_ref().and_then(|(to, options)| {
-                let cell = carried((field, &cell, &text), (to, options))?;
-                Some((to.id.clone(), cell))
-            });
-            if let Some((to, _)) = &into
-                && taken.is_none()
-            {
-                cells.push((to.id.clone(), Cell::Empty));
-            }
-            match taken {
-                Some(taken) => cells.push(taken),
-                None if keeps => left.push((field, cell, parts)),
-                None => {}
+            let Some((to, options)) = &into else {
+                if keeps {
+                    left.push((field, cell, parts));
+                }
+                continue;
+            };
+            let carried = carried((field, &cell, &text), (to, options));
+            cells.push((to.id.clone(), carried.taken.unwrap_or(Cell::Empty)));
+            if let Some(cell) = carried.left {
+                let parts = self.shown_parts(field, &shown, &cell)?;
+                left.push((field, cell, parts));
             }
         }
 

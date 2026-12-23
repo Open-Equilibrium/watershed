@@ -4,6 +4,7 @@ use automerge::{AutoCommit, ChangeHash, ObjId, ROOT, ReadDoc, Value};
 
 use crate::app::OWNING_APP;
 use crate::connection::{self, Connection};
+use crate::inverse::Gone;
 use crate::model;
 use crate::order::Order;
 use crate::revision::{HISTORY_BATCH, Parts, RowPage, SAVE_POINT_GAP_MS, Version};
@@ -101,7 +102,7 @@ type RowThen = (BlockId, RowId, Vec<(FieldId, Cell)>);
 fn hide(doc: &mut AutoCommit, views: &[String]) -> Result<(), Error> {
     for view in views {
         if let Some(shown) = model::live(doc, model::VIEWS, view) {
-            model::mark_deleted(doc, &shown)?;
+            model::mark_lost(doc, &shown, true)?;
         }
     }
     Ok(())
@@ -405,7 +406,7 @@ impl<S: Store> Workspace<S> {
             let cell = match held(from) {
                 Cell::Empty => Some(Cell::Empty),
                 Cell::Links(_) if into.kind != FieldKind::Link => None,
-                cell => row_move::carried((from, &cell, &cell.text(from)), (into, options)),
+                cell => row_move::carried((from, &cell, &cell.text(from)), (into, options)).taken,
             };
             cells.extend(cell.map(|cell| (into.id.clone(), cell)));
         }
@@ -424,8 +425,10 @@ impl<S: Store> Workspace<S> {
         let at = (table, row);
         let mut changed = Vec::new();
         for (field, before) in self.cells_then(&place, &then, &at)? {
+            let held = now.get(field.as_str()).map_or(0, crate::values::count);
             if now.get(field.as_str()).unwrap_or(&Cell::Empty) == &before
-                || database::check_cell(self.table_doc(&at.0)?, &at.0, &field, &before).is_err()
+                || database::check_cell(self.table_doc(&at.0)?, &at.0, &field, &before, held)
+                    .is_err()
             {
                 continue;
             }
@@ -522,6 +525,7 @@ impl<S: Store> Workspace<S> {
         let row_pages = self.live_row_pages(&shown)?;
         let mut touched = Vec::new();
         let mut copied = Vec::new();
+        let mut hides = Vec::new();
         for (document, target) in targets {
             let doc = self.doc(&document)?;
             if doc.get_heads() == target {
@@ -531,15 +535,13 @@ impl<S: Store> Workspace<S> {
                 Document::Page(_) => lost_views(doc, &target, &gone),
                 _ => Vec::new(),
             };
-            let mut apart: inverse::Gone = hidden
-                .iter()
-                .map(|view| (model::VIEWS, view.clone()))
-                .collect();
+            let mut apart = Gone::new();
             if let Document::Table(table) = &document {
                 apart.extend(row_move::moved_since(doc, table, &target)?);
             }
             copied.extend(inverse::restore(doc, (&document, &apart), target)?);
             hide(doc, &hidden)?;
+            hides.extend(hidden);
             touched.push(document);
         }
         if touched.is_empty() {
@@ -547,7 +549,11 @@ impl<S: Store> Workspace<S> {
         }
         let mut workspace_changed = false;
         let mut pages = Vec::new();
-        let tables: Vec<BlockId> = self.tables()?.into_iter().map(|table| table.id).collect();
+        let tables: Vec<BlockId> = self
+            .every_table()?
+            .into_iter()
+            .map(|table| table.id)
+            .collect();
         for document in &touched {
             match document {
                 Document::Page(page) => {
@@ -584,12 +590,21 @@ impl<S: Store> Workspace<S> {
         let left: Vec<Document> = row_pages.difference(&now).cloned().collect();
         lost.extend(self.connections_of(&left)?);
         linked.extend(now.difference(&row_pages).cloned());
-        let connected = self.live_connections(&linked, &Parts::new())?;
+        let mut connected = self.live_connections(&linked, &Parts::new())?;
+        for page in &pages {
+            connected.extend(self.settle_lost(page)?);
+        }
+        let waiting = self.views_on(&linked)?.waiting;
+        let views = waiting.iter().filter(|(_, view)| hides.contains(view));
+        let left = crate::Left {
+            views: views.count(),
+            ..crate::Left::default()
+        };
         let kept: HashSet<&Connection> = connected.iter().collect();
         lost.retain(|connection| !kept.contains(connection));
-        let (left, mut linked_changes) = connection::disconnect(self, lost)?;
+        let (unlinked, mut linked_changes) = connection::disconnect(self, lost)?;
         let (linked, came) = connection::connect(self, connected)?;
-        touched.extend(left);
+        touched.extend(unlinked);
         touched.extend(linked);
         linked_changes.extend(came);
         linked_changes.extend(self.refresh_section_values(&mut touched, None)?);
@@ -627,7 +642,7 @@ impl<S: Store> Workspace<S> {
             created: None,
             changed,
             ran: Vec::new(),
-            left: crate::Left::default(),
+            left,
         })
     }
 

@@ -31,11 +31,13 @@ mod row_pages;
 mod scheduled_tasks;
 mod screen;
 mod service;
+mod several_values;
 mod skills;
 mod source;
 mod space;
 mod stream;
 mod t3;
+mod templates;
 #[cfg(feature = "test-harness")]
 mod test_entry;
 mod values;

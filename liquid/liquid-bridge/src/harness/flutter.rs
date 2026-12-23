@@ -7,7 +7,7 @@ use std::time::Duration;
 use flutter_rust_bridge::for_generated::{DartAbi, rust_auto_opaque_encode};
 
 use liquid_channel::{Failure, Request};
-use liquid_core::{AgentProfileId, AppRuntime, Created, Error, LIQUID_AI};
+use liquid_core::{AgentProfileId, AppRuntime, Changed, Created, Error, LIQUID_AI};
 use liquid_storage::Sqlite;
 use serde_json::{Map, Value, json};
 
@@ -126,20 +126,38 @@ fn ask(port: i64, asked: &[u8]) -> Result<Value, String> {
         };
         return Ok(json!({ "action": done.action, "row": row }));
     }
+    if let Some(Value::String(here)) = asked.remove("here") {
+        crate::threads::set_host(here);
+        return Ok(Value::Null);
+    }
+    if let Some(shown) = asked.remove("without_table") {
+        let (page, view) = serde_json::from_value(shown).map_err(|error| error.to_string())?;
+        let mut inner = state_of(&workspace.inner)?;
+        let done = inner.workspace.show_without_table(&page, &view);
+        done.map_err(|error| format!("{error:?}"))?;
+        inner.notify(&[Changed::Views(page)]);
+        return Ok(Value::Null);
+    }
     let request = asked.remove("agent").ok_or("neither person nor agent")?;
     let request = serde_json::from_value(request).map_err(|error| error.to_string())?;
     let host = asked.get("host").and_then(Value::as_str);
     let host = host.unwrap_or(super::AGENT_HOST);
-    agent(&workspace, host, request).map_err(|failure| failure.error)
+    let profile = asked.get("profile").and_then(Value::as_str);
+    let profile = AgentProfileId::new(profile.unwrap_or(LIQUID_AI));
+    agent(&workspace, host, &profile, request).map_err(|failure| failure.error)
 }
 
-fn agent(workspace: &LiquidWorkspace, host: &str, request: Request) -> Result<Value, Failure> {
+fn agent(
+    workspace: &LiquidWorkspace,
+    host: &str,
+    profile: &AgentProfileId,
+    request: Request,
+) -> Result<Value, Failure> {
     let mut inner = state_of(&workspace.inner).map_err(|error| Failure::new("stopped", error))?;
     let mut changed = Vec::new();
-    let built_in = AgentProfileId::new(LIQUID_AI);
     let actor = inner
         .workspace
-        .agent_actor(host, &request.thread, Some(&built_in), &mut changed);
+        .agent_actor(host, &request.thread, Some(profile), &mut changed);
     inner.notify(&changed);
     let (answer, changed) = inner
         .workspace

@@ -26,11 +26,11 @@ same_kinds! {
 mirrors! {
     (database: Database) -> BridgeDatabase { name, fields }
     (field: Field) -> BridgeField {
-        id, name, kind, options, formula, format, link, prefix,
+        id, name, kind, options, formula, format, link, prefix, several,
     }
     (option: SelectOption) -> BridgeOption { id, name, color }
     (sort: Sort) -> BridgeSort { field, descending }
-    (group: Group) -> BridgeGroup { value, count, totals, rows }
+    (group: Group) -> BridgeGroup { value, count, again, spread, totals, rows }
     (computed: (FieldId, Value)) -> BridgeComputed {
         field: computed.0.to_string(),
         value: computed.1.to_string(),
@@ -52,7 +52,7 @@ mirrors! {
         table: None,
         id, computed, page, comments,
     }
-    (group: JoinedGroup) -> BridgeGroup { value, count, totals, rows }
+    (group: JoinedGroup) -> BridgeGroup { value, count, again, spread, totals, rows }
     (tab: Tab) -> BridgeTab {
         id,
         name: tab.setup.name,
@@ -150,6 +150,10 @@ impl Mirror<BridgeCell> for Cell {
                 shared: id.shared,
                 ..text(BridgeCellKind::Id, id.to_string())
             },
+            Self::Options(options) => BridgeCell {
+                options: options.mirror(),
+                ..empty(BridgeCellKind::Options)
+            },
             Self::Files(files) => BridgeCell {
                 files: files.mirror(),
                 ..empty(BridgeCellKind::Files)
@@ -184,6 +188,7 @@ impl BridgeCell {
             checked: false,
             files: Vec::new(),
             links: Vec::new(),
+            options: Vec::new(),
             worker: None,
             shared: false,
         }
@@ -196,6 +201,7 @@ impl BridgeCell {
             BridgeCellKind::Text => Cell::Text(text()?),
             BridgeCellKind::Number => Cell::Number(self.number),
             BridgeCellKind::Select => Cell::Select(given(&self.text, "option")?),
+            BridgeCellKind::Options => Cell::Options(each_given(&self.options, "option")?),
             BridgeCellKind::Date => Cell::Date(text()?),
             BridgeCellKind::Checkbox => Cell::Checkbox(self.checked),
             BridgeCellKind::Agent => return Err("only a start fills an Agent field".into()),
@@ -256,6 +262,9 @@ impl Mirror<BridgeFilter> for Filter {
             Match::Contains(part) => (BridgeMatch::Contains, text(part), None),
             Match::Between(from, until) => (BridgeMatch::Between, text(from), Some(until)),
             Match::ThisRow => (BridgeMatch::ThisRow, None, None),
+            Match::AnyOf(cell) => (BridgeMatch::AnyOf, Some(cell), None),
+            Match::AllOf(cell) => (BridgeMatch::AllOf, Some(cell), None),
+            Match::NoneOf(cell) => (BridgeMatch::NoneOf, Some(cell), None),
         };
         BridgeFilter {
             field: self.field.mirror(),
@@ -330,6 +339,9 @@ pub(crate) fn filter(filter: &BridgeFilter) -> Result<Filter, String> {
             BridgeMatch::Contains => Match::Contains(text()?),
             BridgeMatch::Between => Match::Between(text()?, given(&filter.until, what)?),
             BridgeMatch::ThisRow => Match::ThisRow,
+            BridgeMatch::AnyOf => Match::AnyOf(cell()?),
+            BridgeMatch::AllOf => Match::AllOf(cell()?),
+            BridgeMatch::NoneOf => Match::NoneOf(cell()?),
         },
     })
 }

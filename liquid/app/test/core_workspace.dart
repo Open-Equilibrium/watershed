@@ -66,11 +66,12 @@ class CoreWorkspace() implements CoreCalls {
     String role = canEdit,
     String thread = 'thread-1',
     String host = 'desk',
+    String? profile,
   }) => now(
     (bridge) => bridge.allowAgentGrant(
       host: host,
       thread: thread,
-      profile: bridge.builtInAgent(),
+      profile: profile ?? bridge.builtInAgent(),
       role: role,
     ),
   );
@@ -132,10 +133,19 @@ class CoreWorkspace() implements CoreCalls {
     Map<String, Object?> args, {
     String thread = 'thread-1',
     String host = 'desk',
+    String? profile,
   }) => CoreLibrary.instance.ask(bridge, {
     'host': host,
+    'profile': profile,
     'agent': {'thread': thread, 'command': command, 'args': args},
   });
+
+  void onHost(String host) => CoreLibrary.instance.ask(bridge, {'here': host});
+
+  void showWithoutTable(String page, String view) =>
+      CoreLibrary.instance.ask(bridge, {
+        'without_table': [page, view],
+      });
 
   String? remembered(String key) =>
       now((bridge) => bridge.remembered(key: key));
@@ -145,9 +155,10 @@ class CoreWorkspace() implements CoreCalls {
     String? area,
     String? page,
     String? block,
+    String? row,
   }) => now(
     (bridge) => bridge.query(
-      query: query(kind, area: area, page: page, block: block),
+      query: query(kind, area: area, page: page, block: block, row: row),
     ),
   );
 

@@ -179,9 +179,9 @@ class _RowPageState() extends State<RowPage> {
   Widget? _start(BuildContext context, PageViews views) {
     if (widget.version) return null;
     return ListenableBuilder(
-      listenable: _state.templatesChanged,
+      listenable: _state.templates.changed,
       builder: (context, _) {
-        final templates = _state.templates.take(_offeredTemplates).toList();
+        final templates = _state.templates.listed.take(_offeredTemplates);
         if (templates.isEmpty) return const SizedBox.shrink();
         return Padding(
           padding: const .only(top: WsMetrics.space2),
@@ -191,7 +191,7 @@ class _RowPageState() extends State<RowPage> {
             crossAxisAlignment: .center,
             children: [
               Text('Start from', style: compactStyle(context.ws.textMuted)),
-              for (final (_, template) in templates)
+              for (final template in templates)
                 SecondaryButton(
                   key: ValueKey('start from ${template.id}'),
                   icon: LucideIcons.file,

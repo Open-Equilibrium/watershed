@@ -298,6 +298,7 @@ impl<S: Store> Workspace<S> {
             "comment add" => self.comment_added(call),
             "comment reply" => self.comment_answered(call),
             "comment resolve" => self.comment_resolved(call),
+            "templates" => self.templates_listed(call),
             "code read" => self.code_read(call),
             "code set" => self.code_set(call),
             "tables" => self.tables_listed(call),

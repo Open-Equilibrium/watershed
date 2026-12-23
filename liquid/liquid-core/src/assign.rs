@@ -41,7 +41,7 @@ impl ThreadPermissions {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ModelPick {
     pub instance: String,
     pub model: String,
@@ -62,6 +62,8 @@ pub struct NewThread {
     pub model: ModelPick,
     pub permissions: ThreadPermissions,
     pub access: Option<Access>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ask_access: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -99,7 +101,7 @@ pub struct Worker {
 
 impl AutomationSetup {
     pub fn assigns(&self) -> Option<&Assign> {
-        self.steps.iter().find_map(|step| match step {
+        self.assign_step().and_then(|(_, step)| match &step.act {
             Step::Assign(assign) => Some(assign.as_ref()),
             _ => None,
         })
@@ -187,7 +189,7 @@ pub(crate) fn on_one_line(text: &str, most: usize) -> String {
     kept.chars().take(most).collect()
 }
 
-fn plain(name: &str) -> String {
+pub(crate) fn plain(name: &str) -> String {
     on_one_line(&name.replace(['“', '”', '"', '„', '‟'], ""), MAX_FIELD_NAME)
 }
 
@@ -302,8 +304,11 @@ impl<S: Store> Workspace<S> {
     pub fn test_message(&mut self, automation: &AutomationId) -> Result<(String, String), Error> {
         let automation = self.automation(automation)?;
         let (table, row) = self.test_row(&automation)?;
-        let title = self.title_for(&automation.role, &table, &row)?;
-        Ok((title, self.assign_message(&automation, &table, &row, "")?))
+        let (at, _) = automation.setup.assign_step().ok_or(Error::NotFound)?;
+        self.rehearse(&automation, &table, &row, at, |this| {
+            let title = this.title_for(&automation.role, &table, &row)?;
+            Ok((title, this.assign_message(&automation, &table, &row, "")?))
+        })
     }
 
     pub(crate) fn assign_message(

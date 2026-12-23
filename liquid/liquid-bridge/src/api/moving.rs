@@ -32,6 +32,7 @@ pub struct BridgeLanding {
     pub field: String,
     pub name: String,
     pub shown: String,
+    pub left: String,
     pub lost: i64,
 }
 

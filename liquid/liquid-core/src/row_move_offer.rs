@@ -17,6 +17,7 @@ pub struct Landing {
     pub field: FieldId,
     pub name: String,
     pub shown: String,
+    pub left: String,
     pub lost: usize,
 }
 
@@ -203,10 +204,11 @@ impl<S: Store> Workspace<S> {
         if rows.len() > MAX_MOVED_ROWS {
             return Err(Error::TooMany);
         }
+        self.stay_in_template(from, to)?;
         let matching = self.move_matching(from, rows, to)?;
         let source = self.database(from)?.ok_or(Error::NotFound)?;
         let target = self.database(to)?.ok_or(Error::NotFound)?;
-        let shown = self.rows_shown(from, rows)?;
+        let shown = self.stored_rows(from, rows)?;
         let named = |database: &Database| database.title().map(|title| title.name.clone());
         let title = OfferedTitle {
             name: named(&source).unwrap_or_default(),
@@ -235,17 +237,25 @@ impl<S: Store> Workspace<S> {
                 let options = options.map_or(&[][..], |(_, options)| options);
                 let lands =
                     |(cell, text): &(Cell, String)| carried((field, cell, text), (into, options));
+                let named = |cell: Option<Cell>, of: &Field, text: &str| match cell {
+                    Some(Cell::Links(_)) => text.to_owned(),
+                    cell => cell.map_or_else(String::new, |cell| cell.text(of)),
+                };
+                let first = held.first().map(|first| {
+                    let carried = lands(first);
+                    let left = named(carried.left, field, &first.1);
+                    (named(carried.taken, into, &first.1), left)
+                });
+                let (shown, left) = first.unwrap_or_default();
                 Landing {
                     field: into.id.clone(),
                     name: into.name.clone(),
-                    shown: match held.first() {
-                        Some(first) if into.kind == FieldKind::Link => first.1.clone(),
-                        Some(first) => {
-                            lands(first).map_or_else(String::new, |cell| cell.text(into))
-                        }
-                        None => String::new(),
-                    },
-                    lost: held.iter().filter(|held| lands(held).is_none()).count(),
+                    shown,
+                    left,
+                    lost: held
+                        .iter()
+                        .filter(|held| lands(held).left.is_some())
+                        .count(),
                 }
             });
             fields.push(OfferedField {
@@ -324,7 +334,7 @@ impl<S: Store> Workspace<S> {
         Ok(named)
     }
 
-    fn rows_shown(&mut self, table: &BlockId, rows: &[RowId]) -> Result<Vec<crate::Row>, Error> {
+    fn stored_rows(&mut self, table: &BlockId, rows: &[RowId]) -> Result<Vec<crate::Row>, Error> {
         let (_, index) = self.table_index(table)?;
         let mut shown = Vec::new();
         for row in rows {

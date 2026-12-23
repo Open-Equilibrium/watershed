@@ -17,20 +17,22 @@ import 'package:liquid/src/rust/api/media.dart';
 import 'package:liquid/src/rust/api/replica.dart';
 import 'package:liquid/src/rust/api/role.dart';
 import 'package:liquid/src/rust/api/source.dart';
+import 'package:liquid/src/rust/api/templates.dart';
 import 'package:liquid/src/rust/api/drawing.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
-import 'package:liquid/src/workspace/cell_values.dart' show numberValue;
+import 'package:liquid/src/workspace/cell_values.dart'
+    show heldValues, numberValue;
 import 'package:liquid/src/workspace/lookup.dart' show TitleField;
 import 'package:liquid/src/workspace/workspace_state.dart' show mutation;
 import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 
 part 'fake_workspace_blocks.dart';
-part 'fake_workspace_comments.dart';
 part 'fake_workspace_joined.dart';
 part 'fake_workspace_pages.dart';
 part 'fake_workspace_queries.dart';
 part 'fake_workspace_roles.dart';
+part 'fake_workspace_several.dart';
 part 'fake_workspace_tables.dart';
 part 'fake_workspace_text.dart';
 
@@ -220,6 +222,53 @@ class FakeWorkspace() implements LiquidWorkspace {
   }
 
   final automations = <BridgeWorkspaceAutomation>[];
+  final shipped = <BridgeTemplateEntry>[];
+  final previews = <String, BridgeTemplatePreview>{};
+  final choicesOf = <String, BridgeTemplateChoices>{};
+  var broughtBy = <BridgeTemplateAutomation>[];
+  final copiesAsked = <BridgeCopied>[];
+
+  List<BridgeMissing> missingIn(BridgeAutomationSetup setup) => [
+    for (final step in setup.steps)
+      if (step.assign case final assign?) ...[
+        if (assign.agent?.id == '') .agent,
+        if (assign.thread?.root == '') .project,
+        if (assign.thread?.askAccess ?? false) .access,
+      ],
+  ];
+
+  @override
+  Future<List<BridgeTemplateEntry>> templates() async => [...shipped];
+
+  @override
+  Future<BridgeTemplatePreview> templatePreview({
+    required String template,
+  }) async =>
+      previews[template] ??
+      const BridgeTemplatePreview(
+        title: '',
+        about: '',
+        pages: [],
+        tables: [],
+        shared: [],
+        views: [],
+        automations: [],
+        board: [],
+      );
+
+  @override
+  Future<BridgeTemplateChoices> templateChoices({required String page}) async =>
+      choicesOf[page] ?? const BridgeTemplateChoices(pages: [], parts: []);
+
+  @override
+  Future<List<BridgeTemplateAutomation>> templateAutomations({
+    required String page,
+    required BridgeCopied copied,
+  }) async {
+    copiesAsked.add(copied);
+    return broughtBy;
+  }
+
   final apps = <BridgeAppEntry>[];
   final appSummaries = <String, BridgeApp>{};
   List<BridgeRan> ranNext = const [];
@@ -408,67 +457,17 @@ class FakeWorkspace() implements LiquidWorkspace {
   }
 
   @override
-  Future<bool> acceptMention({required String start}) async {
-    startCalls.add('accept $start');
-    final known = _startOf(start);
-    if (known?.state != .sending) return false;
-    startList.remove(known);
-    final BridgeStartComment(:page, :comment) = known!.comment!;
-    final on = comments[page]!;
-    final at = on.indexWhere((kept) => kept.id == comment);
-    on[at] = _with(
-      on[at],
-      asked: [
-        ...on[at].asked,
-        BridgeWorker(
-          host: known.to.host,
-          hostName: known.to.hostName,
-          thread: known.thread!,
-          agent: known.to.agent,
-          assignment: known.id,
-        ),
-      ],
-    );
-    _startsChanged();
-    announce(BridgeResource(kind: .comments, page: page));
-    return true;
-  }
-
-  @override
-  Future<BridgeApplied> mention({
-    required String page,
-    required String text,
-    String? answers,
-    required List<BridgeMentioned> agents,
-  }) async {
-    final id = _id();
-    comment(page, text, author: person, id: id, answers: answers);
-    ask([
-      for (final BridgeMentioned(:host, :hostName, :agent) in agents)
-        BridgeStart(
-          id: 'ask ${agent.id} $id',
-          comment: BridgeStartComment(page: page, comment: id),
-          title: 'Page',
-          to: BridgeAssign(
-            host: host,
-            hostName: hostName,
-            agent: agent,
-            task: '',
-          ),
-          state: .ready,
-        ),
-    ]);
-    return const BridgeApplied(
-      action: 'mention',
-      rows: [],
-      elements: [],
-      ran: [],
-    );
-  }
-
-  @override
   Future<BridgeTestMessage> testMessage({required String automation}) async =>
       testMessageValue;
+
+  BridgeTestPlan testPlanValue = const BridgeTestPlan(
+    title: 'CSV export breaks',
+    steps: [],
+  );
+
+  @override
+  Future<BridgeTestPlan> testPlan({required String automation}) async =>
+      testPlanValue;
 
   final testedWithoutAgent = <String>[];
 
@@ -651,8 +650,13 @@ class FakeWorkspace() implements LiquidWorkspace {
   Future<List<BridgePending>> toReview() async => .of(pending);
 
   @override
-  Future<BridgeReviewMarks> reviewMarks({required String page}) async =>
-      reviewMarksOf[page] ?? const BridgeReviewMarks(created: null, marks: []);
+  Future<BridgeReviewMarks> reviewMarks({required String page}) async {
+    marksAsked.add(page);
+    return reviewMarksOf[page] ??
+        const BridgeReviewMarks(created: null, marks: []);
+  }
+
+  final marksAsked = <String>[];
 
   @override
   Future<void> keep({required List<String> actions}) async {
@@ -707,26 +711,6 @@ class FakeWorkspace() implements LiquidWorkspace {
   @override
   Future<List<BridgeVersion>> versions({required String page}) async =>
       versionsOf[page] ?? const [];
-
-  final comments = <String, List<BridgeComment>>{};
-
-  void comment(
-    String page,
-    String text, {
-    required BridgeActor author,
-    String? id,
-    String? answers,
-    String? host,
-    String? thread,
-  }) => _comment(
-    page,
-    text,
-    author: author,
-    id: id ?? _id(),
-    answers: answers,
-    host: host,
-    thread: thread,
-  );
 
   String rowPageOf(String row) => 'page of $row';
 
@@ -807,9 +791,7 @@ class FakeWorkspace() implements LiquidWorkspace {
     String? line,
     String? automation,
     String? role,
-    String? comment,
   }) => BridgeApplied(
-    comment: comment,
     action: _id(),
     rows: const [],
     area: area,
@@ -840,7 +822,6 @@ class FakeWorkspace() implements LiquidWorkspace {
     final result =
         _joinedMutation(mutation) ??
         _rolesMutation(mutation) ??
-        _commentsMutation(mutation) ??
         _pagesMutation(mutation) ??
         _textMutation(mutation) ??
         _tablesMutation(mutation) ??

@@ -13,10 +13,16 @@ use crate::source::SOURCES;
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::{
-    Action, ActionId, Actor, Applied, BlockId, Changed, Copied, Database, Document, Error, Left,
+    Action, ActionId, Actor, Applied, BlockId, Changed, CopiedRun, Database, Document, Error, Left,
     Mutation, Operation, Origin, PageId, Permission, RevertKind, SourceId, Target, ViewId,
     row_move, section,
 };
+
+#[derive(Default)]
+pub(crate) struct ViewsOn {
+    shown: HashSet<(PageId, String)>,
+    pub(crate) waiting: HashSet<(PageId, String)>,
+}
 
 type TakenIn = (Vec<Document>, Taken);
 type OpenIn = (Document, Open);
@@ -31,7 +37,7 @@ struct Past {
     passed: Vec<ActionId>,
     followed: usize,
     copies: HashMap<Document, Copies>,
-    stands: Vec<Copied>,
+    stands: Vec<CopiedRun>,
 }
 
 impl Past {
@@ -69,7 +75,7 @@ impl Past {
         }
     }
 
-    fn stand(&mut self, stands: Vec<Copied>) {
+    fn stand(&mut self, stands: Vec<CopiedRun>) {
         for run in &stands {
             let copies = self.copies.entry(run.document.clone()).or_default();
             copies.follow_newer(run);
@@ -213,6 +219,7 @@ impl<S: Store> Workspace<S> {
         self.refuse_moved_since(actions, &past.actions[..since])?;
         let others = self.others_since(actor, &stepped, &past.actions[..since])?;
         let purged = self.staying_gone(actions, &stepped)?;
+        let earlier = self.views_on(&stepped)?;
         let id = ActionId::new()?;
         let passed = past.passed.clone();
         let action = |copied| Action {
@@ -256,6 +263,7 @@ impl<S: Store> Workspace<S> {
                         cells: taken.left,
                         hidden: self.hidden(&others)?,
                         purged,
+                        views: self.newly_waiting(&stepped, &earlier)?,
                     };
                     let action = action(taken.copied);
                     self.settle((action, left), written, before, &parts)
@@ -275,7 +283,7 @@ impl<S: Store> Workspace<S> {
         for document in documents {
             match document {
                 Document::Workspace => {
-                    let tables = self.tables()?.into_iter();
+                    let tables = self.every_table()?.into_iter();
                     shown.extend(tables.map(|table| Document::Table(table.id)));
                     let areas = self.areas()?.into_iter();
                     shown.extend(areas.map(|area| Document::Area(area.id)));
@@ -478,6 +486,47 @@ impl<S: Store> Workspace<S> {
         Ok(written)
     }
 
+    #[cfg(any(test, feature = "test-clock"))]
+    pub fn show_without_table(&mut self, page: &PageId, view: &ViewId) -> Result<(), Error> {
+        let doc = self.page_doc(page)?;
+        let views = model::child(doc, &ROOT, VIEWS).ok_or(Error::NotFound)?;
+        let entry = model::child(doc, &views, view.as_str()).ok_or(Error::NotFound)?;
+        model::mark_lost(doc, &entry, false)?;
+        self.reread(&Document::Page(page.clone()), None)
+    }
+
+    pub(crate) fn views_on(&mut self, documents: &[Document]) -> Result<ViewsOn, Error> {
+        let mut found = ViewsOn::default();
+        for document in documents {
+            let Document::Page(page) = document else {
+                continue;
+            };
+            let doc = self.doc(document)?;
+            let mut lost = Vec::new();
+            for (id, view) in model::children(doc, VIEWS) {
+                if !model::deleted(doc, &view) {
+                    found.shown.insert((page.clone(), id));
+                } else if model::is_lost(doc, &view) {
+                    lost.push((id, model::holders(doc, &view)));
+                }
+            }
+            let workspace = self.doc(&Document::Workspace)?;
+            lost.retain(|(_, holders)| {
+                let mut holders = holders.iter();
+                holders.any(|(map, block)| !model::is_purged(workspace, map, block))
+            });
+            let lost = lost.into_iter().map(|(id, _)| (page.clone(), id));
+            found.waiting.extend(lost);
+        }
+        Ok(found)
+    }
+
+    fn newly_waiting(&mut self, stepped: &[Document], before: &ViewsOn) -> Result<usize, Error> {
+        let now = self.views_on(stepped)?.waiting;
+        let known = |view: &&_| before.shown.contains(*view) || before.waiting.contains(*view);
+        Ok(now.iter().filter(|view| !known(view)).count())
+    }
+
     pub(crate) fn settle_lost(&mut self, page: &PageId) -> Result<Vec<Connection>, Error> {
         let doc = self.page_doc(page)?;
         let mut views = model::children(doc, VIEWS);
@@ -659,7 +708,11 @@ impl<S: Store> Workspace<S> {
         documents: &[Document],
         parts: &Parts,
     ) -> Result<Result<TakenIn, OpenIn>, Error> {
-        let tables: Vec<BlockId> = self.tables()?.into_iter().map(|table| table.id).collect();
+        let tables: Vec<BlockId> = self
+            .every_table()?
+            .into_iter()
+            .map(|table| table.id)
+            .collect();
         let none = Copies::none();
         let mut touched = documents.to_vec();
         let mut sections: Vec<(PageId, BlockId)> = Vec::new();

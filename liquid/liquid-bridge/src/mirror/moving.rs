@@ -70,6 +70,7 @@ impl Mirror<BridgeLanding> for Landing {
             field: self.field.mirror(),
             name: self.name,
             shown: self.shown,
+            left: self.left,
             lost: self.lost.mirror(),
         }
     }

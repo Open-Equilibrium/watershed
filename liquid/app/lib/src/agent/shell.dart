@@ -1025,11 +1025,10 @@ class _AgentShellState() extends State<AgentShell> with Listening {
 
   void _newPage() {
     final workspace = widget.workspace!;
-    final area =
-        workspace.open.value?.area ?? workspace.areas.value.firstOrNull?.id;
+    final area = workspace.shownArea;
     if (area == null) return;
     _settings.value = null;
-    unawaited(workspace.newPage(area).catchError((_) {}));
+    workspace.newPage(area);
   }
 
   Widget _withThreadUndo(Widget child) => switch (widget.state) {

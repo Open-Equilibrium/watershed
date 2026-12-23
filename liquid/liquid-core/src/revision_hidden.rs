@@ -207,7 +207,7 @@ impl<S: Store> Workspace<S> {
         for source in self.sources(area)? {
             written.absorb(self.write_remove_source(&source.id)?);
         }
-        for table in self.tables()? {
+        for table in self.every_table()? {
             if table.area == *area && self.table_name(&table.id)?.is_some() {
                 written.absorb(self.write_delete_table(&table.id)?);
             }

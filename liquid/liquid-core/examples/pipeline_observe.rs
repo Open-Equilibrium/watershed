@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 use liquid_core::{
     Actor, BlockId, Cell, Created, Field, FieldId, FieldKind, Filter, MarkdownFile, Match,
     MemoryStore, Mutation, Origin, PageId, PersonId, Place, Request, RowQuery, SectionEdit, Sort,
-    Tile, Workspace,
+    Tile, ValueChange, Workspace,
 };
 
 const KEYSTROKES: usize = 10_000;
@@ -30,6 +30,7 @@ fn page(workspace: &mut Workspace<MemoryStore>) -> PageId {
         panic!("an area")
     };
     let create = Mutation::CreatePage {
+        table: None,
         id: None,
         area,
         parent: None,
@@ -123,8 +124,9 @@ fn import() {
 const OPENED_ROWS: usize = 10_000;
 const OPENINGS: usize = 21;
 const WRITTEN_PAGES: usize = 1_000;
+const LABELS: usize = 12;
 
-fn tickets(count: usize) -> (Workspace<MemoryStore>, BlockId, Vec<Field>) {
+fn tickets() -> (Workspace<MemoryStore>, BlockId, Vec<Field>) {
     let mut workspace = Workspace::create(PersonId::new("observer"), MemoryStore::default())
         .expect("a new in-memory Workspace opens");
     let page = page(&mut workspace);
@@ -147,27 +149,38 @@ fn tickets(count: usize) -> (Workspace<MemoryStore>, BlockId, Vec<Field>) {
         .expect("the Table reads")
         .expect("the Table exists")
         .fields;
+    (workspace, block, fields)
+}
+
+fn add_tickets(
+    workspace: &mut Workspace<MemoryStore>,
+    block: &BlockId,
+    fields: &[Field],
+    count: usize,
+    held: impl Fn(usize) -> Cell,
+) {
     for i in 0..count {
-        let option = fields[1].options[i % 3].id.clone();
         let add = Mutation::AddRow {
             block: block.clone(),
             place: Place::Last,
             cells: vec![
                 (fields[0].id.clone(), Cell::Text(format!("Ticket {i}"))),
-                (fields[1].id.clone(), Cell::Select(option)),
+                (fields[1].id.clone(), held(i)),
             ],
         };
         workspace
             .apply(request(add))
             .expect("the fixture creates a row");
     }
-    (workspace, block, fields)
 }
 
 const NUMBERED_ROWS: usize = 50_000;
 
 fn number_rows() {
-    let (mut workspace, block, _) = tickets(NUMBERED_ROWS);
+    let (mut workspace, block, fields) = tickets();
+    add_tickets(&mut workspace, &block, &fields, NUMBERED_ROWS, |i| {
+        Cell::Select(fields[1].options[i % 3].id.clone())
+    });
     let mut cold = Vec::new();
     for _ in 0..OPENINGS {
         workspace = Workspace::open(workspace.into_store()).expect("the Workspace opens");
@@ -242,9 +255,80 @@ fn number_rows() {
     summary("the same as a filter", filtered);
 }
 
+fn open_labels(each: usize) {
+    let (mut workspace, block, mut fields) = tickets();
+    let several = Mutation::SetFieldSeveral {
+        block: block.clone(),
+        field: fields[1].id.clone(),
+        several: true,
+        rest: None,
+    };
+    workspace
+        .apply(request(several))
+        .expect("the field holds several values");
+    for at in 3..LABELS {
+        let add = Mutation::AddOption {
+            block: block.clone(),
+            field: fields[1].id.clone(),
+            name: format!("Label {at}"),
+            color: (at % 10) as u8,
+        };
+        workspace
+            .apply(request(add))
+            .expect("the fixture adds a label");
+    }
+    fields = workspace
+        .database(&block)
+        .expect("the Table reads")
+        .expect("the Table exists")
+        .fields;
+    let labels: Vec<_> = fields[1].options.iter().map(|o| o.id.clone()).collect();
+    add_tickets(&mut workspace, &block, &fields, OPENED_ROWS, |i| {
+        let held = (0..each).map(|at| labels[(i + at * 5) % LABELS].clone());
+        Cell::Options(held.collect())
+    });
+    let about = format!(", {each} of {LABELS} labels each");
+    let mut workspace = observe_openings(workspace, &block, &fields[1].id, &about, false);
+    let rows = workspace
+        .rows(&block, &window(0))
+        .expect("the Table reads")
+        .rows;
+    let (mut changed, mut board) = (Vec::new(), Vec::new());
+    for row in rows {
+        let held = match row.cell(&fields[1].id) {
+            Some(Cell::Options(held)) => held.clone(),
+            _ => panic!("a ticket has labels"),
+        };
+        let added = labels.iter().find(|label| !held.contains(label));
+        let change = Mutation::ChangeValues {
+            block: block.clone(),
+            row: row.id.clone(),
+            cells: Vec::new(),
+            values: vec![ValueChange {
+                field: fields[1].id.clone(),
+                add: Cell::Options(added.cloned().into_iter().collect()),
+                remove: Cell::Options(held[..1].to_vec()),
+            }],
+        };
+        let start = Instant::now();
+        workspace.apply(request(change)).expect("the label changes");
+        changed.push(start.elapsed());
+        let start = Instant::now();
+        workspace
+            .groups(&block, &window(0), &fields[1].id)
+            .expect("the Board reads");
+        board.push(start.elapsed());
+    }
+    summary("changing one label", changed);
+    summary("its Board after that", board);
+}
+
 fn open_table() {
-    let (workspace, block, fields) = tickets(OPENED_ROWS);
-    let mut workspace = observe_openings(workspace, &block, &fields[1].id, "");
+    let (mut workspace, block, fields) = tickets();
+    add_tickets(&mut workspace, &block, &fields, OPENED_ROWS, |i| {
+        Cell::Select(fields[1].options[i % 3].id.clone())
+    });
+    let mut workspace = observe_openings(workspace, &block, &fields[1].id, "", false);
     let mut rows = Vec::new();
     for start in (0..WRITTEN_PAGES).step_by(100) {
         let window = workspace
@@ -266,7 +350,7 @@ fn open_table() {
         workspace.close_page(&page);
     }
     let with_pages = format!(", {WRITTEN_PAGES} of them with a Page");
-    observe_openings(workspace, &block, &fields[1].id, &with_pages);
+    observe_openings(workspace, &block, &fields[1].id, &with_pages, true);
 }
 
 fn window(start: usize) -> RowQuery {
@@ -286,7 +370,8 @@ fn observe_openings(
     mut workspace: Workspace<MemoryStore>,
     block: &BlockId,
     group: &FieldId,
-    pages: &str,
+    about: &str,
+    pages: bool,
 ) -> Workspace<MemoryStore> {
     let query = window(0);
     let (mut cold, mut warm, mut board) = (Vec::new(), Vec::new(), Vec::new());
@@ -305,13 +390,13 @@ fn observe_openings(
             .expect("the Board reads");
         board.push(start.elapsed());
         for row in shown.rows {
-            assert_eq!(row.page, !pages.is_empty());
+            assert_eq!(row.page, pages);
             let page = workspace.row_page(block, &row.id).expect("the row exists");
             assert!(!workspace.is_loaded(&page), "a Table loads no row Page");
         }
     }
     summary(
-        &format!("opening a Table of {OPENED_ROWS} rows{pages}, first 100"),
+        &format!("opening a Table of {OPENED_ROWS} rows{about}, first 100"),
         cold,
     );
     summary("the same window again", warm);
@@ -328,6 +413,10 @@ fn main() {
     }
     if std::env::args().any(|arg| arg == "--ids") {
         return number_rows();
+    }
+    if std::env::args().any(|arg| arg == "--labels") {
+        open_labels(1);
+        return open_labels(3);
     }
     let mut workspace = Workspace::create(PersonId::new("observer"), MemoryStore::default())
         .expect("a new in-memory Workspace opens");

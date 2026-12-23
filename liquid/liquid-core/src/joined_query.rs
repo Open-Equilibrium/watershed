@@ -33,6 +33,8 @@ pub struct JoinedRows {
 pub struct JoinedGroup {
     pub value: Cell,
     pub count: usize,
+    pub again: usize,
+    pub spread: usize,
     pub rows: Vec<JoinedRow>,
     pub totals: Vec<(FieldId, crate::Value)>,
 }
@@ -108,6 +110,7 @@ enum Test {
     Always(bool),
     Cell(Option<FieldId>, Match),
     Option(FieldId, HashSet<OptionId>, bool),
+    Every(FieldId, Vec<HashSet<OptionId>>),
 }
 
 impl Plan {
@@ -180,7 +183,7 @@ impl Plan {
         group: Option<&FieldId>,
         this_row: Option<(BlockId, RowId)>,
     ) -> Asked {
-        let query = database_query::usable(&self.database, query);
+        let query = query.clone();
         Asked {
             filters: query
                 .filters
@@ -259,6 +262,16 @@ impl Source {
             .any(|column| self.computes(column) && !self.withholds(column))
     }
 
+    pub(crate) fn own_filters(&self, asked: &Asked) -> Vec<Filter> {
+        let own = |filter: &Filter| {
+            Some(Filter {
+                field: self.native(&filter.field)?.clone(),
+                matches: filter.matches.clone(),
+            })
+        };
+        asked.filters.iter().filter_map(own).collect()
+    }
+
     pub(crate) fn cell<'a>(
         &'a self,
         column: &FieldId,
@@ -267,9 +280,21 @@ impl Source {
         if *column == table_column() {
             return Some(Cow::Borrowed(&self.table));
         }
-        match row.value(self.native(column)?)? {
-            Cow::Borrowed(Cell::Select(option)) => self.options.get(option).map(Cow::Borrowed),
-            cell => Some(cell),
+        let cell = row.value(self.native(column)?)?;
+        match cell.as_ref() {
+            Cell::Select(option) => self.options.get(option).map(Cow::Borrowed),
+            Cell::Options(held) => {
+                let mut seen = HashSet::new();
+                let shown: Vec<OptionId> = held
+                    .iter()
+                    .filter_map(|option| match self.options.get(option)? {
+                        Cell::Select(value) => seen.insert(value).then(|| value.clone()),
+                        _ => None,
+                    })
+                    .collect();
+                (!shown.is_empty()).then_some(Cow::Owned(Cell::Options(shown)))
+            }
+            _ => Some(cell),
         }
     }
 
@@ -292,7 +317,7 @@ impl Source {
                 _ => Test::Always(false),
             },
             found if field.is_some_and(|field| field.kind == FieldKind::Select) => {
-                let within = |value: Option<&OptionId>| {
+                let within = |value: Option<&OptionId>| -> HashSet<OptionId> {
                     self.options
                         .iter()
                         .filter(|(_, group)| match (value, group) {
@@ -308,6 +333,15 @@ impl Source {
                     }
                     Match::IsNot(Cell::Select(value)) => {
                         Test::Option(native, within(Some(value)), false)
+                    }
+                    Match::AnyOf(Cell::Options(values)) | Match::NoneOf(Cell::Options(values)) => {
+                        let among = values.iter().flat_map(|value| within(Some(value)));
+                        let wanted = matches!(found, Match::AnyOf(_));
+                        Test::Option(native, among.collect(), wanted)
+                    }
+                    Match::AllOf(Cell::Options(values)) => {
+                        let each = values.iter().map(|value| within(Some(value)));
+                        Test::Every(native, each.collect())
                     }
                     Match::Empty | Match::Is(Cell::Empty) => {
                         Test::Option(native, within(None), false)
@@ -411,6 +445,7 @@ impl Source {
                     Some(Cell::Text(shown)) => shown.to_lowercase().contains(text),
                     Some(Cell::Id(id)) => database_query::names(id, &numbers, text),
                     Some(Cell::Select(option)) => options.contains(option),
+                    Some(Cell::Options(held)) => held.iter().any(|held| options.contains(held)),
                     _ => false,
                 })
         }
@@ -441,9 +476,18 @@ fn passes(test: &Test, row: &impl QueryRow) -> bool {
         Test::Option(field, among, wanted) => {
             let among = match row.value(field).as_deref() {
                 Some(Cell::Select(option)) => among.contains(option),
+                Some(Cell::Options(held)) => held.iter().any(|option| among.contains(option)),
                 _ => false,
             };
             among == *wanted
+        }
+        Test::Every(field, each) => {
+            let row = row.value(field);
+            each.iter().all(|among| match row.as_deref() {
+                Some(Cell::Select(option)) => among.contains(option),
+                Some(Cell::Options(held)) => held.iter().any(|option| among.contains(option)),
+                _ => false,
+            })
         }
     }
 }
@@ -470,6 +514,12 @@ fn key(cell: Option<&Cell>, positions: &HashMap<&str, usize>) -> Key {
         Some(Cell::Id(id)) => id
             .number
             .map_or(Key::Missing, |number| Key::Id(id.prefix.clone(), number)),
+        Some(Cell::Options(held)) => {
+            let places = held
+                .iter()
+                .filter_map(|option| positions.get(option.as_str()));
+            places.min().map_or(Key::Missing, |at| Key::Position(*at))
+        }
         _ => Key::Missing,
     }
 }

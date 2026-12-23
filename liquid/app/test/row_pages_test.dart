@@ -6,6 +6,7 @@ import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/explorer.dart';
 import 'package:liquid/src/workspace/row_fields.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
+import 'package:liquid/src/workspace/workspace_templates.dart';
 
 import 'focus_kit.dart';
 import 'page_kit.dart';
@@ -149,12 +150,24 @@ void _onThePage() {
   testWidgets('an unwritten Page starts from a template', (tester) async {
     final kit = TicketKit();
     await kit.showTickets(tester);
-    await kit.workspace.duplicatePage(kit.page, template: true);
+    await kit.workspace.templates.save(kit.page, nothingCopied);
     await tester.pumpAndSettle();
-    final (_, template) = kit.workspace.templates.single;
+    final template = kit.workspace.templates.own.single;
     await kit.openRow(tester, kit.tickets, 't1');
     await tap(tester, find.byKey(ValueKey('start from ${template.id}')));
     expect(kit.fake.inserted.single, (kit.pageOf('t1'), null, template.id));
+  });
+
+  testWidgets('a row Page of a template stands under Templates', (
+    tester,
+  ) async {
+    final kit = TicketKit();
+    await kit.showTickets(tester, template: 'board');
+    await kit.openRow(tester, kit.tickets, 't1');
+    expectOne(inside(_header, find.text('Templates')));
+    expect(kit.workspace.templates.holdingPage(kit.pageOf('t1')), 'board');
+    await kit.openRow(tester, kit.epics, 'e1');
+    expectNone(inside(_header, find.text('Templates')));
   });
 
   testWidgets('Delete row leads back to the Table and says that its Page went '

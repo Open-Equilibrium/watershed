@@ -412,7 +412,9 @@ class _MoveDialogState() extends State<_MoveDialog> {
       .page => (LucideIcons.fileText, _intoPage),
       .leaveOut => (LucideIcons.x, 'Leave out'),
     };
-    final lost = landing?.lost ?? 0;
+    final BridgeLanding(:left, :lost) =
+        landing ??
+        const BridgeLanding(field: '', name: '', shown: '', left: '', lost: 0);
     return Column(
       crossAxisAlignment: .start,
       mainAxisSize: .min,
@@ -472,8 +474,9 @@ class _MoveDialogState() extends State<_MoveDialog> {
             ),
             child: Text(
               _several
-                  ? '${plural(lost, 'value')} not known there: into the Page'
-                  : '“${field.shown}” is not known there: into the Page',
+                  ? '${plural(lost, 'row')} with a value that has no place there: '
+                        'into the Page'
+                  : '“$left” has no place there: into the Page',
               style: smallStyle(ws.textMuted),
             ),
           ),
