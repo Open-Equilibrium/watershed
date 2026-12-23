@@ -60,7 +60,7 @@ private func isHidden(_ scalar: Unicode.Scalar, after last: Unicode.Scalar?) -> 
 
 func shownText(_ text: String) -> String {
   var shown = String.UnicodeScalarView()
-  var lines = 0
+  var lines = 1
   var last: Unicode.Scalar?
   for scalar in text.unicodeScalars {
     var piece = String(scalar)

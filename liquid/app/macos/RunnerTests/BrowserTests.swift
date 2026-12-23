@@ -894,7 +894,7 @@ final class BrowserTests: XCTestCase {
     XCTAssertEqual(shownText("❤️ 👨‍👩‍👧 é"), "❤️ 👨‍👩‍👧 é")
     XCTAssertEqual(shownText(String(repeating: "x", count: 2_000)).count, 1_001)
     XCTAssertEqual(
-      shownText(String(repeating: "\n", count: 50)), String(repeating: "\n", count: 20) + "…")
+      shownText(String(repeating: "\n", count: 50)), String(repeating: "\n", count: 19) + "…")
     let hidden = shownText(String(repeating: "\u{200b}", count: 1_000))
     XCTAssertEqual(hidden, String(repeating: "<U+200B>", count: 125) + "…")
   }
