@@ -12,7 +12,7 @@ Validate orchestration with technical teams first, then adopt the [integrated wo
 
 Follow ADR-0350 for Liquid's agent surface.
 
-- **Browser.** For screen recording, choose between WebKit snapshots and ScreenCaptureKit with macOS Screen Recording permission. Decide whether pages may load over plain http: macOS App Transport Security refuses it for host names other than `localhost` and `.local` ones, so `http://app.localhost:5173` does not open.
+- **Browser.** For screen recording, choose between WebKit snapshots and ScreenCaptureKit with macOS Screen Recording permission.
 - **Right panel.** The Devices tab.
 - **Voice and files.** Add T3's microphone and speech models to composer and annotation editor. Database previews off macOS wait for that system's [Confinement](GLOSSARY.md#apps-and-extensions).
 - **Workflows.** Live updates, a feed with references and linked threads, Needs you shortcuts, external edit warning and remaining Labs settings.

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/browser_mini_player.dart';
 import 'package:liquid/src/agent/browser_tab.dart';
@@ -23,6 +24,8 @@ void main() {
     String filled = '',
     bool again = false,
     bool focused = false,
+    String? title,
+    String? action,
   }) {
     final dialog = BrowserDialog(
       kind: kind,
@@ -31,6 +34,8 @@ void main() {
       filled: filled,
       again: again,
       focused: focused,
+      title: title,
+      action: action,
     );
     dialog.answered.then(answers.add);
     engine.ask(dialog);
@@ -162,6 +167,34 @@ void main() {
     await key(tester, .tab);
     await key(tester, .enter);
     expect(answers.last.accept, isFalse, reason: 'Cancel had the focus');
+  });
+
+  testWidgets('the question about an unencrypted website is only answered with '
+      'yes on its own button', (tester) async {
+    await show(tester);
+    void question() => ask(
+      .unencrypted,
+      host: 'a.example',
+      title: 'a.example is not encrypted',
+      action: 'Load anyway',
+      focused: true,
+    );
+    for (final press in [LogicalKeyboardKey.enter, LogicalKeyboardKey.escape]) {
+      question();
+      await tester.pumpAndSettle();
+      expectOne(find.text('a.example is not encrypted'));
+      await key(tester, press);
+      expect(answers.last.accept, isFalse);
+    }
+    question();
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Cancel'));
+    expect(answers.last.accept, isFalse);
+    question();
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Load anyway'));
+    expect(answers.last.accept, isTrue);
+    expect(answers, hasLength(4));
   });
 
   testWidgets('a page that asks again can be silenced', (tester) async {
