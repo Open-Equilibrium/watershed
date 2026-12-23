@@ -338,6 +338,59 @@ fn documents_rest_within_a_limit_that_counts_the_open_ones() {
 }
 
 #[test]
+fn a_resting_document_counts_the_size_of_its_values() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+    let (_, page) = new_page(&mut workspace);
+    let table = table_on(&mut workspace, &page, "Costs");
+    let field = workspace.database(&table).unwrap().unwrap().fields[0].clone();
+    let add = Mutation::AddWhiteboardBlock {
+        id: None,
+        page: page.clone(),
+        after: None,
+    };
+    let Created::Block { block, view, .. } = created(&mut workspace, add) else {
+        panic!("a Whiteboard")
+    };
+    let strokes = |at: usize| stroke(0, crate::MAX_POINTS, |point| [point as f32, at as f32, 0.5]);
+    let draw = Mutation::EditDrawing {
+        page: page.clone(),
+        block,
+        add: (0..90).map(strokes).collect(),
+        change: vec![],
+        remove: vec![],
+    };
+    let rename = Mutation::RenameView {
+        page: page.clone(),
+        view,
+        title: "x".repeat(500_000),
+    };
+    let row = Mutation::AddRow {
+        block: table.clone(),
+        place: Place::Last,
+        cells: vec![(field.id, crate::Cell::Text("x".repeat(500_000)))],
+    };
+    let shown = |workspace: &mut Workspace<Flaky>| {
+        workspace.views(&page, 0, 9).unwrap();
+        workspace.database(&table).unwrap();
+        workspace.loaded_bytes()
+    };
+    for (change, values) in [
+        (draw, 90 * crate::MAX_POINTS * 12),
+        (rename, 500_000),
+        (row, 500_000),
+    ] {
+        let before = shown(&mut workspace);
+        apply(&mut workspace, change).unwrap();
+        assert!(shown(&mut workspace) >= before + values);
+        workspace.retain_loaded(|_| false);
+        assert!(shown(&mut workspace) >= before + values);
+    }
+    workspace.set_resting_bytes(1_000_000);
+    workspace.rest_unkept(|_| false);
+    assert!(workspace.loaded_bytes() <= 1_000_000);
+}
+
+#[test]
 fn a_resting_document_answers_with_the_rights_and_the_content_of_now() {
     let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
     let (area, page) = new_page(&mut workspace);

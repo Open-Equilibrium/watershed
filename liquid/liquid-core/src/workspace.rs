@@ -30,7 +30,7 @@ const BYTES_PER_CHANGE: usize = 300;
 
 const BYTES_PER_OPERATION: usize = 12;
 
-const BYTES_PER_INDEXED_OPERATION: usize = 200;
+const BYTES_PER_INDEXED_OPERATION: usize = 100;
 
 pub struct Workspace<S: Store> {
     pub(crate) store: S,
@@ -58,6 +58,7 @@ pub(crate) struct Loaded {
     pub(crate) used: u64,
     pub(crate) chunks: usize,
     pub(crate) bytes: usize,
+    pub(crate) uncompressed: usize,
     pub(crate) order: Option<Order>,
     pub(crate) databases: HashMap<BlockId, database::Index>,
     pub(crate) begun: Option<Vec<u8>>,
@@ -70,6 +71,7 @@ impl Loaded {
             used: 0,
             chunks,
             bytes: 0,
+            uncompressed: 0,
             order: None,
             databases: HashMap::new(),
             begun: None,
@@ -80,16 +82,21 @@ impl Loaded {
         self.chunks > 0 && self.begun.is_none() && self.doc.pending_ops() == 0
     }
 
+    pub(crate) fn grew(&mut self, change: &automerge::Change) {
+        self.uncompressed += change.raw_bytes().len();
+    }
+
     fn memory(&self) -> usize {
         let held = self.doc.stats();
-        let operation = if self.databases.is_empty() {
-            BYTES_PER_OPERATION
+        let (operation, copies) = if self.databases.is_empty() {
+            (BYTES_PER_OPERATION, 1)
         } else {
-            BYTES_PER_INDEXED_OPERATION
+            (BYTES_PER_INDEXED_OPERATION, 2)
         };
         BYTES_PER_DOCUMENT
             + held.num_ops as usize * operation
             + held.num_changes as usize * BYTES_PER_CHANGE
+            + self.uncompressed * copies
     }
 }
 
@@ -424,10 +431,14 @@ impl<S: Store> Workspace<S> {
         if !self.docs.contains_key(document) {
             let chunks = self.store.chunks(document)?;
             let loaded = match document {
-                _ if !chunks.is_empty() => Loaded {
-                    bytes: chunks.iter().map(Vec::len).sum(),
-                    ..Loaded::new(model::load(&chunks.concat(), &self.device)?, chunks.len())
-                },
+                _ if !chunks.is_empty() => {
+                    let mut doc = model::load(&chunks.concat(), &self.device)?;
+                    Loaded {
+                        bytes: chunks.iter().map(Vec::len).sum(),
+                        uncompressed: doc.save_nocompress().len(),
+                        ..Loaded::new(doc, chunks.len())
+                    }
+                }
                 Document::Page(page) => self.unwritten_row_page(page)?,
                 _ => return Err(Error::NotFound),
             };
