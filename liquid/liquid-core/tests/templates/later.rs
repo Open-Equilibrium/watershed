@@ -390,7 +390,7 @@ fn what_the_template_changed_stays_when_another_table_joins_it() {
         .filter(|entry| entry.protected && entry.template.is_some())
         .map(|entry| entry.id.clone())
         .collect();
-    assert_eq!(guarded, [own.clone()], "it stays protected");
+    assert_eq!(guarded, std::slice::from_ref(&own), "it stays protected");
     let again = SetTemplateTables {
         page: template.clone(),
         with: copied(&[(&own, true)], false),
