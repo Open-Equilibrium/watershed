@@ -718,3 +718,31 @@ fn a_changed_row_reads_as_its_table_shows_it() {
         (Some("84.2, Food".into()), Some("84.2, Paid, Food".into()))
     );
 }
+
+#[test]
+fn a_file_replaced_by_one_of_the_same_name_reads_as_a_change() {
+    let mut budget = Budget::new();
+    let (table, person) = (budget.table.clone(), owner());
+    let files = field(&mut budget.workspace, &table, "Receipt", FieldKind::File);
+    let trip = row(&mut budget.workspace, &table);
+    let mut put = |bytes: &[u8]| {
+        let workspace = &mut budget.workspace;
+        let mut upload = workspace.begin_upload(&person, bytes.len() as u64).unwrap();
+        workspace.upload(&mut upload, bytes).unwrap();
+        let report = liquid_core::Media {
+            name: "report.pdf".into(),
+            media_type: "application/pdf".into(),
+            attachment: workspace.finish_upload(upload).unwrap().id,
+            size: bytes.len() as u64,
+        };
+        set_cell(workspace, &table, &trip, &files, Cell::Files(vec![report]));
+        let set = workspace.history(None, 1).unwrap().remove(0).id;
+        let change = workspace.changes(from_ref(&set)).unwrap().remove(0);
+        (change.before.unwrap(), change.after.unwrap())
+    };
+    put(b"draft");
+    assert_eq!(
+        put(b"final"),
+        ("report.pdf".into(), "report.pdf (new file)".into())
+    );
+}
