@@ -12,7 +12,6 @@ use tokio_tungstenite::accept_async;
 use tokio_tungstenite::tungstenite::Message;
 
 use super::until;
-use crate::t3::Client;
 
 pub fn frame(value: Value) -> Message {
     Message::Text(value.to_string().into())
@@ -187,8 +186,9 @@ impl Fake {
         }
     }
 
-    pub(crate) async fn client(&self) -> Client {
-        Client::connect(&self.origin, || Box::pin(async { Ok("token".to_owned()) }))
+    #[cfg(test)]
+    pub(crate) async fn client(&self) -> crate::t3::Client {
+        crate::t3::Client::connect(&self.origin, || Box::pin(async { Ok("token".to_owned()) }))
             .await
             .unwrap()
     }
