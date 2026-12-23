@@ -178,6 +178,7 @@ struct Model {
     dead: Vec<String>,
     acts: Vec<Act>,
     told: BTreeSet<usize>,
+    rewritten: bool,
     made: usize,
     counts: BTreeMap<&'static str, usize>,
     trail: Vec<String>,
@@ -289,6 +290,7 @@ impl Model {
             dead: Vec::new(),
             acts: Vec::new(),
             told: BTreeSet::new(),
+            rewritten: false,
             made: 0,
             counts: BTreeMap::new(),
             trail: Vec::new(),
@@ -653,6 +655,11 @@ impl Model {
         for at in group {
             self.invert(&mut state, &self.acts[*at].delta, &mut left)?;
         }
+        if let Some(added) = self.stay(&mut state, group)
+            && state == self.state
+        {
+            return Err(added);
+        }
         if left > 0 && state == self.state {
             let mut touched = group.iter().flat_map(|at| &self.acts[*at].delta);
             let cell = touched.find(|(key, ..)| matches!(key, Key::Cell(..)));
@@ -672,6 +679,42 @@ impl Model {
         self.leave(&mut state);
         settle_lost(&mut state);
         Ok(state)
+    }
+
+    fn stay(&self, state: &mut State, group: &[usize]) -> Option<Key> {
+        let oldest = group.iter().min()?;
+        let within = |act: &Act| group.iter().any(|at| self.acts[*at].own == act.own);
+        let later = self.acts[oldest + 1..].iter().filter(|act| !within(act));
+        let written = |key: &Key| {
+            let mut acts = self.acts.iter().enumerate();
+            let first = acts.find(|(_, act)| act.state.contains_key(key));
+            first.is_none_or(|(at, act)| at <= *oldest || within(act))
+        };
+        let added: BTreeSet<&Key> = later
+            .flat_map(|act| &act.delta)
+            .filter(|(key, before, _)| {
+                key.merges() && before.is_none() && self.state.contains_key(key)
+            })
+            .map(|(key, ..)| key)
+            .filter(|key| !written(key))
+            .collect();
+        let lives = |held: Option<&Held>| held.is_some_and(|held| !held.gone);
+        let mut found = None;
+        let steps = group.iter().map(|at| &self.acts[*at]);
+        let steps = steps.flat_map(|act| act.delta.iter().map(move |delta| (&act.state, delta)));
+        for (then, (view, before, after)) in steps {
+            let of = |key: &Key| key.merges() && self.known.holders(key).contains(view);
+            let Some(word) = added.iter().find(|key| of(key)) else {
+                continue;
+            };
+            let came = !lives(before.as_ref()) && lives(after.as_ref());
+            if came && lives(self.state.get(view)) && !lives(state.get(view)) {
+                state.insert(view.clone(), self.state[view].clone());
+                state.retain(|key, _| !of(key) || added.contains(key) || !then.contains_key(key));
+                found = Some((*word).clone());
+            }
+        }
+        found
     }
 
     fn leave(&self, state: &mut State) {
@@ -726,6 +769,7 @@ impl Model {
         assert_same(&self.seen(&state), &seen);
         let delta = differences(&self.state, &state);
         self.record(&action, kind, delta, state);
+        self.rewritten = false;
     }
 
     fn written_again(&self, group: &[usize], mut state: State, seen: &Seen) -> State {
@@ -737,7 +781,7 @@ impl Model {
             let later = |act: &Act| act.delta.iter().any(|(touched, ..)| touched == key);
             if key.merges()
                 && expected.contains_key(key) != seen.contains_key(key)
-                && self.acts[newest + 1..].iter().any(later)
+                && (self.rewritten || self.acts[newest + 1..].iter().any(later))
             {
                 match self.state.get(key) {
                     Some(held) => state.insert(key.clone(), held.clone()),
@@ -748,13 +792,26 @@ impl Model {
         state
     }
 
+    fn types_since(&self, group: &[usize]) -> bool {
+        let newest = *group.iter().max().unwrap();
+        let text = |act: &Act| -> BTreeSet<Key> {
+            let keys = act.delta.iter().map(|(key, ..)| key);
+            let text = keys.filter(|key| key.merges());
+            text.flat_map(|key| self.known.holders(key)).collect()
+        };
+        let own: BTreeSet<Key> = group.iter().flat_map(|at| text(&self.acts[*at])).collect();
+        let mut later = self.acts[newest + 1..].iter();
+        later.any(|act| !text(act).is_disjoint(&own))
+    }
+
     fn refused(&mut self, group: &[usize], key: &Key) {
         self.unrecorded();
         let newest = *group.iter().max().unwrap();
         let reason = self.acts[newest + 1..]
             .iter()
             .filter(|act| !act.own || act.stripped)
-            .any(|act| act.delta.iter().any(|(touched, ..)| touched == key));
+            .flat_map(|act| &act.delta)
+            .any(|(touched, ..)| touched == key || self.known.holders(key).contains(touched));
         assert!(reason, "undo is blocked at {key:?}");
         self.told.extend(group);
         *self.counts.entry("conflict").or_default() += 1;
@@ -977,7 +1034,14 @@ impl Model {
         group.sort_unstable_by(|a, b| b.cmp(a));
         self.say("revert", format!("{group:?}"));
         match (self.w.revert(&owner(), &ids), self.taken_back(&group)) {
-            (Ok(_), Ok(state)) => self.settle(Kind::Revert(group), state),
+            (Ok(done), Ok(state)) => {
+                self.rewritten = done.left.texts > 0;
+                self.settle(Kind::Revert(group), state);
+            }
+            (Err(Error::Conflict), Ok(_)) => {
+                self.unrecorded();
+                assert!(self.types_since(&group));
+            }
             (Err(Error::NoChange), Ok(state)) => {
                 self.unrecorded();
                 assert!(self.nothing(&group, &state));
