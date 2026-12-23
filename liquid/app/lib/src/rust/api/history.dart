@@ -37,6 +37,7 @@ class BridgeEntry {
   final PlatformInt64 at;
   final BridgeActor actor;
   final BridgeActor? approver;
+  final bool quiet;
   final BridgeOrigin origin;
   final String allowedBy;
   final String title;
@@ -55,6 +56,7 @@ class BridgeEntry {
     required this.at,
     required this.actor,
     this.approver,
+    required this.quiet,
     required this.origin,
     required this.allowedBy,
     required this.title,
@@ -75,6 +77,7 @@ class BridgeEntry {
       at.hashCode ^
       actor.hashCode ^
       approver.hashCode ^
+      quiet.hashCode ^
       origin.hashCode ^
       allowedBy.hashCode ^
       title.hashCode ^
@@ -97,6 +100,7 @@ class BridgeEntry {
           at == other.at &&
           actor == other.actor &&
           approver == other.approver &&
+          quiet == other.quiet &&
           origin == other.origin &&
           allowedBy == other.allowedBy &&
           title == other.title &&

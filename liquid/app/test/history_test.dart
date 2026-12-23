@@ -24,6 +24,7 @@ BridgeEntry entry(
   BridgeActor actor = you,
   BridgeActor? approver,
   bool toReview = false,
+  bool quiet = false,
   BridgeActor? keptBy,
 }) => BridgeEntry(
   actions: [id],
@@ -41,6 +42,7 @@ BridgeEntry entry(
   deletedPage: deletedPage,
   deletedSource: deletedSource,
   toReview: toReview,
+  quiet: quiet,
   keptBy: keptBy,
 );
 
@@ -121,6 +123,16 @@ void main() {
       expectOne(inHistory(find.text('Tide for you, approved by you · App')));
     },
   );
+
+  testWidgets('a change that would have started an Automation says that it '
+      'started none', (tester) async {
+    final kit = PageKit();
+    await kit.show(tester, const []);
+    kit.fake.entries.add(entry('q1', 'Set “Status” to Ready', quiet: true));
+    await tap(tester, find.byKey(const Key('sidebar history')));
+    expectOne(inHistory(find.textContaining(' · started no Automation')));
+    expectOne(inHistory(find.textContaining('It started none.')));
+  });
 
   testWidgets('an entry lists what it changed, Revert lists what comes back, '
       'and a refused revert names the later change', (tester) async {

@@ -251,7 +251,7 @@ impl Git {
         let shell = if first_page || query.project.is_some() {
             shell_snapshot(&self.client).await
         } else {
-            Ok(Value::Null)
+            Ok(Default::default())
         };
         let project = match (&query.project, &shell) {
             (None, _) => &Value::Null,

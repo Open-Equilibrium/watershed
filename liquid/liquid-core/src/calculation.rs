@@ -249,9 +249,9 @@ struct Cache {
     parsed: HashMap<String, Option<Rc<Formula>>>,
     lines: HashMap<(PageId, BlockId), Option<Rc<[Stored]>>>,
     columns: HashSet<(BlockId, FieldId)>,
-    read_columns: HashMap<(BlockId, FieldId), Rc<[Value]>>,
+    read_columns: HashMap<[String; 2], Operand>,
+    results: HashMap<String, Result<Value, crate::Failure>>,
     sources: HashMap<SourceId, Option<Rc<(String, SourceTable)>>>,
-    series: HashMap<(PageId, BlockId), Operand>,
     cut_series: HashMap<(PageId, BlockId), (usize, Operand)>,
     depth: usize,
     cuts: usize,
@@ -300,10 +300,6 @@ impl<'w, S: Store> Values<'w, S> {
 
     fn series(&mut self, page: &PageId, chart: &BlockId) -> Operand {
         let key = (page.clone(), chart.clone());
-        if let Some(read) = self.cache.series.get(&key) {
-            self.uses.insert(Used::Block(page.clone(), chart.clone()));
-            return read.clone();
-        }
         if let Some((depth, read)) = self.cache.cut_series.get(&key)
             && self.cache.depth >= *depth
         {
@@ -347,7 +343,8 @@ impl<'w, S: Store> Values<'w, S> {
                 .cut_series
                 .insert(key, (self.cache.depth, read.clone()));
         } else {
-            self.cache.series.insert(key, read.clone());
+            let reading = [page.as_str().to_string(), chart.as_str().to_string()];
+            self.cache.read_columns.insert(reading, read.clone());
         }
         read
     }
@@ -638,8 +635,14 @@ impl<'w, S: Store> Values<'w, S> {
     }
 
     fn column(&mut self, table: &str, field: &str) -> Operand {
+        let read_as = [table.to_string(), field.to_string()];
+        if let Some(read) = self.cache.read_columns.get(&read_as) {
+            return read.clone();
+        }
         if let Some(read) = self.source(table) {
-            return source_column(&read.1, field);
+            let read = source_column(&read.1, field);
+            self.cache.read_columns.insert(read_as, read.clone());
+            return read;
         }
         if let (Some(page), Some(chart)) = (PageId::parse(table), BlockId::parse(field))
             && self.chart_name(&page, &chart).is_some()
@@ -653,9 +656,6 @@ impl<'w, S: Store> Values<'w, S> {
             return Operand::Value(MISSING);
         };
         let reading = (table.clone(), field.id.clone());
-        if let Some(read) = self.cache.read_columns.get(&reading) {
-            return Operand::Range(Rc::clone(read));
-        }
         let Some(index) = self.index(&table) else {
             return Operand::Value(MISSING);
         };
@@ -671,7 +671,8 @@ impl<'w, S: Store> Values<'w, S> {
             .collect();
         self.cache.columns.remove(&reading);
         if self.cache.cuts == cuts {
-            self.cache.read_columns.insert(reading, Rc::clone(&values));
+            let read = Operand::Range(Rc::clone(&values));
+            self.cache.read_columns.insert(read_as, read);
         }
         Operand::Range(values)
     }
@@ -824,6 +825,7 @@ pub(crate) fn value_of(cell: Option<&Cell>, field: &Field) -> Value {
             .find(|known| known.id == *option)
             .map_or(Value::Blank, |known| Value::Text(known.name.clone())),
         Some(Cell::Links(_)) => Value::Blank,
+        Some(Cell::Agent(worker)) => Value::Text(worker.label().to_owned()),
         Some(Cell::Files(files)) => Value::Text(
             files
                 .iter()
@@ -846,6 +848,14 @@ impl<S: Store> Resolve for Values<'_, S> {
 
     fn linked(&mut self, link: &Reference, field: &Reference) -> Operand {
         self.linked_values(link, field)
+    }
+
+    fn settled(&self, column: &[String; 2]) -> bool {
+        self.cache.read_columns.contains_key(column)
+    }
+
+    fn results(&mut self) -> Option<&mut HashMap<String, Result<Value, crate::Failure>>> {
+        Some(&mut self.cache.results)
     }
 
     fn enter(&mut self) -> bool {

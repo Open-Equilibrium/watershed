@@ -3,14 +3,22 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../after_build.dart';
+import '../agent/model_picker.dart';
+import '../agent/permissions_menu.dart' show permissionsText;
 import '../controls.dart';
 import '../text.dart';
+import '../rust/api/agents.dart' show BridgeAgent;
 import '../rust/api/automation.dart';
 import '../rust/api/database.dart';
+import '../rust/api/session.dart'
+    show BridgeModelChoice, BridgeModelFavorite, BridgePermissions;
 import '../rust/api/workspace.dart';
+import '../session/projects.dart' show projectName;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'assign_dialogs.dart';
 import 'cell_values.dart';
 import 'choice_anchor.dart';
 import 'automation_tokens.dart';
@@ -20,10 +28,14 @@ import 'follow.dart';
 import 'lookup.dart';
 import 'pending_setup.dart';
 import 'roles.dart' show RunsAs;
+import 'assign_choices.dart';
+import 'row_agents.dart';
 import 'table_view_parts.dart' show MoreMenu;
+import 'task_field.dart';
 import 'workspace_state.dart';
 import '../format.dart';
 
+part 'automation_assign.dart';
 part 'automation_cells.dart';
 part 'automation_sentence.dart';
 part 'automation_values.dart';
@@ -46,6 +58,8 @@ class _AutomationEditorState() extends State<AutomationEditor> {
   final _reading = <String>{};
   final _follows = <String, StreamSubscription<BridgeChange>>{};
   final _texts = <String, TextEditingController>{};
+  final _hostChoices = <String, HostChoices>{};
+  final _choicesRead = <String>{};
   var _name = TextEditingController();
   String _named = '';
   BridgeTriggerKind? _kind;
@@ -269,7 +283,7 @@ class _AutomationEditorState() extends State<AutomationEditor> {
               icon: LucideIcons.play,
               onPressed: automation.setup.trigger == null
                   ? null
-                  : () => unawaited(_state.testAutomation(widget.automation)),
+                  : () => unawaited(_test()),
               disabledReason: 'Choose a trigger first',
             ),
             Text(
@@ -380,6 +394,13 @@ class _AutomationEditorState() extends State<AutomationEditor> {
                               ),
                             ),
                           ),
+                          if (_agents != null &&
+                              !setup.steps.any((step) => step.assign != null))
+                            (
+                              'assign to an agent',
+                              false,
+                              () => unawaited(_addAssign()),
+                            ),
                           if (_state.templates.firstOrNull
                               case (final area, final template)?)
                             (
@@ -415,6 +436,12 @@ class _AutomationEditorState() extends State<AutomationEditor> {
                 _Facts(
                   facts: [
                     ('Runs as', RunsAs(state: _state, automation: automation)),
+                    (
+                      'Started by',
+                      const Text(
+                        'A person’s change or click, never an agent’s',
+                      ),
+                    ),
                     (
                       'Belongs to',
                       Text(switch (automation.owner) {

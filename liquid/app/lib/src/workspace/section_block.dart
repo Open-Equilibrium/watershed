@@ -153,7 +153,7 @@ class SectionBlockState()
 
   Future<void> _read() async {
     final block = _block;
-    if (block == null) return;
+    if (block == null || _writing != null) return;
     final read = ++_reads;
     final sent = widget.views.sent(block);
     final BridgeAnswer answer;
@@ -167,7 +167,7 @@ class SectionBlockState()
     if (sent != widget.views.sent(block)) return;
     if (answer.section.isEmpty) return;
     _chain = EditChain();
-    if (!model.same(answer.section)) model.load(answer.section);
+    model.adopt(answer.section);
     if (!_loaded) setState(() => _loaded = true);
     _loads.value++;
   }

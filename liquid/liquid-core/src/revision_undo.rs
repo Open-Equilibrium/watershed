@@ -1,9 +1,9 @@
 use std::collections::HashSet;
 
 use automerge::transaction::CommitOptions;
-use automerge::{AutoCommit, ChangeHash};
+use automerge::{AutoCommit, Change, ChangeHash, Patch, PatchAction};
 
-use crate::revision::{HISTORY_BATCH, revertable, together};
+use crate::revision::{Part, Parts, batch_after, revertable, together};
 use crate::store::Store;
 use crate::workspace::{Recorded, Workspace, header};
 use crate::{
@@ -60,6 +60,12 @@ pub(crate) fn commit_step(
     Ok(())
 }
 
+fn untouched_since(doc: &mut AutoCommit, replay: &[Vec<Patch>], since: ChangeHash) -> bool {
+    let current = doc.get_heads();
+    let objects = patch::existing(replay.iter().flatten());
+    patch::between(doc, &objects, &[since], &current).is_some_and(|patches| patches.is_empty())
+}
+
 impl<S: Store> Workspace<S> {
     pub fn revert(&mut self, actor: &Actor, ids: &[ActionId]) -> Result<Applied, Error> {
         self.permit(actor)?;
@@ -111,18 +117,25 @@ impl<S: Store> Workspace<S> {
         for (document, hash) in actions.iter().flat_map(|action| &action.changes) {
             let doc = self.doc(document).map_err(|_| Error::Purged)?;
             let change = doc.get_change_by_hash(hash).ok_or(Error::Purged)?;
-            let deps = change.deps().to_vec();
             let current = doc.get_heads();
-            let undoes: HashSet<_> = patch::touched(&doc.diff(&deps, [*hash]))
-                .into_iter()
-                .collect();
+            let undone = patch::of_change(doc, &change, false);
+            let undoes: HashSet<_> = patch::touched(&undone).into_iter().collect();
             let group: Vec<ChangeHash> = actions
                 .iter()
                 .flat_map(|member| &member.changes)
                 .filter(|(kept, _)| kept == document)
                 .map(|(_, member)| *member)
                 .collect();
-            let later = patch::touched(&doc.diff(&group, &current));
+            let keyed = |patch: &&Patch| {
+                matches!(
+                    patch.action,
+                    PatchAction::PutMap { .. } | PatchAction::DeleteMap { .. }
+                )
+            };
+            let objects = patch::objects(undone.iter().filter(keyed));
+            let later = patch::between(doc, &objects, &group, &current)
+                .unwrap_or_else(|| doc.diff(&group, &current));
+            let later = patch::touched(&later);
             if later.iter().any(|key| undoes.contains(key)) {
                 return Err(Error::Conflict);
             }
@@ -151,18 +164,31 @@ impl<S: Store> Workspace<S> {
             heads: Vec::new(),
             at: 0,
             approver: None,
+            quiet: false,
         };
         let message = header(&action);
         let mut documents = Vec::new();
         let anchors = (kind == RevertKind::Redo).then(|| actions[0].changes.clone());
         let stepped: Vec<Document> = steps.iter().map(|(document, _)| document.clone()).collect();
-        let before = self.indexed(&stepped)?;
+        let mut parts = Parts::new();
+        for (document, hashes) in &steps {
+            if let Some(part) = self.part_of(document, hashes)? {
+                parts.insert(document.clone(), part);
+            }
+        }
+        let before = self.indexed(&stepped, &parts)?;
         let repositories = self.repositories()?;
         let merged = self
-            .merge_reverts(steps, anchors.as_deref(), &message, &mut documents)
+            .merge_reverts(
+                steps,
+                anchors.as_deref(),
+                &mut parts,
+                &message,
+                &mut documents,
+            )
             .and_then(|recorded| {
                 self.refuse_repository_clash(&repositories)?;
-                self.settle(id, action, &documents, recorded, before)
+                self.settle(id, action, &documents, recorded, before, &parts)
             });
         if merged.is_err() {
             for document in &documents {
@@ -176,6 +202,7 @@ impl<S: Store> Workspace<S> {
         &mut self,
         steps: Vec<(Document, Vec<ChangeHash>)>,
         anchors: Option<&[(Document, ChangeHash)]>,
+        parts: &mut Parts,
         message: &str,
         documents: &mut Vec<Document>,
     ) -> Result<Recorded, Error> {
@@ -183,56 +210,48 @@ impl<S: Store> Workspace<S> {
         let mut sections: Vec<(PageId, BlockId)> = Vec::new();
         let tables: Vec<BlockId> = self.tables()?.into_iter().map(|table| table.id).collect();
         let stepped: Vec<Document> = steps.iter().map(|(document, _)| document.clone()).collect();
-        let rows = self.rows_of(&stepped)?;
+        let rows = self.rows_of(&stepped, parts)?;
         for (document, hashes) in steps {
             let doc = self.doc(&document)?;
-            let (Some(&newest), Some(&oldest)) = (hashes.first(), hashes.last()) else {
+            let changes = hashes
+                .iter()
+                .map(|hash| doc.get_change_by_hash(hash).ok_or(Error::Purged))
+                .collect::<Result<Vec<Change>, Error>>()?;
+            let (Some(newest), Some(oldest)) = (changes.first(), changes.last()) else {
                 continue;
             };
-            let base = doc
-                .get_change_by_hash(&oldest)
-                .ok_or(Error::Purged)?
-                .deps()
-                .to_vec();
-            let mut probe = doc.fork_at([newest])?;
-            let between: HashSet<ChangeHash> = probe
-                .get_changes(&base)
-                .iter()
-                .map(|change| change.hash())
-                .collect();
-            let expected: HashSet<ChangeHash> = hashes.iter().copied().collect();
-            if between != expected {
-                return Err(Error::Conflict);
-            }
-            let order: Vec<ChangeHash> = if anchors.is_some() {
-                hashes.iter().rev().copied().collect()
-            } else {
-                hashes.clone()
+            let anchor = match anchors {
+                Some(anchors) => anchors
+                    .iter()
+                    .rev()
+                    .find(|(kept, _)| *kept == document)
+                    .map(|(_, hash)| *hash)
+                    .ok_or(Error::Purged)?,
+                None => newest.hash(),
             };
-            let mut replay = Vec::new();
-            for hash in order {
-                let deps = doc
-                    .get_change_by_hash(&hash)
-                    .ok_or(Error::Purged)?
-                    .deps()
-                    .to_vec();
-                replay.push(if anchors.is_some() {
-                    probe.diff(&deps, [hash])
-                } else {
-                    probe.diff([hash], &deps)
-                });
+            let linear = changes
+                .windows(2)
+                .all(|pair| pair[0].deps() == [pair[1].hash()]);
+            let mut replay: Vec<Vec<Patch>> = changes
+                .iter()
+                .map(|change| patch::of_change(doc, change, anchors.is_none()))
+                .collect();
+            if anchors.is_some() {
+                replay.reverse();
             }
-            let mut fork = match anchors {
-                Some(anchors) => {
-                    let anchor = anchors
-                        .iter()
-                        .rev()
-                        .find(|(kept, _)| *kept == document)
-                        .map(|(_, hash)| *hash)
-                        .ok_or(Error::Purged)?;
-                    doc.fork_at([anchor])?
+            let mut fork = if linear && untouched_since(doc, &replay, anchor) {
+                doc.fork()
+            } else {
+                let mut probe = doc.fork_at([newest.hash()])?;
+                let between: HashSet<ChangeHash> = probe
+                    .get_changes(oldest.deps())
+                    .iter()
+                    .map(|change| change.hash())
+                    .collect();
+                if between != hashes.iter().copied().collect() {
+                    return Err(Error::Conflict);
                 }
-                None => probe,
+                doc.fork_at([anchor])?
             };
             let mut ids = patch::Ids::default();
             for patches in replay {
@@ -244,10 +263,22 @@ impl<S: Store> Workspace<S> {
                 commit_step(&mut fork, message, &document, documents, &mut recorded)?;
             }
             if let Document::Page(page) = &document {
-                for block in section::migrate_page(&mut fork)? {
-                    sections.push((page.clone(), block));
-                }
-                crate::workspace_table::adopt_views(&mut fork, &tables)?;
+                let migrated = match parts.get(&document) {
+                    Some(Part::Texts(blocks)) => section::migrate_texts(&mut fork, blocks)?,
+                    Some(Part::Entries(ids))
+                        if !section::any_legacy(&fork, ids.iter().map(String::as_str)) =>
+                    {
+                        let blocks: Vec<BlockId> =
+                            ids.iter().map(|id| BlockId::stored(id)).collect();
+                        section::migrate_texts(&mut fork, &blocks)?
+                    }
+                    _ => {
+                        let migrated = section::migrate_page(&mut fork)?;
+                        crate::workspace_table::adopt_views(&mut fork, &tables)?;
+                        migrated
+                    }
+                };
+                sections.extend(migrated.into_iter().map(|block| (page.clone(), block)));
                 commit_step(&mut fork, message, &document, documents, &mut recorded)?;
             }
             doc.merge(&mut fork)?;
@@ -265,7 +296,7 @@ impl<S: Store> Workspace<S> {
                 &mut recorded,
             )?;
         }
-        for document in self.remark_row_pages(&stepped, &rows)? {
+        for document in self.remark_row_pages(&stepped, &rows, parts)? {
             commit_step(
                 self.doc(&document)?,
                 message,
@@ -286,9 +317,10 @@ impl<S: Store> Workspace<S> {
         action: Action,
         documents: &[Document],
         recorded: Recorded,
-        before: Vec<(crate::Found, String)>,
+        before: HashSet<(crate::Found, String)>,
+        parts: &Parts,
     ) -> Result<Applied, Error> {
-        let (mut changed, index) = self.reindex(documents, before)?;
+        let (mut changed, index) = self.reindex(documents, before, parts)?;
         changed.push(crate::Changed::Reviews);
         self.record_with(action, &[], Vec::new(), index, recorded)?;
         Ok(Applied {
@@ -308,8 +340,10 @@ impl<S: Store> Workspace<S> {
         let mut undone = HashSet::new();
         let mut foreign: HashSet<Document> = HashSet::new();
         let mut before: Option<ActionId> = None;
+        let mut read = 0;
         loop {
-            let page = self.store.history(before.as_ref(), HISTORY_BATCH)?;
+            let page = self.store.history(before.as_ref(), batch_after(read))?;
+            read += page.len();
             let Some(last) = page.last() else {
                 return Ok(None);
             };
