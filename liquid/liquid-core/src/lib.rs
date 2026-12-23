@@ -58,6 +58,8 @@ mod model;
 mod mutation;
 mod numbering;
 mod order;
+mod paste_fit;
+mod paste_questions;
 mod patch;
 mod private_text;
 mod proposal;
@@ -88,6 +90,7 @@ mod step_condition;
 mod store;
 mod tab;
 mod table_change;
+mod table_paste;
 mod table_range;
 mod template;
 mod template_automation;
@@ -236,6 +239,9 @@ pub use store::{
 };
 pub use tab::{GroupLimit, Layout, MAX_TABS, Tab, TabSetup};
 pub use table_change::{FieldChange, NewOption, RowChange, RowCount, TableChange};
+pub use table_paste::{
+    Answers, Misfit, Paste, PasteAnswer, PasteReport, PasteTarget, Pasted, Question,
+};
 pub use table_range::{CellRange, RangeRow, RangeSummary, RangeTable};
 pub use template::{Copied, CopiedPart};
 pub use total::{FieldTotal, Total};
