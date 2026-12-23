@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../agent/agents_section.dart' show AgentIcon;
+import '../agent/agents_section.dart' show AgentIcon, agentFace;
 import '../agent/thread_word.dart';
 import '../agent/ticking.dart';
 import '../menu.dart';
@@ -198,7 +198,11 @@ class const AgentCell({
         children: [
           agent == null
               ? Icon(LucideIcons.messagesSquare, size: 14, color: ws.textMuted)
-              : AgentIcon(title: agent.name),
+              : agentFace(
+                      state.rowAgents?.session.agents.list.value ?? const [],
+                      agent.id,
+                    ) ??
+                    AgentIcon(title: agent.name),
           Flexible(child: cellText(agent?.name ?? 'Thread')),
           if (label.isNotEmpty)
             Flexible(

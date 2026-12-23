@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../agent/agents_section.dart' show agentFace;
 import '../controls.dart';
 import '../format.dart';
 import '../links/thread_link.dart';
@@ -430,16 +431,18 @@ class _CommentViewState() extends State<_CommentView> {
             crossAxisAlignment: .start,
             children: [
               ExcludeSemantics(
-                child: Container(
-                  width: _avatar,
-                  height: _avatar,
-                  decoration: BoxDecoration(
-                    color: ws.surface,
-                    shape: .circle,
-                    border: .all(color: ws.border),
-                  ),
-                  child: Icon(icon, size: WsMetrics.iconSm, color: color),
-                ),
+                child:
+                    agentFace(widget.agents, author.id, size: _avatar) ??
+                    Container(
+                      width: _avatar,
+                      height: _avatar,
+                      decoration: BoxDecoration(
+                        color: ws.surface,
+                        shape: .circle,
+                        border: .all(color: ws.border),
+                      ),
+                      child: Icon(icon, size: WsMetrics.iconSm, color: color),
+                    ),
               ),
               const SizedBox(width: WsMetrics.space2),
               Expanded(

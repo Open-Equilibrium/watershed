@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/agents_section.dart';
 import 'package:liquid/src/agent/mention_menu.dart';
 import 'package:liquid/src/rust/api/history.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/theme/icons.dart';
 
 import 'fake_backend.dart';
 import 'row_agents_kit.dart' show desk;
@@ -18,7 +20,12 @@ class _Asking() extends TicketKit {
   final host = FakeAgentHost()
     ..environment = desk
     ..agentList = [
-      agentOf('builder', title: 'Builder of exports', thread: 'home'),
+      agentOf(
+        'builder',
+        title: 'Builder of exports',
+        icon: '🔧',
+        thread: 'home',
+      ),
       agentOf('reviewer', thread: 'home-2'),
       agentOf('unnamed', named: false, thread: 'home-3'),
     ];
@@ -158,6 +165,42 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Done.'), findsOneWidget);
     expect(_asked('builder'), findsNothing);
+  });
+
+  testWidgets('an agent has the same face in its answer and where it is '
+      'asked, and the robot stands only for one without a name', (
+    tester,
+  ) async {
+    final kit = _Asking();
+    await kit.open(tester);
+    await kit.say(tester, '@builder fix the export');
+    final asked = kit.fake.comments[kit.ticket]!.single.id;
+    for (final agent in ['builder', 'unnamed']) {
+      kit.fake.comment(
+        kit.ticket,
+        'From $agent',
+        author: BridgeActor(kind: .agent, id: 'agent-$agent'),
+        id: 'by $agent',
+      );
+    }
+    await tester.pumpAndSettle();
+    AgentIcon faceIn(Finder within) => tester.widget<AgentIcon>(
+      find.descendant(of: within, matching: find.byType(AgentIcon)),
+    );
+    final answer = find.byKey(const ValueKey('by builder'));
+    final below = find.byKey(ValueKey('asked agent-builder $asked'));
+    for (final face in [faceIn(answer), faceIn(below)]) {
+      expect((face.title, face.icon), ('Builder of exports', '🔧'));
+    }
+    final robot = find.byIcon(LucideIcons.bot);
+    expect(find.descendant(of: answer, matching: robot), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('by unnamed')),
+        matching: robot,
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('an agent that did not start says why and can be tried again', (
