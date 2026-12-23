@@ -143,8 +143,11 @@ void main() {
   });
 
   test('a painted case compares every point of both sides', () {
-    List<String> found(List<List<int?>>? want, List<List<int?>>? got) =>
-        differences([_painted(want)], [_painted(got)]);
+    Iterable<String> found(List<List<int?>>? want, List<List<int?>>? got) =>
+        differences(
+          [_painted(want)],
+          [_painted(got)],
+        ).map((found) => found.text);
     const black = [
       [0, 0],
     ];
@@ -164,6 +167,41 @@ void main() {
       ], const []),
       isEmpty,
     );
+  });
+
+  test('a listed case may differ in what is listed only, and must', () {
+    final listed = knownOnLinux(const [
+      'text a: layout and painting: other fonts',
+      'hyphens b: lines, layout and painting: no hyphens',
+    ]);
+    expect(listed, {
+      'text a': {Kind.layout, Kind.painting},
+      'hyphens b': {Kind.lines, Kind.layout, Kind.painting},
+    });
+    expect(() => knownOnLinux(const ['text a: layout']), throwsFormatException);
+    expect(() => knownOnLinux(const ['a: words: why']), throwsArgumentError);
+    const line = Rect.fromLTWH(0, 0, 9, 9);
+    Snapshot page(String name, List<Rect> lines, [int colour = 0]) => (
+      head: '400',
+      elements: [(name: name, box: line, lines: lines)],
+      paint: [
+        [colour],
+      ],
+    );
+    final want = page('p', const [line]);
+    String? fault(Snapshot got, Set<Kind> kinds) =>
+        unlike(differences([want], [got]), kinds);
+    final moved = page('p', [line.shift(const Offset(3, 0))]);
+    final painted = page('p', const [line], 0xffffff);
+    const every = {Kind.layout, Kind.painting};
+    expect(fault(want, const {}), isNull);
+    expect(fault(moved, const {.layout}), isNull);
+    expect(fault(moved, const {.painting}), contains('p text'));
+    expect(fault(painted, const {.painting}), isNull);
+    expect(fault(painted, every), contains('matches Chromium now in layout'));
+    expect(fault(page('p', const [line, line]), every), contains('p text'));
+    expect(fault(page('b', const [line]), every), contains('p, Liquid b'));
+    expect(fault(want, every), contains('layout and painting'));
   });
 
   final faults = {

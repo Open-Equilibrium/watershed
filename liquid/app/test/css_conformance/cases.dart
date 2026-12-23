@@ -75,14 +75,6 @@ Map<String, List<Snapshot>> expectedOf(String topic) => {
     ],
 };
 
-Map<String, String> knownDifferences() => {
-  if (!Platform.environment.containsKey('CSS_DIFFERENCES'))
-    for (final line in File('$folder/known.txt').readAsLinesSync())
-      if (line.split(': ') case [final name, ...final reason]
-          when reason.isNotEmpty)
-        name: reason.join(': '),
-};
-
 Snapshot snapshotOf(List<String> lines) {
   final at = lines.indexOf(':');
   return (

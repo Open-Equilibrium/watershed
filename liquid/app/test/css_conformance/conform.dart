@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 
 import 'cases.dart';
@@ -9,24 +11,26 @@ void conform(List<String> topics) {
   late AppWorker worker;
   setUpAll(() async => worker = await AppWorker.start());
   tearDownAll(() => worker.stop());
-  final known = onScreen ? const <String, String>{} : knownDifferences();
+  final listed =
+      Platform.isLinux && !Platform.environment.containsKey('CSS_DIFFERENCES');
+  final known = knownOnLinux([
+    if (listed) ...File('$folder/known.txt').readAsLinesSync(),
+  ]);
   for (final topic in topics) {
     final expected = expectedOf(topic);
     for (final item in casesOf(topic)) {
       final name = '$topic ${item.name}';
       testWidgets(name, (tester) async {
         final found = await _compared(tester, worker, item, expected);
-        final reason = known[name];
-        if (reason == null && found.isNotEmpty) fail(found.join('\n'));
-        if (reason != null && found.isEmpty) {
-          fail('It matches Chromium now; take it out of $folder/known.txt.');
+        if (unlike(found, known[name] ?? const {}) case final fault?) {
+          fail(fault);
         }
       }, skip: !onScreen && item.options.containsKey('screen'));
     }
   }
 }
 
-Future<List<String>> _compared(
+Future<List<Difference>> _compared(
   WidgetTester tester,
   AppWorker worker,
   Case item,
@@ -36,7 +40,10 @@ Future<List<String>> _compared(
   final loaded = await tester.runAsync(
     () => worker.ask({'op': 'load', 'entry': 'app.ts', 'files': files}),
   );
-  if (loaded!['status'] != 'loaded') return ['refused: $loaded'];
+  List<Difference> refused(Object? reason) => [
+    (kind: .elements, text: 'refused: $reason'),
+  ];
+  if (loaded!['status'] != 'loaded') return refused(loaded);
   final drawn = <Snapshot>[];
   for (final (:width, :scale, :dark) in item.screens) {
     final page = CasePage(
@@ -53,7 +60,7 @@ Future<List<String>> _compared(
       drawn.addAll(await page.snapshots());
     }
     await page.close();
-    if (page.refusal case final refusal?) return ['refused: $refusal'];
+    if (page.refusal case final refusal?) return refused(refusal);
   }
   return differences(expected[item.name]!, drawn);
 }
