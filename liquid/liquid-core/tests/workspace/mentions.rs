@@ -1,7 +1,7 @@
 use liquid_core::{
-    Actor, AgentProfileId, AreaId, CommentId, Created, Error, KeptKind, MAX_MENTIONS, MemoryStore,
-    Mentioned, Mutation, NamedAgent, Origin, PageId, PersonId, Purge, Request, RoleId, StartFor,
-    StartState, Store, Template,
+    Actor, AgentProfileId, AreaId, CommentId, Created, Error, KeptKind, KnownAgents, MAX_MENTIONS,
+    MemoryStore, Mentioned, Mutation, NamedAgent, Origin, PageId, PersonId, Purge, Request, RoleId,
+    StartFor, StartState, Store, Template, mentioned_name,
 };
 
 use crate::common::*;
@@ -195,20 +195,25 @@ fn only_a_person_starts_agents_and_only_those_the_comment_names() {
         asked.w.mention(actor, &page, text, None, to).err()
     };
     assert!(by(&agent("Reviewer"), "@Builder fix it", &builder).is_some());
-    for text in [
+    let names: Vec<String> = (0..=MAX_MENTIONS).map(|at| format!("B{at}")).collect();
+    let many: Vec<Mentioned> = names.iter().map(|name| named(name)).collect();
+    let all: String = names.iter().map(|name| format!("@{name} ")).collect();
+    assert_eq!(by(&owner(), &all, &many), Some(Error::TooMany));
+    assert!(asked.w.comments(&page).unwrap().is_empty());
+    let texts = [
         "fix it",
         "me@Builder",
         "@Builders",
         "@Builder-2",
         "@builder",
-    ] {
-        let refused = by(&owner(), text, &builder);
-        assert!(matches!(refused, Some(Error::Refused(_))), "{text}");
+        "@Builderดี",
+        "जी@Builder देखो",
+    ];
+    for text in texts {
+        asked.say(text, &builder);
     }
-    let many = vec![named("Builder"); MAX_MENTIONS + 1];
-    assert_eq!(by(&owner(), "@Builder", &many), Some(Error::TooMany));
     assert!(asked.w.starts().unwrap().is_empty());
-    assert!(asked.w.comments(&page).unwrap().is_empty());
+    assert_eq!(asked.w.comments(&page).unwrap().len(), texts.len());
 
     for actor in [owner(), agent("Reviewer")] {
         let add = Mutation::AddComment {
@@ -229,9 +234,40 @@ fn only_a_person_starts_agents_and_only_those_the_comment_names() {
         asked.w.starts().unwrap().is_empty(),
         "text alone starts nobody"
     );
-    let twice = [named("Builder"), named("Builder"), named("Reviewer")];
-    asked.say("@Builder and @Reviewer, please", &twice);
+    let mut offered = vec![named("Builder"); MAX_MENTIONS];
+    offered.extend([named("Reviewer"), named("Writer")]);
+    asked.say("สวัสดี @Builder ช่วยแก้ and @Reviewer, please", &offered);
     assert_eq!(asked.w.starts().unwrap().len(), 2);
+}
+
+#[test]
+fn the_last_known_agents_of_this_computer_outlive_a_restart() {
+    let mut w = Asked::new().w;
+    assert_eq!(w.known_agents().unwrap(), None);
+    let of = |names: &[&str]| KnownAgents {
+        host: HOST.into(),
+        host_name: "This Mac".into(),
+        agents: names.iter().map(|name| named(name).agent).collect(),
+    };
+    for names in [&["Builder", "Reviewer"][..], &["Builder"], &[]] {
+        w.know_agents(&of(names)).unwrap();
+        w = Workspace::open(w.into_store()).unwrap();
+        assert_eq!(w.known_agents().unwrap(), Some(of(names)));
+    }
+}
+
+#[test]
+fn the_first_name_after_an_at_sign_is_found_as_an_agent_is() {
+    for (text, name) in [
+        ("fix it", None),
+        ("me@builder", None),
+        ("a @ b", None),
+        ("@builder-2, fix it", Some("builder-2")),
+        ("me@home or (@builder)", Some("builder")),
+        ("ช่วย @builder", Some("builder")),
+    ] {
+        assert_eq!(mentioned_name(text), name, "{text}");
+    }
 }
 
 #[test]

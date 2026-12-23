@@ -1,4 +1,9 @@
+use std::collections::HashSet;
+
+use serde::{Deserialize, Serialize};
+
 use crate::assign::{MAX_NAME, known, on_one_line};
+use crate::automation::encode;
 use crate::role::Scope;
 use crate::start::{Kept, What};
 use crate::store::{KeptKind, Store, Write};
@@ -9,6 +14,8 @@ use crate::{
 };
 
 pub const MAX_MENTIONS: usize = 5;
+
+const AGENTS: &str = "agents";
 
 const NOTE: &str = "The person mentions you in a comment on a Page of their Liquid Workspace. \
 What they ask is under “Task”. Read the Page and its comments with the liq command of your \
@@ -22,12 +29,35 @@ pub struct Mentioned {
     pub agent: NamedAgent,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KnownAgents {
+    pub host: String,
+    pub host_name: String,
+    pub agents: Vec<NamedAgent>,
+}
+
+impl KnownAgents {
+    pub fn offered(self) -> Vec<Mentioned> {
+        let Self {
+            host,
+            host_name,
+            agents,
+        } = self;
+        let offer = |agent| Mentioned {
+            host: host.clone(),
+            host_name: host_name.clone(),
+            agent,
+        };
+        agents.into_iter().map(offer).collect()
+    }
+}
+
 fn of_page(page: &PageId) -> String {
     format!("comment {page} ")
 }
 
-fn of_comment(page: &PageId, comment: &CommentId) -> String {
-    format!("{}{comment} ", of_page(page))
+fn comment_in<'a>(prefix: &str, id: &'a str) -> Option<&'a str> {
+    id.strip_prefix(prefix)?.split(' ').next()
 }
 
 pub(crate) fn place(page: &PageId, comment: &CommentId, to: &Assign) -> String {
@@ -35,17 +65,30 @@ pub(crate) fn place(page: &PageId, comment: &CommentId, to: &Assign) -> String {
         Assignee::Agent(agent) => agent.id.as_str(),
         Assignee::Thread(_) => "",
     };
-    format!("{}{} {agent}", of_comment(page, comment), to.host)
+    format!("{}{comment} {} {agent}", of_page(page), to.host)
+}
+
+fn inside(letter: char) -> bool {
+    letter.is_alphanumeric() || matches!(letter, '-' | '_')
+}
+
+fn after_signs(text: &str) -> impl Iterator<Item = &str> {
+    text.match_indices('@')
+        .filter(|(at, _)| !text[..*at].ends_with(inside))
+        .map(|(at, sign)| &text[at + sign.len()..])
 }
 
 fn names(text: &str, agent: &str) -> bool {
-    let inside = |letter: char| letter.is_alphanumeric() || matches!(letter, '-' | '_');
-    text.match_indices('@').any(|(at, _)| {
-        !text[..at].ends_with(inside)
-            && text[at + 1..]
-                .strip_prefix(agent)
-                .is_some_and(|rest| !rest.starts_with(inside))
+    after_signs(text).any(|rest| {
+        rest.strip_prefix(agent)
+            .is_some_and(|rest| !rest.starts_with(inside))
     })
+}
+
+pub fn mentioned_name(text: &str) -> Option<&str> {
+    after_signs(text)
+        .filter_map(|rest| rest.split(|letter| !inside(letter)).next())
+        .find(|name| !name.is_empty())
 }
 
 impl<S: Store> Workspace<S> {
@@ -55,20 +98,21 @@ impl<S: Store> Workspace<S> {
         page: &PageId,
         text: &str,
         answers: Option<&CommentId>,
-        to: &[Mentioned],
+        offered: &[Mentioned],
     ) -> Result<Applied, Error> {
         self.permit(actor)?;
+        let mut seen = HashSet::new();
+        let to: Vec<&Mentioned> = offered
+            .iter()
+            .filter(|to| names(text, &to.agent.name))
+            .filter(|to| seen.insert((&to.host, &to.agent.id)))
+            .collect();
         if to.len() > MAX_MENTIONS {
             return Err(Error::TooMany);
         }
         let comment = CommentId::new()?;
         let mut writes = Vec::new();
-        for mentioned in to {
-            if !names(text, &mentioned.agent.name) {
-                return Err(Error::Refused(
-                    "The comment does not name this agent.".into(),
-                ));
-            }
+        for mentioned in &to {
             let to = Assign {
                 host: mentioned.host.clone(),
                 host_name: mentioned.host_name.clone(),
@@ -108,13 +152,29 @@ impl<S: Store> Workspace<S> {
         Ok(written)
     }
 
+    pub fn know_agents(&mut self, agents: &KnownAgents) -> Result<(), Error> {
+        if self.known_agents()?.as_ref() == Some(agents) {
+            return Ok(());
+        }
+        self.store.migrate(&[Write::Keep {
+            kind: KeptKind::Known,
+            id: AGENTS.into(),
+            value: Some(encode(agents)?),
+        }])
+    }
+
+    pub fn known_agents(&mut self) -> Result<Option<KnownAgents>, Error> {
+        let stored = self.store.kept(KeptKind::Known, AGENTS)?;
+        Ok(stored.and_then(|stored| serde_json::from_str(&stored).ok()))
+    }
+
     pub fn workers_on(&mut self, page: &PageId) -> Result<Vec<(CommentId, Worker)>, Error> {
         let prefix = of_page(page);
         let stored = self.store.kept_under(KeptKind::Assigned, &prefix)?;
         Ok(stored
             .iter()
             .filter_map(|(id, stored)| {
-                let comment = id[prefix.len()..].split(' ').next()?;
+                let comment = comment_in(&prefix, id)?;
                 let worker = serde_json::from_str(stored).ok()?;
                 Some((CommentId::stored(comment), worker))
             })
@@ -182,15 +242,16 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn forget_mentions(&mut self, page: &PageId) -> Result<Vec<Write>, Error> {
-        let kept: Vec<String> = known(self.comments(page))?
+        let kept: HashSet<String> = known(self.comments(page))?
             .unwrap_or_default()
             .iter()
-            .map(|comment| of_comment(page, &comment.id))
+            .map(|comment| comment.id.to_string())
             .collect();
+        let prefix = of_page(page);
         let mut forgotten = Vec::new();
         for kind in [KeptKind::Start, KeptKind::Assigned] {
-            for (id, _) in self.store.kept_under(kind, &of_page(page))? {
-                if !kept.iter().any(|kept| id.starts_with(kept)) {
+            for (id, _) in self.store.kept_under(kind, &prefix)? {
+                if !comment_in(&prefix, &id).is_some_and(|comment| kept.contains(comment)) {
                     let value = None;
                     forgotten.push(Write::Keep { kind, id, value });
                 }

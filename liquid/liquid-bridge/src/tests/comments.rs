@@ -2,7 +2,7 @@ use liquid_core::{Mutation, PageId};
 
 use super::space::{Space, all_of, mutation, query};
 use crate::api::automation::{BridgeNamedAgent, BridgeStartState};
-use crate::api::comment::BridgeMentioned;
+use crate::api::comment::BridgeKnownAgents;
 use crate::api::history::BridgeActorKind;
 use crate::api::workspace::{BridgeFound, BridgeResource, BridgeResourceKind};
 use crate::threads;
@@ -89,20 +89,27 @@ fn an_agent_named_in_a_comment_is_asked_only_on_this_computer() {
         ..all_of(BridgeResourceKind::Comments)
     };
     threads::set_host("desk".into());
-    let ask = |host: &str| {
-        let builder = BridgeMentioned {
-            host: host.into(),
-            host_name: "This Mac".into(),
-            agent: BridgeNamedAgent {
-                id: "builder".into(),
-                name: "Builder".into(),
-            },
-        };
-        let text = "@Builder which zebra?".to_owned();
-        space.mention(page.clone(), text, None, vec![builder])
+    let of = |host: &str| BridgeKnownAgents {
+        host: host.into(),
+        host_name: "This Mac".into(),
+        agents: vec![BridgeNamedAgent {
+            id: "builder".into(),
+            name: "Builder".into(),
+        }],
     };
-    assert!(ask("studio").unwrap_err().contains("this computer"));
-    let asked = ask("desk").unwrap().comment.unwrap();
+    let ask = || {
+        let text = "@Builder which zebra?".to_owned();
+        space.mention(page.clone(), text, None).unwrap()
+    };
+    let refused = space.know_agents(of("studio")).unwrap_err();
+    assert!(refused.contains("this computer"));
+    assert_eq!(space.known_agents().unwrap(), None);
+    let unknown = ask().comment.unwrap();
+    assert!(space.starts().unwrap().is_empty());
+    space.make(mutation!(DeleteComment, page = &page, comment = &unknown));
+    space.know_agents(of("desk")).unwrap();
+    assert_eq!(space.known_agents().unwrap(), Some(of("desk")));
+    let asked = ask().comment.unwrap();
     let start = space.starts().unwrap().remove(0);
     assert_eq!((start.state, &start.row), (BridgeStartState::Ready, &None));
     let on = start.comment.as_ref().unwrap();
