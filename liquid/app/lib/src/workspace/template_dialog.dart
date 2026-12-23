@@ -68,6 +68,7 @@ Future<BridgeCopied?> _ask(
   barrierColor: context.ws.scrim,
   builder: (_) => TemplateDialog(
     state: state,
+    page: page,
     title: titled(state.titleOf(page)),
     choices: choices,
     change: change,
@@ -78,12 +79,14 @@ class TemplateDialog extends StatefulWidget {
   const TemplateDialog({
     super.key,
     required this.state,
+    required this.page,
     required this.title,
     required this.choices,
     required this.change,
   });
 
   final WorkspaceState state;
+  final String page;
   final String title;
   final BridgeTemplateChoices choices;
   final bool change;
@@ -125,6 +128,7 @@ class _TemplateDialogState extends State<TemplateDialog> {
     final asked = ++_asked;
     try {
       final read = await widget.state.workspace.templateAutomations(
+        page: widget.page,
         copied: _copied,
       );
       if (mounted && asked == _asked) setState(() => _automations = read);
@@ -243,6 +247,8 @@ class _TemplateDialogState extends State<TemplateDialog> {
         .where((known) => known.id == part.under)
         .firstOrNull;
     return switch (part) {
+      BridgeTemplateChoice(always: true) =>
+        'It belongs to the template this Page is in',
       BridgeTemplateChoice(:final elsewhere) when elsewhere > 0 =>
         elsewhere == 1
             ? '1 other Page shows it'
@@ -298,15 +304,18 @@ class _TemplateDialogState extends State<TemplateDialog> {
               ),
             ),
           ),
-          Segments<bool>(
-            options: [
-              (true, 'Its own copy'),
-              (false, part.app ? 'The same App' : 'The same Table'),
-            ],
-            selected: own,
-            onSelect: (own) =>
-                _set(() => own ? _own.add(part.id) : _own.remove(part.id)),
-          ),
+          if (part.always)
+            Text('Its own copy', style: compactStyle(ws.text))
+          else
+            Segments<bool>(
+              options: [
+                (true, 'Its own copy'),
+                (false, part.app ? 'The same App' : 'The same Table'),
+              ],
+              selected: own,
+              onSelect: (own) =>
+                  _set(() => own ? _own.add(part.id) : _own.remove(part.id)),
+            ),
           SizedBox(
             width: 176,
             child: switch ((own, part.rows)) {

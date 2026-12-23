@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/sidebar.dart';
+import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/templates.dart';
@@ -56,6 +57,7 @@ BridgeTemplateChoice _part(
   int elsewhere = 0,
   int rows = 0,
   String? under,
+  bool always = false,
 }) => BridgeTemplateChoice(
   id: id,
   name: name,
@@ -63,6 +65,7 @@ BridgeTemplateChoice _part(
   app: false,
   rows: rows,
   own: own,
+  always: always,
   elsewhere: elsewhere,
   under: under,
 );
@@ -314,6 +317,26 @@ void main() {
     expect(kit.workspace.open.value?.page, saved.id);
   });
 
+  testWidgets('a Table of the template around a Page is always its own copy', (
+    tester,
+  ) async {
+    await titled(tester, 'Part');
+    kit.fake.choicesOf[kit.page] = BridgeTemplateChoices(
+      pages: const [],
+      parts: [_part('t1', 'Tickets', always: true, elsewhere: 1, rows: 4)],
+    );
+    await rowMenu(tester, 'Part', 'Save as template');
+    expectOne(find.text('It belongs to the template this Page is in'));
+    expectOne(find.text('Its own copy'));
+    expectNone(find.text('The same Table'));
+    await tap(tester, find.byKey(const ValueKey('rows t1')));
+    await tap(tester, find.byKey(const Key('keep template')));
+    final saved = kit.applied(BridgeMutationKind.duplicatePage).single;
+    expect(saved.copied!.parts, [
+      const BridgeCopiedPart(id: 't1', app: false, rows: true),
+    ]);
+  });
+
   testWidgets('a template that shares a Table says so and offers its own '
       'copy instead', (tester) async {
     await titled(tester, 'Invoices');
@@ -406,5 +429,10 @@ void main() {
     expectOne(find.textContaining('This Automation belongs to a template.'));
     final on = find.byKey(const Key('automation on'));
     expect(tester.widget<Switch>(on).onChanged, isNull);
+    final test = tester.widget<SecondaryButton>(
+      find.widgetWithText(SecondaryButton, 'Test'),
+    );
+    expect(test.onPressed, isNull);
+    expect(test.disabledReason, startsWith('This Automation belongs to a '));
   });
 }

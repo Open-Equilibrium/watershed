@@ -247,6 +247,7 @@ class FakeWorkspace implements LiquidWorkspace {
 
   @override
   Future<List<BridgeTemplateAutomation>> templateAutomations({
+    required String page,
     required BridgeCopied copied,
   }) async {
     copiesAsked.add(copied);
