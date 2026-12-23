@@ -1,21 +1,28 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use automerge::ChangeHash;
+use automerge::{AutoCommit, ChangeHash};
 
 use crate::model::{self, BLOCKS};
+use crate::review_replay::{Replay, replayed};
 use crate::revision::quoted;
+use crate::section::VALUE;
 use crate::store::Store;
 use crate::workspace::Workspace;
 use crate::{Action, BlockId, BlockKind, Document, Error, PageId, Paragraph, TextStyle};
 
 const NAMED: usize = 40;
 
+#[cfg(test)]
+thread_local! {
+    pub(crate) static TEXTS_READ: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 #[derive(Clone)]
 pub(crate) struct Touched {
-    was: Option<Paragraph>,
-    now: Option<Paragraph>,
-    under: Option<String>,
+    pub(crate) was: Option<Paragraph>,
+    pub(crate) now: Option<Paragraph>,
+    pub(crate) under: Option<String>,
 }
 
 pub(crate) type TouchedIn = Vec<(BlockId, Vec<Touched>)>;
@@ -67,6 +74,19 @@ fn compared(before: &[Paragraph], after: &[Paragraph]) -> Vec<Touched> {
         }
     }
     found
+}
+
+pub(crate) fn read_twice(
+    doc: &AutoCommit,
+    block: &BlockId,
+    before: &[ChangeHash],
+    hash: &ChangeHash,
+) -> Option<Vec<Touched>> {
+    #[cfg(test)]
+    TEXTS_READ.set(TEXTS_READ.get() + 1);
+    let after = model::section_at(doc, block.as_str(), &[*hash])?;
+    let before = model::section_at(doc, block.as_str(), before).unwrap_or_default();
+    Some(compared(&before, &after))
 }
 
 fn title(touched: &[Touched]) -> Option<String> {
@@ -136,11 +156,11 @@ impl<S: Store> Workspace<S> {
         Ok(None)
     }
 
-    fn touched_text(
+    pub(crate) fn touched_text(
         &mut self,
         document: &Document,
         hash: &ChangeHash,
-        last: &mut Option<(ChangeHash, BlockId, Vec<Paragraph>)>,
+        replays: &mut HashMap<BlockId, Option<Replay>>,
     ) -> Result<Option<Arc<TouchedIn>>, Error> {
         if let Some(known) = self.reviewed.texts.get(hash) {
             return Ok(known.clone());
@@ -158,21 +178,24 @@ impl<S: Store> Workspace<S> {
         let doc = self.doc(document)?;
         let mut touched = Some(TouchedIn::new());
         for block in blocks {
-            let Some(after) = model::section_at(doc, block.as_str(), &[*hash]) else {
+            let replay = replays.entry(block.clone()).or_default();
+            if let Some(replayed) = replayed(doc, block.as_str(), hash, replay) {
+                let found = compared(&replayed.before, &replayed.after);
+                let sides = found.iter().flat_map(|one| [&one.was, &one.now]);
+                let told: Vec<&Paragraph> = sides.flatten().collect();
+                let headings = found.iter().filter_map(|one| one.under.as_deref());
+                if replayed.is_told_by(&told)
+                    && !headings.into_iter().any(|under| under.contains(VALUE))
+                {
+                    touched.get_or_insert_default().push((block, found));
+                    continue;
+                }
+            }
+            let Some(found) = read_twice(doc, &block, &change.before, hash) else {
                 touched = None;
                 break;
             };
-            let known = last
-                .take()
-                .filter(|(newest, of, _)| change.before.as_slice() == [*newest] && *of == block);
-            let before = match known {
-                Some((_, _, paragraphs)) => paragraphs,
-                None => model::section_at(doc, block.as_str(), &change.before).unwrap_or_default(),
-            };
-            touched
-                .get_or_insert_default()
-                .push((block.clone(), compared(&before, &after)));
-            *last = Some((*hash, block, after));
+            touched.get_or_insert_default().push((block, found));
         }
         let touched = touched.map(Arc::new);
         self.reviewed.texts.insert(*hash, touched.clone());
@@ -191,7 +214,7 @@ impl<S: Store> Workspace<S> {
                 Document::Workspace => continue,
                 _ => return Ok(None),
             };
-            let Some(found) = self.touched_text(document, hash, &mut seen.last)? else {
+            let Some(found) = self.touched_text(document, hash, &mut seen.replays)? else {
                 return Ok(None);
             };
             for (block, paragraphs) in found.iter() {
@@ -214,6 +237,6 @@ impl<S: Store> Workspace<S> {
 
 #[derive(Default)]
 pub(crate) struct SeenText {
-    last: Option<(ChangeHash, BlockId, Vec<Paragraph>)>,
+    replays: HashMap<BlockId, Option<Replay>>,
     above: HashMap<BlockId, Option<String>>,
 }

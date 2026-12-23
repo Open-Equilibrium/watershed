@@ -115,14 +115,17 @@ fn values_in_an_added_field_go_with_its_revert_and_come_back_with_undo() {
     desk.act(desk.set(0, &effort, Cell::Number(1.)));
     assert!(
         desk.w
-            .work_reverted_with(&[added.clone()])
+            .work_reverted_with(std::slice::from_ref(&added))
             .unwrap()
             .is_empty()
     );
     desk.person(desk.set(1, &effort, Cell::Number(2.)));
     desk.person(desk.set(2, &effort, Cell::Number(3.)));
     desk.person(desk.set(2, &effort, Cell::Empty));
-    let work = desk.w.work_reverted_with(&[added.clone()]).unwrap();
+    let work = desk
+        .w
+        .work_reverted_with(std::slice::from_ref(&added))
+        .unwrap();
     let told = (work[0].on, &*work[0].name, work[0].values, &*work[0].by);
     assert_eq!(told, (WorkedOn::Field, "Effort", 1, &[owner()][..]));
     let before = desk.cells(&effort);
@@ -140,7 +143,10 @@ fn rows_that_hold_an_added_option_are_told_before_its_revert() {
     for row in [0, 2] {
         desk.person(desk.set(row, &state, Cell::Select(blocked.clone())));
     }
-    let work = desk.w.work_reverted_with(&[added.clone()]).unwrap();
+    let work = desk
+        .w
+        .work_reverted_with(std::slice::from_ref(&added))
+        .unwrap();
     assert_eq!(
         (work[0].on, &*work[0].name, work[0].values),
         (WorkedOn::Option, "Blocked", 2)

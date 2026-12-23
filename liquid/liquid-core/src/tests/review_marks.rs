@@ -5,9 +5,10 @@ use super::*;
 use crate::database::{CELLS, ROWS};
 use crate::model::{self, BLOCK, BLOCKS, DELETED, PAGES, TABLE, VIEWS};
 use crate::review::CHANGES_COMPARED;
+use crate::review_text::{TEXTS_READ, Touched, read_twice};
 use crate::revision_changes::{object, paths};
 use crate::values::field_of;
-use crate::{FieldId, ReviewMarks, RowId};
+use crate::{FieldId, Paragraph, ReviewMarks, RowId};
 
 fn reviews(w: &mut Workspace<Flaky>) -> Result<Vec<Action>, Error> {
     let ids = w.store.review_ids()?;
@@ -124,7 +125,7 @@ fn review_marks_stay_what_computing_them_from_all_changes_gives() {
     while (seeds.start < 12 || wandered < 7)
         && let Some(seed) = seeds.next()
     {
-        let mut wander = Wander::new(seed);
+        let mut wander = Wander::writing(seed);
         for _ in 0..200 {
             wander.step();
             for page in wander.known.pages.clone() {
@@ -175,4 +176,50 @@ fn a_page_with_many_changes_to_review_compares_only_the_new_ones() {
     add(&mut workspace);
     assert_eq!(read(&mut workspace), (31, 1, 1));
     assert_eq!(read(&mut workspace), (31, 0, 0));
+}
+
+fn told(touched: &[Touched]) -> Vec<impl PartialEq + std::fmt::Debug + use<>> {
+    let side = |side: &Option<Paragraph>| {
+        side.as_ref()
+            .map(|one| (one.id.clone(), one.style, one.indent, one.text()))
+    };
+    let told = touched.iter();
+    told.map(|one| (side(&one.was), side(&one.now), one.under.clone()))
+        .collect()
+}
+
+#[test]
+fn texts_carried_along_are_told_as_texts_read_at_every_change() {
+    let (mut carried, mut read) = (0, 0);
+    for seed in 100..140 {
+        let mut wander = Wander::writing(seed);
+        for _ in 0..12 {
+            for _ in 0..15 {
+                wander.step();
+            }
+            let here = &mut wander.here;
+            let mut replays = std::collections::HashMap::new();
+            for action in reviews(here).unwrap().iter().rev() {
+                for (document, hash) in &action.changes {
+                    if !matches!(document, Document::Page(_)) {
+                        continue;
+                    }
+                    here.reviewed.texts.clear();
+                    TEXTS_READ.set(0);
+                    let found = here.touched_text(document, hash, &mut replays).unwrap();
+                    let before = here.compared(document, hash).unwrap().before.clone();
+                    for (block, touched) in found.iter().flat_map(|found| found.iter()) {
+                        match TEXTS_READ.get() {
+                            0 => carried += 1,
+                            _ => read += 1,
+                        }
+                        let doc = here.doc(document).unwrap();
+                        let expected = read_twice(doc, block, &before, hash).unwrap();
+                        assert_eq!(told(touched), told(&expected), "seed {seed}");
+                    }
+                }
+            }
+        }
+    }
+    assert!(carried > 300 && read > 5, "{carried} {read}");
 }

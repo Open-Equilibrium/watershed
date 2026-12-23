@@ -23,6 +23,7 @@ pub(super) struct Known {
     pub(super) tables: Vec<BlockId>,
     area: AreaId,
     scribe: Actor,
+    writes: bool,
 }
 
 #[derive(Debug, Default)]
@@ -90,9 +91,16 @@ impl Wander {
                 tables: vec![table],
                 area,
                 scribe,
+                writes: false,
             },
             done: Done::default(),
         }
+    }
+
+    pub(super) fn writing(seed: u64) -> Self {
+        let mut wander = Self::new(seed);
+        wander.known.writes = true;
+        wander
     }
 
     pub(super) fn went_everywhere(&self) -> bool {
@@ -220,6 +228,43 @@ impl Known {
     }
 }
 
+fn text_edit(dice: &mut Dice) -> SectionEdit {
+    let at = 1 + dice.below(12);
+    let start = 1 + dice.below(12);
+    let end = start + 1 + dice.below(6);
+    let mark = [crate::TextMark::Bold, crate::TextMark::Italic][dice.below(2)].clone();
+    let style = [
+        crate::TextStyle::Paragraph,
+        crate::TextStyle::Heading(2),
+        crate::TextStyle::Bullet,
+    ][dice.below(3)];
+    match dice.below(16) {
+        0..=2 => SectionEdit::Split { at, style },
+        3 => SectionEdit::Style { at, style },
+        4 | 5 => SectionEdit::Mark { start, end, mark },
+        6 => SectionEdit::Unmark { start, end, mark },
+        7 => SectionEdit::Indent {
+            at,
+            level: u8::try_from(dice.below(3)).unwrap(),
+        },
+        8 => SectionEdit::Value {
+            at,
+            formula: "1+2".into(),
+        },
+        9 => SectionEdit::Append { style },
+        10 | 11 => SectionEdit::Splice {
+            at,
+            delete: 1 + dice.below(6),
+            insert: String::new(),
+        },
+        _ => SectionEdit::Splice {
+            at,
+            delete: dice.below(3),
+            insert: ["x", "Pay", " new", "\u{1f642}"][dice.below(4)].into(),
+        },
+    }
+}
+
 fn change(workspace: &mut Workspace<Flaky>, dice: &mut Dice, known: &Known) -> Option<Mutation> {
     let page = dice.one_of(&known.pages)?.clone();
     let table = dice.one_of(&known.tables)?.clone();
@@ -249,11 +294,14 @@ fn change(workspace: &mut Workspace<Flaky>, dice: &mut Dice, known: &Known) -> O
         1..=4 => Mutation::EditSection {
             page,
             block: dice.one_of(&views)?.block.clone(),
-            edits: vec![SectionEdit::Splice {
-                at: 1,
-                delete: 0,
-                insert: "x".into(),
-            }],
+            edits: match known.writes {
+                true => (0..=dice.below(3)).map(|_| text_edit(dice)).collect(),
+                false => vec![SectionEdit::Splice {
+                    at: 1,
+                    delete: 0,
+                    insert: "x".into(),
+                }],
+            },
         },
         5 => Mutation::RemoveView {
             page,

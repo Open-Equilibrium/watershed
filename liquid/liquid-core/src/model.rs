@@ -548,6 +548,17 @@ pub(crate) fn section_at(
     block: &str,
     heads: &[ChangeHash],
 ) -> Option<Vec<crate::Paragraph>> {
+    let spans = doc
+        .spans_at(section_text_at(doc, block, heads)?, heads)
+        .ok()?;
+    Some(crate::section::paragraphs_in(spans))
+}
+
+pub(crate) fn section_text_at(
+    doc: &AutoCommit,
+    block: &str,
+    heads: &[ChangeHash],
+) -> Option<ObjId> {
     let child = |parent: &ObjId, key: &str| match doc.get_at(parent, key, heads).ok()?? {
         (Value::Object(_), id) => Some(id),
         _ => None,
@@ -559,8 +570,7 @@ pub(crate) fn section_at(
     if deleted.as_bool() != Some(false) || !is_section {
         return None;
     }
-    let spans = doc.spans_at(child(&entry, TEXT)?, heads).ok()?;
-    Some(crate::section::paragraphs_in(spans))
+    child(&entry, TEXT)
 }
 
 pub(crate) fn section_object(doc: &AutoCommit, block: &str) -> Option<ObjId> {

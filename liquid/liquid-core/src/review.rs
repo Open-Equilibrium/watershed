@@ -7,7 +7,7 @@ use crate::database::{CELLS, FIELDS, OPTIONS, ROWS};
 use crate::model::{self, BLOCK, BLOCKS, DELETED, NAME, PAGES, SORT, TABLE, TEXT, VIEWS};
 use crate::review_text::TouchedIn;
 use crate::revision::Known;
-use crate::revision_changes::{object, paths};
+use crate::revision_changes::{object, places};
 use crate::store::Store;
 use crate::values::field_of;
 use crate::workspace::Workspace;
@@ -349,7 +349,7 @@ impl<S: Store> Workspace<S> {
         }
         #[cfg(test)]
         CHANGES_COMPARED.with(|count| count.set(count.get() + 1));
-        let (before, paths) = paths(self.doc(document)?, hash);
+        let (before, paths) = places(self.doc(document)?, hash);
         let found = Arc::new(Compared { before, paths });
         self.reviewed.compared.insert(*hash, found.clone());
         Ok(found)

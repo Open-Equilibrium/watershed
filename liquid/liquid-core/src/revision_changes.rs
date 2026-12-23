@@ -80,11 +80,15 @@ pub(crate) fn paths(
     let Some(change) = doc.get_change_by_hash(hash) else {
         return (Vec::new(), Vec::new());
     };
-    let deps = change.deps().to_vec();
+    let found = paths_of(&patch::of_change(doc, &change));
+    (change.deps().to_vec(), found)
+}
+
+fn paths_of(patches: &[automerge::Patch]) -> Vec<Vec<String>> {
     let mut found: Vec<Vec<String>> = Vec::new();
     let mut seen = HashSet::new();
-    for patch in patch::of_change(doc, &change) {
-        if patch::is_mark(&patch) {
+    for patch in patches {
+        if patch::is_mark(patch) {
             continue;
         }
         let last = match &patch.action {
@@ -97,7 +101,18 @@ pub(crate) fn paths(
             found.push(path);
         }
     }
-    (deps, found)
+    found
+}
+
+pub(crate) fn places(
+    doc: &mut AutoCommit,
+    hash: &ChangeHash,
+) -> (Vec<ChangeHash>, Vec<Vec<String>>) {
+    let Some(change) = doc.get_change_by_hash(hash) else {
+        return (Vec::new(), Vec::new());
+    };
+    let found = paths_of(&patch::places_of_change(doc, &change));
+    (change.deps().to_vec(), found)
 }
 
 pub(crate) fn written_paths(doc: &mut AutoCommit, hash: &ChangeHash) -> HashSet<Vec<String>> {

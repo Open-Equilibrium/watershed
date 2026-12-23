@@ -72,6 +72,7 @@ mod references;
 mod repository_link;
 mod review;
 mod review_lines;
+mod review_replay;
 mod review_text;
 mod review_work;
 mod revision;

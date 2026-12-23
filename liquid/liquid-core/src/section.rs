@@ -12,8 +12,8 @@ use crate::model::{self, BLOCK, BLOCKS, KIND, STYLE, TEXT, VIEWS};
 use crate::template::Names;
 use crate::{BlockId, Error, ParagraphId, TextStyle, value_link};
 
-const ID: &str = "id";
-const INDENT: &str = "indent";
+pub(crate) const ID: &str = "id";
+pub(crate) const INDENT: &str = "indent";
 pub(crate) const MAX_INDENT: u8 = 6;
 const MARKS: [&str; 5] = ["bold", "italic", "strike", "code", "link"];
 pub(crate) const VALUE: &str = "\u{fffc}";
