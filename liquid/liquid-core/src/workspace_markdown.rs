@@ -645,7 +645,8 @@ impl<S: Store> Workspace<S> {
             for target in linked_pages(&items) {
                 if !exported.contains_key(target)
                     && !places.contains_key(target)
-                    && let Some(title) = self.readable_row_title(target, by)?
+                    && let Some(page) = PageId::parse(target)
+                    && let Some(title) = self.readable_row_title(&page, by)?
                 {
                     places.insert(target.to_owned(), file_name(&title));
                 }
@@ -670,17 +671,18 @@ impl<S: Store> Workspace<S> {
         Ok(export)
     }
 
-    fn readable_row_title(&mut self, page: &str, by: &Permission) -> Result<Option<String>, Error> {
-        let Some(page) = PageId::parse(page) else {
-            return Ok(None);
-        };
-        let Some(table) = self.live_row_page(&page)? else {
+    pub(crate) fn readable_row_title(
+        &mut self,
+        page: &PageId,
+        by: &Permission,
+    ) -> Result<Option<String>, Error> {
+        let Some(table) = self.live_row_page(page)? else {
             return Ok(None);
         };
         if !self.permission_allows(by, &Scope::Table(table))?.read {
             return Ok(None);
         }
-        self.row_page_title(&page)
+        self.row_page_title(page)
     }
 
     fn shown_tables(

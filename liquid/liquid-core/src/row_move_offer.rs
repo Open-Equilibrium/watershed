@@ -4,7 +4,7 @@ use crate::database::Database;
 use crate::joined::{self, Joined, Member, plain};
 use crate::row_move::{self, carried, fits, leaves_nothing};
 use crate::store::Store;
-use crate::told_name::ToldName;
+use crate::told_name::{ToldName, quoted};
 use crate::workspace::Workspace;
 use crate::{
     BlockId, Cell, Document, Error, Field, FieldId, FieldKind, FieldMove, OptionId, Permission,
@@ -439,7 +439,7 @@ impl<S: Store> Workspace<S> {
             Some(id) => Some(id.to_string()),
             None => {
                 let title = self.told_title(reader, &table, &row)?;
-                title.map(|title| format!("“{title}”"))
+                title.map(|title| quoted(&title))
             }
         })
     }

@@ -639,8 +639,8 @@ fn an_agent_only_proposes_a_move_and_it_takes_the_values_of_the_approval() {
     let described = a.s.w.proposals().unwrap().remove(0).description;
     assert_eq!(
         described,
-        "Moved APP-1 from “Tickets” to “Requests” — 1 field matched, left out: Internal \
-         (Points → Weight)"
+        "Moved APP-1 from “Tickets” to “Requests” — 1 field matched, left out: “Internal” \
+         (“Points” → “Weight”)"
     );
     let points = a.points.clone();
     set_cell(&mut a.s.w, &a.s.tickets, &a.row, &points, Cell::Number(8.0));

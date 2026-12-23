@@ -11,7 +11,7 @@ use crate::references::references;
 use crate::revision::Known;
 use crate::role::Scope;
 use crate::store::Store;
-use crate::told_name::{ToldName, literal};
+use crate::told_name::{ToldName, names_later, quoted};
 use crate::workspace::Written;
 use crate::workspace_commit::Turn;
 use crate::{
@@ -234,11 +234,21 @@ impl<S: Store> Workspace<S> {
         let mut proposals = self.stored_proposals()?;
         if !proposals.is_empty() {
             let titles = self.page_titles()?;
+            let known = &mut Known::default();
             for proposal in &mut proposals {
-                proposal.description = self.told(reader, &proposal.description, &titles);
+                let description = self.stored_text(proposal);
+                proposal.description = self.told(reader, &description, &titles, known);
             }
         }
         Ok(proposals)
+    }
+
+    fn stored_text(&mut self, proposal: &Proposal) -> String {
+        if names_later(&proposal.description) {
+            return proposal.description.clone();
+        }
+        self.described(&proposal.steps, proposal.run.as_ref())
+            .unwrap_or_else(|_| missing(&proposal.steps))
     }
 
     pub(crate) fn stored_proposals(&mut self) -> Result<Vec<Proposal>, Error> {
@@ -349,7 +359,7 @@ impl<S: Store> Workspace<S> {
         Ok(match run {
             Some((app, action)) => {
                 let app = ToldName::App(app.clone()).later();
-                format!("Run {} of {app}: {summary}", literal(action))
+                format!("Run {} of {app}: {summary}", quoted(action))
             }
             None => summary,
         })
@@ -535,6 +545,7 @@ impl<S: Store> Workspace<S> {
             self.authorize(approver, by, &step.mutation)
                 .map_err(|error| gone(error, &missing(&stored.steps)))?;
         }
+        let description = self.stored_text(&stored);
         let written = self.unpropose(&stored.id)?;
         let id = ActionId::new()?;
         let action = Action {
@@ -544,7 +555,7 @@ impl<S: Store> Workspace<S> {
             permission: by.clone(),
             operation: Operation::Denied {
                 proposal: stored.id,
-                description: stored.description,
+                description,
                 targets: targets(&stored.steps),
             },
             changes: Vec::new(),

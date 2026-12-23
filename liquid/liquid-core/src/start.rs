@@ -6,6 +6,7 @@ use crate::assign::{MAX_NAME, agent_field, fingerprint, known, on_one_line};
 use crate::automation::{Assigned, Told, encode};
 use crate::skipped_step::{SkipReason, StepKind};
 use crate::store::{KeptKind, Store, Write};
+use crate::told_name::quoted;
 use crate::{
     ActionId, AgentProfileId, Assign, Assignee, Automation, AutomationId, BlockId, Broken, Cell,
     Changed, CommentId, Document, Error, PageId, Permission, Ran, RoleId, RowId, Worker, Workspace,
@@ -255,7 +256,7 @@ impl<S: Store> Workspace<S> {
         let (thread, id) = match earlier {
             Some(kept) if !matches!(kept.state, StartState::Refused(_)) => {
                 let title = self.shown_title(&Permission::Owner, table, row)?;
-                let busy = format!("“{title}” is already being assigned");
+                let busy = format!("{} is already being assigned", quoted(&title));
                 return Err(Error::Refused(busy));
             }
             Some(kept) if kept.row().is_some_and(|row| row.setup == setup) => {
@@ -676,7 +677,7 @@ impl<S: Store> Workspace<S> {
             };
             if row.0 == *table && moving.contains(&row.1) {
                 let title = self.told_title(reader, table, &row.1)?;
-                let named = title.map_or_else(|| "a row".to_owned(), |title| format!("“{title}”"));
+                let named = title.map_or_else(|| "a row".to_owned(), |title| quoted(&title));
                 return Err(Error::Refused(format!(
                     "An agent is being {how} {named}. Move it once the agent has started, or cancel the start."
                 )));

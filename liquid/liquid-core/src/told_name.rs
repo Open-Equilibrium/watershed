@@ -3,10 +3,9 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 
 use crate::capability::CapabilityRef;
-use crate::revision::quoted;
+use crate::revision::Known;
 use crate::role::Scope;
 use crate::store::Store;
-use crate::template_automation::Copying;
 use crate::{
     AreaId, AutomationId, BlockId, Error, FieldId, Filter, PageId, Permission, RoleId, RowId,
     SourceId, Workspace,
@@ -39,8 +38,36 @@ impl ToldName {
     }
 }
 
-pub(crate) fn literal(text: &str) -> String {
-    text.replace([OPEN, CLOSE], "")
+pub(crate) fn quoted(name: &str) -> String {
+    let shown: String = name
+        .chars()
+        .filter_map(|letter| match letter {
+            '“' | '”' | '„' | '‟' => Some('"'),
+            '\n' | '\r' | '\t' | '\u{2028}' | '\u{2029}' => Some(' '),
+            letter if letter.is_control() || turns(letter) => None,
+            letter => Some(letter),
+        })
+        .collect();
+    let shown = if shown.trim().is_empty() {
+        "Untitled"
+    } else {
+        &shown
+    };
+    format!("“{shown}”")
+}
+
+fn turns(letter: char) -> bool {
+    matches!(
+        letter,
+        '\u{61c}'
+            | '\u{200e}'..='\u{200f}'
+            | '\u{202a}'..='\u{202e}'
+            | '\u{2066}'..='\u{2069}'
+    )
+}
+
+pub(crate) fn names_later(text: &str) -> bool {
+    text.contains(OPEN)
 }
 
 impl<S: Store> Workspace<S> {
@@ -49,6 +76,7 @@ impl<S: Store> Workspace<S> {
         reader: &Permission,
         text: &str,
         titles: &HashMap<PageId, String>,
+        known: &mut Known,
     ) -> String {
         let mut told = String::with_capacity(text.len());
         let mut rest = text;
@@ -56,7 +84,7 @@ impl<S: Store> Workspace<S> {
             told.push_str(before);
             let (name, later) = after.split_once(CLOSE).unwrap_or((after, ""));
             if let Ok(name) = serde_json::from_str(name) {
-                told.push_str(&self.name_for(reader, &name, titles));
+                told.push_str(&self.name_for(reader, &name, titles, known));
             }
             rest = later;
         }
@@ -68,8 +96,13 @@ impl<S: Store> Workspace<S> {
         reader: &Permission,
         name: &ToldName,
         titles: &HashMap<PageId, String>,
+        known: &mut Known,
     ) -> String {
-        let found = self.found_for(reader, name, titles).ok().flatten();
+        let now = self.name_now(reader, name, titles, known).ok().flatten();
+        let found = match reader {
+            Permission::Owner => now.or_else(|| self.last_name(name)),
+            _ => now,
+        };
         found.unwrap_or_else(|| {
             match name {
                 ToldName::Page(_) | ToldName::Capability(_) => return quoted(""),
@@ -89,48 +122,73 @@ impl<S: Store> Workspace<S> {
         })
     }
 
-    fn found_for(
+    fn last_name(&mut self, name: &ToldName) -> Option<String> {
+        match name {
+            ToldName::Page(page) => self.row_page_title(page).ok()?,
+            ToldName::ThePage(page) => {
+                let (_, title) = self.any_page(page)?;
+                return Some(format!("the Page {}", quoted(&title)));
+            }
+            ToldName::Table(table) => self.any_table_name(table),
+            ToldName::TheSource(source) => {
+                let name = self.any_source_name(source)?;
+                return Some(format!("the Source {}", quoted(&name)));
+            }
+            ToldName::Capability(item) => self.capability_label(item).ok()?.map(|(_, name)| name),
+            ToldName::Row(..)
+            | ToldName::Field(..)
+            | ToldName::App(_)
+            | ToldName::Automation(_)
+            | ToldName::Area(_)
+            | ToldName::Role(_)
+            | ToldName::Condition(..)
+            | ToldName::MadeFrom(_) => None,
+        }
+        .map(|name| quoted(&name))
+    }
+
+    fn name_now(
         &mut self,
         reader: &Permission,
         name: &ToldName,
         titles: &HashMap<PageId, String>,
+        known: &mut Known,
     ) -> Result<Option<String>, Error> {
         Ok(match name {
-            ToldName::Page(page) => match titles.get(page) {
-                Some(title) => self
-                    .opens(reader, Scope::Page(page.clone()))?
-                    .then(|| quoted(title)),
-                None => match self.told_page_title(reader, page)? {
-                    Some(title) => Some(quoted(&title)),
-                    None => crate::liquid_template::title_of(page).map(|title| quoted(&title)),
-                },
-            },
-            ToldName::ThePage(page) => self
-                .opens(reader, Scope::Page(page.clone()))?
-                .then(|| self.any_page(page))
-                .flatten()
-                .map(|(_, title)| format!("the Page {}", quoted(&title))),
-            ToldName::Table(table) => self
-                .shows_table(reader, table)?
-                .then(|| self.any_table_name(table))
-                .flatten()
-                .map(|name| quoted(&name)),
-            ToldName::TheSource(source) => self
-                .opens(reader, Scope::Source(source.clone()))?
-                .then(|| self.any_source_name(source))
-                .flatten()
-                .map(|name| format!("the Source {}", quoted(&name))),
+            ToldName::Page(page) => {
+                let title = match self.title_now(reader, page, titles)? {
+                    None => crate::liquid_template::title_of(page),
+                    title => title,
+                };
+                title.map(|title| quoted(&title))
+            }
+            ToldName::ThePage(page) => {
+                let title = self.title_now(reader, page, titles)?;
+                title.map(|title| format!("the Page {}", quoted(&title)))
+            }
+            ToldName::Table(table) => {
+                let shown = self.shows_table(reader, table)?;
+                let name = self.table_name(table)?.filter(|_| shown);
+                name.map(|name| quoted(&name))
+            }
+            ToldName::TheSource(source) => {
+                let shown = self.opens(reader, Scope::Source(source.clone()))?;
+                shown
+                    .then(|| self.source_name(source))
+                    .transpose()?
+                    .map(|name| format!("the Source {}", quoted(&name)))
+            }
             ToldName::Row(table, row) => self.told_row(reader, table, row)?,
             ToldName::Field(table, field) => {
                 let shown = self.shows_table(reader, table)?;
                 let database = self.database(table)?.filter(|_| shown);
                 let field = database.as_ref().and_then(|found| found.field(field).ok());
-                field.map(|field| field.name.clone())
+                field.map(|field| quoted(&field.name))
             }
             ToldName::App(app) => {
                 let shown = self.app_readable(reader, app)?;
                 let known = self.apps()?.into_iter().find(|known| known.id == *app);
-                known.filter(|_| shown).map(|known| known.name)
+                known.filter(|_| shown).map(|known| quoted(&known.name))
             }
             ToldName::Automation(automation) => {
                 let setup = self.automation(automation)?.setup;
@@ -144,6 +202,7 @@ impl<S: Store> Workspace<S> {
             ToldName::Capability(item) => {
                 let area = self.capabilities_area()?.ok_or(Error::NotFound)?;
                 let shown = self.opens(reader, Scope::Area(area))?;
+                let shown = shown && self.is_capability(item)?;
                 let label = self.capability_label(item)?.filter(|_| shown);
                 label.map(|(_, name)| quoted(&name))
             }
@@ -167,17 +226,29 @@ impl<S: Store> Workspace<S> {
                 .transpose()?
                 .map(|fields| crate::step_condition::only_if_text(&fields, conditions)),
             ToldName::MadeFrom(template) => {
-                if !matches!(reader, Permission::Owner)
-                    && let copying @ Copying::Page(..) = self.copies_of(template)?
-                {
-                    self.check_copied(reader, copying)?;
+                if !known.made.contains_key(template) {
+                    let made = self.template_summary(reader, template).unwrap_or_default();
+                    known.made.insert(template.clone(), made);
                 }
-                Some(self.template_summary(template)?)
+                known.made.get(template).cloned()
             }
         })
     }
 
-    fn opens(&mut self, reader: &Permission, scope: Scope) -> Result<bool, Error> {
+    fn title_now(
+        &mut self,
+        reader: &Permission,
+        page: &PageId,
+        titles: &HashMap<PageId, String>,
+    ) -> Result<Option<String>, Error> {
+        let Some(title) = titles.get(page) else {
+            return self.readable_row_title(page, reader);
+        };
+        let shown = self.opens(reader, Scope::Page(page.clone()))?;
+        Ok(shown.then(|| title.clone()))
+    }
+
+    pub(crate) fn opens(&mut self, reader: &Permission, scope: Scope) -> Result<bool, Error> {
         Ok(self.permission_allows(reader, &scope)?.read)
     }
 }

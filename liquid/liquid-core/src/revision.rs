@@ -8,7 +8,7 @@ use crate::revision_undo::{carrier, reverters};
 use crate::row_move::RowAt;
 use crate::row_move_offer::moved_fields;
 use crate::store::Store;
-use crate::told_name::{ToldName, literal};
+use crate::told_name::{ToldName, quoted};
 use crate::values::field_of;
 use crate::workspace::Workspace;
 use crate::workspace_index::{page_entry, row_key, table_entry, unindexed};
@@ -31,6 +31,7 @@ const REVERTS_NAMED: usize = 32;
 pub(crate) struct Known<'a> {
     actions: Option<&'a HashMap<ActionId, Action>>,
     older: HashMap<ActionId, Option<Operation>>,
+    pub(crate) made: HashMap<PageId, String>,
 }
 
 impl<'a> Known<'a> {
@@ -38,6 +39,7 @@ impl<'a> Known<'a> {
         Self {
             actions: Some(actions),
             older: HashMap::new(),
+            made: HashMap::new(),
         }
     }
 }
@@ -212,11 +214,6 @@ fn page_of(action: &Action) -> Option<PageId> {
             Document::Page(page) | Document::Comments(page) => Some(page.clone()),
             _ => None,
         })
-}
-
-pub(crate) fn quoted(name: &str) -> String {
-    let name = if name.is_empty() { "Untitled" } else { name };
-    format!("“{}”", literal(name))
 }
 
 fn purged_title(kind: &str) -> &'static str {
@@ -552,7 +549,7 @@ impl<S: Store> Workspace<S> {
         known: &mut Known,
     ) -> String {
         let title = self.nameless_title(operation, known);
-        self.told(reader, &title, titles)
+        self.told(reader, &title, titles, known)
     }
 
     pub(crate) fn nameless_title(&mut self, operation: &Operation, known: &mut Known) -> String {

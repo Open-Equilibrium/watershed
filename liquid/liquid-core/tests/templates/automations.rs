@@ -414,8 +414,8 @@ fn an_agent_proposes_a_template_that_brings_automations() {
     let proposal = r.b.w.proposals().unwrap().remove(0);
     let made = proposal.template().unwrap();
     assert_eq!((made.template, made.title, made.area), (&with, None, &area));
-    let brought = "; Tables: Tickets, Epics; Automations, switched off: \
-                   Assign a ticket, Add an epic";
+    let brought = "; Tables: “Tickets”, “Epics”; Automations, switched off: \
+                   “Assign a ticket”, “Add an epic”";
     assert!(
         proposal.description.ends_with(brought),
         "{}",

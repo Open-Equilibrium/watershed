@@ -784,7 +784,7 @@ fn only_a_person_on_this_device_switches_it_on() {
     };
     let described = t.w.proposals().unwrap().remove(0).description;
     for shown in [
-        "acme-api on This Mac",
+        "“acme-api” on “This Mac” with “opus”",
         "Supervised",
         "“Can edit” in “Product”",
     ] {

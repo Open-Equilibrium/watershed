@@ -7,7 +7,7 @@ use crate::capability_set::SETS;
 use crate::capability_transfer::{Items, Skills};
 use crate::model::{self, NAME};
 use crate::store::Store;
-use crate::told_name::{ToldName, literal};
+use crate::told_name::{ToldName, quoted};
 use crate::workspace::Workspace;
 use crate::{FolderItem, Mutation, ToolChoice};
 
@@ -18,6 +18,7 @@ fn take_over_title(
     mcp: &Items,
     sets: usize,
 ) -> String {
+    let host = quoted(host);
     let files = mcp.keys().map(|name| Kind::McpServer.stored_name(name));
     let mut names = instructions
         .keys()
@@ -25,7 +26,7 @@ fn take_over_title(
         .cloned()
         .chain(files);
     if let (Some(only), None, 0) = (names.next(), names.next(), sets) {
-        return format!("Took over {only} from {host}");
+        return format!("Took over {} from {host}", quoted(&only));
     }
     let parts: Vec<String> = [
         (instructions.len(), Kind::Instruction.word()),
@@ -46,10 +47,6 @@ fn take_over_title(
         [head @ .., tail] => format!("{} and {tail}", head.join(", ")),
     };
     format!("Took over {listed} from {host}")
-}
-
-fn quoted(name: &str) -> String {
-    format!("“{}”", literal(name))
 }
 
 fn title(label: Option<(Kind, String)>, mutation: &Mutation) -> String {

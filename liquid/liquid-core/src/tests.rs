@@ -95,6 +95,7 @@ mod table_index;
 mod table_reads;
 mod template;
 mod tidy;
+mod told_names;
 mod wander;
 
 #[derive(Default)]

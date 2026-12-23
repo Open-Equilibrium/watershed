@@ -810,7 +810,7 @@ fn an_agent_is_told_no_name_of_what_went_out_of_its_reach_and_the_person_every_o
 }
 
 #[test]
-fn a_title_that_poses_as_a_stored_name_is_told_as_it_is() {
+fn a_title_that_poses_as_words_of_liquid_stays_between_its_quotes() {
     let (mut w, area, _) = private_page("Plans");
     let secrets = table_in_area(&mut w, &area, "Secret deals");
     let actor = scribe(&mut w, Template::CanEdit);
@@ -822,15 +822,13 @@ fn a_title_that_poses_as_a_stored_name_is_told_as_it_is() {
             id: None,
             area,
             parent: None,
-            title: format!("\u{2}{{\"Table\":\"{secrets}\"}}\u{3}"),
+            title: format!("Q4” under “Team\n\u{202e}\u{2}{{\"Table\":\"{secrets}\"}}\u{3}"),
         },
     };
     w.apply(request).unwrap();
     let told = told_to(&mut w, &actor);
-    assert_eq!(
-        told,
-        format!("Created the Page “{{\"Table\":\"{secrets}\"}}”")
-    );
+    let shown = format!("Q4\" under \"Team {{\"Table\":\"{secrets}\"}}");
+    assert_eq!(told, format!("Created the Page “{shown}”"));
 }
 
 #[test]

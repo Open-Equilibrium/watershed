@@ -7,7 +7,7 @@ use crate::Capability::Read;
 use crate::automation::{encode, field_text, fill};
 use crate::database::Database;
 use crate::store::{KeptKind, Store, Write};
-use crate::told_name::{ToldName, literal};
+use crate::told_name::{self, ToldName};
 use crate::{
     Actor, AreaId, Automation, AutomationId, AutomationSetup, BlockId, Error, FieldId, FieldKind,
     Mutation, Permission, RoleId, Row, RowId, Step, Workspace,
@@ -365,10 +365,13 @@ impl<S: Store> Workspace<S> {
 }
 
 pub(crate) fn assign_summary(assign: &Assign) -> String {
-    let host = literal(&assign.host_name);
+    let host = told_name::quoted(&assign.host_name);
     let thread = match &assign.to {
         Assignee::Agent(agent) => {
-            return format!("assigns rows to {} on {host}", literal(&agent.name));
+            return format!(
+                "assigns rows to {} on {host}",
+                told_name::quoted(&agent.name)
+            );
         }
         Assignee::Thread(thread) => thread,
     };
@@ -385,8 +388,8 @@ pub(crate) fn assign_summary(assign: &Assign) -> String {
     };
     format!(
         "assigns rows to a new thread in {} on {host} with {}, permissions {}, {access}",
-        literal(&thread.project),
-        literal(&thread.model.model),
+        told_name::quoted(&thread.project),
+        told_name::quoted(&thread.model.model),
         thread.permissions.label(),
     )
 }
