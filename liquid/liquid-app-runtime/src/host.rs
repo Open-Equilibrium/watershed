@@ -204,7 +204,7 @@ impl AppWorker {
         loop {
             reply = match reply {
                 Response::Ask { request } => {
-                    let answer = match usage.answer(&request, |request| host.request(request)) {
+                    let answer = match usage.answer(&request, host) {
                         Ok(value) => Request::Answer { value },
                         Err(error) => {
                             if is_call {

@@ -1,6 +1,6 @@
 use crate::{
-    AppError, MAX_READ_BYTES_PER_CALL, MAX_READ_ROWS_PER_CALL, MAX_WRITE_BYTES_PER_CALL,
-    MAX_WRITES_PER_CALL, error::limit,
+    AppError, Host, MAX_ACTIONS_PER_CALL, MAX_READ_BYTES_PER_CALL, MAX_READ_ROWS_PER_CALL,
+    MAX_WRITE_BYTES_PER_CALL, MAX_WRITES_PER_CALL, error::limit,
 };
 use serde_json::Value;
 
@@ -10,21 +10,19 @@ pub struct Usage {
     read_bytes: usize,
     writes: usize,
     write_bytes: usize,
+    actions: usize,
 }
 
 impl Usage {
-    pub fn answer(
-        &mut self,
-        request: &Value,
-        ask: impl FnOnce(&Value) -> Result<Value, AppError>,
-    ) -> Result<Value, AppError> {
+    pub fn answer(&mut self, request: &Value, host: &mut dyn Host) -> Result<Value, AppError> {
         let write = matches!(request["op"].as_str(), Some("insert" | "update" | "remove"));
         if write {
             self.writes += 1;
             self.write_bytes += request.to_string().len();
         }
+        self.actions += usize::from(request["op"] == "action");
         self.check()?;
-        let value = ask(request)?;
+        let value = host.request(request)?;
         if !write {
             self.rows += value["rows"].as_array().map_or(0, Vec::len);
             self.read_bytes += value.to_string().len();
@@ -44,6 +42,7 @@ impl Usage {
                 "writes",
                 "bytes",
             ),
+            (self.actions, MAX_ACTIONS_PER_CALL, "starts", "actions"),
         ];
         match caps.into_iter().find(|(used, cap, ..)| used > cap) {
             Some((_, cap, verb, unit)) => Err(limit(format!(

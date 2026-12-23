@@ -251,6 +251,34 @@ fn a_viewer_whose_role_only_reads_gets_the_refusal_of_its_action() {
     workspace.close_app_view(2);
 }
 
+const EAGER_UI: &str = r#"import { useAction, useQuery } from "liquid:app";
+
+export default function Eager() {
+  const rows = useQuery("open", {}) ?? [];
+  const addTask = useAction("addTask");
+  const add = async () => {
+    for (let i = 0; i < 65; i++) await addTask({ title: "More" });
+  };
+  return <main><button onClick={add}>Add</button><p>{`${rows.length} rows`}</p></main>;
+}
+"#;
+
+#[test]
+fn a_view_that_starts_too_many_actions_at_once_keeps_its_first_64_and_stays_open() {
+    let (_folder, workspace, page, app) = app_with_ui("app-view-eager", EAGER_UI);
+    let seen = watch(&workspace, 3, &page, &app, None);
+    let tree = wait_for(&workspace, 3, &seen, |tree| shows_text(tree, "0 rows"));
+    workspace
+        .send_app_event(3, handler(&tree, "button", "onClick"), "null".into())
+        .unwrap();
+    let limit = "App starts more than 64 actions in one call";
+    wait_for(&workspace, 3, &seen, |tree| {
+        let told = tree["css"]["asks"].to_string();
+        shows_text(tree, "64 rows") && told.contains(limit)
+    });
+    workspace.close_app_view(3);
+}
+
 #[test]
 fn a_view_and_its_app_calls_recover_with_current_data_after_the_app_worker_stops() {
     let (_folder, workspace, page, app) = todo_fixture("app-view-restart");

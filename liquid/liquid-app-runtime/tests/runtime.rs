@@ -259,6 +259,23 @@ fn a_worker_that_ignores_the_limits_of_a_call_reaches_no_row_beyond_them() {
 }
 
 #[test]
+fn a_view_worker_that_ignores_the_limit_on_actions_starts_64_in_each_answer() {
+    let ask = r#"{"status":"ask","request":{"op":"action","name":"add"}}"#;
+    let answered = [&[ask; 70][..], &[VALUE]].concat();
+    let replies = [&[LOADED][..], &answered, &answered].concat();
+    let Peer(worker, _) = &mut peer("eager", &replies);
+    worker.load("app.ts", files(&[("app.ts", MATH)])).unwrap();
+    let mut started = 0;
+    let mut host = Answers(|| {
+        started += 1;
+        Ok(Value::Null)
+    });
+    assert_eq!(worker.open_view(1, &mut host).unwrap(), json!(1));
+    let again = worker.view_event(1, 1, Value::Null, &mut host);
+    assert_eq!((again.unwrap(), started), (json!(1), 128));
+}
+
+#[test]
 fn an_answer_nested_without_end_stops_the_worker_and_never_reaches_the_drawing() {
     let nested = |levels: usize| {
         let (open, close) = ("[".repeat(levels), "]".repeat(levels));
