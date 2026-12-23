@@ -33,10 +33,8 @@ extension ThreadEvents on ThreadSession {
     handoff.value = snapshot.handoff;
     activity.value = snapshot.activity;
     tools.restore(snapshot);
-    for (final BridgeTranscriptItem(:item, :turn, :text)
-        in snapshot.transcript) {
-      final view = _byId[item.id] = _view(item, turn)..text.value = text;
-      if (item.ended) view.end(item);
+    for (final read in snapshot.transcript) {
+      _byId[read.item.id] = _viewOf(read);
     }
     _requestsById
       ..clear()
@@ -45,6 +43,13 @@ extension ThreadEvents on ThreadSession {
     _log = ChatLog(_byId.values, snapshot.turns);
     _setTurns(snapshot.turns);
     _status();
+    if (linked == null) _startsAt(snapshot.earlier);
+  }
+
+  ItemView _viewOf(BridgeTranscriptItem read) {
+    final view = _view(read.item, read.turn)..text.value = read.text;
+    if (read.item.ended) view.end(read.item);
+    return view;
   }
 
   ItemView _view(BridgeItem item, int turn) => ItemView(
@@ -126,6 +131,15 @@ extension ThreadEvents on ThreadSession {
       return;
     }
     if (event.sequence <= _sequence && !_newerActivity(event)) return;
+    if (event.kind == .itemCompleted && event.item!.kind == .dynamicToolCall) {
+      unawaited(readAgentChanges());
+    }
+    if (_isUnread(event)) {
+      _late?.add(event);
+      return;
+    }
+    final known = _byId[event.item?.id];
+    if (known != null && event.sequence <= known.readAt) return;
     switch (event.kind) {
       case .turnStarted:
         break;
@@ -165,9 +179,6 @@ extension ThreadEvents on ThreadSession {
       case .agentChanged || .threadsChanged:
         return;
       case .itemCompleted:
-        if (event.item!.kind == .dynamicToolCall) {
-          unawaited(readAgentChanges());
-        }
         final view = _byId[event.item!.id];
         if (view != null) {
           view
@@ -211,6 +222,7 @@ extension ThreadEvents on ThreadSession {
 
   void _readOwed() {
     unawaited(_reload.again());
+    if (linked == null && earlier.value == .failed) earlier.value = .more;
     unawaited(_turnEndRead.again());
     unawaited(_usageRead.again());
     if (statistics.watched) unawaited(_statisticsRead.again());

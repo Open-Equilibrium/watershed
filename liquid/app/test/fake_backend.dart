@@ -1580,7 +1580,21 @@ class FakeSession({@override var String id = 'thread-1'})
     activity: current.activity,
     tools: tools,
     instructions: instructionSources,
+    earlier: current.earlier,
   );
+
+  final earlierItems = <String, BridgeEarlierItems>{};
+
+  @override
+  Future<BridgeEarlierItems> earlier(String cursor) async {
+    calls.add('earlier $cursor');
+    await hook('earlier');
+    if (refuses) throw StateError('Not now.');
+    return earlierItems[cursor]!;
+  }
+
+  @override
+  void dropEarlier() => calls.add('drop earlier');
 
   final reviewComments = <BridgeReviewComment>[];
   final previewAnnotations = <BridgePreviewAnnotation>[];
@@ -3251,6 +3265,7 @@ BridgeSnapshot snapshotOf({
   BridgeThreadTools? tools,
   List<BridgeInstructionSource> instructions = const [],
   BridgeThreadActivity activity = idleActivity,
+  String? earlier,
 }) => BridgeSnapshot(
   sequence: sequence,
   turns: turns,
@@ -3260,6 +3275,7 @@ BridgeSnapshot snapshotOf({
   tools: tools,
   instructions: instructions,
   activity: activity,
+  earlier: earlier,
 );
 
 BridgeEvent event(

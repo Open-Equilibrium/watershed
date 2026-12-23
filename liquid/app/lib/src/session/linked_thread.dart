@@ -17,8 +17,9 @@ class LinkedThread(
   var _closed = false;
 
   final read = ValueNotifier(false);
-  final earlier = ValueNotifier(BridgeEarlierTurns.none);
   final failure = ValueNotifier<BridgeLinkedThreadFailure?>(null);
+
+  ValueNotifier<BridgeEarlierTurns> get earlier => state.thread.earlier;
 
   void follow(SessionBackend? source) {
     if (_closed || _frames != null && identical(source, _source)) return;
@@ -85,7 +86,7 @@ class LinkedThread(
     );
   }
 
-  Future<void> loadEarlier() async {
+  Future<void> readEarlier() async {
     final source = _source;
     if (source == null || earlier.value == BridgeEarlierTurns.loading) return;
     earlier.value = BridgeEarlierTurns.loading;

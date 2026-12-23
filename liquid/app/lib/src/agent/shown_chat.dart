@@ -22,6 +22,7 @@ class ShownChat._(
     required ToolCallVisibility visibility,
     required Set<int> limited,
     required bool linked,
+    required bool whole,
     required List<BridgeTurn> turns,
     required Set<int> unfolded,
     required List<BridgeMention> mentions,
@@ -31,24 +32,32 @@ class ShownChat._(
         before != null &&
         before._visibility == visibility &&
         setEquals(before._limited, limited);
+    final known = Map<List<ItemView>, ShownPart>.identity()
+      ..addAll({
+        if (filtered)
+          for (final part in before.parts) part.contents.span: part,
+      });
     final contents = [
-      for (final (index, span) in spans.indexed)
-        switch (before?.parts.elementAtOrNull(index)?.contents) {
-          final known? when filtered && identical(known.span, span) => known,
-          _ => PartContents(span, visibility, limited, linked: linked),
-        },
+      for (final span in spans)
+        known[span]?.contents ??
+            PartContents(span, visibility, limited, linked: linked),
     ];
     final byNumber = before != null && identical(before._turns, turns)
         ? before._byNumber
         : {for (final turn in turns) turn.number: turn};
     final divider = visited == null
         ? null
-        : _firstSince(contents, byNumber, visited);
+        : _firstSince(contents, byNumber, visited, whole: whole);
     final mentionsAfter = <int, List<BridgeMention>>{};
     final mentioned = <int, Set<int>>{};
     for (final mention in mentions) {
-      final anchor = _anchor(contents, byNumber, mention.createdMs);
-      if (anchor == null) break;
+      final anchor = _anchor(
+        contents,
+        byNumber,
+        mention.createdMs,
+        whole: whole,
+      );
+      if (anchor == null) continue;
       (mentionsAfter[anchor.item.id] ??= []).add(mention);
       (mentioned[anchor.part] ??= {}).add(anchor.item.id);
     }
@@ -56,7 +65,7 @@ class ShownChat._(
       [
         for (final (index, part) in contents.indexed)
           ShownPart.read(
-            before?.parts.elementAtOrNull(index),
+            known[part.span],
             part,
             turns: [for (final end in part.ends) ?byNumber[end.turn]],
             unfolded: {
@@ -115,15 +124,20 @@ class ShownChat._(
   static ItemView? _firstSince(
     List<PartContents> contents,
     Map<int, BridgeTurn> turns,
-    int visited,
-  ) {
-    ItemView? first;
+    int visited, {
+    required bool whole,
+  }) {
+    bool isNew(int turn) => (turns[turn]?.startedMs ?? 0) > visited;
+    final first = contents.expand((part) => part.items).firstOrNull;
+    if (first == null) return null;
     for (final part in contents) {
       for (final prompt in part.prompts) {
-        if ((turns[prompt.turn]?.startedMs ?? 0) > visited) {
-          first ??= contents.expand((part) => part.items).first;
-          return identical(prompt, first) ? null : prompt;
-        }
+        if (!isNew(prompt.turn)) continue;
+        if (whole) return identical(prompt, first) ? null : prompt;
+        final startsBefore = turns.keys.any(
+          (turn) => turn <= first.turn && turn != prompt.turn && isNew(turn),
+        );
+        return startsBefore ? null : prompt;
       }
     }
     return null;
@@ -132,8 +146,9 @@ class ShownChat._(
   static ({int part, ItemView item})? _anchor(
     List<PartContents> contents,
     Map<int, BridgeTurn> turns,
-    int createdMs,
-  ) {
+    int createdMs, {
+    required bool whole,
+  }) {
     ({int part, ItemView item})? first;
     for (var part = contents.length - 1; part >= 0; part--) {
       for (final end in contents[part].ends.reversed) {
@@ -144,7 +159,7 @@ class ShownChat._(
         first = (part: part, item: item);
       }
     }
-    return first;
+    return whole ? first : null;
   }
 }
 

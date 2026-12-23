@@ -58,6 +58,7 @@ export 'chat_items.dart';
 export 'git_state.dart';
 export 'sidebar_settings.dart' show ProjectPlace;
 
+part 'earlier_items.dart';
 part 'linked_thread.dart';
 part 'multi_model.dart';
 part 'session_actions.dart';

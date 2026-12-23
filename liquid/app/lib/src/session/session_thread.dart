@@ -39,6 +39,7 @@ class ThreadSession._(
   final status = ValueNotifier(RunStatus.idle);
   final items = ValueNotifier(Joined<ItemView>(const []));
   final readingChat = ValueNotifier(false);
+  final earlier = ValueNotifier(BridgeEarlierTurns.none);
   final request = ValueNotifier<BridgeRequest?>(null);
   final requests = ValueNotifier<List<BridgeRequest>>(const []);
   final secretRequest = ValueNotifier<BridgeRequest?>(null);
@@ -108,6 +109,9 @@ class ThreadSession._(
   var _log = ChatLog();
   final _requestsById = <String, BridgeRequest>{};
   List<BridgeEvent>? _held;
+  String? _cursor;
+  List<BridgeEvent>? _late;
+  var _paged = false;
   int _sequence = 0;
   late final _confirmations = Confirmations(
     (applied) => _left ? null : _session?.confirmApplied(applied),
@@ -277,6 +281,7 @@ class ThreadSession._(
 
   void _clear() {
     items.value = Joined(const []);
+    _startsAt(null);
     requests.value = const [];
     request.value = null;
     secretRequest.value = null;

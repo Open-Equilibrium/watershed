@@ -73,6 +73,22 @@ class ChatLog([
 
   void add(ItemView view) => _showEnds(_append(view));
 
+  void addEarlier(List<ItemView> views) {
+    final later = [..._spans];
+    _spans.clear();
+    final changed = {for (final view in views) _append(view)};
+    final known = {for (final view in views) view.turn};
+    for (final span in later) {
+      if (span.turns.any(known.contains)) {
+        changed.addAll(span.views.map(_append));
+      } else {
+        _spans.add(span);
+      }
+      known.addAll(span.turns);
+    }
+    _spans.where(changed.contains).forEach(_showEnds);
+  }
+
   void touch(ItemView view) {
     final span = _spans.lastWhere((span) => span.turns.contains(view.turn));
     span.shown = [...span.shown];

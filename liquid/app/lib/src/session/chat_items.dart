@@ -19,6 +19,7 @@ class ItemView({
   final bool freshSession = false,
 }) {
   BridgeMcpSignIn? mcpSignIn;
+  var readAt = 0;
   final ValueNotifier<String> text = ValueNotifier('');
 
   final ValueNotifier<ItemFacts> facts = ValueNotifier(noFacts);
