@@ -1,10 +1,8 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart' show NumberFormat;
+import 'package:intl/intl.dart' show DateFormat, NumberFormat;
 
-import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/chart.dart';
 import '../rust/api/database.dart';
@@ -15,39 +13,23 @@ import '../theme/tokens.g.dart';
 import 'block_title_field.dart';
 import 'explorer.dart' show untitled;
 import 'follow.dart';
+import 'chart_painter.dart';
+import 'chart_panel.dart';
+import 'chart_setup.dart';
 import 'choice_anchor.dart';
 import 'lookup.dart';
 import 'page_block.dart';
 import 'pending_setup.dart';
 import 'source_kind.dart';
+import 'table_cells.dart';
+import 'time_chart.dart';
 import '../rust/api/source.dart';
 import 'workspace_state.dart';
 
 const chartHeight = 180.0;
 
-String chartKindName(BridgeChartKind kind) => switch (kind) {
-  .bar => 'Bar',
-  .line => 'Line',
-  .pie => 'Pie',
-};
-
 String chartSummary(BridgeChart chart, NumberFormat numbers) =>
     '${chartKindName(chart.setup.kind)} chart: ${[for (final point in chart.points) '${point.label} ${numbers.format(point.value)}'].join('; ')}';
-
-class const ChartSourceChoice(
-  final String name,
-  final String detail, {
-  final String? table,
-  final String? page,
-  final String? block,
-  final String? source,
-});
-
-class const ChartUser(
-  final String name,
-  final String detail, {
-  final bool table = false,
-});
 
 class const ChartBlock({super.key, required super.views, required super.view})
     extends PageBlock {
@@ -66,9 +48,19 @@ class _ChartBlockState() extends NamedBlockState<ChartBlock> {
   Timer? _settle;
   List<ChartSourceChoice> _sources = const [];
   List<ChartUser> _users = const [];
+  List<BridgeField> _rowDates = const [];
+  Timer? _midnight;
   int _reads = 0;
   late final BlockWatch _changes;
   StreamSubscription<String>? _located;
+  int _picture = 0;
+  List<BridgeChange> _drawnFrom = const [];
+  final _named = <BridgeResource>{};
+  late final _namesFollowed = FollowedSources(
+    _state.workspace,
+    changed: () => mounted ? setState(_forgetTips) : null,
+    failed: _report,
+  );
   late final FollowedSources _sourcesFollowed = FollowedSources(
     _state.workspace,
     changed: () => unawaited(_read()),
@@ -103,7 +95,9 @@ class _ChartBlockState() extends NamedBlockState<ChartBlock> {
     unawaited(_watch?.cancel());
     unawaited(_located?.cancel());
     _settle?.cancel();
+    _midnight?.cancel();
     _sourcesFollowed.dispose();
+    _namesFollowed.dispose();
     super.dispose();
   }
 
@@ -118,6 +112,11 @@ class _ChartBlockState() extends NamedBlockState<ChartBlock> {
         query(.chart, page: _page, block: _block),
       );
       final chart = answer.chart;
+      if (!mounted || read != _reads) return;
+      _sourcesFollowed.sync([
+        ...answer.follows,
+        if (_panel.isShowing) ...?chart?.usedBy,
+      ], drawnFrom: answer.drawnFrom);
       final table = chart?.setup.table;
       final database = table == null
           ? null
@@ -126,17 +125,72 @@ class _ChartBlockState() extends NamedBlockState<ChartBlock> {
       final columns = chart?.columns ?? const <BridgeColumn>[];
       final users = await _usersOf(chart?.usedBy ?? const []);
       if (!mounted || read != _reads) return;
-      _sourcesFollowed.sync([
-        ...answer.follows,
-        if (_panel.isShowing) ...?chart?.usedBy,
-      ]);
       _follow(source);
+      _drawAtMidnight(chart);
       setState(() {
+        _forgetTips();
+        _drawnFrom = answer.drawnFrom;
         _chart = chart;
         _database = database;
         _columns = columns;
         _users = users;
       });
+    } on Object catch (error) {
+      _report(error);
+    }
+  }
+
+  void _forgetTips() {
+    _picture++;
+    _named.clear();
+    _namesFollowed.sync(const []);
+  }
+
+  Future<BridgeChartMoves?> _movesOf(String step) async {
+    final picture = _picture;
+    try {
+      final asked = query(.chartMoves, page: _page, block: _block, step: step);
+      final answer = await _state.read(asked);
+      if (!mounted || picture != _picture) return null;
+      final moves = answer.moves;
+      if (moves?.drawnAt != _chart?.drawnAt ||
+          !_drawnFrom.every(answer.drawnFrom.contains)) {
+        unawaited(_read());
+        return null;
+      }
+      _named.addAll(answer.follows);
+      _namesFollowed.sync([..._named], drawnFrom: answer.drawnFrom);
+      return moves;
+    } on Object catch (error) {
+      _report(error);
+      return null;
+    }
+  }
+
+  void _drawAtMidnight(BridgeChart? chart) {
+    _midnight?.cancel();
+    if (chart == null || !chart.setup.overTime) return;
+    final now = DateTime.now();
+    final next = DateTime(now.year, now.month, now.day + 1);
+    _midnight = Timer(
+      next.difference(now) + const Duration(seconds: 1),
+      () => unawaited(_read()),
+    );
+  }
+
+  Future<void> _loadRowDates() async {
+    try {
+      final table = (await _state.rowPages.find(_page))?.table;
+      if (table == null) return;
+      final read = await _state.read(query(.database, block: table));
+      final fields = read.database?.fields ?? const <BridgeField>[];
+      if (!mounted) return;
+      setState(
+        () => _rowDates = [
+          for (final field in fields)
+            if (field.kind == .date) field,
+        ],
+      );
     } on Object catch (error) {
       _report(error);
     }
@@ -227,43 +281,42 @@ class _ChartBlockState() extends NamedBlockState<ChartBlock> {
     });
   }
 
-  void _set(BridgeChartSetup Function(BridgeChartSetup now) edit) => _pending
-      .edit(
-        edit,
-        (next) => widget.views.write(
-          mutation(.setChart, page: _page, block: _block, chart: next),
-          [_block],
-          shouldReport: unreported,
-        ),
-      )
-      .onError((Object _, _) {})
-      .whenComplete(() => mounted ? setState(() {}) : null);
+  void _set(ChartEdit edit) {
+    final saved = _pending.edit(
+      edit,
+      (next) => widget.views.write(
+        mutation(.setChart, page: _page, block: _block, chart: next),
+        [_block],
+        shouldReport: unreported,
+      ),
+    );
+    void show() => mounted ? setState(() {}) : null;
+    show();
+    unawaited(saved.onError((Object _, _) {}).whenComplete(show));
+  }
+
+  static Iterable<String> _notes(BridgeChart? chart) sync* {
+    final axis = chart?.axis;
+    if (axis == null) return;
+    if (axis.undated > 0) {
+      yield axis.undated == 1
+          ? '1 row has no date and is not shown'
+          : '${axis.undated} rows have no date and are not shown';
+    }
+    if (axis.cut) {
+      yield 'Only the latest ${axis.steps.length} steps are shown';
+    }
+  }
 
   static const _defaultSetup = BridgeChartSetup(kind: .bar, value: .count);
 
   BridgeChartSetup get _setup => _pending.value;
 
-  BridgeChartSetup Function(BridgeChartSetup) _with({
-    BridgeChartKind? kind,
-    (String?, String?, String?, String?)? source,
-    (String?,)? group,
-    (BridgeChartValue, String?)? value,
-  }) => (setup) {
-    final kept = (setup.table, setup.page, setup.block, setup.source);
-    if (source == kept) return setup;
-    final (table, page, block, file) = source ?? kept;
-    final (measure, field) = value ?? (setup.value, setup.field);
-    return BridgeChartSetup(
-      kind: kind ?? setup.kind,
-      table: table,
-      page: page,
-      block: block,
-      source: file,
-      group: group == null ? setup.group : group.$1,
-      value: measure,
-      field: field,
-    );
-  };
+  String? _sourceName(BridgeChart? chart) {
+    final setup = _setup;
+    if (chart != null && sameSource(setup, chart.setup)) return chart.source;
+    return _sources.where((source) => source.feeds(setup)).firstOrNull?.name;
+  }
 
   void _togglePanel() {
     if (_panel.isShowing) {
@@ -271,6 +324,7 @@ class _ChartBlockState() extends NamedBlockState<ChartBlock> {
       return;
     }
     unawaited(_loadSources());
+    unawaited(_loadRowDates());
     unawaited(_read());
     setState(_panel.show);
   }
@@ -279,7 +333,11 @@ class _ChartBlockState() extends NamedBlockState<ChartBlock> {
   Widget build(BuildContext context) {
     final ws = context.ws;
     final chart = _chart;
-    final numbers = NumberFormat.decimalPattern()..maximumFractionDigits = 2;
+    final locale = Localizations.localeOf(context);
+    final numbers = NumberFormat.decimalPattern(
+      intlLocale(locale, NumberFormat.localeExists),
+    )..maximumFractionDigits = 2;
+    final days = intlLocale(locale, DateFormat.localeExists);
     final faint = smallStyle(ws.textFaint);
     return AnchoredMenu(
       controller: _panel,
@@ -293,27 +351,18 @@ class _ChartBlockState() extends NamedBlockState<ChartBlock> {
       menu: (_) => ChartPanel(
         group: _panel,
         title: widget.view.title,
-        chart: chart,
-        database: _database,
-        columns: _columns,
+        setup: _setup,
+        source: _sourceName(chart),
+        database: _setup.table == chart?.setup.table ? _database : null,
+        columns: _setup.source == chart?.setup.source ? _columns : const [],
         sources: _sources,
         usedBy: _users,
         onClose: _togglePanel,
-        onSource: (source) => _set(
-          _with(
-            source: (
-              source?.table,
-              source?.page,
-              source?.block,
-              source?.source,
-            ),
-            group: (null,),
-            value: (.count, null),
-          ),
-        ),
-        onGroup: (group) => _set(_with(group: (group,))),
-        onValue: (value, field) => _set(_with(value: (value, field))),
-        onKind: (kind) => _set(_with(kind: kind)),
+        onEdit: _set,
+        numbers: numbers,
+        locale: days,
+        offersThisRow: (field) => _state.offersThisRow(_page, field.link),
+        rowDates: _rowDates,
       ),
       child: Column(
         crossAxisAlignment: .stretch,
@@ -333,11 +382,11 @@ class _ChartBlockState() extends NamedBlockState<ChartBlock> {
                 QueryAnchor(
                   height: null,
                   menu: choosing([
-                    for (final kind in BridgeChartKind.values)
+                    for (final kind in chartKinds(_setup))
                       (
                         chartKindName(kind),
                         kind == _setup.kind,
-                        () => _set(_with(kind: kind)),
+                        () => _set((now) => copiedChart(now, kind: kind)),
                       ),
                   ]),
                   anchor: (toggle, _) => _Chip(
@@ -370,8 +419,29 @@ class _ChartBlockState() extends NamedBlockState<ChartBlock> {
                 ),
               ),
               BridgeChart(:final points) when points.isEmpty => Center(
-                child: Text('No data yet', style: faint),
+                child: Text(
+                  chart.setup.overTime
+                      ? 'Nothing is known for this time'
+                      : 'No data yet',
+                  style: faint,
+                ),
               ),
+              BridgeChart(:final axis?, setup: BridgeChartSetup(:final kind))
+                  when kind != .pie =>
+                Semantics(
+                  label:
+                      '${chartKindName(kind)} chart: '
+                      '${TimeScale(chart, axis, numbers, days).summary}',
+                  child: TimeChart(
+                    picture: _picture,
+                    chart: chart,
+                    axis: axis,
+                    numbers: numbers,
+                    locale: days,
+                    moves: _movesOf,
+                    fields: _database?.fields ?? const [],
+                  ),
+                ),
               BridgeChart(:final points, setup: BridgeChartSetup(kind: .line))
                   when points.length < 2 =>
                 Center(child: Text('A line needs two points', style: faint)),
@@ -395,6 +465,7 @@ class _ChartBlockState() extends NamedBlockState<ChartBlock> {
               ),
             },
           ),
+          for (final note in _notes(chart)) Text(note, style: faint),
         ],
       ),
     );
@@ -427,423 +498,4 @@ class const _Chip({
       ),
     );
   }
-}
-
-const chartPanelWidth = 320.0;
-
-class const ChartPanel({
-  super.key,
-  required final Object group,
-  required final String title,
-  required final BridgeChart? chart,
-  required final BridgeDatabase? database,
-  final List<BridgeColumn> columns = const [],
-  required final List<ChartSourceChoice> sources,
-  final List<ChartUser> usedBy = const [],
-  required final VoidCallback onClose,
-  required final ValueChanged<ChartSourceChoice?> onSource,
-  required final ValueChanged<String?> onGroup,
-  required final void Function(BridgeChartValue value, String? field) onValue,
-  required final ValueChanged<BridgeChartKind> onKind,
-}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    final setup = chart?.setup;
-    final fields = database?.fields ?? const <BridgeField>[];
-    String? nameOf(String? field) =>
-        fields.byId(field)?.name ??
-        columns.where((known) => known.id == field).firstOrNull?.name;
-    final groups = <({String id, String name})>[
-      for (final field in fields)
-        if (field.kind == .select ||
-            field.kind == .checkbox ||
-            field.kind == .text)
-          (id: field.id, name: field.name),
-      for (final column in columns) (id: column.id, name: column.name),
-    ];
-    final numbers = <({String id, String name})>[
-      for (final field in fields)
-        if (field.kind == .number || field.kind == .formula)
-          (id: field.id, name: field.name),
-      for (final column in columns)
-        if (column.number) (id: column.id, name: column.name),
-    ];
-    String valueName(BridgeChartValue value, String? field) => switch (value) {
-      .count => 'Count of rows',
-      .sum => 'Sum of ${nameOf(field) ?? '…'}',
-      .average => 'Average of ${nameOf(field) ?? '…'}',
-    };
-    final heading = smallStyle(ws.textFaint, WsMetrics.fwMedium);
-    final caption = smallStyle(ws.textFaint);
-    final table = setup?.table != null;
-    final file = setup?.source != null;
-    return FloatingPanel(
-      key: const Key('chart panel'),
-      width: chartPanelWidth,
-      padding: const .symmetric(
-        horizontal: WsMetrics.space5,
-        vertical: WsMetrics.space4,
-      ),
-      child: DefaultTextStyle.merge(
-        style: compactStyle(ws.text),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: .min,
-            crossAxisAlignment: .stretch,
-            spacing: WsMetrics.space4,
-            children: [
-              Row(
-                children: [
-                  Icon(LucideIcons.barChart3, size: 16, color: ws.textFaint),
-                  const SizedBox(width: WsMetrics.space3),
-                  Expanded(
-                    child: Text(
-                      titled(title),
-                      style: const TextStyle(
-                        fontSize: WsMetrics.fsUi,
-                        fontWeight: WsMetrics.fwSemibold,
-                      ),
-                    ),
-                  ),
-                  LiquidIconButton(
-                    icon: LucideIcons.x,
-                    tooltip: 'Close',
-                    onPressed: onClose,
-                  ),
-                ],
-              ),
-              Text('Data', style: heading),
-              _Field(
-                group: group,
-                label: 'From',
-                value: chart?.source ?? 'None',
-                choices: [
-                  (
-                    'None',
-                    setup?.table == null &&
-                        setup?.block == null &&
-                        setup?.source == null,
-                    () => onSource(null),
-                  ),
-                  for (final source in sources)
-                    (
-                      '${source.name} · ${source.detail}',
-                      switch (source) {
-                        ChartSourceChoice(:final table?) =>
-                          table == setup?.table,
-                        ChartSourceChoice(:final source?) =>
-                          source == setup?.source,
-                        _ => source.block == setup?.block,
-                      },
-                      () => onSource(source),
-                    ),
-                ],
-              ),
-              if (table || file) ...[
-                _Field(
-                  group: group,
-                  label: 'Group by',
-                  value: nameOf(setup?.group) ?? 'None',
-                  choices: [
-                    ('None', setup?.group == null, () => onGroup(null)),
-                    for (final field in groups)
-                      (
-                        field.name,
-                        field.id == setup?.group,
-                        () => onGroup(field.id),
-                      ),
-                  ],
-                ),
-                _Field(
-                  group: group,
-                  label: 'Value',
-                  value: valueName(setup?.value ?? .count, setup?.field),
-                  choices: [
-                    (
-                      'Count of rows',
-                      setup?.value == .count,
-                      () => onValue(.count, null),
-                    ),
-                    for (final measure in [
-                      BridgeChartValue.sum,
-                      BridgeChartValue.average,
-                    ])
-                      for (final field in numbers)
-                        (
-                          valueName(measure, field.id),
-                          setup?.value == measure && setup?.field == field.id,
-                          () => onValue(measure, field.id),
-                        ),
-                  ],
-                ),
-              ],
-              _Field(
-                group: group,
-                label: 'Kind',
-                value: chartKindName(setup?.kind ?? .bar),
-                choices: [
-                  for (final kind in BridgeChartKind.values)
-                    (
-                      chartKindName(kind),
-                      kind == setup?.kind,
-                      () => onKind(kind),
-                    ),
-                ],
-              ),
-              Text('Uses', style: heading),
-              switch (chart?.source) {
-                final source? => Container(
-                  height: 32,
-                  padding: const .symmetric(horizontal: WsMetrics.space3),
-                  decoration: roundedBox(ws.subtle),
-                  child: Row(
-                    children: [
-                      Icon(
-                        table
-                            ? LucideIcons.table
-                            : file
-                            ? LucideIcons.fileSpreadsheet
-                            : LucideIcons.calculator,
-                        size: 14,
-                        color: ws.textFaint,
-                      ),
-                      const SizedBox(width: WsMetrics.space3),
-                      Expanded(child: Text(source, overflow: .ellipsis)),
-                      Text(
-                        table
-                            ? 'Table'
-                            : file
-                            ? 'Source'
-                            : 'Calculation',
-                        style: caption,
-                      ),
-                    ],
-                  ),
-                ),
-                null => Text('No uses yet', style: caption),
-              },
-              Text('Used by', style: heading),
-              if (usedBy.isEmpty)
-                Text(
-                  'No uses yet. A formula that reads this Chart appears here.',
-                  style: caption,
-                ),
-              for (final user in usedBy)
-                SizedBox(
-                  height: 32,
-                  child: Row(
-                    children: [
-                      Icon(
-                        user.table ? LucideIcons.table : LucideIcons.calculator,
-                        size: 14,
-                        color: ws.textFaint,
-                      ),
-                      const SizedBox(width: WsMetrics.space3),
-                      Expanded(child: Text(user.name, overflow: .ellipsis)),
-                      Text(user.detail, style: caption),
-                    ],
-                  ),
-                ),
-              Text(
-                'The data list offers Tables, Calculation Blocks and CSV Sources you may read. '
-                'Removing a Connection leaves both Blocks in place.',
-                style: caption,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class const _Field({
-  required final Object group,
-  required final String label,
-  required final String value,
-  required final List<Choice> choices,
-}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    return Row(
-      children: [
-        SizedBox(
-          width: 88,
-          child: Text(label, style: TextStyle(color: ws.textMuted)),
-        ),
-        Expanded(
-          child: QueryAnchor(
-            height: null,
-            group: group,
-            menu: choosing(choices),
-            anchor: (toggle, _) => GestureDetector(
-              key: Key('chart $label'),
-              behavior: .opaque,
-              onTap: toggle,
-              child: Container(
-                height: 28,
-                padding: const .symmetric(horizontal: WsMetrics.space3),
-                decoration: roundedBox(null, border: ws.borderStrong),
-                child: Row(
-                  children: [
-                    Expanded(child: Text(value, overflow: .ellipsis)),
-                    Icon(
-                      LucideIcons.chevronDown,
-                      size: 12,
-                      color: ws.textFaint,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class ChartPainter({
-  required final List<BridgeChartPoint> points,
-  required final BridgeChartKind kind,
-  required final List<Color> colors,
-  required final TextStyle text,
-  required final Color line,
-  required final NumberFormat numbers,
-}) extends CustomPainter {
-  static const _labels = 18.0;
-  static const _values = 16.0;
-
-  TextPainter _text(String shown, double width) => TextPainter(
-    text: TextSpan(text: shown, style: text),
-    maxLines: 1,
-    ellipsis: '…',
-    textDirection: .ltr,
-  )..layout(maxWidth: math.max(0, width));
-
-  void _centered(
-    Canvas canvas,
-    String shown,
-    double x,
-    double y,
-    double width,
-  ) {
-    final painter = _text(shown, width);
-    painter.paint(canvas, Offset(x - painter.width / 2, y));
-  }
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    switch (kind) {
-      case .pie:
-        _pie(canvas, size);
-      case .bar || .line:
-        _axes(canvas, size);
-    }
-  }
-
-  void _axes(Canvas canvas, Size size) {
-    final top = points.map((point) => point.value).fold(0.0, math.max);
-    final low = points.map((point) => point.value).fold(0.0, math.min);
-    final span = top - low == 0 ? 1.0 : top - low;
-    final plot = size.height - _labels - _values;
-    final step = size.width / points.length;
-    final base = _values + plot * top / span;
-    canvas.drawLine(
-      Offset(0, base),
-      Offset(size.width, base),
-      Paint()..color = line,
-    );
-    double y(double value) => _values + plot * (top - value) / span;
-    final path = Path();
-    for (final (at, point) in points.indexed) {
-      final x = step * at + step / 2;
-      if (kind == .bar) {
-        final width = math.min(step * 0.7, 64.0);
-        final rect = Rect.fromLTRB(
-          x - width / 2,
-          math.min(y(point.value), base),
-          x + width / 2,
-          math.max(y(point.value), base),
-        );
-        canvas.drawRRect(
-          .fromRectAndCorners(
-            rect,
-            topLeft: const .circular(3),
-            topRight: const .circular(3),
-          ),
-          Paint()..color = colors.first,
-        );
-      } else {
-        at == 0
-            ? path.moveTo(x, y(point.value))
-            : path.lineTo(x, y(point.value));
-        canvas.drawCircle(
-          Offset(x, y(point.value)),
-          3,
-          Paint()..color = colors.first,
-        );
-      }
-      _centered(
-        canvas,
-        numbers.format(point.value),
-        x,
-        y(math.max(point.value, 0)) - _values + (kind == .line ? -4 : 2),
-        step,
-      );
-      _centered(canvas, point.label, x, size.height - _labels + 4, step);
-    }
-    if (kind == .line) {
-      canvas.drawPath(
-        path,
-        Paint()
-          ..color = colors.first
-          ..style = .stroke
-          ..strokeWidth = 2,
-      );
-    }
-  }
-
-  void _pie(Canvas canvas, Size size) {
-    final shown = points.where((point) => point.value > 0).toList();
-    final sum = shown.fold(0.0, (total, point) => total + point.value);
-    if (sum == 0) return;
-    final radius = size.height / 2 - 4;
-    final center = Offset(radius + 4, size.height / 2);
-    var start = -math.pi / 2;
-    for (final (at, point) in shown.indexed) {
-      final sweep = point.value / sum * 2 * math.pi;
-      final color = colors[at % colors.length].withValues(
-        alpha: 1 - 0.3 * (at ~/ colors.length % 3),
-      );
-      canvas.drawArc(
-        .fromCircle(center: center, radius: radius),
-        start,
-        sweep,
-        true,
-        Paint()..color = color,
-      );
-      final legend = Offset(center.dx + radius + 24, 8.0 + at * 20);
-      if (legend.dy + 14 < size.height) {
-        canvas.drawRRect(
-          .fromRectAndRadius(
-            .fromLTWH(legend.dx, legend.dy + 2, 10, 10),
-            const .circular(2),
-          ),
-          Paint()..color = color,
-        );
-        _text(
-          '${point.label}  ${numbers.format(point.value)}',
-          size.width - legend.dx - 16,
-        ).paint(canvas, legend.translate(16, 0));
-      }
-      start += sweep;
-    }
-  }
-
-  @override
-  bool shouldRepaint(ChartPainter old) =>
-      old.points != points || old.kind != kind || old.colors != colors;
 }

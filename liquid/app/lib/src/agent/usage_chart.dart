@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../format.dart';
+import '../nice_scale.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'usage_format.dart';
@@ -17,29 +18,6 @@ typedef UsageSeries = ({String provider, String name, Color color});
 
 double slotX(int index, int count, double axis, double plot) =>
     axis + (count < 2 ? plot / 2 : plot * index / (count - 1));
-
-({double max, List<double> ticks}) niceScale(double peak, int count) {
-  if (peak <= 0) return (max: 0, ticks: const [0]);
-  final raw = peak / count;
-  final magnitude = math
-      .pow(10, (math.log(raw) / math.ln10).floor())
-      .toDouble();
-  final normalized = raw / magnitude;
-  final step =
-      (normalized > 5
-          ? 10
-          : normalized > 2
-          ? 5
-          : normalized > 1
-          ? 2
-          : 1) *
-      magnitude;
-  final max = (peak / step).ceil() * step;
-  return (
-    max: max,
-    ticks: [for (var tick = 0.0; tick <= max + step / 2; tick += step) tick],
-  );
-}
 
 class const UsageChart({
   super.key,

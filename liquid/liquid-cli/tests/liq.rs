@@ -247,6 +247,7 @@ fn command_payloads_and_import_boundaries() -> std::io::Result<()> {
         "page read": ["P", {"page":"P"}],
         "page new": ["Trip --template T", {"title":"Trip","template":"T","under":null}],
         "page import": ["trip --under P", {"under":"P"}],
+        "chart read": ["P C", {"page":"P","chart":"C"}],
         "templates": ["", {}],
         "code read": ["C", {"code":"C"}],
         "code set": ["C", {"code":"C","text":"stdin"}],
