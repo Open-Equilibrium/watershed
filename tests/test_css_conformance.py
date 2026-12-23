@@ -16,9 +16,12 @@ def find(pattern, text):
     return found[1]
 
 
-def table(name):
-    body = find(rf"\bconst {name}: &\[.*?\] = &\[\n(.*?)\n\];", RUST)
-    entries = re.findall(r'^    (?:\((.*?)\)|("[^"]*")),$', body, re.M | re.S)
+def table(name, source=RUST):
+    body = find(rf"\bconst {name}: &\[.*?\] = &\[\n(.*?)\n\];", source)
+    entry = re.compile(r'^    (?:\((.*?)\)|("[^"]*"))(?:,$|\Z)\n?', re.M | re.S)
+    entries, left = entry.findall(body), entry.sub("", body)
+    if left.strip():
+        raise AssertionError(f"{name} holds what this test cannot read: {left[:80]}")
     rows = [re.findall(r'"([^"]*)"', "".join(entry)) for entry in entries]
     return [row for row in rows if row[0] != "font-size-kind"]
 
@@ -33,20 +36,43 @@ def families(name):
     return {name, sideless, *(name[:at.start()] for at in re.finditer("-", name))}
 
 
+def plain(css):
+    return re.sub(r"""/\*.*?\*/|("|')(?:\\.|(?!\1).)*\1""", lambda found: '""' if found[1] else " ", css, flags=re.S)
+
+
+def queries(css):
+    return " ".join(re.findall(r"@media([^{]*)\{", css))
+
+
+def recorded(text, blocks):
+    marks = []
+    for block in re.split(r"^=== ", text, flags=re.M)[1:]:
+        name, mark = block.partition("\n")[0].split()
+        options = dict(word.partition("=")[::2] for word in blocks.get(name, name).partition("\n")[0].split()[1:])
+        shots = re.split(r"^# .*\n", block.partition("\n")[2], flags=re.M)
+        views = 2 * (1 + ("dark" in options)) * len(options.get("widths", "").split(",")) * len(options.get("at", "").split(","))
+        whole = not shots[0] and len(shots) == views + 1
+        drawn = all(re.match(r"[a-z][\w.-]* (?:-|[-\d])", shot) and ("paint" not in options or re.search(r"^:$", shot, re.M)) for shot in shots[1:])
+        marks.append((name, mark if whole and drawn else "incomplete"))
+    return marks
+
+
 STYLES = find(r'const STYLES: &str =\s*"([^"]*)"', RUST)
 
 
 class Cases:
     def __init__(self):
-        self.marks, self.css, self.views = {}, "", ""
+        self.marks, self.blocks, self.css, self.views = {}, {}, "", ""
         shared = (FOLDER / "base.css").read_text()
         for path in sorted((FOLDER / "cases").glob("*.txt")):
             blocks = re.split(r"^=== ", path.read_text(), flags=re.M)[1:]
             self.marks[path.name] = [(block.split()[0], hashlib.sha256((shared + block.rstrip()).encode()).hexdigest()[:8]) for block in blocks]
+            self.blocks[path.name] = {block.split()[0]: block for block in blocks}
             for block in blocks:
                 css, view = block.partition("\n")[2].split("\n---\n")[:2]
                 self.css += css + "\n"
                 self.views += view + "\n"
+        self.css = plain(self.css)
         self.values = {}
         for name, value in re.findall(r"(?<![\w-])([a-z-]+)\s*:\s*([^;{}]+)[;}]", self.css):
             self.values.setdefault(name, set()).update(re.findall(r"[\w-]+", value.lower()))
@@ -79,7 +105,8 @@ class CssConformance(unittest.TestCase):
         states = re.findall(r":[\w-]+\(?", find(r'\bconst STATES: &str = "(:[^"]*)"', RUST))
         media = re.findall(r"\(([\w-]+)", find(r'\bconst MEDIA: &str = "([^"]*)"', RUST))
         self.missing(set(states), lambda state: re.search(re.escape(state) + r"(?![\w-])" if state[-1] != "(" else re.escape(state), CASES.css))
-        self.missing({"@media", "@keyframes", "@font-face", "::before", "::after", "::placeholder", *media}, CASES.css.__contains__)
+        self.missing({"@media", "@keyframes", "@font-face", "::before", "::after", "::placeholder"}, CASES.css.__contains__)
+        self.missing(set(media), lambda name: re.search(rf"\({name}\b", queries(CASES.css)))
 
     def test_every_element_has_a_case(self):
         script = (RUNTIME / "sdk/markup.js").read_text()
@@ -87,10 +114,29 @@ class CssConformance(unittest.TestCase):
         self.missing(set(names.split()), lambda tag: re.search(rf"<{tag}[\s/>]", CASES.views))
 
     def test_every_case_has_its_current_reference(self):
-        written = {path.name: re.findall(r"^=== (\S+) (\S+)$", path.read_text(), re.M) for path in (FOLDER / "expected").glob("*.txt")}
+        written = {path.name: recorded(path.read_text(), CASES.blocks.get(path.name, {})) for path in (FOLDER / "expected").glob("*.txt")}
         self.assertEqual(written, CASES.marks, "run node scripts/css-reference.mjs")
         for topic, marks in written.items():
             self.assertEqual(len(marks), len(dict(marks)), topic)
+
+    def test_a_reference_without_its_views_is_not_current(self):
+        blocks = {"a": "a widths=1,2 paint=5\n"}
+        whole = "=== a 1234\n" + "# 1\ndiv 0 0 1 1\n:\n" * 4
+        self.assertEqual(recorded(whole, blocks), [("a", "1234")])
+        for part in ["=== a 1234\n", "=== a 1234\n# 1\n:\n", whole.replace(":\n", "", 1), whole[:-20], "=== a 1234\n" + "# 1\n" * 4]:
+            self.assertEqual(recorded(part, blocks), [("a", "incomplete")], part)
+
+    def test_only_css_that_applies_counts_as_covered(self):
+        css = plain('a { /* float: left; */ content: "gap: 1px;"; width: 1px; } @media (min-width: 9px) { }')
+        self.assertNotRegex(css, "float|gap")
+        self.assertEqual(queries(css).split(), ["(min-width:", "9px)"])
+
+    def test_every_entry_of_a_rust_table_is_read(self):
+        rust = 'const T: &[(&str, &str)] = &[\n    ("a", "b"),\n    (\n        "c",\n        "d",\n    )%s\n];'
+        for comma in ["", ","]:
+            self.assertEqual(table("T", rust % comma), [["a", "b"], ["c", "d"]])
+        with self.assertRaises(AssertionError):
+            table("T", 'const T: &[X] = &[\n    ("a", "b"),\n    X::new("c"),\n];')
 
 
 if __name__ == "__main__":

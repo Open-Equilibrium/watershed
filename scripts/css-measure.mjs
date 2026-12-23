@@ -30,6 +30,6 @@ export function measure() {
     out.push(`${" ".repeat(depth)}${name} ${shown ? [left, top, width, height].map(round).join(" ") : "-"}${text.length ? ` | ${text.join(", ")}` : ""}`);
     if (!element.matches("svg, select")) for (const child of element.querySelectorAll(":scope > :not(br)")) visit(child, depth + 1);
   };
-  visit(document.body.firstElementChild, 0);
+  for (const element of document.body.children) visit(element, 0);
   return out;
 }

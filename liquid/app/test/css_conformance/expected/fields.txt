@@ -5219,3 +5219,67 @@ div.page 0 4 300 148
 10x fff*2 eee*146
 2x fff
 8x fff*2 dfd*146
+=== switched-off-by-false 7d69349a
+# 300
+div.page 0 4 300 126
+ input 4 4 40 20
+ input 4 28 40 20
+ input 4 52 40 12
+ button 4 68 40 12 | 19 69 10 10
+ p 0 100 300 30 | 0 105 20 20
+:
+1x fff
+1x fff*7 -*10
+1x fff*6 -*11
+7x fff*6 -*2 fff*8 -
+1x fff*6 -*2 fff*7 -*2
+1x fff*6 -*11
+1x fff
+1x fff*7 -*10
+1x fff*6 -*11
+7x fff*6 -*2 fff*8 -
+1x fff*6 -*2 fff*7 -*2
+1x fff*6 -*11
+1x fff
+1x fff -*21
+1x fff -*6 ccc*14 -
+4x fff - 000*4 - ccc*14 -
+1x fff -*21
+1x fff
+1x fff -*21
+1x fff - ccc*7 -*6 ccc*6 -
+4x fff - ccc*7 - 000*4 - ccc*6 -
+1x fff -*21
+11x fff
+1x -*10
+1x -*11
+9x 000*9 -*2
+1x -*11
+# 300 2x
+div.page 0 4 300 126
+ input 4 4 40 20
+ input 4 28 40 20
+ input 4 52 40 12
+ button 4 68 40 12 | 19 69 10 10
+ p 0 100 300 30 | 0 105 20 20
+:
+2x fff
+1x fff*7 -*10
+8x fff*7 - fff*8 -
+1x fff*7 -*10
+2x fff
+1x fff*7 -*10
+8x fff*7 - fff*8 -
+1x fff*7 -*10
+2x fff
+1x fff*2 -*5 ccc*15
+4x fff*2 000*5 ccc*15
+1x fff*2 -*5 ccc*15
+2x fff
+1x fff*2 ccc*7 -*6 ccc*7
+4x fff*2 ccc*7 - 000*4 - ccc*7
+1x fff*2 ccc*7 -*6 ccc*7
+12x fff
+1x -*10
+9x 000*10
+1x -*10

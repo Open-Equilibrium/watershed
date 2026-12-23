@@ -38,16 +38,27 @@ function next(text, at, stops) {
   return text.length;
 }
 
+function found(text, name, from = 0) {
+  for (let at = from; at < text.length; at++) {
+    const after = skipped(text, at);
+    if (after !== at) at = after;
+    else {
+      name.lastIndex = at;
+      const match = name.exec(text);
+      if (match) return match;
+    }
+  }
+  return null;
+}
+
 function withoutCss(text, at, message) {
   const whole = message.match(/^the property ([\w-]+) is not supported/)?.[1];
   if (whole && !whole.startsWith("--")) {
-    const found = new RegExp(`(^|[{;}\\s])${whole}\\s*:`, "g");
+    const name = new RegExp(`(?<=^|[{;}\\s]|\\*/)${whole}\\s*:`, "y");
     let made = text;
-    for (let match; (match = found.exec(made));) {
-      const from = match.index + match[1].length;
-      const end = next(made, from, ";}");
-      made = made.slice(0, from) + made.slice(made[end] === ";" ? end + 1 : end);
-      found.lastIndex = match.index;
+    for (let match, from = 0; (match = found(made, name, from)); from = match.index) {
+      const end = next(made, match.index, ";}");
+      made = made.slice(0, match.index) + made.slice(made[end] === ";" ? end + 1 : end);
     }
     if (made !== text) return made;
   }
@@ -76,21 +87,28 @@ function withoutProp(text, tag, name) {
   let made = text;
   for (const at of opened(text, tag)) {
     const end = tagEnd(made, at);
-    const found = made.slice(at, end).match(new RegExp(`\\s${name}(?=[\\s=/>]|$)`));
-    if (!found) continue;
-    const from = at + found.index;
-    let to = from + found[0].length;
-    if (made[to] === "=") to = (made[to + 1] === "{" ? closed(made, to + 1, { "{": "}" }) : skipped(made, to + 1)) + 1;
-    made = made.slice(0, from) + made.slice(to);
+    for (let from = at; from < end; from++) {
+      const after = made[from] === "{" ? closed(made, from, { "{": "}" }) : skipped(made, from);
+      if (after !== from) {
+        from = after;
+        continue;
+      }
+      const match = made.slice(from, end).match(new RegExp(`^\\s${name}(?=[\\s=/>]|$)(\\s*=\\s*)?`));
+      if (!match) continue;
+      let to = from + match[0].length;
+      if (match[1]) to = (made[to] === "{" ? closed(made, to, { "{": "}" }) : skipped(made, to)) + 1;
+      made = made.slice(0, from) + made.slice(to);
+      break;
+    }
   }
   return made;
 }
 
 function withoutStyle(text, key) {
   const name = key.startsWith("--") ? key : key.replace(/^-/, "").replace(/-([a-z])/g, (_, letter) => letter.toUpperCase());
-  const found = new RegExp(`(["']?)(?:${name}|${name[0].toUpperCase()}${name.slice(1)})\\1\\s*:`, "g");
+  const written = new RegExp(`(?<=[{,]\\s*|\\*/\\s*)(["']?)(?:${name}|${name[0].toUpperCase()}${name.slice(1)})\\1\\s*:`, "g");
   let made = text;
-  for (const match of [...text.matchAll(found)].reverse()) {
+  for (const match of [...text.matchAll(written)].reverse()) {
     const end = next(made, match.index + match[0].length, ",}");
     made = made.slice(0, match.index) + made.slice(made[end] === "," ? end + 1 : end);
   }

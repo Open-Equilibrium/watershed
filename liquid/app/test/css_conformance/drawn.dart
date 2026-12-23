@@ -31,22 +31,22 @@ List<Shown> shownOf(Scene scene, Map<String, Object?> tree) {
       if (box.id != null) box.id!: box,
   };
   final made = <Shown>[];
-  void visit(Map<String, Object?> node) {
-    final tag = node['type']! as String;
-    made.add((tag: tag, box: boxes[node['id']]));
-    if (const {'svg', 'select', 'img'}.contains(tag)) return;
-    if (_writes(node['props'])) return;
-    final inside = [
-      for (final child in (node['children'] as List? ?? const []))
+  void visit(Object? children) {
+    final nodes = [
+      for (final child in children as List? ?? const [])
         if (child case {'id': int(), 'type': final String type}
             when type != 'br' && !type.startsWith(':'))
           child as Map<String, Object?>,
     ]..sort((one, other) => (one['id']! as int) - (other['id']! as int));
-    inside.forEach(visit);
+    for (final node in nodes) {
+      final tag = node['type']! as String;
+      made.add((tag: tag, box: boxes[node['id']]));
+      if (const {'svg', 'select', 'img'}.contains(tag)) continue;
+      if (!_writes(node['props'])) visit(node['children']);
+    }
   }
 
-  final page = tree['children']! as List;
-  visit(page.cast<Map<String, Object?>>().firstWhere((n) => n['id'] == 1));
+  visit(tree['children']);
   return made;
 }
 

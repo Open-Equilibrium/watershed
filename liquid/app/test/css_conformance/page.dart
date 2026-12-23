@@ -273,13 +273,13 @@ final class CasePage(
           if (time != null) 'at=$time',
         ].join(' '),
         elements: drawnOf(_state.scene, _app.tree!),
-        paint: item.step == null ? null : await _paint(item.step!),
+        paint: item.step == null ? null : await _paint(item.step!, time),
       ));
     }
     return made;
   }
 
-  Future<List<List<int?>>> _paint(double step) async {
+  Future<List<List<int?>>> _paint(double step, num? time) async {
     final boundary = tester.renderObject<RenderRepaintBoundary>(
       find.byKey(_key),
     );
@@ -288,9 +288,16 @@ final class CasePage(
       final image = await boundary.toImage(pixelRatio: scale);
       if (Platform.environment['CSS_PICTURES'] case final folder?) {
         final png = await image.toByteData(format: .png);
-        final look = '${dark ? '-dark' : ''}-${scale.toInt()}x';
-        File('$folder/${item.topic}-${item.name}$look.png')
-            .writeAsBytesSync(png!.buffer.asUint8List());
+        final name = [
+          item.topic,
+          item.name,
+          '${this.width.toInt()}',
+          if (dark) 'dark',
+          if (time != null) 'at-$time',
+          '${scale.toInt()}x',
+          'png',
+        ].join('.');
+        File('$folder/$name').writeAsBytesSync(png!.buffer.asUint8List());
       }
       final data = (await image.toByteData())!;
       final width = image.width;

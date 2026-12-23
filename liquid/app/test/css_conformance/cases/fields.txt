@@ -472,3 +472,9 @@ input { display: block; width: 90px; box-sizing: border-box; margin: 6px; font: 
 .d { font: 10px Ahem; padding: 3px; margin: 4px; background: #ddffdd; }
 ---
 <div className="page"><p className="a" contentEditable={true}>one two three four</p><span className="b" contentEditable={true}>5</span><div className="c" contentEditable="plaintext-only">XX XXX</div><div className="d" contentEditable={true} /></div>
+
+=== switched-off-by-false paint=2 widths=300
+input, button { display: block; margin: 4px; width: 40px; height: 12px; font: 10px Ahem; border: 0; padding: 0; background: #cccccc; }
+input:checked { width: 60px; } :disabled { width: 80px; } input:read-only { height: 20px; } input:required { height: 30px; }
+---
+<div className="page"><input type="checkbox" defaultChecked={false} /><input type="checkbox" checked={false} disabled={false} /><input readOnly={false} required={false} value="x" /><button disabled={false}>x</button><p hidden={false}>x</p></div>

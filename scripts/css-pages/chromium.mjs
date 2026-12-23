@@ -25,6 +25,7 @@ export function themeOf(name) {
     [liquid, `#${palette.match(new RegExp(`\\b${token}: Color\\(0xFF(\\w{6})\\)`))[1].toLowerCase()}`]));
 }
 const variables = name => Object.entries(themeOf(name)).map(([key, value]) => `--liquid-${key}: ${value};`).join(" ");
+export const paletteOf = () => JSON.stringify([themeOf("light"), themeOf("dark")]);
 const PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>App</title><style>
 :root { color-scheme: light dark; ${variables("light")} }
 @media (prefers-color-scheme: dark) { :root { ${variables("dark")} } }
@@ -84,7 +85,7 @@ function looks() {
       ...pick(["display", "position", "float", "fontFamily", "fontSize", "fontWeight", "fontStyle", "lineHeight", "letterSpacing", "color", "whiteSpace", "textAlign", "overflowX", "transform", "filter", "backdropFilter", "backgroundImage", "boxShadow", "textShadow", "maskImage", "clipPath", "mixBlendMode", "gridTemplateColumns", "flexWrap", "width", "height", "aspectRatio", "verticalAlign", "writingMode", "direction", "textTransform", "fontVariant", "fontFeatureSettings", "hyphens", "columnCount", "zoom", "opacity", "borderTopStyle", "borderTopLeftRadius"]) });
     if (!element.matches("svg, select, img")) for (const child of element.querySelectorAll(":scope > :not(br)")) visit(child, depth + 1);
   };
-  visit(document.body.firstElementChild, 0);
+  for (const element of document.body.children) visit(element, 0);
   return out;
 }
 
@@ -109,7 +110,7 @@ function colours() {
       parseFloat(style[`border${side}Width`]) > 0 ? parts(style[`border${side}Color`]) : null)]);
     if (!element.matches("svg, select, img")) for (const child of element.querySelectorAll(":scope > :not(br)")) visit(child);
   };
-  visit(document.body.firstElementChild);
+  for (const element of document.body.children) visit(element);
   return out;
 }
 

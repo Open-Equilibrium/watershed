@@ -1,6 +1,7 @@
-import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { parseArgs } from "node:util";
 import { chromium } from "playwright";
+import { casesOf, filesOf, pictureOf } from "./css-cases.mjs";
 import { CHROMIUM, measure } from "./css-measure.mjs";
 
 const root = new URL("../", import.meta.url);
@@ -14,20 +15,6 @@ const SHARED = readFileSync(new URL("base.css", folder), "utf8");
 const BASE = `:root { color-scheme: light dark; } body { margin: 0; }
 ${SHARED}`;
 
-function parse(text) {
-  return text.split(/^=== /m).slice(1).map(block => {
-    const [head, ...lines] = block.split("\n");
-    const [name, ...words] = head.split(" ");
-    const [css, view, chrome = "", script = ""] = lines.join("\n").split(/^---$/m);
-    const options = Object.fromEntries(words.map(word => {
-      const at = word.indexOf("=");
-      return at < 0 ? [word, true] : [word.slice(0, at), word.slice(at + 1)];
-    }));
-    const mark = createHash("sha256").update(SHARED + block.trimEnd()).digest("hex").slice(0, 8);
-    return { name, css, view: view.trim(), chrome, script, options, mark };
-  });
-}
-
 function asset(url) {
   const name = url.pathname.slice(1);
   const own = readdirSync(folder).includes(name);
@@ -36,7 +23,7 @@ function asset(url) {
 
 async function mount({ css, view }) {
   const kept = view.replace(/\{"(.*?)"\}/g, (_, text) => JSON.parse(`"${text}"`).replace(/ /g, "\ue000").replace(/\n/g, "\ue001").replace(/\t/g, "\ue002"));
-  const xml = kept.replace(/((?:data|aria)-[a-z-]+)=\{(true|false)\}/g, '$1="$2"').replace(/=\{true\}/g, '=""').replace(/=\{(.*?)\}/g, '="$1"');
+  const xml = kept.replace(/((?:data|aria)-[a-z-]+)=\{(true|false)\}/g, '$1="$2"').replace(/\s[\w-]+=\{false\}/g, "").replace(/=\{true\}/g, '=""').replace(/=\{(.*?)\}/g, '="$1"');
   const source = new DOMParser().parseFromString(xml, "text/xml");
   const problem = source.querySelector("parsererror");
   if (problem) throw new Error(problem.textContent);
@@ -158,7 +145,7 @@ async function settle(page, { options }) {
   if (options.focus) await page.locator(options.focus).focus();
 }
 
-async function snapshots(page, tools, item, scale) {
+async function snapshots(page, tools, item, scale, engine) {
   const { options } = item;
   const out = [];
   for (const width of (options.widths ?? "400").split(",").map(Number)) {
@@ -184,7 +171,7 @@ async function snapshots(page, tools, item, scale) {
         if (!options.paint) continue;
         const height = await page.evaluate(() => Math.max(1, Math.ceil(document.documentElement.getBoundingClientRect().height)));
         const png = (await page.screenshot({ fullPage: true, clip: { x: 0, y: 0, width, height } })).toString("base64");
-        if (process.env.CSS_PICTURES) writeFileSync(`${process.env.CSS_PICTURES}/${item.file.replace(".txt", "")}-${item.name}${theme === "dark" ? "-dark" : ""}-${scale}x.png`, png, "base64");
+        if (process.env.CSS_PICTURES) writeFileSync(`${process.env.CSS_PICTURES}/${pictureOf(item, { width, dark: theme === "dark", time, scale, engine })}`, png, "base64");
         out.push(await tools.evaluate(sample, { png, step: Number(options.paint) * scale }));
       }
       if (options.active) await page.mouse.up();
@@ -193,13 +180,12 @@ async function snapshots(page, tools, item, scale) {
   return out;
 }
 
-const only = process.argv.slice(2).filter(word => !word.startsWith("--"));
-const check = process.argv.includes("--check");
-const files = readdirSync(new URL("cases/", folder)).filter(name => only.length === 0 || only.includes(name.replace(".txt", ""))).sort();
-const cases = files.flatMap(file => parse(readFileSync(new URL(`cases/${file}`, folder), "utf8")).map(item => ({ ...item, file })));
+const { values: { check }, positionals: only } = parseArgs({ allowPositionals: true, options: { check: { type: "boolean", default: false } } });
+const files = filesOf(only, readdirSync(new URL("cases/", folder)));
+const cases = files.flatMap(file => casesOf(file, readFileSync(new URL(`cases/${file}`, folder), "utf8"), SHARED));
 const GPU = ["--enable-gpu", "--ignore-gpu-blocklist", "--enable-gpu-rasterization", "--min-height-for-gpu-raster-tile=2048", "--disable-partial-raster"];
 
-async function drawn(options, scale) {
+async function drawn(engine, options, scale) {
   const [waiting, found] = [[...cases], new Map()];
   const browser = await chromium.launch({ ...options, args: [...CHROMIUM, ...options.args, `--force-device-scale-factor=${scale}`] });
   await Promise.all(Array.from({ length: PAGES }, async () => {
@@ -213,7 +199,7 @@ async function drawn(options, scale) {
     const [page, tools] = [await context.newPage(), await context.newPage()];
     while (waiting.length > 0) {
       const item = waiting.shift();
-      found.set(item, await snapshots(page, tools, item, scale).catch(error => { throw new Error(`${item.file} ${item.name}: ${error.message}`); }));
+      found.set(item, await snapshots(page, tools, item, scale, engine).catch(error => { throw new Error(`${item.file} ${item.name}: ${error.message}`); }));
     }
   }));
   await browser.close();
@@ -222,7 +208,7 @@ async function drawn(options, scale) {
 
 for (const item of cases) item.expected = [];
 for (const scale of [1, 2]) {
-  const [gpu, software] = await Promise.all([drawn({ channel: "chromium", args: GPU }, scale), drawn({ args: [] }, scale)]);
+  const [gpu, software] = await Promise.all([drawn("gpu", { channel: "chromium", args: GPU }, scale), drawn("software", { args: [] }, scale)]);
   for (const item of cases) {
     const [one, other] = [gpu.get(item), software.get(item)];
     const spoken = one.find((line, at) => !Array.isArray(line) && line !== other[at]);

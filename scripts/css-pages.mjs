@@ -1,10 +1,10 @@
-import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { causesOf, flatOf } from "./css-pages/causes.mjs";
 import { browserOf, record, SHOTS, stageOf, themeOf } from "./css-pages/chromium.mjs";
 import { copied } from "./css-pages/copy.mjs";
+import { files, keysOf, marked, pagesOf, PEELED } from "./css-pages/inputs.mjs";
 import { checked, LAB, Liquid } from "./css-pages/liquid.mjs";
 import { peeled } from "./css-pages/peel.mjs";
 import { ranked, report, summary } from "./css-pages/report.mjs";
@@ -18,29 +18,17 @@ if (positionals.length === 0 || !asked.out) {
   process.exit(2);
 }
 const out = resolve(asked.out);
-const HERE = import.meta.dirname;
 const VARIES = 1.25;
-const isUnseen = page => Number(page.match(/\d+$/)?.[0] ?? 1) % 3 === 0;
-
-function files(folder) {
-  return readdirSync(folder, { recursive: true }).map(name => join(folder, name)).filter(path => statSync(path).isFile()).sort();
+let pages;
+try {
+  pages = pagesOf(positionals, out, asked);
+} catch (error) {
+  console.error(error.message);
+  process.exit(2);
 }
-function marked(paths, quick = false) {
-  const hash = createHash("sha256");
-  for (const path of paths) {
-    const { size, mtimeMs } = statSync(path);
-    hash.update(path).update(quick ? `${size} ${mtimeMs}` : readFileSync(path));
-  }
-  return hash.digest("hex").slice(0, 16);
-}
-
-const all = positionals.flatMap(folder => readdirSync(folder).filter(name => existsSync(join(folder, name, "ui.tsx"))).map(page => ({ page, folder: resolve(folder, page) })));
-const only = asked.only?.split(",");
-const wanted = all.filter(({ page }) => !only || only.includes(page));
-const chosen = wanted.filter(({ page }) => asked.unseen || !isUnseen(page)).sort((a, b) => a.page < b.page ? -1 : 1);
-if (wanted.length > chosen.length) console.log(`${wanted.length - chosen.length} pages stay unseen`);
-
-const tools = { chromium: marked(["react.js", "chromium.mjs", "copy.mjs", "../css-measure.mjs"].map(name => join(HERE, "css-pages", name))), liquid: `${marked(files(LAB), true)} ${marked(["peel.mjs"].map(name => join(HERE, "css-pages", name)))}` };
+const { chosen, closed } = pages;
+if (closed > 0) console.log(`${closed} pages stay unseen`);
+const tools = keysOf(LAB);
 const themes = { light: themeOf("light"), dark: themeOf("dark") };
 const kept = (path, key) => {
   if (asked.again || !existsSync(path)) return null;
@@ -50,15 +38,20 @@ const kept = (path, key) => {
 
 const over = ([ax, ay, aw, ah], [bx, by, bw, bh]) => ax < bx + bw && bx < ax + aw && ay < by + bh && by < ay + ah;
 
+async function again(...given) {
+  const { faults } = await record(...given);
+  if (faults) throw new Error(`Chromium did not draw the page again: ${faults.join("; ")}`);
+}
+
 async function besideFlat(result, shot, work, reference, stage) {
   const flat = join(reference, "flat");
-  if (!existsSync(join(flat, `${shot}.txt`))) await record(stage, work, flat, { shots: [shot], pictures: false });
+  if (!existsSync(join(flat, `${shot}.txt`))) await again(stage, work, flat, { shots: [shot], pictures: false });
   result.flat = flatOf(result.boxes, join(flat, `${shot}.txt`));
 }
 
 async function beyondChromium(result, shot, work, reference, stage, liquid) {
   const other = join(reference, "gpu");
-  if (!existsSync(join(other, `${shot}.0.png`))) await record(stage, work, other, { shots: [shot] });
+  if (!existsSync(join(other, `${shot}.0.png`))) await again(stage, work, other, { shots: [shot] });
   const own = await liquid.judge({ shot, want: join(reference, shot), got: join(other, shot) });
   if (!own.spots) throw new Error(`Chromium's own variation: ${JSON.stringify(own)}`);
   const varies = spot => own.spots.some(({ kind, where, by }) => kind === spot.kind && over(where, spot.where) && Math.abs(spot.by) <= Math.abs(by) * VARIES);
@@ -78,9 +71,10 @@ async function recorded(stage, work, reference, key) {
   if (!kept(seen, key)) {
     rmSync(reference, { recursive: true, force: true });
     const { faults } = await record(stage, work, reference);
-    writeFileSync(seen, JSON.stringify({ key, faults }));
+    if (faults) return faults;
+    writeFileSync(seen, JSON.stringify({ key }));
   }
-  return JSON.parse(readFileSync(seen, "utf8")).faults;
+  return null;
 }
 
 async function compared(work, reference, drawn, { gpu, flat }, liquid) {
@@ -103,6 +97,7 @@ async function compared(work, reference, drawn, { gpu, flat }, liquid) {
   return shots;
 }
 
+const keptAs = (key, result) => SHOTS.some(shot => result.shots?.[shot].state === "failed") ? result : { key, ...result };
 const worst = shots => ["refused", "failed", "boxes", "pixels", "same"].find(state => SHOTS.some(shot => shots[shot].state === state));
 
 async function judged({ page, folder }, stages, liquid) {
@@ -113,24 +108,24 @@ async function judged({ page, folder }, stages, liquid) {
   if (done) return done;
   copied(folder, at("work"));
   const faults = await recorded(stages.reference, at("work"), at("chromium"), chromiumKey);
-  if (asked.record) return null;
-  if (faults) return { key, page, state: "page fault", fault: faults.join("; ") };
+  if (faults) return { page, state: "page fault", fault: faults.join("; ") };
+  if (asked.record) return { page, state: "recorded" };
   if (await checked(at("work")) === null) {
     const shots = await compared(at("work"), at("chromium"), at("liquid"), stages, liquid);
-    return { key, page, state: worst(shots), reasons: [], shots };
+    return keptAs(key, { page, state: worst(shots), reasons: [], shots });
   }
-  copied(folder, at("work", "-peeled"));
-  const { reasons, clean, stuck } = await peeled(at("work", "-peeled"), checked);
-  const refused = { key, page, state: "refused", reasons, stuck };
-  if (!clean) return refused;
-  const less = await recorded(stages.reference, at("work", "-peeled"), at("chromium", "-peeled"), `${chromiumKey} ${tools.liquid}`);
+  copied(folder, at("work", PEELED));
+  const { reasons, clean, stuck } = await peeled(at("work", PEELED), checked);
+  const refused = { page, state: "refused", reasons, stuck };
+  if (!clean) return keptAs(key, refused);
+  const less = await recorded(stages.reference, at("work", PEELED), at("chromium", PEELED), `${chromiumKey} ${tools.liquid}`);
   if (less) return { ...refused, stuck: `without what is refused: ${less.join("; ")}` };
-  return { ...refused, shots: await compared(at("work", "-peeled"), at("chromium", "-peeled"), at("liquid", "-peeled"), stages, liquid) };
+  return keptAs(key, { ...refused, shots: await compared(at("work", PEELED), at("chromium", PEELED), at("liquid", PEELED), stages, liquid) });
 }
 
 mkdirSync(join(out, "results"), { recursive: true });
 const start = Date.now();
-const browsers = Object.fromEntries(await Promise.all(["reference", "gpu", "flat"].map(async engine => [engine, await browserOf(engine)])));
+const browsers = Object.fromEntries(await Promise.all((asked.record ? ["reference"] : ["reference", "gpu", "flat"]).map(async engine => [engine, await browserOf(engine)])));
 tools.chromium += ` ${browsers.reference.browser.version()} ${Intl.DateTimeFormat().resolvedOptions().timeZone}`;
 const left = [...chosen];
 const results = [];
@@ -141,9 +136,8 @@ await Promise.all(Array.from({ length: Math.min(Number(asked.side), left.length)
   while (left.length > 0) {
     const next = left.shift();
     const before = Date.now();
-    const result = await judged(next, stages, liquid);
-    if (asked.record) continue;
-    if (!result.took) {
+    const result = await judged(next, stages, liquid).catch(error => ({ page: next.page, state: "failed", fault: error.message }));
+    if (!asked.record && !result.took) {
       fresh++;
       result.took = Date.now() - before;
       writeFileSync(join(out, "results", `${next.page}.json`), JSON.stringify(result));
@@ -153,9 +147,11 @@ await Promise.all(Array.from({ length: Math.min(Number(asked.side), left.length)
   liquid.stop();
 }));
 await Promise.all(Object.values(browsers).map(({ browser }) => browser.close()));
+const broken = results.filter(({ state }) => state === "failed" || asked.record && state !== "recorded");
+for (const { page, fault = "Liquid failed" } of broken) console.error(`${page}: ${fault}`);
 if (asked.record) {
-  console.log(`${chosen.length} pages recorded with Chromium ${tools.chromium.split(" ")[1]}`);
-  process.exit(0);
+  console.log(`${results.length - broken.length} of ${chosen.length} pages recorded with Chromium ${browsers.reference.browser.version()}`);
+  process.exit(broken.length > 0 ? 1 : 0);
 }
 results.sort((a, b) => a.page < b.page ? -1 : 1);
 const seconds = (Date.now() - start) / 1000;
@@ -163,4 +159,4 @@ const took = `${fresh} pages in ${seconds.toFixed(1)} s, ${asked.side} side by s
 report(out, results, took);
 console.log(`${summary(results)}\n${took}\n`);
 for (const { name, pages } of ranked(results).slice(0, 40)) console.log(`${String(pages.size).padStart(4)}  ${name}`);
-process.exit(0);
+process.exit(broken.length > 0 ? 1 : 0);

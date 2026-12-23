@@ -37,7 +37,8 @@ const allAlike = (a, b, from) => a.length === b.length && a.every((line, at) => 
 
 export function flatOf(gaps, path) {
   const flat = flatly(path);
-  return gaps.filter(gap => "lines" in gap ? allAlike(flat[gap.at].lines, gap.drew) : gap.got && alike(flat[gap.at].box, gap.got)).map(({ at }) => at);
+  const matches = gap => "lines" in gap ? allAlike(flat[gap.at]?.lines ?? [], gap.drew) : gap.got && alike(flat[gap.at]?.box, gap.got);
+  return [...gaps.keys()].filter(index => matches(gaps[index]));
 }
 
 function place(elements, gaps) {
@@ -116,6 +117,6 @@ export function causesOf(result, reference) {
   place(elements, result.boxes);
   const paint = paintCauses(result.spots, elements);
   const flat = flatly(join(dirname(reference), "flat", `${basename(reference)}.txt`)), asFlat = new Set(result.flat);
-  place(elements, result.boxes.filter(({ at }) => !asFlat.has(at)));
-  return [...asFlat.size > 0 ? [{ at: result.flat[0], name: FLAT }] : [], ...layoutCauses(elements, flat), ...paint];
+  place(elements, result.boxes.filter((_, index) => !asFlat.has(index)));
+  return [...asFlat.size > 0 ? [{ at: result.boxes[result.flat[0]].at, name: FLAT }] : [], ...layoutCauses(elements, flat), ...paint];
 }

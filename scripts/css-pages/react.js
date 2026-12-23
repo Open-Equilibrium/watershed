@@ -45,6 +45,14 @@ function build(parent, children, drawing) {
   for (const held of old.values()) drop(held);
 }
 
+function arrange(dom, held) {
+  let at = dom.firstChild;
+  for (const node of [...held.kids.values()].flatMap(nodesOf)) {
+    if (node === at) at = at.nextSibling;
+    else dom.insertBefore(node, at);
+  }
+}
+
 function update(held, props, drawing) {
   const { type } = held;
   const before = held.props;
@@ -58,11 +66,7 @@ function update(held, props, drawing) {
     if (props.dangerouslySetInnerHTML) held.dom.innerHTML = props.dangerouslySetInnerHTML.__html;
     else {
       build(held, type === "textarea" ? [] : props.children, shape && type !== "foreignObject");
-      let at = held.dom.firstChild;
-      for (const node of [...held.kids.values()].flatMap(nodesOf)) {
-        if (node === at) at = at.nextSibling;
-        else held.dom.insertBefore(node, at);
-      }
+      arrange(held.dom, held);
     }
     dress(held.dom, props, before, shape);
     pending.push({ at: 0, run: () => refer(held.dom, props.ref, before?.ref) });
@@ -126,9 +130,22 @@ function dress(dom, props, before, shape) {
   }
 }
 
+const sized = new WeakMap();
 function draw(canvas, run) {
+  const style = getComputedStyle(canvas), sides = ["width", "height"];
+  for (const side of sides) {
+    const before = sized.get(canvas)?.[side];
+    if (before && canvas[side] === before.drawn) canvas[side] = before.own;
+    if (before?.pin && canvas.style[side] === before.pin) canvas.style[side] = "";
+  }
   const { width, height } = canvas.getBoundingClientRect();
+  const [own, laid] = [canvas, style].map(from => sides.map(side => from[side]));
   Object.assign(canvas, { width: width * devicePixelRatio, height: height * devicePixelRatio });
+  sized.set(canvas, Object.fromEntries(sides.map((side, at) => {
+    const pin = style[side] === laid[at] ? "" : laid[at];
+    if (pin) canvas.style[side] = pin;
+    return [side, { own: own[at], drawn: canvas[side], pin }];
+  })));
   const context = canvas.getContext("2d");
   context.scale(devicePixelRatio, devicePixelRatio);
   const [dark, reduced] = ["(prefers-color-scheme: dark)", "(prefers-reduced-motion: reduce)"].map(query => matchMedia(query).matches);
@@ -141,8 +158,7 @@ function commit() {
     waiting = false;
     pending = [];
     build(root, h(root.type), false);
-    const [node] = [...root.kids.values()].flatMap(nodesOf);
-    if (node && node.parentNode !== document.body) document.body.append(node);
+    arrange(document.body, root);
     for (const at of [0, 1, 2, 3]) for (const { run } of pending.filter(due => due.at === at)) run();
     if (!waiting) return;
   }
@@ -217,8 +233,8 @@ let spec = {};
 const database = {
   table(given) {
     const name = typeof given === "string" ? given : given.name;
-    if (!tables.has(name)) tables.set(name, new Map());
-    const rows = tables.get(name);
+    if (!tables.has(name)) tables.set(name, { rows: new Map(), made: 0 });
+    const held = tables.get(name), { rows } = held;
     const all = () => [...rows].map(([id, fields]) => ({ id, fields: { ...fields } }));
     return {
       get: id => all().find(row => row.id === id) ?? null,
@@ -229,7 +245,7 @@ const database = {
         return found.slice(start, start + limit);
       },
       insert(values) {
-        const id = `row-${tables.size}-${rows.size + 1}`;
+        const id = `row-${tables.size}-${++held.made}`;
         rows.set(id, { ...values });
         return id;
       },
