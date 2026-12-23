@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 
-import 'code_block.dart';
+import 'language_picker.dart';
 
 class const Pasted({
   final List<String> files = const [],
@@ -11,6 +11,7 @@ class const Pasted({
   final String language = '',
   final String? text,
   final String? linkTitle,
+  final String? html,
   final int? change,
 });
 
@@ -37,15 +38,6 @@ Future<Pasted> Function() readClipboard = () async {
   return Pasted(text: (await Clipboard.getData(Clipboard.kTextPlain))?.text);
 };
 
-bool isPaste(KeyEvent event) {
-  final keys = HardwareKeyboard.instance;
-  return event.logicalKey == .keyV &&
-      keys.isMetaPressed &&
-      !keys.isShiftPressed &&
-      !keys.isControlPressed &&
-      !keys.isAltPressed;
-}
-
 Pasted pastedFrom(Map<String, Object?> read) {
   final change = read['change'] as int?;
   final pasted = _pastedFrom(read);
@@ -56,6 +48,7 @@ Pasted pastedFrom(Map<String, Object?> read) {
     language: pasted.language,
     text: pasted.text,
     linkTitle: _linkTitle(read),
+    html: read['html'] as String?,
     change: change,
   );
 }

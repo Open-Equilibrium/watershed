@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../pasted_keys/key_pastes.dart';
 import '../rust/api/workflows.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -129,19 +130,23 @@ class _WorkflowQuestionCardState() extends State<WorkflowQuestionCard> {
                 const SingleActivator(.enter, meta: true): _confirm,
                 const SingleActivator(.enter, control: true): _confirm,
               },
-              child: TextField(
-                key: ValueKey('reason ${question.runId} ${question.name}'),
-                controller: _reason,
-                focusNode: _reasonFocus,
-                enabled: _pending == null,
-                minLines: 2,
-                maxLines: 4,
-                style: compactStyle(ws.text),
-                decoration: InputDecoration(
-                  isDense: true,
-                  hintText: 'Reason. Goes with whichever answer you pick.',
-                  hintStyle: TextStyle(color: ws.textFaint),
-                  border: const OutlineInputBorder(),
+              child: WithoutKeys(
+                builder: (keys) => TextField(
+                  key: ValueKey('reason ${question.runId} ${question.name}'),
+                  controller: _reason,
+                  focusNode: _reasonFocus,
+                  enabled: _pending == null,
+                  minLines: 2,
+                  maxLines: 4,
+                  style: compactStyle(ws.text),
+                  decoration: InputDecoration(
+                    isDense: true,
+                    hintText: 'Reason. Goes with whichever answer you pick.',
+                    hintStyle: TextStyle(color: ws.textFaint),
+                    border: const OutlineInputBorder(),
+                  ),
+                  inputFormatters: [keys],
+                  contextMenuBuilder: keys.menu,
                 ),
               ),
             ),

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../controls.dart';
+import '../pasted_keys/key_pastes.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -247,14 +248,18 @@ class const DrawingSurface({
                   borderRadius: .circular(WsMetrics.radius),
                   child: Padding(
                     padding: const .all(WsMetrics.space2),
-                    child: TextField(
-                      key: const Key('drawing label'),
-                      controller: drawing.label,
-                      autofocus: true,
-                      style: uiStyle(context.ws.text),
-                      decoration: const .collapsed(hintText: 'Text label'),
-                      onChanged: (_) => drawing.typed(),
-                      onSubmitted: (_) => drawing.finishLabel(),
+                    child: WithoutKeys(
+                      builder: (keys) => TextField(
+                        key: const Key('drawing label'),
+                        controller: drawing.label,
+                        autofocus: true,
+                        style: uiStyle(context.ws.text),
+                        decoration: const .collapsed(hintText: 'Text label'),
+                        onChanged: (_) => drawing.typed(),
+                        onSubmitted: (_) => drawing.finishLabel(),
+                        inputFormatters: [keys],
+                        contextMenuBuilder: keys.menu,
+                      ),
                     ),
                   ),
                 ),
