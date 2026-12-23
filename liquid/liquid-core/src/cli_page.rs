@@ -144,6 +144,10 @@ impl<S: Store> Workspace<S> {
         let newer = self.newer_than(&page, &read);
         let covered = newer.is_ok_and(|newer| newer.is_empty());
         let removed = self.values_removed(&page, &passages, &hidden).unwrap_or(0);
+        let allows = self.permission_allows(call.permission, &Scope::Page(page.clone()))?;
+        if allows.propose && !allows.apply {
+            self.passages_fit(&page, &read, &passages, &hidden)?;
+        }
         let edit = Mutation::EditPage {
             page,
             read,

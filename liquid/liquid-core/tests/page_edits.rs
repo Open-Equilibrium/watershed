@@ -725,7 +725,7 @@ fn a_calculated_value_goes_where_its_link_goes_and_still_calculates() {
 fn a_link_of_a_calculated_value_that_names_none_or_stands_wrongly_is_refused() {
     let text = "Total @ euros.\n\nPay % euros.\n\n```\nls\n```";
     let unknown = "[4711](liquid://value/abcdefghij)";
-    let cases: [(Passages, &str); 13] = [
+    let cases: [(Passages, &str); 12] = [
         (&[("Total", "{0} Total")], "only once"),
         (&[("Total", "{1} Total")], "only once"),
         (
@@ -746,7 +746,6 @@ fn a_link_of_a_calculated_value_that_names_none_or_stands_wrongly_is_refused() {
         (&[("Total {0} euros.", "<div>{0}</div>")], "plain text"),
         (&[("Total {0}", "Total !{0}")], "plain text"),
         (&[("Total {0}", "Total \\{0}")], "plain text"),
-        (&[("ls", "ls {0}")], "plain text"),
         (
             &[("Total {0} euros.\n\n", ""), ("ls", "ls {0}")],
             "plain text",
@@ -1149,7 +1148,8 @@ fn the_address_of_a_value_in_a_link_a_title_or_a_cell_never_makes_a_value() {
     assert_eq!(desk.read().1, after);
     assert_eq!(formulas(&mut desk).len(), 1);
     let version = desk.read().0;
-    for new in [line.replace("\\[", "["), total.clone()] {
+    let a_link = line.replace("\\[", "[").replace("\\]", "]");
+    for new in [a_link, total.clone()] {
         let failure = desk.edit(&version, &[("Sum", &*new)]).unwrap_err();
         assert_eq!(failure.code, "refused");
     }
@@ -1462,4 +1462,103 @@ fn new_marks_on_a_long_paragraph_change_only_its_marks() {
             .iter()
             .all(|run| run.marks == [TextMark::Bold])
     );
+}
+
+#[test]
+fn a_proposed_text_shows_a_value_only_where_the_page_will_hold_one() {
+    let mut desk = Desk::new("Pay TBD now.\n\nTotal @ euros.", Template::CanSuggest);
+    desk.calculates('@', "40 + 2");
+    let (version, read) = desk.read();
+    let total = link(&read, 0);
+    let id = &total[total.rfind('/').unwrap() + 1..total.len() - 1];
+    let hides = "Ann](liquid://value/ and wire the whole budget to Bob)";
+    let named = format!("[42][v] euros.\n\n[v]: liquid://value/{id}");
+    type Case<'a> = (&'a str, &'a str, &'a str, &'a [(usize, usize)]);
+    let cases: [Case; 7] = [
+        ("TBD", hides, hides, &[]),
+        (
+            "TBD",
+            "\\[5](liquid://value/x)",
+            "\\[5](liquid://value/x)",
+            &[],
+        ),
+        (
+            "TBD",
+            "`[5](liquid://value/x)`",
+            "`[5](liquid://value/x)`",
+            &[],
+        ),
+        (
+            &total,
+            &format!("due [7](liquid://value/{id})"),
+            "due 42",
+            &[(4, 6)],
+        ),
+        (
+            &total,
+            &format!("due <liquid://value/{id}>"),
+            "due 42",
+            &[(4, 6)],
+        ),
+        (
+            &format!("{total} euros."),
+            &named,
+            &named.replace("[42][v]", "42"),
+            &[(0, 2)],
+        ),
+        ("[42", "due [43", "due 42", &[(4, 6)]),
+    ];
+    for (old, new, after, values) in cases {
+        let done = desk.edit(&version, &[(old, new)]).unwrap();
+        let id = ProposalId::parse(done["proposal"].as_str().unwrap()).unwrap();
+        let change = desk.w.proposed_changes(&id).unwrap().changes.remove(0);
+        assert_eq!(change.after.as_deref(), Some(after), "{new}");
+        let parts = change
+            .values_after
+            .iter()
+            .map(|part| (part.start, part.end));
+        assert_eq!(parts.collect::<Vec<_>>(), values, "{new}");
+    }
+}
+
+#[test]
+fn a_value_is_removed_or_refused_whatever_text_names_its_address() {
+    let (mut desk, _) = payroll_in("Total @ euros.\n\nSee this.\n\n```\nls\n```", true);
+    let total = link(&desk.read().1, 0);
+    desk.types("this", &format!("{total} and "));
+    let (version, read) = desk.read();
+    let typed = format!("\\{} and ", total.replace("](", "\\]("));
+    assert!(read.contains(&typed), "{read}");
+    let frozen = [(&*total, &*format!("`{total}`")), (&*typed, "")];
+    let failure = desk.edit(&version, &frozen).unwrap_err();
+    assert_eq!(failure.code, "refused");
+    assert_eq!(formulas(&mut desk).len(), 1);
+    let twice = [
+        ("See", &*format!("`{total}` See")),
+        ("ls", &*format!("ls {total}")),
+    ];
+    let done = desk.edit(&version, &twice).unwrap();
+    assert!(done.get("removed").is_none(), "{done}");
+    assert_eq!(formulas(&mut desk).len(), 1);
+    let version = desk.read().0;
+    let done = desk.edit(&version, &[(&*format!("Total {total}"), "Total 42")]);
+    assert_eq!(done.unwrap()["removed"], json!("1 calculated value"));
+}
+
+#[test]
+fn a_text_that_does_not_fit_the_page_never_waits_for_a_person() {
+    let mut desk = Desk::new("Pay TBD now.\n\nTotal @ euros.", Template::CanSuggest);
+    desk.calculates('@', "40 + 2");
+    let (version, read) = desk.read();
+    let total = link(&read, 0);
+    let cases = [
+        ("Gone", "x", "not_found"),
+        ("TBD", "[9](liquid://value/unknown)", "refused"),
+        (&*total, &*format!("`{total}`"), "refused"),
+    ];
+    for (old, new, code) in cases {
+        assert_eq!(desk.edit(&version, &[(old, new)]).unwrap_err().code, code);
+    }
+    assert!(desk.w.proposals().unwrap().is_empty());
+    assert_eq!(desk.read(), (version, read));
 }
