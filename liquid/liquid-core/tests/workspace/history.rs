@@ -122,6 +122,7 @@ fn revert_undo_redo_and_restore_each_record_a_new_action() {
             reverted: vec![first.clone()],
             kind: RevertKind::Revert,
             copied: Vec::new(),
+            passed: Vec::new(),
         }
     );
     assert!(

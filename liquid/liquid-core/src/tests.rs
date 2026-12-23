@@ -302,6 +302,43 @@ fn a_write_that_joins_sections_on_a_page_whose_area_cannot_be_read_is_rolled_bac
 }
 
 #[test]
+fn an_undo_past_many_steps_without_effect_reads_the_history_once() {
+    let owner = Actor::Person(PersonId::new("benni"));
+    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+    let (_, page) = new_page(&mut workspace);
+    let (block, _) = add_text(&mut workspace, &page, None, "one");
+    let edit = |edit| Mutation::EditSection {
+        page: page.clone(),
+        block: block.clone(),
+        edits: vec![edit],
+    };
+    for number in 0..150 {
+        let link = crate::SectionEdit::Mark {
+            start: 1,
+            end: 4,
+            mark: crate::TextMark::Link(format!("https://{number}.example")),
+        };
+        apply(&mut workspace, edit(link)).unwrap();
+    }
+    let clear = Request {
+        actor: owner.clone(),
+        origin: Origin::Cli,
+        mutation: edit(crate::SectionEdit::Splice {
+            at: 1,
+            delete: 3,
+            insert: String::new(),
+        }),
+    };
+    workspace.apply(clear).unwrap();
+    let all = workspace.history(None, 1_000).unwrap().len();
+    workspace.store.actions_read = 0;
+    workspace.undo(&owner).unwrap().unwrap();
+    assert_eq!(workspace.section(&page, &block).unwrap(), None);
+    let read = workspace.store.actions_read;
+    assert!(read <= all, "{read} of {all}");
+}
+
+#[test]
 fn a_restore_that_fails_after_its_patches_leaves_the_page_as_it_was() {
     let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
     let (_, page) = new_page(&mut workspace);
@@ -434,7 +471,7 @@ fn two_replicas_that_each_remove_a_different_tab_leave_the_view_one_tab() {
             page: page.clone(),
             after: None,
             name: "Bills".into(),
-            layout: crate::Layout::Table,
+            layout: Layout::Table,
         },
     ) else {
         panic!("a Table")
@@ -2612,6 +2649,10 @@ fn an_unknown_block_keeps_its_kind_name_through_copies_templates_duplication_res
     assert_eq!(shown_kinds(&mut workspace, &page), vec![BlockKind::Section]);
     workspace.undo(&actor).unwrap();
     assert!(shown_kinds(&mut workspace, &page).contains(&unknown));
+    let refused = workspace.restore(&actor, &page, &added);
+    assert_eq!(refused, Err(Error::NoChange));
+    workspace.redo(&actor).unwrap();
+    assert!(!shown_kinds(&mut workspace, &page).contains(&unknown));
     workspace.restore(&actor, &page, &added).unwrap();
     assert!(shown_kinds(&mut workspace, &page).contains(&unknown));
     assert_eq!(
@@ -3731,8 +3772,9 @@ fn typed_on_two_devices(seed: u64) {
             others.chars().all(|unit| kept.contains(unit)),
             "seed {seed}"
         );
-        for _ in 0..undone {
-            workspace.redo(&owner).unwrap().unwrap();
+        let mut redone = 0;
+        while redone < undone && workspace.redo(&owner).unwrap().is_some() {
+            redone += 1;
         }
         let (again, kept) = split(section_text(&mut workspace, &page, &block));
         assert_eq!(again, own, "seed {seed}");

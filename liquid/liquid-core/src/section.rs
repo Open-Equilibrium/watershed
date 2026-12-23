@@ -444,24 +444,6 @@ fn is_legacy_value(name: &str, value: &ScalarValue) -> bool {
     name == "value" && matches!(value, ScalarValue::Str(_)) && TextMark::of(name, value).is_none()
 }
 
-pub(crate) fn keep_legacy_values(
-    doc: &mut AutoCommit,
-    text: &ObjId,
-    (start, end): (usize, usize),
-    marks: Option<&automerge::marks::MarkSet>,
-) -> Result<(), Error> {
-    for (name, value) in marks.iter().flat_map(|set| set.iter()) {
-        if is_legacy_value(name, value) {
-            doc.mark(
-                text,
-                Mark::new(name.to_owned(), value.clone(), start, end),
-                ExpandMark::None,
-            )?;
-        }
-    }
-    Ok(())
-}
-
 pub(crate) fn migrate_values(doc: &mut AutoCommit, text: &ObjId) -> Result<bool, Error> {
     let mut legacy = Vec::new();
     for found in doc.marks(text)?.iter() {

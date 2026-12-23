@@ -1,10 +1,9 @@
 use std::collections::{HashMap, HashSet};
 
-use automerge::{AutoCommit, ChangeHash, ObjId, Patch, ROOT, ReadDoc, Value};
+use automerge::{AutoCommit, ChangeHash, ROOT, ReadDoc, Value};
 
 use crate::app::OWNING_APP;
 use crate::connection::{self, Connection};
-use crate::inverse::Made;
 use crate::model;
 use crate::order::Order;
 use crate::revision::{HISTORY_BATCH, Parts, SAVE_POINT_GAP_MS, Version};
@@ -12,12 +11,12 @@ use crate::store::Store;
 use crate::workspace::Workspace;
 use crate::{
     Action, ActionId, Actor, Applied, BlockId, BlockKind, Document, Error, MemoryStore, Operation,
-    Origin, PageId, Permission, Purge, database, patch, section,
+    Origin, PageId, Permission, Purge, database, inverse, section,
 };
 
-fn deleted_views(doc: &AutoCommit, at: &[ChangeHash], tables: &HashSet<String>) -> HashSet<ObjId> {
+fn views_of(doc: &AutoCommit, at: &[ChangeHash], tables: &HashSet<String>) -> Vec<String> {
     let Ok(Some((Value::Object(_), views))) = doc.get_at(&ROOT, model::VIEWS, at) else {
-        return HashSet::new();
+        return Vec::new();
     };
     doc.map_range_at(&views, .., at)
         .filter(|item| {
@@ -26,8 +25,17 @@ fn deleted_views(doc: &AutoCommit, at: &[ChangeHash], tables: &HashSet<String>) 
                 Ok(Some((Value::Scalar(table), _))) if table.as_str().is_some_and(|table| tables.contains(table))
             )
         })
-        .map(|item| item.id())
+        .map(|item| item.key.to_string())
         .collect()
+}
+
+fn hide(doc: &mut AutoCommit, views: &[String]) -> Result<(), Error> {
+    for view in views {
+        if let Some(shown) = model::live(doc, model::VIEWS, view) {
+            model::mark_deleted(doc, &shown)?;
+        }
+    }
+    Ok(())
 }
 
 impl<S: Store> Workspace<S> {
@@ -222,30 +230,15 @@ impl<S: Store> Workspace<S> {
         let mut copied = Vec::new();
         for (document, target) in targets {
             let doc = self.doc(&document)?;
-            let current = doc.get_heads();
-            if current == target {
+            if doc.get_heads() == target {
                 continue;
             }
             let hidden = match document {
-                Document::Page(_) => deleted_views(doc, &target, &deleted),
-                _ => HashSet::new(),
+                Document::Page(_) => views_of(doc, &target, &deleted),
+                _ => Vec::new(),
             };
-            let patches: Vec<Patch> = doc
-                .diff(&current, &target)
-                .into_iter()
-                .filter(|patch| !hidden.contains(&patch.obj))
-                .collect();
-            let filled = patch::filled(&patches);
-            let mut ids = patch::Ids::default();
-            patch::apply(doc, &mut ids, patches)?;
-            let mut made = Made::default();
-            for sequence in &filled {
-                made.restored(doc, (sequence, &ids.of(sequence)), &target)?;
-            }
-            copied.extend(made.noted(&document));
-            for view in &hidden {
-                model::mark_deleted(doc, view)?;
-            }
+            copied.extend(inverse::restore(doc, &document, target)?);
+            hide(doc, &hidden)?;
             touched.push(document);
         }
         if touched.is_empty() {
@@ -287,6 +280,9 @@ impl<S: Store> Workspace<S> {
         linked_changes.extend(self.refresh_section_values(&mut touched, None)?);
         touched.sort_by_key(Document::key);
         touched.dedup();
+        if !self.written(&touched) {
+            return Err(Error::NoChange);
+        }
         let id = ActionId::new()?;
         let action = Action {
             id: id.clone(),
@@ -404,9 +400,8 @@ impl<S: Store> Workspace<S> {
                     let mut then = doc.fork_at(heads)?;
                     if let Document::Page(_) = document {
                         let at = then.get_heads();
-                        for view in deleted_views(&then, &at, &deleted) {
-                            model::mark_deleted(&mut then, &view)?;
-                        }
+                        let hidden = views_of(&then, &at, &deleted);
+                        hide(&mut then, &hidden)?;
                     }
                     then.save()
                 }

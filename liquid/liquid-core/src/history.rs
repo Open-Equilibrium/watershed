@@ -29,6 +29,8 @@ pub enum Operation {
         kind: RevertKind,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         copied: Vec<Copied>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        passed: Vec<ActionId>,
     },
     Restore {
         page: PageId,

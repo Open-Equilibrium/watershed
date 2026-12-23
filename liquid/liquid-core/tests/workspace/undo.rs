@@ -1,8 +1,8 @@
 use std::collections::{BTreeMap, HashSet};
 
 use liquid_core::{
-    ActionId, Actor, BlockId, BlockKind, Cell, Changed, FieldKind, Found, Mutation, Operation,
-    Origin, PageId, Request, SectionEdit, Template, TextMark, TextStyle, ViewId,
+    ActionId, Actor, BlockId, BlockKind, Cell, Changed, Error, FieldKind, Found, Mutation,
+    Operation, Origin, PageId, Request, SectionEdit, Template, TextMark, TextStyle, ViewId,
 };
 
 use super::texts;
@@ -77,7 +77,7 @@ fn a_value_in_a_section_shows_the_sum_after_an_undo_beside_an_agent() {
     assert!(hits.is_empty(), "a deleted Page is not found");
 }
 
-struct Steps(u64);
+pub(super) struct Steps(pub(super) u64);
 
 impl Steps {
     fn next(&mut self) -> u64 {
@@ -87,11 +87,11 @@ impl Steps {
         self.0
     }
 
-    fn below(&mut self, end: usize) -> usize {
+    pub(super) fn below(&mut self, end: usize) -> usize {
         self.next() as usize % end.max(1)
     }
 
-    fn of<'a, T>(&mut self, all: &'a [T]) -> &'a T {
+    pub(super) fn of<'a, T>(&mut self, all: &'a [T]) -> &'a T {
         &all[self.below(all.len())]
     }
 }
@@ -150,6 +150,21 @@ impl Written {
             text.extend(code.map(|code| code.text));
         }
         text.join("\n")
+    }
+
+    fn styled(&mut self) -> Styled {
+        let mut styled = Styled::new();
+        for (block, _) in self.sections() {
+            let section = self.workspace.section(&self.page, &block).unwrap();
+            for paragraph in section.unwrap() {
+                styled.push(('\n', Vec::new()));
+                for run in paragraph.runs {
+                    let units = run.text.chars();
+                    styled.extend(units.map(|unit| (unit, run.marks.clone())));
+                }
+            }
+        }
+        styled
     }
 
     fn sections(&mut self) -> Vec<(BlockId, ViewId)> {
@@ -320,19 +335,85 @@ impl Written {
         }
     }
 
-    fn typed_by_agent(&mut self) -> Option<String> {
+    fn typed_by_agent(&mut self) -> Option<Typed> {
         let sections = self.sections();
         let (block, _) = self.steps.of(&sections).clone();
-        let (places, _, _) = self.units(&block);
-        let word = self.word(AGENT);
-        let mutation = splice(&self.page, &block, *self.steps.of(&places), 0, &word);
+        let (mut places, _, _) = self.units(&block);
+        let lines = paragraphs(&mut self.workspace, &self.page, &block).unwrap();
+        let shown: Vec<char> = lines
+            .iter()
+            .flat_map(|line| std::iter::once('\n').chain(line.chars()))
+            .flat_map(|unit| std::iter::repeat_n(unit, unit.len_utf16()))
+            .collect();
+        let fresh = |at: usize| shown.get(at).is_some_and(|unit| is_own(*unit));
+        if self.steps.below(2) == 0 {
+            let beside: Vec<usize> = places
+                .iter()
+                .copied()
+                .filter(|at| fresh(*at) || fresh(*at - 1))
+                .collect();
+            if !beside.is_empty() {
+                places = beside;
+            }
+        }
+        let at = *self.steps.of(&places);
+        let text = self.word(AGENT);
+        let beside = |unit: Option<&char>| unit.copied().filter(|unit| is_own(*unit));
+        let mut typed = Typed {
+            strayed: false,
+            left: beside(shown.get(at - 1)),
+            right: beside(shown.get(at)),
+            text,
+        };
         let request = Request {
             actor: self.agent.clone(),
             origin: Origin::Cli,
-            mutation,
+            mutation: splice(&self.page, &block, at, 0, &typed.text),
         };
-        self.workspace.apply(request).ok().map(|_| word)
+        self.workspace.apply(request).ok()?;
+        let styled = self.styled();
+        let first = typed.text.chars().next();
+        let at = styled.iter().position(|(unit, _)| Some(*unit) == first)?;
+        let grows = |mark: &TextMark| !matches!(mark, TextMark::Link(_) | TextMark::Code);
+        let end = styled.get(at + typed.text.chars().count());
+        let mut marks = styled[at].1.iter();
+        typed.strayed = marks.any(|mark| {
+            let after = end.is_some_and(|(_, marks)| marks.contains(mark));
+            !styled[at - 1].1.contains(mark) || !after && !grows(mark)
+        });
+        Some(typed)
     }
+}
+
+type Styled = Vec<(char, Vec<TextMark>)>;
+
+struct Typed {
+    strayed: bool,
+    left: Option<char>,
+    text: String,
+    right: Option<char>,
+}
+
+impl Typed {
+    fn in_order(&self, shown: &str) -> bool {
+        let at = |unit: char| shown.find(unit);
+        let mut units = self
+            .left
+            .into_iter()
+            .chain(self.text.chars())
+            .chain(self.right);
+        let mut last = None;
+        units.all(|unit| {
+            let place = at(unit);
+            let after = place.is_none() || place > last;
+            last = place.or(last);
+            after
+        })
+    }
+}
+
+fn is_own(unit: char) -> bool {
+    (0x3400..AGENT).contains(&(unit as u32))
 }
 
 fn is_agents(unit: char) -> bool {
@@ -364,6 +445,21 @@ fn walked(seed: u64, count: usize, across: bool) {
     let mut live: Vec<String> = Vec::new();
     let start = written.shown();
     for step in 0..count {
+        if across && !done.ids.is_empty() && written.steps.below(12) == 0 {
+            let to = written.steps.below(done.ids.len());
+            let (page, before) = (written.page.clone(), written.shown());
+            let wanted = done.states.get(&(to + 1)).unwrap_or(&before).clone();
+            match written.workspace.restore(&owner(), &page, &done.ids[to]) {
+                Err(error) => assert_eq!(error, Error::NoChange, "restore {to}: {live:#?}"),
+                Ok(restored) => {
+                    done.states.insert(done.ids.len(), before);
+                    done.ids.push(restored.action);
+                    live.push(format!("seed {seed} step {step} restore {to}"));
+                }
+            }
+            assert_eq!(written.shown(), wanted, "restore {to}: {live:#?}");
+            continue;
+        }
         let Some(mutation) = written.step(across) else {
             continue;
         };
@@ -424,9 +520,12 @@ fn walked(seed: u64, count: usize, across: bool) {
 
 fn walked_beside_an_agent(seed: u64, count: usize) {
     let mut written = Written::new(seed);
-    let own = |text: String| -> String { text.chars().filter(|unit| !is_agents(*unit)).collect() };
-    let mut agents = String::new();
-    let start = written.text();
+    let own = |styled: Styled| -> Styled {
+        let own = styled.into_iter().filter(|(unit, _)| !is_agents(*unit));
+        own.collect()
+    };
+    let mut agents: Vec<Typed> = Vec::new();
+    let start = written.styled();
     let mut live = Vec::new();
     let mut standing: usize = 0;
     for _ in 0..count {
@@ -437,10 +536,10 @@ fn walked_beside_an_agent(seed: u64, count: usize) {
             standing += 1;
         }
         if written.steps.below(3) == 0
-            && let Some(word) = written.typed_by_agent()
+            && let Some(typed) = written.typed_by_agent()
         {
-            live.push(format!("agent {word}"));
-            agents.push_str(&word);
+            live.push(format!("agent {}", typed.text));
+            agents.push(typed);
         }
         if written.steps.below(8) == 0 && standing > 0 {
             written.workspace.undo(&owner()).unwrap().unwrap();
@@ -458,9 +557,16 @@ fn walked_beside_an_agent(seed: u64, count: usize) {
                 .all(|unit| seen.insert(unit)),
             "seed {seed}: twice in {text:?}: {live:#?}"
         );
+        for typed in &agents {
+            assert!(
+                typed.in_order(&text),
+                "seed {seed}: {} moved in {text:?}: {live:#?}",
+                typed.text
+            );
+        }
         left
     };
-    let end = own(written.text());
+    let end = own(written.styled());
     let left = kept(&mut written, &live);
     for _ in 0..2 {
         let mut count = 0;
@@ -475,17 +581,27 @@ fn walked_beside_an_agent(seed: u64, count: usize) {
             count += 1;
             let now = kept(&mut written, &live);
             assert!(left.is_subset(&now), "seed {seed}: agent's text: {live:#?}");
-            if own(written.text()) == start {
+            if own(written.styled()) == start {
                 break;
             }
         }
-        assert_eq!(own(written.text()), start, "seed {seed}: {live:#?}");
+        assert_eq!(own(written.styled()), start, "seed {seed}: {live:#?}");
+        let marked: Styled = written.styled();
+        let strayed: String = agents
+            .iter()
+            .filter(|typed| typed.strayed)
+            .map(|typed| typed.text.as_str())
+            .collect();
+        let marked = marked
+            .iter()
+            .find(|(unit, marks)| !marks.is_empty() && !strayed.contains(*unit));
+        assert_eq!(marked, None, "seed {seed}: still marked: {live:#?}");
         for _ in 0..count {
             written.workspace.redo(&owner()).unwrap().unwrap();
         }
         let now = kept(&mut written, &live);
         assert!(left.is_subset(&now), "seed {seed}: agent's text: {live:#?}");
-        assert_eq!(own(written.text()), end, "seed {seed}: {live:#?}");
+        assert_eq!(own(written.styled()), end, "seed {seed}: {live:#?}");
     }
 }
 
@@ -581,7 +697,252 @@ fn a_persons_own_steps_on_one_cell_and_on_a_new_paragraph_go_back_one_by_one() {
     }
 }
 
-fn seeds(fixed: std::ops::Range<u64>) -> std::ops::Range<u64> {
+struct Line {
+    workspace: Workspace,
+    page: PageId,
+    block: BlockId,
+    agent: Actor,
+}
+
+impl Line {
+    fn new(text: &str) -> Self {
+        let (mut workspace, _, page) = private_page("Trip");
+        let (block, _) = section(&mut workspace, &page, None, text);
+        let agent = scribe(&mut workspace, Template::CanManage);
+        Self {
+            workspace,
+            page,
+            block,
+            agent,
+        }
+    }
+
+    fn edit(&mut self, edit: SectionEdit) -> ActionId {
+        let edit = Mutation::EditSection {
+            page: self.page.clone(),
+            block: self.block.clone(),
+            edits: vec![edit],
+        };
+        apply(&mut self.workspace, edit).unwrap().action
+    }
+
+    fn splice(&mut self, at: usize, delete: usize, insert: &str) -> ActionId {
+        self.edit(SectionEdit::Splice {
+            at,
+            delete,
+            insert: insert.into(),
+        })
+    }
+
+    fn agent_types(&mut self, at: usize, text: &str) {
+        let request = Request {
+            actor: self.agent.clone(),
+            origin: Origin::Cli,
+            mutation: splice(&self.page, &self.block, at, 0, text),
+        };
+        self.workspace.apply(request).unwrap();
+    }
+
+    fn undo(&mut self) {
+        self.workspace.undo(&owner()).unwrap().unwrap();
+    }
+
+    fn redo(&mut self) {
+        self.workspace.redo(&owner()).unwrap().unwrap();
+    }
+
+    fn shown(&mut self) -> String {
+        let section = self.workspace.section(&self.page, &self.block).unwrap();
+        let mut shown = String::new();
+        for run in section.unwrap().into_iter().flat_map(|line| line.runs) {
+            if run.marks.is_empty() || run.text.is_empty() {
+                shown.push_str(&run.text);
+            } else {
+                shown.push_str(&format!("[{}]", run.text));
+            }
+        }
+        shown
+    }
+}
+
+#[test]
+fn a_step_goes_back_after_its_text_was_deleted_brought_back_and_restored() {
+    let mut line = Line::new("one ");
+    let typed = line.splice(5, 0, "two");
+    line.edit(SectionEdit::Style {
+        at: 0,
+        style: TextStyle::Quote,
+    });
+    line.splice(5, 3, "");
+    line.undo();
+    let page = line.page.clone();
+    line.workspace.restore(&owner(), &page, &typed).unwrap();
+    assert_eq!(line.shown(), "one two");
+    for _ in 0..2 {
+        line.undo();
+        assert_eq!(line.shown(), "one two");
+    }
+    line.undo();
+    assert_eq!(line.shown(), "one ");
+    line.redo();
+    assert_eq!(line.shown(), "one two");
+}
+
+#[test]
+fn a_mark_taken_back_leaves_no_trace_on_text_typed_inside_it() {
+    let marks = [
+        (TextMark::Bold, 8),
+        (TextMark::Link("https://a.example".into()), 5),
+    ];
+    for (mark, at) in marks {
+        let mut line = Line::new("one two");
+        line.edit(SectionEdit::Mark {
+            start: 1,
+            end: 8,
+            mark,
+        });
+        line.agent_types(at, "X");
+        assert_eq!(line.shown().matches('[').count(), 1);
+        line.undo();
+        let shown = line.shown();
+        assert_eq!(shown.replace('X', ""), "one two", "{shown}");
+        line.redo();
+        assert_eq!(line.shown().matches('[').count(), 1);
+        assert!(line.shown().ends_with(']'));
+    }
+    let mut line = Line::new("one two");
+    let bold = |start, end| SectionEdit::Mark {
+        start,
+        end,
+        mark: TextMark::Bold,
+    };
+    line.edit(bold(1, 8));
+    line.edit(SectionEdit::Insert {
+        at: 4,
+        text: " and".into(),
+        marks: vec![TextMark::Bold],
+    });
+    line.agent_types(6, "X");
+    assert_eq!(line.shown(), "[one aXnd two]");
+    line.undo();
+    assert_eq!(line.shown(), "[oneX two]");
+    line.undo();
+    assert_eq!(line.shown(), "oneX two");
+}
+
+#[test]
+fn a_replaced_word_returns_between_what_others_typed_beside_the_new_one() {
+    let mut line = Line::new("one two three");
+    line.splice(5, 3, "2");
+    line.agent_types(5, "<");
+    line.agent_types(7, ">");
+    assert_eq!(line.shown(), "one <2> three");
+    line.undo();
+    assert_eq!(line.shown(), "one <two> three");
+    line.redo();
+    assert_eq!(line.shown(), "one <2> three");
+}
+
+#[test]
+fn a_group_goes_back_though_other_steps_lie_between_its_changes() {
+    let mut line = Line::new("one two three");
+    let area = line.workspace.areas().unwrap()[0].id.clone();
+    let other = page(&mut line.workspace, &area, "Other");
+    let (aside, _) = section(&mut line.workspace, &other, None, "four");
+    let first = line.splice(1, 3, "1");
+    let mark = |start, end| SectionEdit::Mark {
+        start,
+        end,
+        mark: TextMark::Bold,
+    };
+    line.edit(mark(1, 2));
+    line.splice(3, 3, "2");
+    line.undo();
+    line.redo();
+    line.edit(mark(3, 4));
+    let last = line.splice(5, 5, "3");
+    let there = splice(&other, &aside, 1, 4, "4");
+    let there = apply(&mut line.workspace, there).unwrap().action;
+    assert_eq!(line.shown(), "[1] [2] 3");
+    line.workspace
+        .revert(&owner(), &[first, last, there])
+        .unwrap();
+    assert_eq!(line.shown(), "one [2] three");
+    let shown = paragraphs(&mut line.workspace, &other, &aside).unwrap();
+    assert_eq!(shown, ["four"]);
+    line.undo();
+    assert_eq!(line.shown(), "[1] [2] 3");
+}
+
+#[test]
+fn a_group_whose_steps_cancel_each_other_out_is_refused_and_leaves_no_step_behind() {
+    let (mut workspace, _, page) = private_page("Trip");
+    let (table, _) = table(&mut workspace, &page, "Costs");
+    let amount = field(&mut workspace, &table, "Amount", FieldKind::Number);
+    let first = row(&mut workspace, &table);
+    let set = Mutation::SetCell {
+        block: table.clone(),
+        row: first,
+        field: amount.clone(),
+        value: Cell::Number(1.0),
+    };
+    let set = apply(&mut workspace, set).unwrap().action;
+    row(&mut workspace, &table);
+    let back = workspace.revert(&owner(), std::slice::from_ref(&set));
+    let group = [set, back.unwrap().action];
+    assert_eq!(workspace.revert(&owner(), &group), Err(Error::NoChange));
+    workspace.undo(&owner()).unwrap().unwrap();
+    let rows = workspace.rows(&table, &all()).unwrap().rows;
+    assert_eq!(rows[0].cell(&amount), Some(&Cell::Number(1.0)));
+}
+
+#[test]
+fn a_step_that_is_already_back_is_passed_once_and_never_blocks_a_later_undo() {
+    let (mut workspace, area, page) = private_page("Trip");
+    let (table, _) = table(&mut workspace, &page, "Costs");
+    let fields = ["One", "Two"].map(|name| field(&mut workspace, &table, name, FieldKind::Number));
+    let row = row(&mut workspace, &table);
+    let agent = scribe(&mut workspace, Template::CanManage);
+    let title = |title: &str| Mutation::RenamePage {
+        page: page.clone(),
+        title: title.into(),
+    };
+    let shown = |workspace: &mut Workspace| {
+        let read = workspace.rows(&table, &all()).unwrap().rows;
+        let set = fields.each_ref().map(|field| read[0].cell(field).is_some());
+        let pages = workspace.pages(&area).unwrap();
+        (set, pages[0].title.clone())
+    };
+    for field in &fields {
+        let set = Mutation::SetCell {
+            block: table.clone(),
+            row: row.clone(),
+            field: field.clone(),
+            value: Cell::Number(1.0),
+        };
+        apply(&mut workspace, set).unwrap();
+    }
+    apply(&mut workspace, title("Rome")).unwrap();
+    let by_agent = |workspace: &mut Workspace, name: &str| {
+        let request = Request {
+            actor: agent.clone(),
+            origin: Origin::Cli,
+            mutation: title(name),
+        };
+        workspace.apply(request).unwrap();
+    };
+    by_agent(&mut workspace, "Trip");
+    workspace.undo(&owner()).unwrap().unwrap();
+    assert_eq!(shown(&mut workspace), ([true, false], "Trip".into()));
+    by_agent(&mut workspace, "Paris");
+    workspace.undo(&owner()).unwrap().unwrap();
+    assert_eq!(shown(&mut workspace), ([false, false], "Paris".into()));
+    workspace.redo(&owner()).unwrap().unwrap();
+    workspace.redo(&owner()).unwrap().unwrap();
+    assert_eq!(shown(&mut workspace), ([true, true], "Paris".into()));
+}
+
+pub(super) fn seeds(fixed: std::ops::Range<u64>) -> std::ops::Range<u64> {
     match std::env::var("UNDO_SEEDS")
         .ok()
         .and_then(|n| n.parse::<u64>().ok())

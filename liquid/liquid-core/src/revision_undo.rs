@@ -1,21 +1,69 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, Change, ChangeHash};
 
-use crate::inverse::{Copies, Inverse, follow, unbroken};
+use crate::copies::Copies;
+use crate::inverse::{self, Taken};
 use crate::revision::{Part, Parts, batch_after, revertable, together};
 use crate::store::Store;
 use crate::workspace::Workspace;
 use crate::{
-    Action, ActionId, Actor, Applied, BlockId, Copied, Document, Error, Mutation, Operation,
-    Origin, PageId, Permission, RevertKind, section,
+    Action, ActionId, Actor, Applied, BlockId, Document, Error, Mutation, Operation, Origin,
+    PageId, Permission, RevertKind, section,
 };
 
-enum Visit {
-    Next,
-    Take,
-    Stop,
+#[derive(Default)]
+struct Past {
+    actions: Vec<Action>,
+    ended: bool,
+    at: usize,
+    undone: HashSet<ActionId>,
+    foreign: HashSet<Document>,
+    passed: Vec<ActionId>,
+    followed: usize,
+    copies: HashMap<Document, Copies>,
+}
+
+impl Past {
+    fn chosen(&self, ids: &[ActionId]) -> Result<Vec<Action>, Error> {
+        let chosen = self
+            .actions
+            .iter()
+            .filter(|action| ids.contains(&action.id));
+        let chosen: Vec<Action> = chosen.cloned().collect();
+        if chosen.len() == ids.len() {
+            Ok(chosen)
+        } else {
+            Err(Error::NotFound)
+        }
+    }
+
+    fn follow(&mut self) {
+        for action in &self.actions[self.followed..] {
+            for (document, change) in &action.changes {
+                let copies = self.copies.entry(document.clone()).or_default();
+                copies.read(*change);
+            }
+            if let Operation::Revert { copied, .. } | Operation::Restore { copied, .. } =
+                &action.operation
+            {
+                for run in copied {
+                    let copies = self.copies.entry(run.document.clone()).or_default();
+                    copies.follow(run);
+                }
+            }
+        }
+        self.followed = self.actions.len();
+        if self.ended {
+            self.copies.values_mut().for_each(Copies::end);
+        }
+    }
+
+    fn pass(&mut self) {
+        self.at += 1;
+        self.foreign.clear();
+    }
 }
 
 fn reverter<'a>(recent: &'a [Action], id: &ActionId) -> Option<&'a Action> {
@@ -72,34 +120,23 @@ pub(crate) fn left_standing<'a>(later: impl Iterator<Item = &'a Action>) -> Hash
     standing
 }
 
-fn copies_since(later: &[Action], document: &Document) -> Copies {
-    let mut copies = Copies::new();
-    for action in later.iter().rev() {
-        if let Operation::Revert { copied, .. } | Operation::Restore { copied, .. } =
-            &action.operation
-        {
-            follow(copied, document, &mut copies);
-        }
-    }
-    copies
-}
-
 impl<S: Store> Workspace<S> {
     pub fn revert(&mut self, actor: &Actor, ids: &[ActionId]) -> Result<Applied, Error> {
         self.permit(actor)?;
-        let recent = self.reaching(ids)?;
+        let mut past = Past::default();
+        self.reach(&mut past, ids)?;
         let mut carriers: Vec<ActionId> = Vec::new();
         for id in ids {
-            let carried = carrier(&recent, id);
+            let carried = carrier(&past.actions, id);
             if !carriers.contains(&carried) {
                 carriers.push(carried);
             }
         }
-        let actions = self.actions(&carriers)?;
+        let actions = past.chosen(&carriers)?;
         if actions.iter().any(|action| !revertable(action)) {
             return Err(Error::Purged);
         }
-        self.revert_actions(actor, &actions, RevertKind::Revert)
+        self.revert_actions(actor, &actions, RevertKind::Revert, &mut past)
     }
 
     fn revert_actions(
@@ -107,6 +144,7 @@ impl<S: Store> Workspace<S> {
         actor: &Actor,
         actions: &[Action],
         kind: RevertKind,
+        past: &mut Past,
     ) -> Result<Applied, Error> {
         if actions
             .iter()
@@ -119,7 +157,8 @@ impl<S: Store> Workspace<S> {
                 let Operation::Revert { reverted, .. } = &actions[0].operation else {
                     return Err(Error::Purged);
                 };
-                let group = self.actions(reverted)?;
+                self.reach(past, reverted)?;
+                let group = past.chosen(reverted)?;
                 if group
                     .iter()
                     .any(|action| action.changes.is_empty() || !self.kept(action))
@@ -132,7 +171,6 @@ impl<S: Store> Workspace<S> {
         };
         let affected: Vec<ActionId> = replayed.iter().map(|action| action.id.clone()).collect();
         self.readable_after(&affected)?;
-        let recent = self.reaching(&actions.iter().map(|a| a.id.clone()).collect::<Vec<_>>())?;
         let mut stepped: Vec<Document> = Vec::new();
         for (document, _) in actions.iter().flat_map(|action| &action.changes) {
             if !stepped.contains(document) {
@@ -149,6 +187,7 @@ impl<S: Store> Workspace<S> {
         let before = self.indexed(&stepped, &parts)?;
         let repositories = self.repositories()?;
         let id = ActionId::new()?;
+        let passed = past.passed.clone();
         let action = |copied| Action {
             id,
             actor: actor.clone(),
@@ -158,6 +197,7 @@ impl<S: Store> Workspace<S> {
                 reverted: actions.iter().map(|action| action.id.clone()).collect(),
                 kind,
                 copied,
+                passed,
             },
             changes: Vec::new(),
             heads: Vec::new(),
@@ -165,10 +205,13 @@ impl<S: Store> Workspace<S> {
             approver: None,
         };
         let written =
-            self.take_back(actions, &recent, &stepped, &parts)
-                .and_then(|(touched, copied)| {
+            self.take_back(actions, past, &stepped, &parts)
+                .and_then(|(touched, taken)| {
+                    if !taken.changed && kind == RevertKind::Revert {
+                        return Err(Error::NoChange);
+                    }
                     self.refuse_repository_clash(&repositories)?;
-                    self.settle(action(copied), &stepped, touched, before, &parts)
+                    self.settle(action(taken.copied), &stepped, touched, before, &parts)
                 });
         if written.is_err() {
             self.rollback();
@@ -179,23 +222,41 @@ impl<S: Store> Workspace<S> {
     fn take_back(
         &mut self,
         actions: &[Action],
-        recent: &[Action],
+        past: &mut Past,
         documents: &[Document],
         parts: &Parts,
-    ) -> Result<(Vec<Document>, Vec<Copied>), Error> {
+    ) -> Result<(Vec<Document>, Taken), Error> {
+        loop {
+            past.follow();
+            if let Some(taken) = self.taken_back(actions, &past.copies, documents, parts)? {
+                return Ok(taken);
+            }
+            self.rollback();
+            self.read_on(past)?;
+        }
+    }
+
+    fn taken_back(
+        &mut self,
+        actions: &[Action],
+        copies: &HashMap<Document, Copies>,
+        documents: &[Document],
+        parts: &Parts,
+    ) -> Result<Option<(Vec<Document>, Taken)>, Error> {
         let tables: Vec<BlockId> = self.tables()?.into_iter().map(|table| table.id).collect();
-        let newest = recent
-            .iter()
-            .position(|action| actions.iter().any(|taken| taken.id == action.id));
-        let later = &recent[..newest.unwrap_or_default()];
+        let none = Copies::none();
         let mut touched = documents.to_vec();
         let mut sections: Vec<(PageId, BlockId)> = Vec::new();
-        let mut copied = Vec::new();
+        let mut all = Taken::default();
         for document in documents {
             let doc = self.doc(document)?;
             let changes = loaded_changes(doc, &oldest_first(actions.iter(), document))?;
-            let inverse = Inverse::of(doc, &changes, &copies_since(later, document))?;
-            copied.extend(inverse.write(doc)?.noted(document));
+            let copies = copies.get(document).unwrap_or(&none);
+            let Some(taken) = inverse::take_back(doc, document, &changes, copies)? else {
+                return Ok(None);
+            };
+            all.copied.extend(taken.copied);
+            all.changed |= taken.changed;
             if let Document::Page(page) = document {
                 let migrated = match parts.get(document) {
                     Some(Part::Texts(blocks)) => section::migrate_texts(doc, blocks)?,
@@ -220,15 +281,18 @@ impl<S: Store> Workspace<S> {
                 touched.push(Document::Workspace);
             }
         }
-        let written = touched.iter().any(|document| {
-            let loaded = self.docs.get(document);
-            loaded.is_some_and(|loaded| loaded.doc.pending_ops() > 0)
-        });
-        if written {
-            Ok((touched, copied))
+        if self.written(&touched) {
+            Ok(Some((touched, all)))
         } else {
             Err(Error::NoChange)
         }
+    }
+
+    pub(crate) fn written(&self, documents: &[Document]) -> bool {
+        documents.iter().any(|document| {
+            let loaded = self.docs.get(document);
+            loaded.is_some_and(|loaded| loaded.doc.pending_ops() > 0)
+        })
     }
 
     fn settle(
@@ -254,88 +318,83 @@ impl<S: Store> Workspace<S> {
         })
     }
 
-    fn own_newest_first(
-        &mut self,
-        actor: &Actor,
-        mut visit: impl FnMut(&Action, &HashSet<ActionId>, bool, &HashSet<Document>) -> Visit,
-    ) -> Result<Option<Action>, Error> {
-        self.permit(actor)?;
-        let mut undone = HashSet::new();
-        let mut foreign: HashSet<Document> = HashSet::new();
-        let mut before: Option<ActionId> = None;
+    fn read_on(&mut self, past: &mut Past) -> Result<(), Error> {
+        let before = past.actions.last().map(|action| &action.id);
+        let page = self
+            .store
+            .history(before, batch_after(past.actions.len()))?;
+        past.ended = page.is_empty();
+        past.actions.extend(page);
+        Ok(())
+    }
+
+    fn reach(&mut self, past: &mut Past, ids: &[ActionId]) -> Result<(), Error> {
+        let mut missing: HashSet<&ActionId> = ids.iter().collect();
         let mut read = 0;
         loop {
-            let page = self.store.history(before.as_ref(), batch_after(read))?;
-            read += page.len();
-            let Some(last) = page.last() else {
-                return Ok(None);
-            };
-            before = Some(last.id.clone());
-            for action in page {
-                if let Operation::Revert { reverted, .. } = &action.operation
-                    && !undone.contains(&action.id)
-                {
-                    undone.extend(reverted.iter().cloned());
-                }
-                let by = match (&action.approver, &action.actor) {
-                    (Some(approver), _) => approver,
-                    (None, Actor::App { caller, .. }) => caller.as_ref(),
-                    (None, other) => other,
-                };
-                if by != actor || action.origin != Origin::Ui {
-                    foreign.extend(action.changes.iter().map(|(document, _)| document.clone()));
-                    continue;
-                }
-                let kept = self.kept(&action);
-                let verdict = visit(&action, &undone, kept, &foreign);
-                foreign.clear();
-                match verdict {
-                    Visit::Next => {}
-                    Visit::Take => return Ok(Some(action)),
-                    Visit::Stop => return Ok(None),
-                }
+            for action in &past.actions[read..] {
+                missing.remove(&action.id);
             }
+            read = past.actions.len();
+            if missing.is_empty() || past.ended {
+                return Ok(());
+            }
+            self.read_on(past)?;
+        }
+    }
+
+    fn next_own(&mut self, actor: &Actor, past: &mut Past) -> Result<Option<Action>, Error> {
+        loop {
+            let Some(action) = past.actions.get(past.at) else {
+                if past.ended {
+                    return Ok(None);
+                }
+                self.read_on(past)?;
+                continue;
+            };
+            if let Operation::Revert {
+                reverted, passed, ..
+            } = &action.operation
+                && !past.undone.contains(&action.id)
+            {
+                past.undone.extend(reverted.iter().chain(passed).cloned());
+            }
+            let by = match (&action.approver, &action.actor) {
+                (Some(approver), _) => approver,
+                (None, Actor::App { caller, .. }) => caller.as_ref(),
+                (None, other) => other,
+            };
+            if by == actor && action.origin == Origin::Ui {
+                return Ok(Some(action.clone()));
+            }
+            let documents = action.changes.iter().map(|(document, _)| document.clone());
+            past.foreign.extend(documents);
+            past.at += 1;
         }
     }
 
     pub fn undo(&mut self, actor: &Actor) -> Result<Option<Applied>, Error> {
-        self.first_with_effect(
-            |this, passed| {
-                let group = this.newest_to_undo(actor, passed)?;
-                Ok((group, RevertKind::Undo))
-            },
-            actor,
-        )
-    }
-
-    fn first_with_effect(
-        &mut self,
-        mut next: impl FnMut(&mut Self, &HashSet<ActionId>) -> Result<(Vec<Action>, RevertKind), Error>,
-        actor: &Actor,
-    ) -> Result<Option<Applied>, Error> {
-        let mut passed = HashSet::new();
+        self.permit(actor)?;
+        let mut past = Past::default();
         loop {
-            let (group, kind) = next(self, &passed)?;
+            let group = self.newest_to_undo(actor, &mut past)?;
             if group.is_empty() {
                 return Ok(None);
             }
-            match self.revert_actions(actor, &group, kind) {
-                Err(Error::NoChange) => passed.extend(group.into_iter().map(|action| action.id)),
+            match self.revert_actions(actor, &group, RevertKind::Undo, &mut past) {
+                Err(Error::NoChange) => {
+                    let passed = group.into_iter().map(|action| action.id);
+                    past.passed.extend(passed);
+                }
                 done => return done.map(Some),
             }
         }
     }
 
-    fn newest_to_undo(
-        &mut self,
-        actor: &Actor,
-        passed: &HashSet<ActionId>,
-    ) -> Result<Vec<Action>, Error> {
+    fn newest_to_undo(&mut self, actor: &Actor, past: &mut Past) -> Result<Vec<Action>, Error> {
         let mut group: Vec<Action> = Vec::new();
-        self.own_newest_first(actor, |action, undone, kept, foreign| {
-            let counts = kept
-                && !undone.contains(&action.id)
-                && !passed.contains(&action.id)
+        while let Some(action) = self.next_own(actor, past)? {
+            let counts = !past.undone.contains(&action.id)
                 && match &action.operation {
                     Operation::Mutation(Mutation::FollowConversationTitle { .. }) => false,
                     Operation::Mutation(_) | Operation::Restore { .. } | Operation::App { .. } => {
@@ -343,78 +402,63 @@ impl<S: Store> Workspace<S> {
                     }
                     Operation::Revert { kind, .. } => *kind != RevertKind::Undo,
                     _ => false,
-                };
-            let shared = group
-                .iter()
-                .flat_map(|member| &member.changes)
-                .any(|(document, _)| foreign.contains(document));
-            match group.last() {
-                None if counts => group.push(action.clone()),
-                None => {}
-                Some(newer) if counts && !shared && together(newer, action) => {
-                    group.push(action.clone());
                 }
-                Some(_) => return Visit::Stop,
+                && self.kept(&action);
+            let joins = counts
+                && group.last().is_none_or(|newer| {
+                    let mut changes = group.iter().flat_map(|member| &member.changes);
+                    let shared = changes.any(|(document, _)| past.foreign.contains(document));
+                    !shared && together(newer, &action)
+                });
+            if !joins && !group.is_empty() {
+                break;
             }
-            Visit::Next
-        })?;
-        while group.len() > 1 && !self.in_a_row(&group)? {
-            group.pop();
+            past.pass();
+            if joins {
+                group.push(action);
+            }
         }
         Ok(group)
     }
 
-    fn in_a_row(&mut self, group: &[Action]) -> Result<bool, Error> {
-        let documents: HashSet<&Document> = group
-            .iter()
-            .flat_map(|action| action.changes.iter().map(|(document, _)| document))
-            .collect();
-        for document in documents {
-            let doc = self.doc(document)?;
-            if !unbroken(&loaded_changes(doc, &oldest_first(group.iter(), document))?) {
-                return Ok(false);
+    pub fn redo(&mut self, actor: &Actor) -> Result<Option<Applied>, Error> {
+        self.permit(actor)?;
+        let mut past = Past::default();
+        while let Some(undo) = self.newest_to_redo(actor, &mut past)? {
+            let id = undo.id.clone();
+            match self.revert_actions(actor, &[undo], RevertKind::Redo, &mut past) {
+                Err(Error::NoChange) => past.passed.push(id),
+                done => return done.map(Some),
             }
         }
-        Ok(true)
+        Ok(None)
     }
 
-    pub fn redo(&mut self, actor: &Actor) -> Result<Option<Applied>, Error> {
-        self.first_with_effect(
-            |this, passed| {
-                let undo = this.newest_to_redo(actor, passed)?;
-                Ok((undo.into_iter().collect(), RevertKind::Redo))
-            },
-            actor,
-        )
-    }
-
-    fn newest_to_redo(
-        &mut self,
-        actor: &Actor,
-        passed: &HashSet<ActionId>,
-    ) -> Result<Option<Action>, Error> {
-        self.own_newest_first(actor, |action, undone, kept, _| {
-            if undone.contains(&action.id)
-                || passed.contains(&action.id)
-                || matches!(action.operation, Operation::Keep { .. })
-            {
-                return Visit::Next;
-            }
-            if !kept {
-                return Visit::Stop;
+    fn newest_to_redo(&mut self, actor: &Actor, past: &mut Past) -> Result<Option<Action>, Error> {
+        while let Some(action) = self.next_own(actor, past)? {
+            let passed = past.undone.contains(&action.id)
+                || matches!(action.operation, Operation::Keep { .. });
+            if !passed && !self.kept(&action) {
+                return Ok(None);
             }
             match &action.operation {
+                _ if passed => {}
                 Operation::Mutation(Mutation::FollowConversationTitle { .. })
                 | Operation::Revert {
                     kind: RevertKind::Redo,
                     ..
-                } => Visit::Next,
+                } => {}
                 Operation::Revert {
                     kind: RevertKind::Undo,
                     ..
-                } => Visit::Take,
-                _ => Visit::Stop,
+                } => {
+                    past.pass();
+                    return Ok(Some(action));
+                }
+                _ => return Ok(None),
             }
-        })
+            past.pass();
+        }
+        Ok(None)
     }
 }

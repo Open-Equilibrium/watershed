@@ -1,0 +1,632 @@
+use std::collections::{BTreeMap, BTreeSet, HashSet};
+
+use liquid_core::{
+    ActionId, BlockId, Cell, Document, Error, FieldId, FieldKind, Mutation, PageId, RowId,
+    SectionEdit, TextMark,
+};
+
+use super::undo::{Steps, seeds};
+use crate::common::*;
+
+const SOURCE: &str = "import { app } from \"liquid:app\";\n\nexport default app({ tables: {}, queries: {}, actions: {} });\n";
+
+type Marks = BTreeMap<&'static str, String>;
+type Slots = BTreeMap<String, String>;
+type Held = BTreeMap<String, Shown>;
+
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Shown {
+    texts: BTreeMap<char, Marks>,
+    slots: Slots,
+}
+
+#[derive(Clone, Debug)]
+struct Entry {
+    id: ActionId,
+    told: String,
+    documents: Vec<String>,
+    before: Held,
+    after: Held,
+    exact: (String, String),
+    open: bool,
+    with: BTreeSet<usize>,
+}
+
+struct Walk {
+    workspace: Workspace,
+    pages: [PageId; 2],
+    sections: [BlockId; 2],
+    table: BlockId,
+    rows: [RowId; 2],
+    amount: FieldId,
+    links: FieldId,
+    app: BlockId,
+    drafts: u32,
+    draft: Option<u32>,
+    steps: Steps,
+    fresh: u32,
+    entries: Vec<Entry>,
+}
+
+fn key(document: &Document) -> String {
+    format!("{document:?}")
+}
+
+fn marks_of(marks: &[TextMark]) -> Marks {
+    marks
+        .iter()
+        .map(|mark| match mark {
+            TextMark::Bold => ("bold", String::new()),
+            TextMark::Italic => ("italic", String::new()),
+            TextMark::Link(to) => ("link", to.clone()),
+            other => panic!("{other:?}"),
+        })
+        .collect()
+}
+
+impl Walk {
+    fn new(seed: u64) -> Self {
+        let (mut workspace, area, first) = app_workspace();
+        let second = page(&mut workspace, &area, "Second");
+        let (one, _) = section(&mut workspace, &first, None, "abcdef\nghi");
+        let (two, _) = section(&mut workspace, &second, None, "klmnop");
+        let (table, _) = table(&mut workspace, &first, "Costs");
+        let amount = field(&mut workspace, &table, "Amount", FieldKind::Number);
+        let links = field(&mut workspace, &table, "Links", FieldKind::Link);
+        let link = Mutation::SetFieldLink {
+            block: table.clone(),
+            field: links.clone(),
+            table: Some(table.clone()),
+        };
+        apply(&mut workspace, link).unwrap();
+        let rows = [row(&mut workspace, &table), row(&mut workspace, &table)];
+        let (app, _) = create_app(&mut workspace, &first, SOURCE);
+        Self {
+            workspace,
+            pages: [first, second],
+            sections: [one, two],
+            table,
+            rows,
+            amount,
+            links,
+            app,
+            drafts: 0,
+            draft: None,
+            steps: Steps(seed),
+            fresh: 0,
+            entries: Vec::new(),
+        }
+    }
+
+    fn shown(&mut self) -> Held {
+        let mut shown = BTreeMap::new();
+        for (page, block) in self.pages.iter().zip(&self.sections) {
+            let section = self.workspace.section(page, block).unwrap().unwrap();
+            let mut texts = BTreeMap::new();
+            for run in section.iter().flat_map(|paragraph| &paragraph.runs) {
+                for unit in run.text.chars() {
+                    let twice = texts.insert(unit, marks_of(&run.marks));
+                    assert!(twice.is_none(), "{unit} twice: {:#?}", self.told());
+                }
+            }
+            let slots = Slots::new();
+            shown.insert(key(&Document::Page(page.clone())), Shown { texts, slots });
+        }
+        let mut slots = Slots::new();
+        for row in self.workspace.rows(&self.table, &all()).unwrap().rows {
+            for field in [&self.amount, &self.links] {
+                if let Some(cell) = row.cell(field) {
+                    slots.insert(format!("{} {field}", row.id), format!("{cell:?}"));
+                }
+            }
+        }
+        let texts = BTreeMap::new();
+        shown.insert(
+            key(&Document::Table(self.table.clone())),
+            Shown { texts, slots },
+        );
+        let mut slots = Slots::new();
+        let summary = self.workspace.app_summary(&self.pages[0], &self.app);
+        if let Some(draft) = summary.unwrap().draft {
+            slots.extend(draft.files.into_iter().filter(|(path, _)| path != "app.ts"));
+            slots.extend(draft.summary.map(|text| ("summary".to_owned(), text)));
+            slots.insert("draft".into(), self.draft.unwrap().to_string());
+        }
+        let texts = BTreeMap::new();
+        shown.insert(
+            key(&Document::App(self.app.clone())),
+            Shown { texts, slots },
+        );
+        let area = self.workspace.areas().unwrap().remove(0).id;
+        let titles = self.workspace.pages(&area).unwrap().into_iter();
+        let slots = titles.map(|page| (page.id.to_string(), page.title));
+        let slots = slots.collect();
+        let texts = BTreeMap::new();
+        shown.insert(key(&Document::Area(area)), Shown { texts, slots });
+        shown
+    }
+
+    fn exact(&mut self) -> String {
+        let mut exact = String::new();
+        for (page, block) in self.pages.iter().zip(&self.sections) {
+            let views = self.workspace.views(page, 0, usize::MAX).unwrap();
+            let section = self.workspace.section(page, block).unwrap();
+            exact.push_str(&format!("{views:?}\n{section:?}\n"));
+        }
+        exact + &format!("{:?}", self.shown())
+    }
+
+    fn told(&self) -> Vec<String> {
+        let told = self.entries.iter().enumerate();
+        told.map(|(at, entry)| format!("{at} {}", entry.told))
+            .collect()
+    }
+
+    fn step(&mut self) -> Mutation {
+        let which = self.steps.below(2);
+        let page = self.pages[which].clone();
+        let first = self.pages[0].clone();
+        let app = self.app.clone();
+        let path = ["x", "y"][self.steps.below(2)].to_owned();
+        let value = ["1", "2"][self.steps.below(2)].to_owned();
+        match self.steps.below(16) {
+            0..=7 => self.edit(which),
+            8 => Mutation::RenamePage { page, title: value },
+            9 => {
+                let numbers = [Cell::Number(1.0), Cell::Number(2.0), Cell::Empty];
+                self.cell(self.amount.clone(), &numbers)
+            }
+            10 => {
+                let [one, two] = self.rows.clone();
+                let rows = [vec![one.clone()], vec![two.clone()], vec![one, two]];
+                self.cell(self.links.clone(), &rows.map(Cell::Links))
+            }
+            11 | 12 => {
+                let held = self.shown();
+                if held[&key(&Document::App(app.clone()))]
+                    .slots
+                    .contains_key(&path)
+                {
+                    return Mutation::RemoveAppDraftFile {
+                        page: first,
+                        block: app,
+                        path,
+                    };
+                }
+                Mutation::SetAppDraftFile {
+                    page: first,
+                    block: app,
+                    path,
+                    text: value,
+                }
+            }
+            13 => Mutation::SetAppDraftSummary {
+                page: first,
+                block: app,
+                summary: value,
+            },
+            _ => Mutation::DiscardAppDraft {
+                page: first,
+                block: app,
+            },
+        }
+    }
+
+    fn cell(&mut self, field: FieldId, values: &[Cell]) -> Mutation {
+        Mutation::SetCell {
+            block: self.table.clone(),
+            row: self.steps.of(&self.rows).clone(),
+            field,
+            value: self.steps.of(values).clone(),
+        }
+    }
+
+    fn edit(&mut self, which: usize) -> Mutation {
+        let (page, block) = (self.pages[which].clone(), self.sections[which].clone());
+        let mut places = Vec::new();
+        let mut at = 0;
+        for text in paragraphs(&mut self.workspace, &page, &block).unwrap() {
+            places.extend(at + 1..=at + 1 + text.chars().count());
+            at += 1 + text.chars().count();
+        }
+        let (one, two) = (*self.steps.of(&places), *self.steps.of(&places));
+        let (start, end) = (one.min(two), one.max(two));
+        self.fresh += 2;
+        let fresh = |at: u32| char::from_u32(0x3400 + self.fresh + at).unwrap();
+        let word: String = [fresh(0), fresh(1)].iter().collect();
+        let marks = [
+            TextMark::Bold,
+            TextMark::Italic,
+            TextMark::Link("https://a.example".into()),
+            TextMark::Link("https://b.example".into()),
+        ];
+        let mark = self.steps.of(&marks).clone();
+        let edit = match self.steps.below(9) {
+            0 | 1 => SectionEdit::Splice {
+                at: start,
+                delete: 0,
+                insert: word,
+            },
+            2 | 3 => SectionEdit::Splice {
+                at: start,
+                delete: (end - start).min(3),
+                insert: word,
+            },
+            4 => SectionEdit::Splice {
+                at: start,
+                delete: end - start,
+                insert: String::new(),
+            },
+            5 => SectionEdit::Insert {
+                at: start,
+                text: word,
+                marks: vec![mark],
+            },
+            6 | 7 => SectionEdit::Mark { start, end, mark },
+            _ => SectionEdit::Unmark { start, end, mark },
+        };
+        Mutation::EditSection {
+            page,
+            block,
+            edits: vec![edit],
+        }
+    }
+
+    fn enter(&mut self, told: String, before: (Held, String), draft: Option<u32>) {
+        self.draft = draft;
+        let action = self.workspace.history(None, 1).unwrap().remove(0);
+        let documents = action.changes.iter().map(|(document, _)| key(document));
+        let documents = documents.collect();
+        let (after, exact) = (self.shown(), self.exact());
+        self.entries.push(Entry {
+            id: action.id,
+            told,
+            documents,
+            before: before.0,
+            after,
+            exact: (before.1, exact),
+            open: true,
+            with: BTreeSet::new(),
+        });
+    }
+
+    fn change(&mut self) {
+        let mutation = self.step();
+        let before = (self.shown(), self.exact());
+        let told = format!("{mutation:?}");
+        let made = matches!(
+            mutation,
+            Mutation::SetAppDraftFile { .. } | Mutation::SetAppDraftSummary { .. }
+        );
+        let discarded = matches!(mutation, Mutation::DiscardAppDraft { .. });
+        if apply(&mut self.workspace, mutation).is_err() {
+            assert_eq!(self.exact(), before.1, "{told}");
+            return;
+        }
+        let draft = match self.draft {
+            None if made => {
+                self.drafts += 1;
+                Some(self.drafts)
+            }
+            _ if discarded => None,
+            held => held,
+        };
+        self.enter(told, before, draft);
+    }
+
+    fn restore(&mut self) {
+        let page = self.pages[self.steps.below(2)].clone();
+        let mut restored = vec![key(&Document::Page(page.clone()))];
+        if page == self.pages[0] {
+            restored.push(key(&Document::Table(self.table.clone())));
+            restored.push(key(&Document::App(self.app.clone())));
+        }
+        let touching = |entry: &Entry| entry.documents.iter().any(|held| restored.contains(held));
+        let versions: Vec<usize> = (0..self.entries.len())
+            .filter(|at| touching(&self.entries[*at]))
+            .collect();
+        if versions.is_empty() {
+            return;
+        }
+        let to = *self.steps.of(&versions);
+        let before = (self.shown(), self.exact());
+        let id = self.entries[to].id.clone();
+        if let Err(error) = self.workspace.restore(&owner(), &page, &id) {
+            assert_eq!(error, Error::NoChange, "{to}: {:#?}", self.told());
+            assert_eq!(self.exact(), before.1);
+            return;
+        }
+        let mut wanted = before.0.clone();
+        for document in restored {
+            let then = self.entries[to].after[&document].clone();
+            wanted.insert(document, then);
+        }
+        let app = &wanted[&key(&Document::App(self.app.clone()))];
+        let draft = app.slots.get("draft").map(|held| held.parse().unwrap());
+        self.enter(format!("restore {page} to {to}"), before, draft);
+        assert_eq!(self.shown(), wanted, "{:#?}", self.told());
+    }
+
+    fn back_and_forth(&mut self) {
+        let mut states = vec![(self.exact(), self.draft)];
+        for _ in 0..1 + self.steps.below(4) {
+            if !self.entries.iter().any(|entry| entry.open) {
+                break;
+            }
+            self.workspace.undo(&owner()).unwrap().unwrap();
+            let undo = self.workspace.history(None, 1).unwrap().remove(0);
+            let liquid_core::Operation::Revert { reverted, .. } = undo.operation else {
+                panic!("an undo")
+            };
+            let mut known = self.entries.iter();
+            let Some(oldest) = known.find(|entry| reverted.contains(&entry.id)) else {
+                self.workspace.redo(&owner()).unwrap().unwrap();
+                break;
+            };
+            let (wanted, app) = (
+                oldest.exact.0.clone(),
+                key(&Document::App(self.app.clone())),
+            );
+            let held = oldest.before[&app].slots.get("draft").cloned();
+            self.draft = held.map(|held| held.parse().unwrap());
+            assert_eq!(self.exact(), wanted, "undone: {:#?}", self.told());
+            let entries = self.entries.iter().enumerate();
+            let with: BTreeSet<usize> = entries
+                .filter(|(_, entry)| reverted.contains(&entry.id))
+                .map(|(at, _)| at)
+                .collect();
+            for at in &with {
+                self.entries[*at].with.extend(&with);
+            }
+            states.push((wanted, self.draft));
+        }
+        states.pop();
+        while let Some((wanted, draft)) = states.pop() {
+            self.workspace.redo(&owner()).unwrap().unwrap();
+            self.draft = draft;
+            assert_eq!(self.exact(), wanted, "redone: {:#?}", self.told());
+        }
+    }
+
+    fn revert(&mut self) {
+        let open: Vec<usize> = (0..self.entries.len())
+            .filter(|at| self.entries[*at].open)
+            .collect();
+        if open.is_empty() {
+            return;
+        }
+        let mut group = BTreeSet::new();
+        for _ in 0..1 + self.steps.below(4) {
+            let at = *self.steps.of(&open);
+            group.insert(at);
+            group.extend(&self.entries[at].with);
+        }
+        let ids: Vec<ActionId> = group
+            .iter()
+            .map(|at| self.entries[*at].id.clone())
+            .collect();
+        let before = (self.shown(), self.exact());
+        let told = format!("revert {group:?}");
+        let wanted = Wanted::of(&self.entries, &group, &before.0);
+        let reverted = self.workspace.revert(&owner(), &ids);
+        if let Err(error) = &reverted {
+            let all = self.told();
+            assert_eq!(self.exact(), before.1, "{told} {error:?}: {all:#?}");
+            match error {
+                Error::Conflict => assert!(wanted.clash || wanted.gone, "{told}: {all:#?}"),
+                Error::NoChange => assert!(wanted.nothing, "{told}: {all:#?}"),
+                other => panic!("{told}: {other:?}: {all:#?}"),
+            }
+            return;
+        }
+        let app = key(&Document::App(self.app.clone()));
+        let mut slots = vec![before.0[&app].slots.get("draft").cloned()];
+        slots.extend(wanted.ways.iter().take(2).map(|way| {
+            let shown = &way[&app].slots;
+            shown.get("draft").cloned()
+        }));
+        let summary = self.workspace.app_summary(&self.pages[0], &self.app);
+        let draft = summary.unwrap().draft.is_some();
+        let held = slots.into_iter().rev().find(|held| held.is_some() == draft);
+        let held = held.unwrap_or_else(|| panic!("{told}, a draft {draft}: {:#?}", self.told()));
+        let held = held.map(|held| held.parse().unwrap());
+        for at in &group {
+            self.entries[*at].open = false;
+        }
+        self.enter(told.clone(), before.clone(), held);
+        let now = self.shown();
+        wanted.met(&now, &before.0, &format!("{told}: {:#?}", self.told()));
+        if self.steps.below(2) == 0 {
+            self.workspace.undo(&owner()).unwrap().unwrap();
+            let app = before.0[&app].slots.get("draft");
+            self.draft = app.map(|held| held.parse().unwrap());
+            assert_eq!(self.exact(), before.1, "{told} undone: {:#?}", self.told());
+            self.workspace.redo(&owner()).unwrap().unwrap();
+            self.draft = held;
+            let entry = self.entries.last().unwrap();
+            let wanted = entry.exact.1.clone();
+            assert_eq!(self.exact(), wanted, "{told} redone: {:#?}", self.told());
+        }
+    }
+}
+
+struct Wanted {
+    ways: Vec<Held>,
+    later: HashSet<char>,
+    clash: bool,
+    gone: bool,
+    nothing: bool,
+}
+
+impl Wanted {
+    fn of(entries: &[Entry], group: &BTreeSet<usize>, now: &Held) -> Self {
+        let mut wanted = Self {
+            ways: vec![now.clone(); 4],
+            later: HashSet::new(),
+            clash: false,
+            gone: false,
+            nothing: false,
+        };
+        for document in now.keys() {
+            let touching = entries.iter().enumerate();
+            let touching: Vec<usize> = touching
+                .filter(|(_, entry)| entry.documents.contains(document))
+                .map(|(at, _)| at)
+                .collect();
+            let mut runs: Vec<(usize, usize)> = Vec::new();
+            let mut open = false;
+            for at in &touching {
+                match runs.last_mut() {
+                    Some(run) if open && group.contains(at) => run.1 = *at,
+                    _ if group.contains(at) => runs.push((*at, *at)),
+                    _ => {}
+                }
+                open = group.contains(at);
+            }
+            let single: Vec<(usize, usize)> = touching
+                .iter()
+                .filter(|at| group.contains(at))
+                .map(|at| (*at, *at))
+                .collect();
+            for (way, runs) in [&runs, &single, &runs, &single].into_iter().enumerate() {
+                for &(first, last) in runs.iter().rev() {
+                    let before = &entries[first].before[document];
+                    let after = &entries[last].after[document];
+                    let mut shown = wanted.ways[way][document].clone();
+                    wanted.take_back(way, (before, after), &mut shown);
+                    wanted.ways[way].insert(document.clone(), shown);
+                }
+            }
+        }
+        wanted.nothing =
+            wanted.clash || !wanted.later.is_empty() || wanted.ways.iter().any(|way| way == now);
+        wanted
+    }
+
+    fn take_back(&mut self, way: usize, (before, after): (&Shown, &Shown), now: &mut Shown) {
+        let (mut before, mut after) = (before.clone(), after.clone());
+        let units: BTreeSet<char> = before
+            .texts
+            .keys()
+            .chain(after.texts.keys())
+            .copied()
+            .collect();
+        self.later
+            .extend(now.texts.keys().filter(|unit| !units.contains(unit)));
+        for unit in units {
+            match (before.texts.get(&unit), after.texts.get(&unit)) {
+                (None, _) => {
+                    now.texts.remove(&unit);
+                }
+                (Some(before), None) => {
+                    now.texts.entry(unit).or_insert_with(|| before.clone());
+                }
+                (Some(before), Some(after)) => {
+                    let Some(now) = now.texts.get_mut(&unit) else {
+                        continue;
+                    };
+                    for name in ["bold", "italic", "link"] {
+                        let (was, made) = (before.get(name), after.get(name));
+                        if was != made && now.get(name) == made {
+                            now.remove(name);
+                            now.extend(was.map(|was| (name, was.clone())));
+                        }
+                    }
+                }
+            }
+        }
+        if way > 1 {
+            for shown in [&mut *now, &mut before, &mut after] {
+                if let Some(draft) = shown.slots.get_mut("draft") {
+                    draft.clear();
+                }
+            }
+        }
+        let draft = |shown: &Shown| shown.slots.get("draft").cloned();
+        let within = |shown: &Shown| {
+            let mut slots = shown.slots.clone();
+            slots.remove("draft").map(|_| slots)
+        };
+        if within(now).is_some() && within(now) == within(&after) {
+            now.slots = after.slots.clone();
+        }
+        if draft(&before) != draft(&after) {
+            if within(&before) == within(&after) && now.slots != after.slots {
+                return;
+            }
+            if draft(now) == draft(&after) {
+                let mut made = after.slots.iter();
+                self.gone |= made.any(|(key, made)| now.slots.get(key) != Some(made));
+                now.slots = before.slots;
+            } else {
+                self.clash = true;
+            }
+            return;
+        }
+        if draft(now) != draft(&after) {
+            self.gone |= before.slots != after.slots;
+            return;
+        }
+        let keys = before.slots.keys().chain(after.slots.keys());
+        let keys: BTreeSet<&String> = keys.collect();
+        for key in keys {
+            let (was, made) = (before.slots.get(key), after.slots.get(key));
+            if was == made {
+                continue;
+            }
+            if now.slots.get(key) != made {
+                self.clash = true;
+                continue;
+            }
+            now.slots.remove(key);
+            now.slots.extend(was.map(|was| (key.clone(), was.clone())));
+        }
+    }
+
+    fn met(&self, now: &Held, held: &Held, told: &str) {
+        for (document, shown) in now {
+            let ways = self.ways.iter().map(|way| &way[document]);
+            let ways: Vec<&Shown> = ways.collect();
+            let there: Vec<&char> = shown.texts.keys().collect();
+            assert!(
+                ways.iter()
+                    .any(|way| there == way.texts.keys().collect::<Vec<_>>()),
+                "{there:?} instead of {:?}: {told}",
+                ways[0].texts.keys()
+            );
+            for (unit, marks) in &shown.texts {
+                let met = ways.iter().any(|way| way.texts.get(unit) == Some(marks));
+                assert!(
+                    met || self.later.contains(unit),
+                    "{unit} is {marks:?} instead of {:?}: {told}",
+                    ways[0].texts.get(unit)
+                );
+            }
+            let keys = shown.slots.keys().chain(held[document].slots.keys());
+            for key in keys {
+                let value = shown.slots.get(key);
+                let met = ways.iter().any(|way| way.slots.get(key) == value);
+                assert!(met, "{key} is {value:?}: {told}");
+            }
+        }
+    }
+}
+
+fn walked(seed: u64, count: usize) {
+    let mut walk = Walk::new(seed);
+    for _ in 0..count {
+        match walk.steps.below(12) {
+            0 | 1 => walk.revert(),
+            2 => walk.restore(),
+            3 => walk.back_and_forth(),
+            _ => walk.change(),
+        }
+    }
+}
+
+#[test]
+fn reverting_any_group_takes_back_only_what_it_changed() {
+    for seed in seeds(1..13) {
+        walked(seed, 40);
+    }
+}

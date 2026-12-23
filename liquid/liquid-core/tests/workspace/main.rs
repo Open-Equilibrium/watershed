@@ -6,6 +6,7 @@ mod conversations;
 mod history;
 mod markdown;
 mod pages;
+mod revert;
 mod tables;
 mod titles;
 mod undo;
