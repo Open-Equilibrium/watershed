@@ -488,5 +488,5 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required String to,
   });
 
-  Future<List<BridgeVersion>> versions({required String page});
+  BridgeReader versionsReader({required String page});
 }

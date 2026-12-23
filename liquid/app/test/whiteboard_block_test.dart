@@ -99,16 +99,6 @@ void main() {
     await focus(tester);
   }
 
-  Future<void> decoded(WidgetTester tester, {bool Function()? until}) async {
-    await tester.runAsync(() async {
-      await pumpEventQueue();
-      for (var wait = 0; until?.call() == false && wait < 200; wait++) {
-        await Future<void>.delayed(const Duration(milliseconds: 10));
-      }
-    });
-    await tester.pumpAndSettle();
-  }
-
   Future<void> hover(WidgetTester tester) async {
     final mouse = await tester.createGesture(kind: .mouse);
     await mouse.addPointer(location: tester.getCenter(board()));
@@ -204,12 +194,7 @@ void main() {
       await showFocused(tester);
       final board = kit.boardOf(tester);
       unawaited(board.pasteFiles(const Offset(100, 100)));
-      for (var wait = 0; stored().isEmpty && wait < 200; wait++) {
-        await tester.pump();
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 10)),
-        );
-      }
+      await answer(tester, 'The pasted image', () => stored().isNotEmpty);
       await tester.pumpAndSettle();
       final pasted = stored().single;
       expect(
@@ -270,17 +255,13 @@ void main() {
     await focus(tester);
     final board = kit.boardOf(tester);
     int bytes(int width) => width * width * 3 ~/ 4 * 4;
+    var drawn = 0;
+    void count() => drawn++;
+    board.addListener(count);
+    addTearDown(() => board.removeListener(count));
     Future<void> holds(int expected) async {
-      for (
-        var wait = 0;
-        board.pictures.bytes != expected && wait < 300;
-        wait++
-      ) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 10)),
-        );
-        await tester.pump();
-      }
+      final before = drawn;
+      await answer(tester, 'The picture', () => drawn > before);
       expect(board.pictures.bytes, expected);
     }
 
@@ -559,7 +540,11 @@ void main() {
       const Offset(60, 64),
     ]);
     await tap(tester, find.byKey(const Key('whiteboard convert to text')));
-    await decoded(tester, until: () => recognized.isNotEmpty);
+    await answer(
+      tester,
+      'The recognized text',
+      () => stored().any((element) => element.kind == .text),
+    );
 
     expect(recognized, hasLength(1));
     expect(recognized.single.take(4), [137, 80, 78, 71], reason: 'a PNG');
@@ -611,7 +596,12 @@ void main() {
     kit.workspace.dropPendingPlacements();
     boardTools.tool = .eraser;
     kit.core.gate!.complete();
-    await decoded(tester);
+    await answer(
+      tester,
+      'The Whiteboard',
+      () => find.byType(DrawingFrame).evaluate().isNotEmpty,
+    );
+    await tester.pumpAndSettle();
     expect(boardTools.tool, BoardTool.eraser);
     kit.core.gate = null;
     kit.core.gatedKinds = null;

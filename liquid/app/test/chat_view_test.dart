@@ -210,12 +210,13 @@ void main() {
     expect(id, matches(RegExp(r'^thread-[0-9a-f]{24}$')));
     expect(chat.state.open.value.thread, id);
     forking.complete();
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 10)),
+    await answer(
+      tester,
+      'The fork',
+      () => chat.host.calls.contains('open $id'),
     );
     await tester.pumpAndSettle();
     expect(chat.actions, ['fork 1']);
-    expect(chat.host.calls, contains('open $id'));
   });
 
   testWidgets('a turn ends with its changes, and with Open diff in Git', (

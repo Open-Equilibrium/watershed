@@ -114,7 +114,7 @@ fn a_source_feeds_a_chart_moves_is_found_again_and_leaves_no_name_behind() {
         space.source_path(file.clone()).unwrap().as_ref(),
         Some(&found)
     );
-    let version = space.versions(page.clone()).unwrap().remove(0).after;
+    let version = space.versions(page).remove(0).after;
     let preview = space.preview(page.clone(), version).unwrap();
     assert!(preview.locate_source(file.clone(), found).is_err());
 

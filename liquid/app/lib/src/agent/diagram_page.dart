@@ -68,11 +68,19 @@ class DrawnDiagram(EngineMessage said) extends Diagram {
 class UndrawnDiagram(final String message, {final bool again = false})
     extends Diagram;
 
-class _Held() extends ValueNotifier<Diagram?> {
+class _Held(final VoidCallback _onLeft) extends ValueNotifier<Diagram?> {
   this : super(null);
 
   bool get wanted => hasListeners;
+
+  @override
+  void removeListener(VoidCallback listener) {
+    super.removeListener(listener);
+    if (!wanted && value == null) scheduleMicrotask(_onLeft);
+  }
 }
+
+class const _Unwanted() implements Exception;
 
 class DiagramPage() {
   static var shared = DiagramPage();
@@ -87,6 +95,8 @@ class DiagramPage() {
   final _waiting = Queue<(DiagramWish, _Held)>();
   SealedEngine? _engine;
   Completer<EngineMessage>? _answer;
+  var _over = Completer<Never>();
+  _Held? _current;
   Timer? _idle;
   var _drawing = false;
 
@@ -99,7 +109,7 @@ class DiagramPage() {
       }
     }
     if (_reuse(wish.key) case final held?) return held;
-    final held = _held[wish.key] = _Held();
+    final held = _held[wish.key] = _Held(_endUnwanted);
     while (_held.length > _kept) {
       _held.remove(_held.keys.first);
     }
@@ -125,6 +135,14 @@ class DiagramPage() {
 
   void _forget(_Held held) => _held.removeWhere((_, each) => each == held);
 
+  void _endUnwanted() {
+    final current = _current;
+    if (current == null || current.wanted || _over.isCompleted) return;
+    if (_waiting.any((each) => each.$2.wanted)) return;
+    _forget(current);
+    _over.completeError(const _Unwanted());
+  }
+
   Future<void> _work() async {
     while (_waiting.isNotEmpty) {
       final (wish, held) = _waiting.removeFirst();
@@ -132,7 +150,9 @@ class DiagramPage() {
         _forget(held);
         continue;
       }
+      _current = held;
       final drawn = await _drawn(wish);
+      _current = null;
       switch (drawn) {
         case DrawnDiagram(:final natural) when natural <= wish.room:
           _held[wish.anyRoom] = held;
@@ -143,11 +163,11 @@ class DiagramPage() {
       held.value = drawn;
     }
     _drawing = false;
-    _idle = Timer(_rest, close);
+    if (_engine != null) _idle = Timer(_rest, close);
   }
 
   Future<Diagram> _drawn(DiagramWish wish) async {
-    final over = Completer<Never>()..future.ignore();
+    final over = _over = Completer<Never>()..future.ignore();
     final limit = Timer(
       _limit,
       () => over.completeError(TimeoutException(null)),

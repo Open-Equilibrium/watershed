@@ -609,6 +609,25 @@ fn the_history_of_more_documents_than_a_statement_takes_is_read() {
 }
 
 #[test]
+fn the_newest_change_of_a_document_is_the_newest_that_can_be_read() {
+    let mut db = create(&path());
+    let p = page(&mut db);
+    let b = section(&mut db, &p);
+    let [typed, unknown, last] =
+        ["text", "unknown", "last"].map(|text| apply(&mut db, edit(&p, &b, 1, 0, text)).action);
+    drop(db);
+    let newer = r#"UPDATE actions SET record=json_set(record,'$.operation',json('{"Newer":{}}'))
+        WHERE id = ?1"#;
+    keyed().execute(newer, [unknown.as_str()]).unwrap();
+    let shown = Document::Page(p);
+    let newest = store()
+        .newest_of(std::slice::from_ref(&shown), &last)
+        .unwrap();
+    assert_eq!(newest.len(), 1);
+    assert_eq!((&newest[0].0, &newest[0].1.id), (&shown, &typed));
+}
+
+#[test]
 fn first_entries_of_two_encrypted_replicas_both_stay() {
     let start = fs::read("tests/fixtures/workspace-before-root-maps.automerge").unwrap();
     let mut both = Vec::new();

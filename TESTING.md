@@ -39,6 +39,7 @@ Flutter builds including tests compile the bridge via native_toolchain_rust and 
 - `CoreKit` in [core_kit.dart](liquid/app/test/core_kit.dart) shows a Page made of parts. `kit.id('amount')` gives the real ID of a named field, row or option, `kit.change` writes as from elsewhere and `kit.core` reads the core.
 - [CoreWorkspace](liquid/app/test/core_workspace.dart) opens a fresh Workspace and forces only what the core cannot produce on demand: held (`gate`, `holds`), late (`deferReads`), refused (`refuse…`) and replaced (`answers`) answers. It never computes one. `agent` runs a `liq` command as the built-in agent and `pass` lets time pass for the core.
 - Answers arrive without real waiting, so `pump` and `pumpAndSettle` behave as usual. Never add `runAsync` or a delay for the core.
+- Wait for work outside the core, such as decoding a picture, with `answer` in [focus_kit.dart](liquid/app/test/focus_kit.dart), never for a fixed time. Before checking that something did not happen, wait for a sign that the work ended.
 
 ## CI
 
