@@ -603,6 +603,19 @@ extension _TableBlockGrid on _TableBlockState {
                             row != null) {
                           return _cells.editor(context, field);
                         }
+                        if (index == 0 && row != null) {
+                          if (_heldRows[row.id] case final held?) {
+                            return HeldTitle(
+                              title: switch (held.cells
+                                  .where((cell) => cell.field == field.id)
+                                  .firstOrNull) {
+                                final cell? => _heldText(field, cell.value),
+                                null => '',
+                              },
+                              onOpen: () => _showHeld(held),
+                            );
+                          }
+                        }
                         if (field.kind == BridgeFieldKind.button &&
                             row != null) {
                           return Align(
@@ -625,6 +638,7 @@ extension _TableBlockGrid on _TableBlockState {
                               row: row.id,
                               title: rowTitle(row, _database!),
                               worker: workerOn(row),
+                              fields: _database!.fields,
                               onRemove: () => unawaited(
                                 _table.setCell(row.id, field.id, emptyValue),
                               ),
@@ -645,10 +659,14 @@ extension _TableBlockGrid on _TableBlockState {
                                   _block,
                                   row.id,
                                   field.id,
-                                  content(
-                                    field,
-                                    cells[field.id],
-                                    _cells.uploadsOf(row.id, field.id),
+                                  AiValue(
+                                    state: _state,
+                                    mark: markOn(row, field.id),
+                                    child: content(
+                                      field,
+                                      cells[field.id],
+                                      _cells.uploadsOf(row.id, field.id),
+                                    ),
                                   ),
                                 ),
                         );

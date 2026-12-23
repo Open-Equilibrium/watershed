@@ -9,6 +9,7 @@ import '../rust/api/database.dart';
 import '../rust/api/media.dart';
 import '../shortcuts/keymap.dart';
 import '../theme/theme.dart';
+import 'ai_value.dart';
 import 'cell_values.dart';
 import 'cell_pickers.dart';
 import 'file_cells.dart';
@@ -340,8 +341,22 @@ class CellSelection extends ChangeNotifier {
 
   void pick(BridgeOption option) {
     if (_target case (final row, final field, final cell)
-        when cell?.kind != BridgeCellKind.select || cell?.text != option.id) {
+        when cell?.kind != BridgeCellKind.select ||
+            cell?.text != option.id ||
+            pickedMark != null) {
       _write(row, field, textValue(BridgeCellKind.select, option.id));
+    }
+    closePick();
+  }
+
+  BridgeAiMark? get pickedMark => switch (_target) {
+    (final row, final field, _) => markOn(row, field.id),
+    null => null,
+  };
+
+  void clearPick() {
+    if (_target case (final row, final field, _)) {
+      _write(row, field, emptyValue);
     }
     closePick();
   }
@@ -825,7 +840,7 @@ class _PickedCellState extends State<PickedCell> {
     return AnchoredMenu(
       height: date
           ? DatePicker.height
-          : SelectPicker.heightFor(field.options.length),
+          : SelectPicker.heightFor(field.options.length, cells.pickedMark),
       onTapOutside: (_) => cells.leavePick(),
       menu: (context) => date
           ? DatePicker(
@@ -840,6 +855,8 @@ class _PickedCellState extends State<PickedCell> {
             )
           : SelectPicker(
               field: field,
+              mark: cells.pickedMark,
+              onClear: cells.clearPick,
               text: cells.pickText,
               onPick: cells.pick,
               onCreate: cells.create,

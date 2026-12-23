@@ -9,6 +9,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'agent_cell.dart';
+import 'ai_value.dart';
 import 'cell_values.dart';
 import 'card_layout.dart';
 import 'table_data.dart';
@@ -169,7 +170,8 @@ class _BoardLayoutState extends CardLayoutState<BoardLayout> {
       for (final field in cardFields)
         if (field.kind == BridgeFieldKind.button ||
             field.kind == BridgeFieldKind.agent ||
-            cellOf(row, field.id) != null)
+            cellOf(row, field.id) != null ||
+            isOpen(row, field.id))
           field,
     ];
     Widget face({bool lifted = false}) => Container(
@@ -202,6 +204,7 @@ class _BoardLayoutState extends CardLayoutState<BoardLayout> {
                   row: row.id,
                   title: rowTitle(row, data.database),
                   worker: workerOn(row),
+                  fields: data.database.fields,
                   onRemove: () =>
                       unawaited(data.setCell(row.id, field.id, emptyValue)),
                 ),
@@ -211,12 +214,16 @@ class _BoardLayoutState extends CardLayoutState<BoardLayout> {
                 padding: const EdgeInsets.only(top: WsMetrics.space1),
                 child: DefaultTextStyle.merge(
                   style: TextStyle(fontSize: WsMetrics.fsSmall),
-                  child: CellView(
-                    cell: cellOf(row, field.id),
-                    kind: field.kind,
-                    options: data.options,
-                    numbers: data.numbers,
-                    days: days,
+                  child: AiValue(
+                    state: data.views.state,
+                    mark: markOn(row, field.id),
+                    child: CellView(
+                      cell: cellOf(row, field.id),
+                      kind: field.kind,
+                      options: data.options,
+                      numbers: data.numbers,
+                      days: days,
+                    ),
                   ),
                 ),
               ),

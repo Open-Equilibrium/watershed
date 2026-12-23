@@ -9,6 +9,7 @@ import '../rust/api/database.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'ai_value.dart';
 import 'cell_values.dart';
 import 'table_cells.dart';
 
@@ -32,9 +33,13 @@ class SelectPicker extends StatefulWidget {
     required this.onClose,
     required this.onTab,
     this.onKeys,
+    this.mark,
+    this.onClear,
   });
 
   final BridgeField field;
+  final BridgeAiMark? mark;
+  final VoidCallback? onClear;
 
   final TextEditingController text;
   final ValueChanged<BridgeOption> onPick;
@@ -47,11 +52,11 @@ class SelectPicker extends StatefulWidget {
   static const _filterHeight = 34.0;
   static const _labelHeight = 22.0;
 
-  static double heightFor(int options) =>
+  static double heightFor(int options, [BridgeAiMark? mark]) =>
       _filterHeight +
       2 * WsMetrics.space2 +
-      _labelHeight +
-      options * WsMetrics.rowMenu;
+      (mark == null ? _labelHeight : MarkNote.heightOf(mark)) +
+      (options + (mark?.state == .filled ? 1 : 0)) * WsMetrics.rowMenu;
 
   @override
   State<SelectPicker> createState() => _SelectPickerState();
@@ -92,12 +97,17 @@ class _SelectPickerState extends State<SelectPicker> {
         (option) => option.name.toLowerCase() == _typed.toLowerCase(),
       );
 
-  int get _count => _options.length + (_creates ? 1 : 0);
+  bool get _clears =>
+      _typed.isEmpty && widget.onClear != null && widget.mark?.state == .filled;
+
+  int get _count => _options.length + (_creates || _clears ? 1 : 0);
 
   void _take(int index) {
     final options = _options;
     if (index < options.length) {
       widget.onPick(options[index]);
+    } else if (_clears) {
+      widget.onClear!();
     } else if (_creates) {
       widget.onCreate(_typed);
     }
@@ -108,7 +118,12 @@ class _SelectPickerState extends State<SelectPicker> {
     chosen: _chosen,
     onChoose: _choose,
     onTake: _take,
-    before: const {0: MenuHeading('Choose an option or create one')},
+    before: {
+      0: switch (widget.mark) {
+        final mark? => markEntry(mark),
+        null => const MenuHeading('Choose an option or create one'),
+      },
+    },
     field: _text,
     onEscape: widget.onClose,
   );
@@ -128,7 +143,7 @@ class _SelectPickerState extends State<SelectPicker> {
     final options = _options;
     return FloatingPanel(
       key: const Key('select picker'),
-      width: 240,
+      width: widget.mark?.chances.isEmpty ?? true ? 240 : 300,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -150,9 +165,27 @@ class _SelectPickerState extends State<SelectPicker> {
             child: _keys.menu(
               (index, take) => MenuRow.custom(
                 child: index < options.length
-                    ? Align(
-                        alignment: Alignment.centerLeft,
-                        child: OptionTag(options[index]),
+                    ? Row(
+                        spacing: WsMetrics.space2,
+                        children: [
+                          Expanded(
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: OptionTag(options[index]),
+                            ),
+                          ),
+                          if (chanceOf(widget.mark, options[index].id)
+                              case final percent?)
+                            ChanceBar(percent),
+                        ],
+                      )
+                    : _clears
+                    ? Row(
+                        spacing: WsMetrics.space2,
+                        children: [
+                          Icon(LucideIcons.x, size: 14, color: ws.textMuted),
+                          const Text('Clear'),
+                        ],
                       )
                     : Row(
                         spacing: WsMetrics.space2,

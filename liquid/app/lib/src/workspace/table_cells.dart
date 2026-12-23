@@ -108,7 +108,14 @@ Widget cellText(String text, {TextStyle? style}) =>
     Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: style);
 
 class CellButton extends StatelessWidget {
-  const CellButton({super.key, required this.label, required this.onPressed});
+  const CellButton({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.icon = LucideIcons.mousePointerClick,
+  });
+
+  final IconData icon;
 
   final String label;
   final VoidCallback onPressed;
@@ -126,7 +133,7 @@ class CellButton extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(LucideIcons.mousePointerClick, size: 12, color: ws.textMuted),
+            Icon(icon, size: 12, color: ws.textMuted),
             const SizedBox(width: WsMetrics.space1),
             Flexible(
               child: cellText(

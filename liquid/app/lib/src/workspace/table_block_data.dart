@@ -117,12 +117,62 @@ extension _TableBlockData on _TableBlockState {
       _report(error);
       return;
     }
+    unawaited(_readHeld());
     await _rows.reread();
     if (mounted && _rowAdded && _rowsWriting == 0 && read > _readsAtRowAdd) {
       _rowAdded = false;
       _update(() => _toLastRow = true);
     }
   }
+
+  Future<void> _readHeld() async {
+    try {
+      final held = await _state.workspace.heldRows(table: _block);
+      if (!mounted || held.isEmpty && _heldRows.isEmpty) return;
+      _update(() => _heldRows = {for (final row in held) row.row: row});
+    } on Object catch (error) {
+      _report(error);
+    }
+  }
+
+  void _showHeld(BridgeHeldRow held) => unawaited(
+    showHeldRow(
+      context,
+      state: _state,
+      table: _block,
+      held: held,
+      database: _database!,
+      textOf: _heldText,
+    ),
+  );
+
+  String _heldText(BridgeField field, BridgeCell cell) =>
+      cellPlainText(field, cell, _cells.numbers, shownDays(_cells.days));
+
+  Map<String, int> _rowsWaiting() {
+    final waiting = <String, int>{};
+    for (var at = 0; at < (_rows.count ?? 0); at++) {
+      final computers = {
+        for (final mark in _rows.at(at)?.marks ?? const <BridgeAiMark>[])
+          if (mark.state == BridgeMarkState.waits) waitsFor(mark),
+      };
+      for (final computer in computers) {
+        waiting[computer] = (waiting[computer] ?? 0) + 1;
+      }
+    }
+    return waiting;
+  }
+
+  Widget _modelLine(BridgeDatabase database, [Widget? note]) => TableModelLine(
+    state: _state,
+    table: _block,
+    database: database,
+    revision: _revision,
+    held: _heldRows.values.toList(),
+    onHeld: _showHeld,
+    waiting: _rowsWaiting(),
+    note: note,
+  );
 
   Future<void> _write(BridgeMutation change) =>
       _table.write(change).then((_) {}, onError: (Object _) {});

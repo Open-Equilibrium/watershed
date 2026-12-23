@@ -186,7 +186,12 @@ extension _TableBlockTitle on _TableBlockState {
     },
   );
 
-  Widget _titleLine(BridgeDatabase? database) {
+  Widget _titleLine(BridgeDatabase? database) => LayoutBuilder(
+    builder: (context, constraints) =>
+        _titleRow(database, constraints.maxWidth),
+  );
+
+  Widget _titleRow(BridgeDatabase? database, double width) {
     final ws = context.ws;
     return MouseRegion(
       onEnter: (_) => _update(() => _hovered = true),
@@ -214,31 +219,35 @@ extension _TableBlockTitle on _TableBlockState {
             ),
             if (database != null) ...[
               const SizedBox(width: WsMetrics.space3),
-              Flexible(
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    spacing: WsMetrics.space3,
-                    children: [
-                      ValueListenableBuilder(
-                        valueListenable: _state.tables,
-                        builder: (context, tables, _) =>
-                            tables.any(
-                              (table) => table.id == _block && table.protected,
-                            )
-                            ? const ProtectedMark()
-                            : const SizedBox.shrink(),
-                      ),
-                      if (_tab.layout == BridgeLayout.calendar) _spanControl(),
-                      Flexible(
-                        child: TableNote(
-                          name: database.name,
-                          onOpen: _openTable,
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: width * 0.75),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: WsMetrics.space3,
+                  children: [
+                    ValueListenableBuilder(
+                      valueListenable: _state.tables,
+                      builder: (context, tables, _) =>
+                          tables.any(
+                            (table) => table.id == _block && table.protected,
+                          )
+                          ? const ProtectedMark()
+                          : const SizedBox.shrink(),
+                    ),
+                    if (_tab.layout == BridgeLayout.calendar) _spanControl(),
+                    Flexible(
+                      child: _modelLine(
+                        database,
+                        ConstrainedBox(
+                          constraints: BoxConstraints(maxWidth: width * 0.4),
+                          child: TableNote(
+                            name: database.name,
+                            onOpen: _openTable,
+                          ),
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
             ],

@@ -12,12 +12,14 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'agent_cell.dart';
+import 'ai_value.dart';
 import 'cell_values.dart';
 import 'cell_pickers.dart';
 import 'field_panel.dart' show fieldKindIcon;
 import 'link_cells.dart';
 import 'lookup.dart';
 import 'pending_setup.dart';
+import 'same_content.dart';
 import 'table_cells.dart';
 import 'table_data.dart';
 import 'table_view_parts.dart';
@@ -92,6 +94,18 @@ class _RowPopoverState extends State<RowPopover> {
     _changed();
   }
 
+  BridgeAiMark? _mark(BridgeField field) =>
+      sameContent(_held(field), cellOf(widget.row, field.id))
+      ? markOn(widget.row, field.id)
+      : null;
+
+  void _pick(BridgeField field, BridgeCell cell) {
+    _mark(field) != null && sameContent(_held(field), cell)
+        ? _data.setCell(widget.row.id, field.id, cell).ignore()
+        : _write(field, cell);
+    _closePick();
+  }
+
   void _changed() {
     if (mounted && !_closed) setState(() {});
   }
@@ -154,7 +168,14 @@ class _RowPopoverState extends State<RowPopover> {
     _closePick();
   }
 
-  Widget _shown(BridgeField field, BridgeCell? held) {
+  Widget _shown(BridgeField field, BridgeCell? held) => AiValue(
+    state: _data.views.state,
+    mark: _mark(field),
+    named: true,
+    child: _plain(field, held),
+  );
+
+  Widget _plain(BridgeField field, BridgeCell? held) {
     final empty = switch (field.kind) {
       BridgeFieldKind.checkbox || BridgeFieldKind.formula => false,
       BridgeFieldKind.link => held == null || held.links.isEmpty,
@@ -261,14 +282,14 @@ class _RowPopoverState extends State<RowPopover> {
       BridgeFieldKind.select => _picked(
         field,
         held,
-        height: SelectPicker.heightFor(field.options.length),
+        height: SelectPicker.heightFor(field.options.length, _mark(field)),
         menu: () => SelectPicker(
           field: field,
           text: _pickText,
-          onPick: (option) {
-            _write(field, textValue(BridgeCellKind.select, option.id));
-            _closePick();
-          },
+          mark: _mark(field),
+          onClear: () => _pick(field, emptyValue),
+          onPick: (option) =>
+              _pick(field, textValue(BridgeCellKind.select, option.id)),
           onCreate: (name) {
             unawaited(_create(field, name));
             _closePick();
@@ -301,6 +322,7 @@ class _RowPopoverState extends State<RowPopover> {
         row: widget.row.id,
         title: rowTitle(widget.row, _data.database),
         worker: workerOn(widget.row),
+        fields: _data.database.fields,
         onRemove: () => _write(field, emptyValue),
         empty: Text('Not assigned', style: compactStyle(context.ws.textFaint)),
       ),
