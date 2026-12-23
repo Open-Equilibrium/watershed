@@ -86,7 +86,8 @@ After M3b add agent annotations and image versions as Media Blocks without chang
 #### M3c — Central sync, mobile and headless execution
 
 - Implement [resumable sync](docs/concept/V-Spec_Liquid.html#sync), human Roles and server retention and legal holds for purge. Show both concurrent field values after mockup approval. Decide how to keep concurrently applied App versions intact before sync.
-- Enforce read limits across concurrent additions (500 fields/options or paged/async reads, drawing element and point caps per page and overall). Initialize pre-tab Views once across devices. Recalculate affected Section values on Table/Page merges through the shared mutation and History path.
+- Decide before sync how both objects stay when two devices make the same ID, which leaves one: a capability set with its Area's ID, sets and Code documents with given IDs, one new file path in an App, an agent's Role or grant entry.
+- Enforce read limits across concurrent additions (500 fields/options or paged/async reads, drawing element and point caps per page and overall). Recalculate affected Section values on Table/Page merges through the shared mutation and History path.
 - Give each device a reserve of row numbers from the Sync Server, which learns neither prefix nor rows, and number a row added without one once the device is online (ADR-0386). The data needs no change.
 - After a merge, two Capabilities with the same name must not silently drop one from the export to hosts or let a set switch on the wrong one. Proposal: send neither, apply the rest and show it on both.
 - Add phone annotation, Phone preview, long-press handles, focused editing, and touch selection handles, magnifier and iOS cursor dragging in the [line field](GLOSSARY.md#pages-and-navigation).

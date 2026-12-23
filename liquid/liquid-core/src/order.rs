@@ -191,8 +191,7 @@ mod tests {
     use crate::model::{self, BLOCK, BLOCKS, KIND, SORT, VIEWS};
 
     fn ordered(blocks: &[(&str, &str, &str)]) -> Order {
-        let mut doc = model::document(&ActorId::random());
-        model::create_maps(&mut doc, &[BLOCKS, VIEWS]).unwrap();
+        let mut doc = crate::root_map::document(crate::root_map::PAGE, &ActorId::random());
         for &(block, kind, sort) in blocks {
             model::insert(&mut doc, BLOCKS, block, &[(KIND, kind)]).unwrap();
             let view = format!("v-{block}");

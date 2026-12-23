@@ -10,6 +10,7 @@ use serde_json::Value;
 use crate::app_draft::{AppDraft, AppVersion};
 use crate::model::{self, APP, APPS, AREA, NAME, PAGE, SORT, TABLES, TITLE, VIEWS};
 use crate::order::Order;
+use crate::root_map;
 use crate::store::Store;
 use crate::workspace::{Loaded, Workspace, Written};
 use crate::{
@@ -20,7 +21,7 @@ use crate::{
 pub use liquid_channel::MAX_APP_BYTES;
 
 pub(crate) const ENTRY: &str = "entry";
-const FILES: &str = "files";
+pub(crate) const FILES: &str = "files";
 pub(crate) const CONNECTIONS: &str = "connections";
 pub(crate) const OWNING_APP: &str = "app";
 
@@ -349,15 +350,21 @@ pub(crate) fn put_connections(
     doc: &mut AutoCommit,
     parent: &ObjId,
     bindings: &BTreeMap<String, BlockId>,
-) -> Result<ObjId, Error> {
-    if model::child(doc, parent, CONNECTIONS).is_some() {
-        doc.delete(parent, CONNECTIONS)?;
+) -> Result<(), Error> {
+    let map = match model::child(doc, parent, CONNECTIONS) {
+        Some(map) => map,
+        None => doc.put_object(parent, CONNECTIONS, ObjType::Map)?,
+    };
+    let held = read_connections(doc, parent);
+    for alias in held.keys().filter(|alias| !bindings.contains_key(*alias)) {
+        doc.delete(&map, alias)?;
     }
-    let map = doc.put_object(parent, CONNECTIONS, ObjType::Map)?;
     for (alias, table) in bindings {
-        doc.put(&map, alias, table.as_str())?;
+        if held.get(alias) != Some(table) {
+            doc.put(&map, alias, table.as_str())?;
+        }
     }
-    Ok(map)
+    Ok(())
 }
 
 pub(crate) fn read_connections(doc: &AutoCommit, app: &ObjId) -> BTreeMap<String, BlockId> {
@@ -510,7 +517,7 @@ impl<S: Store> Workspace<S> {
         name: &str,
     ) -> Result<Written, Error> {
         let doc = self.doc(&Document::Workspace)?;
-        let map = model::ensure_map(doc, APPS)?;
+        let map = model::top(doc, APPS)?;
         if model::live_in(doc, &map, app.as_str()).is_some() {
             return Ok(Written::default());
         }
@@ -646,8 +653,7 @@ impl<S: Store> Workspace<S> {
         entry: &str,
         files: &BTreeMap<String, String>,
     ) -> Result<AutoCommit, Error> {
-        let mut doc = model::document(&self.device);
-        model::create_maps(&mut doc, &[VIEWS])?;
+        let mut doc = root_map::document(root_map::APP, &self.device);
         doc.put(ROOT, ENTRY, entry)?;
         put_files(&mut doc, &ROOT, files)?;
         Ok(doc)
@@ -730,7 +736,7 @@ impl<S: Store> Workspace<S> {
         self.end_checks(block);
         let doc = self.app_doc(block)?;
         crate::app_draft::mirror_connection(doc, alias, Some(table))?;
-        let map = model::ensure_map(doc, CONNECTIONS)?;
+        let map = model::top(doc, CONNECTIONS)?;
         doc.put(&map, alias, table.as_str())?;
         Ok(Written::app(block))
     }

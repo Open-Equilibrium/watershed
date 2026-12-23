@@ -497,7 +497,7 @@ impl<S: Store> Workspace<S> {
                     marks.leaving += now.iter().filter(|block| !was.contains(block)).count();
                 }
                 Document::Table(table) => {
-                    let mut current = doc.get_heads();
+                    let mut current = crate::root_map::heads(doc);
                     let mut past = then.clone();
                     current.sort();
                     past.sort();

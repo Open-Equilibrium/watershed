@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use automerge::transaction::Transactable;
-use automerge::{AutoCommit, ObjId, ObjType, ROOT, ReadDoc, Value};
+use automerge::{AutoCommit, ObjId, ROOT, ReadDoc, Value};
 
 use crate::app::{ENTRY, put_connections, read_connections, read_files};
 use crate::database;
@@ -10,6 +10,7 @@ use crate::model::{
     self, APP, ATTACHMENT, BLOCK, BLOCKS, KIND, LANGUAGE, NAME, SIZE, SORT, STYLE, TABLE, TEXT,
     TILE, TITLE, TYPE, VIEWS,
 };
+use crate::root_map;
 use crate::row_page::id_of;
 use crate::store::Store;
 use crate::template::{
@@ -80,14 +81,33 @@ fn take(
     Ok(())
 }
 
-const ORIGINS: &str = "origins";
+const ORIGIN: &str = "origin/";
+const PAST_ORIGIN: &str = "origin0";
 
 pub(crate) fn keep_origins(doc: &mut AutoCommit, renamed: &[Renamed]) -> Result<(), Error> {
-    let origins = doc.put_object(ROOT, ORIGINS, ObjType::Map)?;
+    let mut kept = BTreeMap::new();
     for part in renamed.iter().filter(|part| part.origin != part.new) {
-        doc.put(&origins, part.origin.as_str(), part.new.as_str())?;
+        kept.insert(part.origin.clone(), part.new.clone());
+    }
+    let held = read_origins(doc);
+    for gone in held.keys().filter(|origin| !kept.contains_key(*origin)) {
+        doc.delete(ROOT, format!("{ORIGIN}{gone}"))?;
+    }
+    for (origin, new) in &kept {
+        if held.get(origin) != Some(new) {
+            doc.put(ROOT, format!("{ORIGIN}{origin}"), new.as_str())?;
+        }
     }
     Ok(())
+}
+
+fn read_origins(doc: &AutoCommit) -> BTreeMap<String, String> {
+    doc.map_range(ROOT, ORIGIN.to_owned()..PAST_ORIGIN.to_owned())
+        .filter_map(|item| {
+            let copy = model::string(doc, &ROOT, &item.key)?;
+            Some((item.key.strip_prefix(ORIGIN)?.to_owned(), copy))
+        })
+        .collect()
 }
 
 struct RowShown {
@@ -125,18 +145,7 @@ pub(crate) struct Chosen {
 
 impl<S: Store> Workspace<S> {
     fn origins(&mut self, template: &PageId) -> Result<BTreeMap<String, String>, Error> {
-        let doc = self.page_doc(template)?;
-        let Some(origins) = model::child(doc, &ROOT, ORIGINS) else {
-            return Ok(BTreeMap::new());
-        };
-        let mut found = BTreeMap::new();
-        for item in doc.map_range(&origins, ..) {
-            let origin = item.key.to_string();
-            if let Some(copy) = model::string(doc, &origins, &origin) {
-                found.insert(origin, copy);
-            }
-        }
-        Ok(found)
+        Ok(read_origins(self.page_doc(template)?))
     }
 
     pub(crate) fn chosen(&mut self, page: &PageId, with: &Copied) -> Result<Chosen, Error> {
@@ -411,8 +420,7 @@ impl<S: Store> Workspace<S> {
         threads: Threads,
         names: &Names,
     ) -> Result<AutoCommit, Error> {
-        let mut target = model::document(&self.device);
-        model::create_maps(&mut target, &[BLOCKS, VIEWS])?;
+        let mut target = root_map::document(root_map::PAGE, &self.device);
         let mut joined = Vec::new();
         for view in views {
             joined.push(self.whole_joined(page, view)?);
@@ -432,8 +440,14 @@ impl<S: Store> Workspace<S> {
                             Some(keys) => take(source, &from, &mut target, &to, keys, names)?,
                             None => patch::copy(source, &from, &mut target, &to, names)?,
                         }
-                        if view.kind == BlockKind::Conversation {
-                            crate::conversation::keep_seen(&mut target, &to)?;
+                        match view.kind {
+                            BlockKind::Conversation => {
+                                crate::conversation::begin(&mut target, &to)?;
+                            }
+                            BlockKind::Media => {
+                                crate::drawing::begin(&mut target, &to)?;
+                            }
+                            _ => {}
                         }
                     }
                     BLOCK
@@ -469,8 +483,7 @@ impl<S: Store> Workspace<S> {
             .get(crate::app::OWNING_APP)
             .filter(|app| names.knows(app))
             .map(|app| BlockId::stored(&names.of(app)));
-        let mut doc = model::document(&self.device);
-        model::create_maps(&mut doc, &[BLOCKS, VIEWS])?;
+        let mut doc = root_map::document(root_map::TABLE, &self.device);
         database::copy(
             self.table_doc(table)?,
             table,

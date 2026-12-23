@@ -177,7 +177,7 @@ pub(crate) fn insert(
     fields: &[(&str, &str)],
     on: bool,
 ) -> Result<AutomationId, Error> {
-    let map = model::ensure_map(doc, AUTOMATIONS)?;
+    let map = model::top(doc, AUTOMATIONS)?;
     let held = model::sorted_in(doc, &map);
     if held.len() >= MAX_AUTOMATIONS {
         return Err(Error::TooMany);
