@@ -5,7 +5,7 @@ import 'package:liquid/src/workspace/formula_field.dart';
 import 'package:liquid/src/workspace/formula_text.dart';
 
 import 'focus_kit.dart';
-import 'page_kit.dart';
+import 'core_kit.dart';
 
 const amount = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 const half = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
@@ -27,7 +27,7 @@ const line =
     '{aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.cccccccccccccccccccccccccccccccc}';
 
 void main() {
-  final kit = PageKit();
+  final kit = CoreKit();
   final menu = find.byKey(const Key('field menu'));
   Finder inMenu(Finder finder) => inside(menu, finder);
 
@@ -95,7 +95,7 @@ void main() {
     await key(tester, .enter);
 
     expect(kit.applied(.setFieldFormula).map((set) => set.text), [
-      '{$amount} * 2',
+      '{${kit.id(amount)}} * 2',
     ]);
   });
 

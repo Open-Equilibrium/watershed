@@ -2,10 +2,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/workspace/paste.dart';
 
-import 'page_kit.dart';
+import 'core_kit.dart';
 
 void main() {
-  final kit = PageKit(statusBar: true);
+  final kit = CoreKit(statusBar: true);
 
   Future<void> shifted(WidgetTester tester, LogicalKeyboardKey key) async {
     await tester.sendKeyDownEvent(.shiftLeft);
@@ -14,9 +14,7 @@ void main() {
     await tester.pump();
   }
 
-  List<String> blocks() => [
-    for (final view in kit.fake.views[kit.page]!) view.id,
-  ];
+  List<String> blocks() => [for (final view in kit.views) view.id];
 
   testWidgets(
     '⇧↓ past a Section’s end takes the next Blocks whole, and ⌫ removes them as one Action',
@@ -33,7 +31,7 @@ void main() {
       expect(views.blockRange.value, (anchor: ids[0], extent: ids[1]));
       await key(tester, .backspace);
       await tester.pumpAndSettle();
-      expect(kit.fake.sectionsOf(kit.page), [
+      expect(kit.core.sectionsOf(kit.page), [
         ['Later'],
       ]);
       expect(views.blockRange.value, isNull);
@@ -59,7 +57,7 @@ void main() {
     await tester.sendKeyEvent(.keyC);
     await tester.sendKeyUpEvent(.metaLeft);
     await tester.pump();
-    expect(written, ['Plan\n\nLater']);
+    expect(written, ['Plan\n\n```\nlet x = 1;\n```\n\nLater\n']);
     await key(tester, .escape);
     expect(views.blockRange.value, isNull);
     expect(ids.length, 3);

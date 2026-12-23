@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/chart.dart';
-import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/calculation_block.dart';
 import 'package:liquid/src/workspace/chart_block.dart';
 import 'package:liquid/src/workspace/math_block.dart';
@@ -12,7 +11,7 @@ import 'package:liquid/src/workspace/text_edit.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'focus_kit.dart';
-import 'page_kit.dart';
+import 'core_kit.dart';
 
 typedef _Writing = ({
   List<Part> parts,
@@ -22,13 +21,13 @@ typedef _Writing = ({
 });
 
 void main() {
-  final kit = PageKit();
+  final kit = CoreKit();
 
   Finder titleIn(Type block) => find
       .descendant(of: find.byType(block), matching: find.byType(TextField))
       .first;
-  String textOf(int index) => kit.fake.texts[kit.blockAt(index)]!;
-  String titleOf(int index) => kit.fake.views[kit.page]![index].title;
+  String textOf(int index) => kit.codeText(kit.blockAt(index));
+  String titleOf(int index) => kit.views[index].title;
   Future<void> nothing(WidgetTester tester) async {}
   Future<void> openPage(WidgetTester tester, OpenPage open) async {
     kit.workspace.open.value = open;
@@ -47,17 +46,13 @@ void main() {
       parts: const [TextPart('x')],
       open: (tester) async {
         await kit.workspace.apply(
-          mutation(
-            .turnIntoMath,
-            page: kit.page,
-            view: kit.fake.views[kit.page]!.first.id,
-          ),
+          mutation(.turnIntoMath, page: kit.page, view: kit.views.first.id),
         );
         await tester.pumpAndSettle();
         await tap(tester, find.byType(MathBlock));
       },
       field: find.byKey(const Key('math source')),
-      stored: () => textOf(0),
+      stored: () => kit.mathText(kit.blockAt(0)),
     ),
     'a Table View title': (
       parts: const [TablePart([])],
@@ -81,25 +76,22 @@ void main() {
       parts: const [TextPart('x')],
       open: nothing,
       field: find.byKey(const Key('page-title')),
-      stored: () => kit.fake.pages.values.first
-          .firstWhere((page) => page.id == kit.page)
-          .title,
+      stored: () => kit.pages.firstWhere((page) => page.id == kit.page).title,
     ),
     'a Table name': (
       parts: const [TablePart([])],
-      open: (tester) => openPage(tester, .table(kit.fake.tables.single.id)),
+      open: (tester) => openPage(tester, .table(kit.core.tables.single.id)),
       field: find.byKey(const Key('table page name')),
-      stored: () => kit.fake.tables.single.name,
+      stored: () => kit.core.tables.single.name,
     ),
     'a Source name': (
       parts: const [TextPart('x')],
       open: (tester) async {
-        final area = kit.fake.areas.single.id;
-        final source = await kit.fake.addSource(area: area, path: '/docs');
-        await openPage(tester, .source(area, source));
+        final area = kit.core.areas.single.id;
+        await openPage(tester, .source(area, kit.core.addSource('docs')));
       },
       field: find.byKey(const Key('source name')),
-      stored: () => kit.fake.sourceList.values.first.single.name,
+      stored: () => kit.core.sourcesOf(kit.core.areas.single.id).single.name,
     ),
     'the Workspace name': (
       parts: const [TextPart('x')],
@@ -107,7 +99,7 @@ void main() {
         await tap(tester, find.byKey(const Key('current workspace')));
       },
       field: find.byKey(const Key('workspace name')),
-      stored: () => kit.fake.name,
+      stored: () => kit.core.name,
     ),
     'the Workspace name in Settings': (
       parts: const [TextPart('x')],
@@ -119,7 +111,7 @@ void main() {
         );
       },
       field: find.byKey(const Key('settings workspace name')),
-      stored: () => kit.fake.name,
+      stored: () => kit.core.name,
     ),
   };
 
@@ -250,7 +242,7 @@ void main() {
         await tester.pumpAndSettle();
         await tester.pumpWidget(const SizedBox());
         await tester.pumpAndSettle();
-        expect(textOf(0), 'ax+1', reason: how);
+        expect(writing.stored(), 'ax+1', reason: how);
       }
     });
   }
@@ -284,18 +276,23 @@ void main() {
     tester,
   ) async {
     await kit.show(tester, const [CodePart('x')]);
-    kit.fake.deferReads(.code);
-    kit.fake.announce(
-      BridgeResource(kind: .block, page: kit.page, block: kit.blockAt(0)),
+    kit.core.deferReads(.code);
+    kit.change(
+      mutation(
+        .setCodeLanguage,
+        page: kit.page,
+        block: kit.blockAt(0),
+        text: 'dart',
+      ),
     );
     await tester.pump();
-    expect(kit.fake.deferred, isNotEmpty);
-    kit.fake.gate = Completer();
+    expect(kit.core.deferred, isNotEmpty);
+    kit.core.gate = Completer();
     await typeCode(tester, 'xy');
-    kit.fake.resumeReads();
+    kit.core.resumeReads();
     await tester.pumpAndSettle();
     expect(shownCode(tester), 'xy');
-    kit.fake.gate!.complete();
+    kit.core.gate!.complete();
     await tester.pumpAndSettle();
     expect(shownCode(tester), 'xy');
     expect(textOf(0), 'xy');
@@ -305,7 +302,7 @@ void main() {
     tester,
   ) async {
     await kit.show(tester, const [CodePart('x')]);
-    kit.fake.refuseNext = 1;
+    kit.core.refuseNext = 1;
     await typeCode(tester, 'xy');
     await tester.pumpAndSettle();
     expect((shownCode(tester), textOf(0)), ('x', 'x'));
@@ -319,18 +316,18 @@ void main() {
   ) async {
     final chart = writings['a Chart title']!;
     await compose(tester, chart);
-    kit.fake.gate = Completer();
-    kit.fake.refuseNext = 1;
+    kit.core.gate = Completer();
+    kit.core.refuseNext = 1;
     await typeInto(tester, chart.field, 'draft');
     await composeText(tester, 'draft+1', 5);
-    kit.fake.gate!.complete();
+    kit.core.gate!.complete();
     await tester.pumpAndSettle();
     expect(shown(tester, chart.field), 'draft+1');
     FocusManager.instance.primaryFocus!.unfocus();
     await tester.pumpAndSettle();
     expect(chart.stored(), 'draft+1');
 
-    kit.fake.refuseNext = 1;
+    kit.core.refuseNext = 1;
     await typeInto(tester, chart.field, 'refused');
     expect(shown(tester, chart.field), 'draft+1');
   });
@@ -338,11 +335,11 @@ void main() {
   testWidgets('a refused title typed again is sent again', (tester) async {
     final chart = writings['a Chart title']!;
     await compose(tester, chart);
-    kit.fake.gate = Completer();
-    kit.fake.refuseNext = 1;
+    kit.core.gate = Completer();
+    kit.core.refuseNext = 1;
     await typeInto(tester, chart.field, 'draft');
     await composeText(tester, 'draft+1', 5);
-    kit.fake.gate!.complete();
+    kit.core.gate!.complete();
     await tester.pumpAndSettle();
     await typeInto(tester, chart.field, 'draft');
     expect((shown(tester, chart.field), chart.stored()), ('draft', 'draft'));
@@ -357,7 +354,7 @@ void main() {
       mutation(
         .renameView,
         page: kit.page,
-        view: kit.fake.views[kit.page]!.first.id,
+        view: kit.views.first.id,
         text: 'Elsewhere',
       ),
     );
