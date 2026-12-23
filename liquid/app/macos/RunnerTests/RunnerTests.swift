@@ -264,20 +264,22 @@ class RunnerTests: XCTestCase {
             engine.draw({ source, colors, room: 600, density: 2, font: 'serif', mono: 'monospace', large: false });
             const { type, image, width, message } = await next();
             if (!image) return report(refused ? type : `${type} ${message}`);
-            const picture = await createImageBitmap(new Blob([fromBase64(image)]));
+            const picture = new Image();
+            picture.src = `data:image/png;base64,${image}`;
+            await picture.decode();
             const canvas = document.createElement('canvas');
-            [canvas.width, canvas.height] = [picture.width, picture.height];
-            const context = canvas.getContext('2d');
+            [canvas.width, canvas.height] = [picture.naturalWidth, picture.naturalHeight];
+            const context = canvas.getContext('2d', { willReadFrequently: true });
             context.drawImage(picture, 0, 0);
-            const { data } = context.getImageData(0, 0, picture.width, picture.height);
+            const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
             let dark = 0, inked = 0, darkest = 255;
             for (let at = 0; at < data.length; at += 4) {
               dark += data[at + 3] > 128 && data[at + 1] < 128;
               inked += data[at + 3] > 0;
               if (data[at + 3] > 128) darkest = Math.min(darkest, data[at + 1]);
             }
-            const sized = picture.width === Math.round(width * 2);
-            const measured = `${picture.width}x${picture.height} for ${width}, ${dark} dark, ${inked} inked, darkest ${darkest}`;
+            const sized = canvas.width === Math.round(width * 2);
+            const measured = `${canvas.width}x${canvas.height} for ${width}, ${dark} dark, ${inked} inked, darkest ${darkest}`;
             report(`${type} ${sized} ${dark > 100}${sized && dark > 100 ? '' : `: ${measured}`}`);
           };
           await drawn('flowchart LR\n A --> B');
