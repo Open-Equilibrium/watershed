@@ -225,6 +225,15 @@ class CoreWorkspace() implements CoreCalls {
   Iterable<Map<String, dynamic>> called(String name) =>
       calls.where((call) => call.name == name).map((call) => call.args);
 
+  List<BridgeResource> get followed {
+    final closed = {for (final call in called('close')) call['subscription']};
+    return [
+      for (final call in called('subscribe'))
+        if (!closed.contains(call['subscription']))
+          call['resource'] as BridgeResource,
+    ];
+  }
+
   Completer<void>? gate;
   Set<BridgeMutationKind>? gatedKinds;
   Completer<void>? ackGate;
@@ -253,6 +262,10 @@ class CoreWorkspace() implements CoreCalls {
       if (!read.isCompleted) read.complete();
     }
   }
+
+  @override
+  void begins(String name, Map<String, dynamic> args) =>
+      calls.add((name: name.replaceFirst('LiquidWorkspace_', ''), args: args));
 
   @override
   Future<T> through<T>(

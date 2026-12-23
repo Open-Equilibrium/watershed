@@ -8,19 +8,19 @@ import 'package:liquid/src/workspace/pending_setup.dart';
 import 'package:liquid/src/workspace/same_content.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
-import 'fake_workspace.dart' hide changed;
+import 'core_workspace.dart';
 import 'row_agents_kit.dart';
 
 void main() {
   const start = ['a', 'b', 'c'];
-  late FakeWorkspace fake;
+  late CoreWorkspace core;
   late WorkspaceState state;
   late List<String> stored;
   late List<String> told;
 
   setUp(() {
-    fake = FakeWorkspace();
-    state = WorkspaceState(fake);
+    core = CoreWorkspace();
+    state = WorkspaceState(core.bridge);
     addTearDown(state.dispose);
     stored = start;
     told = [];
@@ -84,24 +84,24 @@ void main() {
   }
 
   test('what follows an edit waits until it is read and written', () async {
-    for (final (act, done) in [
-      (state.undo, () => fake.undos),
-      (state.redo, () => fake.redos),
-      (() => state.keep(['a']), () => fake.kept.length),
-      (() => state.revertChanges(['a']), () => fake.reverted.length),
-      (() => state.press('t', 'r', 'f'), () => fake.pressed.length),
-      (() => state.testAutomation('a'), () => fake.tested.length),
+    for (final (act, call) in [
+      (state.undo, 'undo'),
+      (state.redo, 'redo'),
+      (() => state.keep([]), 'keep'),
+      (() => state.revertChanges([]), 'revert'),
+      (() => state.press('t', 'r', 'f'), 'press'),
+      (() => state.testAutomation('a'), 'test'),
     ]) {
       stored = start;
       state.setups.clear();
       final write = Completer<void>();
       final edit = drop(0, until: write.future);
-      final acted = act();
+      final acted = act().then((_) {}, onError: (Object _) {});
       await pumpEventQueue();
-      expect(done(), 0);
+      expect(core.called(call), isEmpty);
       write.complete();
       await Future.wait([edit, acted]);
-      expect(done(), 1);
+      expect(core.called(call), hasLength(1), reason: call);
     }
   });
 

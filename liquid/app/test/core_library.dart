@@ -71,6 +71,8 @@ abstract interface class CoreCalls() {
     T Function() run,
   );
 
+  void begins(String name, Map<String, dynamic> args);
+
   Completer<void>? get uploadGate;
 }
 
@@ -176,8 +178,13 @@ class CoreLibrary._() {
   }
 
   Future<S> _execute<S, E extends Object>(NormalTask<S, E> task) {
+    final calls = switch (task.argValues.firstOrNull) {
+      final LiquidWorkspace workspace => _calls[workspace],
+      _ => null,
+    };
     if (task.argValues.lastOrNull case final RustStreamSink<dynamic> sink) {
       _sink = sink;
+      calls?.begins(task.constMeta.debugName, task.argMap);
       return Future.sync(() => _run(task));
     }
     if (_direct) {
@@ -188,10 +195,6 @@ class CoreLibrary._() {
       }
       return Completer<S>().future;
     }
-    final calls = switch (task.argValues.firstOrNull) {
-      final LiquidWorkspace workspace => _calls[workspace],
-      _ => null,
-    };
     return calls == null
         ? Future.sync(() => _run(task))
         : calls.through(
