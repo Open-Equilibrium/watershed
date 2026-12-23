@@ -228,25 +228,18 @@ impl<S: Store> Workspace<S> {
                     }
                     self.refuse_repository_clash(&repositories)?;
                     touched.extend(self.remark_row_pages(&stepped, &rows, &mut parts)?);
+                    let runs: Vec<&ActionId> = match kind {
+                        RevertKind::Redo => Vec::new(),
+                        _ => actions.iter().filter_map(run_of).collect(),
+                    };
+                    let stopped = self.stop_reverted(&runs, &mut touched)?;
                     let left = Left { cells: taken.left };
                     let action = action(taken.copied);
-                    self.settle((action, left), touched, before, &parts)
+                    let mut applied = self.settle((action, left), touched, before, &parts)?;
+                    applied.changed.extend(stopped);
+                    Ok(applied)
                 });
-        let mut applied = match written {
-            Ok(applied) => applied,
-            Err(error) => {
-                self.rollback();
-                return Err(error);
-            }
-        };
-        if kind != RevertKind::Redo {
-            let runs: Vec<&ActionId> = actions.iter().filter_map(run_of).collect();
-            match self.stop_reverted(&runs) {
-                Ok(changed) => applied.changed.extend(changed),
-                Err(_) => applied.changed.push(crate::Changed::Asks),
-            }
-        }
-        Ok(applied)
+        written.inspect_err(|_| self.rollback())
     }
 
     fn take_back(
@@ -386,6 +379,9 @@ impl<S: Store> Workspace<S> {
         touched.dedup();
         let id = action.id.clone();
         self.record(action, &touched, Vec::new(), index)?;
+        if self.anything_waits().unwrap_or(true) {
+            changed.push(crate::Changed::Asks);
+        }
         Ok(Applied {
             action: id,
             created: None,

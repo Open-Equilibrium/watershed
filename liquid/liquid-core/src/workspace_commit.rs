@@ -247,6 +247,7 @@ impl<S: Store> Workspace<S> {
         }
         self.record(action, &written.touched, Vec::new(), index)?;
         let ran = self.run_fired(&actor, &fired, &id, &mut written.changed);
+        self.tell_woken(&mut written.changed);
         Ok(Applied {
             action: id,
             created: written.created,

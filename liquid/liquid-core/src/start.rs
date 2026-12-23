@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use serde::{Deserialize, Serialize};
 
 use crate::assign::{MAX_NAME, agent_field, fingerprint, known, on_one_line};
@@ -637,14 +639,14 @@ impl<S: Store> Workspace<S> {
         table: &BlockId,
         removed: bool,
     ) -> Result<Vec<Write>, Error> {
-        let rows: Vec<RowId> = match known(self.database_index(table))? {
-            Some((_, index)) if !removed => index.rows.iter().map(|row| row.id.clone()).collect(),
-            _ => Vec::new(),
+        let rows: HashSet<String> = match known(self.database_index(table))? {
+            Some((_, index)) if !removed => {
+                let rows = index.rows.iter();
+                rows.map(|row| row.id.to_string()).collect()
+            }
+            _ => HashSet::new(),
         };
-        let gone = |id: &str| {
-            let row = id.split(' ').next().unwrap_or(id);
-            !rows.iter().any(|kept| kept.as_str() == row)
-        };
+        let gone = |id: &str| !rows.contains(id.split(' ').next().unwrap_or(id));
         let mut forgotten = Vec::new();
         let prefix = format!("{table} ");
         for kind in [KeptKind::Start, KeptKind::Run, KeptKind::Assigned] {

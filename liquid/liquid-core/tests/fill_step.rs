@@ -8,10 +8,10 @@ use liquid_core::{
     AiMark, Answer, Applied, Ask, AskState, Asking, Assign, Assignee, AutomationId,
     AutomationSetup, AutomationStep, BlockId,
     Cell::{self, *},
-    Choice, Created, Document, Entry, EntryQuery, Error, FieldId, FieldKind as Kind, Fill, Filter,
-    Grant, KeptKind, MAX_FAILURES, MarkState, Match, MemoryStore, ModelPick,
+    Changed, Choice, Created, Document, Entry, EntryQuery, Error, FieldId, FieldKind as Kind, Fill,
+    Filter, Grant, KeptKind, MAX_FAILURES, MarkState, Match, MemoryStore, ModelPick,
     Mutation::{self, *},
-    NewThread, OptionId, Place, Purge, Ran, RoleSetup, Row, RowId, RowsWaiting,
+    NewThread, OptionId, Place, Purge, Ran, RoleSetup, Row, RowId, RowQuery, RowsWaiting, Sort,
     Step::{self, Notify, Set},
     Store, Target, Template, ThreadPermissions, Trial, Trigger, Unsure, Work, Write,
 };
@@ -475,6 +475,21 @@ fn a_row_that_fails_goes_behind_the_others_and_is_shown_as_failed_after_three_ti
 }
 
 #[test]
+fn a_failure_of_an_outdated_question_does_not_count_against_the_changed_one() {
+    let mut d = Desk::filling(|_| Vec::new());
+    d.add("Slow list");
+    for at in 0..=MAX_FAILURES {
+        let (id, question, _) = d.next();
+        d.set(&d.name.clone(), Text(format!("Slow list {at}")));
+        assert!(!d.w.unanswered(&id, question, "It stopped").unwrap());
+    }
+    let (id, question, ask) = d.next();
+    assert_eq!(ask.row[0].1, format!("Slow list {MAX_FAILURES}"));
+    assert!(d.w.unanswered(&id, question, "It stopped").unwrap());
+    assert_eq!(d.w.asks().unwrap()[0].state, AskState::Ready);
+}
+
+#[test]
 fn an_answer_that_does_not_fit_the_question_is_refused_and_the_row_keeps_waiting() {
     let mut d = Desk::filling(|_| Vec::new());
     d.add("Slow list");
@@ -489,6 +504,8 @@ fn an_answer_that_does_not_fit_the_question_is_refused_and_the_row_keeps_waiting
         &[answer(&[255, 75])],
         &[answer(&[0, 0])],
         &[answer(&[34, 33])],
+        &[answer(&[50, 51])],
+        &[answer(&[50, 49])],
         &[unsure(100)],
         &[answer(&[50, 50]), answer(&[50, 50])],
     ];
@@ -504,8 +521,6 @@ fn an_answer_that_does_not_fit_the_question_is_refused_and_the_row_keeps_waiting
 #[test]
 fn the_persons_limit_decides_what_stays_open() {
     let cases = [
-        &[answer(&[50, 51])],
-        &[answer(&[50, 49])],
         (Unsure::FillAll, [34, 33], Some(33), true),
         (Unsure::Below60, [59, 41], None, false),
         (Unsure::Below60, [60, 40], None, true),
@@ -680,7 +695,12 @@ fn reverting_a_run_keeps_and_counts_the_values_a_person_changed_since() {
         assert_eq!(reverted.left.cells, changed);
         for (at, row) in rows.iter().enumerate() {
             d.row = row.id.clone();
-            assert_eq!(d.cell(&d.priority.clone()) != Empty, at < changed);
+            let kept = match at {
+                _ if at >= changed => Empty,
+                0 => Select(d.high.clone()),
+                _ => Select(d.low.clone()),
+            };
+            assert_eq!(d.cell(&d.priority.clone()), kept);
             assert_eq!(d.mark(), None);
         }
     }
@@ -754,6 +774,85 @@ fn a_reverted_wait_asks_nothing_more() {
     let actions = d.entries().remove(0).actions;
     d.w.revert(&owner(), &actions).unwrap();
     assert!(d.w.asks().unwrap().is_empty());
+}
+
+#[test]
+fn a_waiting_row_that_cannot_be_read_is_shown_and_kept_until_the_person_decides() {
+    for again in [true, false] {
+        let mut d = Desk::filling(|_| Vec::new());
+        d.add("Slow list");
+        let mut store = d.w.into_store();
+        let (id, _) = store.kept_under(KeptKind::Run, "").unwrap().remove(0);
+        let unreadable = Write::Keep {
+            kind: KeptKind::Run,
+            id,
+            value: Some("{}".into()),
+        };
+        store.migrate(&[unreadable]).unwrap();
+        d.w = Workspace::open(store).unwrap();
+        d.w.set_computer(MAC);
+        let automation = d.automation.clone().unwrap();
+        assert_eq!(d.w.next_work(true).unwrap(), Work::Idle);
+        assert_eq!(d.w.rows_to_fill(&automation).unwrap(), 1);
+        let (table, row) = (d.table.clone(), d.row.clone());
+        let tried = d.w.test(&owner(), &automation).unwrap();
+        let refused = tried.outcome.unwrap_err();
+        assert!(refusal(&refused).contains("cannot read"), "{refused:?}");
+        let shown = d.w.asks().unwrap();
+        assert_eq!(shown.len(), 1);
+        assert!(matches!(&shown[0].state, AskState::Failed(_)));
+        assert_eq!((&shown[0].table, &shown[0].row), (&table, &row));
+        assert_eq!(
+            (&shown[0].title[..], &shown[0].name[..]),
+            ("Slow list", "Triage")
+        );
+        let ids = [shown[0].id.clone()];
+        if again {
+            d.w.confirm_asks(&ids, &[]).unwrap();
+            assert!(d.waits());
+            d.answers(&[&[90, 10]]).outcome.unwrap();
+            assert_eq!(d.cell(&d.priority.clone()), Select(d.high.clone()));
+        } else {
+            d.w.confirm_asks(&[], &ids).unwrap();
+            assert_eq!(d.mark(), None);
+        }
+        assert!(d.w.asks().unwrap().is_empty());
+    }
+}
+
+#[test]
+fn what_ends_or_wakes_a_waiting_run_says_that_waiting_rows_changed() {
+    let mut d = Desk::filling(|_| Vec::new());
+    let automation = d.automation.clone().unwrap();
+    let switch = |on| SetAutomationOn {
+        automation: automation.clone(),
+        on,
+    };
+    let changed = d.setup(vec![d.fill(&[&d.urgent]).into()]);
+    let told = |applied: &Applied| applied.changed.contains(&Changed::Asks);
+    assert!(!told(&apply(&mut d.w, switch(false)).unwrap()));
+    apply(&mut d.w, switch(true)).unwrap();
+    d.add("Slow list");
+    let (block, row) = (d.table.clone(), d.row.clone());
+    let elsewhere = d.w.rows(&block, &all()).unwrap().rows[0].id.clone();
+    assert!(told(&apply(&mut d.w, switch(false)).unwrap()));
+    assert!(told(&d.w.undo(&owner()).unwrap().unwrap()));
+    let remove = |row| RemoveRow {
+        block: block.clone(),
+        row,
+    };
+    assert!(!told(&apply(&mut d.w, remove(elsewhere)).unwrap()));
+    assert!(told(&apply(&mut d.w, remove(row)).unwrap()));
+    assert!(told(&d.w.undo(&owner()).unwrap().unwrap()));
+    let setup = Box::new(changed);
+    let set = SetAutomation {
+        automation: automation.clone(),
+        setup,
+    };
+    assert!(told(&apply(&mut d.w, set).unwrap()));
+    assert!(told(
+        &apply(&mut d.w, RemoveAutomation { automation }).unwrap()
+    ));
 }
 
 #[test]
@@ -831,6 +930,97 @@ fn a_field_two_automations_wait_to_fill_is_filled_once() {
     ran(d.w.ask(second).unwrap()).outcome.unwrap();
     assert_eq!(d.cell(&d.priority.clone()), Select(d.high.clone()));
     assert!(d.w.asks().unwrap().is_empty());
+}
+
+#[test]
+fn a_row_is_not_marked_for_an_automation_that_changed_since_it_waited() {
+    let mut d = Desk::new();
+    let step = d.fill(&[&d.priority]);
+    let mut automations = Vec::new();
+    for _ in 0..2 {
+        d.automation = None;
+        d.save(vec![step.clone().into()]).unwrap();
+        let automation = d.automation.clone().unwrap();
+        d.w.fill_empty_rows(&owner(), &automation).unwrap();
+        automations.push(automation);
+    }
+    d.automation = Some(automations[0].clone());
+    d.change_fill(|fill| fill.instruction = "High for outages".into());
+    let mut asks = d.w.asks().unwrap().into_iter();
+    let later = asks.find(|waiting| waiting.automation == automations[1]);
+    d.w.confirm_asks(&[], &[later.unwrap().id]).unwrap();
+    assert_eq!(d.mark(), None);
+}
+
+#[test]
+fn a_waiting_row_is_known_as_ones_own_however_the_rows_are_read() {
+    let mut d = Desk::filling(|_| Vec::new());
+    d.add("Slow list");
+    let (block, row) = (d.table.clone(), d.row.clone());
+    let twice = field(&mut d.w, &block, "Twice", Kind::Formula);
+    let formula = SetFieldFormula {
+        block: block.clone(),
+        field: twice.clone(),
+        formula: format!("{{{}}} * 2", d.points),
+    };
+    apply(&mut d.w, formula).unwrap();
+    let own = |row: &Row| {
+        let mut states = row.marks.iter().map(|(_, mark)| &mark.state);
+        states.any(|state| matches!(state, MarkState::Waits { here: true, .. }))
+    };
+    for limit in [usize::MAX, 10] {
+        let query = RowQuery {
+            limit,
+            sorts: vec![Sort {
+                field: twice.clone(),
+                descending: false,
+            }],
+            ..all()
+        };
+        let read = d.w.rows(&block, &query).unwrap().rows;
+        let groups = d.w.groups(&block, &query, &twice).unwrap().groups;
+        let grouped = groups.into_iter().flat_map(|group| group.rows);
+        for rows in [read, grouped.collect()] {
+            let found = rows.iter().find(|known| known.id == row).unwrap();
+            assert!(own(found), "{limit}");
+        }
+    }
+}
+
+#[test]
+fn reverting_two_runs_that_wait_for_one_field_leaves_no_waiting_mark() {
+    let mut d = Desk::new();
+    let step = d.fill(&[&d.priority]);
+    let mut actions = Vec::new();
+    for _ in 0..2 {
+        d.automation = None;
+        d.save(vec![step.clone().into()]).unwrap();
+        let automation = d.automation.clone().unwrap();
+        d.w.fill_empty_rows(&owner(), &automation).unwrap();
+        actions.extend(d.entries().remove(0).actions);
+    }
+    d.w.revert(&owner(), &actions).unwrap();
+    assert_eq!(d.mark(), None);
+    assert!(d.w.asks().unwrap().is_empty());
+}
+
+#[test]
+fn a_run_that_ends_leaves_what_waits_on_another_computer() {
+    let mut d = Desk::filling(|_| Vec::new());
+    d.add("Slow list");
+    let mut store = d.w.into_store();
+    let replica = Write::Keep {
+        kind: KeptKind::Replica,
+        id: String::new(),
+        value: Some("another".into()),
+    };
+    store.migrate(&[replica]).unwrap();
+    d.w = Workspace::open(store).unwrap();
+    let ids: Vec<_> = d.w.asks().unwrap().into_iter().map(|run| run.id).collect();
+    d.w.confirm_asks(&[], &ids).unwrap();
+    assert!(d.w.asks().unwrap().is_empty());
+    let waiting = d.w.rows_waiting(&d.table.clone()).unwrap();
+    assert_eq!(waiting.iter().map(|known| known.rows).sum::<usize>(), 1);
 }
 
 #[test]
@@ -926,6 +1116,46 @@ fn history_pages_neither_repeat_a_run_nor_lose_what_lies_between() {
             .count(),
         1
     );
+}
+
+#[test]
+fn a_reverted_run_has_the_same_title_however_little_was_loaded() {
+    let mut d = Desk::new();
+    let step = d.fill(&[&d.priority]);
+    d.add("One");
+    d.add("Two");
+    d.save(vec![step.into()]).unwrap();
+    let automation = d.automation.clone().unwrap();
+    d.w.fill_empty_rows(&owner(), &automation).unwrap();
+    for percents in [[90, 10], [50, 50], [5, 95]] {
+        d.answers(&[&percents]);
+    }
+    for at in 0..70 {
+        d.set(&d.points.clone(), Number(f64::from(at)));
+    }
+    let filled = d
+        .entries()
+        .into_iter()
+        .find(|entry| entry.actions.len() == 4);
+    let filled = filled.unwrap();
+    let title = "Filled in “Priority” in 2 of 3 rows with AI, 1 not sure";
+    assert_eq!(filled.title, title);
+    d.w.revert(&owner(), &filled.actions).unwrap();
+    d.w.undo(&owner()).unwrap().unwrap();
+    d.w.redo(&owner()).unwrap().unwrap();
+    let whole = d.entries();
+    for (at, begins) in ["Redo: Reverted: ", "Undo: Reverted: ", "Reverted: "]
+        .into_iter()
+        .enumerate()
+    {
+        assert_eq!(whole[at].title, format!("{begins}{title}"));
+        let query = EntryQuery {
+            before: at.checked_sub(1).map(|at| whole[at].cursor.clone()),
+            ..everything(1)
+        };
+        let alone = d.w.entries(&query).unwrap().entries.remove(0);
+        assert_eq!(alone.title, whole[at].title);
+    }
 }
 
 #[test]
@@ -1120,46 +1350,6 @@ fn only_fields_that_can_be_answered_are_accepted() {
     let itself = broken(|fill| fill.read = fill.fill.clone());
     assert_eq!(d.save(too_long), Err(Error::TooLong));
     assert_eq!(d.save(too_many), Err(Error::TooMany));
-#[test]
-fn a_reverted_run_has_the_same_title_however_little_was_loaded() {
-    let mut d = Desk::new();
-    let step = d.fill(&[&d.priority]);
-    d.add("One");
-    d.add("Two");
-    d.save(vec![step.into()]).unwrap();
-    let automation = d.automation.clone().unwrap();
-    d.w.fill_empty_rows(&owner(), &automation).unwrap();
-    for percents in [[90, 10], [50, 50], [5, 95]] {
-        d.answers(&[&percents]);
-    }
-    for at in 0..70 {
-        d.set(&d.points.clone(), Number(f64::from(at)));
-    }
-    let filled = d
-        .entries()
-        .into_iter()
-        .find(|entry| entry.actions.len() == 4);
-    let filled = filled.unwrap();
-    let title = "Filled in “Priority” in 2 of 3 rows with AI, 1 not sure";
-    assert_eq!(filled.title, title);
-    d.w.revert(&owner(), &filled.actions).unwrap();
-    d.w.undo(&owner()).unwrap().unwrap();
-    d.w.redo(&owner()).unwrap().unwrap();
-    let whole = d.entries();
-    for (at, begins) in ["Redo: Reverted: ", "Undo: Reverted: ", "Reverted: "]
-        .into_iter()
-        .enumerate()
-    {
-        assert_eq!(whole[at].title, format!("{begins}{title}"));
-        let query = EntryQuery {
-            before: at.checked_sub(1).map(|at| whole[at].cursor.clone()),
-            ..everything(1)
-        };
-        let alone = d.w.entries(&query).unwrap().entries.remove(0);
-        assert_eq!(alone.title, whole[at].title);
-    }
-}
-
     assert_eq!(d.save(nothing_read), Err(Error::NotFound));
     assert_eq!(d.save(itself), Err(Error::WrongKind));
 }

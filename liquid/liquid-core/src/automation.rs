@@ -1133,7 +1133,8 @@ impl<S: Store> Workspace<S> {
         let person = starts_automations(actor);
         let missed = match person {
             true => self.go_on(fired, &mut ran).map(|()| false),
-            false => self.anything_waits(fired),
+            false if fired.is_empty() => Ok(false),
+            false => self.anything_waits(),
         };
         if missed.unwrap_or(true) {
             changed.push(Changed::Asks);

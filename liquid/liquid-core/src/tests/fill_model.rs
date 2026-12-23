@@ -628,8 +628,13 @@ impl Shop {
         );
         assert_eq!(self.latest.get(id), Some(&question), "the current question");
         assert_eq!(self.begun_under[id], self.versions[automation]);
-        let version = format!("version {}", self.versions[automation]);
-        assert!(ask.instruction.ends_with(&version), "the approved setup");
+        let at = self
+            .automations
+            .iter()
+            .position(|known| known == automation);
+        let approved = (at.unwrap(), self.versions[automation]);
+        let instruction = format!("Automation {}, version {}", approved.0, approved.1);
+        assert_eq!(ask.instruction, instruction, "the approved setup");
         let table = self.table.clone();
         let shown = self.rows(&table);
         let shown = shown.iter().find(|shown| shown.id == *row).unwrap();
@@ -1001,6 +1006,33 @@ fn asked(page: Option<PageId>, before: Option<ActionId>, limit: usize) -> EntryQ
         agents: false,
         to_review: false,
         limit,
+    }
+}
+
+#[test]
+fn a_revert_and_the_end_of_its_run_are_one_write() {
+    let mut shop = Shop::new(1);
+    shop.add().unwrap();
+    let automation = shop.automations[1].clone();
+    let waits = |shop: &mut Shop| {
+        let table = shop.table.clone();
+        let rows = shop.rows(&table);
+        let mut marks = rows.iter().flat_map(|row| &row.marks);
+        let going = shop.going().into_iter();
+        let run = going.filter(|((of, _), _)| *of == automation);
+        let run = run.map(|(_, runs)| runs[0].first.clone()).next();
+        (run, marks.any(|(_, mark)| mark.automation == automation))
+    };
+    let (first, marked) = waits(&mut shop);
+    assert!(marked);
+    let first = first.unwrap();
+    for writes in [0, 1] {
+        shop.w.store.writes_left = Some(writes);
+        let reverted = shop.w.revert(&owner(), &[ActionId::stored(&first)]);
+        shop.w.store.writes_left = None;
+        assert_eq!(reverted.is_ok(), writes == 1);
+        let left = (writes == 0).then(|| first.clone());
+        assert_eq!(waits(&mut shop), (left, writes == 0));
     }
 }
 

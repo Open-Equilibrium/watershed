@@ -10,7 +10,7 @@ use crate::fill::Fill;
 use crate::store::{KeptKind, Store, Write};
 use crate::{
     ActionId, Automation, AutomationId, BlockId, Changed, Document, Error, FieldId, Permission,
-    RoleId, RowId, Step, Trigger, Workspace,
+    RoleId, RowId, Step, Workspace,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -72,6 +72,22 @@ pub(crate) struct WaitingRun {
     pub(crate) asked: Option<String>,
     pub(crate) failures: u32,
     pub(crate) failed: Option<String>,
+}
+
+type Place = (BlockId, RowId, AutomationId);
+
+fn run_key((table, row): (&BlockId, &RowId), automation: &AutomationId) -> String {
+    format!("{table} {row} {automation}")
+}
+
+fn place_of(key: &str) -> Option<Place> {
+    let mut parts = key.split(' ');
+    let (table, row, automation) = (parts.next()?, parts.next()?, parts.next()?);
+    Some((
+        BlockId::stored(table),
+        RowId::stored(row),
+        AutomationId::stored(automation),
+    ))
 }
 
 pub(crate) enum Stage {
@@ -136,7 +152,7 @@ impl WaitingRun {
     fn keep(&self, value: Option<String>) -> Write {
         Write::Keep {
             kind: KeptKind::Run,
-            id: format!("{} {} {}", self.table, self.row, self.automation),
+            id: run_key(self.place(), &self.automation),
             value,
         }
     }
@@ -177,6 +193,8 @@ pub(crate) fn fill_at(automation: &Automation, at: usize) -> Option<&Fill> {
         _ => None,
     }
 }
+
+const UNREADABLE: &str = "Liquid cannot read what this row waits for";
 
 impl<S: Store> Workspace<S> {
     pub fn set_computer(&mut self, name: &str) {
@@ -245,18 +263,60 @@ impl<S: Store> Workspace<S> {
             .collect())
     }
 
-    pub(crate) fn anything_waits(&mut self, fired: &[(Trigger, RowId)]) -> Result<bool, Error> {
-        Ok(!fired.is_empty() && !self.store.kept_under(KeptKind::Run, "")?.is_empty())
+    pub(crate) fn rows_kept(
+        &mut self,
+        automation: &AutomationId,
+        table: &BlockId,
+    ) -> Result<Vec<RowId>, Error> {
+        let stored = self.store.kept_under(KeptKind::Run, &format!("{table} "))?;
+        let places = stored.iter().filter_map(|(key, _)| place_of(key));
+        Ok(places
+            .filter(|(_, _, of)| of == automation)
+            .map(|(_, row, _)| row)
+            .collect())
+    }
+
+    pub(crate) fn unreadable_runs(&mut self, prefix: &str) -> Result<Vec<String>, Error> {
+        let stored = self.store.kept_under(KeptKind::Run, prefix)?.into_iter();
+        Ok(stored
+            .filter(|(_, stored)| serde_json::from_str::<WaitingRun>(stored).is_err())
+            .map(|(key, _)| key)
+            .collect())
+    }
+
+    pub(crate) fn tell_woken(&mut self, changed: &mut Vec<Changed>) {
+        if !changed.contains(&Changed::Asks) && self.wakes_runs(changed).unwrap_or(true) {
+            changed.push(Changed::Asks);
+        }
+    }
+
+    fn wakes_runs(&mut self, changed: &[Changed]) -> Result<bool, Error> {
+        let kept = self.store.kept_under(KeptKind::Run, "")?;
+        if !kept.is_empty() && changed.contains(&Changed::Automations) {
+            return Ok(true);
+        }
+        for (table, row, _) in kept.iter().filter_map(|(key, _)| place_of(key)) {
+            let found = known(self.table_index(&table))?;
+            if found.is_none_or(|(_, index)| index.cells(&row).is_none()) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    pub(crate) fn anything_waits(&mut self) -> Result<bool, Error> {
+        Ok(!self.store.kept_under(KeptKind::Run, "")?.is_empty())
     }
 
     pub(crate) fn run_on(
         &mut self,
         automation: &AutomationId,
-        (table, row): (&BlockId, &RowId),
+        place: (&BlockId, &RowId),
     ) -> Result<Option<WaitingRun>, Error> {
-        let id = format!("{table} {row} {automation}");
-        let stored = self.store.kept(KeptKind::Run, &id)?;
-        Ok(stored.and_then(|stored| serde_json::from_str(&stored).ok()))
+        let stored = (self.store).kept(KeptKind::Run, &run_key(place, automation))?;
+        let read = stored.map(|stored| serde_json::from_str(&stored));
+        read.transpose()
+            .map_err(|_| Error::Refused(UNREADABLE.into()))
     }
 
     pub(crate) fn waiting_run(&mut self, id: &str) -> Result<Option<WaitingRun>, Error> {
@@ -385,6 +445,25 @@ impl<S: Store> Workspace<S> {
                 state,
             });
         }
+        for id in self.unreadable_runs("")? {
+            let Some((table, row, automation)) = place_of(&id) else {
+                continue;
+            };
+            let setup = known(self.automation(&automation))?;
+            let title = setup
+                .as_ref()
+                .and_then(|setup| self.title_for(&setup.role, &table, &row).ok());
+            found.push(Waiting {
+                id,
+                automation,
+                name: setup.map(|known| known.setup.name).unwrap_or_default(),
+                table,
+                row,
+                title: title.unwrap_or_default(),
+                at: 0,
+                state: AskState::Failed(UNREADABLE.into()),
+            });
+        }
         Ok(found)
     }
 
@@ -424,24 +503,64 @@ impl<S: Store> Workspace<S> {
         }
         self.store.migrate(&writes)?;
         changed.extend(self.end_runs(&stopped)?);
+        for id in self.unreadable_runs("")? {
+            let again = confirmed.contains(&id);
+            if again || declined.contains(&id) {
+                let ended = self.end_unreadable(&id, again);
+                changed.extend(ended.inspect_err(|_| self.rollback())?);
+            }
+        }
         Ok(changed)
     }
 
-    pub(crate) fn stop_reverted(&mut self, runs: &[&ActionId]) -> Result<Vec<Changed>, Error> {
+    fn end_unreadable(&mut self, id: &str, again: bool) -> Result<Vec<Changed>, Error> {
+        let (table, row, automation) = place_of(id).ok_or(Error::NotFound)?;
+        self.pending.push(Write::Keep {
+            kind: KeptKind::Run,
+            id: id.to_owned(),
+            value: None,
+        });
+        if again
+            && let Some(automation) = known(self.automation(&automation))?
+            && let Some(changed) = self.fill_again(&automation, &row)?
+        {
+            return Ok(changed);
+        }
+        let cleared = self.clear_waits(&automation, (&table, &row), None)?;
+        self.end_waits(
+            &automation,
+            Permission::Owner,
+            cleared.then_some(table),
+            Told::default(),
+        )
+    }
+
+    pub(crate) fn stop_reverted(
+        &mut self,
+        runs: &[&ActionId],
+        touched: &mut Vec<Document>,
+    ) -> Result<Vec<Changed>, Error> {
         if runs.is_empty() {
             return Ok(Vec::new());
         }
         let mut changed = Vec::new();
         let starts = self.stopped_starts(|_, run| run.is_some_and(|run| runs.contains(&run)))?;
         if !starts.is_empty() {
-            self.store.migrate(&starts)?;
+            self.pending.extend(starts);
             changed.push(Changed::Starts);
         }
-        let mut reverted = self.waiting_runs("")?;
-        reverted.retain(|run| runs.contains(&&run.first));
-        if !reverted.is_empty() {
-            changed.extend(self.end_runs(&reverted)?);
+        for run in self.waiting_runs("")? {
+            if !runs.contains(&&run.first) {
+                continue;
+            }
+            self.pending.push(run.removal());
+            if self.clear_waits(&run.automation, run.place(), None)? {
+                touched.push(Document::Table(run.table.clone()));
+                changed.push(Changed::Table(run.table));
+            }
+            changed.push(Changed::Asks);
         }
+        changed.dedup();
         Ok(changed)
     }
 
@@ -451,10 +570,13 @@ impl<S: Store> Workspace<S> {
         (table, row): (&BlockId, &RowId),
         only: Option<&[FieldId]>,
     ) -> Result<bool, Error> {
+        let own = self.known_replica()?;
         let found = known(self.table_index(table))?;
         let marks = found.and_then(|(_, index)| index.marks(row));
         let waits = marks.into_iter().flatten().filter(|(_, mark)| {
-            mark.automation == *automation && matches!(mark.state, MarkState::Waits { .. })
+            mark.automation == *automation
+                && matches!(mark.state, MarkState::Waits { .. })
+                && mark.waits_elsewhere(own.as_deref()).is_none()
         });
         let mut fields: Vec<_> = waits.map(|(field, _)| FieldId::stored(field)).collect();
         fields.retain(|field| only.is_none_or(|only| only.contains(field)));
@@ -478,7 +600,9 @@ impl<S: Store> Workspace<S> {
             if run.automation == *ended || !run.needs.is_empty() {
                 continue;
             }
-            let Some(Approved { automation, .. }) = self.approved(&run.automation)? else {
+            let approved = self.approved(&run.automation)?;
+            let Some(Approved { automation, .. }) = approved.filter(|now| now.print == run.setup)
+            else {
                 continue;
             };
             if let Some(fill) = fill_at(&automation, run.next) {
@@ -516,11 +640,6 @@ impl<S: Store> Workspace<S> {
                 table = Some(run.table.clone());
             }
         }
-        let Some(table) = table else {
-            let writes = std::mem::take(&mut self.pending);
-            self.store.migrate(&writes)?;
-            return Ok(Vec::new());
-        };
         let run = runs[0];
         let told = Told {
             cause: run.cause.clone(),
@@ -528,8 +647,23 @@ impl<S: Store> Workspace<S> {
             ..Told::default()
         };
         let role = Permission::Role(run.role.clone());
+        self.end_waits(&run.automation, role, table, told)
+    }
+
+    fn end_waits(
+        &mut self,
+        automation: &AutomationId,
+        role: Permission,
+        cleared: Option<BlockId>,
+        told: Told,
+    ) -> Result<Vec<Changed>, Error> {
+        let Some(table) = cleared else {
+            let writes = std::mem::take(&mut self.pending);
+            self.store.migrate(&writes)?;
+            return Ok(Vec::new());
+        };
         let touched = vec![Document::Table(table.clone())];
-        self.record_run(&run.automation, role, touched, Vec::new(), told)?;
+        self.record_run(automation, role, touched, Vec::new(), told)?;
         Ok(vec![Changed::Table(table)])
     }
 }

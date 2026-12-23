@@ -25,6 +25,14 @@ pub enum Asking {
     Gone,
 }
 
+type EmptyRow = (RowId, usize, Vec<FieldId>);
+
+fn first_fill(automation: &Automation) -> Option<(&BlockId, usize)> {
+    let table = automation.setup.trigger.as_ref()?.table();
+    let at = (0..automation.setup.steps.len()).find(|at| fill_at(automation, *at).is_some())?;
+    Some((table, at))
+}
+
 enum Way {
     Free(Option<Box<Ran>>),
     Assigning,
@@ -134,6 +142,17 @@ impl<S: Store> Workspace<S> {
         self.asked(&run.table, &run.row, fill, &open).map(Some)
     }
 
+    fn same_question(
+        &mut self,
+        automation: &Automation,
+        run: &WaitingRun,
+    ) -> Result<Option<Asked>, Error> {
+        let Some(asked) = self.question(automation, run)? else {
+            return Ok(None);
+        };
+        Ok((run.asked == Some(asked.print()?)).then_some(asked))
+    }
+
     fn unusable(
         &mut self,
         automation: &Automation,
@@ -173,12 +192,9 @@ impl<S: Store> Workspace<S> {
         if let Some(stopped) = self.unusable(&automation, &run)? {
             return Ok(Some(stopped));
         }
-        let Some(asked) = self.question(&automation, &run)? else {
+        let Some(asked) = self.same_question(&automation, &run)? else {
             return Ok(None);
         };
-        if run.asked != Some(asked.print()?) {
-            return Ok(None);
-        }
         asked.ask.check(answers)?;
         self.resume(&automation, &run, Given::Answers(&asked, answers))
             .map(Some)
@@ -188,9 +204,15 @@ impl<S: Store> Workspace<S> {
         let Some(mut run) = self.waiting_run(id)?.filter(|run| run.question == question) else {
             return Ok(false);
         };
-        if run.asked.take().is_none() {
+        let approved = self.approved(&run.automation)?;
+        if !matches!(self.stage(&run, approved.as_ref())?, Stage::Asks) {
             return Ok(false);
         }
+        let automation = approved.ok_or(Error::NotFound)?.automation;
+        if self.same_question(&automation, &run)?.is_none() {
+            return Ok(false);
+        }
+        run.asked = None;
         run.failures += 1;
         run.at = now_ms();
         if run.failures >= MAX_FAILURES {
@@ -334,38 +356,54 @@ impl<S: Store> Workspace<S> {
         Ok(self.empty_rows(&automation)?.len())
     }
 
-    fn empty_rows(
-        &mut self,
-        automation: &Automation,
-    ) -> Result<Vec<(RowId, usize, Vec<FieldId>)>, Error> {
-        let trigger = automation.setup.trigger.as_ref();
-        let table = trigger.ok_or(Error::NotFound)?.table().clone();
-        let mut fills =
-            (0..automation.setup.steps.len()).filter_map(|at| Some((at, fill_at(automation, at)?)));
-        let (at, fill) = fills.next().ok_or(Error::NotFound)?;
-        self.permitted(automation, &table)?;
-        let mut waiting = self.waiting_runs(&format!("{table} "))?;
-        waiting.retain(|run| run.automation == automation.id);
-        let starts = self.starts_of(&automation.id, &table, None)?.into_iter();
+    fn empty_rows(&mut self, automation: &Automation) -> Result<Vec<EmptyRow>, Error> {
+        let (table, at) = first_fill(automation).ok_or(Error::NotFound)?;
+        self.permitted(automation, table)?;
+        let starts = self.starts_of(&automation.id, table, None)?.into_iter();
         let mut busy: HashSet<RowId> = starts.map(|(row, _)| row).collect();
-        busy.extend(waiting.into_iter().map(|run| run.row));
+        busy.extend(self.rows_kept(&automation.id, table)?);
         let mut found = Vec::new();
-        for row in self.table_index(&table)?.1.row_ids() {
+        for row in self.table_index(table)?.1.row_ids() {
             if found.len() == MAX_FILLED_AT_ONCE {
                 break;
             }
-            let open = self.empty_fields(&table, &row, fill)?;
-            let only_if = &automation.setup.steps[at].only_if;
-            if !open.is_empty()
-                && !busy.contains(&row)
-                && !self.waits_on_another_computer(&automation.id, (&table, &row), &open)?
-                && self.meets(&automation.setup, &row)?
-                && self.unmet(&table, &row, only_if)?.is_none()
-            {
-                found.push((row, at, open));
+            if !busy.contains(&row) {
+                found.extend(self.empty_row(automation, table, row, at)?);
             }
         }
         Ok(found)
+    }
+
+    fn empty_row(
+        &mut self,
+        automation: &Automation,
+        table: &BlockId,
+        row: RowId,
+        at: usize,
+    ) -> Result<Option<EmptyRow>, Error> {
+        let fill = fill_at(automation, at).ok_or(Error::NotFound)?;
+        let open = self.empty_fields(table, &row, fill)?;
+        let only_if = &automation.setup.steps[at].only_if;
+        let fits = !open.is_empty()
+            && !self.waits_on_another_computer(&automation.id, (table, &row), &open)?
+            && self.meets(&automation.setup, &row)?
+            && self.unmet(table, &row, only_if)?.is_none();
+        Ok(fits.then_some((row, at, open)))
+    }
+
+    pub(crate) fn fill_again(
+        &mut self,
+        automation: &Automation,
+        row: &RowId,
+    ) -> Result<Option<Vec<Changed>>, Error> {
+        let Some((table, at)) = first_fill(automation) else {
+            return Ok(None);
+        };
+        self.permitted(automation, table)?;
+        let empty = known(self.empty_row(automation, table, row.clone(), at))?.flatten();
+        empty
+            .map(|empty| self.start_filling(automation, &[empty]))
+            .transpose()
     }
 
     fn waits_on_another_computer(
@@ -388,7 +426,7 @@ impl<S: Store> Workspace<S> {
     fn start_filling(
         &mut self,
         automation: &Automation,
-        rows: &[(RowId, usize, Vec<FieldId>)],
+        rows: &[EmptyRow],
     ) -> Result<Vec<Changed>, Error> {
         let trigger = automation.setup.trigger.as_ref();
         let table = trigger.ok_or(Error::NotFound)?.table().clone();
