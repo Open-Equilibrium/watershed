@@ -54,10 +54,7 @@ void main() {
 
   testWidgets('a Chart setting chosen before the chart reloads keeps the '
       'earlier one', (tester) async {
-    await kit.show(tester, [
-      TablePart(expenses),
-      const ChartPart(barCount, [BridgeChartPoint(label: 'Home', value: 1)]),
-    ]);
+    await kit.show(tester, [TablePart(expenses), const ChartPart(barCount)]);
     final views = kit.views;
     await kit.workspace.apply(
       mutation(
@@ -94,9 +91,7 @@ void main() {
   testWidgets('a kind chosen back before the earlier choice is saved wins', (
     tester,
   ) async {
-    await kit.show(tester, [
-      const ChartPart(barCount, [BridgeChartPoint(label: 'Home', value: 1)]),
-    ]);
+    await kit.show(tester, [const ChartPart(barCount)]);
     kit.core.deferReads(.chart);
     await chooseKind(tester, 'Pie');
     await chooseKind(tester, 'Bar');
@@ -109,10 +104,7 @@ void main() {
   testWidgets('choosing what a Chart already shows writes nothing', (
     tester,
   ) async {
-    await kit.show(tester, [
-      TablePart(expenses),
-      const ChartPart(barCount, [BridgeChartPoint(label: 'Home', value: 1)]),
-    ]);
+    await kit.show(tester, [TablePart(expenses), const ChartPart(barCount)]);
     await tap(tester, find.byKey(const Key('chart data')));
     for (final (field, choice) in [
       ('From', 'Expenses · Table'),
@@ -140,7 +132,7 @@ void main() {
       CalculationPart(const [
         BridgeLineSetup(label: 'Rent', formula: '900', style: .plain),
       ], title: title),
-      const ChartPart(barCount, [BridgeChartPoint(label: 'Rent', value: 900)]),
+      const ChartPart(barCount),
     ]);
     final views = kit.views;
     await kit.workspace.apply(
@@ -172,7 +164,7 @@ void main() {
       CalculationPart(const [
         BridgeLineSetup(label: 'Rent', formula: '900', style: .plain),
       ], title: 'Budget'),
-      const ChartPart(barCount, []),
+      const ChartPart(barCount),
     ]);
     final views = kit.views;
     final chart = '{${kit.page}.${views.last.block}}';
@@ -237,7 +229,7 @@ void main() {
     );
     await kit.show(tester, before: () => kit.core.refuseNextQuery = .chart, [
       TablePart(expenses),
-      const ChartPart(saved, []),
+      const ChartPart(saved),
     ]);
     kit.core.refuseNextQuery = .chart;
     for (final shown in ['Bar', 'Line']) {
@@ -259,10 +251,7 @@ void main() {
   testWidgets('a choice is refused when the Chart cannot be read again', (
     tester,
   ) async {
-    await kit.show(tester, [
-      TablePart(expenses),
-      const ChartPart(barCount, [BridgeChartPoint(label: 'Home', value: 1)]),
-    ]);
+    await kit.show(tester, [TablePart(expenses), const ChartPart(barCount)]);
     await tap(tester, find.byKey(const Key('chart data')));
     await tap(tester, find.byKey(const Key('chart From')));
     await tap(tester, find.text('Expenses · Table').last);

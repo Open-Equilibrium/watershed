@@ -6,6 +6,18 @@ use crate::revision::Known;
 use crate::revision::together;
 use crate::{EntryQuery, Operation, ReviewState};
 
+fn renames(action: &Action, page: &PageId, known: &HashMap<ActionId, Action>) -> bool {
+    match &action.operation {
+        Operation::Mutation(Mutation::RenamePage { page: renamed, .. }) => renamed == page,
+        Operation::Revert { reverted, .. } => {
+            let area = |(document, _): &(Document, _)| matches!(document, Document::Area(_));
+            action.changes.iter().any(area)
+                && reverted.iter().any(|id| renames(&known[id], page, known))
+        }
+        _ => false,
+    }
+}
+
 type Told = (Vec<ActionId>, String, bool, Option<ReviewState>);
 
 fn unknown() -> PageId {
@@ -38,6 +50,10 @@ fn computed(
         .map(|action| (action.id.clone(), action.clone()))
         .collect();
     let titles = w.page_titles().unwrap();
+    let page = query
+        .page
+        .as_ref()
+        .filter(|page| w.page_lives(page).unwrap());
     let pending = w.store.review_ids().unwrap();
     let mut told: Vec<Told> = Vec::new();
     let mut newer: Option<&Action> = None;
@@ -48,7 +64,7 @@ fn computed(
         let on_page = documents.as_ref().is_none_or(|documents| {
             let mut changed = action.changes.iter();
             changed.any(|(document, _)| documents.contains(document))
-        });
+        }) || page.is_some_and(|page| renames(action, page, &known));
         let by_agent = !matches!(action.actor, Actor::Person(_));
         if !on_page || query.agents && !by_agent || query.to_review && !pending.contains(&action.id)
         {
@@ -175,4 +191,66 @@ fn who_edited_an_old_page_last_is_told_without_the_changes_since() {
     let entries = workspace.entries(&query).unwrap().entries;
     assert_eq!(entries[0].actions, [last.action]);
     assert!(workspace.store.actions_read < 10);
+}
+
+#[test]
+fn an_earlier_version_reads_the_same_history_however_much_was_changed_since() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+    let (area, page) = new_page(&mut workspace);
+    let add = Mutation::AddSection {
+        id: None,
+        page: page.clone(),
+        after: None,
+        text: "Plan".into(),
+    };
+    let Created::Block { block, .. } = created(&mut workspace, add) else {
+        panic!("a Section")
+    };
+    let mut holder = commands::table_on(&mut workspace, &page, "Level 0");
+    for level in 1..5 {
+        let elsewhere = commands::page_in(&mut workspace, &area, "Elsewhere");
+        let name = format!("Level {level}");
+        let table = commands::table_on(&mut workspace, &elsewhere, &name);
+        let add = Mutation::AddField {
+            block: holder.clone(),
+            place: Place::Last,
+            name: "Next".into(),
+            kind: FieldKind::Link,
+        };
+        let Created::Field(field) = created(&mut workspace, add) else {
+            panic!("a field")
+        };
+        let to = Mutation::SetFieldLink {
+            block: holder,
+            field,
+            table: Some(table.clone()),
+        };
+        apply(&mut workspace, to).unwrap();
+        holder = table;
+    }
+    let then = workspace.history(None, 1).unwrap()[0].id.clone();
+    let read = |workspace: &mut Workspace<Flaky>| {
+        workspace.store.actions_read = 0;
+        let documents = workspace.version_documents(&page, &then).unwrap();
+        assert!(
+            documents
+                .iter()
+                .any(|(document, _)| *document == Document::Table(holder.clone()))
+        );
+        workspace.store.actions_read
+    };
+    let before = read(&mut workspace);
+    for _ in 0..200 {
+        let edit = Mutation::EditSection {
+            page: page.clone(),
+            block: block.clone(),
+            edits: vec![crate::SectionEdit::Splice {
+                at: 1,
+                delete: 0,
+                insert: "x".into(),
+            }],
+        };
+        apply(&mut workspace, edit).unwrap();
+    }
+    assert_eq!(read(&mut workspace), before);
 }
