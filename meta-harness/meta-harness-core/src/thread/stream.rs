@@ -275,7 +275,7 @@ fn translate(state: &mut State, change: Change) -> Vec<AgentEvent> {
             if !state.projection.visible(payload) || describe(payload).is_none() {
                 return Vec::new();
             }
-            let item = item_id(&mut state.items, &payload["id"]);
+            let item = item_id(&mut state.items, state.forgotten, &payload["id"]);
             vec![AgentEvent::ContentDelta { item, delta: text }]
         }
         Change::ProviderTurn(index) => {
