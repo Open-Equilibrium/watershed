@@ -32562,6 +32562,8 @@ impl SseDecode for crate::api::hosts::BridgeReach {
         return match inner {
             0 => crate::api::hosts::BridgeReach::Connected,
             1 => crate::api::hosts::BridgeReach::Offline,
+            2 => crate::api::hosts::BridgeReach::HostOlder,
+            3 => crate::api::hosts::BridgeReach::HostNewer,
             _ => unreachable!("Invalid variant for BridgeReach: {}", inner),
         };
     }
@@ -53266,6 +53268,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::hosts::BridgeReach {
         match self {
             Self::Connected => 0.into_dart(),
             Self::Offline => 1.into_dart(),
+            Self::HostOlder => 2.into_dart(),
+            Self::HostNewer => 3.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -63783,6 +63787,8 @@ impl SseEncode for crate::api::hosts::BridgeReach {
             match self {
                 crate::api::hosts::BridgeReach::Connected => 0,
                 crate::api::hosts::BridgeReach::Offline => 1,
+                crate::api::hosts::BridgeReach::HostOlder => 2,
+                crate::api::hosts::BridgeReach::HostNewer => 3,
                 _ => {
                     unimplemented!("");
                 }

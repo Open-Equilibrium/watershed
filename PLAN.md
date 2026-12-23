@@ -30,6 +30,18 @@ Follow ADR-0350 for Liquid's agent surface.
 - **Agent moves.** Retry a refused move without a restart.
 - **Launch while a home moves.** T3 rebuilds a provider whose instance moves to its managed home and has none to launch with for some milliseconds, so a thread started right then fails. Its list shows the old entry meanwhile, so the wait `change_provider` uses cannot tell when it is done.
 
+## Releases and updates
+
+Build the [target](docs/concept/V-Spec_MetaHarness.html#updates) of ADR-0406 with its [mockup](docs/design/mockups/liquid-update-agent-hosts.html) in this order; 1 to 3 come before the first public Meta-Harness.
+
+1. **Releases.** Protected workflow, signed release statement with its check, Apple and Windows signing, `meta --version`, and each host's version on Settings › Agent hosts, with steps by hand for a host that is too old. Needs the maintainer's signing accounts and keys and [D-065](docs/decisions/open-decisions.html#d-065). Prove on real machines that a signed update keeps macOS folder permissions and what Windows says to it.
+2. **Service launcher and `meta update`.** Versions side by side, trial and return, on macOS, Linux and Windows; `meta update` refuses agents, as in ADR-0377. Needs 1 and moves the login service to it.
+3. **Update contract and Update all for agent hosts.** Meta-Harness in Update all, providers first; “Up to date” and Check for updates; the way there from a refused thread move. Needs 2.
+4. **Liquid.** Link to the download page first, then Sparkle on macOS, restarting last. Needs 1 and the supply-chain check for Sparkle.
+5. **Organizations.** A policy file only an administrator can write (off, or a mirror) and a release Liquid hands to a host without internet. Needs 3.
+
+From the first public release, keep the previous API version working for one release, with tests. Once some releases went well, offer automatic updates per host, off by default.
+
 ## Milestones
 
 ### M2 — Meta-Harness MVP
