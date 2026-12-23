@@ -7,7 +7,7 @@ use std::time::Duration;
 use flutter_rust_bridge::for_generated::{DartAbi, rust_auto_opaque_encode};
 
 use liquid_channel::{Failure, Request};
-use liquid_core::{AgentProfileId, AppRuntime, Created, Error, LIQUID_AI};
+use liquid_core::{AgentProfileId, AppRuntime, Changed, Created, Error, LIQUID_AI};
 use liquid_storage::Sqlite;
 use serde_json::{Map, Value, json};
 
@@ -128,6 +128,14 @@ fn ask(port: i64, asked: &[u8]) -> Result<Value, String> {
     }
     if let Some(Value::String(here)) = asked.remove("here") {
         crate::threads::set_host(here);
+        return Ok(Value::Null);
+    }
+    if let Some(shown) = asked.remove("without_table") {
+        let (page, view) = serde_json::from_value(shown).map_err(|error| error.to_string())?;
+        let mut inner = state_of(&workspace.inner)?;
+        let done = inner.workspace.show_without_table(&page, &view);
+        done.map_err(|error| format!("{error:?}"))?;
+        inner.notify(&[Changed::Views(page)]);
         return Ok(Value::Null);
     }
     let request = asked.remove("agent").ok_or("neither person nor agent")?;

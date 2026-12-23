@@ -4389,12 +4389,7 @@ fn a_view_come_back_without_a_live_table_reads_as_no_table_and_can_be_removed() 
     shown.workspace.revert(&owner, &[removed]).unwrap();
     let views = |shown: &mut Shown| shown.workspace.views(&page, 0, usize::MAX).unwrap().len();
     let hidden = views(&mut shown);
-    let document = Document::Page(page.clone());
-    let doc = shown.workspace.doc(&document).unwrap();
-    let all = crate::model::child(doc, &automerge::ROOT, crate::model::VIEWS).unwrap();
-    let object = crate::model::child(doc, &all, view.as_str()).unwrap();
-    crate::model::mark_lost(doc, &object, false).unwrap();
-    shown.workspace.reread(&document, None).unwrap();
+    shown.workspace.show_without_table(&page, &view).unwrap();
     assert_eq!(views(&mut shown), hidden + 1);
     let read = shown
         .workspace

@@ -1678,7 +1678,8 @@ impl Model {
                         && self.state.get(&shown).is_none_or(|held| held.gone))
             });
             if lost {
-                state.get_mut(key).unwrap().gone = true;
+                let held = state.get_mut(key).unwrap();
+                (held.gone, held.lost) = (true, true);
             }
         }
         let apps: Vec<String> = state
