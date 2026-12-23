@@ -174,12 +174,12 @@ fn runs(changes: &[Change]) -> Vec<&[Change]> {
 pub(crate) struct Taken {
     pub(crate) copied: Vec<Copied>,
     pub(crate) changed: bool,
-    pub(crate) left: usize,
+    pub(crate) left: crate::Left,
 }
 
 impl Taken {
     pub(crate) fn unwritten(&self) -> Error {
-        if self.left > 0 {
+        if self.left != crate::Left::default() {
             Error::Conflict
         } else {
             Error::NoChange
@@ -212,6 +212,7 @@ pub(crate) fn take_back(
             Err(open) => return Ok(Err(open)),
         };
         entries.extend(inverse.entries.iter().cloned());
+        taken.left.texts += inverse.texts;
         taken.copied.extend(inverse.write(doc)?.noted(document));
     }
     taken.changed = runs.len() == 1 && doc.pending_ops() > 0;
@@ -223,7 +224,7 @@ pub(crate) fn take_back(
         taken.changed =
             taken.changed || !alike(doc, (was.as_ref(), Some(&start)), (now.as_ref(), None))?;
     }
-    taken.left = left.values().filter(|shown| **shown).count();
+    taken.left.cells = left.values().filter(|shown| **shown).count();
     Ok(Ok(taken))
 }
 
@@ -343,6 +344,7 @@ fn changed_since(
 
 struct Inverse {
     entries: BTreeSet<Vec<String>>,
+    texts: usize,
     maps: Vec<(ObjId, String, Option<Held>)>,
     sequences: Vec<(ObjId, Rewrite)>,
     before: Vec<ChangeHash>,
@@ -437,6 +439,7 @@ impl Inverse {
                 }
             }
         }
+        let mut texts = 0;
         let mut sequences = Vec::new();
         for (id, found) in &touched {
             if found.items
@@ -447,11 +450,14 @@ impl Inverse {
                 && by_keys(doc, &found.path, Some(&after)).as_ref() == Some(id)
             {
                 entries.insert(entry_of(&found.path));
-                sequences.push((here.clone(), aligned.rewrite()));
+                let (rewrite, left) = aligned.rewrite();
+                texts += left;
+                sequences.push((here.clone(), rewrite));
             }
         }
         Ok(Ok(Self {
             entries,
+            texts,
             maps,
             sequences,
             before,

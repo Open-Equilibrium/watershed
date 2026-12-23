@@ -226,7 +226,7 @@ impl<S: Store> Workspace<S> {
                     }
                     self.refuse_repository_clash(&repositories)?;
                     touched.extend(self.remark_row_pages(&stepped, &rows, &mut parts)?);
-                    let left = Left { cells: taken.left };
+                    let left = taken.left;
                     let action = action(taken.copied);
                     self.settle((action, left), touched, before, &parts)
                 });
@@ -285,7 +285,8 @@ impl<S: Store> Workspace<S> {
             };
             all.copied.extend(taken.copied);
             all.changed |= taken.changed;
-            all.left += taken.left;
+            all.left.cells += taken.left.cells;
+            all.left.texts += taken.left.texts;
             if let Document::Page(page) = document {
                 let migrated = match parts.get(document) {
                     Some(Part::Texts(blocks)) => section::migrate_texts(doc, blocks)?,

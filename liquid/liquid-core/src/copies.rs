@@ -38,6 +38,7 @@ pub(crate) struct Unit {
 
 #[derive(Default)]
 pub(crate) struct Units {
+    pub(crate) text: bool,
     pub(crate) items: Vec<Unit>,
     pub(crate) marks: Vec<Mark>,
 }
@@ -96,7 +97,7 @@ impl Units {
             None => doc.marks(sequence)?,
         };
         marks.sort_by(|one, other| (one.start, one.name()).cmp(&(other.start, other.name())));
-        Ok(Self { items, marks })
+        Ok(Self { text, items, marks })
     }
 }
 

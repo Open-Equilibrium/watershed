@@ -421,8 +421,9 @@ impl Walk {
             match error {
                 Error::Conflict => {
                     let left = wanted.left.iter().any(|left| !left.is_empty());
-                    let left = left || !wanted.hidden.is_empty();
-                    let clash = wanted.clash || wanted.gone || left && wanted.nothing;
+                    let left = left || !wanted.hidden.is_empty() || wanted.rewritten;
+                    let clash =
+                        wanted.clash || wanted.gone || wanted.rewritten || left && wanted.nothing;
                     assert!(clash, "{told}: {all:#?}");
                 }
                 Error::NoChange => assert!(wanted.nothing, "{told}: {all:#?}"),
@@ -430,7 +431,8 @@ impl Walk {
             }
             return;
         }
-        let left = reverted.unwrap().left.cells;
+        let liquid_core::Left { cells: left, texts } = reverted.unwrap().left;
+        assert!(texts == 0 || wanted.rewritten, "{told}: {:#?}", self.told());
         assert!(
             (0..6).any(|way| wanted.leaves(way, left)),
             "{told}: {left} left instead of {:?}: {:#?}",
@@ -453,7 +455,12 @@ impl Walk {
         }
         self.enter(told.clone(), before.clone(), held);
         let now = self.shown();
-        wanted.met(&now, &before.0, &format!("{told}: {:#?}", self.told()));
+        wanted.met(
+            &now,
+            &before.0,
+            texts > 0,
+            &format!("{told}: {:#?}", self.told()),
+        );
         if self.steps.below(2) == 0 {
             self.workspace.undo(&owner()).unwrap().unwrap();
             let app = before.0[&app].slots.get("draft");
@@ -476,6 +483,7 @@ struct Wanted {
     clash: bool,
     gone: bool,
     nothing: bool,
+    rewritten: bool,
 }
 
 impl Wanted {
@@ -493,6 +501,7 @@ impl Wanted {
             clash: false,
             gone: false,
             nothing: false,
+            rewritten: false,
         };
         for document in now.keys() {
             let touching = entries.iter().enumerate();
@@ -561,6 +570,10 @@ impl Wanted {
             .collect();
         self.later
             .extend(now.texts.keys().filter(|unit| !units.contains(unit)));
+        self.rewritten |= after
+            .texts
+            .keys()
+            .any(|unit| !before.texts.contains_key(unit) && !now.texts.contains_key(unit));
         for unit in units {
             match (before.texts.get(&unit), after.texts.get(&unit)) {
                 (None, _) => {
@@ -658,19 +671,28 @@ impl Wanted {
         (known..=known + 2 * self.hidden.len()).contains(&left)
     }
 
-    fn met(&self, now: &Held, held: &Held, told: &str) {
+    fn met(&self, now: &Held, held: &Held, texts: bool, told: &str) {
         for (document, shown) in now {
             let ways = self.ways.iter().map(|way| &way[document]);
             let ways: Vec<&Shown> = ways.collect();
             let there: Vec<&char> = shown.texts.keys().collect();
+            let was: Vec<&char> = held[document].texts.keys().collect();
+            let mixed = |way: &Shown| {
+                let moved = |unit: &char| way.texts.contains_key(unit) == there.contains(&unit);
+                let units = way.texts.keys().chain(there.iter().copied());
+                units
+                    .filter(|unit| !moved(unit))
+                    .all(|unit| there.contains(&unit) == was.contains(&unit))
+            };
             assert!(
                 ways.iter()
-                    .any(|way| there == way.texts.keys().collect::<Vec<_>>()),
+                    .any(|way| there == way.texts.keys().collect::<Vec<_>>() || texts && mixed(way)),
                 "{there:?} instead of {:?}: {told}",
                 ways[0].texts.keys()
             );
             for (unit, marks) in &shown.texts {
                 let met = ways.iter().any(|way| way.texts.get(unit) == Some(marks));
+                let met = met || texts && ways.iter().all(|way| !way.texts.contains_key(unit));
                 assert!(
                     met || self.later.contains(unit),
                     "{unit} is {marks:?} instead of {:?}: {told}",

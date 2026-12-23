@@ -993,6 +993,49 @@ fn a_step_that_only_met_later_changes_is_told_once_and_then_passed() {
 }
 
 #[test]
+fn words_rewritten_since_stay_whole_while_the_rest_of_a_step_goes_back() {
+    let left = |line: &mut Line, step: ActionId| {
+        let reverted = line.workspace.revert(&owner(), &[step]);
+        reverted.map(|reverted| (reverted.left.texts, line.shown()))
+    };
+    let mut line = Line::new("Due in October");
+    let year = line.splice(15, 0, " 2026");
+    line.splice(16, 4, "2027");
+    assert_eq!(left(&mut line, year.clone()), Err(Error::Conflict));
+    assert_eq!(line.shown(), "Due in October 2027");
+
+    let mut line = Line::new("Due in October");
+    let year = line.splice(15, 0, " 2026, or so");
+    line.splice(19, 1, "7");
+    let due = "Due in October 2027".to_owned();
+    assert_eq!(left(&mut line, year), Ok((1, due)));
+    line.undo();
+    assert_eq!(line.shown(), "Due in October 2027, or so");
+    line.redo();
+    assert_eq!(line.shown(), "Due in October 2027");
+
+    let mut line = Line::new("Due soon");
+    let before = line.splice(5, 0, "2026 or ");
+    line.splice(5, 4, "2027");
+    assert_eq!(left(&mut line, before), Ok((1, "Due 2027 soon".into())));
+
+    let mut line = Line::new("Due 2026, in October, at noon");
+    let year = line.splice(5, 4, "2027");
+    let noon = line.splice(26, 4, "one");
+    line.splice(5, 4, "2028");
+    let group = line.workspace.revert(&owner(), &[year.clone(), noon]);
+    assert_eq!(group.unwrap().left.texts, 1);
+    assert_eq!(line.shown(), "Due 2028, in October, at noon");
+    assert_eq!(left(&mut line, year), Err(Error::Conflict));
+
+    let mut line = Line::new("Due ");
+    let typed = line.splice(5, 0, "in October");
+    line.splice(5, 10, "");
+    line.splice(5, 0, "now");
+    assert_eq!(left(&mut line, typed), Err(Error::NoChange));
+}
+
+#[test]
 fn a_group_goes_back_though_other_steps_lie_between_its_changes() {
     let mut line = Line::new("one two three");
     let area = line.workspace.areas().unwrap()[0].id.clone();

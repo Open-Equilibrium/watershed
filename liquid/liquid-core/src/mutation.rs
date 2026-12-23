@@ -1307,6 +1307,7 @@ pub struct Applied {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Left {
     pub cells: usize,
+    pub texts: usize,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
