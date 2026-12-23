@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../controls.dart';
 import '../listening.dart';
@@ -20,24 +19,15 @@ import 'thread_menu.dart';
 import 'thread_scope.dart';
 import 'threads_section.dart';
 
-class ThreadsPanel extends StatefulWidget {
-  const ThreadsPanel({
-    super.key,
-    required this.state,
-    required this.workspace,
-    required this.onShow,
-    required this.newThread,
-    this.onMove,
-    this.onProjectSettings,
-  });
-
-  final SessionState state;
-  final WorkspaceState? workspace;
-  final VoidCallback onShow;
-  final Widget newThread;
-  final void Function(HostThread listed)? onMove;
-  final void Function(ProjectPlace project)? onProjectSettings;
-
+class const ThreadsPanel({
+  super.key,
+  required final SessionState state,
+  required final WorkspaceState? workspace,
+  required final VoidCallback onShow,
+  required final Widget newThread,
+  final void Function(HostThread listed)? onMove,
+  final void Function(ProjectPlace project)? onProjectSettings,
+}) extends StatefulWidget {
   @override
   State<ThreadsPanel> createState() => _ThreadsPanelState();
 }
@@ -46,7 +36,7 @@ const _forget = #forget;
 
 typedef _Found = ({HostThread listed, MessageMatch? message});
 
-class _ThreadsPanelState extends State<ThreadsPanel> with Listening {
+class _ThreadsPanelState() extends State<ThreadsPanel> with Listening {
   final _field = TextEditingController();
   final _focus = FocusNode();
   late final _messages = MessageSearch(widget.state);
@@ -112,7 +102,7 @@ class _ThreadsPanelState extends State<ThreadsPanel> with Listening {
   void _use(String search) {
     _field.value = TextEditingValue(
       text: search,
-      selection: TextSelection.collapsed(offset: search.length),
+      selection: .collapsed(offset: search.length),
     );
     _focus.requestFocus();
   }
@@ -175,80 +165,92 @@ class _ThreadsPanelState extends State<ThreadsPanel> with Listening {
       (address: listed.address, id: listed.thread.id);
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      SidebarHeading('Threads', trailing: widget.newThread),
-      CallbackShortcuts(
-        bindings: {
-          const SingleActivator(LogicalKeyboardKey.escape): _escape,
-          const SingleActivator(LogicalKeyboardKey.arrowDown): () => _step(1),
-          const SingleActivator(LogicalKeyboardKey.arrowUp): () => _step(-1),
-        },
-        child: Row(
-          spacing: WsMetrics.space1,
+  Widget build(BuildContext context) => SliverMainAxisGroup(
+    slivers: [
+      SliverToBoxAdapter(
+        child: Column(
+          crossAxisAlignment: .stretch,
           children: [
-            Expanded(
-              child: _SearchField(
-                controller: _field,
-                focus: _focus,
-                onClear: _clear,
-                onEnter: _enter,
+            SidebarHeading('Threads', trailing: widget.newThread),
+            CallbackShortcuts(
+              bindings: {
+                const SingleActivator(.escape): _escape,
+                const SingleActivator(.arrowDown): () => _step(1),
+                const SingleActivator(.arrowUp): () => _step(-1),
+              },
+              child: Row(
+                spacing: WsMetrics.space1,
+                children: [
+                  Expanded(
+                    child: _SearchField(
+                      controller: _field,
+                      focus: _focus,
+                      onClear: _clear,
+                      onEnter: _enter,
+                    ),
+                  ),
+                  ThreadScopeButton(state: _state),
+                ],
               ),
             ),
-            ThreadScopeButton(state: _state),
+            if (_offersRecent)
+              _RecentSearches(
+                searches: _state.recentSearches.value,
+                marked: _marked,
+                onUse: _use,
+                onForget: _forgetSearches,
+              )
+            else if (!_searching)
+              DraftRows(
+                state: _state,
+                shown: widget.workspace?.open.value == null,
+                onShow: widget.onShow,
+                onProjectSettings: widget.onProjectSettings,
+              ),
           ],
         ),
       ),
       if (_searching)
-        ..._results(context)
-      else if (_offersRecent)
-        _RecentSearches(
-          searches: _state.recentSearches.value,
-          marked: _marked,
-          onUse: _use,
-          onForget: _forgetSearches,
-        )
-      else ...[
-        DraftRows(
+        _results(context)
+      else if (!_offersRecent)
+        ThreadsSection(
           state: _state,
-          shown: widget.workspace?.open.value == null,
+          workspace: widget.workspace,
           onShow: widget.onShow,
-          onProjectSettings: widget.onProjectSettings,
+          onMove: widget.onMove,
         ),
-        Expanded(
-          child: ThreadsSection(
-            state: _state,
-            workspace: widget.workspace,
-            onShow: widget.onShow,
-            onMove: widget.onMove,
-          ),
-        ),
-      ],
     ],
   );
 
-  List<Widget> _results(BuildContext context) {
+  Widget _results(BuildContext context) {
     final found = _found;
     if (found.isEmpty) {
-      return [
-        _Note(
+      return SliverToBoxAdapter(
+        child: _Note(
           _messages.pending
               ? 'Searching thread messages…'
               : _messages.failed
               ? "Couldn't search thread messages"
               : 'No threads found',
         ),
-      ];
+      );
     }
     final words = searchWords(_field.text);
     final marked = found.any((one) => _keyOf(one.listed) == _marked)
         ? _marked
         : _keyOf(found.first.listed);
     final open = widget.workspace?.open.value == null;
-    return [
-      for (final one in found)
-        ThreadCard(
+    return SliverList.builder(
+      itemCount: found.length,
+      findChildIndexCallback: (key) {
+        final at = found.indexWhere(
+          (one) => ValueKey(_keyOf(one.listed)) == key,
+        );
+        return at < 0 ? null : at;
+      },
+      itemBuilder: (context, index) {
+        final one = found[index];
+        return ThreadCard(
           key: ValueKey(_keyOf(one.listed)),
           state: _state,
           listed: one.listed,
@@ -260,31 +262,25 @@ class _ThreadsPanelState extends State<ThreadsPanel> with Listening {
               : (match: one.message!.match, words: words),
           onShow: () => _opened(one),
           onMove: widget.onMove,
-        ),
-    ];
+        );
+      },
+    );
   }
 }
 
-class _SearchField extends StatelessWidget {
-  const _SearchField({
-    required this.controller,
-    required this.focus,
-    required this.onClear,
-    required this.onEnter,
-  });
-
-  final TextEditingController controller;
-  final FocusNode focus;
-  final VoidCallback onClear;
-  final VoidCallback onEnter;
-
+class const _SearchField({
+  required final TextEditingController controller,
+  required final FocusNode focus,
+  required final VoidCallback onClear,
+  required final VoidCallback onEnter,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Container(
       height: WsMetrics.rowSide,
-      margin: const EdgeInsets.only(bottom: WsMetrics.space1),
-      padding: const EdgeInsets.symmetric(horizontal: sideInset),
+      margin: const .only(bottom: WsMetrics.space1),
+      padding: const .symmetric(horizontal: sideInset),
       decoration: ShapeDecoration(color: ws.subtle, shape: sideRowShape),
       child: Row(
         spacing: sideInset,
@@ -300,7 +296,7 @@ class _SearchField extends StatelessWidget {
                 onSubmitted: (_) => onEnter(),
                 onEditingComplete: () {},
                 style: const TextStyle(fontSize: WsMetrics.fsCompact),
-                decoration: const InputDecoration.collapsed(hintText: 'Search'),
+                decoration: const .collapsed(hintText: 'Search'),
               ),
             ),
           ),
@@ -316,19 +312,12 @@ class _SearchField extends StatelessWidget {
   }
 }
 
-class _RecentSearches extends StatelessWidget {
-  const _RecentSearches({
-    required this.searches,
-    required this.marked,
-    required this.onUse,
-    required this.onForget,
-  });
-
-  final List<String> searches;
-  final Object? marked;
-  final ValueChanged<String> onUse;
-  final VoidCallback onForget;
-
+class const _RecentSearches({
+  required final List<String> searches,
+  required final Object? marked,
+  required final ValueChanged<String> onUse,
+  required final VoidCallback onForget,
+}) extends StatelessWidget {
   ShapeDecoration _decoration(WsPalette ws, Object row) => ShapeDecoration(
     color: row == marked ? ws.hover : null,
     shape: sideRowShape,
@@ -343,7 +332,7 @@ class _RecentSearches extends StatelessWidget {
         container: true,
         explicitChildNodes: true,
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: .stretch,
           children: [
             for (final search in searches)
               Ink(
@@ -352,11 +341,7 @@ class _RecentSearches extends StatelessWidget {
                   onTap: () => onUse(search),
                   children: [
                     Expanded(
-                      child: Text(
-                        search,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+                      child: Text(search, maxLines: 1, overflow: .ellipsis),
                     ),
                     Icon(
                       LucideIcons.arrowUpLeft,
@@ -375,7 +360,7 @@ class _RecentSearches extends StatelessWidget {
                     child: Text(
                       'Clear search history',
                       maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      overflow: .ellipsis,
                       style: smallStyle(ws.textMuted),
                     ),
                   ),
@@ -389,22 +374,18 @@ class _RecentSearches extends StatelessWidget {
   }
 }
 
-class _Note extends StatelessWidget {
-  const _Note(this.text);
-
-  final String text;
-
+class const _Note(final String text) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     liveRegion: true,
     child: Padding(
-      padding: const EdgeInsets.symmetric(
+      padding: const .symmetric(
         horizontal: WsMetrics.space3,
         vertical: WsMetrics.space5,
       ),
       child: Text(
         text,
-        textAlign: TextAlign.center,
+        textAlign: .center,
         style: smallStyle(context.ws.textMuted),
       ),
     ),

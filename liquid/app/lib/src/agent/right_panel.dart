@@ -22,24 +22,26 @@ typedef PanelOffer = ({
   String? unavailable,
 });
 
-class RightPanel extends StatefulWidget {
-  const RightPanel({
-    super.key,
-    required this.tabs,
-    required this.all,
-    required this.active,
-    required this.look,
-    required this.offers,
-    required this.onSelect,
-    required this.onClose,
-    required this.entries,
-    required this.focus,
-    required this.settings,
-    required this.adding,
-    required this.picked,
-    required this.child,
-  });
-
+class const RightPanel({
+  super.key,
+  required final PanelTabs tabs,
+  required final List<PanelTab> all,
+  required final PanelTab? active,
+  required final SlidingTab Function(PanelTab tab) look,
+  required final List<PanelOffer> offers,
+  required final ValueChanged<String> onSelect,
+  required final ValueChanged<List<String>> onClose,
+  required final List<MenuRow> Function(
+    PanelTab tab,
+    ValueChanged<VoidCallback> choose,
+  )
+  entries,
+  required final FocusNode focus,
+  required final DiffSettingsController settings,
+  required final Listenable adding,
+  required final ValueNotifier<Set<String>> picked,
+  required final Widget child,
+}) extends StatefulWidget {
   static const double defaultWidth = 540;
 
   static const double minWidth = 360;
@@ -49,26 +51,11 @@ class RightPanel extends StatefulWidget {
   static double maxWidthOf(double viewport, double container) =>
       math.max(minWidth, math.min(viewport * 0.7, container - chatMinWidth));
 
-  final PanelTabs tabs;
-  final List<PanelTab> all;
-  final PanelTab? active;
-  final SlidingTab Function(PanelTab tab) look;
-  final List<PanelOffer> offers;
-  final ValueChanged<String> onSelect;
-  final ValueChanged<List<String>> onClose;
-  final List<MenuRow> Function(PanelTab tab, ValueChanged<VoidCallback> choose)
-  entries;
-  final FocusNode focus;
-  final DiffSettingsController settings;
-  final Listenable adding;
-  final ValueNotifier<Set<String>> picked;
-  final Widget child;
-
   @override
   State<RightPanel> createState() => _RightPanelState();
 }
 
-class _RightPanelState extends State<RightPanel> with Listening {
+class _RightPanelState() extends State<RightPanel> with Listening {
   final _addMenu = OverlayPortalController();
   int? _marked;
 
@@ -131,7 +118,7 @@ class _RightPanelState extends State<RightPanel> with Listening {
         if (own.isNotEmpty) const MenuDivider(),
         MenuRow(
           label: picked ? 'Close selected tabs' : 'Close',
-          detail: Keymap.of(context).label(Command.closeTab),
+          detail: Keymap.of(context).label(.closeTab),
           onTap: () => choose(() => _close(id)),
         ),
         MenuRow(
@@ -170,28 +157,28 @@ class _RightPanelState extends State<RightPanel> with Listening {
         keys.isMetaPressed ||
         keys.isControlPressed ||
         keys.isAltPressed) {
-      return KeyEventResult.ignored;
+      return .ignored;
     }
     final open = _open;
     final key = event.logicalKey;
     final by = switch (key) {
-      LogicalKeyboardKey.arrowDown || LogicalKeyboardKey.arrowRight => 1,
-      LogicalKeyboardKey.arrowUp || LogicalKeyboardKey.arrowLeft => -1,
+      .arrowDown || .arrowRight => 1,
+      .arrowUp || .arrowLeft => -1,
       _ => 0,
     };
     if (by != 0 && open.isNotEmpty) {
       final from = _marked ?? (by > 0 ? -1 : 0);
       setState(() => _marked = (from + by) % open.length);
-      return KeyEventResult.handled;
+      return .handled;
     }
-    final chosen = key == LogicalKeyboardKey.enter
+    final chosen = key == .enter
         ? open.elementAtOrNull(_marked ?? open.length)
         : open
               .where((it) => it.kind.letter == key.keyLabel.toUpperCase())
               .firstOrNull;
-    if (chosen == null) return KeyEventResult.ignored;
+    if (chosen == null) return .ignored;
     chosen.open();
-    return KeyEventResult.handled;
+    return .handled;
   }
 
   @override
@@ -206,7 +193,7 @@ class _RightPanelState extends State<RightPanel> with Listening {
           if (!widget.focus.hasFocus) widget.focus.requestFocus();
         },
         child: Stack(
-          fit: StackFit.expand,
+          fit: .expand,
           children: [
             DecoratedBox(
               key: const Key('right panel'),
@@ -214,7 +201,7 @@ class _RightPanelState extends State<RightPanel> with Listening {
                 border: Border(left: BorderSide(color: ws.border)),
               ),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+                crossAxisAlignment: .stretch,
                 children: [
                   _strip(ws),
                   Expanded(child: _launches ? _launcher(ws) : widget.child),
@@ -231,7 +218,7 @@ class _RightPanelState extends State<RightPanel> with Listening {
                   cursor: SystemMouseCursors.resizeColumn,
                   child: GestureDetector(
                     key: const Key('panel resize'),
-                    behavior: HitTestBehavior.opaque,
+                    behavior: .opaque,
                     onHorizontalDragUpdate: (details) =>
                         _dragBy(details.delta.dx),
                     onHorizontalDragEnd: (_) => _dragEnded(),
@@ -246,7 +233,7 @@ class _RightPanelState extends State<RightPanel> with Listening {
 
   Widget _strip(WsPalette ws) => Container(
     height: _stripHeight,
-    padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+    padding: const .symmetric(horizontal: WsMetrics.space3),
     decoration: ruledBox(ws),
     child: Row(
       children: [
@@ -311,18 +298,18 @@ class _RightPanelState extends State<RightPanel> with Listening {
     final open = _open;
     return Center(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(WsMetrics.space6),
+        padding: const .all(WsMetrics.space6),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 320),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: .stretch,
+            mainAxisSize: .min,
             children: [
               Padding(
-                padding: const EdgeInsets.only(bottom: WsMetrics.space4),
+                padding: const .only(bottom: WsMetrics.space4),
                 child: Text(
                   'Open a surface',
-                  textAlign: TextAlign.center,
+                  textAlign: .center,
                   style: compactStyle(ws.text, WsMetrics.fwMedium),
                 ),
               ),
@@ -347,11 +334,11 @@ class _RightPanelState extends State<RightPanel> with Listening {
       builder: (context, hovered, focused) => FocusRing(
         shown: focused,
         shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.all(Radius.circular(WsMetrics.radius)),
+          borderRadius: .all(.circular(WsMetrics.radius)),
         ),
         child: Container(
           height: WsMetrics.rowMenu,
-          padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+          padding: const .symmetric(horizontal: WsMetrics.space3),
           decoration: roundedBox(
             enabled && (hovered || marked) ? ws.hover : null,
           ),

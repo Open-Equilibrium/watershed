@@ -117,7 +117,7 @@ void main() {
 
   test('the hour that repeats when clocks go back names its zone', () {
     UsageClock vienna(DateTime at) {
-      final summer = at.toUtc().isBefore(DateTime.utc(2026, 10, 25, 1));
+      final summer = at.toUtc().isBefore(.utc(2026, 10, 25, 1));
       return (
         wall: at.toUtc().add(Duration(hours: summer ? 2 : 1)),
         zone: summer ? 'CEST' : 'CET',

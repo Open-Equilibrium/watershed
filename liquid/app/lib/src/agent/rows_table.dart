@@ -13,27 +13,19 @@ const _maxColumn = 320.0;
 const _measuredRows = 20;
 const _rowHeight = 29.0;
 
-class RowsTable extends StatefulWidget {
-  const RowsTable({
-    super.key,
-    required this.name,
-    required this.rows,
-    required this.find,
-    this.rowsBefore = 0,
-    this.numbers,
-  });
-
-  final String name;
-  final List<List<String>> rows;
-  final FileFind find;
-  final int rowsBefore;
-  final List<int>? numbers;
-
+class const RowsTable({
+  super.key,
+  required final String name,
+  required final List<List<String>> rows,
+  required final FileFind find,
+  final int rowsBefore = 0,
+  final List<int>? numbers,
+}) extends StatefulWidget {
   @override
   State<RowsTable> createState() => _RowsTableState();
 }
 
-class _RowsTableState extends State<RowsTable> {
+class _RowsTableState() extends State<RowsTable> {
   final _across = ScrollController();
   final _down = ScrollController();
   late final _rows = widget.rows;
@@ -109,7 +101,7 @@ class _RowsTableState extends State<RowsTable> {
               controller: _across,
               child: SingleChildScrollView(
                 controller: _across,
-                scrollDirection: Axis.horizontal,
+                scrollDirection: .horizontal,
                 child: SizedBox(
                   width: width,
                   child: ListenableBuilder(
@@ -121,7 +113,7 @@ class _RowsTableState extends State<RowsTable> {
                       Widget row(int index) =>
                           _row(ws, index, left, first, last);
                       return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        crossAxisAlignment: .stretch,
                         children: [
                           row(0),
                           Expanded(
@@ -162,9 +154,9 @@ class _RowsTableState extends State<RowsTable> {
       child: Stack(
         children: [
           Padding(
-            padding: EdgeInsets.only(left: _numbers + _lefts[first]),
+            padding: .only(left: _numbers + _lefts[first]),
             child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: .start,
               children: [
                 for (
                   var column = first;
@@ -188,8 +180,8 @@ class _RowsTableState extends State<RowsTable> {
             width: _numbers,
             child: SelectionContainer.disabled(
               child: Container(
-                alignment: Alignment.topRight,
-                padding: const EdgeInsets.symmetric(
+                alignment: .topRight,
+                padding: const .symmetric(
                   horizontal: WsMetrics.space2,
                   vertical: _padding,
                 ),
@@ -229,15 +221,15 @@ class _RowsTableState extends State<RowsTable> {
           ? span
           : markedText(span, found.ranges, found.active, ws.warning),
       maxLines: header ? 1 : null,
-      overflow: header ? TextOverflow.ellipsis : null,
+      overflow: header ? .ellipsis : null,
       style: smallStyle(
         ws.text,
         header ? WsMetrics.fwMedium : null,
-      ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+      ).copyWith(fontFeatures: const [.tabularFigures()]),
     );
     return Container(
       width: width,
-      padding: const EdgeInsets.symmetric(
+      padding: const .symmetric(
         horizontal: WsMetrics.space3,
         vertical: _padding,
       ),

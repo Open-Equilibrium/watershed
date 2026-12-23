@@ -1,6 +1,5 @@
 import 'dart:io';
 
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/chat_view.dart';
 import 'package:liquid/src/session/session_state.dart';
@@ -53,7 +52,7 @@ void main() {
     final folder = Directory.systemTemp.createTempSync('chat-drop');
     addTearDown(() => folder.deleteSync(recursive: true));
     await chat.type('Read and list');
-    chat.draft.selection = const TextSelection.collapsed(offset: 4);
+    chat.draft.selection = const .collapsed(offset: 4);
     await dragFilesTo(tester, inChat(tester));
     await nativeDrop(tester, 'performOperation', [folder.path]);
     await tester.pumpAndSettle();
@@ -83,15 +82,13 @@ void main() {
     final notes = File('${folder.path}/notes.txt')..writeAsStringSync('abc');
     final read = readClipboard;
     addTearDown(() => readClipboard = read);
-    readClipboard = () async => Pasted(
-      image: Uint8List.fromList([1, 2, 3]),
-      files: [notes.path, docs.path],
-    );
+    readClipboard = () async =>
+        Pasted(image: .fromList([1, 2, 3]), files: [notes.path, docs.path]);
     await tap(tester, chat.composer);
     await tester.runAsync(() async {
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-      await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+      await tester.sendKeyDownEvent(.metaLeft);
+      await tester.sendKeyEvent(.keyV);
+      await tester.sendKeyUpEvent(.metaLeft);
     });
     await pumpUntil(tester, () => find.text('notes.txt').evaluate().isNotEmpty);
     await tester.pumpAndSettle();
@@ -131,7 +128,7 @@ void main() {
     expectNone(overlay);
     await nativeDrop(tester, 'exited', null);
 
-    await chat.press(LogicalKeyboardKey.keyU);
+    await chat.press(.keyU);
     await dragFilesTo(tester, inChat(tester));
     expectNone(overlay);
     await nativeDrop(tester, 'exited', null);

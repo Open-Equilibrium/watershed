@@ -10,17 +10,16 @@ import '../theme/tokens.g.dart';
 
 typedef GithubHost = ({String? address, String name});
 
-class GithubNotice extends StatefulWidget {
-  const GithubNotice({super.key, required this.links, required this.hosts});
-
-  final AgentHostLinks links;
-  final List<GithubHost> hosts;
-
+class const GithubNotice({
+  super.key,
+  required final AgentHostLinks links,
+  required final List<GithubHost> hosts,
+}) extends StatefulWidget {
   @override
   State<GithubNotice> createState() => _GithubNoticeState();
 }
 
-class _GithubNoticeState extends State<GithubNotice> {
+class _GithubNoticeState() extends State<GithubNotice> {
   List<String> _texts = const [];
   int _generation = 0;
 
@@ -51,10 +50,8 @@ class _GithubNoticeState extends State<GithubNotice> {
     final texts = <String>[];
     for (final host in widget.hosts) {
       final reason = switch (await _stateOf(host.address)) {
-        BridgeGitHubState.signedOut =>
-          'Sign in with gh auth login on ${host.name}.',
-        BridgeGitHubState.cliMissing =>
-          'Install the GitHub CLI (gh) on ${host.name}.',
+        .signedOut => 'Sign in with gh auth login on ${host.name}.',
+        .cliMissing => 'Install the GitHub CLI (gh) on ${host.name}.',
         _ => null,
       };
       if (reason != null) {
@@ -67,11 +64,11 @@ class _GithubNoticeState extends State<GithubNotice> {
 
   @override
   Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
+    crossAxisAlignment: .stretch,
     children: [
       for (final text in _texts)
         Padding(
-          padding: const EdgeInsets.only(top: WsMetrics.space3),
+          padding: const .only(top: WsMetrics.space3),
           child: WarningNotice(text),
         ),
     ],

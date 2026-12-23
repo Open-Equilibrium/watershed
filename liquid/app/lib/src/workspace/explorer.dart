@@ -29,18 +29,12 @@ part 'source_row.dart';
 
 const untitled = 'Untitled';
 
-class Explorer extends StatelessWidget {
-  const Explorer({
-    super.key,
-    required this.state,
-    this.underRow = false,
-    this.sessions,
-  });
-
-  final WorkspaceState state;
-  final bool underRow;
-  final SessionState? sessions;
-
+class const Explorer({
+  super.key,
+  required final WorkspaceState state,
+  final bool underRow = false,
+  final SessionState? sessions,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
     valueListenable: state.areas,
@@ -61,35 +55,26 @@ class Explorer extends StatelessWidget {
   );
 }
 
-class SidebarHeading extends StatelessWidget {
-  const SidebarHeading(
-    this.text, {
-    super.key,
-    this.trailing,
-    this.folded,
-    this.onToggle,
-    this.underRow = false,
-  });
-
-  final String text;
-  final Widget? trailing;
-
-  final bool? folded;
-  final VoidCallback? onToggle;
-  final bool underRow;
-
+class const SidebarHeading(
+  final String text, {
+  super.key,
+  final Widget? trailing,
+  final bool? folded,
+  final VoidCallback? onToggle,
+  final bool underRow = false,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     final folded = this.folded;
     final label = Row(
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: .min,
       children: [
         Flexible(
           child: Text(
             text,
             maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+            overflow: .ellipsis,
             style: TextStyle(
               color: ws.textMuted,
               fontSize: WsMetrics.fsSmall,
@@ -109,19 +94,14 @@ class SidebarHeading extends StatelessWidget {
       ],
     );
     return Padding(
-      padding: EdgeInsetsDirectional.fromSTEB(
-        sideInset,
-        underRow ? 10 : 14,
-        3,
-        4,
-      ),
+      padding: .fromSTEB(sideInset, underRow ? 10 : 14, 3, 4),
       child: SizedBox(
         height: WsMetrics.lhSmall,
         child: Row(
           children: [
             Expanded(
               child: Align(
-                alignment: AlignmentDirectional.centerStart,
+                alignment: .centerStart,
                 child: onToggle == null
                     ? label
                     : Semantics(
@@ -129,7 +109,7 @@ class SidebarHeading extends StatelessWidget {
                         label: '${folded! ? 'Unfold' : 'Fold'} $text',
                         child: GestureDetector(
                           key: Key('fold $text'),
-                          behavior: HitTestBehavior.opaque,
+                          behavior: .opaque,
                           onTap: onToggle,
                           child: ExcludeSemantics(child: label),
                         ),
@@ -148,17 +128,15 @@ class SidebarHeading extends StatelessWidget {
   }
 }
 
-class _Tables extends StatefulWidget {
-  const _Tables({required this.state, this.underRow = false});
-
-  final WorkspaceState state;
-  final bool underRow;
-
+class const _Tables({
+  required final WorkspaceState state,
+  final bool underRow = false,
+}) extends StatefulWidget {
   @override
   State<_Tables> createState() => _TablesState();
 }
 
-class _TablesState extends State<_Tables> {
+class _TablesState() extends State<_Tables> {
   static const _section = 'tables';
   bool _hovered = false;
 
@@ -174,7 +152,7 @@ class _TablesState extends State<_Tables> {
   Widget build(BuildContext context) {
     final state = widget.state;
     return ListenableBuilder(
-      listenable: Listenable.merge([state.tables, state.folded, state.open]),
+      listenable: .merge([state.tables, state.folded, state.open]),
       builder: (context, _) {
         final folded = state.folded.value.contains(_section);
         final open = state.open.value?.table ?? state.open.value?.rowOf;
@@ -219,20 +197,13 @@ class _TablesState extends State<_Tables> {
   }
 }
 
-class _Templates extends StatelessWidget {
-  const _Templates({required this.state});
-
-  final WorkspaceState state;
-
+class const _Templates({required final WorkspaceState state})
+    extends StatelessWidget {
   static const _section = 'templates';
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([
-      state.templatesChanged,
-      state.folded,
-      state.open,
-    ]),
+    listenable: .merge([state.templatesChanged, state.folded, state.open]),
     builder: (context, _) {
       final templates = state.templates;
       if (templates.isEmpty) {
@@ -289,7 +260,7 @@ class _Templates extends StatelessWidget {
                         child: Text(
                           template.title.isEmpty ? untitled : template.title,
                           maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                          overflow: .ellipsis,
                           style: _rowText(
                             context,
                             selected: state.open.value?.page == template.id,
@@ -312,19 +283,12 @@ extension on String {
   String? get nonEmpty => isEmpty ? null : this;
 }
 
-class _RowShell extends StatelessWidget {
-  const _RowShell({
-    required this.selected,
-    required this.onOpen,
-    this.depth = 0,
-    required this.children,
-  });
-
-  final bool selected;
-  final VoidCallback onOpen;
-  final int depth;
-  final List<Widget> children;
-
+class const _RowShell({
+  required final bool selected,
+  required final VoidCallback onOpen,
+  final int depth = 0,
+  required final List<Widget> children,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final row = Container(
@@ -359,20 +323,13 @@ TextStyle _rowText(BuildContext context, {required bool selected}) {
   );
 }
 
-class _TableRow extends StatelessWidget {
-  const _TableRow({
-    super.key,
-    required this.table,
-    required this.selected,
-    required this.reviews,
-    required this.onOpen,
-  });
-
-  final BridgeTable table;
-  final bool selected;
-  final ValueListenable<List<BridgePending>> reviews;
-  final VoidCallback onOpen;
-
+class const _TableRow({
+  super.key,
+  required final BridgeTable table,
+  required final bool selected,
+  required final ValueListenable<List<BridgePending>> reviews,
+  required final VoidCallback onOpen,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return _RowShell(
@@ -391,7 +348,7 @@ class _TableRow extends StatelessWidget {
           child: Text(
             table.name.isEmpty ? untitled : table.name,
             maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+            overflow: .ellipsis,
             style: _rowText(context, selected: selected),
           ),
         ),
@@ -405,17 +362,11 @@ class _TableRow extends StatelessWidget {
   }
 }
 
-class _ToReview extends StatelessWidget {
-  const _ToReview({
-    required this.of,
-    required this.reviews,
-    required this.counts,
-  });
-
-  final String of;
-  final ValueListenable<List<BridgePending>> reviews;
-  final bool Function(BridgePending item) counts;
-
+class const _ToReview({
+  required final String of,
+  required final ValueListenable<List<BridgePending>> reviews,
+  required final bool Function(BridgePending item) counts,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
     valueListenable: reviews,
@@ -431,25 +382,18 @@ class _ToReview extends StatelessWidget {
   );
 }
 
-class _Area extends StatefulWidget {
-  const _Area({
-    super.key,
-    required this.state,
-    required this.area,
-    this.sessions,
-    this.underRow = false,
-  });
-
-  final WorkspaceState state;
-  final SessionState? sessions;
-  final BridgeArea area;
-  final bool underRow;
-
+class const _Area({
+  super.key,
+  required final WorkspaceState state,
+  required final BridgeArea area,
+  final SessionState? sessions,
+  final bool underRow = false,
+}) extends StatefulWidget {
   @override
   State<_Area> createState() => _AreaState();
 }
 
-class _AreaState extends State<_Area> {
+class _AreaState() extends State<_Area> {
   final _expanded = <String>{};
   final _folders = <String, List<BridgeFileEntry>>{};
   final _watches = <String, StreamSubscription<void>>{};
@@ -518,7 +462,7 @@ class _AreaState extends State<_Area> {
     OpenPage? opened,
   ) {
     final key = _key(source.id, inside);
-    if (inside.isEmpty && source.kind == BridgeSourceKind.repository) {
+    if (inside.isEmpty && source.kind == .repository) {
       final unfolded = _expanded.contains('repository:${source.id}');
       rows.add(
         _RepositorySourceRow(
@@ -545,9 +489,7 @@ class _AreaState extends State<_Area> {
       }
       return;
     }
-    final folder = inside.isEmpty
-        ? source.kind == BridgeSourceKind.folder
-        : true;
+    final folder = inside.isEmpty ? source.kind == .folder : true;
     final name = inside.isEmpty ? source.name : inside.split('/').last;
     rows.add(
       _SourceRow(
@@ -558,7 +500,7 @@ class _AreaState extends State<_Area> {
         folder: folder,
         expanded: _expanded.contains(key),
         selected: opened?.source == source.id && opened?.inside == inside,
-        onOpen: () => widget.state.open.value = OpenPage.source(
+        onOpen: () => widget.state.open.value = .source(
           widget.area.id,
           source.id,
           inside: inside,
@@ -586,7 +528,7 @@ class _AreaState extends State<_Area> {
             folder: false,
             expanded: false,
             selected: opened?.source == source.id && opened?.inside == path,
-            onOpen: () => widget.state.open.value = OpenPage.source(
+            onOpen: () => widget.state.open.value = .source(
               widget.area.id,
               source.id,
               inside: path,
@@ -762,7 +704,7 @@ class _AreaState extends State<_Area> {
         ),
         if (!folded)
           ListenableBuilder(
-            listenable: Listenable.merge([
+            listenable: .merge([
               widget.state.pages(widget.area.id),
               widget.state.sources(widget.area.id),
               widget.state.open,
@@ -869,44 +811,25 @@ class _AreaState extends State<_Area> {
   }
 }
 
-class _PageRow extends StatelessWidget {
-  const _PageRow({
-    super.key,
-    required this.page,
-    required this.depth,
-    required this.nests,
-    required this.expanded,
-    required this.selected,
-    required this.reviews,
-    required this.onOpen,
-    required this.onToggle,
-    required this.onAddInside,
-    required this.onDuplicate,
-    required this.onAddSourceInside,
-    required this.onRename,
-    required this.onDelete,
-    required this.accepts,
-    required this.onAfter,
-    required this.onDropped,
-  });
-
-  final BridgePage page;
-  final int depth;
-  final bool nests;
-  final bool expanded;
-  final bool selected;
-  final ValueListenable<List<BridgePending>> reviews;
-  final VoidCallback onOpen;
-  final VoidCallback onToggle;
-  final VoidCallback onAddInside;
-  final void Function({bool template}) onDuplicate;
-  final VoidCallback onAddSourceInside;
-  final VoidCallback onRename;
-  final VoidCallback onDelete;
-  final bool Function(_RowDrag) accepts;
-  final ValueChanged<_RowDrag> onAfter;
-  final ValueChanged<_RowDrag> onDropped;
-
+class const _PageRow({
+  super.key,
+  required final BridgePage page,
+  required final int depth,
+  required final bool nests,
+  required final bool expanded,
+  required final bool selected,
+  required final ValueListenable<List<BridgePending>> reviews,
+  required final VoidCallback onOpen,
+  required final VoidCallback onToggle,
+  required final VoidCallback onAddInside,
+  required final void Function({bool template}) onDuplicate,
+  required final VoidCallback onAddSourceInside,
+  required final VoidCallback onRename,
+  required final VoidCallback onDelete,
+  required final bool Function(_RowDrag) accepts,
+  required final ValueChanged<_RowDrag> onAfter,
+  required final ValueChanged<_RowDrag> onDropped,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return RowMenu(
@@ -974,7 +897,7 @@ class _PageRow extends StatelessWidget {
                     child: InkWell(
                       key: const Key('disclosure'),
                       onTap: onToggle,
-                      borderRadius: BorderRadius.circular(WsMetrics.radius),
+                      borderRadius: .circular(WsMetrics.radius),
                       child: Icon(
                         expanded
                             ? LucideIcons.chevronDown
@@ -993,7 +916,7 @@ class _PageRow extends StatelessWidget {
             child: Text(
               page.title.isEmpty ? untitled : page.title,
               maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+              overflow: .ellipsis,
               style: _rowText(context, selected: selected),
             ),
           ),
@@ -1010,17 +933,15 @@ class _PageRow extends StatelessWidget {
   }
 }
 
-class _AddInside extends StatefulWidget {
-  const _AddInside({required this.shown, required this.onAdd});
-
-  final bool shown;
-  final VoidCallback onAdd;
-
+class const _AddInside({
+  required final bool shown,
+  required final VoidCallback onAdd,
+}) extends StatefulWidget {
   @override
   State<_AddInside> createState() => _AddInsideState();
 }
 
-class _AddInsideState extends State<_AddInside> {
+class _AddInsideState() extends State<_AddInside> {
   var _focused = false;
 
   @override
@@ -1030,11 +951,11 @@ class _AddInsideState extends State<_AddInside> {
     child: Tooltip(
       message: 'Add a Page inside',
       child: InkWell(
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
+        borderRadius: .circular(WsMetrics.radius),
         onFocusChange: (focused) => setState(() => _focused = focused),
         onTap: widget.onAdd,
         child: Padding(
-          padding: const EdgeInsets.all(WsMetrics.space1),
+          padding: const .all(WsMetrics.space1),
           child: Icon(
             LucideIcons.plus,
             size: WsMetrics.iconSm,
@@ -1046,13 +967,11 @@ class _AddInsideState extends State<_AddInside> {
   );
 }
 
-class _RowDrag {
-  const _RowDrag(this.id, this.name, {this.page = false});
-
-  final String id;
-  final String name;
-  final bool page;
-}
+class const _RowDrag(
+  final String id,
+  final String name, {
+  final bool page = false,
+});
 
 bool _within(String page, String target, Map<String, String?> parents) {
   for (String? at = target; at != null; at = parents[at]) {
@@ -1061,19 +980,12 @@ bool _within(String page, String target, Map<String, String?> parents) {
   return false;
 }
 
-class _DropTarget extends StatelessWidget {
-  const _DropTarget({
-    required this.inside,
-    required this.accepts,
-    required this.onDropped,
-    required this.child,
-  });
-
-  final bool inside;
-  final bool Function(_RowDrag) accepts;
-  final ValueChanged<_RowDrag> onDropped;
-  final Widget child;
-
+class const _DropTarget({
+  required final bool inside,
+  required final bool Function(_RowDrag) accepts,
+  required final ValueChanged<_RowDrag> onDropped,
+  required final Widget child,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -1081,15 +993,15 @@ class _DropTarget extends StatelessWidget {
       onWillAcceptWithDetails: (details) => accepts(details.data),
       onAcceptWithDetails: (details) => onDropped(details.data),
       builder: (context, candidates, _) => Stack(
-        clipBehavior: Clip.none,
+        clipBehavior: .none,
         children: [
           child,
           if (candidates.isNotEmpty && inside)
             Positioned.fill(
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  border: Border.all(color: ws.accent),
-                  borderRadius: BorderRadius.circular(WsMetrics.radius),
+                  border: .all(color: ws.accent),
+                  borderRadius: .circular(WsMetrics.radius),
                 ),
               ),
             ),
@@ -1106,27 +1018,24 @@ class _DropTarget extends StatelessWidget {
   }
 }
 
-class _DragFeedback extends StatelessWidget {
-  const _DragFeedback({required this.name});
-
-  final String name;
-
+class const _DragFeedback({required final String name})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Material(
-      type: MaterialType.transparency,
+      type: .transparency,
       child: Opacity(
         opacity: 0.8,
         child: Container(
-          padding: const EdgeInsets.symmetric(
+          padding: const .symmetric(
             horizontal: WsMetrics.space3,
             vertical: WsMetrics.space1,
           ),
           decoration: BoxDecoration(
             color: ws.accentSubtle,
-            border: Border.all(color: ws.accent),
-            borderRadius: BorderRadius.circular(WsMetrics.radius),
+            border: .all(color: ws.accent),
+            borderRadius: .circular(WsMetrics.radius),
           ),
           child: Text(
             name,

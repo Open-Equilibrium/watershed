@@ -8,36 +8,18 @@ import '../theme/theme.dart';
 import 'section/section_editor.dart' show codeShortcut, shortcuts;
 
 @immutable
-class SlashCommand {
-  const SlashCommand(
-    this.label,
-    this.icon, {
-    this.style,
-    this.block,
-    this.description,
-    this.layout = BridgeLayout.table,
-    this.template,
-    this.formula = false,
-    this.also = const [],
-  });
-
-  final String? template;
-
-  final BridgeLayout layout;
-
-  final String label;
-  final IconData icon;
-  final BridgeTextStyle? style;
-
-  final BridgeBlockKind? block;
-
-  final bool formula;
-
-  final String? description;
-
-  final List<String> also;
-
-  String? get shortcut => block == BridgeBlockKind.code
+class const SlashCommand(
+  final String label,
+  final IconData icon, {
+  final BridgeTextStyle? style,
+  final BridgeBlockKind? block,
+  final String? description,
+  final BridgeLayout layout = .table,
+  final String? template,
+  final bool formula = false,
+  final List<String> also = const [],
+}) {
+  String? get shortcut => block == .code
       ? codeShortcut
       : shortcuts.entries
             .where((shortcut) => style != null && shortcut.value == style)
@@ -47,99 +29,75 @@ class SlashCommand {
 }
 
 const slashCommands = [
-  SlashCommand('Text', LucideIcons.text, style: BridgeTextStyle.paragraph),
-  SlashCommand(
-    'Heading 1',
-    LucideIcons.heading1,
-    style: BridgeTextStyle.heading1,
-  ),
-  SlashCommand(
-    'Heading 2',
-    LucideIcons.heading2,
-    style: BridgeTextStyle.heading2,
-  ),
-  SlashCommand(
-    'Heading 3',
-    LucideIcons.heading3,
-    style: BridgeTextStyle.heading3,
-  ),
-  SlashCommand(
-    'Bulleted list',
-    LucideIcons.list,
-    style: BridgeTextStyle.bullet,
-  ),
-  SlashCommand(
-    'Numbered list',
-    LucideIcons.listOrdered,
-    style: BridgeTextStyle.numbered,
-  ),
-  SlashCommand(
-    'To-do list',
-    LucideIcons.squareCheck,
-    style: BridgeTextStyle.todo,
-  ),
-  SlashCommand('Quote', LucideIcons.textQuote, style: BridgeTextStyle.quote),
+  SlashCommand('Text', LucideIcons.text, style: .paragraph),
+  SlashCommand('Heading 1', LucideIcons.heading1, style: .heading1),
+  SlashCommand('Heading 2', LucideIcons.heading2, style: .heading2),
+  SlashCommand('Heading 3', LucideIcons.heading3, style: .heading3),
+  SlashCommand('Bulleted list', LucideIcons.list, style: .bullet),
+  SlashCommand('Numbered list', LucideIcons.listOrdered, style: .numbered),
+  SlashCommand('To-do list', LucideIcons.squareCheck, style: .todo),
+  SlashCommand('Quote', LucideIcons.textQuote, style: .quote),
   SlashCommand(
     'Code',
     LucideIcons.code,
-    block: BridgeBlockKind.code,
+    block: .code,
     description: 'Code with syntax colors',
   ),
   SlashCommand(
     'Media',
     LucideIcons.image,
-    block: BridgeBlockKind.media,
+    block: .media,
     description: 'An image or a file',
   ),
   SlashCommand(
     'Table',
     LucideIcons.table,
-    block: BridgeBlockKind.database,
+    block: .database,
     description: 'A new or existing Table',
   ),
   SlashCommand(
     'Board',
     LucideIcons.kanban,
-    block: BridgeBlockKind.database,
+    block: .database,
     description: 'A Table as a Board',
-    layout: BridgeLayout.board,
+    layout: .board,
   ),
   SlashCommand(
     'Calendar',
     LucideIcons.calendar,
-    block: BridgeBlockKind.database,
+    block: .database,
     description: 'A Table as a Calendar',
-    layout: BridgeLayout.calendar,
+    layout: .calendar,
   ),
   SlashCommand(
     'App',
     LucideIcons.appWindow,
-    block: BridgeBlockKind.app,
+    block: .app,
     description: 'An existing App',
   ),
   SlashCommand(
     'Conversation',
     LucideIcons.messagesSquare,
-    block: BridgeBlockKind.conversation,
+    block: .conversation,
     description: 'An agent thread',
     also: ['chat', 'messages', 'mail', 'thread'],
   ),
   SlashCommand(
     'Math',
     LucideIcons.sigma,
-    block: BridgeBlockKind.math,
+    block: .math,
     description: 'A formula in LaTeX',
   ),
   SlashCommand(
     'Chart',
     LucideIcons.barChart3,
-    block: BridgeBlockKind.chart,
+    block: .chart,
     description: 'Draws data from a Table or a calculation',
   ),
   SlashCommand(
     'Calculation',
     LucideIcons.calculator,
-    block: BridgeBlockKind.calculation,
+    block: .calculation,
     description: 'Labeled values, from one line to a report',
   ),
   SlashCommand(
@@ -151,7 +109,7 @@ const slashCommands = [
   SlashCommand(
     'Whiteboard',
     LucideIcons.presentation,
-    block: BridgeBlockKind.whiteboard,
+    block: .whiteboard,
     description: 'Draw, and place shapes and text',
   ),
 ];
@@ -159,7 +117,7 @@ const slashCommands = [
 const drawCommand = SlashCommand(
   'Draw',
   LucideIcons.pen,
-  block: BridgeBlockKind.whiteboard,
+  block: .whiteboard,
   description: 'Draw with the pen on a Whiteboard',
 );
 
@@ -189,21 +147,13 @@ List<SlashCommand> slashCommandsFor(
   ];
 }
 
-class SlashCommands extends StatelessWidget {
-  const SlashCommands({
-    super.key,
-    required this.choices,
-    required this.chosen,
-    required this.onChoose,
-    required this.onHover,
-  });
-
-  final List<SlashCommand> choices;
-
-  final int chosen;
-  final ValueChanged<SlashCommand> onChoose;
-  final ValueChanged<int> onHover;
-
+class const SlashCommands({
+  super.key,
+  required final List<SlashCommand> choices,
+  required final int chosen,
+  required final ValueChanged<SlashCommand> onChoose,
+  required final ValueChanged<int> onHover,
+}) extends StatelessWidget {
   static double heightFor(List<SlashCommand> choices) {
     final headings = {for (final choice in choices) choice.style == null}
         .length;

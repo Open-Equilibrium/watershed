@@ -76,7 +76,7 @@ mixin DressedPreview<W extends StatefulWidget> on SealedPreview<W> {
     final ws = context.ws;
     final first = look == null;
     look = {
-      'dark': Theme.of(context).brightness == Brightness.dark,
+      'dark': Theme.of(context).brightness == .dark,
       'surface': cssHex(ws.surface),
       'card': cssHex(ws.card),
       'text': cssHex(ws.text),
@@ -104,7 +104,7 @@ mixin DressedPreview<W extends StatefulWidget> on SealedPreview<W> {
         ),
         SizedBox(
           width: 40,
-          child: Text('$zoom%', textAlign: TextAlign.center, style: muted),
+          child: Text('$zoom%', textAlign: .center, style: muted),
         ),
         LiquidIconButton(
           icon: LucideIcons.plus,

@@ -100,7 +100,7 @@ TextEditingValue joined(String from, TextEditingValue mine, String theirs) {
 BridgeMutation textEdit(String page, String block, String from, String to) {
   final (at, delete, insert) = difference(from, to);
   return mutation(
-    BridgeMutationKind.editText,
+    .editText,
     page: page,
     block: block,
     at: at,

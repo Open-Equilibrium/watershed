@@ -41,14 +41,12 @@ Future<List<(String, List<String>)>> _licenses() async {
   return [for (final name in names) (name, texts[name]!)];
 }
 
-class LicensesSection extends StatefulWidget {
-  const LicensesSection({super.key});
-
+class const LicensesSection({super.key}) extends StatefulWidget {
   @override
   State<LicensesSection> createState() => _LicensesSectionState();
 }
 
-class _LicensesSectionState extends State<LicensesSection> {
+class _LicensesSectionState() extends State<LicensesSection> {
   Future<List<(String, List<String>)>>? _shown;
   String? _open;
 
@@ -56,16 +54,16 @@ class _LicensesSectionState extends State<LicensesSection> {
     final ws = context.ws;
     final open = _open == name;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         Semantics(
           button: true,
           expanded: open,
           child: InkWell(
-            borderRadius: BorderRadius.circular(WsMetrics.radius),
+            borderRadius: .circular(WsMetrics.radius),
             onTap: () => setState(() => _open = open ? null : name),
             child: Padding(
-              padding: const EdgeInsets.all(WsMetrics.space2),
+              padding: const .all(WsMetrics.space2),
               child: Row(
                 spacing: WsMetrics.space2,
                 children: [
@@ -82,7 +80,7 @@ class _LicensesSectionState extends State<LicensesSection> {
         ),
         if (open)
           Padding(
-            padding: const EdgeInsets.fromLTRB(
+            padding: const .fromLTRB(
               WsMetrics.space6,
               WsMetrics.space1,
               WsMetrics.space2,

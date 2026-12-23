@@ -14,6 +14,7 @@ const bridgeInputs = [
   '../liquid-core/Cargo.toml',
   '../liquid-storage/Cargo.toml',
   '../../meta-harness/meta-harness-core/Cargo.toml',
+  '../../shared/visible-text/Cargo.toml',
 ];
 
 void main(List<String> args) async {
@@ -33,6 +34,6 @@ void main(List<String> args) async {
   });
 }
 
-Logger buildLog(StringSink sink) => Logger.detached('liquid_bridge')
-  ..level = Level.INFO
+Logger buildLog(StringSink sink) => .detached('liquid_bridge')
+  ..level = .INFO
   ..onRecord.listen(sink.writeln);

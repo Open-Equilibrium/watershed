@@ -595,6 +595,17 @@ pub(crate) fn absorbed_blocks(doc: &AutoCommit) -> Vec<BlockId> {
         .collect()
 }
 
+pub(crate) fn any_legacy<'a>(doc: &AutoCommit, ids: impl Iterator<Item = &'a str>) -> bool {
+    let kind = |id: &str| {
+        let view = model::live(doc, VIEWS, id);
+        let block = view.and_then(|view| model::string(doc, &view, BLOCK));
+        let entry = model::live(doc, BLOCKS, block.as_deref().unwrap_or(id))?;
+        model::string(doc, &entry, KIND)
+    };
+    ids.map(kind)
+        .any(|kind| matches!(kind.as_deref(), Some("text" | "database")))
+}
+
 pub(crate) fn migrate_page(doc: &mut AutoCommit) -> Result<Vec<BlockId>, Error> {
     let mut migrated = Vec::new();
     for run in legacy_text_runs(doc) {
@@ -603,26 +614,47 @@ pub(crate) fn migrate_page(doc: &mut AutoCommit) -> Result<Vec<BlockId>, Error> 
     let Some(blocks) = model::child(doc, &ROOT, BLOCKS) else {
         return Ok(migrated);
     };
-    let ids: Vec<String> = doc
+    let ids: Vec<BlockId> = doc
         .map_range(&blocks, ..)
-        .map(|item| item.key.to_string())
+        .map(|item| BlockId::stored(&item.key))
         .collect();
-    for id in ids {
-        if let Some(text) = model::section_object(doc, &id)
+    migrated.extend(migrate_texts(doc, &ids)?);
+    Ok(migrated)
+}
+
+pub(crate) fn migrate_texts(
+    doc: &mut AutoCommit,
+    blocks: &[BlockId],
+) -> Result<Vec<BlockId>, Error> {
+    let mut migrated = Vec::new();
+    for block in blocks {
+        if let Some(text) = model::section_object(doc, block.as_str())
             && migrate_values(doc, &text)?
         {
-            migrated.push(BlockId::stored(&id));
+            migrated.push(block.clone());
         }
     }
     Ok(migrated)
 }
 
 pub(crate) fn plain(doc: &AutoCommit, text: &ObjId) -> Result<String, Error> {
-    Ok(paragraphs(doc, text)?
-        .iter()
-        .map(Paragraph::text)
-        .collect::<Vec<_>>()
-        .join("\n"))
+    let mut values = value_runs(doc, text)?.into_iter().peekable();
+    let mut plain = String::new();
+    let mut at = 0;
+    for unit in doc.text(text)?.chars() {
+        while values.next_if(|value| value.end <= at).is_some() {}
+        if !VALUE.starts_with(unit) {
+            plain.push(unit);
+        } else if let Some(value) = values.peek().filter(|value| value.start <= at) {
+            plain.push_str(&value.stored);
+        } else if marker(doc, text, at).is_none() {
+            plain.push(unit);
+        } else if at > 0 {
+            plain.push('\n');
+        }
+        at += unit.len_utf16();
+    }
+    Ok(plain)
 }
 
 pub(crate) fn write_lines(

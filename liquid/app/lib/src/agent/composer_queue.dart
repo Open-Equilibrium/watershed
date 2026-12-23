@@ -14,24 +14,18 @@ import 'composer_attachments.dart';
 import 'sent_files.dart';
 import 'sent_text.dart';
 
-class _QueueIcon extends StatelessWidget {
-  const _QueueIcon({
-    required this.icon,
-    required this.message,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String message;
-  final VoidCallback? onTap;
-
+class const _QueueIcon({
+  required final IconData icon,
+  required final String message,
+  required final VoidCallback? onTap,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Tooltip(
     message: message,
     child: InkWell(
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
+        padding: const .symmetric(horizontal: WsMetrics.space2),
         child: Icon(
           icon,
           size: 12,
@@ -63,28 +57,19 @@ const _narrow = 400.0;
 const _visibleTurns = 3;
 const _maxHeight = 168.0;
 
-class ComposerQueue extends StatefulWidget {
-  const ComposerQueue({
-    super.key,
-    required this.state,
-    required this.turns,
-    required this.editing,
-    required this.onEdit,
-    required this.onCancelEdit,
-  });
-
-  final SessionState state;
-  final List<BridgeTurn> turns;
-
-  final BridgeTurn? editing;
-  final ValueChanged<BridgeTurn> onEdit;
-  final VoidCallback onCancelEdit;
-
+class const ComposerQueue({
+  super.key,
+  required final SessionState state,
+  required final List<BridgeTurn> turns,
+  required final BridgeTurn? editing,
+  required final ValueChanged<BridgeTurn> onEdit,
+  required final VoidCallback onCancelEdit,
+}) extends StatefulWidget {
   @override
   State<ComposerQueue> createState() => _ComposerQueueState();
 }
 
-class _ComposerQueueState extends State<ComposerQueue> {
+class _ComposerQueueState() extends State<ComposerQueue> {
   var _showAll = false;
   var _moving = false;
 
@@ -108,8 +93,8 @@ class _ComposerQueueState extends State<ComposerQueue> {
   Widget build(BuildContext context) {
     final turns = widget.turns;
     return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: .min,
+      crossAxisAlignment: .stretch,
       children: [
         ConstrainedBox(
           constraints: const BoxConstraints(maxHeight: _maxHeight),
@@ -126,7 +111,7 @@ class _ComposerQueueState extends State<ComposerQueue> {
         ),
         if (turns.length > _visibleTurns)
           Align(
-            alignment: Alignment.centerRight,
+            alignment: .centerRight,
             child: GhostButton(
               label: _showAll
                   ? 'Show fewer'
@@ -158,7 +143,7 @@ class _ComposerQueueState extends State<ComposerQueue> {
     final sender = queued.thread;
     final environment = queued.environment;
     final (icon, label) = switch (queued.source) {
-      BridgeQueuedSource.routine => (
+      .routine => (
         LucideIcons.calendarClock,
         thread.automations.value
                 .where((task) => task.id == queued.routine)
@@ -166,20 +151,20 @@ class _ComposerQueueState extends State<ComposerQueue> {
                 ?.title ??
             'Routine',
       ),
-      BridgeQueuedSource.agent => (
+      .agent => (
         LucideIcons.messagesSquare,
         state.listedThread(sender, thread.host)?.thread.title ??
             queued.title ??
             'Agent',
       ),
-      BridgeQueuedSource.host => (LucideIcons.bot, 'Sent by T3 Code'),
-      BridgeQueuedSource.user || BridgeQueuedSource.completion => (null, ''),
+      .host => (LucideIcons.bot, 'Sent by T3 Code'),
+      .user || .completion => (null, ''),
     };
     if (icon == null) return null;
     final ws = context.ws;
     final routine = queued.routine;
     final (String, VoidCallback)? opens = switch (queued.source) {
-      BridgeQueuedSource.agent when sender != null => (
+      .agent when sender != null => (
         'Open thread',
         () => unawaited(
           environment == null
@@ -187,14 +172,14 @@ class _ComposerQueueState extends State<ComposerQueue> {
               : state.openSource(sender, environment: environment),
         ),
       ),
-      BridgeQueuedSource.routine when routine != null => (
+      .routine when routine != null => (
         'Open automation',
         () => state.taskAsked.value = (address: thread.address, task: routine),
       ),
       _ => null,
     };
     final line = Row(
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: .min,
       spacing: WsMetrics.space1,
       children: [
         Icon(icon, size: 12, color: ws.textFaint),
@@ -202,7 +187,7 @@ class _ComposerQueueState extends State<ComposerQueue> {
           child: Text(
             label,
             maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+            overflow: .ellipsis,
             style: smallStyle(ws.textMuted),
           ),
         ),
@@ -220,17 +205,17 @@ class _ComposerQueueState extends State<ComposerQueue> {
     final files = turn.queued?.files ?? const <BridgeAttachment>[];
     final pictures = [
       for (final file in files)
-        if (file.kind == BridgeAttachmentKind.image) file,
+        if (file.kind == .image) file,
     ];
     final prompt = _readable(turn);
     final text = prompt.isNotEmpty
         ? prompt
         : [
             for (final file in files)
-              if (file.kind != BridgeAttachmentKind.image) file.shown,
+              if (file.kind != .image) file.shown,
           ].join(', ');
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       spacing: WsMetrics.space1,
       children: [
         if (pictures.isNotEmpty)
@@ -245,7 +230,7 @@ class _ComposerQueueState extends State<ComposerQueue> {
                   index,
                   width: _thumbnail,
                   height: _thumbnail,
-                  fit: BoxFit.cover,
+                  fit: .cover,
                 ),
             ],
           ),
@@ -253,7 +238,7 @@ class _ComposerQueueState extends State<ComposerQueue> {
           Text(
             text,
             maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+            overflow: .ellipsis,
             style: compactStyle(context.ws.textMuted),
           ),
       ],
@@ -275,7 +260,7 @@ class _ComposerQueueState extends State<ComposerQueue> {
       children: [
         Expanded(
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: .start,
             children: [
               ValueListenableBuilder(
                 valueListenable: thread.savingQueued,

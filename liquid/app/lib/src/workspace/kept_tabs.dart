@@ -4,12 +4,9 @@ import '../rust/api/replica.dart';
 
 const _most = 100;
 
-class KeptTabs {
-  KeptTabs(this._workspace);
-
+class KeptTabs(final LiquidWorkspace _workspace) {
   static const _valueBytes = 4096;
 
-  final LiquidWorkspace _workspace;
   final _saved = <String, String>{};
   List<String>? _next;
   var _saving = Future<void>.value();

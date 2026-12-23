@@ -5,7 +5,7 @@ import '../rust/api/media.dart';
 
 const emptyValue = BridgeCell(
   links: [],
-  kind: BridgeCellKind.empty,
+  kind: .empty,
   number: 0,
   checked: false,
   files: [],
@@ -14,14 +14,11 @@ const emptyValue = BridgeCell(
 BridgeCell textValue(BridgeCellKind kind, String text) =>
     _cell(kind, text: text);
 
-BridgeCell numberValue(num number) =>
-    _cell(BridgeCellKind.number, number: number.toDouble());
+BridgeCell numberValue(num number) => _cell(.number, number: number.toDouble());
 
-BridgeCell checkedValue(bool checked) =>
-    _cell(BridgeCellKind.checkbox, checked: checked);
+BridgeCell checkedValue(bool checked) => _cell(.checkbox, checked: checked);
 
-BridgeCell filesValue(List<BridgeMedia> files) =>
-    _cell(BridgeCellKind.files, files: files);
+BridgeCell filesValue(List<BridgeMedia> files) => _cell(.files, files: files);
 
 BridgeCell _cell(
   BridgeCellKind kind, {
@@ -38,7 +35,7 @@ BridgeCell _cell(
   files: files,
 );
 
-DateFormat shownDays(String locale) => DateFormat.yMMMd(locale);
+DateFormat shownDays(String locale) => .yMMMd(locale);
 
 final storedDays = DateFormat('yyyy-MM-dd', 'en_US');
 
@@ -50,18 +47,15 @@ final storedDays = DateFormat('yyyy-MM-dd', 'en_US');
   final text = typed.trim();
   switch (text.toLowerCase()) {
     case 'true' || 'yes':
-      return (kind: BridgeFieldKind.checkbox, cell: checkedValue(true));
+      return (kind: .checkbox, cell: checkedValue(true));
     case 'false' || 'no':
-      return (kind: BridgeFieldKind.checkbox, cell: checkedValue(false));
+      return (kind: .checkbox, cell: checkedValue(false));
   }
   if (parseDay(text, locale) case final day?) {
-    return (
-      kind: BridgeFieldKind.date,
-      cell: textValue(BridgeCellKind.date, storedDays.format(day)),
-    );
+    return (kind: .date, cell: textValue(.date, storedDays.format(day)));
   }
   if (numbers.tryParse(text) case final number?) {
-    return (kind: BridgeFieldKind.number, cell: numberValue(number));
+    return (kind: .number, cell: numberValue(number));
   }
   return null;
 }

@@ -10,12 +10,11 @@ import 'package:liquid/src/theme/theme.dart';
 
 import 'fake_backend.dart';
 
-class FakePage implements SealedEngine {
-  FakePage(this.document, this.tell, this.gone);
-
-  final String document;
-  final ValueChanged<EngineMessage> tell;
-  final ValueChanged<String> gone;
+class FakePage(
+  final String document,
+  final ValueChanged<EngineMessage> tell,
+  final ValueChanged<String> gone,
+) implements SealedEngine {
   final calls = <String>[];
   var closed = false;
 
@@ -63,7 +62,7 @@ Future<FilesController> openFile(
   addTearDown(() => fileExplorer.value = true);
   await tester.pumpWidget(
     MaterialApp(
-      theme: liquidTheme(Brightness.light),
+      theme: liquidTheme(.light),
       home: Scaffold(
         body: FilesPanel(
           session: session,

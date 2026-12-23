@@ -12,35 +12,23 @@ import 'formula_text.dart';
 
 const formulaHint = 'A value, or = and a formula';
 
-class FormulaField extends StatefulWidget {
-  const FormulaField({
-    super.key,
-    required this.formula,
-    required this.names,
-    required this.known,
-    required this.onCommit,
-    required this.onDone,
-    this.linked,
-    this.always = false,
-    this.onSpace,
-    this.onBack,
-  });
-
-  final String formula;
-  final List<String?> names;
-  final List<Suggestion> Function() known;
-  final List<Suggestion>? Function(String token)? linked;
-  final Future<void> Function(String formula) onCommit;
-  final VoidCallback onDone;
-  final bool always;
-  final VoidCallback? onSpace;
-  final VoidCallback? onBack;
-
+class const FormulaField({
+  super.key,
+  required final String formula,
+  required final List<String?> names,
+  required final List<Suggestion> Function() known,
+  required final Future<void> Function(String formula) onCommit,
+  required final VoidCallback onDone,
+  final List<Suggestion>? Function(String token)? linked,
+  final bool always = false,
+  final VoidCallback? onSpace,
+  final VoidCallback? onBack,
+}) extends StatefulWidget {
   @override
   State<FormulaField> createState() => _FormulaFieldState();
 }
 
-class _FormulaFieldState extends State<FormulaField> {
+class _FormulaFieldState() extends State<FormulaField> {
   final _text = FormulaText();
   late final _focus = FocusNode(
     debugLabel: 'Formula',
@@ -142,29 +130,27 @@ class _FormulaFieldState extends State<FormulaField> {
 
   KeyEventResult _key(KeyEvent event) {
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
-      return KeyEventResult.ignored;
+      return .ignored;
     }
     final key = event.logicalKey;
     final count = _suggestions.length;
-    if (count > 0 && key == LogicalKeyboardKey.tab) {
+    if (count > 0 && key == .tab) {
       _take(_suggestions[_chosen]);
-    } else if (key == LogicalKeyboardKey.enter && count == 0) {
+    } else if (key == .enter && count == 0) {
       unawaited(_commit());
       widget.onBack?.call();
-    } else if (key == LogicalKeyboardKey.escape && count > 0) {
+    } else if (key == .escape && count > 0) {
       setState(() => _suggestions = const []);
       _menu.hide();
-    } else if (key == LogicalKeyboardKey.escape) {
+    } else if (key == .escape) {
       _finish();
       widget.onBack?.call();
-    } else if (key == LogicalKeyboardKey.space &&
-        _text.text.isEmpty &&
-        widget.onSpace != null) {
+    } else if (key == .space && _text.text.isEmpty && widget.onSpace != null) {
       widget.onSpace!();
     } else {
       return _choices.key(event);
     }
-    return KeyEventResult.handled;
+    return .handled;
   }
 
   @override
@@ -176,8 +162,8 @@ class _FormulaFieldState extends State<FormulaField> {
       menu: (_) => _list(ws),
       child: Container(
         height: 26,
-        padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
-        alignment: Alignment.centerLeft,
+        padding: const .symmetric(horizontal: WsMetrics.space3),
+        alignment: .centerLeft,
         decoration: roundedBox(ws.card, border: ws.accent, width: 1.5),
         child: TextField(
           controller: _text,
@@ -187,7 +173,7 @@ class _FormulaFieldState extends State<FormulaField> {
             fontSize: WsMetrics.fsMono,
             color: ws.text,
           ),
-          decoration: InputDecoration.collapsed(
+          decoration: .collapsed(
             hintText: widget.always ? '= a formula' : formulaHint,
             hintStyle: TextStyle(color: ws.textFaint),
           ),

@@ -90,7 +90,7 @@ void main() {
     expect(bench.host.calls, isNot(contains('open three')));
     await bench.openMenu('Thread two');
     expectOne(find.text('Settle (3)'));
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.sendKeyEvent(.escape);
     await tester.pumpAndSettle();
 
     for (final id in ['one', 'two', 'three']) {

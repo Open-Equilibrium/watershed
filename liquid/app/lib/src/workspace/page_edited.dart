@@ -14,25 +14,18 @@ import '../format.dart';
 
 const _settle = Duration(seconds: 1);
 
-class PageEdited extends StatefulWidget {
-  const PageEdited({
-    super.key,
-    required this.views,
-    required this.area,
-    this.table,
-    required this.agents,
-  });
-
-  final PageViews views;
-  final String area;
-  final String? table;
-  final List<HostAgent> agents;
-
+class const PageEdited({
+  super.key,
+  required final PageViews views,
+  required final String area,
+  final String? table,
+  required final List<HostAgent> agents,
+}) extends StatefulWidget {
   @override
   State<PageEdited> createState() => _PageEditedState();
 }
 
-class _PageEditedState extends State<PageEdited> {
+class _PageEditedState() extends State<PageEdited> {
   BridgeEntry? _last;
   Timer? _timer;
   bool _reading = false;
@@ -51,7 +44,7 @@ class _PageEditedState extends State<PageEdited> {
       ..add(
         follow(
           state.workspace,
-          BridgeResource(kind: BridgeResourceKind.pages, area: widget.area),
+          BridgeResource(kind: .pages, area: widget.area),
         ).skip(1).listen((change) {
           if (change.resource.page case final changedPage?
               when changedPage != page) {
@@ -64,7 +57,7 @@ class _PageEditedState extends State<PageEdited> {
       _subscriptions.add(
         follow(
           state.workspace,
-          BridgeResource(kind: BridgeResourceKind.table, block: table),
+          BridgeResource(kind: .table, block: table),
         ).skip(1).listen((_) => _changed(), onError: _failed),
       );
     }
@@ -128,15 +121,12 @@ class _PageEditedState extends State<PageEdited> {
     final state = widget.views.state;
     final actor = last.actor;
     final (name, color) = switch (actor.kind) {
-      BridgeActorKind.person => ('you', ws.person),
-      BridgeActorKind.agent => (
+      .person => ('you', ws.person),
+      .agent => (
         agentName(state, actor, widget.agents),
         actor.id == state.builtInAgent ? ws.tide : ws.text,
       ),
-      BridgeActorKind.automation => (
-        actorName(state, actor, widget.agents),
-        ws.text,
-      ),
+      .automation => (actorName(state, actor, widget.agents), ws.text),
     };
     return Text.rich(
       key: const Key('page edited'),
@@ -150,7 +140,7 @@ class _PageEditedState extends State<PageEdited> {
         ],
       ),
       maxLines: 1,
-      overflow: TextOverflow.ellipsis,
+      overflow: .ellipsis,
       style: TextStyle(
         fontSize: WsMetrics.fsCompact,
         height: WsMetrics.lhCompact / WsMetrics.fsCompact,
@@ -162,7 +152,7 @@ class _PageEditedState extends State<PageEdited> {
 
 String editedWhen(int at) {
   final time = DateTime.fromMillisecondsSinceEpoch(at);
-  final day = dayOf(time, DateTime.now());
+  final day = dayOf(time, .now());
   final clock = formatClock(time);
   return switch (day) {
     'Today' => clock,

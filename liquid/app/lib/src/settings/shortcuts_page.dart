@@ -9,18 +9,17 @@ import '../shortcuts/keymap.dart';
 import '../shortcuts/shortcut_store.dart';
 import 'shortcut_groups.dart';
 
-class ShortcutsPane extends StatefulWidget {
-  const ShortcutsPane({super.key, required this.shortcuts});
-
-  final ShortcutController shortcuts;
-
+class const ShortcutsPane({
+  super.key,
+  required final ShortcutController shortcuts,
+}) extends StatefulWidget {
   @override
   State<ShortcutsPane> createState() => _ShortcutsPaneState();
 }
 
 typedef _Conflict = ({Keys keys, List<Command> owners});
 
-class _ShortcutsPaneState extends State<ShortcutsPane> {
+class _ShortcutsPaneState() extends State<ShortcutsPane> {
   final _keys = FocusNode(debugLabel: 'shortcuts');
   final _search = TextEditingController();
 
@@ -161,22 +160,20 @@ class _ShortcutsPaneState extends State<ShortcutsPane> {
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     final command = _recording;
-    if (command == null ||
-        !node.hasPrimaryFocus ||
-        event.logicalKey == LogicalKeyboardKey.tab) {
-      return KeyEventResult.ignored;
+    if (command == null || !node.hasPrimaryFocus || event.logicalKey == .tab) {
+      return .ignored;
     }
     if (event is! KeyDownEvent || _modifiers.contains(event.logicalKey)) {
-      return KeyEventResult.handled;
+      return .handled;
     }
-    final keys = Keys.pressed(event.logicalKey, HardwareKeyboard.instance);
-    if (keys == const Keys(LogicalKeyboardKey.escape)) {
+    final keys = Keys.pressed(event.logicalKey, .instance);
+    if (keys == const Keys(.escape)) {
       _stop();
-      return KeyEventResult.handled;
+      return .handled;
     }
     if (_shortcuts.value.bindings(command).firstOrNull == keys) {
       _done();
-      return KeyEventResult.handled;
+      return .handled;
     }
     final use = reserved(command, keys);
     final owners = _shortcuts.value
@@ -198,7 +195,7 @@ class _ShortcutsPaneState extends State<ShortcutsPane> {
         };
       });
     }
-    return KeyEventResult.handled;
+    return .handled;
   }
 
   @override
@@ -219,14 +216,14 @@ class _ShortcutsPaneState extends State<ShortcutsPane> {
     final right = matchingGroups(rightGroups, settings, _search.text);
     final changed = settings.changes.length;
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(
+      padding: const .fromLTRB(
         WsMetrics.space6,
         WsMetrics.space5,
         WsMetrics.space6,
         WsMetrics.space5,
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         children: [
           Row(
             children: [
@@ -239,10 +236,8 @@ class _ShortcutsPaneState extends State<ShortcutsPane> {
               Expanded(
                 child: Container(
                   height: 28,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: WsMetrics.space3,
-                  ),
-                  alignment: Alignment.centerLeft,
+                  padding: const .symmetric(horizontal: WsMetrics.space3),
+                  alignment: .centerLeft,
                   decoration: roundedBox(null, border: ws.borderStrong),
                   child: Row(
                     children: [
@@ -252,7 +247,7 @@ class _ShortcutsPaneState extends State<ShortcutsPane> {
                         child: TextField(
                           controller: _search,
                           style: const TextStyle(fontSize: WsMetrics.fsCompact),
-                          decoration: InputDecoration.collapsed(
+                          decoration: .collapsed(
                             hintText: 'Search actions or keys',
                             hintStyle: TextStyle(color: ws.textFaint),
                           ),
@@ -268,7 +263,7 @@ class _ShortcutsPaneState extends State<ShortcutsPane> {
           _ProfileRow(shortcuts: _shortcuts, settings: settings),
           if (settings.liquidKey)
             Padding(
-              padding: const EdgeInsets.fromLTRB(
+              padding: const .fromLTRB(
                 WsMetrics.space3,
                 0,
                 WsMetrics.space3,
@@ -283,7 +278,7 @@ class _ShortcutsPaneState extends State<ShortcutsPane> {
           LayoutBuilder(
             builder: (context, constraints) {
               Widget column(List<ShortcutGroup> groups) => Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+                crossAxisAlignment: .stretch,
                 children: [
                   for (final group in groups) _group(context, settings, group),
                 ],
@@ -292,7 +287,7 @@ class _ShortcutsPaneState extends State<ShortcutsPane> {
                 return column([...left, ...right]);
               }
               return Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: .start,
                 children: [
                   Expanded(child: column(left)),
                   const SizedBox(width: WsMetrics.space7),
@@ -303,7 +298,7 @@ class _ShortcutsPaneState extends State<ShortcutsPane> {
           ),
           const SizedBox(height: WsMetrics.space4),
           Container(
-            padding: const EdgeInsets.only(top: WsMetrics.space3),
+            padding: const .only(top: WsMetrics.space3),
             decoration: BoxDecoration(
               border: Border(top: BorderSide(color: ws.border)),
             ),
@@ -336,10 +331,10 @@ class _ShortcutsPaneState extends State<ShortcutsPane> {
     final ws = context.ws;
     final (title, note, entries) = group;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(
+          padding: const .fromLTRB(
             WsMetrics.space3,
             WsMetrics.space3,
             WsMetrics.space3,
@@ -383,7 +378,7 @@ class _ShortcutsPaneState extends State<ShortcutsPane> {
           label: command.label,
           recording: true,
           keys: [
-            _Kbd(pressed?.label ?? 'Press keys…', tone: _Tone.recording),
+            _Kbd(pressed?.label ?? 'Press keys…', tone: .recording),
             _Link('Cancel', onTap: _stop),
           ],
         ),
@@ -420,15 +415,15 @@ class _ShortcutsPaneState extends State<ShortcutsPane> {
         label: command.label,
         onTap: () => _record(command),
         keys: [
-          if (bindings.isEmpty) _Kbd('—', tone: _Tone.faint),
+          if (bindings.isEmpty) _Kbd('—', tone: .faint),
           for (final (index, keys) in bindings.indexed)
             _Kbd(
               keys.label,
               tone: index > 0
-                  ? _Tone.faint
+                  ? .faint
                   : changed
-                  ? _Tone.changed
-                  : _Tone.plain,
+                  ? .changed
+                  : .plain,
             ),
           if (changed)
             _Link(
@@ -441,27 +436,25 @@ class _ShortcutsPaneState extends State<ShortcutsPane> {
   }
 }
 
-class _ProfileRow extends StatelessWidget {
-  const _ProfileRow({required this.shortcuts, required this.settings});
-
-  final ShortcutController shortcuts;
-  final ShortcutSettings settings;
-
+class const _ProfileRow({
+  required final ShortcutController shortcuts,
+  required final ShortcutSettings settings,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     final available = shortcuts.liquidKeyAvailable;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.symmetric(
+          padding: const .symmetric(
             horizontal: WsMetrics.space3,
             vertical: WsMetrics.space2,
           ),
           child: Wrap(
             spacing: WsMetrics.space4,
-            crossAxisAlignment: WrapCrossAlignment.center,
+            crossAxisAlignment: .center,
             children: [
               Text('Profile', style: TextStyle(color: ws.textMuted)),
               Segments(
@@ -474,7 +467,7 @@ class _ProfileRow extends StatelessWidget {
                 onSelect: (profile) =>
                     shortcuts.change(settings.choose(profile)),
               ),
-              if (settings.profile == Profile.custom)
+              if (settings.profile == .custom)
                 Text(
                   'based on ${settings.base.label}',
                   style: smallStyle(ws.textFaint),
@@ -488,7 +481,7 @@ class _ProfileRow extends StatelessWidget {
               ? const SizedBox.shrink()
               : WarningNotice(problem),
         ),
-        if (available && settings.profile == Profile.custom)
+        if (available && settings.profile == .custom)
           _Row(
             label: 'Use Caps Lock as the Liquid key',
             keys: [
@@ -509,42 +502,35 @@ class _ProfileRow extends StatelessWidget {
   }
 }
 
-class _Row extends StatelessWidget {
-  const _Row({
-    required this.label,
-    required this.keys,
-    this.onTap,
-    this.recording = false,
-  });
-
-  final String label;
-  final List<Widget> keys;
-  final VoidCallback? onTap;
-  final bool recording;
-
+class const _Row({
+  required final String label,
+  required final List<Widget> keys,
+  final VoidCallback? onTap,
+  final bool recording = false,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Material(
       color: recording ? ws.accentSubtle : Colors.transparent,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
-        side: recording ? BorderSide(color: ws.accent) : BorderSide.none,
+        borderRadius: .circular(WsMetrics.radius),
+        side: recording ? BorderSide(color: ws.accent) : .none,
       ),
       child: InkWell(
         onTap: onTap,
         canRequestFocus: onTap != null,
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
+        borderRadius: .circular(WsMetrics.radius),
         child: Container(
           height: WsMetrics.rowNav,
-          padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+          padding: const .symmetric(horizontal: WsMetrics.space3),
           child: Row(
             children: [
               Expanded(
                 child: Text(
                   label,
                   maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  overflow: .ellipsis,
                   style: const TextStyle(fontSize: WsMetrics.fsCompact),
                 ),
               ),
@@ -560,7 +546,12 @@ class _Row extends StatelessWidget {
   }
 }
 
-enum _Tone { plain, faint, changed, recording }
+enum _Tone() {
+  plain,
+  faint,
+  changed,
+  recording,
+}
 
 String _ownerNames(List<Command> owners) {
   final labels = [for (final owner in owners) owner.label];
@@ -569,27 +560,23 @@ String _ownerNames(List<Command> owners) {
       : '${labels.sublist(0, labels.length - 1).join(', ')} and ${labels.last}';
 }
 
-class _Kbd extends StatelessWidget {
-  const _Kbd(this.text, {this.tone = _Tone.plain});
-
-  final String text;
-  final _Tone tone;
-
+class const _Kbd(final String text, {final _Tone tone = .plain})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     final border = switch (tone) {
-      _Tone.plain || _Tone.faint => ws.borderStrong,
-      _Tone.changed || _Tone.recording => ws.accent,
+      .plain || .faint => ws.borderStrong,
+      .changed || .recording => ws.accent,
     };
     return Container(
       constraints: const BoxConstraints(minWidth: 22),
-      padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
-      alignment: Alignment.center,
+      padding: const .symmetric(horizontal: WsMetrics.space2),
+      alignment: .center,
       decoration: roundedBox(switch (tone) {
-        _Tone.plain || _Tone.changed => ws.subtle,
-        _Tone.faint => null,
-        _Tone.recording => ws.card,
+        .plain || .changed => ws.subtle,
+        .faint => null,
+        .recording => ws.card,
       }, border: border),
       child: Text(
         text,
@@ -598,9 +585,9 @@ class _Kbd extends StatelessWidget {
           height: WsMetrics.lhUi / WsMetrics.fsSmall,
           fontWeight: WsMetrics.fwMedium,
           color: switch (tone) {
-            _Tone.plain || _Tone.changed => ws.text,
-            _Tone.faint => ws.textFaint,
-            _Tone.recording => ws.accent,
+            .plain || .changed => ws.text,
+            .faint => ws.textFaint,
+            .recording => ws.accent,
           },
         ),
       ),
@@ -608,38 +595,30 @@ class _Kbd extends StatelessWidget {
   }
 }
 
-class _Link extends StatelessWidget {
-  const _Link(this.text, {required this.onTap});
-
-  final String text;
-  final VoidCallback onTap;
-
+class const _Link(final String text, {required final VoidCallback onTap})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) => InkWell(
     onTap: onTap,
-    borderRadius: BorderRadius.circular(WsMetrics.radius),
+    borderRadius: .circular(WsMetrics.radius),
     child: Text(text, style: smallStyle(context.ws.accent)),
   );
 }
 
-class _ReplaceCustom extends StatelessWidget {
-  const _ReplaceCustom({
-    required this.settings,
-    required this.change,
-    required this.keep,
-    required this.replace,
-    required this.onKeep,
-    required this.onReplace,
-  });
-
-  final ShortcutSettings settings;
-  final ({Command command, Keys keys, List<Command> clear, Profile profile})
-  change;
-  final FocusNode keep;
-  final FocusNode replace;
-  final VoidCallback onKeep;
-  final VoidCallback onReplace;
-
+class const _ReplaceCustom({
+  required final ShortcutSettings settings,
+  required final ({
+    Command command,
+    Keys keys,
+    List<Command> clear,
+    Profile profile,
+  })
+  change,
+  required final FocusNode keep,
+  required final FocusNode replace,
+  required final VoidCallback onKeep,
+  required final VoidCallback onReplace,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -657,16 +636,16 @@ class _ReplaceCustom extends StatelessWidget {
           if (!inside) onKeep();
         },
         child: Container(
-          margin: const EdgeInsets.symmetric(vertical: WsMetrics.space1),
-          padding: const EdgeInsets.symmetric(
+          margin: const .symmetric(vertical: WsMetrics.space1),
+          padding: const .symmetric(
             horizontal: WsMetrics.space4,
             vertical: WsMetrics.space3,
           ),
           decoration: roundedBox(ws.warningSubtle, border: ws.warningBorder),
           child: Material(
-            type: MaterialType.transparency,
+            type: .transparency,
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+              crossAxisAlignment: .stretch,
               children: [
                 Row(
                   children: [
@@ -696,7 +675,7 @@ class _ReplaceCustom extends StatelessWidget {
                 FocusTraversalGroup(
                   policy: OrderedTraversalPolicy(),
                   child: Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
+                    mainAxisAlignment: .end,
                     children: [
                       FocusTraversalOrder(
                         order: const NumericFocusOrder(2),

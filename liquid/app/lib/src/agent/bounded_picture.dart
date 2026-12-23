@@ -9,9 +9,7 @@ import 'preview_failure.dart';
 const _longestSide = 16384;
 const _mostPixels = 32000000;
 
-class PictureTooLarge implements Exception {
-  const PictureTooLarge();
-}
+class const PictureTooLarge() implements Exception;
 
 Future<ui.Codec> decodeBounded(
   Uint8List bytes,
@@ -35,11 +33,8 @@ Future<ui.Codec> decodeBounded(
 }
 
 @immutable
-class BoundedPicture extends ImageProvider<BoundedPicture> {
-  const BoundedPicture(this.bytes);
-
-  final Uint8List bytes;
-
+class const BoundedPicture(final Uint8List bytes)
+    extends ImageProvider<BoundedPicture> {
   @override
   Future<BoundedPicture> obtainKey(ImageConfiguration configuration) =>
       SynchronousFuture(this);

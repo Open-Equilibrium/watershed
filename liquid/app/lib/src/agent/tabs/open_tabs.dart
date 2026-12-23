@@ -9,15 +9,14 @@ import 'kept_scroll.dart';
 import 'tab_label.dart';
 import 'tab_place.dart';
 
-class OpenTab {
-  OpenTab(this.place, {this.label = TabLabel.none, this.seen = false});
-
+class OpenTab(
+  var TabPlace place, {
+  var TabLabel label = .none,
+  var bool seen = false,
+}) {
   factory OpenTab.kept(TabPlace place, Map<String, Object?> kept) =>
-      OpenTab(place, label: TabLabel.kept(place, kept), seen: true);
+      OpenTab(place, label: .kept(place, kept), seen: true);
 
-  TabPlace place;
-  TabLabel label;
-  bool seen;
   ScrollPlace? scroll;
   List<OpenTab> back = [];
   List<OpenTab> forward = [];
@@ -25,8 +24,9 @@ class OpenTab {
   Map<String, Object?> get kept => {...place.kept, ...label.kept};
 }
 
-class OpenTabs extends ChangeNotifier {
-  OpenTabs({this.session, this.workspace}) {
+class OpenTabs({final SessionState? session, final WorkspaceState? workspace})
+    extends ChangeNotifier {
+  this {
     _restore();
     _listen(workspace?.open);
     _listen(workspace?.areas);
@@ -51,9 +51,6 @@ class OpenTabs extends ChangeNotifier {
   static const _reopenable = 20;
   static const _remembered = 50;
 
-  final SessionState? session;
-  final WorkspaceState? workspace;
-
   final _tabs = <OpenTab>[];
   final _closed = <(OpenTab, int)>[];
   final _listened = <Listenable>{};
@@ -71,7 +68,7 @@ class OpenTabs extends ChangeNotifier {
 
   VoidCallback? onLeave;
 
-  List<OpenTab> get all => List.unmodifiable(_tabs);
+  List<OpenTab> get all => .unmodifiable(_tabs);
 
   OpenTab get selected => _tabs[_at];
 
@@ -96,7 +93,7 @@ class OpenTabs extends ChangeNotifier {
         if (at == kept.selected) _at = _tabs.length;
         final place = TabPlace.of(tab);
         if (place != null && ids.add(place.id)) {
-          _tabs.add(OpenTab.kept(place, tab));
+          _tabs.add(.kept(place, tab));
         }
       }
     }

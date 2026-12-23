@@ -20,35 +20,26 @@ const attachmentOnlyPrompt =
     '[User attached one or more files without additional text. '
     'Respond using the conversation context and the attached files.]';
 
-enum ComposerAttachmentState { uploading, ready, failed }
+enum ComposerAttachmentState() {
+  uploading,
+  ready,
+  failed,
+}
 
-class ComposerAttachment {
-  const ComposerAttachment({
-    required this.key,
-    required this.name,
-    required this.mimeType,
-    required this.size,
-    required this.kind,
-    required this.environment,
-    required this.state,
-    this.uploaded,
-    this.reason,
-  });
-
-  final int key;
-  final String name;
-  final String mimeType;
-  final int size;
-  final BridgeAttachmentKind kind;
-
-  final String? environment;
-  final ComposerAttachmentState state;
-  final BridgeAttachment? uploaded;
-  final String? reason;
-
+class const ComposerAttachment({
+  required final int key,
+  required final String name,
+  required final String mimeType,
+  required final int size,
+  required final BridgeAttachmentKind kind,
+  required final String? environment,
+  required final ComposerAttachmentState state,
+  final BridgeAttachment? uploaded,
+  final String? reason,
+}) {
   String get id => uploaded!.id;
 
-  bool get image => kind == BridgeAttachmentKind.image;
+  bool get image => kind == .image;
 
   ComposerAttachment _moved({
     ComposerAttachmentState? state,
@@ -79,19 +70,12 @@ typedef AttachmentDiscard = Future<void> Function(
   String id,
 );
 
-class ComposerAttachments extends ChangeNotifier {
-  ComposerAttachments({
-    required this.upload,
-    required this.discard,
-    this.fit = fitImage,
-    this.resizeImages,
-  });
-
-  final ImageFit fit;
-  final ValueGetter<bool>? resizeImages;
-
-  final AttachmentUpload upload;
-  final AttachmentDiscard discard;
+class ComposerAttachments({
+  required final AttachmentUpload upload,
+  required final AttachmentDiscard discard,
+  final ImageFit fit = fitImage,
+  final ValueGetter<bool>? resizeImages,
+}) extends ChangeNotifier {
   final List<ComposerAttachment> _items = [];
   final Map<int, Uint8List> _bytes = {};
   final _paths = <int, String>{};
@@ -106,7 +90,7 @@ class ComposerAttachments extends ChangeNotifier {
     super.dispose();
   }
 
-  List<ComposerAttachment> get items => List.unmodifiable(_items);
+  List<ComposerAttachment> get items => .unmodifiable(_items);
 
   List<ComposerAttachment> get unsent => [
     for (final item in _items)
@@ -115,15 +99,13 @@ class ComposerAttachments extends ChangeNotifier {
 
   List<BridgeAttachment> get ready => [
     for (final item in unsent)
-      if (item.state == ComposerAttachmentState.ready) item.uploaded!,
+      if (item.state == .ready) item.uploaded!,
   ];
 
   bool get uploading =>
-      _adding > 0 ||
-      _items.any((item) => item.state == ComposerAttachmentState.uploading);
+      _adding > 0 || _items.any((item) => item.state == .uploading);
 
-  bool get failed =>
-      _items.any((item) => item.state == ComposerAttachmentState.failed);
+  bool get failed => _items.any((item) => item.state == .failed);
 
   bool get canSend => !uploading && !failed;
 
@@ -165,8 +147,8 @@ class ComposerAttachments extends ChangeNotifier {
           reason = _refusal(_items, name, bytes.length);
         } on ImageRefused catch (error) {
           reason = switch (error.reason) {
-            ImageRefusal.unreadable => _unreadable(name),
-            ImageRefusal.tooLarge => _tooLarge(name, _maxImageBytes),
+            .unreadable => _unreadable(name),
+            .tooLarge => _tooLarge(name, _maxImageBytes),
           };
         }
         if (reason != null) {
@@ -175,7 +157,7 @@ class ComposerAttachments extends ChangeNotifier {
         }
       }
       final item = _itemOf(name, bytes, environment);
-      if (item.kind == BridgeAttachmentKind.file && source.path != null) {
+      if (item.kind == .file && source.path != null) {
         _paths[item.key] = source.path!;
       }
       _take(item, bytes);
@@ -186,8 +168,7 @@ class ComposerAttachments extends ChangeNotifier {
   static bool _fits(MediaSource source) =>
       source.size > 0 &&
       source.size <= _maxImageSourceBytes &&
-      (_kindOf(source.name) == BridgeAttachmentKind.image ||
-          _heic.hasMatch(source.name));
+      (_kindOf(source.name) == .image || _heic.hasMatch(source.name));
 
   Future<(String, Uint8List)> _fitted(String name, Uint8List bytes) async {
     final fitted = await fit(
@@ -240,7 +221,7 @@ class ComposerAttachments extends ChangeNotifier {
     size: bytes.length,
     kind: _kindOf(name),
     environment: environment,
-    state: ComposerAttachmentState.uploading,
+    state: .uploading,
   );
 
   void _take(ComposerAttachment item, Uint8List bytes) {
@@ -251,7 +232,7 @@ class ComposerAttachments extends ChangeNotifier {
   }
 
   Future<void> retry(int key) async {
-    _replace(key, state: ComposerAttachmentState.uploading, reason: '');
+    _replace(key, state: .uploading, reason: '');
     await _upload(key);
   }
 
@@ -334,7 +315,7 @@ class ComposerAttachments extends ChangeNotifier {
       size: bytes.length,
       kind: item.kind,
       environment: item.environment,
-      state: ComposerAttachmentState.ready,
+      state: .ready,
       uploaded: uploaded,
     );
     notifyListeners();
@@ -363,19 +344,10 @@ class ComposerAttachments extends ChangeNotifier {
         return;
       }
       if (_paths.containsKey(key)) _bytes.remove(key);
-      _replace(
-        key,
-        state: ComposerAttachmentState.ready,
-        uploaded: uploaded,
-        reason: null,
-      );
+      _replace(key, state: .ready, uploaded: uploaded, reason: null);
     } on Object {
       if (_find(key) == null) return;
-      _replace(
-        key,
-        state: ComposerAttachmentState.failed,
-        reason: 'Upload failed',
-      );
+      _replace(key, state: .failed, reason: 'Upload failed');
     }
   }
 
@@ -395,14 +367,12 @@ class ComposerAttachments extends ChangeNotifier {
       return 'You can attach up to $_maxFiles files per message.';
     }
     if (size == 0) return _unreadable(name);
-    final limit = kind == BridgeAttachmentKind.image
-        ? _maxImageBytes
-        : _maxFileBytes;
+    final limit = kind == .image ? _maxImageBytes : _maxFileBytes;
     if (size > limit) {
       return _tooLarge(name, limit);
     }
-    if (kind == BridgeAttachmentKind.image) {
-      final images = held.where((i) => i.kind == BridgeAttachmentKind.image);
+    if (kind == .image) {
+      final images = held.where((i) => i.kind == .image);
       final total = images.fold<int>(size, (sum, i) => sum + i.size);
       if (total > _maxImageTotalBytes) {
         return 'Images can total up to 80 MiB per message or question response. '
@@ -437,9 +407,7 @@ class ComposerAttachments extends ChangeNotifier {
 }
 
 BridgeAttachmentKind _kindOf(String name) =>
-    _imageTypes.contains(_mimeTypeOf(name))
-    ? BridgeAttachmentKind.image
-    : BridgeAttachmentKind.file;
+    _imageTypes.contains(_mimeTypeOf(name)) ? .image : .file;
 
 String _mimeTypeOf(String name) {
   final mime = mediaTypeOf(name);

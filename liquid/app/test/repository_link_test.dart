@@ -19,9 +19,9 @@ import 'repository_kit.dart';
 
 FakeWorkspace _workspace() => repositoryWorkspace(
   tabs: [
-    sourceTabOf('open', BridgeSourceList.pullRequests, 'Open'),
-    sourceTabOf('reviewing', BridgeSourceList.pullRequests, 'Reviewing'),
-    sourceTabOf('closed', BridgeSourceList.pullRequests, 'Closed'),
+    sourceTabOf('open', .pullRequests, 'Open'),
+    sourceTabOf('reviewing', .pullRequests, 'Reviewing'),
+    sourceTabOf('closed', .pullRequests, 'Closed'),
   ],
 );
 
@@ -37,10 +37,10 @@ Future<void> _mount(
     workspace,
     session: session,
     reads: FakeReads(FakeGit(), hasCheckout: false),
-    open: OpenPage.repository(
+    open: .repository(
       repositoryArea,
       repositorySource,
-      BridgeSourceList.pullRequests,
+      .pullRequests,
       tab: tab,
     ),
   );
@@ -131,11 +131,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      workspace.openSourceTab(
-        repositorySource,
-        BridgeSourceList.pullRequests,
-        'closed',
-      ),
+      workspace.openSourceTab(repositorySource, .pullRequests, 'closed'),
       isTrue,
     );
 
@@ -155,15 +151,11 @@ void main() {
     tester,
   ) async {
     final links = FakeHostLinks()
-      ..githubStatuses[build] = const BridgeGitHubStatus(
-        state: BridgeGitHubState.cliMissing,
-      )
-      ..githubStatuses[laptop] = const BridgeGitHubStatus(
-        state: BridgeGitHubState.signedOut,
-      );
+      ..githubStatuses[build] = const BridgeGitHubStatus(state: .cliMissing)
+      ..githubStatuses[laptop] = const BridgeGitHubStatus(state: .signedOut);
     await tester.pumpWidget(
       MaterialApp(
-        theme: liquidTheme(Brightness.light),
+        theme: liquidTheme(.light),
         home: Scaffold(
           body: GithubNotice(
             links: links,

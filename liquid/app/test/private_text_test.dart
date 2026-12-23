@@ -38,9 +38,9 @@ StashedPrompt _prompt(String prompt, int stashedMs) => StashedPrompt(
   stashedMs: stashedMs,
   prompt: prompt,
   files: [
-    (name: 'ä.png', image: true, bytes: Uint8List.fromList([1, 2])),
+    (name: 'ä.png', image: true, bytes: .fromList([1, 2])),
     (name: 'empty.txt', image: false, bytes: Uint8List(0)),
-    (name: 'b.txt', image: false, bytes: Uint8List.fromList([3])),
+    (name: 'b.txt', image: false, bytes: .fromList([3])),
   ],
 );
 
@@ -361,7 +361,7 @@ void main() {
     late File plain;
 
     setUp(() {
-      folder = Directory.systemTemp.createTempSync('private');
+      folder = .systemTemp.createTempSync('private');
       plain = File('${folder.path}/pull_request_drafts.json');
       final texts = PrivateText(() async => FakePrivateText());
       texts.comments.set(placeOf(7), [pendingOf('Rename it')]);

@@ -24,7 +24,7 @@ Future<({FakeGit git, SessionState state})> openCommit(
     ..chooseStartRoot(acmeRoot);
   await tester.pumpWidget(
     MaterialApp(
-      theme: liquidTheme(Brightness.light),
+      theme: liquidTheme(.light),
       home: Scaffold(body: GitActionsControl(state: state)),
     ),
   );

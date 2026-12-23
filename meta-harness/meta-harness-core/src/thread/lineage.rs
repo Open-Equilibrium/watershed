@@ -1,5 +1,5 @@
 use std::cmp::Reverse;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use serde_json::{Value, json};
 use tokio::sync::watch;
@@ -279,6 +279,32 @@ fn kind_of(thread: &Value) -> Kind {
     }
 }
 
+fn root_of(thread: &Value) -> &Value {
+    let root = &thread["lineage"]["rootThreadId"];
+    if root.is_null() { &thread["id"] } else { root }
+}
+
+fn related<'a>(projection: &Projection, threads: impl Iterator<Item = &'a Value>) -> Vec<Value> {
+    let root = root_of(&projection.thread);
+    let transfers = projection.context_transfers.iter();
+    let named: HashSet<&str> = transfers
+        .flat_map(|transfer| [&transfer["sourceThreadId"], &transfer["targetThreadId"]])
+        .chain(
+            projection
+                .subagents
+                .iter()
+                .map(|agent| &agent["childThreadId"]),
+        )
+        .filter_map(Value::as_str)
+        .chain(parent_of(&projection.thread))
+        .collect();
+    let named = |thread: &Value| thread["id"].as_str().is_some_and(|id| named.contains(id));
+    threads
+        .filter(|thread| root_of(thread) == root || named(thread))
+        .cloned()
+        .collect()
+}
+
 fn parent_of(thread: &Value) -> Option<&str> {
     if thread["forkedFrom"]["type"] == "run" {
         thread["forkedFrom"]["threadId"].as_str()
@@ -534,19 +560,32 @@ impl Thread {
     }
 
     pub async fn lineage_changes(&self) -> Result<crate::Watch<()>, String> {
+        self.client.open()?;
         let mut updates = self.state().lineage.subscribe();
-        let mut shells = self
-            .client
-            .stream("orchestration.subscribeShell", json!({}))
-            .await?;
+        let state = std::sync::Arc::downgrade(&self.state);
+        let client = self.client.clone();
         let (wake, latest) = watch::channel(());
         let task = tokio::spawn(async move {
-            loop {
-                tokio::select! {
-                    item = shells.recv() => if item.is_none() { break; },
-                    changed = updates.changed() => if changed.is_err() { break; },
+            let mut known = None;
+            let shells = client.follow_shell(|shell| {
+                let Some(state) = state.upgrade() else {
+                    return;
+                };
+                let threads = crate::host::each(&shell["snapshot"]["threads"]);
+                let related = related(&crate::util::lock(&state).projection, threads);
+                if known.as_ref() != Some(&related) {
+                    known = Some(related);
+                    wake.send_replace(());
                 }
-                wake.send_replace(());
+            });
+            let own = async {
+                while updates.changed().await.is_ok() {
+                    wake.send_replace(());
+                }
+            };
+            tokio::select! {
+                () = shells => {}
+                () = own => {}
             }
         });
         Ok(crate::Watch::of(latest, task))

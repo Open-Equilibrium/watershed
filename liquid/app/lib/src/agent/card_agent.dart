@@ -7,7 +7,6 @@ import '../listening.dart';
 import '../menu.dart';
 import '../theme/icons.dart';
 import '../rust/api/session.dart';
-import '../rust/api/workspace.dart';
 import '../session/agents_state.dart';
 import '../session/session_state.dart';
 import '../theme/theme.dart';
@@ -21,27 +20,19 @@ import 'session_card_rows.dart';
 import 'permissions_menu.dart' show permissionsText;
 import 'set_picker.dart';
 
-class AgentSection extends StatefulWidget {
-  const AgentSection({
-    super.key,
-    required this.state,
-    this.workspace,
-    this.sourceOpener,
-    required this.hosted,
-    required this.divided,
-  });
-
-  final SessionState state;
-  final WorkspaceState? workspace;
-  final SourceOpener? sourceOpener;
-  final HostAgent hosted;
-  final bool divided;
-
+class const AgentSection({
+  super.key,
+  required final SessionState state,
+  final WorkspaceState? workspace,
+  final SourceOpener? sourceOpener,
+  required final HostAgent hosted,
+  required final bool divided,
+}) extends StatefulWidget {
   @override
   State<AgentSection> createState() => _AgentSectionState();
 }
 
-class _AgentSectionState extends State<AgentSection> with Listening {
+class _AgentSectionState() extends State<AgentSection> with Listening {
   String? _instructions;
   int _reads = 0;
 
@@ -91,19 +82,19 @@ class _AgentSectionState extends State<AgentSection> with Listening {
           child: Text(
             grouped ? 'This agent' : 'Instructions',
             maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+            overflow: .ellipsis,
           ),
         ),
         Text('Edit', style: link),
       ],
     );
     final instructionsText = Padding(
-      padding: const EdgeInsets.fromLTRB(10, 0, 10, WsMetrics.space2),
+      padding: const .fromLTRB(10, 0, 10, WsMetrics.space2),
       child: Text(
         _summary,
         key: const Key('agent-instructions'),
         maxLines: 3,
-        overflow: TextOverflow.ellipsis,
+        overflow: .ellipsis,
         style: smallStyle(ws.textMuted),
       ),
     );
@@ -118,7 +109,7 @@ class _AgentSectionState extends State<AgentSection> with Listening {
             const Text('Name'),
             Expanded(
               child: Row(
-                mainAxisAlignment: MainAxisAlignment.end,
+                mainAxisAlignment: .end,
                 spacing: WsMetrics.space2,
                 children: [
                   Tooltip(
@@ -140,7 +131,7 @@ class _AgentSectionState extends State<AgentSection> with Listening {
                     child: Text(
                       agent.named ? agent.title : 'Not named yet',
                       maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      overflow: .ellipsis,
                       style: faint,
                     ),
                   ),
@@ -173,10 +164,7 @@ class _AgentSectionState extends State<AgentSection> with Listening {
         ),
         if (widget.workspace case final workspace?)
           ListenableBuilder(
-            listenable: Listenable.merge([
-              workspace.roles,
-              workspace.agentRoles,
-            ]),
+            listenable: .merge([workspace.roles, workspace.agentRoles]),
             builder: (context, _) => CardChoice<String>(
               label: 'Workspace Role',
               value: workspace.roleName(agentRoleOf(workspace, agent.id)),
@@ -186,13 +174,7 @@ class _AgentSectionState extends State<AgentSection> with Listening {
               ],
               onSelect: (role) => unawaited(
                 workspace
-                    .apply(
-                      mutation(
-                        BridgeMutationKind.setAgentRole,
-                        agent: agent.id,
-                        role: role,
-                      ),
-                    )
+                    .apply(mutation(.setAgentRole, agent: agent.id, role: role))
                     .then<void>((_) {}, onError: (Object _) {}),
               ),
             ),
@@ -220,21 +202,17 @@ class _AgentSectionState extends State<AgentSection> with Listening {
               : null,
           children: [
             const Expanded(
-              child: Text(
-                'Memory',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
+              child: Text('Memory', maxLines: 1, overflow: .ellipsis),
             ),
             if (local) Text('Show in Finder', style: link),
           ],
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(10, 0, 10, WsMetrics.space2),
+          padding: const .fromLTRB(10, 0, 10, WsMetrics.space2),
           child: Text(
             agent.memory,
             maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+            overflow: .ellipsis,
             style: monoStyle(context, color: ws.textFaint),
           ),
         ),
@@ -248,8 +226,8 @@ class _AgentSectionState extends State<AgentSection> with Listening {
     );
     if (!grouped) return section;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: .stretch,
+      mainAxisSize: .min,
       children: [
         section,
         InstructionList(
@@ -264,17 +242,11 @@ class _AgentSectionState extends State<AgentSection> with Listening {
   }
 }
 
-class _Earlier extends StatelessWidget {
-  const _Earlier({
-    required this.state,
-    required this.hosted,
-    required this.earlier,
-  });
-
-  final SessionState state;
-  final HostAgent hosted;
-  final List<String> earlier;
-
+class const _Earlier({
+  required final SessionState state,
+  required final HostAgent hosted,
+  required final List<String> earlier,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -290,11 +262,7 @@ class _Earlier extends StatelessWidget {
         onTap: open,
         children: [
           const Expanded(
-            child: Text(
-              'Earlier threads',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
+            child: Text('Earlier threads', maxLines: 1, overflow: .ellipsis),
           ),
           Text('${earlier.length}', style: smallStyle(ws.accent)),
           Icon(

@@ -25,11 +25,7 @@ final _ansi = RegExp(r'\x1B\[[0-?]*[ -/]*[@-~]');
 final _osc = RegExp(r'\x1B\][^\x07\x1B]*(?:\x07|\x1B\\)?');
 const _tooLarge = NotebookError('A notebook cell is too large to preview.');
 
-class NotebookError implements Exception {
-  const NotebookError(this.message);
-
-  final String message;
-
+class const NotebookError(final String message) implements Exception {
   @override
   String toString() => message;
 }
@@ -186,12 +182,11 @@ Notebook readNotebook(String text) {
   );
 }
 
-class NotebookPreview extends StatefulWidget {
-  const NotebookPreview({super.key, required this.text, required this.size});
-
-  final String text;
-  final int size;
-
+class const NotebookPreview({
+  super.key,
+  required final String text,
+  required final int size,
+}) extends StatefulWidget {
   static Widget Function(String document, String label) htmlView =
       webKitNotebookHtmlView;
 
@@ -199,7 +194,7 @@ class NotebookPreview extends StatefulWidget {
   State<NotebookPreview> createState() => _NotebookPreviewState();
 }
 
-class _NotebookPreviewState extends State<NotebookPreview> {
+class _NotebookPreviewState() extends State<NotebookPreview> {
   late final Object _read = () {
     if (widget.size > maxNotebookBytes) {
       return const NotebookError(
@@ -226,7 +221,7 @@ class _NotebookPreviewState extends State<NotebookPreview> {
     final cells = notebook.cells;
     final shown = cells.take(_visible).toList();
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         PreviewBar(
           child: Text(
@@ -241,7 +236,7 @@ class _NotebookPreviewState extends State<NotebookPreview> {
               ? Center(child: Text('This notebook is empty.', style: muted))
               : ListView(
                   key: const Key('notebook cells'),
-                  padding: const EdgeInsets.all(WsMetrics.space4),
+                  padding: const .all(WsMetrics.space4),
                   children: [
                     for (final (index, cell) in shown.indexed)
                       _Cell(
@@ -266,31 +261,25 @@ class _NotebookPreviewState extends State<NotebookPreview> {
   }
 }
 
-class _Cell extends StatelessWidget {
-  const _Cell({
-    required this.cell,
-    required this.number,
-    required this.language,
-  });
-
-  final NotebookCell cell;
-  final int number;
-  final String language;
-
+class const _Cell({
+  required final NotebookCell cell,
+  required final int number,
+  required final String language,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     final mono = monoStyle(context);
     final divider = BorderSide(color: ws.border);
     return Container(
-      margin: const EdgeInsets.only(bottom: WsMetrics.space5),
+      margin: const .only(bottom: WsMetrics.space5),
       decoration: roundedBox(null, border: ws.border),
-      clipBehavior: Clip.antiAlias,
+      clipBehavior: .antiAlias,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         children: [
           Container(
-            padding: const EdgeInsets.symmetric(
+            padding: const .symmetric(
               horizontal: WsMetrics.space3,
               vertical: WsMetrics.space1,
             ),
@@ -302,14 +291,14 @@ class _Cell extends StatelessWidget {
           ),
           if (cell.kind == 'markdown')
             Padding(
-              padding: const EdgeInsets.all(WsMetrics.space3),
+              padding: const .all(WsMetrics.space3),
               child: MarkdownView(text: cell.source, chat: true),
             )
           else if (cell.source.trim().isNotEmpty)
             ConstrainedBox(
               constraints: const BoxConstraints(maxHeight: 360),
               child: SingleChildScrollView(
-                padding: const EdgeInsets.all(WsMetrics.space3),
+                padding: const .all(WsMetrics.space3),
                 child: Text.rich(
                   highlight(
                     context,
@@ -323,21 +312,21 @@ class _Cell extends StatelessWidget {
           for (final output in cell.outputs)
             Container(
               decoration: BoxDecoration(border: Border(top: divider)),
-              padding: const EdgeInsets.all(WsMetrics.space3),
+              padding: const .all(WsMetrics.space3),
               child: switch (output) {
                 (html: final String html, text: _, image: _) =>
                   NotebookPreview.htmlView(
                     notebookHtmlDocument(
                       sanitizeNotebookHtml(html),
-                      dark: Theme.of(context).brightness == Brightness.dark,
+                      dark: Theme.of(context).brightness == .dark,
                       background: cssHex(context.ws.card),
                     ),
                     'Cell $number HTML output',
                   ),
                 (image: final Uint8List bytes, text: _, html: _) => Image(
                   image: BoundedPicture(bytes),
-                  fit: BoxFit.contain,
-                  alignment: Alignment.centerLeft,
+                  fit: .contain,
+                  alignment: .centerLeft,
                   errorBuilder: (context, error, stack) =>
                       error is PictureTooLarge
                       ? unshownPicture(context, error, stack)

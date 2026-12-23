@@ -6,17 +6,16 @@ import '../found_text.dart';
 
 const foldedHeight = 176.0;
 
-class FoldedText extends StatefulWidget {
-  const FoldedText({super.key, required this.color, required this.child});
-
-  final Color color;
-  final Widget child;
-
+class const FoldedText({
+  super.key,
+  required final Color color,
+  required final Widget child,
+}) extends StatefulWidget {
   @override
   State<FoldedText> createState() => _FoldedTextState();
 }
 
-class _FoldedTextState extends State<FoldedText> {
+class _FoldedTextState() extends State<FoldedText> {
   var _open = false;
   var _tall = false;
 
@@ -28,8 +27,8 @@ class _FoldedTextState extends State<FoldedText> {
 
   @override
   Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.end,
-    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: .end,
+    mainAxisSize: .min,
     children: [
       _FoldBox(
         open: _open,
@@ -48,18 +47,12 @@ class _FoldedTextState extends State<FoldedText> {
   );
 }
 
-class _FoldBox extends SingleChildRenderObjectWidget {
-  const _FoldBox({
-    required this.open,
-    required this.color,
-    required this.onTall,
-    required super.child,
-  });
-
-  final bool open;
-  final Color color;
-  final ValueChanged<bool> onTall;
-
+class const _FoldBox({
+  required final bool open,
+  required final Color color,
+  required final ValueChanged<bool> onTall,
+  required super.child,
+}) extends SingleChildRenderObjectWidget {
   @override
   RenderObject createRenderObject(BuildContext context) =>
       _RenderFoldBox(open, color, onTall);
@@ -72,14 +65,13 @@ class _FoldBox extends SingleChildRenderObjectWidget {
         ..onTall = onTall;
 }
 
-class _RenderFoldBox extends RenderProxyBox {
-  _RenderFoldBox(this._open, this._color, this.onTall);
-
+class _RenderFoldBox(
+  var bool _open,
+  var Color _color,
+  var ValueChanged<bool> onTall,
+) extends RenderProxyBox {
   static const _fade = 28.0;
 
-  ValueChanged<bool> onTall;
-  bool _open;
-  Color _color;
   var _tall = false;
 
   set open(bool value) {
@@ -136,8 +128,8 @@ class _RenderFoldBox extends RenderProxyBox {
         fade,
         Paint()
           ..shader = LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
+            begin: .topCenter,
+            end: .bottomCenter,
             colors: [_color.withValues(alpha: 0), _color],
           ).createShader(fade),
       );

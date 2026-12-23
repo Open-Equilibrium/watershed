@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/github.dart';
@@ -165,7 +164,7 @@ void main() {
         await tester.tap(add());
         await tester.pump();
         expectOne(find.text('Cloning…'));
-        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.sendKeyEvent(.escape);
         await settle(tester);
         expectNone(find.byKey(const Key('add repository dialog')));
         expect(kit.fake.repositoryAdds, isEmpty);
@@ -254,9 +253,7 @@ void main() {
       'it there', (tester) async {
     final mac = FakeAgentHost()
       ..gitProjectList = [acmeGitProject]
-      ..githubStatusValue = const BridgeGitHubStatus(
-        state: BridgeGitHubState.cliMissing,
-      );
+      ..githubStatusValue = const BridgeGitHubStatus(state: .cliMissing);
     await showRepositories(tester, mac);
 
     expectOne(find.text('Install the GitHub CLI (gh) on This Mac'));
@@ -269,7 +266,7 @@ void main() {
     final mac = FakeAgentHost()
       ..gitProjectList = [acmeGitProject]
       ..githubStatusValue = const BridgeGitHubStatus(
-        state: BridgeGitHubState.signedOut,
+        state: .signedOut,
         login: null,
       );
     await showRepositories(
@@ -441,10 +438,10 @@ void main() {
     await showRepositories(tester, mac);
 
     await tap(tester, find.byKey(const Key('repository search')));
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
-    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.sendKeyEvent(.arrowDown);
+    await tester.sendKeyEvent(.space);
     await tester.pump();
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(.enter);
     await settle(tester);
 
     expect(
@@ -467,9 +464,9 @@ void main() {
       kit.fake.pages[area()]!.single.id,
     );
     await settle(tester);
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyDownEvent(.metaLeft);
+    await tester.sendKeyEvent(.keyK);
+    await tester.sendKeyUpEvent(.metaLeft);
     await settle(tester);
     await tester.enterText(
       inside(find.byKey(const Key('command center')), find.byType(TextField)),

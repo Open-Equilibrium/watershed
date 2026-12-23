@@ -16,7 +16,7 @@ class DocumentPages {
     : _pdf = null,
       _image = image,
       sheets = [
-        Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+        .fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
       ];
 
   final PdfPages? _pdf;
@@ -66,7 +66,7 @@ class DocumentPages {
     final paper = Paint()..color = const Color(0xFFFFFFFF);
     final edge = Paint()
       ..color = const Color(0x22000000)
-      ..style = PaintingStyle.stroke
+      ..style = .stroke
       ..strokeWidth = 1 / pixelsPerPoint;
     _inView.clear();
     for (final (index, sheet) in sheets.indexed) {
@@ -75,9 +75,9 @@ class DocumentPages {
       if (_image case final image?) {
         canvas.drawImageRect(
           image,
-          Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+          .fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
           sheet,
-          Paint()..filterQuality = FilterQuality.medium,
+          Paint()..filterQuality = .medium,
         );
         continue;
       }
@@ -97,9 +97,9 @@ class DocumentPages {
       if (drawn case (_, final image)) {
         canvas.drawImageRect(
           image,
-          Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+          .fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
           sheet,
-          Paint()..filterQuality = FilterQuality.medium,
+          Paint()..filterQuality = .medium,
         );
       }
       if (drawn == null || drawn.$1 < wanted) _ask(index, wanted);
@@ -120,7 +120,7 @@ class DocumentPages {
         rect,
         Paint()
           ..color = WsPalette.light.selected
-          ..blendMode = BlendMode.multiply,
+          ..blendMode = .multiply,
       );
     }
   }

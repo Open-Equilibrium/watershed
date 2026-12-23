@@ -94,17 +94,14 @@ Future<void> removeRepositorySource(
   if (confirmed) await workspace.removeSource(source.id);
 }
 
-class _ChangeRepositoryDialog extends StatefulWidget {
-  const _ChangeRepositoryDialog({required this.model});
-
-  final RepositoryAddModel model;
-
+class const _ChangeRepositoryDialog({required final RepositoryAddModel model})
+    extends StatefulWidget {
   @override
   State<_ChangeRepositoryDialog> createState() =>
       _ChangeRepositoryDialogState();
 }
 
-class _ChangeRepositoryDialogState extends State<_ChangeRepositoryDialog> {
+class _ChangeRepositoryDialogState() extends State<_ChangeRepositoryDialog> {
   final _query = TextEditingController();
 
   @override

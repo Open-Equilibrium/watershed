@@ -22,7 +22,7 @@ const sales = BridgeHtmlRender(
   ],
 );
 
-class _LoadedPage implements WebViewController {
+class _LoadedPage() implements WebViewController {
   String? html;
   JavaScriptMode? scripts;
   final gate = Completer<void>();

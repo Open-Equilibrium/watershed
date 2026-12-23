@@ -13,14 +13,14 @@ double _width(String text, List<String> families) {
         fontFamilyFallback: families,
       ),
     ),
-    textDirection: TextDirection.ltr,
+    textDirection: .ltr,
   )..layout();
   final width = painter.width;
   painter.dispose();
   return width;
 }
 
-abstract final class FontProbe {
+abstract final class FontProbe() {
   static bool Function(String family) installed = (family) => _generics.any(
     (generic) =>
         _width(_sample, [family, generic]) != _width(_sample, [generic]),

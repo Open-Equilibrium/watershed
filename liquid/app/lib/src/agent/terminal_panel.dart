@@ -15,35 +15,26 @@ import '../theme/tokens.g.dart';
 import '../workspace/document_find.dart';
 import 'panel_tabs.dart';
 
-class TerminalPanel extends StatelessWidget {
-  const TerminalPanel({
-    super.key,
-    required this.tab,
-    required this.terminals,
-    required this.onActive,
-    required this.onNew,
-    required this.onSplit,
-    required this.onClose,
-  });
-
-  final TerminalPanelTab tab;
-  final ThreadTerminals terminals;
-  final ValueChanged<String> onActive;
-  final VoidCallback onNew;
-  final ValueChanged<Axis> onSplit;
-  final ValueChanged<String> onClose;
-
+class const TerminalPanel({
+  super.key,
+  required final TerminalPanelTab tab,
+  required final ThreadTerminals terminals,
+  required final ValueChanged<String> onActive,
+  required final VoidCallback onNew,
+  required final ValueChanged<Axis> onSplit,
+  required final ValueChanged<String> onClose,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => CallbackShortcuts(
     bindings: Keymap.of(context).bind({
-      Command.splitTerminal: () => onSplit(Axis.horizontal),
-      Command.splitTerminalVertically: () => onSplit(Axis.vertical),
-      Command.newTerminal: onNew,
-      Command.goBack: () {},
-      Command.goForward: () {},
+      .splitTerminal: () => onSplit(.horizontal),
+      .splitTerminalVertically: () => onSplit(.vertical),
+      .newTerminal: onNew,
+      .goBack: () {},
+      .goForward: () {},
     }),
     child: Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         Expanded(child: _panes(context)),
         if (tab.terminals.length > 1)
@@ -59,7 +50,7 @@ class TerminalPanel extends StatelessWidget {
         Positioned.fill(
           child: Flex(
             direction: tab.split,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: .stretch,
             children: [
               for (final id in tab.terminals)
                 Expanded(
@@ -78,7 +69,7 @@ class TerminalPanel extends StatelessWidget {
           top: WsMetrics.space2,
           right: WsMetrics.space3,
           child: ListenableBuilder(
-            listenable: Listenable.merge(finds),
+            listenable: .merge(finds),
             builder: (context, buttons) => finds.any((find) => find.value)
                 ? const SizedBox.shrink()
                 : buttons!,
@@ -105,10 +96,10 @@ class TerminalPanel extends StatelessWidget {
     return DecoratedBox(
       decoration: roundedBox(ws.surface, border: ws.border),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: .min,
         children: [
-          split(Axis.horizontal, LucideIcons.columns2, 'Horizontally'),
-          split(Axis.vertical, LucideIcons.rows2, 'Vertically'),
+          split(.horizontal, LucideIcons.columns2, 'Horizontally'),
+          split(.vertical, LucideIcons.rows2, 'Vertically'),
           LiquidIconButton(
             key: const Key('new terminal'),
             icon: LucideIcons.plus,
@@ -126,34 +117,28 @@ class TerminalPanel extends StatelessWidget {
   }
 }
 
-class _TerminalList extends StatelessWidget {
-  const _TerminalList({
-    required this.tab,
-    required this.onActive,
-    required this.onClose,
-  });
-
+class const _TerminalList({
+  required final TerminalPanelTab tab,
+  required final ValueChanged<String> onActive,
+  required final ValueChanged<String> onClose,
+}) extends StatelessWidget {
   static const _width = 144.0;
-
-  final TerminalPanelTab tab;
-  final ValueChanged<String> onActive;
-  final ValueChanged<String> onClose;
 
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final beside = tab.split == Axis.horizontal;
+    final beside = tab.split == .horizontal;
     return Container(
       width: _width,
-      padding: const EdgeInsets.all(WsMetrics.space2),
+      padding: const .all(WsMetrics.space2),
       decoration: BoxDecoration(
         border: Border(left: BorderSide(color: ws.border)),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.all(WsMetrics.space2),
+            padding: const .all(WsMetrics.space2),
             child: Row(
               spacing: WsMetrics.space2,
               children: [
@@ -166,7 +151,7 @@ class _TerminalList extends StatelessWidget {
                   child: Text(
                     beside ? 'Side by side' : 'Stacked',
                     maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                    overflow: .ellipsis,
                     style: smallStyle(ws.textMuted),
                   ),
                 ),
@@ -193,11 +178,11 @@ class _TerminalList extends StatelessWidget {
                         shown: focused,
                         shape: const RoundedRectangleBorder(),
                         child: Padding(
-                          padding: const EdgeInsets.all(WsMetrics.space2),
+                          padding: const .all(WsMetrics.space2),
                           child: Text(
                             terminalLabel(id),
                             maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                            overflow: .ellipsis,
                             style: smallStyle(
                               over || id == tab.active ? ws.text : ws.textMuted,
                             ),
@@ -220,16 +205,13 @@ class _TerminalList extends StatelessWidget {
   }
 }
 
-class _Pane extends StatefulWidget {
-  const _Pane({required this.terminal});
-
-  final ThreadTerminal terminal;
-
+class const _Pane({required final ThreadTerminal terminal})
+    extends StatefulWidget {
   @override
   State<_Pane> createState() => _PaneState();
 }
 
-class _PaneState extends State<_Pane> {
+class _PaneState() extends State<_Pane> {
   final _around = FocusNode(
     debugLabel: 'around terminal',
     canRequestFocus: false,
@@ -256,13 +238,13 @@ class _PaneState extends State<_Pane> {
   }
 
   KeyEventResult _shortcutsFirst(FocusNode node, KeyEvent event) {
-    if (!HardwareKeyboard.instance.isMetaPressed) return KeyEventResult.ignored;
+    if (!HardwareKeyboard.instance.isMetaPressed) return .ignored;
     for (final above in node.ancestors) {
       if (above.parent == _around) continue;
       final result = above.onKeyEvent?.call(above, event);
-      if (result != null && result != KeyEventResult.ignored) return result;
+      if (result != null && result != .ignored) return result;
     }
-    return KeyEventResult.ignored;
+    return .ignored;
   }
 
   @override
@@ -296,7 +278,7 @@ class _PaneState extends State<_Pane> {
             top: WsMetrics.space2,
             right: WsMetrics.space2,
             child: ListenableBuilder(
-              listenable: Listenable.merge([terminal.finding, search]),
+              listenable: .merge([terminal.finding, search]),
               builder: (context, _) => terminal.finding.value
                   ? DocumentFind(
                       hint: 'Find in terminal',

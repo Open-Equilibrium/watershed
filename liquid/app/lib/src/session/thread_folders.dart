@@ -1,10 +1,8 @@
 import 'dart:io';
 
-class ThreadFolders {
-  ThreadFolders(this.root, {DateTime Function()? clock})
-    : _clock = clock ?? DateTime.now;
+class ThreadFolders(final String root, {DateTime Function()? clock}) {
+  this : _clock = clock ?? DateTime.now;
 
-  final String root;
   final DateTime Function() _clock;
   Future<void> _queue = Future.value();
 

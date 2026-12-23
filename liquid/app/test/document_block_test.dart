@@ -2,13 +2,11 @@ import 'dart:async';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/drawing.dart';
 import 'package:liquid/src/rust/api/media.dart';
-import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/whiteboard/board.dart';
 import 'package:liquid/src/whiteboard/board_controller.dart';
 import 'package:liquid/src/whiteboard/ink_geometry.dart';
@@ -28,8 +26,8 @@ void main() {
   setUp(() {
     rendered.clear();
     boardTools
-      ..tool = BoardTool.pen
-      ..pen = BridgePen.fountain
+      ..tool = .pen
+      ..pen = .fountain
       ..wholeEraser = false
       ..highlighterOnly = false;
   });
@@ -46,10 +44,10 @@ void main() {
     page = (await tester.runAsync(() {
       final drawn = Completer<ui.Image>();
       ui.decodeImageFromPixels(
-        Uint8List.fromList(List.filled(4 * 4, 255)),
+        .fromList(.filled(4 * 4, 255)),
         2,
         2,
-        ui.PixelFormat.rgba8888,
+        .rgba8888,
         drawn.complete,
       );
       return drawn.future;
@@ -78,7 +76,7 @@ void main() {
     if (ink.isNotEmpty) {
       final block = kit.fake.media.keys.single;
       kit.fake.whiteboards[block] = BridgeDrawing(
-        style: BridgeDrawingStyle.handDrawn,
+        style: .handDrawn,
         elements: [
           for (final (index, element) in ink.indexed)
             withId(element, 'ink $index'),
@@ -90,7 +88,7 @@ void main() {
   }
 
   Future<void> hoverPdf(WidgetTester tester) async {
-    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    final mouse = await tester.createGesture(kind: .mouse);
     await mouse.addPointer(
       location: tester.getCenter(find.byKey(const Key('document'))),
     );
@@ -119,7 +117,7 @@ void main() {
   Future<void> draw(WidgetTester tester, List<Offset> path) async {
     final gesture = await tester.startGesture(
       screen(tester, path.first),
-      kind: PointerDeviceKind.mouse,
+      kind: .mouse,
     );
     for (final at in path.skip(1)) {
       await gesture.moveTo(screen(tester, at));
@@ -129,11 +127,10 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  BridgeDrawingEdit lastEdit() =>
-      kit.applied(BridgeMutationKind.editDrawing).last.drawing!;
+  BridgeDrawingEdit lastEdit() => kit.applied(.editDrawing).last.drawing!;
 
   Future<void> openFullScreen(WidgetTester tester) async {
-    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    final mouse = await tester.createGesture(kind: .mouse);
     await mouse.addPointer(
       location: tester.getCenter(find.byKey(const Key('document'))),
     );
@@ -156,9 +153,9 @@ void main() {
 
     await openFullScreen(tester);
     expectOne(find.text('Rental agreement.pdf'));
-    await key(tester, LogicalKeyboardKey.arrowDown);
+    await key(tester, .arrowDown);
     expectOne(find.text('2 / 3'));
-    await key(tester, LogicalKeyboardKey.arrowDown);
+    await key(tester, .arrowDown);
     expectOne(find.text('3 / 3'));
   });
 
@@ -187,7 +184,7 @@ void main() {
       saved: (path, notes) => saved.add((path, notes)),
       ink: [
         BridgeElement(
-          kind: BridgeElementKind.stroke,
+          kind: .stroke,
           x: 100,
           y: 100,
           w: 50,
@@ -196,9 +193,9 @@ void main() {
           color: 'text',
           width: 1,
           docPage: 1,
-          pen: BridgePen.fountain,
+          pen: .fountain,
           points: packPoints(const [InkPoint(10, 10), InkPoint(60, 20)]),
-          shape: BridgeShape.line,
+          shape: .line,
           seed: 1,
           arrowhead: false,
           corners: Float64List(0),
@@ -219,8 +216,8 @@ void main() {
     await showPdf(
       tester,
       found: (query) async => [
-        PdfMatch(0, const Rect.fromLTWH(10, 10, 50, 10)),
-        PdfMatch(2, const Rect.fromLTWH(20, 30, 50, 10)),
+        PdfMatch(0, const .fromLTWH(10, 10, 50, 10)),
+        PdfMatch(2, const .fromLTWH(20, 30, 50, 10)),
       ],
     );
     await hoverPdf(tester);
@@ -271,8 +268,8 @@ void main() {
       tester,
       ink: [
         newElement(
-          BridgeElementKind.image,
-          frame: const Rect.fromLTWH(100, 100, 40, 30),
+          .image,
+          frame: const .fromLTWH(100, 100, 40, 30),
           color: InkName.text,
           width: 1,
           media: media,
@@ -304,8 +301,8 @@ void main() {
       bytes: Uint8List(maxShown + 1),
       ink: [
         newElement(
-          BridgeElementKind.note,
-          frame: const Rect.fromLTWH(100, 100, 80, 50),
+          .note,
+          frame: const .fromLTWH(100, 100, 80, 50),
           color: InkName.data1,
           width: 1,
         ),

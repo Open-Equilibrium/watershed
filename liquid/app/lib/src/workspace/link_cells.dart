@@ -17,12 +17,11 @@ List<Suggestion> linkedSuggestions(BridgeDatabase database) => [
     ),
 ];
 
-class LinkChips extends StatelessWidget {
-  const LinkChips({super.key, required this.links, this.onOpen});
-
-  final List<BridgeLinkedRow> links;
-  final ValueChanged<String>? onOpen;
-
+class const LinkChips({
+  super.key,
+  required final List<BridgeLinkedRow> links,
+  final ValueChanged<String>? onOpen,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -34,10 +33,10 @@ class LinkChips extends StatelessWidget {
           _opened(
             link,
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
+              padding: const .symmetric(horizontal: WsMetrics.space2),
               decoration: roundedBox(ws.subtle),
               child: Row(
-                mainAxisSize: MainAxisSize.min,
+                mainAxisSize: .min,
                 children: [
                   if (link.page) ...[
                     const RowPageMark(size: 12),
@@ -47,7 +46,7 @@ class LinkChips extends StatelessWidget {
                     child: Text(
                       link.name,
                       maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      overflow: .ellipsis,
                       style: compactStyle(ws.text),
                     ),
                   ),
@@ -77,22 +76,14 @@ class LinkChips extends StatelessWidget {
 
 typedef LinkChoice = ({String id, String name});
 
-class LinkPicker extends StatelessWidget {
-  const LinkPicker({
-    super.key,
-    required this.heading,
-    required this.choices,
-    required this.chosen,
-    required this.onChoose,
-    this.onChangeTable,
-  });
-
-  final String heading;
-  final List<LinkChoice> choices;
-  final Set<String> chosen;
-  final ValueChanged<String> onChoose;
-  final VoidCallback? onChangeTable;
-
+class const LinkPicker({
+  super.key,
+  required final String heading,
+  required final List<LinkChoice> choices,
+  required final Set<String> chosen,
+  required final ValueChanged<String> onChoose,
+  final VoidCallback? onChangeTable,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Menu(
     width: 280,

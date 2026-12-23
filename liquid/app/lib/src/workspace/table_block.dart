@@ -7,10 +7,11 @@ import 'package:intl/intl.dart';
 
 import '../after_build.dart';
 import '../controls.dart';
+import 'agent_cell.dart';
+import 'assign_notice.dart';
 import 'agent_review.dart';
 import '../menu.dart';
 import '../text.dart';
-import '../rust/api/calculation.dart';
 import '../rust/api/database.dart';
 import '../shortcuts/keymap.dart';
 import '../rust/api/workspace.dart';
@@ -69,28 +70,22 @@ const _firstWidth = 200.0;
 
 const _addWidth = 40.0;
 
-class TableBlock extends PageBlock {
-  const TableBlock({
-    super.key,
-    required super.views,
-    required super.view,
-    this.fullPage = false,
-    this.row,
-    this.rowReveal,
-  });
-
-  final bool fullPage;
-
-  final String? row;
-
-  final int? rowReveal;
-
+class const TableBlock({
+  super.key,
+  required super.views,
+  required super.view,
+  final bool fullPage = false,
+  final String? row,
+  final int? rowReveal,
+}) extends PageBlock {
   @override
   State<TableBlock> createState() => _TableBlockState();
 }
 
-class _TableBlockState extends NamedBlockState<TableBlock> implements CellDrop {
-  _TableBlockState() : super('View title');
+class _TableBlockState()
+    extends NamedBlockState<TableBlock>
+    implements CellDrop {
+  this : super('View title');
 
   BridgeDatabase? _database;
   late final _rows = TableRows(
@@ -139,6 +134,7 @@ class _TableBlockState extends NamedBlockState<TableBlock> implements CellDrop {
     insertBelow: (row) => unawaited(_insertRow(row)),
     removeRow: (row) => unawaited(_removeRow(row)),
     openRow: _openRow,
+    openAgent: (row) => openRowAgent(_state, _block, row),
     linkMenu: (field, row, done) => LinkMenu(
       key: ValueKey('link menu ${field.id}'),
       data: _data(_database!, _cells.numbers, _cells.days),
@@ -267,9 +263,7 @@ class _TableBlockState extends NamedBlockState<TableBlock> implements CellDrop {
   void _lookUpRow() {
     final row =
         widget.row ??
-        (_shownTab.layout == BridgeLayout.table
-            ? _state.returnsTo(_page, _block)
-            : null);
+        (_shownTab.layout == .table ? _state.returnsTo(_page, _block) : null);
     if (row == null) return;
     _pendingRow = row;
     afterBuild(_findPendingRow);
@@ -298,7 +292,7 @@ class _TableBlockState extends NamedBlockState<TableBlock> implements CellDrop {
     unawaited(_recall());
     _followed = follow(
       _state.workspace,
-      BridgeResource(kind: BridgeResourceKind.table, block: _block),
+      BridgeResource(kind: .table, block: _block),
     ).listen((_) => unawaited(_read()), onError: _report);
   }
 
@@ -372,39 +366,21 @@ class _TableBlockState extends NamedBlockState<TableBlock> implements CellDrop {
     fields: () => _database?.fields ?? const [],
     table: () => (_block, _database?.name ?? ''),
     formula: (field, formula) => _writeField(
-      _table.change(
-        BridgeMutationKind.setFieldFormula,
-        field: field,
-        text: formula,
-      ),
+      _table.change(.setFieldFormula, field: field, text: formula),
     ),
     rename: (field, name) => unawaited(
-      _writeField(
-        _table.change(BridgeMutationKind.renameField, field: field, text: name),
-      ),
+      _writeField(_table.change(.renameField, field: field, text: name)),
     ),
     kind: (field, kind) => unawaited(
-      _writeField(
-        _table.change(
-          BridgeMutationKind.setFieldKind,
-          field: field,
-          fieldKind: kind,
-        ),
-      ),
+      _writeField(_table.change(.setFieldKind, field: field, fieldKind: kind)),
     ),
     format: (field, format) => unawaited(
-      _writeField(
-        _table.change(
-          BridgeMutationKind.setFieldFormat,
-          field: field,
-          format: format,
-        ),
-      ),
+      _writeField(_table.change(.setFieldFormat, field: field, format: format)),
     ),
     option: (field, option, name, color) => unawaited(
       _writeField(
         _table.change(
-          BridgeMutationKind.setOption,
+          .setOption,
           field: field,
           option: option,
           text: name,
@@ -412,18 +388,12 @@ class _TableBlockState extends NamedBlockState<TableBlock> implements CellDrop {
         ),
       ),
     ),
-    remove: (field) => _writeField(
-      _table.change(BridgeMutationKind.removeField, field: field),
-    ),
+    remove: (field) => _writeField(_table.change(.removeField, field: field)),
     confirm: (field) => confirmDeleteField(context, field, _rows.allRows),
     removeOption: (field, option) async {
       if (!await confirmRemoveOption(context, option)) return;
       await _writeField(
-        _table.change(
-          BridgeMutationKind.removeOption,
-          field: field,
-          option: option.id,
-        ),
+        _table.change(.removeOption, field: field, option: option.id),
       );
     },
   )..addListener(_menusChanged);
@@ -472,15 +442,16 @@ class _TableBlockState extends NamedBlockState<TableBlock> implements CellDrop {
           anchor: _panelAt,
           onAdd: _addField,
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: WsMetrics.space3),
+            padding: const .symmetric(vertical: WsMetrics.space3),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+              crossAxisAlignment: .stretch,
               children: [
+                AssignNotice(state: _state, table: _block),
                 if (widget.fullPage)
                   Padding(
-                    padding: const EdgeInsets.only(bottom: WsMetrics.space3),
+                    padding: const .only(bottom: WsMetrics.space3),
                     child: Align(
-                      alignment: Alignment.centerLeft,
+                      alignment: .centerLeft,
                       child: SizedBox(
                         width: 260,
                         child: _searchField(boxed: true),
@@ -501,7 +472,7 @@ class _TableBlockState extends NamedBlockState<TableBlock> implements CellDrop {
                 ],
                 if (database != null &&
                     !widget.fullPage &&
-                    _tab.layout == BridgeLayout.board)
+                    _tab.layout == .board)
                   BoardLayout(
                     data: _data(database, numberFormat, days),
                     tab: _tab,
@@ -514,7 +485,7 @@ class _TableBlockState extends NamedBlockState<TableBlock> implements CellDrop {
                   )
                 else if (database != null &&
                     !widget.fullPage &&
-                    _tab.layout == BridgeLayout.calendar)
+                    _tab.layout == .calendar)
                   CalendarLayout(
                     data: _data(database, numberFormat, days),
                     tab: _tab,
@@ -530,20 +501,20 @@ class _TableBlockState extends NamedBlockState<TableBlock> implements CellDrop {
                     focusNode: _cells.cellsFocus,
                     includeSemantics: false,
                     child: ClipRRect(
-                      borderRadius: BorderRadius.circular(WsMetrics.radius),
+                      borderRadius: .circular(WsMetrics.radius),
                       child: Container(
                         foregroundDecoration: roundedBox(
                           null,
                           border: ws.border,
                         ),
                         child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          crossAxisAlignment: .stretch,
                           children: [
                             if (database.fields.isEmpty)
                               Container(
                                 height: _headerHeight,
                                 color: ws.subtle,
-                                alignment: Alignment.centerRight,
+                                alignment: .centerRight,
                                 child: SizedBox(
                                   width: _addWidth,
                                   child: AddField(
@@ -576,10 +547,8 @@ class _TableBlockState extends NamedBlockState<TableBlock> implements CellDrop {
                               Container(
                                 height: _footerHeight,
                                 color: ws.subtle,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                ),
-                                alignment: Alignment.centerLeft,
+                                padding: const .symmetric(horizontal: 10),
+                                alignment: .centerLeft,
                                 child: Text(
                                   _rowCount(
                                     numberFormat,
@@ -598,7 +567,7 @@ class _TableBlockState extends NamedBlockState<TableBlock> implements CellDrop {
                 _pastedChip(),
                 if (_cells.error case final error?)
                   Padding(
-                    padding: const EdgeInsets.only(top: WsMetrics.space2),
+                    padding: const .only(top: WsMetrics.space2),
                     child: Text(error, style: smallStyle(ws.danger)),
                   ),
               ],

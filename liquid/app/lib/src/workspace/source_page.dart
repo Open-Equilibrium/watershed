@@ -10,7 +10,6 @@ import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/chart.dart';
 import '../rust/api/source.dart';
-import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -26,22 +25,21 @@ import 'roles.dart' show setProtection, sourceProtected;
 import 'workspace_state.dart';
 import '../format.dart';
 
-abstract final class SourceOpener {
+abstract final class SourceOpener() {
   static Future<ProcessResult> Function(String program, List<String> arguments)
   run = Process.run;
 }
 
-class SourcePage extends StatefulWidget {
-  const SourcePage({super.key, required this.state, required this.open});
-
-  final WorkspaceState state;
-  final OpenPage open;
-
+class const SourcePage({
+  super.key,
+  required final WorkspaceState state,
+  required final OpenPage open,
+}) extends StatefulWidget {
   @override
   State<SourcePage> createState() => _SourcePageState();
 }
 
-class _SourcePageState extends State<SourcePage> with NamedState<SourcePage> {
+class _SourcePageState() extends State<SourcePage> with NamedState<SourcePage> {
   BridgeFolder? _folder;
   BridgeSourceFile? _file;
   List<(String, String, String)> _users = const [];
@@ -120,18 +118,18 @@ class _SourcePageState extends State<SourcePage> with NamedState<SourcePage> {
       final path = await workspace.sourcePath(sourceId: _source);
       BridgeFolder? folder;
       BridgeSourceFile? file;
-      if (_entry?.kind == BridgeSourceKind.folder) {
+      if (_entry?.kind == .folder) {
         folder = await workspace.sourceFolder(
           sourceId: _source,
           inside: _inside,
         );
-        if (folder.read != BridgeRead.read && _inside.isNotEmpty) folder = null;
+        if (folder.read != .read && _inside.isNotEmpty) folder = null;
       }
       if (folder == null) {
         file = await workspace.sourceFile(sourceId: _source, inside: _inside);
       }
       final users = <(String, String, String)>[];
-      if (_inside.isEmpty && file?.shown == BridgeFileView.table) {
+      if (_inside.isEmpty && file?.shown == .table) {
         for (final user in await workspace.sourceUsers(sourceId: _source)) {
           users.add((user.page, user.block, await _chartTitle(user)));
         }
@@ -142,7 +140,7 @@ class _SourcePageState extends State<SourcePage> with NamedState<SourcePage> {
         _folder = folder;
         _file = file;
         _users = users;
-        _readAt = DateTime.now();
+        _readAt = .now();
         _generation++;
       });
     } on Object catch (error) {
@@ -152,7 +150,7 @@ class _SourcePageState extends State<SourcePage> with NamedState<SourcePage> {
 
   Future<String> _chartTitle(BridgeSourceUser user) async {
     final answer = await _state.read(
-      query(BridgeQueryKind.views, page: user.page, limit: 1000),
+      query(.views, page: user.page, limit: 1000),
     );
     final title = answer.views
         .where((view) => view.block == user.block)
@@ -194,11 +192,8 @@ class _SourcePageState extends State<SourcePage> with NamedState<SourcePage> {
     }
   }
 
-  void _open(String inside) => _state.open.value = OpenPage.source(
-    widget.open.area,
-    _source,
-    inside: inside,
-  );
+  void _open(String inside) =>
+      _state.open.value = .source(widget.open.area, _source, inside: inside);
 
   Future<void> _remove() async {
     final confirmed = await confirmDanger(
@@ -220,21 +215,17 @@ class _SourcePageState extends State<SourcePage> with NamedState<SourcePage> {
     final group = file.columns.where((column) => !column.number).firstOrNull;
     final value = file.columns.where((column) => column.number).firstOrNull;
     try {
-      final added = await _state.apply(
-        mutation(BridgeMutationKind.addChartBlock, page: page),
-      );
+      final added = await _state.apply(mutation(.addChartBlock, page: page));
       await _state.apply(
         mutation(
-          BridgeMutationKind.setChart,
+          .setChart,
           page: page,
           block: added.block,
           chart: BridgeChartSetup(
-            kind: BridgeChartKind.bar,
+            kind: .bar,
             source: _source,
             group: group?.id,
-            value: value == null
-                ? BridgeChartValue.count
-                : BridgeChartValue.sum,
+            value: value == null ? .count : .sum,
             field: value?.id,
           ),
         ),
@@ -250,7 +241,7 @@ class _SourcePageState extends State<SourcePage> with NamedState<SourcePage> {
     final ws = context.ws;
     final entry = _entry;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         _header(context, entry),
         ValueListenableBuilder(
@@ -258,9 +249,7 @@ class _SourcePageState extends State<SourcePage> with NamedState<SourcePage> {
           builder: (context, problem, _) => problem == null
               ? const SizedBox.shrink()
               : Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: WsMetrics.space7,
-                  ),
+                  padding: const .symmetric(horizontal: WsMetrics.space7),
                   child: WarningNotice(problem, danger: true),
                 ),
         ),
@@ -292,10 +281,7 @@ class _SourcePageState extends State<SourcePage> with NamedState<SourcePage> {
     return Container(
       key: const Key('source-header'),
       height: WsMetrics.rowHeader,
-      padding: const EdgeInsets.only(
-        left: WsMetrics.space7,
-        right: WsMetrics.space4,
-      ),
+      padding: const .only(left: WsMetrics.space7, right: WsMetrics.space4),
       child: Row(
         children: [
           Expanded(
@@ -304,9 +290,7 @@ class _SourcePageState extends State<SourcePage> with NamedState<SourcePage> {
                 for (final (at, (label, target)) in crumbs.indexed) ...[
                   if (at > 0)
                     Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: WsMetrics.space2,
-                      ),
+                      padding: const .symmetric(horizontal: WsMetrics.space2),
                       child: Text('›', style: muted),
                     ),
                   Flexible(
@@ -314,7 +298,7 @@ class _SourcePageState extends State<SourcePage> with NamedState<SourcePage> {
                         ? Text(
                             label,
                             maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                            overflow: .ellipsis,
                             style: at == crumbs.length - 1
                                 ? TextStyle(
                                     color: ws.text,
@@ -367,14 +351,14 @@ class _SourcePageState extends State<SourcePage> with NamedState<SourcePage> {
               ),
               MenuRow(
                 icon: LucideIcons.file,
-                label: entry?.kind == BridgeSourceKind.folder
+                label: entry?.kind == .folder
                     ? 'Choose folder…'
                     : 'Choose file…',
                 onTap: () => choose(
                   () => unawaited(
                     _state.locateSource(
                       _source,
-                      folder: entry?.kind == BridgeSourceKind.folder,
+                      folder: entry?.kind == .folder,
                     ),
                   ),
                 ),
@@ -398,26 +382,22 @@ class _SourcePageState extends State<SourcePage> with NamedState<SourcePage> {
     final folder = _folder;
     final file = _file;
     final reading = folder == null && file == null;
-    final missing =
-        folder?.read == BridgeRead.missing || file?.read == BridgeRead.missing;
+    final missing = folder?.read == .missing || file?.read == .missing;
     final caption = compactStyle(ws.textFaint);
     final read = _readAt == null ? '' : ' · read at ${formatClock(_readAt!)}';
     final title = _inside.isEmpty ? entry.name : _inside.split('/').last;
     final info = switch ((folder, file)) {
-      _
-          when _inside.isNotEmpty &&
-              file != null &&
-              file.read == BridgeRead.read =>
+      _ when _inside.isNotEmpty && file != null && file.read == .read =>
         'In the Source ${entry.name} · ${kindOf(file.name)} · '
             '${fileSize(file.size.toInt())}$read',
       _ when _inside.isNotEmpty => 'In the Source ${entry.name}$read',
       _ when missing =>
-        'Source · local ${entry.kind == BridgeSourceKind.folder ? 'folder' : 'file'} '
+        'Source · local ${entry.kind == .folder ? 'folder' : 'file'} '
             '${_path ?? ''}',
       (final folder?, _) =>
         'Source · local folder ${_path ?? ''} · read-only$read'
             ' · ${_counted(folder.entries)}',
-      (_, final file?) when file.shown == BridgeFileView.table =>
+      (_, final file?) when file.shown == .table =>
         'Source · local file ${_path ?? ''} · read-only$read · '
             '${file.rows.length} ${file.rows.length == 1 ? 'row' : 'rows'}',
       _ => 'Source · local file ${_path ?? ''} · read-only$read',
@@ -428,9 +408,7 @@ class _SourcePageState extends State<SourcePage> with NamedState<SourcePage> {
           Icon(
             sourceIcon(
               title,
-              folder:
-                  folder != null ||
-                  (reading && entry.kind == BridgeSourceKind.folder),
+              folder: folder != null || (reading && entry.kind == .folder),
             ),
             size: 28,
             color: ws.textFaint,
@@ -444,7 +422,7 @@ class _SourcePageState extends State<SourcePage> with NamedState<SourcePage> {
                     focusNode: nameFocus,
                     onSubmitted: (_) => nameFocus.unfocus(),
                     style: Theme.of(context).textTheme.displaySmall,
-                    decoration: InputDecoration.collapsed(
+                    decoration: .collapsed(
                       hintText: untitled,
                       hintStyle: TextStyle(color: ws.textFaint),
                     ),
@@ -484,7 +462,7 @@ class _SourcePageState extends State<SourcePage> with NamedState<SourcePage> {
     final shown = file!;
     void launch() => unawaited(_launch(shown.path));
     switch (shown.read) {
-      case BridgeRead.tooLarge:
+      case .tooLarge:
         children.add(
           SourceCard(
             text: 'Liquid reads at most 50 MiB of a file.',
@@ -493,7 +471,7 @@ class _SourcePageState extends State<SourcePage> with NamedState<SourcePage> {
           ),
         );
         return _column(children);
-      case BridgeRead.unreadable:
+      case .unreadable:
         children.add(
           SourceCard(
             text: 'Liquid can’t read this file as text.',
@@ -502,11 +480,11 @@ class _SourcePageState extends State<SourcePage> with NamedState<SourcePage> {
           ),
         );
         return _column(children);
-      case BridgeRead.missing || BridgeRead.read:
+      case .missing || .read:
         break;
     }
     switch (shown.shown) {
-      case BridgeFileView.table:
+      case .table:
         return SourceTable(
           state: _state,
           file: shown,
@@ -516,18 +494,18 @@ class _SourcePageState extends State<SourcePage> with NamedState<SourcePage> {
           onPage: (page) => unawaited(_useInBlock(page)),
           onOpenPage: _openPage,
         );
-      case BridgeFileView.text:
+      case .text:
         children.add(
           Container(
             key: const Key('source text'),
-            padding: const EdgeInsets.all(WsMetrics.space4),
+            padding: const .all(WsMetrics.space4),
             decoration: roundedBox(null, border: ws.border),
             child: kindOf(shown.path) == 'Markdown'
                 ? MarkdownView(text: shown.text ?? '')
                 : SelectableText(shown.text ?? ''),
           ),
         );
-      case BridgeFileView.image:
+      case .image:
         children.add(
           Image(
             image: BoundedPicture(shown.bytes!),
@@ -535,7 +513,7 @@ class _SourcePageState extends State<SourcePage> with NamedState<SourcePage> {
             errorBuilder: unshownPicture,
           ),
         );
-      case BridgeFileView.pdf:
+      case .pdf:
         children.add(
           Expanded(
             child: SourcePdf(
@@ -545,7 +523,7 @@ class _SourcePageState extends State<SourcePage> with NamedState<SourcePage> {
           ),
         );
         return _column(children, fill: true);
-      case BridgeFileView.other:
+      case .other:
         children.add(
           SourceCard(
             text: 'Liquid shows no preview for this kind of file.',
@@ -576,10 +554,7 @@ class _SourcePageState extends State<SourcePage> with NamedState<SourcePage> {
     final column = Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: WsMetrics.widthReading),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: children,
-        ),
+        child: Column(crossAxisAlignment: .stretch, children: children),
       ),
     );
     return fill
@@ -589,13 +564,13 @@ class _SourcePageState extends State<SourcePage> with NamedState<SourcePage> {
 
   Widget _missing(BuildContext context, BridgeSource entry) {
     final ws = context.ws;
-    final folder = _inside.isEmpty && entry.kind == BridgeSourceKind.folder;
+    final folder = _inside.isEmpty && entry.kind == .folder;
     return Container(
       key: const Key('source missing'),
-      padding: const EdgeInsets.all(WsMetrics.space4),
+      padding: const .all(WsMetrics.space4),
       decoration: roundedBox(null, border: ws.border),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: .start,
         spacing: WsMetrics.space3,
         children: [
           Text(

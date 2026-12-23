@@ -36,13 +36,11 @@ String? hostPath(String source) {
 typedef ReadPicture = Future<BridgeFileAsset> Function(SessionBackend session);
 
 @immutable
-class HostPicture extends ImageProvider<HostPicture> {
-  const HostPicture(this.session, this.id, this.read);
-
-  final SessionBackend session;
-  final String id;
-  final ReadPicture read;
-
+class const HostPicture(
+  final SessionBackend session,
+  final String id,
+  final ReadPicture read,
+) extends ImageProvider<HostPicture> {
   @override
   Future<HostPicture> obtainKey(ImageConfiguration configuration) =>
       SynchronousFuture(this);
@@ -68,28 +66,17 @@ class HostPicture extends ImageProvider<HostPicture> {
   int get hashCode => Object.hash(session, id);
 }
 
-class PictureView extends StatelessWidget {
-  const PictureView({
-    super.key,
-    required this.picture,
-    required this.name,
-    required this.onOpen,
-    this.width,
-    this.height,
-    this.bound,
-    this.size,
-    this.fit = BoxFit.contain,
-  });
-
-  final HostPicture? picture;
-  final String name;
-  final VoidCallback onOpen;
-  final double? width;
-  final double? height;
-  final double? bound;
-  final Size? size;
-  final BoxFit fit;
-
+class const PictureView({
+  super.key,
+  required final HostPicture? picture,
+  required final String name,
+  required final VoidCallback onOpen,
+  final double? width,
+  final double? height,
+  final double? bound,
+  final Size? size,
+  final BoxFit fit = .contain,
+}) extends StatelessWidget {
   Size? get _reserved {
     final (bound, size) = (this.bound, this.size);
     if (bound == null || size == null || size.isEmpty) return null;
@@ -112,7 +99,7 @@ class PictureView extends StatelessWidget {
                 MediaQuery.devicePixelRatioOf(context))
             .round();
     final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(WsMetrics.radius),
+      borderRadius: .circular(WsMetrics.radius),
     );
     return Semantics(
       image: true,
@@ -124,18 +111,18 @@ class PictureView extends StatelessWidget {
           shown: focused,
           shape: shape,
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(WsMetrics.radius),
+            borderRadius: .circular(WsMetrics.radius),
             child: ConstrainedBox(
               constraints: BoxConstraints(
-                maxWidth: bound ?? double.infinity,
-                maxHeight: bound ?? double.infinity,
+                maxWidth: bound ?? .infinity,
+                maxHeight: bound ?? .infinity,
               ),
               child: Image(
                 image: ResizeImage(
                   picture,
                   width: pixels,
                   height: pixels,
-                  policy: ResizeImagePolicy.fit,
+                  policy: .fit,
                 ),
                 width: width,
                 height: height,
@@ -160,25 +147,20 @@ class PictureView extends StatelessWidget {
   }
 }
 
-class PictureUnavailable extends StatelessWidget {
-  const PictureUnavailable(
-    this.name, {
-    super.key,
-    this.what = 'Image unavailable',
-  });
-
-  final String name;
-  final String what;
-
+class const PictureUnavailable(
+  final String name, {
+  super.key,
+  final String what = 'Image unavailable',
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(
+    padding: const .symmetric(
       horizontal: WsMetrics.space2,
       vertical: WsMetrics.space1,
     ),
     decoration: roundedBox(context.ws.subtle),
     child: Row(
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: .min,
       spacing: WsMetrics.space1,
       children: [
         Icon(LucideIcons.triangleAlert, size: 14, color: context.ws.textMuted),
@@ -193,25 +175,19 @@ class PictureUnavailable extends StatelessWidget {
   );
 }
 
-class PreviewDialog extends StatelessWidget {
-  const PreviewDialog({
-    super.key,
-    required this.name,
-    required this.child,
-    this.actions = const [],
-  });
-
-  final String name;
-  final List<Widget> actions;
-  final Widget child;
-
+class const PreviewDialog({
+  super.key,
+  required final String name,
+  required final Widget child,
+  final List<Widget> actions = const [],
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Dialog(
-    insetPadding: const EdgeInsets.all(WsMetrics.space8),
+    insetPadding: const .all(WsMetrics.space8),
     child: Padding(
-      padding: const EdgeInsets.all(WsMetrics.space3),
+      padding: const .all(WsMetrics.space3),
       child: Column(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: .min,
         spacing: WsMetrics.space3,
         children: [
           Row(
@@ -219,7 +195,7 @@ class PreviewDialog extends StatelessWidget {
               Expanded(
                 child: Text(
                   name,
-                  overflow: TextOverflow.ellipsis,
+                  overflow: .ellipsis,
                   style: compactStyle(context.ws.text, WsMetrics.fwMedium),
                 ),
               ),

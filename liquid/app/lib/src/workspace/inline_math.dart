@@ -7,8 +7,8 @@ final inlineMath = RegExp(
   r'(?<![\\$])\$(?![\s$])((?:\\.|[^$\\])+?)(?<![\s\\])\$(?![\d$])',
 );
 
-class MathText extends TextEditingController {
-  MathText.fromValue(super.value) : super.fromValue();
+class MathText.fromValue(super.value) extends TextEditingController {
+  this : super.fromValue();
 
   bool focused = false;
 
@@ -32,7 +32,7 @@ class MathText extends TextEditingController {
       fontSize: hiddenSize,
       color: const Color(0x00000000),
       letterSpacing: 0,
-      decoration: TextDecoration.none,
+      decoration: .none,
     );
     final children = <InlineSpan>[];
     var at = 0;
@@ -46,10 +46,10 @@ class MathText extends TextEditingController {
       children
         ..add(
           WidgetSpan(
-            alignment: PlaceholderAlignment.middle,
+            alignment: .middle,
             child: Math.tex(
               latex,
-              mathStyle: MathStyle.text,
+              mathStyle: .text,
               textStyle: style,
               onErrorFallback: (_) => Text(match[0]!, style: style),
             ),

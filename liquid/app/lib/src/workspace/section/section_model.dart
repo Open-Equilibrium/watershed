@@ -17,26 +17,22 @@ int compare(Pos a, Pos b) =>
     a.para != b.para ? a.para - b.para : a.offset - b.offset;
 
 BridgeTextStyle continued(BridgeTextStyle style) => switch (style) {
-  BridgeTextStyle.bullet || BridgeTextStyle.numbered => style,
-  BridgeTextStyle.todo || BridgeTextStyle.done => BridgeTextStyle.todo,
-  _ => BridgeTextStyle.paragraph,
+  .bullet || .numbered => style,
+  .todo || .done => .todo,
+  _ => .paragraph,
 };
 
 const maxIndent = 6;
 
 bool listed(BridgeTextStyle style) =>
-    style == BridgeTextStyle.bullet ||
-    style == BridgeTextStyle.numbered ||
-    style == BridgeTextStyle.todo ||
-    style == BridgeTextStyle.done;
+    style == .bullet || style == .numbered || style == .todo || style == .done;
 
-class Para {
-  Para(this.id, this.style, this.text, this.marks);
-
-  final String id;
-  BridgeTextStyle style;
-  String text;
-  List<Span> marks;
+class Para(
+  var String id,
+  var BridgeTextStyle style,
+  var String text,
+  var List<Span> marks,
+) {
   int indent = 0;
   double? height;
   final version = ValueNotifier(0);
@@ -84,7 +80,7 @@ BridgeSectionEdit edit(
   required int at,
   int? end,
   String text = '',
-  BridgeTextStyle style = BridgeTextStyle.paragraph,
+  BridgeTextStyle style = .paragraph,
   List<BridgeMark> marks = const [],
   int level = 0,
 }) => BridgeSectionEdit(
@@ -97,12 +93,14 @@ BridgeSectionEdit edit(
   level: level,
 );
 
-class SectionModel extends ChangeNotifier {
-  SectionModel(List<BridgeParagraph> paragraphs, {required this.send}) {
+class SectionModel(
+  List<BridgeParagraph> paragraphs, {
+  required final void Function(List<BridgeSectionEdit> edits) send,
+}) extends ChangeNotifier {
+  this {
     load(paragraphs);
   }
 
-  final void Function(List<BridgeSectionEdit> edits) send;
   List<Para> paras = [];
 
   ValueRun? valueAt(Pos at) {
@@ -121,7 +119,7 @@ class SectionModel extends ChangeNotifier {
   void load(List<BridgeParagraph> paragraphs) {
     paras = [
       for (final paragraph in paragraphs) _para(paragraph),
-      if (paragraphs.isEmpty) Para('', BridgeTextStyle.paragraph, '', []),
+      if (paragraphs.isEmpty) Para('', .paragraph, '', []),
     ];
     notifyListeners();
   }
@@ -149,13 +147,30 @@ class SectionModel extends ChangeNotifier {
       ..indent = paragraph.indent;
   }
 
+  void adopt(List<BridgeParagraph> paragraphs) {
+    if (!same(paragraphs)) return load(paragraphs);
+    for (final (index, paragraph) in paragraphs.indexed) {
+      paras[index].id = paragraph.id;
+    }
+  }
+
   bool same(List<BridgeParagraph> paragraphs) {
     if (paragraphs.length != paras.length) return false;
     for (var i = 0; i < paras.length; i++) {
       final other = _para(paragraphs[i]);
       final mine = paras[i];
-      if (other.text != mine.text || other.style != mine.style) return false;
-      for (var o = 0; o < mine.text.length; o++) {
+      if (other.text != mine.text ||
+          other.style != mine.style ||
+          other.indent != mine.indent) {
+        return false;
+      }
+      final edges = {
+        for (final span in [...other.marks, ...mine.marks]) ...[
+          span.start,
+          span.end,
+        ],
+      };
+      for (final o in edges) {
         if (!mapEquals(other.marksAt(o), mine.marksAt(o))) return false;
       }
     }
@@ -208,12 +223,7 @@ class SectionModel extends ChangeNotifier {
       para.marks.add((mark: mark, start: offset, end: offset + added));
     }
     send([
-      edit(
-        BridgeSectionEditKind.insert,
-        at: flat(at),
-        text: text,
-        marks: wanted.values.toList(),
-      ),
+      edit(.insert, at: flat(at), text: text, marks: wanted.values.toList()),
     ]);
     para.changed();
   }
@@ -248,7 +258,7 @@ class SectionModel extends ChangeNotifier {
     ];
     first.text = first.text.substring(0, a.offset) + tail;
     if (b.para > a.para) paras.removeRange(a.para + 1, b.para + 1);
-    send([edit(BridgeSectionEditKind.splice, at: from, end: to)]);
+    send([edit(.splice, at: from, end: to)]);
     first.changed();
     if (b.para > a.para) notifyListeners();
     return a;
@@ -257,22 +267,13 @@ class SectionModel extends ChangeNotifier {
   Pos split(Pos at, {BridgeTextStyle? style}) {
     final para = paras[at.para];
     if (at.offset == 0) {
-      send([
-        edit(
-          BridgeSectionEditKind.split,
-          at: flat(at),
-          style: BridgeTextStyle.paragraph,
-        ),
-      ]);
-      paras.insert(
-        at.para,
-        Para('', BridgeTextStyle.paragraph, '', [])..indent = para.indent,
-      );
+      send([edit(.split, at: flat(at), style: .paragraph)]);
+      paras.insert(at.para, Para('', .paragraph, '', [])..indent = para.indent);
       notifyListeners();
       return (para: at.para + 1, offset: 0);
     }
     final next = style ?? continued(para.style);
-    send([edit(BridgeSectionEditKind.split, at: flat(at), style: next)]);
+    send([edit(.split, at: flat(at), style: next)]);
     final tail = Para('', next, para.text.substring(at.offset), [
       for (final span in para.marks)
         if (span.end > at.offset)
@@ -302,21 +303,13 @@ class SectionModel extends ChangeNotifier {
   Pos tail() {
     final last = paras.length - 1;
     if (folded()[last]) {
-      send([
-        edit(
-          BridgeSectionEditKind.append,
-          at: length,
-          style: BridgeTextStyle.paragraph,
-        ),
-      ]);
-      paras.add(Para('', BridgeTextStyle.paragraph, '', []));
+      send([edit(.append, at: length, style: .paragraph)]);
+      paras.add(Para('', .paragraph, '', []));
       notifyListeners();
       return (para: last + 1, offset: 0);
     }
     final at = end(last);
-    return paras[last].text.isEmpty
-        ? at
-        : split(at, style: BridgeTextStyle.paragraph);
+    return paras[last].text.isEmpty ? at : split(at, style: .paragraph);
   }
 
   void cut(int para) {
@@ -325,7 +318,7 @@ class SectionModel extends ChangeNotifier {
     } else if (paras.length > 1) {
       paras.removeAt(0);
     } else {
-      paras = [Para('', BridgeTextStyle.paragraph, '', [])];
+      paras = [Para('', .paragraph, '', [])];
     }
     notifyListeners();
   }
@@ -334,7 +327,7 @@ class SectionModel extends ChangeNotifier {
     final para = paras[index];
     if (para.indent == level) return;
     para.indent = level;
-    send([edit(BridgeSectionEditKind.indent, at: marker(index), level: level)]);
+    send([edit(.indent, at: marker(index), level: level)]);
     para.changed();
     notifyListeners();
   }
@@ -346,7 +339,7 @@ class SectionModel extends ChangeNotifier {
       final para = paras[index];
       if (fold != null && para.indent <= fold) fold = null;
       hidden[index] = fold != null;
-      if (fold == null && para.style == BridgeTextStyle.folded) {
+      if (fold == null && para.style == .folded) {
         fold = para.indent;
       }
     }
@@ -357,7 +350,7 @@ class SectionModel extends ChangeNotifier {
     final para = paras[index];
     if (para.style == style) return;
     para.style = style;
-    send([edit(BridgeSectionEditKind.style, at: marker(index), style: style)]);
+    send([edit(.style, at: marker(index), style: style)]);
     para.changed();
     notifyListeners();
   }
@@ -388,7 +381,7 @@ class SectionModel extends ChangeNotifier {
       final start = flat((para: i, offset: from));
       edits.add(
         edit(
-          on ? BridgeSectionEditKind.mark : BridgeSectionEditKind.unmark,
+          on ? .mark : .unmark,
           at: start,
           end: start + to - from,
           marks: [mark],
@@ -411,9 +404,7 @@ class SectionModel extends ChangeNotifier {
         para.cut(kind, from, to);
       }
       final start = flat((para: i, offset: from));
-      edits.add(
-        edit(BridgeSectionEditKind.clear, at: start, end: start + to - from),
-      );
+      edits.add(edit(.clear, at: start, end: start + to - from));
       para.changed();
     }
     if (edits.isNotEmpty) send(edits);

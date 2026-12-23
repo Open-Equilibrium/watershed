@@ -1,28 +1,19 @@
-enum ValueSection { env, headers }
+enum ValueSection() {
+  env,
+  headers,
+}
 
 const _sections = {'env': ValueSection.env, 'headers': ValueSection.headers};
 
-class ValueSlot {
-  const ValueSlot({
-    required this.section,
-    required this.key,
-    required this.keyStart,
-    required this.start,
-    required this.end,
-  });
+class const ValueSlot({
+  required final ValueSection section,
+  required final String key,
+  required final int keyStart,
+  required final int start,
+  required final int end,
+});
 
-  final ValueSection section;
-  final String key;
-  final int keyStart;
-  final int start;
-  final int end;
-}
-
-class _Frame {
-  _Frame({required this.object, this.section});
-
-  final bool object;
-  final ValueSection? section;
+class _Frame({required final bool object, final ValueSection? section}) {
   String key = '';
   int keyStart = -1;
   bool afterColon = false;

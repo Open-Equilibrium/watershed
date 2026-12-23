@@ -16,15 +16,14 @@ String settingsDirectory(
   Map<String, String> environment,
   TargetPlatform platform,
 ) => switch (platform) {
-  TargetPlatform.macOS =>
-    '${environment['HOME']}/Library/Application Support/Liquid',
-  TargetPlatform.windows => '${environment['APPDATA']}\\Liquid',
+  .macOS => '${environment['HOME']}/Library/Application Support/Liquid',
+  .windows => '${environment['APPDATA']}\\Liquid',
   _ =>
     '${_xdg(environment, 'XDG_CONFIG_HOME') ?? '${environment['HOME']}/.config'}/liquid',
 };
 
-class ShortcutStore {
-  ShortcutStore(File file) : _file = SettingsFile(file);
+class ShortcutStore(File file) {
+  this : _file = SettingsFile(file);
 
   final SettingsFile _file;
 
@@ -41,21 +40,19 @@ class ShortcutStore {
   Future<void> save(ShortcutSettings settings) => _file.save(settings.toJson());
 }
 
-abstract interface class LiquidKeyHost {
+abstract interface class LiquidKeyHost() {
   bool get available;
 
   Future<void> apply(bool on);
 }
 
 bool liquidKeySupported(TargetPlatform platform, String version) {
-  if (platform != TargetPlatform.macOS) return false;
+  if (platform != .macOS) return false;
   final major = RegExp(r'(\d+)\.').firstMatch(version)?.group(1);
   return (int.tryParse(major ?? '') ?? 0) >= 13;
 }
 
-class ChannelLiquidKeyHost implements LiquidKeyHost {
-  const ChannelLiquidKeyHost();
-
+class const ChannelLiquidKeyHost() implements LiquidKeyHost {
   static const _channel = MethodChannel('liquid/liquid_key');
 
   @override
@@ -69,17 +66,16 @@ class ChannelLiquidKeyHost implements LiquidKeyHost {
       _channel.invokeMethod<void>(on ? 'enable' : 'disable');
 }
 
-class ShortcutController extends SavedSettings<ShortcutSettings> {
-  ShortcutController._(
-    ShortcutSettings value,
-    ShortcutStore? store,
-    this._host,
-    this.firstStart,
-  ) : _settled = value,
-      super(value, store?.save, 'the shortcuts');
+class ShortcutController._(
+  ShortcutSettings value,
+  ShortcutStore? store,
+  final LiquidKeyHost? _host,
+  var bool firstStart,
+) extends SavedSettings<ShortcutSettings> {
+  this : _settled = value, super(value, store?.save, 'the shortcuts');
 
   ShortcutController.memory([ShortcutSettings? settings])
-    : this._(settings ?? ShortcutSettings.standard(), null, null, false);
+    : this._(settings ?? .standard(), null, null, false);
 
   static Future<ShortcutController> load(
     ShortcutStore store,
@@ -88,7 +84,7 @@ class ShortcutController extends SavedSettings<ShortcutSettings> {
     final stored = await store.load();
     final shortcuts = ShortcutController._(
       switch (stored) {
-        null => ShortcutSettings.standard(),
+        null => .standard(),
         _ when !host.available => stored.withoutLiquidKey(),
         _ => stored,
       },
@@ -101,10 +97,6 @@ class ShortcutController extends SavedSettings<ShortcutSettings> {
     }
     return shortcuts;
   }
-
-  final LiquidKeyHost? _host;
-
-  bool firstStart;
 
   bool get liquidKeyAvailable => _host?.available ?? false;
 
@@ -148,8 +140,7 @@ class ShortcutController extends SavedSettings<ShortcutSettings> {
 
   ShortcutSettings _withoutLiquidKey(ShortcutSettings settings) {
     final before = _settled.profile;
-    final back =
-        settings.profile == Profile.liquidKey && before != Profile.liquidKey
+    final back = settings.profile == .liquidKey && before != .liquidKey
         ? settings.choose(before)
         : settings;
     return back.withoutLiquidKey();
@@ -158,7 +149,7 @@ class ShortcutController extends SavedSettings<ShortcutSettings> {
   ShortcutSettings _withLiquidKey(ShortcutSettings settings) {
     if (settings.liquidKey) return settings;
     return settings.changes.isEmpty
-        ? settings.choose(Profile.liquidKey)
+        ? settings.choose(.liquidKey)
         : settings.withLiquidKey(true);
   }
 

@@ -1,10 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/session.dart';
-import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/capability_sets.dart';
 import 'package:liquid/src/rust/api/thread_tools.dart';
 import 'package:liquid/src/session/backend.dart';
@@ -17,10 +15,7 @@ import 'sets_kit.dart';
 
 const _busy = 'The set can change once the current work finishes.';
 const _refusal = "Tools can change once the thread's current work finishes.";
-const _hiring = BridgeSetChoice(
-  kind: BridgeSetChoiceKind.oneSet,
-  id: 'set-hiring',
-);
+const _hiring = BridgeSetChoice(kind: .oneSet, id: 'set-hiring');
 
 void main() {
   testWidgets('a new thread shows the Default set and starts with the set the '
@@ -37,7 +32,7 @@ void main() {
     await tap(tester, row('Hiring'));
     expectOne(inPicker('Hiring'));
     await typeInComposer(tester, 'Screen the applicants');
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
     expect(host.startTools, [(_hiring, noToolChanges)]);
   });
 
@@ -58,7 +53,7 @@ void main() {
     expectOne(inPicker('No set'));
     await makeDefault('set-hiring');
     await typeInComposer(tester, 'Screen the applicants');
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
     expect(host.startTools, [(defaultSet, noToolChanges)]);
 
     await showThread(tester, host, open: null);
@@ -107,7 +102,7 @@ void main() {
     expectNone(find.text('Adjust for this thread…'));
     await tap(tester, row('Hiring'));
     await typeInComposer(tester, 'Screen applicants.');
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
     expect(host.agentChoices, [_hiring]);
   });
 
@@ -179,7 +174,7 @@ void main() {
         isFocusable: true,
       ),
     );
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
     expectNone(row('Everyday'));
     semantics.dispose();
   });
@@ -194,7 +189,7 @@ void main() {
     await tap(tester, row('Everyday'));
     expectOne(inPicker('Everyday'));
     await typeInComposer(tester, 'Go on');
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(.enter);
     await tester.pump();
     gate.complete();
     await tester.pumpAndSettle();
@@ -268,7 +263,7 @@ void main() {
     );
 
     host.session.tools = toolsOf(set: 'set-hiring');
-    host.session.emit(event(BridgeEventKind.threadChanged, 1));
+    host.session.emit(event(.threadChanged, 1));
     await tester.pumpAndSettle();
     expectNone(clock);
   });
@@ -287,7 +282,7 @@ void main() {
         ),
       ],
     );
-    host.session.emit(event(BridgeEventKind.agentChanged, 0));
+    host.session.emit(event(.agentChanged, 0));
     await tester.pumpAndSettle();
     expectOne(inPicker('Recruiting'));
   });
@@ -351,11 +346,8 @@ void main() {
     testWidgets('the menu says which limited servers $driver may miss', (
       tester,
     ) async {
-      BridgeToolChoice reading(String server) => BridgeToolChoice(
-        server: server,
-        mode: BridgeToolMode.readOnly,
-        tools: const [],
-      );
+      BridgeToolChoice reading(String server) =>
+          BridgeToolChoice(server: server, mode: .readOnly, tools: const []);
       final limited = BridgeHostSet(
         id: 'set-hiring',
         name: 'Hiring',
@@ -406,13 +398,13 @@ void main() {
     final host = SetsHost();
     await showThread(tester, host, tools: toolsOf(set: 'set-hiring'));
     await typeInComposer(tester, r'$');
-    await key(tester, LogicalKeyboardKey.arrowDown);
+    await key(tester, .arrowDown);
     host.session
-      ..emit(event(BridgeEventKind.threadChanged, 1))
-      ..emit(event(BridgeEventKind.agentChanged, 0));
+      ..emit(event(.threadChanged, 1))
+      ..emit(event(.agentChanged, 0));
     await tester.pumpAndSettle();
     expectOne(find.text('About review-pr'));
-    await key(tester, LogicalKeyboardKey.tab);
+    await key(tester, .tab);
     expect(
       tester
           .widget<TextField>(find.byKey(const Key('composer')))
@@ -467,7 +459,7 @@ void main() {
     await showThread(tester, SetsHost(), tools: toolsOf(set: 'set-hiring'));
     await tester.tap(find.byKey(const Key('composer')));
     await tabTo(tester, picker);
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
     expect(
       tester.getSemantics(row('Hiring')),
       isSemantics(
@@ -477,12 +469,12 @@ void main() {
         isInMutuallyExclusiveGroup: true,
       ),
     );
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .escape);
     expectNone(row('Hiring'));
 
-    await key(tester, LogicalKeyboardKey.enter);
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
+    await tester.sendKeyEvent(.arrowDown);
+    await key(tester, .enter);
     expectOne(inPicker('Everyday'));
     semantics.dispose();
   });

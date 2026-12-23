@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
@@ -27,9 +26,8 @@ void main() {
     return shown.keys.toList()..sort((a, b) => shown[a]!.compareTo(shown[b]!));
   }
 
-  BridgeView view() => kit.fake.views[kit.page]!.firstWhere(
-    (view) => view.kind == BridgeBlockKind.database,
-  );
+  BridgeView view() =>
+      kit.fake.views[kit.page]!.firstWhere((view) => view.kind == .database);
 
   Future<void> deleteView(WidgetTester tester) async {
     await tap(tester, find.byKey(const Key('view actions')));
@@ -39,7 +37,7 @@ void main() {
   testWidgets('Delete View… opens at once and asks about the last View when '
       'the Table answers', (tester) async {
     await kit.show(tester, [TablePart(rows)]);
-    kit.fake.deferReads(BridgeQueryKind.tableViews);
+    kit.fake.deferReads(.tableViews);
     await tap(tester, find.byKey(const Key('view actions')));
     await tester.tap(find.text('Delete View…'));
     await tester.pump();
@@ -64,7 +62,7 @@ void main() {
     expect(names(tester), ['Electricity', 'Rent']);
     expectOne(kit.inTable(find.text('2 of 3 rows')));
     expect(view().tabs.first.filters, isEmpty);
-    expect(kit.applied(BridgeMutationKind.setTabFilter), isEmpty);
+    expect(kit.applied(.setTabFilter), isEmpty);
   });
 
   for (final (outcome, button, viewGone, tableGone) in [
@@ -93,11 +91,11 @@ void main() {
     final table = view().block;
     await kit.workspace.apply(
       mutation(
-        BridgeMutationKind.addTableView,
+        .addTableView,
         page: kit.page,
         block: table,
         text: 'Big costs',
-        tabs: [tabOf(BridgeLayout.table, name: 'By amount')],
+        tabs: [tabOf(.table, name: 'By amount')],
       ),
     );
     await deleteView(tester);
@@ -113,18 +111,18 @@ void main() {
     final table = view().block;
     await kit.workspace.apply(
       mutation(
-        BridgeMutationKind.addTableView,
+        .addTableView,
         page: kit.page,
         block: table,
         text: 'Big costs',
-        tabs: [tabOf(BridgeLayout.table, name: 'By amount')],
+        tabs: [tabOf(.table, name: 'By amount')],
       ),
     );
-    kit.fake.deferReads(BridgeQueryKind.tableViews);
+    kit.fake.deferReads(.tableViews);
     await tap(tester, find.byKey(const Key('view actions')));
     await tester.tap(find.text('Delete View…'));
     await tester.pump();
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .escape);
     kit.fake.resumeReads();
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('view actions')), findsNWidgets(2));
@@ -136,13 +134,10 @@ void main() {
     await kit.show(tester, [TablePart(rows)]);
     final table = view().block;
     kit.fake.dependents[table] = const [
-      BridgeDependent(kind: BridgeDependentKind.chart, name: 'Spending'),
-      BridgeDependent(kind: BridgeDependentKind.calculation, name: 'Left'),
-      BridgeDependent(kind: BridgeDependentKind.ownAutomation, name: 'Flag'),
-      BridgeDependent(
-        kind: BridgeDependentKind.workspaceAutomation,
-        name: 'Summary',
-      ),
+      BridgeDependent(kind: .chart, name: 'Spending'),
+      BridgeDependent(kind: .calculation, name: 'Left'),
+      BridgeDependent(kind: .ownAutomation, name: 'Flag'),
+      BridgeDependent(kind: .workspaceAutomation, name: 'Summary'),
     ];
     await deleteView(tester);
     expectOne(find.text('Deleting the Table also removes or changes:'));
@@ -166,7 +161,7 @@ void main() {
 
   Future<void> typeValue(WidgetTester tester, String text) async {
     await tester.enterText(filterValue, text);
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.testTextInput.receiveAction(.done);
     await tester.pumpAndSettle();
   }
 
@@ -184,7 +179,7 @@ void main() {
 
   Future<void> filterHome(WidgetTester tester) async {
     await filterBy(tester, 'Category', 'Home');
-    await tester.tapAt(Offset.zero);
+    await tester.tapAt(.zero);
     await tester.pumpAndSettle();
   }
 
@@ -261,7 +256,7 @@ void main() {
   ) async {
     await kit.show(tester, [TablePart(rows)]);
     await openNewFilter(tester);
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.testTextInput.receiveAction(.done);
     await tester.pumpAndSettle();
     expectNone(find.textContaining('This is not'));
     await typeValue(tester, 'ren');
@@ -278,7 +273,7 @@ void main() {
     expect(view().tabs.first.filters.firstOrNull?.matches, BridgeMatch.empty);
     await tap(tester, filterMatch);
     await tap(tester, menuText('contains'));
-    await tester.tapAt(Offset.zero);
+    await tester.tapAt(.zero);
     await tester.pumpAndSettle();
     expect(view().tabs.first.filters.firstOrNull?.matches, BridgeMatch.empty);
   });
@@ -288,7 +283,7 @@ void main() {
   Future<String> addTab(BridgeTab tab) async {
     final added = await kit.workspace.apply(
       mutation(
-        BridgeMutationKind.addTab,
+        .addTab,
         page: kit.page,
         view: view().id,
         after: view().tabs.last.id,
@@ -305,7 +300,7 @@ void main() {
     await tap(tester, find.byKey(const Key('add tab')));
     expectOne(menuText('New tab'));
     await tap(tester, menuText('Board'));
-    final added = kit.applied(BridgeMutationKind.addTab).single;
+    final added = kit.applied(.addTab).single;
     expect(added.after, view().tabs.first.id);
     expect(
       [for (final tab in added.tabs) (tab.name, tab.layout)],
@@ -326,13 +321,13 @@ void main() {
     await tap(tester, tab('Table'));
     await tap(tester, menuText('Rename'));
     await tester.enterText(find.byKey(const Key('tab name')), 'Due dates');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.testTextInput.receiveAction(.done);
     await tester.pumpAndSettle();
     expect(view().tabs.single.name, 'Due dates');
     await tap(tester, tab('Due dates'));
     await tap(tester, menuText('Rename'));
     await tester.enterText(find.byKey(const Key('tab name')), 'Discarded');
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .escape);
     expect(view().tabs.single.name, 'Due dates');
     await tap(tester, tab('Due dates'));
     await tap(tester, menuText('Duplicate tab'));
@@ -344,7 +339,7 @@ void main() {
 
   testWidgets('Delete tab removes it and shows its neighbor', (tester) async {
     await kit.show(tester, [TablePart(expenses)]);
-    final board = await addTab(tabOf(BridgeLayout.board));
+    final board = await addTab(tabOf(.board));
     await tester.pumpAndSettle();
     await tap(tester, tab('Board'));
     await tester.tap(tab('Board'), buttons: kSecondaryButton);
@@ -356,7 +351,7 @@ void main() {
 
   testWidgets('a tab dragged onto another takes its place', (tester) async {
     await kit.show(tester, [TablePart(expenses)]);
-    await addTab(tabOf(BridgeLayout.board));
+    await addTab(tabOf(.board));
     await tester.pumpAndSettle();
     final first = view().tabs.first.id;
     await tester.timedDrag(
@@ -365,7 +360,7 @@ void main() {
       const Duration(milliseconds: 300),
     );
     await tester.pumpAndSettle();
-    final moved = kit.applied(BridgeMutationKind.moveTab).single;
+    final moved = kit.applied(.moveTab).single;
     expect(moved.after, isNull);
     expect(view().tabs.last.id, first);
   });
@@ -396,13 +391,13 @@ void main() {
     await kit.show(tester, [TablePart(expenses)]);
     await kit.workspace.apply(
       mutation(
-        BridgeMutationKind.setTabFilter,
+        .setTabFilter,
         page: kit.page,
         view: view().id,
         tab: view().tabs.single.id,
         filters: [
           for (final field in ['name', 'date', 'paid'])
-            BridgeFilter(field: field, matches: BridgeMatch.notEmpty),
+            BridgeFilter(field: field, matches: .notEmpty),
         ],
       ),
     );
@@ -468,12 +463,12 @@ void main() {
     kit.fake.gate = null;
     await kit.fake.apply(
       mutation: mutation(
-        BridgeMutationKind.setTabFilter,
+        .setTabFilter,
         page: kit.page,
         view: view().id,
         tab: tab.id,
         filters: [
-          const BridgeFilter(field: 'amount', matches: BridgeMatch.notEmpty),
+          const BridgeFilter(field: 'amount', matches: .notEmpty),
           ...tab.filters,
         ],
       ),

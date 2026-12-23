@@ -6,11 +6,7 @@ import '../rust/api/workspace.dart';
 import 'follow.dart';
 import 'workspace_state.dart';
 
-class AgentWork {
-  AgentWork(this._state);
-
-  final WorkspaceState _state;
-
+class AgentWork(final WorkspaceState _state) {
   final grants = ValueNotifier<List<BridgeAgentGrant>>(const []);
   final proposals = ValueNotifier<List<BridgeProposal>>(const []);
   final drafts = ValueNotifier<Map<String, BridgeApp>>(const {});
@@ -21,18 +17,8 @@ class AgentWork {
 
   Future<void> start() {
     _subscriptions
-      ..add(
-        _watch(
-          const BridgeResource(kind: BridgeResourceKind.workspace),
-          _readGrants,
-        ),
-      )
-      ..add(
-        _watch(
-          const BridgeResource(kind: BridgeResourceKind.proposals),
-          _readProposals,
-        ),
-      );
+      ..add(_watch(const BridgeResource(kind: .workspace), _readGrants))
+      ..add(_watch(const BridgeResource(kind: .proposals), _readProposals));
     return Future.wait([
       _readGrants().catchError(_state.readFailed),
       _readProposals().catchError(_state.readFailed),
@@ -56,7 +42,7 @@ class AgentWork {
     ];
     for (final app in added) {
       _appWatch[app.id] = _watch(
-        BridgeResource(kind: BridgeResourceKind.app, block: app.id),
+        BridgeResource(kind: .app, block: app.id),
         () => _readDraft(app),
       );
     }
@@ -71,12 +57,12 @@ class AgentWork {
   }, onError: _state.readFailed);
 
   Future<void> _readGrants() async {
-    final answer = await _state.read(query(BridgeQueryKind.agentGrants));
+    final answer = await _state.read(query(.agentGrants));
     if (!_closed) grants.value = answer.agentGrants;
   }
 
   Future<void> _readProposals() async {
-    final answer = await _state.read(query(BridgeQueryKind.proposals));
+    final answer = await _state.read(query(.proposals));
     if (!_closed) proposals.value = answer.proposals;
   }
 

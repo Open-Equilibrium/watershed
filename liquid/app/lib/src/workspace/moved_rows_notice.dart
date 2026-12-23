@@ -1,4 +1,4 @@
-class MovedRowsNotice {
+class MovedRowsNotice() {
   Future<void> Function(Map<String, Object?> json)? saveTo;
 
   var _noticed = false;

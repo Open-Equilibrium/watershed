@@ -59,17 +59,15 @@ Future<String?> _askName(
   );
 }
 
-class _RenameName extends StatefulWidget {
-  const _RenameName({required this.heading, required this.name});
-
-  final String heading;
-  final String name;
-
+class const _RenameName({
+  required final String heading,
+  required final String name,
+}) extends StatefulWidget {
   @override
   State<_RenameName> createState() => _RenameNameState();
 }
 
-class _RenameNameState extends State<_RenameName> {
+class _RenameNameState() extends State<_RenameName> {
   late final _name = TextEditingController(text: widget.name);
   final _focus = FocusNode(debugLabel: 'Name');
 
@@ -111,25 +109,19 @@ class _RenameNameState extends State<_RenameName> {
   );
 }
 
-class WorkspaceGeneralPane extends StatefulWidget {
-  const WorkspaceGeneralPane({
-    super.key,
-    required this.state,
-    this.dir = 'Workspace',
-    this.notifications,
-    this.licenses,
-  });
-
-  final WorkspaceState state;
-  final String dir;
-  final Widget? notifications;
-  final Widget? licenses;
-
+class const WorkspaceGeneralPane({
+  super.key,
+  required final WorkspaceState state,
+  final String dir = 'Workspace',
+  final Widget? notifications,
+  final Widget? licenses,
+}) extends StatefulWidget {
   @override
   State<WorkspaceGeneralPane> createState() => _WorkspaceGeneralPaneState();
 }
 
-class _WorkspaceGeneralPaneState extends State<WorkspaceGeneralPane>
+class _WorkspaceGeneralPaneState()
+    extends State<WorkspaceGeneralPane>
     with NamedState<WorkspaceGeneralPane> {
   WorkspaceState get _state => widget.state;
 
@@ -179,7 +171,7 @@ class _WorkspaceGeneralPaneState extends State<WorkspaceGeneralPane>
     final ws = context.ws;
     final label = compactStyle(ws.textMuted);
     return ListView(
-      padding: const EdgeInsets.all(WsMetrics.space6),
+      padding: const .all(WsMetrics.space6),
       children: [
         Text(
           'General',
@@ -189,7 +181,7 @@ class _WorkspaceGeneralPaneState extends State<WorkspaceGeneralPane>
         const SizedBox(height: WsMetrics.space4),
         ?widget.notifications,
         Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: .start,
           children: [
             SizedBox(width: 160, child: Text('Workspace name', style: label)),
             SizedBox(
@@ -205,7 +197,7 @@ class _WorkspaceGeneralPaneState extends State<WorkspaceGeneralPane>
         ),
         const SizedBox(height: WsMetrics.space4),
         Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: .start,
           children: [
             SizedBox(width: 160, child: Text('Icon', style: label)),
             SizedBox(
@@ -262,20 +254,15 @@ class _WorkspaceGeneralPaneState extends State<WorkspaceGeneralPane>
   }
 }
 
-class _AreaRow extends StatelessWidget {
-  const _AreaRow({required this.state, required this.area});
-
-  final WorkspaceState state;
-  final BridgeArea area;
-
+class const _AreaRow({
+  required final WorkspaceState state,
+  required final BridgeArea area,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return ListenableBuilder(
-      listenable: Listenable.merge([
-        state.pages(area.id),
-        state.sources(area.id),
-      ]),
+      listenable: .merge([state.pages(area.id), state.sources(area.id)]),
       builder: (context, _) => Container(
         height: 40,
         decoration: ruledBox(ws),
