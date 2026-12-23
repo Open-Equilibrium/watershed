@@ -244,6 +244,7 @@ impl<S: Store> Workspace<S> {
         index: Vec<IndexWrite>,
         recorded: Recorded,
     ) -> Result<(), Error> {
+        self.changes += 1;
         let elapsed = clock::since_epoch();
         action.at = elapsed.as_millis() as i64;
         for (document, doc) in new {

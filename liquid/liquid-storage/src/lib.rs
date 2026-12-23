@@ -688,6 +688,10 @@ impl Store for Sqlite {
         search::matched(&self.connection, words, found, limit)
     }
 
+    fn every_match(&mut self, words: &[String], found: Found) -> Result<Vec<IndexMatch>, Error> {
+        search::every_match(&self.connection, words, found)
+    }
+
     fn matched_text(
         &mut self,
         words: &[String],

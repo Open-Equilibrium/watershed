@@ -4,8 +4,8 @@ mod common;
 use common::{KEY, Replica, apply, create, edit, owner, page, section};
 use liquid_core::{
     AgentProfileId, AttachmentId, BlockId, Created, Document, Error, Found, IndexMatch, KeptKind,
-    MAX_KEPT_ROWS, MemoryStore, Mutation, Operation, Origin, PageId, Place, Purge, Request,
-    SourceId, Store, Template, Write,
+    MAX_KEPT_ROWS, MarkdownFile, MemoryStore, Mutation, Operation, Origin, PageId, Place, Purge,
+    Request, SourceId, Store, Template, Write,
 };
 use liquid_storage::Sqlite;
 use rusqlite::Connection;
@@ -435,4 +435,75 @@ fn the_history_of_more_documents_than_a_statement_takes_is_read() {
     let gone = (0..40_000).map(|at| PageId::parse(&format!("{at:032x}")).unwrap());
     let documents: Vec<Document> = gone.chain([p]).map(Document::Page).collect();
     assert_eq!(sql.history_of(&documents, None, 10).unwrap().len(), 2);
+}
+
+fn found_beside(hidden: &str) -> String {
+    let file = |path: &str, text: String| MarkdownFile {
+        path: path.into(),
+        text,
+    };
+    let long = format!("{}\n\n{}", "gold ".repeat(180), "silver ".repeat(130));
+    let shown = vec![
+        file("Mostly gold.md", "gold gold gold gold silver".into()),
+        file(
+            "Mostly silver.md",
+            "silver silver silver gold and more".into(),
+        ),
+        file("Short.md", "gold and silver".into()),
+        file("Long.md", long),
+    ];
+    let others = (0..60).map(|at| file(&format!("{at}.md"), hidden.repeat(1 + at)));
+    let mut db = create(&path().with_extension(hidden.trim()));
+    let areas = [("Shown", shown), ("Hidden", others.collect())].map(|(name, files)| {
+        let area = Mutation::CreateArea {
+            id: None,
+            name: name.into(),
+        };
+        let Some(Created::Area(area)) = apply(&mut db, area).created else {
+            panic!("an Area")
+        };
+        let import = Mutation::ImportMarkdown {
+            area: area.clone(),
+            parent: None,
+            files,
+            images: Vec::new(),
+        };
+        apply(&mut db, import);
+        area
+    });
+    let profile = AgentProfileId::new("scribe");
+    apply(
+        &mut db,
+        Mutation::SetAgentRole {
+            agent: profile.clone(),
+            role: Template::CanView.id(),
+        },
+    );
+    apply(
+        &mut db,
+        Mutation::AllowAgentGrant {
+            host: "desk".into(),
+            thread: "t".into(),
+            profile: profile.clone(),
+            role: Template::CanView.id(),
+            area: Some(areas[0].clone()),
+            expires: None,
+        },
+    );
+    let actor = db
+        .agent_actor("desk", "t", Some(&profile), &mut Vec::new())
+        .unwrap();
+    let args = serde_json::json!({"search": "gold silver"});
+    let (found, _) = db.cli(actor, "pages", args).unwrap();
+    let pages = found["pages"].as_array().unwrap();
+    assert_eq!(pages.len(), 4, "{found}");
+    let shown = pages.iter().map(|page| (&page["title"], &page["text"]));
+    format!("{:?}", shown.collect::<Vec<_>>())
+}
+
+#[test]
+fn what_an_agent_may_not_read_changes_neither_the_order_nor_the_text_of_its_hits() {
+    let beside_gold = found_beside("gold ");
+    assert_eq!(beside_gold, found_beside("silver "));
+    assert_eq!(beside_gold, found_beside("lead "));
 }

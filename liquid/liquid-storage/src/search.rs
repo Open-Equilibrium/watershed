@@ -1,6 +1,6 @@
-use liquid_core::{BlockId, Error, Found, IndexMatch, IndexWrite, PageId};
+use liquid_core::{BlockId, Error, Found, IndexMatch, IndexWrite, PageId, block_of};
 use rusqlite::{Connection, params};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use crate::{collect, execute, failed, lookup};
 
@@ -55,6 +55,31 @@ pub(super) fn matched(
         .collect())
 }
 
+pub(super) fn every_match(
+    db: &Connection,
+    words: &[String],
+    found: Found,
+) -> Result<Vec<IndexMatch>, Error> {
+    let sql = "SELECT id, page, held_by FROM search WHERE search MATCH ?1 AND found = ?2";
+    let mut matched: Option<BTreeMap<String, IndexMatch>> = None;
+    for word in words {
+        let hits: Vec<IndexMatch> = collect(db, sql, params![prefix(word), found.key()], |r| {
+            let (page, table): (Option<String>, Option<String>) = (r.get(1)?, r.get(2)?);
+            Ok(IndexMatch {
+                id: block_of(&r.get::<_, String>(0)?).to_owned(),
+                page: page.as_deref().and_then(PageId::parse),
+                table: table.as_deref().and_then(BlockId::parse),
+            })
+        })?;
+        let mut here: BTreeMap<_, _> = hits.into_iter().map(|hit| (hit.id.clone(), hit)).collect();
+        if let Some(earlier) = &matched {
+            here.retain(|id, _| earlier.contains_key(id));
+        }
+        matched = Some(here);
+    }
+    Ok(matched.unwrap_or_default().into_values().collect())
+}
+
 pub(super) fn matched_text(
     db: &Connection,
     words: &[String],
@@ -70,7 +95,9 @@ pub(super) fn matched_text(
                      THEN snippet(search, 3, '', '', '…', 12) ELSE text END FROM search
                      WHERE search MATCH ?1 AND found = ?2 AND rowid IN (
                        SELECT row FROM search_rows
-                       WHERE found = ?2 AND id >= ?3 AND id < ?4) ORDER BY rank LIMIT 1";
+                       WHERE found = ?2 AND id >= ?3 AND id < ?4)
+                     ORDER BY length(highlight(search, 3, char(1), '')) - length(text) DESC,
+                       length(id), id LIMIT 1";
     let upper = format!("{id}$");
     lookup(db, sql, params![any, found.key(), id, upper])
 }

@@ -174,6 +174,10 @@ impl Store for Replica {
         each!(self, store => store.matched(words, found, limit))
     }
 
+    fn every_match(&mut self, words: &[String], found: Found) -> Result<Vec<IndexMatch>, Error> {
+        each!(self, store => store.every_match(words, found))
+    }
+
     fn matched_text(
         &mut self,
         words: &[String],

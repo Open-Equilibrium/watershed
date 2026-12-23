@@ -168,6 +168,7 @@ pub trait Store {
         found: Found,
         limit: usize,
     ) -> Result<Vec<IndexMatch>, Error>;
+    fn every_match(&mut self, words: &[String], found: Found) -> Result<Vec<IndexMatch>, Error>;
     fn matched_text(
         &mut self,
         words: &[String],
@@ -580,6 +581,10 @@ impl Store for MemoryStore {
                 })
             })
             .collect())
+    }
+
+    fn every_match(&mut self, words: &[String], found: Found) -> Result<Vec<IndexMatch>, Error> {
+        self.matched(words, found, usize::MAX)
     }
 
     fn matched_text(

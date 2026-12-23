@@ -94,7 +94,7 @@ struct Flaky {
     actions_found: Vec<ActionId>,
     chunk_reads: usize,
     texts_read: usize,
-    crowd: usize,
+    crowd: Option<(usize, BlockId)>,
 }
 
 impl Flaky {
@@ -304,14 +304,23 @@ impl Store for Flaky {
         found: Found,
         limit: usize,
     ) -> Result<Vec<crate::IndexMatch>, Error> {
-        let unknown = |at: usize| crate::IndexMatch {
-            id: format!("{at:032x}"),
-            page: PageId::parse(&format!("{at:032x}")),
-            table: None,
-        };
-        let known = self.inner.matched(words, found, limit)?;
-        let mut hits: Vec<_> = (0..self.crowd).map(unknown).chain(known).collect();
-        hits.truncate(limit);
+        self.inner.matched(words, found, limit)
+    }
+
+    fn every_match(
+        &mut self,
+        words: &[String],
+        found: Found,
+    ) -> Result<Vec<crate::IndexMatch>, Error> {
+        let mut hits = Vec::new();
+        if let Some((many, table)) = &self.crowd {
+            hits.extend((0..*many).map(|at| crate::IndexMatch {
+                id: format!("{at:032x}"),
+                page: PageId::parse(&format!("{at:032x}")),
+                table: Some(table.clone()),
+            }));
+        }
+        hits.extend(self.inner.every_match(words, found)?);
         Ok(hits)
     }
 

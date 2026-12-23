@@ -71,6 +71,22 @@ pub(crate) fn matches(words: &[String], text: &str) -> bool {
         .all(|word| held.iter().any(|held| held.starts_with(word.as_str())))
 }
 
+pub(crate) fn weight<'a>(words: &[String], texts: impl Iterator<Item = &'a str>) -> f64 {
+    let mut best = vec![0.0_f64; words.len()];
+    for text in texts {
+        let held = search_words(text);
+        let length = 0.3 + held.len() as f64 / 200.0;
+        for (best, word) in best.iter_mut().zip(words) {
+            let times = held
+                .iter()
+                .filter(|held| held.starts_with(word.as_str()))
+                .count() as f64;
+            *best = best.max(times / (times + length));
+        }
+    }
+    best.iter().sum()
+}
+
 const CHUNK_CHARS: usize = 1000;
 
 pub fn block_of(row: &str) -> &str {

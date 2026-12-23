@@ -37,6 +37,7 @@ pub struct Workspace<S: Store> {
     pub(crate) page_bytes: usize,
     pub(crate) row_pages: HashMap<PageId, (BlockId, RowId)>,
     pub(crate) pending: Vec<Write>,
+    pub(crate) changes: u64,
 }
 
 pub(crate) struct Loaded {
@@ -190,6 +191,7 @@ impl<S: Store> Workspace<S> {
             page_bytes: crate::MAX_PAGE_BYTES,
             row_pages: HashMap::new(),
             pending: Vec::new(),
+            changes: 0,
         })
     }
 
