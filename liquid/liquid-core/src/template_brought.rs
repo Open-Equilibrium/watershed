@@ -153,6 +153,17 @@ impl<S: Store> Workspace<S> {
         Ok(self.around(owner)?.contains(template))
     }
 
+    pub(crate) fn near(
+        &mut self,
+        own: Option<&PageId>,
+        other: Option<&PageId>,
+    ) -> Result<bool, Error> {
+        let (Some(own), Some(other)) = (own, other) else {
+            return Ok(false);
+        };
+        Ok(self.encloses(own, Some(other))? || self.encloses(other, Some(own))?)
+    }
+
     fn around(&mut self, owner: Option<&PageId>) -> Result<Vec<PageId>, Error> {
         let mut at = owner.cloned();
         let mut around = Vec::new();
@@ -221,7 +232,7 @@ impl<S: Store> Workspace<S> {
                 (plan.apart.iter()).map(|node| node.root.clone()).collect();
             for (automation, stays) in self.automations_copied(&chosen)? {
                 if stays.is_none() {
-                    let near = automation.template.is_some();
+                    let near = self.near(own.as_ref(), automation.template.as_ref())?;
                     let used = self.page_templates(&automation.setup)?.into_iter();
                     next.extend(used.map(|(_, page)| plan.meant(&page, near)));
                 }
@@ -275,11 +286,12 @@ impl<S: Store> Workspace<S> {
     }
 
     fn find_means(&mut self, plan: &mut Plan, own: &PageId) -> Result<(), Error> {
-        let apart = plan.apart.iter().flat_map(|node| &node.pages);
-        let inside: HashSet<PageId> = plan.pages.iter().chain(apart).cloned().collect();
         for (origin, copy) in self.origins(own)? {
             let copy = PageId::stored(&copy);
-            if inside.contains(&copy) && self.template_of(&copy)?.as_ref() == Some(&copy) {
+            if self.page_lives(&copy)?
+                && self.template_of(&copy)?.as_ref() == Some(&copy)
+                && self.encloses(own, Some(&copy))?
+            {
                 plan.means.insert(PageId::stored(&origin), copy);
             }
         }
@@ -287,22 +299,14 @@ impl<S: Store> Workspace<S> {
     }
 
     fn taken(&mut self, plan: &Plan, chosen: &Chosen, becomes: &Becomes) -> Result<Taken, Error> {
-        let things = self.things(&plan.pages, &plan.with)?;
-        let mut taken = Taken::default();
-        let mut tables = chosen.tables.clone();
-        for node in &plan.apart {
-            tables.extend(self.copied_tables(&node.parts)?);
-        }
-        let with_rows = tables.into_iter().filter(|(_, rows)| *rows);
-        let with_rows: HashSet<BlockId> = with_rows.map(|(table, _)| table).collect();
+        let mut taken = Taken {
+            copied: self.things(&plan.pages, &plan.with)?,
+            ..Taken::default()
+        };
         for (origin, copy) in chosen.origins() {
-            let nested = || plan.apart.iter().any(|node| node.things.contains(copy));
-            if !things.contains(copy) && !nested() {
-                continue;
-            }
             taken.originals.insert(origin.to_owned(), copy.to_owned());
             let (origin, copy) = (BlockId::stored(origin), BlockId::stored(copy));
-            if with_rows.contains(&copy) {
+            if self.table_name(&copy)?.is_some() {
                 for page in self.written_row_pages(&copy)? {
                     if let Some((_, row)) = self.row_of(&page)? {
                         let original = id_of(&origin, &row).to_string();
@@ -311,7 +315,6 @@ impl<S: Store> Workspace<S> {
                 }
             }
         }
-        taken.copied = things;
         match becomes {
             Becomes::Template(_) => taken.moved = plan.pages.iter().cloned().collect(),
             Becomes::Same(_) => {
@@ -355,12 +358,7 @@ impl<S: Store> Workspace<S> {
         if let Some(known) = nodes.0.get(template) {
             return Ok(known.clone());
         }
-        let near = match own {
-            Some(own) => {
-                self.encloses(own, Some(template))? || self.encloses(template, Some(own))?
-            }
-            None => false,
-        };
+        let near = self.near(own, Some(template))?;
         let parts = self.brought(template)?;
         let read = self.read_definition(
             template,

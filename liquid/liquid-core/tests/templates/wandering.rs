@@ -289,10 +289,11 @@ struct Expected {
 fn model(state: &State, copy: &mut Copy, origins: &HashMap<String, Copies>) -> Expected {
     loop {
         let expected = brought(state, copy, origins);
-        let Some(fills) = &copy.fills else {
-            return expected;
+        let around = match (&copy.fills, copy.makes) {
+            (Some(fills), _) => state.around(fills),
+            (None, Makes::Same) => state.around(&copy.root),
+            (None, _) => Vec::new(),
         };
-        let around = state.around(fills);
         let mut along = copy.base.clone();
         along.extend(expected.wholes.iter().flatten().cloned());
         let mut missing = state.refers(&along);
@@ -313,10 +314,7 @@ fn brought(state: &State, copy: &Copy, origins: &HashMap<String, Copies>) -> Exp
     let around = state.around(&copy.root);
     let mut originals = own.as_ref().and_then(|own| origins.get(own)).cloned();
     let originals = originals.get_or_insert_default();
-    let inside = match &own {
-        Some(own) if copy.fills.is_none() => state.whole(own),
-        _ => copy.base.clone(),
-    };
+    let inside = (own.as_ref()).map_or_else(Ids::new, |own| state.whole(own));
     originals.retain(|_, known| inside.contains(known));
     let far = |id: &str| match (&own, state.template_of(id)) {
         (Some(own), Some(by)) => !state.around(&by).contains(own) && !around.contains(&by),
@@ -332,7 +330,7 @@ fn brought(state: &State, copy: &Copy, origins: &HashMap<String, Copies>) -> Exp
     let mut used: Vec<String> = Vec::new();
     for id in &copy.base {
         if let Some(table) = state.tables.get(id) {
-            let far = table.template.is_none();
+            let far = far(id);
             used.extend(
                 table
                     .makes
@@ -700,7 +698,11 @@ impl Walk {
             }
             for id in read.clone() {
                 if let Some(page) = state.pages.get(&id) {
-                    read.extend(page.shows.iter().chain(&page.links).cloned());
+                    let mut refers: Ids = page.shows.iter().chain(&page.links).cloned().collect();
+                    if expected.far.contains(&id) {
+                        refers.retain(|id| !expected.originals.contains_key(id));
+                    }
+                    read.extend(refers);
                 }
             }
             for id in &read {

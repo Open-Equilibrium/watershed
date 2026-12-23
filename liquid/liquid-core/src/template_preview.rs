@@ -424,7 +424,8 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Vec<TemplateAutomation>, Error> {
         let mut all = Copied::default();
         let mut becomes = Becomes::Template(None);
-        if self.template_of(page)?.as_ref() == Some(page) {
+        let own = self.template_of(page)?;
+        if own.as_ref() == Some(page) {
             all = self.brought(page)?;
             becomes = Becomes::Same(page.clone());
         }
@@ -440,7 +441,7 @@ impl<S: Store> Workspace<S> {
                 let mut brings = Vec::new();
                 for (_, page) in self.page_templates(&automation.setup)? {
                     if stays.is_none() {
-                        let near = automation.template.is_some();
+                        let near = self.near(own.as_ref(), automation.template.as_ref())?;
                         let brought = plan.brings(&page, near).into_iter();
                         brings.extend(brought.filter_map(|page| titles.get(&page).cloned()));
                     }

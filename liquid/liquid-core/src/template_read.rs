@@ -331,6 +331,13 @@ impl<S: Store> Workspace<S> {
         }
         let chosen = self.chosen(root, &main.with)?;
         self.name(&mut main, &chosen, &mut names)?;
+        let own = self.template_of(root)?;
+        for (table, _) in &chosen.tables {
+            let template = self.table_template(table)?;
+            if !self.near(own.as_ref(), template.as_ref())? {
+                main.far.extend(template);
+            }
+        }
         if !plan.moves_root {
             names.set_template(root, root);
         }
