@@ -140,7 +140,7 @@ fn one_change_writes_fields_options_and_rows_and_one_undo_takes_all_of_it_back()
     let options = &database.fields[2].options;
     assert_eq!((&options[1].id, options[1].name.as_str()), (&paid, "Paid"));
     let empty = Cell::Empty;
-    let after = vec![
+    let shown = vec![
         (
             s.rows[0].to_string(),
             vec![text("Aster"), empty.clone(), empty.clone(), empty.clone()],
@@ -159,11 +159,12 @@ fn one_change_writes_fields_options_and_rows_and_one_undo_takes_all_of_it_back()
             vec![text("Nordwind"), empty.clone(), empty.clone(), empty],
         ),
     ];
-    assert_eq!(s.shown(), after);
+    let after = (shown, Some(database));
+    assert_eq!((s.shown(), s.w.database(&s.table).unwrap()), after);
     s.w.undo(&owner()).unwrap().unwrap();
     assert_eq!((s.shown(), s.w.database(&s.table).unwrap()), before);
     s.w.redo(&owner()).unwrap().unwrap();
-    assert_eq!(s.shown(), after);
+    assert_eq!((s.shown(), s.w.database(&s.table).unwrap()), after);
 }
 
 #[test]
@@ -272,8 +273,8 @@ fn search_finds_added_rows_and_rows_that_link_to_a_renamed_one() {
 #[test]
 fn every_row_of_a_change_starts_the_automations_it_would_start_alone() {
     let mut s = sheet();
-    let rule = |trigger| AutomationSetup {
-        name: "Tell".into(),
+    let rule = |name: &str, trigger| AutomationSetup {
+        name: name.into(),
         trigger: Some(trigger),
         conditions: Vec::new(),
         steps: vec![
@@ -284,11 +285,14 @@ fn every_row_of_a_change_starts_the_automations_it_would_start_alone() {
         ],
     };
     let triggers = [
-        Trigger::RowAdded(s.table.clone()),
-        Trigger::FieldChanged(s.table.clone(), s.amount.clone()),
+        ("Added", Trigger::RowAdded(s.table.clone())),
+        (
+            "Amount",
+            Trigger::FieldChanged(s.table.clone(), s.amount.clone()),
+        ),
     ];
-    for trigger in triggers {
-        let setup = Box::new(rule(trigger));
+    for (name, trigger) in triggers {
+        let setup = Box::new(rule(name, trigger));
         apply(&mut s.w, Mutation::CreateAutomation { setup }).unwrap();
     }
     let (mut change, ..) = s.pasted();
@@ -298,7 +302,9 @@ fn every_row_of_a_change_starts_the_automations_it_would_start_alone() {
     let ran = apply(&mut s.w, Mutation::ChangeTables { tables })
         .unwrap()
         .ran;
-    assert_eq!(ran.len(), 3);
+    let mut names: Vec<_> = ran.iter().map(|ran| ran.name.as_str()).collect();
+    names.sort_unstable();
+    assert_eq!(names, ["Added", "Amount", "Amount"]);
 }
 
 #[test]

@@ -100,7 +100,13 @@ pub(crate) fn written_paths(doc: &mut AutoCommit, hash: &ChangeHash) -> Vec<Vec<
         key(&prop).into()
     });
     let mut found = Vec::new();
+    let mut edited = HashSet::new();
     for (id, operation) in (change.start_op().get()..).zip(change.decode().operations) {
+        let made = matches!(operation.action, OpType::Make(_));
+        let within = matches!(operation.key, Key::Seq(_));
+        if within && !made && !edited.insert(operation.obj.clone()) {
+            continue;
+        }
         let path = paths
             .entry(operation.obj)
             .or_insert_with_key(|object| above.path(doc, &patch::object(object), change.deps()));
@@ -108,9 +114,9 @@ pub(crate) fn written_paths(doc: &mut AutoCommit, hash: &ChangeHash) -> Vec<Vec<
         if let Key::Map(last) = &operation.key {
             path.push(last.as_str().into());
         }
-        if matches!(operation.action, OpType::Make(_)) {
+        if made {
             let mut made = path.clone();
-            if matches!(operation.key, Key::Seq(_)) {
+            if within {
                 made.push("".into());
             }
             paths.insert(ObjectId::Id(OpId(id, change.actor_id().clone())), made);

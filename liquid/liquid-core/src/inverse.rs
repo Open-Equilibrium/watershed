@@ -384,8 +384,10 @@ impl Inverse {
         copies: &Copies,
         left: &mut Left,
     ) -> Settled<Self> {
-        let doc = &Reader::new(doc, changes, &before, &after);
         let mut touched = touched(doc, changes);
+        let many = touched.iter().filter(|(_, it)| it.keys.len() > 1);
+        let many = many.map(|(map, _)| map.clone()).collect();
+        let doc = &Reader::new(doc, &before, &after, many);
         touched.retain(|_, found| {
             found.keys.remove(section_value::REGISTRY);
             found.keys.retain(|key| !patch::is_mark_key(key));
