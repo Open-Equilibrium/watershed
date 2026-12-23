@@ -1150,6 +1150,7 @@ impl<S: Store> Workspace<S> {
                     self.mark_row_pages(&mut written)?;
                     let made = Mutation::CreatePageFrom {
                         id: None,
+                        title: title.map(str::to_owned),
                         area: area.clone(),
                         parent: parent.clone(),
                         template: template.clone(),

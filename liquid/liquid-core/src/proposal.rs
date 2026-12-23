@@ -53,14 +53,20 @@ pub struct Proposal {
 }
 
 impl Proposal {
-    pub fn template(&self) -> Option<(&PageId, &AreaId)> {
+    pub fn template(&self) -> Option<(&PageId, Option<&str>, &AreaId)> {
         match self.steps.as_slice() {
             [
                 Staged {
-                    mutation: Mutation::CreatePageFrom { template, area, .. },
+                    mutation:
+                        Mutation::CreatePageFrom {
+                            template,
+                            title,
+                            area,
+                            ..
+                        },
                     ..
                 },
-            ] => Some((template, area)),
+            ] => Some((template, title.as_deref(), area)),
             _ => None,
         }
     }

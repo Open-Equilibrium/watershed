@@ -62,8 +62,9 @@ mirrors! {
             .iter()
             .find_map(|step| liquid_core::sensitive_kind(&step.mutation))
             .mirror(),
-        template: proposal.template().map(|(template, _)| template.to_string()),
-        area: proposal.template().map(|(_, area)| area.to_string()),
+        template: proposal.template().map(|(template, ..)| template.to_string()),
+        title: proposal.template().and_then(|(_, title, _)| title.map(str::to_owned)),
+        area: proposal.template().map(|(.., area)| area.to_string()),
         id, actor, at, description,
     }
     (hit: Hit) -> BridgeHit { found, id, page, row_page: None, text }

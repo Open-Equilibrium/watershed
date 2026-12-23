@@ -60,7 +60,7 @@ impl BridgeMutation {
             SetTemplateRemoved { template, removed: self.on }
             LeaveAutomationsOff { page }
             MovePage { page, parent, place: after_or(Place::Last, &self.after, "after")? }
-            CreatePageFrom { area, parent, template, id }
+            CreatePageFrom { area, parent, template, title: None, id }
             InsertTemplate { page, after, template }
             RenamePage { page, title = text }
             SetPageIcon { page, icon = text }

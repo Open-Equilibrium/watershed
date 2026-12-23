@@ -39,8 +39,10 @@ commands! {
     "status" => "", [], [], [];
     "pages" => "", [], [], [];
     "page read" => " <page>", ["page"], [], [];
-    "page new" => " <title> [--under <page>]", ["title"], ["under"], [];
+    "page new" => " <title> [--template <template>] [--under <page>]",
+        ["title"], ["template", "under"], [];
     "page import" => " <file-or-folder>... [--under <page>]", ["paths"], ["under"], [];
+    "templates" => "", [], [], [];
     "code read" => " <code>", ["code"], [], [];
     "code set" => " <code>", ["code"], [], [];
     "tables" => "", [], [], [];
@@ -96,7 +98,7 @@ bad_request: the channel could not read the request
 forbidden: only the account that runs Liquid may use the channel
 closed: the Workspace is closed
 stopped: Liquid stopped serving the Workspace
-A change that waits for the person returns {\"proposal\": id}; the person allows or denies it in Liquid. Deletions, permission, grant and automation changes wait when the Role marks them sensitive.\nPages and text are Markdown: page read returns a Page as Markdown, page import takes Markdown files or folders.\nA Code document (a skill's file or an MCP server's config) is read with code read; code set takes its full new text on stdin. An agent's change to one waits in Liquid: a review change the person keeps or reverts, or a proposal the person allows or denies.\nliq sources lists the GitHub repository Sources only: id, name, repository (owner/name) and View tabs with id, list, name, link, url (the tab on GitHub) and partly (true when a filter has no GitHub qualifier). It never lists rows; read them on GitHub, for example with gh.\n";
+A change that waits for the person returns {\"proposal\": id}; the person allows or denies it in Liquid. Deletions, permission, grant and automation changes wait when the Role marks them sensitive.\nPages and text are Markdown: page read returns a Page as Markdown, page import takes Markdown files or folders.\nliq templates lists the templates you may use: area is null for one that ships with Liquid, tables are new for each Page and shares are Tables that every Page shows. page new --template makes a Page from one, with its Tables and Automations. One with automations comes as a proposal; they arrive switched off, and only a person chooses their agent host, project and access and switches them on.\nA Code document (a skill's file or an MCP server's config) is read with code read; code set takes its full new text on stdin. An agent's change to one waits in Liquid: a review change the person keeps or reverts, or a proposal the person allows or denies.\nliq sources lists the GitHub repository Sources only: id, name, repository (owner/name) and View tabs with id, list, name, link, url (the tab on GitHub) and partly (true when a filter has no GitHub qualifier). It never lists rows; read them on GitHub, for example with gh.\n";
 
 const TABLES: &str = "\
 Rows are read with table rows (filters, sorts, a limit and a cursor) and changed with row add, row set and row rm.

@@ -9,6 +9,7 @@ mod copies;
 mod from_liquid;
 mod later;
 mod leaving;
+mod liq;
 mod own_tables;
 mod rows;
 
@@ -244,6 +245,7 @@ impl Board {
         apply(
             &mut self.w,
             CreatePageFrom {
+                title: None,
                 id: None,
                 area: self.area.clone(),
                 parent: None,

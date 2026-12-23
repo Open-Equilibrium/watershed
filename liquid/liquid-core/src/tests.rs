@@ -3542,6 +3542,7 @@ fn a_template_with_the_pages_of_its_rows_is_indexed_as_a_fresh_read_finds_it() {
     };
     let mut states = vec![agrees(&mut workspace, "the template")];
     let make = Mutation::CreatePageFrom {
+        title: None,
         id: None,
         area,
         parent: None,

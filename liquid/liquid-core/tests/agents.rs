@@ -277,6 +277,7 @@ fn copying_or_binding_requires_read_on_the_source() {
             template: source.clone(),
         },
         CreatePageFrom {
+            title: None,
             area: office.area.clone(),
             parent: None,
             template: source,

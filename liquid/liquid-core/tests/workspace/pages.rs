@@ -400,6 +400,7 @@ fn a_template_makes_new_pages_and_inserts_its_blocks_into_one() {
     let made = created_page(
         &mut workspace,
         Mutation::CreatePageFrom {
+            title: None,
             id: None,
             area: area.clone(),
             parent: None,

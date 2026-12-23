@@ -75,6 +75,7 @@ fn an_app_comes_along_with_tables_of_its_own() {
     };
     for (template, brought) in [(empty, json!([])), (filled, json!(["Run"]))] {
         let from = CreatePageFrom {
+            title: None,
             id: None,
             area: area.clone(),
             parent: None,

@@ -116,6 +116,7 @@ fn a_removed_template_stays_away_until_it_is_brought_back() {
     assert!(b.shipped("Ticket board").removed);
     assert_eq!(apply(&mut b.w, set(true)).unwrap_err(), Error::NoChange);
     let from = CreatePageFrom {
+        title: None,
         id: None,
         area: b.area.clone(),
         parent: None,

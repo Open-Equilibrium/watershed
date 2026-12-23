@@ -349,6 +349,7 @@ fn a_page_step_makes_its_pages_where_the_new_page_is() {
     let template = r.b.save(r.b.whole());
     let sales = area(&mut r.b.w, "Sales");
     let from = CreatePageFrom {
+        title: None,
         id: None,
         area: sales.clone(),
         parent: None,
@@ -378,6 +379,7 @@ fn an_agent_proposes_a_template_that_brings_automations() {
     let plain = r.b.save(copied(&[(&r.b.epics, false)], false));
     let area = r.b.area.clone();
     let from = |template: &PageId| CreatePageFrom {
+        title: None,
         id: None,
         area: area.clone(),
         parent: None,
@@ -387,7 +389,7 @@ fn an_agent_proposes_a_template_that_brings_automations() {
     r.act(&scribe, from(&with)).unwrap();
     assert_eq!(r.b.w.automations().unwrap(), before);
     let proposal = r.b.w.proposals().unwrap().remove(0);
-    assert_eq!(proposal.template(), Some((&with, &area)));
+    assert_eq!(proposal.template(), Some((&with, None, &area)));
     let brought = "; Tables: Tickets, Epics; Automations, switched off: \
                    Assign a ticket, Add an epic";
     assert!(
@@ -426,6 +428,7 @@ fn an_agent_needs_to_read_every_table_a_template_shares() {
             .agent_actor("desk", "t", Some(&profile), &mut vec![])
             .unwrap();
     let from = CreatePageFrom {
+        title: None,
         id: None,
         area: here,
         parent: None,

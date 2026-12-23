@@ -307,16 +307,18 @@ impl<S: Store> Workspace<S> {
                 Some(Copying::Page(page.clone(), all))
             }
             Mutation::CreatePageFrom { template, .. }
-            | Mutation::InsertTemplate { template, .. } => {
-                Some(match self.template_origin(template)? {
-                    Shipped::File(file) => Copying::File(file),
-                    Shipped::Page(page) => {
-                        let with = self.brought(&page)?;
-                        Copying::Page(page, with)
-                    }
-                })
-            }
+            | Mutation::InsertTemplate { template, .. } => Some(self.copies_of(template)?),
             _ => None,
+        })
+    }
+
+    pub(crate) fn copies_of(&mut self, template: &PageId) -> Result<Copying, Error> {
+        Ok(match self.template_origin(template)? {
+            Shipped::File(file) => Copying::File(file),
+            Shipped::Page(page) => {
+                let with = self.brought(&page)?;
+                Copying::Page(page, with)
+            }
         })
     }
 }

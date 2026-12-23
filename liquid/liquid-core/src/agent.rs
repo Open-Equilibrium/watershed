@@ -566,7 +566,13 @@ impl<S: Store> Workspace<S> {
             return Err(unreadable());
         }
         self.check_derived_reads(permission, mutation)?;
-        let automations = self.check_copied(permission, mutation)?;
+        let automations = match permission {
+            Permission::Owner => false,
+            _ => match self.copies(mutation)? {
+                Some(copying) => self.check_copied(permission, copying)?,
+                None => false,
+            },
+        };
         let sensitive = match sensitive_kind(mutation) {
             Some(kind) => self.sensitive_in(permission, kind)?,
             None => false,
@@ -620,18 +626,14 @@ impl<S: Store> Workspace<S> {
         Ok(())
     }
 
-    fn check_copied(
+    pub(crate) fn check_copied(
         &mut self,
         permission: &Permission,
-        mutation: &Mutation,
+        copying: Copying,
     ) -> Result<bool, Error> {
-        if matches!(permission, Permission::Owner) {
-            return Ok(false);
-        }
-        let (page, with) = match self.copies(mutation)? {
-            None => return Ok(false),
-            Some(Copying::File(file)) => return Ok(file.brings_automations()),
-            Some(Copying::Page(page, with)) => (page, with),
+        let (page, with) = match copying {
+            Copying::File(file) => return Ok(file.brings_automations()),
+            Copying::Page(page, with) => (page, with),
         };
         let mut scopes = vec![Scope::Page(page.clone())];
         if with.pages {

@@ -123,8 +123,15 @@ impl<S: Store> Workspace<S> {
                 area,
                 parent,
                 template,
+                title,
                 id,
-            } => self.create_page_from(area, parent.as_ref(), template, None, id.as_ref()),
+            } => self.create_page_from(
+                area,
+                parent.as_ref(),
+                template,
+                title.as_deref(),
+                id.as_ref(),
+            ),
             Mutation::InsertTemplate {
                 page,
                 after,

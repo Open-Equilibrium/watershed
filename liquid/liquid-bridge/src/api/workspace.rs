@@ -316,6 +316,7 @@ pub struct BridgeProposal {
     pub at: i64,
     pub description: String,
     pub template: Option<String>,
+    pub title: Option<String>,
     pub area: Option<String>,
 }
 

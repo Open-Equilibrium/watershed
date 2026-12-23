@@ -432,6 +432,8 @@ pub enum Mutation {
         parent: Option<PageId>,
         template: PageId,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        title: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         id: Option<PageId>,
     },
     InsertTemplate {
