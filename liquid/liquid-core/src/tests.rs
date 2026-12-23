@@ -235,6 +235,21 @@ impl Store for Flaky {
         self.inner.remember(key, value, most)
     }
 
+    fn kept(&mut self, kind: crate::KeptKind, id: &str) -> Result<Option<String>, Error> {
+        if self.device_failing {
+            return Err(Error::Storage("disk full".into()));
+        }
+        self.inner.kept(kind, id)
+    }
+
+    fn kept_under(
+        &mut self,
+        kind: crate::KeptKind,
+        prefix: &str,
+    ) -> Result<Vec<(String, String)>, Error> {
+        self.inner.kept_under(kind, prefix)
+    }
+
     fn source_path(&mut self, source: &crate::SourceId) -> Result<Option<String>, Error> {
         self.inner.source_path(source)
     }
@@ -4416,18 +4431,6 @@ fn the_views_over_a_table_are_found_and_none_with_another_table_goes_with_it() {
 }
 
 #[test]
-fn a_new_table_is_undone_and_comes_back() {
-    let mut shown = view_over(2);
-    let owner = Actor::Person(PersonId::new("benni"));
-    let tables = shown.live();
-    apply_undo(&mut shown.workspace);
-    apply_undo(&mut shown.workspace);
-    assert_eq!(shown.live(), shown.tables[..1]);
-    shown.workspace.redo(&owner).unwrap();
-    assert_eq!(shown.live(), tables);
-}
-
-#[test]
 fn numbers_from_a_reserve_merge_without_touching_the_rows_there_are() {
     use crate::database::{self, Index};
     use crate::numbering::{GIVEN, NUMBER, given, number_rows};
@@ -4583,4 +4586,29 @@ fn undoing_beside_another_device_takes_back_only_the_steps_made_here() {
     for seed in seeds {
         typed_on_two_devices(seed);
     }
+}
+
+#[test]
+fn a_new_table_is_undone_and_comes_back() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (area, _) = new_page(&mut workspace);
+    let mut add = |name: &str| {
+        let table = Mutation::CreateTable {
+            area: area.clone(),
+            name: name.into(),
+            id: None,
+        };
+        created(&mut workspace, table);
+    };
+    add("Trips");
+    add("Expenses");
+    let owner = Actor::Person(PersonId::new("benni"));
+    let live = |workspace: &mut Workspace<MemoryStore>| -> Vec<String> {
+        let tables = workspace.tables().unwrap().into_iter();
+        tables.map(|table| table.name).collect()
+    };
+    workspace.undo(&owner).unwrap().unwrap();
+    assert_eq!(live(&mut workspace), ["Trips"]);
+    workspace.redo(&owner).unwrap().unwrap();
+    assert_eq!(live(&mut workspace), ["Trips", "Expenses"]);
 }
