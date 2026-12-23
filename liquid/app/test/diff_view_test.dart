@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/controls.dart';
+import 'package:liquid/src/editing/lines.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/agent/file_selection.dart';
 import 'package:liquid/src/agent/shell.dart';
@@ -377,7 +378,10 @@ void main() {
     );
     final state = tester.widget<AgentShell>(find.byType(AgentShell)).state!;
     state.thread.diff.comments.value = [
-      fileReviewComment('README.md', 'a\nb\nc', (start: 1, end: 3), 'In file.'),
+      fileReviewComment('README.md', Lines('a\nb\nc'), (
+        start: 1,
+        end: 3,
+      ), 'In file.'),
     ];
     await tester.pumpAndSettle();
     expectNone(find.text('In file.'));

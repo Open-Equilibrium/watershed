@@ -7,6 +7,7 @@ import 'package:liquid/src/theme/theme.dart';
 import 'capabilities_connected_kit.dart';
 import 'capabilities_host_fake.dart';
 import 'capabilities_workspace_fake.dart';
+import 'focus_kit.dart';
 
 const before = githubJson;
 const broken = '{"command":"gh" oops';
@@ -24,7 +25,7 @@ void main() {
   }
 
   Future<void> typeCode(WidgetTester tester, String text) async {
-    await tester.enterText(find.byKey(const Key('capability code')), text);
+    await enterCode(tester, find.byKey(const Key('capability code')), text);
     await settle(tester);
   }
 

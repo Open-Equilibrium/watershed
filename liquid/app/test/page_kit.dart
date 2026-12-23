@@ -26,6 +26,7 @@ import 'package:liquid/src/workspace/section/section_model.dart';
 import 'package:liquid/src/workspace/whiteboard_block.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
+import 'focus_kit.dart';
 import 'fake_workspace.dart';
 
 export 'focus_kit.dart' show key;
@@ -236,6 +237,16 @@ class PageKit({final bool statusBar = false}) {
     addTearDown(workspace.dispose);
   }
 
+  static Rect _caretOf(WidgetTester tester, Finder block) {
+    final field = tester.state<EditableTextState>(
+      find.descendant(of: block, matching: find.byType(EditableText)),
+    );
+    final caret = field.renderEditable.getLocalRectForCaret(
+      TextPosition(offset: field.widget.controller.selection.extentOffset),
+    );
+    return caret.shift(field.renderEditable.localToGlobal(.zero));
+  }
+
   Future<void> expectCaretInViewAtBothEnds(
     WidgetTester tester,
     Finder block,
@@ -246,25 +257,15 @@ class PageKit({final bool statusBar = false}) {
     for (final offset in [caretEnd, 0]) {
       views.moveCaret(Caret(view, offset, kind: kind));
       await tester.pumpAndSettle();
-      final field = find.descendant(
-        of: block,
-        matching: find.byType(EditableText),
-      );
-      final editable = tester.state<EditableTextState>(field).renderEditable;
-      final at = tester
-          .widget<EditableText>(field)
-          .controller
-          .selection
-          .extentOffset;
-      final local = editable.getLocalRectForCaret(TextPosition(offset: at));
-      final top = editable.localToGlobal(local.topLeft).dy;
-      final bottom = editable.localToGlobal(local.bottomRight).dy;
+      final caret = kind == .code
+          ? linesIn(tester, block).caretRect!
+          : _caretOf(tester, block);
       final bounds = tester.getRect(
         find.byWidgetPredicate(
           (widget) => widget is CustomScrollView && widget.controller != null,
         ),
       );
-      expect(top >= bounds.top && bottom <= bounds.bottom, isTrue);
+      expect(caret.top >= bounds.top && caret.bottom <= bounds.bottom, isTrue);
     }
   }
 
