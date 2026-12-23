@@ -36,7 +36,7 @@ export function select(paths) {
       for (const pkg of packages) if (pkg.dependencies.some(dep => dep.name === name)) selected.add(pkg.name);
     }
   }
-  const flutter = selected.has("liquid_bridge") || code.includes("scripts/check-dart-coverage.mjs")
+  const flutter = selected.has("liquid_bridge") || code.some(p => /^scripts\/(check-dart-coverage|css-reference)\.mjs$/.test(p))
     ? ["test"] : dartTests(code.filter(p => p.startsWith(app)));
   return { rust: [...selected].sort(), flutter, python: classify(paths).tooling };
 }
