@@ -58,7 +58,11 @@ BridgeProposal _proposal(
   String? template,
   String? title,
   String? area,
+  String? under,
+  String? joins,
 }) => BridgeProposal(
+  under: under,
+  joins: joins,
   template: template,
   title: title,
   area: area,
@@ -301,19 +305,33 @@ void main() {
           title: 'Q1',
           area: 'area-lisbon',
         ),
+        _proposal(
+          'proposal-3',
+          'thread-scribe',
+          'Make the Page “Q2” from “Ticket board”',
+          template: 'board',
+          title: 'Q2',
+          area: 'area-lisbon',
+          under: 'Plans',
+          joins: 'Sprints',
+        ),
       ],
     );
 
     expectOne(find.text('Make “Ticket board” in Lisbon?'));
     expectOne(find.text('Make “Q1” from “Ticket board” in Lisbon?'));
-    expect(find.text('Proposed by scribe'), findsNWidgets(2));
+    expectOne(
+      find.text('Make “Q2” from “Ticket board” under “Plans” in Lisbon?'),
+    );
+    expectOne(find.text('It becomes part of the template “Sprints”.'));
+    expect(find.text('Proposed by scribe'), findsNWidgets(3));
     expect(
       find.textContaining('Tickets with 6 fields, Epics with 2.'),
-      findsNWidgets(2),
+      findsNWidgets(3),
     );
     expect(
       find.textContaining('Assign a ticket. Only you can switch it on.'),
-      findsNWidgets(2),
+      findsNWidgets(3),
     );
     await tap(tester, find.text('Allow').first);
     expect(chat.kit.fake.approved, ['proposal-1']);

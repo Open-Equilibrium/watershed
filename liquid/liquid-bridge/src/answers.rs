@@ -246,7 +246,16 @@ impl<'a> Asked<'a> {
                 answer.app = Some(summary.mirror());
             }
             Kind::Roles => (answer.count, answer.roles) = self.part(workspace.roles()?),
-            Kind::Proposals => answer.proposals = workspace.proposals()?.mirror(),
+            Kind::Proposals => {
+                for proposal in workspace.proposals()? {
+                    let under = workspace.proposed_under(&proposal)?;
+                    let mut shown: crate::api::workspace::BridgeProposal = proposal.mirror();
+                    if let Some(under) = under {
+                        (shown.under, shown.joins) = (Some(under.title), under.template);
+                    }
+                    answer.proposals.push(shown);
+                }
+            }
             Kind::AgentGrants => {
                 let mut grants = workspace.agent_grants()?;
                 for grant in &mut grants {

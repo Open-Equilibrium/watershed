@@ -181,6 +181,12 @@ fn an_automation_keeps_its_setup_and_reports_its_runs() {
     assert_eq!(ran[0].notices, ["Large: 950"]);
     let last = read().unwrap().last.unwrap();
     assert_eq!((last.added, last.pages, last.notified), (1, 1, 1));
+    let rows = space.find(query!(Rows, block = &table)).rows;
+    let copies: Vec<_> = rows.iter().filter(|copy| copy.id != row).collect();
+    assert_eq!(copies.len(), 1);
+    let linked = copies[0].cells.iter().find(|cell| cell.field == origin);
+    let linked = linked.unwrap().value.links.iter().map(|link| &link.id);
+    assert_eq!(linked.collect::<Vec<_>>(), [&row]);
 
     let set = BridgeStep {
         field: Some(amount.clone()),

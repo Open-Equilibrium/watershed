@@ -1048,6 +1048,8 @@ class BridgeProposal {
   final String? template;
   final String? title;
   final String? area;
+  final String? under;
+  final String? joins;
 
   const BridgeProposal({
     required this.id,
@@ -1060,6 +1062,8 @@ class BridgeProposal {
     this.template,
     this.title,
     this.area,
+    this.under,
+    this.joins,
   });
 
   @override
@@ -1073,7 +1077,9 @@ class BridgeProposal {
       description.hashCode ^
       template.hashCode ^
       title.hashCode ^
-      area.hashCode;
+      area.hashCode ^
+      under.hashCode ^
+      joins.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1089,7 +1095,9 @@ class BridgeProposal {
           description == other.description &&
           template == other.template &&
           title == other.title &&
-          area == other.area;
+          area == other.area &&
+          under == other.under &&
+          joins == other.joins;
 }
 
 class BridgeQuery {

@@ -451,14 +451,15 @@ fn an_added_row_links_to_the_row_that_started_it() {
     b.edit(points_at(&b.t));
     create(&mut b.w, setup).unwrap();
 
-    let r = b.row();
+    let [_, r, _] = [(); 3].map(|()| b.row());
     assert!(
         b.set(&r, &b.amount.clone(), Number(5.)).ran[0]
             .outcome
             .is_ok()
     );
     let rows = b.w.rows(&to, &all()).unwrap().rows;
-    assert_eq!(rows[0].cell(&link), Some(&Links(vec![r.clone()])));
+    let linked: Vec<_> = rows.iter().map(|row| row.cell(&link)).collect();
+    assert_eq!(linked, [Some(&Links(vec![r.clone()]))]);
 
     b.edit(points_at(&to));
     let failed = b.set(&r, &b.amount.clone(), Number(6.));

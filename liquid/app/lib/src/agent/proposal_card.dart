@@ -51,12 +51,13 @@ class _ProposalCardState() extends State<ProposalCard> {
   Widget build(BuildContext context) {
     final preview = _preview;
     final area = cards.workspace.areas.value.byId(proposal.area);
-    final chosen = proposal.title;
+    final BridgeProposal(title: chosen, :under, :joins) = proposal;
     return AgentCardFrame(
       title: preview == null
           ? '${widget.name} proposes a change'
           : 'Make ${chosen == null ? '' : '“${titled(chosen)}” from '}'
                 '“${titled(preview.title)}”'
+                '${under == null ? '' : ' under “${titled(under)}”'}'
                 '${area == null ? '' : ' in ${titled(area.name)}'}?',
       actions: [
         SecondaryButton(
@@ -70,6 +71,8 @@ class _ProposalCardState() extends State<ProposalCard> {
           Text(proposal.description)
         else ...[
           Text('Proposed by ${widget.name}'),
+          if (joins != null)
+            Text('It becomes part of the template “${titled(joins)}”.'),
           TemplateParts(preview, proposed: true),
         ],
       ],

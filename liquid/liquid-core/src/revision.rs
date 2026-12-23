@@ -163,7 +163,7 @@ fn page_of(action: &Action) -> Option<PageId> {
         })
 }
 
-fn quoted(name: &str) -> String {
+pub(crate) fn quoted(name: &str) -> String {
     format!("“{}”", if name.is_empty() { "Untitled" } else { name })
 }
 
@@ -548,13 +548,24 @@ impl<S: Store> Workspace<S> {
                     format!("{what} {}", page(on))
                 }
                 Mutation::CreatePageFrom {
-                    template, title, ..
+                    template,
+                    title,
+                    parent,
+                    ..
                 } => {
                     let made = match title {
                         Some(title) => format!("the Page {}", quoted(title)),
                         None => "a Page".into(),
                     };
-                    format!("Created {made} from {}", page(template))
+                    let under = parent.as_ref().map(|parent| match titles.get(parent) {
+                        Some(title) => format!(" under {}", quoted(title)),
+                        None => String::new(),
+                    });
+                    format!(
+                        "Created {made} from {}{}",
+                        page(template),
+                        under.unwrap_or_default()
+                    )
                 }
                 Mutation::DeletePage { page: on } => match self.any_page(on) {
                     Some((_, name)) => format!("Deleted the Page {}", quoted(&name)),
