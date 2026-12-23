@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../browser/browser_defaults.dart';
+import '../browser/browser_profiles.dart';
 import '../rust/api/session.dart';
 import '../settings_file.dart';
 
@@ -170,6 +171,17 @@ class ChatSettingsController([
         file == null ? null : (settings) => file.save(settings.toJson()),
         'the Chat settings',
       );
+
+  void changeBrowserProfiles(
+    BrowserProfiles Function(BrowserProfiles profiles) edit,
+  ) {
+    final browser = value.browser;
+    change(
+      value.copyWith(
+        browser: browser.copyWith(profiles: edit(browser.profiles)),
+      ),
+    );
+  }
 
   static Future<ChatSettingsController> load(SettingsFile file) async {
     final json = await file.load();

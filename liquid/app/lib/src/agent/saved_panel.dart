@@ -1,52 +1,62 @@
 import '../browser/browser_engine.dart';
 import '../browser/browser_pages.dart';
+import '../browser/browser_profiles.dart';
 import '../browser/browser_viewport.dart';
 import '../session/panel_memory.dart';
 import 'panel_tabs.dart';
 
-SavedPanel? savedPanel(PanelTabs tabs, BrowserPages pages) => tabs.all.isEmpty
-    ? null
-    : {
-        'shown': tabs.shown,
-        if (tabs.maximized) 'maximized': true,
-        'active': tabs.all.indexWhere((tab) => tab.id == tabs.active?.id),
-        'tabs': [
-          for (final tab in tabs.all)
-            {
-              'kind': tab.kind.name,
-              ...switch (tab) {
-                SinglePanelTab() => const {},
-                BrowserPanelTab(:final page) => _savedPage(pages, page),
-                ServerPanelTab(:final tab) => {'server': tab},
-                FilePanelTab(:final path, :final kept) => {
-                  'path': path,
-                  if (!kept) 'preview': true,
-                },
-                ThreadPanelTab(:final thread, :final subagent) => {
-                  'thread': thread,
-                  if (subagent) 'subagent': true,
-                },
-                TerminalPanelTab() => {
-                  'first': tab.first,
-                  'terminals': tab.terminals,
-                  'active': tab.active,
-                  if (tab.split == .vertical) 'vertical': true,
+SavedPanel? savedPanel(PanelTabs tabs, BrowserPages pages) {
+  final kept = [
+    for (final tab in tabs.all)
+      if (tab is! BrowserPanelTab || pages.keeps(tab.page)) tab,
+  ];
+  return kept.isEmpty
+      ? null
+      : {
+          'shown': tabs.shown,
+          if (tabs.maximized) 'maximized': true,
+          'active': kept.indexWhere((tab) => tab.id == tabs.active?.id),
+          'tabs': [
+            for (final tab in kept)
+              {
+                'kind': tab.kind.name,
+                ...switch (tab) {
+                  SinglePanelTab() => const {},
+                  BrowserPanelTab(:final page) => _savedPage(pages, page),
+                  ServerPanelTab(:final tab) => {'server': tab},
+                  FilePanelTab(:final path, :final kept) => {
+                    'path': path,
+                    if (!kept) 'preview': true,
+                  },
+                  ThreadPanelTab(:final thread, :final subagent) => {
+                    'thread': thread,
+                    if (subagent) 'subagent': true,
+                  },
+                  TerminalPanelTab() => {
+                    'first': tab.first,
+                    'terminals': tab.terminals,
+                    'active': tab.active,
+                    if (tab.split == .vertical) 'vertical': true,
+                  },
                 },
               },
-            },
-        ],
-      };
+          ],
+        };
+}
 
 void restorePanel(
   PanelTabs tabs,
   SavedPanel saved,
   BrowserPages pages,
+  BrowserProfiles profiles,
   String Function() newPage,
 ) {
   final restored = <PanelTab>[];
   String? active;
   for (final (index, json) in [...?(saved['tabs'] as List<Object?>?)].indexed) {
-    final tab = json is SavedPanel ? _tabOf(json, pages, newPage) : null;
+    final tab = json is SavedPanel
+        ? _tabOf(json, pages, profiles, newPage)
+        : null;
     if (tab == null || restored.any((other) => other.id == tab.id)) continue;
     restored.add(tab);
     if (index == saved['active']) active = tab.id;
@@ -67,18 +77,26 @@ Map<String, Object?> _savedPage(BrowserPages pages, String page) {
     'zoom': ?memo?.zoom,
     if (memo?.viewport case final size?) 'viewport': viewportToJson(size),
     'appearance': ?memo?.appearance.name,
+    'profile': ?memo?.profile,
+    'reach': ?reachToJson(memo?.reach),
   };
 }
 
 PanelTab? _tabOf(
   SavedPanel json,
   BrowserPages pages,
+  BrowserProfiles profiles,
   String Function() newPage,
 ) {
   switch (json) {
     case {'kind': 'browser', 'server': final String tab}:
       return ServerPanelTab(tab);
     case {'kind': 'browser'}:
+      final profile = switch (json['profile']) {
+        final String id => id,
+        _ => BrowserProfile.standard.id,
+      };
+      if (!profiles.has(profile)) return null;
       final page = newPage();
       if (json['zoom'] case final num zoom
           when browserZoomLevels.contains(zoom)) {
@@ -90,6 +108,8 @@ PanelTab? _tabOf(
           zoom: zoom.toDouble(),
           viewport: viewportFromJson(json['viewport']),
           appearance: .values.asNameMap()[json['appearance']] ?? .system,
+          profile: profile,
+          reach: reachFromJson(json['reach']),
         ));
       }
       return BrowserPanelTab(page);

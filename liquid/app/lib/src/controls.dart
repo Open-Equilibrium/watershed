@@ -689,6 +689,7 @@ class const LiquidIconButton({
   required final VoidCallback? onPressed,
   final String? semanticsLabel,
   final String? caption,
+  final IconData? mark,
   final bool on = false,
   final bool spinning = false,
   final String? disabledReason,
@@ -730,6 +731,16 @@ class const LiquidIconButton({
             alignment: .center,
             children: [
               spinning ? _Spin(child: glyph) : glyph,
+              if (mark case final mark?)
+                Positioned(
+                  right: 0,
+                  top: 0,
+                  child: Icon(
+                    mark,
+                    size: WsMetrics.fsCaption,
+                    color: ws.warning,
+                  ),
+                ),
               if (caption case final caption?)
                 Positioned(
                   right: 0,

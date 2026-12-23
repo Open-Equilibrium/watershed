@@ -28,17 +28,19 @@ final class MenuRow extends MenuEntry {
     this.disabledReason,
     this.wrap = false,
   }) : child = null,
+       submenuLabel = null,
        submenu = null;
 
   const MenuRow.submenu({
     this.key,
     required String this.label,
     required List<MenuEntry> this.submenu,
+    this.submenuLabel,
+    this.onTap,
     this.icon,
+    this.detail,
     this.disabledReason,
-  }) : onTap = null,
-       leading = null,
-       detail = null,
+  }) : leading = null,
        description = null,
        trailing = null,
        checked = false,
@@ -60,6 +62,7 @@ final class MenuRow extends MenuEntry {
        description = null,
        danger = false,
        wrap = false,
+       submenuLabel = null,
        submenu = null;
 
   final Key? key;
@@ -77,6 +80,7 @@ final class MenuRow extends MenuEntry {
   final String? disabledReason;
 
   final List<MenuEntry>? submenu;
+  final String? submenuLabel;
 }
 
 final class const MenuHeading(final String text) extends MenuEntry;
@@ -248,10 +252,10 @@ class _MenuState() extends State<Menu> {
     final shown = _shown[index];
     final entry = shown.entry;
     if (entry is! MenuRow) return;
-    if (entry.submenu != null) {
+    if (entry.onTap case final onTap?) {
+      onTap();
+    } else if (entry.submenu != null) {
       _toggle(shown.top);
-    } else {
-      entry.onTap?.call();
     }
   }
 
@@ -326,7 +330,7 @@ class _MenuState() extends State<Menu> {
       },
       child: GestureDetector(
         behavior: .opaque,
-        onTap: submenu == null ? row.onTap : () => _toggle(top),
+        onTap: row.onTap ?? (submenu == null ? null : () => _toggle(top)),
         child: Opacity(
           opacity: enabled ? 1 : 0.45,
           child: Container(
@@ -366,11 +370,7 @@ class _MenuState() extends State<Menu> {
                       _labelled(ws, row, tint ?? ws.text),
                 ),
                 if (submenu != null)
-                  Icon(
-                    open ? LucideIcons.chevronDown : LucideIcons.chevronRight,
-                    size: WsMetrics.iconSm,
-                    color: ws.textFaint,
-                  )
+                  _chevron(ws, row, open: open, toggle: () => _toggle(top))
                 else
                   ?row.trailing,
                 if (row.checked)
@@ -388,6 +388,28 @@ class _MenuState() extends State<Menu> {
     return reason == null || enabled
         ? shown
         : Tooltip(message: reason, child: shown);
+  }
+
+  Widget _chevron(
+    WsPalette ws,
+    MenuRow row, {
+    required bool open,
+    required VoidCallback toggle,
+  }) {
+    final icon = Icon(
+      open ? LucideIcons.chevronDown : LucideIcons.chevronRight,
+      size: WsMetrics.iconSm,
+      color: ws.textFaint,
+    );
+    final label = row.submenuLabel;
+    return row.onTap == null || label == null
+        ? icon
+        : ChromeButton(
+            label: label,
+            tooltip: label,
+            onPressed: toggle,
+            builder: (context, hovered, focused) => icon,
+          );
   }
 
   Widget _labelled(WsPalette ws, MenuRow row, Color color) {

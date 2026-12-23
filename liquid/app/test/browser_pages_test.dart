@@ -12,7 +12,7 @@ void main() {
 
   setUp(() {
     engines = [];
-    pages = BrowserPages((report) {
+    pages = BrowserPages((report, _) {
       final engine = FakeBrowserEngine(report);
       engines.add(engine);
       return engine;
@@ -24,7 +24,7 @@ void main() {
   test('the ninth page shown disposes the least recently shown one, which '
       'keeps its address and zoom for when it is shown again', () async {
     final first = pages.pageOf('t0');
-    await first.load(Uri.parse('https://example.com/0'));
+    await first.load(Uri.parse('https://example.com/0'), person: true);
     await first.zoomIn();
     for (var i = 1; i < browserLivePages; i++) {
       pages.pageOf('t$i');
@@ -36,7 +36,7 @@ void main() {
 
     final again = pages.pageOf('t0');
     expect(again, isNot(same(first)));
-    expect(again.status.url, Uri.parse('https://example.com/0'));
+    expect(again.status.wished, Uri.parse('https://example.com/0'));
     expect(again.zoom, 1.1);
     expect(engines.last.loads, isEmpty);
   });
@@ -75,7 +75,7 @@ void main() {
     'discarding a thread disposes its page and forgets its address',
     () async {
       final first = pages.pageOf('t0');
-      await first.load(Uri.parse('https://example.com/0'));
+      await first.load(Uri.parse('https://example.com/0'), person: true);
       pages.discard('t0');
       expect(engines.first.disposed, isTrue);
       expect(pages.pageOf('t0').status.url, isNull);
@@ -88,13 +88,23 @@ void main() {
     final history = pages.historyOf('host|/a');
     final at = DateTime(2026);
     for (var index = 0; index < browserHistoryMax + 1; index++) {
-      history.visit(Uri.parse('https://example.com/$index'), null, at);
+      history.visit(
+        Uri.parse('https://example.com/$index'),
+        null,
+        at,
+        profile: 'default',
+      );
     }
-    history.visit(Uri.parse('https://example.com/3'), 'Three', at);
-    expect(history.recent, hasLength(browserRecentShown));
-    expect(history.recent.first.title, 'Three');
+    history.visit(
+      Uri.parse('https://example.com/3'),
+      'Three',
+      at,
+      profile: 'default',
+    );
+    expect(history.recent('default'), hasLength(browserRecentShown));
+    expect(history.recent('default').first.title, 'Three');
     expect(history.length, browserHistoryMax);
-    expect(pages.historyOf('host|/b').recent, isEmpty);
+    expect(pages.historyOf('host|/b').recent('default'), isEmpty);
     expect(pages.historyOf('host|/a'), same(history));
   });
 
@@ -104,7 +114,7 @@ void main() {
       zoom: 1.5,
       viewport: (width: 800, height: 600, preset: null, aspectRatio: null),
     );
-    final pages = BrowserPages((report) {
+    final pages = BrowserPages((report, _) {
       final engine = FakeBrowserEngine(report);
       engines.add(engine);
       return engine;
@@ -113,7 +123,7 @@ void main() {
     final first = pages.pageOf('t0');
     expect(first.zoom, 1.5);
     expect(first.viewport?.width, 800);
-    await first.load(Uri.parse('https://example.com/0'));
+    await first.load(Uri.parse('https://example.com/0'), person: true);
     engines.single.report(
       BrowserStatus(url: Uri.parse('https://example.com/0')),
       finished: true,

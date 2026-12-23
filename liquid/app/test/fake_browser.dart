@@ -3,13 +3,25 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:liquid/src/browser/browser_address.dart';
 import 'package:liquid/src/browser/browser_engine.dart';
 import 'package:liquid/src/browser/browser_failure.dart';
 import 'package:liquid/src/browser/browser_pick.dart';
 
-class FakeBrowserEngine(final BrowserReport report) implements BrowserEngine {
+class FakeBrowserEngine(
+  final BrowserReport report, [
+  final BrowserPopupEngine? made,
+  final String profile = 'default',
+]) implements BrowserEngine {
   final loads = <Uri>[];
+  final byPerson = <bool>[];
+  BrowserReach reach;
+  int? _port;
+  var commits = true;
+  Uri? _shown;
+  Uri? _drawn;
   final zooms = <double>[];
+  final layouts = <double?>[];
   final finds = <(String, BrowserFindStep)>[];
   var clears = 0;
   var matchCount = 0;
@@ -21,13 +33,15 @@ class FakeBrowserEngine(final BrowserReport report) implements BrowserEngine {
   final styles = <(String, String)>[];
   var stopPicks = 0;
   var reloads = 0;
+  var hardReloads = 0;
   var stops = 0;
   var backs = 0;
   var forwards = 0;
   var disposed = false;
   var cacheClears = 0;
   var cookieClears = 0;
-  var inspectable = false;
+  var inspections = 0;
+  var opensInspector = true;
   Object? findError;
   Object? pickError;
   Object? inspectError;
@@ -36,16 +50,27 @@ class FakeBrowserEngine(final BrowserReport report) implements BrowserEngine {
   var snapshots = 0;
   final crops = <({Rect crop, bool picking})>[];
   Completer<void>? snapshotGate;
-  Completer<void>? cacheGate;
 
   @override
   Widget get view => const SizedBox.expand(key: Key('browser view'));
 
   @override
-  Future<void> load(Uri url) async => loads.add(url);
+  Future<void> limit(BrowserReach reach) async => this.reach = reach;
+
+  @override
+  Future<void> load(Uri url, {required bool person}) async {
+    loads.add(_shown = url);
+    byPerson.add(person);
+    if (person || reach == null) _port = loopbackPortOf(url);
+    if (!commits) return;
+    scheduleMicrotask(() => navigated(BrowserStatus(url: url, loading: true)));
+  }
 
   @override
   Future<void> reload() async => reloads++;
+
+  @override
+  Future<void> reloadFromOrigin() async => hardReloads++;
 
   @override
   Future<void> stop() async => stops++;
@@ -58,6 +83,9 @@ class FakeBrowserEngine(final BrowserReport report) implements BrowserEngine {
 
   @override
   Future<void> zoom(double factor) async => zooms.add(factor);
+
+  @override
+  Future<void> layout(double? width) async => layouts.add(width);
 
   @override
   Future<BrowserFind> find(String query, BrowserFindStep step) async {
@@ -78,18 +106,16 @@ class FakeBrowserEngine(final BrowserReport report) implements BrowserEngine {
   Future<void> clearFind() async => clears++;
 
   @override
-  Future<void> clearCache() async {
-    cacheClears++;
-    await cacheGate?.future;
-  }
+  Future<void> clearCache() async => cacheClears++;
 
   @override
   Future<void> clearCookies() async => cookieClears++;
 
   @override
-  Future<void> inspect() async {
+  Future<bool> inspect() async {
     if (inspectError case final error?) throw error;
-    inspectable = true;
+    inspections++;
+    return opensInspector;
   }
 
   @override
@@ -107,7 +133,7 @@ class FakeBrowserEngine(final BrowserReport report) implements BrowserEngine {
     return .fromList([137, 80, 78, 71]);
   }
 
-  final _requests = StreamController<BrowserRequest>.broadcast();
+  final _requests = StreamController<BrowserRequest>.broadcast(sync: true);
   final downloads = <Uri>[];
   var focuses = 0;
 
@@ -115,6 +141,27 @@ class FakeBrowserEngine(final BrowserReport report) implements BrowserEngine {
   Stream<BrowserRequest> get requests => _requests.stream;
 
   void ask(BrowserRequest request) => _requests.add(request);
+
+  @override
+  var windows = 0;
+
+  BrowserPopup popup(
+    String? url, {
+    String? asking,
+    bool window = false,
+    int? relayPort,
+  }) {
+    final popup = BrowserPopup(
+      url: url == null ? null : Uri.parse(url),
+      asking: asking == null ? _shown : Uri.parse(asking),
+      window: window,
+      relayPort: relayPort ?? _port,
+      engine: made ?? FakeBrowserEngine.new,
+    );
+    ask(popup);
+    if (popup.place == .window) windows++;
+    return popup;
+  }
 
   @override
   Future<void> download(Uri url) async => downloads.add(url);
@@ -168,12 +215,40 @@ class FakeBrowserEngine(final BrowserReport report) implements BrowserEngine {
 
   void postFromPage(String message) => _pageMessages.add(message);
 
-  void navigated(BrowserStatus status) => report(status);
+  void navigated(BrowserStatus status) {
+    _shown = status.url ?? _shown;
+    _drawn = status.url ?? _drawn;
+    report(_limited(status));
+  }
 
-  void finished(BrowserStatus status) => report(status, finished: true);
+  BrowserStatus _limited(BrowserStatus status) => BrowserStatus(
+    url: status.url,
+    wished: status.wished,
+    loading: status.loading,
+    canGoBack: status.canGoBack,
+    canGoForward: status.canGoForward,
+    title: status.title,
+    failure: status.failure,
+    reach: reach,
+    wishedReach: status.wishedReach,
+  );
 
-  void failed(Uri url, {required int code, String description = ''}) => report(
-    BrowserStatus(url: url, failure: browserFailureOf(code, description)),
+  void finished(BrowserStatus status) =>
+      report(_limited(status), finished: true);
+
+  void failed(
+    Uri url, {
+    required int code,
+    String description = '',
+    BrowserReach wishedReach,
+  }) => report(
+    BrowserStatus(
+      url: _drawn,
+      wished: url,
+      failure: browserFailureOf(code, description),
+      reach: reach,
+      wishedReach: wishedReach,
+    ),
     finished: true,
   );
 }

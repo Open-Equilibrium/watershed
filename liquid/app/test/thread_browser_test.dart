@@ -10,7 +10,8 @@ import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/agent/browser_tab.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/composer_attachments.dart';
-import 'package:liquid/src/agent/right_panels.dart' show popupLimitText;
+import 'package:liquid/src/agent/right_panels.dart'
+    show popupLimit, popupLimitText;
 import 'package:liquid/src/agent/server_browser_tab.dart';
 import 'package:liquid/src/agent/session_menus.dart' show openerOf;
 import 'package:liquid/src/agent/tabs/sliding_tabs.dart';
@@ -19,6 +20,7 @@ import 'package:liquid/src/browser/browser_engine.dart';
 import 'package:liquid/src/rust/api/browser.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
 import 'package:liquid/src/rust/api/section.dart';
+import 'package:liquid/src/theme/icons.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 import 'package:liquid/src/workspace/section/section_links.dart';
 
@@ -263,7 +265,7 @@ void main() {
       browserTabOf('t3', agent: true, hidden: true),
     ]);
     expectOne(find.text('Dashboard'));
-    expectOne(find.text('localhost:5173'));
+    expectOne(chat.tab('localhost:5173'));
     expect(
       tester.widget<SlidingTabs<String>>(find.byType(SlidingTabs<String>)).all,
       hasLength(3),
@@ -352,12 +354,12 @@ void main() {
         .widget<SlidingTabs<String>>(find.byType(SlidingTabs<String>))
         .all
         .toList();
-    opener.ask(BrowserPopup(Uri.parse('https://a.dev/1')));
+    opener.popup('https://a.dev/1');
     await tester.pumpAndSettle();
     expect(open(), hasLength(2));
     expect(chat.engines.last.loads, [Uri.parse('https://a.dev/1')]);
     for (var number = 2; number <= 6; number++) {
-      opener.ask(BrowserPopup(Uri.parse('https://a.dev/$number')));
+      opener.popup('https://a.dev/$number');
     }
     await tester.pumpAndSettle();
     expect(open(), hasLength(6));
@@ -370,6 +372,138 @@ void main() {
     );
   });
 
+  testWidgets('a sign-in window is no tab but counts with them, and a page '
+      'that closes itself returns to its opener', (tester) async {
+    final chat = await showChat(tester);
+    await chat.openPanel('Browser');
+    await chat.browseTo('a.dev');
+    final opener = chat.engines.single;
+    List<String> open() => tester
+        .widget<SlidingTabs<String>>(find.byType(SlidingTabs<String>))
+        .all
+        .toList();
+    for (var number = 1; number <= popupLimit; number++) {
+      final popup = opener.popup('https://id.dev/$number', window: true);
+      expect(popup.place, BrowserPlace.window);
+    }
+    await tester.pumpAndSettle();
+    expect(open(), hasLength(1));
+    expect(chat.engines, hasLength(1));
+    expect(opener.popup('https://id.dev/6', window: true).place, isNull);
+    expect(opener.popup('https://a.dev/6').place, isNull);
+    expect(chat.state.notices.value.last.text, popupLimitText);
+
+    opener.windows--;
+    await chat.openPanel('Diff');
+    await tap(tester, chat.tab('a.dev'));
+    expect(opener.popup(null).place, BrowserPlace.tab);
+    await tester.pumpAndSettle();
+    expect(open(), hasLength(3));
+    expect(chat.engines.last.loads, isEmpty);
+    expect(chat.addressText, 'about:blank');
+    chat.engines.last.ask(const BrowserLeft());
+    await tester.pumpAndSettle();
+    expect(open(), hasLength(2));
+    expect(chat.addressText, contains('a.dev'));
+    expect(chat.engines.last.disposed, isTrue);
+  });
+
+  testWidgets('a page in the background that asks marks its tab and leaves the '
+      'keyboard where it is', (tester) async {
+    final chat = await showChat(tester);
+    await chat.openPanel('Browser');
+    await chat.browseTo('a.dev');
+    final page = chat.engines.single;
+    await chat.openPanel('Diff');
+    final focus = FocusManager.instance.primaryFocus;
+    final dialog = BrowserDialog(
+      kind: .alert,
+      host: 'a.dev',
+      text: 'Hello',
+      focused: true,
+    );
+    page.ask(dialog);
+    await tester.pumpAndSettle();
+    final mark = find.descendant(
+      of: find.byType(SlidingTabs<String>),
+      matching: find.byIcon(LucideIcons.bell),
+    );
+    expectOne(mark);
+    expectNone(find.text('Hello'));
+    expect(FocusManager.instance.primaryFocus, same(focus));
+    await tap(tester, chat.tab('a.dev'));
+    await tap(tester, find.text('OK'));
+    expect((await dialog.answered).accept, isTrue);
+    expectNone(mark);
+  });
+
+  testWidgets('a page that asks while the right panel is hidden marks the '
+      'panel’s button until it is answered', (tester) async {
+    final chat = await showChat(tester);
+    await chat.openPanel('Browser');
+    await chat.browseTo('a.dev');
+    final page = chat.engines.single;
+    await chat.openPanel('Diff');
+    final toggle = find.byKey(const Key('right panel toggle'));
+    final mark = find.descendant(
+      of: toggle,
+      matching: find.byIcon(LucideIcons.bell),
+    );
+    final label = find.bySemanticsLabel('Toggle right panel, asks you');
+    final dialog = BrowserDialog(kind: .confirm, host: 'a.dev', text: 'Go on?');
+    page.ask(dialog);
+    await tester.pumpAndSettle();
+    expectNone(mark);
+    await chat.togglePanel();
+    await tester.pumpAndSettle();
+    expectOne(mark);
+    expectOne(label);
+
+    await tap(tester, toggle);
+    expectNone(mark);
+    await tap(tester, chat.tab('a.dev'));
+    expectOne(find.text('Go on?'));
+    await chat.togglePanel();
+    await tester.pumpAndSettle();
+    expectOne(_miniPlayer);
+    expectOne(find.text('Go on?'));
+    expectNone(mark);
+    await tap(tester, find.byTooltip('Close floating preview'));
+    expectOne(mark);
+    dialog.answer(accept: false);
+    await tester.pumpAndSettle();
+    expectNone(mark);
+    expectNone(label);
+  });
+
+  testWidgets('an Incognito page names its profile, passes it on, moves to no '
+      'other browser and leaves no trace in Recently used', (tester) async {
+    final chat = await showChat(tester);
+    await chat.openBrowserIn('Incognito');
+    await chat.browseTo('secret.dev');
+    final page = chat.engines.single
+      ..finished(BrowserStatus(url: Uri.parse('https://secret.dev/')));
+    await tester.pumpAndSettle();
+    final badge = find.byKey(const Key('browser profile'));
+    expectOne(find.descendant(of: badge, matching: find.text('Incognito')));
+    await tap(tester, find.byKey(const Key('browser menu')));
+    expectOne(find.text('Profile: Incognito'));
+    expectNone(find.text(openInServerBrowser));
+    await key(tester, .escape);
+
+    page.popup('https://secret.dev/2');
+    await tester.pumpAndSettle();
+    expectOne(find.descendant(of: badge, matching: find.text('Incognito')));
+    await tap(tester, chat.tab('secret.dev').first, buttons: kSecondaryButton);
+    await tap(tester, find.text('Duplicate'));
+    expect(chat.engines.last.profile, 'incognito');
+
+    await chat.openPanel('Browser');
+    expect(chat.addressText, isEmpty);
+    expectNone(badge);
+    expectNone(find.textContaining('secret.dev/'));
+  });
+
   testWidgets('a page on the web opens nothing on a remote agent host, and '
       'the preview in use stays', (tester) async {
     final chat = await showChat(tester);
@@ -380,16 +514,24 @@ void main() {
     await chat.browseTo('a.dev');
     final page = chat.engines.last
       ..navigated(BrowserStatus(url: Uri.parse('https://a.dev/')))
-      ..ask(BrowserPopup(Uri.parse('http://localhost:9200/')));
+      ..popup('http://localhost:9200/');
+    expect(page.popup('http://localhost:9200/', window: true).place, isNull);
     await tester.pumpAndSettle();
     expect(chat.engines.last, same(page));
     expect(chat.actions, isNot(contains(startsWith('preview '))));
     expect(chat.state.notices.value.last.text, contains('localhost:9200'));
-    page
-      ..navigated(BrowserStatus(url: Uri.parse('http://localhost:3000/')))
-      ..ask(BrowserPopup(Uri.parse('http://localhost:3000/help')));
+    page.navigated(BrowserStatus(url: Uri.parse('http://localhost:3000/')));
+    final web = page.popup(
+      'http://localhost:3000/help',
+      asking: 'https://a.dev/',
+    );
+    expect(web.place, isNull);
+    final own = page.popup('http://localhost:3000/help');
+    expect((own.remote, own.relayPort), (true, null));
     await tester.pumpAndSettle();
     expect(chat.engines.last, isNot(same(page)));
+    chat.engines.last.ask(BrowserRefused(Uri.parse('http://localhost:7000/')));
+    expect(chat.state.notices.value.last.text, contains('localhost:7000'));
   });
 
   testWidgets('a relayed page’s popup to its own port opens, and one to '
@@ -406,21 +548,87 @@ void main() {
     await chat.openPanel('Browser');
     await chat.browseTo('localhost:3000');
     final page = chat.engines.last;
-    page.ask(BrowserPopup(Uri.parse('http://localhost:3000/help')));
+    page.popup('http://localhost:3000/help');
     await tester.pumpAndSettle();
     expect(chat.engines.last.loads, [Uri.parse('http://localhost:3000/help')]);
     expect(relays(), ['preview open 3000', 'preview open 3000']);
 
-    page.ask(BrowserPopup(Uri.parse('http://localhost:9200/')));
+    final signIn = page.popup('https://id.dev/', window: true);
+    expect(signIn.place, BrowserPlace.window);
+    expect((signIn.remote, signIn.relayPort), (true, 3000));
+    expect(
+      page.popup('http://localhost:3000/in', window: true).place,
+      BrowserPlace.window,
+    );
+    expect(
+      page.popup('http://localhost:9200/', window: true).place,
+      BrowserPlace.tab,
+    );
     await tester.pumpAndSettle();
     expect(chat.engines.last.loads, isEmpty);
     expect(chat.addressText, 'http://localhost:9200/');
     await tap(tester, chat.tab('localhost:9200'), buttons: kSecondaryButton);
     await tap(tester, find.text('Duplicate'));
     expect(chat.engines.last.loads, isEmpty);
+    expect(chat.engines.last.reach, (port: 3000));
     expect(relays(), hasLength(2));
     await tap(tester, find.text('Open'));
     expect(relays().last, 'preview open 9200');
+  });
+
+  testWidgets('a page whose entry has no part in its tab’s relay cannot use '
+      'it through a new window or tab', (tester) async {
+    final chat = await showChat(tester);
+    await chat.state.addHost('studio', FakeAgentHost()..environment = 'studio');
+    await chat.state.openThread('thread-1', address: 'studio', root: acmeRoot);
+    await tester.pumpAndSettle();
+    await chat.openPanel('Browser');
+    await chat.browseTo('localhost:3000');
+    final page = chat.engines.last;
+    for (final window in [true, false]) {
+      final popup = page.popup(
+        'http://localhost:3000/in',
+        window: window,
+        relayPort: 5173,
+      );
+      expect(popup.place, BrowserPlace.tab);
+      await tester.pumpAndSettle();
+      expect(chat.engines.last, isNot(same(page)));
+      expect(chat.engines.last.loads, isEmpty);
+    }
+    expectOne(find.text('Open'));
+  });
+
+  testWidgets('a duplicate gets the port of the address it shows, not of the '
+      'page still behind it', (tester) async {
+    final chat = await showChat(tester);
+    await chat.state.addHost('studio', FakeAgentHost()..environment = 'studio');
+    await chat.state.openThread('thread-1', address: 'studio', root: acmeRoot);
+    await tester.pumpAndSettle();
+    await chat.openPanel('Browser');
+    await chat.browseTo('localhost:3000');
+    chat.engines.last.popup('http://localhost:3000/help');
+    await tester.pumpAndSettle();
+    final opened = chat.engines.last..reach = (port: 3000);
+    opened.navigated(
+      BrowserStatus(url: Uri.parse('http://localhost:3000/help')),
+    );
+    await tester.pumpAndSettle();
+    (chat.state.thread.session! as FakeSession).failures['preview open'] =
+        'Port 9200 is taken';
+    await chat.browseTo('localhost:9200');
+    expect(opened.loads, hasLength(1));
+    final at = chat.addressText;
+    expect(at, contains('localhost:9200'));
+    await tap(
+      tester,
+      chat.tab('localhost:3000').last,
+      buttons: kSecondaryButton,
+    );
+    await tap(tester, find.text('Duplicate'));
+    expect(chat.addressText, at);
+    expect(chat.engines.last, isNot(same(opened)));
+    expect(chat.engines.last.reach, (port: 9200));
   });
 
   testWidgets('a server page’s sign-in opens in this computer’s browser only '

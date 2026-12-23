@@ -8,6 +8,7 @@ import '../browser/browser_address.dart';
 import '../browser/browser_engine.dart';
 import '../browser/browser_history.dart';
 import '../browser/browser_pages.dart';
+import '../browser/browser_profiles.dart';
 import '../browser/server_tabs.dart';
 import '../diff/diff_model.dart';
 import '../diff/diff_view.dart';
@@ -96,7 +97,10 @@ class _ThreadPanel() {
 
 const popupLimit = 5;
 const popupLimitText =
-    'Pages already opened $popupLimit tabs here. Close one to let them open more.';
+    'Pages already opened $popupLimit tabs or windows here. Close one to let '
+    'them open more.';
+
+const pageAsks = 'asks you';
 
 class RightPanels({
   required final SessionState state,
@@ -115,6 +119,7 @@ class RightPanels({
     Links.inApp = _openLink;
     state.current.addListener(_threadChanged);
     _browsers.addListener(_pagesChanged);
+    _floating.addListener(notifyListeners);
     state.panelMemory.addListener(_restorePanels);
     _moves = state.threadMoves.listen(_threadMoved);
     _downloads = BrowserDownloads.ended.listen(_downloadEnded);
@@ -122,7 +127,7 @@ class RightPanels({
   }
 
   late final BrowserPages _browsers;
-  final _popups = <String>{};
+  final _popups = <String, String>{};
   final _threads = <ThreadKey, _ThreadPanel>{};
   final _openers = <String, String>{};
   var _pagesMade = 0;
@@ -169,7 +174,13 @@ class RightPanels({
   void _restore(ThreadKey key, _ThreadPanel panel) {
     final saved = state.panelMemory.of(key);
     if (saved == null || panel.tabs.all.isNotEmpty) return;
-    restorePanel(panel.tabs, saved, _browsers, () => '${_pagesMade++}');
+    restorePanel(
+      panel.tabs,
+      saved,
+      _browsers,
+      chatSettings.value.browser.profiles,
+      () => '${_pagesMade++}',
+    );
     if (panel.tabs.active case FilePanelTab(:final path)) {
       panel.files.open(path);
     }
@@ -247,6 +258,12 @@ class RightPanels({
   }
 
   PanelTabs get tabs => _panel.tabs;
+
+  bool get asksHidden =>
+      !tabs.shown &&
+      tabs.all.whereType<BrowserPanelTab>().any(
+        (tab) => _browsers.asks(tab.page) && _floating.value?.page != tab.page,
+      );
 
   FilesController get files => _panel.files;
 
@@ -462,7 +479,7 @@ class RightPanels({
 
   bool _floats(String id) {
     final page = _browsers.pageOf(id);
-    final url = page.status.url;
+    final url = page.target;
     return url != null &&
         page.unloadedUrl == null &&
         !page.separate &&
@@ -492,7 +509,7 @@ class RightPanels({
     final servers = serverTabs;
     final from = tabs;
     final page = _browsers.pageOf(id);
-    final url = page.status.url;
+    final url = page.target;
     if (servers == null || url == null) return;
     onShowThread();
     final opened = await servers.open(
@@ -533,12 +550,30 @@ class RightPanels({
   }
 
   void _pageAsked(String from, BrowserRequest request) {
+    final tab = BrowserPanelTab(from);
+    final panel = _threads.values
+        .where((panel) => panel.tabs.of(tab.id) != null)
+        .firstOrNull;
+    if (panel == null) return;
     switch (request) {
-      case BrowserPopup(:final url):
-        _openPopup(from, url);
-      case BrowserOffer():
+      case BrowserPopup():
+        _openPopup(panel, from, request);
+      case BrowserLeft():
+        scheduleMicrotask(() {
+          final opener = BrowserPanelTab(_popups[from] ?? '');
+          panel.tabs.close([tab.id], next: opener.id);
+          release([tab]);
+        });
+      case BrowserRefused(:final url):
+        _refuseLoopback(url);
+      case BrowserOffer() || BrowserDialog():
     }
   }
+
+  void _refuseLoopback(Uri url) => _inform(
+    'A page asked for ${browserHostOf(url)} on the agent host. Enter the '
+    'address yourself to open it.',
+  );
 
   void _downloadEnded(BrowserDownloadEnd download) => switch (download) {
     BrowserSaved(:final path) => _inform('Saved to $path'),
@@ -547,31 +582,36 @@ class RightPanels({
     ),
   };
 
-  void _openPopup(String from, Uri url) {
-    final panel = _threads.values
-        .where((panel) => panel.tabs.of(BrowserPanelTab(from).id) != null)
-        .firstOrNull;
-    if (panel == null) return;
+  void _openPopup(_ThreadPanel panel, String from, BrowserPopup popup) {
+    final BrowserPopup(:url, :asking) = popup;
     final shown = identical(panel, _threads[state.thread.key]);
     final opener = _browsers.pageOf(from);
-    final asking = opener.status.url;
-    if (browserIsLoopback(url) &&
-        !(shown && state.thread.address == null) &&
-        !(asking != null && browserIsLoopback(asking))) {
-      _inform(
-        'A page asked for ${url.authority} on the agent host. Enter the '
-        'address yourself to open it.',
-      );
-      return;
+    popup.remote = !(shown && state.thread.address == null);
+    final relayed = popup.remote && url != null && browserIsLoopback(url);
+    if (relayed && !(asking != null && browserIsLoopback(asking))) {
+      return _refuseLoopback(url);
     }
-    final open = panel.tabs.all.whereType<BrowserPanelTab>();
-    if (open.where((tab) => _popups.contains(tab.page)).length >= popupLimit) {
+    var open = 0;
+    for (final BrowserPanelTab(:page)
+        in panel.tabs.all.whereType<BrowserPanelTab>()) {
+      open += _browsers.windowsOf(page) + (_popups.containsKey(page) ? 1 : 0);
+    }
+    if (open >= popupLimit) {
       _inform(popupLimitText);
       return;
     }
+    final reached =
+        !relayed || opener.mayRelay(url) && popup.relayPort == url.port;
+    if (popup.window && reached) {
+      popup.place = .window;
+      return;
+    }
+    popup.place = .tab;
     final page = '${_pagesMade++}';
-    _popups.add(page);
-    _browsers.pageOf(page).openWhenShown(url, mayRelay: opener.mayRelay(url));
+    _popups[page] = from;
+    _browsers
+        .pageOf(page, made: popup.engine, profile: opener.profile)
+        .openFor(popup, opener);
     final tab = BrowserPanelTab(page);
     shown ? _open(tab) : panel.tabs.open(tab);
   }
@@ -625,6 +665,12 @@ class RightPanels({
     _ => SinglePanelTab(kind),
   });
 
+  void addBrowser(String profile) {
+    final page = '${_pagesMade++}';
+    _browsers.pageOf(page, profile: profile);
+    _open(BrowserPanelTab(page));
+  }
+
   void select(String id) {
     tabs.select(id);
     takeFocus();
@@ -640,10 +686,15 @@ class RightPanels({
   void duplicate(String page) {
     final from = _browsers.pageOf(page);
     final next = '${_pagesMade++}';
-    if (from.status.url case final url?) {
-      _browsers.pageOf(next)
+    final copy = _browsers.pageOf(next, profile: from.profile);
+    if (from.target case final url?) {
+      copy
         ..setViewport(from.viewport)
-        ..openWhenShown(url, mayRelay: from.mayRelay(url));
+        ..openWhenShown(
+          url,
+          mayRelay: from.mayRelay(url),
+          reach: from.status.addressReach,
+        );
     }
     _open(BrowserPanelTab(next));
   }
@@ -784,6 +835,7 @@ class const ThreadRightPanel({
   List<PanelOffer> _offers(bool git, bool pullRequest) {
     final project = panels.state.thread.session != null;
     final sideChat = panels.state.thread.sideChatRefusal;
+    final profiles = panels.chatSettings.value.browser.profiles.all;
     PanelOffer offer(PanelKind kind, String? missing, String? unavailable) => (
       kind: kind,
       open: () => switch (kind) {
@@ -793,6 +845,11 @@ class const ThreadRightPanel({
       },
       missing: missing,
       unavailable: unavailable,
+      profiles: [
+        if (kind == .browser && profiles.length > 1)
+          for (final BrowserProfile(:id, :name) in profiles)
+            (name: name, open: () => panels.addBrowser(id)),
+      ],
     );
     return [
       offer(.browser, null, null),
@@ -836,7 +893,7 @@ class const ThreadRightPanel({
 
   SlidingTab _look(PanelTab tab) => (
     title: switch (tab) {
-      BrowserPanelTab(:final page) => panels._browsers.titleOf(page),
+      BrowserPanelTab(:final page) => panels._browsers.titleOf(page).text,
       ServerPanelTab(:final tab) => switch (panels._servers.value?.tab(tab)) {
         final server? => serverTabTitle(server),
         null => PanelKind.browser.label,
@@ -849,10 +906,20 @@ class const ThreadRightPanel({
       ),
       SinglePanelTab(:final kind) => kind.label,
     },
+    address: switch (tab) {
+      BrowserPanelTab(:final page) => panels._browsers.titleOf(page).address,
+      ServerPanelTab(:final tab) =>
+        panels._servers.value?.tab(tab)?.title?.isEmpty ?? true,
+      _ => false,
+    },
     preview: tab is FilePanelTab && !tab.kept,
-    status: tab is ThreadPanelTab
-        ? sideChatStatus(panels._listedSide(tab.thread))
-        : null,
+    status: switch (tab) {
+      ThreadPanelTab(:final thread) => sideChatStatus(
+        panels._listedSide(thread),
+      ),
+      BrowserPanelTab(:final page) when panels._browsers.asks(page) => pageAsks,
+      _ => null,
+    },
     icon: (context, selected) {
       final color = selected ? context.ws.textMuted : context.ws.textFaint;
       return switch (tab) {
@@ -860,6 +927,11 @@ class const ThreadRightPanel({
           panels._listedSide(thread),
           subagent: subagent,
           color: color,
+        ),
+        BrowserPanelTab(:final page) when panels._browsers.asks(page) => Icon(
+          LucideIcons.bell,
+          size: WsMetrics.iconSm,
+          color: context.ws.warning,
         ),
         _ => Icon(
           tab is FilePanelTab ? LucideIcons.file : tab.kind.icon,
@@ -947,7 +1019,8 @@ class const ThreadRightPanel({
           },
           onReveal: (path) => unawaited(Process.run('open', ['-R', path])),
           onFloat: () => panels._floatBrowser(page),
-          onMoveToServer: session == null
+          onMoveToServer:
+              session == null || panels._browsers.pageOf(page).incognito
               ? null
               : () => unawaited(panels._moveToServer(page)),
           onAnnotate: (pick) => thread.annotate(
