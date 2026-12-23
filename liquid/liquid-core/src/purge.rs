@@ -5,6 +5,7 @@ use automerge::transaction::{CommitOptions, Transactable};
 use automerge::{AutoCommit, ROOT, ReadDoc, ScalarValue};
 
 use crate::model::{self, APPS, AREAS, NAME, PAGES, TABLES};
+use crate::root_map;
 use crate::source::SOURCES;
 use crate::store::{Store, Write};
 use crate::workspace::{Recorded, header};
@@ -55,6 +56,9 @@ impl Marks<'_> {
                 .iter()
                 .map(String::as_str)
                 .any(|target| self.anywhere.contains(&target) || self.pages.contains(target)),
+            Operation::Run { skipped, .. } => skipped
+                .iter()
+                .any(|skip| self.anywhere.contains(&skip.table.as_str())),
             _ => false,
         }
     }
@@ -76,6 +80,9 @@ fn redacted(
     action
         .heads
         .retain(|(document, _)| !gone.contains(document));
+    if let Operation::Run { skipped, .. } = &mut action.operation {
+        skipped.clear();
+    }
     if matches!(action.operation, Operation::Mutation(_)) {
         action
             .changes
@@ -229,6 +236,7 @@ impl<S: Store> Workspace<S> {
                 Mutation::CreatePage { .. }
                     | Mutation::DuplicatePage { .. }
                     | Mutation::CreatePageFrom { .. }
+                    | Mutation::EditTemplate { .. }
             )
         ) {
             return Ok(false);
@@ -322,7 +330,7 @@ impl<S: Store> Workspace<S> {
                 if self
                     .docs
                     .get(&Document::Page(page.clone()))
-                    .is_some_and(|loaded| loaded.begun.is_some())
+                    .is_some_and(|loaded| loaded.chunks == 0)
                 {
                     return Err(Error::NoChange);
                 }
@@ -479,13 +487,22 @@ impl<S: Store> Workspace<S> {
             self.docs.remove(gone);
         }
         for kept in rebuilt {
-            let mut fresh = model::document(&self.device);
+            let mut fresh = match &kept {
+                Document::Page(page) if self.row_of(page)?.is_some() => {
+                    self.unwritten_row_page(page)?.doc
+                }
+                _ => root_map::document(root_map::names(&kept), &self.device),
+            };
             let doc = self.doc(&kept)?;
             patch::rebuild(doc, &mut fresh)?;
-            let options = CommitOptions::default().with_message(message.clone());
-            let made = fresh.commit_with(options).ok_or(Error::NoChange)?;
+            let options = || CommitOptions::default().with_message(message.clone());
+            let made = match fresh.commit_with(options()) {
+                Some(made) => made,
+                None => fresh.empty_change(options()),
+            };
             let snapshot = fresh.save();
             let bytes = snapshot.len();
+            let uncompressed = fresh.save_nocompress().len();
             action.changes.push((kept.clone(), made));
             recorded.writes.push(Write::Replace {
                 document: kept.clone(),
@@ -496,6 +513,7 @@ impl<S: Store> Workspace<S> {
                 loaded.doc = fresh;
                 loaded.chunks = 1;
                 loaded.bytes = bytes;
+                loaded.uncompressed = uncompressed;
                 loaded.order = None;
                 loaded.databases.clear();
             }

@@ -82,6 +82,11 @@ class OpenTabs({final SessionState? session, final WorkspaceState? workspace})
 
   List<OpenTab> _visited(int by) => by < 0 ? selected.back : selected.forward;
 
+  bool _unsaved(TabPlace place) => switch (place) {
+    PagePlace(:final open) => workspace?.unsaved.holds(open.page) ?? false,
+    _ => false,
+  };
+
   bool _gone(OpenTab tab) => tab.seen && _present(tab.place) == false;
 
   void _restore() {
@@ -187,13 +192,21 @@ class OpenTabs({final SessionState? session, final WorkspaceState? workspace})
       canGo(-1),
       canGo(1),
       selected,
-      for (final tab in _tabs) ...[tab, tab.place.id, tab.label],
+      for (final tab in _tabs) ...[
+        tab,
+        tab.place.id,
+        tab.label,
+        _unsaved(tab.place),
+      ],
     ];
     if (listEquals(shown, _shown)) return;
     _shown = shown;
     unawaited(
       workspace?.track(
-        workspace!.keptTabs.save([for (final tab in _tabs) tab.kept], _at),
+        workspace!.keptTabs.save([
+          for (final tab in _tabs)
+            _unsaved(tab.place) ? const NewPlace().kept : tab.kept,
+        ], _at),
       ),
     );
     notifyListeners();
@@ -216,7 +229,7 @@ class OpenTabs({final SessionState? session, final WorkspaceState? workspace})
     final at = _tabs.indexWhere((tab) => tab.place.id == place.id);
     final passing = switch (left.place) {
       NewPlace() || ThreadPlace(key: null) => true,
-      _ => false,
+      final place => _unsaved(place),
     };
     if (at >= 0) {
       onLeave?.call();
@@ -265,7 +278,7 @@ class OpenTabs({final SessionState? session, final WorkspaceState? workspace})
       next
         ..back = left.back
         ..forward = left.forward;
-      if (left.place is! NewPlace) {
+      if (left.place is! NewPlace && !_unsaved(left.place)) {
         _remember(by < 0 ? next.forward : next.back, left);
       }
       _tabs[_at] = next;
@@ -294,7 +307,7 @@ class OpenTabs({final SessionState? session, final WorkspaceState? workspace})
       case NewPlace():
         open?.value = null;
       case final PagePlace page:
-        open?.value = page.again.open;
+        open?.value = _unsaved(page) ? page.open : page.again.open;
       case final ThreadPlace thread:
         open?.value = null;
         _waiting = !_openThread(thread);
@@ -374,7 +387,9 @@ class OpenTabs({final SessionState? session, final WorkspaceState? workspace})
               ? null
               : false;
         }
-        if (workspace.pageWork(open.page) != null) return null;
+        if (_unsaved(place) || workspace.pageWork(open.page) != null) {
+          return null;
+        }
         final pages = workspace.pages(open.area);
         return among(pages.value.map((it) => it.id), pages, open.page);
       case PagePlace():
@@ -520,7 +535,7 @@ class OpenTabs({final SessionState? session, final WorkspaceState? workspace})
       if (_tabs.length == 1) return false;
     } else {
       if (at == _at) onLeave?.call();
-      _closed.add((tab, at));
+      if (!_unsaved(tab.place)) _closed.add((tab, at));
       if (_closed.length > _reopenable) _closed.removeAt(0);
     }
     _remove(tab);

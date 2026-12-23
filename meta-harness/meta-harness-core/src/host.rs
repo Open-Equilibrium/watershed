@@ -673,6 +673,19 @@ pub(crate) async fn thread_exists(client: &Client, id: &str) -> Result<bool, Str
     Ok(existing_threads(client, &[id]).await?.contains(id))
 }
 
+pub(crate) async fn delete_without_project(client: &Client, id: &str) -> Result<(), String> {
+    let input = json!({"threadIds": [id]});
+    let known = client
+        .call("orchestration.getThreadLinkMetadata", input)
+        .await?;
+    if known.get(id).is_none() || thread_exists(client, id).await? {
+        return Ok(());
+    }
+    client
+        .dispatch(json!({"type": "thread.delete", "threadId": id}))
+        .await
+}
+
 pub(crate) async fn existing_threads(
     client: &Client,
     ids: &[&str],
@@ -1159,8 +1172,8 @@ impl Project {
             .await
     }
 
-    pub(crate) fn holds(&self, thread: &Thread) -> bool {
-        thread.root == self.root
+    pub(crate) fn root(&self) -> &str {
+        &self.root
     }
 
     pub async fn move_thread(&self, thread: &str, root: Option<&str>) -> Result<(), String> {

@@ -46,7 +46,7 @@ class const UsageSection({
       } on Object catch (error) {
         state.notify(.warning, 'Could not read limits: $error');
       }
-      await thread.readStatistics();
+      await thread.readUsage();
     }
 
     unawaited(

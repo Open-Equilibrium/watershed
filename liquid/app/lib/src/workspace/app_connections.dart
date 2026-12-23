@@ -86,7 +86,10 @@ class _AppConnectionsDialogState() extends State<_AppConnectionsDialog> {
                   for (final connection in summary.connections)
                     _ConnectionRow(
                       connection: connection,
-                      tables: widget.state.tables.value,
+                      tables: widget.state.templates.offered(
+                        widget.state.tables.value,
+                        page: widget.app.page,
+                      ),
                       onBind: (table) => _write(
                         _change(
                           .bindAppConnection,

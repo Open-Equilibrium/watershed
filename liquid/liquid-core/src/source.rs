@@ -5,6 +5,7 @@ use automerge::{AutoCommit, ROOT, ReadDoc, ScalarValueRef, ValueRef};
 use serde::{Deserialize, Serialize};
 
 use crate::model::{self, KIND, NAME, PARENT};
+use crate::root_map;
 use crate::store::{Store, Write};
 use crate::workspace::Written;
 use crate::{
@@ -129,7 +130,7 @@ impl<S: Store> Workspace<S> {
                 if model::string(doc, &entry, NAME).is_none() {
                     continue;
                 }
-                let mut content = model::document(&device);
+                let mut content = root_map::document(root_map::SOURCE, &device);
                 content.put(ROOT, KIND, FILE)?;
                 for key in doc.keys(&entry).collect::<Vec<_>>() {
                     if (key == NAME || key == KIND || key.starts_with(USED))
@@ -335,7 +336,7 @@ impl<S: Store> Workspace<S> {
             SourceKind::Folder => FOLDER,
             SourceKind::Repository { .. } => return Err(Error::WrongKind),
         };
-        let mut content = model::document(&self.device);
+        let mut content = root_map::document(root_map::SOURCE, &self.device);
         content.put(ROOT, NAME, name)?;
         content.put(ROOT, KIND, kind)?;
         let mut written = Written::pages(area);
@@ -354,7 +355,7 @@ impl<S: Store> Workspace<S> {
         let id = SourceId::new()?;
         let doc = self.doc(&Document::Area(area.clone()))?;
         let parent = model::live_parent(doc, parent)?;
-        let map = model::ensure_map(doc, SOURCES)?;
+        let map = model::top(doc, SOURCES)?;
         model::insert_under(doc, &map, id.as_str(), parent, Place::Last, &[])?;
         written.hold(Document::Source(id.clone()), content);
         Ok(id)

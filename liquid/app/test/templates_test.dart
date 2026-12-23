@@ -49,15 +49,17 @@ void main() {
       reason: 'not among the area’s Pages',
     );
     expect(kit.workspace.open.value?.page, template.id);
-    expect(find.text('Template'), findsWidgets);
+    expectOne(find.byKey(const Key('template line')));
 
     await tap(tester, find.byKey(const Key('use template')));
     final made = kit.core.pagesOf(area).last;
     expect((made.title, made.template), ('Weekly review', false));
     expect(kit.workspace.open.value?.page, made.id);
 
-    await tap(tester, find.byTooltip('New Page or Source').first);
-    await tap(tester, find.byKey(ValueKey('new from ${template.id}')));
+    await areaMenu(tester);
+    await tap(tester, find.byKey(const Key('from template')));
+    await tap(tester, find.byKey(ValueKey('pick ${template.id}')));
+    await tap(tester, find.byKey(const Key('make from template')));
     final again = kit.core.pagesOf(area).last;
     expect(again.id, isNot(made.id));
     expect(

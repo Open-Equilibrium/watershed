@@ -1,5 +1,7 @@
 import '../rust/api/automation.dart';
 import '../rust/api/database.dart';
+import '../rust/api/markdown.dart' show BridgePasted;
+import '../rust/api/section.dart' show BridgeParagraph, BridgeRun;
 import '../rust/api/session.dart' show BridgeModelChoice;
 
 bool sameContent(Object? a, Object? b) {
@@ -16,12 +18,14 @@ List<Object?>? _parts(Object? of) => switch (of) {
     (of.kind, of.field, of.table, of.message),
     (of.template, of.area, of.parent, of.row),
     of.value,
+    of.remove,
     of.cells,
     of.assign,
+    of.onlyIf,
   ],
   BridgeAssign() => [(of.host, of.hostName, of.agent, of.task), of.thread],
   BridgeNewThread() => [
-    (of.root, of.project, of.permissions, of.role, of.area),
+    (of.root, of.project, of.permissions, of.role, of.area, of.askAccess),
     of.model,
   ],
   BridgeModelChoice() => [
@@ -30,7 +34,7 @@ List<Object?>? _parts(Object? of) => switch (of) {
     of.values,
     of.toggleIds,
   ],
-  BridgeStepCell() => [of.field, of.value, of.from],
+  BridgeStepCell() => [of.field, of.value, of.from, of.fromRow],
   BridgeTab() => [
     (of.id, of.name, of.layout, of.group, of.groupUnit, of.date, of.week),
     of.cards,
@@ -43,6 +47,10 @@ List<Object?>? _parts(Object? of) => switch (of) {
     (of.kind, of.text, of.number, of.checked, of.worker),
     of.files,
     of.links,
+    of.options,
   ],
+  BridgePasted() => [(of.kind, of.language, of.text, of.source), of.paragraph],
+  BridgeParagraph() => [(of.id, of.style, of.indent), of.runs],
+  BridgeRun() => [of.text, of.marks],
   _ => null,
 };

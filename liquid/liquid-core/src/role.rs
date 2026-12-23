@@ -9,11 +9,11 @@ use crate::source::SOURCES;
 use crate::store::Store;
 use crate::workspace::Written;
 use crate::{
-    AreaId, BlockId, Changed, Document, Error, PageId, Permission, Place, RoleId, SourceId,
-    Workspace,
+    AreaId, BlockId, Changed, Document, Error, PageEntry, PageId, Permission, Place, RoleId,
+    SourceId, Workspace,
 };
 
-const ROLES: &str = "roles";
+pub(crate) const ROLES: &str = "roles";
 const GRANTS: &str = "grants";
 const SENSITIVE: &str = "sensitive";
 pub(crate) const PROTECTED: &str = "protected";
@@ -158,6 +158,13 @@ impl Template {
         })
     }
 
+    pub(crate) fn kept(role: &RoleId) -> RoleId {
+        match Self::of(role) {
+            Some(Self::CanView) => Self::CanView.id(),
+            _ => Self::CanEdit.id(),
+        }
+    }
+
     fn of(role: &RoleId) -> Option<Self> {
         Self::ALL
             .into_iter()
@@ -243,7 +250,7 @@ pub(crate) fn read(doc: &AutoCommit) -> Vec<Role> {
 }
 
 fn put(doc: &mut AutoCommit, role: &RoleId, setup: &RoleSetup) -> Result<(), Error> {
-    let map = model::ensure_map(doc, ROLES)?;
+    let map = model::top(doc, ROLES)?;
     let grants = serde_json::to_string(&setup.grants).map_err(|_| Error::WrongKind)?;
     let sensitive = serde_json::to_string(&setup.sensitive).map_err(|_| Error::WrongKind)?;
     let entry = match model::live_in(doc, &map, role.as_str()) {
@@ -289,6 +296,11 @@ fn protected_in(doc: &AutoCommit, map: &str, id: &str) -> bool {
     model::entry(doc, map, id).is_some_and(|entry| entry.get(PROTECTED) == Some("true"))
 }
 
+pub(crate) struct Protection {
+    protected: bool,
+    grants: Vec<(Allows, RoleId)>,
+}
+
 fn direct(role: &Role, target: &Target) -> Option<Allows> {
     role.setup
         .grants
@@ -308,6 +320,17 @@ fn inherited(role: &Role, area: &AreaId) -> Allows {
             Target::Table(_) | Target::Page(_) | Target::Source(_) | Target::App { .. } => false,
         })
         .fold(Allows::default(), |all, grant| all.with(grant.allows))
+}
+
+fn within(role: &Role, area: &AreaId, protected: bool, target: &Target) -> Allows {
+    let mut allows = inherited(role, area);
+    if protected {
+        allows = Allows {
+            read: allows.read,
+            ..Allows::default()
+        };
+    }
+    allows.with(direct(role, target).unwrap_or_default())
 }
 
 impl<S: Store> Workspace<S> {
@@ -362,14 +385,35 @@ impl<S: Store> Workspace<S> {
                 (area, protected_in(doc, SOURCES, source.as_str()))
             }
         };
-        let mut allows = inherited(&role, &area);
-        if protected {
-            allows = Allows {
-                read: allows.read,
-                ..Allows::default()
-            };
-        }
-        Ok(allows.with(direct(&role, &scope.target()).unwrap_or_default()))
+        Ok(within(&role, &area, protected, &scope.target()))
+    }
+
+    pub(crate) fn reads_pages(
+        &mut self,
+        permission: &Permission,
+        area: &AreaId,
+    ) -> Result<impl Fn(&PageEntry) -> bool + use<S>, Error> {
+        let (given, only) = match permission {
+            Permission::Owner => (Vec::new(), None),
+            Permission::Role(role) => (vec![role], None),
+            Permission::Agent {
+                role,
+                grant_role,
+                area,
+            } => (vec![role, grant_role], area.as_ref()),
+        };
+        let roles = given
+            .into_iter()
+            .map(|role| self.role(role))
+            .collect::<Result<Vec<Role>, Error>>()?;
+        let here = only.is_none_or(|only| only == area);
+        let area = area.clone();
+        Ok(move |page: &PageEntry| {
+            here && roles.iter().all(|role| {
+                let target = Target::Page(page.id.clone());
+                manages(role) || within(role, &area, page.protected, &target).read
+            })
+        })
     }
 
     pub(crate) fn app_allows(
@@ -515,7 +559,7 @@ impl<S: Store> Workspace<S> {
         }
         self.role(role)?;
         let doc = self.doc(&Document::Workspace)?;
-        let map = model::ensure_map(doc, ROLES)?;
+        let map = model::top(doc, ROLES)?;
         let entry = model::live_in(doc, &map, role.as_str()).ok_or(Error::NotFound)?;
         model::mark_deleted(doc, &entry)?;
         Ok(written())
@@ -597,28 +641,51 @@ impl<S: Store> Workspace<S> {
         page: &PageId,
         table: &BlockId,
     ) -> Result<(), Error> {
+        let doc = self.doc(&Document::Area(area.clone()))?;
+        let protected = protected_in(doc, PAGES, page.as_str());
+        let held = self.protection(&Target::Page(page.clone()), protected)?;
+        self.protect_as(table, &held)?;
+        Ok(())
+    }
+
+    fn protection(&mut self, target: &Target, protected: bool) -> Result<Protection, Error> {
+        let roles = read(self.doc(&Document::Workspace)?);
+        let allows = |role: Role| Some((direct(&role, target)?, role.id));
+        Ok(Protection {
+            protected,
+            grants: roles.into_iter().filter_map(allows).collect(),
+        })
+    }
+
+    pub(crate) fn table_protection(&mut self, table: &BlockId) -> Result<Protection, Error> {
         let doc = self.doc(&Document::Workspace)?;
-        for mut role in read(doc) {
-            let Some(allows) = direct(&role, &Target::Page(page.clone())) else {
-                continue;
-            };
-            if role.setup.grants.len() >= MAX_GRANTS {
+        let protected = protected_in(doc, TABLES, table.as_str());
+        self.protection(&Target::Table(table.clone()), protected)
+    }
+
+    pub(crate) fn protect_as(
+        &mut self,
+        table: &BlockId,
+        held: &Protection,
+    ) -> Result<Written, Error> {
+        let mut written = Written::default();
+        let doc = self.doc(&Document::Workspace)?;
+        for (allows, role) in &held.grants {
+            let mut setup = read_role(doc, role.clone()).ok_or(Error::NotFound)?.setup;
+            if setup.grants.len() >= MAX_GRANTS {
                 return Err(Error::TooMany);
             }
-            role.setup.grants.push(Grant {
+            setup.grants.push(Grant {
                 target: Target::Table(table.clone()),
-                allows,
+                allows: *allows,
             });
-            put(doc, &role.id, &role.setup)?;
+            put(doc, role, &setup)?;
+            written = Written::new(Document::Workspace, Changed::Roles);
         }
-        if protected_in(
-            self.doc(&Document::Area(area.clone()))?,
-            PAGES,
-            page.as_str(),
-        ) {
-            self.set_protected(&Scope::Table(table.clone()), true)?;
+        if held.protected {
+            written.absorb(self.set_protected(&Scope::Table(table.clone()), true)?);
         }
-        Ok(())
+        Ok(written)
     }
 
     fn set_protected(&mut self, scope: &Scope, protected: bool) -> Result<Written, Error> {

@@ -105,11 +105,14 @@ async fn a_setup_that_failed_or_was_stopped_can_run_again_and_its_failure_then_l
         ],
     );
     let told = until_sequence(&fake, &mut events, 6).await;
-    let item = told
-        .iter()
-        .position(|e| matches!(e, AgentEvent::ItemStarted { .. }));
-    let turns = told.iter().rposition(|e| *e == AgentEvent::TurnsChanged);
-    assert!(item.is_some() && turns > item, "{told:?}");
+    let told = told.iter().rev().find_map(|event| match event {
+        AgentEvent::TurnsChanged { turns, .. } => turns.first(),
+        _ => None,
+    });
+    assert_eq!(
+        told.map(|turn| (turn.number, turn.retryable)),
+        Some((1, true))
+    );
     assert_eq!(retryable(), [1, 3]);
     assert_eq!(errors(&thread), 3);
 }

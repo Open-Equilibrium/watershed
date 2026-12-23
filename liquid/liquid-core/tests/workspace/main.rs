@@ -6,6 +6,7 @@ mod conversations;
 mod history;
 mod joined;
 mod joined_changes;
+mod joined_copies;
 mod markdown;
 mod pages;
 mod revert;

@@ -5,9 +5,24 @@ use super::capabilities::{approve, keys, ok};
 use super::config::{Fixture, skill};
 use crate::ToolChoice;
 use crate::config::{
-    ApplyReport, Block, BlockKind, BlockState, Blocks, CapabilitySet, Change, Follows, McpServer,
-    Sent, SentBlock, Sets, TakenBlock, ValueKind,
+    ApplyReport, Block, BlockKind, BlockState, Blocks, CapabilitySet, Catalog, Change, Follows,
+    McpServer, Sent, SentBlock, Sets, TakenBlock, ValueKind,
 };
+use crate::store::Store;
+
+impl Store {
+    pub(super) fn apply(
+        &self,
+        workspace: &Follows,
+        wanted: &Blocks,
+        sets: Option<&Sets>,
+        choices: [&[Block]; 2],
+        write: impl Fn(&Blocks) -> Result<(), String>,
+    ) -> Result<ApplyReport, String> {
+        let kept = |catalog: &Catalog| catalog.managed.clone();
+        self.apply_placed(workspace, wanted, sets, choices, write, kept)
+    }
+}
 
 fn workspace(id: &str, name: &str) -> Follows {
     Follows {

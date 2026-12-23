@@ -1,11 +1,14 @@
 use super::*;
 use meta_harness_core::{
-    AgentEvent, IssueRef, ItemKind, Outgoing, ProjectScriptConfig, ProjectSettingsPatch,
-    SetupPhase, SetupStageKind, SetupStatus, StepStatus, TaskStep, Undoable,
+    AgentEvent, IssueRef, ItemKind, Outgoing, ProjectScriptConfig, ProjectSettingsPatch, Resumed,
+    Revertible, SetupPhase, SetupStageKind, SetupStatus, StepStatus, TaskStep, ThreadEvent,
+    Undoable,
 };
 
-pub(super) async fn streamed_reply(host: &remote::Host) {
-    let (_dir, repo, _) = fixture();
+#[tokio::test(flavor = "multi_thread")]
+async fn a_reply_arrives_in_pieces_and_whole_at_its_end() {
+    let (_dir, repo, home) = fixture();
+    let (_, host) = &start_service(&home).await;
     let project = host.project(&repo).await.unwrap();
     let first = start("hello", Workspace::Checkout, Permissions::FullAccess);
     let thread = project.start(first).await.unwrap();
@@ -23,7 +26,7 @@ pub(super) async fn streamed_reply(host: &remote::Host) {
                     }
                     pieces.push(delta);
                 }
-                AgentEvent::TurnsChanged => changes += 1,
+                AgentEvent::TurnsChanged { .. } => changes += 1,
                 AgentEvent::ItemCompleted {
                     kind: ItemKind::AssistantMessage,
                     text,
@@ -42,53 +45,56 @@ pub(super) async fn streamed_reply(host: &remote::Host) {
     assert!(changes < pieces.len(), "{changes} changes, {pieces:?}");
 }
 
-pub(super) async fn revert_worktree(host: &remote::Host) {
-    let (_dir, repo, _) = fixture();
+#[tokio::test(flavor = "multi_thread")]
+async fn reverting_a_turn_restores_its_files_and_deleting_a_thread_removes_its_worktree() {
+    let (_dir, repo, home) = fixture();
+    let (_, host) = &start_service(&home).await;
     let project = host.project(&repo).await.unwrap();
     let thread = project
-        .start(start("append first", worktree(), Permissions::FullAccess))
+        .start(start("hello", worktree(), Permissions::FullAccess))
         .await
         .unwrap();
     wait(&thread, completed(1)).await;
+    tell(&thread, "append first").await;
+    wait(&thread, completed(2)).await;
     assert!(!thread.statistics().await.unwrap().turns.is_empty());
     let folder = thread.worktree().await.unwrap().unwrap();
     let file = folder.join("contract.txt");
-    for (number, word) in [(2, "second"), (3, "third")] {
+    for (number, word) in [(3, "second"), (4, "third")] {
         let prompt = format!("append {word}");
         thread
             .send_with(&prompt, false, Default::default())
             .await
             .unwrap();
-        wait(&thread, completed(2)).await;
+        wait(&thread, completed(3)).await;
         assert_eq!(
             std::fs::read_to_string(&file).unwrap(),
             format!("first\n{word}\n")
         );
         let turns = thread.turns().await.unwrap();
-        assert_eq!(turns.len(), 2);
-        assert_eq!(turns[0].number, 1);
+        assert_eq!(turns.len(), 3);
+        assert_eq!((turns[0].number, turns[1].number), (1, 2));
         assert_eq!(
-            (turns[1].number, turns[1].added, turns[1].removed),
+            (turns[2].number, turns[2].added, turns[2].removed),
             (number, 1, 0)
         );
-        assert!(
-            thread
-                .diff(number, number, false)
-                .await
-                .unwrap()
-                .diff
-                .contains(&format!("+{word}"))
-        );
+        assert_eq!(turns[2].revertible, Some(Revertible::Files));
+        let diff = thread.diff(number, number, false).await.unwrap();
+        let path = &diff.sections[0].files[0].path;
+        let patch = thread.file_patch(number, number, path, false).await;
+        assert!(patch.unwrap().text.contains(&format!("+{word}")));
         let changed = thread.git().status().await.unwrap().changes;
         assert_eq!(changed.len(), 1);
         assert_eq!(changed[0].path, "contract.txt");
         assert_eq!(thread.revert(number, true).await.unwrap(), prompt);
-        wait(&thread, |s| s.turns.len() == 1).await;
+        wait(&thread, |s| s.turns.len() == 2).await;
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "first\n");
     }
-    assert_eq!(thread.revert(1, true).await.unwrap(), "append first");
-    wait(&thread, |s| s.turns.is_empty()).await;
+    assert_eq!(thread.revert(2, true).await.unwrap(), "append first");
+    wait(&thread, |s| s.turns.len() == 1).await;
     assert!(!file.exists());
+    assert_eq!(thread.revert(1, false).await.unwrap(), "hello");
+    wait(&thread, |s| s.turns.is_empty()).await;
 
     thread
         .send_with("plan", false, Default::default())
@@ -146,8 +152,10 @@ pub(super) async fn revert_worktree(host: &remote::Host) {
     );
 }
 
-pub(super) async fn setup_and_fresh_session(host: &remote::Host) {
-    let (_dir, repo, _) = fixture();
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failed_setup_still_starts_the_turn_and_a_message_can_begin_a_fresh_session() {
+    let (_dir, repo, home) = fixture();
+    let (_, host) = &start_service(&home).await;
     let project = host.project(&repo).await.unwrap();
     let scripts = Some(vec![ProjectScriptConfig {
         name: "Install".into(),
@@ -239,8 +247,10 @@ pub(super) async fn setup_and_fresh_session(host: &remote::Host) {
     );
 }
 
-pub(super) async fn placement(host: &remote::Host) {
-    let (_dir, repo, _) = fixture();
+#[tokio::test(flavor = "multi_thread")]
+async fn a_thread_keeps_its_place_links_and_read_mark_through_every_change() {
+    let (_dir, repo, home) = fixture();
+    let (_, host) = &start_service(&home).await;
     let project = host.project(&repo).await.unwrap();
     let thread = issue_thread(&project).await;
     let id = thread.id().to_owned();
@@ -416,8 +426,10 @@ pub(super) async fn placement(host: &remote::Host) {
     assert!(Path::new(&moved.root).ends_with("t3/scratch"), "{moved:?}");
 }
 
-pub(super) async fn move_project(host: &remote::Host) {
-    let (dir, repo, _) = fixture();
+#[tokio::test(flavor = "multi_thread")]
+async fn a_thread_moves_to_another_project_and_works_in_its_folder() {
+    let (dir, repo, home) = fixture();
+    let (_, host) = &start_service(&home).await;
     let other = dir.path().join("other");
     seed_repo(&other);
     let other = other.canonicalize().unwrap();
@@ -526,8 +538,11 @@ pub(super) fn servers(switches: &[(&str, bool)]) -> ToolChanges {
     }
 }
 
-pub(super) async fn tools(host: &remote::Host) {
+#[tokio::test(flavor = "multi_thread")]
+async fn a_thread_has_its_tools_in_every_workspace_and_changes_them_between_turns() {
     let dir = tempdir::Dir::new();
+    let home = dir.path().join("t3");
+    let (_, host) = &start_service(&home).await;
     let (origin, url) = shared_remote(dir.path());
     let repo = clone_project(dir.path(), &origin, &url, "repo");
     std::fs::write(repo.join("AGENTS.md"), "Be brief.\n").unwrap();
@@ -603,4 +618,90 @@ pub(super) async fn tools(host: &remote::Host) {
     let copy = project.open(&copy).await.unwrap();
     assert_eq!(overrides(&copy).await, json!({"beta": true}));
     hold(false).await;
+}
+
+struct Way {
+    url: String,
+    open: tokio::sync::watch::Sender<bool>,
+}
+
+impl Way {
+    async fn to(address: &str) -> Self {
+        let address = address.trim_start_matches("ws://").to_owned();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("ws://{}", listener.local_addr().unwrap());
+        let (open, state) = tokio::sync::watch::channel(true);
+        tokio::spawn(async move {
+            while let Ok((mut near, _)) = listener.accept().await {
+                let (address, mut state) = (address.clone(), state.clone());
+                tokio::spawn(async move {
+                    if !*state.borrow() {
+                        return;
+                    }
+                    let mut far = tokio::net::TcpStream::connect(address).await.unwrap();
+                    tokio::select! {
+                        _ = tokio::io::copy_bidirectional(&mut near, &mut far) => {}
+                        _ = state.wait_for(|open| !open) => {}
+                    }
+                });
+            }
+        });
+        Self { url, open }
+    }
+}
+
+fn said(events: &[ThreadEvent], text: &str) -> bool {
+    events.iter().any(|told| {
+        matches!(&told.event, AgentEvent::ItemCompleted { kind: ItemKind::AssistantMessage, text: said, .. }
+            if said.contains(text))
+    })
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_client_that_lost_its_connection_gets_only_what_it_missed() {
+    let (_dir, repo, home) = fixture();
+    let (service, host) = &start_service(&home).await;
+    let way = Way::to(&service.url).await;
+    let away = remote::Host::connect_to(&way.url, &service.token, "traveller")
+        .await
+        .unwrap();
+    let project = away.project(&repo).await.unwrap();
+    let first = start("append first", Workspace::Checkout, Permissions::FullAccess);
+    let thread = project.start(first).await.unwrap();
+    wait(&thread, completed(1)).await;
+    let (snapshot, mut events) = thread.subscribe().await.unwrap();
+    let mut point = snapshot.point.unwrap();
+    let mut count = async |events: &mut remote::Stream<ThreadEvent>| {
+        let mut seen = Vec::new();
+        while let Ok(Some(told)) = events.recv().await {
+            point.count += u64::from(told.event != AgentEvent::AgentChanged);
+            seen.push(told);
+        }
+        (seen, point.clone())
+    };
+    way.open.send_replace(false);
+    let (_, left) = count(&mut events).await;
+
+    let here = host.project(&repo).await.unwrap();
+    let here = here.open(thread.id()).await.unwrap();
+    tell(&here, "plan").await;
+    wait(&here, completed(2)).await;
+    way.open.send_replace(true);
+    let (resumed, mut events) =
+        settle("reconnected", async || thread.resume(&left).await.ok()).await;
+    let Resumed::Missed {
+        events: missed,
+        point: now,
+    } = resumed
+    else {
+        panic!("the whole thread instead of the missed events");
+    };
+    assert!(said(&missed, "Planned."), "{missed:?}");
+    assert!(!said(&missed, "Appended."), "{missed:?}");
+    assert_eq!(now.count, left.count + missed.len() as u64);
+
+    tell(&here, "hello").await;
+    let live = async { while !said(&[events.recv().await.unwrap().unwrap()], "Done.") {} };
+    let heard = tokio::time::timeout(Duration::from_secs(60), live).await;
+    assert!(heard.is_ok(), "the thread goes on after its missed events");
 }

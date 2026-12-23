@@ -19,6 +19,7 @@ import 'formula_field.dart';
 import 'formula_references.dart';
 import 'formula_text.dart';
 import 'history_dialog.dart' show LiveFocusNode;
+import 'kept_read.dart';
 import 'media_block.dart';
 import 'page_block.dart';
 import 'page_views.dart';
@@ -71,6 +72,7 @@ class SectionBlockState()
   Timer? _pause;
 
   BlockWatch? _changes;
+  KeptRead<BridgeParagraph>? _kept;
 
   final _rows = GlobalKey<RowOfferState>();
   final _menu = OverlayPortalController();
@@ -117,6 +119,10 @@ class SectionBlockState()
   void _follow(String block) {
     _block = block;
     _changes?.dispose();
+    _kept = KeptRead(
+      _state.workspace.sectionReader(page: _page, block: block),
+      (part) => part.paragraphs,
+    );
     _announced = 0;
     _shown = null;
     _changes = BlockWatch(
@@ -148,6 +154,7 @@ class SectionBlockState()
   void dispose() {
     _pause?.cancel();
     _changes?.dispose();
+    _kept?.dispose();
     widget.views.caret.removeListener(_takeCaret);
     widget.views.state.pendingPlacementsDropped.removeListener(_forgetPending);
     widget.views.ready.removeListener(_readied);
@@ -194,19 +201,20 @@ class SectionBlockState()
     final read = ++_reads;
     final announced = _announced;
     final sent = widget.views.sent(block);
-    final BridgeAnswer answer;
+    final List<BridgeParagraph> stored;
     try {
-      answer = await _state.read(query(.section, page: _page, block: block));
+      stored = await _kept!();
+      _state.readSucceeded();
     } on Object catch (error) {
       _report(error);
       return;
     }
     if (!mounted || read != _reads || !_idle) return;
     if (sent != widget.views.sent(block)) return;
-    if (answer.section.isEmpty) return;
+    if (stored.isEmpty) return;
     _chain = EditChain();
     _shown = math.max(_shown ?? 0, announced);
-    model.load(answer.section);
+    model.load(stored);
     if (!_loaded) setState(() => _loaded = true);
     _loads.value++;
   }
@@ -575,7 +583,7 @@ class SectionBlockState()
         ? slashCommandsFor(
             text.substring(1),
             templates: [
-              for (final (_, template) in _state.templates)
+              for (final template in _state.templates.listed)
                 if (template.id != _page) template,
             ],
             blank: _onFirstLine && (widget.views.count ?? 0) <= 1,
@@ -642,7 +650,7 @@ class SectionBlockState()
     }
     TableChoice? picked;
     if (choice.block == .database) {
-      picked = await pickTable(context, _state, choice.layout);
+      picked = await pickTable(context, _state, choice.layout, page: _page);
       if (picked == null || !mounted) return;
     }
     final id = newId();
@@ -807,7 +815,7 @@ class SectionBlockState()
 
   Future<void> _openFormula(_FormulaEdit shown) async {
     final opening = _formulaOpening = Object();
-    _formulaRefs ??= await loadFormulaReferences(_state);
+    _formulaRefs ??= await loadFormulaReferences(_state, page: _page);
     if (!mounted || _formulaOpening != opening) return;
     _formulaOpening = null;
     _formulaShown.value = shown;
