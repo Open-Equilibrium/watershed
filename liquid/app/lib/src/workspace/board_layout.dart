@@ -11,6 +11,7 @@ import 'agent_cell.dart';
 import 'agent_review.dart';
 import 'cell_values.dart';
 import 'card_layout.dart';
+import 'comments.dart' show CommentCount;
 import 'joined_data.dart';
 import 'new_row_entry.dart';
 import 'row_page_mark.dart';
@@ -250,6 +251,11 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
                 const Padding(
                   padding: .only(left: WsMetrics.space1, top: 2),
                   child: ExcludeSemantics(child: RowPageMark(size: 12)),
+                ),
+              if (row.comments > 0)
+                Padding(
+                  padding: const .only(left: WsMetrics.space1, top: 2),
+                  child: CommentCount(row.comments.toInt()),
                 ),
             ],
           ),

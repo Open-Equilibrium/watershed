@@ -8,6 +8,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
 import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/calculation.dart';
 import 'package:liquid/src/rust/api/chart.dart';
+import 'package:liquid/src/rust/api/comment.dart';
 import 'package:liquid/src/rust/api/conversation.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/history.dart';
@@ -25,6 +26,7 @@ import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 
 part 'fake_workspace_blocks.dart';
+part 'fake_workspace_comments.dart';
 part 'fake_workspace_joined.dart';
 part 'fake_workspace_pages.dart';
 part 'fake_workspace_queries.dart';
@@ -35,9 +37,11 @@ part 'fake_workspace_text.dart';
 const canManage = '00000000000000000000000000000001';
 const canEdit = '00000000000000000000000000000002';
 const canView = '00000000000000000000000000000003';
+const canComment = '00000000000000000000000000000004';
 
 const everything = BridgeAllows(
   read: true,
+  comment: true,
   propose: true,
   apply: true,
   approve: true,
@@ -46,6 +50,7 @@ const everything = BridgeAllows(
 
 const nothing = BridgeAllows(
   read: false,
+  comment: false,
   propose: false,
   apply: false,
   approve: false,
@@ -67,13 +72,15 @@ BridgeRole _templateRole(
   ),
 );
 
-BridgeAllows _allowing({bool apply = false}) => BridgeAllows(
-  read: true,
-  propose: false,
-  apply: apply,
-  approve: false,
-  manage: false,
-);
+BridgeAllows _allowing({bool comment = false, bool apply = false}) =>
+    BridgeAllows(
+      read: true,
+      comment: comment,
+      propose: false,
+      apply: apply,
+      approve: false,
+      manage: false,
+    );
 
 class FakeWorkspace() implements LiquidWorkspace {
   @override
@@ -180,7 +187,7 @@ class FakeWorkspace() implements LiquidWorkspace {
   Set<BridgeQueryKind> deferredKinds = BridgeQueryKind.values.toSet();
   final _followers = <int, (BridgeResource, StreamController<BridgeChange>)>{};
   final _seqs = <BridgeResource, int>{};
-  int _ids = 0;
+  int _ids = 5;
 
   void deferReads(BridgeQueryKind kind) {
     deferredKinds = {kind};
@@ -529,7 +536,18 @@ class FakeWorkspace() implements LiquidWorkspace {
 
   final roles = <BridgeRole>[
     _templateRole(canManage, 'Can manage', .canManage, everything),
-    _templateRole(canEdit, 'Can edit', .canEdit, _allowing(apply: true)),
+    _templateRole(
+      canEdit,
+      'Can edit',
+      .canEdit,
+      _allowing(comment: true, apply: true),
+    ),
+    _templateRole(
+      canComment,
+      'Can comment',
+      .canComment,
+      _allowing(comment: true),
+    ),
     _templateRole(canView, 'Can view', .canView, _allowing()),
   ];
   final allowances = <String, Map<String, BridgeAllows>>{};
@@ -626,6 +644,26 @@ class FakeWorkspace() implements LiquidWorkspace {
   Future<List<BridgeVersion>> versions({required String page}) async =>
       versionsOf[page] ?? const [];
 
+  final comments = <String, List<BridgeComment>>{};
+
+  void comment(
+    String page,
+    String text, {
+    required BridgeActor author,
+    String? id,
+    String? answers,
+    String? host,
+    String? thread,
+  }) => _comment(
+    page,
+    text,
+    author: author,
+    id: id ?? _id(),
+    answers: answers,
+    host: host,
+    thread: thread,
+  );
+
   String rowPageOf(String row) => 'page of $row';
 
   bool rowWritten(String row) => views[rowPageOf(row)]?.isNotEmpty ?? false;
@@ -705,7 +743,9 @@ class FakeWorkspace() implements LiquidWorkspace {
     String? line,
     String? automation,
     String? role,
+    String? comment,
   }) => BridgeApplied(
+    comment: comment,
     action: _id(),
     area: area,
     page: page,
@@ -735,6 +775,7 @@ class FakeWorkspace() implements LiquidWorkspace {
     final result =
         _joinedMutation(mutation) ??
         _rolesMutation(mutation) ??
+        _commentsMutation(mutation) ??
         _pagesMutation(mutation) ??
         _textMutation(mutation) ??
         _tablesMutation(mutation) ??

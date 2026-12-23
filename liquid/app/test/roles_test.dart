@@ -123,7 +123,7 @@ void main() {
     expectNone(find.text('Actions'));
     expect(
       find.byTooltip('An App takes only Read and Apply'),
-      findsNWidgets(3),
+      findsNWidgets(4),
     );
     expect(
       tester
@@ -185,6 +185,7 @@ void main() {
                   id: kit.page,
                   allows: const BridgeAllows(
                     read: true,
+                    comment: false,
                     propose: false,
                     apply: false,
                     approve: false,
@@ -219,7 +220,13 @@ void main() {
     await tap(tester, find.text('bank-export.csv').last);
     final grant = lastRole(kit).grants.single;
     expect((grant.kind, grant.allows.read), (BridgeTargetKind.source, true));
-    for (final capability in ['Propose', 'Apply', 'Approve', 'Manage']) {
+    for (final capability in [
+      'Comment',
+      'Propose',
+      'Apply',
+      'Approve',
+      'Manage',
+    ]) {
       expect(
         tester
             .widget<Checkbox>(find.byKey(Key('allow $capability 0')))
@@ -228,7 +235,7 @@ void main() {
         reason: capability,
       );
     }
-    expect(find.byTooltip('Sources are read-only'), findsNWidgets(4));
+    expect(find.byTooltip('Sources are read-only'), findsNWidgets(5));
   });
 
   testWidgets('a Role names the sensitive changes that wait for an agent', (

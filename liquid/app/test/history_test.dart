@@ -61,6 +61,7 @@ extension on CoreKit {
               kind: .workspace,
               allows: BridgeAllows(
                 read: true,
+                comment: false,
                 propose: true,
                 apply: false,
                 approve: false,

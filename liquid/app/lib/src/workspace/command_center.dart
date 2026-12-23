@@ -18,6 +18,7 @@ import '../theme/tokens.g.dart';
 import '../theme/tumbled.dart';
 import 'app_picker.dart';
 import 'block_insert.dart';
+import 'history_dialog.dart' show agentName;
 import 'lookup.dart';
 import 'markdown_export.dart';
 import 'media_block.dart';
@@ -261,10 +262,25 @@ class _CommandCenterState() extends State<CommandCenter> {
     final page = hit.page;
     if (page == null) return;
     final opened = await _state.openPageById(page);
+    if (hit.found == .comment) {
+      _state.commentReveal.value = opened
+          ? (page: page, comment: hit.id)
+          : null;
+      return;
+    }
     _state.reveal.value = opened
         ? (page: page, block: hit.id, caret: hit.found == .text)
         : null;
   }
+
+  String _authorOf(BridgeHit hit) => switch (hit.author) {
+    final author? when author.kind != .person => agentName(
+      _state,
+      author,
+      widget.sessions?.agents.list.value ?? const [],
+    ),
+    _ => 'You',
+  };
 
   String _inTable(BridgeRowPage place) =>
       'in ${titled(_state.tables.value.byId(place.table)?.name)}';
@@ -736,6 +752,14 @@ class _CommandCenterState() extends State<CommandCenter> {
                     _state.openTable(table, row: row);
                   }
                 },
+              ),
+              .comment => _Item(
+                group: 'Text',
+                icon: LucideIcons.messageCircle,
+                label:
+                    'Comment on ${hit.rowPage == null ? _titleOf(hit.page!) : titled(hit.rowPage!.title)}',
+                detail: '${_authorOf(hit)} · “${hit.text}”',
+                run: () => _openHit(hit),
               ),
               .media => _Item(
                 group: 'Media',

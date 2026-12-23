@@ -18,7 +18,14 @@ import 'workspace_state.dart';
 
 part 'role_grants.dart';
 
-const capabilities = ['Read', 'Propose', 'Apply', 'Approve', 'Manage'];
+const capabilities = [
+  'Read',
+  'Comment',
+  'Propose',
+  'Apply',
+  'Approve',
+  'Manage',
+];
 
 const otherAgents = 'other-agents';
 
@@ -78,6 +85,7 @@ String agentRoleOf(WorkspaceState state, String agent) =>
 
 bool allowed(BridgeAllows allows, String capability) => switch (capability) {
   'Read' => allows.read,
+  'Comment' => allows.comment,
   'Propose' => allows.propose,
   'Apply' => allows.apply,
   'Approve' => allows.approve,
@@ -87,6 +95,7 @@ bool allowed(BridgeAllows allows, String capability) => switch (capability) {
 BridgeAllows allowing(BridgeAllows allows, String capability, bool on) =>
     BridgeAllows(
       read: capability == 'Read' ? on : allows.read,
+      comment: capability == 'Comment' ? on : allows.comment,
       propose: capability == 'Propose' ? on : allows.propose,
       apply: capability == 'Apply' ? on : allows.apply,
       approve: capability == 'Approve' ? on : allows.approve,
@@ -103,6 +112,7 @@ String allowsText(BridgeAllows allows) {
 
 const _read = BridgeAllows(
   read: true,
+  comment: false,
   propose: false,
   apply: false,
   approve: false,

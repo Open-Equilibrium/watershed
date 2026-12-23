@@ -114,6 +114,7 @@ BridgeMutation mutation(
   List<String> values = const [],
   String? afterTable,
   List<BridgeFieldCell> cells = const [],
+  String? comment,
 }) => BridgeMutation(
   kind: kind,
   area: area,
@@ -175,6 +176,7 @@ BridgeMutation mutation(
   values: values,
   afterTable: afterTable,
   cells: cells,
+  comment: comment,
 );
 
 BridgeQuery query(
@@ -664,6 +666,7 @@ class WorkspaceState(
   final currentPage = ValueNotifier<PageViews?>(null);
 
   final reveal = ValueNotifier<Reveal?>(null);
+  final commentReveal = ValueNotifier<({String page, String comment})?>(null);
 
   final pendingPlacementsDropped = ValueNotifier<int>(0);
 
@@ -1623,6 +1626,7 @@ class WorkspaceState(
   }
 
   final finishing = <VoidCallback>{};
+  final commentDrafts = <String, String>{};
 
   bool get quitting => _quitting;
   bool _quitting = false;

@@ -488,7 +488,7 @@ void main() {
         "page title 2: Name* [the template's title, <Name>]",
         'add action: action+ [set a field, add a row, assign to an agent, '
             'create a Page, show a notification]',
-        'runs as: Can edit [Can manage, <Can edit>, Can view]',
+        'runs as: Can edit [Can manage, <Can edit>, Can comment, Can view]',
       ],
     );
   });
