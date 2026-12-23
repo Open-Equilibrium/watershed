@@ -830,13 +830,34 @@ impl<S: Store> Workspace<S> {
             _ => false,
         };
         if known {
-            past.passed.extend(ids());
+            let again = self.brought_again(group, past)?;
+            past.undone.extend(again.iter().cloned());
+            past.passed.extend(ids().chain(again));
             return Ok(());
         }
         if error == Error::Conflict {
             self.told.extend(ids());
         }
         Err(error)
+    }
+
+    fn brought_again(&mut self, group: &[Action], past: &mut Past) -> Result<Vec<ActionId>, Error> {
+        let undos = group.iter().filter_map(|action| match &action.operation {
+            Operation::Revert {
+                kind: RevertKind::Redo,
+                reverted,
+                ..
+            } => Some(reverted),
+            _ => None,
+        });
+        let undos: Vec<ActionId> = undos.flatten().cloned().collect();
+        self.reach(past, &undos)?;
+        let undos = past.chosen(&undos)?;
+        let again = undos.into_iter().filter_map(|undo| match undo.operation {
+            Operation::Revert { reverted, .. } => Some(reverted),
+            _ => None,
+        });
+        Ok(again.flatten().collect())
     }
 
     fn newest_to_undo(&mut self, actor: &Actor, past: &mut Past) -> Result<Vec<Action>, Error> {

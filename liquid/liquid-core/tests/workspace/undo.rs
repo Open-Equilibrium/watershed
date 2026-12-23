@@ -976,6 +976,8 @@ fn a_step_that_only_met_later_changes_is_told_once_and_then_passed() {
     };
     set(&mut workspace, &owner(), 0, 1.0);
     set(&mut workspace, &owner(), 1, 1.0);
+    workspace.undo(&owner()).unwrap().unwrap();
+    workspace.redo(&owner()).unwrap().unwrap();
     set(&mut workspace, &agent, 1, 2.0);
     assert_eq!(workspace.undo(&owner()), Err(Error::Conflict));
     assert_eq!(shown(&mut workspace), [Some(1.0), Some(2.0)]);
