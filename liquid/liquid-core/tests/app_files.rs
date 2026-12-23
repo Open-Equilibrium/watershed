@@ -296,10 +296,12 @@ fn a_file_that_no_draft_takes_is_forgotten() {
     let reads = role(&mut shop.w, grant(READ), Sensitive::ALL.into());
     set_agent_role(&mut shop.w, reads);
     let refused = png(4, 3, b"refused");
-    assert_eq!(
-        sent(&mut shop, &scribe, &app, &refused).unwrap_err().code,
-        "app"
-    );
+    let args = json!({"app": app, "path": "logo.png"});
+    let early = shop.w.asset_target(&scribe, &args).unwrap_err();
+    assert_eq!(early.code, "app", "a reader's file is refused unread");
+    let logo = asset(&mut shop.w, "logo.png", &refused);
+    let late = shop.w.write_asset(&scribe, &args, logo).unwrap_err();
+    assert_eq!(late, early);
     assert!(!known(&mut shop, &refused));
 
     let suggests = role(&mut shop.w, grant(SUGGEST), Sensitive::ALL.into());

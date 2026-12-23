@@ -245,7 +245,8 @@ impl<S: Store> Workspace<S> {
             args,
             changed: &mut Vec::new(),
         };
-        self.app_pick(&call)?;
+        let app = self.app_pick(&call)?.id;
+        self.draft_gate(call.permission, &app)?;
         let path = call.required("path")?;
         if !is_asset(path) {
             return Err(usage("Only a picture or font is sent as a file."));

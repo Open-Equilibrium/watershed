@@ -654,7 +654,11 @@ impl<S: Store> Workspace<S> {
         }
     }
 
-    fn draft_gate(&mut self, permission: &Permission, block: &BlockId) -> Result<Gate, Error> {
+    pub(crate) fn draft_gate(
+        &mut self,
+        permission: &Permission,
+        block: &BlockId,
+    ) -> Result<Gate, Error> {
         let mut scopes = vec![Scope::Area(self.app_area(block)?)];
         scopes.extend(
             self.app_views(block)?
