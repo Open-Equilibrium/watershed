@@ -1,5 +1,5 @@
 use super::*;
-use liquid_core::{Missing, TemplateEntry};
+use liquid_core::{MemoryStore, Missing, Store, TemplateEntry};
 
 impl Board {
     fn shipped(&mut self, title: &str) -> TemplateEntry {
@@ -217,4 +217,35 @@ fn a_won_deal_gets_a_handover_that_links_to_it() {
         b.cells(&handovers, &deal),
         [Cell::Links(vec![rows[0].id.clone()])]
     );
+}
+
+#[test]
+fn two_devices_that_remove_different_templates_at_once_both_keep_their_removal() {
+    let mut b = Board::new();
+    let removed = ["Ticket board", "CRM"].map(|title| b.shipped(title).id);
+    let base = b.w.into_store();
+    let workspace = liquid_core::Document::Workspace;
+    let read = |store: &mut MemoryStore| {
+        automerge::AutoCommit::load(&store.chunks(&workspace).unwrap().concat()).unwrap()
+    };
+    let [mut mine, mut theirs] = removed.map(|template| {
+        let mut w = Workspace::open(base.clone()).unwrap();
+        let remove = SetTemplateRemoved {
+            template,
+            removed: true,
+        };
+        apply(&mut w, remove).unwrap();
+        w.into_store()
+    });
+    let mut both = read(&mut mine);
+    both.merge(&mut read(&mut theirs)).unwrap();
+    let merged = liquid_core::Write::Replace {
+        document: workspace.clone(),
+        snapshot: both.save(),
+    };
+    mine.migrate(&[merged]).unwrap();
+    let mut w = Workspace::open(mine).unwrap();
+    let gone = w.templates().unwrap().into_iter();
+    let gone = gone.filter(|entry| entry.removed).map(|entry| entry.title);
+    assert_eq!(gone.collect::<Vec<_>>(), ["Ticket board", "CRM"]);
 }

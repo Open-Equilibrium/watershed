@@ -23,7 +23,10 @@ pub(crate) const FILES: [(&str, &str); 3] = [
     ),
 ];
 
-const REMOVED: &str = "removed-templates";
+fn removal(key: &str) -> String {
+    format!("removed-template/{key}")
+}
+
 pub(crate) const FROM_LIQUID: &str = "from-liquid";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -60,7 +63,7 @@ pub(crate) fn title_of(template: &PageId) -> Option<String> {
 }
 
 fn is_removed(doc: &AutoCommit, key: &str) -> bool {
-    model::child(doc, &ROOT, REMOVED).is_some_and(|removed| model::flag(doc, &removed, key))
+    model::flag(doc, &ROOT, &removal(key))
 }
 
 impl<S: Store> Workspace<S> {
@@ -194,8 +197,7 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn keep_removed(&mut self, key: &str, removed: bool) -> Result<Written, Error> {
         let doc = self.doc(&Document::Workspace)?;
-        let map = model::ensure_map(doc, REMOVED)?;
-        doc.put(&map, key, removed)?;
+        doc.put(ROOT, removal(key), removed)?;
         Ok(Written::new(Document::Workspace, Changed::Templates))
     }
 }

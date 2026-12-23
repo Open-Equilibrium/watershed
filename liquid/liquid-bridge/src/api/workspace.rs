@@ -355,6 +355,8 @@ pub struct BridgeProposal {
     pub template: Option<String>,
     pub title: Option<String>,
     pub area: Option<String>,
+    pub under: Option<String>,
+    pub joins: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

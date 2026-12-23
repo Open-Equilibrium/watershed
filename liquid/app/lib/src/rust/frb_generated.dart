@@ -26861,8 +26861,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeProposal dco_decode_bridge_proposal(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 10)
-      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
+    if (arr.length != 12)
+      throw Exception('unexpected arr length: expect 12 but see ${arr.length}');
     return BridgeProposal(
       id: dco_decode_String(arr[0]),
       actor: dco_decode_bridge_actor(arr[1]),
@@ -26874,6 +26874,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       template: dco_decode_opt_String(arr[7]),
       title: dco_decode_opt_String(arr[8]),
       area: dco_decode_opt_String(arr[9]),
+      under: dco_decode_opt_String(arr[10]),
+      joins: dco_decode_opt_String(arr[11]),
     );
   }
 
@@ -39532,6 +39534,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_template = sse_decode_opt_String(deserializer);
     var var_title = sse_decode_opt_String(deserializer);
     var var_area = sse_decode_opt_String(deserializer);
+    var var_under = sse_decode_opt_String(deserializer);
+    var var_joins = sse_decode_opt_String(deserializer);
     return BridgeProposal(
       id: var_id,
       actor: var_actor,
@@ -39543,6 +39547,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       template: var_template,
       title: var_title,
       area: var_area,
+      under: var_under,
+      joins: var_joins,
     );
   }
 
@@ -54484,6 +54490,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_String(self.template, serializer);
     sse_encode_opt_String(self.title, serializer);
     sse_encode_opt_String(self.area, serializer);
+    sse_encode_opt_String(self.under, serializer);
+    sse_encode_opt_String(self.joins, serializer);
   }
 
   @protected

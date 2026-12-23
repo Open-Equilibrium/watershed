@@ -57,6 +57,7 @@ mod patch;
 mod private_text;
 mod proposal;
 mod purge;
+mod references;
 mod repository_link;
 mod review;
 mod revision;
@@ -191,7 +192,7 @@ pub use mutation::{
 };
 pub use numbering::IdOffer;
 pub use private_text::{MAX_PRIVATE_TEXT, PrivateText, PrivateTextStore};
-pub use proposal::Proposal;
+pub use proposal::{FromTemplate, Proposal, Under};
 pub use repository_link::{GithubView, github_view};
 pub use review::{
     CodeReview, Pending, ReviewMarks, ReviewState, by_agent, reverting, reviewable, settled,

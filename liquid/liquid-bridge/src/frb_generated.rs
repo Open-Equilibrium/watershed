@@ -31231,6 +31231,8 @@ impl SseDecode for crate::api::workspace::BridgeProposal {
         let mut var_template = <Option<String>>::sse_decode(deserializer);
         let mut var_title = <Option<String>>::sse_decode(deserializer);
         let mut var_area = <Option<String>>::sse_decode(deserializer);
+        let mut var_under = <Option<String>>::sse_decode(deserializer);
+        let mut var_joins = <Option<String>>::sse_decode(deserializer);
         return crate::api::workspace::BridgeProposal {
             id: var_id,
             actor: var_actor,
@@ -31242,6 +31244,8 @@ impl SseDecode for crate::api::workspace::BridgeProposal {
             template: var_template,
             title: var_title,
             area: var_area,
+            under: var_under,
+            joins: var_joins,
         };
     }
 }
@@ -51065,6 +51069,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeProposal {
             self.template.into_into_dart().into_dart(),
             self.title.into_into_dart().into_dart(),
             self.area.into_into_dart().into_dart(),
+            self.under.into_into_dart().into_dart(),
+            self.joins.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -61614,6 +61620,8 @@ impl SseEncode for crate::api::workspace::BridgeProposal {
         <Option<String>>::sse_encode(self.template, serializer);
         <Option<String>>::sse_encode(self.title, serializer);
         <Option<String>>::sse_encode(self.area, serializer);
+        <Option<String>>::sse_encode(self.under, serializer);
+        <Option<String>>::sse_encode(self.joins, serializer);
     }
 }
 

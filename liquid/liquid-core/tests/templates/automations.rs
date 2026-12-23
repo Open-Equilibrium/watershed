@@ -410,7 +410,8 @@ fn an_agent_proposes_a_template_that_brings_automations() {
     r.act(&scribe, from(&with)).unwrap();
     assert_eq!(r.b.w.automations().unwrap(), before);
     let proposal = r.b.w.proposals().unwrap().remove(0);
-    assert_eq!(proposal.template(), Some((&with, None, &area)));
+    let made = proposal.template().unwrap();
+    assert_eq!((made.template, made.title, made.area), (&with, None, &area));
     let brought = "; Tables: Tickets, Epics; Automations, switched off: \
                    Assign a ticket, Add an epic";
     assert!(

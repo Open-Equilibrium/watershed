@@ -68,8 +68,8 @@ fn liq_lists_the_templates_and_makes_a_titled_page_from_one() {
     assert!(made["proposal"].is_string(), "{made}");
     assert!(!b.titles().contains(&"Sales 2027".into()));
     let proposal = b.w.proposals().unwrap().remove(0);
-    let (_, title, _) = proposal.template().unwrap();
-    assert_eq!(title, Some("Sales 2027"));
+    let from = proposal.template().unwrap();
+    assert_eq!((from.title, from.parent), (Some("Sales 2027"), None));
     assert!(
         proposal
             .description
@@ -127,4 +127,45 @@ fn liq_names_no_template_that_shows_what_the_agent_may_not_read() {
     let new = json!({"title": "Mine", "template": shares.as_str()});
     let refused = b.liq(&scribe, "page new", new).unwrap_err();
     assert_eq!(refused, "not_found");
+}
+
+#[test]
+fn a_proposed_page_names_the_page_it_goes_under_and_the_template_it_joins() {
+    let mut b = Board::new();
+    let plans = common::page(&mut b.w, &b.area, "Plans");
+    let own = b.save(copied(&[], true));
+    let area = b.area.clone();
+    let within = page_of(created(
+        &mut b.w,
+        CreatePage {
+            table: None,
+            id: None,
+            area,
+            parent: Some(own),
+            title: "Ideas".into(),
+        },
+    ));
+    let scribe = scribe(&mut b.w, Template::CanManage);
+    for (parent, title, joins, told) in [
+        (&plans, "Plans", None, ""),
+        (
+            &within,
+            "Ideas",
+            Some("Ticket board"),
+            "; it becomes part of the template “Ticket board”",
+        ),
+    ] {
+        let new = json!({"title": "Q1", "template": "CRM", "under": parent.as_str()});
+        b.liq(&scribe, "page new", new).unwrap();
+        let proposal = b.w.proposals().unwrap().pop().unwrap();
+        let start = format!("Created the Page “Q1” from “CRM” under “{title}”{told}; Tables: ");
+        assert!(
+            proposal.description.starts_with(&start),
+            "{}",
+            proposal.description
+        );
+        let under = b.w.proposed_under(&proposal).unwrap().unwrap();
+        assert_eq!(under.title, title);
+        assert_eq!(under.template.as_deref(), joins);
+    }
 }
