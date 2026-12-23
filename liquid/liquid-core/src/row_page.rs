@@ -615,6 +615,9 @@ impl<S: Store> Workspace<S> {
         table: &BlockId,
         rows: BTreeSet<RowId>,
     ) -> Result<Vec<PageId>, Error> {
+        if rows.is_empty() {
+            return Ok(Vec::new());
+        }
         let lives = self.table_name(table)?.is_some();
         let doc = self.doc(&Document::Table(table.clone()))?;
         let mut pages = Vec::new();
