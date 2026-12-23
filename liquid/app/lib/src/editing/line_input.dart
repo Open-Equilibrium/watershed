@@ -8,6 +8,14 @@ import 'lines.dart';
 typedef _Part = ({TextEditingValue value, int from, TextSelection chosen});
 typedef _Edit = ({int start, int end, String inserted});
 
+class _State {
+  _State(this.sending, this.part);
+
+  final int sending;
+  _Part part;
+  var over = false;
+}
+
 class LineInput with TextInputClient, DeltaTextInputClient {
   static const _remembered = 8;
 
@@ -19,10 +27,11 @@ class LineInput with TextInputClient, DeltaTextInputClient {
 
   int? window;
   TextInputConnection? _connection;
-  final _known = <_Part>[];
+  final _known = <_State>[];
   var _sent = TextEditingValue.empty;
   var _cut = const TextRange.collapsed(0);
   var _replying = false;
+  var _sendings = 0;
 
   bool get open => _connection?.attached ?? false;
 
@@ -60,8 +69,9 @@ class LineInput with TextInputClient, DeltaTextInputClient {
   }
 
   void _follow(TextChange change) {
-    for (final (index, (:value, :from, :chosen)) in _known.indexed) {
-      _known[index] = (
+    for (final state in _known) {
+      final (:value, :from, :chosen) = state.part;
+      state.part = (
         value: value,
         from: _after(change, from),
         chosen: _chosenAfter(change, chosen),
@@ -95,28 +105,59 @@ class LineInput with TextInputClient, DeltaTextInputClient {
         ? _part(now, _cut.start, _cut.end)
         : _windowed(now);
     if (_doubled(part, now.text)) part = _fresh(now);
-    if (again || part.value != _sent) return _send(part);
+    if (again || part.value != _sent) {
+      _send(part);
+      return;
+    }
     _cut = _reach(part);
-    if (_known.lastOrNull != part) _remember(part);
+    _known.last.part = part;
   }
 
-  void _send(_Part part) {
+  Future<void> _send(_Part part) async {
     _sent = part.value;
     _cut = _reach(part);
-    _remember(part);
-    _connection!.setEditingState(part.value);
+    final sending = ++_sendings;
+    _known.add(_State(sending, part));
+    if (_known.length > _remembered) _known.removeAt(0);
+    await SystemChannels.textInput.invokeMethod<void>(
+      'TextInput.setEditingState',
+      part.value.toJSON(),
+    );
+    _known.removeWhere((state) => state.sending < sending);
   }
 
-  void _remember(_Part part) {
-    _known.add(part);
-    if (_known.length > _remembered) _known.removeAt(0);
+  void _endComposition() {
+    for (final state in _known) {
+      state.over = _filled(state.part.value.composing);
+    }
+  }
+
+  void _refuse(TextRange composing) {
+    if (!_filled(composing)) {
+      _endComposition();
+      final now = read();
+      if (now.composing.isValid) {
+        _apply(now.copyWith(composing: TextRange.empty), null);
+      }
+    }
+    if (open) _send(_fresh(read()));
+  }
+
+  void _apply(TextEditingValue next, TextChange? change) {
+    _replying = true;
+    try {
+      write(next, change);
+    } finally {
+      _replying = false;
+    }
   }
 
   bool _doubled(_Part part, String text) =>
       part.value.text.length < text.length &&
       _known.any(
         (other) =>
-            other.from != part.from && other.value.text == part.value.text,
+            other.part.from != part.from &&
+            other.part.value.text == part.value.text,
       );
 
   static TextRange _reach(_Part part) =>
@@ -208,10 +249,14 @@ class LineInput with TextInputClient, DeltaTextInputClient {
     for (final delta in deltas) {
       if (!open) return;
       final meant = _meant(delta);
-      if (meant == null) return _send(_fresh(read()));
-      final (:at, :sure) = meant;
-      final before = _known[at].value;
+      if (meant == null) return _refuse(deltas.last.composing);
+      final (:first, :at) = meant;
+      final _State(part: (value: before, from: _, chosen: _), :over) =
+          _known[at];
       final edit = _editOf(before, delta);
+      if (edit != null && over) {
+        return _refuse(deltas.last.composing);
+      }
       _reply(
         at,
         edit,
@@ -220,7 +265,7 @@ class LineInput with TextInputClient, DeltaTextInputClient {
           selection: delta.selection,
           composing: delta.composing,
         ),
-        sure: sure,
+        first: first,
       );
     }
   }
@@ -255,27 +300,28 @@ class LineInput with TextInputClient, DeltaTextInputClient {
     _reply(_known.length - 1, edit, value);
   }
 
-  ({int at, bool sure})? _meant(TextEditingDelta delta) {
+  ({int first, int at})? _meant(TextEditingDelta delta) {
     final now = read().text;
     final alike = [
-      for (final (index, part) in _known.indexed)
-        if (part.value.text == delta.oldText) index,
+      for (final (index, state) in _known.indexed)
+        if (state.part.value.text == delta.oldText) index,
     ];
     if (alike.isEmpty) return null;
     final fitting = alike.length == 1
         ? alike
         : [
             for (final index in alike)
-              if (_fits(_known[index].value, delta)) index,
+              if (_fits(_known[index].part.value, delta)) index,
           ];
     final at = fitting.lastOrNull ?? alike.last;
-    final TextRange(:start, :end) = _reach(_known[at]);
+    final part = _known[at].part;
+    final TextRange(:start, :end) = _reach(part);
     if (end > now.length ||
         _sendable(now.substring(start, end)) != delta.oldText ||
-        _doubled(_known[at], now)) {
+        _doubled(part, now)) {
       return null;
     }
-    return (at: at, sure: fitting.length == 1);
+    return (first: fitting.firstOrNull ?? alike.first, at: at);
   }
 
   static bool _fits(TextEditingValue before, TextEditingDelta delta) {
@@ -340,9 +386,10 @@ class LineInput with TextInputClient, DeltaTextInputClient {
     };
   }
 
-  void _reply(int at, _Edit? edit, TextEditingValue value, {bool sure = true}) {
-    final part = _known[at];
-    final crossed = at < _known.length - 1;
+  void _reply(int at, _Edit? edit, TextEditingValue value, {int? first}) {
+    final _State(:sending, :part) = _known[at];
+    first ??= at;
+    final crossed = first < _known.length - 1;
     final now = read();
     final (value: before, :from, :chosen) = part;
     final stayed = _alike(now.selection, chosen);
@@ -353,7 +400,7 @@ class LineInput with TextInputClient, DeltaTextInputClient {
           edit.start == before.selection.start &&
           edit.end == before.selection.end;
       final cut = whole && chosen.end - chosen.start > edit.end - edit.start;
-      if (cut && !stayed) return _send(_fresh(now));
+      if (cut && !stayed) return _refuse(value.composing);
       final start = cut ? chosen.start : from + edit.start;
       final end = cut ? chosen.end : from + edit.end;
       final removed = now.text.substring(start, end);
@@ -385,21 +432,17 @@ class LineInput with TextInputClient, DeltaTextInputClient {
             )
           : TextRange.empty,
     );
-    _known.removeRange(0, at + 1);
-    _replying = true;
-    try {
-      write(next, change);
-    } finally {
-      _replying = false;
-    }
+    _known.removeRange(0, first + 1);
+    if (!_filled(value.composing)) _endComposition();
+    _apply(next, change);
     if (!open) return;
     final after = (value: value, from: place, chosen: selection);
-    _known.insert(0, after);
+    _known.insert(0, _State(sending, after));
     if (!crossed) {
       _sent = value;
       _cut = _reach(after);
     }
-    _settle(again: !sure);
+    _settle(again: first < at);
   }
 
   static bool _filled(TextRange range) => range.isValid && !range.isCollapsed;

@@ -30,11 +30,12 @@ Widget lineApp(
 
 class LineKit {
   LineKit(String text) : text = TextEditingController(text: text) {
-    addTearDown(this.text.dispose);
+    final first = this.text;
+    addTearDown(first.dispose);
     addTearDown(focus.dispose);
   }
 
-  final TextEditingController text;
+  TextEditingController text;
   final focus = FocusNode();
 
   LineField field({
@@ -53,6 +54,12 @@ class LineKit {
     inputWindow: window,
     row: row,
   );
+
+  void swap(TextEditingValue value) {
+    final next = TextEditingController.fromValue(value);
+    addTearDown(next.dispose);
+    text = next;
+  }
 
   Future<void> show(WidgetTester tester, Widget app) async {
     await tester.pumpWidget(app);

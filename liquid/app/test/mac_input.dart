@@ -1,26 +1,39 @@
+import 'dart:async';
 import 'dart:collection';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+typedef _State = ({TextEditingValue value, Completer<void> heard});
+
 class MacInput {
-  MacInput(this.tester);
+  MacInput(this.tester) {
+    tester.testTextInput.log.forEach(_take);
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.allMessagesHandler = (channel, handler, message) {
+      if (handler == null) return messenger.delegate.send(channel, message);
+      final answer = handler(message);
+      if (channel != SystemChannels.textInput.name) return answer;
+      final heard = _take(
+        SystemChannels.textInput.codec.decodeMethodCall(message),
+      );
+      return heard == null ? answer : heard.then((_) => answer);
+    };
+    addTearDown(() => messenger.allMessagesHandler = null);
+  }
 
   final WidgetTester tester;
-  final _coming = Queue<Map<dynamic, dynamic>>();
-  var _read = 0;
+  final _coming = Queue<_State>();
   var _client = -1;
 
   String text = '';
+  int repeated = 0;
   int _base = 0;
   int _extent = 0;
   TextRange _marked = TextRange.empty;
 
-  bool get waiting {
-    _collect();
-    return _coming.isNotEmpty;
-  }
-
+  int get coming => _coming.length;
+  bool get waiting => _coming.isNotEmpty;
   bool get composing => _marked.isValid;
   TextRange get marked => _marked;
   TextSelection get selection =>
@@ -28,31 +41,32 @@ class MacInput {
   int get start => _base < _extent ? _base : _extent;
   int get end => _base < _extent ? _extent : _base;
 
-  void _collect() {
-    final log = tester.testTextInput.log;
-    if (_read > log.length) _read = 0;
-    for (; _read < log.length; _read++) {
-      final MethodCall(:method, :arguments) = log[_read];
-      if (method == 'TextInput.setClient') {
-        _coming.clear();
-        _client = (arguments as List<dynamic>).first as int;
-      }
-      if (method == 'TextInput.setEditingState') {
-        _coming.add(arguments as Map<dynamic, dynamic>);
+  Future<void>? _take(MethodCall call) {
+    final MethodCall(:method, :arguments) = call;
+    if (method == 'TextInput.setClient') {
+      _client = (arguments as List<dynamic>).first as int;
+      while (waiting) {
+        _coming.removeFirst().heard.complete();
       }
     }
+    if (method != 'TextInput.setEditingState') return null;
+    final heard = Completer<void>();
+    final value = TextEditingValue.fromJSON((arguments as Map).cast());
+    _coming.add((value: value, heard: heard));
+    return heard.future;
   }
 
   void hear([int? most]) {
-    _collect();
-    for (var i = 0; _coming.isNotEmpty && (most == null || i < most); i++) {
-      final state = _coming.removeFirst();
-      final value = TextEditingValue.fromJSON(state.cast());
+    for (var i = 0; waiting && (most == null || i < most); i++) {
+      final before = (text, selection, _marked);
+      final (:value, :heard) = _coming.removeFirst();
       text = value.text.split('\x00').first;
       if (text.startsWith('\uFEFF')) text = text.substring(1);
       _base = value.selection.isValid ? value.selection.baseOffset : 0;
       _extent = value.selection.isValid ? value.selection.extentOffset : 0;
       _marked = value.composing.isCollapsed ? TextRange.empty : value.composing;
+      if (before == (text, selection, _marked)) repeated++;
+      heard.complete();
     }
   }
 
