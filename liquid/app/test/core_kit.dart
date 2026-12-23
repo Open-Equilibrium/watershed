@@ -1,4 +1,5 @@
-import 'package:flutter_test/flutter_test.dart';
+import 'dart:async';
+
 import 'package:liquid/src/media_type.dart';
 import 'package:liquid/src/rust/api/calculation.dart';
 import 'package:liquid/src/rust/api/chart.dart';
@@ -7,6 +8,7 @@ import 'package:liquid/src/rust/api/drawing.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
 import 'package:liquid/src/rust/api/replica.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/workspace/follow.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
 import 'package:liquid/src/workspace/section/section_model.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
@@ -44,8 +46,14 @@ class CoreKit({super.statusBar}) extends PageKit {
     return core.bridge;
   }
 
+  final _kept = <StreamSubscription<BridgeChange>>[];
+
+  void _keepLoaded(BridgeResource resource) =>
+      _kept.add(follow(core.bridge, resource).listen((_) {}));
+
   @override
   Future<void> add(List<Part> parts) async {
+    _keepLoaded(BridgeResource(kind: .views, page: page));
     String? after;
     for (final part in parts) {
       after = switch (part) {
@@ -67,6 +75,10 @@ class CoreKit({super.statusBar}) extends PageKit {
         UnknownPart() => _addUnknown(part, after),
       };
     }
+    for (final kept in _kept) {
+      kept.cancel().ignore();
+    }
+    _kept.clear();
     core.applied.clear();
     core.asked.clear();
   }
@@ -152,6 +164,7 @@ class CoreKit({super.statusBar}) extends PageKit {
   }
 
   void _fill(String table, TablePart part) {
+    _keepLoaded(BridgeResource(kind: .table, block: table));
     final ids = _setFields(table, part.fields);
     addRows(table, part.rows, ids);
     ids.forEach((name, id) => _ids.putIfAbsent(name, () => id));
