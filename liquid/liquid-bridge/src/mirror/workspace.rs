@@ -34,7 +34,7 @@ fn agent_host(actor: &Actor) -> Option<String> {
 mirrors! {
     (area: Area) -> BridgeArea { id, name }
     (page: PageEntry) -> BridgePage { id, parent, title, icon, template, protected }
-    (table: TableEntry) -> BridgeTable { id, area, name, icon, protected }
+    (table: TableEntry) -> BridgeTable { id, area, name, icon, protected, template }
     (view: View) -> BridgeView {
         kind_name: match &view.kind {
             BlockKind::Unknown(name) => Some(name.clone()),
@@ -65,6 +65,11 @@ mirrors! {
             .iter()
             .find_map(|step| liquid_core::sensitive_kind(&step.mutation))
             .mirror(),
+        template: proposal.template().map(|from| from.template.to_string()),
+        title: proposal.template().and_then(|from| from.title.map(str::to_owned)),
+        area: proposal.template().map(|from| from.area.to_string()),
+        under: None,
+        joins: None,
         id, actor, at, description,
     }
     (offer: IdOffer) -> BridgeIdOffer { prefix, numbered, column, from_column, new_numbers }
@@ -182,6 +187,7 @@ impl Mirror<BridgeApplied> for Applied {
             page: None,
             block: None,
             view: None,
+            at: None,
             field: None,
             row: None,
             option: None,
@@ -199,6 +205,11 @@ impl Mirror<BridgeApplied> for Applied {
                 answer.block = Some(block.mirror());
                 answer.view = Some(view.mirror());
             }
+            Some(Created::Caret { block, view, at }) => {
+                answer.block = Some(block.mirror());
+                answer.view = Some(view.mirror());
+                answer.at = i64::try_from(at).ok();
+            }
             Some(Created::Table(block) | Created::Code(block)) => {
                 answer.block = Some(block.mirror());
             }
@@ -211,7 +222,8 @@ impl Mirror<BridgeApplied> for Applied {
             Some(Created::Role(role)) => answer.role = Some(role.mirror()),
             Some(Created::Elements(elements)) => answer.elements = elements.mirror(),
             Some(
-                Created::Source(_)
+                Created::Rows(_)
+                | Created::Source(_)
                 | Created::Sources(_)
                 | Created::SourceTab(_)
                 | Created::Proposal(_)

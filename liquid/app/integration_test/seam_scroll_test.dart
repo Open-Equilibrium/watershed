@@ -8,31 +8,160 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_io.dart';
+import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/rust/api/history.dart';
+import 'package:liquid/src/rust/api/replica.dart';
+import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/rust/frb_generated.dart';
 import 'package:liquid/src/theme/light_seam.dart';
 import 'package:liquid/src/theme/theme.dart';
+import 'package:liquid/src/workspace/cell_values.dart';
+import 'package:liquid/src/workspace/section/section_editor.dart';
+import 'package:liquid/src/workspace/workspace_state.dart';
 
-import '../test/agent_review_test.dart' show announce, pendingOf;
-import '../test/page_kit.dart';
+import '../test/page_kit.dart' show expenseFields;
 import 'measuring.dart';
 
 const things = 500;
 const wheelEvents = 400;
 const wheelDelta = 60.0;
 const levels = 60;
+const _change = 'a1';
+
+class _Marking() extends BaseHandler {
+  List<BridgeReviewMark> marks = const [];
+
+  @override
+  Future<S> executeNormal<S, E extends Object>(NormalTask<S, E> task) async =>
+      switch (task.constMeta.debugName) {
+        'LiquidWorkspace_review_marks' =>
+          BridgeReviewMarks(created: null, marks: marks) as S,
+        _ => await super.executeNormal(task),
+      };
+}
 
 void main() {
+  final marking = _Marking();
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   binding.framePolicy = .fullyLive;
   final reports = <String, Object>{};
   final afterFrame = <double>[];
-  setUpAll(() {
+  setUpAll(() async {
     preventAppNap();
+    final stem = RustLib.kDefaultExternalLibraryLoaderConfig.stem;
+    await RustLib.init(
+      handler: marking,
+      externalLibrary: .open(
+        '@executable_path/../Frameworks/$stem.framework/$stem',
+      ),
+    );
     SchedulerBinding.instance.addPersistentFrameCallback((_) {
       final watch = Stopwatch()..start();
       scheduleMicrotask(() => afterFrame.add(watch.elapsedMicroseconds / 1000));
     });
   });
+
+  Future<void> showPage(
+    WidgetTester tester, {
+    required bool table,
+    required bool marked,
+  }) async {
+    marking.marks = const [];
+    final folder = Directory.systemTemp.createTempSync('liquid-seams-');
+    final workspace = WorkspaceState(
+      await LiquidWorkspace.open(dir: folder.path),
+    );
+    final open = (await workspace.start())!;
+    final places = <BridgeReviewMark>[];
+    Future<BridgeApplied> write(BridgeMutation change) =>
+        workspace.workspace.apply(mutation: change);
+    if (table) {
+      final added = await write(
+        mutation(.addDatabaseBlock, page: open.page, text: 'Expenses'),
+      );
+      final block = added.block!;
+      final database = await workspace.read(query(.database, block: block));
+      final name = database.database!.fields.first.id;
+      for (final field in expenseFields.skip(1)) {
+        await write(
+          mutation(
+            .addField,
+            block: block,
+            last: true,
+            text: field.name,
+            fieldKind: field.kind,
+          ),
+        );
+      }
+      for (var at = 0; at < things; at++) {
+        final row = await write(mutation(.addRow, block: block, last: true));
+        await write(
+          mutation(
+            .setCell,
+            block: block,
+            row: row.row,
+            field: name,
+            cell: textValue(.text, 'Row $at'),
+          ),
+        );
+        places.add(
+          BridgeReviewMark(
+            kind: .cell,
+            action: _change,
+            block: block,
+            row: row.row,
+            field: name,
+          ),
+        );
+      }
+    } else {
+      String? after;
+      for (var at = 0; at < things; at++) {
+        final added = await write(
+          mutation(
+            .addSection,
+            page: open.page,
+            after: after,
+            text: 'Line $at keeps its place while others move past.',
+          ),
+        );
+        after = added.view;
+        places.add(
+          BridgeReviewMark(kind: .block, action: _change, block: added.block!),
+        );
+      }
+    }
+    if (marked) {
+      marking.marks = places;
+      workspace.reviews.value = [
+        BridgePending(
+          action: _change,
+          at: DateTime.now().millisecondsSinceEpoch,
+          actor: const BridgeActor(kind: .agent, id: 'agent-scribe'),
+          title: 'Changed',
+          pages: [open.page],
+        ),
+      ];
+    }
+    workspace.open.value = open;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: liquidTheme(.light),
+        home: AgentShell(state: null, workspace: workspace),
+      ),
+    );
+    final shown = table ? find.text('Row 0') : find.byType(SectionEditor);
+    final waited = Stopwatch()..start();
+    while (shown.evaluate().isEmpty) {
+      if (waited.elapsed > const Duration(minutes: 1)) {
+        fail('The Page does not show.');
+      }
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await tester.pumpAndSettle();
+    expect(find.byType(LightSeam), marked ? findsWidgets : findsNothing);
+  }
 
   Future<void> measure(WidgetTester tester, String name) async {
     final list = find.byWidgetPredicate(
@@ -96,35 +225,7 @@ void main() {
     for (final marked in [false, true]) {
       final name = '${table ? 'table' : 'page'}_${marked ? 'marked' : 'plain'}';
       testWidgets('scrolling $things things: $name', (tester) async {
-        final kit = PageKit();
-        await kit.show(tester, [
-          if (table)
-            TablePart([
-              for (var row = 0; row < things; row++)
-                expenseRow('r$row', 'Row $row', '2026-11-01', 'food', 1, true),
-            ])
-          else
-            for (var line = 0; line < things; line++)
-              TextPart('Line $line keeps its place while others move past.'),
-        ]);
-        if (marked) {
-          final views = kit.fake.views[kit.page]!;
-          kit.fake.pending.add(pendingOf(kit, 'a1', 'Changed'));
-          kit.fake.reviewMarksOf[kit.page] = BridgeReviewMarks(
-            created: null,
-            marks: [
-              for (var at = 0; at < things; at++)
-                BridgeReviewMark(
-                  kind: table ? .cell : .block,
-                  action: 'a1',
-                  block: table ? views.last.block : views[at].block,
-                  row: table ? 'r$at' : null,
-                  field: table ? 'name' : null,
-                ),
-            ],
-          );
-          await announce(tester, kit);
-        }
+        await showPage(tester, table: table, marked: marked);
         await measure(tester, name);
       });
     }

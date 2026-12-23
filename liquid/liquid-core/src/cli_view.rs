@@ -2,18 +2,20 @@ use liquid_channel::{Failure, ROWS_DEFAULT, ROWS_MAX};
 use serde_json::{Map, Value, json};
 
 use crate::cli::{Answer, Call, missing, pick, sorting, usage};
-use crate::cli_table::cell_of;
-use crate::database_query::{Filter, Match, RowQuery, Sort};
+use crate::cli_table::{any_of, cell_of, fitting, sorted_by};
+use crate::database_query::{Filter, Match, RowQuery, usable};
 use crate::joined::table_column;
 use crate::joined_query::{Plan, Source};
 use crate::role::Scope;
-use crate::row_json::{cell_json, value_json};
+use crate::row_json::{cell_json, empty_json, value_json};
 use crate::row_page::id_of;
 use crate::store::Store;
 use crate::{
-    BlockKind, Document, Error, FieldId, JoinedColumn, JoinedRow, PageId, TabSetup, ViewId,
-    Workspace,
+    BlockKind, Cell, Document, Error, FieldId, JoinedColumn, JoinedRow, Layout, PageId, RowId, Tab,
+    TabSetup, View, ViewId, Workspace, tab,
 };
+
+const GROUPS_MAX: usize = 100;
 
 fn column_named<'a>(plan: &'a Plan, name: &str) -> Result<&'a JoinedColumn, Failure> {
     let columns = &plan.shown.columns;
@@ -21,14 +23,8 @@ fn column_named<'a>(plan: &'a Plan, name: &str) -> Result<&'a JoinedColumn, Fail
         .iter()
         .find(|column| column.field.id.as_str() == name || column.field.name == name)
         .ok_or_else(|| Failure::new("not_found", format!("No column named {name}.")))?;
-    if !plan.members.is_empty()
-        && !found.members.is_empty()
-        && plan
-            .members
-            .iter()
-            .filter(|member| member.native(&found.field.id).is_some())
-            .all(|member| member.withholds(&found.field.id))
-    {
+    let (closed, all) = plan.withholding(&found.field.id);
+    if closed > 0 && closed == all {
         return Err(Failure::new(
             "denied",
             format!(
@@ -45,7 +41,7 @@ fn wanted(plan: &Plan, pair: &str) -> Result<Filter, Failure> {
         .split_once('=')
         .ok_or_else(|| usage(format!("{pair} is not =-separated")))?;
     let field = &column_named(plan, name)?.field;
-    let cell = cell_of(field, value).map_err(|failure| {
+    let cell = cell_of(&any_of(field), value).map_err(|failure| {
         if field.options.is_empty() {
             return failure;
         }
@@ -63,13 +59,15 @@ fn wanted(plan: &Plan, pair: &str) -> Result<Filter, Failure> {
             ),
         )
     })?;
-    Ok(Filter {
-        field: field.id.clone(),
-        matches: Match::Is(cell),
-    })
+    fitting(&plan.database, field, Match::of(cell), value)
 }
 
-fn row_listed(plan: &Plan, member: &Source, group: Option<&FieldId>, row: &JoinedRow) -> Value {
+fn row_listed(
+    plan: &Plan,
+    member: &Source,
+    groups: [Option<&FieldId>; 2],
+    row: &JoinedRow,
+) -> Value {
     let mut cells = Map::new();
     let mut hidden = Vec::new();
     for column in &plan.shown.columns {
@@ -87,7 +85,7 @@ fn row_listed(plan: &Plan, member: &Source, group: Option<&FieldId>, row: &Joine
             (None, Ok(field)) => row
                 .row
                 .cell(native)
-                .map_or(Value::Null, |cell| cell_json(field, cell)),
+                .map_or_else(|| empty_json(field), |cell| cell_json(field, cell)),
             (None, Err(_)) => Value::Null,
         };
         cells.insert(name, shown);
@@ -103,12 +101,14 @@ fn row_listed(plan: &Plan, member: &Source, group: Option<&FieldId>, row: &Joine
         "id": row.row.id.to_string(),
         "cells": cells,
     });
-    if let Some(group) = group.filter(|group| !member.withholds(group))
-        && let Ok(field) = plan.database.field(group)
-    {
-        listed["group"] = member
-            .cell(group, &row.row)
-            .map_or(Value::Null, |cell| cell_json(field, &cell));
+    for (key, group) in ["group", "subGroup"].into_iter().zip(groups) {
+        if let Some(group) = group.filter(|group| !member.withholds(group))
+            && let Ok(field) = plan.database.field(group)
+        {
+            listed[key] = member
+                .cell(group, &row.row)
+                .map_or(Value::Null, |cell| cell_json(field, &cell));
+        }
     }
     if row.row.page {
         listed["page"] = json!(id_of(&member.id, &row.row.id).to_string());
@@ -153,7 +153,7 @@ impl<S: Store> Workspace<S> {
         page: &PageId,
         view: &ViewId,
     ) -> Result<Option<TabSetup>, Failure> {
-        let Some(given) = call.text("tab") else {
+        let Some(given) = call.text("tab")? else {
             return Ok(None);
         };
         let shown = self.view(page, view)?.ok_or_else(|| missing("View"))?;
@@ -170,59 +170,132 @@ impl<S: Store> Workspace<S> {
             .map(|known| known.setup))
     }
 
+    pub(crate) fn boards_described(
+        &mut self,
+        call: &Call,
+        page: &PageId,
+        view: &View,
+    ) -> Result<Vec<Value>, Failure> {
+        let tabs = view.tabs.iter();
+        let tabs: Vec<&Tab> = tabs
+            .filter(|tab| tab.setup.layout == Layout::Board)
+            .collect();
+        let mut boards = Vec::new();
+        if tabs.is_empty() {
+            return Ok(boards);
+        }
+        let plan = self.joined_plan(call.permission, page, &view.id)?;
+        let name = |field: &FieldId| {
+            let field = plan.database.field(field).ok();
+            field.map(|field| field.name.as_str())
+        };
+        for tab in tabs {
+            let setup = tab::live(&plan.database, &tab.setup);
+            let Some(field) = tab::board_group(&plan.database, &setup) else {
+                continue;
+            };
+            let (closed, all) = plan.withholding(&field.id);
+            if closed > 0 && closed == all {
+                continue;
+            }
+            let query = RowQuery {
+                sorts: Vec::new(),
+                filters: setup.filters.clone(),
+                unit: setup.group_unit,
+                within: Vec::new(),
+                start: 0,
+                limit: 0,
+                search: None,
+                totals: Vec::new(),
+            };
+            let found = self.planned_groups(&plan, page, &query, &field.id)?;
+            let left = found.groups.len().saturating_sub(GROUPS_MAX);
+            let groups = found.groups.iter().take(GROUPS_MAX).map(|group| {
+                let mut listed = json!({
+                    "value": match &group.value {
+                        Cell::Links(rows) => json!(rows.first().map(RowId::as_str)),
+                        value => cell_json(field, value),
+                    },
+                    "rows": group.count,
+                });
+                if let Some(limit) = setup.limit(&field.id, &group.value) {
+                    listed["limit"] = json!(limit);
+                }
+                listed
+            });
+            let sub_group = setup.sub_group.as_ref().filter(|sub| **sub != field.id);
+            let (hidden, _) = sub_group.map_or((0, 0), |sub_group| plan.withholding(sub_group));
+            boards.push(json!({
+                "name": view.title,
+                "view": view.id.to_string(),
+                "tab": tab.setup.name,
+                "group": field.name,
+                "subGroup": sub_group.filter(|_| hidden == 0).and_then(name),
+                "groups": groups.collect::<Vec<_>>(),
+                "groupsLeft": left,
+                "incomplete": plan.shown.incomplete || closed > 0 || plan.leaves_out(&query),
+            }));
+        }
+        Ok(boards)
+    }
+
     pub(crate) fn view_rows(&mut self, call: &Call) -> Answer {
         let holds = format!("A page holds at most {ROWS_MAX} rows.");
-        let limit = call.limit("view rows", holds, ROWS_MAX, ROWS_DEFAULT)?;
-        if limit == 0 {
-            return Err(usage("view rows --limit takes at least 1 row."));
-        }
-        let start = call.text("cursor").map_or(Ok(0), |cursor| {
-            cursor
-                .parse::<usize>()
-                .map_err(|_| usage("The cursor is not one from view rows."))
-        })?;
+        let window = call.window("view rows", holds, ROWS_MAX, ROWS_DEFAULT)?;
         let (page, view) = self.view_named(call)?;
         let plan = self.joined_plan(call.permission, &page, &view)?;
         let setup = self.tab_setup(call, &page, &view)?;
-        let group = setup.as_ref().and_then(|setup| setup.group.clone());
-        let (mut sorts, mut filters) =
+        let groups = setup.as_ref().map(|setup| {
+            let group = match setup.layout {
+                Layout::Board => tab::board_group(&plan.database, setup),
+                _ => None,
+            };
+            let group = group.map(|field| field.id.clone());
+            [group.or(setup.group.clone()), setup.sub_group.clone()]
+        });
+        let groups = groups.unwrap_or_default();
+        let (sorts, filters) =
             setup.map_or_else(Default::default, |setup| (setup.sorts, setup.filters));
-        for pair in call.strings("where")? {
-            filters.push(wanted(&plan, pair)?);
-        }
-        let given = call.strings("sort")?;
-        if !given.is_empty() {
-            sorts.clear();
-        }
-        for spec in given {
-            let (name, descending) = sorting(spec)?;
-            sorts.push(Sort {
-                field: column_named(&plan, name)?.field.id.clone(),
-                descending,
-            });
-        }
-        let query = RowQuery {
+        let shown = RowQuery {
             sorts,
             filters,
             unit: crate::GroupUnit::default(),
-            within: None,
-            start,
-            limit,
+            within: Vec::new(),
+            start: window.start,
+            limit: window.limit,
             search: None,
             totals: Vec::new(),
         };
+        let mut query = usable(&plan.database, shown);
+        for pair in call.strings("where")? {
+            query.filters.push(wanted(&plan, pair)?);
+        }
+        let given = call.strings("sort")?;
+        if !given.is_empty() {
+            query.sorts.clear();
+        }
+        for spec in given {
+            let (name, descending) = sorting(spec)?;
+            let field = &column_named(&plan, name)?.field;
+            query
+                .sorts
+                .push(sorted_by(&plan.database, field, descending)?);
+        }
         let read = self.planned_rows(&plan, &page, &query)?;
-        let next = start + read.rows.len();
-        let group = group.filter(|group| *group != table_column());
+        let groups = groups.each_ref().map(|group| {
+            let group = group.as_ref();
+            group.filter(|group| **group != table_column())
+        });
         let rows = read.rows.iter().filter_map(|row| {
             let member = plan.members.iter().find(|member| member.id == row.table)?;
-            Some(row_listed(&plan, member, group.as_ref(), row))
+            Some(row_listed(&plan, member, groups, row))
         });
-        Ok(json!({
+        let mut listed = json!({
             "rows": rows.collect::<Vec<_>>(),
             "count": read.count,
-            "cursor": (next < read.count).then(|| next.to_string()),
             "incomplete": read.incomplete,
-        }))
+        });
+        window.mark(&mut listed, window.end() < read.count);
+        Ok(listed)
     }
 }

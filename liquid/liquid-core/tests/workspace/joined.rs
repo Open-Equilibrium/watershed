@@ -1,6 +1,6 @@
 use liquid_core::{
     Action, Actor, AreaId, BlockId, Cell, ColumnMember, Created, Error, FieldId, FieldKind,
-    FieldTotal, Filter, Grant, JoinedColumn, JoinedGroup, JoinedRows, JoinedTables, Layout, Match,
+    FieldTotal, Filter, Grant, JoinedColumn, JoinedRow, JoinedRows, JoinedTables, Layout, Match,
     Mutation, OptionId, Origin, PageId, Permission, Place, Request, RowId, RowQuery, Sensitive,
     Sort, TabSetup, Target, Total, ViewId,
 };
@@ -283,10 +283,10 @@ impl Desk {
 
 pub(crate) struct Group {
     pub(crate) names: Vec<String>,
-    pub(crate) group: JoinedGroup,
+    pub(crate) group: liquid_core::Group<JoinedRow>,
 }
 
-fn titles(desk: &Desk, group: &JoinedGroup) -> Vec<String> {
+fn titles(desk: &Desk, group: &liquid_core::Group<JoinedRow>) -> Vec<String> {
     group
         .rows
         .iter()
@@ -815,6 +815,7 @@ fn a_field_of_another_type_stays_apart_until_someone_decides() {
         block: requests.clone(),
         field: points.clone(),
         kind: FieldKind::Number,
+        several: false,
     };
     apply(&mut desk.w, convert).unwrap();
     assert_eq!(apart(&mut desk).len(), 2);

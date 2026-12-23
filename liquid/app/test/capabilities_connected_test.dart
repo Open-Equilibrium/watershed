@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/capabilities/sidebar.dart';
@@ -6,8 +8,9 @@ import 'package:liquid/src/theme/theme.dart';
 
 import 'capabilities_connected_kit.dart';
 import 'capabilities_host_fake.dart';
-import 'capabilities_workspace_fake.dart';
+import 'capabilities_kit.dart';
 import 'focus_kit.dart';
+import 'repository_kit.dart' show watershedRepository;
 
 const before = githubJson;
 const broken = '{"command":"gh" oops';
@@ -77,7 +80,7 @@ void main() {
     await settle(tester);
     await tester.tap(find.text('Take over'));
     await settle(tester);
-    expect(kit.api.calls, contains('take over github from This Mac'));
+    expect(jsonDecode(kit.core.codeOf('github.json')), {'command': 'gh3'});
     expect(find.text('Differs on This Mac'), findsNothing);
     expect(
       tester
@@ -114,8 +117,7 @@ void main() {
     expect(find.text('deploy.json is only on This Mac'), findsOneWidget);
     await tester.tap(find.text('Take over'));
     await settle(tester);
-    expect(kit.api.calls, contains('take over deploy from This Mac'));
-    expect(kit.api.mcp.values, contains('deploy.json'));
+    expect(jsonDecode(kit.core.codeOf('deploy.json')), {'url': 'x'});
   });
 
   testWidgets('a first open whose hosts agree is taken over once, and the '
@@ -124,12 +126,9 @@ void main() {
   ) async {
     await show(tester, seed: false, macBlocks: {github: before});
 
-    expect(
-      kit.api.calls.where((call) => call.startsWith('import')),
-      hasLength(1),
-    );
+    expect(kit.core.called('capabilities_import'), hasLength(1));
     expect(kit.connected.sync.firstOpen, isNull);
-    expect(kit.api.code[kit.api.idOf('github.json')], before);
+    expect(jsonDecode(kit.core.codeOf('github.json')), jsonDecode(before));
     expect(kit.links.applied, contains(null));
   });
 
@@ -146,12 +145,9 @@ void main() {
     await kit.connected.sync.firstOpen!.hosts.first.takeOver!();
     await settle(tester);
 
-    expect(
-      kit.api.calls.where((call) => call.startsWith('import')),
-      hasLength(1),
-    );
+    expect(kit.core.called('capabilities_import'), hasLength(1));
     expect(kit.connected.sync.firstOpen, isNull);
-    expect(kit.api.code[kit.api.idOf('github.json')], before);
+    expect(jsonDecode(kit.core.codeOf('github.json')), jsonDecode(before));
     expect(kit.links.applied, contains(null));
   });
 
@@ -168,7 +164,7 @@ void main() {
 
     expect(kit.connected.sync.firstOpen, isNull);
     expect(find.text('Start empty'), findsNothing);
-    expect(kit.api.mcp, isEmpty);
+    expect(kit.core.tree.mcpServers, isEmpty);
     expect(kit.links.hosts[null]!.blocks[github], before);
     expect(inSidebar('github'), findsOneWidget);
   });
@@ -176,9 +172,8 @@ void main() {
   testWidgets('a skill’s Page and other files say why the skill waits, '
       'naming the file that holds it', (tester) async {
     await show(tester);
-    final script = kit.api.idOf('scripts/budget_check.py');
-    kit.api.code[script] = 'import sys\noops\n';
-    kit.connected.sync.edited();
+    const script = 'scripts/budget_check.py';
+    kit.core.setCode(script, 'import sys\noops\n');
     await settle(tester);
 
     await tester.tap(inSidebar('budget-check'));
@@ -197,8 +192,7 @@ void main() {
       'Not sent until the error in budget_check.py is fixed',
     );
 
-    kit.api.code[script] = 'import sys\n';
-    kit.connected.sync.edited();
+    kit.core.setCode(script, 'import sys\n');
     await settle(tester);
     expect(find.byKey(const Key('held back')), findsNothing);
   });
@@ -207,11 +201,20 @@ void main() {
     'a Page that links GitHub says which host cannot read the links',
     (tester) async {
       await show(tester);
-      kit.api.githubLinks.add(kit.api.idOf('Code review'));
       kit.links.githubStatuses[null] = const BridgeGitHubStatus(
         state: .signedOut,
       );
-      await kit.connected.state.load();
+      final source = kit.core.addRepository(
+        kit.core.areas.first.id,
+        watershedRepository,
+      );
+      final open = kit.core
+          .now((bridge) => bridge.sourceTabs(sourceId: source))
+          .firstWhere((tab) => tab.list == .pullRequests);
+      kit.core.writeInto(
+        'Code review',
+        '[Open](liquid://source/$source/pulls/${open.id})',
+      );
       await settle(tester);
 
       expect(

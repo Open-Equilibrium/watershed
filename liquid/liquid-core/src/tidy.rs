@@ -61,7 +61,7 @@ impl<S: Store> Workspace<S> {
             chunks,
             snapshot,
         } = packed;
-        let begun = |loaded: &crate::workspace::Loaded| loaded.begun.is_some();
+        let begun = |loaded: &crate::workspace::Loaded| loaded.chunks == 0;
         let bytes = snapshot.len();
         if self.docs.get(&document).is_some_and(begun)
             || !self.store.replace(&document, &chunks, snapshot)?

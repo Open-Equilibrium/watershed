@@ -24,7 +24,8 @@ fn a_document_is_replaced_by_its_packed_form_only_while_nothing_was_added() {
     let (_, page) = new_page(&mut w);
     let (block, _) = add_text(&mut w, &page, None, "");
     let document = Document::Page(page.clone());
-    typing(&mut w, &page, &block, &"a".repeat(LOOSE_CHUNKS - 2));
+    let first = "a".repeat(LOOSE_CHUNKS - w.store.chunks(&document).unwrap().len());
+    typing(&mut w, &page, &block, &first);
     assert_eq!(w.loose_documents().unwrap(), []);
     typing(&mut w, &page, &block, "0123456789");
     assert_eq!(
@@ -52,7 +53,6 @@ fn a_document_is_replaced_by_its_packed_form_only_while_nothing_was_added() {
     w.revert(&Actor::Person(PersonId::new("benni")), &[chosen])
         .unwrap();
     let text = text_of(&mut w, &page, &block).unwrap();
-    let first = "a".repeat(LOOSE_CHUNKS - 2);
     assert_eq!(text, format!("dc9876543210{first}"));
 }
 

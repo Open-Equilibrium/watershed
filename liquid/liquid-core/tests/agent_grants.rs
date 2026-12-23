@@ -109,7 +109,7 @@ fn only_live_grants_write_within_both_roles_and_the_granted_area() {
         "not_allowed"
     );
     assert_eq!(w.agent_grants().unwrap(), before);
-    let pages = call(&mut w, "pages", json!({})).unwrap();
+    let pages = call(&mut w, "pages", json!({})).unwrap()["pages"].take();
     assert_eq!(pages.as_array().unwrap().len(), 1);
     assert_eq!(pages[0]["title"], "Budget");
     assert_eq!(add(&mut w, "Office").unwrap_err().code, "not_found");

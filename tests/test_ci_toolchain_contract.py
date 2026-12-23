@@ -1,4 +1,3 @@
-import itertools
 import json
 import os
 import re
@@ -9,6 +8,8 @@ import tempfile
 import tomllib
 import unittest
 from pathlib import Path
+
+from scripts.mac_check import all_steps, field, jobs, run_text
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -46,6 +47,18 @@ exit 0
 STUB_FLUTTER = """#!/bin/sh
 printf '|%s\\n' "$*" >> "$STUB_LOG"
 mkdir -p coverage
+report=/dev/null
+for arg; do
+  case "$arg" in
+    json:*) report="${arg#json:}"; : > "$report" ;;
+    "$STUB_ABSENT") ;;
+    test/*)
+      id=$((id + 1)); skipped=false; [ "$arg" = "$STUB_SKIPPED" ] && skipped=true
+      printf '{"type":"suite","suite":{"id":%s,"path":"%s/%s"}}\\n' $id "$PWD" "$arg" >> "$report"
+      printf '{"type":"testStart","test":{"id":%s,"suiteID":%s,"name":"loading"}}\\n{"type":"testDone","testID":%s,"hidden":true,"skipped":false}\\n' "1$id" $id "1$id" >> "$report"
+      printf '{"type":"testStart","test":{"id":%s,"suiteID":%s,"name":"works"}}\\n{"type":"testDone","testID":%s,"hidden":false,"skipped":%s}\\n' "2$id" $id "2$id" $skipped >> "$report" ;;
+  esac
+done
 printf 'SF:lib/a.dart\\nDA:1,%s\\nDA:2,%s\\nLF:2\\nLH:0\\nend_of_record\\n' $STUB_HITS > coverage/lcov.info
 """
 STUB_ZSTD = '#!/bin/sh\nif [ "$1" = -dc ]; then cat "$2"; else cat > "$4"; fi\n'
@@ -73,7 +86,7 @@ GATES = {
     "Analyze the Liquid app": ("liquid-checks", None, "flutter analyze"),
     "Run a shard of the Liquid app tests": ("liquid", None, "node scripts/gate.mjs --ci dart-shard"),
     "Check the Liquid app coverage": ("liquid-coverage", None, "node scripts/gate.mjs --ci dart-coverage"),
-    "Test the Liquid app": ("macos-liquid", MAC_FLUTTER, "node scripts/gate.mjs --ci flutter"),
+    "Run the platform-dependent Liquid app tests": ("macos-liquid", MAC_FLUTTER, "node scripts/gate.mjs --ci flutter-platform"),
     "Check the Liquid key helper": ("macos-liquid", MAC_APP, "sh liquid/app/macos/LiquidKey/test.sh"),
     "Build the Liquid macOS app": ("macos-liquid", MAC_APP, "flutter build macos --debug"),
     "Check the Liquid app worker": (
@@ -81,7 +94,10 @@ GATES = {
     "Check that the app ships no test entry": ("macos-liquid", MAC_APP, "node scripts/run-python.mjs scripts/check_release_bundle.py "
                                                "liquid/app/build/macos/Build/Products/Debug/Liquid.app"),
     "Run the Liquid macOS app tests": ("macos-liquid", MAC_APP,
-                                       "xcodebuild test -workspace macos/Runner.xcworkspace -scheme Runner -destination 'platform=macOS'"),
+                                       "xcodebuild test -workspace macos/Runner.xcworkspace -scheme Runner -destination 'platform=macOS' "
+                                       "LIQUID_TEST_IDENTITY=.tests"),
+    "Start the Liquid macOS app": ("macos-liquid", MAC_APP, "sh liquid/app/macos/RunnerTests/start.sh "
+                                   "liquid/app/build/macos/Build/Products/Debug/Liquid.app"),
 }
 
 
@@ -89,53 +105,12 @@ def workflow_text() -> str:
     return (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
 
 
-def jobs(workflow: str) -> dict[str, list[str]]:
-    result: dict[str, list[str]] = {}
-    for line in workflow.split("\njobs:\n", 1)[1].splitlines():
-        if re.fullmatch(r"  [\w-]+:", line):
-            result[line.strip(" :")] = []
-        else:
-            result[list(result)[-1]].append(line)
-    return result
-
-
-def all_steps(workflow: str) -> dict[str, dict[str, list[str]]]:
-    anchors, result = {}, {}
-    for job, lines in jobs(workflow).items():
-        steps = []
-        for line in lines[lines.index("    steps:") + 1:]:
-            if line.startswith("      - "):
-                steps.append([line])
-            elif steps:
-                steps[-1].append(line)
-        result[job] = {}
-        for step in steps:
-            head = step[0][8:]
-            if head.startswith("&"):
-                step = anchors[head[1:]] = [f"      - {step[1].strip()}", *step[2:]]
-            elif head.startswith("*"):
-                step = anchors[head[1:]]
-            result[job][step[0].removeprefix("      - name: ")] = step
-    return result
-
-
 def step_lines(workflow: str, name: str, job: str | None = None) -> list[str]:
     return next(steps[name] for other, steps in all_steps(workflow).items() if job in (None, other) and name in steps)
 
 
-def field(lines: list[str], key: str) -> str | None:
-    return next((line.split(": ", 1)[1] for line in lines if re.match(rf"\s+(- )?{key}: ", line)), None)
-
-
 def step_run(workflow: str, name: str, job: str | None = None) -> str:
-    lines = step_lines(workflow, name, job)
-    start = next(index for index, line in enumerate(lines) if line.startswith("        run:"))
-    style = lines[start][13:].strip()
-    if style not in ("|", ">-"):
-        return style
-    body = list(itertools.takewhile(lambda line: line.startswith("          ") or not line.strip(), lines[start + 1:]))
-    body = [line[10:] for line in body]
-    return (" " if style == ">-" else "\n").join(body).strip()
+    return run_text(step_lines(workflow, name, job))
 
 
 class CiWorkflowContractTest(unittest.TestCase):
@@ -156,7 +131,8 @@ class CiWorkflowContractTest(unittest.TestCase):
         self.assertIn("lychee --no-progress --offline --include-fragments -- @docs",
                       step_run(workflow, "Check documentation links", "checks"))
         app = list(steps["macos-liquid"])
-        for later in ("Check that the app ships no test entry", "Run the Liquid macOS app tests"):
+        for later in ("Check that the app ships no test entry", "Run the Liquid macOS app tests",
+                      "Start the Liquid macOS app"):
             self.assertLess(app.index("Build the Liquid macOS app"), app.index(later))
         self.assertIn(f"  COVERAGE_EXCLUSIONS: '{EXCLUSIONS}'\n", workflow)
 
@@ -248,7 +224,7 @@ class CiWorkflowContractTest(unittest.TestCase):
         hook = (ROOT / "liquid/app/hook/build.dart").read_text(encoding="utf-8")
         target = re.search(r"'CARGO_TARGET_DIR': input\.packageRoot\s*\.resolve\('([^']+)'\)", hook)[1]
         for job, builds in (("liquid", ("Run a shard of the Liquid app tests",)),
-                            ("macos-liquid", ("Test the Liquid app", "Build the Liquid macOS app"))):
+                            ("macos-liquid", ("Run the platform-dependent Liquid app tests", "Build the Liquid macOS app"))):
             names = list(all_steps(workflow)[job])
             for step in ("Restore Rust build", "Save Rust build"):
                 self.assertEqual((ROOT / "liquid/app" / target).resolve(), ROOT / field(step_lines(workflow, step, job), "path"))
@@ -342,7 +318,8 @@ class CiWorkflowContractTest(unittest.TestCase):
                 result = subprocess.run(["node", str(root / "scripts/gate.mjs"), "--ci", suite], capture_output=True,
                                         env={**os.environ, "PATH": f"{root / 'bin'}:{os.environ['PATH']}", "STUB_LOG": str(log),
                                              "STUB_METADATA": json.dumps({"packages": packages}), "GATE_BASE": "HEAD",
-                                             "COVERAGE_EXCLUSIONS": EXCLUSIONS, "STUB_FAIL": "", "STUB_HITS": "1 1", **env})
+                                             "COVERAGE_EXCLUSIONS": EXCLUSIONS, "STUB_FAIL": "", "STUB_HITS": "1 1",
+                                             "STUB_SKIPPED": "", "STUB_ABSENT": "", **env})
                 return result.returncode, [line for line in log.read_text().splitlines() if "|metadata" not in line]
 
             runner = 'target."cfg(all())".runner = ' + json.dumps(["node", str(root / "scripts/run-isolated-rust-test.mjs")]).replace(", ", ",")
@@ -354,7 +331,6 @@ class CiWorkflowContractTest(unittest.TestCase):
                 f"1|llvm-cov report --fail-under-lines 85 --ignore-filename-regex {EXCLUSIONS} --show-missing-lines"]))
             worker = "|build --locked -p liquid-app-runtime --features worker,unconfined-for-tests"
             self.assertEqual(gate("windows"), (0, [f"|{nextest} -p meta-harness-core"]))
-            self.assertEqual(gate("flutter"), (0, [worker, "|test --concurrency=3 test"]))
             for suite in ("coverage", "windows"):
                 self.assertNotEqual(gate(suite, STUB_FAIL="nextest")[0], 0)
             shards, build = root / "target/shards", "build -p liquid-app-runtime --features worker,unconfined-for-tests --locked"
@@ -390,7 +366,7 @@ class CiWorkflowContractTest(unittest.TestCase):
                     self.assertEqual(gate(suite, SHARD=shard)[1], [])
                     self.assertNotEqual(gate(suite, SHARD=shard)[0], 0)
 
-            commit("liquid/app/test/a_test.dart", "liquid/app/test/b/b_test.dart", "liquid/app/test/c_test.dart", "liquid/app/test/fixture.dart")
+            commit("liquid/app/test/a_test.dart", "liquid/app/test/b/b_test.dart", "liquid/app/test/core_workspace_test.dart", "liquid/app/test/fixture.dart")
             reports = root / "liquid/app/coverage/shards"
 
             def dart_shards(first: str, second: str) -> list[str]:
@@ -399,11 +375,12 @@ class CiWorkflowContractTest(unittest.TestCase):
                 self.assertEqual([code for code, _ in runs], [0, 0])
                 return [line for _, log in runs for line in log]
 
+            flutter = f"test --concurrency=3 --file-reporter json:{root / 'liquid/app/coverage/report.json'}"
             ran = dart_shards("0 2", "3 0")
             self.assertEqual(ran[::2], [worker, worker])
-            self.assertTrue(all(line.startswith("|test --concurrency=3 --coverage test/") for line in ran[1::2]))
+            self.assertTrue(all(line.startswith(f"|{flutter} --coverage test/") for line in ran[1::2]))
             self.assertEqual(sorted(word for line in ran for word in line.split() if "test/" in word),
-                             ["test/a_test.dart", "test/b/b_test.dart", "test/c_test.dart"])
+                             ["test/a_test.dart", "test/b/b_test.dart", "test/core_workspace_test.dart"])
             self.assertEqual(gate("dart-coverage")[0], 0)
             self.assertEqual((root / "liquid/app/coverage/lcov.info").read_text(),
                              "SF:lib/a.dart\nDA:1,3\nDA:2,2\nLF:2\nLH:2\nend_of_record\n")
@@ -418,11 +395,25 @@ class CiWorkflowContractTest(unittest.TestCase):
             commit("liquid/app/test/d_test.dart")
             self.assertNotEqual(gate("dart-coverage")[0], 0)
             self.assertNotEqual(gate("dart-shard", SHARD="9/9")[0], 0)
+            (root / "liquid/app/test/e_test.dart").write_text("skip: !Platform.isMacOS\n")
+            (root / "liquid/app/test/fixture.dart").write_text("Platform.isMacOS; Directory.systemTemp;\n")
+            (root / "liquid/app/test/a_test.dart").write_text("import 'fixture.dart';\n")
+            commit()
+            both = f"|{flutter} test/core_workspace_test.dart test/e_test.dart"
+            self.assertEqual(gate("flutter-platform"), (0, [worker, both]))
+            for hidden in ("STUB_SKIPPED", "STUB_ABSENT"):
+                self.assertEqual(gate("dart-shard", SHARD="1/1", **{hidden: "test/e_test.dart"})[0], 0)
+                self.assertNotEqual(gate("dart-shard", SHARD="1/1", **{hidden: "test/a_test.dart"})[0], 0)
+                self.assertNotEqual(gate("flutter-platform", **{hidden: "test/e_test.dart"})[0], 0)
+            commit("liquid/app/test/a_test.dart", "liquid/app/test/e_test.dart")
+            self.assertEqual(gate("flutter-platform", GATE_BASE="HEAD~1"), (0, [worker, f"|{flutter} test/e_test.dart"]))
             commit("liquid/app/test/a_test.dart")
-            self.assertEqual(gate("flutter", GATE_BASE="HEAD~1"), (0, [worker, "|test --concurrency=3 test/a_test.dart"]))
+            self.assertEqual(gate("flutter-platform", GATE_BASE="HEAD~1"), (0, [worker, both]))
             commit("liquid/app/test/a_test.dart", "scripts/check-new.mjs")
-            self.assertEqual(gate("flutter", GATE_BASE="HEAD~1"), (0, [worker, "|test --concurrency=3 test"]))
+            self.assertEqual(gate("flutter-platform", GATE_BASE="HEAD~1"), (0, [worker, both]))
             self.assertEqual(gate("windows", GATE_BASE="HEAD~1"), (0, [f"|{nextest} -p meta-harness-core"]))
+            (root / "liquid/app/test/core_workspace_test.dart").unlink()
+            self.assertNotEqual(gate("flutter-platform")[0], 0)
 
     def test_runs_cover_main_pull_requests_and_requests_and_supersede_stale_ones(self) -> None:
         workflow = workflow_text()

@@ -180,10 +180,7 @@ impl<S: Store> Workspace<S> {
         reads: &BTreeSet<Used>,
     ) -> Result<bool, Error> {
         let workspace = self.doc(&Document::Workspace)?;
-        if model::child(workspace, &ROOT, REGISTRY).is_none() {
-            model::create_maps(workspace, &[REGISTRY])?;
-        }
-        let map = model::child(workspace, &ROOT, REGISTRY).ok_or(Error::NotFound)?;
+        let map = model::top(workspace, REGISTRY)?;
         let known = key(page, block);
         let encoded = encode(reads);
         let stored = workspace
@@ -242,7 +239,40 @@ impl<S: Store> Workspace<S> {
         }
         let tables = self.migrate_each(&pages, Self::migrate_tables);
         let sections = self.migrate_each(&pages, Self::migrate_sections);
-        Ok(tables && sections)
+        let rows = self.pages_beside_the_live(&mut pages)?;
+        let entries = self.migrate_each(&pages, Self::migrate_entries);
+        Ok(tables && sections && rows && entries)
+    }
+
+    fn pages_beside_the_live(&mut self, pages: &mut Vec<PageId>) -> Result<bool, Error> {
+        for area in self.all_areas()? {
+            let doc = self.doc(&Document::Area(area.id))?;
+            for (page, _, deleted) in model::placements(doc, model::PAGES) {
+                let page = PageId::stored(&page);
+                let document = Document::Page(page.clone());
+                if deleted && !self.store.chunks(&document)?.is_empty() {
+                    pages.push(page);
+                }
+            }
+        }
+        let mut complete = true;
+        let doc = self.doc(&Document::Workspace)?;
+        for (table, _, deleted) in model::placements(doc, model::TABLES) {
+            let table = BlockId::stored(&table);
+            let held = self.visiting(Document::Table(table.clone()), |w| {
+                let mut held = w.pages_of_gone_rows(&table)?;
+                if !deleted {
+                    held.extend(w.written_row_pages(&table)?);
+                }
+                Ok(held)
+            });
+            match held {
+                Ok(held) => pages.extend(held),
+                Err(Error::NotFound) if deleted => {}
+                Err(_) => complete = false,
+            }
+        }
+        Ok(complete)
     }
 
     fn migrate_each(
@@ -290,6 +320,13 @@ impl<S: Store> Workspace<S> {
             removed.extend(unindexed(&mut self.store, Found::Text, block.as_str())?);
         }
         self.store.index(&removed, None)
+    }
+
+    fn migrate_entries(&mut self, page: &PageId) -> Result<(), Error> {
+        if !crate::entry_map::complete(self.page_doc(page)?)? {
+            return Ok(());
+        }
+        self.write_migrated(Written::default().also(vec![Document::Page(page.clone())]))
     }
 
     fn write_migrated(&mut self, written: Written) -> Result<(), Error> {

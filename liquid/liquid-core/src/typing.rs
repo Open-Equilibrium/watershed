@@ -370,6 +370,7 @@ impl<S: Store> Workspace<S> {
             area,
             parent: None,
             title: name(),
+            table: None,
         };
         let Created::Page(page) = done(self, page)? else {
             return Err(Error::NotFound);

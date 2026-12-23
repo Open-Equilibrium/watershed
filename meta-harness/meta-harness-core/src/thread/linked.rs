@@ -434,6 +434,8 @@ impl Reader {
                 earlier: self.earlier(),
                 oldest: self.oldest(),
             })));
+        } else if self.window.full {
+            frames.push(LinkedThreadFrame::Earlier(self.earlier()));
         }
         if self.failure.is_some() {
             frames.push(LinkedThreadFrame::Failure(self.failure.clone()));

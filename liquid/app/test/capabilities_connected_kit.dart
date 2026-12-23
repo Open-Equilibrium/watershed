@@ -5,25 +5,19 @@ import 'package:liquid/src/agent_hosts/agent_hosts.dart';
 import 'package:liquid/src/capabilities/connected.dart';
 import 'package:liquid/src/capabilities/sync_report.dart';
 import 'package:liquid/src/rust/api/capabilities.dart';
-import 'package:liquid/src/rust/api/capabilities_area.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'capabilities_host_fake.dart';
-import 'capabilities_workspace_fake.dart';
-import 'fake_workspace.dart';
+import 'capabilities_kit.dart';
+import 'core_workspace.dart';
 
-const mine = BridgeFollows(workspace: capsArea, name: 'Studio North');
 const githubJson = '{"command":"gh","env":{"GITHUB_TOKEN":null}}';
 
-class _Workspace() extends FakeWorkspace {
-  @override
-  Future<List<BridgeCodeReview>> capabilitiesCodeReviews() async => const [];
-}
-
 class ConnectedKit() {
-  late FakeCapabilities api;
+  late CoreWorkspace core;
+  late BridgeFollows mine;
   late FakeHostLinks links;
   late ConnectedCapabilities connected;
 
@@ -37,13 +31,14 @@ class ConnectedKit() {
     void Function(ConnectedKit kit)? arrange,
   }) async {
     await tester.binding.setSurfaceSize(size);
-    final fake = _Workspace();
-    api = FakeCapabilities(fake);
+    core = CoreWorkspace();
     if (seed) {
-      await api.seed();
-      api.code[api.idOf('github.json')] = githubJson;
+      core
+        ..seed()
+        ..setCode('github.json', githubJson);
     }
-    final workspace = WorkspaceState(fake);
+    mine = BridgeFollows(workspace: core.tree.area, name: 'Studio North');
+    final workspace = WorkspaceState(core.bridge);
     workspace.open.value = await workspace.start();
     final buildFollows = buildBlocks == null ? other : mine;
     links = FakeHostLinks()
@@ -69,11 +64,10 @@ class ConnectedKit() {
       bridge: FakeBridge(),
       save: (_) async {},
       links: links,
-      workspaces: () => (all: const [mine, other], current: mine),
+      workspaces: () => (all: [mine, other], current: mine),
     );
     connected = ConnectedCapabilities(
       workspace: workspace,
-      api: api,
       hosts: hosts,
       folder: folder,
     );

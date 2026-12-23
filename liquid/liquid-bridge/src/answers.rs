@@ -2,10 +2,11 @@ use std::path::Path;
 
 use liquid_core::{
     AreaId, BlockId, Error, FieldId, Found, GroupUnit, Hit, PageId, Permission, RowId, RowPlace,
-    RowQuery, ViewId, Workspace,
+    RowQuery, SubGrouping, SubGroups, ViewId, Workspace,
 };
 
-use crate::api::joined::{BridgeJoinedTable, BridgeJoinedTables};
+use crate::api::database::BridgeRow;
+use crate::api::joined::{BridgeConversion, BridgeJoinedTable, BridgeJoinedTables};
 use crate::api::role::BridgeRoleAllows;
 use crate::api::workspace::{
     BridgeAnswer, BridgeFound, BridgeHit, BridgeQuery, BridgeQueryKind as Kind, BridgeShown,
@@ -13,7 +14,7 @@ use crate::api::workspace::{
 use crate::given::{each_given, given, window};
 use crate::message::message;
 use crate::mirror::Mirror;
-use crate::mirror::database::{filter, filters, sorts, totals};
+use crate::mirror::database::{filters, sorts, totals};
 use crate::replica_store::Replica;
 use crate::threads;
 
@@ -90,7 +91,7 @@ impl<'a> Asked<'a> {
         Ok(RowQuery {
             sorts: sorts(&query.sorts)?,
             filters: filters(&query.filters)?,
-            within: query.within.as_ref().map(filter).transpose()?,
+            within: filters(&query.within)?,
             start: self.start,
             limit: self.limit,
             unit: query
@@ -108,6 +109,28 @@ impl<'a> Asked<'a> {
     ) -> Result<RowQuery, Unread> {
         let page: Option<PageId> = given(&self.query.page, "page")?;
         Ok(workspace.on_page(page.as_ref(), table, self.asked_rows()?)?)
+    }
+
+    fn sub_groups(
+        &self,
+        workspace: &mut Workspace<Replica>,
+        field: &FieldId,
+        sub: &SubGrouping,
+        answer: BridgeAnswer,
+    ) -> Result<BridgeAnswer, Unread> {
+        let Some(view) = self.view()? else {
+            let table = self.block()?;
+            let query = self.rows(workspace, &table)?;
+            return Ok(split(
+                workspace.sub_groups(&table, &query, field, sub)?,
+                answer,
+            ));
+        };
+        let (page, query) = (self.page()?, self.asked_rows()?);
+        let asked = (field, sub);
+        let owner = &Permission::Owner;
+        let found = workspace.joined_sub_groups(owner, &page, &view, &query, asked)?;
+        Ok(split(found, answer))
     }
 
     pub(crate) fn answer(
@@ -236,8 +259,23 @@ impl<'a> Asked<'a> {
             Kind::Conversion => {
                 let field: FieldId = given(&self.query.field, "field")?;
                 let kind = self.query.field_kind.ok_or("the field kind is missing")?;
-                let told = workspace.conversion(&self.block()?, &field, kind.mirror())?;
+                let told = workspace.conversion(
+                    &self.block()?,
+                    &field,
+                    kind.mirror(),
+                    self.query.several,
+                )?;
                 answer.conversion = Some(told.mirror());
+            }
+            Kind::Surplus => {
+                let field: FieldId = given(&self.query.field, "field")?;
+                let found = workspace.surplus(&self.block()?, &field, self.start, self.limit)?;
+                answer.conversion = Some(BridgeConversion {
+                    values: found.rows.mirror(),
+                    fitting: (found.rows - found.count).mirror(),
+                    kept: Vec::new(),
+                });
+                answer.rows = found.shown.mirror();
             }
             Kind::Rows if self.query.view.is_some() => {
                 let (page, view) = (self.page()?, self.view()?.ok_or("view is missing")?);
@@ -283,6 +321,9 @@ impl<'a> Asked<'a> {
             }
             Kind::Groups => {
                 let field: FieldId = given(&self.query.field, "field")?;
+                if let Some(sub) = &self.query.sub {
+                    return self.sub_groups(workspace, &field, &sub.to_core()?, answer);
+                }
                 if let Some(view) = self.view()? {
                     let (page, query) = (self.page()?, self.asked_rows()?);
                     let found = workspace.joined_groups(
@@ -302,9 +343,18 @@ impl<'a> Asked<'a> {
                 answer.groups = found.groups.mirror();
                 answer.follows = found.uses.mirror();
             }
-            Kind::Tables => (answer.count, answer.tables) = self.part(workspace.tables()?),
+            Kind::Tables => (answer.count, answer.tables) = self.part(workspace.every_table()?),
             Kind::Automations => {
-                (answer.count, answer.automations) = self.part(workspace.automations()?);
+                let automations = workspace.automations()?;
+                answer.count = automations.len().mirror();
+                for automation in self.within(automations) {
+                    let stopped = workspace.stop_reason(&automation)?;
+                    let mut shown = automation.mirror();
+                    if let Some(last) = &mut shown.last {
+                        last.stopped = stopped;
+                    }
+                    answer.automations.push(shown);
+                }
             }
             Kind::Apps => answer.apps = workspace.apps()?.mirror(),
             Kind::App => {
@@ -315,7 +365,16 @@ impl<'a> Asked<'a> {
                 answer.app = workspace.agent_draft(&self.block()?)?.map(Mirror::mirror);
             }
             Kind::Roles => (answer.count, answer.roles) = self.part(workspace.roles()?),
-            Kind::Proposals => answer.proposals = workspace.proposals()?.mirror(),
+            Kind::Proposals => {
+                for proposal in workspace.proposals()? {
+                    let under = workspace.proposed_under(&proposal)?;
+                    let mut shown: crate::api::workspace::BridgeProposal = proposal.mirror();
+                    if let Some(under) = under {
+                        (shown.under, shown.joins) = (Some(under.title), under.template);
+                    }
+                    answer.proposals.push(shown);
+                }
+            }
             Kind::AgentGrants => {
                 let mut grants = workspace.agent_grants()?;
                 for grant in &mut grants {
@@ -415,6 +474,16 @@ impl From<Error> for Unread {
     }
 }
 
+fn split<R: Mirror<BridgeRow>>(found: SubGroups<R>, answer: BridgeAnswer) -> BridgeAnswer {
+    BridgeAnswer {
+        groups: found.groups.mirror(),
+        subs: found.subs.mirror(),
+        count: found.left.mirror(),
+        follows: found.uses.mirror(),
+        ..answer
+    }
+}
+
 fn nothing() -> BridgeAnswer {
     BridgeAnswer {
         dependents: Vec::new(),
@@ -442,6 +511,7 @@ fn nothing() -> BridgeAnswer {
         rows: Vec::new(),
         row_page: None,
         groups: Vec::new(),
+        subs: Vec::new(),
         hits: Vec::new(),
         tables: Vec::new(),
         shown: Vec::new(),

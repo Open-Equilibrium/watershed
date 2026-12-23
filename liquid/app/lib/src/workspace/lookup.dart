@@ -1,9 +1,15 @@
 import '../rust/api/database.dart';
 import '../rust/api/source.dart';
+import '../rust/api/templates.dart';
 import '../rust/api/workspace.dart';
 import 'explorer.dart' show untitled;
 
 String titled(String? name) => name == null || name.isEmpty ? untitled : name;
+
+extension OptionLookup on Iterable<BridgeOption> {
+  BridgeOption? byId(String? id) =>
+      where((option) => option.id == id).firstOrNull;
+}
 
 extension FieldById on Iterable<BridgeField> {
   BridgeField? byId(String? id) => where((field) => field.id == id).firstOrNull;
@@ -31,6 +37,11 @@ extension TabById on Iterable<BridgeTab> {
 
 extension PageById on Iterable<BridgePage> {
   BridgePage? byId(String? id) => where((page) => page.id == id).firstOrNull;
+}
+
+extension TemplateById on Iterable<BridgeTemplateEntry> {
+  BridgeTemplateEntry? byId(String? id) =>
+      where((template) => template.id == id).firstOrNull;
 }
 
 extension AreaById on Iterable<BridgeArea> {

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
@@ -89,31 +91,46 @@ class const SetupControl({
             height: 26,
             padding: const .symmetric(horizontal: WsMetrics.space3),
             decoration: roundedBox(value == null ? null : ws.accentSubtle),
-            child: Row(
-              mainAxisSize: .min,
-              children: [
-                Icon(
-                  icon,
-                  size: 14,
-                  color: value == null ? ws.textMuted : ws.accent,
-                ),
-                const SizedBox(width: WsMetrics.space2),
-                Text(
-                  value == null ? label : '$label:',
-                  style: compactStyle(ws.textMuted),
-                ),
-                if (value != null) ...[
-                  const SizedBox(width: WsMetrics.space1),
-                  Flexible(
+            child: LayoutBuilder(
+              builder: (_, room) => Row(
+                mainAxisSize: .min,
+                children: [
+                  Icon(
+                    icon,
+                    size: 14,
+                    color: value == null ? ws.textMuted : ws.accent,
+                  ),
+                  const SizedBox(width: WsMetrics.space2),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: math.max(
+                        0,
+                        room.maxWidth -
+                            14 -
+                            WsMetrics.space2 -
+                            (value == null ? 0 : WsMetrics.space1),
+                      ),
+                    ),
                     child: Text(
-                      value,
+                      value == null ? label : '$label:',
                       maxLines: 1,
                       overflow: .ellipsis,
-                      style: compactStyle(ws.text),
+                      style: compactStyle(ws.textMuted),
                     ),
                   ),
+                  if (value != null) ...[
+                    const SizedBox(width: WsMetrics.space1),
+                    Flexible(
+                      child: Text(
+                        value,
+                        maxLines: 1,
+                        overflow: .ellipsis,
+                        style: compactStyle(ws.text),
+                      ),
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),
@@ -292,8 +309,11 @@ class const ClosedTablesNote({super.key}) extends StatelessWidget {
   }
 }
 
-class const TablePlaceholder(final String text, {super.key})
-    extends StatelessWidget {
+class const TablePlaceholder(
+  final String text, {
+  super.key,
+  final Widget? action,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -303,7 +323,16 @@ class const TablePlaceholder(final String text, {super.key})
       padding: const .all(WsMetrics.space4),
       alignment: .center,
       decoration: roundedBox(ws.subtle),
-      child: Text(text, textAlign: .center, style: compactStyle(ws.textMuted)),
+      child: Wrap(
+        alignment: .center,
+        crossAxisAlignment: .center,
+        spacing: WsMetrics.space3,
+        runSpacing: WsMetrics.space2,
+        children: [
+          Text(text, textAlign: .center, style: compactStyle(ws.textMuted)),
+          ?action,
+        ],
+      ),
     );
   }
 }

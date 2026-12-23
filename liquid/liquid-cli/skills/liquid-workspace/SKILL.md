@@ -8,6 +8,7 @@ description: For any work in the person's Liquid Workspace (Pages, Code document
 Work in the Workspace with Liquid's command line, `liq`. Run each command as `"{{LIQ}}" <command>` with the path written out in full (it contains spaces, so keep the quotes): do not store it in a variable, and do not pipe or chain commands.
 
 - Start with `"{{LIQ}}" status`. It names the Workspace, your Role and your Area; act only within them.
+- Find a Page with `"{{LIQ}}" pages --search <words>` instead of listing or reading every Page.
 - Read `"{{LIQ}}" help --agent` (or one topic: `workspace`, `tables`, `apps`) before a command you have not used.
 - A link `[<title>](liquid://page/<page>)` in a message names a Page: read it with `"{{LIQ}}" page read <page>`.
 - A link `[<name>](liquid://code/<code>)` names a Code document, such as a skill's file or an MCP server's config: read it with `"{{LIQ}}" code read <code>`, and change it with `"{{LIQ}}" code set <code>`, giving its whole new text on stdin.

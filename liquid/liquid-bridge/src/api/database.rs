@@ -29,6 +29,7 @@ pub enum BridgeCellKind {
     Checkbox,
     Files,
     Links,
+    Options,
     Agent,
     Id,
 }
@@ -41,6 +42,7 @@ pub struct BridgeLinkedRow {
     #[frb(default = false)]
     pub page: bool,
     pub shown_id: Option<String>,
+    pub table: Option<String>,
 }
 
 #[frb]
@@ -52,6 +54,8 @@ pub struct BridgeCell {
     pub checked: bool,
     pub files: Vec<BridgeMedia>,
     pub links: Vec<BridgeLinkedRow>,
+    #[frb(default = "const []")]
+    pub options: Vec<String>,
     pub worker: Option<BridgeWorker>,
     #[frb(default = false)]
     pub shared: bool,
@@ -74,6 +78,9 @@ pub enum BridgeMatch {
     Above,
     Below,
     ThisRow,
+    AnyOf,
+    AllOf,
+    NoneOf,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -99,6 +106,14 @@ pub enum BridgeLayout {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+pub struct BridgeGroupLimit {
+    pub field: String,
+    pub value: BridgeCell,
+    pub rows: i64,
+}
+
+#[frb]
+#[derive(Debug, Clone, PartialEq)]
 pub struct BridgeTab {
     pub id: String,
     pub name: String,
@@ -112,6 +127,11 @@ pub struct BridgeTab {
     pub filters: Vec<BridgeFilter>,
     pub folded: Vec<BridgeCell>,
     pub totals: Vec<BridgeFieldTotal>,
+    pub sub_group: Option<String>,
+    #[frb(default = "const []")]
+    pub sub_folded: Vec<BridgeCell>,
+    #[frb(default = "const []")]
+    pub limits: Vec<BridgeGroupLimit>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -133,12 +153,45 @@ pub struct BridgeFieldTotal {
     pub formula: Option<String>,
 }
 
+#[frb]
 #[derive(Debug, Clone, PartialEq)]
 pub struct BridgeGroup {
     pub value: BridgeCell,
     pub count: i64,
+    #[frb(default = 0)]
+    pub again: i64,
+    #[frb(default = 0)]
+    pub spread: i64,
     pub rows: Vec<BridgeRow>,
     pub totals: Vec<BridgeComputed>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct BridgeSubGroup {
+    pub group: BridgeGroup,
+    pub cells: Vec<BridgeSubCell>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct BridgeSubCell {
+    pub at: i64,
+    pub count: i64,
+    pub rows: Vec<BridgeRow>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct BridgeSubGrouping {
+    pub field: String,
+    pub folded: Vec<BridgeCell>,
+    pub hidden: Vec<BridgeCell>,
+    pub most: i64,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct BridgeRegroup {
+    pub field: String,
+    pub value: BridgeCell,
+    pub from: Option<BridgeCell>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -159,6 +212,8 @@ pub struct BridgeField {
     pub link: Option<String>,
     #[frb(default = "")]
     pub prefix: String,
+    #[frb(default = false)]
+    pub several: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

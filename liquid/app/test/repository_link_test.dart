@@ -13,36 +13,30 @@ import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'capabilities_host_fake.dart';
 import 'fake_backend.dart';
-import 'fake_workspace.dart';
 import 'focus_kit.dart';
 import 'repository_kit.dart';
 
-FakeWorkspace _workspace() => repositoryWorkspace(
+CoreRepository _repository() => CoreRepository(
   tabs: [
-    sourceTabOf('open', .pullRequests, 'Open'),
-    sourceTabOf('reviewing', .pullRequests, 'Reviewing'),
-    sourceTabOf('closed', .pullRequests, 'Closed'),
+    sourceTabOf(.pullRequests, 'Open'),
+    sourceTabOf(.pullRequests, 'Reviewing'),
+    sourceTabOf(.pullRequests, 'Closed'),
   ],
 );
 
 Future<void> _mount(
   WidgetTester tester,
-  WorkspaceState workspace, {
-  String? tab,
-}) async {
+  WorkspaceState workspace,
+  OpenPage open,
+) async {
   final session = SessionState(FakeAgentHost());
   addTearDown(session.dispose);
   await mountRepositoryList(
     tester,
     workspace,
+    open,
     session: session,
     reads: FakeReads(FakeGit(), hasCheckout: false),
-    open: .repository(
-      repositoryArea,
-      repositorySource,
-      .pullRequests,
-      tab: tab,
-    ),
   );
 }
 
@@ -80,27 +74,35 @@ void main() {
         null,
       ),
     );
-    final workspace = WorkspaceState(_workspace());
+    final core = _repository();
+    final workspace = WorkspaceState(core.bridge);
     addTearDown(workspace.dispose);
-    await _mount(tester, workspace);
+    await _mount(tester, workspace, core.page());
 
     await tester.tap(
-      find.byKey(const Key('view reviewing')),
+      find.byKey(Key('view ${core.tab('Reviewing')}')),
       buttons: kSecondaryMouseButton,
     );
     await tester.pumpAndSettle();
     await tap(tester, find.text('Copy link'));
 
-    expect(copied, '[Reviewing](liquid://source/source-1/pulls/reviewing)');
+    expect(
+      copied,
+      '[Reviewing](liquid://source/${core.source}/pulls/${core.tab('Reviewing')})',
+    );
   });
 
   testWidgets('a link opens its list on its View tab', (tester) async {
-    final workspace = WorkspaceState(_workspace());
+    final core = _repository();
+    final workspace = WorkspaceState(core.bridge);
     addTearDown(workspace.dispose);
-    await _mount(tester, workspace, tab: 'closed');
+    await _mount(tester, workspace, core.page(tab: core.tab('Closed')));
 
     final closed = tester.widget<Text>(
-      inside(find.byKey(const Key('view closed')), find.text('Closed')),
+      inside(
+        find.byKey(Key('view ${core.tab('Closed')}')),
+        find.text('Closed'),
+      ),
     );
     expect(closed.style?.fontWeight, WsMetrics.fwMedium);
   });
@@ -108,30 +110,34 @@ void main() {
   testWidgets('a link to another View tab of the open list selects that tab', (
     tester,
   ) async {
-    final workspace = WorkspaceState(_workspace());
+    final core = _repository();
+    final workspace = WorkspaceState(core.bridge);
     addTearDown(workspace.dispose);
-    await _mount(tester, workspace);
+    await _mount(tester, workspace, core.page());
 
-    await _mount(tester, workspace, tab: 'closed');
+    await _mount(tester, workspace, core.page(tab: core.tab('Closed')));
 
-    FontWeight? weight(String key, String name) => tester
-        .widget<Text>(inside(find.byKey(Key('view $key')), find.text(name)))
+    FontWeight? weight(String name) => tester
+        .widget<Text>(
+          inside(find.byKey(Key('view ${core.tab(name)}')), find.text(name)),
+        )
         .style
         ?.fontWeight;
-    expect(weight('closed', 'Closed'), WsMetrics.fwMedium);
-    expect(weight('open', 'Open'), isNot(WsMetrics.fwMedium));
+    expect(weight('Closed'), WsMetrics.fwMedium);
+    expect(weight('Open'), isNot(WsMetrics.fwMedium));
   });
 
   testWidgets('a Page link to a View tab opens that Source list on the tab', (
     tester,
   ) async {
-    final workspace = WorkspaceState(_workspace());
+    final core = _repository();
+    final workspace = WorkspaceState(core.bridge);
     addTearDown(workspace.dispose);
     await workspace.start(show: false);
     await tester.pumpAndSettle();
 
     expect(
-      workspace.openSourceTab(repositorySource, .pullRequests, 'closed'),
+      workspace.openSourceTab(core.source, .pullRequests, core.tab('Closed')),
       isTrue,
     );
 
@@ -139,10 +145,10 @@ void main() {
     expect(
       (open.area, open.source, open.list, open.tab),
       (
-        repositoryArea,
-        repositorySource,
+        core.area,
+        core.source,
         BridgeSourceList.pullRequests,
-        'closed',
+        core.tab('Closed'),
       ),
     );
   });

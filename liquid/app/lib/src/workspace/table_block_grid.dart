@@ -545,8 +545,16 @@ extension _TableBlockGrid on _TableBlockState {
                       ),
                     );
                   }
-                  if (at?.group case final index? when grouped != null) {
-                    final group = lines!.groups[index];
+                  if (at?.head case final head? when grouped != null) {
+                    final sub = head.sub;
+                    final group = sub?.group ?? head.group;
+                    final onto = (
+                      group: head.group.value,
+                      sub: sub?.group.value,
+                    );
+                    final shut = sub == null
+                        ? folds(_tab.folded, group.value)
+                        : folds(_tab.subFolded, group.value);
                     return ListenableBuilder(
                       listenable: _sideways,
                       builder: (context, _) => Padding(
@@ -555,28 +563,27 @@ extension _TableBlockGrid on _TableBlockState {
                         ),
                         child: DragTarget<String>(
                           onWillAcceptWithDetails: (offered) =>
-                              _groupRefusal(offered.data, group.value) == null,
-                          onAcceptWithDetails: (dropped) => unawaited(
-                            _groupDropped(dropped.data, group.value),
-                          ),
+                              _groupRefusal(offered.data, onto) == null,
+                          onAcceptWithDetails: (dropped) =>
+                              unawaited(_groupDropped(dropped.data, onto)),
                           builder: (context, _, refused) => GroupHeader(
                             note: switch (refused.firstOrNull) {
-                              final String row => _groupRefusal(
-                                row,
-                                group.value,
-                              ),
+                              final String row => _groupRefusal(row, onto),
                               _ => null,
                             },
                             label: GroupLabel(
-                              field: grouped,
+                              field: sub == null ? grouped : _splitting!,
                               value: group.value,
                               days: days,
                               numbers: numbers,
                               unit: groupUnitOf(_tab),
                             ),
-                            count: group.count,
-                            folded: folds(_tab, group.value),
-                            onToggle: () => _toggleFold(group.value),
+                            count: head.count,
+                            nested: sub != null,
+                            folded: shut,
+                            onToggle: () => sub == null
+                                ? _toggleFold(group.value)
+                                : _toggleSubFold(group.value),
                             numbers: numbers,
                           ),
                         ),
@@ -585,7 +592,7 @@ extension _TableBlockGrid on _TableBlockState {
                   }
                   final rowIndex = at?.row ?? shownLine;
                   final row = _rows.at(rowIndex);
-                  final key = row == null ? null : rowKey(row);
+                  final key = _rows.keyAt(rowIndex);
                   final hovered = key != null && key == _rowHandles.handleRow;
                   bool absent(int index) =>
                       row != null &&
@@ -712,7 +719,7 @@ extension _TableBlockGrid on _TableBlockState {
                                   content(
                                     field,
                                     cellOf(row, field.id),
-                                    _cells.uploadsOf(key!, field.id),
+                                    _cells.uploadsOf(rowKey(row), field.id),
                                     data.optionsIn(row, column),
                                   ),
                                   kind: field.kind,
@@ -739,7 +746,7 @@ extension _TableBlockGrid on _TableBlockState {
                         _rowHandles.hoverRow(key, hovered, region),
                     child: DragTarget<String>(
                       onWillAcceptWithDetails: (offered) =>
-                          _rowRefusal(offered.data, row) == null,
+                          _rowRefusal(offered.data, rowIndex) == null,
                       onAcceptWithDetails: (dropped) =>
                           unawaited(_rowDropped(dropped.data, rowIndex)),
                       builder: (context, offered, refused) => Stack(
@@ -772,7 +779,7 @@ extension _TableBlockGrid on _TableBlockState {
                                           : 0),
                                 ),
                                 child: Text(
-                                  _rowRefusal(dragged, row) ?? '',
+                                  _rowRefusal(dragged, rowIndex) ?? '',
                                   style: compactStyle(ws.textMuted),
                                 ),
                               ),

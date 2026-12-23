@@ -66,6 +66,7 @@ async fn post_upload(origin: &str, relative: &str, bytes: &[u8]) -> Result<(), S
     }
     let exchange = async {
         let mut stream = TcpStream::connect(address).await?;
+        stream.set_nodelay(true)?;
         let head = format!(
             "POST {relative} HTTP/1.1\r\nHost: {address}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
             bytes.len()

@@ -2,6 +2,7 @@ import 'package:intl/intl.dart';
 
 import '../rust/api/database.dart';
 import '../rust/api/media.dart';
+import 'lookup.dart';
 
 const emptyValue = BridgeCell(
   links: [],
@@ -20,14 +21,71 @@ BridgeCell checkedValue(bool checked) => _cell(.checkbox, checked: checked);
 
 BridgeCell filesValue(List<BridgeMedia> files) => _cell(.files, files: files);
 
+BridgeCell optionsValue(List<String> options) =>
+    options.isEmpty ? emptyValue : _cell(.options, options: options);
+
+List<String> heldValues(BridgeCell? cell) => switch (cell?.kind) {
+  .select => [?cell!.text],
+  .options => cell!.options,
+  .links => [for (final link in cell!.links) link.id],
+  _ => const [],
+};
+
+String? heldName(BridgeField field, BridgeCell? held, String id) =>
+    field.options.byId(id)?.name ??
+    held?.links.where((link) => link.id == id).firstOrNull?.name;
+
+String groupKey(BridgeCell value) => [
+  value.kind.name,
+  ?value.text,
+  if (value.kind == .number) value.number,
+  if (value.checked) value.checked,
+  for (final link in value.links) link.id,
+].join(' ');
+
+bool sameGroup(BridgeCell a, BridgeCell b) => groupKey(a) == groupKey(b);
+
+BridgeCell unnamed(BridgeCell value) => value.links.isEmpty
+    ? value
+    : _cell(
+        .links,
+        links: [
+          for (final link in value.links)
+            BridgeLinkedRow(id: link.id, name: ''),
+        ],
+      );
+
+BridgeCell toggledValue(BridgeField field, BridgeCell? value, String option) {
+  final held = heldValues(value);
+  return optionsValue([
+    for (final known in field.options)
+      if (held.contains(known.id) != (known.id == option)) known.id,
+  ]);
+}
+
+bool matchesSeveral(BridgeMatch match) => switch (match) {
+  .anyOf || .allOf || .noneOf => true,
+  _ => false,
+};
+
+BridgeMatch matchOf(BridgeField field, BridgeMatch match) => switch (match) {
+  _ when !field.several || field.kind != .select => match,
+  .is_ => .anyOf,
+  .isNot => .noneOf,
+  _ => match,
+};
+
 BridgeCell _cell(
   BridgeCellKind kind, {
   String? text,
   double number = 0,
   bool checked = false,
   List<BridgeMedia> files = const [],
+  List<String> options = const [],
+  List<BridgeLinkedRow> links = const [],
 }) => BridgeCell(
-  links: const [],
+  links: links,
+  options: options,
   kind: kind,
   text: text,
   number: number,

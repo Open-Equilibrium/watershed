@@ -7,6 +7,7 @@ extension _TableBlockData on _TableBlockState {
     filters: widget.fullPage ? const <BridgeFilter>[] : _tab.filters,
     search: _search.isEmpty ? null : _search,
     grouped: _grouping,
+    split: _splitting,
   );
 
   Future<void> _totalsChanged() async {
@@ -35,6 +36,11 @@ extension _TableBlockData on _TableBlockState {
     _ => null,
   };
 
+  BridgeField? get _splitting => switch (_database) {
+    final database? when _grouping != null => _subGroupOf(database),
+    _ => null,
+  };
+
   String _rowCount(NumberFormat format, int count, List<BridgeFilter> filters) {
     final all = _rows.allRows ?? count;
     return filters.isEmpty && _search.isEmpty
@@ -49,6 +55,29 @@ extension _TableBlockData on _TableBlockState {
       _table.write(change).then((_) {
         if (mounted) unawaited(_read());
       }, onError: (Object _) {});
+
+  Future<void> _setSeveral(BridgeField field, bool several) async {
+    if (several == field.several) return;
+    if (!several) _fieldMenus.close();
+    final database = _database;
+    if (database == null) return;
+    final rest = several
+        ? null
+        : await askOneValue(
+            context,
+            _data(database, _cells.numbers, _cells.days),
+            field,
+          );
+    if (!several && rest == null) return;
+    await _writeField(
+      _table.change(
+        .setFieldSeveral,
+        field: field.id,
+        text: rest?.field,
+        on: several,
+      ),
+    );
+  }
 
   Future<BridgeApplied> _addFieldWrite(String text, BridgeFieldKind kind) =>
       _table.write(
@@ -93,6 +122,8 @@ extension _TableBlockData on _TableBlockState {
       final joined = answer.joined;
       final database = joined == null
           ? answer.database
+          : joined.tables.isEmpty && !joined.incomplete
+          ? null
           : BridgeDatabase(
               name: widget.view.title,
               fields: [for (final column in joined.columns) column.field],

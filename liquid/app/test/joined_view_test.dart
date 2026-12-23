@@ -1,17 +1,19 @@
 import 'dart:async';
+
 import 'dart:math' hide Rectangle;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
 import 'package:liquid/src/rust/api/database.dart';
+import 'package:liquid/src/rust/api/joined.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/workspace/cell_values.dart';
 import 'package:liquid/src/workspace/joined_data.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
-import 'fake_workspace.dart';
+import 'core_kit.dart';
 import 'focus_kit.dart';
-import 'page_kit.dart';
 
 BridgeField field(
   String id,
@@ -57,7 +59,7 @@ final requestFields = [
   field('size', 'Size', .text),
 ];
 
-class NewLine(final WidgetTester tester, final PageKit kit) {
+class NewLine(final WidgetTester tester, final CoreKit kit) {
   final _typed = find.byKey(const Key('new row title'));
 
   bool get isOpen => _typed.evaluate().isNotEmpty;
@@ -78,13 +80,13 @@ class NewLine(final WidgetTester tester, final PageKit kit) {
     if (offered.evaluate().isNotEmpty) await tap(tester, offered);
   }
 
-  void hold() => kit.fake
+  void hold() => kit.core
     ..gatedKinds = {.addViewRow}
     ..gate = Completer();
 
   Future<void> answer({required bool refused}) async {
-    final asked = kit.fake.gate!;
-    kit.fake.refuseKinds = {if (refused) .addViewRow};
+    final asked = kit.core.gate!;
+    kit.core.refuseKinds = {if (refused) .addViewRow};
     hold();
     asked.complete();
     await tester.pumpAndSettle();
@@ -109,21 +111,39 @@ class NewLine(final WidgetTester tester, final PageKit kit) {
 }
 
 void main() {
-  final kit = PageKit();
+  final kit = CoreKit();
   late String tickets;
   late String requests;
 
-  BridgeView view() => kit.fake.views[kit.page]!.first;
+  BridgeView view() => kit.views.first;
 
-  BridgeRow kept(String table, String id) =>
-      kit.fake.rows[table]!.firstWhere((row) => row.id == id);
+  BridgeJoinedTables joined() => kit.core
+      .now(
+        (bridge) => bridge.query(
+          query: query(.joinedTables, page: kit.page, view: view().id),
+        ),
+      )
+      .joined!;
 
-  BridgeCell? held(String table, String id, String field) => kept(
-    table,
-    id,
-  ).cells.where((cell) => cell.field == field).firstOrNull?.value;
+  BridgeJoinedColumn columnOf(String name) =>
+      joined().columns.firstWhere((column) => column.field.name == name);
 
-  Future<BridgeApplied> change(
+  String columnId(String name) => columnOf(name).field.id;
+
+  String valueId(String column, String name) =>
+      columnOf(column).field.options
+          .firstWhere((option) => option.name == name)
+          .id;
+
+  BridgeCell? held(String table, String row, String field) => kit.core
+      .rowsOf(table)
+      .firstWhere((kept) => kept.id == kit.id(row))
+      .cells
+      .where((cell) => cell.field == field)
+      .firstOrNull
+      ?.value;
+
+  BridgeApplied change(
     BridgeMutationKind kind, {
     List<String> tables = const [],
     String? column,
@@ -132,7 +152,7 @@ void main() {
     List<BridgeFilter> filters = const [],
     bool on = false,
     bool tab = false,
-  }) => kit.workspace.apply(
+  }) => kit.change(
     mutation(
       kind,
       page: kit.page,
@@ -150,71 +170,73 @@ void main() {
   Future<void> showBoth(
     WidgetTester tester, {
     BridgeLayout layout = .table,
-    bool joined = true,
+    bool both = true,
     List<BridgeField>? firstFields,
     List<BridgeField>? secondFields,
     bool numbered = false,
   }) async {
-    BridgeField ids(String prefix) =>
-        changedField(field('id', 'ID', .id), prefix: prefix);
-    BridgeCell? number(String prefix, int at) =>
-        numbered ? idCell(prefix, at) : null;
+    BridgeField ids(String id, String prefix) => BridgeField(
+      id: id,
+      name: 'ID',
+      kind: .id,
+      options: const [],
+      formula: '',
+      prefix: prefix,
+    );
+    TablePart table(
+      String name,
+      BridgeField numbers,
+      List<BridgeField> fields,
+      Map<String, Map<String, BridgeCell>> rows,
+    ) => TablePart(
+      name: name,
+      fields: [if (numbered) numbers, ...fields],
+      [
+        for (final MapEntry(key: id, value: cells) in rows.entries)
+          row(id, {
+            for (final MapEntry(key: field, value: cell) in cells.entries)
+              if (fields.any((shown) => shown.id == field)) field: cell,
+          }),
+      ],
+    );
     await kit.show(tester, [
-      TablePart(
-        [
-          row('t1', {
-            'id': ?number('APP', 1),
-            'subject': text('Login fails'),
-            'state': pick('open'),
-            'points': cell(.number, number: 5),
-          }),
-          row('t2', {
-            'id': ?number('APP', 2),
-            'subject': text('Slow start'),
-            'state': pick('done'),
-            'owner': text('Ada'),
-          }),
-        ],
-        fields: [if (numbered) ids('APP'), ...firstFields ?? ticketFields],
-      ),
-      TablePart(
-        [
-          row('q1', {
-            'id': ?number('REQ', 1),
+      table('Tickets', ids('ticket id', 'APP'), firstFields ?? ticketFields, {
+        't1': {
+          'subject': text('Login fails'),
+          'state': pick('open'),
+          'points': cell(.number, number: 5),
+        },
+        't2': {
+          'subject': text('Slow start'),
+          'state': pick('done'),
+          'owner': text('Ada'),
+        },
+      }),
+      table(
+        'Requests',
+        ids('request id', 'REQ'),
+        secondFields ?? requestFields,
+        {
+          'q1': {
             'title': text('Refund'),
             'progress': pick('todo'),
             'size': text('3'),
-          }),
-          row('q2', {
-            'id': ?number('REQ', 2),
+          },
+          'q2': {
             'title': text('Dark mode'),
             'progress': pick('waiting'),
             'size': text('large'),
-          }),
-        ],
-        fields: [if (numbered) ids('REQ'), ...secondFields ?? requestFields],
+          },
+        },
       ),
     ]);
-    [tickets, requests] = [
-      for (final view in kit.fake.views[kit.page]!) view.block,
-    ];
-    for (final (table, name) in [
-      (tickets, 'Tickets'),
-      (requests, 'Requests'),
-    ]) {
-      await kit.workspace.apply(
-        mutation(.renameDatabase, block: table, text: name),
-      );
-    }
-    final second = kit.fake.views[kit.page]![1];
-    await kit.workspace.apply(
-      mutation(.removeView, page: kit.page, view: second.id),
-    );
-    if (joined) {
-      await change(.setViewTables, tables: [tickets, requests]);
+    [tickets, requests] = [for (final view in kit.views) view.block];
+    kit.change(mutation(.removeView, page: kit.page, view: kit.views[1].id));
+    if (both) {
+      change(.setViewTables, tables: [tickets, requests]);
     }
     if (layout != .table) {
-      await change(.setTabLayout, layout: layout, tab: true);
+      change(.setTabLayout, layout: layout, tab: true);
     }
     await tester.pumpAndSettle();
   }
@@ -230,7 +252,7 @@ void main() {
   );
 
   Finder cellOf(String table, String row, String field) =>
-      find.byKey(ValueKey('cell $table/$row $field'));
+      find.byKey(ValueKey('cell $table/${kit.id(row)} ${columnId(field)}'));
 
   Finder header(String name) =>
       inside(find.byKey(const Key('table columns')), find.text(name));
@@ -254,7 +276,7 @@ void main() {
 
   testWidgets('Tables… joins a second Table: rows of both, a Table column and '
       'the fields of the first', (tester) async {
-    await showBoth(tester, joined: false);
+    await showBoth(tester, both: false);
     await tap(tester, find.byKey(const Key('view actions')));
     await tap(tester, find.text('Tables…'));
     await tap(tester, find.byKey(Key('choose $requests')));
@@ -274,9 +296,9 @@ void main() {
   testWidgets('a value typed into a row goes to the field of its own '
       'Table', (tester) async {
     await showBoth(tester);
-    await tester.tap(cellOf(requests, 'q1', 'subject'));
+    await tester.tap(cellOf(requests, 'q1', 'Subject'));
     await tester.pump();
-    await tester.tap(cellOf(requests, 'q1', 'subject'));
+    await tester.tap(cellOf(requests, 'q1', 'Subject'));
     await tester.pumpAndSettle();
     await tester.enterText(
       inside(find.byKey(const Key('table rows')), find.byType(EditableText)),
@@ -284,7 +306,10 @@ void main() {
     );
     await key(tester, .enter);
     final set = kit.applied(.setCell).single;
-    expect((set.block, set.row, set.field), (requests, 'q1', 'title'));
+    expect(
+      (set.block, set.row, set.field),
+      (requests, kit.id('q1'), kit.id('title')),
+    );
     expectOne(find.text('Refund now'));
   });
 
@@ -297,15 +322,15 @@ void main() {
       (tickets, 't2', 'Slow start', 'APP-2'),
       (requests, 'q2', 'Dark mode', 'REQ-2'),
     ]) {
-      expectOne(inside(cellOf(table, row, 'subject'), find.text(title)));
-      expectOne(inside(cellOf(table, row, 'id'), find.text(shown)));
+      expectOne(inside(cellOf(table, row, 'Subject'), find.text(title)));
+      expectOne(inside(cellOf(table, row, 'ID'), find.text(shown)));
     }
 
-    await tap(tester, cellOf(requests, 'q1', 'id'));
-    final before = kit.fake.applied.length;
+    await tap(tester, cellOf(requests, 'q1', 'ID'));
+    final before = kit.core.applied.length;
     await tester.sendKeyEvent(.digit4, character: '4');
     await key(tester, .backspace);
-    expect(kit.fake.applied.length, before);
+    expect(kit.core.applied.length, before);
     await key(tester, .space);
     final title = find.byKey(const Key('page-title'));
     expect(tester.widget<TextField>(title).controller!.text, 'Refund');
@@ -314,11 +339,15 @@ void main() {
   testWidgets('a filter by ID keeps New for every Table and gives the new row '
       'no ID', (tester) async {
     await showBoth(tester, numbered: true);
-    await change(
+    change(
       .setTabFilter,
       tab: true,
       filters: [
-        BridgeFilter(field: 'id', matches: .contains, value: text('REQ')),
+        BridgeFilter(
+          field: columnId('ID'),
+          matches: .contains,
+          value: text('REQ'),
+        ),
       ],
     );
     await tester.pumpAndSettle();
@@ -331,19 +360,23 @@ void main() {
     await tester.enterText(typed, 'Export to PDF');
     await key(tester, .enter);
     final added = kit.applied(.addViewRow).single;
-    expect((added.block, added.cells.single.field), (tickets, 'subject'));
+    expect(
+      (added.block, added.cells.single.field),
+      (tickets, kit.id('subject')),
+    );
   });
 
   testWidgets('a cell whose Table lacks the field says so and adds the field '
       'there', (tester) async {
     await showBoth(tester);
-    await tap(tester, cellOf(requests, 'q1', 'owner'));
+    final owner = columnId('Owner');
+    await tap(tester, cellOf(requests, 'q1', 'Owner'));
     expect(kit.applied(.setCell), isEmpty);
     expectOne(find.text('Requests has no field “Owner”.'));
     await tap(tester, find.text('Add “Owner” to Requests'));
     final added = kit.applied(.addColumn).single;
     expect(added.tables, [requests]);
-    expect((added.text, added.column), ('Owner', 'owner'));
+    expect((added.text, added.column), ('Owner', owner));
     expectNone(find.text('Requests has no field “Owner”.'));
   });
 
@@ -374,14 +407,14 @@ void main() {
   testWidgets('a filter only one Table can meet names that Table at New and '
       'fills its value', (tester) async {
     await showBoth(tester);
-    await change(
+    change(
       .setTabFilter,
       tab: true,
       filters: [
         BridgeFilter(
-          field: 'state',
+          field: columnId('Status'),
           matches: .is_,
-          value: pick('$requests/waiting'),
+          value: pick(valueId('Status', 'Waiting')),
         ),
       ],
     );
@@ -397,7 +430,7 @@ void main() {
     final added = kit.applied(.addViewRow).single;
     expect(
       {for (final cell in added.cells) cell.field: cell.value.text},
-      {'progress': 'waiting', 'title': 'Export to PDF'},
+      {kit.id('progress'): kit.id('waiting'), kit.id('title'): 'Export to PDF'},
     );
   });
 
@@ -411,7 +444,7 @@ void main() {
       const Duration(milliseconds: 400),
     );
     await tester.pumpAndSettle();
-    expect(held(requests, 'q2', 'progress')?.text, 'todo');
+    expect(held(requests, 'q2', kit.id('progress'))?.text, kit.id('todo'));
     expectOne(inside(column('Open'), find.text('Dark mode')));
   });
 
@@ -432,18 +465,112 @@ void main() {
     expectOne(inside(column('Open'), find.text('Refund')));
   });
 
+  testWidgets('a Table of several values joins one of one value: a card stands '
+      'in each column and a drag changes the value it came from', (
+    tester,
+  ) async {
+    await showBoth(
+      tester,
+      layout: .board,
+      firstFields: [
+        for (final field in ticketFields)
+          changedField(field, several: field.id == 'state'),
+      ],
+    );
+    await kit.workspace.apply(
+      mutation(
+        .changeValues,
+        block: tickets,
+        row: kit.id('t1'),
+        field: kit.id('state'),
+        cell: optionsValue([kit.id('done')]),
+        from: emptyValue,
+      ),
+    );
+    await tester.pumpAndSettle();
+    final open = inside(column('Open'), card('Login fails'));
+    final done = inside(column('Done'), card('Login fails'));
+    expectOne(open);
+    expectOne(done);
+    await tester.timedDrag(
+      done,
+      tester.getCenter(inside(column('Open'), card('Refund'))) -
+          tester.getCenter(done),
+      const Duration(milliseconds: 400),
+    );
+    await tester.pumpAndSettle();
+    expect(held(tickets, 't1', kit.id('state'))?.options, [kit.id('open')]);
+    expectOne(open);
+    expectNone(done);
+  });
+
+  testWidgets('a card dragged out of a column leaves every value of its own '
+      'Table the column stands for', (tester) async {
+    await showBoth(
+      tester,
+      layout: .board,
+      secondFields: [
+        requestFields.first,
+        changedField(
+          field('progress', 'Status', .select, [
+            ('todo', 'Open'),
+            ('waiting', 'Waiting'),
+            ('closed', 'Closed'),
+          ]),
+          several: true,
+        ),
+      ],
+    );
+    await kit.workspace.apply(
+      mutation(
+        .changeValues,
+        block: requests,
+        row: kit.id('q1'),
+        field: kit.id('progress'),
+        cell: optionsValue([kit.id('waiting')]),
+        from: emptyValue,
+      ),
+    );
+    await kit.workspace.apply(
+      mutation(
+        .joinValue,
+        page: kit.page,
+        view: view().id,
+        block: requests,
+        option: kit.id('waiting'),
+        value: valueId('Status', 'Open'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final open = inside(column('Open'), card('Refund'));
+    expectOne(open);
+    await tester.timedDrag(
+      open,
+      tester.getCenter(column('Closed')) - tester.getCenter(open),
+      const Duration(milliseconds: 400),
+    );
+    await tester.pumpAndSettle();
+    expect(held(requests, 'q1', kit.id('progress'))?.options, [
+      kit.id('closed'),
+    ]);
+    expectNone(open);
+  });
+
   testWidgets('a value moved under another joins their cards', (tester) async {
     await showBoth(tester, layout: .board);
     await openFields(tester);
-    await tap(tester, find.byKey(const Key('values state')));
+    await tap(tester, find.byKey(Key('values ${columnId('Status')}')));
     expectOne(find.text('Not in Tickets.'));
-    await tap(tester, find.byKey(Key('value $requests waiting')));
+    await tap(tester, find.byKey(Key('value $requests ${kit.id('waiting')}')));
     await tap(
       tester,
       inside(find.byKey(const Key('value menu')), find.text('Open')),
     );
-    final joined = kit.applied(.joinValue).single;
-    expect((joined.option, joined.value), ('waiting', 'open'));
+    final placed = kit.applied(.joinValue).single;
+    expect(
+      (placed.option, placed.value),
+      (kit.id('waiting'), valueId('Status', 'Open')),
+    );
     await key(tester, .escape);
     expectNone(find.byKey(const Key('view fields')));
     expectNone(column('Waiting'));
@@ -454,7 +581,7 @@ void main() {
       'back', (tester) async {
     await showBoth(tester);
     await openFields(tester);
-    await tap(tester, find.byKey(const Key('open field state')));
+    await tap(tester, find.byKey(Key('open field ${columnId('Status')}')));
     await tap(tester, find.byKey(Key('field of $requests')));
     await tap(tester, menuRow('Nothing'));
     expect(kit.applied(.joinField).single.column, isNull);
@@ -463,9 +590,9 @@ void main() {
     final back = kit.applied(.joinField).last;
     expect(
       (back.block, back.field, back.column),
-      (requests, 'progress', 'state'),
+      (requests, kit.id('progress'), columnId('Status')),
     );
-    expectOne(find.byKey(const Key('values state')));
+    expectOne(find.byKey(Key('values ${columnId('Status')}')));
   });
 
   testWidgets('a field of the same name and another kind asks before the '
@@ -473,7 +600,7 @@ void main() {
     await showBoth(tester);
     await openFields(tester);
     expectOne(find.text('Number in Tickets, text in Requests'));
-    await tap(tester, find.byKey(const Key('open field points')));
+    await tap(tester, find.byKey(Key('open field ${columnId('Size')}')));
     expectOne(
       find.textContaining(
         '1 of 2 values are numbers. “large” stays as text and is left out of '
@@ -484,7 +611,7 @@ void main() {
     final changed = kit.applied(.setFieldKind).single;
     expect(
       (changed.block, changed.field, changed.fieldKind),
-      (requests, 'size', BridgeFieldKind.number),
+      (requests, kit.id('size'), BridgeFieldKind.number),
     );
     expectNone(find.text('Change to Number'));
   });
@@ -492,6 +619,7 @@ void main() {
   testWidgets('a column takes a name of its own in the View and '
       'hides', (tester) async {
     await showBoth(tester);
+    final owner = columnId('Owner');
     await openColumn(tester, 'Owner');
     await tester.enterText(
       inside(find.byKey(const Key('field menu')), find.byType(TextField)),
@@ -499,8 +627,8 @@ void main() {
     );
     await key(tester, .enter);
     final named = kit.applied(.nameColumn).single;
-    expect((named.column, named.text), ('owner', 'Assignee'));
-    expect(kit.fake.databases[tickets]!.fields[2].name, 'Owner');
+    expect((named.column, named.text), (owner, 'Assignee'));
+    expect(kit.core.database(tickets).fields[2].name, 'Owner');
     await openColumn(tester, 'Assignee');
     await tap(tester, find.text('Hide in this View'));
     expectNone(header('Assignee'));
@@ -515,7 +643,7 @@ void main() {
     final hidden = kit.applied(.showColumn).single;
     expect((hidden.column, hidden.on_), (tableColumn, false));
     expectNone(header('Table'));
-    await change(.setTabLayout, layout: .board, tab: true);
+    change(.setTabLayout, layout: .board, tab: true);
     await tester.pumpAndSettle();
     expectNone(inside(card('Refund'), find.text('Requests')));
     await tap(tester, card('Refund'));
@@ -541,8 +669,8 @@ void main() {
     expect(kit.applied(.addField), isEmpty);
     final added = kit.applied(.addColumn).single;
     expect(added.tables, [tickets, requests]);
-    expect(kit.fake.databases[tickets]!.fields.last.options.length, 3);
-    expect(kit.fake.databases[requests]!.fields.last.options.length, 3);
+    expect(kit.core.database(tickets).fields.last.options.length, 3);
+    expect(kit.core.database(requests).fields.last.options.length, 3);
     expectOne(column('In progress'));
     await tester.timedDrag(
       card('Refund'),
@@ -552,7 +680,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expectOne(inside(column('In progress'), find.text('Refund')));
-    final status = kit.fake.databases[requests]!.fields.last;
+    final status = kit.core.database(requests).fields.last;
     expect(held(requests, 'q1', status.id)?.text, status.options[1].id);
   });
 
@@ -608,7 +736,7 @@ void main() {
     await tap(tester, find.text('New'));
     await tap(tester, find.byKey(Key('new in $requests')));
     final gate = Completer<void>();
-    kit.fake
+    kit.core
       ..refuseKinds = {.addViewRow}
       ..gate = gate;
     await tester.enterText(typed, 'First');
@@ -620,7 +748,7 @@ void main() {
     await tester.tapAt(const Offset(2, 2));
     await tester.pumpAndSettle();
     expectOne(typed);
-    kit.fake.refuseKinds = {};
+    kit.core.refuseKinds = {};
     await key(tester, .enter);
     expect(text(), isNotEmpty);
     await key(tester, .enter);
@@ -741,11 +869,11 @@ void main() {
       thousands: true,
     );
     await showBoth(tester);
-    await kit.workspace.apply(
+    kit.change(
       mutation(
         .setFieldKind,
         block: requests,
-        field: 'size',
+        field: kit.id('size'),
         fieldKind: .number,
       ),
     );
@@ -753,28 +881,28 @@ void main() {
       (tickets, 'points', 'EUR'),
       (requests, 'size', 'USD'),
     ]) {
-      await kit.workspace.apply(
+      kit.change(
         mutation(
           .setFieldFormat,
           block: table,
-          field: field,
+          field: kit.id(field),
           format: money(code),
         ),
       );
     }
-    await kit.workspace.apply(
+    kit.change(
       mutation(
         .setTabTotal,
         page: kit.page,
         view: view().id,
         tab: view().tabs.first.id,
-        field: 'points',
+        field: columnId('Size'),
         total: .sum,
       ),
     );
     await tester.pumpAndSettle();
     expectOne(find.textContaining('Several currencies', findRichText: true));
-    await change(.setTabGroup, field: 'state', tab: true);
+    change(.setTabGroup, field: columnId('Status'), tab: true);
     await tester.pumpAndSettle();
     expect(
       find.textContaining('Several currencies', findRichText: true),
@@ -785,10 +913,22 @@ void main() {
   testWidgets('a View that names a deleted Table takes other Tables '
       'again', (tester) async {
     await showBoth(tester);
-    kit.fake.nameDeletedTable(kit.page, 'gone');
+    final gone = kit
+        .change(
+          mutation(.createTable, area: kit.core.areas.first.id, text: 'Old'),
+        )
+        .block!;
+    final shown = change(
+      .setViewTables,
+      tables: [tickets, requests, gone],
+    ).action;
+    kit
+      ..change(mutation(.removeView, page: kit.page, view: view().id))
+      ..change(mutation(.deleteTable, block: gone));
+    kit.core.now((bridge) => bridge.restore(page: kit.page, to: shown));
     await tester.pumpAndSettle();
-    expect(view().tables, [tickets, requests, 'gone']);
-    kit.fake.applied.clear();
+    expect(view().tables, [tickets, requests, gone]);
+    kit.core.applied.clear();
     await tap(tester, find.byKey(const Key('view actions')));
     await tap(tester, find.text('Tables…'));
     await tap(tester, find.text('Show 4 rows'));
@@ -802,7 +942,7 @@ void main() {
     final now = DateTime.now();
     final day = DateFormat('yyyy-MM-dd')
         .format(DateTime(now.year, now.month, 7));
-    await kit.workspace.apply(
+    kit.change(
       mutation(
         .addColumn,
         page: kit.page,
@@ -812,9 +952,9 @@ void main() {
         fieldKind: .date,
       ),
     );
-    final due = kit.fake.databases[requests]!.fields.last.id;
-    await change(.setTabDate, field: '$requests/$due', tab: true);
-    await change(.setTabLayout, layout: .calendar, tab: true);
+    final due = kit.core.database(requests).fields.last.id;
+    change(.setTabDate, field: columnId('Due'), tab: true);
+    change(.setTabLayout, layout: .calendar, tab: true);
     await tester.pumpAndSettle();
     final mouse = await tester.createGesture(kind: .mouse);
     addTearDown(mouse.removePointer);
@@ -829,7 +969,7 @@ void main() {
     expect(added.block, requests);
     expect(
       {for (final cell in added.cells) cell.field: cell.value.text},
-      {due: day, 'title': 'Export'},
+      {due: day, kit.id('title'): 'Export'},
     );
     await key(tester, .escape);
     expectOne(
@@ -840,9 +980,14 @@ void main() {
   testWidgets('a Table not open to the person is named by no one and its rows '
       'are left out', (tester) async {
     await showBoth(tester);
-    kit.fake.closed.add(requests);
-    kit.fake.announce(BridgeResource(kind: .table, block: tickets));
-    kit.fake.announce(BridgeResource(kind: .views, page: kit.page));
+    final third = kit
+        .change(
+          mutation(.createTable, area: kit.core.areas.first.id, text: 'Third'),
+        )
+        .block!;
+    change(.setViewTables, tables: [tickets, requests, third]);
+    kit.core.closedTables = true;
+    kit.change(mutation(.deleteTable, block: requests));
     await tester.pumpAndSettle();
     expectOne(find.textContaining('Some Tables of this View are not open'));
     expectOne(find.text('Login fails'));
@@ -860,7 +1005,7 @@ void main() {
     await tap(tester, find.byKey(const Key('row menu button')));
     await tap(tester, find.text('Delete row'));
     final removed = kit.applied(.removeRow).single;
-    expect((removed.block, removed.row), (requests, 'q1'));
+    expect((removed.block, removed.row), (requests, kit.id('q1')));
     expectNone(find.text('Refund'));
   });
 

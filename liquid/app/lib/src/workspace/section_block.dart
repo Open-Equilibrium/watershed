@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../after_build.dart';
 import '../menu.dart';
+import '../rust/api/markdown.dart' show BridgePasted;
 import '../rust/api/section.dart';
 import '../rust/api/workspace.dart';
 import '../shortcuts/keymap.dart';
@@ -583,7 +584,7 @@ class SectionBlockState()
         ? slashCommandsFor(
             text.substring(1),
             templates: [
-              for (final (_, template) in _state.templates)
+              for (final template in _state.templates.listed)
                 if (template.id != _page) template,
             ],
             blank: _onFirstLine && (widget.views.count ?? 0) <= 1,
@@ -650,7 +651,7 @@ class SectionBlockState()
     }
     TableChoice? picked;
     if (choice.block == .database) {
-      picked = await pickTable(context, _state, choice.layout);
+      picked = await pickTable(context, _state, choice.layout, page: _page);
       if (picked == null || !mounted) return;
     }
     final id = newId();
@@ -758,7 +759,7 @@ class SectionBlockState()
       );
     }
     if (items.length > 1 && items.any((item) => item.kind != .paragraph)) {
-      return _pasteBlocks(editor, text);
+      return _pasteBlocks(editor, text, items);
     }
     final page = liquidReference(text.trim())?.page;
     editor.paste(
@@ -774,22 +775,42 @@ class SectionBlockState()
     );
   }
 
-  void _pasteBlocks(SectionEditorState editor, String text) {
-    if (!editor.collapsed) {
-      final (a, b) = editor.ordered;
-      editor.select(model.delete(a, b));
+  void _pasteBlocks(
+    SectionEditorState editor,
+    String text,
+    List<BridgePasted> items,
+  ) {
+    final (a, b) = editor.ordered;
+    final at = model.flat(a);
+    final delete = model.flat(b) - at;
+    final kind = switch (items.last.kind) {
+      .code => BridgeBlockKind.code,
+      .math => BridgeBlockKind.math,
+      _ => BridgeBlockKind.section,
+    };
+    var last = widget.index;
+    for (final (index, item) in items.indexed) {
+      if (item.kind != .paragraph ||
+          index > 0 && items[index - 1].kind != .paragraph) {
+        last++;
+      }
     }
-    var para = editor.caret.para;
-    if (editor.caret.offset > 0) para = model.split(editor.caret).para;
-    final at = model.marker(para);
-    if (at > 0) model.cut(para);
-    final window = widget.index + 1;
     _then((block, view) async {
       final applied = await widget.views.write(
-        mutation(.pasteMarkdown, page: _page, view: view, at: at, text: text),
+        mutation(
+          .pasteMarkdown,
+          page: _page,
+          view: view,
+          at: at,
+          delete: delete,
+          text: text,
+        ),
         [block],
       );
-      widget.views.seekTo(Caret(applied.view!, 0), window: window);
+      widget.views.seekTo(
+        Caret(applied.view!, applied.at!, kind: kind),
+        window: last,
+      );
     });
   }
 
@@ -815,7 +836,7 @@ class SectionBlockState()
 
   Future<void> _openFormula(_FormulaEdit shown) async {
     final opening = _formulaOpening = Object();
-    _formulaRefs ??= await loadFormulaReferences(_state);
+    _formulaRefs ??= await loadFormulaReferences(_state, page: _page);
     if (!mounted || _formulaOpening != opening) return;
     _formulaOpening = null;
     _formulaShown.value = shown;

@@ -24,7 +24,7 @@ fn typed(keys: usize) -> (PageId, BlockId) {
     (page, block)
 }
 
-fn step(db: &mut Replica) -> Result<bool, Error> {
+pub fn step(db: &mut Replica) -> Result<bool, Error> {
     for document in db.loose_documents()? {
         let packed = db.loose_document(&document)?.packed()?;
         if db.replace_packed(packed)? {
@@ -70,7 +70,7 @@ fn told(mut sql: Sqlite, page: &PageId, block: &BlockId) -> Told {
     }
 }
 
-fn count(sql: &str) -> i64 {
+pub fn count(sql: &str) -> i64 {
     keyed().query_row(sql, [], |row| row.get(0)).unwrap()
 }
 

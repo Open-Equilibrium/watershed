@@ -8,7 +8,6 @@ import 'package:intl/intl.dart';
 import '../after_build.dart';
 import '../controls.dart';
 import 'agent_cell.dart';
-import 'assign_notice.dart';
 import 'agent_review.dart';
 import '../menu.dart';
 import '../text.dart';
@@ -55,6 +54,8 @@ import 'total_menu.dart';
 import 'follow.dart';
 import 'page_block.dart';
 import 'page_views.dart';
+import 'several_values.dart';
+import 'values_menu.dart';
 import 'paste.dart';
 import 'pending_setup.dart';
 import 'same_content.dart';
@@ -98,6 +99,13 @@ class _TableBlockState()
   BridgeJoinedTables? get _joined => _joinedTables.value;
   JoinedData? _joinedData;
   bool get _overTables => widget.view.tables.isNotEmpty;
+
+  bool get _tableDeleted =>
+      _read1 &&
+      _database == null &&
+      !_state.tables.value.any(
+        (table) => table.id == _block || widget.view.tables.contains(table.id),
+      );
   bool _entering = false;
 
   List<BridgeField> get _fields =>
@@ -157,6 +165,17 @@ class _TableBlockState()
       row: row,
       done: done,
     ),
+    valuesMenu: (field, row, cells) => ValuesMenu(
+      key: ValueKey('values menu ${field.id}'),
+      data: _data(_database!, cells.numbers, cells.days).of(row),
+      field: field,
+      row: row,
+      text: cells.pickText,
+      onClose: cells.closePick,
+      onTab: cells.tabFromPick,
+      onKeys: (keys) => cells.pickKeys = keys,
+    ),
+    keyAt: _rows.keyAt,
     fieldIn: _nativeField,
     absent: _isAbsent,
   )..addListener(_changed);
@@ -264,21 +283,31 @@ class _TableBlockState()
 
   void _forgetRow() => _pendingRow = null;
 
+  String? _broughtRow;
+
   void _findPendingRow() {
     final row = _pendingRow;
-    final count = _rows.count;
-    if (row == null || count == null) return;
-    for (var at = 0; at < count; at++) {
-      final shown = _rows.at(at);
-      if (shown == null) return;
-      if (rowKey(shown) == row) {
-        _pendingRow = null;
-        _cells.select(at, 0);
-        _cells.cellsFocus.requestFocus();
-        return;
-      }
+    if (row == null || _rows.count == null) return;
+    if (_rows.indexWhere((shown) => rowKey(shown) == row) case final at?) {
+      _pendingRow = null;
+      _cells.select(at, 0);
+      _cells.cellsFocus.requestFocus();
+    } else if (_broughtRow != row) {
+      _broughtRow = row;
+      unawaited(_bringRow(row));
     }
-    _pendingRow = null;
+  }
+
+  Future<void> _bringRow(String row) async {
+    int? at;
+    try {
+      at = await _rows.find((shown) => rowKey(shown) == row);
+      if (at != null) await _rows.load(at);
+    } on Object catch (error) {
+      _report(error);
+    }
+    if (_broughtRow == row) _broughtRow = null;
+    if (at == null && _pendingRow == row) _pendingRow = null;
   }
 
   void _lookUpRow() {
@@ -377,10 +406,8 @@ class _TableBlockState()
 
   late final _rowHandles = RowHandles(
     indexOf: _indexOf,
-    idAt: (index) async => switch (await _rows.load(index)) {
-      final row? => rowKey(row),
-      null => null,
-    },
+    idAt: (index) async =>
+        await _rows.load(index) == null ? null : _rows.keyAt(index),
     insert: _insertRow,
     remove: _removeRow,
     open: _openRow,
@@ -407,6 +434,7 @@ class _TableBlockState()
     kind: (field, kind) => unawaited(
       _writeField(_table.change(.setFieldKind, field: field, fieldKind: kind)),
     ),
+    several: (field, several) => unawaited(_setSeveral(field, several)),
     format: (field, format) => unawaited(
       _writeField(_table.change(.setFieldFormat, field: field, format: format)),
     ),
@@ -484,10 +512,6 @@ class _TableBlockState()
             child: Column(
               crossAxisAlignment: .stretch,
               children: [
-                AssignNotice(
-                  state: _state,
-                  tables: _overTables ? widget.view.tables : [_block],
-                ),
                 if (widget.fullPage)
                   Padding(
                     padding: const .only(bottom: WsMetrics.space3),
@@ -508,9 +532,17 @@ class _TableBlockState()
                     const ClosedTablesNote(),
                   if (database == null && _read1)
                     TablePlaceholder(
-                      _state.tables.value.any((table) => table.id == _block)
+                      !_tableDeleted
                           ? 'Liquid could not read this Table.'
+                          : widget.view.tables.length > 1
+                          ? 'The Tables of this View were deleted.'
                           : 'This Table was deleted.',
+                      action: _tableDeleted
+                          ? GhostButton(
+                              label: 'Delete View',
+                              onPressed: () => unawaited(_deleteView()),
+                            )
+                          : null,
                     ),
                 ],
                 if (database != null &&
@@ -520,9 +552,14 @@ class _TableBlockState()
                     data: data!,
                     tab: _tab,
                     group: _groupOf(database),
+                    subGroup: _subGroupOf(database),
                     search: _search.isEmpty ? null : _search,
                     revision: _revision,
                     onAddGroup: () => unawaited(_addGroupField()),
+                    onHide: _toggleFold,
+                    onFold: _toggleSubFold,
+                    onLimit: (group, rows) =>
+                        _setLimit(_groupOf(database)!.id, group, rows),
                     inputs: _state.pendingPlacementsDropped,
                     height: _fixedHeight,
                   )

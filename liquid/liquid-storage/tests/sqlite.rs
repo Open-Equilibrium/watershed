@@ -1,12 +1,13 @@
 #![allow(clippy::unwrap_used)]
+mod before;
 mod common;
 mod tidy;
 
 use common::{KEY, Replica, apply, create, edit, owner, page, section};
 use liquid_core::{
     ActionId, Actor, AgentProfileId, AttachmentId, BlockId, Created, Document, EntryQuery, Error,
-    Found, KeptKind, MAX_KEPT_ROWS, MemoryStore, Mutation, Operation, Origin, PageId, Purge,
-    Request, ReviewState, SourceId, Store, Template, Write,
+    Found, IndexMatch, KeptKind, MAX_KEPT_ROWS, MarkdownFile, MemoryStore, Mutation, Operation,
+    Origin, PageId, Place, Purge, Request, ReviewState, SourceId, Store, Template, Write,
 };
 use liquid_storage::Sqlite;
 use rusqlite::Connection;
@@ -324,6 +325,50 @@ fn upgrades_deduplicate_parts_and_reclaim_unfinished_uploads() {
 }
 
 #[test]
+fn an_index_without_the_tables_of_row_pages_is_built_again() {
+    let mut db = create(&path());
+    page(&mut db);
+    let area = db.areas().unwrap().remove(0).id;
+    let add = Mutation::CreateTable {
+        area,
+        name: "Costs".into(),
+        id: None,
+    };
+    let Some(Created::Table(table)) = apply(&mut db, add).created else {
+        panic!("a Table")
+    };
+    let add = Mutation::AddRow {
+        block: table.clone(),
+        place: Place::Last,
+        cells: Vec::new(),
+    };
+    let Some(Created::Row(row)) = apply(&mut db, add).created else {
+        panic!("a Row")
+    };
+    let note = db.row_page(&table, &row).unwrap();
+    let text = section(&mut db, &note);
+    apply(&mut db, edit(&note, &text, 1, 0, "budget"));
+    drop(db);
+    keyed()
+        .execute_batch(
+            "DROP TABLE search; DELETE FROM search_rows; UPDATE search_version SET version = 6;
+             CREATE VIRTUAL TABLE search USING fts5(found UNINDEXED, id UNINDEXED, page UNINDEXED,
+                 text, tokenize = 'unicode61 remove_diacritics 2');
+             INSERT INTO search (found, id, page, text) VALUES ('text', 'old#0', '', 'budget');
+             INSERT INTO search_rows (found, id, row) VALUES ('text', 'old#0', last_insert_rowid());",
+        )
+        .unwrap();
+    let mut store = reopen().into_store();
+    let hits = store.matched(&["budg".into()], Found::Text, 9).unwrap();
+    let expected = IndexMatch {
+        id: text.to_string(),
+        page: Some(note),
+        table: Some(table),
+    };
+    assert_eq!(hits, [expected]);
+}
+
+#[test]
 fn purge_removes_text_history_index_and_attachment_bytes() {
     let mut db = create(&path());
     let p = page(&mut db);
@@ -593,4 +638,114 @@ fn the_history_of_more_documents_than_a_statement_takes_is_read() {
     let gone = (0..40_000).map(|at| PageId::parse(&format!("{at:032x}")).unwrap());
     let documents: Vec<Document> = gone.chain([p]).map(Document::Page).collect();
     assert_eq!(sql.history_of(&documents, None, 10).unwrap().len(), 2);
+}
+
+#[test]
+fn first_entries_of_two_encrypted_replicas_both_stay() {
+    let start = fs::read("tests/fixtures/workspace-before-root-maps.automerge").unwrap();
+    let mut both = Vec::new();
+    for name in ["Reviewer", "Writer"] {
+        let path = path().with_extension(name);
+        let mut store = Sqlite::open(&path, &KEY).unwrap();
+        let held = Write::Replace {
+            document: Document::Workspace,
+            snapshot: start.clone(),
+        };
+        store.migrate(&[held]).unwrap();
+        let mut device = Replica::open(store).unwrap();
+        let setup = liquid_core::RoleSetup {
+            name: name.into(),
+            grants: Vec::new(),
+            sensitive: Vec::new(),
+        };
+        let actor = liquid_core::Actor::Person(device.owner().clone());
+        let request = Request {
+            actor,
+            origin: Origin::Ui,
+            mutation: Mutation::CreateRole { setup },
+        };
+        device.apply(request).unwrap();
+        drop(device);
+        let mut store = Sqlite::open(&path, &KEY).unwrap();
+        both.extend(store.chunks(&Document::Workspace).unwrap().concat());
+    }
+    let merged = MemoryStore::holding(vec![(Document::Workspace, both)]);
+    let mut merged = liquid_core::Workspace::open(merged).unwrap();
+    let names: Vec<String> = (merged.roles().unwrap().into_iter())
+        .map(|role| role.setup.name)
+        .collect();
+    for name in ["Reviewer", "Writer"] {
+        assert!(names.iter().any(|known| known == name), "{names:?}");
+    }
+}
+
+fn found_beside(hidden: &str) -> String {
+    let file = |path: &str, text: String| MarkdownFile {
+        path: path.into(),
+        text,
+    };
+    let long = format!("{}\n\n{}", "gold ".repeat(180), "silver ".repeat(130));
+    let shown = vec![
+        file("Mostly gold.md", "gold gold gold gold silver".into()),
+        file(
+            "Mostly silver.md",
+            "silver silver silver gold and more".into(),
+        ),
+        file("Short.md", "gold and silver".into()),
+        file("Long.md", long),
+    ];
+    let others = (0..60).map(|at| file(&format!("{at}.md"), hidden.repeat(1 + at)));
+    let mut db = create(&path().with_extension(hidden.trim()));
+    let areas = [("Shown", shown), ("Hidden", others.collect())].map(|(name, files)| {
+        let area = Mutation::CreateArea {
+            id: None,
+            name: name.into(),
+        };
+        let Some(Created::Area(area)) = apply(&mut db, area).created else {
+            panic!("an Area")
+        };
+        let import = Mutation::ImportMarkdown {
+            area: area.clone(),
+            parent: None,
+            files,
+            images: Vec::new(),
+        };
+        apply(&mut db, import);
+        area
+    });
+    let profile = AgentProfileId::new("scribe");
+    apply(
+        &mut db,
+        Mutation::SetAgentRole {
+            agent: profile.clone(),
+            role: Template::CanView.id(),
+        },
+    );
+    apply(
+        &mut db,
+        Mutation::AllowAgentGrant {
+            host: "desk".into(),
+            thread: "t".into(),
+            profile: profile.clone(),
+            role: Template::CanView.id(),
+            area: Some(areas[0].clone()),
+            expires: None,
+        },
+    );
+    let actor = db
+        .agent_actor("desk", "t", Some(&profile), &mut Vec::new())
+        .unwrap();
+    let args = serde_json::json!({"search": "gold silver"});
+    let (found, _) = db.cli(actor, "pages", args).unwrap();
+    let pages = found["pages"].as_array().unwrap();
+    assert_eq!(pages.len(), 4, "{found}");
+    let shown = pages.iter().map(|page| (&page["title"], &page["text"]));
+    format!("{:?}", shown.collect::<Vec<_>>())
+}
+
+#[test]
+fn what_an_agent_may_not_read_changes_neither_the_order_nor_the_text_of_its_hits() {
+    let beside_gold = found_beside("gold ");
+    assert_eq!(beside_gold, found_beside("silver "));
+    assert_eq!(beside_gold, found_beside("lead "));
 }

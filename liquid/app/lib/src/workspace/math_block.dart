@@ -2,9 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_math_fork/flutter_math.dart';
 
 import '../after_build.dart';
+import '../latex.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'text_block.dart';
@@ -125,17 +125,13 @@ class _MathBlockState() extends TextBlockState<MathBlock> {
     );
     final formula = source.trim().isEmpty
         ? Text('An empty formula', style: uiStyle(ws.textFaint))
-        : Math.tex(
+        : LatexView(
             source,
-            mathStyle: .display,
             textStyle: TextStyle(fontSize: mathSize, color: ws.text),
-            onErrorFallback: (error) => Column(
-              key: const Key('math error'),
-              children: [
-                Text(source, style: mono.copyWith(color: ws.textFaint)),
-                const SizedBox(height: WsMetrics.space1),
-                Text(error.messageWithType, style: smallStyle(ws.danger)),
-              ],
+            instead: (problem) => LatexSource(
+              source,
+              key: problem == null ? null : const Key('math error'),
+              problem: problem,
             ),
           );
     return GestureDetector(
@@ -154,12 +150,7 @@ class _MathBlockState() extends TextBlockState<MathBlock> {
         child: Column(
           crossAxisAlignment: .stretch,
           children: [
-            Center(
-              child: SingleChildScrollView(
-                scrollDirection: .horizontal,
-                child: formula,
-              ),
-            ),
+            Center(child: formula),
             if (_editing)
               Padding(
                 padding: const .only(top: WsMetrics.space3),

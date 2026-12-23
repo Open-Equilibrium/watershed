@@ -1,12 +1,13 @@
 use std::collections::{HashMap, HashSet};
+use std::ops::Range;
 use std::sync::Arc;
 
 use automerge::transaction::Transactable;
-use automerge::{AutoCommit, ObjId, ObjType, ReadDoc, ScalarValueRef, ValueRef};
+use automerge::{AutoCommit, ChangeHash, ObjId, ReadDoc, ScalarValueRef, ValueRef};
 use serde::{Deserialize, Serialize};
 
 use crate::database::{Database, Field, NumberFormat, SelectOption};
-use crate::model;
+use crate::template::Names;
 use crate::{BlockId, Error, FieldId, FieldKind, Formula, OptionId, Place, RowId};
 
 pub const MAX_VIEW_TABLES: usize = 50;
@@ -19,7 +20,7 @@ const SHOWN: &str = "shown";
 const VALUES: &str = "values";
 const RANKS: &str = "ranks";
 
-const MAPS: [&str; 7] = [TABLES, FIELDS, OPTIONS, NAMES, SHOWN, VALUES, RANKS];
+const GROUPS: [&str; 7] = [TABLES, FIELDS, OPTIONS, NAMES, SHOWN, VALUES, RANKS];
 
 const TABLE_COLUMN: &str = "00000000000000000000000000000001";
 const TABLE_NAME: &str = "Table";
@@ -106,6 +107,40 @@ impl Joined {
                 .entry(key(&member.table, member.option.as_str()))
                 .or_insert_with(|| value.clone());
         }
+    }
+
+    pub(crate) fn renamed(&self, names: &Names) -> Self {
+        let mut renamed = self.clone();
+        let entry = |key: &str| {
+            let (table, item) = key.split_once('/')?;
+            let shown = self.tables.iter().any(|known| known.as_str() == table);
+            shown.then(|| (table.to_owned(), format!("{}/{item}", names.of(table))))
+        };
+        let new = |table: &BlockId| BlockId::stored(&names.of(table.as_str()));
+        renamed.tables = self.tables.iter().map(new).collect();
+        renamed.fields = (self.fields.iter())
+            .filter_map(|(key, column)| Some((entry(key)?.1, column.clone())))
+            .collect();
+        renamed.options = (self.options.iter())
+            .filter_map(|(key, value)| Some((entry(key)?.1, value.clone())))
+            .collect();
+        renamed.ranks = (self.ranks.iter())
+            .filter_map(|(key, rank)| {
+                let (table, key) = entry(key)?;
+                let kept = names.keeps_rows(&table)
+                    && names.keeps_rows(rank.table.as_str())
+                    && self.tables.contains(&rank.table);
+                let table = kept.then(|| new(&rank.table))?;
+                Some((
+                    key,
+                    Rank {
+                        table,
+                        ..rank.clone()
+                    },
+                ))
+            })
+            .collect();
+        renamed
     }
 
     pub(crate) fn anchors(&self, at: &ViewRow) -> bool {
@@ -243,17 +278,27 @@ pub(crate) fn plain(name: &str) -> String {
 }
 
 fn strings(doc: &AutoCommit, view: &ObjId, name: &str) -> Vec<(String, String)> {
-    let Some(map) = model::child(doc, view, name) else {
-        return Vec::new();
-    };
-    doc.map_range(&map, ..)
+    doc.map_range(view, within(name))
         .filter_map(|item| match item.value {
             ValueRef::Scalar(ScalarValueRef::Str(value)) => {
-                Some((item.key.to_string(), value.to_string()))
+                Some((item.key.split_once('/')?.1.to_owned(), value.to_string()))
             }
             _ => None,
         })
         .collect()
+}
+
+fn within(name: &str) -> Range<String> {
+    format!("{name}/")..format!("{name}0")
+}
+
+pub(crate) fn tables_at(
+    doc: &AutoCommit,
+    view: &ObjId,
+    at: &[ChangeHash],
+) -> impl Iterator<Item = String> {
+    doc.map_range_at(view, within(TABLES), at)
+        .filter_map(|item| Some(item.key.split_once('/')?.1.to_owned()))
 }
 
 pub(crate) fn read(doc: &AutoCommit, view: &ObjId) -> Option<Joined> {
@@ -304,19 +349,15 @@ fn put(
     before: &HashMap<String, String>,
     after: &HashMap<String, String>,
 ) -> Result<(), Error> {
-    let map = match model::child(doc, view, name) {
-        Some(map) => map,
-        None => doc.put_object(view, name, ObjType::Map)?,
-    };
     let mut keys: Vec<&String> = before.keys().chain(after.keys()).collect();
     keys.sort();
     keys.dedup();
     for key in keys {
         match after.get(key) {
             Some(value) if before.get(key) != Some(value) => {
-                doc.put(&map, key.as_str(), value.as_str())?;
+                doc.put(view, format!("{name}/{key}"), value.as_str())?;
             }
-            None => doc.delete(&map, key.as_str())?,
+            None => doc.delete(view, format!("{name}/{key}"))?,
             _ => {}
         }
     }
@@ -406,12 +447,9 @@ pub(crate) fn write(
 }
 
 pub(crate) fn clear(doc: &mut AutoCommit, view: &ObjId) -> Result<(), Error> {
-    for name in MAPS {
-        let Some(map) = model::child(doc, view, name) else {
-            continue;
-        };
+    for name in GROUPS {
         for (key, _) in strings(doc, view, name) {
-            doc.delete(&map, key.as_str())?;
+            doc.delete(view, format!("{name}/{key}"))?;
         }
     }
     Ok(())
@@ -675,6 +713,7 @@ fn table_field(joined: &Joined, tables: &[Member]) -> JoinedColumn {
             link: None,
             prefix: String::new(),
             former: Vec::new(),
+            several: false,
         },
         members: Vec::new(),
         values: Vec::new(),
@@ -735,6 +774,7 @@ pub(crate) fn resolve(joined: &Joined, tables: &[Member], incomplete: bool) -> J
                 link: None,
                 prefix: String::new(),
                 former: Vec::new(),
+                several: members.iter().any(|(_, field)| field.several),
             },
             members: members
                 .iter()

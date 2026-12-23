@@ -9,8 +9,8 @@ use crate::revision::{Part, Parts, batch_after, revertable, together};
 use crate::store::Store;
 use crate::workspace::Workspace;
 use crate::{
-    Action, ActionId, Actor, Applied, BlockId, Copied, Document, Error, Left, Mutation, Operation,
-    Origin, PageId, Permission, RevertKind, section,
+    Action, ActionId, Actor, Applied, BlockId, CopiedRun, Document, Error, Left, Mutation,
+    Operation, Origin, PageId, Permission, RevertKind, section,
 };
 
 type TakenIn = (Vec<Document>, Taken);
@@ -26,7 +26,7 @@ struct Past {
     passed: Vec<ActionId>,
     followed: usize,
     copies: HashMap<Document, Copies>,
-    stands: Vec<Copied>,
+    stands: Vec<CopiedRun>,
 }
 
 impl Past {
@@ -64,7 +64,7 @@ impl Past {
         }
     }
 
-    fn stand(&mut self, stands: Vec<Copied>) {
+    fn stand(&mut self, stands: Vec<CopiedRun>) {
         for run in &stands {
             let copies = self.copies.entry(run.document.clone()).or_default();
             copies.follow_newer(run);
@@ -271,7 +271,11 @@ impl<S: Store> Workspace<S> {
         documents: &[Document],
         parts: &Parts,
     ) -> Result<Result<TakenIn, OpenIn>, Error> {
-        let tables: Vec<BlockId> = self.tables()?.into_iter().map(|table| table.id).collect();
+        let tables: Vec<BlockId> = self
+            .every_table()?
+            .into_iter()
+            .map(|table| table.id)
+            .collect();
         let none = Copies::none();
         let mut touched = documents.to_vec();
         let mut sections: Vec<(PageId, BlockId)> = Vec::new();
@@ -293,6 +297,7 @@ impl<S: Store> Workspace<S> {
                     Some(Part::Entries(ids))
                         if !section::any_legacy(doc, ids.iter().map(String::as_str)) =>
                     {
+                        crate::entry_map::complete(doc)?;
                         let blocks: Vec<BlockId> =
                             ids.iter().map(|id| BlockId::stored(id)).collect();
                         section::migrate_texts(doc, &blocks)?
@@ -300,6 +305,7 @@ impl<S: Store> Workspace<S> {
                     _ => {
                         let migrated = section::migrate_page(doc)?;
                         crate::workspace_table::adopt_views(doc, &tables)?;
+                        crate::entry_map::complete(doc)?;
                         migrated
                     }
                 };
@@ -311,7 +317,25 @@ impl<S: Store> Workspace<S> {
                 touched.push(Document::Workspace);
             }
         }
+        self.relink(&tables, &mut touched)?;
         Ok(Ok((touched, all)))
+    }
+
+    fn relink(&mut self, before: &[BlockId], touched: &mut Vec<Document>) -> Result<(), Error> {
+        let before: HashSet<&BlockId> = before.iter().collect();
+        let after = self.every_table()?.into_iter().map(|table| table.id);
+        let back = after.filter(|table| !before.contains(table));
+        let changed = touched.iter().filter_map(|document| match document {
+            Document::Table(table) => Some(table.clone()),
+            _ => None,
+        });
+        for table in changed.chain(back).collect::<HashSet<_>>() {
+            self.relink_table(&table)?;
+        }
+        if self.written(&[Document::Workspace]) && !touched.contains(&Document::Workspace) {
+            touched.push(Document::Workspace);
+        }
+        Ok(())
     }
 
     pub(crate) fn written(&self, documents: &[Document]) -> bool {

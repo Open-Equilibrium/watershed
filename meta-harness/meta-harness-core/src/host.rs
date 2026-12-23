@@ -54,7 +54,7 @@ pub struct Host {
     origin: String,
     settings_edits: tokio::sync::Mutex<()>,
     provider_edits: tokio::sync::Mutex<()>,
-    sign_ins: provider_setup::SignIns,
+    pub(crate) sign_ins: Arc<provider_setup::SignIns>,
 }
 
 pub(crate) fn each(value: &Value) -> impl Iterator<Item = &Value> {
@@ -74,7 +74,7 @@ impl Host {
             client,
             settings_edits: tokio::sync::Mutex::default(),
             provider_edits: tokio::sync::Mutex::default(),
-            sign_ins: provider_setup::SignIns::default(),
+            sign_ins: Arc::default(),
         })
     }
 

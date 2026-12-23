@@ -46,6 +46,8 @@ pub(super) fn mutation(kind: BridgeMutationKind) -> BridgeMutation {
         kind,
         agent: None,
         prefix: None,
+        sub: None,
+        limit: None,
         area: None,
         page: None,
         parent: None,
@@ -67,6 +69,7 @@ pub(super) fn mutation(kind: BridgeMutationKind) -> BridgeMutation {
         group_unit: None,
         card_fields: None,
         cell: None,
+        from: None,
         sorts: Vec::new(),
         filters: Vec::new(),
         tab: None,
@@ -94,6 +97,7 @@ pub(super) fn mutation(kind: BridgeMutationKind) -> BridgeMutation {
         role_setup: None,
         roles: Vec::new(),
         template: None,
+        copied: None,
         source: None,
         table: None,
         tables: Vec::new(),
@@ -116,7 +120,7 @@ pub(super) fn query(kind: BridgeQueryKind) -> BridgeQuery {
         field: None,
         sorts: Vec::new(),
         filters: Vec::new(),
-        within: None,
+        within: Vec::new(),
         group_unit: None,
         row: None,
         search: None,
@@ -124,6 +128,8 @@ pub(super) fn query(kind: BridgeQueryKind) -> BridgeQuery {
         view: None,
         tables: Vec::new(),
         field_kind: None,
+        several: false,
+        sub: None,
     }
 }
 

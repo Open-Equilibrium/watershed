@@ -1,9 +1,9 @@
 use std::collections::{HashMap, HashSet};
 
 use liquid_core::{
-    ActionId, AutomationSetup, BlockId, Cell, CellInput, Created, Document, Error, FieldId,
-    FieldKind, Filter, Found, MAX_CONDITIONS, Match, MemoryStore, Mutation, Origin, PageId, Place,
-    Purge, Request, RowId, Sort, Step, Store, Template, Trigger, Write,
+    ActionId, AutomationSetup, AutomationStep, BlockId, Cell, CellInput, Created, Document, Error,
+    FieldId, FieldKind, Filter, Found, MAX_CONDITIONS, Match, MemoryStore, Mutation, Origin,
+    PageId, Place, Purge, Request, RowId, Sort, Step, Store, Template, Trigger, Write,
 };
 
 use super::entries;
@@ -41,23 +41,6 @@ fn requests(rows: &[&str]) -> Requests {
         table,
         name,
     }
-}
-
-fn id_field(table: &BlockId, prefix: &str) -> Mutation {
-    Mutation::AddIdField {
-        block: table.clone(),
-        place: Place::First,
-        name: "ID".into(),
-        prefix: prefix.into(),
-        numbers: None,
-    }
-}
-
-fn give_ids(w: &mut Workspace, table: &BlockId, prefix: &str) -> FieldId {
-    let Created::Field(field) = created(w, id_field(table, prefix)) else {
-        panic!("a field")
-    };
-    field
 }
 
 fn listed(w: &mut Workspace, table: &BlockId) -> Vec<String> {
@@ -136,6 +119,7 @@ fn rows_get_a_number_once_and_for_good() {
         block: t.table.clone(),
         field: field.clone(),
         kind: FieldKind::Text,
+        several: false,
     };
     assert_eq!(apply(&mut w, kind).unwrap_err(), Error::WrongKind);
     let second = apply(&mut w, id_field(&t.table, "TWO")).unwrap_err();
@@ -379,10 +363,13 @@ fn an_agent_and_an_automation_add_rows_with_numbers() {
             name: "Log".into(),
             trigger: Some(Trigger::RowAdded(t.table.clone())),
             conditions: Vec::new(),
-            steps: vec![Step::AddRow {
-                table: log.clone(),
-                cells: vec![(note.clone(), CellInput::Trigger(from.clone()))],
-            }],
+            steps: vec![
+                Step::AddRow {
+                    table: log.clone(),
+                    cells: vec![(note.clone(), CellInput::Trigger(from.clone()))],
+                }
+                .into(),
+            ],
         }),
     };
     let refused = Mutation::CreateAutomation {
@@ -390,10 +377,13 @@ fn an_agent_and_an_automation_add_rows_with_numbers() {
             name: "Type into IDs".into(),
             trigger: Some(Trigger::RowAdded(t.table.clone())),
             conditions: Vec::new(),
-            steps: vec![Step::AddRow {
-                table: log.clone(),
-                cells: vec![(field, CellInput::Value(Cell::Text("LOG-9".into())))],
-            }],
+            steps: vec![
+                Step::AddRow {
+                    table: log.clone(),
+                    cells: vec![(field, CellInput::Value(Cell::Text("LOG-9".into())))],
+                }
+                .into(),
+            ],
         }),
     };
     assert_eq!(apply(&mut t.w, refused).unwrap_err(), Error::WrongKind);
@@ -766,22 +756,34 @@ fn a_filter_by_id_is_kept_as_its_number_and_refused_when_it_is_no_id() {
         Error::Refused("“LAW-2” is no ID of this Table.".into())
     );
 
-    let reacting = |id: &str| Mutation::CreateAutomation {
+    let asked = |id: &str| {
+        vec![Filter {
+            field: field.clone(),
+            matches: Match::Is(typed(id)),
+        }]
+    };
+    let reacting = |top: &str, step: &str| Mutation::CreateAutomation {
         setup: Box::new(AutomationSetup {
             name: "Second".into(),
             trigger: Some(Trigger::FieldChanged(t.table.clone(), t.name.clone())),
-            conditions: vec![Filter {
-                field: field.clone(),
-                matches: Match::Is(typed(id)),
+            conditions: asked(top),
+            steps: vec![AutomationStep {
+                act: Step::Notify {
+                    message: "Moved".into(),
+                },
+                only_if: asked(step),
             }],
-            steps: Vec::new(),
         }),
     };
-    created(&mut t.w, reacting("app2"));
+    created(&mut t.w, reacting("app2", "req 2"));
     let setup = t.w.automations().unwrap().remove(0).setup;
-    assert_eq!(setup.conditions[0].matches, Match::Is(Cell::Number(2.0)));
-    let refused = apply(&mut t.w, reacting("LAW-2")).unwrap_err();
-    assert!(matches!(refused, Error::Refused(_)), "{refused:?}");
+    for kept in [&setup.conditions, &setup.steps[0].only_if] {
+        assert_eq!(kept[0].matches, Match::Is(Cell::Number(2.0)));
+    }
+    for (top, step) in [("LAW-2", "app2"), ("app2", "LAW-2")] {
+        let refused = apply(&mut t.w, reacting(top, step)).unwrap_err();
+        assert!(matches!(refused, Error::Refused(_)), "{refused:?}");
+    }
 }
 
 const HIGHEST: u64 = (1 << 53) - 1;
@@ -1007,6 +1009,8 @@ fn every_way_back_to_the_field_finds_its_numbers_and_a_prefix_of_its_own() {
                 row: second,
                 place: Place::First,
                 group: None,
+                from: None,
+                sub: None,
             };
             from_elsewhere(&mut t.w, moved);
             if taken {
@@ -1040,6 +1044,8 @@ fn numbers_start_over_only_when_the_field_was_undone() {
         row: second,
         place: Place::First,
         group: None,
+        from: None,
+        sub: None,
     };
     apply(&mut t.w, moved.clone()).unwrap();
     give_ids(&mut t.w, &t.table, "APP");
@@ -1090,10 +1096,10 @@ fn an_id_narrows_a_group_under_any_way_to_write_it() {
     set_prefix(&mut t.w, &t.table, &field, "APP");
     let mut within = |matches: Match| {
         let query = liquid_core::RowQuery {
-            within: Some(Filter {
+            within: vec![Filter {
                 field: field.clone(),
                 matches,
-            }),
+            }],
             ..all()
         };
         let rows = t.w.rows(&t.table, &query).unwrap().rows;
@@ -1220,6 +1226,8 @@ impl Model {
                 row,
                 place: Place::First,
                 group: None,
+                from: None,
+                sub: None,
             }),
             6 => row(dice).map(|row| Mutation::RemoveRow { block, row }),
             7 => id.map(|field| Mutation::RemoveField {
