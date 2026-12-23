@@ -41,7 +41,8 @@ extension _SentenceEditing on _AutomationEditorState {
         steps: moved
             ? [
                 for (final step in now.steps)
-                  if (step.kind != BridgeStepKind.set_)
+                  if (step.kind != BridgeStepKind.set_ &&
+                      step.kind != BridgeStepKind.change)
                     BridgeStep(
                       kind: step.kind,
                       table: step.table,
@@ -220,12 +221,18 @@ extension _SentenceEditing on _AutomationEditorState {
   Widget _condition(int index, BridgeFilter condition) {
     final field = _fieldOf(condition.field);
     final comparable = _comparable(field, _lastResults[condition.field]);
-    final tests = _tests(comparable?.kind ?? BridgeFieldKind.file);
+    final matches = comparable == null
+        ? condition.matches
+        : matchOf(comparable, condition.matches);
+    final several = matchesSeveral(matches);
+    final tests = several || (comparable != null && _holdsSeveral(comparable))
+        ? _severalTests
+        : _tests(comparable?.kind ?? BridgeFieldKind.file);
     final shown =
         tests
             .where(
               (test) =>
-                  test.$2 == condition.matches &&
+                  test.$2 == matches &&
                   (test.$3 == null || test.$3 == condition.value?.checked),
             )
             .firstOrNull
@@ -269,7 +276,9 @@ extension _SentenceEditing on _AutomationEditorState {
                       ? null
                       : condition.value != null &&
                             _needsValue(condition.matches)
-                      ? condition.value
+                      ? matchesSeveral(match)
+                            ? optionsValue(heldValues(condition.value))
+                            : condition.value
                       : match == BridgeMatch.contains
                       ? textValue(BridgeCellKind.text, '')
                       : _firstValue(comparable);
@@ -279,7 +288,13 @@ extension _SentenceEditing on _AutomationEditorState {
               ),
           ],
         ),
-        if (_needsValue(condition.matches) &&
+        if (several && comparable != null)
+          _values('value $index', comparable, condition.value, 'an option', (
+            value,
+          ) {
+            if (value.kind != BridgeCellKind.empty) set(matches, value);
+          })
+        else if (_needsValue(condition.matches) &&
             comparable?.kind != BridgeFieldKind.checkbox)
           _value(
             'value $index',
@@ -396,6 +411,57 @@ extension _SentenceEditing on _AutomationEditorState {
             ),
             clear: true,
           ),
+        ]);
+      case BridgeStepKind.change:
+        final field = _fieldOf(step.field);
+        void set(BridgeField? field, BridgeCell add, BridgeCell remove) {
+          final values = [...heldValues(add), ...heldValues(remove)];
+          if (field == null || values.isEmpty) return;
+          edit(
+            (_) => BridgeStep(
+              kind: BridgeStepKind.change,
+              field: field.id,
+              value: add,
+              remove: remove,
+              cells: const [],
+            ),
+          );
+        }
+        BridgeCell without(BridgeCell? from, BridgeCell taken) => optionsValue([
+          for (final option in heldValues(from))
+            if (!heldValues(taken).contains(option)) option,
+        ]);
+        return line([
+          const Text('in'),
+          _fieldToken(
+            'change field $index',
+            step.field,
+            field,
+            _fieldChoices(
+              _fields(_holdsSeveral),
+              step.field,
+              (known) =>
+                  set(known, _firstValue(known) ?? emptyValue, emptyValue),
+            ),
+          ),
+          if (field != null) ...[
+            const Text('add'),
+            _values(
+              'add values $index',
+              field,
+              step.value,
+              'nothing',
+              (add) => set(field, add, without(step.remove, add)),
+            ),
+            const Text('and remove'),
+            _values(
+              'remove values $index',
+              field,
+              step.remove,
+              'nothing',
+              (remove) => set(field, without(step.value, remove), remove),
+            ),
+          ],
         ]);
       case BridgeStepKind.addRow:
         final target = _databases[step.table];

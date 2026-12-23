@@ -10,6 +10,17 @@ const _settable = {
   BridgeFieldKind.checkbox,
 };
 
+const _severalTests = <_Test>[
+  ('contains any of', BridgeMatch.anyOf, null),
+  ('contains all of', BridgeMatch.allOf, null),
+  ('contains none of', BridgeMatch.noneOf, null),
+  ('is empty', BridgeMatch.empty, null),
+  ('is not empty', BridgeMatch.notEmpty, null),
+];
+
+bool _holdsSeveral(BridgeField field) =>
+    field.several && field.kind == BridgeFieldKind.select;
+
 List<_Test> _tests(BridgeFieldKind kind) => switch (kind) {
   BridgeFieldKind.text => const [
     ('is', BridgeMatch.is_, null),
@@ -56,6 +67,7 @@ BridgeCell? _firstValue(BridgeField field) => switch (field.kind) {
     storedDays.format(DateTime.now()),
   ),
   BridgeFieldKind.select => switch (field.options.firstOrNull) {
+    final option? when field.several => optionsValue([option.id]),
     final option? => textValue(BridgeCellKind.select, option.id),
     null => null,
   },
