@@ -10,6 +10,8 @@ import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'joined_data.dart';
+import 'new_row_entry.dart';
 import 'row_delete.dart';
 import 'row_fields.dart';
 import 'table_data.dart';
@@ -25,7 +27,8 @@ class const RowPopover({
 }) extends StatefulWidget {
   static const width = 360.0;
 
-  static double heightFor(int fields) => 104 + 30.0 * fields;
+  static double heightFor(int fields, {bool named = false}) =>
+      (named ? 128 : 104) + 30.0 * fields;
 
   @override
   State<RowPopover> createState() => _RowPopoverState();
@@ -54,7 +57,7 @@ class _RowPopoverState() extends State<RowPopover> {
     super.dispose();
   }
 
-  TableData get _data => widget.data;
+  TableData get _data => widget.data.of(widget.row);
 
   Future<void> _readExcerpt() async {
     try {
@@ -71,7 +74,7 @@ class _RowPopoverState() extends State<RowPopover> {
 
   void _open({bool write = false}) {
     widget.onClose();
-    unawaited(_data.openRow(widget.row.id, write: write));
+    unawaited(widget.data.open(widget.row, write: write));
   }
 
   KeyEventResult _key(KeyEvent event) {
@@ -169,6 +172,11 @@ class _RowPopoverState() extends State<RowPopover> {
                   ),
                 ],
               ),
+              if (widget.data case final JoinedData joined)
+                SizedBox(
+                  height: 24,
+                  child: TableChip(joined.nameOf(widget.row.table)),
+                ),
               const SizedBox(height: WsMetrics.space2),
               Flexible(
                 child: SingleChildScrollView(

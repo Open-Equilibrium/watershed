@@ -12,7 +12,7 @@ use crate::{
 const PRIVATE_AREA: &str = "Private";
 
 impl<S: Store> Workspace<S> {
-    fn readable_pages(
+    pub(crate) fn readable_pages(
         &mut self,
         call: &Call,
         wanted: impl Fn(&PageEntry) -> bool,
@@ -76,13 +76,21 @@ impl<S: Store> Workspace<S> {
     }
 
     fn page_of_row(&mut self, call: &Call, given: &str) -> Result<Option<PageId>, Failure> {
-        let Some(row) = RowId::parse(given) else {
-            return Ok(None);
-        };
+        let mut named = Vec::new();
+        if let Some(row) = RowId::parse(given) {
+            let tables = self.readable_tables(call)?.into_iter();
+            named.extend(tables.map(|table| (table.id, row.clone())));
+        } else {
+            for (table, row) in self.rows_with_id(given)? {
+                if self.may_read(call, &Scope::Table(table.clone()))? {
+                    named.push((table, row));
+                }
+            }
+        }
         let mut found = Vec::new();
-        for table in self.readable_tables(call)? {
-            let place = self.visiting(Document::Table(table.id.clone()), |w| {
-                w.place_of_row(&table.id, &row)
+        for (table, row) in named {
+            let place = self.visiting(Document::Table(table.clone()), |w| {
+                w.place_of_row(&table, &row)
             })?;
             found.extend(place.map(|place| (place.page, given.to_owned())));
         }

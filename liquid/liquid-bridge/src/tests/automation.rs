@@ -64,6 +64,7 @@ fn an_automation_saved_as_read_keeps_its_linked_rows() {
             id: space.row(&trips),
             name: String::new(),
             page: false,
+            shown_id: None,
         }],
         ..cell(BridgeCellKind::Links)
     };
@@ -215,6 +216,7 @@ fn a_dependent_names_what_would_break_by_its_kind() {
             Dependent::Calculation(name()),
             BridgeDependentKind::Calculation,
         ),
+        (Dependent::View(name()), BridgeDependentKind::View),
         (
             Dependent::OwnAutomation(name()),
             BridgeDependentKind::OwnAutomation,

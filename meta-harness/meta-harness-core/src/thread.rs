@@ -73,6 +73,8 @@ pub use told::{Resumed, StreamPoint};
 pub(crate) use watching::{Held, Leaving, Watching};
 mod preview;
 
+const LOOK_AGAIN: std::time::Duration = std::time::Duration::from_secs(1);
+
 fn decode<T: serde::de::DeserializeOwned>(value: Value) -> Result<T, String> {
     serde_json::from_value(value).map_err(|e| format!("T3 sent a thread handoff unexpectedly: {e}"))
 }
@@ -715,6 +717,38 @@ impl Thread {
 
     pub(crate) async fn exists(&self) -> Result<bool, String> {
         crate::host::thread_exists(&self.client, &self.id).await
+    }
+
+    pub(crate) async fn gone(&self) {
+        let missing = tokio::sync::Notify::new();
+        let shells = self.client.follow_shell(|shell| {
+            let project = self.state().projection.thread["projectId"].clone();
+            let mut projects = crate::host::each(&shell["snapshot"]["projects"]);
+            let listed =
+                projects.any(|known| known["id"] == project && known["deletedAt"].is_null());
+            if !project.is_null() && !listed {
+                missing.notify_one();
+            }
+        });
+        let looked = async {
+            loop {
+                missing.notified().await;
+                loop {
+                    match self.exists().await {
+                        Ok(true) => break,
+                        Ok(false) => return,
+                        Err(_) => tokio::time::sleep(LOOK_AGAIN).await,
+                    }
+                }
+            }
+        };
+        tokio::select! {
+            () = async {
+                shells.await;
+                std::future::pending().await
+            } => {}
+            () = looked => {}
+        }
     }
 
     pub(crate) fn unused(&self) -> bool {

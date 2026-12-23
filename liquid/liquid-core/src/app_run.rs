@@ -301,7 +301,7 @@ impl<S: Store> Workspace<S> {
         let Pending {
             mut touched,
             mut changed,
-            index,
+            mut index,
             fired,
             ..
         } = pending;
@@ -315,12 +315,9 @@ impl<S: Store> Workspace<S> {
         if unchanged {
             return Ok(None);
         }
-        match self.refresh_section_values(&mut touched, Some(changed.as_slice())) {
-            Ok(more) => changed.extend(more),
-            Err(error) => {
-                self.rollback();
-                return Err(error);
-            }
+        if let Err(error) = self.refresh_shown_values(&mut touched, &mut changed, &mut index) {
+            self.rollback();
+            return Err(error);
         }
         touched.sort_by_key(Document::key);
         touched.dedup();
@@ -354,6 +351,7 @@ impl<S: Store> Workspace<S> {
             created: None,
             changed,
             ran,
+            left: crate::Left::default(),
         }))
     }
 }
@@ -825,6 +823,9 @@ fn cell_of(field: &Field, value: &Value) -> Result<Cell, Error> {
         (FieldKind::Date, Value::String(day)) => Cell::Date(day.clone()),
         (FieldKind::Number, Value::Number(number)) => {
             Cell::Number(number.as_f64().ok_or_else(refused)?)
+        }
+        (FieldKind::Id, Value::String(id)) => {
+            Cell::Number(field.typed_number(id).ok_or_else(refused)? as f64)
         }
         (FieldKind::Checkbox, Value::Bool(checked)) => Cell::Checkbox(*checked),
         (FieldKind::Select, Value::String(name)) => Cell::Select(option_named(field, name)?),

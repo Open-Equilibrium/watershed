@@ -11,12 +11,15 @@ import 'package:liquid/src/rust/api/chart.dart';
 import 'package:liquid/src/rust/api/conversation.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/history.dart';
+import 'package:liquid/src/rust/api/joined.dart';
 import 'package:liquid/src/rust/api/media.dart';
 import 'package:liquid/src/rust/api/replica.dart';
 import 'package:liquid/src/rust/api/role.dart';
 import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/rust/api/drawing.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
+import 'package:liquid/src/workspace/cell_values.dart' show numberValue;
+import 'package:liquid/src/workspace/lookup.dart' show TitleField;
 import 'package:liquid/src/workspace/workspace_state.dart' show mutation;
 import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
@@ -24,6 +27,7 @@ import 'package:liquid/src/rust/api/workspace.dart';
 import 'fake_reader.dart';
 
 part 'fake_workspace_blocks.dart';
+part 'fake_workspace_joined.dart';
 part 'fake_workspace_pages.dart';
 part 'fake_workspace_queries.dart';
 part 'fake_workspace_roles.dart';
@@ -112,6 +116,9 @@ class FakeWorkspace() with WholeReaders implements LiquidWorkspace {
   final databases = <String, BridgeDatabase>{};
   final rows = <String, List<BridgeRow>>{};
   final tables = <BridgeTable>[];
+  final closed = <String>{};
+  final _joined = <String, _Joined>{};
+  final _mixed = <String>{};
   final whiteboards = <String, BridgeDrawing>{};
   final calculations = <String, List<BridgeLine>>{};
   final conversations = <String, BridgeConversation>{};
@@ -735,6 +742,7 @@ class FakeWorkspace() with WholeReaders implements LiquidWorkspace {
     }
     applied.add(mutation);
     final result =
+        _joinedMutation(mutation) ??
         _rolesMutation(mutation) ??
         _pagesMutation(mutation) ??
         _textMutation(mutation) ??
@@ -796,6 +804,16 @@ class FakeWorkspace() with WholeReaders implements LiquidWorkspace {
   }
 
   Completer<void>? agentWorkGate;
+
+  late BridgeIdOffer Function(String table, String? prefix) idOffer =
+      (table, prefix) => BridgeIdOffer(
+        prefix:
+            prefix ??
+            databases[table]!.name.toUpperCase().padRight(3).substring(0, 3),
+        numbered: false,
+        fromColumn: 0,
+        newNumbers: rows[table]!.length,
+      );
 
   @override
   Future<BridgeAnswer> query({required BridgeQuery query}) async {

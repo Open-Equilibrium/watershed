@@ -108,9 +108,12 @@ fn computed(w: &mut Workspace<Flaky>, page: &PageId) -> Result<ReviewMarks, Erro
 fn review_marks_stay_what_computing_them_from_all_changes_gives() {
     let mut wandered = 0;
     let mut marked = 0;
-    for seed in 0..12 {
+    let mut seeds = 0..60;
+    while (seeds.start < 12 || wandered < 7)
+        && let Some(seed) = seeds.next()
+    {
         let mut wander = Wander::new(seed);
-        for _ in 0..150 {
+        for _ in 0..200 {
             wander.step();
             for page in wander.known.pages.clone() {
                 let marks = wander.here.review_marks(&page);

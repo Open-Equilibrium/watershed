@@ -15,6 +15,7 @@ import 'database.dart';
 import 'drawing.dart';
 import 'handoff.dart';
 import 'history.dart';
+import 'joined.dart';
 import 'markdown.dart';
 import 'media.dart';
 
