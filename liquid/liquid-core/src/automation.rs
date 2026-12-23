@@ -6,6 +6,7 @@ use automerge::{AutoCommit, ObjId, ReadDoc};
 use serde::{Deserialize, Serialize};
 
 use crate::Capability::{Apply, Read};
+use crate::agent_grant::{HostLink, Through};
 use crate::clock;
 use crate::database::Database;
 use crate::database_query;
@@ -140,6 +141,7 @@ pub(crate) struct Told {
 
 pub(crate) struct Assigned {
     pub(crate) grant: Option<crate::AgentProfileId>,
+    pub(crate) over: Option<HostLink>,
     pub(crate) worker: crate::Worker,
 }
 
@@ -1426,7 +1428,12 @@ impl<S: Store> Workspace<S> {
                     last.notified += 1;
                 }
                 Step::Assign(assign) => {
-                    let Some(Assigned { grant, worker }) = assigned else {
+                    let Some(Assigned {
+                        grant,
+                        over,
+                        worker,
+                    }) = assigned
+                    else {
                         continue;
                     };
                     let database = self.database(&table)?.ok_or(Error::NotFound)?;
@@ -1442,7 +1449,9 @@ impl<S: Store> Workspace<S> {
                             profile,
                             &access.role,
                             access.area.as_ref(),
-                            None,
+                            &over
+                                .as_ref()
+                                .map_or(Through::Here { expires: None }, Through::Link),
                         )?;
                         changed.push(Changed::Workspace);
                     } else if worker.agent.is_none()

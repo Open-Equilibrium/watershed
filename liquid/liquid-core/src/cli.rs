@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 
 use crate::agent::OTHER_AGENTS;
 use crate::agent_grant::{self, GrantState};
+use crate::agent_link::{no_access, still_starting};
 use crate::role::Scope;
 use crate::store::Store;
 use crate::workspace::Written;
@@ -194,14 +195,16 @@ impl<S: Store> Workspace<S> {
             profile,
             for_person: self.owner().clone(),
             host: host.to_owned(),
+            host_name: String::new(),
             thread: thread.to_owned(),
         };
+        let known = self.agent_grant(&agent_grant::key(host, thread))?;
+        if known.is_some_and(|grant| grant.link.is_some()) {
+            return Err(no_access());
+        }
         match self.authority(&actor) {
             Ok(_) => Ok(actor),
-            Err(Error::NoGrant) if self.starting(host, thread)? => Err(Failure::new(
-                "busy",
-                "Liquid is still handing this thread its row. Run the command again.",
-            )),
+            Err(Error::NoGrant) if self.starting(host, thread)? => Err(still_starting()),
             Err(Error::NoGrant) => {
                 if self.request_agent_grant(&actor)? {
                     changed.push(Changed::Workspace);
@@ -353,6 +356,7 @@ impl<S: Store> Workspace<S> {
             for_person,
             host,
             thread,
+            ..
         } = call.actor
         else {
             return Err(Failure::new("not_allowed", "Liquid does not allow that."));

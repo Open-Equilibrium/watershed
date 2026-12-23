@@ -869,6 +869,9 @@ impl<S: Store> Workspace<S> {
                 Mutation::RequestAgentGrant { .. } => "Asked for an agent thread's access".into(),
                 Mutation::AllowAgentGrant { .. } => "Allowed an agent thread".into(),
                 Mutation::DenyAgentGrant { .. } => "Denied an agent thread's access".into(),
+                Mutation::UnlinkAgentGrant { .. } => {
+                    "Ended an agent thread's access with its agent host".into()
+                }
                 Mutation::RevokeAgentGrant { .. } => "Revoked an agent thread's access".into(),
                 Mutation::CreateCapabilities { .. }
                 | Mutation::NewInstruction { .. }

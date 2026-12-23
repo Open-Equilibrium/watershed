@@ -347,6 +347,14 @@ impl<S: Store> Workspace<S> {
         if !message.is_empty() {
             text.push_str(&format!("Assignment: {message}\n"));
         }
+        if assign.access().is_some()
+            && let Some(liq) = self.liq_on(&assign.host)?
+        {
+            text.push_str(&format!(
+                "\nWorkspace\nThe person lets this thread use their Liquid Workspace. \
+                 Start with: \"{liq}\" help workspace\n"
+            ));
+        }
         text.push_str("\nTask\n");
         text.push_str(named(&assign.task, &database).trim());
         Ok(text)

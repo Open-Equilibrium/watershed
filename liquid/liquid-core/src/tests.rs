@@ -2284,6 +2284,7 @@ fn a_legacy_database_on_a_protected_page_migrates_to_a_table_with_the_same_write
         profile: scribe.clone(),
         for_person: PersonId::new("benni"),
         host: "desk".into(),
+        host_name: String::new(),
         thread: thread.into(),
     };
     for (thread, role) in [("area", &area_writer), ("page", &page_writer)] {
@@ -2912,6 +2913,7 @@ fn a_proposal_whose_agent_has_no_host_is_denied_on_open() {
             profile: AgentProfileId::new("scribe"),
             for_person: owner.clone(),
             host: host.into(),
+            host_name: String::new(),
             thread: "t1".into(),
         };
         let actor = if in_app {
@@ -2970,6 +2972,7 @@ fn an_agent_never_changes_history_or_an_app_version_directly_or_through_a_propos
         profile: AgentProfileId::new("scribe"),
         for_person: PersonId::new("benni"),
         host: "desk".into(),
+        host_name: String::new(),
         thread: "t1".into(),
     };
     let page = PageId::stored(&"a".repeat(32));

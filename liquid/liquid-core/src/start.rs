@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use crate::agent::OTHER_AGENTS;
 use crate::assign::{MAX_NAME, agent_field, fingerprint, known, on_one_line};
 use crate::automation::{Assigned, Told, encode};
 use crate::skipped_step::{SkipReason, StepKind};
@@ -39,6 +40,8 @@ pub struct Order {
     pub title: String,
     pub message: String,
     pub previous: Option<Worker>,
+    pub calls: bool,
+    pub fresh: bool,
     pub stale: Option<String>,
 }
 
@@ -64,6 +67,8 @@ struct Kept {
     row: RowId,
     to: Assign,
     thread: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    link: Option<String>,
     cause: Option<ActionId>,
     state: StartState,
 }
@@ -211,6 +216,7 @@ impl<S: Store> Workspace<S> {
                 ..assign.clone()
             },
             thread,
+            link: None,
             cause,
             state: StartState::Asked,
         };
@@ -246,8 +252,17 @@ impl<S: Store> Workspace<S> {
             title: title.unwrap_or_default(),
             message: String::new(),
             previous: self.worker_of(&kept)?,
+            calls: false,
+            fresh: false,
             stale: None,
         };
+        if kept.to.access().is_some() {
+            let host = &kept.to.host;
+            order.calls = self.passes_calls(host, None)?;
+            if let Some(previous) = order.previous.as_ref().filter(|_| order.calls) {
+                order.fresh = !self.passes_calls(host, Some(&previous.thread))?;
+            }
+        }
         let automation = known(self.automation(&kept.automation))?;
         let stale = match &automation {
             None => Some("the Automation was deleted".to_owned()),
@@ -350,6 +365,11 @@ impl<S: Store> Workspace<S> {
     }
 
     pub fn send_start(&mut self, id: &str, thread: &str) -> Result<bool, Error> {
+        let host = self.current(id)?.map(|kept| kept.to.host);
+        let link = match &host {
+            Some(host) => self.host_link(host)?,
+            None => None,
+        };
         self.advance(id, |kept| {
             let sends = match kept.state {
                 StartState::Ready => true,
@@ -358,6 +378,7 @@ impl<S: Store> Workspace<S> {
             };
             if sends {
                 kept.thread = Some(thread.to_owned());
+                kept.link = link;
                 kept.state = StartState::Sending;
             }
             sends
@@ -447,8 +468,19 @@ impl<S: Store> Workspace<S> {
         };
         let mut ran = match ready {
             Ok(automation) => {
+                let over = match &kept.link {
+                    Some(link) => self.current_link(&worker.host, &worker.host_name, link)?,
+                    None => None,
+                };
+                let remote = AgentProfileId::new(OTHER_AGENTS);
+                let grant = match (&kept.link, &over) {
+                    (Some(_), Some(_)) => Some(&remote),
+                    (Some(_), None) => None,
+                    (None, _) => grant,
+                };
                 let assigned = Assigned {
                     grant: grant.cloned(),
+                    over,
                     worker: worker.clone(),
                 };
                 self.pending = kept.settled(&worker)?;
@@ -547,6 +579,15 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn starting(&mut self, host: &str, thread: &str) -> Result<bool, Error> {
         Ok(self.kept_starts()?.iter().any(|kept| {
             kept.to.host == host
+                && kept.to.access().is_some()
+                && kept.state == StartState::Sending
+                && kept.thread.as_deref() == Some(thread)
+        }))
+    }
+
+    pub(crate) fn starting_over(&mut self, link: &str, thread: &str) -> Result<bool, Error> {
+        Ok(self.kept_starts()?.iter().any(|kept| {
+            kept.link.as_deref() == Some(link)
                 && kept.to.access().is_some()
                 && kept.state == StartState::Sending
                 && kept.thread.as_deref() == Some(thread)

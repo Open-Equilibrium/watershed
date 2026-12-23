@@ -12,6 +12,8 @@ use crate::{
 
 pub(crate) const GRANTS: &str = "agent_grants";
 const HOST: &str = "host";
+const HOST_NAME: &str = "host_name";
+const LINK: &str = "link";
 const THREAD: &str = "thread";
 const PROFILE: &str = "profile";
 const ROLE: &str = "role";
@@ -22,12 +24,15 @@ const ALLOWED: &str = "allowed";
 
 pub const MAX_AGENT_GRANTS: usize = 1_000;
 
+const LINKED_GRANT_MS: i64 = 7 * 24 * 60 * 60 * 1000;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GrantState {
     Requested,
     Allowed,
     Denied,
     Revoked,
+    Unlinked,
 }
 
 impl GrantState {
@@ -37,6 +42,7 @@ impl GrantState {
             Self::Allowed => "allowed",
             Self::Denied => "denied",
             Self::Revoked => "revoked",
+            Self::Unlinked => "unlinked",
         }
     }
 
@@ -46,6 +52,7 @@ impl GrantState {
             "allowed" => Self::Allowed,
             "denied" => Self::Denied,
             "revoked" => Self::Revoked,
+            "unlinked" => Self::Unlinked,
             _ => return None,
         })
     }
@@ -54,6 +61,8 @@ impl GrantState {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AgentGrant {
     pub host: String,
+    pub host_name: String,
+    pub link: Option<String>,
     pub thread: String,
     pub profile: AgentProfileId,
     pub role: Option<RoleId>,
@@ -61,6 +70,17 @@ pub struct AgentGrant {
     pub expires: Option<i64>,
     pub allowed: Option<i64>,
     pub state: GrantState,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct HostLink {
+    pub(crate) id: String,
+    pub(crate) name: String,
+}
+
+pub(crate) enum Through<'a> {
+    Here { expires: Option<i64> },
+    Link(&'a HostLink),
 }
 
 pub(crate) fn key(host: &str, thread: &str) -> String {
@@ -71,6 +91,8 @@ fn read(entry: &Entry) -> Option<AgentGrant> {
     let text = |key| entry.get(key).filter(|text| !text.is_empty());
     Some(AgentGrant {
         host: text(HOST).unwrap_or_default().to_owned(),
+        host_name: text(HOST_NAME).unwrap_or_default().to_owned(),
+        link: text(LINK).map(str::to_owned),
         thread: text(THREAD)?.to_owned(),
         profile: AgentProfileId::new(entry.get(PROFILE)?),
         role: text(ROLE).map(RoleId::stored),
@@ -83,7 +105,7 @@ fn read(entry: &Entry) -> Option<AgentGrant> {
 
 fn ended(grant: &AgentGrant, now: i64) -> bool {
     match grant.state {
-        GrantState::Revoked => true,
+        GrantState::Revoked | GrantState::Unlinked => true,
         GrantState::Allowed => grant.expires.is_some_and(|at| at <= now),
         GrantState::Requested | GrantState::Denied => false,
     }
@@ -118,6 +140,7 @@ impl<S: Store> Workspace<S> {
         &mut self,
         listed_at: i64,
         host: &str,
+        link: Option<&str>,
         live: &[String],
     ) -> Result<Vec<String>, Error> {
         let ended: Vec<String> = self
@@ -126,7 +149,8 @@ impl<S: Store> Workspace<S> {
             .filter(|grant| {
                 grant.state == GrantState::Allowed
                     && grant.host == host
-                    && grant.expires.is_none()
+                    && grant.link.as_deref() == link
+                    && (link.is_some() || grant.expires.is_none())
                     && grant.allowed.is_some_and(|at| at < listed_at)
                     && !live.contains(&grant.thread)
             })
@@ -221,6 +245,8 @@ impl<S: Store> Workspace<S> {
                 (ROLE, ""),
                 (AREA, ""),
                 (EXPIRES, ""),
+                (LINK, ""),
+                (HOST_NAME, ""),
                 (STATE, GrantState::Requested.name()),
             ],
         )
@@ -233,7 +259,7 @@ impl<S: Store> Workspace<S> {
         profile: &AgentProfileId,
         role: &RoleId,
         area: Option<&AreaId>,
-        expires: Option<i64>,
+        through: &Through<'_>,
     ) -> Result<Written, Error> {
         self.role(role)?;
         if let Some(area) = area
@@ -241,8 +267,15 @@ impl<S: Store> Workspace<S> {
         {
             return Err(Error::NotFound);
         }
+        let allowed = now_ms();
+        let (expires, link, name) = match through {
+            Through::Here { expires } => (*expires, "", ""),
+            Through::Link(HostLink { id, name }) => {
+                (Some(allowed + LINKED_GRANT_MS), id.as_str(), name.as_str())
+            }
+        };
         let expires = expires.map(|at| at.to_string()).unwrap_or_default();
-        let allowed = now_ms().to_string();
+        let allowed = allowed.to_string();
         self.write_agent_grant(
             host,
             thread,
@@ -253,6 +286,8 @@ impl<S: Store> Workspace<S> {
                 (AREA, area.map_or("", AreaId::as_str)),
                 (EXPIRES, expires.as_str()),
                 (ALLOWED, allowed.as_str()),
+                (LINK, link),
+                (HOST_NAME, name),
                 (STATE, GrantState::Allowed.name()),
             ],
         )

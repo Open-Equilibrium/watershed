@@ -156,14 +156,19 @@ fn ending_missing_threads_preserves_newer_live_and_time_limited_grants() {
     for (thread, expires) in [("gone", None), ("live", None), ("timed", Some(i64::MAX))] {
         allow_grant(&mut w, thread, CanEdit, None, expires);
     }
-    assert!(w.end_ended_agent_grants(0, "desk", &[]).unwrap().is_empty());
+    assert!(
+        w.end_ended_agent_grants(0, "desk", None, &[])
+            .unwrap()
+            .is_empty()
+    );
     let live = ["live".into()];
     assert_eq!(
-        w.end_ended_agent_grants(i64::MAX, "desk", &live).unwrap(),
+        w.end_ended_agent_grants(i64::MAX, "desk", None, &live)
+            .unwrap(),
         ["gone"]
     );
     assert!(
-        w.end_ended_agent_grants(i64::MAX, "desk", &live)
+        w.end_ended_agent_grants(i64::MAX, "desk", None, &live)
             .unwrap()
             .is_empty()
     );
@@ -202,7 +207,7 @@ fn a_grant_counts_only_on_the_agent_host_it_was_given_on() {
         ]
     );
     assert!(
-        w.end_ended_agent_grants(i64::MAX, "laptop", &[])
+        w.end_ended_agent_grants(i64::MAX, "laptop", None, &[])
             .unwrap()
             .is_empty(),
         "a listing of one host ends no grant of another"
@@ -306,7 +311,9 @@ fn a_listing_of_one_host_ends_only_its_own_grant_of_a_shared_thread_id() {
         };
         apply(&mut w, allow).unwrap();
     }
-    let ended = w.end_ended_agent_grants(i64::MAX, "laptop", &[]).unwrap();
+    let ended = w
+        .end_ended_agent_grants(i64::MAX, "laptop", None, &[])
+        .unwrap();
     assert_eq!(ended, ["t"]);
     let grants = w.agent_grants().unwrap();
     let states: Vec<_> = grants

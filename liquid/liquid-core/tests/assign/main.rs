@@ -1,6 +1,8 @@
 #![allow(clippy::unwrap_used)]
 
+#[path = "../common/mod.rs"]
 mod common;
+mod remote;
 
 use automerge::AutoCommit;
 use common::*;
@@ -660,7 +662,8 @@ fn the_grant_is_what_the_step_shows_and_ends_with_the_thread() {
     let foreign = json!({"table": private.to_string()});
     assert!(t.w.cli(actor, "table rows", foreign).is_err());
 
-    t.w.end_ended_agent_grants(i64::MAX, HOST, &[]).unwrap();
+    t.w.end_ended_agent_grants(i64::MAX, HOST, None, &[])
+        .unwrap();
     assert!(!t.agent_adds_a_row("t1"));
 }
 

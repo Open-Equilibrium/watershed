@@ -1,7 +1,7 @@
 use automerge::ROOT;
 use automerge::transaction::Transactable;
 
-use crate::agent_grant::{self, GrantState};
+use crate::agent_grant::{self, GrantState, Through};
 use crate::model::{ICON, NAME};
 use crate::role::Scope;
 use crate::store::Store;
@@ -824,7 +824,7 @@ impl<S: Store> Workspace<S> {
                     profile,
                     role,
                     area.as_ref(),
-                    *expires,
+                    &Through::Here { expires: *expires },
                 )?;
                 self.end_thread_checks(&agent_grant::key(host, thread));
                 Ok(written)
@@ -833,6 +833,9 @@ impl<S: Store> Workspace<S> {
                 let written = self.write_agent_grant_state(host, thread, GrantState::Denied)?;
                 self.end_unlive_checks();
                 Ok(written)
+            }
+            Mutation::UnlinkAgentGrant { host, thread } => {
+                self.write_agent_grant_state(host, thread, GrantState::Unlinked)
             }
             Mutation::RevokeAgentGrant { host, thread } => {
                 let written = self.write_agent_grant_state(host, thread, GrantState::Revoked)?;
