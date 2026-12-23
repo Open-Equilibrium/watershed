@@ -6,10 +6,12 @@ import 'dart:io';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_io.dart';
 import 'package:flutter_rust_bridge/src/generalized_frb_rust_binding/generalized_frb_rust_binding.dart';
 import 'package:flutter_rust_bridge/src/main_components/port_manager.dart';
+import 'package:liquid/src/rust/api/reader.dart';
 import 'package:liquid/src/rust/api/replica.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/rust/frb_generated.dart';
 import 'package:liquid/src/rust/frb_generated.io.dart';
+import 'package:liquid/src/workspace/workspace_state.dart' as requests;
 
 const _asset = 'package:liquid/src/rust/frb_generated.io.dart';
 const _answerWithin = Duration(seconds: 30);
@@ -77,6 +79,8 @@ class CoreLibrary._() {
 
   final _calls = Expando<CoreCalls>();
   final _ports = Expando<int>();
+  final _readers =
+      Expando<({CoreCalls? calls, String name, Map<String, dynamic> args})>();
   final _streams = <int, void Function(Uint8List)>{};
   RustStreamSink<dynamic>? _sink;
   bool _direct = false;
@@ -186,17 +190,31 @@ class CoreLibrary._() {
       }
       return Completer<S>().future;
     }
-    final calls = switch (task.argValues.firstOrNull) {
-      final LiquidWorkspace workspace => _calls[workspace],
-      _ => null,
+    final (:calls, :name, :args) = switch (task.argValues.firstOrNull) {
+      final BridgeReader reader => _readers[reader]!,
+      final LiquidWorkspace workspace => (
+        calls: _calls[workspace],
+        name: task.constMeta.debugName,
+        args: task.argMap,
+      ),
+      _ => (calls: null, name: '', args: const <String, dynamic>{}),
     };
     return calls == null
         ? Future.sync(() => _run(task))
-        : calls.through(
-            task.constMeta.debugName,
-            task.argMap,
-            () => _run(task),
-          );
+        : calls.through(name, args, () => _run(task));
+  }
+
+  BridgeReader _reader(
+    LiquidWorkspace workspace,
+    BridgeReader reader, {
+    BridgeQuery? reads,
+  }) {
+    _readers[reader] = (
+      calls: _calls[workspace],
+      name: 'LiquidWorkspace_${reads == null ? 'to_review' : 'query'}',
+      args: {'query': ?reads},
+    );
+    return reader;
   }
 
   Stream<T> _stream<T>(
@@ -256,6 +274,39 @@ class _Api(
       subscription: subscription,
       resource: resource,
     ),
+  );
+
+  @override
+  BridgeReader crateApiReplicaLiquidWorkspacePagesReader({
+    required LiquidWorkspace that,
+    required String area,
+  }) => _core._reader(
+    that,
+    super.crateApiReplicaLiquidWorkspacePagesReader(that: that, area: area),
+    reads: requests.query(.pages, area: area),
+  );
+
+  @override
+  BridgeReader crateApiReplicaLiquidWorkspaceSectionReader({
+    required LiquidWorkspace that,
+    required String page,
+    required String block,
+  }) => _core._reader(
+    that,
+    super.crateApiReplicaLiquidWorkspaceSectionReader(
+      that: that,
+      page: page,
+      block: block,
+    ),
+    reads: requests.query(.section, page: page, block: block),
+  );
+
+  @override
+  BridgeReader crateApiReplicaLiquidWorkspacePendingReader({
+    required LiquidWorkspace that,
+  }) => _core._reader(
+    that,
+    super.crateApiReplicaLiquidWorkspacePendingReader(that: that),
   );
 
   @override
