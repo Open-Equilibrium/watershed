@@ -1,9 +1,11 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
+use automerge::legacy::{ObjectId, OpId};
 use automerge::marks::Mark;
 use automerge::transaction::Transactable;
 use automerge::{
-    AutoCommit, ObjId, ObjType, Patch, PatchAction, Prop, ROOT, ReadDoc, ScalarValue, Value,
+    AutoCommit, Change, ChangeHash, ObjId, ObjType, Patch, PatchAction, Prop, ROOT, ReadDoc,
+    ScalarValue, Value, ValueRef,
 };
 
 use crate::Error;
@@ -116,6 +118,126 @@ pub(crate) fn is_mark(patch: &Patch) -> bool {
         &patch.action,
         PatchAction::PutMap { key, .. } | PatchAction::DeleteMap { key } if key == WRITTEN
     )
+}
+
+fn shown_objects(patch: &Patch) -> Vec<&ObjId> {
+    match &patch.action {
+        PatchAction::PutMap { value, .. } | PatchAction::PutSeq { value, .. } => value
+            .0
+            .is_object()
+            .then_some(&value.1)
+            .into_iter()
+            .collect(),
+        PatchAction::Insert { values, .. } => values
+            .iter()
+            .filter(|(value, _, _)| value.is_object())
+            .map(|(_, id, _)| id)
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+pub(crate) fn object(id: &ObjectId) -> ObjId {
+    match id {
+        ObjectId::Root => ROOT,
+        ObjectId::Id(OpId(counter, actor)) => ObjId::Id(*counter, actor.clone(), 0),
+    }
+}
+
+pub(crate) fn of_change(doc: &mut AutoCommit, change: &Change, back: bool) -> Vec<Patch> {
+    let made = |object: &ObjId| {
+        matches!(object, ObjId::Id(counter, actor, _)
+            if actor == change.actor_id()
+                && (change.start_op().get()..=change.max_op()).contains(counter))
+    };
+    let (this, deps) = (vec![change.hash()], change.deps().to_vec());
+    let (from, to) = if back { (this, deps) } else { (deps, this) };
+    let mut objects: Vec<ObjId> = change
+        .decode()
+        .operations
+        .iter()
+        .map(|operation| object(&operation.obj))
+        .filter(|object| !back || !made(object))
+        .collect();
+    objects.sort();
+    objects.dedup();
+    let mut patches = Vec::new();
+    for object in &objects {
+        patches.extend(doc.diff_obj(object, &from, &to, false).unwrap_or_default());
+    }
+    let reappears = patches
+        .iter()
+        .flat_map(shown_objects)
+        .any(|object| !made(object));
+    if reappears {
+        return doc.diff(&from, &to);
+    }
+    patches
+}
+
+const MOST_COMPARED: usize = 1_000;
+
+pub(crate) type Objects = HashMap<ObjId, Vec<(ObjId, Prop)>>;
+
+pub(crate) fn objects<'a>(patches: impl Iterator<Item = &'a Patch>) -> Objects {
+    patches
+        .map(|patch| (patch.obj.clone(), patch.path.clone()))
+        .collect()
+}
+
+pub(crate) fn existing<'a>(patches: impl Iterator<Item = &'a Patch> + Clone) -> Objects {
+    let mut objects = objects(patches.clone());
+    for made in patches.flat_map(shown_objects) {
+        objects.remove(made);
+    }
+    objects
+}
+
+fn all_shown(doc: &AutoCommit, objects: &Objects, at: &[ChangeHash]) -> bool {
+    let mut lists: HashMap<&ObjId, HashSet<ObjId>> = HashMap::new();
+    let shown = |object: &ObjId| {
+        doc.parents_at(object, at)
+            .is_ok_and(|mut parents| parents.all(|parent| parent.visible))
+    };
+    objects
+        .iter()
+        .all(|(object, path)| match path.split_last() {
+            Some((_, above)) if above.iter().any(|(_, prop)| matches!(prop, Prop::Seq(_))) => false,
+            Some(((list, Prop::Seq(_)), _)) => lists
+                .entry(list)
+                .or_insert_with(|| {
+                    let items = shown(list).then(|| doc.list_range_at(list, .., at));
+                    let items = items.into_iter().flatten();
+                    items
+                        .filter(|item| matches!(item.value, ValueRef::Object(_)))
+                        .map(|item| item.id())
+                        .collect()
+                })
+                .contains(object),
+            _ => shown(object),
+        })
+}
+
+pub(crate) fn between(
+    doc: &mut AutoCommit,
+    objects: &Objects,
+    from: &[ChangeHash],
+    to: &[ChangeHash],
+) -> Option<Vec<Patch>> {
+    if from == to {
+        return Some(Vec::new());
+    }
+    if objects.len() > MOST_COMPARED
+        || !all_shown(doc, objects, from)
+        || !all_shown(doc, objects, to)
+    {
+        return None;
+    }
+    let mut patches = Vec::new();
+    for object in objects.keys() {
+        patches.extend(doc.diff_obj(object, from, to, false).ok()?);
+    }
+    Some(patches)
 }
 
 pub(crate) fn touched(patches: &[Patch]) -> Vec<(ObjId, String)> {

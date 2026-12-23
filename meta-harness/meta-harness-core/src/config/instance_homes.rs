@@ -13,7 +13,7 @@ use super::homes::{
 };
 use crate::store::{self, Store};
 use crate::util::lock;
-use crate::visible::visible_name;
+use crate::visible_name;
 
 pub(crate) const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS instance_home (

@@ -167,8 +167,7 @@ class const Sidebar({
     );
     final list = _list(
       [
-        SliverFillRemaining(
-          hasScrollBody: false,
+        SliverToBoxAdapter(
           child: Column(
             crossAxisAlignment: .stretch,
             children: [
@@ -189,20 +188,18 @@ class const Sidebar({
                 onMove: onMove,
                 underRow: true,
               ),
-              Expanded(
-                child: ThreadsPanel(
-                  state: state,
-                  workspace: workspace,
-                  onShow: onShowSession,
-                  onMove: onMove,
-                  onProjectSettings: onProjectSettings,
-                  newThread: _NewThreadButton(
-                    onNew: onNewSession,
-                    onBuiltIn: onNewBuiltInThread,
-                  ),
-                ),
-              ),
             ],
+          ),
+        ),
+        ThreadsPanel(
+          state: state,
+          workspace: workspace,
+          onShow: onShowSession,
+          onMove: onMove,
+          onProjectSettings: onProjectSettings,
+          newThread: _NewThreadButton(
+            onNew: onNewSession,
+            onBuiltIn: onNewBuiltInThread,
           ),
         ),
       ],

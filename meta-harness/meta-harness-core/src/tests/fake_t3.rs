@@ -30,7 +30,7 @@ pub fn chunk(id: &str, values: Vec<Value>) -> Message {
 
 enum Out {
     Chunk(String, Vec<Value>),
-    End(String, Value),
+    Answer(Message),
     Disconnect,
     Stop,
 }
@@ -112,10 +112,7 @@ impl Fake {
                                     socket.send(chunk(&id, values)).await.unwrap();
                                 }
                             }
-                            Some(Out::End(tag, cause)) => {
-                                let id = shared.lock().unwrap().latest[&tag].clone();
-                                socket.send(fail(&id, cause)).await.unwrap();
-                            }
+                            Some(Out::Answer(message)) => socket.send(message).await.unwrap(),
                             Some(Out::Disconnect) => {
                                 let _ = socket.close(None).await;
                                 continue 'connections;
@@ -151,8 +148,8 @@ impl Fake {
         let _ = self.out.send(Out::Chunk(tag.to_owned(), values));
     }
 
-    pub fn end(&self, tag: &str, cause: Value) {
-        let _ = self.out.send(Out::End(tag.to_owned(), cause));
+    pub fn answer(&self, message: Message) {
+        let _ = self.out.send(Out::Answer(message));
     }
 
     pub fn request_id(&self, tag: &str) -> String {

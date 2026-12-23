@@ -21,6 +21,7 @@ extension FakeSections on FakeWorkspace {
 
   List<BridgeParagraph> _section(String block) {
     final paragraphs = <BridgeParagraph>[];
+    final indents = _indentsOf(block);
     var start = 1;
     for (final (index, text) in paragraphsOf(block).indexed) {
       List<BridgeMark> at(int offset) => [
@@ -42,13 +43,22 @@ extension FakeSections on FakeWorkspace {
         BridgeParagraph(
           id: '$block/$index',
           style: paraStyles[block]![index],
-          indent: 0,
+          indent: indents[index],
           runs: runs,
         ),
       );
       start += text.length + 1;
     }
     return paragraphs;
+  }
+
+  List<int> _indentsOf(String block) {
+    final count = paragraphsOf(block).length;
+    final kept = paraIndents[block] ?? const [];
+    return paraIndents[block] = [
+      for (var index = 0; index < count; index++)
+        index < kept.length ? kept[index] : 0,
+    ];
   }
 
   void _shiftMarks(String block, int at, int removed, int added) {
@@ -111,12 +121,14 @@ extension FakeSections on FakeWorkspace {
   void _edit(String block, BridgeSectionEdit edit) {
     final text = texts[block]!;
     final styles = paraStyles[block]!;
+    final indents = _indentsOf(block);
     switch (edit.kind) {
       case .splice:
         if (edit.at < 1 || edit.end > text.length) throw 'out of range';
         final removed = marker.allMatches(text.substring(edit.at, edit.end));
         final first = marker.allMatches(text.substring(0, edit.at)).length;
         styles.removeRange(first, first + removed.length);
+        indents.removeRange(first, first + removed.length);
         texts[block] = text.replaceRange(edit.at, edit.end, edit.text);
         _shiftMarks(block, edit.at, edit.end - edit.at, edit.text.length);
         if (edit.marks.isNotEmpty) {
@@ -158,8 +170,10 @@ extension FakeSections on FakeWorkspace {
         texts[block] = text.replaceRange(at, at, marker);
         _shiftMarks(block, at, 0, 1);
         styles.insert(index, edit.style);
+        indents.insert(index, indents[_paragraphAt(block, edit.at - 1)]);
       case .indent:
-        break;
+        if (text[edit.at] != marker) throw 'out of range';
+        indents[_paragraphAt(block, edit.at)] = edit.level;
       case .append:
         texts[block] = text + marker;
         styles.add(edit.style);

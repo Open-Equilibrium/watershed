@@ -1,0 +1,270 @@
+use super::{Flaky, apply, created, new_page};
+use crate::{
+    Allows, Assign, Assignee, AutomationId, AutomationSetup, BlockId, Created, Document, Error,
+    FieldKind, Grant, ModelPick, Mutation, NewThread, PersonId, Place, RoleId, RoleSetup, RowId,
+    StartState, Step, Store, Target, ThreadPermissions, Trigger, Workspace, model,
+};
+
+struct Shop {
+    w: Workspace<Flaky>,
+    table: BlockId,
+    row: RowId,
+    automation: AutomationId,
+    role: RoleId,
+    start: String,
+}
+
+fn assign() -> Assign {
+    Assign {
+        host: "desk".into(),
+        host_name: "This Mac".into(),
+        to: Assignee::Thread(Box::new(NewThread {
+            root: "/code".into(),
+            project: "code".into(),
+            model: ModelPick {
+                instance: "claude".into(),
+                model: "opus".into(),
+                options: Vec::new(),
+                toggles: Vec::new(),
+            },
+            permissions: ThreadPermissions::Supervised,
+            access: None,
+        })),
+        task: "Fix it.".into(),
+        field: None,
+    }
+}
+
+impl Shop {
+    fn sending() -> Self {
+        let mut w = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+        let (area, _) = new_page(&mut w);
+        let table = Mutation::CreateTable {
+            area: area.clone(),
+            name: "Tickets".into(),
+            id: None,
+        };
+        let Created::Table(table) = created(&mut w, table) else {
+            panic!("a Table")
+        };
+        let field = Mutation::AddField {
+            block: table.clone(),
+            place: Place::Last,
+            name: "Assign".into(),
+            kind: FieldKind::Button,
+        };
+        let Created::Field(button) = created(&mut w, field) else {
+            panic!("a field")
+        };
+        let row = Mutation::AddRow {
+            block: table.clone(),
+            place: Place::Last,
+            cells: Vec::new(),
+        };
+        let Created::Row(row) = created(&mut w, row) else {
+            panic!("a row")
+        };
+        let setup = AutomationSetup {
+            name: "Assign".into(),
+            trigger: Some(Trigger::Clicked(table.clone(), button.clone())),
+            conditions: Vec::new(),
+            steps: vec![
+                Step::Assign(Box::new(assign())),
+                Step::AddRow {
+                    table: table.clone(),
+                    cells: Vec::new(),
+                },
+            ],
+        };
+        let setup = Box::new(setup);
+        let Created::Automation(automation) = created(&mut w, Mutation::CreateAutomation { setup })
+        else {
+            panic!("an Automation")
+        };
+        let setup = RoleSetup {
+            name: "Narrow".into(),
+            grants: vec![Grant {
+                target: Target::Area(area),
+                allows: Allows {
+                    read: true,
+                    apply: true,
+                    ..Allows::default()
+                },
+            }],
+            sensitive: Vec::new(),
+        };
+        let Created::Role(role) = created(&mut w, Mutation::CreateRole { setup }) else {
+            panic!("a Role")
+        };
+        let set = Mutation::SetAutomationRole {
+            automation: automation.clone(),
+            role: role.clone(),
+        };
+        apply(&mut w, set).unwrap();
+        let mut shop = Self {
+            w,
+            table,
+            row,
+            automation,
+            role,
+            start: String::new(),
+        };
+        shop.switch_on().unwrap();
+        assert!(shop.on() && shop.armed());
+        let owner = crate::Actor::Person(PersonId::new("benni"));
+        let ran = shop.w.press(&owner, &shop.table, &shop.row, &button);
+        assert_eq!(ran.unwrap()[0].outcome, Ok(None));
+        shop.start = shop.w.starts().unwrap().remove(0).id;
+        shop.w.confirm_starts(&[shop.start.clone()], &[]).unwrap();
+        assert!(shop.w.send_start(&shop.start, "t1").unwrap());
+        shop
+    }
+
+    fn switch_on(&mut self) -> Result<crate::Applied, Error> {
+        let automation = self.automation.clone();
+        let on = true;
+        apply(&mut self.w, Mutation::SetAutomationOn { automation, on })
+    }
+
+    fn on(&mut self) -> bool {
+        self.w.automations().unwrap()[0].on
+    }
+
+    fn armed(&mut self) -> bool {
+        let armed = self.w.store.inner.remembered_under("armed ").unwrap();
+        armed.len() == 1
+    }
+
+    fn cut_short(&mut self, writes: usize, change: impl FnOnce(&mut Self) -> bool) -> bool {
+        self.w.store.writes_left = Some(writes);
+        let saved = change(self);
+        let unused = self.w.store.writes_left.take() != Some(0);
+        assert!(saved || !unused, "it failed with writes left");
+        saved && unused
+    }
+
+    fn rows(&mut self) -> usize {
+        self.w.database_index(&self.table).unwrap().1.rows.len()
+    }
+
+    fn waits(&mut self) -> bool {
+        let starts = self.w.starts().unwrap();
+        starts.len() == 1 && starts[0].state == StartState::Sending
+    }
+}
+
+#[test]
+fn an_acceptance_is_saved_whole_or_not_at_all() {
+    let mut whole = false;
+    for writes in 0..9 {
+        let mut shop = Shop::sending();
+        let start = shop.start.clone();
+        let mut saved = false;
+        whole = shop.cut_short(writes, |shop| {
+            saved = shop.w.accept_start(&start, None).is_ok();
+            saved
+        });
+        assert_eq!(shop.waits(), !saved, "after {writes} writes");
+        assert_eq!(shop.rows(), if saved { 2 } else { 1 });
+        let known = shop.w.row_of_thread("desk", "t1").unwrap();
+        assert_eq!(known.is_some(), saved);
+        if whole {
+            break;
+        }
+    }
+    assert!(whole);
+
+    let mut shop = Shop::sending();
+    let start = shop.start.clone();
+    let ran = shop.w.accept_start(&start, None).unwrap().unwrap();
+    assert!(ran.outcome.unwrap().is_some());
+    assert_eq!(shop.rows(), 2, "its steps ran once");
+    assert!(shop.w.starts().unwrap().is_empty());
+    assert!(shop.w.row_of_thread("desk", "t1").unwrap().is_some());
+    assert_eq!(shop.w.accept_start(&start, None).unwrap(), None);
+    assert_eq!(shop.rows(), 2);
+}
+
+#[test]
+fn steps_that_could_not_be_read_once_run_with_the_next_try() {
+    let mut shop = Shop::sending();
+    let start = shop.start.clone();
+    shop.w.docs.clear();
+    shop.w.store.unreadable_once = Some(Document::Table(shop.table.clone()));
+    let failed = shop.w.accept_start(&start, None);
+    assert!(matches!(failed, Err(Error::Storage(_))), "{failed:?}");
+    assert!(shop.waits());
+    let ran = shop.w.accept_start(&start, None).unwrap().unwrap();
+    assert!(ran.outcome.unwrap().is_some());
+    assert_eq!(shop.rows(), 2);
+}
+
+#[test]
+fn switching_on_is_saved_and_armed_whole_or_not_at_all() {
+    let mut shop = Shop::sending();
+    let mut whole = false;
+    for writes in 0..9 {
+        if !shop.on() {
+            shop.switch_on().unwrap();
+        }
+        for on in [false, true] {
+            let automation = shop.automation.clone();
+            let switch = Mutation::SetAutomationOn { automation, on };
+            let before = shop.armed();
+            let mut saved = false;
+            whole = shop.cut_short(writes, |shop| {
+                saved = apply(&mut shop.w, switch).is_ok();
+                saved
+            });
+            let expected = if saved { on } else { before };
+            let now = (shop.on(), shop.armed());
+            assert_eq!(now, (expected, expected), "after {writes} writes");
+        }
+        if whole {
+            break;
+        }
+    }
+    assert!(whole);
+}
+
+#[test]
+fn an_unreadable_store_never_reads_as_a_deleted_or_changed_automation() {
+    let mut shop = Shop::sending();
+    let start = shop.start.clone();
+    let failures: [fn(&mut Shop, bool); 3] = [
+        |shop, failing| shop.w.store.device_failing = failing,
+        |shop, failing| {
+            shop.w.docs.clear();
+            shop.w.store.unreadable = failing.then_some(Document::Workspace);
+        },
+        |shop, failing| {
+            shop.w.docs.clear();
+            let table = Document::Table(shop.table.clone());
+            shop.w.store.unreadable = failing.then_some(table);
+        },
+    ];
+    for fail in failures {
+        fail(&mut shop, true);
+        let order = shop.w.start_order(&start);
+        assert!(matches!(order, Err(Error::Storage(_))), "{order:?}");
+        let accepted = shop.w.accept_start(&start, None);
+        assert!(matches!(accepted, Err(Error::Storage(_))), "{accepted:?}");
+        fail(&mut shop, false);
+        assert!(shop.waits());
+        assert_eq!(shop.w.start_order(&start).unwrap().unwrap().stale, None);
+    }
+}
+
+#[test]
+fn a_role_another_device_deleted_sends_nothing() {
+    let mut shop = Shop::sending();
+    let order = shop.w.start_order(&shop.start).unwrap().unwrap();
+    assert!(order.message.contains("Fix it."));
+    let doc = shop.w.doc(&Document::Workspace).unwrap();
+    let roles = model::ensure_map(doc, "roles").unwrap();
+    let role = model::live_in(doc, &roles, shop.role.as_str()).unwrap();
+    model::mark_deleted(doc, &role).unwrap();
+    let order = shop.w.start_order(&shop.start).unwrap().unwrap();
+    assert_eq!((order.title.as_str(), order.message.as_str()), ("", ""));
+    assert!(order.stale.unwrap().contains("deleted"));
+}

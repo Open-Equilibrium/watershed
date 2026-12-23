@@ -10,7 +10,7 @@ use crate::config::{
     Action, ApplyReport, Block, BlockState, Blocks, Catalog, Current, Follows, HostSets, LogEntry,
     MAX_ENTRIES, MAX_SUMMARY, Managed, Proposal, Proposed, ServerTools, Sets, ValueKind, Versions,
     apply, check_blocks, check_change, check_size, check_text, desired, diff_blocks,
-    instance_homes, json, server_tools, sets, tools, values, versions,
+    instance_homes, json, server_tools, sets, shared, tools, values, versions,
 };
 use crate::thread_sets::Offered;
 
@@ -27,7 +27,7 @@ INSERT OR IGNORE INTO revision (number, blocks) VALUES (0, '{}');
 
 const VERSION: i64 = 2;
 
-const TABLES: [&str; 3] = ["revision", "proposal", "log"];
+const TABLES: [&str; 4] = ["revision", "proposal", "log", "stored_block"];
 
 pub(crate) struct Store {
     db: Mutex<Connection>,
@@ -48,7 +48,7 @@ impl Store {
         }
         let tx = db.transaction().map_err(failed)?;
         tx.execute_batch(&format!(
-            "{SCHEMA} {} {} {} {} {} {} {} {} {} {} {} {}",
+            "{SCHEMA} {} {} {} {} {} {} {} {} {} {} {} {} {}",
             crate::hosts::SCHEMA,
             crate::agents::SCHEMA,
             crate::arrival::SCHEMA,
@@ -56,6 +56,7 @@ impl Store {
             desired::SCHEMA,
             sets::SCHEMA,
             instance_homes::SCHEMA,
+            shared::SCHEMA,
             tools::SCHEMA,
             versions::SCHEMA,
             server_tools::SCHEMA,
@@ -427,7 +428,7 @@ fn record(
     let revision = base + 1;
     tx.execute(
         "INSERT INTO revision (number, blocks) VALUES (?1, ?2)",
-        params![sql(revision), json(blocks)],
+        params![sql(revision), shared::save(tx, blocks)?],
     )
     .map_err(failed)?;
     log(
@@ -454,7 +455,7 @@ pub(crate) fn current(db: &Connection) -> Result<Current, String> {
             |row| Ok((row.get(0)?, row.get(1)?)),
         )
         .map_err(failed)?;
-    let blocks = parse(&blocks)?;
+    let blocks = shared::load(db, &blocks)?;
     Ok(Current {
         revision: count(revision),
         values: values::load(db)?.keys(&blocks),
@@ -471,7 +472,7 @@ fn blocks_of(db: &Connection, revision: u64) -> Result<Option<Blocks>, String> {
     )
     .optional()
     .map_err(failed)?
-    .map(|text| parse(&text))
+    .map(|text| shared::load(db, &text))
     .transpose()
 }
 
@@ -567,7 +568,7 @@ pub(crate) fn count(value: i64) -> u64 {
     u64::try_from(value).unwrap_or_default()
 }
 
-fn parse<T: for<'a> Deserialize<'a>>(text: &str) -> Result<T, String> {
+pub(crate) fn parse<T: for<'a> Deserialize<'a>>(text: &str) -> Result<T, String> {
     serde_json::from_str(text).map_err(|e| format!("The Meta-Harness store is damaged: {e}"))
 }
 

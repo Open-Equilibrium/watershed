@@ -49,10 +49,11 @@ async fn a_host_serves_independent_projects_then_applies_shared_changes_and_rest
     let dir = tempdir::Dir::new();
     let home = dir.path();
     let (service, host) = start_service(home).await;
-    settings::empty_usage(&host).await;
+    settings::empty_usage(&host, home).await;
     tokio::join!(
         Box::pin(threads::revert_worktree(&host)),
         Box::pin(threads::placement(&host)),
+        Box::pin(threads::streamed_reply(&host)),
         Box::pin(threads::move_project(&host)),
         Box::pin(threads::tools(&host)),
         Box::pin(threads::setup_and_fresh_session(&host)),

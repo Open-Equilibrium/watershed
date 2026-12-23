@@ -12,7 +12,7 @@ mod command_output;
 mod composer;
 mod config;
 mod details;
-mod fake_t3;
+pub(crate) mod fake_t3;
 mod git;
 mod github_accounts;
 mod handoff;
@@ -29,6 +29,7 @@ mod lineage;
 mod listener;
 mod mcp_sign_in;
 mod notices;
+mod probe;
 mod projection;
 mod provider_instances;
 mod provider_setup;
@@ -42,9 +43,11 @@ mod repository;
 mod scheduled_tasks;
 mod secrets;
 mod setup_retry;
+mod shell;
 mod statistics;
 mod t3_server;
 mod thread;
+mod thread_list;
 mod thread_sets;
 mod timeline;
 mod timeouts;
@@ -53,7 +56,6 @@ mod tools;
 mod usage;
 #[cfg(unix)]
 mod versions;
-mod visible;
 mod workflows;
 
 use std::future::Future;
@@ -63,7 +65,7 @@ use std::time::Duration;
 
 use futures_util::StreamExt as _;
 
-pub(super) const WAIT: Duration = Duration::from_secs(10);
+pub(crate) const WAIT: Duration = Duration::from_secs(10);
 
 pub(super) async fn relayed(
     items: &mut (impl futures_util::Stream<Item = Result<serde_json::Value, String>> + Unpin),
@@ -132,7 +134,7 @@ pub(super) fn executable(path: &Path, script: &str) {
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
 }
 
-pub(super) async fn within<T>(what: &str, future: impl Future<Output = T>) -> T {
+pub(crate) async fn within<T>(what: &str, future: impl Future<Output = T>) -> T {
     tokio::time::timeout(WAIT, future)
         .await
         .unwrap_or_else(|_| panic!("timed out waiting for {what}"))

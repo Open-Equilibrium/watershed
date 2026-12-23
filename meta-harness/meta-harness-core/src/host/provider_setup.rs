@@ -10,7 +10,7 @@ use super::{Host, each, text};
 use crate::Secret;
 use crate::t3::{Client, Failure, Subscription, Watch};
 use crate::util::lock;
-use crate::visible::visible_name;
+use crate::visible_name;
 
 const INSTALL: &str = "provider.install.subscribe";
 const AUTH: &str = "provider.auth.subscribe";

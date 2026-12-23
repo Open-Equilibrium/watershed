@@ -541,7 +541,7 @@ async fn a_provider_that_t3_rebuilds_is_waited_for_and_its_old_setup_ends() {
         .await
         .unwrap();
     assert!(setup.current().sign_in.is_some());
-    fake.end(AUTH, refusal("codex", GONE));
+    fake.answer(fail(&fake.request_id(AUTH), refusal("codex", GONE)));
     assert_eq!(within("the end", setup.changed()).await, None);
 }
 
