@@ -478,6 +478,7 @@ impl Walk {
 struct Wanted {
     ways: Vec<Held>,
     later: HashSet<char>,
+    passing: HashSet<char>,
     left: Vec<BTreeSet<String>>,
     hidden: BTreeSet<String>,
     clash: bool,
@@ -496,6 +497,7 @@ impl Wanted {
         let mut wanted = Self {
             ways: vec![now.clone(); 6],
             later: HashSet::new(),
+            passing: HashSet::new(),
             left: vec![BTreeSet::new(); 6],
             hidden: BTreeSet::new(),
             clash: false,
@@ -504,6 +506,15 @@ impl Wanted {
             rewritten: false,
         };
         for document in now.keys() {
+            let mut moved = HashSet::new();
+            for entry in group.iter().map(|at| &entries[*at]) {
+                let held = [&entry.before, &entry.after].map(|held| &held[document].texts);
+                for (from, to) in [(held[0], held[1]), (held[1], held[0])] {
+                    let units = from.keys().filter(|unit| !to.contains_key(unit));
+                    let again = units.copied().filter(|unit| !moved.insert(*unit));
+                    wanted.passing.extend(again);
+                }
+            }
             let touching = entries.iter().enumerate();
             let touching: Vec<usize> = touching
                 .filter(|(_, entry)| entry.documents.contains(document))
@@ -680,9 +691,9 @@ impl Wanted {
             let mixed = |way: &Shown| {
                 let moved = |unit: &char| way.texts.contains_key(unit) == there.contains(&unit);
                 let units = way.texts.keys().chain(there.iter().copied());
-                units
-                    .filter(|unit| !moved(unit))
-                    .all(|unit| there.contains(&unit) == was.contains(&unit))
+                units.filter(|unit| !moved(unit)).all(|unit| {
+                    self.passing.contains(unit) || there.contains(&unit) == was.contains(&unit)
+                })
             };
             assert!(
                 ways.iter()
@@ -723,7 +734,7 @@ fn walked(seed: u64, count: usize) {
 
 #[test]
 fn reverting_any_group_takes_back_only_what_it_changed() {
-    for seed in seeds(1..13).chain([1_640, 2_168, 2_814]) {
+    for seed in seeds(1..13).chain([1_640, 1_880, 2_168, 2_814]) {
         walked(seed, 40);
     }
 }
