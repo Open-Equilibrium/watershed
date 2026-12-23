@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 use automerge::legacy::Key;
 
@@ -1075,28 +1076,28 @@ impl<S: Store> Workspace<S> {
         hashes: &[automerge::ChangeHash],
     ) -> Result<Option<Part>, Error> {
         let doc = self.doc(document)?;
-        let paths: HashSet<Vec<String>> = hashes
+        let paths: Vec<Vec<Rc<str>>> = hashes
             .iter()
             .flat_map(|hash| crate::revision_changes::written_paths(doc, hash))
             .collect();
         let under = |map: &str| -> HashSet<String> {
             paths
                 .iter()
-                .filter(|path| path.first().is_some_and(|key| key == map))
-                .filter_map(|path| path.get(1).cloned())
+                .filter(|path| path.first().is_some_and(|key| **key == *map))
+                .filter_map(|path| path.get(1).map(|key| key.to_string()))
                 .collect()
         };
         Ok(match document {
             Document::Workspace => Some(Part::Entries(under(TABLES))),
             Document::Area(_) => paths
                 .iter()
-                .all(|path| path.first().is_some_and(|key| key == PAGES))
+                .all(|path| path.first().is_some_and(|key| **key == *PAGES))
                 .then(|| Part::Entries(under(PAGES))),
             Document::Page(_) => {
                 let mut blocks = under(BLOCKS);
                 if paths
                     .iter()
-                    .all(|path| path.len() == 3 && path[0] == BLOCKS && path[2] == TEXT)
+                    .all(|path| path.len() == 3 && *path[0] == *BLOCKS && *path[2] == *TEXT)
                 {
                     let blocks = blocks.iter().map(|id| BlockId::stored(id)).collect();
                     return Ok(Some(Part::Texts(blocks)));
@@ -1109,27 +1110,27 @@ impl<S: Store> Workspace<S> {
                 Some(Part::Entries(blocks))
             }
             Document::Table(table) => {
-                let within = |path: &Vec<String>| {
+                let within = |path: &[Rc<str>]| {
                     path.len() > 3
-                        && path[0] == BLOCKS
-                        && path[1] == table.as_str()
-                        && path[2] == ROWS
+                        && *path[0] == *BLOCKS
+                        && *path[1] == *table.as_str()
+                        && *path[2] == *ROWS
                 };
-                let counted = |path: &Vec<String>| {
+                let counted = |path: &[Rc<str>]| {
                     path.len() == 3
-                        && path[1] == table.as_str()
+                        && *path[1] == *table.as_str()
                         && crate::numbering::is_number(&path[2])
                 };
                 let paths: Vec<_> = paths.iter().filter(|path| !counted(path)).collect();
                 if !paths.iter().all(|path| within(path)) {
                     return Ok(None);
                 }
-                let rows: HashSet<&String> = paths.iter().map(|path| &path[3]).collect();
+                let rows: HashSet<&Rc<str>> = paths.iter().map(|path| &path[3]).collect();
                 let rows = rows.into_iter().map(|id| RowId::stored(id)).collect();
                 let first = self.first_field(table)?;
                 let named = paths
                     .iter()
-                    .any(|path| match path.get(4).map(String::as_str) {
+                    .any(|path| match path.get(4).map(|key| &**key) {
                         Some(SORT | WRITTEN) => false,
                         Some(key) if crate::numbering::is_number(key) => false,
                         Some(CELLS) => path.get(5).is_none_or(|key| {

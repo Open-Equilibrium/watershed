@@ -384,7 +384,7 @@ impl Inverse {
         copies: &Copies,
         left: &mut Left,
     ) -> Settled<Self> {
-        let doc = &Reader::new(doc, &before, &after);
+        let doc = &Reader::new(doc, changes, &before, &after);
         let mut touched = touched(doc, changes);
         touched.retain(|_, found| {
             found.keys.remove(section_value::REGISTRY);

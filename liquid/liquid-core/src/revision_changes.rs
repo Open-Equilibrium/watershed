@@ -1,5 +1,6 @@
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 use automerge::legacy::{Key, ObjectId, OpId, OpType};
 use automerge::{AutoCommit, ChangeHash, ObjType, Prop, ROOT, ReadDoc, Value};
@@ -90,35 +91,38 @@ pub(crate) fn paths(
     (deps, found)
 }
 
-pub(crate) fn written_paths(doc: &mut AutoCommit, hash: &ChangeHash) -> HashSet<Vec<String>> {
+pub(crate) fn written_paths(doc: &mut AutoCommit, hash: &ChangeHash) -> Vec<Vec<Rc<str>>> {
     let Some(change) = doc.get_change_by_hash(hash) else {
-        return HashSet::new();
+        return Vec::new();
     };
-    let mut paths: HashMap<ObjectId, Vec<String>> = HashMap::new();
-    let mut above = Above::new(doc, std::slice::from_ref(&change), |_, prop, _| key(&prop));
-    let mut found = HashSet::new();
+    let mut paths: HashMap<ObjectId, Vec<Rc<str>>> = HashMap::new();
+    let mut above = Above::new(doc, std::slice::from_ref(&change), |_, prop, _| {
+        key(&prop).into()
+    });
+    let mut found = Vec::new();
     for (id, operation) in (change.start_op().get()..).zip(change.decode().operations) {
         let path = paths
             .entry(operation.obj)
             .or_insert_with_key(|object| above.path(doc, &patch::object(object), change.deps()));
         let mut path = path.clone();
         if let Key::Map(last) = &operation.key {
-            path.push(last.to_string());
+            path.push(last.as_str().into());
         }
-        found.insert(path.clone());
         if matches!(operation.action, OpType::Make(_)) {
+            let mut made = path.clone();
             if matches!(operation.key, Key::Seq(_)) {
-                path.push(String::new());
+                made.push("".into());
             }
-            paths.insert(ObjectId::Id(OpId(id, change.actor_id().clone())), path);
+            paths.insert(ObjectId::Id(OpId(id, change.actor_id().clone())), made);
         }
+        found.push(path);
     }
     found
 }
 
-fn target(document: &Document, keys: &[String]) -> Option<Target> {
-    let at = |index: usize| keys.get(index).cloned();
-    match (document, keys.first().map(String::as_str)) {
+fn target(document: &Document, keys: &[impl AsRef<str>]) -> Option<Target> {
+    let at = |index: usize| Some(keys.get(index)?.as_ref().to_owned());
+    match (document, keys.first().map(AsRef::as_ref)) {
         (Document::Page(_), Some(BLOCKS)) => at(1).map(Target::Block),
         (Document::Area(_), Some(PAGES)) => at(1).map(Target::Page),
         (Document::App(app), _) => Some(Target::Block(app.to_string())),

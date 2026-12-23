@@ -2,11 +2,12 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ops::Deref;
 
-use automerge::{AutoCommit, ChangeHash, ObjId, ReadDoc};
+use automerge::{AutoCommit, Change, ChangeHash, ObjId, ReadDoc};
 
 use crate::copies::{Heads, Held, fields};
 
 const ASKED: usize = 4;
+const MANY: usize = 200;
 
 #[derive(Default)]
 struct Known {
@@ -17,6 +18,7 @@ struct Known {
 pub(crate) struct Reader<'a> {
     doc: &'a AutoCommit,
     times: [Heads<'a>; 3],
+    asked: usize,
     known: RefCell<[HashMap<ObjId, Known>; 3]>,
 }
 
@@ -43,11 +45,14 @@ pub(crate) fn held(doc: &AutoCommit, map: &ObjId, key: &str, heads: Heads) -> Op
 impl<'a> Reader<'a> {
     pub(crate) fn new(
         doc: &'a AutoCommit,
+        changes: &[Change],
         before: &'a [ChangeHash],
         after: &'a [ChangeHash],
     ) -> Self {
+        let written: usize = changes.iter().map(Change::len).sum();
         Self {
             doc,
+            asked: if written > MANY { 0 } else { ASKED },
             times: [None, Some(before), Some(after)],
             known: RefCell::default(),
         }
@@ -65,7 +70,7 @@ impl<'a> Reader<'a> {
         if let Some(found) = known.fields.get(key) {
             return found.clone();
         }
-        if !known.whole && known.fields.len() >= ASKED {
+        if !known.whole && known.fields.len() >= self.asked {
             let all = fields(self.doc, map, heads).into_iter();
             known.fields = all.map(|(key, held)| (key, Some(held))).collect();
             known.whole = true;
