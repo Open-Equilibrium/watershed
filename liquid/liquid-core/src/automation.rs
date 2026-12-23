@@ -166,6 +166,7 @@ pub(crate) struct Course {
     pub(crate) cause: Option<ActionId>,
     pub(crate) test: bool,
     pub(crate) alone: bool,
+    pub(crate) once: bool,
 }
 
 pub(crate) struct Run<'a> {

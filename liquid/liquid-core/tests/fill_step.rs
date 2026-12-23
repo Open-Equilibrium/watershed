@@ -514,10 +514,6 @@ fn the_empty_rows_are_filled_in_one_run_and_one_entry() {
     d.choose(&d.low.clone());
     d.save(vec![step.into(), score]).unwrap();
     let automation = d.automation.clone().unwrap();
-    assert_eq!(
-        d.w.fill_empty_rows(&owner(), &automation),
-        Err(Error::NotAllowed)
-    );
     d.on();
     assert_eq!(d.w.rows_to_fill(&automation).unwrap(), 3);
     let (count, _) = d.w.fill_empty_rows(&owner(), &automation).unwrap();
@@ -538,6 +534,42 @@ fn the_empty_rows_are_filled_in_one_run_and_one_entry() {
     );
     let last = d.w.automations().unwrap().remove(0).last.unwrap();
     assert_eq!((last.filled, last.unsure), (2, 1));
+}
+
+#[test]
+fn the_empty_rows_can_be_filled_once_without_switching_the_automation_on() {
+    let mut d = Desk::new();
+    let step = d.fill(&[&d.priority]);
+    d.add("Old");
+    d.save(vec![step.into()]).unwrap();
+    let automation = d.automation.clone().unwrap();
+    assert_eq!(d.w.fill_empty_rows(&owner(), &automation).unwrap().0, 2);
+    d.add("New");
+    for percents in [[90, 10], [5, 95]] {
+        d.answers(&[&percents]).outcome.unwrap();
+    }
+    assert!(d.w.asks().unwrap().is_empty());
+    assert_eq!(d.mark(), None);
+}
+
+#[test]
+fn stopping_a_run_leaves_the_other_rows_as_they_were() {
+    let mut d = Desk::new();
+    let step = d.fill(&[&d.priority]);
+    d.add("Second");
+    d.save(vec![step.into()]).unwrap();
+    d.on();
+    let automation = d.automation.clone().unwrap();
+    d.w.fill_empty_rows(&owner(), &automation).unwrap();
+    d.answers(&[&[90, 10]]).outcome.unwrap();
+    let (id, _) = d.next();
+    d.w.confirm_asks(&[], std::slice::from_ref(&id)).unwrap();
+    assert!(matches!(
+        d.w.answer(&id, &[answer(&[90, 10])]).unwrap(),
+        Asking::Gone
+    ));
+    assert_eq!(d.mark(), None);
+    assert!(d.w.asks().unwrap().is_empty());
 }
 
 #[test]

@@ -69,6 +69,8 @@ struct Paused {
     until: Option<usize>,
     needs: Vec<FieldId>,
     confirmed: bool,
+    #[serde(default)]
+    once: bool,
 }
 
 impl Paused {
@@ -98,6 +100,7 @@ impl Paused {
             cause: self.cause.clone(),
             test: self.test,
             alone: self.alone,
+            once: self.once,
         }
     }
 
@@ -169,6 +172,7 @@ impl<S: Store> Workspace<S> {
             until: course.until,
             needs,
             confirmed: course.test || course.run.is_some(),
+            once: course.once,
         };
         self.pending.push(paused.write()?);
         Ok(())
@@ -276,7 +280,7 @@ impl<S: Store> Workspace<S> {
         if !open.is_empty() && !open.iter().any(|field| waits.contains(field)) {
             return Ok(Some(AskState::Over));
         }
-        if !automation.on && !paused.test {
+        if !automation.on && !paused.test && !paused.once {
             return Ok(None);
         }
         Ok(Some(match paused.confirmed {
@@ -340,12 +344,12 @@ impl<S: Store> Workspace<S> {
         let mut writes = Vec::new();
         let mut changed = Vec::new();
         for mut paused in self.paused_under(PAUSED)? {
-            if paused.confirmed || !paused.needs.is_empty() {
+            if !paused.needs.is_empty() {
                 continue;
             }
             if declined.contains(&paused.id) {
                 changed.extend(self.end(&paused).inspect_err(|_| self.rollback())?);
-            } else if confirmed.contains(&paused.id) {
+            } else if !paused.confirmed && confirmed.contains(&paused.id) {
                 paused.confirmed = true;
                 writes.push(paused.write()?);
             }
@@ -532,9 +536,6 @@ impl<S: Store> Workspace<S> {
     ) -> Result<(usize, Vec<Changed>), Error> {
         self.permit(actor)?;
         let automation = self.automation(automation)?;
-        if !automation.on {
-            return Err(Error::NotAllowed);
-        }
         if let Some(broken) = self.broken(&automation)? {
             return Err(Error::Refused(self.broken_text(&broken)?));
         }
@@ -596,6 +597,7 @@ impl<S: Store> Workspace<S> {
                 run: Some(id.clone()),
                 from: *at,
                 until: Some(at + 1),
+                once: !automation.on,
                 ..Course::default()
             };
             self.pause(automation, (&table, row), &course, &id, Vec::new())?;
