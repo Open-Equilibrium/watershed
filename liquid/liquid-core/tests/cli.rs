@@ -291,6 +291,7 @@ fn many_rows_change_in_one_action_that_undoes_as_one_or_not_at_all() {
     assert!(listed["rows"][1]["cells"]["Cost"].is_null());
 
     let before = actions(&mut w);
+    let kept = w.rows(&table, &all()).unwrap().rows;
     let many = |count: usize| (0..count).map(|_| json!({"cells": {}})).collect();
     let refusals = [
         (
@@ -332,6 +333,8 @@ fn many_rows_change_in_one_action_that_undoes_as_one_or_not_at_all() {
         let failure = liq(&mut w, command, args.clone()).unwrap_err();
         assert_eq!(failure.code, code, "{}", failure.error);
         assert!(failure.error.contains(names), "{}", failure.error);
+        let now = w.rows(&table, &all()).unwrap().rows;
+        assert!(now == kept, "{command} changed a row and then failed");
     }
     assert_eq!(actions(&mut w), before);
 
@@ -343,9 +346,9 @@ fn many_rows_change_in_one_action_that_undoes_as_one_or_not_at_all() {
         .approve(&owner(), &Permission::Owner, &held[0].id)
         .unwrap()
         .action;
-    assert_eq!(w.rows(&table, &all()).unwrap().count, 40);
+    assert!(w.rows(&table, &all()).unwrap().rows == kept[60..]);
     w.revert(&owner(), &[gone]).unwrap();
-    assert_eq!(w.rows(&table, &all()).unwrap().count, 100);
+    assert!(w.rows(&table, &all()).unwrap().rows == kept);
 }
 
 fn suggests_rows(w: &mut Workspace, table: &BlockId) -> Actor {
