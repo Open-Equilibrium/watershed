@@ -15,7 +15,7 @@ use crate::source::SOURCES;
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::{
-    Action, ActionId, Actor, Applied, BlockId, Changed, Copied, Database, Document, Error, Left,
+    Action, ActionId, Actor, Applied, BlockId, Changed, CopiedRun, Database, Document, Error, Left,
     Mutation, Operation, Origin, PageId, Permission, RevertKind, SourceId, Target, ViewId, section,
 };
 
@@ -32,7 +32,7 @@ struct Past {
     passed: Vec<ActionId>,
     followed: usize,
     copies: HashMap<Document, Copies>,
-    stands: Vec<Copied>,
+    stands: Vec<CopiedRun>,
     others: HashMap<Document, Vec<ChangeHash>>,
 }
 
@@ -71,7 +71,7 @@ impl Past {
         }
     }
 
-    fn stand(&mut self, stands: Vec<Copied>) {
+    fn stand(&mut self, stands: Vec<CopiedRun>) {
         for run in &stands {
             let copies = self.copies.entry(run.document.clone()).or_default();
             copies.follow_newer(run);
@@ -288,7 +288,7 @@ impl<S: Store> Workspace<S> {
         for document in documents {
             match document {
                 Document::Workspace => {
-                    let tables = self.tables()?.into_iter();
+                    let tables = self.every_table()?.into_iter();
                     shown.extend(tables.map(|table| Document::Table(table.id)));
                     let areas = self.areas()?.into_iter();
                     shown.extend(areas.map(|area| Document::Area(area.id)));
@@ -672,7 +672,11 @@ impl<S: Store> Workspace<S> {
         documents: &[Document],
         parts: &Parts,
     ) -> Result<Result<TakenIn, OpenIn>, Error> {
-        let tables: Vec<BlockId> = self.tables()?.into_iter().map(|table| table.id).collect();
+        let tables: Vec<BlockId> = self
+            .every_table()?
+            .into_iter()
+            .map(|table| table.id)
+            .collect();
         let none = Copies::none();
         let mut touched = documents.to_vec();
         let mut sections: Vec<(PageId, BlockId)> = Vec::new();

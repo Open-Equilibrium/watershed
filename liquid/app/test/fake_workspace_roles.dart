@@ -13,6 +13,7 @@ extension _FakeRoles on FakeWorkspace {
             on_: true,
             owner: setup.trigger?.table,
             role: canEdit,
+            missing: missingIn(setup),
           ),
         );
         _automationsChanged();
@@ -27,6 +28,9 @@ extension _FakeRoles on FakeWorkspace {
             last: kept.last,
             owner: mutation.automationSetup!.trigger?.table,
             role: kept.role,
+            template: kept.template,
+            cameWith: kept.cameWith,
+            missing: missingIn(mutation.automationSetup!),
           ),
         );
         return _done();
@@ -41,6 +45,9 @@ extension _FakeRoles on FakeWorkspace {
             last: kept.last,
             owner: kept.owner,
             role: kept.role,
+            template: kept.template,
+            cameWith: mutation.on_ ? null : kept.cameWith,
+            missing: kept.missing,
           ),
         );
         return _done();
@@ -55,6 +62,9 @@ extension _FakeRoles on FakeWorkspace {
             last: kept.last,
             owner: kept.owner,
             role: mutation.role!,
+            template: kept.template,
+            cameWith: kept.cameWith,
+            missing: kept.missing,
           ),
         );
         return _done();

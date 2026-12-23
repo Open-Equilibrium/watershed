@@ -108,6 +108,7 @@ fn undoing_a_creation_takes_what_was_added_to_it_and_redo_brings_all_back() {
         area: area.clone(),
         parent: parent.cloned(),
         title: title.into(),
+        table: None,
     };
     let made = apply(&mut w, create(None, "Packing")).unwrap();
     let Some(Created::Page(packing)) = made.created else {
@@ -388,6 +389,7 @@ impl Guest {
             area: area.clone(),
             parent: parent.cloned(),
             title: title.into(),
+            table: None,
         };
         let Some(Created::Page(page)) = self.adds(create).created else {
             panic!("a Page")
@@ -452,6 +454,7 @@ fn what_was_taken_back_before_is_not_counted_as_hidden() {
         area,
         parent: None,
         title: "Packing".into(),
+        table: None,
     };
     let made = apply(&mut g.w, create).unwrap();
     let Some(Created::Page(packing)) = made.created else {
@@ -545,6 +548,7 @@ fn a_page_deleted_for_good_stays_gone_and_is_counted() {
         area: area.clone(),
         parent: Some(trip.clone()),
         title: "Shoes".into(),
+        table: None,
     };
     let Created::Page(shoes) = created(&mut w, create) else {
         panic!("a Page")
@@ -627,6 +631,7 @@ fn a_page_put_back_under_a_deleted_page_keeps_its_subpages() {
         area: area.clone(),
         parent: Some(parent.clone()),
         title: title.into(),
+        table: None,
     };
     let mut add = |parent: &PageId, title: &str| match created(&mut w, under(parent, title)) {
         Created::Page(page) => page,

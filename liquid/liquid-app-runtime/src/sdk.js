@@ -28,9 +28,9 @@ function request(op) {
 const kind = (name) => () => ({ kind: name });
 export const text = kind("text"), number = kind("number"), date = kind("date"), checkbox = kind("checkbox");
 export const file = kind("file"), button = kind("button"), connection = kind("connection");
-export const select = (options) => ({ kind: "select", options: [...options] });
+export const select = (options, { several = false } = {}) => ({ kind: "select", options: [...options], several });
 export const formula = (expression) => ({ kind: "formula", formula: expression });
-export const link = (target) => ({ kind: "link", table: target.name });
+export const link = (target, { several = true } = {}) => ({ kind: "link", table: target.name, several });
 export const table = (name, fields) => ({ name, fields });
 export const query = (fn) => ({ fn });
 export const action = (spec, fn) => ({ fn, description: spec.description, args: spec.args ?? {} });

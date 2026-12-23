@@ -208,8 +208,8 @@ pub(crate) fn live(database: &Database, setup: &TabSetup) -> TabSetup {
         filters: setup
             .filters
             .iter()
+            .map(|filter| crate::database_query::trimmed(database, filter))
             .filter(|filter| !gone(crate::database_query::check_filter(database, filter)))
-            .cloned()
             .collect(),
         totals: setup
             .totals

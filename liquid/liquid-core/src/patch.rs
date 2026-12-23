@@ -7,6 +7,7 @@ use automerge::{
 use crate::Error;
 use crate::model::{self, DELETED, WRITTEN};
 use crate::numbering;
+use crate::template::Names;
 
 fn key(patch: &Patch) -> Option<&str> {
     match &patch.action {
@@ -107,11 +108,19 @@ fn tombstone(source: &AutoCommit, obj: &ObjId) -> bool {
     )
 }
 
+pub(crate) fn renamed(scalar: &ScalarValue, names: &Names) -> ScalarValue {
+    match scalar {
+        ScalarValue::Str(text) => ScalarValue::Str(names.within(text).into()),
+        kept => kept.clone(),
+    }
+}
+
 pub(crate) fn copy(
     source: &AutoCommit,
     from: &ObjId,
     target: &mut AutoCommit,
     to: &ObjId,
+    names: &Names,
 ) -> Result<(), Error> {
     match source.object_type(from)? {
         ObjType::Map | ObjType::Table => {
@@ -122,11 +131,11 @@ pub(crate) fn copy(
                     Value::Object(_) if tombstone(source, &child) => {}
                     Value::Object(kind) => {
                         let made = target.put_object(to, key.as_str(), kind)?;
-                        copy(source, &child, target, &made)?;
+                        copy(source, &child, target, &made, names)?;
                     }
                     Value::Scalar(scalar) => {
-                        let value = numbering::copied(source, from, &key, scalar.into_owned());
-                        if let Some(value) = value {
+                        let value = renamed(&scalar, names);
+                        if let Some(value) = numbering::copied(source, from, &key, value) {
                             target.put(to, key.as_str(), value)?;
                         }
                     }
@@ -139,17 +148,17 @@ pub(crate) fn copy(
                 match item.value.into_value() {
                     Value::Object(kind) => {
                         let made = target.insert_object(to, at, kind)?;
-                        copy(source, &child, target, &made)?;
+                        copy(source, &child, target, &made, names)?;
                     }
-                    Value::Scalar(scalar) => target.insert(to, at, scalar.into_owned())?,
+                    Value::Scalar(scalar) => target.insert(to, at, renamed(&scalar, names))?,
                 }
             }
         }
-        ObjType::Text => crate::section::copy_between(source, from, target, to)?,
+        ObjType::Text => crate::section::copy_between(source, from, target, to, names)?,
     }
     Ok(())
 }
 
 pub(crate) fn rebuild(source: &AutoCommit, target: &mut AutoCommit) -> Result<(), Error> {
-    copy(source, &ROOT, target, &ROOT)
+    copy(source, &ROOT, target, &ROOT, &Names::default())
 }

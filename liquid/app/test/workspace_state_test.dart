@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/launch.dart';
+import 'package:liquid/src/rust/api/templates.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
@@ -90,8 +91,9 @@ void main() {
     core
       ..gatedKinds = {.createPage}
       ..gate = Completer<void>();
-    final made = state.newPage(area);
+    state.newPage(area);
     final opened = state.open.value!.page;
+    final made = state.rename(opened, 'L');
     expect(opened, isNot(first));
     state.open.value = OpenPage(area, first);
     core.gate!.complete();
@@ -110,7 +112,17 @@ void main() {
       state.notify = (level, text, {undo, open}) => sent.add((level, text));
       core.refuseKinds = {.duplicatePage, .createPageFrom};
       await state.duplicatePage(page);
-      await state.newPageFrom(state.areas.value.single.id, page);
+      final area = state.areas.value.single.id;
+      await state.templates.make(
+        area,
+        BridgeTemplateEntry(
+          id: page,
+          title: '',
+          icon: '',
+          area: area,
+          removed: false,
+        ),
+      );
       expect(sent, [
         (NoticeLevel.error, 'Liquid did not duplicate this Page: refused'),
         (

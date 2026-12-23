@@ -35,8 +35,7 @@ void main() {
       expect(multiple, isTrue, reason: 'files and folders, several at once');
       return [trip];
     };
-    await tester.tap(find.byTooltip('New Page or Source').first);
-    await settle(tester);
+    await areaMenu(tester);
     expectOne(find.text('Add Source'));
     await tester.tap(find.byKey(const Key('import markdown')));
     await settle(tester);

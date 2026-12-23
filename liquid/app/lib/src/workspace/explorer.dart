@@ -7,8 +7,8 @@ import '../agent/session_menus.dart';
 import '../agent/side_row.dart';
 import '../controls.dart';
 import '../format.dart' show plural;
-import '../menu.dart';
 import '../rust/api/history.dart';
+import '../rust/api/templates.dart';
 import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -16,13 +16,17 @@ import '../theme/tokens.g.dart';
 import '../rust/api/source.dart';
 import '../session/session_state.dart';
 import 'agent_review.dart' show ReviewCount;
+import 'area_heading.dart';
+import 'markdown_drop.dart';
 import 'open_aside.dart';
 import 'page_delete.dart';
 import 'page_icon.dart';
-import 'repository_add_dialog.dart';
 import 'repository_source_actions.dart';
 import 'source_kind.dart'
     show sourceDeletedForGood, sourceIcon, sourceListIcon, sourceListName;
+import 'start_choices.dart';
+import 'template_dialog.dart';
+import 'template_picker.dart';
 import 'workspace_general.dart';
 import 'workspace_state.dart';
 
@@ -143,8 +147,7 @@ class _TablesState() extends State<_Tables> {
 
   void _newTable() {
     final state = widget.state;
-    final area =
-        state.open.value?.area.nonEmpty ?? state.areas.value.firstOrNull?.id;
+    final area = state.shownArea;
     if (area == null) return;
     unawaited(state.newTable(area).catchError((_) {}));
   }
@@ -157,7 +160,7 @@ class _TablesState() extends State<_Tables> {
       builder: (context, _) {
         final folded = state.folded.value.contains(_section);
         final open = state.open.value?.table ?? state.open.value?.rowOf;
-        final tables = state.tables.value;
+        final tables = state.templates.offered(state.tables.value);
         return SliverMainAxisGroup(
           slivers: [
             SliverToBoxAdapter(
@@ -204,13 +207,24 @@ class const _Templates({required final WorkspaceState state})
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: .merge([state.templatesChanged, state.folded, state.open]),
+    listenable: .merge([state.templates.changed, state.folded, state.open]),
     builder: (context, _) {
-      final templates = state.templates;
+      final templates = state.templates.listed;
       if (templates.isEmpty) {
         return const SliverToBoxAdapter(child: SizedBox.shrink());
       }
       final folded = state.folded.value.contains(_section);
+      final opened = state.open.value;
+      final holding = opened == null || opened.area.isEmpty
+          ? null
+          : state.templates.holding(opened.area, opened.page);
+      final rows = [
+        for (final template in templates) ...[
+          _template(context, template, opened?.page),
+          if (template.id == holding)
+            ..._inside(template.area!, template.id, opened?.page),
+        ],
+      ];
       return SliverMainAxisGroup(
         slivers: [
           SliverToBoxAdapter(
@@ -222,66 +236,124 @@ class const _Templates({required final WorkspaceState state})
           ),
           if (!folded)
             SliverList.builder(
-              itemCount: templates.length,
-              itemBuilder: (context, index) {
-                final (area, template) = templates[index];
-                void open() => state.open.value = OpenPage(area, template.id);
-                return RowMenu(
-                  key: ValueKey('template ${template.id}'),
-                  actions: [
-                    openInNewTab(context, open),
-                    null,
-                    RowAction(
-                      'New Page from template',
-                      () => unawaited(state.newPageFrom(area, template.id)),
-                    ),
-                    RowAction(
-                      'Duplicate',
-                      () => unawaited(
-                        state.duplicatePage(template.id, template: true),
-                      ),
-                    ),
-                  ],
-                  builder: (context, menu, _) => _RowShell(
-                    selected: state.open.value?.page == template.id,
-                    onOpen: open,
-                    children: [
-                      const SizedBox(width: 12 + WsMetrics.space2),
-                      SizedBox(
-                        width: 18,
-                        child: Center(
-                          child: PageIcon(
-                            template.icon,
-                            fallback: LucideIcons.filePlus,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: WsMetrics.space3),
-                      Expanded(
-                        child: Text(
-                          template.title.isEmpty ? untitled : template.title,
-                          maxLines: 1,
-                          overflow: .ellipsis,
-                          style: _rowText(
-                            context,
-                            selected: state.open.value?.page == template.id,
-                          ),
-                        ),
-                      ),
-                      menu,
-                    ],
-                  ),
-                );
-              },
+              itemCount: rows.length,
+              itemBuilder: (context, index) => rows[index],
             ),
         ],
       );
     },
   );
+
+  void _pick(BuildContext context, BridgeTemplateEntry template) {
+    final area = state.shownArea;
+    if (area == null) return;
+    unawaited(
+      showTemplatePicker(context, state, area: area, template: template.id),
+    );
+  }
+
+  Widget _template(
+    BuildContext context,
+    BridgeTemplateEntry template,
+    String? opened,
+  ) {
+    final area = template.area;
+    void open() => area == null
+        ? _pick(context, template)
+        : state.open.value = OpenPage(area, template.id);
+    return RowMenu(
+      key: ValueKey('template ${template.id}'),
+      actions: [
+        if (area != null) ...[openInNewTab(context, open), null],
+        RowAction('New Page from template', () {
+          final into = area ?? state.shownArea;
+          if (into == null) return;
+          unawaited(state.templates.make(into, template));
+        }),
+        if (area == null)
+          RowAction('Edit template', () {
+            final into = state.shownArea;
+            if (into == null) return;
+            unawaited(state.templates.edit(template, into));
+          })
+        else
+          RowAction(
+            'Duplicate',
+            () => unawaited(state.duplicatePage(template.id)),
+          ),
+        null,
+        RowAction(
+          'Delete template',
+          () => unawaited(
+            area == null
+                ? state.templates.remove(template)
+                : deletePageAsked(context, state, area, template.id),
+          ),
+          danger: true,
+        ),
+      ],
+      builder: (context, menu, _) => _TemplateRow(
+        icon: template.icon,
+        title: template.title,
+        fallback: LucideIcons.filePlus,
+        selected: opened == template.id,
+        onOpen: open,
+        trailing: menu,
+      ),
+    );
+  }
+
+  List<Widget> _inside(String area, String template, String? opened) {
+    final branch = state.branchOf(area, template);
+    final depths = {template: 0};
+    return [
+      for (final page in state.pages(area).value)
+        if (page.id != template && branch.contains(page.id))
+          _TemplateRow(
+            key: ValueKey(page.id),
+            icon: page.icon,
+            title: page.title,
+            depth: depths[page.id] = (depths[page.parent] ?? 0) + 1,
+            selected: opened == page.id,
+            onOpen: () => state.open.value = OpenPage(area, page.id),
+          ),
+    ];
+  }
 }
 
-extension on String {
-  String? get nonEmpty => isEmpty ? null : this;
+class const _TemplateRow({
+  super.key,
+  required final String icon,
+  required final String title,
+  required final bool selected,
+  required final VoidCallback onOpen,
+  final IconData fallback = LucideIcons.file,
+  final int depth = 0,
+  final Widget? trailing,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => _RowShell(
+    selected: selected,
+    onOpen: onOpen,
+    depth: depth,
+    children: [
+      const SizedBox(width: 12 + WsMetrics.space2),
+      SizedBox(
+        width: 18,
+        child: Center(child: PageIcon(icon, fallback: fallback)),
+      ),
+      const SizedBox(width: WsMetrics.space3),
+      Expanded(
+        child: Text(
+          title.isEmpty ? untitled : title,
+          maxLines: 1,
+          overflow: .ellipsis,
+          style: _rowText(context, selected: selected),
+        ),
+      ),
+      ?trailing,
+    ],
+  );
 }
 
 class const _RowShell({
@@ -569,7 +641,14 @@ class _AreaState() extends State<_Area> {
     }
   }
 
-  bool _hovered = false;
+  var _dropsOver = 0;
+
+  Widget _dropped(Widget child) => MarkdownDrop(
+    state: widget.state,
+    area: widget.area.id,
+    onOver: (over) => setState(() => _dropsOver += over ? 1 : -1),
+    child: child,
+  );
 
   @override
   void initState() {
@@ -615,7 +694,7 @@ class _AreaState() extends State<_Area> {
 
   void _addSource(String parent) {
     setState(() => _expanded.add(parent));
-    unawaited(widget.state.addSource(widget.area.id, parent: parent));
+    unawaited(widget.state.pickSource(widget.area.id, parent: parent));
   }
 
   void _newPage({String? parent}) {
@@ -623,9 +702,7 @@ class _AreaState() extends State<_Area> {
       widget.state.toggleFold(widget.area.id);
     }
     if (parent != null) setState(() => _expanded.add(parent));
-    unawaited(
-      widget.state.newPage(widget.area.id, parent: parent).catchError((_) {}),
-    );
+    widget.state.newPage(widget.area.id, parent: parent);
   }
 
   @override
@@ -639,95 +716,18 @@ class _AreaState() extends State<_Area> {
     return SliverMainAxisGroup(
       slivers: [
         SliverToBoxAdapter(
-          child: MouseRegion(
-            onEnter: (_) => setState(() => _hovered = true),
-            onExit: (_) => setState(() => _hovered = false),
-            child: SidebarHeading(
-              widget.area.name,
-              underRow: widget.underRow,
-              folded: folded,
-              onToggle: () => widget.state.toggleFold(widget.area.id),
-              trailing: MenuButton<VoidCallback>(
-                trigger: (open) => HeadingButton(
-                  tooltip: 'New Page or Source',
-                  shown: _hovered,
-                  onPressed: open,
-                ),
-                onSelected: (run) => run(),
-                entries: (choose) => [
-                  MenuRow(
-                    key: const Key('new page'),
-                    icon: LucideIcons.filePlus,
-                    label: 'New Page',
-                    onTap: () => choose(_newPage),
-                  ),
-                  for (final (_, template) in widget.state.templates)
-                    MenuRow(
-                      key: ValueKey('new from ${template.id}'),
-                      leading: PageIcon(template.icon),
-                      label: template.title.isEmpty ? untitled : template.title,
-                      detail: 'Template',
-                      onTap: () => choose(
-                        () => unawaited(
-                          widget.state.newPageFrom(widget.area.id, template.id),
-                        ),
-                      ),
-                    ),
-                  const MenuDivider(),
-                  MenuRow.submenu(
-                    key: const Key('add source'),
-                    icon: LucideIcons.folderOpen,
-                    label: 'Add Source',
-                    submenu: [
-                      MenuRow(
-                        key: const Key('add file source'),
-                        icon: LucideIcons.folder,
-                        label: 'File or folder…',
-                        onTap: () => choose(
-                          () =>
-                              unawaited(widget.state.addSource(widget.area.id)),
-                        ),
-                      ),
-                      if (widget.sessions case final sessions?)
-                        MenuRow(
-                          key: const Key('add repository'),
-                          icon: LucideIcons.folderGit,
-                          label: 'GitHub repository…',
-                          onTap: () => choose(
-                            () => unawaited(
-                              showRepositoryAddDialog(
-                                context,
-                                sessions: sessions,
-                                workspace: widget.state,
-                                area: widget.area.id,
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                  MenuRow(
-                    key: const Key('rename area'),
-                    icon: LucideIcons.pencil,
-                    label: 'Rename area…',
-                    onTap: () => choose(
-                      () => unawaited(
-                        renameArea(context, widget.state, widget.area),
-                      ),
-                    ),
-                  ),
-                  MenuRow(
-                    key: const Key('import markdown'),
-                    icon: LucideIcons.download,
-                    label: 'Import Markdown…',
-                    onTap: () => choose(
-                      () => unawaited(
-                        widget.state.importMarkdown(widget.area.id),
-                      ),
-                    ),
-                  ),
-                ],
+          child: _dropped(
+            AreaHeading(
+              area: widget.area,
+              adds: AreaAdditions(
+                widget.state,
+                area: widget.area.id,
+                sessions: widget.sessions,
               ),
+              folded: folded,
+              dropping: _dropsOver > 0,
+              underRow: widget.underRow,
+              onNewPage: _newPage,
             ),
           ),
         ),
@@ -740,10 +740,7 @@ class _AreaState() extends State<_Area> {
               widget.state.repositoryLists.stuckSources,
             ]),
             builder: (context, _) {
-              final tree = [
-                for (final page in widget.state.pages(widget.area.id).value)
-                  if (!page.template) page,
-              ];
+              final tree = widget.state.visiblePages(widget.area.id);
               final opened = widget.state.open.value;
               final open = opened?.page;
               final parents = {for (final page in tree) page.id: page.parent};
@@ -802,8 +799,10 @@ class _AreaState() extends State<_Area> {
                       if (!_expanded.remove(page.id)) _expanded.add(page.id);
                     }),
                     onAddInside: () => _newPage(parent: page.id),
-                    onDuplicate: ({bool template = false}) => unawaited(
-                      widget.state.duplicatePage(page.id, template: template),
+                    onDuplicate: () =>
+                        unawaited(widget.state.duplicatePage(page.id)),
+                    onSaveAsTemplate: () => unawaited(
+                      saveAsTemplate(context, widget.state, page.id),
                     ),
                     onAddSourceInside: () => _addSource(page.id),
                     onRename: () =>
@@ -831,7 +830,7 @@ class _AreaState() extends State<_Area> {
               sourcesOf(null, 0);
               return SliverList.builder(
                 itemCount: rows.length,
-                itemBuilder: (context, index) => rows[index],
+                itemBuilder: (context, index) => _dropped(rows[index]),
               );
             },
           ),
@@ -851,7 +850,8 @@ class const _PageRow({
   required final VoidCallback onOpen,
   required final VoidCallback onToggle,
   required final VoidCallback onAddInside,
-  required final void Function({bool template}) onDuplicate,
+  required final VoidCallback onDuplicate,
+  required final VoidCallback onSaveAsTemplate,
   required final VoidCallback onAddSourceInside,
   required final VoidCallback onRename,
   required final VoidCallback onDelete,
@@ -869,7 +869,7 @@ class const _PageRow({
         RowAction('Add a Source inside…', onAddSourceInside),
         RowAction('Rename…', onRename),
         RowAction('Duplicate', onDuplicate),
-        RowAction('Save as template', () => onDuplicate(template: true)),
+        RowAction('Save as template', onSaveAsTemplate),
         null,
         RowAction('Delete', onDelete, danger: true),
       ],
