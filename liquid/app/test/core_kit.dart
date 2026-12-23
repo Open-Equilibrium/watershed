@@ -14,10 +14,8 @@ import 'page_kit.dart';
 export 'page_kit.dart' hide PageKit;
 
 const _appUi = """
-import { Text } from "liquid:app";
-
 export default function View() {
-  return <Text>Ready</Text>;
+  return <p>Ready</p>;
 }
 """;
 
