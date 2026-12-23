@@ -83,6 +83,21 @@ void main() {
     turns: [if (streaming) runningTurn(1) else turnOf(1)],
   );
 
+  Future<void> answer(
+    WidgetTester tester,
+    String what,
+    bool Function() came,
+  ) async {
+    await tester.runAsync(() async {
+      final waited = Stopwatch()..start();
+      while (!came() && waited.elapsed < const Duration(minutes: 1)) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+        await tester.pump();
+      }
+    });
+    expect(came(), isTrue, reason: '$what did not come within a minute');
+  }
+
   testDiagrams('a mermaid block shows its code while the agent writes it and '
       'its diagram once the fence closes', (tester) async {
     await show(tester, '```mermaid\n$_flow', streaming: true);
@@ -365,10 +380,11 @@ void main() {
         {'key': r'16:\nope{', 'tex': r'\nope{', 'size': 16},
       ],
     });
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 200)),
+    await answer(
+      tester,
+      'The drawn formula',
+      () => pages.single.asked.last.containsKey('formulas'),
     );
-    await tester.pump();
     final formulas = pages.single.asked.last['formulas']! as Map;
     final drawn = formulas['16:x^2']! as Map;
     expect(formulas, hasLength(1));
@@ -411,14 +427,13 @@ void main() {
       final refused = find.textContaining(
         'Its formulas are too large to show.',
       );
-      await tester.runAsync(() async {
-        for (var wait = 0; wait < 100 && refused.evaluate().isEmpty; wait++) {
-          await Future<void>.delayed(const Duration(milliseconds: 50));
-          await tester.pump();
-        }
-      });
+      await answer(
+        tester,
+        'The refusal or the drawn formulas',
+        () => refused.evaluate().isNotEmpty || pages.single.asked.length > 1,
+      );
       expectOne(refused);
-      expect(pages.single.asked, hasLength(1));
+      expect(pages.single.asked.single, isNot(contains('formulas')));
       expectOne(_code);
     });
   }
