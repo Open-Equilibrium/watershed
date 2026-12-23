@@ -493,6 +493,14 @@ pub(crate) fn kind(name: Option<&str>) -> Option<FieldKind> {
     })
 }
 
+fn kind_label(kind: FieldKind) -> String {
+    if kind == FieldKind::Id {
+        return "ID".into();
+    }
+    let (first, rest) = kind_name(kind).split_at(1);
+    first.to_uppercase() + rest
+}
+
 pub(crate) fn entry(doc: &AutoCommit, block: &BlockId) -> Result<ObjId, Error> {
     let entry = model::live(doc, BLOCKS, block.as_str()).ok_or(Error::NotFound)?;
     if model::string(doc, &entry, KIND).as_deref() != Some(DATABASE) {
@@ -1326,6 +1334,22 @@ pub(crate) fn read(doc: &AutoCommit, block: &BlockId) -> Result<Option<Database>
     }))
 }
 
+pub(crate) fn shown_field(doc: &AutoCommit, block: &BlockId, field: &str) -> Option<String> {
+    let fields = read(doc, block).ok()??.fields;
+    let field = fields.iter().find(|shown| shown.id.as_str() == field)?;
+    let options: Vec<&str> = field
+        .options
+        .iter()
+        .map(|option| option.name.as_str())
+        .collect();
+    let (name, kind) = (&field.name, kind_label(field.kind));
+    Some(if options.is_empty() {
+        format!("{name} ({kind})")
+    } else {
+        format!("{name} ({kind}: {})", options.join(", "))
+    })
+}
+
 #[derive(PartialEq)]
 pub(crate) struct ShownCell {
     field: FieldId,
@@ -1347,7 +1371,12 @@ impl ShownCell {
     }
 }
 
-pub(crate) fn shown_row(doc: &AutoCommit, block: &BlockId, row: &str) -> Option<Vec<ShownCell>> {
+pub(crate) fn shown_row(
+    doc: &AutoCommit,
+    block: &BlockId,
+    row: &str,
+    title: &mut dyn FnMut(&BlockId, &RowId) -> String,
+) -> Option<Vec<ShownCell>> {
     let fields = read(doc, block).ok()??.fields;
     let rows = map(doc, &entry(doc, block).ok()?, ROWS).ok()?;
     let kinds = fields
@@ -1360,6 +1389,11 @@ pub(crate) fn shown_row(doc: &AutoCommit, block: &BlockId, row: &str) -> Option<
         let text = match &cell {
             Cell::Empty | Cell::Checkbox(false) => return None,
             Cell::Checkbox(true) => field.name,
+            Cell::Links(rows) => {
+                let table = field.link.as_ref()?;
+                let titles: Vec<String> = rows.iter().map(|row| title(table, row)).collect();
+                titles.join(", ")
+            }
             cell => cell.text(&field),
         };
         Some(ShownCell {

@@ -1,16 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
-import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'focus_kit.dart';
-import 'page_kit.dart';
+import 'core_kit.dart';
 
 void main() {
-  final kit = PageKit();
+  final kit = CoreKit();
 
   Finder cell(String row, String field) =>
-      kit.inTable(find.byKey(ValueKey('cell $row $field')));
+      kit.inTable(find.byKey(ValueKey('cell ${kit.id(row)} ${kit.id(field)}')));
   final grip = find.byKey(const Key('row menu button'));
   final menu = find.byKey(const Key('row menu'));
   const away = Offset(1300, 850);
@@ -48,12 +47,12 @@ void main() {
   }
 
   List<String?> added() => [
-    for (final add in kit.applied(.addRow)) add.last ? 'last' : add.after,
+    for (final add in kit.applied(.addRow))
+      add.last ? 'last' : kit.nameOf(add.after),
   ];
 
   List<String> order() => [
-    for (final row in kit.fake.rows[kit.fake.views[kit.page]!.single.block]!)
-      row.id,
+    for (final row in kit.core.rowsOf(kit.views.single.block)) row.id,
   ];
 
   Future<void> elsewhere(
@@ -62,7 +61,7 @@ void main() {
     String? row,
     String? after,
   }) async {
-    final table = kit.fake.views[kit.page]!.single.block;
+    final table = kit.views.single.block;
     await kit.workspace.apply(
       mutation(kind, page: kit.page, block: table, row: row, after: after),
     );
@@ -86,7 +85,7 @@ void main() {
     await tap(tester, inMenu('Delete row'));
     expectNone(menu);
     expectNone(find.byType(Dialog));
-    expect(kit.applied(.removeRow).single.row, 'r1');
+    expect(kit.nameOf(kit.applied(.removeRow).single.row), 'r1');
     expectNone(cell('r1', 'name'));
     expectOne(kit.inTable(find.text('1 row')));
   });
@@ -96,7 +95,7 @@ void main() {
   ) async {
     await show(tester);
     await openMenu(tester, 'r1');
-    await elsewhere(tester, .removeRow, row: 'r1');
+    await elsewhere(tester, .removeRow, row: kit.id('r1'));
     expectNone(menu);
     await openMenu(tester, 'r2');
     await elsewhere(tester, .addRow);

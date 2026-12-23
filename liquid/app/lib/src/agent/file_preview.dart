@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -14,6 +15,84 @@ Widget unavailableFilePreview(BuildContext context) => Center(
     'Unable to load file preview.',
     style: TextStyle(color: context.ws.textMuted),
   ),
+);
+
+String startOfText(Uint8List bytes, int most) {
+  if (bytes.length <= most) return utf8.decode(bytes);
+  var end = most;
+  while (end > most - 4 && bytes[end] & 0xC0 == 0x80) {
+    end--;
+  }
+  return utf8.decode(Uint8List.sublistView(bytes, 0, end));
+}
+
+class const FailedPreview(final Object reason, {super.key})
+    extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Padding(
+      padding: const .all(WsMetrics.space4),
+      child: Text(
+        reason is String ? '$reason' : 'Unable to load file preview.',
+        textAlign: .center,
+        style: TextStyle(color: context.ws.textMuted),
+      ),
+    ),
+  );
+}
+
+class const UnpreviewedFile(final Object reason, {super.key})
+    extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    final said = reason is String ? reason : 'Could not preview this file.';
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 384),
+        child: Column(
+          mainAxisSize: .min,
+          spacing: WsMetrics.space1,
+          children: [
+            Text(
+              'No preview for this file',
+              style: TextStyle(fontWeight: WsMetrics.fwMedium, color: ws.text),
+            ),
+            Text(
+              '$said Save it or open it in another app.',
+              textAlign: .center,
+              style: smallStyle(ws.textMuted),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class const PreviewBar({super.key, required final Widget child})
+    extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: _barPadding,
+    decoration: ruledBox(context.ws),
+    child: child,
+  );
+}
+
+class const PreviewNotice(final String text, {super.key})
+    extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: _barPadding,
+    color: context.ws.subtle,
+    child: Text(text, style: smallStyle(context.ws.textMuted)),
+  );
+}
+
+const _barPadding = EdgeInsets.symmetric(
+  horizontal: WsMetrics.space3,
+  vertical: WsMetrics.space2,
 );
 
 class const PdfPreview({super.key, required final Uint8List bytes})

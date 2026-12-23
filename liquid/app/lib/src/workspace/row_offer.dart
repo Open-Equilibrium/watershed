@@ -99,7 +99,7 @@ class RowOfferState() extends State<RowOffer> {
     final editor = widget.editor();
     final from = (para: before.para, offset: start);
     final place = editor?.caretRect(from);
-    if (place == null || editor?.linkAt(from) != null) return close();
+    if (place == null || widget.model.linkAt(from) != null) return close();
     final word = (para: before.para, start: start, end: end, text: id);
     setState(() {
       if (word != _word) {
@@ -127,7 +127,9 @@ class RowOfferState() extends State<RowOffer> {
     final place = hit.rowPage!;
     close();
     editor.setLink(
-      (para: word.para, start: word.start, end: word.end, url: ''),
+      (para: word.para, offset: word.start),
+      (para: word.para, offset: word.end),
+      '',
       (
         title: '${hit.shownId} ${titled(place.title)}',
         url: '$pageLink${place.page}',

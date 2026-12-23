@@ -2,16 +2,18 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/editing/line_text.dart';
 import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/paste.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
 import 'package:liquid/src/workspace/section/section_model.dart';
-import 'package:liquid/src/workspace/section/section_paragraph.dart';
 
 import 'file_clipboard.dart';
 import 'focus_kit.dart';
+import 'line_kit.dart';
+import 'mac_input.dart';
 
 BridgeParagraph paragraph(
   String text, {
@@ -25,13 +27,25 @@ BridgeParagraph paragraph(
   runs: [BridgeRun(text: text, marks: marks)],
 );
 
+Widget sectionApp(Widget? body) => MaterialApp(
+  theme: liquidTheme(.light),
+  home: Scaffold(body: body),
+);
+
 class Section(List<BridgeParagraph> paragraphs) {
   this {
-    model = SectionModel(paragraphs, send: sent.addAll);
+    model = SectionModel(
+      paragraphs,
+      send: (edits) {
+        sends++;
+        sent.addAll(edits);
+      },
+    );
   }
 
   late final SectionModel model;
   final sent = <BridgeSectionEdit>[];
+  var sends = 0;
   final broken = <int>[];
   var joined = 0;
   final left = <int>[];
@@ -42,20 +56,17 @@ class Section(List<BridgeParagraph> paragraphs) {
 
   Future<SectionEditorState> pump(WidgetTester tester) async {
     await tester.pumpWidget(
-      MaterialApp(
-        theme: liquidTheme(.light),
-        home: Scaffold(
-          body: SectionEditor(
-            model: model,
-            onBreak: broken.add,
-            onJoinAbove: () {
-              joined++;
-              return true;
-            },
-            onLeave: (by, _) => left.add(by),
-            onLink: opened.add,
-            onReport: reported.add,
-          ),
+      sectionApp(
+        SectionEditor(
+          model: model,
+          onBreak: broken.add,
+          onJoinAbove: () {
+            joined++;
+            return true;
+          },
+          onLeave: left.add,
+          onLink: opened.add,
+          onReport: reported.add,
         ),
       ),
     );
@@ -66,44 +77,8 @@ class Section(List<BridgeParagraph> paragraphs) {
   }
 }
 
-void type(SectionEditorState editor, String text) {
-  final value = editor.currentTextEditingValue!;
-  final at = value.selection.baseOffset;
-  editor.updateEditingValueWithDeltas([
-    TextEditingDeltaInsertion(
-      oldText: value.text,
-      textInserted: text,
-      insertionOffset: at,
-      selection: .collapsed(offset: at + text.length),
-      composing: .empty,
-    ),
-  ]);
-}
-
-void compose(SectionEditorState editor, String text, {required int from}) {
-  final value = editor.currentTextEditingValue!;
-  final end = value.composing.isValid ? value.composing.end : from;
-  editor.updateEditingValueWithDeltas([
-    TextEditingDeltaReplacement(
-      oldText: value.text,
-      replacementText: text,
-      replacedRange: TextRange(start: from, end: end),
-      selection: .collapsed(offset: from + text.length),
-      composing: TextRange(start: from, end: from + text.length),
-    ),
-  ]);
-}
-
-void commit(SectionEditorState editor) {
-  final value = editor.currentTextEditingValue!;
-  editor.updateEditingValueWithDeltas([
-    TextEditingDeltaNonTextUpdate(
-      oldText: value.text,
-      selection: value.selection,
-      composing: .empty,
-    ),
-  ]);
-}
+Future<void> type(WidgetTester tester, String text) =>
+    (macOf(tester)..hear()).type(text);
 
 void main() {
   test('a Section read back is the same only with equal text and marks, '
@@ -128,7 +103,7 @@ void main() {
       ]),
     ]).model;
     bool same(List<(String, List<BridgeMark>)> read) =>
-        model.same([runs(read)]);
+        Para.of(runs(read)).same(model.paras.single);
 
     expect(
       same([
@@ -185,7 +160,7 @@ void main() {
     await tester.sendKeyEvent(.arrowUp);
     await tester.pump();
     expect(editor.caret, (para: 1, offset: 0));
-    type(editor, 'x');
+    await type(tester, 'x');
     expect(section.texts, ['Plan', 'x', 'Day']);
   });
 
@@ -195,12 +170,14 @@ void main() {
       final section = Section([paragraph('Text ')]);
       final editor = await section.pump(tester);
       editor.select((para: 0, offset: 5));
-      compose(editor, 'にほんご', from: 5);
+      final system = MacInput(tester)..hear();
+      await system.compose('にほんご');
       await tester.pump();
       section.model.load([paragraph('Remote Text ')]);
       await tester.pump();
-      compose(editor, '日本語', from: 12);
-      commit(editor);
+      system.hear();
+      await system.compose('日本語');
+      await system.confirm();
       await tester.pump();
       expect(section.texts, ['Remote Text 日本語']);
     },
@@ -216,17 +193,11 @@ void main() {
       await tester.sendKeyDownEvent(.shift);
       await tester.sendKeyEvent(.arrowRight);
       await tester.sendKeyUpEvent(.shift);
-      final value = editor.currentTextEditingValue!;
-      editor.updateEditingValueWithDeltas([
-        TextEditingDeltaNonTextUpdate(
-          oldText: value.text,
-          selection: .collapsed(offset: value.selection.extentOffset),
-          composing: .empty,
-        ),
-      ]);
+      final system = MacInput(tester)..hear();
+      await system.confirm();
     }
-    expect(editor.selection.value.base, (para: 0, offset: 1));
-    expect(editor.selection.value.extent, (para: 1, offset: 1));
+    expect(editor.selection.base, (para: 0, offset: 1));
+    expect(editor.selection.extent, (para: 1, offset: 1));
   });
 
   testWidgets('⌘⇧ with a letter belongs to the app, not to the Section', (
@@ -238,7 +209,7 @@ void main() {
     editor.focus.requestFocus();
     await tester.pump();
     editor.select((para: 0, offset: 0), (para: 0, offset: 2));
-    final selected = editor.selection.value;
+    final selected = editor.selection;
     await tester.sendKeyDownEvent(.shiftLeft);
     for (final letter in [
       LogicalKeyboardKey.keyX,
@@ -250,7 +221,7 @@ void main() {
       expect(await tester.sendKeyEvent(letter), isFalse, reason: '$letter');
       await tester.sendKeyUpEvent(.metaLeft);
       await tester.pumpAndSettle();
-      expect(editor.selection.value, selected);
+      expect(editor.selection, selected);
       expect(section.sent, isEmpty);
     }
     await tester.sendKeyUpEvent(.shiftLeft);
@@ -259,13 +230,13 @@ void main() {
 
   testWidgets('typed Markdown sets a style or a mark', (tester) async {
     final section = Section([paragraph('')]);
-    final editor = await section.pump(tester);
-    type(editor, '#');
-    type(editor, ' ');
+    await section.pump(tester);
+    await type(tester, '#');
+    await type(tester, ' ');
     expect(section.model.paras[0].style, BridgeTextStyle.heading1);
     expect(section.texts, ['']);
     for (final char in 'a **big** day'.split('')) {
-      type(editor, char);
+      await type(tester, char);
     }
     expect(section.texts, ['a big day']);
     final bold = section.model.paras[0].marksAt(2);
@@ -316,7 +287,7 @@ void main() {
     editor.paste('https://loop.microsoft.com/learn', linkTitle: 'Loop');
     expect(section.texts, ['See Loop']);
     expect(linkAt(section, 4)?.url, 'https://loop.microsoft.com/learn');
-    type(editor, '!');
+    await type(tester, '!');
     expect(section.texts, ['See Loop!']);
     expect(linkAt(section, 8), isNull);
     editor.paste(' https://www.example.org/a?b=1 ');
@@ -343,18 +314,9 @@ void main() {
     await tester.tap(find.textContaining('plan', findRichText: true));
     await tester.pump();
     expect(section.opened, isEmpty, reason: 'the text outside the link');
-    final view = tester.state<ParagraphViewState>(find.byType(ParagraphView));
-    final box = view.renderParagraph!;
-    final rect = box
-        .getBoxesForSelection(
-          TextSelection(
-            baseOffset: view.toRendered(11, true),
-            extentOffset: view.toRendered(12, true),
-          ),
-        )
-        .first
-        .toRect();
-    await tester.tapAt(box.localToGlobal(rect.center));
+    final linked = lineField(tester)
+        .rectOf(const TextRange(start: 11, end: 12));
+    await tester.tapAt(linked!.center);
     await tester.pump();
     expect(section.opened, ['https://plan.dev']);
   });
@@ -369,14 +331,16 @@ void main() {
     await section.pump(tester);
     final written = <String>[];
     writeClipboard = (text) async => written.add(text);
+    Offset linked() =>
+        lineField(tester).rectOf(const TextRange(start: 0, end: 4))!.center;
     final mouse = await tester.createGesture(kind: .mouse);
     await mouse.addPointer(location: .zero);
-    await mouse.moveTo(tester.getCenter(find.byType(RichText).first));
+    await mouse.moveTo(linked());
     await tester.pumpAndSettle();
     expectOne(find.text('https://a.dev'));
     await tap(tester, find.byTooltip('Copy link'));
     expect(written, ['https://a.dev']);
-    await mouse.moveTo(tester.getCenter(find.byType(RichText).first));
+    await mouse.moveTo(linked());
     await tester.pumpAndSettle();
     await tap(tester, find.text('Edit'));
     await tester.enterText(find.byKey(const Key('link title')), 'Guide');
@@ -387,13 +351,161 @@ void main() {
     await tap(tester, find.text('Save'));
     expect(section.texts, ['Guide']);
     expect(linkAt(section, 0)?.url, 'https://b.dev');
-    await mouse.moveTo(tester.getCenter(find.byType(RichText).first));
+    await mouse.moveTo(linked());
     await tester.pumpAndSettle();
     await tap(tester, find.text('Edit'));
     await tap(tester, find.text('Remove link'));
     expect(section.texts, ['Guide']);
     expect(linkAt(section, 0), isNull);
     await mouse.removePointer();
+  });
+
+  testWidgets('hovering a link shows the link as it is now, wherever its '
+      'Paragraph is', (tester) async {
+    BridgeParagraph linked(String url) => paragraph(
+      'Docs',
+      marks: [BridgeMark(kind: .link, url: url)],
+    );
+    final section = Section([paragraph('Plan'), linked('https://a.dev')]);
+    final editor = await section.pump(tester);
+    final mouse = await tester.createGesture(kind: .mouse);
+    await mouse.addPointer(location: .zero);
+    Future<void> hover(int para) async {
+      final start = section.model.marker(para);
+      await mouse.moveTo(
+        lineField(tester)
+            .rectOf(TextRange(start: start, end: start + 4))!
+            .center,
+      );
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> leave() async {
+      await mouse.moveTo(.zero);
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+    }
+
+    await hover(1);
+    expectOne(find.text('https://a.dev'));
+    await leave();
+    section.model.load([paragraph('Plan'), linked('https://b.dev')]);
+    await tester.pump();
+    await hover(1);
+    expectOne(find.text('https://b.dev'));
+    await leave();
+    editor.select((para: 0, offset: 4));
+    await tester.sendKeyEvent(.enter);
+    await tester.pump();
+    await hover(2);
+    await tap(tester, find.text('Edit'));
+    await tap(tester, find.text('Remove link'));
+    expect(section.texts, ['Plan', '', 'Docs']);
+    expect(section.model.linksOf(2), isEmpty);
+    await mouse.removePointer();
+  });
+
+  testWidgets('a link that goes away under the pointer closes its card', (
+    tester,
+  ) async {
+    final section = Section([
+      paragraph(
+        'Docs',
+        marks: [BridgeMark(kind: .link, url: 'https://a.dev')],
+      ),
+    ]);
+    await section.pump(tester);
+    final mouse = await tester.createGesture(kind: .mouse);
+    await mouse.addPointer(location: .zero);
+    final at = lineField(tester)
+        .rectOf(const TextRange(start: 0, end: 4))!
+        .center;
+    await mouse.moveTo(at);
+    await tester.pumpAndSettle();
+    section.model.load([paragraph('Other')]);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('https://a.dev'), findsNothing);
+    await mouse.removePointer();
+  });
+
+  testWidgets('a Section that closes under the pointer on its link raises no '
+      'error', (tester) async {
+    final section = Section([
+      paragraph(
+        'Docs',
+        marks: [BridgeMark(kind: .link, url: 'https://a.dev')],
+      ),
+    ]);
+    await section.pump(tester);
+    final mouse = await tester.createGesture(kind: .mouse);
+    await mouse.addPointer(location: .zero);
+    await mouse.moveTo(
+      lineField(tester).rectOf(const TextRange(start: 0, end: 4))!.center,
+    );
+    await tester.pumpAndSettle();
+    expectOne(find.text('https://a.dev'));
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+    expect(tester.takeException(), isNull);
+    await mouse.removePointer();
+  });
+
+  testWidgets('a click on a checkbox while text is composed stores that text '
+      'first and ends the composition', (tester) async {
+    final section = Section([paragraph('Plan'), paragraph('Do', style: .todo)]);
+    final editor = await section.pump(tester);
+    editor.select((para: 0, offset: 4));
+    final mac = macOf(tester)..hear();
+    await mac.compose('に');
+    await mac.compose('にほ');
+    await tester.pump();
+    expect(section.sent, isEmpty);
+    await tester.tapAt(
+      lineField(tester).rectOf(const TextRange(start: 7, end: 9))!.centerLeft -
+          const Offset(16, 0),
+    );
+    await tester.pump();
+    expect(section.model.paras[1].style, BridgeTextStyle.done);
+    expect(
+      [for (final edit in section.sent) (edit.kind, edit.at, edit.text)],
+      [
+        (BridgeSectionEditKind.insert, 5, 'にほ'),
+        (BridgeSectionEditKind.style, 7, ''),
+      ],
+    );
+    expect(section.model.field.value.composing.isValid, isFalse);
+    mac.hear();
+    expect(mac.composing, isFalse);
+    await mac.type('!');
+    expect(section.texts, ['Planにほ!', 'Do']);
+  });
+
+  testWidgets('text still composed is stored before a Block takes the place '
+      'of the Paragraphs below', (tester) async {
+    final section = Section([paragraph('Plan'), paragraph('Do')]);
+    final editor = await section.pump(tester);
+    editor.select((para: 0, offset: 4));
+    final mac = macOf(tester)..hear();
+    await mac.compose('に');
+    section.model.cut(1);
+    await tester.pump();
+    expect(section.texts, ['Planに']);
+    expect(section.sent.single.text, 'に');
+    expect(section.model.field.value.composing.isValid, isFalse);
+  });
+
+  testWidgets('a cancelled composition stores nothing', (tester) async {
+    final section = Section([paragraph('Plan')]);
+    final editor = await section.pump(tester);
+    editor.select((para: 0, offset: 4));
+    final mac = macOf(tester)..hear();
+    await mac.compose('に');
+    await mac.compose('');
+    await mac.confirm();
+    await tester.pump();
+    editor.focus.unfocus();
+    await tester.pump();
+    expect(section.texts, ['Plan']);
+    expect(section.sends, 0);
   });
 
   testWidgets('a right click offers Add link… and Clear formatting', (
@@ -405,7 +517,7 @@ void main() {
     final editor = await section.pump(tester);
     editor.selectAll();
     await tester.tapAt(
-      tester.getCenter(find.byType(RichText).first),
+      tester.getCenter(find.byType(LineText).first),
       buttons: kSecondaryMouseButton,
     );
     await tester.pumpAndSettle();
@@ -447,14 +559,31 @@ void main() {
         await tester.tap(find.byKey(const Key('toggle')));
         await tester.pump();
         expect(section.model.paras[0].style, BridgeTextStyle.folded);
-        expectOne(find.byType(ParagraphView));
+        expectOne(find.byType(LineText));
         expectOne(find.text('▸'));
         await tester.tap(find.byKey(const Key('toggle')));
         await tester.pump();
         expect(section.model.paras[0].style, BridgeTextStyle.toggle);
-        expect(find.byType(ParagraphView), findsNWidgets(2));
+        expect(find.byType(LineText), findsNWidgets(2));
       },
     );
+
+    testWidgets('⌫ after a folded toggle in a folded toggle opens both and '
+        'joins the last line inside', (tester) async {
+      final section = Section([
+        paragraph('Week', style: .folded),
+        paragraph('Days', style: .folded, indent: 1),
+        paragraph('Monday', indent: 2),
+        paragraph('!'),
+      ]);
+      final editor = await section.pump(tester);
+      editor.select((para: 3, offset: 0));
+      await tester.sendKeyEvent(.backspace);
+      await tester.pump();
+      expect(section.texts, ['Week', 'Days', 'Monday!']);
+      expect(section.model.hidden, everyElement(isFalse));
+      expect(editor.caret, (para: 2, offset: 6));
+    });
 
     testWidgets(
       'a tail click after a collapsed toggle with an empty hidden paragraph types into a visible top-level paragraph',
@@ -468,11 +597,11 @@ void main() {
         await tester.pump();
         editor.place(section.model.tail());
         editor.focus.requestFocus();
-        type(editor, 'Next');
+        await type(tester, 'Next');
         await tester.pump();
         expect(section.texts, ['Days', '', 'Next']);
         expect(section.model.paras.last.indent, 0);
-        expect(section.model.folded().last, isFalse);
+        expect(section.model.hidden.last, isFalse);
         expect(editor.caret, (para: 2, offset: 4));
         expect(
           section.sent.map((edit) => edit.kind),
@@ -493,11 +622,11 @@ void main() {
         await tester.pump();
         editor.place(section.model.tail());
         editor.focus.requestFocus();
-        type(editor, 'Next');
+        await type(tester, 'Next');
         await tester.pump();
         expect(section.texts, ['Days', 'Monday', 'Next']);
         expect(section.model.paras.last.indent, 0);
-        expect(section.model.folded().last, isFalse);
+        expect(section.model.hidden.last, isFalse);
         expect(editor.caret, (para: 2, offset: 4));
       },
     );
@@ -540,6 +669,23 @@ void main() {
         (section.sent.single.at, section.sent.single.end),
         (8, 9),
         reason: 'flat offsets count the paragraph marker',
+      );
+    });
+
+    testWidgets('clearing the formatting keeps the value', (tester) async {
+      final section = Section([withValue(after: ' now')]);
+      final editor = await section.pump(tester);
+      editor
+        ..selectAll()
+        ..toggle(.bold)
+        ..clearMarks();
+      final para = section.model.paras.single;
+      expect(
+        [
+          for (final run in para.slice(0, para.text.length).runs)
+            for (final mark in run.marks) mark.kind,
+        ],
+        [BridgeMarkKind.value],
       );
     });
   });

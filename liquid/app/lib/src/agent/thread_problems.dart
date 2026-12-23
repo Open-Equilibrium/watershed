@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../listening.dart';
+import '../rust/api/provider_setup.dart';
 import '../rust/api/session.dart';
 import '../rust/api/timeline.dart';
 import '../session/session_state.dart';
@@ -37,6 +38,7 @@ class _ThreadProblemsState() extends State<ThreadProblems> with Listening {
       _thread.providers,
       _thread.startRoot,
       widget.state.hostNotices.updates,
+      widget.state.providerChanges,
     ]) {
       listen(source, _read);
     }
@@ -89,7 +91,11 @@ class _ThreadProblemsState() extends State<ThreadProblems> with Listening {
         .where((status) => status.instance == instance)
         .firstOrNull;
     final notices = [
-      if (status case BridgeProviderStatus(:final problem?))
+      if (status case BridgeProviderStatus(
+        setup: BridgeSetupOffer(:final missing?),
+      ))
+        _setup(status, missing)
+      else if (status case BridgeProviderStatus(:final problem?))
         _provider(status, problem),
       if (_thread.activity.value.failure case final failure?) _failure(failure),
     ].nonNulls.toList();
@@ -112,6 +118,36 @@ class _ThreadProblemsState() extends State<ThreadProblems> with Listening {
           ),
         ),
       ),
+    );
+  }
+
+  Widget? _setup(BridgeProviderStatus status, BridgeSetupNeed missing) {
+    final key = _key([status.instance, missing.name]);
+    if (_dismissed.value.contains(key)) return null;
+    final install = missing == .install;
+    final place = widget.state.hostLabel?.call(_thread.address) ?? 'this host';
+    final open = widget.state.openProvider;
+    return NoticeBox(
+      icon: LucideIcons.info,
+      iconColor: context.ws.warning,
+      title:
+          '${status.name} is not ${install ? 'set up' : 'signed in'} on $place',
+      description: install
+          ? 'Install it and sign in. It takes about a minute.'
+          : 'Sign in to use it here.',
+      actions: [
+        if (open != null)
+          SecondaryButton(
+            focusable: true,
+            label: 'Set up ${status.name}',
+            onPressed: () => open(_thread.address, status.instance),
+          ),
+        LiquidIconButton(
+          icon: LucideIcons.x,
+          tooltip: 'Dismiss ${status.name} setup',
+          onPressed: () => _dismiss(key),
+        ),
+      ],
     );
   }
 

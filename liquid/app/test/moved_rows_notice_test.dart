@@ -6,13 +6,13 @@ import 'package:liquid/src/workspace/moved_rows_notice.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
-import 'page_kit.dart';
+import 'core_kit.dart';
 
 const _notice =
     'Pull requests and Issues now open from GitHub repository Sources in the Library.';
 
 void main() {
-  final kit = PageKit(statusBar: true);
+  final kit = CoreKit(statusBar: true);
 
   tearDown(() {
     movedRowsNotice

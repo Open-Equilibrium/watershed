@@ -8,7 +8,7 @@ import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_backend.dart';
-import 'fake_workspace.dart';
+import 'core_workspace.dart';
 import 'focus_kit.dart';
 
 void main() {
@@ -67,7 +67,7 @@ void main() {
   testWidgets('a question leaves an open Page and History where they are', (
     tester,
   ) async {
-    final workspace = WorkspaceState(FakeWorkspace());
+    final workspace = WorkspaceState(CoreWorkspace().bridge);
     addTearDown(workspace.dispose);
     workspace.open.value = await workspace.start(show: true);
     await show(tester, workspace: workspace);

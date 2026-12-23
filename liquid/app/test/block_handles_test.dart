@@ -3,14 +3,15 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/section_block.dart';
+import 'package:liquid/src/rust/api/history.dart';
 
 import 'focus_kit.dart';
-import 'page_kit.dart';
+import 'core_kit.dart';
 
 void main() {
-  final kit = PageKit();
+  final kit = CoreKit();
 
-  List<BridgeView> views() => kit.fake.views[kit.page]!;
+  List<BridgeView> views() => kit.views;
 
   Future<void> section(
     WidgetTester tester, [
@@ -105,6 +106,10 @@ void main() {
     expectOne(find.text('12 of 12'));
   });
 
+  Iterable<String?> historyAsked() => kit.core
+      .called('history')
+      .map((args) => (args['asked'] as BridgeEntryQuery).block);
+
   testWidgets('Block history opens History for that Block only', (
     tester,
   ) async {
@@ -114,14 +119,11 @@ void main() {
     await tap(tester, handle(code));
     await tap(tester, find.byKey(const Key('block history')));
     expect(find.byKey(const Key('history')), findsOneWidget);
-    expect(
-      kit.fake.historyAsked.any((asked) => asked.block == code.block),
-      isTrue,
-    );
+    expect(historyAsked(), contains(code.block));
     expect(find.byKey(const Key('filter block')), findsOneWidget);
     await tester.tap(find.byKey(const Key('filter block')));
     await tester.pumpAndSettle();
-    expect(kit.fake.historyAsked.last.block, isNull);
+    expect(historyAsked().last, isNull);
   });
 
   testWidgets('⌘⇧↑↓ move a selected Block past a whole Section; ⌫ removes '
@@ -134,6 +136,10 @@ void main() {
     await chord(tester, .arrowUp);
     expect(order(), [plan.id, days.id, code.id, ideas.id]);
     await key(tester, .backspace);
-    expect(order(), [plan.id, days.id, ideas.id]);
+    expect(order(), isNot(contains(code.id)));
+    expect(
+      kit.texts,
+      containsAllInOrder(['Plan', 'Five days in Lisbon', 'Ideas']),
+    );
   });
 }

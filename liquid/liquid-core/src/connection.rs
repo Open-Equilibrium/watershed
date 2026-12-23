@@ -89,7 +89,9 @@ fn link<S: Store>(
                 }
             }
             Connection::Readers { reader, formulas } => {
-                touched.extend(chart::readers(workspace, &reader, &formulas, on)?);
+                let (pages, charts) = chart::readers(workspace, &reader, &formulas, on)?;
+                touched.extend(pages);
+                changed.extend(charts);
             }
         }
     }
