@@ -221,6 +221,7 @@ class CoreWorkspace() implements CoreCalls {
   Set<BridgeMutationKind>? gatedKinds;
   Completer<void>? ackGate;
   final holds = <String, Completer<void>>{};
+  final failures = <String, String>{};
   final answers = <String, Object?>{};
   final unknown = <String, String?>{};
   @override
@@ -264,6 +265,7 @@ class CoreWorkspace() implements CoreCalls {
   ) async {
     calls.add((name: name, args: args));
     if (holds[name] case final hold?) await hold.future;
+    if (failures[name] case final failure?) throw failure;
     final answer = run();
     return answers.containsKey(name) ? answers[name] as T : answer;
   }
