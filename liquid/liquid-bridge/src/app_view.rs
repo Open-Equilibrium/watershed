@@ -329,14 +329,7 @@ impl Driver {
         };
         let outcome = match outcome {
             Ok(tree) if tree["type"] == "same" => return,
-            Ok(frame) if frame["type"] == "frame" => match state.latest.waiting() {
-                Some(ViewOutcome::Tree(held)) => {
-                    let held = serde_json::from_str(&held).unwrap_or(Value::Null);
-                    ViewOutcome::Tree(merged(frame, held).to_string())
-                }
-                Some(failure) => failure,
-                None => ViewOutcome::Tree(frame.to_string()),
-            },
+            Ok(frame) if frame["type"] == "frame" => joined(frame, state.latest.waiting()),
             Ok(tree) => ViewOutcome::Tree(tree.to_string()),
             Err(failure) => failure,
         };
@@ -377,6 +370,17 @@ impl Driver {
         if self.views.is_empty() {
             self.worker = None;
         }
+    }
+}
+
+pub(crate) fn joined(frame: Value, waiting: Option<ViewOutcome>) -> ViewOutcome {
+    match waiting {
+        Some(ViewOutcome::Tree(held)) => {
+            let held = serde_json::from_str(&held).unwrap_or(Value::Null);
+            ViewOutcome::Tree(merged(frame, held).to_string())
+        }
+        Some(failure) if frame["tree"].is_null() => failure,
+        _ => ViewOutcome::Tree(frame.to_string()),
     }
 }
 

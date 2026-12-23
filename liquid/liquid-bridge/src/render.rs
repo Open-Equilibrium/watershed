@@ -1,5 +1,5 @@
 use std::io::{self, BufRead, BufReader, Read, Write};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -8,7 +8,7 @@ use liquid_channel::{
     Failure, MAX_RENDER_FILE_BYTES, MAX_RENDER_FILES, MAX_RENDER_STEPS, MAX_RESPONSE_BYTES,
     RENDER_WAIT,
 };
-use liquid_core::{Actor, AppRender};
+use liquid_core::{Actor, AppRender, OpenRender};
 use serde_json::{Value, json};
 
 use crate::api::replica::LiquidWorkspace;
@@ -99,11 +99,11 @@ fn given(args: &Value) -> Result<Vec<u64>, Failure> {
         return Err(over(most, MAX_RENDER_FILES));
     }
     let sizes = args["files"].as_array().into_iter().flatten();
-    let sizes: Vec<u64> = sizes.filter_map(Value::as_u64).collect();
-    if sizes.len() != names {
+    let sizes: Option<Vec<u64>> = sizes.map(Value::as_u64).collect();
+    let Some(sizes) = sizes.filter(|sizes| sizes.len() == names) else {
         let each = "liq sends one file for each name in a file step.";
         return Err(Failure::new("usage", each));
-    }
+    };
     if sizes.iter().any(|size| *size > MAX_RENDER_FILE_BYTES) {
         let most = "A file of a picture has at most MAX_RENDER_FILE_BYTES bytes";
         return Err(over(most, MAX_RENDER_FILE_BYTES as usize));
@@ -111,15 +111,27 @@ fn given(args: &Value) -> Result<Vec<u64>, Failure> {
     Ok(sizes)
 }
 
-fn received(reader: &mut dyn BufRead, sizes: &[u64]) -> Result<Vec<Vec<u8>>, Failure> {
+fn received(
+    reader: &mut dyn BufRead,
+    sizes: &[u64],
+    cut: impl Fn() -> bool,
+) -> Result<Vec<Vec<u8>>, Failure> {
     let mut files = Vec::new();
     for &size in sizes {
         let mut bytes = Vec::new();
-        Read::take(&mut *reader, size)
-            .read_to_end(&mut bytes)
-            .map_err(failed)?;
-        if bytes.len() as u64 != size {
-            return Err(failed("liq ended before the whole file came."));
+        while (bytes.len() as u64) < size {
+            if cut() {
+                return Err(failed("The files for the picture came too slowly."));
+            }
+            let part = reader.fill_buf().map_err(failed)?;
+            let left = usize::try_from(size).map_err(failed)? - bytes.len();
+            let part = &part[..part.len().min(left)];
+            if part.is_empty() {
+                return Err(failed("liq ended before the whole file came."));
+            }
+            bytes.extend_from_slice(part);
+            let read = part.len();
+            reader.consume(read);
         }
         files.push(bytes);
     }
@@ -160,6 +172,24 @@ fn held(child: &Mutex<Child>) -> MutexGuard<'_, Child> {
     child.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+fn talk(
+    open: OpenRender,
+    options: &Value,
+    mut asks: ChildStdin,
+    answers: ChildStdout,
+) -> Result<Option<Value>, Failure> {
+    writeln!(asks, "{options}").map_err(failed)?;
+    let spoken = |line: &io::Result<String>| {
+        line.as_ref()
+            .map_or(true, |line| line.starts_with(['[', '{']))
+    };
+    let lines = Lines(BufReader::new(answers)).filter(spoken);
+    open.serve(lines, |kind, text| {
+        writeln!(asks, "{}", json!({"kind": kind, "text": text}))?;
+        asks.flush()
+    })
+}
+
 pub(crate) fn picture(
     render: AppRender,
     options: &Value,
@@ -178,7 +208,7 @@ pub(crate) fn picture(
     let pipes = child.stdin.take().zip(child.stdout.take());
     let (child, ended) = (Mutex::new(child), AtomicBool::new(false));
     let cut = || stop.load(Ordering::SeqCst) || Instant::now() >= deadline;
-    let outcome = std::thread::scope(|scope| {
+    let (outcome, late) = std::thread::scope(|scope| {
         let ending = Ended(&child, &ended);
         scope.spawn(|| {
             while !ended.load(Ordering::SeqCst) {
@@ -189,22 +219,14 @@ pub(crate) fn picture(
                 std::thread::sleep(Duration::from_millis(20));
             }
         });
-        let (mut asks, answers) =
-            pipes.ok_or_else(|| failed("Liquid has no pipe to draw with."))?;
-        writeln!(asks, "{options}").map_err(failed)?;
-        let spoken = |line: &io::Result<String>| {
-            line.as_ref()
-                .map_or(true, |line| line.starts_with(['[', '{']))
-        };
-        let lines = Lines(BufReader::new(answers)).filter(spoken);
-        let served = open.serve(lines, |kind, text| {
-            writeln!(asks, "{}", json!({"kind": kind, "text": text}))?;
-            asks.flush()
-        });
+        let served = pipes
+            .ok_or_else(|| failed("Liquid has no pipe to draw with."))
+            .and_then(|(asks, answers)| talk(open, options, asks, answers));
+        let late = cut();
         drop(ending);
-        served
+        (served, late)
     });
-    if cut() {
+    if late {
         let seconds = wait.as_secs();
         return Err(failed(format!(
             "The App was not drawn within {seconds} seconds."
@@ -236,7 +258,9 @@ impl LiquidWorkspace {
             .map_err(|error| Failure::new("stopped", error))?
             .workspace
             .app_render(actor, app)?;
-        render.give(received(reader, &sizes)?);
+        let since = Instant::now();
+        let cut = || stop.load(Ordering::SeqCst) || since.elapsed() > RENDER_WAIT;
+        render.give(received(reader, &sizes, cut)?);
         picture(render, &options, program, RENDER_WAIT, stop)
     }
 }
@@ -253,7 +277,7 @@ mod tests {
         let ask = |step: &str, files: Value| {
             let mut stream = &b"a,bc"[..];
             let sizes = given(&json!({"do": ["click:Go", step], "files": files}))?;
-            received(&mut stream, &sizes)
+            received(&mut stream, &sizes, || false)
         };
         let two = "file:Bill>march.csv>april.csv";
         assert_eq!(ask(two, json!([3, 1])).unwrap(), [&b"a,b"[..], b"c"]);
@@ -267,6 +291,7 @@ mod tests {
             ("file:Bill>", json!([3]), "usage"),
             ("file:Bill>in/march.csv", json!([3]), "usage"),
             ("file:Bill>march.csv", json!(["3"]), "usage"),
+            ("file:Bill>march.csv", json!(["3", 3]), "usage"),
             ("file:Bill>march.csv", large, "limit"),
             (
                 &format!("file:Bill{}", ">a".repeat(21)),
@@ -277,6 +302,16 @@ mod tests {
         ] {
             assert_eq!(ask(step, files).unwrap_err().code, code, "{step}");
         }
+    }
+
+    #[test]
+    fn files_that_come_too_slowly_end_the_render() {
+        let turns = std::cell::Cell::new(0);
+        let mut slow = std::io::BufReader::with_capacity(1, std::io::repeat(b'x'));
+        let cut = || turns.replace(turns.get() + 1) == 100;
+        let refused = received(&mut slow, &[MAX_RENDER_FILE_BYTES], cut).unwrap_err();
+        assert!(refused.error.contains("too slowly"), "{refused:?}");
+        assert_eq!(turns.get(), 101);
     }
 
     #[test]

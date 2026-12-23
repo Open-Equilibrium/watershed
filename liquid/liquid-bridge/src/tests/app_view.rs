@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -12,7 +13,7 @@ use super::workspace::{Folder, mutation, open};
 use crate::api::replica::LiquidWorkspace;
 use crate::api::role::{BridgeAllows, BridgeGrant, BridgeRoleSetup, BridgeTargetKind};
 use crate::api::workspace::{BridgeMutation, BridgeMutationKind};
-use crate::app_view::merged;
+use crate::app_view::{joined, merged};
 use crate::subscriptions::ViewOutcome;
 
 pub(super) const TODO_APP: &str = r#"import { app, query, action, table, text } from "liquid:app";
@@ -526,6 +527,28 @@ fn a_font_leaves_the_workspace_only_rebuilt_and_only_once() {
         panic!("one font of three is readable");
     };
     assert!(font.starts_with(&[0, 1, 0, 0]) && font != ahem);
+    let number = |at: usize| u32::from_be_bytes(font[at..at + 4].try_into().unwrap()) as usize;
+    let tables = usize::from(u16::from_be_bytes([font[4], font[5]]));
+    let tables = (0..tables).map(|table| 12 + 16 * table);
+    let tables: HashMap<_, _> = tables
+        .map(|at| {
+            (
+                &font[at..at + 4],
+                &font[number(at + 8)..][..number(at + 12)],
+            )
+        })
+        .collect();
+    for name in [
+        &b"cmap"[..],
+        b"glyf",
+        b"head",
+        b"hhea",
+        b"hmtx",
+        b"loca",
+        b"maxp",
+    ] {
+        assert!(tables[name].len() > 5, "{name:?}");
+    }
     let again = fonts(&["good.ttf", "bad.woff2"], &[&family.key]).unwrap();
     assert_eq!((again.key, again.fonts.len()), (family.key, 0));
     assert!(fonts(&["bad.woff2"], &[]).unwrap().fonts.is_empty());
@@ -555,4 +578,11 @@ fn a_drawing_and_a_tree_that_wait_survive_the_answers_that_follow_them() {
     let next =
         json!({"type": "frame", "canvas": 0, "draw": [21], "tree": null, "css": {"heard": 3}});
     assert_eq!(merged(next, told)["draw"], json!([21]));
+
+    let failure = || Some(ViewOutcome::Crashed("the App worker stopped".into()));
+    assert_eq!(joined(drawn.clone(), failure()), failure().unwrap());
+    let mut whole = drawn;
+    whole["tree"] = tree;
+    let shown = ViewOutcome::Tree(whole.to_string());
+    assert_eq!(joined(whole, failure()), shown);
 }

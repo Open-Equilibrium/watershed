@@ -241,12 +241,20 @@ fn a_grant_ends_and_is_announced_when_a_later_host_listing_lacks_its_thread() {
     assert_eq!(served.status("gone").unwrap_err().code, "no_grant");
 }
 
+struct Go(std::path::PathBuf);
+
+impl Drop for Go {
+    fn drop(&mut self) {
+        let _ = std::fs::write(&self.0, "");
+    }
+}
+
 #[test]
 fn liquid_answers_while_a_check_runs_and_a_grant_decision_ends_it() {
     let served = Served::new("checking");
     let folder = served.folder.0.clone();
     let worker = folder.join("worker");
-    let script = "#!/bin/sh\ncd \"$(dirname \"$0\")\"\ntouch started\nwhile [ ! -f go ]; do sleep 0.05; done\n";
+    let script = "#!/bin/sh\ncd \"$(dirname \"$0\")\"\ntouch started\nfor turn in $(seq 400); do [ -f go ] && exit; sleep 0.05; done\n";
     std::fs::write(&worker, script).unwrap();
     std::fs::set_permissions(&worker, PermissionsExt::from_mode(0o700)).unwrap();
     let runtime = AppRuntime {
@@ -278,6 +286,7 @@ fn liquid_answers_while_a_check_runs_and_a_grant_decision_ends_it() {
     };
     let check = json!({"thread": "maker", "command": "app check", "args": {"app": app}});
     std::thread::scope(|scope| {
+        let _go = Go(folder.join("go"));
         let check = &check;
         let served = &served;
         let checking = scope.spawn(move || served.send(check.to_string().as_bytes()));

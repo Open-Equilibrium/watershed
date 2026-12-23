@@ -13,9 +13,9 @@ const DRAWN: &str = r#"
 read -r options; read -r first; read -r second; read -r files; read -r tree
 echo 'flutter: a word of the engine'
 echo '[2,null]'
-read -r after
-case "$options$first$second$files$tree" in
-  *'"width":340'*'"file"'*'"YSxi"'*'"file"'*'"Yw=="'*ui.tsx*Add*) said=right;;
+read -r after || exit 1
+case "$options$first$second$files$tree after $after" in
+  *'"width":340'*'"file"'*'"YSxi"'*'"file"'*'"Yw=="'*ui.tsx*Add*' after '*'"kind":"tree"'*) said=right;;
   *) said=wrong;;
 esac
 printf '{"picture":"cG5n","notes":["%s"]}\n' "$said"
@@ -29,8 +29,10 @@ fn drawn_by(
     wait: Duration,
     stop: bool,
 ) -> Result<Value, Failure> {
+    let id = std::env::temp_dir().join(format!("app-render-{}", std::process::id()));
     let mut program = Command::new("/bin/sh");
-    program.args(["-c", script]);
+    let script = format!("echo $$ > '{}'\n{script}", id.display());
+    program.args(["-c", &script]);
     let mut render = {
         let mut inner = workspace.state().unwrap();
         let owner = inner.owner();
@@ -38,7 +40,16 @@ fn drawn_by(
     };
     let options = json!({"width": 340});
     render.give(vec![b"a,b".to_vec(), b"c".to_vec()]);
-    picture(render, &options, program, wait, &AtomicBool::new(stop))
+    let drawn = picture(render, &options, program, wait, &AtomicBool::new(stop));
+    if let Ok(process) = std::fs::read_to_string(&id) {
+        std::fs::remove_file(&id).unwrap();
+        let mut check = Command::new("/bin/kill");
+        let left = check.args(["-0", process.trim()]).output().unwrap();
+        assert!(!left.status.success(), "{process} still runs");
+    } else {
+        assert!(stop, "the second process never started");
+    }
+    drawn
 }
 
 #[test]
