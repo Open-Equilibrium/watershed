@@ -10,6 +10,7 @@ mod attachments;
 pub(crate) mod github_accounts;
 pub(crate) mod model_fallback;
 pub(crate) mod notices;
+pub(crate) mod pasted_key;
 pub(crate) mod project_settings;
 pub(crate) mod projects;
 pub(crate) mod provider_labels;

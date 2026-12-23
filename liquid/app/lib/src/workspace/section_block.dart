@@ -8,8 +8,10 @@ import '../menu.dart';
 import '../rust/api/section.dart';
 import '../rust/api/workspace.dart';
 import '../shortcuts/keymap.dart';
+import '../shortcuts/paste_keys.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'app_picker.dart';
 import 'block_insert.dart';
 import 'explorer.dart' show untitled;
 import 'formula_field.dart';
@@ -25,7 +27,6 @@ import 'section/section_links.dart';
 import 'section/section_model.dart';
 import 'section/section_outline.dart';
 import 'slash_commands.dart';
-import 'app_picker.dart';
 import 'table_pickers.dart';
 import 'workspace_state.dart';
 

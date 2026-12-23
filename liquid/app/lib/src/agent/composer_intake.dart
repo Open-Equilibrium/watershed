@@ -7,11 +7,12 @@ import 'package:flutter/services.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../session/session_state.dart';
+import '../shortcuts/paste_keys.dart';
 import '../theme/icons.dart';
 import '../workspace/media_block.dart';
 import '../workspace/paste.dart';
 import '../workspace/workspace_state.dart' show SourcePlatform;
-import 'file_tree.dart';
+import 'file_mentions.dart';
 
 class const ComposerIntake(
   final SessionState _state, {

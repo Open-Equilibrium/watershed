@@ -3,8 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../listening.dart';
-import '../text.dart';
+import '../pasted_keys/key_pastes.dart';
 import '../session/session_state.dart';
+import '../text.dart';
 
 class const SessionTitle({
   super.key,
@@ -62,13 +63,18 @@ class _SessionTitleState()
           const SingleActivator(.escape): () =>
               setState(() => _renaming = false),
         },
-        child: TextField(
-          key: const Key('rename field'),
-          controller: _field,
-          autofocus: true,
-          style: widget.style,
-          decoration: const .collapsed(hintText: 'Thread name'),
-          onSubmitted: (_) => _save(),
+        child: WithoutKeys(
+          onLeftOut: () => widget.state.notify(.warning, keyLeftOut),
+          builder: (keys) => TextField(
+            key: const Key('rename field'),
+            controller: _field,
+            autofocus: true,
+            style: widget.style,
+            decoration: const .collapsed(hintText: 'Thread name'),
+            onSubmitted: (_) => _save(),
+            inputFormatters: [keys],
+            contextMenuBuilder: keys.menu,
+          ),
         ),
       );
     }

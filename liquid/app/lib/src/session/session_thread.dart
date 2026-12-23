@@ -95,6 +95,7 @@ class ThreadSession._(
   final changes = ValueNotifier<List<BridgeAgentChange>>(const []);
   final mentions = ValueNotifier<List<BridgeMention>>(const []);
   late final tools = ThreadTools(this);
+  final secretFields = <bool Function(String value)>[];
 
   SessionBackend? _session;
   bool _left = false;
