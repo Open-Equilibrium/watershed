@@ -6,7 +6,7 @@ use crate::api::database::{
     BridgeTab, BridgeTotal,
 };
 use crate::api::media::BridgeMedia;
-use crate::api::workspace::{BridgeQuery, BridgeView};
+use crate::api::workspace::{BridgeQuery, BridgeResourceKind, BridgeView};
 
 fn text(value: &str) -> BridgeCell {
     written(BridgeCellKind::Text, value)
@@ -423,8 +423,11 @@ fn groups_and_totals_follow_the_tables_their_formulas_use() {
     ] {
         let told = format!("{asked:?}");
         let follows = space.find(asked).follows;
-        let tables: Vec<_> = follows.iter().map(|used| used.block.as_deref()).collect();
-        assert_eq!(tables, [Some(rates.as_str())], "{told}");
+        let used = follows
+            .iter()
+            .map(|used| (used.kind, used.block.as_deref()));
+        let rates = (BridgeResourceKind::Table, Some(rates.as_str()));
+        assert_eq!(used.collect::<Vec<_>>(), [rates], "{told}");
     }
 }
 
