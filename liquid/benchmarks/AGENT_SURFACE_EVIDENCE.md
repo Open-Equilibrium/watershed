@@ -9,7 +9,7 @@ Observational evidence for the [agent-surface slice](../../PLAN.md), kept under 
 - Token streaming observed on 2026-11-12 at commit `aabc5b4c`, through pi, and on 2026-11-16 at commit `cdb7ab01`, through the pinned T3 Code 0.1.9; one run each.
 - Thread scrolling observed in the macOS app (1050 × 640 window) while other builds loaded the machine: one profile and one debug run on 2026-12-21 at commit `32d0b7743` (load average about 30), one debug run on 2026-12-23 at commit `df148c6b0` (15 to 23) and one profile run that day at commit `4be7707ee` (25 to 33), the same run as Diagrams.
 - Composer typing observed on 2026-12-23 at commit `224361dc8` in the macOS app, one profile run, while other builds loaded the machine (load average about 21).
-- Formulas observed on 2026-12-23 at commit `87367c4ae` in the macOS app, one profile run, while other builds loaded the machine (load average about 19).
+- Formulas observed on 2026-12-23 at commit `23abcdfc1` in the macOS app, one profile run, while other builds loaded the machine (load average about 17 to 20).
 
 ## Workloads
 
@@ -19,7 +19,7 @@ Observational evidence for the [agent-surface slice](../../PLAN.md), kept under 
 | Thread scrolling | `flutter drive --driver=test_driver/integration_test.dart --target=integration_test/chat_scroll_test.dart -d macos --profile` in `liquid/app` (and without `--profile` for debug) | A thread of 150 turns, each a prompt, a reasoning line, five commands, a Markdown reply with a list and a Rust code block, and every third turn an HTML render, shown by the agent shell with the Rust Markdown parser; 400 wheel events of 60 px, one every 16 ms after its frame, 200 up and 200 back; then the same with the last turn running, one event every 50 ms: a reply of 15 text deltas of 59 characters, then a command, repeated; then the first again with three Mermaid flowcharts of six nodes in each of the last ten replies, first shown as code, then drawn, of which at least 20 must be; per event the time until its frame is built, and how far a visible row moved beyond the wheel's distance (`row_drift_px`), how long each frame waited between its vsync and its build (`vsync_to_build_ms`), its build and raster time, and Liquid's own resident memory before and after (`rss_mb`); the run holds off App Nap and fails when that wait exceeds 50 ms at p95 | The Meta-Harness and T3 Code; compositing and presenting the frame; the memory of WebKit's processes |
 | Diagrams | `flutter drive --driver=test_driver/integration_test.dart --target=integration_test/diagram_test.dart -d macos --profile` in `liquid/app` | A Markdown file in the Files tab with 20 of the same flowcharts between 80 sentences, first shown as code, then drawn; 300 wheel events of 60 px, 150 down and 150 back, all 20 must be drawn. Then for each of five shapes one label with the longest formula within the limits, and 64 labels that together reach the 5,000 parts of a diagram: how long Liquid holds its thread for one formula (`held_ms`, ten runs) and the frames of a page with a running progress bar while the diagram is drawn | WebKit's own processes; compositing and presenting the frame |
 | Composer typing | `flutter drive --driver=test_driver/integration_test.dart --target=integration_test/composer_typing_test.dart -d macos --profile` in `liquid/app` | A prompt of 2,000 lines (headings, prose with marks, a file and a skill, lists, a task, quotes and code blocks) in the rich text composer's field, then in the plain one; 300 characters typed into its middle, one every 30 ms, each delivered as the system's text input delivers it, to the rich field as a change and to the plain one as its whole text; per keystroke the time to apply it, and per frame its build and raster time; the run holds off App Nap and fails when frames wait more than 50 ms at p95 | The keyboard and the system's text input before the app gets the text, the rest of the Chat, and compositing and presenting the frame |
-| Formulas | `flutter drive --driver=test_driver/integration_test.dart --target=integration_test/latex_test.dart -d macos --profile` in `liquid/app` | For each of 25 shapes the longest formula within the limits, built ten times; then a message of 200 formulas, once of the longest brackets, once of a short fraction and once of the same text as code blocks, opened and scrolled by 6,000 px in 3 s; per frame its build time, layout included | Compositing and presenting the frame |
+| Formulas | `flutter drive --driver=test_driver/integration_test.dart --target=integration_test/latex_test.dart -d macos --profile` in `liquid/app` | For each of 31 shapes the longest formula within the limits, built ten times; six formulas over a limit, read ten times until they are refused (`held_ms`); then a message of 200 formulas, once of the longest brackets, once of a short fraction and once of the same text as code blocks, opened and scrolled by 6,000 px in 3 s; per frame its build time, layout included, and for a shape its raster time | Compositing and presenting the frame |
 
 ## Observations
 
@@ -37,41 +37,53 @@ Thread scrolling (`32d0b7743`), before the workload held off App Nap, while a tu
 
 Composer typing (`224361dc8`): in the rich text composer a keystroke was applied in a median 0.93 ms, p95 1.55 ms and max 2.70 ms, and frames built in at most 3.69 ms (p95 1.91 ms). In the plain one: median 0.94 ms, p95 2.40 ms, max 6.31 ms, and frames built in at most 28.49 ms (p95 11.05 ms), as it lays out the whole prompt.
 
-Formulas (`87367c4ae`): the longest formula of the slowest shape, brackets nested five deep, built in a median 25.0 ms, max 46.8 ms; no frame of any shape took longer. A message of 200 formulas at the limit opened in frames of at most 35.1 ms and scrolled in frames of a median 21.0 ms, p95 37.7 ms, max 75.1 ms. With 200 short formulas the opening frame took 90.7 ms, with the same text as code blocks 56.8 ms; in four earlier runs the short formulas took 52.9 to 54.7 ms. So that frame comes from the 200 blocks of the message, not from their formulas. Scrolling it built each frame in at most 1.4 ms.
+Formulas (`23abcdfc1`): the longest formula of the slowest shape, a row of braces, built in a median 28.4 ms, max 35.5 ms; no frame of any shape took longer to build or more than 5.3 ms to raster. A formula over a limit was refused within 4.7 ms. A message of 200 formulas at the limit opened in frames of at most 58.4 ms and scrolled in frames of a median 21.7 ms, p95 40.1 ms, max 47.8 ms; at `87367c4ae` one scrolled frame took 75.1 ms. With 200 short formulas the opening frame took 70.0 ms, with the same text as code blocks 56.5 ms; in five earlier runs the short formulas took 52.9 to 90.7 ms. So most of that frame comes from the 200 blocks of the message, not from their formulas. Scrolling it built each frame in at most 6.0 ms.
 
 ### Raw output
 
-Formulas at `87367c4ae`, profile:
+Formulas at `23abcdfc1`, profile:
 
 ```json
-{"letters":{"parts":799,"frame_ms":{"p50":15.215,"p95":26.453,"max":26.453}}}
-{"bold":{"parts":799,"frame_ms":{"p50":8.92,"p95":14.788,"max":14.788}}}
-{"fractions":{"parts":799,"frame_ms":{"p50":7.652,"p95":41.108,"max":41.108}}}
-{"scripts":{"parts":793,"frame_ms":{"p50":5.291,"p95":7.632,"max":7.632}}}
-{"brackets":{"parts":799,"frame_ms":{"p50":20.475,"p95":25.143,"max":25.143}}}
-{"operators":{"parts":145,"frame_ms":{"p50":1.73,"p95":4.211,"max":4.211}}}
-{"accents":{"parts":797,"frame_ms":{"p50":15.364,"p95":17.465,"max":17.465}}}
-{"braces":{"parts":799,"frame_ms":{"p50":24.077,"p95":29.35,"max":29.35}}}
-{"matrix":{"parts":799,"frame_ms":{"p50":8.411,"p95":12.112,"max":12.112}}}
-{"roots 5 deep":{"parts":785,"frame_ms":{"p50":15.702,"p95":22.869,"max":22.869}}}
-{"fractions 5 deep":{"parts":799,"frame_ms":{"p50":7.084,"p95":10.981,"max":10.981}}}
-{"brackets 5 deep":{"parts":793,"frame_ms":{"p50":25.018,"p95":46.783,"max":46.783}}}
-{"scripts 5 deep":{"parts":793,"frame_ms":{"p50":3.428,"p95":6.217,"max":6.217}}}
-{"roots 10 deep":{"parts":776,"frame_ms":{"p50":13.728,"p95":22.534,"max":22.534}}}
-{"fractions 10 deep":{"parts":780,"frame_ms":{"p50":5.663,"p95":9.461,"max":9.461}}}
-{"brackets 10 deep":{"parts":799,"frame_ms":{"p50":22.26,"p95":26.357,"max":26.357}}}
-{"scripts 10 deep":{"parts":782,"frame_ms":{"p50":3.39,"p95":5.883,"max":5.883}}}
-{"roots 15 deep":{"parts":783,"frame_ms":{"p50":12.964,"p95":14.096,"max":14.096}}}
-{"fractions 15 deep":{"parts":794,"frame_ms":{"p50":8.651,"p95":11.164,"max":11.164}}}
-{"brackets 15 deep":{"parts":776,"frame_ms":{"p50":22.732,"p95":30.405,"max":30.405}}}
-{"scripts 15 deep":{"parts":743,"frame_ms":{"p50":3.282,"p95":5.181,"max":5.181}}}
-{"roots 22 deep":{"parts":738,"frame_ms":{"p50":11.239,"p95":17.226,"max":17.226}}}
-{"fractions 22 deep":{"parts":713,"frame_ms":{"p50":7.659,"p95":9.581,"max":9.581}}}
-{"brackets 22 deep":{"parts":766,"frame_ms":{"p50":21.392,"p95":24.136,"max":24.136}}}
-{"scripts 22 deep":{"parts":776,"frame_ms":{"p50":3.394,"p95":4.741,"max":4.741}}}
-{"message dense":{"opened_build_ms":{"p50":20.352,"p95":33.03,"max":35.129},"scrolled_build_ms":{"p50":21.01,"p95":37.709,"max":75.084}}}
-{"message small":{"opened_build_ms":{"p50":0.093,"p95":0.111,"max":90.706},"scrolled_build_ms":{"p50":0.747,"p95":1.249,"max":1.424}}}
-{"message small as code":{"opened_build_ms":{"p50":0.07,"p95":0.132,"max":56.829},"scrolled_build_ms":{"p50":2.03,"p95":2.429,"max":9.797}}}
+{"letters":{"parts":799,"frame_ms":{"p50":18.956,"p95":20.993,"max":20.993},"raster_ms":{"p50":0.316,"p95":0.565,"max":5.155}}}
+{"bold":{"parts":799,"frame_ms":{"p50":7.242,"p95":10.833,"max":10.833},"raster_ms":{"p50":0.333,"p95":0.417,"max":1.04}}}
+{"fractions":{"parts":799,"frame_ms":{"p50":8.555,"p95":10.302,"max":10.302},"raster_ms":{"p50":0.393,"p95":0.474,"max":1.005}}}
+{"scripts":{"parts":793,"frame_ms":{"p50":6.359,"p95":10.109,"max":10.109},"raster_ms":{"p50":0.405,"p95":0.494,"max":0.631}}}
+{"brackets":{"parts":799,"frame_ms":{"p50":19.385,"p95":27.031,"max":27.031},"raster_ms":{"p50":0.393,"p95":0.497,"max":1.248}}}
+{"operators":{"parts":145,"frame_ms":{"p50":1.872,"p95":2.258,"max":2.258},"raster_ms":{"p50":0.328,"p95":0.397,"max":1.123}}}
+{"accents":{"parts":797,"frame_ms":{"p50":17.428,"p95":21.63,"max":21.63},"raster_ms":{"p50":0.519,"p95":0.676,"max":4.374}}}
+{"braces":{"parts":799,"frame_ms":{"p50":28.357,"p95":35.463,"max":35.463},"raster_ms":{"p50":0.654,"p95":0.923,"max":1.749}}}
+{"matrix":{"parts":799,"frame_ms":{"p50":7.001,"p95":9.126,"max":9.126},"raster_ms":{"p50":0.395,"p95":0.786,"max":1.605}}}
+{"tall brackets":{"parts":794,"frame_ms":{"p50":8.023,"p95":12.371,"max":12.371},"raster_ms":{"p50":0.721,"p95":1.943,"max":2.991}}}
+{"tall braces":{"parts":709,"frame_ms":{"p50":7.246,"p95":12.263,"max":12.263},"raster_ms":{"p50":0.662,"p95":0.869,"max":1.029}}}
+{"dashed lines":{"parts":793,"frame_ms":{"p50":1.231,"p95":1.603,"max":1.603},"raster_ms":{"p50":0.788,"p95":1.047,"max":1.11}}}
+{"phantoms":{"parts":799,"frame_ms":{"p50":5.474,"p95":5.689,"max":5.689},"raster_ms":{"p50":0.256,"p95":0.511,"max":0.984}}}
+{"stacked accents":{"parts":793,"frame_ms":{"p50":15.595,"p95":20.338,"max":20.338},"raster_ms":{"p50":0.572,"p95":0.77,"max":1.821}}}
+{"arrows":{"parts":796,"frame_ms":{"p50":18.9,"p95":23.231,"max":23.231},"raster_ms":{"p50":0.577,"p95":0.641,"max":0.779}}}
+{"roots 5 deep":{"parts":785,"frame_ms":{"p50":14.982,"p95":23.834,"max":23.834},"raster_ms":{"p50":0.498,"p95":0.66,"max":0.829}}}
+{"fractions 5 deep":{"parts":799,"frame_ms":{"p50":7.424,"p95":11.651,"max":11.651},"raster_ms":{"p50":0.602,"p95":0.889,"max":5.252}}}
+{"brackets 5 deep":{"parts":793,"frame_ms":{"p50":24.303,"p95":35.246,"max":35.246},"raster_ms":{"p50":0.41,"p95":0.589,"max":2.526}}}
+{"scripts 5 deep":{"parts":793,"frame_ms":{"p50":4.645,"p95":6.465,"max":6.465},"raster_ms":{"p50":0.375,"p95":0.488,"max":1.061}}}
+{"roots 10 deep":{"parts":776,"frame_ms":{"p50":11.508,"p95":14.687,"max":14.687},"raster_ms":{"p50":0.469,"p95":0.615,"max":1.529}}}
+{"fractions 10 deep":{"parts":780,"frame_ms":{"p50":6.435,"p95":9.768,"max":9.768},"raster_ms":{"p50":0.56,"p95":0.778,"max":1.764}}}
+{"brackets 10 deep":{"parts":799,"frame_ms":{"p50":23.288,"p95":25.894,"max":25.894},"raster_ms":{"p50":0.395,"p95":0.558,"max":1.369}}}
+{"scripts 10 deep":{"parts":782,"frame_ms":{"p50":3.509,"p95":7.118,"max":7.118},"raster_ms":{"p50":0.367,"p95":0.473,"max":1.265}}}
+{"roots 15 deep":{"parts":783,"frame_ms":{"p50":12.179,"p95":17.778,"max":17.778},"raster_ms":{"p50":0.445,"p95":0.532,"max":0.806}}}
+{"fractions 15 deep":{"parts":794,"frame_ms":{"p50":9.697,"p95":13.278,"max":13.278},"raster_ms":{"p50":0.56,"p95":0.764,"max":0.857}}}
+{"brackets 15 deep":{"parts":776,"frame_ms":{"p50":22.678,"p95":31.653,"max":31.653},"raster_ms":{"p50":0.417,"p95":0.538,"max":0.817}}}
+{"scripts 15 deep":{"parts":743,"frame_ms":{"p50":4.827,"p95":6.503,"max":6.503},"raster_ms":{"p50":0.369,"p95":0.449,"max":0.537}}}
+{"roots 22 deep":{"parts":738,"frame_ms":{"p50":11.645,"p95":18.138,"max":18.138},"raster_ms":{"p50":0.462,"p95":0.558,"max":0.633}}}
+{"fractions 22 deep":{"parts":713,"frame_ms":{"p50":7.955,"p95":10.404,"max":10.404},"raster_ms":{"p50":0.526,"p95":0.752,"max":1.656}}}
+{"brackets 22 deep":{"parts":766,"frame_ms":{"p50":23.872,"p95":28.488,"max":28.488},"raster_ms":{"p50":0.409,"p95":0.537,"max":1.012}}}
+{"scripts 22 deep":{"parts":776,"frame_ms":{"p50":3.536,"p95":7.71,"max":7.71},"raster_ms":{"p50":0.367,"p95":0.444,"max":3.73}}}
+{"refused symbols":{"held_ms":{"p50":2.746,"p95":4.629,"max":4.629}}}
+{"refused groups":{"held_ms":{"p50":0.978,"p95":1.126,"max":1.126}}}
+{"refused empty cells":{"held_ms":{"p50":0.14,"p95":0.162,"max":0.162}}}
+{"refused empty columns":{"held_ms":{"p50":2.142,"p95":2.437,"max":2.437}}}
+{"refused digits":{"held_ms":{"p50":0.101,"p95":0.162,"max":0.162}}}
+{"refused arguments":{"held_ms":{"p50":0.009,"p95":0.03,"max":0.03}}}
+{"message dense":{"opened_build_ms":{"p50":22.033,"p95":32.815,"max":58.351},"scrolled_build_ms":{"p50":21.715,"p95":40.062,"max":47.793}}}
+{"message small":{"opened_build_ms":{"p50":0.084,"p95":0.129,"max":69.975},"scrolled_build_ms":{"p50":0.746,"p95":1.348,"max":6.046}}}
+{"message small as code":{"opened_build_ms":{"p50":0.079,"p95":0.105,"max":56.468},"scrolled_build_ms":{"p50":2.455,"p95":2.865,"max":5.736}}}
 ```
 
 Composer typing at `224361dc8`, profile:
