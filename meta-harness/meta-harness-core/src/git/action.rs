@@ -71,7 +71,7 @@ impl GitProgress {
 
     fn of_failure(failure: Option<Failure>) -> Self {
         Self::Failed(match failure {
-            Some(Failure::Refused(cause)) => format!("T3 failed the action: {cause}"),
+            Some(Failure::Refused(cause, _)) => format!("T3 failed the action: {cause}"),
             Some(Failure::ConnectionLost) | None => "T3 closed the connection before the action \
                  finished. Check the branch before running it again."
                 .to_owned(),

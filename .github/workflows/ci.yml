@@ -46,6 +46,8 @@ jobs:
       flutter: ${{ steps.scope.outputs.flutter }}
       macos_app: ${{ steps.scope.outputs.macos_app }}
       installer: ${{ steps.scope.outputs.installer }}
+      macos_rust: ${{ steps.scope.outputs.macos_rust }}
+      macos_liquid: ${{ steps.scope.outputs.macos_liquid }}
     steps:
       - &checkout
         name: Checkout
@@ -81,6 +83,8 @@ jobs:
 
       - &rust
         name: Select pinned Rust
+        id: rust
+        background: true
         shell: pwsh
         run: |
           $toolchain = node scripts/run-python.mjs -c "import tomllib; print(tomllib.load(open('rust-toolchain.toml', 'rb'))['toolchain']['channel'])"
@@ -89,6 +93,11 @@ jobs:
           if ((rustc --version) -notmatch "^rustc $escapedToolchain ") {
             throw "Rust $toolchain must be active for CI gates"
           }
+
+      # Setup steps marked background run at the same time; their results exist after this step.
+      - &setup-done
+        name: Finish the setup
+        wait-all:
 
       - name: Run repository tooling tests
         run: node scripts/gate.mjs --ci python
@@ -113,6 +122,11 @@ jobs:
       - name: Check formatting
         if: needs.scope.outputs.rust == 'true'
         run: cargo fmt --all --check
+
+      # Lints read target-specific code, so they run on both hosts.
+      - name: Check lints
+        if: needs.scope.outputs.rust == 'true'
+        run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 
       - name: Check RustSec advisories
         if: needs.scope.outputs.rust == 'true'
@@ -189,17 +203,19 @@ jobs:
           | node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(0, "utf8")).join("\0"))'
           | xargs -0 lychee --no-progress --max-retries 3 --scheme https --scheme http --
 
+  # Each Linux shard runs its part of the tests; the coverage job judges the merged coverage and
+  # fails without every shard's report.
   test:
-    name: Tests (${{ matrix.os }})
+    name: Tests (ubuntu-24.04, ${{ matrix.shard }}/${{ strategy.job-total }})
     needs: scope
     if: needs.scope.outputs.rust == 'true'
-    runs-on: ${{ matrix.os }}
-    env:
-      GATE_BASE: ${{ needs.scope.outputs.base }}
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ubuntu-24.04"]' || '["ubuntu-24.04", "xcode-27"]') }}
+        shard: [1, 2, 3]
+    env: &shard
+      SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
     steps:
       - *checkout
       - *node
@@ -207,6 +223,7 @@ jobs:
 
       - &t3
         name: Install pinned T3 Code
+        background: true
         shell: bash
         run: |
           t3="$(node scripts/install-t3.mjs "$RUNNER_TEMP/t3")"
@@ -214,6 +231,7 @@ jobs:
 
       - &test-tools
         name: Install test tools
+        background: true
         uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           tool: cargo-nextest@0.9.146,cargo-llvm-cov@0.9.1
@@ -221,45 +239,73 @@ jobs:
       - &restore-target
         name: Restore Rust build
         id: target
+        background: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: target
-          key: target-${{ github.job }}-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock', '**/Cargo.toml') }}
-          restore-keys: target-${{ github.job }}-${{ runner.os }}-
+          key: target-v2-${{ github.job }}-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock', '**/Cargo.toml') }}
+          restore-keys: target-v2-${{ github.job }}-${{ runner.os }}-
 
-      # Lints read target-specific code, so they run on both hosts.
-      - name: Check lints
-        run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+      - *setup-done
 
-      - name: Check Rust coverage
-        run: node scripts/gate.mjs --ci coverage
+      - name: Run a shard of the Rust tests
+        run: node scripts/gate.mjs --ci rust-shard
+
+      - name: Keep the shard's Rust coverage
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rust-coverage-${{ matrix.shard }}
+          path: target/shards
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
 
       - &save-target
         name: Save Rust build
-        if: github.ref == 'refs/heads/main' && steps.target.outputs.cache-hit != 'true'
+        if: github.ref == 'refs/heads/main' && strategy.job-index == 0 && steps.target.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: target
           key: ${{ steps.target.outputs.cache-primary-key }}
 
-  liquid:
-    name: Liquid (${{ matrix.os }})
-    needs: scope
-    if: needs.scope.outputs.flutter == 'true'
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
-    env:
-      GATE_BASE: ${{ needs.scope.outputs.base }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ubuntu-24.04"]' || '["ubuntu-24.04", "xcode-27"]') }}
+  test-coverage:
+    name: Rust coverage
+    needs: [scope, test]
+    if: needs.scope.outputs.rust == 'true'
+    runs-on: ubuntu-24.04
     steps:
       - *checkout
       - *node
       - *rust
+      - *test-tools
 
-      - *restore-target
+      - name: Get the Rust coverage of every shard
+        background: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: rust-coverage-*
+          path: target/shards
+          merge-multiple: true
+
+      - *setup-done
+
+      - name: Check Rust coverage
+        run: node scripts/gate.mjs --ci rust-coverage
+
+  liquid:
+    name: Liquid (ubuntu-24.04, ${{ matrix.shard }}/${{ strategy.job-total }})
+    needs: scope
+    if: needs.scope.outputs.flutter == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    env: *shard
+    steps:
+      - *checkout
+      - *node
       - &restore-native
         name: Restore native builds
         id: native
@@ -278,8 +324,12 @@ jobs:
         shell: bash
         run: &drop-sources-run rm -rf ~/.cache/zig/p liquid/app/.dart_tool/hooks_runner/shared/libghostty/build/{ghostty-*,*.tar.gz}
 
+      - *rust
+      - *restore-target
+
       - &flutter
         name: Install pinned Flutter
+        background: true
         shell: bash
         env:
           # The SHA-256 of each Flutter archive for the release liquid/app/pubspec.yaml pins.
@@ -304,6 +354,7 @@ jobs:
       # libghostty compiles Ghostty's pinned source with Zig and never downloads its prebuilt library (ADR-0351).
       - &zig
         name: Install pinned Zig and Ghostty source
+        background: true
         shell: bash
         timeout-minutes: 15
         env:
@@ -315,7 +366,13 @@ jobs:
             macOS-ARM64) archive="zig-aarch64-macos-$ZIG_VERSION.tar.xz"; sha="$ZIG_MACOS_ARM64_SHA256" ;;
             *) echo "no pinned Zig archive for $RUNNER_OS-$RUNNER_ARCH"; exit 1 ;;
           esac
-          curl -fsSL -o "$RUNNER_TEMP/$archive" "https://ziglang.org/download/$ZIG_VERSION/$archive"
+          # ziglang.org is at times very slow. Its official mirrors serve the same archive, which the checksum proves.
+          download() { curl -fsSL "${@:2}" -o "$RUNNER_TEMP/$archive" "$1/$archive"; }
+          fast=(--speed-limit 1000000 --speed-time 5)
+          download "https://ziglang.org/download/$ZIG_VERSION" "${fast[@]}" ||
+            download https://pkg.hexops.org/zig "${fast[@]}" ||
+            download https://zig.linus.dev/zig "${fast[@]}" ||
+            download "https://ziglang.org/download/$ZIG_VERSION"
           echo "$sha  $RUNNER_TEMP/$archive" | shasum -a 256 --check --strict
           rm -rf "$RUNNER_TEMP/zig" && mkdir "$RUNNER_TEMP/zig"
           tar -xJf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP/zig" --strip-components=1
@@ -337,27 +394,94 @@ jobs:
             sleep 30
           done
 
+      - &rust-done
+        name: Wait for Rust and its restored build
+        wait: [rust, target]
+
+      # The command of the app's build hook, which then finds the bridge built.
+      - name: Build the bridge during the remaining setup
+        run: cargo build --locked -p liquid_bridge --features test-harness --target x86_64-unknown-linux-gnu
+
+      - *setup-done
+
       - &pub-get
         name: Get Liquid app packages
         working-directory: liquid/app
         run: flutter pub get --enforce-lockfile
 
-      # Analysis does not depend on the host.
+      - name: Run a shard of the Liquid app tests
+        run: node scripts/gate.mjs --ci dart-shard
+
+      - name: Keep the shard's Liquid app coverage
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dart-coverage-${{ matrix.shard }}
+          path: liquid/app/coverage/shards
+          if-no-files-found: error
+          retention-days: 1
+
+      - &drop-sources-again
+        name: Remove native sources before saving
+        if: github.ref == 'refs/heads/main' && strategy.job-index == 0 && steps.native.outputs.cache-hit != 'true'
+        shell: bash
+        run: *drop-sources-run
+
+      - &save-native
+        name: Save native builds
+        if: github.ref == 'refs/heads/main' && strategy.job-index == 0 && steps.native.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: *native-paths
+          key: ${{ steps.native.outputs.cache-primary-key }}
+
+      - *save-target
+
+  liquid-coverage:
+    name: Liquid coverage
+    needs: [scope, liquid]
+    if: needs.scope.outputs.flutter == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - *checkout
+      - *node
+
+      - name: Get the Liquid app coverage of every shard
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: dart-coverage-*
+          path: liquid/app/coverage/shards
+          merge-multiple: true
+
+      - name: Check the Liquid app coverage
+        run: node scripts/gate.mjs --ci dart-coverage
+
+  # Neither depends on the host or needs a compiled bridge.
+  liquid-checks:
+    name: Liquid checks
+    needs: scope
+    if: needs.scope.outputs.flutter == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - *checkout
+      - *node
+      - *rust
+      - *restore-target
+      - *flutter
+      - *rust-done
+
+      # The bridge generator would otherwise install the newest release itself.
+      - name: Install pinned cargo-expand
+        background: true
+        run: cargo install --locked cargo-expand@1.0.130
+
+      - *setup-done
+      - *pub-get
+
       - name: Analyze the Liquid app
-        if: matrix.os == 'ubuntu-24.04'
         working-directory: liquid/app
         run: flutter analyze
 
-      - name: Test the Liquid app
-        if: matrix.os == 'xcode-27'
-        run: node scripts/gate.mjs --ci flutter
-
-      - name: Check the Liquid app coverage
-        if: matrix.os == 'ubuntu-24.04'
-        run: node scripts/gate.mjs --ci dart-coverage
-
       - name: Check the generated Liquid bridge
-        if: matrix.os == 'ubuntu-24.04'
         env:
           # The flutter_rust_bridge release the app uses, and the SHA-256 of its prebuilt Linux codegen.
           FRB_VERSION: 2.13.0
@@ -373,52 +497,89 @@ jobs:
           git diff --exit-code -- liquid
           test -z "$(git status --porcelain -- liquid)"
 
-      - name: Remove native sources before saving
-        if: github.ref == 'refs/heads/main' && steps.native.outputs.cache-hit != 'true'
-        shell: bash
-        run: *drop-sources-run
-
-      - name: Save native builds
-        if: github.ref == 'refs/heads/main' && steps.native.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: *native-paths
-          key: ${{ steps.native.outputs.cache-primary-key }}
-
       - *save-target
 
-  macos-app:
-    name: Liquid macOS app (xcode-27)
+  # At most five macOS runners serve the whole organization, so a pull request takes two: one per
+  # toolchain. A push to main writes their caches and therefore runs every step.
+  macos-rust:
+    name: Tests (xcode-27)
     needs: scope
-    if: needs.scope.outputs.macos_app == 'true'
+    if: needs.scope.outputs.macos_rust == 'true'
     runs-on: xcode-27
-    timeout-minutes: 60
     steps:
       - *checkout
       - *node
+
+      # The installer branches on the host, so its tests also run natively on macOS.
+      - name: Check the Meta-Harness installer on macOS
+        if: needs.scope.outputs.installer == 'true' || github.event_name == 'push'
+        run: node scripts/run-python.mjs -m unittest discover -s tests -p test_meta_harness_install.py
+
       - *rust
+      - *t3
+      - *test-tools
       - *restore-target
+      - *setup-done
+
+      - name: Check lints on macOS
+        if: needs.scope.outputs.rust == 'true' || github.event_name == 'push'
+        run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+
+      - name: Check Rust coverage on macOS
+        if: needs.scope.outputs.rust == 'true' || github.event_name == 'push'
+        run: node scripts/gate.mjs --ci coverage
+
+      - *save-target
+
+  macos-liquid:
+    name: Liquid (xcode-27)
+    needs: scope
+    if: needs.scope.outputs.macos_liquid == 'true'
+    runs-on: xcode-27
+    timeout-minutes: 90
+    env:
+      GATE_BASE: ${{ needs.scope.outputs.base }}
+    steps:
+      - *checkout
+      - *node
       - *restore-native
       - *drop-sources
+      - *rust
+      - *restore-target
       - *flutter
       - *zig
+      - *setup-done
       - *pub-get
 
+      - name: Test the Liquid app
+        if: needs.scope.outputs.flutter == 'true' || github.event_name == 'push'
+        run: node scripts/gate.mjs --ci flutter
+
       - name: Check the Liquid key helper
+        if: needs.scope.outputs.macos_app == 'true' || github.event_name == 'push'
         run: sh liquid/app/macos/LiquidKey/test.sh
 
       # Also generates the Flutter configuration that the RunnerTests step below needs.
       - name: Build the Liquid macOS app
+        if: needs.scope.outputs.macos_app == 'true' || github.event_name == 'push'
         working-directory: liquid/app
         run: flutter build macos --debug
 
       - name: Check the Liquid app worker
+        if: needs.scope.outputs.macos_app == 'true' || github.event_name == 'push'
         run: node scripts/run-python.mjs -m unittest discover -s tests -p test_macos_app_worker.py
 
+      - name: Check that the app ships no test entry
+        if: needs.scope.outputs.macos_app == 'true' || github.event_name == 'push'
+        run: node scripts/run-python.mjs scripts/check_release_bundle.py liquid/app/build/macos/Build/Products/Debug/Liquid.app
+
       - name: Run the Liquid macOS app tests
+        if: needs.scope.outputs.macos_app == 'true' || github.event_name == 'push'
         working-directory: liquid/app
         run: xcodebuild test -workspace macos/Runner.xcworkspace -scheme Runner -destination 'platform=macOS'
 
+      - *drop-sources-again
+      - *save-native
       - *save-target
 
   windows:
@@ -435,30 +596,18 @@ jobs:
       - *t3
       - *test-tools
       - *restore-target
+      - *setup-done
 
       - name: Run Meta-Harness tests on Windows
         run: node scripts/gate.mjs --ci windows
 
       - *save-target
 
-  # The installer branches on the host, so its tests also run natively on macOS.
-  installer:
-    name: Meta-Harness installer (xcode-27)
-    needs: scope
-    if: needs.scope.outputs.installer == 'true'
-    runs-on: xcode-27
-    steps:
-      - *checkout
-      - *node
-
-      - name: Check the Meta-Harness installer on macOS
-        run: node scripts/run-python.mjs -m unittest discover -s tests -p test_meta_harness_install.py
-
   # Branch protection requires these two names. Each passes only when every job passed or
   # was skipped because the scope did not select it.
   gates:
     name: Gates (${{ matrix.os }}) [${{ github.event_name }}]
-    needs: [scope, checks, test, liquid, macos-app, windows, installer]
+    needs: [scope, checks, test, test-coverage, liquid, liquid-coverage, liquid-checks, macos-rust, macos-liquid, windows]
     if: always()
     runs-on: ubuntu-24.04
     strategy:
@@ -475,8 +624,9 @@ jobs:
           needs = json.loads(os.environ["NEEDS"])
           scope = needs.pop("scope")
           outputs = scope["outputs"] if scope["result"] == "success" else {}
-          selected_by = {"checks": "tooling", "test": "rust", "liquid": "flutter",
-                         "macos-app": "macos_app", "windows": "meta_harness", "installer": "installer"}
+          selected_by = {"checks": "tooling", "test": "rust", "test-coverage": "rust", "liquid": "flutter",
+                         "liquid-coverage": "flutter", "liquid-checks": "flutter", "macos-rust": "macos_rust",
+                         "macos-liquid": "macos_liquid", "windows": "meta_harness"}
           failed = [job for job, need in needs.items() if need["result"] != "success"
                     and not (need["result"] == "skipped" and outputs.get(selected_by[job]) == "false")]
           print(f"scope: {scope['result']}", *(f"{job}: {need['result']}" for job, need in needs.items()),
@@ -486,7 +636,7 @@ jobs:
 
   runtime:
     name: Runtime summary
-    needs: [scope, checks, links, test, liquid, macos-app, windows, installer]
+    needs: [scope, checks, links, test, test-coverage, liquid, liquid-coverage, liquid-checks, macos-rust, macos-liquid, windows]
     if: always()
     runs-on: ubuntu-24.04
     continue-on-error: true

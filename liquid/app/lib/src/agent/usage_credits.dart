@@ -89,7 +89,11 @@ class CreditUses._(final SessionState _state) extends ChangeNotifier {
       final host = _state.liveHost(redeem.host, redeem.environment);
       try {
         use.outcome = resetOutcome(
-          await host.useResetCredit(redeem.instance, creditId),
+          await host.useResetCredit(
+            redeem.instance,
+            redeem.source == null ? creditId : account.hubCredit,
+            source: redeem.source,
+          ),
         );
       } on Object catch (error) {
         use.outcome = '$error';

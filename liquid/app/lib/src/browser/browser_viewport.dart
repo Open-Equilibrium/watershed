@@ -165,17 +165,6 @@ DeviceSize resizeFreeform(
   return (width: width, height: height);
 }
 
-double trailingFollow(double trailing, double grown) =>
-    math.max(0.0, trailing - grown);
-
-({double slack, double scroll}) westFollow({
-  required double slack,
-  required double scroll,
-  required double inward,
-}) => inward >= 0
-    ? (slack: slack + inward, scroll: scroll)
-    : (slack: slack, scroll: scroll - inward);
-
 double _fromEnd(double start, double pointer, double available) {
   final startEdge = start < available ? (available + start) / 2 : start;
   final targetEdge = startEdge + pointer;
@@ -199,9 +188,10 @@ DeviceSize resizeFromRail(
   Size available,
   DeviceResizeEdge edge, {
   double? aspectRatio,
+  double scale = 1,
 }) {
-  final startWidth = start.width.toDouble();
-  final startHeight = start.height.toDouble();
+  final startWidth = start.width * scale;
+  final startHeight = start.height * scale;
   final desiredWidth = edge.sx > 0
       ? _fromEnd(startWidth, pointer.dx, available.width)
       : edge.sx < 0
@@ -213,8 +203,8 @@ DeviceSize resizeFromRail(
   return resizeFreeform(
     start,
     Offset(
-      edge.sx * (desiredWidth - startWidth),
-      edge.sy * (desiredHeight - startHeight),
+      edge.sx * (desiredWidth - startWidth) / scale,
+      edge.sy * (desiredHeight - startHeight) / scale,
     ),
     edge,
     aspectRatio: aspectRatio,

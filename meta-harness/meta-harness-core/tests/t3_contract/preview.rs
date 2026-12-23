@@ -147,7 +147,9 @@ async fn missing_tab_closes(thread: &remote::Thread) {
 }
 
 async fn preview_limits(thread: &remote::Thread) {
-    let free = free_port();
+    let silent = tokio::net::TcpSocket::new_v4().unwrap();
+    silent.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+    let free = silent.local_addr().unwrap().port();
     thread.preview_open(free).await.unwrap();
     let nothing = thread
         .preview_stream("nothing", free)
@@ -155,6 +157,7 @@ async fn preview_limits(thread: &remote::Thread) {
         .err()
         .expect("nothing listens on the port");
     assert!(nothing.contains("Nothing listens"), "{nothing}");
+    drop(silent);
 
     let idle = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let idle_port = idle.local_addr().unwrap().port();
@@ -215,9 +218,14 @@ async fn backpressure(thread: &remote::Thread) {
     let named_port = server.local_addr().unwrap().port();
     let counter = written.clone();
     tokio::spawn(async move {
-        let (mut socket, _) = server.accept().await.unwrap();
-        let mut request = [0u8; 4096];
-        let _ = socket.read(&mut request).await;
+        let mut socket = loop {
+            let (mut socket, _) = server.accept().await.unwrap();
+            let mut request = [0u8; 4096];
+            let read = socket.read(&mut request).await.unwrap_or(0);
+            if request[..read].starts_with(b"GET /unread ") {
+                break socket;
+            }
+        };
         let head =
             format!("HTTP/1.1 200 OK\r\ncontent-length: {TOTAL}\r\nconnection: close\r\n\r\n");
         socket.write_all(head.as_bytes()).await.unwrap();
@@ -235,9 +243,13 @@ async fn backpressure(thread: &remote::Thread) {
         .await
         .unwrap();
     socket
-        .write_all(b"GET / HTTP/1.1\r\nhost: localhost\r\nconnection: close\r\n\r\n")
+        .write_all(b"GET /unread HTTP/1.1\r\nhost: localhost\r\nconnection: close\r\n\r\n")
         .await
         .unwrap();
+    settle("the first bytes are on their way", async || {
+        (written.load(std::sync::atomic::Ordering::SeqCst) > 0).then_some(())
+    })
+    .await;
     let mut last = 0;
     let mut still = 0;
     while still < 4 {

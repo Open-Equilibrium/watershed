@@ -360,10 +360,7 @@ void main() {
       (true, 'Ask Tide. @ mention, / commands', GlassRim.tide),
     ]) {
       final chat = await showChat(tester, builtIn: builtIn);
-      expect(
-        tester.widget<TextField>(chat.composer).decoration?.hintText,
-        hint,
-      );
+      expect(textIn(tester, chat.composer).hint, hint);
       final glass = find
           .ancestor(of: chat.composer, matching: find.byType(Glass))
           .first;

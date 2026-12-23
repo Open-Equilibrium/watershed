@@ -13,23 +13,32 @@ pub(super) async fn streamed_reply(host: &remote::Host) {
     let (_, mut events) = thread.subscribe().await.unwrap();
     tell(&thread, "paragraphs 6").await;
     let (mut pieces, mut changes, mut whole) = (Vec::new(), 0, String::new());
-    loop {
-        match events.recv().await.unwrap().unwrap().event {
-            AgentEvent::ContentDelta { delta, .. } => pieces.push(delta),
-            AgentEvent::TurnsChanged => changes += 1,
-            AgentEvent::ItemCompleted {
-                kind: ItemKind::AssistantMessage,
-                text,
-                ..
-            } => whole = text,
-            AgentEvent::TurnCompleted { .. } => break,
-            _ => {}
+    let reply = async {
+        loop {
+            match events.recv().await.unwrap().unwrap().event {
+                AgentEvent::ContentDelta { delta, .. } => {
+                    if let Some(number) = delta.trim_end().strip_prefix("Paragraph ") {
+                        let number = number.split(' ').next().unwrap();
+                        std::fs::write(repo.join(format!(".git/seen-{number}")), "").unwrap();
+                    }
+                    pieces.push(delta);
+                }
+                AgentEvent::TurnsChanged => changes += 1,
+                AgentEvent::ItemCompleted {
+                    kind: ItemKind::AssistantMessage,
+                    text,
+                    ..
+                } => whole = text,
+                AgentEvent::TurnCompleted { turn, .. } if turn.0 == 2 => break,
+                _ => {}
+            }
         }
-    }
-    let said: String = (1..=6).map(|n| format!("Paragraph {n} 👋\n\n")).collect();
-    assert_eq!(whole.trim_end(), said.trim_end());
-    assert!(pieces.concat().ends_with(&whole), "{pieces:?}");
-    assert!(pieces.len() > 3, "{pieces:?}");
+    };
+    let ended = tokio::time::timeout(Duration::from_secs(60), reply).await;
+    assert!(ended.is_ok(), "the reply stopped after {pieces:?}");
+    let said: Vec<String> = (1..=6).map(|n| format!("Paragraph {n} 👋\n\n")).collect();
+    assert_eq!(whole.trim_end(), said.concat().trim_end());
+    assert!(pieces.ends_with(&said), "{pieces:?}");
     assert!(changes < pieces.len(), "{changes} changes, {pieces:?}");
 }
 
@@ -352,6 +361,14 @@ pub(super) async fn placement(host: &remote::Host) {
         (links[0].source.as_str(), links[0].pull_request.url.clone()),
         ("manual", url)
     );
+    for watching in [true, false] {
+        let key = links[0].key.clone();
+        project
+            .change(&id, &ThreadChange::WatchPullRequest { key, watching })
+            .await
+            .unwrap();
+        assert_eq!(listed(&project, &id).await.links[0].watching, watching);
+    }
     project
         .change(&id, &ThreadChange::UnlinkPullRequest(links[0].key.clone()))
         .await
@@ -567,13 +584,18 @@ pub(super) async fn tools(host: &remote::Host) {
     until_running(&thread).await;
     let beta = servers(&[("beta", true)]);
     assert_refused(
-        thread.set_tools(SetChoice::None, beta.clone()).await,
+        thread
+            .set_tools(SetChoice::None, beta.clone(), beta.servers.clone())
+            .await,
         "Tools can change once the thread's current work finishes.",
     );
     assert_eq!(overrides(&thread).await, json!({"alpha": true}));
     thread.stop().await.unwrap();
     settle("the tools change once the turn ended", async || {
-        thread.set_tools(SetChoice::None, beta.clone()).await.ok()
+        thread
+            .set_tools(SetChoice::None, beta.clone(), beta.servers.clone())
+            .await
+            .ok()
     })
     .await;
     assert_eq!(overrides(&thread).await, json!({"beta": true}));

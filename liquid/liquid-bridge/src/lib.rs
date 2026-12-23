@@ -1,3 +1,6 @@
+#[cfg(all(feature = "test-harness", not(debug_assertions)))]
+compile_error!("test-harness opens a Workspace with a given key and never ships");
+
 mod answers;
 pub mod api;
 mod app_query;

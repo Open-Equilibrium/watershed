@@ -8,6 +8,7 @@ import 'package:liquid/src/agent/session_card_settings.dart';
 import 'package:liquid/src/agent/session_menus.dart' show runOpener;
 import 'package:liquid/src/session/turn_scope.dart';
 import 'package:liquid/src/rust/api/agents.dart';
+import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/session/session_state.dart';
 
 import 'fake_backend.dart';
@@ -45,6 +46,7 @@ Future<SessionState> pumpCard(
   FakeAgentHost? computer,
   String root = acmeRoot,
   String? branch,
+  List<BridgeLinkedPullRequest>? links,
 }) async {
   final project = FakeAgentHost(session: session)
     ..agentList = agents
@@ -53,6 +55,7 @@ Future<SessionState> pumpCard(
         'thread-1',
         worktree: '/repo/.worktrees/fix-login',
         branch: branch,
+        links: links,
       ),
     ];
   final state = SessionState(

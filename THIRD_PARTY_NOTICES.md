@@ -81,7 +81,7 @@ Watershed-authored files remain licensed under `AGPL-3.0-only` unless otherwise 
 
 ## webview_flutter
 
-- Purpose: the macOS WebKit view of Liquid's Browser tab (ADR-0350): `webview_flutter` 4.14.1 with `webview_flutter_wkwebview` 3.27.2, and their transitive `webview_flutter_platform_interface` 2.15.1 and `webview_flutter_android` 4.14.1; pub packages, not vendored.
+- Purpose: the macOS WebKit view of agent-written HTML, artifacts and notebooks: `webview_flutter` 4.14.1 with `webview_flutter_wkwebview` 3.27.2, and their transitive `webview_flutter_platform_interface` 2.15.1 and `webview_flutter_android` 4.14.1; pub packages, not vendored.
 - License: BSD-3-Clause; the `LICENSE` file of each package.
 - Copyright notice: `Copyright 2013 The Flutter Authors`.
 - Upstream/source: `flutter/packages`, the `webview_flutter` directory.

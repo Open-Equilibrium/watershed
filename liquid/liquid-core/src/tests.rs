@@ -235,6 +235,21 @@ impl Store for Flaky {
         self.inner.remember(key, value, most)
     }
 
+    fn kept(&mut self, kind: crate::KeptKind, id: &str) -> Result<Option<String>, Error> {
+        if self.device_failing {
+            return Err(Error::Storage("disk full".into()));
+        }
+        self.inner.kept(kind, id)
+    }
+
+    fn kept_under(
+        &mut self,
+        kind: crate::KeptKind,
+        prefix: &str,
+    ) -> Result<Vec<(String, String)>, Error> {
+        self.inner.kept_under(kind, prefix)
+    }
+
     fn source_path(&mut self, source: &crate::SourceId) -> Result<Option<String>, Error> {
         self.inner.source_path(source)
     }
@@ -3173,6 +3188,29 @@ fn an_export_stops_reading_at_the_first_text_past_its_limit() {
 }
 
 #[test]
+fn an_export_that_cannot_read_what_a_take_over_deleted_fails_instead_of_forgetting_it() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+    let servers = |text: Option<&str>| Mutation::TakeOver {
+        host: "This Mac".into(),
+        instructions: Default::default(),
+        skills: Default::default(),
+        mcp_servers: [("github".to_owned(), text.map(str::to_owned))].into(),
+        sets: Default::default(),
+    };
+    created(&mut workspace, Mutation::CreateCapabilities { id: None });
+    apply(&mut workspace, servers(Some("{\"command\": \"gh\"}"))).unwrap();
+    let tree = workspace.capabilities().unwrap().unwrap();
+    let github = tree.mcp_servers[0].code.clone();
+    apply(&mut workspace, servers(None)).unwrap();
+    assert_eq!(workspace.export_capabilities().unwrap().taken.len(), 1);
+    let mut store = workspace.into_store();
+    store.unreadable = Some(Document::Code(github));
+    let mut workspace = Workspace::open(store).unwrap();
+    let export = workspace.export_capabilities();
+    assert_eq!(export.unwrap_err(), Error::Storage("unreadable".into()));
+}
+
+#[test]
 fn a_table_that_cannot_be_read_is_never_taken_for_a_page_or_row_that_is_gone() {
     let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
     let (area, board) = new_page(&mut workspace);
@@ -3916,4 +3954,29 @@ fn the_indexed_text_of_a_section_is_its_paragraphs_as_shown() {
     assert_eq!(shown.matches('\u{fffc}').count(), 1);
     let doc = workspace.doc(&Document::Page(page)).unwrap();
     assert_eq!(crate::model::section_text(doc, block.as_str()), Some(shown));
+}
+
+#[test]
+fn a_new_table_is_undone_and_comes_back() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (area, _) = new_page(&mut workspace);
+    let mut add = |name: &str| {
+        let table = Mutation::CreateTable {
+            area: area.clone(),
+            name: name.into(),
+            id: None,
+        };
+        created(&mut workspace, table);
+    };
+    add("Trips");
+    add("Expenses");
+    let owner = Actor::Person(PersonId::new("benni"));
+    let live = |workspace: &mut Workspace<MemoryStore>| -> Vec<String> {
+        let tables = workspace.tables().unwrap().into_iter();
+        tables.map(|table| table.name).collect()
+    };
+    workspace.undo(&owner).unwrap().unwrap();
+    assert_eq!(live(&mut workspace), ["Trips"]);
+    workspace.redo(&owner).unwrap().unwrap();
+    assert_eq!(live(&mut workspace), ["Trips", "Expenses"]);
 }

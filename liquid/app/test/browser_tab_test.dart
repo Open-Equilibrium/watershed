@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/browser_address_text.dart';
 import 'package:liquid/src/agent/browser_annotation_box.dart';
 import 'package:liquid/src/agent/browser_tab.dart';
 import 'package:liquid/src/browser/browser_engine.dart';
@@ -31,7 +32,8 @@ void main() {
   var floats = 0;
   final servers = ValueNotifier<List<BridgeLocalServer>>(const []);
 
-  BrowserPage newPage() => BrowserPage((report) => FakeBrowserEngine(report));
+  BrowserPage newPage() =>
+      BrowserPage((report, _) => FakeBrowserEngine(report));
 
   BrowserTab tabFor(
     BrowserPage shown, {
@@ -82,7 +84,7 @@ void main() {
     annotated = [];
     history = BrowserHistory();
     servers.value = const [];
-    page = BrowserPage((report) => engine = FakeBrowserEngine(report));
+    page = BrowserPage((report, _) => engine = FakeBrowserEngine(report));
     await pumpApp(
       tester,
       Scaffold(
@@ -153,32 +155,36 @@ void main() {
       'cookies and the cache without reloading', (tester) async {
     await show(tester);
     await choose(tester, 'Hard reload');
-    expect(engine.cacheClears, 0);
+    expect(engine.hardReloads, 0);
     await tester.sendKeyEvent(.escape);
     await tester.pumpAndSettle();
     await typeAddress(tester, 'example.com');
     await choose(tester, 'Hard reload');
-    expect((engine.cacheClears, engine.reloads), (1, 1));
+    expect((engine.hardReloads, engine.cacheClears), (1, 0));
     await choose(tester, 'Clear cookies');
     await choose(tester, 'Clear cache');
     expect(
-      (engine.cookieClears, engine.cacheClears, engine.reloads),
-      (1, 2, 1),
+      (engine.cookieClears, engine.cacheClears, engine.hardReloads),
+      (1, 1, 1),
     );
   });
 
-  testWidgets('Open DevTools lets Safari inspect the page and says where', (
-    tester,
-  ) async {
-    await openExample(tester);
-    await choose(tester, 'Open DevTools');
-    expect(engine.inspectable, isTrue);
-    expect(notes.single, contains("Safari's Develop menu"));
-    engine.inspectError = UnsupportedError('macOS 13.2');
-    await choose(tester, 'Open DevTools');
-    expect(notes, hasLength(1));
-    expect(errors.single, startsWith('Could not open DevTools'));
-  });
+  testWidgets(
+    'Open DevTools opens the inspector, or says where Safari has it',
+    (tester) async {
+      await openExample(tester);
+      await choose(tester, 'Open DevTools');
+      expect(engine.inspections, 1);
+      expect(notes, isEmpty);
+      engine.opensInspector = false;
+      await choose(tester, 'Open DevTools');
+      expect(notes.single, contains("Safari's Develop menu"));
+      engine.inspectError = UnsupportedError('macOS 13.2');
+      await choose(tester, 'Open DevTools');
+      expect(notes, hasLength(1));
+      expect(errors.single, startsWith('Could not open DevTools'));
+    },
+  );
 
   bool pageShown() =>
       find.byKey(const Key('browser view')).evaluate().isNotEmpty;
@@ -338,7 +344,7 @@ void main() {
   testWidgets('a page that cannot be reached offers the agent host’s browser '
       'where a thread has one', (tester) async {
     var moves = 0;
-    final page = BrowserPage((report) => engine = FakeBrowserEngine(report));
+    final page = BrowserPage((report, _) => engine = FakeBrowserEngine(report));
     addTearDown(page.dispose);
     await pumpApp(
       tester,
@@ -378,8 +384,18 @@ void main() {
       ),
     );
     history
-      ..visit(Uri.parse('https://example.com/docs'), 'Docs', .now())
-      ..visit(Uri.parse('https://example.com/'), null, .now());
+      ..visit(
+        Uri.parse('https://example.com/docs'),
+        'Docs',
+        .now(),
+        profile: 'default',
+      )
+      ..visit(
+        Uri.parse('https://example.com/'),
+        null,
+        .now(),
+        profile: 'default',
+      );
     servers.value = const [
       BridgeLocalServer(
         host: 'localhost',
@@ -410,11 +426,11 @@ void main() {
     final docs = Uri.parse('https://example.com/docs');
     engine.finished(BrowserStatus(url: docs, title: 'Docs'));
     await tester.pumpAndSettle();
-    expect(history.recent.single.url, docs);
-    expect(history.recent.single.title, 'Docs');
+    expect(history.recent('default').single.url, docs);
+    expect(history.recent('default').single.title, 'Docs');
     engine.finished(BrowserStatus(url: Uri.parse('about:blank')));
     await tester.pumpAndSettle();
-    expect(history.recent.single.url, docs);
+    expect(history.recent('default').single.url, docs);
   });
 
   testWidgets(
@@ -757,12 +773,17 @@ void main() {
   ) async {
     await show(tester);
     final relay = FakeSession();
-    final revived = BrowserPage((report) => engine = FakeBrowserEngine(report));
+    final revived = BrowserPage(
+      (report, _) => engine = FakeBrowserEngine(report),
+    );
     revived.restore((
       url: Uri.parse('http://localhost:3000'),
       zoom: 1.0,
       viewport: null,
       appearance: .system,
+      muted: false,
+      profile: 'default',
+      reach: null,
     ));
     await showTab(tester, revived, remote: true, relay: relay);
     final again = FakeSession();
@@ -812,6 +833,74 @@ void main() {
     expect(engine.loads.last, Uri.parse('http://localhost:9200/_shutdown'));
   });
 
+  testWidgets('a hard reload through the relay opens the relay first and goes '
+      'past the cache', (tester) async {
+    final relay = FakeSession();
+    await show(tester, remote: true, relay: relay);
+    await typeAddress(tester, 'localhost:3000');
+    engine.navigated(BrowserStatus(url: Uri.parse('http://localhost:3000')));
+    await tester.pumpAndSettle();
+    relay.calls.clear();
+    final loads = engine.loads.length;
+    final opening = relay.gates['preview open'] = Completer<void>();
+    await choose(tester, 'Hard reload');
+    expect(engine.hardReloads, 0);
+    opening.complete();
+    await tester.pumpAndSettle();
+    expect(relay.calls, ['preview open 3000']);
+    expect((engine.hardReloads, engine.loads.length), (1, loads));
+  });
+
+  testWidgets('a hard reload of a page that failed loads it instead of the '
+      'page still drawn', (tester) async {
+    final relay = FakeSession();
+    await show(tester, remote: true, relay: relay);
+    await typeAddress(tester, 'example.com');
+    engine.commits = false;
+    final app = Uri.parse('http://localhost:3000');
+    await typeAddress(tester, 'localhost:3000');
+    engine.failed(app, code: -1004);
+    await tester.pumpAndSettle();
+    await choose(tester, 'Hard reload');
+    expect((engine.hardReloads, engine.loads.length), (0, 3));
+    expect(engine.loads.last, app);
+    engine.navigated(BrowserStatus(url: app));
+    engine.failed(app, code: -1004);
+    await tester.pumpAndSettle();
+    await choose(tester, 'Hard reload');
+    expect((engine.hardReloads, engine.loads.length), (0, 4));
+    expect(engine.byPerson, everyElement(isTrue));
+  });
+
+  testWidgets('only an address the person opened is loaded as the person’s, '
+      'also when its relay comes back before it shows', (tester) async {
+    await show(tester, remote: true, relay: FakeSession());
+    engine.commits = false;
+    await typeAddress(tester, 'example.com');
+    engine.navigated(BrowserStatus(url: Uri.parse('https://example.com/')));
+    await typeAddress(tester, 'localhost:3000');
+    expect(engine.byPerson, [true, true]);
+    final app = Uri.parse('http://localhost:3000');
+    engine.navigated(
+      BrowserStatus(url: Uri.parse('https://example.com/'), wished: app),
+    );
+    await tester.pumpAndSettle();
+    await showTab(tester, page, remote: true, relay: FakeSession());
+    expect(engine.byPerson, [true, true, true]);
+    engine.navigated(BrowserStatus(url: app));
+    await tester.pumpAndSettle();
+    await showTab(tester, page, remote: true, relay: FakeSession());
+    expect(engine.byPerson, [true, true, true, false]);
+    page.openWhenShown(Uri.parse('https://a.dev'), mayRelay: false);
+    await tester.pumpAndSettle();
+    expect(engine.byPerson.last, isFalse);
+    engine.failed(Uri.parse('https://a.dev/'), code: -1004);
+    await tester.pumpAndSettle();
+    engine.postFromPage('reload');
+    await tester.pumpAndSettle();
+    expect((engine.byPerson.last, engine.loads.length), (true, 6));
+  });
+
   testWidgets('a tab keeps its port until the person opens another address, '
       'and a hard reload opens only the address it was pressed on', (
     tester,
@@ -826,10 +915,8 @@ void main() {
     expect(relay.calls, isEmpty);
 
     await typeAddress(tester, 'example.com');
-    final clearing = engine.cacheGate = Completer<void>();
     await choose(tester, 'Hard reload');
     engine.navigated(BrowserStatus(url: Uri.parse('http://localhost:9200')));
-    clearing.complete();
     await tester.pumpAndSettle();
     expect(relay.calls, isEmpty);
     await choose(tester, 'Hard reload');
@@ -854,12 +941,17 @@ void main() {
     await show(tester);
     final relay = FakeSession()
       ..failures['preview open'] = 'Port 3000 is taken';
-    final revived = BrowserPage((report) => engine = FakeBrowserEngine(report));
+    final revived = BrowserPage(
+      (report, _) => engine = FakeBrowserEngine(report),
+    );
     revived.restore((
       url: Uri.parse('http://localhost:3000'),
       zoom: 1.0,
       viewport: null,
       appearance: .system,
+      muted: false,
+      profile: 'default',
+      reach: null,
     ));
     await showTab(tester, revived, remote: true, relay: relay);
     await tap(tester, find.text('Open'));
@@ -900,16 +992,59 @@ void main() {
     expect(engine.loads, [Uri.parse('http://localhost:3000')]);
   });
 
+  testWidgets('an address whose page is not drawn looks different, and one '
+      'only typed goes when the field is left', (tester) async {
+    await show(tester);
+    engine.commits = false;
+    final field = find.byKey(const Key('browser address'));
+    String shown() => tester
+        .widget<BrowserAddressText>(find.byType(BrowserAddressText).first)
+        .address;
+    Color? color() => tester
+        .widget<BrowserAddressText>(find.byType(BrowserAddressText).first)
+        .style
+        ?.color;
+    await typeAddress(tester, 'example.com');
+    expect(shown(), 'https://example.com');
+    expectOne(find.text('Opening'));
+    final wished = color();
+    engine.navigated(
+      BrowserStatus(wished: Uri.parse('https://example.com/'), loading: true),
+    );
+    await tester.pump();
+    expectOne(find.text('Opening'));
+    engine.navigated(BrowserStatus(url: Uri.parse('https://example.com/')));
+    await tester.pumpAndSettle();
+    expectNone(find.text('Opening'));
+    expect(color(), isNot(wished));
+
+    await tap(tester, field);
+    await tester.enterText(field, 'bank.dev');
+    tester.widget<TextField>(field).focusNode!.unfocus();
+    await tester.pumpAndSettle();
+    expect(shown(), 'https://example.com/');
+
+    engine.failed(Uri.parse('https://gone.dev/'), code: -1004);
+    await tester.pumpAndSettle();
+    expect(shown(), 'https://gone.dev/');
+    expectOne(find.text('Not open'));
+  });
+
   testWidgets('a revived Browser page loads its address when its tab opens', (
     tester,
   ) async {
     await show(tester);
-    final revived = BrowserPage((report) => engine = FakeBrowserEngine(report));
+    final revived = BrowserPage(
+      (report, _) => engine = FakeBrowserEngine(report),
+    );
     revived.restore((
       url: Uri.parse('https://example.com'),
       zoom: 1.0,
       viewport: null,
       appearance: .system,
+      muted: false,
+      profile: 'default',
+      reach: null,
     ));
     await showTab(tester, revived);
     expect(engine.loads, [Uri.parse('https://example.com')]);
@@ -931,7 +1066,7 @@ void main() {
     first.gates['preview open'] = opening;
     await typeAddress(tester, 'localhost:3000');
     FakeBrowserEngine? other;
-    final next = BrowserPage((report) => other = FakeBrowserEngine(report));
+    final next = BrowserPage((report, _) => other = FakeBrowserEngine(report));
     await showTab(
       tester,
       next,
@@ -949,7 +1084,9 @@ void main() {
     'while a page loads, reduced motion keeps Stop and progress still, '
     'and Stop ends the load, keeping the address it was asked for',
     (tester) async {
-      await openExample(tester);
+      await show(tester);
+      engine.commits = false;
+      await typeAddress(tester, 'example.com');
       expectOne(find.byTooltip('Stop'));
       final progress = find.byKey(const Key('browser progress'));
       final spin = find.descendant(
@@ -966,7 +1103,8 @@ void main() {
       expect(engine.stops, 1);
       engine.navigated(const BrowserStatus());
       await tester.pumpAndSettle();
-      expect(page.status.url, Uri.parse('https://example.com'));
+      expect(page.status.url, isNull);
+      expect(page.status.wished, Uri.parse('https://example.com'));
       engine.navigated(BrowserStatus(url: Uri.parse('https://example.com')));
       await tester.pumpAndSettle();
       expectOne(find.byTooltip('Refresh'));
@@ -1244,8 +1382,16 @@ void main() {
     );
   });
 
-  Size pageSize(WidgetTester tester) =>
+  Size drawnSize(WidgetTester tester) =>
       tester.getSize(find.byKey(const Key('browser view')));
+
+  Size pageSize(WidgetTester tester) {
+    final drawn = drawnSize(tester);
+    final width = engine.layouts.lastOrNull;
+    if (width == null) return drawn;
+    final height = drawn.height * width / drawn.width;
+    return Size(width, height.roundToDouble());
+  }
 
   String fieldText(WidgetTester tester, String key) => tester
       .widget<EditableText>(
@@ -1346,72 +1492,34 @@ void main() {
     expect(after.size, before.size);
   });
 
-  testWidgets('the resize handles stay on the frame edges while it scrolls', (
-    tester,
-  ) async {
-    await openExample(tester, device: true);
-    await tap(tester, find.byKey(const Key('device preset')));
-    await tap(tester, find.text('iPad Pro'));
-    final before = tester.getRect(find.byKey(const Key('browser view')));
-    await tester.dragFrom(const Offset(800, 450), const Offset(-150, 0));
-    await tester.pumpAndSettle();
-    final page = tester.getRect(find.byKey(const Key('browser view')));
-    expect(page.left, lessThan(before.left));
-    expect(
-      tester.getRect(find.byKey(const Key('viewport resize east rail'))).left,
-      closeTo(page.right, 0.5),
-    );
-  });
-
-  testWidgets('a preset larger than the panel is shown at its size, and '
-      'dragging each edge moves that edge with the pointer', (tester) async {
+  testWidgets('a preset larger than the panel is scaled to fit, and dragging '
+      'an edge moves that edge with the pointer', (tester) async {
     await openExample(tester, device: true);
     await tap(tester, find.byKey(const Key('device preset')));
     await tap(tester, find.text('iPad Pro'));
     final view = find.byKey(const Key('browser view'));
+    Rect rail(String edge) =>
+        tester.getRect(find.byKey(Key('viewport resize $edge rail')));
     final before = tester.getRect(view);
-    expect(before.size, const Size(1024, 1366));
-    final west = tester.getRect(
-      find.byKey(const Key('viewport resize west rail')),
-    );
-    await tester.dragFrom(Offset(west.center.dx, 300), const Offset(60, 0));
-    await tester.pumpAndSettle();
-    final inward = tester.getRect(view);
-    expect(inward.left - before.left, closeTo(60, 0.5));
-    expect(inward.right, closeTo(before.right, 0.5));
-    final back = tester.getRect(
-      find.byKey(const Key('viewport resize west rail')),
-    );
-    await tester.dragFrom(Offset(back.center.dx, 300), const Offset(-60, 0));
-    await tester.pumpAndSettle();
-    final outward = tester.getRect(view);
-    expect(outward.left, closeTo(before.left, 0.5));
-    expect(outward.right, closeTo(before.right, 0.5));
+    expect(before.height, 514);
+    expect(before.width, closeTo(514 * 1024 / 1366, 0.5));
+    expect(engine.layouts.last, 1024);
+    expect(rail('east').left, closeTo(before.right, 0.5));
+    expect(rail('west').right, closeTo(before.left, 0.5));
 
-    await tester.dragFrom(const Offset(800, 450), const Offset(-300, 0));
+    await tester.dragFrom(rail('east').center, const Offset(60, 0));
     await tester.pumpAndSettle();
-    final scrolled = tester.getRect(view);
-    final east = tester.getRect(
-      find.byKey(const Key('viewport resize east rail')),
+    final wider = tester.getRect(view);
+    expect(wider.right - before.right, closeTo(60, 1));
+    expect(before.left - wider.left, closeTo(60, 1));
+    expect(fieldText(tester, 'viewport height'), '1366');
+    expect(
+      engine.layouts.last,
+      double.parse(fieldText(tester, 'viewport width')),
     );
-    await tester.dragFrom(Offset(east.center.dx, 300), const Offset(-60, 0));
+    await tester.dragFrom(rail('west').center, const Offset(60, 0));
     await tester.pumpAndSettle();
-    final shorter = tester.getRect(view);
-    expect(shorter.right - scrolled.right, closeTo(-60, 0.5));
-    expect(shorter.left, closeTo(scrolled.left, 0.5));
-
-    await tester.dragFrom(const Offset(800, 450), const Offset(0, -1000));
-    await tester.pumpAndSettle();
-    final lower = tester.getRect(view);
-    expect(lower.top, lessThan(scrolled.top));
-    final south = tester.getRect(
-      find.byKey(const Key('viewport resize south rail')),
-    );
-    await tester.dragFrom(south.center, const Offset(0, -60));
-    await tester.pumpAndSettle();
-    final flatter = tester.getRect(view);
-    expect(flatter.bottom - lower.bottom, closeTo(-60, 0.5));
-    expect(flatter.top, closeTo(lower.top, 0.5));
+    expect(tester.getRect(view).width, closeTo(before.width, 1));
   });
 
   testWidgets('a device preset lays the page out at its size, Rotate swaps '
@@ -1421,7 +1529,7 @@ void main() {
     await tap(tester, find.byKey(const Key('device preset')));
     await tap(tester, find.text('iPhone SE'));
     expect(pageSize(tester), const Size(375, 667));
-    expect(tester.getRect(find.byKey(const Key('browser view'))).height, 667);
+    expect(drawnSize(tester).height, 514);
     await tap(tester, find.byTooltip('Rotate viewport'));
     expect(pageSize(tester), const Size(667, 375));
     expectOne(find.text('iPhone SE'));
@@ -1518,6 +1626,25 @@ void main() {
     expect(fieldText(tester, 'viewport height'), '400');
   });
 
+  testWidgets('zoom enlarges a device frame that keeps its size in pixels, '
+      'until it fills the panel', (tester) async {
+    await show(tester);
+    await showSized(tester, '400', '300');
+    expect(drawnSize(tester), const Size(400, 300));
+    await page.zoomIn();
+    await tester.pumpAndSettle();
+    expect(drawnSize(tester).width, closeTo(440, 0.5));
+    expect(engine.layouts.last, closeTo(440, 0.001));
+    expect(fieldText(tester, 'viewport width'), '400');
+    for (var i = 0; i < 6; i++) {
+      await page.zoomIn();
+      await tester.pumpAndSettle();
+    }
+    expect(drawnSize(tester).height, closeTo(514, 0.5));
+    await choose(tester, 'Hide device toolbar');
+    expect(engine.layouts.last, isNull);
+  });
+
   testWidgets('hiding the device toolbar, from its Close button or the … menu, '
       'releases the lock', (tester) async {
     await show(tester);
@@ -1608,7 +1735,7 @@ void main() {
     'path, and a failed capture says so',
     (tester) async {
       await show(tester);
-      await page.load(Uri.parse('https://example.com/docs'));
+      await page.load(Uri.parse('https://example.com/docs'), person: true);
       await tester.pumpAndSettle();
       final copied = recordClipboard(tester);
       await tap(tester, find.byTooltip('Capture screenshot'));
@@ -1633,7 +1760,7 @@ void main() {
   testWidgets('Appearance sets the page to System, Light or Dark and keeps it '
       'for a parked page', (tester) async {
     await show(tester);
-    await page.load(Uri.parse('https://example.com/docs'));
+    await page.load(Uri.parse('https://example.com/docs'), person: true);
     await tester.pumpAndSettle();
     await tap(tester, find.byTooltip('More'));
     await tap(tester, find.text('Appearance'));
@@ -1641,7 +1768,7 @@ void main() {
     expect(engine.appearances, [BrowserAppearance.dark]);
     expect(page.appearance, BrowserAppearance.dark);
     expect(page.memo.appearance, BrowserAppearance.dark);
-    final again = BrowserPage((report) => engine = FakeBrowserEngine(report))
+    final again = BrowserPage((report, _) => engine = FakeBrowserEngine(report))
       ..restore(page.memo);
     addTearDown(again.dispose);
     expect(engine.appearances, [BrowserAppearance.dark]);
@@ -1652,7 +1779,7 @@ void main() {
   ) async {
     floats = 0;
     await show(tester);
-    await page.load(Uri.parse('https://example.com/docs'));
+    await page.load(Uri.parse('https://example.com/docs'), person: true);
     await tester.pumpAndSettle();
     await tap(tester, find.byTooltip('Float preview over chat'));
     expect(floats, 1);
@@ -1663,7 +1790,7 @@ void main() {
   ) async {
     floats = 0;
     await show(tester, remote: true, relay: FakeSession());
-    await page.load(Uri.parse('http://localhost:5173/'));
+    await page.load(Uri.parse('http://localhost:5173/'), person: true);
     await tester.pumpAndSettle();
     await tap(tester, find.byKey(const Key('browser float')));
     expect(floats, 0);
@@ -1674,7 +1801,7 @@ void main() {
   ) async {
     await show(tester);
     await showTab(tester, page);
-    await page.load(Uri.parse('https://example.com/docs'));
+    await page.load(Uri.parse('https://example.com/docs'), person: true);
     await tester.pumpAndSettle();
     await tap(tester, find.byTooltip('Capture screenshot'));
     expectOne(find.text('Screenshot saved'));
@@ -1688,14 +1815,14 @@ void main() {
       'notice to the other page and lets that one be captured', (tester) async {
     await show(tester);
     await showTab(tester, page);
-    await page.load(Uri.parse('https://example.com/docs'));
+    await page.load(Uri.parse('https://example.com/docs'), person: true);
     await tester.pumpAndSettle();
     final capturing = engine.snapshotGate = Completer<void>();
     await tester.tap(find.byTooltip('Capture screenshot'));
     await tester.pump();
     final other = newPage();
     addTearDown(other.dispose);
-    await other.load(Uri.parse('https://example.com/other'));
+    await other.load(Uri.parse('https://example.com/other'), person: true);
     await showTab(tester, other);
     capturing.complete();
     await tester.pumpAndSettle();
@@ -1706,30 +1833,33 @@ void main() {
   });
 
   for (final (name, replace) in [('page', true), ('relay', false)]) {
-    testWidgets('a hard reload whose cache clears after the $name changed '
+    testWidgets('a hard reload whose relay opens after the $name changed '
         'reloads nothing', (tester) async {
       await show(tester);
       final relay = FakeSession();
       await showTab(tester, page, remote: true, relay: relay);
-      await page.load(Uri.parse('https://example.com/docs'));
+      await typeAddress(tester, 'localhost:3000');
+      engine.navigated(BrowserStatus(url: Uri.parse('http://localhost:3000')));
       await tester.pumpAndSettle();
-      final clearing = engine.cacheGate = Completer<void>();
+      final loads = engine.loads.length;
+      final opening = relay.gates['preview open'] = Completer<void>();
       await choose(tester, 'Hard reload');
       late FakeBrowserEngine otherEngine;
       final other = BrowserPage(
-        (report) => otherEngine = FakeBrowserEngine(report),
+        (report, _) => otherEngine = FakeBrowserEngine(report),
       );
       addTearDown(other.dispose);
-      await other.load(Uri.parse('https://example.com/other'));
+      await other.load(Uri.parse('https://example.com/other'), person: true);
       await showTab(
         tester,
         replace ? other : page,
         remote: true,
         relay: replace ? relay : FakeSession(),
       );
-      clearing.complete();
+      opening.complete();
       await tester.pumpAndSettle();
-      expect((engine.reloads, otherEngine.reloads), (0, 0));
+      expect((engine.hardReloads, otherEngine.hardReloads), (0, 0));
+      if (replace) expect(engine.loads, hasLength(loads));
     });
   }
 }

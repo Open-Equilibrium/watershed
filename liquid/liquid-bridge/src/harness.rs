@@ -1,3 +1,5 @@
+pub(crate) mod flutter;
+
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
@@ -50,15 +52,19 @@ fn app_runtime() -> Result<AppRuntime, Error> {
         .and_then(Path::parent)
         .map(|target| target.join("liquid-app-worker"))
         .ok_or_else(|| Error::App("the test executable has no target folder".into()))?;
+    Ok(app_runtime_at(program))
+}
+
+fn app_runtime_at(program: PathBuf) -> AppRuntime {
     let confinement = if cfg!(target_os = "macos") {
         Confinement::Seatbelt
     } else {
         Confinement::UnconfinedForTests
     };
-    Ok(AppRuntime {
+    AppRuntime {
         program,
         confinement,
-    })
+    }
 }
 
 pub fn key(dir: &Path) -> Option<(String, String)> {

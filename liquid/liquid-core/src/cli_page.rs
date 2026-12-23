@@ -146,7 +146,7 @@ impl<S: Store> Workspace<S> {
         let code = self.code_id(call)?;
         let text = self.code_text(&code)?;
         let (_, name) = self
-            .capability_label(&CapabilityRef::Code(code.clone()))
+            .capability_label(&CapabilityRef::Code(code.clone()))?
             .ok_or(Error::NotFound)?;
         Ok(json!({"code": code.to_string(), "name": name, "text": text}))
     }

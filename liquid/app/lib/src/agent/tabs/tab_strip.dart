@@ -100,8 +100,10 @@ class const TabStrip({
     closesAlone: false,
     look: (tab) => (
       title: tab.label.title,
+      address: false,
       preview: false,
       status: null,
+      sound: null,
       icon: (context, selected) => _icon(context, tab.label, selected),
     ),
     onSelect: onSelect,

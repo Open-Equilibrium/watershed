@@ -3,8 +3,8 @@ use std::fmt::Write as _;
 use std::path::Path;
 
 use liquid_core::{
-    Action, ActionId, AttachmentId, Commit, Document, Error, Found, Hit, IndexWrite,
-    MAX_DEVICE_VALUES, PageId, SourceId, Store, Write, is_chunk_of,
+    Action, ActionId, AttachmentId, Commit, Document, Error, Found, Hit, IndexWrite, KeptKind,
+    MAX_DEVICE_VALUES, PageId, SourceId, Store, Write, check_kept, is_chunk_of,
 };
 use rusqlite::{
     Connection, ErrorCode, OpenFlags, OptionalExtension, Params, params, params_from_iter,
@@ -32,6 +32,9 @@ const MIGRATIONS: [&str; VERSION as usize] = [
 
 const DEVICE: &str = "
     CREATE TABLE IF NOT EXISTS device (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS kept (
+        kind TEXT NOT NULL, id TEXT NOT NULL, value TEXT NOT NULL, UNIQUE (kind, id)
+    );
     CREATE TABLE IF NOT EXISTS source_paths (source TEXT PRIMARY KEY, path TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS source_hosts (source TEXT PRIMARY KEY, host TEXT NOT NULL);
     CREATE VIRTUAL TABLE IF NOT EXISTS search USING fts5(
@@ -128,6 +131,14 @@ impl Sqlite {
         Ok(Self { connection })
     }
 
+    #[cfg(feature = "test-unsynced")]
+    pub fn unsynced(self) -> Result<Self, Error> {
+        self.connection
+            .execute_batch("PRAGMA synchronous = OFF;")
+            .map_err(failed)?;
+        Ok(self)
+    }
+
     pub fn snapshot(source: &Path, key: &[u8; 32], target: &Path) -> Result<(), Error> {
         let db = Connection::open_with_flags(source, OpenFlags::SQLITE_OPEN_READ_ONLY)
             .map_err(failed)?;
@@ -175,6 +186,12 @@ fn discard(db: &Connection, upload: &str) -> Result<(), Error> {
 fn write_chunks(db: &Connection, writes: &[Write]) -> Result<(), Error> {
     let delete = "DELETE FROM chunks WHERE document = ?1";
     let remove = |document: &Document| execute(db, delete, [document.key()]);
+    let count = |kind: KeptKind| {
+        let sql = "SELECT COUNT(*) FROM kept WHERE kind = ?1";
+        let count: i64 = scalar(db, sql, [kind.key()]).map_err(failed)?;
+        usize::try_from(count).map_err(failed)
+    };
+    check_kept(writes, count, |kind, id| Ok(kept(db, kind, id)?.is_some()))?;
     for write in writes {
         let (document, bytes) = match write {
             Write::Append { document, chunk } => (document, chunk),
@@ -200,6 +217,10 @@ fn write_chunks(db: &Connection, writes: &[Write]) -> Result<(), Error> {
                 remember(db, key, value.as_deref(), MAX_DEVICE_VALUES)?;
                 continue;
             }
+            Write::Keep { kind, id, value } => {
+                keep(db, *kind, id, value.as_deref())?;
+                continue;
+            }
         };
         execute(
             db,
@@ -208,6 +229,21 @@ fn write_chunks(db: &Connection, writes: &[Write]) -> Result<(), Error> {
         )?;
     }
     Ok(())
+}
+
+fn kept(db: &Connection, kind: KeptKind, id: &str) -> Result<Option<String>, Error> {
+    let sql = "SELECT value FROM kept WHERE kind = ?1 AND id = ?2";
+    lookup(db, sql, [kind.key(), id])
+}
+
+fn keep(db: &Connection, kind: KeptKind, id: &str, value: Option<&str>) -> Result<(), Error> {
+    let Some(value) = value else {
+        let sql = "DELETE FROM kept WHERE kind = ?1 AND id = ?2";
+        return execute(db, sql, [kind.key(), id]).map(drop);
+    };
+    let sql = "INSERT INTO kept (kind, id, value) VALUES (?1, ?2, ?3)
+               ON CONFLICT (kind, id) DO UPDATE SET value = excluded.value";
+    execute(db, sql, [kind.key(), id, value]).map(drop)
 }
 
 fn remember(db: &Connection, key: &str, value: Option<&str>, most: usize) -> Result<(), Error> {
@@ -557,6 +593,18 @@ impl Store for Sqlite {
         let tx = self.connection.transaction().map_err(failed)?;
         remember(&tx, key, value, most)?;
         tx.commit().map_err(failed)
+    }
+
+    fn kept(&mut self, kind: KeptKind, id: &str) -> Result<Option<String>, Error> {
+        kept(&self.connection, kind, id)
+    }
+
+    fn kept_under(&mut self, kind: KeptKind, prefix: &str) -> Result<Vec<(String, String)>, Error> {
+        let sql = "SELECT id, value FROM kept
+                   WHERE kind = ?1 AND (?2 = '' OR instr(id, ?2) = 1) ORDER BY rowid";
+        collect(&self.connection, sql, [kind.key(), prefix], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })
     }
 
     fn source_path(&mut self, source: &SourceId) -> Result<Option<String>, Error> {
