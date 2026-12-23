@@ -76,7 +76,7 @@ impl<S: Store> Workspace<S> {
         owner: Option<&PageId>,
     ) -> Result<(), Error> {
         match self.table_template(table)? {
-            Some(template) if owner != Some(&template) => Err(Error::NotAllowed),
+            Some(template) if !self.encloses(&template, owner)? => Err(Error::NotAllowed),
             _ => Ok(()),
         }
     }
@@ -158,7 +158,7 @@ impl<S: Store> Workspace<S> {
         let area = self.area_of(template)?;
         let mut pages = self.branch(&area, template)?;
         for table in self.every_table()? {
-            if table.template.as_ref() == Some(template) {
+            if table.template.is_some_and(|own| pages.contains(&own)) {
                 pages.extend(self.written_row_pages(&table.id)?);
             }
         }
@@ -173,10 +173,13 @@ impl<S: Store> Workspace<S> {
             let part = |part| CopiedPart { part, rows: true };
             parts.into_iter().map(part).collect()
         };
+        let area = self.area_of(template)?;
+        let branch = self.branch(&area, template)?;
+        let inside = |own: &str| branch.iter().any(|page| page.as_str() == own);
         let tables = model::sorted(self.doc(&Document::Workspace)?, TABLES)
             .into_iter()
             .filter(|entry| {
-                entry.get(TEMPLATE) == Some(template.as_str())
+                entry.get(TEMPLATE).is_some_and(inside)
                     && entry.get(crate::app::OWNING_APP).is_none()
             })
             .map(|entry| BlockId::stored(&entry.id))
@@ -297,7 +300,7 @@ impl<S: Store> Workspace<S> {
             }
         }
         let mut written = Written::default();
-        self.delete_template_automations(std::slice::from_ref(template), &mut written)?;
+        self.delete_template_automations(&pages, &mut written)?;
         written.absorb(self.write_definition(parts, Spot::InPlace { template })?);
         for table in &old {
             written.absorb(self.write_delete_table(table)?);

@@ -77,7 +77,9 @@ impl<S: Store> Workspace<S> {
                     .iter()
                     .filter_map(|entry| entry.get(FROM_LIQUID).map(str::to_owned)),
             );
-            let pages = model::pages(doc).into_iter().filter(|page| page.template);
+            let pages = model::pages(doc)
+                .into_iter()
+                .filter(|page| page.template && page.parent.is_none());
             listed.extend(pages.map(|page| TemplateEntry {
                 id: page.id,
                 title: page.title,

@@ -113,7 +113,9 @@ impl<S: Store> Workspace<S> {
             None => None,
         };
         if from.as_ref() == Some(page) {
-            if parent.is_some() {
+            let doc = self.doc(&Document::Area(area.clone()))?;
+            let under = model::page(doc, page.as_str()).and_then(|entry| entry.parent);
+            if under.as_ref() != parent {
                 return Err(Error::NotAllowed);
             }
         } else if from.is_some() && from != to {

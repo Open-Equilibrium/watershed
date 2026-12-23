@@ -435,12 +435,16 @@ pub(crate) fn read(doc: &AutoCommit) -> Vec<Automation> {
         .collect()
 }
 
-fn from_entry(doc: &AutoCommit, listed: model::Entry) -> Option<Automation> {
-    let setup: AutomationSetup = serde_json::from_str(listed.get(SETUP)?).ok()?;
-    let template = setup.tables().find_map(|table| {
+pub(crate) fn template_of(doc: &AutoCommit, setup: &AutomationSetup) -> Option<PageId> {
+    setup.tables().find_map(|table| {
         let entry = model::entry(doc, model::TABLES, table.as_str())?;
         entry.get(model::TEMPLATE).map(PageId::stored)
-    });
+    })
+}
+
+fn from_entry(doc: &AutoCommit, listed: model::Entry) -> Option<Automation> {
+    let setup: AutomationSetup = serde_json::from_str(listed.get(SETUP)?).ok()?;
+    let template = template_of(doc, &setup);
     Some(Automation {
         id: AutomationId::stored(&listed.id),
         owner: setup.owner(),

@@ -377,19 +377,23 @@ fn a_page_step_makes_its_pages_where_the_new_page_is() {
     };
     let page = page_of(created(&mut r.b.w, from));
     let brought = r.of(&page).pop().unwrap();
-    let guide = r.b.w.pages(&sales).unwrap();
-    let guide = guide.into_iter().find(|entry| entry.parent.is_some());
+    let there = r.b.w.pages(&sales).unwrap();
+    let own = there.iter().find(|entry| entry.template).unwrap();
+    let guide = there.iter().find(|entry| entry.parent.is_some());
     assert_eq!(
         brought.setup.steps,
         [Step::CreatePage {
-            template: brief,
+            template: own.id.clone(),
             area: sales,
-            parent: guide.map(|entry| entry.id),
+            parent: guide.map(|entry| entry.id.clone()),
             title: Some(r.b.title.clone()),
             row: false,
         }
         .into()]
     );
+    assert_ne!(own.id, brief);
+    let tickets = r.b.shown(&page, BlockKind::Database);
+    assert_eq!(r.b.shown(&own.id, BlockKind::Database), tickets);
 }
 
 #[test]

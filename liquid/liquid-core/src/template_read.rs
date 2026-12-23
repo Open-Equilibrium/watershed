@@ -16,8 +16,11 @@ use crate::store::Store;
 use crate::template::{
     AppPart, Copied, Definition, Kept, Names, PagePart, Renamed, RowPart, TablePart,
 };
+use crate::template_brought::Brought;
 use crate::workspace::Workspace;
-use crate::{AreaId, BlockId, BlockKind, Document, Error, PageId, RowId, View, ViewId, patch};
+use crate::{
+    AreaId, BlockId, BlockKind, Document, Error, PageEntry, PageId, RowId, View, ViewId, patch,
+};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Threads {
@@ -141,6 +144,17 @@ pub(crate) struct Chosen {
     pub(crate) tables: Vec<(BlockId, bool)>,
     pub(crate) own: Vec<(BlockId, Kept)>,
     pub(crate) all: Vec<(BlockId, Kept)>,
+}
+
+impl Chosen {
+    pub(crate) fn origins(&self) -> impl Iterator<Item = (&str, &str)> {
+        let known = self.origins.iter();
+        known.map(|(origin, copy)| (origin.as_str(), copy.as_str()))
+    }
+
+    pub(crate) fn copy_of(&self, page: &PageId) -> Option<&str> {
+        self.origins.get(page.as_str()).map(String::as_str)
+    }
 }
 
 impl<S: Store> Workspace<S> {
@@ -285,14 +299,48 @@ impl<S: Store> Workspace<S> {
         threads: Threads,
         ids: &[PageId],
     ) -> Result<Definition, Error> {
+        let brought = self.brought_templates(pages, with)?;
+        self.read_with(area, pages, shown, &brought, threads, ids)
+    }
+
+    pub(crate) fn outside_of(
+        &mut self,
+        area: &AreaId,
+        pages: &[PageId],
+        with: &Copied,
+    ) -> Result<BTreeSet<String>, Error> {
+        let mut shown = Vec::new();
+        for page in pages {
+            shown.push(self.views(page, 0, usize::MAX)?);
+        }
+        let alone = Brought::nothing(with);
+        let read = self.read_with(area, pages, shown, &alone, Threads::LeftOut, pages)?;
+        Ok(read.outside)
+    }
+
+    fn read_with(
+        &mut self,
+        area: &AreaId,
+        pages: &[PageId],
+        mut shown: Vec<Vec<View>>,
+        brought: &Brought,
+        threads: Threads,
+        ids: &[PageId],
+    ) -> Result<Definition, Error> {
+        let with = &brought.with;
         let mut names = Names::default();
         for (page, id) in pages.iter().zip(ids) {
             names.set(page.as_str(), id.as_str());
+        }
+        for page in &brought.pages {
+            names.set(page.as_str(), PageId::new()?.as_str());
+            shown.push(self.views(page, 0, usize::MAX)?);
         }
         for views in &shown {
             name_views(&mut names, views)?;
         }
         let chosen = self.chosen(&pages[0], with)?;
+        brought.name(&chosen, &mut names);
         for app in &with.apps {
             names.block(&app.part)?;
         }
@@ -318,6 +366,7 @@ impl<S: Store> Workspace<S> {
         });
         let renamed = pages
             .iter()
+            .chain(&brought.pages)
             .map(|page| page.as_str().to_owned())
             .chain(chosen.tables.iter().map(|(table, _)| table.to_string()))
             .chain(referred)
@@ -349,35 +398,55 @@ impl<S: Store> Workspace<S> {
             outside: BTreeSet::new(),
             renamed,
         };
-        let entries = model::pages(self.doc(&Document::Area(area.clone()))?);
-        for (page, views) in pages.iter().zip(shown) {
-            let (title, icon, parent) = match self.row_page_title(page)? {
-                Some(title) => (title, String::new(), None),
+        for (at, (page, views)) in pages.iter().chain(&brought.pages).zip(shown).enumerate() {
+            let entry = match self.row_page_title(page)? {
+                Some(title) => PageEntry {
+                    id: page.clone(),
+                    parent: None,
+                    title,
+                    icon: String::new(),
+                    template: false,
+                    protected: false,
+                },
                 None => {
-                    let entry = entries
-                        .iter()
-                        .find(|entry| entry.id == *page)
-                        .ok_or(Error::NotFound)?;
-                    let parent = entry.parent.clone().filter(|_| *page != pages[0]);
-                    (entry.title.clone(), entry.icon.clone(), parent)
+                    let area = self.area_of(page)?;
+                    let doc = self.doc(&Document::Area(area))?;
+                    model::page(doc, page.as_str()).ok_or(Error::NotFound)?
                 }
+            };
+            let template = at > 0 && entry.template;
+            let parent = match brought.under(page) {
+                _ if at == 0 => None,
+                Some(under) => under.clone(),
+                None if template => entry.parent.filter(|parent| *parent != pages[0]),
+                None => entry.parent,
+            };
+            let names = match at < pages.len() {
+                true => &names,
+                false => &origin_names,
             };
             parts.pages.push(PagePart {
                 id: PageId::stored(&names.of(page.as_str())),
                 parent: parent.map(|parent| PageId::stored(&names.of(parent.as_str()))),
-                title,
-                icon,
-                doc: self.page_part(page, &views, threads, &names)?,
+                title: entry.title,
+                icon: entry.icon,
+                template,
+                doc: self.page_part(page, &views, threads, names)?,
             });
         }
         for ((table, kept), rows) in chosen.tables.iter().zip(&rows) {
             let template = self.table_template(table)?;
-            let (with, names) = match template.is_some() && template == chosen.template {
+            let inside =
+                |own: &PageId| chosen.template.as_ref() == Some(own) || pages.contains(own);
+            let (with, own_names) = match template.as_ref().is_some_and(inside) {
                 true => (&chosen.own, &names),
                 false => (&chosen.all, &origin_names),
             };
             let with = kept.then_some(with.as_slice());
-            let part = self.table_part(table, with, rows, threads, names)?;
+            let mut part = self.table_part(table, with, rows, threads, own_names)?;
+            part.template = template
+                .filter(|own| *own != pages[0] && names.knows(own.as_str()))
+                .map(|own| PageId::stored(&names.of(own.as_str())));
             parts.tables.push(part);
         }
         for app in &with.apps {
@@ -503,6 +572,7 @@ impl<S: Store> Workspace<S> {
             name: text(NAME),
             icon: text(model::ICON),
             app,
+            template: None,
             doc,
             pages,
         })

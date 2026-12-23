@@ -50,6 +50,7 @@ pub struct BridgeTemplatePreview {
     pub title: String,
     pub about: String,
     pub pages: Vec<String>,
+    pub templates: Vec<String>,
     pub tables: Vec<BridgePreviewTable>,
     pub shared: Vec<String>,
     pub views: Vec<BridgePreviewView>,
@@ -92,6 +93,7 @@ pub struct BridgeCopied {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeTemplateAutomation {
     pub name: String,
+    pub brings: Vec<String>,
     pub stays_for: Option<String>,
     pub for_rows: bool,
 }

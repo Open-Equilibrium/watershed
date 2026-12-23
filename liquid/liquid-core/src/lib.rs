@@ -95,6 +95,7 @@ mod store;
 mod tab;
 mod template;
 mod template_automation;
+mod template_brought;
 mod template_file;
 mod template_preview;
 mod template_read;
@@ -110,7 +111,7 @@ pub use agent_grant::{AgentGrant, GrantState, MAX_AGENT_GRANTS};
 pub use liquid_template::TemplateEntry;
 pub use template_automation::{Missing, Stays};
 pub use template_preview::{
-    PreviewTable, PreviewView, TemplateChoice, TemplateChoices, TemplatePreview,
+    PreviewTable, PreviewView, TemplateAutomation, TemplateChoice, TemplateChoices, TemplatePreview,
 };
 pub use workspace_commit::MAX_PAGE_BYTES;
 mod workspace_index;

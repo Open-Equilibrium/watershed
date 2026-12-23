@@ -253,6 +253,7 @@ impl<S: Store> Workspace<S> {
                 "about": makes.about,
                 "area": entry.area.map(|area| area.to_string()),
                 "tables": tables.collect::<Vec<_>>(),
+                "templates": makes.templates,
                 "shares": makes.shared,
                 "automations": automations.collect::<Vec<_>>(),
             }));

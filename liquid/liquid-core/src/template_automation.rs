@@ -1,7 +1,9 @@
 use automerge::AutoCommit;
 use automerge::transaction::Transactable;
 
-use crate::automation::{AUTOMATIONS, CAME_WITH, MAX_AUTOMATIONS, ON, ROLE, SETUP, encode, read};
+use crate::automation::{
+    AUTOMATIONS, CAME_WITH, MAX_AUTOMATIONS, ON, ROLE, SETUP, encode, read, template_of,
+};
 use crate::liquid_template::Shipped;
 use crate::model;
 use crate::store::Store;
@@ -253,7 +255,9 @@ impl<S: Store> Workspace<S> {
         for mut part in parts {
             part.setup.moved(from, area);
             let mut fields = vec![(ROLE, part.role.as_str())];
-            fields.extend(came_with.map(|page| (CAME_WITH, page.as_str())));
+            if template_of(doc, &part.setup).is_none() {
+                fields.extend(came_with.map(|page| (CAME_WITH, page.as_str())));
+            }
             insert(doc, &part.setup, &fields, false)?;
         }
         written.touched.push(Document::Workspace);

@@ -73,6 +73,7 @@ pub(crate) struct PagePart {
     pub(crate) parent: Option<PageId>,
     pub(crate) title: String,
     pub(crate) icon: String,
+    pub(crate) template: bool,
     pub(crate) doc: AutoCommit,
 }
 
@@ -81,6 +82,7 @@ pub(crate) struct TablePart {
     pub(crate) name: String,
     pub(crate) icon: String,
     pub(crate) app: Option<BlockId>,
+    pub(crate) template: Option<PageId>,
     pub(crate) doc: AutoCommit,
     pub(crate) pages: Vec<RowPart>,
 }

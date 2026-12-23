@@ -710,7 +710,8 @@ impl<S: Store> Workspace<S> {
             crate::template_read::Threads::LeftOut,
             PageId::new()?,
         )?;
-        for id in &parts.outside {
+        let copied = parts.renamed.iter().map(|part| &part.old);
+        for id in parts.outside.iter().chain(copied) {
             scopes.extend(self.scope_named(id)?);
         }
         for scope in scopes {
