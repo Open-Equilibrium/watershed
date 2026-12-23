@@ -106,6 +106,10 @@ impl View {
             None => &[],
         }
     }
+
+    pub(crate) fn joins(&self, table: &BlockId) -> bool {
+        self.joined.is_some() && self.tables().contains(table)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

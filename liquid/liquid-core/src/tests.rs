@@ -3351,10 +3351,180 @@ fn a_view_on_a_page_is_found_without_reading_the_pages_of_rows() {
     assert_eq!(rows["count"], 0);
 }
 
+#[test]
+fn a_page_without_its_earlier_versions_still_leaves_a_deleted_table() {
+    let mut shown = view_over(3);
+    let tables = shown.tables.clone();
+    shown.choose(&tables).unwrap();
+    let owner = Actor::Person(PersonId::new("benni"));
+    let earlier = Purge::Page(shown.page.clone());
+    shown.workspace.purge(&owner, &earlier).unwrap();
+    shown.delete(&tables[1]).unwrap();
+    assert_eq!(shown.shows(), [tables[0].clone(), tables[2].clone()]);
+    shown.workspace.purge(&owner, &earlier).unwrap();
+    shown.delete(&tables[0]).unwrap();
+    assert_eq!(shown.shows(), tables[2..]);
+}
+
+#[test]
+fn a_page_a_new_index_could_not_read_still_leaves_a_deleted_table() {
+    let mut shown = view_over(4);
+    let tables = shown.tables.clone();
+    shown.choose(&tables[..3]).unwrap();
+    let page = Document::Page(shown.page.clone());
+    let mut shown = shown.reopened(|store| {
+        store.inner.drop_index();
+        store.unreadable = Some(page);
+    });
+    shown.delete(&tables[3]).unwrap();
+    shown.workspace.store.unreadable = None;
+    shown.delete(&tables[1]).unwrap();
+    assert_eq!(shown.shows(), [tables[0].clone(), tables[2].clone()]);
+    shown.delete(&tables[0]).unwrap();
+    assert_eq!(shown.shows(), tables[2..3]);
+}
+
+struct Chance(u64);
+
+impl Chance {
+    fn below(&mut self, limit: usize) -> usize {
+        self.0 = self
+            .0
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        (self.0 >> 33) as usize % limit
+    }
+
+    fn some_of(&mut self, tables: &[BlockId]) -> Vec<BlockId> {
+        let mut left = tables.to_vec();
+        let count = 1 + self.below(left.len());
+        (0..count)
+            .map(|_| {
+                let at = self.below(left.len());
+                left.swap_remove(at)
+            })
+            .collect()
+    }
+}
+
 impl Shown {
     fn live(&mut self) -> Vec<BlockId> {
         let live = self.workspace.tables().unwrap();
         live.into_iter().map(|table| table.id).collect()
+    }
+
+    fn found_by_reading(&mut self, table: &BlockId) -> Vec<(PageId, ViewId)> {
+        let mut found = Vec::new();
+        for area in self.workspace.areas().unwrap() {
+            for page in self.workspace.pages(&area.id).unwrap() {
+                for view in self.workspace.views(&page.id, 0, usize::MAX).unwrap() {
+                    if view.joined.is_some() && view.tables().contains(table) {
+                        found.push((page.id.clone(), view.id));
+                    }
+                }
+            }
+        }
+        found.sort_unstable();
+        found
+    }
+
+    fn chosen_at_once(&mut self, here: &[BlockId], there: &[BlockId]) {
+        let document = Document::Page(self.page.clone());
+        self.workspace.view(&self.page, &self.view).unwrap();
+        let before = saved(&mut self.workspace, &document);
+        self.choose(here).ok();
+        let chunks = self.workspace.docs[&document].chunks;
+        let doc = crate::model::load(&before, &automerge::ActorId::random()).unwrap();
+        let loaded = crate::workspace::Loaded::new(doc, chunks);
+        self.workspace.docs.insert(document.clone(), loaded);
+        self.choose(there).ok();
+        self.workspace.docs.remove(&document);
+        let (mut changed, mut index) = (Vec::new(), Vec::new());
+        self.workspace
+            .changes_of(&document, &mut changed, &mut index)
+            .unwrap();
+        self.workspace.store.index(&index, None).unwrap();
+    }
+}
+
+#[test]
+fn the_views_over_a_table_are_found_and_none_with_another_table_goes_with_it() {
+    for seed in 0..24 {
+        let mut chance = Chance(seed);
+        let mut shown = view_over(4);
+        let owner = Actor::Person(PersonId::new("benni"));
+        let mut versions = Vec::new();
+        for step in 0..40 {
+            let live = shown.live();
+            let page = shown.page.clone();
+            let view = shown.workspace.view(&page, &shown.view).unwrap();
+            let done = match chance.below(10) {
+                _ if live.is_empty() || view.is_none() => {
+                    if let Err(refused) = shown.workspace.undo(&owner) {
+                        assert!(matches!(refused, Error::Purged | Error::Conflict));
+                        shown = view_over(4);
+                        versions.clear();
+                    }
+                    "undo"
+                }
+                0..=2 => {
+                    let chosen = chance.some_of(&live);
+                    let made = shown.choose(&chosen).ok();
+                    versions.extend(made.map(|made| made.action));
+                    "choose"
+                }
+                3 => {
+                    let (here, there) = (chance.some_of(&live), chance.some_of(&live));
+                    shown.chosen_at_once(&here, &there);
+                    "merge"
+                }
+                4 => {
+                    shown.workspace.undo(&owner).ok();
+                    "undo"
+                }
+                5 if !versions.is_empty() => {
+                    let version = &versions[chance.below(versions.len())];
+                    shown.workspace.restore(&owner, &page, version).ok();
+                    "restore"
+                }
+                6 => {
+                    let earlier = Purge::Page(page.clone());
+                    shown.workspace.purge(&owner, &earlier).unwrap();
+                    "purge"
+                }
+                7 => {
+                    let failing = chance.below(2) == 0;
+                    let unread = Document::Page(page.clone());
+                    shown = shown.reopened(|store| {
+                        store.inner.drop_index();
+                        store.unreadable = failing.then_some(unread);
+                    });
+                    shown.workspace.store.unreadable = None;
+                    "rebuild"
+                }
+                _ => {
+                    let before = shown.shows();
+                    let gone = live[chance.below(live.len())].clone();
+                    shown.delete(&gone).unwrap();
+                    let after = shown.workspace.view(&page, &shown.view).unwrap();
+                    let joins = after.as_ref().is_some_and(|view| view.joins(&gone));
+                    assert!(!joins, "seed {seed} step {step}");
+                    let after = after.map_or_else(Vec::new, |view| view.tables().to_vec());
+                    let left = |tables: Vec<BlockId>| -> Vec<BlockId> {
+                        let others = tables.into_iter().filter(|known| *known != gone);
+                        others.filter(|known| live.contains(known)).collect()
+                    };
+                    assert_eq!(left(after), left(before), "seed {seed} step {step}");
+                    "delete"
+                }
+            };
+            for table in shown.live() {
+                let mut found = shown.workspace.joined_views(&table).unwrap();
+                found.sort_unstable();
+                let read = shown.found_by_reading(&table);
+                assert_eq!(found, read, "seed {seed} step {step} {done}");
+            }
+        }
     }
 }
 
