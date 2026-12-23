@@ -1,6 +1,6 @@
 use super::colour_space::{Way, from_srgb, linear, to_srgb};
 use super::tokens::{Token, print, split, trimmed, words};
-use super::value::{Context, Quantity, UNWRITTEN, evaluate};
+use super::value::{Context, NO_COLOUR, Quantity, UNWRITTEN, evaluate};
 
 pub type Rgba = [f64; 4];
 
@@ -39,7 +39,7 @@ pub fn parse(token: &Token, context: &Context) -> Result<Rgba, String> {
 
 pub fn read(token: &Token, context: &Context) -> Result<Shade, String> {
     let rgba = match token {
-        Token::Hash(digits) => from_hex(digits).ok_or_else(|| format!("#{digits} {UNWRITTEN}"))?,
+        Token::Hash(digits) => from_hex(digits).ok_or_else(|| format!("#{digits} {NO_COLOUR}"))?,
         Token::Ident(name) => {
             let lower = name.to_ascii_lowercase();
             match lower.as_str() {

@@ -100,13 +100,13 @@ fn source(value: &[Token], context: &Context) -> Outcome<Json> {
 fn slice(value: &[Token], context: &Context) -> Outcome<Json> {
     let fills = |token: &&Token| is(std::slice::from_ref(*token), "fill");
     let parts = words(value);
-    let filled = parts.iter().position(|token| fills(&token));
+    let filled = parts.iter().position(&fills);
     if let Some(at) = filled {
         if parts.len() == 1 {
             return Err(MISSING.into());
         }
         let rest = &parts[at + 1..];
-        if (at > 0 && !rest.is_empty()) || rest.iter().any(|token| fills(&token)) {
+        if (at > 0 && !rest.is_empty()) || rest.iter().any(&fills) {
             return Err(misplaced(std::slice::from_ref(parts[at])));
         }
     }

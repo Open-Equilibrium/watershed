@@ -6,6 +6,8 @@ use crate::css::tokens::{Token, print, split, words};
 use crate::css::value::{Context, Quantity, evaluate};
 use serde_json::{Value as Json, json};
 
+type Reader<'r> = dyn Fn(&[Token]) -> Outcome<Json> + 'r;
+
 const DIRECTIONS: &str = "normal reverse alternate alternate-reverse";
 const FILLS: &str = "none forwards backwards both";
 const STATES: &str = "running paused";
@@ -117,10 +119,10 @@ fn timed(mut points: Vec<[Option<f64>; 2]>) -> Outcome<Vec<[f64; 2]>> {
     for (index, [output, input]) in points.iter().enumerate() {
         let Some(input) = input else { continue };
         let input = input.max(before.1);
-        for between in before.0 + 1..index {
+        for (between, point) in points.iter().enumerate().take(index).skip(before.0 + 1) {
             let share = (between - before.0) as f64 / (index - before.0) as f64;
             let at = before.1 + (input - before.1) * share;
-            made.push([points[between][0].unwrap_or(0.0), at]);
+            made.push([point[0].unwrap_or(0.0), at]);
         }
         made.push([output.unwrap_or(0.0), input]);
         before = (index, input);
@@ -228,7 +230,7 @@ fn animation(value: &[Token], context: &Context, out: &mut Props) -> Outcome {
                 Token::Number(_) => Err(String::new()),
                 _ => time(alone, context).map(|found| json!(found)),
             };
-            let readers: [(usize, &dyn Fn(&[Token]) -> Outcome<Json>); 8] = [
+            let readers: [(usize, &Reader); 8] = [
                 (1, &timed),
                 (3, &timed),
                 (2, &|word| ease(word, context)),
@@ -238,7 +240,7 @@ fn animation(value: &[Token], context: &Context, out: &mut Props) -> Outcome {
                 (7, &|word| choice(word, STATES)),
                 (0, &animation_name),
             ];
-            let read = |(at, read): &(usize, &dyn Fn(&[Token]) -> Outcome<Json>)| {
+            let read = |(at, read): &(usize, &Reader)| {
                 let found = read(alone).ok().filter(|_| !given[*at]);
                 found.map(|found| (*at, found))
             };

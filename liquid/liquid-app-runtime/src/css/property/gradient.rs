@@ -261,7 +261,7 @@ fn subdivided(found: &[Stop], way: &Way) -> Outcome<Vec<Stop<Rgba>>> {
                     return Err("a hint in this colour space needs the unit of its stops".into());
                 }
                 let share = (near[0] + near[1]) / (whole[0] + whole[1]);
-                0.5_f64.ln() / share.max(1e-6).min(1.0 - 1e-6).ln()
+                0.5_f64.ln() / share.clamp(1e-6, 1.0 - 1e-6).ln()
             }
         };
         let last = found[next].0.as_ref().unwrap_or(first);

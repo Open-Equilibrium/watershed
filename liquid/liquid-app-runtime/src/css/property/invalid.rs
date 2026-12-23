@@ -4,7 +4,7 @@ use super::shorthand::longhands;
 use super::{MISPLACED, MISSING, Props, declare_known};
 use crate::css::colour;
 use crate::css::tokens::{Token, trimmed};
-use crate::css::value::{Context, UNWRITTEN};
+use crate::css::value::{Context, NO_COLOUR, UNWRITTEN};
 
 const UNITS: &str = "px em rem ex rex ch rch cap rcap ic ric lh rlh vw svw lvw dvw vh svh lvh dvh vi svi lvi dvi vb svb lvb dvb vmin svmin lvmin dvmin vmax svmax lvmax dvmax cqw cqh cqi cqb cqmin cqmax cm mm q in pt pc deg grad rad turn s ms dpi dpcm dppx x fr";
 
@@ -224,7 +224,7 @@ pub fn is_invalid(name: &str, value: &[Token]) -> bool {
 
 fn is_misread(name: &str, value: &[Token]) -> bool {
     let read = declare_known(name, value, &Context::default(), &mut Props::new());
-    let ends = [MISPLACED, MISSING, UNWRITTEN];
+    let ends = [MISPLACED, MISSING, UNWRITTEN, NO_COLOUR];
     read.is_err_and(|message| ends.iter().any(|end| message.ends_with(end)))
 }
 

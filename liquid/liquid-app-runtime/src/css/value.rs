@@ -4,6 +4,7 @@ use serde_json::{Value as Json, json};
 
 const REACH: f64 = 1e6;
 pub const UNWRITTEN: &str = "is not how CSS writes it";
+pub const NO_COLOUR: &str = "is not a colour";
 
 #[derive(Clone, Copy, Debug)]
 pub struct Metrics {

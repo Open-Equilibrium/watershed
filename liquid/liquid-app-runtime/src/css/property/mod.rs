@@ -59,7 +59,7 @@ fn at_most(value: &[Token], most: usize) -> Outcome {
     }
 }
 
-fn arguments<'t>(args: &'t [Token], most: usize) -> Outcome<Vec<&'t [Token]>> {
+fn arguments(args: &[Token], most: usize) -> Outcome<Vec<&[Token]>> {
     let parts: Vec<&[Token]> = split(args, &Token::Comma);
     for part in parts.iter().take(most) {
         at_most(part, 1)?;

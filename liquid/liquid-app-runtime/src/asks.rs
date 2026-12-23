@@ -36,7 +36,9 @@ impl Asks {
             Some(before) if before.said[2..4] == said[2..4] => {
                 let more = said[4].as_array_mut().map(std::mem::take);
                 let list = before.said[4].as_array_mut();
-                list.zip(more).map(|(list, more)| list.extend(more));
+                if let Some((list, more)) = list.zip(more) {
+                    list.extend(more);
+                }
                 before.weight = before.weight.map(|held| held.and(weight));
             }
             Some(before) => {

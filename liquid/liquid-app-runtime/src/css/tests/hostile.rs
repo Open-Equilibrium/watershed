@@ -15,8 +15,11 @@ fn deep(levels: usize) -> Value {
     })
 }
 
+fn spent() -> Duration {
+    Duration::try_from(clock_gettime(ClockId::ThreadCPUTime)).expect("a time")
+}
+
 fn within<T>(most: Duration, run: impl FnOnce() -> T) -> T {
-    let spent = || Duration::try_from(clock_gettime(ClockId::ThreadCPUTime)).expect("a time");
     let start = spent();
     let made = run();
     let took = spent() - start;
@@ -207,10 +210,14 @@ fn conditions_and_layer_names_nest_within_the_limit() {
 
 #[test]
 fn a_long_line_of_rules_loads_without_reading_it_again_for_each() {
-    let css = format!(".a {{ {} }}", "top:0;".repeat(60_000));
-    within(Duration::from_secs(4), || {
-        styled(&css, &node("p", "a", json!([])), &Surroundings::default()).unwrap()
-    });
+    let load = |count: usize| {
+        let css = format!(".a {{ {} }}", "top:0;".repeat(count));
+        let start = spent();
+        styled(&css, &node("p", "a", json!([])), &Surroundings::default()).unwrap();
+        spent() - start
+    };
+    let (some, many) = (load(15_000), load(60_000));
+    assert!(many < some * 8, "{some:?} {many:?}");
 }
 
 #[test]
