@@ -337,13 +337,14 @@ fn a_change_whose_redo_lost_its_content_for_good_is_not_offered_for_revert() {
     assert_eq!(refused, Err(liquid_core::Error::Purged));
 }
 
+const HABITS: &str = r#"import { app, table, text } from "liquid:app";
+const habits = table("Habits", { name: text() });
+export default app({ tables: { habits }, queries: {}, actions: {} });"#;
+
 #[test]
 fn a_revert_is_taken_back_after_a_version_already_brought_the_app_back() {
     let (mut w, _, trip) = app_workspace();
-    let source = r#"import { app, table, text } from "liquid:app";
-const habits = table("Habits", { name: text() });
-export default app({ tables: { habits }, queries: {}, actions: {} });"#;
-    create_app(&mut w, &trip, source);
+    create_app(&mut w, &trip, HABITS);
     let made = w.history(None, 1).unwrap()[0].id.clone();
     let reverted = w.revert(&owner(), from_ref(&made)).unwrap().action;
     w.restore(&owner(), &trip, &made).unwrap();
@@ -351,6 +352,29 @@ export default app({ tables: { habits }, queries: {}, actions: {} });"#;
     let again = w.revert(&owner(), &[reverted]);
     assert_eq!(again, Err(liquid_core::Error::NoChange));
     assert_eq!(w.apps().unwrap().len(), 1);
+}
+
+#[test]
+fn a_version_with_an_app_shows_the_other_views_of_its_tables_as_restoring_it_does() {
+    let (mut w, _, trip) = app_workspace();
+    create_app(&mut w, &trip, HABITS);
+    let made = w.history(None, 1).unwrap()[0].id.clone();
+    let habits = w.tables().unwrap()[0].id.clone();
+    let add = Mutation::AddTableView {
+        page: trip.clone(),
+        after: None,
+        table: habits.clone(),
+        title: String::new(),
+        tabs: Vec::new(),
+    };
+    let version = apply(&mut w, add).unwrap().action;
+    let there = views_on(&mut w, &trip);
+    w.revert(&owner(), &[made]).unwrap();
+    assert_eq!(views_on(&mut w, &trip), there - 2);
+    let mut then = w.preview(&trip, &version).unwrap();
+    assert_eq!(views_on(&mut then, &trip), there);
+    let restored = w.restore(&owner(), &trip, &version).unwrap();
+    assert_eq!((restored.left, views_on(&mut w, &trip)), (NOTHING, there));
 }
 
 struct Guest {

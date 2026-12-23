@@ -118,6 +118,30 @@ impl<S: Store> Workspace<S> {
         Ok(gone)
     }
 
+    fn gone_at(
+        &mut self,
+        page: &PageId,
+        at: Option<&Vec<ChangeHash>>,
+    ) -> Result<HashSet<String>, Error> {
+        let mut gone = self.gone_blocks()?;
+        let doc = self.doc(&Document::Page(page.clone()))?;
+        let Some(at) = at.filter(|at| model::has_all(doc, at)) else {
+            return Ok(gone);
+        };
+        let then = doc.fork_at(at)?;
+        let mut shown = Order::read(&then).window(0, usize::MAX);
+        shown.retain(|view| view.kind == BlockKind::App);
+        for view in shown {
+            for table in self.app_tables(&view.block)? {
+                let workspace = self.doc(&Document::Workspace)?;
+                if !model::is_purged(workspace, model::TABLES, table.as_str()) {
+                    gone.remove(table.as_str());
+                }
+            }
+        }
+        Ok(gone)
+    }
+
     fn hidden_blocks(&mut self) -> Result<Vec<(&'static str, String)>, Error> {
         let workspace = self.doc(&Document::Workspace)?;
         let apps = model::purged(workspace, model::APPS).into_iter();
@@ -456,7 +480,8 @@ impl<S: Store> Workspace<S> {
                 return Err(Error::Purged);
             }
         }
-        let gone = self.gone_blocks()?;
+        let at = targets.iter().find(|(document, _)| *document == shown);
+        let gone = self.gone_at(page, at.map(|(_, heads)| heads))?;
         let shown: Vec<Document> = targets
             .iter()
             .map(|(document, _)| document.clone())
@@ -668,7 +693,7 @@ impl<S: Store> Workspace<S> {
         documents.extend(own.filter(|own| !documents.contains(own)));
         let targets: HashMap<Document, Vec<ChangeHash>> =
             self.heads_at(&documents, to)?.into_iter().collect();
-        let gone = self.gone_blocks()?;
+        let gone = self.gone_at(page, targets.get(&Document::Page(page.clone())))?;
         let hidden = self.hidden_blocks()?;
         let mut saved = Vec::new();
         for table in self.shown_tables_at(page, targets.get(&Document::Page(page.clone())))? {
