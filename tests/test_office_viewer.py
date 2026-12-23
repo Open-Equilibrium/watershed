@@ -92,7 +92,7 @@ def package(name):
     places = (".", "./editor", "./layout", "./layout/render", "./yrs", "./headless")
     manifest = json.dumps({"exports": {place: {"import": "./dist/index.js"} for place in places}})
     files = {"package.json": manifest, "dist/index.js": "export const at = 1;", f"assets/{name}.zst": name,
-             **{path: path for path in PACKED.get(name, ())},
+             **{path: f"{name}/{path}" for path in PACKED.get(name, ())},
              **({"assets/NotoSerifSC-Regular.otf.zst": name} if name == "fonts-cjk" else {})}
     held = io.BytesIO()
     with tarfile.open(fileobj=held, mode="w:gz") as archive:
@@ -220,15 +220,16 @@ class OfficeViewer(unittest.TestCase):
                 self.assertIn(reason, said)
                 self.assertEqual(files(), before)
 
-    def test_an_installation_is_whole_and_repaired_when_a_file_is_missing_changed_or_unlisted(self):
+    def test_an_installation_is_whole_and_repaired_when_a_file_is_missing_or_changed(self):
         office, _, install, files = self.installer()
         self.assertEqual(install(), (0, ""))
         whole = files()
         self.assertEqual(set(whole), {"engine/LICENSE", "engine/installed.txt", "engine/docx.pack", "engine/xlsx.pack", "engine/pptx.pack",
                                       "fonts/LICENSE", "fonts/fonts.zst", "fonts/fonts-latin.zst", "fonts/fonts-cjk.zst", "../previews/pele.js"})
+        self.assertEqual(whole["../previews/pele.js"], b"pele/dist/pele.global.js")
         self.assertEqual(install("offline"), (0, ""))
         inputs_only = b"".join(whole["engine/installed.txt"].splitlines(keepends=True)[:2])
-        for damage in ({"fonts/fonts-cjk.zst": None}, {"engine/xlsx.pack": b"changed"}, {"fonts/left-over.zst": b"old"},
+        for damage in ({"fonts/fonts-cjk.zst": None}, {"engine/xlsx.pack": b"changed"},
                        {"../previews/pele.js": None}, {"../previews/pele.js": b"changed"},
                        {"engine/installed.txt": inputs_only},
                        {path: inputs_only if path.endswith(".txt") else None for path in whole if not path.endswith("LICENSE")}):
@@ -237,6 +238,30 @@ class OfficeViewer(unittest.TestCase):
             self.assertNotEqual(install("offline")[0], 0)
             self.assertEqual(install(), (0, ""))
             self.assertEqual(files(), whole)
+
+    def test_an_installation_removes_only_what_an_earlier_one_installed(self):
+        office, _, install, files = self.installer()
+        self.assertEqual(install(), (0, ""))
+        whole = files()
+        own = {"fonts/own.zst": b"own", "../previews/own.js": b"own", "../../../own.txt": b"own"}
+        for path, content in {**own, "fonts/earlier.zst": b"old"}.items():
+            (office / path).write_bytes(content)
+        self.assertEqual(install("offline"), (0, ""))
+        with (office / "engine/installed.txt").open("a") as inventory:
+            for path in ("fonts/earlier.zst", "fonts/LICENSE", "../previews/own.js", "../../../own.txt", "fonts/../../../../own.txt"):
+                inventory.write(f"{'0' * 64}  {path}\n")
+        self.assertEqual(install(), (0, ""))
+        self.assertEqual(files(), {**whole, "fonts/own.zst": b"own", "../previews/own.js": b"own"})
+        self.assertEqual((office / "../../../own.txt").read_bytes(), b"own")
+
+    def test_an_installation_creates_the_folders_it_needs(self):
+        office, _, install, files = self.installer()
+        self.assertEqual(install(), (0, ""))
+        whole = {path: content for path, content in files().items() if not path.endswith("LICENSE")}
+        for folder in (office, office.parent / "previews"):
+            shutil.rmtree(folder)
+        self.assertEqual(install(), (0, ""))
+        self.assertEqual(files(), whole)
 
     def test_installers_that_run_at_once_or_are_killed_leave_one_whole_installation(self):
         office, start, install, files = self.installer()
