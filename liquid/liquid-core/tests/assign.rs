@@ -308,6 +308,27 @@ fn a_refused_start_is_asked_for_again_without_the_trigger() {
 }
 
 #[test]
+fn a_start_on_its_way_to_one_thread_is_never_taken_over_by_another() {
+    let mut t = Tickets::on();
+    let start = t.started("t1");
+    assert!(t.w.send_start(&start, "t1").unwrap(), "the same one again");
+    assert!(!t.w.send_start(&start, "t2").unwrap());
+    assert!(!t.w.unsend_start(&start, "t2").unwrap());
+    let known = |t: &mut Tickets| {
+        let kept = t.w.starts().unwrap().remove(0);
+        (kept.state, kept.thread.unwrap())
+    };
+    assert_eq!(known(&mut t), (StartState::Sending, "t1".into()));
+
+    assert!(t.w.unsend_start(&start, "t1").unwrap());
+    assert_eq!(known(&mut t), (StartState::Ready, "t1".into()));
+    assert!(!t.w.unsend_start(&start, "t1").unwrap());
+    assert!(t.w.send_start(&start, "t2").unwrap());
+    t.w.accept_start(&start, None).unwrap().unwrap();
+    assert_eq!(t.worker().unwrap().thread, "t2");
+}
+
+#[test]
 fn a_full_device_refuses_a_new_start_and_never_drops_a_waiting_one() {
     let mut t = Tickets::on();
     let waiting = t.asked();

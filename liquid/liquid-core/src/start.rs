@@ -309,12 +309,26 @@ impl<S: Store> Workspace<S> {
 
     pub fn send_start(&mut self, id: &str, thread: &str) -> Result<bool, Error> {
         self.advance(id, |kept| {
-            let sends = matches!(kept.state, StartState::Ready | StartState::Sending);
+            let sends = match kept.state {
+                StartState::Ready => true,
+                StartState::Sending => kept.thread.as_deref() == Some(thread),
+                _ => false,
+            };
             if sends {
                 kept.thread = Some(thread.to_owned());
                 kept.state = StartState::Sending;
             }
             sends
+        })
+    }
+
+    pub fn unsend_start(&mut self, id: &str, thread: &str) -> Result<bool, Error> {
+        self.advance(id, |kept| {
+            let sent = kept.state == StartState::Sending && kept.thread.as_deref() == Some(thread);
+            if sent {
+                kept.state = StartState::Ready;
+            }
+            sent
         })
     }
 
