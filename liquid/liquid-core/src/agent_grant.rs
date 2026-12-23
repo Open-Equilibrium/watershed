@@ -7,7 +7,7 @@ use crate::store::{Store, Write};
 use crate::workspace::Written;
 use crate::{
     Actor, AgentProfileId, AreaId, Changed, Document, Error, Mutation, Origin, Request, RoleId,
-    Workspace,
+    Worker, Workspace,
 };
 
 pub(crate) const GRANTS: &str = "agent_grants";
@@ -200,8 +200,13 @@ impl<S: Store> Workspace<S> {
             .filter(|grant| self::key(&grant.host, &grant.thread) == key))
     }
 
-    pub(crate) fn granted(&mut self, host: &str, thread: &str) -> Result<bool, Error> {
-        Ok(self.live_agent_grant(&key(host, thread))?.is_some())
+    pub(crate) fn granted_through(
+        &mut self,
+        worker: &Worker,
+        pairing: Option<&str>,
+    ) -> Result<bool, Error> {
+        let grant = self.live_agent_grant(&key(&worker.host, &worker.thread))?;
+        Ok(grant.is_some_and(|grant| grant.link.as_deref() == pairing))
     }
 
     pub(crate) fn live_agent_grant(&mut self, key: &str) -> Result<Option<AgentGrant>, Error> {

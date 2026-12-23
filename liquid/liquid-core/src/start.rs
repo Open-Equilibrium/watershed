@@ -532,6 +532,7 @@ impl<S: Store> Workspace<S> {
                 let assigned = Assigned {
                     grant: grant.cloned(),
                     over: link,
+                    pairing: over.map(str::to_owned),
                     worker: worker.clone(),
                 };
                 self.pending = kept.settled(&worker)?;

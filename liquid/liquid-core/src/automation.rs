@@ -142,6 +142,7 @@ pub(crate) struct Told {
 pub(crate) struct Assigned {
     pub(crate) grant: Option<crate::AgentProfileId>,
     pub(crate) over: Option<HostLink>,
+    pub(crate) pairing: Option<String>,
     pub(crate) worker: crate::Worker,
 }
 
@@ -1431,6 +1432,7 @@ impl<S: Store> Workspace<S> {
                     let Some(Assigned {
                         grant,
                         over,
+                        pairing,
                         worker,
                     }) = assigned
                     else {
@@ -1455,7 +1457,7 @@ impl<S: Store> Workspace<S> {
                         )?;
                         changed.push(Changed::Workspace);
                     } else if worker.agent.is_none()
-                        && self.granted(&worker.host, &worker.thread)?
+                        && self.granted_through(worker, pairing.as_deref())?
                     {
                         self.write_agent_grant_state(
                             &worker.host,

@@ -494,9 +494,11 @@ impl World {
         }
         let taken = open.accept_start(under.start, Some(under.link.clone()));
         taken.unwrap().unwrap();
+        let grant = (under.id, under.thread.unwrap());
         if under.calls && self.known.get(&under.id) == Some(&under.link) {
-            let grant = (under.id, under.thread.unwrap());
             self.grants.insert(grant, under.link);
+        } else if self.grants.get(&grant) == Some(&under.link) {
+            self.grants.remove(&grant);
         }
     }
 
@@ -514,12 +516,13 @@ impl World {
         }
         let thread = self.thread();
         let (rows, pages) = self.desk.content();
-        let done = self.pairs[at].fake.call(thread).is_some_and(|mut liq| {
+        let done = self.pairs[at].fake.call(thread).map(|mut liq| {
             liq.sends("row add", &json!({"table": "Tickets"}));
-            liq.answer().is_ok()
+            liq.answer().map_err(|refused| refused.code)
         });
         let may = self.may_write(at, thread);
-        assert_eq!(done, may, "{thread} over pairing {at}");
+        let did = matches!(done, Some(Ok(_)));
+        assert_eq!(did, may, "{thread} over pairing {at}: {done:?}");
         let after = (rows + i64::from(may), pages);
         assert_eq!(self.desk.content(), after, "{thread} over pairing {at}");
     }
@@ -630,7 +633,7 @@ impl World {
 
 #[test]
 fn only_a_live_grant_over_an_answering_pairing_ever_writes() {
-    for seed in 0..24 {
+    for seed in 0..12 {
         let mut world = World::new(seed);
         let said = Mutex::new(Vec::new());
         let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {

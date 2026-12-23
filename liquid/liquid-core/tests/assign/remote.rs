@@ -439,6 +439,22 @@ fn a_start_over_a_refused_pairing_carries_no_access() {
 }
 
 #[test]
+fn a_start_over_a_refused_pairing_ends_no_access_over_the_one_that_holds_the_host() {
+    let mut t = linked();
+    t.accepted("t1");
+    t.over = Some(OTHER_LINK);
+    t.accepted("t1");
+    adds_a_row(&mut t, LINK, "t1").unwrap();
+    t.over = Some(LINK);
+    without_access(&mut t);
+    t.accepted("t1");
+    assert_eq!(
+        adds_a_row(&mut t, LINK, "t1").unwrap_err().code,
+        "no_access"
+    );
+}
+
+#[test]
 fn a_thread_kept_for_a_second_press_keeps_the_pairing_it_was_started_over() {
     let mut t = linked();
     let start = t.started("t1");
