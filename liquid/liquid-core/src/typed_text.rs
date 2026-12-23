@@ -1,0 +1,394 @@
+use crate::NumberStyle;
+use crate::database::valid_date;
+
+const MAX_DIGITS: usize = 15;
+const DAY_ONE: i64 = 25_569;
+const ENGLISH_MONTHS: [&str; 12] = [
+    "january",
+    "february",
+    "march",
+    "april",
+    "may",
+    "june",
+    "july",
+    "august",
+    "september",
+    "october",
+    "november",
+    "december",
+];
+const MARKS: [&str; 5] = ["x", "✓", "✔", "☑", "☒"];
+const SYMBOLS: [(&str, &str); 8] = [
+    ("€", "EUR"),
+    ("£", "GBP"),
+    ("¥", "JPY"),
+    ("₹", "INR"),
+    ("₩", "KRW"),
+    ("₺", "TRY"),
+    ("₽", "RUB"),
+    ("₪", "ILS"),
+];
+const CODES: [&str; 30] = [
+    "AUD", "BRL", "CAD", "CHF", "CNY", "CZK", "DKK", "EUR", "GBP", "HKD", "HUF", "ILS", "INR",
+    "JPY", "KRW", "MXN", "NOK", "NZD", "PLN", "RON", "RUB", "SAR", "SEK", "SGD", "THB", "TRY",
+    "TWD", "UAH", "USD", "ZAR",
+];
+const DOLLARS: [&str; 8] = ["AUD", "CAD", "HKD", "MXN", "NZD", "SGD", "TWD", "USD"];
+const ANSWERS: [(&str, [&str; 2], [&str; 2]); 15] = [
+    ("en", ["yes", "true"], ["no", "false"]),
+    ("cs", ["ano", "pravda"], ["ne", "nepravda"]),
+    ("da", ["ja", "sand"], ["nej", "falsk"]),
+    ("de", ["ja", "wahr"], ["nein", "falsch"]),
+    ("es", ["sí", "verdadero"], ["no", "falso"]),
+    ("fr", ["oui", "vrai"], ["non", "faux"]),
+    ("it", ["sì", "vero"], ["no", "falso"]),
+    ("ja", ["はい", "真"], ["いいえ", "偽"]),
+    ("nb", ["ja", "sann"], ["nei", "usann"]),
+    ("nl", ["ja", "waar"], ["nee", "onwaar"]),
+    ("pl", ["tak", "prawda"], ["nie", "fałsz"]),
+    ("pt", ["sim", "verdadeiro"], ["não", "falso"]),
+    ("sv", ["ja", "sant"], ["nej", "falskt"]),
+    ("tr", ["evet", "doğru"], ["hayır", "yanlış"]),
+    ("zh", ["是", "真"], ["否", "假"]),
+];
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Region {
+    pub decimal: char,
+    pub group: char,
+    pub day_first: bool,
+    pub currency: String,
+    pub language: String,
+    pub months: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Given {
+    pub text: String,
+    pub exact: Option<f64>,
+}
+
+impl Given {
+    pub fn text(text: impl Into<String>) -> Self {
+        Self {
+            text: text.into(),
+            exact: None,
+        }
+    }
+
+    pub(crate) fn filled(&self) -> Option<&str> {
+        let text = self.text.trim();
+        (!text.is_empty()).then_some(text)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Order {
+    decimal: char,
+    group: char,
+    day_first: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct TypedNumber {
+    pub(crate) number: f64,
+    pub(crate) style: NumberStyle,
+    pub(crate) decimals: u8,
+    pub(crate) grouped: Option<bool>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Tick {
+    Said(bool),
+    Mark,
+}
+
+impl Region {
+    pub(crate) fn number_orders(&self) -> [Order; 2] {
+        let (decimal, group) = match self.decimal {
+            ',' => ('.', ','),
+            _ => (',', '.'),
+        };
+        let own = self.order();
+        let other = Order {
+            decimal,
+            group,
+            ..own
+        };
+        [own, other]
+    }
+
+    pub(crate) fn day_orders(&self) -> [Order; 2] {
+        let own = self.order();
+        let other = Order {
+            day_first: !own.day_first,
+            ..own
+        };
+        [own, other]
+    }
+
+    fn order(&self) -> Order {
+        Order {
+            decimal: self.decimal,
+            group: self.group,
+            day_first: self.day_first,
+        }
+    }
+
+    fn currency(&self, sign: &str) -> Option<String> {
+        if sign == "$" {
+            let own = DOLLARS.contains(&self.currency.as_str());
+            return Some(if own { self.currency.as_str() } else { "USD" }.into());
+        }
+        let known = SYMBOLS.iter().find(|(symbol, _)| *symbol == sign);
+        let code = known.map(|(_, code)| *code);
+        let code = code.or_else(|| CODES.into_iter().find(|code| *code == sign));
+        code.map(str::to_owned)
+    }
+
+    fn month(&self, name: &str) -> Option<u32> {
+        let name = name.trim_end_matches('.').to_lowercase();
+        let at = |found: usize| (found % 12) as u32 + 1;
+        let own = self
+            .months
+            .iter()
+            .position(|month| month.trim_end_matches('.').to_lowercase() == name);
+        let english = || {
+            ENGLISH_MONTHS.iter().position(|month| {
+                *month == name || month[..3] == *name || name == "sept" && month.starts_with("sept")
+            })
+        };
+        own.or_else(english).map(at)
+    }
+
+    pub(crate) fn tick(&self, text: &str) -> Option<Tick> {
+        let said = text.to_lowercase();
+        if MARKS.contains(&said.as_str()) {
+            return Some(Tick::Mark);
+        }
+        ANSWERS
+            .iter()
+            .filter(|(language, ..)| *language == "en" || *language == self.language)
+            .find_map(|(_, yes, no)| {
+                let yes = yes.contains(&said.as_str());
+                (yes || no.contains(&said.as_str())).then_some(Tick::Said(yes))
+            })
+    }
+
+    pub(crate) fn number(&self, given: &Given, order: Order) -> Option<TypedNumber> {
+        let text = given.filled()?;
+        let read = self.number_in(text, order);
+        let Some(exact) = given.exact.filter(|exact| exact.is_finite()) else {
+            return read;
+        };
+        if let Some(read) = read.filter(|read| shows(read, exact)) {
+            return Some(TypedNumber {
+                number: exact,
+                ..read
+            });
+        }
+        scientific(text).then(|| TypedNumber {
+            number: exact,
+            style: NumberStyle::Plain,
+            decimals: 0,
+            grouped: None,
+        })
+    }
+
+    fn number_in(&self, text: &str, order: Order) -> Option<TypedNumber> {
+        let (mut negative, mut rest) = unsigned(text);
+        let mut style = NumberStyle::Plain;
+        if let Some(left) = rest.strip_suffix('%') {
+            style = NumberStyle::Percent;
+            rest = left.trim_end();
+        } else {
+            let first = rest.find(|it: char| it.is_ascii_digit() || "-−.,".contains(it))?;
+            let last = rest.rfind(|it: char| it.is_ascii_digit())?;
+            let (before, after) = (rest[..first].trim(), rest[last + 1..].trim());
+            let sign = match (before, after) {
+                ("", "") => None,
+                (sign, "") | ("", sign) => Some(self.currency(sign)?),
+                _ => return None,
+            };
+            rest = &rest[first..=last];
+            if let Some(code) = sign {
+                style = NumberStyle::Currency(code);
+                if !negative {
+                    (negative, rest) = unsigned(rest);
+                }
+            }
+        }
+        let (number, decimals, grouped) = digits(rest, order)?;
+        let number = if style == NumberStyle::Percent {
+            format!("{number}e-2").parse().ok()?
+        } else {
+            number
+        };
+        Some(TypedNumber {
+            number: if negative { -number } else { number },
+            style,
+            decimals,
+            grouped,
+        })
+    }
+
+    pub(crate) fn day(&self, given: &Given, order: Order, short_years: bool) -> Option<String> {
+        let text = given.filled()?;
+        let read = self.day_in(text, order, short_years)?;
+        let Some(exact) = given.exact else {
+            return Some(read);
+        };
+        let other = Order {
+            day_first: !order.day_first,
+            ..order
+        };
+        let exactly = |day: &String| serial(day) == Some(exact.floor() as i64);
+        let other = self.day_in(text, other, short_years).filter(exactly);
+        Some(if exactly(&read) {
+            read
+        } else {
+            other.unwrap_or(read)
+        })
+    }
+
+    fn day_in(&self, text: &str, order: Order, short_years: bool) -> Option<String> {
+        let text = [" 00:00:00", " 00:00", "T00:00:00"]
+            .iter()
+            .find_map(|midnight| text.strip_suffix(midnight))
+            .unwrap_or(text);
+        let (parts, dotted) = parts(text)?;
+        let year = |part: &str| match (part.len(), part.parse::<u32>()) {
+            (4, Ok(year)) if year >= 1_000 => Some(year),
+            (2, Ok(year)) if short_years => Some(if year < 50 { 2_000 } else { 1_900 } + year),
+            _ => None,
+        };
+        let small = |part: &str| {
+            (part.len() <= 2)
+                .then(|| part.parse::<u32>().ok())
+                .flatten()
+        };
+        let [a, b, c] = parts.map(|part| part);
+        let (year, month, day) = if let Some(month) = self.month(a) {
+            (year(c)?, month, small(b)?)
+        } else if let Some(month) = self.month(b) {
+            match a.len() {
+                4 => (year(a)?, month, small(c)?),
+                _ => (year(c)?, month, small(a)?),
+            }
+        } else if a.len() == 4 {
+            (year(a)?, small(b)?, small(c)?)
+        } else if dotted || order.day_first {
+            (year(c)?, small(b)?, small(a)?)
+        } else {
+            (year(c)?, small(a)?, small(b)?)
+        };
+        let day = format!("{year:04}-{month:02}-{day:02}");
+        valid_date(&day).then_some(day)
+    }
+}
+
+fn parts(text: &str) -> Option<([&str; 3], bool)> {
+    let word = |it: char| it.is_alphanumeric();
+    let mut found = Vec::new();
+    let mut between = Vec::new();
+    let mut rest = text;
+    while !rest.is_empty() {
+        let end = rest.find(|it| !word(it)).unwrap_or(rest.len());
+        let gap = rest[end..].find(word).map_or(rest.len(), |at| end + at);
+        if end == 0 || found.len() == 3 {
+            return None;
+        }
+        found.push(&rest[..end]);
+        between.push(rest[end..gap].trim());
+        rest = &rest[gap..];
+    }
+    let parts: [&str; 3] = found.try_into().ok()?;
+    let [first, second, last] = between.try_into().ok()?;
+    if !last.is_empty() && last != "." {
+        return None;
+    }
+    let number = |part: &str| part.bytes().all(|byte| byte.is_ascii_digit());
+    let named = parts.iter().filter(|part| !number(part)).count();
+    let fits = match named {
+        0 => first == second && ["-", "/", "."].contains(&first) && last.is_empty(),
+        1 => [first, second]
+            .iter()
+            .all(|gap| ["", "-", ".", ","].contains(gap)),
+        _ => false,
+    };
+    fits.then_some((parts, first == "."))
+}
+
+fn unsigned(text: &str) -> (bool, &str) {
+    match text.strip_prefix(['-', '−']) {
+        Some(rest) => (true, rest.trim_start()),
+        None => (false, text),
+    }
+}
+
+fn scientific(text: &str) -> bool {
+    let digits = text.trim_start_matches(['-', '−']);
+    let Some((number, power)) = digits.split_once(['E', 'e']) else {
+        return !text.is_empty() && text.bytes().all(|byte| byte == b'#');
+    };
+    let whole = |text: &str| !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit());
+    let mut parts = number.splitn(2, ['.', ',']);
+    let number = parts.next().is_some_and(whole) && parts.next().is_none_or(whole);
+    number && power.strip_prefix(['+', '-']).is_some_and(whole)
+}
+
+fn digits(text: &str, order: Order) -> Option<(f64, u8, Option<bool>)> {
+    let (whole, decimals) = match text.split_once(order.decimal) {
+        Some((whole, decimals)) => (whole, Some(decimals)),
+        None => (text, None),
+    };
+    let spaced = |it: char| it == '\u{a0}' || it == '\u{202f}' || it == '’' || it == '\'';
+    let group = |it: char| it == order.group || spaced(it) || it == ' ' && spaced(order.group);
+    let mut separators = whole.chars().filter(|it| !it.is_ascii_digit());
+    let separator = separators.next();
+    if separator.is_some_and(|first| !group(first) || separators.any(|next| next != first)) {
+        return None;
+    }
+    let groups: Vec<&str> = separator.map_or_else(|| vec![whole], |it| whole.split(it).collect());
+    let fits = groups[1..].iter().all(|group| group.len() == 3)
+        && (groups.len() == 1 || (1..=3).contains(&groups[0].len()));
+    let whole = groups.concat();
+    let decimals = decimals.unwrap_or("0");
+    let number = |text: &str| !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit());
+    let leading = whole.len() > 1 && whole.starts_with('0');
+    if !fits || leading || !number(&whole) || !number(decimals) {
+        return None;
+    }
+    let shown = if text.contains(order.decimal) {
+        decimals.len()
+    } else {
+        0
+    };
+    let counted = format!("{whole}{}", &decimals[..shown]);
+    if counted.trim_start_matches('0').len() > MAX_DIGITS {
+        return None;
+    }
+    let grouped = (whole.len() > 3).then_some(groups.len() > 1);
+    let read = format!("{whole}.{decimals}").parse().ok()?;
+    Some((read, shown as u8, grouped))
+}
+
+fn shows(read: &TypedNumber, exact: f64) -> bool {
+    let places = match read.style {
+        NumberStyle::Percent => read.decimals + 2,
+        _ => read.decimals,
+    };
+    let half = 0.5 * 10_f64.powi(-i32::from(places));
+    (read.number - exact).abs() <= half * (1.0 + 1e-9)
+}
+
+fn serial(day: &str) -> Option<i64> {
+    let mut parts = day.split('-').map(|part| part.parse::<i64>().ok());
+    let (year, month, day) = (parts.next()??, parts.next()??, parts.next()??);
+    let shifted = if month <= 2 { year - 1 } else { year };
+    let era = shifted.div_euclid(400);
+    let of_era = shifted.rem_euclid(400);
+    let of_year = (153 * ((month + 9) % 12) + 2) / 5 + day - 1;
+    let days = era * 146_097 + of_era * 365 + of_era / 4 - of_era / 100 + of_year - 719_468;
+    Some(days + DAY_ONE)
+}

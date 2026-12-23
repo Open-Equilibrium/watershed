@@ -1,0 +1,240 @@
+#![allow(clippy::unwrap_used)]
+
+use std::collections::HashSet;
+
+use liquid_core::{
+    BlockId, FieldKind, FoundKind, Given, NumberFormat, NumberStyle, Region, RowNames, find_kind,
+};
+
+fn english() -> Region {
+    Region {
+        decimal: '.',
+        group: ',',
+        day_first: false,
+        currency: "USD".into(),
+        language: "en".into(),
+        months: Vec::new(),
+    }
+}
+
+fn german() -> Region {
+    let long = [
+        "Januar",
+        "Februar",
+        "März",
+        "April",
+        "Mai",
+        "Juni",
+        "Juli",
+        "August",
+        "September",
+        "Oktober",
+        "November",
+        "Dezember",
+    ];
+    Region {
+        decimal: ',',
+        group: '.',
+        day_first: true,
+        currency: "EUR".into(),
+        language: "de".into(),
+        months: long.map(str::to_owned).into(),
+    }
+}
+
+fn found(cells: &[&str], region: &Region) -> FoundKind {
+    let given: Vec<Given> = cells.iter().map(|text| Given::text(*text)).collect();
+    find_kind(&given, region, &[])
+}
+
+fn told(found: &FoundKind) -> String {
+    let kind = match found.kind {
+        FieldKind::Select if found.several => "Select, several".into(),
+        FieldKind::Number => match &found.format.style {
+            NumberStyle::Plain => "Number".into(),
+            NumberStyle::Percent => "Number %".into(),
+            NumberStyle::Currency(code) => format!("Number {code}"),
+        },
+        kind => format!("{kind:?}"),
+    };
+    match found.unsure {
+        true => format!("{kind}?"),
+        false => kind,
+    }
+}
+
+#[test]
+fn a_column_gets_the_kind_that_every_filled_cell_fits() {
+    let (en, de) = (english(), german());
+    let cases: &[(&[&str], &Region, &str)] = &[
+        (&[], &en, "Text"),
+        (&["", " "], &en, "Text"),
+        (&["yes", "No", "", "YES"], &en, "Checkbox"),
+        (&["TRUE", "FALSE"], &en, "Checkbox"),
+        (&["WAHR", "falsch", "no"], &de, "Checkbox"),
+        (&["ja", "nein"], &en, "Text"),
+        (&["x", "", "X"], &en, "Checkbox"),
+        (&["x", "yes"], &en, "Text"),
+        (&["x", "y"], &en, "Text"),
+        (&["2026-04-20", "2026-12-01"], &en, "Date"),
+        (&["20.04.2026", "1.5.2026"], &en, "Date"),
+        (&["04/20/2026", "05/02/2026"], &de, "Date"),
+        (&["20/04/2026", "05/02/2026"], &en, "Date"),
+        (&["03/04/2026"], &en, "Date?"),
+        (&["04/04/2026"], &en, "Date"),
+        (&["Apr 12, 2026", "2 May 2026"], &en, "Date"),
+        (&["12. März 2026", "1. Mai 2026"], &de, "Date"),
+        (&["12. März 2026"], &en, "Text"),
+        (&["2026-04-20 00:00:00"], &en, "Date"),
+        (&["2026-04-20 10:30"], &en, "Text"),
+        (&["2026-02-30"], &en, "Text"),
+        (&["1-2"], &en, "Text"),
+        (&["MARCH1"], &en, "Text"),
+        (&["5/6"], &en, "Text"),
+        (&["1.2.26"], &en, "Text"),
+        (&["April 2026"], &en, "Text"),
+        (&["2026-04-20", "soon"], &en, "Text"),
+        (&["1", "2.5", "-3", "0", "0.5"], &en, "Number"),
+        (&["415", "2050", "135,5"], &de, "Number"),
+        (&["1,240.50", "2,000.00"], &de, "Number"),
+        (&["1.240"], &de, "Number?"),
+        (&["1.240", "1.5"], &de, "Number"),
+        (&["5%", "7.5 %"], &en, "Number %"),
+        (&["€415.00", "€2,050.00"], &en, "Number EUR"),
+        (&["1.240,00 €", "-5,00 €"], &de, "Number EUR"),
+        (&["CHF 5", "CHF 7"], &de, "Number CHF"),
+        (&["5%", "5"], &en, "Text"),
+        (&["€5", "$5"], &en, "Text"),
+        (&["01010", "02020"], &en, "Text"),
+        (&["+43 660 1234567"], &en, "Text"),
+        (&["660 123"], &en, "Text"),
+        (&["4111111111111111"], &en, "Text"),
+        (&["123456789012345"], &en, "Number"),
+        (&["1E5", "2E7"], &en, "Text"),
+        (&["10:30", "11:00"], &en, "Text"),
+        (&["NaN", "inf"], &en, "Text"),
+        (&["=1+1", "=2"], &en, "Text"),
+        (&["1,24,5"], &en, "Text"),
+        (
+            &["Open", "Paid", "Open", "open", "Paid", "Paid"],
+            &en,
+            "Select",
+        ),
+        (&["Open", "Paid", "Open", "Paid", "Paid"], &en, "Text"),
+        (
+            &["Red, Blue", "Red", "Blue", "Red, Blue", "Blue", "Red"],
+            &en,
+            "Select, several",
+        ),
+        (
+            &[
+                "Vienna, Austria",
+                "Graz, Austria",
+                "Vienna, Austria",
+                "Graz, Austria",
+                "Vienna, Austria",
+                "Graz, Austria",
+            ],
+            &en,
+            "Select",
+        ),
+        (&["Aster", "Nordwind", "Lopez"], &en, "Text"),
+        (&["two\nlines", "two\nlines", "two\nlines"], &en, "Text"),
+    ];
+    let wrong: Vec<_> = cases
+        .iter()
+        .map(|(cells, region, kind)| (cells, *kind, told(&found(cells, region))))
+        .filter(|(_, kind, found)| kind != found)
+        .collect();
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+#[test]
+fn texts_that_come_back_make_a_select_up_to_its_limits() {
+    let texts = |distinct: usize, times: usize, length: usize| -> Vec<String> {
+        let one = |at: usize| format!("{:a<length$}", format!("{}-", (b'a' + at as u8) as char));
+        let times = 0..times;
+        times.flat_map(|_| (0..distinct).map(one)).collect()
+    };
+    let kind = |texts: Vec<String>| {
+        let given: Vec<_> = texts.into_iter().map(Given::text).collect();
+        find_kind(&given, &english(), &[]).kind
+    };
+    assert_eq!(kind(texts(20, 3, 40)), FieldKind::Select);
+    assert_eq!(kind(texts(21, 3, 40)), FieldKind::Text);
+    assert_eq!(kind(texts(20, 2, 40)), FieldKind::Text);
+    assert_eq!(kind(texts(20, 3, 41)), FieldKind::Text);
+}
+
+#[test]
+fn a_number_keeps_how_it_was_written() {
+    let format = |cells: &[&str], region: &Region| found(cells, region).format;
+    let plain = NumberFormat::default();
+    let ungrouped = NumberFormat {
+        thousands: false,
+        ..plain.clone()
+    };
+    assert_eq!(format(&["1", "2.5"], &english()), plain);
+    assert_eq!(format(&["1,240", "2.5"], &english()), plain);
+    assert_eq!(format(&["2024", "2025"], &english()), ungrouped);
+    assert_eq!(
+        format(&["€415.00", "€2,050.00"], &english()),
+        NumberFormat {
+            style: NumberStyle::Currency("EUR".into()),
+            decimals: Some(2),
+            thousands: true,
+        }
+    );
+}
+
+#[test]
+fn the_exact_value_of_the_other_program_settles_what_reads_two_ways() {
+    let given = |text: &str, exact: f64| Given {
+        text: text.into(),
+        exact: Some(exact),
+    };
+    let unsure = |cells: &[Given], region: &Region| {
+        let found = find_kind(cells, region, &[]);
+        (found.kind, found.unsure)
+    };
+    let april = given("03/04/2026", 46_115.0);
+    assert_eq!(
+        unsure(std::slice::from_ref(&april), &english()),
+        (FieldKind::Date, false)
+    );
+    assert_eq!(
+        unsure(&[given("1.240", 1_240.0)], &english()),
+        (FieldKind::Number, false)
+    );
+    assert_eq!(
+        unsure(&[given("1.24E+05", 124_000.0)], &english()),
+        (FieldKind::Number, false)
+    );
+    assert_eq!(
+        unsure(&[given("01010", 1_010.0)], &english()),
+        (FieldKind::Text, false)
+    );
+}
+
+#[test]
+fn the_names_of_one_tables_rows_make_a_link() {
+    let customers = BlockId::new().unwrap();
+    let names: HashSet<String> = ["Aster", "Nordwind", "2026-04-20"]
+        .map(str::to_owned)
+        .into();
+    let tables = [RowNames {
+        table: customers.clone(),
+        names,
+    }];
+    let find = |cells: &[&str]| {
+        let given: Vec<Given> = cells.iter().map(|text| Given::text(*text)).collect();
+        let found = find_kind(&given, &english(), &tables);
+        (found.kind, found.table)
+    };
+    assert_eq!(
+        find(&["Aster", "", "Nordwind"]),
+        (FieldKind::Link, Some(customers))
+    );
+    assert_eq!(find(&["Aster", "Lopez"]), (FieldKind::Text, None));
+    assert_eq!(find(&["2026-04-20"]), (FieldKind::Date, None));
+}

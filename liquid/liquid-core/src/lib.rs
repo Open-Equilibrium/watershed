@@ -39,6 +39,7 @@ mod database;
 mod database_query;
 mod drawing;
 mod formula;
+mod found_kind;
 mod grouping;
 mod history;
 mod id;
@@ -91,6 +92,7 @@ mod template_read;
 mod template_write;
 mod text_diff;
 mod total;
+mod typed_text;
 mod values;
 mod workspace;
 mod workspace_commit;
@@ -167,6 +169,7 @@ pub use formula::{
     Failure, Formula, MAX_FORMULA, MAX_NESTING, MAX_TEXT, Operand, Reference, Resolve, Syntax,
     Value,
 };
+pub use found_kind::{FoundKind, RowNames, find_kind};
 pub use grouping::{Group, Groups, SubCell, SubGroup, SubGrouping, SubGroups};
 pub use history::{Action, CopiedRun, Document, Operation, Permission, Purge, RevertKind};
 pub use id::{
@@ -226,6 +229,7 @@ pub use store::{
 pub use tab::{GroupLimit, Layout, MAX_TABS, Tab, TabSetup};
 pub use template::{Copied, CopiedPart};
 pub use total::{FieldTotal, Total};
+pub use typed_text::{Given, Region};
 pub use workspace::{MAX_DEVICE_KEY, MAX_DEVICE_VALUE, MAX_DEVICE_VALUES, Workspace};
 pub use workspace_markdown::{
     Export, LeftOut, MarkdownFile, MarkdownImage, PAGE_LINK, SOURCE_LINK, SourceLink,
