@@ -5,12 +5,12 @@ import 'package:flutter/services.dart';
 
 import '../browser/browser_pick.dart';
 import '../controls.dart';
+import '../pasted_keys/key_pastes.dart';
 import '../rust/api/session.dart';
-import 'browser_style_panel.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'key_pastes.dart';
+import 'browser_style_panel.dart';
 
 const _boxWidth = 352.0;
 const browserAnnotationArmDelay = Duration(milliseconds: 300);

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../pasted_keys/key_pastes.dart';
 import '../rust/api/capabilities_area.dart';
 import '../session/agents_state.dart' show HostAgent;
 import '../theme/theme.dart';
@@ -17,7 +18,6 @@ import 'cli_page.dart';
 import 'how_used.dart';
 import 'set_page.dart';
 import 'sets_popover.dart';
-import '../agent/key_pastes.dart';
 
 const _propertyName = 88.0;
 const _settle = Duration(milliseconds: 600);

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import 'src/agent/issue_views.dart';
@@ -88,6 +89,8 @@ Future<void> main() async {
     unawaited(links.connect(host.address));
   }
   AppLifecycleListener(onResume: links.retryAll);
+  const MethodChannel('liquid/network')
+      .setMethodCallHandler((_) async => links.networkChanged());
   followIncomingLinks().ignore();
   final workspaces = await Workspaces.load(
     settings,

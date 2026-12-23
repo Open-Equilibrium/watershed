@@ -4,18 +4,19 @@ import 'package:flutter/material.dart';
 
 import '../after_build.dart';
 import '../controls.dart';
-import '../text.dart';
+import '../pasted_keys/key_pastes.dart';
+import '../pasted_keys/pasted_keys.dart';
 import '../rust/api/events.dart';
 import '../rust/api/session.dart';
-import '../session/pasted_keys.dart';
 import '../session/session_state.dart';
 import '../shortcuts/keymap.dart';
+import '../text.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'citation_text.dart';
-import 'key_pastes.dart';
 import 'pasted_key_chips.dart';
+import 'prompt_formatter.dart';
 import 'read_delay.dart';
 
 const _advanceDelay = Duration(milliseconds: 200);

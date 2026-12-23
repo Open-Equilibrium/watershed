@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/session/pasted_keys.dart';
+import 'package:liquid/src/pasted_keys/pasted_keys.dart';
 
 import 'pasted_keys_kit.dart';
 

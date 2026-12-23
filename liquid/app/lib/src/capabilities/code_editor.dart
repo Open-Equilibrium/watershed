@@ -6,10 +6,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 
-import '../agent/key_pastes.dart';
+import '../agent/prompt_formatter.dart';
 import '../controls.dart';
 import '../highlight.dart';
 import '../menu.dart';
+import '../pasted_keys/key_pastes.dart';
 import '../rust/api/capabilities.dart';
 import '../rust/api/replica.dart';
 import '../text.dart';

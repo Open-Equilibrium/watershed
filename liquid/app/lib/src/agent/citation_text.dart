@@ -4,10 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../controls.dart';
+import '../editing/edited_span.dart';
 import '../editing/line_field.dart';
-import '../editing/text_change.dart';
+import '../pasted_keys/pasted_keys.dart';
 import '../session/assistant_citation.dart';
-import '../session/pasted_keys.dart';
 import '../text.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -320,7 +320,7 @@ TextEditingValue withWholeTokens(
   if (before.text == next.text) return next;
   final old = before.text;
   final text = next.text;
-  final edit = _editOf(before, next);
+  final edit = editedSpan(before, next);
   var start = edit.from;
   var end = edit.oldEnd;
   for (final token in promptTokensIn(old)) {
@@ -338,38 +338,6 @@ TextEditingValue withWholeTokens(
     text: old.substring(0, start) + inserted + old.substring(end),
     selection: .collapsed(offset: start + inserted.length),
   );
-}
-
-TextRange insertedRange(TextEditingValue before, TextEditingValue next) {
-  final edit = _editOf(before, next);
-  final end = next.text.length - (before.text.length - edit.oldEnd);
-  return TextRange(start: edit.from, end: math.max(edit.from, end));
-}
-
-({int from, int oldEnd}) _editOf(
-  TextEditingValue before,
-  TextEditingValue next,
-) {
-  final selection = before.selection;
-  final caret = next.selection.baseOffset;
-  final old = before.text;
-  final text = next.text;
-  if (selection.isValid && caret >= 0) {
-    final replaced = (from: selection.start, oldEnd: selection.end);
-    final from = math.min(selection.start, caret);
-    final removed = (from: from, oldEnd: from + old.length - text.length);
-    for (final edit in [replaced, removed]) {
-      if (edit.oldEnd < edit.from || edit.oldEnd > old.length) continue;
-      final newEnd = text.length - (old.length - edit.oldEnd);
-      if (newEnd >= edit.from &&
-          text.startsWith(old.substring(0, edit.from)) &&
-          text.endsWith(old.substring(edit.oldEnd))) {
-        return edit;
-      }
-    }
-  }
-  final (:start, :removed, inserted: _) = changeBetween(old, text);
-  return (from: start, oldEnd: start + removed.length);
 }
 
 TextEditingValue _settled(TextEditingValue next, TextSelection before) {

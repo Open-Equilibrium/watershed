@@ -2,7 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../found_text.dart';
-import '../session/pasted_keys.dart';
+import '../pasted_keys/pasted_keys.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/section/section_links.dart';

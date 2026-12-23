@@ -4,11 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../controls.dart';
+import '../pasted_keys/key_pastes.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'image_marks.dart';
-import 'key_pastes.dart';
 
 enum DrawingTool(
   final String label,

@@ -2,10 +2,10 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/agent/key_pastes.dart';
 import 'package:liquid/src/capabilities/check.dart';
 import 'package:liquid/src/capabilities/code_editor.dart';
 import 'package:liquid/src/capabilities/value_chips.dart';
+import 'package:liquid/src/pasted_keys/key_pastes.dart';
 import 'package:liquid/src/rust/api/capabilities.dart';
 import 'package:liquid/src/workspace/formula_text.dart' show chipMark;
 import 'package:liquid/src/workspace/paste.dart';

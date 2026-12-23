@@ -193,7 +193,11 @@ async fn remote_branches_carry_the_pull_request_that_is_open_on_them_from_any_pa
             "includeMatchingRemoteRefs": true})
         ]
     );
-    assert_eq!(fake.payloads(SHELL).len(), 2, "one project lookup per read");
+    assert_eq!(
+        fake.payloads(SHELL).len(),
+        1,
+        "one project lookup for both reads"
+    );
     let page = json!({"projectId": "project-1", "state": "all", "involvement": "all", "limit": 50,
         "filters": {}});
     let next = json!({"cursors": {"project-1": "page-2"}});

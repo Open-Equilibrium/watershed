@@ -5,18 +5,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
+import '../menu.dart';
 import '../rust/api/database.dart';
 import '../rust/api/media.dart';
 import '../shortcuts/keymap.dart';
+import '../shortcuts/paste_keys.dart';
 import '../theme/theme.dart';
-import 'cell_values.dart';
 import 'cell_pickers.dart';
+import 'cell_values.dart';
 import 'file_cells.dart';
 import 'lookup.dart';
 import 'media_block.dart';
 import 'paste.dart';
 import 'table_cells.dart';
-import '../menu.dart';
 
 class CellSelection({
   required final BridgeRow? Function(int index) rowAt,
@@ -47,6 +48,7 @@ class CellSelection({
   required final void Function(String row) insertBelow,
   required final void Function(String row) removeRow,
   required final void Function(String row, {bool aside}) openRow,
+  required final void Function(BridgeRow row) openAgent,
   required final Widget Function(
     BridgeField field,
     BridgeRow row,
@@ -546,7 +548,9 @@ class CellSelection({
   }
 
   void _write(BridgeRow row, BridgeField field, BridgeCell cell) {
-    if (field.kind == .formula || field.kind == .button) {
+    if (field.kind == .formula ||
+        field.kind == .button ||
+        field.kind == .agent && cell.kind != .empty) {
       return;
     }
     _written.remove((row.id, field.id));
@@ -652,6 +656,8 @@ class CellSelection({
         _startEdit(_shown(field.kind, cell));
       case .enter || .numpadEnter when _picks(field.kind):
         _startPick('');
+      case .enter || .numpadEnter when field.kind == .agent:
+        if (event is! KeyRepeatEvent) openAgent(row);
       case .escape:
         clear();
         leave();

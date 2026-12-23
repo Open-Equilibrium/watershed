@@ -40,6 +40,7 @@ void main() {
         revertable: true,
         purged: false,
         toReview: false,
+        quiet: false,
       ),
     );
     await announce(tester, kit);

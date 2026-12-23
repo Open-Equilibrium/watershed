@@ -6,6 +6,7 @@ import 'package:liquid/src/app.dart';
 import 'package:liquid/src/launch.dart';
 import 'package:liquid/src/media_type.dart';
 import 'package:liquid/src/editing/line_field.dart';
+import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/calculation.dart';
 import 'package:liquid/src/rust/api/chart.dart';
 import 'package:liquid/src/rust/api/database.dart';
@@ -74,6 +75,7 @@ BridgeCell cell(
   String? text,
   double number = 0,
   bool checked = false,
+  BridgeWorker? worker,
 }) => BridgeCell(
   links: const [],
   kind: kind,
@@ -81,6 +83,7 @@ BridgeCell cell(
   number: number,
   checked: checked,
   files: const [],
+  worker: worker,
 );
 
 const expenseFields = [

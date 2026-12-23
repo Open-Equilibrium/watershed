@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../after_build.dart';
 import '../controls.dart';
 import '../owned_subtree.dart';
+import '../pasted_keys/key_pastes.dart';
 import '../random_hex.dart';
 import '../rust/api/agents.dart';
 import '../rust/api/details.dart';
@@ -19,7 +20,6 @@ import 'dialog_field.dart';
 import 'task_setup_fields.dart';
 import 'webhook_fields.dart';
 import 'webhook_signature.dart';
-import 'key_pastes.dart';
 
 enum Runs() {
   every,

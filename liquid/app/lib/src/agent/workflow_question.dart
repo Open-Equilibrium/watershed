@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../pasted_keys/key_pastes.dart';
 import '../rust/api/workflows.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'key_pastes.dart';
 
 String questionKey(BridgeWorkflowQuestion question) =>
     '${question.runId}\u0000${question.name}\u0000${question.asked}';

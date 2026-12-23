@@ -7,16 +7,17 @@ import 'package:liquid/src/agent/browser_annotation_box.dart';
 import 'package:liquid/src/agent/browser_style_panel.dart';
 import 'package:liquid/src/agent/citation_comment.dart';
 import 'package:liquid/src/agent/image_drawing.dart';
-import 'package:liquid/src/agent/key_pastes.dart';
 import 'package:liquid/src/agent/routine_dialog.dart';
 import 'package:liquid/src/agent/side_chat.dart';
 import 'package:liquid/src/agent/workflow_question.dart';
 import 'package:liquid/src/capabilities/dialog_form.dart';
 import 'package:liquid/src/diff/review_comment_views.dart';
+import 'package:liquid/src/pasted_keys/key_pastes.dart';
 import 'package:liquid/src/rust/api/workflows.dart';
 import 'package:liquid/src/session/agents_state.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings/host_settings_pane.dart';
+import 'package:liquid/src/workspace/task_field.dart';
 
 import 'capabilities_workspace_fake.dart';
 import 'chat_kit.dart';
@@ -198,6 +199,14 @@ final _leavesKeysOut = <String, _Open>{
     await CapsKit().show(tester);
     await tap(tester, inSidebar('budget-check'));
     return _key('skill description');
+  },
+  'task of an Automation': (tester) async {
+    final text = TextEditingController();
+    addTearDown(text.dispose);
+    return _shown(
+      find.byType(TextField),
+      (_) => TaskField(controller: text, fields: const [], onFocus: (_) {}),
+    )(tester);
   },
   'description of a capability': (tester) async {
     final text = TextEditingController();
