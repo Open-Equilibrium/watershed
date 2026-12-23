@@ -97,6 +97,13 @@ Future<Map<String, Object>> _typed(
       ),
     ),
   );
+  final shown = Stopwatch()..start();
+  while (find.byType(SectionEditor).evaluate().isEmpty) {
+    if (shown.elapsed > const Duration(minutes: 1)) {
+      fail('No Section is shown.');
+    }
+    await tester.pump(const Duration(milliseconds: 100));
+  }
   await tester.pumpAndSettle();
   final editor = tester.state<SectionEditorState>(
     find.byType(SectionEditor).first,
@@ -141,6 +148,7 @@ Future<Map<String, Object>> _typed(
       for (final timing in timings) timing.rasterDuration.inMicroseconds / 1000,
     ]),
   };
+  stdout.writeln('TYPED ${jsonEncode(report)}');
   await tester.pumpWidget(const SizedBox.shrink());
   await state.settled;
   await state.dispose();
