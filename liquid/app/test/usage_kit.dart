@@ -110,8 +110,10 @@ BridgeResetCredits creditsOf({
   required int available,
   int? expiresAt,
   List<BridgeResetCreditOption>? options,
+  String? next,
 }) => BridgeResetCredits(
   available: available,
+  nextCreditId: next,
   nextExpiresAtMs: expiresAt,
   options: options,
 );
@@ -128,7 +130,11 @@ BridgeProviderLimits limitsOf({
   bool quiet = false,
   BridgeExternalUsage? external,
   BridgeResetCredits? credits,
+  String? workspace,
+  String? endpoint,
+  BridgeLimitSource? source,
 }) => BridgeProviderLimits(
+  source: source,
   provider: name ?? instance,
   limits: BridgeUsageLimits(
     notice: notice,
@@ -141,10 +147,46 @@ BridgeProviderLimits limitsOf({
     name: name,
     email: email,
     plan: plan,
+    workspaceId: workspace,
+    endpoint: endpoint,
     checkedAtMs: checkedAt,
     quiet: quiet,
     zeroSpendCap: false,
     external_: external,
     resetCredits: credits,
   ),
+);
+
+BridgeLimitSource hubOf({
+  String id = 'team',
+  String label = 'Team hub',
+  String? origin = 'https://hub.example.com',
+  String? account = 'one',
+  bool failed = false,
+  List<String>? models,
+}) => BridgeLimitSource(
+  id: id,
+  kind: .cliProxy,
+  label: label,
+  origin: origin,
+  endpoint: origin,
+  failed: failed,
+  account: account,
+  models: models,
+);
+
+BridgeLimitSource quotaOf({
+  String id = 'quota',
+  String label = 'Quota page',
+  String? endpoint = 'https://quota.example.com/v1',
+  String? instance,
+}) => BridgeLimitSource(
+  id: id,
+  kind: .http,
+  label: label,
+  origin: null,
+  endpoint: endpoint,
+  failed: false,
+  account: 'team',
+  instance: instance,
 );

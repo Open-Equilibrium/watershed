@@ -18,6 +18,7 @@ import 'package:liquid/src/launch.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings_file.dart';
 import 'package:liquid/src/theme/font_probe.dart';
+import 'package:liquid/src/theme/installed_fonts.dart';
 import 'package:liquid/src/theme/look.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
@@ -260,9 +261,15 @@ void main() {
     final (installed, monospace) = (FontProbe.installed, FontProbe.monospace);
     FontProbe.installed = (family) => family != 'Nope';
     FontProbe.monospace = (family) => family == 'Monaco';
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMessageHandler(
+      InstalledFonts.channel.name,
+      (_) async => null,
+    );
     addTearDown(() {
       FontProbe.installed = installed;
       FontProbe.monospace = monospace;
+      messenger.setMockMessageHandler(InstalledFonts.channel.name, null);
     });
     final appearance = AppearanceController();
     await pumpApp(tester, appearance: appearance);
@@ -315,5 +322,63 @@ void main() {
     expectOne(find.text('Prompt font'));
     expect(look().terminalFonts, isNot(contains('Monaco')));
     expect(look().codeFonts.first, 'Monaco');
+  });
+
+  testWidgets('a font is chosen from the fonts installed on this Mac, and a '
+      'proportional one is refused for code', (tester) async {
+    final monospace = FontProbe.monospace;
+    FontProbe.monospace = (family) => family == 'Monaco';
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      InstalledFonts.channel,
+      (call) async => ['Monaco', '.Hidden', 'avenir', 'Zapfino', 'Avenir'],
+    );
+    addTearDown(() {
+      FontProbe.monospace = monospace;
+      messenger.setMockMethodCallHandler(InstalledFonts.channel, null);
+    });
+    final appearance = AppearanceController();
+    await pumpApp(tester, appearance: appearance);
+    Look look() => appearance.value.look;
+    await tap(tester, find.byTooltip('Settings'));
+
+    Future<void> open(String label) async {
+      final button = find.bySemanticsLabel(label);
+      await tester.ensureVisible(button);
+      await tap(tester, button);
+    }
+
+    await open('Interface font family: System default');
+    expectOne(find.text('default'));
+    expect(find.text('.Hidden'), findsNothing);
+    expect(
+      tester.widget<Text>(find.text('Zapfino')).style!.fontFamily,
+      'Zapfino',
+    );
+    await tester.enterText(find.byKey(const Key('font search')), 'zap');
+    await tester.pump();
+    expect(find.text('Monaco'), findsNothing);
+    await tester.sendKeyEvent(.enter);
+    await tester.pumpAndSettle();
+    expect(look().interfaceFont, 'Zapfino');
+    expect(find.byKey(const Key('font search')), findsNothing);
+
+    await open('Interface font family: Zapfino');
+    await tester.enterText(find.byKey(const Key('font search')), 'nothing');
+    await tester.pump();
+    expectOne(find.text('No fonts found.'));
+    await tester.enterText(find.byKey(const Key('font search')), 'default');
+    await tester.pump();
+    await tap(tester, find.text('System default').last);
+    expect(look().interfaceFont, isEmpty);
+
+    await open('Monospace font family: System monospace');
+    await tap(tester, find.text('Zapfino'));
+    expectOne(find.textContaining('“Zapfino” isn’t monospace.'));
+    expect(look().picks, isEmpty);
+    await open('Monospace font family: System monospace');
+    await tap(tester, find.text('Monaco'));
+    expect(look().codeFonts.first, 'Monaco');
+    expect(find.textContaining('isn’t monospace'), findsNothing);
   });
 }

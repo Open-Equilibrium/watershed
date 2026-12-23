@@ -25,6 +25,14 @@ class const FirstOpenScreen({
     }
   }
 
+  Future<void> _startEmpty(Future<void> Function() start) async {
+    try {
+      await start();
+    } on Object catch (error) {
+      notice?.call('Could not start empty. ${messageOf(error)}');
+    }
+  }
+
   Widget _host(BuildContext context, FirstOpenHost host) {
     final ws = context.ws;
     final small = TextStyle(
@@ -146,7 +154,7 @@ class const FirstOpenScreen({
                         if (page.differ)
                           'What another host has differently then shows as '
                               '“Differs” on its item.',
-                        'Until you take one over, nothing on any host changes.',
+                        'Until you choose, nothing on any host changes.',
                       ].join(' '),
                       style: TextStyle(color: ws.text),
                     ),
@@ -166,6 +174,25 @@ class const FirstOpenScreen({
                         ],
                       ),
                     ),
+                    if (page.startEmpty case final start?)
+                      Row(
+                        spacing: WsMetrics.space3,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'Or start with nothing here. What your agent '
+                              'hosts have stays on them, but their threads get '
+                              'no Skills or MCP servers until a capability set '
+                              'names them.',
+                              style: TextStyle(color: ws.text),
+                            ),
+                          ),
+                          SecondaryButton(
+                            label: 'Start empty',
+                            onPressed: () => unawaited(_startEmpty(start)),
+                          ),
+                        ],
+                      ),
                     Text(
                       'Liquid’s own skills are already here and are not '
                       'counted.',

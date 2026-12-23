@@ -20,6 +20,7 @@ typedef PanelOffer = ({
   VoidCallback open,
   String? missing,
   String? unavailable,
+  List<({String name, VoidCallback open})> profiles,
 });
 
 class const RightPanel({
@@ -282,14 +283,28 @@ class _RightPanelState() extends State<RightPanel> with Listening {
     end: true,
     entries: (choose) => [
       for (final offer in widget.offers)
-        MenuRow(
-          key: Key('add ${offer.kind.label}'),
-          label: offer.kind.label,
-          icon: offer.kind.icon,
-          detail: offer.kind.letter,
-          disabledReason: offer.unavailable,
-          onTap: offer.missing == null ? () => choose(offer.open) : null,
-        ),
+        if (offer.profiles.isNotEmpty)
+          MenuRow.submenu(
+            key: Key('add ${offer.kind.label}'),
+            label: offer.kind.label,
+            icon: offer.kind.icon,
+            detail: offer.kind.letter,
+            onTap: () => choose(offer.open),
+            submenuLabel: _inProfile,
+            submenu: [
+              for (final (:name, :open) in offer.profiles)
+                MenuRow(label: name, onTap: () => choose(open)),
+            ],
+          )
+        else
+          MenuRow(
+            key: Key('add ${offer.kind.label}'),
+            label: offer.kind.label,
+            icon: offer.kind.icon,
+            detail: offer.kind.letter,
+            disabledReason: offer.unavailable,
+            onTap: offer.missing == null ? () => choose(offer.open) : null,
+          ),
     ],
     onSelected: (open) => open(),
   );
@@ -325,7 +340,7 @@ class _RightPanelState() extends State<RightPanel> with Listening {
   Widget _row(WsPalette ws, PanelOffer offer, {required bool marked}) {
     final enabled = offer.missing == null;
     final color = enabled ? ws.text : ws.textDisabled;
-    return ChromeButton(
+    final row = ChromeButton(
       key: Key('open ${offer.kind.label}'),
       label: offer.kind.label,
       tooltip: offer.missing,
@@ -355,7 +370,30 @@ class _RightPanelState() extends State<RightPanel> with Listening {
         ),
       ),
     );
+    if (offer.profiles.isEmpty) return row;
+    return Stack(
+      alignment: .centerRight,
+      children: [
+        row,
+        Positioned(
+          right: WsMetrics.space6,
+          child: MenuButton<VoidCallback>(
+            key: const Key('open Browser in a profile'),
+            icon: LucideIcons.chevronDown,
+            tooltip: _inProfile,
+            end: true,
+            width: 224,
+            entries: (choose) => [
+              for (final (:name, :open) in offer.profiles)
+                MenuRow(label: name, onTap: () => choose(open)),
+            ],
+            onSelected: (open) => open(),
+          ),
+        ),
+      ],
+    );
   }
 }
 
 const _stripHeight = 40.0;
+const _inProfile = 'Open browser in a profile';

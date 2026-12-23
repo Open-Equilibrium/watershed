@@ -28,7 +28,9 @@ pub use check::{Diagnostic, SyntaxCheck};
 pub use desired::{ApplyReport, Block, BlockKind, BlockReport, BlockState, Follows};
 pub(crate) use homes::{Homes, provider_instances};
 pub use server_tools::{ServerTool, ServerTools, ToolChoice};
-pub use sets::{CapabilitySet, HostSets, Sent, SentBlock, SetChoice, Sets, ToolChanges};
+pub use sets::{
+    CapabilitySet, HostSets, Sent, SentBlock, SetChoice, Sets, TakenBlock, ToolChanges,
+};
 pub(crate) use tools::{Catalog, Managed};
 pub(crate) use values::HostValues;
 pub use values::{ValueKeys, ValueKind};

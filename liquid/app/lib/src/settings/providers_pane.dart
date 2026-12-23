@@ -13,6 +13,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'host_model_row.dart';
 import 'host_settings_pane.dart';
+import 'limit_sources_section.dart';
 import 'provider_updates.dart';
 import 'tool_approvals_section.dart';
 
@@ -109,6 +110,7 @@ class _ProvidersPaneState() extends HostPaneState<ProvidersPane> {
           onUpdated: read,
         ),
       if (_problem case final problem?) WarningNotice(problem, danger: true),
+      LimitSourcesSection(host: widget.host),
       _TextGenerationRow(host: widget.host),
       ToolApprovalsSection(host: widget.host),
       ProviderUpdatesFold(host: widget.host),
@@ -259,6 +261,7 @@ const textGenerationText = SettingText(
 );
 
 const providersTexts = [
+  limitSourcesText,
   textGenerationText,
   toolApprovalsText,
   autoUpdateProvidersText,

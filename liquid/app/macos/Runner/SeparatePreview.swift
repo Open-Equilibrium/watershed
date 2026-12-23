@@ -16,17 +16,18 @@ func separateFittedSize(_ current: NSSize, aspect: CGFloat) -> NSSize {
 
 final class SeparatePreview: NSObject, NSWindowDelegate {
   let panel: NSPanel
-  private let webView: WKWebView
-  private let reference: NSSize
+  private let webView: BrowserView
+  private let before: CGFloat?
   private let resizing: NSView.AutoresizingMask
   private let onClosed: () -> Void
   private var leaving = false
 
-  init(webView: WKWebView, title: String?, onClosed: @escaping () -> Void) {
-    let shown = webView.frame.size
-    reference = shown.width >= 1 && shown.height >= 1 ? shown : NSSize(width: 1280, height: 800)
+  init(webView: BrowserView, title: String?, onClosed: @escaping () -> Void) {
+    let shown = webView.layoutSize
+    let reference = shown.width >= 1 && shown.height >= 1 ? shown : NSSize(width: 1280, height: 800)
     let aspect = reference.width / reference.height
     self.webView = webView
+    before = webView.layoutWidth
     self.onClosed = onClosed
     resizing = webView.autoresizingMask
     panel = NSPanel(
@@ -51,7 +52,7 @@ final class SeparatePreview: NSObject, NSWindowDelegate {
     webView.frame = content.bounds
     webView.autoresizingMask = [.width, .height]
     content.addSubview(webView)
-    fitZoom()
+    webView.layoutWidth = reference.width
     panel.center()
     panel.orderFrontRegardless()
   }
@@ -61,18 +62,12 @@ final class SeparatePreview: NSObject, NSWindowDelegate {
     panel.close()
   }
 
-  func windowDidResize(_ notification: Notification) { fitZoom() }
-
   func windowWillClose(_ notification: Notification) {
     panel.delegate = nil
     if webView.superview === panel.contentView { webView.removeFromSuperview() }
     webView.autoresizingMask = resizing
-    webView.pageZoom = 1
+    webView.layoutWidth = before
     if !leaving { onClosed() }
-  }
-
-  private func fitZoom() {
-    webView.pageZoom = (panel.contentView?.bounds.width ?? reference.width) / reference.width
   }
 }
 
@@ -85,7 +80,7 @@ final class SeparatePreviews {
   init(onClosed: @escaping (Int64) -> Void) { self.onClosed = onClosed }
 
   func open(
-    _ webView: WKWebView, id: Int64, title: String?, done: @escaping (String?) -> Void
+    _ webView: BrowserView, id: Int64, title: String?, done: @escaping (String?) -> Void
   ) {
     opens += 1
     waiting[id] = opens
@@ -98,7 +93,7 @@ final class SeparatePreviews {
   }
 
   private func attempt(
-    _ webView: WKWebView, id: Int64, title: String?, open: Int, tries: Int,
+    _ webView: BrowserView, id: Int64, title: String?, open: Int, tries: Int,
     done: @escaping (String?) -> Void
   ) {
     guard waiting[id] == open else { return done(nil) }

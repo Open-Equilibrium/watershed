@@ -81,12 +81,21 @@ function emptyFolder(path) {
   mkdirSync(path, { recursive: true });
 }
 
+function markTarget() {
+  const target = join(root, "target");
+  mkdirSync(target, { recursive: true });
+  writeFileSync(join(target, "CACHEDIR.TAG"), "Signature: 8a477f597d28d172789f06886806bc55\n");
+}
+
+const appWorker = ["cargo", "build", "--locked", "-p", "liquid-app-runtime", "--features", "worker,unconfined-for-tests"];
+
 function dartShard() {
   const part = shard();
   const files = globSync("test/**/*_test.dart", { cwd: join(root, app) }).map(p => p.split(sep).join("/"));
   const paths = shardFiles(files.map(path => ({ path, size: statSync(join(root, app, path)).size * (slow[path] ?? 1) })), part);
   if (!paths.length) throw new Error(`shard ${part.name} has no tests`);
   console.log(`Shard ${part.name}: ${paths.length} of ${files.length} test files`);
+  run(...appWorker);
   run("flutter", "test", "--concurrency=3", "--coverage", ...paths);
   const kept = join(root, app, "coverage/shards", part.name);
   emptyFolder(kept);
@@ -122,6 +131,7 @@ async function main([mode, arg, extra]) {
       "$@"`;
     const report = 'cargo llvm-cov report --fail-under-lines 85 --ignore-filename-regex "$COVERAGE_EXCLUSIONS" --show-missing-lines';
     const suiteTests = [...nextest, "--workspace", "--all-features"];
+    if (suite !== "rust-coverage") markTarget();
     if (suite === "coverage") return run("bash", "-ec", `${tests}\n${report}`, suite, ...suiteTests);
     const shards = join(root, "target/shards");
     if (suite === "rust-coverage") {
@@ -161,7 +171,7 @@ async function main([mode, arg, extra]) {
   if ((windows || suite === "rust") && !packages.length) packages = suitePackages(select(["Cargo.toml"]).rust);
   const rust = (!ci || suite === "rust" || windows) && packages.length;
   if (rust && packages.some(name => name.startsWith("liquid"))) {
-    run("cargo", "build", "--locked", "-p", "liquid-app-runtime", "--features", "worker,unconfined-for-tests");
+    run(...appWorker);
   }
   const python = (!ci || suite === "python") && plan.python &&
     test("node", "scripts/run-python.mjs", "-m", "unittest", "discover", "-s", "tests", "-p", "test_*.py");
@@ -172,7 +182,10 @@ async function main([mode, arg, extra]) {
     run("flutter", "pub", "get", "--enforce-lockfile");
     run("flutter", "analyze");
   }
-  if ((!ci || suite === "flutter") && plan.flutter.length) await test("flutter", "test", "--concurrency=3", ...plan.flutter);
+  if ((!ci || suite === "flutter") && plan.flutter.length) {
+    run(...appWorker);
+    await test("flutter", "test", "--concurrency=3", ...plan.flutter);
+  }
 }
 
 if (import.meta.main) await main(process.argv.slice(2));

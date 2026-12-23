@@ -25,6 +25,8 @@ pub struct LinkedPullRequest {
     pub source: String,
     pub read: bool,
     pub pull_request: PullRequestSummary,
+    #[serde(default)]
+    pub watching: bool,
 }
 
 impl PullRequestKey {
@@ -81,6 +83,7 @@ impl LinkedPullRequest {
             source: text(&link["source"]),
             read: snapshot.is_object(),
             pull_request: PullRequestSummary::of(&entry, &Value::Null, &Value::Null),
+            watching: link["watch"].is_object(),
         }
     }
 }

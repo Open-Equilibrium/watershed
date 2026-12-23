@@ -136,6 +136,20 @@ extension SessionActions on SessionState {
     return (address: null, root: await folders.create());
   }
 
+  Future<bool> watchPullRequest(
+    HostThread listed,
+    BridgeLinkedPullRequest link, {
+    required bool watching,
+  }) => act(() async {
+    await listed.host.watchPullRequest(
+      listed.root,
+      listed.thread.id,
+      link.key,
+      watching: watching,
+    );
+    await loadStart();
+  }, watching ? 'watch the pull request' : 'stop watching the pull request');
+
   Future<bool> onlySessionInWorktree(HostThread listed) =>
       listed.host.onlySessionInWorktree(listed.root, listed.thread.id);
 
@@ -479,7 +493,9 @@ extension ThreadActions on ThreadSession {
   }
 
   Stream<BridgeCommandOutput> commandOutput(int item) =>
-      _session?.commandOutput(item) ?? const Stream.empty();
+      linked?.output(item) ??
+      _session?.commandOutput(item) ??
+      const Stream.empty();
 
   Future<void> openRelated(String id, {SideThreadIntent? intent}) async {
     if (_refuses('open the related thread')) return;
