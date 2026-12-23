@@ -199,16 +199,14 @@ final class TextShaper(final AppInk ink) {
         }
         final tall = whole.ascent + whole.descent;
         final all = (tall - letters.bottom + letters.top) / _probe;
-        final gap = all < 1e-3 ? 0.0 : _share(all);
+        final gap = all < 1e-3 ? 0.0 : shareOf(all);
         return (
-          ascent: _share(whole.ascent / _probe - gap / 2),
-          descent: _share(whole.descent / _probe - gap / 2),
+          ascent: shareOf(whole.ascent / _probe - gap / 2),
+          descent: shareOf(whole.descent / _probe - gap / 2),
           gap: gap,
           raised: CssFonts.raised.contains(font.fontFamily),
         );
       }();
-
-  static double _share(double part) => (part * 65536).roundToDouble() / 65536;
 
   Metrics _metricsOf(
     CssStyle style, {

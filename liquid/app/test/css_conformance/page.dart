@@ -34,6 +34,7 @@ Map<String, String> filesOf(Case item) {
       ('photo.png', '$folder/photo.png'),
       ('liquid-serif-bold.ttf', 'assets/fonts/liquid-serif-bold.ttf'),
       ('excalifont.ttf', 'assets/fonts/excalifont.ttf'),
+      ('lucide.ttf', 'assets/fonts/lucide.ttf'),
     ])
       if (name == 'Ahem.ttf' || whole.contains(name))
         name: base64Encode(File(path).readAsBytesSync()),

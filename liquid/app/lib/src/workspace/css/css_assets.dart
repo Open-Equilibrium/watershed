@@ -26,6 +26,7 @@ final class CssAssets(
   var _disposed = false;
 
   static final _loaded = <String, String?>{};
+  static final _heads = <String, FontHead?>{};
   static final _loading = <String, Future<void>>{};
   static var _fontBytes = 0;
 
@@ -137,7 +138,9 @@ final class CssAssets(
         _loading.removeWhere((_, held) => identical(held, loading));
       }
     }
-    if (_loaded[key] case final name?) _faces[index] = CssFace(name, face);
+    if (_loaded[key] case final name?) {
+      _faces[index] = CssFace(name, face, head: _heads[key]);
+    }
   }
 
   Future<void> _load(String key, List<Uint8List> fonts) async {
@@ -155,6 +158,7 @@ final class CssAssets(
       loader.addFont(Future.value(.sublistView(font)));
     }
     await loader.load();
+    _heads[key] = headOf(fonts.first);
     _loaded[key] = name;
   }
 

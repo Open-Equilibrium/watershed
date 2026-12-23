@@ -6,11 +6,37 @@ import 'css_limits.dart';
 import 'css_symbols.dart';
 import 'css_value.dart';
 
+typedef FontHead = ({double ascent, double descent, double gap});
+
+FontHead? headOf(Uint8List font) {
+  final data = ByteData.sublistView(font);
+  int? table(String name) {
+    if (font.length < 12) return null;
+    for (var at = 12; at + 16 <= font.length; at += 16) {
+      if ((at - 12) ~/ 16 >= data.getUint16(4)) return null;
+      if (String.fromCharCodes(font, at, at + 4) != name) continue;
+      final start = data.getUint32(at + 8);
+      return start + 36 <= font.length ? start : null;
+    }
+    return null;
+  }
+
+  final (head, lines) = (table('head'), table('hhea'));
+  if (head == null || lines == null) return null;
+  final units = data.getUint16(head + 18);
+  if (units == 0) return null;
+  double share(int at) => shareOf(data.getInt16(lines + at) / units);
+  return (ascent: share(4), descent: -share(6), gap: share(8));
+}
+
+double shareOf(double part) => (part * 65536).roundToDouble() / 65536;
+
 final class CssFace(
   final String family,
   Json made, {
   final int? weight,
   final bool italic = false,
+  FontHead? head,
 }) {
   this
     : ranges = [
@@ -20,9 +46,9 @@ final class CssFace(
           if (pair case [final int low, final int high]) (low, high),
       ],
       adjust = number(made['adjust'], 1).clamp(0, 10),
-      ascent = _share(made['ascent']),
-      descent = _share(made['descent']),
-      gap = _share(made['gap']);
+      ascent = _share(made['ascent']) ?? head?.ascent,
+      descent = _share(made['descent']) ?? head?.descent,
+      gap = _share(made['gap']) ?? head?.gap;
 
   final List<(int, int)> ranges;
   final double adjust;

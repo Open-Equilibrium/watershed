@@ -106,6 +106,20 @@ void main() {
     expect([for (final (text, _) in parts) text], ['जोड़ें']);
   });
 
+  test('the height of a font is read from its own bytes', () {
+    expect(headOf(_ahem), (
+      ascent: shareOf(0.8),
+      descent: shareOf(0.2),
+      gap: 0,
+    ));
+    for (final length in [0, 11, 12, 40, 200, 260]) {
+      expect(headOf(_ahem.sublist(0, length)), isNull);
+    }
+    final wild = Uint8List.fromList(_ahem)..fillRange(20, 24, 255);
+    expect(() => headOf(wild), returnsNormally);
+    expect(headOf(Uint8List(64)..[5] = 9), isNull);
+  });
+
   testWidgets('text shows in the next family until its font is checked', (
     tester,
   ) async {

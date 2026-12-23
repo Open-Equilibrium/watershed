@@ -255,3 +255,9 @@ p { margin: 0; }
 .page > div { width: max-content; margin-bottom: 5px; background: #cde; }
 ---
 <div className="page"><div>ab</div><div>cd</div><div>ef</div><div>gh</div><div>ha</div></div>
+
+=== metrics-of-a-font-without-a-space
+@font-face { font-family: Signs; src: url("./lucide.ttf"); }
+.page { font: 20px Signs, Ahem; } .page > div { width: max-content; background: #cde; margin-bottom: 5px; } .t { font-size: 13px; }
+---
+<div className="page"><div>123</div><div className="t">123</div></div>
