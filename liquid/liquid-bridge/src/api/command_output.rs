@@ -118,7 +118,11 @@ impl AgentSession {
         sink: StreamSink<BridgeCommandOutput>,
     ) -> Result<(), String> {
         let item = ItemId(u64::try_from(item).map_err(|error| error.to_string())?);
-        let mut ended = locked(&self.views).entry(view).or_default().replace();
+        let mut ended = locked(&self.views)
+            .entry(view)
+            .or_default()
+            .generation
+            .replace();
         let thread = self.thread.clone();
         attach_results(sink, move |mut deliver| {
             RUNTIME.spawn(async move {
@@ -135,8 +139,8 @@ impl AgentSession {
     }
 
     pub fn command_output_stop(&self, view: i64) {
-        if let Some(generation) = locked(&self.views).remove(&view) {
-            generation.stop();
+        if let Some(view) = locked(&self.views).remove(&view) {
+            view.generation.stop();
         }
     }
 }

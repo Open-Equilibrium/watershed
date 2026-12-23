@@ -61,7 +61,7 @@ Agents can modify any user-writable file including shell profiles, launch agents
 
 ### Linked threads
 
-Liquid reads a subagent on a host it has no connection to only through the thread's host, over T3's peer link with that host's rights. Meta-Harness answers only for a subagent the open thread names, only local bearer clients and paired devices, and only with reads: no message, approval, answer or Stop passes. While the tab is open it keeps at most 16 pages of earlier turns, 4,000 items and 8 MiB of the thread in memory, and neither it nor Liquid stores any of it. Liquid saves the ids of the environment and thread with the panel's tabs.
+Liquid reads a subagent on a host it has no connection to only through the thread's host, over T3's peer link with that host's rights. Meta-Harness answers only for a subagent the open thread names, only local bearer clients and paired devices, and only with reads: no message, approval, answer or Stop passes. While the tab is open it keeps at most 16 pages of earlier turns, 4,000 items and 8 MiB of the thread in memory, and neither it nor Liquid stores any of it. Liquid takes no more of it while 256 updates or 8 MiB wait to be shown; the rest waits under the limits of an [open stream](#meta-harness-agent-sessions). Liquid saves the ids of the environment and thread with the panel's tabs.
 
 ### Terminal access
 

@@ -1,5 +1,5 @@
 use meta_harness_core::remote::Stream;
-use meta_harness_core::{ItemId, LinkedThreadFrame};
+use meta_harness_core::{ItemId, LinkedThreadFrame, json_size};
 
 use crate::api::command_output::{BridgeCommandOutput, Output};
 use crate::api::events::BridgeEvent;
@@ -9,7 +9,7 @@ use crate::convert;
 use crate::frb_generated::StreamSink;
 use crate::mirror::Mirror;
 use crate::state::locked;
-use crate::stream::{Items, attach_results, follow_items};
+use crate::stream::{Acknowledged, Items, Unread, attach_results, follow_items};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeEarlierTurns {
@@ -115,7 +115,11 @@ impl AgentSession {
         through: Option<String>,
         sink: StreamSink<BridgeLinkedThreadFrame>,
     ) -> Result<(), String> {
-        let mut ended = locked(&self.views).entry(view).or_default().replace();
+        let (mut ended, unread) = {
+            let mut views = locked(&self.views);
+            let view = views.entry(view).or_default();
+            (view.generation.replace(), Unread::of(view.credit.clone()))
+        };
         let session = self.thread.clone();
         attach_results(sink, move |mut deliver| {
             RUNTIME.spawn(async move {
@@ -124,7 +128,15 @@ impl AgentSession {
                     &mut ended,
                     || {
                         let through = locked(&through).clone();
-                        session.linked_thread(&environment, &thread, through)
+                        let opening = session.linked_thread(&environment, &thread, through);
+                        let unread = unread.clone();
+                        async {
+                            Ok(Acknowledged {
+                                items: opening.await?,
+                                size: json_size,
+                                unread,
+                            })
+                        }
                     },
                     |frame| {
                         if let Ok(LinkedThreadFrame::View(view)) = &frame
@@ -141,9 +153,15 @@ impl AgentSession {
         })
     }
 
+    pub fn linked_thread_applied(&self, view: i64, applied: i64) {
+        if let Some(view) = locked(&self.views).get(&view) {
+            view.credit.confirm(u64::try_from(applied).unwrap_or(0));
+        }
+    }
+
     pub fn linked_thread_stop(&self, view: i64) {
-        if let Some(generation) = locked(&self.views).remove(&view) {
-            generation.stop();
+        if let Some(view) = locked(&self.views).remove(&view) {
+            view.generation.stop();
         }
     }
 

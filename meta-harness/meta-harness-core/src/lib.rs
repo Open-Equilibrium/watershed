@@ -149,7 +149,7 @@ pub use thread_reference::ThreadReference;
 pub use thread_sets::{CarriedTools, ThreadSet, ThreadTools};
 pub use thread_signals::Signals;
 pub use thread_state::ThreadState;
-pub use util::rfc3339_millis;
+pub use util::{json_size, rfc3339_millis};
 pub use visible_text::{from_visible, hides, visible, visible_lines, visible_name};
 
 #[cfg(test)]

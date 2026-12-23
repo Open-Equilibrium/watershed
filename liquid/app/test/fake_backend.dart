@@ -1949,9 +1949,17 @@ class FakeSession({@override var String id = 'thread-1'})
 
   final linkedThreads = <String, StreamController<BridgeLinkedThreadFrame>>{};
   final linkedOutputs = <int, BridgeCommandOutput>{};
+  final linkedApplied = <int, List<int>>{};
+
+  @override
+  Future<void> linkedThreadApplied(int view, int applied) async {
+    await hook('linkedThreadApplied');
+    (linkedApplied[view] ??= []).add(applied);
+  }
 
   @override
   Stream<BridgeLinkedThreadFrame> linkedThread(
+    int view,
     String environment,
     String thread, {
     String? through,

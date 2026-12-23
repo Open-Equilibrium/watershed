@@ -88,7 +88,7 @@ pub(crate) fn json_fits(value: &impl serde::Serialize, limit: usize) -> bool {
     measured(value, limit).is_some()
 }
 
-pub(crate) fn json_size(value: &impl serde::Serialize) -> usize {
+pub fn json_size(value: &impl serde::Serialize) -> usize {
     measured(value, usize::MAX).unwrap_or(usize::MAX)
 }
 
