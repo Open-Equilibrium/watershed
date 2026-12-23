@@ -85,7 +85,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<BridgeApplied> apply({required BridgeMutation mutation});
 
-  Future<String> approve({required String proposal});
+  Future<String?> approve({required String proposal, String? told});
 
   String builtInAgent();
 
@@ -329,6 +329,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   });
 
   Future<LiquidWorkspace> preview({required String page, required String to});
+
+  Future<BridgeProposedChanges> proposedChanges({required String proposal});
 
   Future<String?> purge({
     String? page,
