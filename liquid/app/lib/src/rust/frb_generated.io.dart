@@ -548,6 +548,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeKeepWhen dco_decode_box_autoadd_bridge_keep_when(dynamic raw);
 
   @protected
+  BridgeKnownAgents dco_decode_box_autoadd_bridge_known_agents(dynamic raw);
+
+  @protected
   BridgeLastRun dco_decode_box_autoadd_bridge_last_run(dynamic raw);
 
   @protected
@@ -1544,6 +1547,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeKeepWhen dco_decode_bridge_keep_when(dynamic raw);
 
   @protected
+  BridgeKnownAgents dco_decode_bridge_known_agents(dynamic raw);
+
+  @protected
   BridgeLabelCandidate dco_decode_bridge_label_candidate(dynamic raw);
 
   @protected
@@ -1657,9 +1663,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeMention dco_decode_bridge_mention(dynamic raw);
-
-  @protected
-  BridgeMentioned dco_decode_bridge_mentioned(dynamic raw);
 
   @protected
   BridgeMissing dco_decode_bridge_missing(dynamic raw);
@@ -2900,9 +2903,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BridgeMention> dco_decode_list_bridge_mention(dynamic raw);
 
   @protected
-  List<BridgeMentioned> dco_decode_list_bridge_mentioned(dynamic raw);
-
-  @protected
   List<BridgeMissing> dco_decode_list_bridge_missing(dynamic raw);
 
   @protected
@@ -2925,6 +2925,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeModelUsage> dco_decode_list_bridge_model_usage(dynamic raw);
+
+  @protected
+  List<BridgeNamedAgent> dco_decode_list_bridge_named_agent(dynamic raw);
 
   @protected
   List<BridgeObjectChange> dco_decode_list_bridge_object_change(dynamic raw);
@@ -3607,6 +3610,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeKeepWhen? dco_decode_opt_box_autoadd_bridge_keep_when(dynamic raw);
+
+  @protected
+  BridgeKnownAgents? dco_decode_opt_box_autoadd_bridge_known_agents(
+    dynamic raw,
+  );
 
   @protected
   BridgeLastRun? dco_decode_opt_box_autoadd_bridge_last_run(dynamic raw);
@@ -4554,6 +4562,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeKeepWhen sse_decode_box_autoadd_bridge_keep_when(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeKnownAgents sse_decode_box_autoadd_bridge_known_agents(
     SseDeserializer deserializer,
   );
 
@@ -5884,6 +5897,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeKeepWhen sse_decode_bridge_keep_when(SseDeserializer deserializer);
 
   @protected
+  BridgeKnownAgents sse_decode_bridge_known_agents(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeLabelCandidate sse_decode_bridge_label_candidate(
     SseDeserializer deserializer,
   );
@@ -6027,9 +6045,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeMention sse_decode_bridge_mention(SseDeserializer deserializer);
-
-  @protected
-  BridgeMentioned sse_decode_bridge_mentioned(SseDeserializer deserializer);
 
   @protected
   BridgeMissing sse_decode_bridge_missing(SseDeserializer deserializer);
@@ -7738,11 +7753,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  List<BridgeMentioned> sse_decode_list_bridge_mentioned(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   List<BridgeMissing> sse_decode_list_bridge_missing(
     SseDeserializer deserializer,
   );
@@ -7777,6 +7787,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeModelUsage> sse_decode_list_bridge_model_usage(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<BridgeNamedAgent> sse_decode_list_bridge_named_agent(
     SseDeserializer deserializer,
   );
 
@@ -8697,6 +8712,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeKeepWhen? sse_decode_opt_box_autoadd_bridge_keep_when(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeKnownAgents? sse_decode_opt_box_autoadd_bridge_known_agents(
     SseDeserializer deserializer,
   );
 
@@ -9864,6 +9884,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_bridge_keep_when(
     BridgeKeepWhen self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_bridge_known_agents(
+    BridgeKnownAgents self,
     SseSerializer serializer,
   );
 
@@ -11614,6 +11640,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_bridge_known_agents(
+    BridgeKnownAgents self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bridge_label_candidate(
     BridgeLabelCandidate self,
     SseSerializer serializer,
@@ -11807,12 +11839,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_bridge_mention(BridgeMention self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_bridge_mentioned(
-    BridgeMentioned self,
-    SseSerializer serializer,
-  );
 
   @protected
   void sse_encode_bridge_missing(BridgeMissing self, SseSerializer serializer);
@@ -14059,12 +14085,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_list_bridge_mentioned(
-    List<BridgeMentioned> self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_list_bridge_missing(
     List<BridgeMissing> self,
     SseSerializer serializer,
@@ -14109,6 +14129,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_model_usage(
     List<BridgeModelUsage> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_named_agent(
+    List<BridgeNamedAgent> self,
     SseSerializer serializer,
   );
 
@@ -15255,6 +15281,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_bridge_keep_when(
     BridgeKeepWhen? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_bridge_known_agents(
+    BridgeKnownAgents? self,
     SseSerializer serializer,
   );
 
