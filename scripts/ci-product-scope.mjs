@@ -11,7 +11,7 @@ const RULES = [
   [/^liquid\/liquid-cli\/(?!skills\/)/, ["rust", "macos_app"]],
   [/^liquid\/liquid-[\w-]+\//, LIQUID],
   [/^meta-harness\/meta-harness-cli\//, ["rust", "meta_harness"]],
-  [/^meta-harness\/meta-harness-core\//, [...LIQUID, "meta_harness"]],
+  [/^(meta-harness\/meta-harness-core|shared\/visible-text)\//, [...LIQUID, "meta_harness"]],
   [/^meta-harness\/t3\.lock$/, [...LIQUID, "meta_harness", "installer"]],
   [/^(meta-harness\/install\.sh|scripts\/package[-_]meta[-_]harness\.(mjs|py)|tests\/test_meta_harness_install\.py)$/, ["installer"]],
   [/^(tests\/test_macos_app_worker\.py|scripts\/build-macos-app-worker\.sh)$/, ["macos_app"]],

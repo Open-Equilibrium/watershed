@@ -193,7 +193,7 @@ extension _TableBlockQuery on _TableBlockState {
 
     final filterable = [
       for (final field in database.fields)
-        if (field.kind != .button) field,
+        if (field.kind != .button && field.kind != .agent) field,
     ];
     return Padding(
       padding: const .only(top: WsMetrics.space1, bottom: WsMetrics.space2),

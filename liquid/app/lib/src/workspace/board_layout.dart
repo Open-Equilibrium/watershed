@@ -7,6 +7,7 @@ import '../rust/api/database.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'agent_cell.dart';
 import 'cell_values.dart';
 import 'card_layout.dart';
 import 'row_page_mark.dart';
@@ -161,7 +162,10 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
     final title = rowTitle(row, data.database);
     final shownFields = [
       for (final field in cardFields)
-        if (field.kind == .button || cellOf(row, field.id) != null) field,
+        if (field.kind == .button ||
+            field.kind == .agent ||
+            cellOf(row, field.id) != null)
+          field,
     ];
     Widget face({bool lifted = false}) => Container(
       width: _columnWidth - 2 * WsMetrics.space2,
@@ -196,7 +200,21 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
             ],
           ),
           for (final field in shownFields)
-            if (field.kind != .button)
+            if (field.kind == .agent)
+              DefaultTextStyle.merge(
+                style: const TextStyle(fontSize: WsMetrics.fsSmall),
+                child: AgentCell(
+                  gap: const .only(top: WsMetrics.space1),
+                  state: data.views.state,
+                  table: data.block,
+                  row: row.id,
+                  title: rowTitle(row, data.database),
+                  worker: workerOn(row),
+                  onRemove: () =>
+                      unawaited(data.setCell(row.id, field.id, emptyValue)),
+                ),
+              )
+            else if (field.kind != .button)
               Padding(
                 padding: const .only(top: WsMetrics.space1),
                 child: DefaultTextStyle.merge(
@@ -212,14 +230,14 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
               ),
           for (final field in shownFields)
             if (field.kind == .button)
-              Padding(
-                padding: const .only(top: WsMetrics.space1),
-                child: Align(
-                  alignment: .centerLeft,
-                  child: CellButton(
-                    label: field.name,
-                    onPressed: () => unawaited(data.press(row.id, field.id)),
-                  ),
+              Align(
+                alignment: .centerLeft,
+                child: RowButton(
+                  gap: const .only(top: WsMetrics.space1),
+                  state: data.views.state,
+                  table: data.block,
+                  row: row,
+                  field: field,
                 ),
               ),
         ],

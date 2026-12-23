@@ -17,6 +17,7 @@ mod homes;
 mod keys;
 pub(crate) mod server_tools;
 pub(crate) mod sets;
+pub(crate) mod shared;
 pub(crate) mod tools;
 pub(crate) mod values;
 mod version_order;
@@ -226,7 +227,7 @@ pub(crate) fn check_instruction_name(name: &str) -> Result<(), String> {
         && name.trim() == name
         && name
             .chars()
-            .all(|c| !crate::visible::hides_in_name(c) && c != '/' && c != '\\');
+            .all(|c| !visible_text::hides_in_name(c) && c != '/' && c != '\\');
     if fine {
         Ok(())
     } else {
