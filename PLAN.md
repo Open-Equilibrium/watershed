@@ -71,6 +71,7 @@ Keep Liquid useful offline without agents or a hosted service. Prove reversible 
 - Left from the Tables concept (ADR-0244), as Excel's habits: cell ranges selected by drag or ⇧-arrows; ⌘C/⌘V as tab-separated text, so pasting into Excel and back works; pasted rows becoming rows, with more columns than fields adding fields whose kind each pasted column decides; ＋ adding a field at once, without asking for a kind, with a note that names the found kind and offers to change or rename it; the selection's fill handle continuing numbers and days; .xlsx and .csv import and export, formulas translated where Excel has the function; more field kinds (multi-select, person, URL, email, phone, status, created and edited time and by whom) and layouts (list, gallery, timeline).
 
 - **Left from assigning rows (ADR-0375, [mockup](docs/design/mockups/liquid-rows-and-agents.html)).** A row’s Page going along in the message; a ticket board as an editable template that brings its own Tables; Workspace access for threads on other agent hosts.
+- **Left from “Move to…” (ADR-0398).** Selecting several rows in a Table or Board; core, dialog and `liq row move` already take several.
 - **Left from comments (ADR-0385).** Naming agents on other agent hosts, once their threads have Workspace access.
 
 #### M3b — Apps and agent actions
@@ -87,6 +88,13 @@ After M3b add agent annotations and image versions as Media Blocks without chang
 - Implement [resumable sync](docs/concept/V-Spec_Liquid.html#sync), human Roles and server retention and legal holds for purge. Show both concurrent field values after mockup approval. Decide how to keep concurrently applied App versions intact before sync.
 - Enforce read limits across concurrent additions (500 fields/options or paged/async reads, drawing element and point caps per page and overall). Initialize pre-tab Views once across devices. Recalculate affected Section values on Table/Page merges through the shared mutation and History path.
 - Give each device a reserve of row numbers from the Sync Server, which learns neither prefix nor rows, and number a row added without one once the device is online (ADR-0386). The data needs no change.
+- **A row moved on two devices at once (ADR-0398).** Each place a row left stores its pointer, the matching and, on the target row, the Page and the ID; the merge needs this rule:
+  - *Which move wins:* the pointer at the place the Page's ID derives from decides, by Automerge's pick among the two values, the same on every device. The pointers of all other places follow it, whatever a merge picked there.
+  - *The other target row* lives only while the deciding pointer names it, which is checked where rows are read; so ID and Page stand on one row. It counts as moved to the winner: links to it resolve, and its move stays in History. Each of its values that the winning row lacks or holds differently goes once into the list at the top of the Page, headed by its Table's name.
+  - *Its Page:* both rows name the same document, so text and comments merge by themselves. If the losing move left comments and versions behind, the Page it made stays as a closed Page; if the winning one did, the old Page is closed and the losing row's later text stays in it.
+  - *An edit of the old row meanwhile* is carried over by the stored matching if the target's cell has not changed since, and goes into the list otherwise. A row deleted on one device and moved on the other lives.
+  - Test with the random model in `moved_rows`, on two replicas that merge.
+- With Area keys, a move into another Area stores the Page anew under that Area's key (ADR-0398).
 - After a merge, two Capabilities with the same name must not silently drop one from the export to hosts or let a set switch on the wrong one. Proposal: send neither, apply the rest and show it on both.
 - Add phone annotation, Phone preview, long-press handles, focused editing, and touch selection handles, magnifier and iOS cursor dragging in the [line field](GLOSSARY.md#pages-and-navigation).
 

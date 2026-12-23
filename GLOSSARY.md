@@ -61,6 +61,7 @@ Use these names consistently. For behavior see the [topic index](README.md#topic
 - **Math Block** — typeset LaTeX without evaluation. **Section value** — inline chip with a formula's latest result.
 - **Table** — typed fields and rows in an independent document (Database Block in core). **Row Page** — the Page a Table row owns, with the row's fields above its Blocks; it exists from the first text or Block on. **Comment** — note at the foot of a Page, answered one level deep and resolved together with its answers. **Mention** — a persistent agent's name after `@` in a comment, which asks it to answer there. **Table picker** — searchable Table chooser.
 - **ID field** — a Table's row numbers under its **prefix**, such as APP-142; Liquid gives them. **Shared ID** — one that two rows got on two devices.
+- **Move to…** — takes a row into another Table as the same row; its old place leads there. **Closed Page** — text, comments and versions a row left in its old Area; readable, never changed.
 - **Formula field** — computed row values. **Link field** — references to rows in a designated Table. **Button field** — Automation trigger without a stored value. **Agent field** — the thread that works on the row, with its state from the agent host; at most one per Table.
 - **Total row** — tab footer counting visible rows and aggregating fields. **Calculation Block** — labeled values or formulas in lines.
 - **Chart Block** — bar, line or pie plot of connected Table groups or Calculation lines. **Used by** — list of Tables and Calculation Blocks reading its points.
