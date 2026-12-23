@@ -214,6 +214,8 @@ fn only_a_person_starts_agents_and_only_those_the_comment_names() {
         "도와줘@Builder",
         "@Builderé",
         "@Builderदेखो",
+        "@Builderдля",
+        "도와줘@Builder에게",
     ];
     for text in texts {
         asked.say(text, &builder);
@@ -272,6 +274,8 @@ fn a_script_without_spaces_names_an_agent_without_them() {
         "ດີ@Builderຊ່ວຍ",
         "សូម@Builderជួយ",
         "ကူညီ@Builderပါ",
+        "@Builder에게 물어봐",
+        "@Builder\u{1100}\u{1161} 고쳐줘",
         "(@Builder)",
         "שלום \u{200f}@Builder\u{200f}",
         "😀@Builder😀",
@@ -284,12 +288,16 @@ fn a_script_without_spaces_names_an_agent_without_them() {
 
 #[test]
 fn each_name_after_an_at_sign_is_found_once_as_an_agent_is() {
-    let found: [(&str, &[&str]); 6] = [
+    let found: [(&str, &[&str]); 7] = [
         ("fix it, me@builder, a @ b", &[]),
         ("@builder-2, fix it", &["builder-2"]),
         ("me@home or (@builder)", &["builder"]),
         ("@writer, @builder and @writer", &["writer", "builder"]),
         ("请@builder看@writer", &["builder", "writer"]),
+        (
+            "@builder가 @writer에게, 도와줘@media",
+            &["builder", "writer"],
+        ),
         ("ask @josé", &["josé"]),
     ];
     for (text, names) in found {
