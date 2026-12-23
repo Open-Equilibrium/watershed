@@ -468,7 +468,8 @@ fn a_listing_of_one_host_ends_only_its_own_grant_of_a_shared_thread_id() {
 fn a_thread_is_offered_a_role_that_allows_less_of_the_same_app() {
     let (mut w, _, _) = private_page("Budget");
     let app = BlockId::new().unwrap();
-    let held = |w: &mut Workspace, apply, actions: Option<&[&str]>| {
+    let elsewhere = BlockId::new().unwrap();
+    let held_in = |w: &mut Workspace, app: &BlockId, apply, actions: Option<&[&str]>| {
         let names = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect();
         let grant = Grant {
             target: Target::App {
@@ -483,17 +484,21 @@ fn a_thread_is_offered_a_role_that_allows_less_of_the_same_app() {
         };
         role(w, vec![grant], Sensitive::ALL.into())
     };
+    let held = |w: &mut Workspace, apply, actions| held_in(w, &app, apply, actions);
     let every = held(&mut w, true, None);
     let two = held(&mut w, true, Some(&["add", "rename"]));
     let one = held(&mut w, true, Some(&["add"]));
     let other = held(&mut w, true, Some(&["clear"]));
     let reads = held(&mut w, false, None);
+    let same_elsewhere = held_in(&mut w, &elsewhere, true, Some(&["add"]));
+    let reads_elsewhere = held_in(&mut w, &elsewhere, false, None);
     for (own, within) in [
         (&every, vec![&every, &two, &one, &other, &reads]),
         (&two, vec![&two, &one, &reads]),
         (&one, vec![&one, &reads]),
         (&other, vec![&other, &reads]),
         (&reads, vec![&reads]),
+        (&same_elsewhere, vec![&same_elsewhere, &reads_elsewhere]),
     ] {
         set_agent_role(&mut w, own.clone());
         let offered = w.roles_within(&AgentProfileId::new("scribe")).unwrap();

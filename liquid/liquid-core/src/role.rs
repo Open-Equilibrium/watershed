@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::fmt;
 
 use automerge::transaction::Transactable;
@@ -337,22 +338,24 @@ fn app_within(
         |grant: &&Grant| matches!(&grant.target, Target::App { app: known, .. } if known == app);
     let limits: Vec<&Grant> = limit.setup.grants.iter().filter(same).collect();
     let reads = everywhere.read || limits.iter().any(|grant| grant.allows.read);
-    let runs = |name: Option<&String>| {
-        limits.iter().any(|grant| match &grant.target {
-            Target::App { actions, .. } if grant.allows.apply => match (actions, name) {
-                (None, _) => true,
-                (Some(names), Some(name)) => names.contains(name),
-                (Some(_), None) => false,
-            },
-            _ => false,
-        })
-    };
-    let applies = everywhere.apply
-        || match actions {
-            Some(names) => names.iter().all(|name| runs(Some(name))),
-            None => runs(None),
-        };
-    (reads || !allows.read) && (applies || !allows.apply)
+    if allows.read && !reads {
+        return false;
+    }
+    if everywhere.apply || !allows.apply {
+        return true;
+    }
+    let mut named: HashSet<&str> = HashSet::new();
+    for grant in limits.iter().filter(|grant| grant.allows.apply) {
+        match &grant.target {
+            Target::App { actions: None, .. } => return true,
+            Target::App {
+                actions: Some(names),
+                ..
+            } => named.extend(names.iter().map(String::as_str)),
+            _ => {}
+        }
+    }
+    actions.is_some_and(|names| names.iter().all(|name| named.contains(name.as_str())))
 }
 
 fn inherited(role: &Role, area: &AreaId) -> Allows {
