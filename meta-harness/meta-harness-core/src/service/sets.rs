@@ -5,10 +5,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use tokio::sync::{Mutex, Notify};
+use tokio::sync::{Mutex, Notify, oneshot};
 use tokio::time::Instant;
 
-use super::{Shared, agents, carry::LAST_RETRY, to, tools};
+use super::{Shared, agents, carry, carry::LAST_RETRY, to, tools};
 use crate::device_threads::{Pairing, Starting};
 use crate::instruction_sources::{self, Found};
 use crate::store::{Store, failed};
@@ -103,7 +103,7 @@ impl ThreadSets {
                 }
                 unused
             }
-            (Ok(true), None) => false,
+            (Ok(true), None) => project.open(thread).await?.unused(),
             (Err(_), _) => {
                 self.threads.lock().await.removed.insert(thread.to_owned());
                 false
@@ -451,47 +451,91 @@ pub(super) async fn switch(
     switched.await
 }
 
-pub(super) async fn start(
-    shared: &Shared,
+pub(super) async fn placed<'a>(
+    shared: &'a Shared,
     project: &Project,
-    mut start: StartThread,
+    requested: Option<&str>,
+    device: Option<Pairing>,
+) -> Result<(Starting<'a>, String, Option<Thread>), String> {
+    let threads = &shared.device_threads;
+    let reserved = requested.map(|id| threads.reserve(id)).transpose()?;
+    let (id, left) = project.place(requested).await?;
+    let mut starting = match reserved {
+        Some(reserved) => reserved,
+        None => threads.reserve(&id)?,
+    };
+    let exists = left.is_some()
+        || device.is_some()
+            && requested.is_some()
+            && crate::host::thread_exists(&project.client, &id).await?;
+    starting.tie(device, exists)?;
+    Ok((starting, id, left))
+}
+
+pub(super) async fn start(
+    shared: &Arc<Shared>,
+    project: &Project,
+    start: StartThread,
     device: Option<Pairing>,
 ) -> Result<(String, Option<Thread>), String> {
-    let (id, left) = project.place(start.thread.as_deref()).await?;
-    let starting = shared.device_threads.begin(&id, device)?;
-    let earlier = earlier(shared, &id, left.as_ref()).await?;
+    let (done, started) = oneshot::channel();
+    let (own, project) = (shared.clone(), project.clone());
+    carry::detach(shared, async move {
+        let _ = done.send(launched(&own, &project, start, device).await);
+    });
+    let ended = |_| "Meta-Harness ended while the thread started.";
+    started.await.map_err(ended)?
+}
+
+async fn launched(
+    shared: &Shared,
+    project: &Project,
+    start: StartThread,
+    device: Option<Pairing>,
+) -> Result<(String, Option<Thread>), String> {
+    let (mut starting, id, left) = placed(shared, project, start.thread.as_deref(), device).await?;
+    let (error, never_ran) = match launch(shared, project, &id, left, start).await {
+        Ok(thread) => return Ok((id, thread)),
+        Err(failed) => failed,
+    };
+    if never_ran && let Err(kept) = starting.undo() {
+        eprintln!("meta: thread {id} stays with its device after a failed start: {kept}");
+    }
+    Err(error)
+}
+
+async fn launch(
+    shared: &Shared,
+    project: &Project,
+    id: &str,
+    left: Option<Thread>,
+    mut start: StartThread,
+) -> Result<Option<Thread>, (String, bool)> {
+    let unsent = |error| (error, true);
+    let earlier = earlier(shared, id, left.as_ref()).await.map_err(unsent)?;
     let changes = std::mem::take(&mut start.changes);
     let turned = changes.servers.clone();
-    let bound = shared.store.rebind(&id, |offered, earlier| {
+    let bound = shared.store.rebind(id, |offered, earlier| {
         Ok(offered.switched(earlier, &start.set, changes, &turned))
     });
     shared.thread_sets.wake();
-    let prepared = bound.and_then(|binding| Ok((binding, tools(shared, &id)?)));
-    let (binding, tools) = match prepared {
-        Ok(prepared) => prepared,
-        Err(error) => {
-            starting.map_or(Ok(()), Starting::undo)?;
-            return Err(error);
-        }
-    };
-    if let Err(error) = project.launch(&id, left, start, &tools).await {
-        let never_ran = unlaunched(shared, project, &id, binding.as_ref(), earlier).await;
-        if never_ran && !crate::remote::answer_lost(&error) {
-            starting.map_or(Ok(()), Starting::undo)?;
-        }
-        return Err(error);
+    let binding = bound.map_err(unsent)?;
+    let tools = tools(shared, id).map_err(unsent)?;
+    if let Err(error) = project.launch(id, left, start, &tools).await {
+        let never_ran = unlaunched(shared, project, id, binding.as_ref(), earlier).await;
+        let never_ran = never_ran && !crate::remote::answer_lost(&error);
+        return Err((error, never_ran));
     }
-    let thread = match project.open_started(&id).await {
+    Ok(match project.open_started(id).await {
         Ok(thread) => {
-            note_begun(shared, &thread, &id).await;
+            note_begun(shared, &thread, id).await;
             Some(thread)
         }
         Err(error) => {
             eprintln!("meta: {error}");
             None
         }
-    };
-    Ok((id, thread))
+    })
 }
 
 pub(super) async fn note_begun(shared: &Shared, thread: &Thread, id: &str) {

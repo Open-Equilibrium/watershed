@@ -10,7 +10,7 @@ use tokio::time::timeout;
 use super::tools::{Maker, PARENTS, made_by};
 use super::{Credited, Shared};
 use crate::api::{DEVICE_WRITE, DeviceCall, DeviceCallRefusal};
-use crate::device_threads::Calls;
+use crate::device_threads::{Calls, Pairing};
 use crate::hosts::{self, random};
 use crate::util::{hex, lock};
 
@@ -48,12 +48,12 @@ impl Shared {
                 Maker::Unknown => return Ok(Calls::Refused),
             };
             match threads.calls(&maker)? {
-                Some(Calls::Here) => return threads.settle(thread, Calls::Here),
+                Some(calls) if calls.stay_here() => return threads.settle(thread, Calls::Here),
                 Some(_) => return threads.settle(thread, Calls::Refused),
                 None => from = maker,
             }
         }
-        Err("Too many threads lead to this one to tell where its calls go.".to_owned())
+        threads.settle(thread, Calls::Refused)
     }
 
     pub(super) async fn call_device(
@@ -62,32 +62,33 @@ impl Shared {
     ) -> Result<Result<Line, DeviceCallRefusal>, String> {
         let pairing = match self.device_calls_of(thread).await? {
             Calls::Device(pairing) => pairing,
-            Calls::Here => return Ok(Err(DeviceCallRefusal::NotPassed)),
-            Calls::Refused | Calls::Moved => return Ok(Err(DeviceCallRefusal::Refused)),
+            Calls::Here | Calls::Freed => return Ok(Err(DeviceCallRefusal::NotPassed)),
+            Calls::Refused => return Ok(Err(DeviceCallRefusal::Refused)),
         };
         if hosts::pairing(&self.store.db(), &pairing.client)?.as_ref() != Some(&pairing) {
             return Ok(Err(DeviceCallRefusal::Refused));
         }
-        Ok(self.device_calls.call(&pairing.client, thread).await)
+        Ok(self.device_calls.call(&pairing, thread).await)
     }
 }
 
 #[derive(Default)]
 struct State {
     serial: u64,
-    devices: HashMap<String, Device>,
-    places: HashMap<String, Arc<Semaphore>>,
+    devices: HashMap<Pairing, Device>,
+    places: HashMap<Pairing, Arc<Semaphore>>,
     open: HashMap<String, Open>,
 }
 
 struct Device {
     serial: u64,
     news: Arc<Notify>,
+    listens: watch::Sender<()>,
 }
 
 struct Open {
     serial: u64,
-    client: String,
+    by: Pairing,
     thread: String,
     told: bool,
     to_device: mpsc::Sender<Vec<u8>>,
@@ -105,45 +106,51 @@ struct Waiting {
 pub(super) struct DeviceCalls(Arc<Mutex<State>>);
 
 impl DeviceCalls {
-    pub(super) fn listen(&self, client: &str) -> Listening {
+    pub(super) fn listen(&self, by: &Pairing) -> Listening {
         let news = Arc::new(Notify::new());
         news.notify_one();
         let mut state = lock(&self.0);
         state.serial += 1;
         let serial = state.serial;
-        for open in state.open.values_mut().filter(|open| open.client == client) {
+        for open in state.open.values_mut().filter(|open| open.by == *by) {
             open.told = false;
         }
+        let earlier = state.devices.remove(by);
+        let listens = earlier.map_or_else(watch::Sender::default, |earlier| {
+            earlier.news.notify_one();
+            earlier.listens
+        });
         let device = Device {
             serial,
             news: news.clone(),
+            listens,
         };
-        if let Some(earlier) = state.devices.insert(client.to_owned(), device) {
-            earlier.news.notify_one();
-        }
+        state.devices.insert(by.clone(), device);
         Listening {
             state: self.0.clone(),
-            client: client.to_owned(),
+            by: by.clone(),
             serial,
             news,
         }
     }
 
-    pub(super) async fn call(&self, client: &str, thread: &str) -> Result<Line, DeviceCallRefusal> {
-        let places = {
+    pub(super) async fn call(&self, by: &Pairing, thread: &str) -> Result<Line, DeviceCallRefusal> {
+        let (places, mut listens) = {
             let mut state = lock(&self.0);
-            if !state.devices.contains_key(client) {
-                return Err(DeviceCallRefusal::Away);
-            }
-            let places = state.places.entry(client.to_owned());
+            let device = state.devices.get(by).ok_or(DeviceCallRefusal::Away)?;
+            let listens = device.listens.subscribe();
+            let places = state.places.entry(by.clone());
             let places = places.or_insert_with(|| Arc::new(Semaphore::new(MOST_OPEN)));
-            places.clone()
+            (places.clone(), listens)
         };
-        let place = match timeout(PLACE, places.acquire_owned()).await {
-            Ok(Ok(place)) => place,
-            _ => return Err(DeviceCallRefusal::Busy),
+        let place = tokio::select! {
+            place = timeout(PLACE, places.acquire_owned()) => match place {
+                Ok(Ok(place)) => place,
+                _ => return Err(DeviceCallRefusal::Busy),
+            },
+            _ = listens.changed() => return Err(DeviceCallRefusal::Away),
         };
-        let (line, taken) = self.announce(client, thread, place)?;
+        let (line, taken) = self.announce(by, thread, place)?;
         match timeout(TAKEN, taken).await {
             Ok(Ok(())) => Ok(line),
             Ok(Err(_)) => Err(DeviceCallRefusal::Away),
@@ -153,12 +160,12 @@ impl DeviceCalls {
 
     fn announce(
         &self,
-        client: &str,
+        by: &Pairing,
         thread: &str,
         place: OwnedSemaphorePermit,
     ) -> Result<(Line, oneshot::Receiver<()>), DeviceCallRefusal> {
         let mut state = lock(&self.0);
-        let device = state.devices.get(client).ok_or(DeviceCallRefusal::Away)?;
+        let device = state.devices.get(by).ok_or(DeviceCallRefusal::Away)?;
         device.news.notify_one();
         state.serial += 1;
         let serial = state.serial;
@@ -171,7 +178,7 @@ impl DeviceCalls {
             connection.clone(),
             Open {
                 serial,
-                client: client.to_owned(),
+                by: by.clone(),
                 thread: thread.to_owned(),
                 told: false,
                 to_device,
@@ -193,10 +200,10 @@ impl DeviceCalls {
         Ok((line, waits))
     }
 
-    pub(super) fn take(&self, client: &str, connection: &str) -> Result<Line, String> {
+    pub(super) fn take(&self, by: &Pairing, connection: &str) -> Result<Line, String> {
         let mut state = lock(&self.0);
         let open = state.open.get_mut(connection);
-        let open = open.filter(|open| open.client == client).ok_or(CLOSED)?;
+        let open = open.filter(|open| open.by == *by).ok_or(CLOSED)?;
         let waiting = open.waiting.take().ok_or(CLOSED)?;
         waiting.taken.send(()).map_err(|()| CLOSED)?;
         let closing = open.closed.subscribe();
@@ -211,7 +218,7 @@ impl DeviceCalls {
 
     pub(super) async fn write(
         &self,
-        device: Option<&str>,
+        device: Option<&Pairing>,
         connection: &str,
         data: &str,
     ) -> Result<(), String> {
@@ -223,7 +230,7 @@ impl DeviceCalls {
         }
         let peer = match (lock(&self.0).open.get(connection), device) {
             (Some(open), None) => open.to_device.clone(),
-            (Some(open), Some(client)) if open.client == client => open.to_program.clone(),
+            (Some(open), Some(by)) if open.by == *by => open.to_program.clone(),
             _ => return Err(CLOSED.to_owned()),
         };
         peer.send(bytes).await.map_err(|_| CLOSED.to_owned())
@@ -232,7 +239,7 @@ impl DeviceCalls {
 
 pub(super) struct Listening {
     state: Arc<Mutex<State>>,
-    client: String,
+    by: Pairing,
     serial: u64,
     news: Arc<Notify>,
 }
@@ -242,13 +249,14 @@ impl Listening {
         loop {
             {
                 let mut state = lock(&self.state);
-                let current = state.devices.get(&self.client);
+                let current = state.devices.get(&self.by);
                 if current.is_none_or(|device| device.serial != self.serial) {
                     return None;
                 }
-                let untold = state.open.iter_mut().filter(|(_, open)| {
-                    open.client == self.client && open.waiting.is_some() && !open.told
-                });
+                let untold = state
+                    .open
+                    .iter_mut()
+                    .filter(|(_, open)| open.by == self.by && open.waiting.is_some() && !open.told);
                 if let Some((connection, open)) = untold.min_by_key(|(_, open)| open.serial) {
                     open.told = true;
                     return Some(DeviceCall {
@@ -265,12 +273,15 @@ impl Listening {
 impl Drop for Listening {
     fn drop(&mut self) {
         let mut state = lock(&self.state);
-        let current = state.devices.get(&self.client);
+        let current = state.devices.get(&self.by);
         if current.is_some_and(|device| device.serial == self.serial) {
-            state.devices.remove(&self.client);
+            state.devices.remove(&self.by);
             state
                 .open
-                .retain(|_, open| open.client != self.client || open.waiting.is_none());
+                .retain(|_, open| open.by != self.by || open.waiting.is_none());
+            state
+                .places
+                .retain(|_, places| Arc::strong_count(places) > 1);
         }
     }
 }
@@ -321,12 +332,17 @@ mod tests {
     use super::*;
     use crate::service::Credit;
 
+    fn phone(since_ms: i64) -> &'static Pairing {
+        let client = "phone".to_owned();
+        Box::leak(Box::new(Pairing { client, since_ms }))
+    }
+
     async fn both(calls: &DeviceCalls, listening: &mut Listening) -> (Line, Line) {
         let taking = async {
             let call = listening.next().await.unwrap();
-            calls.take("phone", &call.connection).unwrap()
+            calls.take(phone(1), &call.connection).unwrap()
         };
-        let (program, device) = tokio::join!(calls.call("phone", "thread"), taking);
+        let (program, device) = tokio::join!(calls.call(phone(1), "thread"), taking);
         (program.unwrap(), device)
     }
 
@@ -337,8 +353,8 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn calls_nobody_takes_are_gone_once_they_expire() {
         let calls = DeviceCalls::default();
-        let mut listening = calls.listen("phone");
-        let untaken = (0..MOST_OPEN).map(|_| calls.call("phone", "old"));
+        let mut listening = calls.listen(phone(1));
+        let untaken = (0..MOST_OPEN).map(|_| calls.call(phone(1), "old"));
         for called in futures_util::future::join_all(untaken).await {
             assert_eq!(refusal(called), Some(DeviceCallRefusal::Busy));
         }
@@ -348,24 +364,24 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_device_that_stops_listening_ends_its_untaken_calls_and_a_new_connection_gets_them() {
         let calls = DeviceCalls::default();
-        let mut first = calls.listen("phone");
+        let mut first = calls.listen(phone(1));
         let started = Instant::now();
         let taking = async {
             let call = first.next().await.unwrap();
-            let mut second = calls.listen("phone");
+            let mut second = calls.listen(phone(1));
             assert_eq!(first.next().await, None);
             drop(first);
             assert_eq!(second.next().await, Some(call.clone()));
-            let line = calls.take("phone", &call.connection).unwrap();
+            let line = calls.take(phone(1), &call.connection).unwrap();
             (second, line)
         };
-        let (called, (mut listening, _line)) = tokio::join!(calls.call("phone", "thread"), taking);
+        let (called, (mut listening, _line)) = tokio::join!(calls.call(phone(1), "thread"), taking);
         assert!(called.is_ok());
         let leaving = async {
             listening.next().await.unwrap();
             drop(listening);
         };
-        let (called, ()) = tokio::join!(calls.call("phone", "thread"), leaving);
+        let (called, ()) = tokio::join!(calls.call(phone(1), "thread"), leaving);
         assert_eq!(refusal(called), Some(DeviceCallRefusal::Away));
         assert_eq!(started.elapsed(), Duration::ZERO);
     }
@@ -373,7 +389,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_call_waits_its_turn_for_a_free_place_before_the_device_is_busy() {
         let calls = Arc::new(DeviceCalls::default());
-        let mut listening = calls.listen("phone");
+        let mut listening = calls.listen(phone(1));
         let mut open = Vec::new();
         for _ in 0..MOST_OPEN {
             open.push(both(&calls, &mut listening).await);
@@ -382,7 +398,7 @@ mod tests {
         for thread in ["first", "second", "third"] {
             let calls = calls.clone();
             waiting.push(tokio::spawn(
-                async move { calls.call("phone", thread).await },
+                async move { calls.call(phone(1), thread).await },
             ));
             tokio::task::yield_now().await;
         }
@@ -392,7 +408,7 @@ mod tests {
             drop(open.pop());
             let call = listening.next().await.unwrap();
             assert_eq!(call.thread, thread);
-            lines.push(calls.take("phone", &call.connection).unwrap());
+            lines.push(calls.take(phone(1), &call.connection).unwrap());
             lines.push(waiting.remove(0).await.unwrap().unwrap());
         }
         let last = waiting.remove(0).await.unwrap();
@@ -400,16 +416,59 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
+    async fn a_call_that_waits_for_a_place_ends_with_its_device_and_never_reaches_a_later_pairing()
+    {
+        let calls = Arc::new(DeviceCalls::default());
+        let mut listening = calls.listen(phone(1));
+        let mut open = Vec::new();
+        for _ in 0..MOST_OPEN {
+            open.push(both(&calls, &mut listening).await);
+        }
+        let waiting = |calls: &Arc<DeviceCalls>| {
+            let calls = calls.clone();
+            tokio::spawn(async move { calls.call(phone(1), "thread").await })
+        };
+        let kept = waiting(&calls);
+        tokio::task::yield_now().await;
+        let mut listening = calls.listen(phone(1));
+        drop(open.pop());
+        let call = listening.next().await.unwrap();
+        open.push((
+            calls.take(phone(1), &call.connection).unwrap(),
+            kept.await.unwrap().unwrap(),
+        ));
+
+        let started = Instant::now();
+        let ended = waiting(&calls);
+        tokio::task::yield_now().await;
+        drop(listening);
+        let mut later = calls.listen(phone(2));
+        assert_eq!(refusal(ended.await.unwrap()), Some(DeviceCallRefusal::Away));
+        assert_eq!(started.elapsed(), Duration::ZERO);
+        let connection = open[0].0.connection().to_owned();
+        assert!(
+            calls
+                .write(Some(phone(2)), &connection, "YQ==")
+                .await
+                .is_err()
+        );
+        drop(open);
+        assert!(timeout(PLACE, later.next()).await.is_err());
+        let refused = calls.call(phone(1), "thread").await;
+        assert_eq!(refusal(refused), Some(DeviceCallRefusal::Away));
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn a_closed_call_never_waits_for_a_reader_that_stopped() {
         let calls = DeviceCalls::default();
-        let mut listening = calls.listen("phone");
+        let mut listening = calls.listen(phone(1));
         let (program, device) = both(&calls, &mut listening).await;
         let connection = program.connection().to_owned();
         let (items, mut read) = Credited::new(Credit::new());
         let passing = tokio::spawn(program.pass(items));
         let sent = crate::api::PREVIEW_QUEUE + 2;
         for _ in 0..sent {
-            let write = calls.write(Some("phone"), &connection, "YQ==");
+            let write = calls.write(Some(phone(1)), &connection, "YQ==");
             write.await.unwrap();
         }
         drop(device);

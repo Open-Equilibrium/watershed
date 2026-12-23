@@ -157,10 +157,10 @@ pub(crate) fn pair(
 pub(crate) fn client(
     db: &Connection,
     token: &str,
-) -> Result<Option<(ClientKind, Access, String)>, String> {
+) -> Result<Option<(ClientKind, Access, Pairing)>, String> {
     let wanted = digest(token);
     let mut statement = db
-        .prepare("SELECT token_hash, kind, access, name FROM client")
+        .prepare("SELECT token_hash, kind, access, name, created_ms FROM client")
         .map_err(failed)?;
     let rows = statement
         .query_map([], |row| {
@@ -168,17 +168,20 @@ pub(crate) fn client(
                 row.get::<_, String>(0)?,
                 row.get::<_, String>(1)?,
                 row.get::<_, String>(2)?,
-                row.get::<_, String>(3)?,
+                Pairing {
+                    client: row.get(3)?,
+                    since_ms: row.get(4)?,
+                },
             ))
         })
         .map_err(failed)?;
     let mut found = None;
     for row in rows {
-        let (hash, kind, access, name) = row.map_err(failed)?;
+        let (hash, kind, access, pairing) = row.map_err(failed)?;
         if same(hash.as_bytes(), wanted.as_bytes()) {
             found = ClientKind::parse(&kind)
                 .zip(Access::parse(&access))
-                .map(|(kind, access)| (kind, access, name));
+                .map(|(kind, access)| (kind, access, pairing));
         }
     }
     Ok(found)

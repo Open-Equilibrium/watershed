@@ -279,8 +279,12 @@ async fn a_thread_made_from_a_device_s_thread_reaches_that_device_or_nothing() {
     laptop.hears_nothing().await;
 }
 
+fn at_host(home: &Path) -> rusqlite::Connection {
+    rusqlite::Connection::open(home.join("meta-harness.sqlite")).unwrap()
+}
+
 #[tokio::test(flavor = "multi_thread")]
-async fn a_moved_thread_never_reaches_the_workspace_of_the_host_it_moved_to() {
+async fn an_arrived_thread_reaches_the_workspace_there_only_once_its_source_said_it_is_free() {
     let dir = tempdir::Dir::new();
     let (repo_a, repo_b, link) = super::handoff::linked_repos(dir.path()).await;
     let _ = link.b.1.project(&repo_b).await.unwrap();
@@ -289,21 +293,82 @@ async fn a_moved_thread_never_reaches_the_workspace_of_the_host_it_moved_to() {
     let tied = begin(&phone.device, &repo_a, true).await;
     let plain = begin(&phone.device, &repo_a, false).await;
     let project = link.a.1.project(&repo_a).await.unwrap();
+    let point_at = |address: &str| {
+        let changed = at_host(&dir.path().join("a"))
+            .execute("UPDATE host_link SET address = ?1", [address])
+            .unwrap();
+        assert_eq!(changed, 1);
+    };
+    point_at("ws://127.0.0.1:1");
     let mut moved = Vec::new();
     for thread in [&tied, &plain] {
         let thread = project.open(thread).await.unwrap();
         wait(&thread, completed(1)).await;
         moved.push(super::handoff::depart(&link, &thread).await);
     }
-    let refusal = async || refused(&link.b.1, &moved[0]).await;
-    settle("the other host refuses the moved thread", async || {
-        (refusal().await == DeviceCallRefusal::Refused).then_some(())
+    for _ in 0..5 {
+        for (what, thread) in [("tied", &moved[0]), ("plain", &moved[1])] {
+            let refusal = refused(&link.b.1, thread).await;
+            assert_eq!(refusal, DeviceCallRefusal::Refused, "{what}");
+        }
+        tokio::time::sleep(Duration::from_millis(300)).await;
+    }
+    point_at(&link.url_b);
+    settle("the source says which thread is free", async || {
+        (refused(&link.b.1, &moved[1]).await == DeviceCallRefusal::NotPassed).then_some(())
     })
     .await;
-    let plain = refused(&link.b.1, &moved[1]).await;
-    assert_eq!(plain, DeviceCallRefusal::NotPassed);
-    settle("the move is noted", async || {
+    let still = refused(&link.b.1, &moved[0]).await;
+    assert_eq!(still, DeviceCallRefusal::Refused);
+    settle("the source refuses the thread that left", async || {
         (refused(&link.a.1, &tied).await == DeviceCallRefusal::Refused).then_some(())
     })
     .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_device_gets_no_thread_it_did_not_start_and_a_failed_start_leaves_no_tie() {
+    let dir = tempdir::Dir::new();
+    let (home, repo) = (dir.path().join("a"), dir.path().join("repo"));
+    seed_repo(&repo);
+    let (_service, local) = start_service(&home).await;
+    apply_sets(&local, "w1", vec![set_of("everyday", &["alpha"])]).await;
+    let url = format!("ws://127.0.0.1:{}", remote_on_free(&local).await);
+    let (phone, _) = paired(&local, &url, "phone").await;
+    let too_long = "x".repeat(200_000);
+    let started = async |host: &remote::Host, id: &str, text: &str, device_calls: bool| {
+        let begun = StartThread {
+            thread: Some(id.to_owned()),
+            device_calls,
+            set: SetChoice::Id("everyday".to_owned()),
+            ..start(text, Workspace::Checkout, Permissions::FullAccess)
+        };
+        let project = host.project(&repo).await.unwrap();
+        project.start(begun).await.map(|_| ())
+    };
+
+    let own = "thread-0123456789abcdef01234567";
+    assert!(started(&local, own, &too_long, false).await.is_err());
+    let taken = started(&phone.device, own, "Go", true).await;
+    assert!(taken.is_err(), "a thread of the host's own is tied");
+    assert_eq!(refused(&local, own).await, DeviceCallRefusal::NotPassed);
+
+    for (id, waited) in [
+        ("thread-1123456789abcdef01234567", true),
+        ("thread-2123456789abcdef01234567", false),
+    ] {
+        let failing = started(&phone.device, id, &too_long, true);
+        if waited {
+            assert!(failing.await.is_err());
+        } else {
+            let (gone, _) = paired(&local, &url, "gone").await;
+            let failing = started(&gone.device, id, &too_long, true);
+            let _ = tokio::time::timeout(Duration::from_millis(30), failing).await;
+        }
+        settle("the failed start leaves no tie", async || {
+            started(&local, id, "Go", false).await.ok()
+        })
+        .await;
+        assert_eq!(refused(&local, id).await, DeviceCallRefusal::NotPassed);
+    }
 }

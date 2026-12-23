@@ -8,7 +8,6 @@ use tokio::sync::watch;
 
 use super::{Shared, agents, sets};
 use crate::agents::{AgentCarry, Mark, Sent};
-use crate::device_threads::Calls;
 use crate::handoff::Handoff;
 use crate::hosts;
 use crate::remote;
@@ -78,9 +77,7 @@ async fn rearm_pass(shared: &Arc<Shared>, armed: &Mutex<HashSet<String>>) -> Res
     let bound = crate::thread_sets::all(&shared.store.db())?;
     for (thread, root) in shared.host.leaving().await? {
         let agent = crate::agents::of_thread(&shared.store.db(), &shared.home, &thread)?;
-        let here = shared.device_threads.calls(&thread)?;
-        let here = matches!(here, Some(Calls::Here | Calls::Moved));
-        let skipped = agent.is_some() || (here && !bound.contains_key(&thread));
+        let skipped = agent.is_some() || !bound.contains_key(&thread);
         if skipped || crate::util::lock(armed).contains(&thread) {
             continue;
         }
@@ -315,10 +312,7 @@ async fn deliver(
 ) -> Result<(), Failure> {
     let agent = pack_agent(shared, thread).await.map_err(Failure::Lasting)?;
     let tools = sets::carried(shared, thread.id()).map_err(Failure::Lasting)?;
-    let calls = shared.device_calls_of(thread.id()).await;
-    let calls = calls.map_err(Failure::Passing)?;
-    let refused = !matches!(calls, Calls::Here | Calls::Moved);
-    if agent.is_none() && tools.is_none() && !refused {
+    if agent.is_none() && tools.is_none() {
         return Ok(());
     }
     let linked = hosts::linked_environment(&shared.store.db(), handoff.environment_id())
@@ -335,10 +329,6 @@ async fn deliver(
             Tries::Once => Failure::Lasting(error),
             Tries::UntilArrived => answered(error),
         })?;
-    if refused {
-        let told = other.refuse_device_calls(departed_as).await;
-        told.map_err(answered)?;
-    }
     let delivered = match (agent, tools) {
         (Some((id, agent)), set) => {
             let sent = Sent {
@@ -437,7 +427,6 @@ async fn moved_away(shared: &Shared, thread: &Thread, handoff: &Handoff) -> Resu
     if superseded(thread.snapshot().handoff.as_ref(), handoff) {
         return Ok(());
     }
-    shared.device_threads.moved(thread.id())?;
     let agent = crate::agents::of_thread(&shared.store.db(), &shared.home, thread.id())?;
     let Some(agent) = agent else {
         return sets::forget(shared, thread.id());

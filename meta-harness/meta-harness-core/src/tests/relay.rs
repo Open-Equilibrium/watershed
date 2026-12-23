@@ -11,7 +11,7 @@ use super::{Dir, ended, until, within};
 use crate::ToolChoice;
 use crate::config::{HostValues, ServerTools};
 use crate::relay::{Choices, Server, look, serve};
-use crate::service::tools::{filled, maker};
+use crate::service::tools::{Maker, filled, maker};
 use crate::{McpServer, ValueKind};
 
 const PYTHON: &str = "/usr/bin/python3";
@@ -638,20 +638,30 @@ fn a_look_up_uses_the_stored_values_and_refuses_what_only_t3_fills_in() {
 #[test]
 fn a_thread_t3_made_names_the_thread_it_came_from() {
     let message = |by: &str, at: &str, from: &str| json!({"createdBy": by, "createdAt": at, "senderThreadId": from});
-    let made = |by: &str, parent: Value, messages: &[Value]| {
+    let made_over = |link: Value, by: &str, parent: Value, messages: &[Value]| {
         maker(&json!({
-            "thread": {"createdBy": by, "lineage": {"parentThreadId": parent}},
+            "thread": {"createdBy": by, "lineage": {"parentThreadId": parent}, "linkOrigin": link},
             "messages": messages,
         }))
     };
+    let made =
+        |by: &str, parent: Value, messages: &[Value]| made_over(Value::Null, by, parent, messages);
     let first = message("agent", "2026-01-01T00:00:00Z", "parent");
     let later = message("agent", "2026-01-02T00:00:00Z", "other");
-    let parent = Some("parent".to_owned());
+    let parent = Maker::Thread("parent".to_owned());
     assert_eq!(made("agent", json!("parent"), &[]), parent);
     assert_eq!(
         made("agent", Value::Null, &[later.clone(), first.clone()]),
         parent
     );
-    assert_eq!(made("agent", Value::Null, &[]), None);
-    assert_eq!(made("user", Value::Null, &[first]), None);
+    assert_eq!(made("agent", Value::Null, &[]), Maker::Person);
+    let one = [first];
+    assert_eq!(made("user", Value::Null, &one), Maker::Person);
+    let link = || json!({"sessionId": "s", "label": "a", "access": "auto"});
+    for by in ["user", "agent"] {
+        let arrived = made_over(link(), by, Value::Null, &one);
+        assert_eq!(arrived, Maker::Unknown, "{by}: only its own host knows");
+    }
+    let copy = made_over(link(), "user", json!("parent"), &[]);
+    assert_eq!(copy, parent, "a fork of an arrived thread");
 }

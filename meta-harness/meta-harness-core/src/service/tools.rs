@@ -57,7 +57,8 @@ pub(crate) async fn inherited(
     Ok(None)
 }
 
-pub(super) enum Maker {
+#[derive(Debug, PartialEq)]
+pub(crate) enum Maker {
     Thread(String),
     Person,
     Unknown,
@@ -75,8 +76,7 @@ pub(super) async fn made_by(
             .await?;
         while let Some(message) = stream.recv().await {
             if message["kind"] == "snapshot" {
-                let maker = maker(&message["projection"]);
-                return Ok(maker.map_or(Maker::Person, Maker::Thread));
+                return Ok(maker(&message["projection"]));
             }
         }
         match stream.failure() {
@@ -89,16 +89,21 @@ pub(super) async fn made_by(
         .map_err(|_| "T3 did not answer in time.".to_owned())?
 }
 
-pub(crate) fn maker(projection: &Value) -> Option<String> {
+pub(crate) fn maker(projection: &Value) -> Maker {
     let thread = &projection["thread"];
-    let parent = &thread["lineage"]["parentThreadId"];
+    if let Some(parent) = thread["lineage"]["parentThreadId"].as_str() {
+        return Maker::Thread(parent.to_owned());
+    }
+    if !thread["linkOrigin"].is_null() {
+        return Maker::Unknown;
+    }
     let sender = || {
         let messages = projection["messages"].as_array()?.iter();
         let first = messages.min_by_key(|message| message["createdAt"].as_str())?;
         let made = thread["createdBy"] == "agent" && first["createdBy"] == "agent";
         first["senderThreadId"].as_str().filter(|_| made)
     };
-    parent.as_str().or_else(sender).map(str::to_owned)
+    sender().map_or(Maker::Person, |sender| Maker::Thread(sender.to_owned()))
 }
 
 pub(super) async fn look_up(shared: &Shared, name: &str) -> Result<ServerTools, String> {

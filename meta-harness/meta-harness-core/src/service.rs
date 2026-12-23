@@ -24,6 +24,7 @@ pub(crate) mod carry;
 pub(crate) mod config;
 mod device_calls;
 pub(crate) mod followed;
+mod freed;
 pub(crate) mod listener;
 mod preview;
 pub(crate) mod sets;
@@ -35,7 +36,7 @@ use crate::api::{
 use crate::backlog::{self, MOST_BYTES};
 use crate::config::{Homes, Person, provider_instances, sign_out_codex};
 use crate::device_threads::{DeviceThreads, Pairing};
-use crate::hosts::{self, Access, Links};
+use crate::hosts::{self, Access, ClientKind, Links};
 use crate::store::{Store, now_ms};
 use crate::thread::{Leaving, Resumed, Watching};
 use crate::thread_list::ThreadLedger;
@@ -151,7 +152,13 @@ impl Service {
         let liq = format!("liq{}", std::env::consts::EXE_SUFFIX);
         let liq = config.relay.with_file_name(liq);
         let device_threads = DeviceThreads::new(&config.home, config.relay.clone());
-        if let Err(error) = device_threads.renew() {
+        let linked = hosts::clients(&store.db())?;
+        let linked = linked.iter().any(|client| client.kind == ClientKind::Host);
+        let noted = device_threads.renew().and_then(|()| match linked {
+            true => device_threads.linked(),
+            false => Ok(()),
+        });
+        if let Err(error) = noted {
             eprintln!("meta: {error}");
         }
         let relay = crate::relay::Relay {
@@ -228,6 +235,7 @@ impl Service {
         carry::resume(&shared);
         carry::detach(&shared, agents::keep_listed(shared.clone()));
         carry::detach(&shared, sets::keep(shared.clone()));
+        carry::detach(&shared, freed::keep_told(shared.clone()));
         let retrying = shared.clone();
         let retry = tokio::spawn(async move {
             tokio::join!(
@@ -351,13 +359,15 @@ async fn serve(
         Some(Admission::Session(caller, owner)) => {
             let session = Arc::new(Session {
                 shared: shared.clone(),
-                client: owner.clone().unwrap_or(client),
+                client: owner.as_ref().map_or(client, |owner| owner.client.clone()),
+                pairing: owner.clone().filter(|_| caller == Caller::Device),
                 caller,
                 projects: Mutex::default(),
                 previews: preview::Previews::default(),
                 viewers: browser::Viewers::default(),
             });
             let _client = shared.followed.join();
+            let owner = owner.map(|owner| owner.client);
             converse(socket, session, owner, ends, revocations).await;
         }
         Some(Admission::Paired(token, access)) => {
@@ -599,6 +609,7 @@ fn watch_items<T: Clone + Serialize + Send + Sync + 'static>(
 struct Session {
     shared: Arc<Shared>,
     client: String,
+    pairing: Option<Pairing>,
     caller: Caller,
     projects: Mutex<HashMap<String, Project>>,
     previews: preview::Previews,
@@ -670,19 +681,9 @@ impl Session {
         Ok(statuses)
     }
 
-    fn device(&self) -> Result<&str, String> {
-        if self.caller == Caller::Device {
-            Ok(&self.client)
-        } else {
-            Err("Only a paired device can take the calls of a thread.".to_owned())
-        }
-    }
-
-    fn pairing(&self) -> Result<Option<Pairing>, String> {
-        match self.caller {
-            Caller::Device => hosts::pairing(&self.shared.store.db(), &self.client),
-            Caller::Local | Caller::Host(_) => Ok(None),
-        }
+    fn device(&self) -> Result<&Pairing, String> {
+        let pairing = self.pairing.as_ref();
+        pairing.ok_or_else(|| "Only a paired device can take the calls of a thread.".to_owned())
     }
 
     fn setup_client(&self) -> crate::SetupClient {
@@ -755,7 +756,7 @@ impl Session {
             )?),
             Call::Hosts(call) => self.hosts_call(call).await,
             Call::WriteToDeviceLine { connection, data } => {
-                let device = (self.caller == Caller::Device).then_some(self.client.as_str());
+                let device = self.pairing.as_ref();
                 let written = self.shared.device_calls.write(device, &connection, &data);
                 to(written.await?)
             }
@@ -808,6 +809,7 @@ impl Session {
         let shared = &self.shared;
         match call {
             HostsCall::T3Pairing { label } => {
+                shared.device_threads.linked()?;
                 let host = matches!(self.caller, Caller::Host(_)).then_some(self.client.as_str());
                 let environment = self.host().environment_id().await?;
                 let url = self.host().peer_url().await?;
@@ -838,9 +840,9 @@ impl Session {
                 let (_, handle) = self.arrived(&thread).await?;
                 to(adoption::adopted(shared, &handle, &handoff).await?)
             }
-            HostsCall::RefuseDeviceCalls(thread) => {
+            HostsCall::FreeDeviceCalls(thread) => {
                 self.arrived(&thread).await?;
-                to(shared.device_threads.refuse(&thread)?)
+                to(shared.device_threads.free(&thread)?)
             }
             HostsCall::Revoke(name) => {
                 let had_client = shared.links.revoke(&shared.store, &name).await?;
@@ -1046,11 +1048,9 @@ impl Session {
             ProjectCall::Threads => to(project.threads().await?),
             ProjectCall::Find => to(()),
             ProjectCall::Start(start) => {
-                let device = if start.device_calls {
-                    self.device()?;
-                    self.pairing()?
-                } else {
-                    None
+                let device = match start.device_calls {
+                    true => Some(self.device()?.clone()),
+                    false => None,
                 };
                 let (id, thread) = sets::start(&self.shared, &project, start, device).await?;
                 if let Some(thread) = thread {
@@ -1150,11 +1150,11 @@ impl Session {
             ThreadCall::Requests => to(thread.requests()),
             ThreadCall::Fork { turn, thread: id } => {
                 let id = thread.fork(turn, id).await?;
-                sets::branched(&self.shared, &thread, id, self.pairing()?).await
+                sets::branched(&self.shared, &thread, id, self.pairing.clone()).await
             }
             ThreadCall::SideChat(id) => {
                 let id = thread.side_chat(id).await?;
-                sets::branched(&self.shared, &thread, id, self.pairing()?).await
+                sets::branched(&self.shared, &thread, id, self.pairing.clone()).await
             }
             ThreadCall::SetTools {
                 set,

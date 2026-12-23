@@ -334,7 +334,7 @@ pub(crate) enum HostsCall {
         thread: String,
         handoff: String,
     },
-    RefuseDeviceCalls(String),
+    FreeDeviceCalls(String),
     Revoke(String),
     Add {
         address: String,
