@@ -100,6 +100,8 @@ impl Credit {
     }
 }
 
+type Replay = std::vec::IntoIter<ThreadEvent>;
+
 #[derive(Default)]
 pub(crate) struct Outbox {
     pub(crate) pending: Vec<BridgeEvent>,
@@ -139,12 +141,16 @@ impl Outbox {
         self.behind = false;
     }
 
-    fn catch_up(&mut self, missed: Vec<ThreadEvent>, credit: &Credit) {
-        for event in missed {
+    fn catch_up(&mut self, missed: &mut Replay, credit: &Credit) -> bool {
+        while self.pending.len() < PENDING_LIMIT {
+            let Some(event) = missed.next() else {
+                self.pending
+                    .push(crate::convert::event(BridgeEventKind::AgentChanged, 0));
+                return true;
+            };
             self.admit(BridgeEvent::from(event), credit);
         }
-        self.pending
-            .push(crate::convert::event(BridgeEventKind::AgentChanged, 0));
+        false
     }
 
     pub(crate) fn open(&self) -> bool {
@@ -345,6 +351,7 @@ pub(crate) async fn forward<Next: Future<Output = Option<(Missed, Opened)>>>(
     mut deliver: impl FnMut(BridgeEvent) -> bool,
 ) {
     let mut outbox = Outbox::default();
+    let mut replay: Option<Replay> = None;
     loop {
         if credit.is_closed() {
             return;
@@ -352,7 +359,15 @@ pub(crate) async fn forward<Next: Future<Output = Option<(Missed, Opened)>>>(
         if !outbox.send(&credit, &mut deliver) {
             return;
         }
-        if !outbox.open() {
+        if let Some(missed) = &mut replay
+            && outbox.pending.len() < PENDING_LIMIT
+        {
+            if outbox.catch_up(missed, &credit) {
+                replay = None;
+            }
+            continue;
+        }
+        if replay.is_some() || !outbox.open() {
             credit.wait().await;
             continue;
         }
@@ -388,7 +403,7 @@ pub(crate) async fn forward<Next: Future<Output = Option<(Missed, Opened)>>>(
                 };
                 opened = next;
                 match missed {
-                    Missed::Events(events) => outbox.catch_up(events, &credit),
+                    Missed::Events(events) => replay = Some(events.into_iter()),
                     Missed::Everything(snapshot) => outbox.start_over(*snapshot),
                 }
             }

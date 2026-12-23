@@ -276,7 +276,10 @@ fn a_lost_stream_goes_on_from_the_event_that_came_last() {
                 std::future::ready(openings.next())
             },
             Arc::default(),
-            move |event| delivered.send((event.kind, event.snapshot)).is_ok(),
+            move |event| {
+                let item = event.item.map(|item| item.id);
+                delivered.send((event.kind, item, event.snapshot)).is_ok()
+            },
         ));
         let mut next = async || within(deliveries.recv()).await.expect("an event");
         for event in [
@@ -288,28 +291,74 @@ fn a_lost_stream_goes_on_from_the_event_that_came_last() {
             events.send(event).await.expect("sent");
         }
         drop(events);
-        for kind in [
-            BridgeEventKind::ItemStarted,
-            BridgeEventKind::AgentChanged,
-            BridgeEventKind::ItemStarted,
-            BridgeEventKind::ItemStarted,
-            BridgeEventKind::TurnCompleted,
-            BridgeEventKind::AgentChanged,
+        for (kind, item) in [
+            (BridgeEventKind::ItemStarted, Some(1)),
+            (BridgeEventKind::AgentChanged, None),
+            (BridgeEventKind::ItemStarted, Some(2)),
+            (BridgeEventKind::ItemStarted, Some(3)),
+            (BridgeEventKind::TurnCompleted, None),
+            (BridgeEventKind::AgentChanged, None),
         ] {
-            assert_eq!(next().await, (kind, None));
+            assert_eq!(next().await, (kind, item, None));
         }
         assert_eq!(within(points.recv()).await, Some(Some(at(3))));
         again.send(started(4)).await.expect("sent");
         drop(again);
-        assert_eq!(next().await, (BridgeEventKind::ItemStarted, None));
+        assert_eq!(next().await, (BridgeEventKind::ItemStarted, Some(4), None));
         assert_eq!(
             next().await,
-            (BridgeEventKind::FellBehind, Some(snapshot)),
+            (BridgeEventKind::FellBehind, None, Some(snapshot)),
             "what the host no longer remembers comes whole, and only once"
         );
         assert_eq!(within(points.recv()).await, Some(Some(at(5))));
         third.send(started(5)).await.expect("sent");
-        assert_eq!(next().await, (BridgeEventKind::ItemStarted, None));
+        assert_eq!(next().await, (BridgeEventKind::ItemStarted, Some(5), None));
+    });
+}
+
+#[test]
+fn a_long_absence_comes_back_in_order_as_fast_as_liquid_takes_it_and_loses_no_text() {
+    paused_runtime().block_on(async {
+        let credit = Arc::new(Credit::default());
+        let (events, receiver) = tokio::sync::mpsc::channel(1);
+        let (live, again) = tokio::sync::mpsc::channel(1);
+        let missed = (1..=1_000).flat_map(|item| [started(item), delta(item, "text")]);
+        let missed = Missed::Events(missed.collect());
+        let mut opening = Some((missed, opened(again)));
+        let (sender, mut deliveries) = tokio::sync::mpsc::unbounded_channel();
+        let deliver = move |event: BridgeEvent| {
+            let item = event.item.map(|item| item.id);
+            sender.send((event.kind, item)).is_ok()
+        };
+        let resubscribe = move |_| std::future::ready(opening.take());
+        tokio::spawn(forward(
+            opened(receiver),
+            resubscribe,
+            credit.clone(),
+            deliver,
+        ));
+        drop(events);
+        live.send(started(1_001)).await.expect("sent");
+        let mut delivered = Vec::new();
+        loop {
+            settle().await;
+            let before = delivered.len();
+            delivered.extend(std::iter::from_fn(|| deliveries.try_recv().ok()));
+            if delivered.len() == before {
+                break;
+            }
+            assert!(delivered.len() - before <= WINDOW);
+            credit.confirm(delivered.len() as u64);
+        }
+        let mut expected: Vec<_> = (1..=1_000)
+            .flat_map(|item| {
+                [BridgeEventKind::ItemStarted, BridgeEventKind::ContentDelta]
+                    .map(|kind| (kind, Some(item)))
+            })
+            .collect();
+        expected.push((BridgeEventKind::AgentChanged, None));
+        expected.push((BridgeEventKind::ItemStarted, Some(1_001)));
+        assert_eq!(delivered, expected);
     });
 }
 
