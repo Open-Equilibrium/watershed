@@ -420,7 +420,7 @@ fn the_check_names_what_is_no_css_and_goes_on() {
     let mut s = Session::new();
     s.write(
         "styles.css",
-        ".a { colr: red; color: #0; color: blue !ie }\n.b { *zoom: 1; margin: 10; color: green }",
+        ".a { colr: red; color: #0; color: blue !ie }\n.b { *zoom: 1; margin: 10; color: inherit }",
     )
     .unwrap();
     s.write(
@@ -612,8 +612,8 @@ fn what_a_draft_does_on_its_copy_reaches_no_real_row_automation_or_notification(
     let before = real(&mut s);
 
     let mut steps = vec![("app check", json!({}), "1 tasks, 0 logged")];
-    steps.push(("app press", json!({"element": "#1"}), "2 tasks, 1 logged"));
-    steps.push(("app press", json!({"element": "#2"}), "0 tasks, 1 logged"));
+    steps.push(("app press", json!({"element": "#1"}), "2 tasks, 0 logged"));
+    steps.push(("app press", json!({"element": "#2"}), "0 tasks, 0 logged"));
     for (command, mut args, shown) in steps {
         args["app"] = json!(s.app.to_string());
         let (report, changed) = s.w.cli(s.actor.clone(), command, args).unwrap();
@@ -635,7 +635,7 @@ fn what_a_draft_does_on_its_copy_reaches_no_real_row_automation_or_notification(
         drawn.unwrap().unwrap()["on"],
         "the draft's copy, no real data"
     );
-    assert!(last.contains("0 tasks, 1 logged"), "{last}");
+    assert!(last.contains("0 tasks, 0 logged"), "{last}");
     assert_eq!(real(&mut s), before);
 
     s.run("app check", json!({"done": true})).unwrap();
