@@ -486,6 +486,15 @@ fn a_failure_of_an_outdated_question_does_not_count_against_the_changed_one() {
     let (id, question, ask) = d.next();
     assert_eq!(ask.row[0].1, format!("Slow list {MAX_FAILURES}"));
     assert!(d.w.unanswered(&id, question, "It stopped").unwrap());
+    for _ in 1..MAX_FAILURES {
+        assert_eq!(d.w.asks().unwrap()[0].state, AskState::Ready);
+        let (id, question, _) = d.next();
+        assert!(d.w.unanswered(&id, question, "It stopped").unwrap());
+    }
+    let failed = AskState::Failed("It stopped".into());
+    assert_eq!(d.w.asks().unwrap()[0].state, failed);
+    let edited = d.set(&d.name.clone(), Text("Slow list again".into()));
+    assert!(edited.changed.contains(&Changed::Asks));
     assert_eq!(d.w.asks().unwrap()[0].state, AskState::Ready);
 }
 
@@ -707,6 +716,38 @@ fn reverting_a_run_keeps_and_counts_the_values_a_person_changed_since() {
 }
 
 #[test]
+fn an_older_run_is_taken_back_after_a_newer_one_of_the_same_automation() {
+    let mut d = Desk::filling(|_| Vec::new());
+    d.add("Slow list");
+    let first = d.row.clone();
+    d.answers(&[&[90, 10]]).outcome.unwrap();
+    let actions = d.entries().remove(0).actions;
+    d.add("Export breaks");
+    let second = std::mem::replace(&mut d.row, first);
+    d.answers(&[&[90, 10]]).outcome.unwrap();
+    d.w.revert(&owner(), &actions).unwrap();
+    assert_eq!(d.cell(&d.priority.clone()), Empty);
+    d.row = second;
+    assert_eq!(d.cell(&d.priority.clone()), Select(d.high.clone()));
+}
+
+#[test]
+fn a_choice_is_taken_back_although_ai_was_asked_about_the_field_since() {
+    let mut d = Desk::new();
+    d.save(vec![d.fill(&[&d.priority]).into()]).unwrap();
+    let automation = d.automation.clone().unwrap();
+    let chosen = d.choose(&d.high.clone()).action;
+    let cleared = d.set(&d.priority.clone(), Empty).action;
+    d.w.fill_empty_rows(&owner(), &automation).unwrap();
+    assert!(d.waits());
+    d.w.revert(&owner(), &[cleared]).unwrap();
+    assert_eq!(d.cell(&d.priority.clone()), Select(d.high.clone()));
+    assert_eq!(d.mark(), None);
+    d.w.revert(&owner(), &[chosen]).unwrap();
+    assert_eq!(d.cell(&d.priority.clone()), Empty);
+}
+
+#[test]
 fn a_revert_never_changes_whose_value_a_field_holds() {
     let (agent, person) = (true, false);
     let (high, low) = (true, false);
@@ -752,6 +793,52 @@ fn a_revert_never_changes_whose_value_a_field_holds() {
         assert_eq!(d.cell(&d.priority.clone()), option(value), "{steps:?}");
         let sorted = d.w.trial_ask(&d.table, &d.row, &fill).unwrap().is_some();
         assert_eq!(sorted, writer == person, "{steps:?}");
+    }
+}
+
+#[test]
+fn a_converted_field_still_knows_whose_value_it_holds() {
+    let ways = [
+        (true, vec![Kind::Select]),
+        (true, vec![Kind::Select, Kind::Checkbox]),
+        (true, vec![Kind::Text, Kind::Checkbox]),
+        (false, vec![Kind::Text, Kind::Select]),
+    ];
+    for by_agent in [true, false] {
+        for (checkbox, kinds) in &ways {
+            let mut d = Desk::new();
+            let scribe = scribe(&mut d.w, Template::CanManage);
+            let (field, value) = match checkbox {
+                true => (d.urgent.clone(), Checkbox(true)),
+                false => (d.priority.clone(), Select(d.high.clone())),
+            };
+            let request = liquid_core::Request {
+                actor: if by_agent { scribe } else { owner() },
+                origin: liquid_core::Origin::Cli,
+                mutation: SetCell {
+                    block: d.table.clone(),
+                    row: d.row.clone(),
+                    field: field.clone(),
+                    value,
+                },
+            };
+            d.w.apply(request).unwrap();
+            for kind in kinds {
+                let convert = SetFieldKind {
+                    block: d.table.clone(),
+                    field: field.clone(),
+                    kind: *kind,
+                    several: false,
+                };
+                apply(&mut d.w, convert).unwrap();
+            }
+            assert_ne!(d.cell(&field), Empty, "{kinds:?}");
+            let Step::Fill(fill) = d.fill(&[&field]) else {
+                panic!("the step")
+            };
+            let sorted = d.w.trial_ask(&d.table, &d.row, &fill).unwrap().is_some();
+            assert_eq!(sorted, !by_agent, "{kinds:?}");
+        }
     }
 }
 
@@ -989,19 +1076,29 @@ fn a_waiting_row_is_known_as_ones_own_however_the_rows_are_read() {
 
 #[test]
 fn reverting_two_runs_that_wait_for_one_field_leaves_no_waiting_mark() {
-    let mut d = Desk::new();
-    let step = d.fill(&[&d.priority]);
-    let mut actions = Vec::new();
-    for _ in 0..2 {
-        d.automation = None;
-        d.save(vec![step.clone().into()]).unwrap();
-        let automation = d.automation.clone().unwrap();
-        d.w.fill_empty_rows(&owner(), &automation).unwrap();
-        actions.extend(d.entries().remove(0).actions);
+    for later_first in [false, true] {
+        for wider_first in [None, Some(false), Some(true)] {
+            let mut d = Desk::new();
+            let mut actions = Vec::new();
+            for first in [true, false] {
+                d.automation = None;
+                let step = match wider_first {
+                    Some(wider) if wider == first => d.fill(&[&d.priority, &d.urgent]),
+                    _ => d.fill(&[&d.priority]),
+                };
+                d.save(vec![step.into()]).unwrap();
+                let automation = d.automation.clone().unwrap();
+                d.w.fill_empty_rows(&owner(), &automation).unwrap();
+                actions.extend(d.entries().remove(0).actions);
+            }
+            if later_first {
+                actions.reverse();
+            }
+            d.w.revert(&owner(), &actions).unwrap();
+            assert_eq!(d.shown().marks, [], "{later_first} {wider_first:?}");
+            assert!(d.w.asks().unwrap().is_empty());
+        }
     }
-    d.w.revert(&owner(), &actions).unwrap();
-    assert_eq!(d.mark(), None);
-    assert!(d.w.asks().unwrap().is_empty());
 }
 
 #[test]
@@ -1061,6 +1158,73 @@ fn a_row_waits_for_another_computer_by_its_replica_not_by_its_name() {
         assert!(d.waits());
         assert_eq!(d.w.rows_waiting(&table).unwrap(), expected);
     }
+}
+
+#[test]
+fn a_card_waits_in_the_open_column_and_moves_once_ai_filled_it_in() {
+    let mut d = Desk::filling(|_| Vec::new());
+    d.add("Slow list");
+    let (table, row) = (d.table.clone(), d.row.clone());
+    let (priority, urgent) = (d.priority.clone(), d.urgent.clone());
+    let set = SetCell {
+        block: table.clone(),
+        row: row.clone(),
+        field: urgent.clone(),
+        value: Checkbox(true),
+    };
+    apply(&mut d.w, set).unwrap();
+    let column = |d: &mut Desk| {
+        let query = RowQuery {
+            within: vec![Filter {
+                field: urgent.clone(),
+                matches: Match::Is(Checkbox(true)),
+            }],
+            ..all()
+        };
+        let groups = d.w.groups(&table, &query, &priority).unwrap().groups;
+        let holds = |group: &liquid_core::Group| group.rows.iter().any(|known| known.id == row);
+        let mut found = groups.into_iter().filter(holds);
+        let shown = found.next().unwrap();
+        assert!(found.next().is_none(), "one column");
+        (shown.value, shown.count)
+    };
+    assert_eq!(column(&mut d), (Empty, 1));
+    d.answers(&[&[90, 10]]).outcome.unwrap();
+    assert_eq!(column(&mut d), (Select(d.high.clone()), 1));
+    let filled = d.entries().remove(0).actions;
+    d.w.revert(&owner(), &filled).unwrap();
+    assert_eq!(column(&mut d), (Empty, 1));
+}
+
+#[test]
+fn liq_sets_many_waiting_rows_as_an_agent_in_one_step() {
+    let mut d = Desk::filling(|_| Vec::new());
+    let mut rows = Vec::new();
+    for at in 0..200 {
+        d.add(&format!("Ticket {at}"));
+        rows.push(d.row.clone());
+    }
+    let agent = scribe(&mut d.w, Template::CanManage);
+    let ids: Vec<_> = rows.iter().map(ToString::to_string).collect();
+    let asked = serde_json::json!({
+        "table": d.table.to_string(), "rows": ids, "set": ["Priority=High"],
+    });
+    let (_, changed) = d.w.cli(agent, "row set", asked).unwrap();
+    assert!(changed.contains(&Changed::Asks));
+    let set = d.w.history(None, 1).unwrap().remove(0).id;
+    let Step::Fill(fill) = d.fill(&[&d.priority]) else {
+        panic!("the step")
+    };
+    for row in [&rows[0], &rows[199]] {
+        d.row = row.clone();
+        assert_eq!(d.cell(&d.priority.clone()), Select(d.high.clone()));
+        assert_eq!(d.mark(), None);
+        let sorted = d.w.trial_ask(&d.table, row, &fill).unwrap();
+        assert_eq!(sorted, None, "no example a person sorted");
+    }
+    d.w.revert(&owner(), &[set]).unwrap();
+    let shown = d.w.rows(&d.table, &all()).unwrap().rows;
+    assert!(shown.iter().all(|row| row.cell(&d.priority).is_none()));
 }
 
 #[test]
