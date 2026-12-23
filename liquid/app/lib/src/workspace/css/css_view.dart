@@ -46,7 +46,12 @@ class CssViewState()
     with SingleTickerProviderStateMixin {
   late final _assets = CssAssets(widget.app, _loaded);
   late final scene = Scene(
-    AppInk(fonts: CssFonts(), images: _assets.image, settled: _assets.settled),
+    AppInk(
+      fonts: CssFonts(),
+      images: _assets.image,
+      settled: _assets.settled,
+      cut: _cut,
+    ),
   );
   late final elements = CssElements(scene);
   late final _events = CssEvents(
@@ -102,6 +107,7 @@ class CssViewState()
   var _beating = false;
   var _beat = 0;
   var _broken = false;
+  final _notices = <String>{};
   var _turn = 0;
   int _asked = 0;
   var _shown = false;
@@ -207,6 +213,13 @@ class CssViewState()
     }
   }
 
+  void _cut(String notice) {
+    if (!_notices.add(notice)) return;
+    scheduleMicrotask(() {
+      if (mounted) widget.app.refused(notice);
+    });
+  }
+
   void _loaded(CssFonts fonts) {
     scene.ink
       ..fonts = fonts
@@ -278,6 +291,7 @@ class CssViewState()
     _framing = false;
     _beating = false;
     _measured = 0;
+    _notices.clear();
     _timers.clear();
     elements.reset();
     _files.release();
@@ -492,7 +506,7 @@ class CssViewState()
         box,
         replay(
           frame['draw']! as List<Object?>,
-          AppInk(fonts: scene.ink.fonts, images: _assets.image),
+          AppInk(fonts: scene.ink.fonts, images: _assets.image, cut: _cut),
         ),
       );
     }

@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/workspace/css/css_view.dart';
 
 import 'css_conformance/cases.dart';
 import 'css_conformance/page.dart';
@@ -39,7 +40,7 @@ void main() {
         final page = CasePage(tester, worker, item, 400, dark: false, scale: 1);
         await page.open(files);
         refusal = page.refusal;
-        if (refusal == null) await _drawn(tester);
+        if (find.byType(CssView).evaluate().isNotEmpty) await _drawn(tester);
         await page.close();
       }
       final (spent, grown) = (watch.elapsed, ProcessInfo.currentRss - before);

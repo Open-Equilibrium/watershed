@@ -17,7 +17,9 @@ import 'css_value.dart';
 
 (ui.Picture, bool) replay(List<Object?> commands, AppInk ink) {
   final made = Replay(ink);
-  final picture = ink.record((canvas) => made.run(commands, canvas, ink));
+  final picture = ink.inCanvas(
+    () => ink.record((canvas) => made.run(commands, canvas, ink)),
+  );
   return (picture, made.isolated);
 }
 

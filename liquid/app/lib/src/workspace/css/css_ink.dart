@@ -40,11 +40,16 @@ Rect snapped(Rect rect, Offset away) {
 }
 
 const _tail = 0.25;
+const _boxesCut =
+    'This App draws too much at once. Liquid leaves out the rest of its boxes.';
+const _canvasCut =
+    'A canvas of this App draws too much at once. Liquid leaves out the rest of it.';
 
 final class AppInk({
   required var CssFonts fonts,
   required final ImageSource images,
   final bool Function(String name) settled = _always,
+  final void Function(String notice)? cut,
 }) {
   double ratio = 1;
   Map<String, Drawing> drawings = const {};
@@ -58,7 +63,9 @@ final class AppInk({
   var _filterLayers = maxFilterLayers;
   var _repeats = maxRepeatWork;
 
-  final _work = Work();
+  var _canvas = false;
+
+  late final _work = Work(() => cut?.call(_canvas ? _canvasCut : _boxesCut));
   final _passing = <ui.Picture>[];
 
   static bool _always(String name) => true;
@@ -87,6 +94,15 @@ final class AppInk({
   }
 
   ui.Picture record(void Function(Canvas canvas) draw) => _work.record(draw);
+
+  T inCanvas<T>(T Function() draw) {
+    _canvas = true;
+    try {
+      return draw();
+    } finally {
+      _canvas = false;
+    }
+  }
 
   T ahead<T>(T Function() draw) => _work.ahead(draw);
 

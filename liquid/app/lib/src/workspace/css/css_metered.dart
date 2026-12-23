@@ -8,7 +8,7 @@ import 'css_limits.dart';
 
 final class const Spent() implements Exception;
 
-final class Work() {
+final class Work([final void Function()? _ended]) {
   var left = maxWork;
   var _ahead = maxWork;
 
@@ -21,7 +21,10 @@ final class Work() {
   void renew() => left = _ahead = maxWork;
 
   void spend([int cost = 1]) {
-    if (cost > left) throw const Spent();
+    if (cost > left) {
+      _ended?.call();
+      throw const Spent();
+    }
     left -= cost;
   }
 
