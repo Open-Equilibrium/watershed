@@ -4,7 +4,7 @@
 
 ## Run
 
-With [build prerequisites](../TESTING.md#development-toolchain) and the [pinned Flutter release](app/pubspec.yaml), run `flutter run -d macos` from `liquid/app`. Liquid reopens the last Workspace under `~/Library/Application Support/Liquid/` (initially `Workspace/`). Keys stay in the keychain. Development builds use ad hoc signing. Releases require Developer ID, hardening and notarization without the App Sandbox.
+With [build prerequisites](../TESTING.md#development-toolchain), the Office viewer they install and the [pinned Flutter release](app/pubspec.yaml), run `flutter run -d macos` from `liquid/app`. Liquid reopens the last Workspace under `~/Library/Application Support/Liquid/` (initially `Workspace/`). Keys stay in the keychain. Development builds use ad hoc signing. Releases require Developer ID, hardening and notarization without the App Sandbox.
 
 Agents require [Meta-Harness](../meta-harness/README.md) and a signed-in provider such as Claude Code or Codex. Set `META_HARNESS_HOME` to an absolute path to override `~/.meta-harness`. The start page works without the service and the sidebar explains connection failures. Quitting Liquid leaves the service and agents running.
 

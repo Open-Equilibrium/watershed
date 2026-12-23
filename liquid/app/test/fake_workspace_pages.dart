@@ -42,6 +42,9 @@ extension _FakePages on FakeWorkspace {
         }
         tree.insert(at, page);
         _changed(BridgeResource(kind: .pages, area: mutation.area));
+        if (mutation.view case final view?) {
+          _firstTable(page.id, view);
+        }
         return _done(page: page.id);
       case .renamePage || .setPageIcon:
         final icon = mutation.kind == .setPageIcon;
@@ -66,6 +69,42 @@ extension _FakePages on FakeWorkspace {
           );
         }
         return _done();
+      case .createPageFrom || .editTemplate
+          when shipped.any((entry) => entry.id == mutation.template):
+        final entry = shipped.singleWhere(
+          (entry) => entry.id == mutation.template,
+        );
+        final edited = mutation.kind == .editTemplate;
+        if (edited) shipped.remove(entry);
+        return _made(mutation, entry.title, entry.icon, template: edited);
+      case .setTemplateRemoved:
+        final at = shipped.indexWhere((entry) => entry.id == mutation.template);
+        shipped[at] = BridgeTemplateEntry(
+          id: shipped[at].id,
+          title: shipped[at].title,
+          icon: shipped[at].icon,
+          removed: mutation.on_,
+        );
+        _changed(const BridgeResource(kind: .templates));
+        return _done();
+      case .leaveAutomationsOff:
+        for (final came in [...automations]) {
+          if (came.cameWith != mutation.page) continue;
+          _replaceAutomation(
+            came.id,
+            (kept) => BridgeWorkspaceAutomation(
+              id: kept.id,
+              setup: kept.setup,
+              on_: kept.on_,
+              owner: kept.owner,
+              role: kept.role,
+              missing: kept.missing,
+            ),
+          );
+        }
+        return _done();
+      case .setTemplateTables:
+        return _done();
       case .duplicatePage || .createPageFrom:
         final from = mutation.kind == .duplicatePage
             ? mutation.page!
@@ -76,21 +115,15 @@ extension _FakePages on FakeWorkspace {
               if (page.id == from) (area, page),
         ].single;
         final template = mutation.kind == .duplicatePage && mutation.on_;
-        final into = mutation.area ?? area;
-        final page = BridgePage(
-          id: _idOr(mutation.id),
-          parent: template ? null : mutation.parent,
-          title: mutation.kind == .duplicatePage && !template
+        return _made(
+          mutation,
+          mutation.kind == .duplicatePage && !template
               ? '${source.title} copy'
               : source.title,
-          icon: source.icon,
+          source.icon,
+          area: area,
           template: template,
-          protected: false,
         );
-        pages[into]!.add(page);
-        views[page.id] = [];
-        _changed(BridgeResource(kind: .pages, area: into));
-        return _done(page: page.id);
       case .deletePage:
         final area = _areaOf(mutation.page!);
         final tree = pages[area]!;
@@ -223,12 +256,42 @@ extension _FakePages on FakeWorkspace {
     }
   }
 
+  void _firstTable(String page, String view) => _tablesMutation(
+    mutation(.addDatabaseBlock, page: page, id: view, text: ''),
+  );
+
+  BridgeApplied _made(
+    BridgeMutation mutation,
+    String title,
+    String icon, {
+    required bool template,
+    String? area,
+  }) {
+    final into = mutation.area ?? area!;
+    final page = BridgePage(
+      id: _idOr(mutation.id),
+      parent: template ? null : mutation.parent,
+      title: title,
+      icon: icon,
+      template: template,
+      protected: false,
+    );
+    pages[into]!.add(page);
+    views[page.id] = [];
+    _changed(BridgeResource(kind: .pages, area: into));
+    if (template) {
+      _changed(const BridgeResource(kind: .templates));
+    }
+    return _done(page: page.id);
+  }
+
   BridgeView _withView(
     BridgeView view, {
     String? title,
     BridgeBlockKind? kind,
     String? block,
     List<BridgeTab>? tabs,
+    List<String>? tables,
     (BridgeTile?,)? tile,
   }) => BridgeView(
     id: view.id,
@@ -237,6 +300,7 @@ extension _FakePages on FakeWorkspace {
     kind: kind ?? view.kind,
     kindName: view.kindName,
     tabs: tabs ?? view.tabs,
+    tables: tables ?? view.tables,
     tile: tile == null ? view.tile : tile.$1,
   );
 

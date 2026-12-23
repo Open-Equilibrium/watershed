@@ -69,6 +69,12 @@ pub(super) async fn checkout_and_terminal(host: &remote::Host, home: &Path) {
     let image = thread.read_asset("pixel.png").await.unwrap();
     assert_eq!(image.mime_type, "image/png");
     assert_eq!(image.bytes, pixel);
+    let part = thread.read_asset_part("pixel.png", 1, 3).await.unwrap();
+    assert_eq!((part.size, &*part.bytes), (pixel.len() as u64, &b"PNG"[..]));
+    let rest = thread.read_asset_part("pixel.png", 1, 4096).await.unwrap();
+    assert_eq!(rest.bytes, pixel[1..]);
+    let missing = thread.read_asset_part("missing.dmg", 0, 512).await;
+    assert!(missing.is_err());
     for path in [
         "pixel.png".to_owned(),
         format!("{}/pixel.png", shell.folder),

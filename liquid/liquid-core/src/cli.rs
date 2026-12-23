@@ -120,6 +120,17 @@ impl<'a> Call<'a> {
     }
 }
 
+pub(crate) fn sorting(spec: &str) -> Result<(&str, bool), Failure> {
+    match spec.rsplit_once(':') {
+        None => Ok((spec, false)),
+        Some((name, "asc" | "")) => Ok((name, false)),
+        Some((name, "desc")) => Ok((name, true)),
+        Some((_, order)) => Err(usage(format!(
+            "{order} is no sort direction. Use asc or desc."
+        ))),
+    }
+}
+
 pub(crate) fn usage(message: impl Into<String>) -> Failure {
     Failure::new("usage", message)
 }
@@ -272,12 +283,14 @@ impl<S: Store> Workspace<S> {
             "pages" => self.pages_listed(call),
             "page read" => self.page_read(call),
             "page new" => self.page_new(call),
+            "templates" => self.templates_listed(call),
             "code read" => self.code_read(call),
             "code set" => self.code_set(call),
             "tables" => self.tables_listed(call),
             "sources" => self.sources_listed(call),
             "table rows" => self.rows_listed(call),
             "table read" => self.table_read(call),
+            "view rows" => self.view_rows(call),
             "row add" => self.row_add(call),
             "row set" => self.row_set(call),
             "row rm" => self.row_rm(call),

@@ -6,7 +6,7 @@ use crate::api::database::{
     BridgeTab, BridgeTotal,
 };
 use crate::api::media::BridgeMedia;
-use crate::api::workspace::{BridgeQuery, BridgeView};
+use crate::api::workspace::{BridgeQuery, BridgeResourceKind, BridgeView};
 
 fn text(value: &str) -> BridgeCell {
     written(BridgeCellKind::Text, value)
@@ -96,6 +96,7 @@ fn every_kind_of_cell_comes_back_as_it_was_set() {
             id: lisbon.clone(),
             name: name.into(),
             page: false,
+            shown_id: None,
         }],
         ..cell(BridgeCellKind::Links)
     };
@@ -243,8 +244,9 @@ fn a_cell_that_links_removed_or_foreign_rows_still_changes() {
     assert_eq!(links(&changed), [&*porto]);
     assert_eq!(links(&left), [&*porto]);
     assert!(!space.revert(vec![removed.action]).unwrap().conflict);
-    assert_eq!(links(&changed), [&*porto]);
-    assert_eq!(links(&left), [&*lisbon, &*porto]);
+    for row in [&changed, &left] {
+        assert_eq!(links(row), [&*lisbon, &*porto]);
+    }
 
     point_at(&hotels);
     link(&changed, &ritz, true);
@@ -388,6 +390,62 @@ fn rows_read_in_sorted_filtered_grouped_windows_with_their_totals() {
     space.make(mutation!(RemoveRow, block = &table, row = &ids[2]));
     let left = names(query!(Rows, block = &table));
     assert_eq!(left, ["groceries", "Flat", "Train"]);
+}
+
+#[test]
+fn groups_and_totals_follow_the_tables_their_formulas_use() {
+    let space = Space::new("grouped");
+    let rates = space.table("Rates");
+    let rate = space.field(&rates, "Rate", BridgeFieldKind::Number);
+    let table = space.table("Expenses");
+    let name = first_field(&space, &table);
+    let cost = space.field(&table, "Cost", BridgeFieldKind::Formula);
+    space.make(mutation!(
+        SetFieldFormula,
+        block = &table,
+        field = &cost,
+        text = &format!("SUM({{{rates}.{rate}}})")
+    ));
+    space.make(mutation!(AddRow, block = &table));
+    let view = mutation!(
+        AddTableView,
+        page = &space.page,
+        block = &table,
+        text = "All"
+    );
+    let view = space.make(view).view.unwrap();
+    let total = BridgeFieldTotal {
+        field: cost.clone(),
+        total: BridgeTotal::Sum,
+        formula: None,
+    };
+    for asked in [
+        query!(Groups, block = &table, field = &name),
+        query!(Groups, block = &table, field = &cost),
+        query!(
+            Groups,
+            block = &table,
+            field = &name,
+            totals = vec![total.clone()],
+            limit = 0
+        ),
+        query!(Rows, block = &table, totals = vec![total], limit = 0),
+    ] {
+        let through = BridgeQuery {
+            page: Some(space.page.clone()),
+            view: Some(view.clone()),
+            ..asked.clone()
+        };
+        for asked in [asked, through] {
+            let told = format!("{asked:?}");
+            let follows = space.find(asked).follows;
+            let used = follows
+                .iter()
+                .map(|used| (used.kind, used.block.as_deref()));
+            let rates = (BridgeResourceKind::Table, Some(rates.as_str()));
+            assert_eq!(used.collect::<Vec<_>>(), [rates], "{told}");
+        }
+    }
 }
 
 fn shown(space: &Space, table: &str) -> BridgeView {

@@ -1,3 +1,5 @@
+import 'package:intl/intl.dart';
+
 String formatDuration(int ms) {
   if (ms < 1000) return '$ms ms';
   if (ms < 59950) return '${(ms / 1000).toStringAsFixed(1)} s';
@@ -127,6 +129,8 @@ String formatDayAware(DateTime at, DateTime now) {
   };
 }
 
+String formatDate(DateTime at) => '${at.day} ${shortMonth(at)} ${at.year}';
+
 String formatFullTime(DateTime at) =>
     '${formatClock(at)}, ${at.day} ${monthNames[at.month - 1]} ${at.year}';
 
@@ -151,8 +155,22 @@ String formatAgo(int ms, DateTime now) {
   };
 }
 
+final _grouped = NumberFormat.decimalPattern('en_US');
+
+String grouped(int count) => _grouped.format(count);
+
+String counted(int count, String noun, [String? nouns]) =>
+    '${grouped(count)} ${count == 1 ? noun : nouns ?? '${noun}s'}';
+
 String plural(int count, String noun, [String? nouns]) =>
     '$count ${count == 1 ? noun : nouns ?? '${noun}s'}';
+
+String joinedWithAnd(List<String> parts) => switch (parts) {
+  [] => '',
+  [final only] => only,
+  [final first, final second] => '$first and $second',
+  _ => '${parts.sublist(0, parts.length - 1).join(', ')}, and ${parts.last}',
+};
 
 String capitalized(String text) =>
     '${text[0].toUpperCase()}${text.substring(1)}';

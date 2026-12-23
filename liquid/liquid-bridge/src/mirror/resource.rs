@@ -48,6 +48,7 @@ impl BridgeResource {
             | Kind::LocalModel
             | Kind::Roles
             | Kind::Proposals
+            | Kind::Templates
             | Kind::Reviews
             | Kind::Capabilities => (None, None, None),
         };
@@ -71,6 +72,7 @@ impl BridgeResource {
             Changed::Asks => (Kind::Asks, None, None, None),
             Changed::Roles => (Kind::Roles, None, None, None),
             Changed::Proposals => (Kind::Proposals, None, None, None),
+            Changed::Templates => (Kind::Templates, None, None, None),
             Changed::Reviews => (Kind::Reviews, None, None, None),
             Changed::Capabilities => (Kind::Capabilities, None, None, None),
         };

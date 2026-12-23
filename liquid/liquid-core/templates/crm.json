@@ -1,0 +1,124 @@
+{
+  "title": "CRM",
+  "about": "Follow each deal from the first contact to the handover, with its company and its people.",
+  "tables": [
+    {
+      "id": "deals",
+      "name": "Deals",
+      "fields": [
+        { "id": "name", "name": "Name", "kind": "Text" },
+        {
+          "id": "stage",
+          "name": "Stage",
+          "kind": "Select",
+          "options": [
+            { "id": "new", "name": "New", "color": 0 },
+            { "id": "talking", "name": "Talking", "color": 6 },
+            { "id": "offer", "name": "Offer sent", "color": 4 },
+            { "id": "won", "name": "Won", "color": 5 },
+            { "id": "lost", "name": "Lost", "color": 9 }
+          ]
+        },
+        { "id": "value", "name": "Value", "kind": "Number" },
+        { "id": "company", "name": "Company", "kind": "Link", "table": "companies" },
+        { "id": "next", "name": "Next step", "kind": "Date" },
+        { "id": "notes", "name": "Notes", "kind": "Text" }
+      ],
+      "rows": [
+        { "name": "Your first deal", "stage": "new", "value": 1000 },
+        { "name": "Drag me to Talking", "stage": "new", "value": 2500 }
+      ]
+    },
+    {
+      "id": "companies",
+      "name": "Companies",
+      "fields": [
+        { "id": "name", "name": "Name", "kind": "Text" },
+        { "id": "website", "name": "Website", "kind": "Text" },
+        { "id": "city", "name": "City", "kind": "Text" }
+      ]
+    },
+    {
+      "id": "people",
+      "name": "People",
+      "fields": [
+        { "id": "name", "name": "Name", "kind": "Text" },
+        { "id": "company", "name": "Company", "kind": "Link", "table": "companies" },
+        { "id": "email", "name": "Email", "kind": "Text" },
+        { "id": "phone", "name": "Phone", "kind": "Text" }
+      ]
+    },
+    {
+      "id": "handovers",
+      "name": "Handovers",
+      "fields": [
+        { "id": "name", "name": "Name", "kind": "Text" },
+        { "id": "deal", "name": "Deal", "kind": "Link", "table": "deals" },
+        { "id": "due", "name": "Due", "kind": "Date" },
+        { "id": "done", "name": "Done", "kind": "Checkbox" }
+      ]
+    }
+  ],
+  "views": [
+    {
+      "table": "deals",
+      "tabs": [
+        {
+          "layout": "Board",
+          "group": "@deals.stage",
+          "cards": ["@deals.value", "@deals.company", "@deals.next"]
+        },
+        {
+          "name": "Open deals",
+          "layout": "Table",
+          "filters": [
+            { "field": "@deals.stage", "matches": { "IsNot": { "Select": "@deals.stage.won" } } },
+            { "field": "@deals.stage", "matches": { "IsNot": { "Select": "@deals.stage.lost" } } }
+          ]
+        },
+        { "layout": "Calendar", "date": "@deals.next" }
+      ]
+    },
+    {
+      "title": "Value per stage",
+      "chart": {
+        "kind": "Bar",
+        "source": { "Table": "@deals" },
+        "group": "@deals.stage",
+        "value": { "Sum": "@deals.value" }
+      }
+    },
+    { "table": "companies" },
+    { "table": "people" },
+    { "table": "handovers" }
+  ],
+  "automations": [
+    {
+      "name": "Start a deal",
+      "trigger": { "RowAdded": "@deals" },
+      "conditions": [{ "field": "@deals.stage", "matches": "Empty" }],
+      "steps": [
+        { "Set": { "field": "@deals.stage", "value": { "Select": "@deals.stage.new" } } }
+      ]
+    },
+    {
+      "name": "Hand over a won deal",
+      "trigger": { "FieldChanged": ["@deals", "@deals.stage"] },
+      "conditions": [
+        { "field": "@deals.stage", "matches": { "Is": { "Select": "@deals.stage.won" } } }
+      ],
+      "steps": [
+        {
+          "AddRow": {
+            "table": "@handovers",
+            "cells": [
+              ["@handovers.name", { "Trigger": "@deals.name" }],
+              ["@handovers.deal", "TriggerRow"]
+            ]
+          }
+        },
+        { "Notify": { "message": "{@deals.name} is won. Its handover is ready to plan." } }
+      ]
+    }
+  ]
+}

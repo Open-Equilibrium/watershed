@@ -79,9 +79,10 @@ class SeamLights({
 
   void _lightInView() {
     _waiting.removeWhere((place) => _isSeen(place.change));
+    final sights = _Sights();
     final found = [
       for (final place in _waiting)
-        if (_inView(place.box)) place,
+        if (sights.shows(place.box)) place,
     ];
     if (found.isEmpty) return;
     _waiting.removeAll(found);
@@ -165,27 +166,43 @@ class SeamRun() extends ChangeNotifier implements ValueListenable<double> {
   }
 }
 
-bool _inView(RenderBox? box) {
-  if (box == null || !box.attached || !box.hasSize) return false;
-  var shown = Offset.zero & box.size;
-  RenderObject child = box;
-  for (
-    var parent = child.parent;
-    parent != null && parent is! RenderView;
-    child = parent, parent = parent.parent
-  ) {
-    if (!parent.paintsChild(child)) return false;
-    if (parent.describeApproximatePaintClip(child) case final clip?) {
-      shown = shown.intersect(clip);
-      if (shown.isEmpty) return false;
+typedef _Sight = ({Matrix4 toView, Rect clip});
+
+class _Sights() {
+  final _known = <RenderObject, _Sight?>{};
+
+  _Sight? _of(RenderObject child) {
+    if (_known.containsKey(child)) return _known[child];
+    return _known[child] = _look(child);
+  }
+
+  _Sight? _look(RenderObject child) {
+    final parent = child.parent;
+    if (parent is RenderView) {
+      return (toView: .identity(), clip: Offset.zero & parent.size);
     }
-    final transform = Matrix4.identity();
-    parent.applyPaintTransform(child, transform);
-    shown = MatrixUtils.transformRect(transform, shown);
+    if (parent == null || !parent.paintsChild(child)) return null;
+    final over = _of(parent);
+    if (over == null) return null;
+    var clip = over.clip;
+    if (parent.describeApproximatePaintClip(child) case final own?) {
+      clip = clip.intersect(MatrixUtils.transformRect(over.toView, own));
+      if (clip.isEmpty) return null;
+    }
+    final toView = over.toView.clone();
+    parent.applyPaintTransform(child, toView);
+    return (toView: toView, clip: clip);
   }
-  if (child.parent case RenderView(:final size)) {
-    shown = shown.intersect(Offset.zero & size);
+
+  bool shows(RenderBox? box) {
+    if (box == null || !box.attached || !box.hasSize) return false;
+    final sight = _of(box);
+    if (sight == null) return false;
+    final shown = MatrixUtils.transformRect(
+      sight.toView,
+      Offset.zero & box.size,
+    ).intersect(sight.clip);
+    return shown.width >= math.min(box.size.width, _enoughInView) &&
+        shown.height >= math.min(box.size.height, _enoughInView);
   }
-  return shown.width >= math.min(box.size.width, _enoughInView) &&
-      shown.height >= math.min(box.size.height, _enoughInView);
 }

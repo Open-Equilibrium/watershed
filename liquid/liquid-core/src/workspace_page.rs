@@ -3,7 +3,7 @@ use automerge::transaction::Transactable;
 
 use crate::id::taken;
 use crate::model::{
-    self, APP, AREAS, BLOCK, BLOCKS, KIND, LANGUAGE, NAME, PAGES, SORT, TEXT, TITLE, VIEWS,
+    self, APP, AREAS, BLOCK, BLOCKS, KIND, LANGUAGE, NAME, PAGES, SORT, TABLE, TEXT, TITLE, VIEWS,
 };
 use crate::order::Order;
 use crate::store::Store;
@@ -33,7 +33,11 @@ pub(crate) fn add_view(
     requested: Option<&ViewId>,
 ) -> Result<ViewId, Error> {
     let view = fresh_view(order, requested)?;
-    let field = if kind == BlockKind::App { APP } else { BLOCK };
+    let field = match kind {
+        BlockKind::App => APP,
+        BlockKind::Database => TABLE,
+        _ => BLOCK,
+    };
     model::insert(
         doc,
         VIEWS,
@@ -46,6 +50,7 @@ pub(crate) fn add_view(
         title: String::new(),
         kind,
         tabs: Vec::new(),
+        joined: None,
         tile: None,
     };
     order.insert(sort, placed);

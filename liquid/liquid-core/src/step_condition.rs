@@ -9,7 +9,7 @@ use crate::skipped_step::{SkipReason, StepKind, field_names};
 use crate::store::Store;
 use crate::{
     Automation, AutomationId, AutomationSetup, BlockId, Cell, CellInput, Error, Field, FieldId,
-    FieldKind, Filter, Match, Part, Row, RowId, Step, Value, Workspace, database_query,
+    Filter, Match, Part, Row, RowId, Step, Value, Workspace, database_query, shown_id,
 };
 
 const LONGEST_VALUE: usize = 80;
@@ -72,12 +72,12 @@ pub(crate) fn holds(shown: &Row, condition: &Filter) -> bool {
 pub(crate) fn reads(act: &Step) -> Vec<FieldId> {
     let named = |text: &str| tokens(text).map(FieldId::stored).collect();
     match act {
-        Step::Set { .. } => Vec::new(),
+        Step::Set { .. } | Step::Change { .. } => Vec::new(),
         Step::AddRow { cells, .. } => cells
             .iter()
             .filter_map(|(_, input)| match input {
                 CellInput::Trigger(from) => Some(from.clone()),
-                CellInput::Value(_) => None,
+                CellInput::Value(_) | CellInput::TriggerRow => None,
             })
             .collect(),
         Step::CreatePage { title, .. } => title.iter().cloned().collect(),
@@ -107,7 +107,14 @@ pub(crate) fn condition_text(fields: &[Field], condition: &Filter) -> String {
     let Some(field) = known(fields, &condition.field) else {
         return "a deleted field is met".into();
     };
-    let shown = |value: &Cell| quoted(&value_of(Some(value), field).to_string());
+    let shown = |value: &Cell| match value {
+        Cell::Number(number) if !field.prefix.is_empty() => {
+            quoted(&shown_id::written(&field.prefix, *number as u64))
+        }
+        Cell::Links(rows) if rows.len() == 1 => "the chosen row".into(),
+        Cell::Links(rows) => format!("the {} chosen rows", rows.len()),
+        _ => quoted(&value_of(Some(value), field).to_string()),
+    };
     let checked = |yes: bool| if yes { "is checked" } else { "is not checked" }.to_owned();
     let dated = |value: &Cell| matches!(value, Cell::Date(_));
     let said = match &condition.matches {
@@ -117,12 +124,15 @@ pub(crate) fn condition_text(fields: &[Field], condition: &Filter) -> String {
         Match::IsNot(Cell::Checkbox(yes)) => checked(!yes),
         Match::Is(value) => format!("is {}", shown(value)),
         Match::IsNot(value) => format!("is not {}", shown(value)),
+        Match::ThisRow => "is this row".into(),
+        Match::AnyOf(values) => format!("contains any of {}", shown(values)),
+        Match::AllOf(values) => format!("contains all of {}", shown(values)),
+        Match::NoneOf(values) => format!("contains none of {}", shown(values)),
         Match::Contains(text) => format!("contains {}", quoted(text)),
         Match::Above(value) if dated(value) => format!("is after {}", shown(value)),
         Match::Below(value) if dated(value) => format!("is before {}", shown(value)),
         Match::Above(value) => format!("is more than {}", shown(value)),
         Match::Below(value) => format!("is less than {}", shown(value)),
-        Match::ThisRow => "is this row".into(),
         Match::Between(from, to) => format!("is between {} and {}", quoted(from), quoted(to)),
     };
     format!("{} {said}", quoted(&field.name))
@@ -137,31 +147,6 @@ fn only_if_text(fields: &[Field], conditions: &[Filter]) -> String {
 }
 
 impl<S: Store> Workspace<S> {
-    pub(crate) fn check_condition(
-        &mut self,
-        table: &BlockId,
-        condition: &Filter,
-    ) -> Result<(), Error> {
-        if matches!(condition.matches, Match::Between(..) | Match::ThisRow) {
-            return Err(Error::WrongKind);
-        }
-        let doc = self.table_doc(table)?;
-        if crate::database::field_kind(doc, table, &condition.field)? != FieldKind::Formula {
-            return database_query::check_filter(doc, table, condition);
-        }
-        match condition.matches {
-            Match::Is(Cell::Number(number))
-            | Match::IsNot(Cell::Number(number))
-            | Match::Above(Cell::Number(number))
-            | Match::Below(Cell::Number(number))
-                if !number.is_finite() =>
-            {
-                Err(Error::WrongKind)
-            }
-            _ => Ok(()),
-        }
-    }
-
     pub(crate) fn unmet(
         &mut self,
         table: &BlockId,

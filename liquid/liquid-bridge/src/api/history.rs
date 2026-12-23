@@ -151,6 +151,7 @@ pub struct BridgeReverted {
     pub purged: bool,
     pub later_action: Option<String>,
     pub later_title: Option<String>,
+    pub page: Option<String>,
 }
 
 impl LiquidWorkspace {
@@ -175,11 +176,14 @@ impl LiquidWorkspace {
             purged: false,
             later_action: None,
             later_title: None,
+            page: None,
         };
         match self.change(|workspace, owner| workspace.revert(owner, &actions)) {
             Ok(applied) => answer.action = Some(applied.action.mirror()),
             Err(Error::Conflict) => {
                 answer.conflict = true;
+                let page = self.ask(|workspace| workspace.page_holding(&actions))?;
+                answer.page = page.map(Mirror::mirror);
                 if let Some((id, title)) = self.ask(|workspace| workspace.later_change(&actions))? {
                     answer.later_action = Some(id.mirror());
                     answer.later_title = Some(title);
@@ -236,9 +240,8 @@ impl LiquidWorkspace {
 
     pub fn restore(&self, page: String, to: String) -> Result<(), String> {
         let (page, to) = version_at(&page, &to)?;
-        self.change(|workspace, owner| workspace.restore(owner, &page, &to))
+        self.change_maybe(|workspace, owner| workspace.restore(owner, &page, &to).map(Some))
             .map(drop)
-            .map_err(message)
     }
 
     pub fn row_version(&self, page: String, to: String) -> Result<BridgeRowVersion, String> {

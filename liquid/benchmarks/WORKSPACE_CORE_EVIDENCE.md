@@ -15,15 +15,26 @@ Observational evidence for `liquid-core`'s mutation pipeline, `liquid-storage`'s
 | Long Page | the same run | 1,000 Sections, each added after the last; then one read of all the Page's Views in order; then its first Section given a tile and 1,000 more Sections added | the same |
 | Database | the same run | A Database Block of 5,000 rows with a text, number, date and checkbox field, each field and row added last (ADR-0247; at `6aa3f03` after the last one) and each cell set as its own request; then one window of 100 rows, filtered by the checkbox and sorted by the number, and a Board's read: the rows grouped by the checkbox, each group's first 50 sorted by the number | the same |
 | Opening a Table | `/usr/bin/time -l target/release/examples/pipeline_observe --table` | A Table of 10,000 rows with a text and a select field, opened 21 times in a newly opened Workspace with the in-memory store: its first 100 rows, the same window again, then its Board; then the same with 1,000 rows that have a Page, checking that none of the shown rows' Pages is loaded (ADR-0376) | Reading the encrypted replica, bridge and UI |
+| Labels | `/usr/bin/time -l target/release/examples/pipeline_observe --labels` | A Table of 10,000 rows whose select field holds several of its 12 options, one per row and then three: opened 21 times as above, then one label added and one removed in each of 100 rows, each as its own request with a read of the Board after it (ADR-0388) | the same |
+| A View over several Tables | `target/release/examples/joined_observe` after `cargo build --release -p liquid-core --example joined_observe` | 50,000 rows shown three ways: as one Table, as ten Tables of 5,000 and as one large Table with nine of 100; 200 rounds each of a changed cell and the reads that follow it, and of scrolling, with the in-memory store; processor time (ADR-0382) | Loading, bridge and UI |
+| Row IDs | `/usr/bin/time -l target/release/examples/pipeline_observe --ids` | A Table of 50,000 rows with the in-memory store: opened 21 times, 21 rows added, an ID field added, 21 more rows added, then opened 21 times again, each time with one row searched by its ID and filtered by it (ADR-0386) | Reading and writing the encrypted replica, bridge and UI |
 | Markdown import | `/usr/bin/time -l target/release/examples/pipeline_observe --markdown` | 200 Markdown files of 527 KiB together, each with two headings, 40 to-dos with bold, italic and a link to the next file, a thematic break, a table and a code block, imported into one folder as one Action with the in-memory store; then the folder's Page exported again with its subpages | Reading files, attachments, bridge and UI |
 | Durable typing | `/usr/bin/time -l target/release/examples/replica_observe` after `cargo build --release -p liquid-storage --example replica_observe` | 2,000 keystrokes appended to one Section in an encrypted replica, each its own Action and durable commit; then 1,000 Sections on that Page | Bridge and UI |
 | Reopening a long Page | `/usr/bin/time -l target/release/examples/replica_observe <path>` with the path that run printed | A new process opens the replica, finds the Page through its area and reads all its 1,001 Views in order | the same |
 | Attachment | `/usr/bin/time -l target/release/examples/replica_observe --attachment` | A 256 MiB file added to a new encrypted replica in 1 MiB parts, each its own durable commit, with its SHA-256; then read back part by part (ADR-0305) | Reading the file from disk, bridge and UI |
 | Whiteboard | `/usr/bin/time -l target/release/examples/replica_observe --whiteboard` | 2,000 strokes of 150 points drawn on a Whiteboard in an encrypted replica, each its own edit and durable commit; the Page closed and the board read whole; then a second board filled to its cap of 1,000,000 points, 100 strokes of 10,000, and read whole (ADR-0306) | Outlining and drawing strokes, bridge and UI |
-| Typing in the app | `flutter drive --driver=test_driver/integration_test.dart --target=integration_test/typing_latency_test.dart -d macos --profile` in `liquid/app` | A new encrypted replica with a Page of 1,000 Sections, shown by the app; 300 characters typed into its first Section, one every 30 ms, each delivered as the system's text input delivers it; per keystroke the time until its frame is built, how long each frame waited between its vsync and its build, and its raster time; the run holds off App Nap and fails when that wait exceeds 50 ms at p95 | The keyboard and the system's text input before the app gets the text, and compositing and presenting the frame |
+| Typing in the app | `flutter drive --driver=test_driver/integration_test.dart --target=integration_test/typing_latency_test.dart -d macos --profile` in `liquid/app` | A new encrypted replica, shown by the app, once with a Page of 1,000 Sections, once with one Section of 5 Paragraphs and once with one of 5,000; 300 characters typed into the middle Paragraph of the first Section, one every 30 ms, each delivered as the change the system's text input reports; per keystroke the time the edit takes and the time until its frame is built, how long each frame waited between its vsync and its build, its build and its raster time; the run holds off App Nap and fails when that wait exceeds 50 ms at p95 | The keyboard and the system's text input before the app gets the text, and compositing and presenting the frame |
 | Typing in a file | `flutter drive --driver=test_driver/integration_test.dart --target=integration_test/file_typing_test.dart -d macos --profile` in `liquid/app` | The editor of the Files tab, 600 × 600 points, with a Dart file of 500, 5,000 and 50,000 lines, each with and without word wrap; 60 characters typed near its top, one every 30 ms after the frame before, 6 at 50,000 lines; per keystroke the time to take the text and the time to build its frame | The keyboard and the system's text input, Meta-Harness, saving, raster and presenting |
 
 ## Observations
+
+Typing in the app before and after a Section became one line field, on 2026-12-23, one run of 300 keystrokes each, after at `f931d1f77`, profile build, 60 Hz display, load average 14 to 21, in milliseconds. From key to built frame, most of which is the wait for the next vsync, p95 was at most 17.9 ms after.
+
+| Page | Edit p50 / p95, before | after | Frame build p50 / p95, before | after |
+|---|---:|---:|---:|---:|
+| 1,000 Sections of one Paragraph | 0.12 / 0.15 | 0.12 / 0.17 | 0.09 / 0.47 | 0.09 / 0.55 |
+| One Section of 5 Paragraphs | 0.13 / 0.17 | 0.12 / 0.18 | 0.09 / 0.55 | 0.08 / 0.56 |
+| One Section of 5,000 Paragraphs | 0.12 / 0.19 | 0.31 / 0.41 | 0.10 / 1.86 | 0.09 / 0.95 |
 
 Typing in a file, on 2026-12-22, one run each, profile build, load average 12 to 30; median and p95 to build a keystroke's frame, in ms, with one text field for the whole file (`21c151ca0`) and with the [line field](../../GLOSSARY.md#pages-and-navigation):
 
@@ -61,6 +72,22 @@ Before the workload used Sections and held off App Nap, on 2026-11-23 at `0d373b
 | The same 100 rows again: before / none written / 1,000 written | median 99 / 104 / 110 µs | median 102 / 100 / 98 µs | median 103 / 103 / 115 µs |
 | Its Board, first 100 of each group: before / none written / 1,000 written | median 1.27 / 1.06 / 1.01 ms | median 1.28 / 1.17 / 1.13 ms | median 2.01 / 1.00 / 1.11 ms |
 | Peak memory footprint of that process: before / with the 1,000 Pages written in it | 151.5 / 190.3 MB | 171.5 / 192.3 MB | 169.1 / 190.2 MB |
+| Opening a Table of 10,000 rows with one / three labels each (2026-12-23, `0b0170c8a`; load average 9–28 for these five rows) | median 118 / 153 ms, p99 131 / 208 ms | median 116 / 138 ms, p99 141 / 147 ms | median 108 / 155 ms, p99 111 / 202 ms |
+| … the same 100 rows again | median 75 / 79 µs | median 66 / 78 µs | median 60 / 80 µs |
+| … its Board, first 100 of each group | median 1.02 / 1.77 ms | median 1.16 / 1.51 ms | median 0.70 / 1.51 ms |
+| … changing one label, and the Board after that | median 290 / 343 µs, 0.94 / 1.45 ms | median 250 / 304 µs, 0.71 / 1.21 ms | median 243 / 352 µs, 0.68 / 1.46 ms |
+| … peak memory footprint of that process | 199.5 MB | 196.4 MB | 200.4 MB |
+| A View over several Tables, one run (2026-12-22, `aa697948c`), medians for one Table / ten equal / one large and nine small: a changed cell and the window of 100 | 1.57 / 0.84 / 0.74 ms | — | — |
+| … and its Board | 8.6 / 1.5 / 0.9 ms | — | — |
+| … and the window, sorted | 76 / 3.0 / 1.0 ms | — | — |
+| … scrolling: unsorted / sorted / the Board | 0.12 / 53 / 7.1 ms for one Table, 0.16 / 0.4 / 0.24 ms for ten | — | — |
+| … a window with a sum | 30 / 11.5 / 9.5 ms | — | — |
+| Opening a Table of 50,000 rows, first 100: before / with its IDs (2026-12-23, `381b104a9`; load average 13–25 for these rows, so compare only within them) | median 1.18 / 1.41 s | median 1.22 / 1.53 s | median 1.96 / 1.72 s |
+| Adding a row to it: before / with its number | median 665 / 445 µs | median 249 / 449 µs | median 344 / 394 µs |
+| Numbering its 50,000 rows when the ID field is added | 2.58 s | 2.07 s | 3.22 s |
+| Finding a row by its ID, anywhere in the Workspace | median 240 µs, p99 613 µs | median 263 µs, p99 1,451 µs | median 244 µs, p99 555 µs |
+| The same as a filter in the Table | median 3.25 ms | median 2.63 ms | median 2.82 ms |
+| Peak memory footprint of that process | 1.48 GB | 1.65 GB | 1.53 GB |
 | Importing the 200 Markdown files as one Action (2026-11-30, `3d8ee53c`) | 1.56 s | 1.89 s | 1.75 s |
 | Exporting them again as 201 files, at `3d8ee53c` | 117 ms | 129 ms | 124 ms |
 | Peak memory footprint of the import process, at `3d8ee53c` | 146.3 MB | 146.3 MB | 147.0 MB |
@@ -82,6 +109,8 @@ Before the workload used Sections and held off App Nap, on 2026-11-23 at `0d373b
 Each loaded Database Block keeps its rows with their cells as an index beside the Page's document, as the View order is kept, so adding a row does not read every row and a window is filtered and sorted from memory (client architecture rule 13). The maximum while adding rows is the snapshot written after every 1,000 chunks, which grows with the Database. With the Database, the pipeline process holds 25,000 more Actions with their changes in the in-memory store, which accounts for most of its larger footprint.
 
 Opening a Table loads none of its rows' Pages: a row's entry only says whether its Page is written. The cold times before and after row Pages overlap; the load on the machine moves them more than any difference between the two. The larger footprint includes writing the 1,000 Pages.
+
+The snapshot written after a change of 10,000 edits or more keeps the opening as fast after the numbering as before it; without it, the change was replayed at each opening, at a median 3.8 s instead of 1.1 s in one run.
 
 Each loaded Page keeps its View order as an index, so adding a Section at the end reads no View's content, and readers take a window of the order rather than all of it. A Section also writes its first Paragraph's marker; with no tiles left to carry between Sections, an arranged Page adds about as fast as one that is not.
 

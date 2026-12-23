@@ -5,7 +5,6 @@ use automerge::transaction::{CommitOptions, Transactable};
 use automerge::{AutoCommit, ROOT, ReadDoc, ScalarValue};
 
 use crate::model::{self, APPS, AREAS, NAME, PAGES, TABLES};
-use crate::revision_undo::commit_step;
 use crate::source::SOURCES;
 use crate::store::{Store, Write};
 use crate::workspace::{Recorded, header};
@@ -136,7 +135,31 @@ fn keys(doc: &AutoCommit, map: &str) -> Vec<String> {
 fn blank_name(doc: &mut AutoCommit, map: &str, id: &str) -> Result<(), Error> {
     let map = model::child(doc, &ROOT, map).ok_or(Error::NotFound)?;
     let entry = model::child(doc, &map, id).ok_or(Error::NotFound)?;
+    crate::numbering::release(doc, &entry)?;
     Ok(doc.put(&entry, NAME, "")?)
+}
+
+fn commit_step(
+    fork: &mut AutoCommit,
+    message: &str,
+    document: &Document,
+    documents: &mut Vec<Document>,
+    recorded: &mut Recorded,
+) -> Result<(), Error> {
+    let options = CommitOptions::default().with_message(message.to_owned());
+    let Some(made) = fork.commit_with(options) else {
+        return Ok(());
+    };
+    let chunk = fork
+        .get_change_by_hash(&made)
+        .ok_or(Error::NotFound)?
+        .bytes()
+        .into_owned();
+    if !documents.contains(document) {
+        documents.push(document.clone());
+    }
+    recorded.merged.push((document.clone(), made, chunk));
+    Ok(())
 }
 
 impl<S: Store> Workspace<S> {
@@ -220,6 +243,7 @@ impl<S: Store> Workspace<S> {
                 Mutation::CreatePage { .. }
                     | Mutation::DuplicatePage { .. }
                     | Mutation::CreatePageFrom { .. }
+                    | Mutation::EditTemplate { .. }
             )
         ) {
             return Ok(false);
@@ -229,7 +253,7 @@ impl<S: Store> Workspace<S> {
             let Some(change) = doc.get_change_by_hash(hash) else {
                 continue;
             };
-            if patch::touched(&patch::of_change(doc, &change, false))
+            if patch::touched(&patch::of_change(doc, &change))
                 .iter()
                 .any(|(_, key)| key == page.as_str())
             {
@@ -264,7 +288,7 @@ impl<S: Store> Workspace<S> {
     }
 
     fn removed_under(&mut self, page: &PageId) -> Result<Vec<SourceId>, Error> {
-        if self.area_of(page).is_ok() {
+        if self.page_lives(page)? {
             return Ok(Vec::new());
         }
         let Some((area, _)) = self.any_page(page) else {
@@ -395,7 +419,7 @@ impl<S: Store> Workspace<S> {
             recorded.writes.extend(self.forget_starts(table, removed)?);
         }
         let vanished = match target {
-            Purge::Page(page) => self.area_of(page).is_err(),
+            Purge::Page(page) => !self.page_lives(page)?,
             _ => removed,
         };
         let mut marks = match target {
@@ -554,6 +578,7 @@ impl<S: Store> Workspace<S> {
             created: None,
             changed,
             ran: Vec::new(),
+            left: crate::Left::default(),
         })
     }
 }

@@ -4,6 +4,7 @@ BridgeStep _onlyIf(BridgeStep step, List<BridgeFilter> onlyIf) => BridgeStep(
   kind: step.kind,
   field: step.field,
   value: step.value,
+  remove: step.remove,
   table: step.table,
   cells: step.cells,
   message: step.message,

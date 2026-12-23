@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../rust/api/database.dart';
 import '../rust/api/workspace.dart';
 import 'follow.dart';
+import 'table_data.dart';
 import 'table_groups.dart';
 import 'windowed_list.dart';
 import 'workspace_state.dart';
@@ -25,6 +26,7 @@ class TableRows({
   required final String? page,
   required final RowsSetup Function() setup,
   required final void Function(Object error) report,
+  final String? view,
 }) extends ChangeNotifier {
   this {
     _window.addListener(notifyListeners);
@@ -40,16 +42,40 @@ class TableRows({
   );
 
   GroupLines? _lines;
+  bool _several = false;
   Map<String, BridgeComputed> _totals = const {};
   int? _allRows;
+  bool _incomplete = false;
 
   GroupLines? get lines => _lines;
   Map<String, BridgeComputed> get totals => _totals;
   int? get allRows => _allRows;
+  bool get incomplete => _incomplete;
 
   int? get count => _window.count;
 
   BridgeRow? at(int index) => _window.at(index);
+
+  BridgeCell? groupAt(int index) => _lines?.groupOf(index)?.value;
+
+  String? keyAt(int index) => switch (_window.peek(index)) {
+    final row? => _lineKey(index, row),
+    null => null,
+  };
+
+  String _lineKey(int index, BridgeRow row) => _several && _lines != null
+      ? '${rowKey(row)}#${groupAt(index)?.text ?? ''}'
+      : rowKey(row);
+
+  int? indexOf(String key) {
+    final group = key.lastIndexOf('#');
+    if (group < 0) return indexWhere((row) => rowKey(row) == key);
+    final id = key.substring(0, group);
+    return _window.indexOf(
+          (index, row) => rowKey(row) == id && _lineKey(index, row) == key,
+        ) ??
+        indexWhere((row) => rowKey(row) == id);
+  }
 
   int? indexWhere(bool Function(BridgeRow row) test) =>
       _window.indexWhere(test);
@@ -60,7 +86,10 @@ class TableRows({
 
   Future<void> reread() => _window.reread();
 
-  Future<void> readTotals(List<BridgeFilter> filters, String? search) async {
+  Future<List<BridgeResource>> readTotals(
+    List<BridgeFilter> filters,
+    String? search,
+  ) async {
     final totals = setup().tab.totals;
     final answer = totals.isEmpty
         ? null
@@ -69,6 +98,7 @@ class TableRows({
               .rows,
               block: block,
               page: page,
+              view: view,
               limit: 0,
               filters: filters,
               search: search,
@@ -78,6 +108,7 @@ class TableRows({
     _totals = {
       for (final total in answer?.totals ?? const []) total.field: total,
     };
+    return answer?.follows ?? const [];
   }
 
   Future<(int, void, List<BridgeRow>)> _read(int start, int limit) async {
@@ -91,6 +122,7 @@ class TableRows({
         .rows,
         block: block,
         page: page,
+        view: view,
         start: start,
         limit: limit,
         sorts: current.sorts,
@@ -99,12 +131,14 @@ class TableRows({
       ),
     );
     if (start == 0) {
-      _followed.sync(answer.follows);
-      await readTotals(current.filters, current.search);
+      _incomplete = answer.incomplete;
+      final totals = await readTotals(current.filters, current.search);
+      _followed.sync([...answer.follows, ...totals]);
       _allRows = current.filters.isEmpty && current.search == null
           ? answer.count
-          : (await state.read(query(.rows, block: block, page: page, limit: 0)))
-                .count;
+          : (await state.read(
+              query(.rows, block: block, page: page, view: view, limit: 0),
+            )).count;
     }
     return (answer.count, null, answer.rows);
   }
@@ -116,12 +150,15 @@ class TableRows({
     RowsSetup current,
   ) async {
     var lines = _lines;
+    final follows = <BridgeResource>[];
     if (start == 0 || lines == null) {
-      final groups = (await state.read(
+      _several = grouped.several;
+      final groups = await state.read(
         query(
           .groups,
           block: block,
           page: page,
+          view: view,
           limit: 0,
           field: grouped.id,
           filters: current.filters,
@@ -129,27 +166,29 @@ class TableRows({
           groupUnit: groupUnitOf(current.tab),
           totals: setup().tab.totals,
         ),
-      )).groups;
+      );
       final tab = setup().tab;
-      await readTotals(current.filters, current.search);
+      final totals = await readTotals(current.filters, current.search);
+      follows.addAll([...groups.follows, ...totals]);
       lines = _lines = GroupLines(
-        groups,
+        groups.groups,
         (value) => folds(tab, value),
         subtotals: tab.totals.isNotEmpty,
       );
       _allRows = current.filters.isEmpty && current.search == null
           ? lines.total
-          : (await state.read(query(.rows, block: block, page: page, limit: 0)))
-                .count;
+          : (await state.read(
+              query(.rows, block: block, page: page, view: view, limit: 0),
+            )).count;
     }
     final rows = <BridgeRow>[];
-    final follows = <BridgeResource>[];
     for (final part in lines.within(start, limit)) {
       final answer = await state.read(
         query(
           .rows,
           block: block,
           page: page,
+          view: view,
           start: part.start,
           limit: part.count,
           sorts: current.sorts,
@@ -162,6 +201,7 @@ class TableRows({
           search: current.search,
         ),
       );
+      _incomplete = answer.incomplete;
       rows.addAll(answer.rows);
       follows.addAll(answer.follows);
     }

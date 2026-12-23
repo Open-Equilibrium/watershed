@@ -6,11 +6,11 @@ use common::*;
 use liquid_core::{
     Applied, AreaId, Attention, AutomationId, AutomationSetup, BlockId, Capability,
     Cell::{self, *},
-    CellInput, Created, Error, FieldId, FieldKind as Kind, Filter, Grant, MAX_AUTOMATION_TEXT,
-    MAX_CONDITIONS,
+    CellInput, Changed, Created, Error, FieldId, FieldKind as Kind, Filter, Found, Grant,
+    MAX_AUTOMATION_TEXT, MAX_CONDITIONS,
     Match::*,
     Mutation::{self, *},
-    Operation, OptionId, Permission, Place, RowId, Sensitive,
+    Operation, OptionId, Permission, Place, RowId, SectionEdit, Sensitive,
     Step::{self, Notify, Set},
     Target, Template,
     Trigger::{self, *},
@@ -138,6 +138,7 @@ fn moving_into_a_group_fires_change_and_test_uses_only_the_last_row() {
         row: first,
         place: Place::After(last),
         group: Some((b.category.clone(), Select(b.review.clone()))),
+        from: None,
     });
     assert_eq!(moved.ran.len(), 1);
     assert_eq!(moved.ran[0].notices, ["Changed"]);
@@ -424,6 +425,53 @@ fn copy_steps_require_matching_types_and_lose_removed_fields() {
 }
 
 #[test]
+fn an_added_row_links_to_the_row_that_started_it() {
+    let mut b = Budget::new();
+    let (to, name) = sheet(&mut b.w, &b.private, "Receipts");
+    let link = field(&mut b.w, &to, "Expense", Kind::Link);
+    let points_at = |table: &BlockId| SetFieldLink {
+        block: to.clone(),
+        field: link.clone(),
+        table: Some(table.clone()),
+    };
+    let add = |table: &BlockId, field: &FieldId| {
+        rule(
+            b.changed(&b.amount),
+            vec![],
+            vec![Step::AddRow {
+                table: table.clone(),
+                cells: vec![(field.clone(), CellInput::TriggerRow)],
+            }],
+        )
+    };
+    let (setup, wrong) = (add(&to, &link), [add(&to, &name), add(&b.t, &b.category)]);
+    for wrong in wrong {
+        assert_eq!(create(&mut b.w, wrong), Err(Error::WrongKind));
+    }
+    assert_eq!(create(&mut b.w, setup.clone()), Err(Error::WrongKind));
+    b.edit(points_at(&to));
+    assert_eq!(create(&mut b.w, setup.clone()), Err(Error::WrongKind));
+    b.edit(points_at(&b.t));
+    create(&mut b.w, setup).unwrap();
+
+    let [_, r, _] = [(); 3].map(|()| b.row());
+    assert!(
+        b.set(&r, &b.amount.clone(), Number(5.)).ran[0]
+            .outcome
+            .is_ok()
+    );
+    let rows = b.w.rows(&to, &all()).unwrap().rows;
+    let linked: Vec<_> = rows.iter().map(|row| row.cell(&link)).collect();
+    assert_eq!(linked, [Some(&Links(vec![r.clone()]))]);
+
+    b.edit(points_at(&to));
+    let failed = b.set(&r, &b.amount.clone(), Number(6.));
+    let reason = "step 1 uses a field whose type was changed";
+    assert_eq!(failed.ran[0].outcome, Err(Error::Refused(reason.into())));
+    assert_eq!(b.w.rows(&to, &all()).unwrap().rows.len(), 1);
+}
+
+#[test]
 fn notices_show_the_names_of_linked_rows() {
     let mut b = Budget::new();
     let (people, name) = sheet(&mut b.w, &b.private, "People");
@@ -592,6 +640,65 @@ fn template_steps_need_read_on_the_source_area_and_apply_on_each_table() {
         );
         assert_eq!(b.w.pages(&b.private).unwrap(), before);
     }
+}
+
+#[test]
+fn what_an_automation_writes_is_found_and_counted_where_it_shows() {
+    let mut b = Budget::new();
+    let page = page(&mut b.w, &b.private.clone(), "Report");
+    let (to, name) = sheet(&mut b.w, &b.private, "Months");
+    let spent = field(&mut b.w, &to, "Spent", Kind::Number);
+    let (trips, _) = sheet(&mut b.w, &b.private, "Trips");
+    let paid = field(&mut b.w, &trips, "Paid", Kind::Link);
+    let r = b.row();
+    b.edit(SetFieldLink {
+        block: trips.clone(),
+        field: paid.clone(),
+        table: Some(b.t.clone()),
+    });
+    let trip = row(&mut b.w, &trips);
+    set_cell(&mut b.w, &trips, &trip, &paid, Links(vec![r.clone()]));
+    let (text, _) = section(&mut b.w, &page, None, "Spent: ");
+    b.edit(EditSection {
+        page: page.clone(),
+        block: text.clone(),
+        edits: vec![SectionEdit::Value {
+            at: 8,
+            formula: format!("SUM({{{to}.{spent}}})"),
+        }],
+    });
+    let steps = vec![
+        Set {
+            field: b.name.clone(),
+            value: Text("Overdue".into()),
+        },
+        Step::AddRow {
+            table: to.clone(),
+            cells: vec![
+                (name, CellInput::Value(Text("Flagged".into()))),
+                (spent, CellInput::Trigger(b.amount.clone())),
+            ],
+        },
+    ];
+    let rule = rule(b.changed(&b.amount), vec![], steps);
+    create(&mut b.w, rule).unwrap();
+    let amount = b.amount.clone();
+    let ran = b.set(&r, &amount, Number(950.)).ran;
+    let mut found = |words: &str, found| -> Vec<String> {
+        let hits = b.w.search(words, found, 10).unwrap();
+        let holder = |id: String| id.split(['/', '#']).next().unwrap().to_owned();
+        hits.into_iter().map(|hit| holder(hit.id)).collect()
+    };
+    let mut overdue = found("overdue", Found::Row);
+    overdue.sort();
+    let mut expected = vec![b.t.to_string(), trips.to_string()];
+    expected.sort();
+    assert_eq!(overdue, expected);
+    assert_eq!(found("flagged", Found::Row), [to.to_string()]);
+    assert_eq!(found("950", Found::Text), [text.to_string()]);
+    let shown = paragraphs(&mut b.w, &page, &text).unwrap();
+    assert_eq!(shown, ["Spent: 950"]);
+    assert!(ran[0].changed.contains(&Changed::Block(page, text)));
 }
 
 #[test]

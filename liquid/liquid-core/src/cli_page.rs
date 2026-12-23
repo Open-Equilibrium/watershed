@@ -6,7 +6,7 @@ use crate::role::Scope;
 use crate::store::Store;
 use crate::{
     AreaId, BlockId, CapabilityRef, Created, Document, Error, Mutation, PageEntry, PageId,
-    Repository, RowId, SourceKind, Workspace, github_view, source_link,
+    Repository, RowId, SourceKind, TemplateEntry, Workspace, github_view, source_link,
 };
 
 const PRIVATE_AREA: &str = "Private";
@@ -60,13 +60,21 @@ impl<S: Store> Workspace<S> {
             let readable = self.may_read(call, &Scope::Page(page.clone()))?;
             return Ok(readable.then_some(page));
         }
-        let Some(row) = RowId::parse(given) else {
-            return Ok(None);
-        };
+        let mut named = Vec::new();
+        if let Some(row) = RowId::parse(given) {
+            let tables = self.readable_tables(call)?.into_iter();
+            named.extend(tables.map(|table| (table.id, row.clone())));
+        } else {
+            for (table, row) in self.rows_with_id(given)? {
+                if self.may_read(call, &Scope::Table(table.clone()))? {
+                    named.push((table, row));
+                }
+            }
+        }
         let mut found = Vec::new();
-        for table in self.readable_tables(call)? {
-            let place = self.visiting(Document::Table(table.id.clone()), |w| {
-                w.place_of_row(&table.id, &row)
+        for (table, row) in named {
+            let place = self.visiting(Document::Table(table.clone()), |w| {
+                w.place_of_row(&table, &row)
             })?;
             found.extend(place.map(|place| (place.page, given.to_owned())));
         }
@@ -90,12 +98,26 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn page_new(&mut self, call: &mut Call) -> Answer {
         let title = call.required("title")?.to_owned();
+        let template = match call.text("template") {
+            Some(given) => Some(self.template_id(call, given)?),
+            None => None,
+        };
         let (area, parent) = self.placement(call)?;
-        let create = Mutation::CreatePage {
-            id: None,
-            area,
-            parent,
-            title,
+        let create = match template {
+            Some(template) => Mutation::CreatePageFrom {
+                area,
+                parent,
+                template,
+                title: Some(title),
+                id: None,
+            },
+            None => Mutation::CreatePage {
+                table: None,
+                id: None,
+                area,
+                parent,
+                title,
+            },
         };
         let applied = self.write_as(call, create)?;
         let mut made = answer(&applied);
@@ -103,6 +125,44 @@ impl<S: Store> Workspace<S> {
             made["page"] = json!(page.to_string());
         }
         Ok(made)
+    }
+
+    fn usable_templates(&mut self, call: &Call) -> Result<Vec<TemplateEntry>, Failure> {
+        let mut usable = Vec::new();
+        for entry in self.templates()?.into_iter().filter(|entry| !entry.removed) {
+            let copying = self.copies_of(&entry.id)?;
+            match self.check_copied(call.permission, copying) {
+                Ok(_) => usable.push(entry),
+                Err(Error::Denied { .. }) => {}
+                Err(error) => return Err(error.into()),
+            }
+        }
+        Ok(usable)
+    }
+
+    fn template_id(&mut self, call: &Call, given: &str) -> Result<PageId, Failure> {
+        let usable = self.usable_templates(call)?.into_iter();
+        let found = usable.map(|entry| (entry.id, entry.title)).collect();
+        pick(given, "template", found)
+    }
+
+    pub(crate) fn templates_listed(&mut self, call: &Call) -> Answer {
+        let mut listed = Vec::new();
+        for entry in self.usable_templates(call)? {
+            let makes = self.template_preview(&entry.id)?;
+            let tables = makes.tables.into_iter().map(|table| table.name);
+            let automations = makes.automations.into_iter().map(|(name, _)| name);
+            listed.push(json!({
+                "id": entry.id.to_string(),
+                "title": entry.title,
+                "about": makes.about,
+                "area": entry.area.map(|area| area.to_string()),
+                "tables": tables.collect::<Vec<_>>(),
+                "shares": makes.shared,
+                "automations": automations.collect::<Vec<_>>(),
+            }));
+        }
+        Ok(Value::Array(listed))
     }
 
     pub(crate) fn placement(

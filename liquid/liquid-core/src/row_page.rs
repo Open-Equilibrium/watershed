@@ -6,12 +6,13 @@ use automerge::{ActorId, AutoCommit, ROOT};
 use sha2::{Digest, Sha256};
 
 use crate::model::{self, BLOCKS, TABLE, TABLES, VIEWS, WRITTEN};
+use crate::numbering;
 use crate::revision::{Part, Parts};
 use crate::store::Store;
 use crate::workspace::{Loaded, Workspace, Written};
 use crate::{
-    AreaId, BlockId, BlockKind, Changed, Dependent, Document, Error, Mutation, PageId, RowId, Used,
-    chart, database,
+    AreaId, BlockId, BlockKind, Changed, Dependent, Document, Error, FieldId, Mutation, PageId,
+    RowId, Used, chart, database,
 };
 
 const ROW: &str = "row";
@@ -86,6 +87,12 @@ pub struct RowPlace {
     pub row: RowId,
     pub title: String,
     pub written: bool,
+}
+
+#[derive(Default)]
+pub(crate) struct Held {
+    rows: HashSet<(BlockId, RowId)>,
+    prefixes: HashSet<(BlockId, FieldId, String)>,
 }
 
 impl<S: Store> Workspace<S> {
@@ -203,7 +210,7 @@ impl<S: Store> Workspace<S> {
 
     fn row_named(&mut self, page: &PageId) -> Result<Option<(BlockId, RowId)>, Error> {
         let mut unread = None;
-        for table in self.tables()? {
+        for table in self.every_table()? {
             let found = self.visiting(Document::Table(table.id.clone()), |w| {
                 let (_, index) = w.table_index(&table.id)?;
                 let mut rows = index.entries().map(|(row, _)| row);
@@ -227,10 +234,11 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn row_title(&mut self, table: &BlockId, row: &RowId) -> Result<String, Error> {
         let doc = self.doc(&Document::Table(table.clone()))?;
-        let first = database::read(doc, table)?.and_then(|read| read.fields.into_iter().next());
-        Ok(first.map_or_else(String::new, |first| {
-            database::any_cell(doc, table, row, &first)
-                .map(|cell| cell.text(&first))
+        let read = database::read(doc, table)?;
+        let title = read.as_ref().and_then(database::Database::title);
+        Ok(title.map_or_else(String::new, |title| {
+            database::any_cell(doc, table, row, title)
+                .map(|cell| cell.text(title))
                 .unwrap_or_default()
         }))
     }
@@ -240,15 +248,15 @@ impl<S: Store> Workspace<S> {
         table: &BlockId,
     ) -> Result<Vec<(PageId, String)>, Error> {
         let (doc, index) = self.table_index(table)?;
-        let first = database::read(doc, table)?.and_then(|read| read.fields.into_iter().next());
+        let read = database::read(doc, table)?;
+        let first = read.as_ref().and_then(database::Database::title);
         Ok(index
             .rows
             .iter()
             .filter(|row| row.written)
             .map(|row| {
-                let title = first
-                    .as_ref()
-                    .and_then(|first| Some(row.cells.get(first.id.as_str())?.text(first)));
+                let title =
+                    first.and_then(|first| Some(row.cells.get(first.id.as_str())?.text(first)));
                 (id_of(table, &row.id), title.unwrap_or_default())
             })
             .collect())
@@ -341,36 +349,36 @@ impl<S: Store> Workspace<S> {
         Ok(())
     }
 
-    pub(crate) fn rows_of(
-        &mut self,
-        documents: &[Document],
-        parts: &Parts,
-    ) -> Result<HashSet<(BlockId, RowId)>, Error> {
-        let mut rows = HashSet::new();
+    pub(crate) fn rows_of(&mut self, documents: &[Document], parts: &Parts) -> Result<Held, Error> {
+        let mut held = Held::default();
         for document in documents {
             let Document::Table(table) = document else {
                 continue;
             };
-            let index = match self.database_index(table) {
+            let (doc, index) = match self.database_index(table) {
                 Err(Error::NotFound) => continue,
-                found => found?.1,
+                found => found?,
             };
-            let found = match parts.get(document) {
+            let rows: Vec<RowId> = match parts.get(document) {
                 Some(Part::Rows { rows, .. }) => {
                     let named = index.named(rows).into_iter();
                     named.map(|row| row.id.clone()).collect()
                 }
                 _ => index.row_ids(),
             };
-            rows.extend(found.into_iter().map(|row| (table.clone(), row)));
+            let prefixes = numbering::prefixes(doc, table)?.into_iter();
+            held.rows
+                .extend(rows.into_iter().map(|row| (table.clone(), row)));
+            held.prefixes
+                .extend(prefixes.map(|(field, prefix)| (table.clone(), field, prefix)));
         }
-        Ok(rows)
+        Ok(held)
     }
 
     pub(crate) fn remark_row_pages(
         &mut self,
         documents: &[Document],
-        before: &HashSet<(BlockId, RowId)>,
+        before: &Held,
         parts: &mut Parts,
     ) -> Result<Vec<Document>, Error> {
         for document in documents {
@@ -379,8 +387,19 @@ impl<S: Store> Workspace<S> {
         let mut written = Written {
             touched: documents.to_vec(),
             ..Written::default()
-        };
-        for (table, row) in self.rows_of(documents, parts)?.difference(before) {
+        }
+        .also(self.settle_ids(documents, Some(&before.prefixes))?);
+        if written.touched.contains(&Document::Workspace)
+            && !documents.contains(&Document::Workspace)
+        {
+            let none = Part::Entries(HashSet::new());
+            parts.insert(Document::Workspace, none);
+        }
+        for (table, row) in self
+            .rows_of(documents, parts)?
+            .rows
+            .difference(&before.rows)
+        {
             let page = Document::Page(id_of(table, row));
             if !self.store.chunks(&page)?.is_empty() {
                 written.touched.push(page);
@@ -405,7 +424,7 @@ impl<S: Store> Workspace<S> {
         Ok(written
             .touched
             .into_iter()
-            .filter(|document| matches!(document, Document::Table(_)))
+            .filter(|document| matches!(document, Document::Table(_) | Document::Workspace))
             .collect())
     }
 
@@ -473,24 +492,6 @@ impl<S: Store> Workspace<S> {
             }
         }
         Ok(kept)
-    }
-
-    pub(crate) fn copy_row_pages(
-        &mut self,
-        from: &BlockId,
-        to: &BlockId,
-        written: &mut Written,
-    ) -> Result<(), Error> {
-        let rows: Vec<RowId> = self.table_index(from)?.1.written_rows().cloned().collect();
-        for (document, doc) in written.new.drain(..) {
-            self.docs.insert(document, Loaded::new(doc, 0));
-        }
-        for row in rows {
-            let source = self.row_page(from, &row)?;
-            let target = self.row_page(to, &row)?;
-            self.copy_views(&source, &target, None, written)?;
-        }
-        Ok(())
     }
 
     pub(crate) fn live_table_area(&mut self, table: &BlockId) -> Result<AreaId, Error> {

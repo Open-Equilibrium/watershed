@@ -7,8 +7,8 @@ import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/role.dart';
 import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/settings_page.dart';
+import 'package:liquid/src/workspace/field_panel.dart' show fieldKindName;
 import 'package:liquid/src/workspace/section/section_model.dart';
-import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'automations_test.dart' show flagLarge;
 import 'core_kit.dart';
@@ -78,42 +78,6 @@ extension on CoreKit {
     core.allowAgent(role: role);
   }
 
-  void sortsWhenEmpty(String field) {
-    change(
-      mutation(
-        .createAutomation,
-        automationSetup: BridgeAutomationSetup(
-          name: 'Sort expenses',
-          trigger: BridgeTrigger(
-            kind: .fieldChanged,
-            table: core.tables.single.id,
-            field: id('amount'),
-          ),
-          conditions: const [],
-          steps: [
-            const BridgeStep(kind: .notify, cells: [], message: 'Changed'),
-            BridgeStep(
-              kind: .notify,
-              cells: const [],
-              message: 'Unsorted',
-              onlyIf: [BridgeFilter(field: field, matches: .empty)],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  void spend(double amount) => change(
-    mutation(
-      .setCell,
-      block: core.tables.single.id,
-      row: id(expenses.first.id),
-      field: id('amount'),
-      cell: cell(.number, number: amount),
-    ),
-  );
-
   Iterable<Object?> get reverted =>
       core.called('revert').map((args) => args['actions']);
 
@@ -144,27 +108,59 @@ Future<CoreKit> revertDialog(
 }
 
 void main() {
-  testWidgets('a stopped run says why', (tester) async {
+  Future<CoreKit> shownRun(
+    WidgetTester tester, {
+    bool typeChanged = false,
+  }) async {
     final kit = CoreKit();
     await kit.show(tester, [TablePart(expenses)]);
-    final added = kit.change(
+    final (table, amount) = (kit.core.tables.single.id, kit.id('amount'));
+    final setup = flagLarge(
+      table,
+      field: amount,
+      steps: [
+        const BridgeStep(kind: .notify, cells: [], message: 'Large'),
+        BridgeStep(
+          kind: .notify,
+          cells: const [],
+          message: 'Paid',
+          onlyIf: [
+            BridgeFilter(
+              field: kit.id('name'),
+              matches: .is_,
+              value: cell(.text, text: 'Rent'),
+            ),
+          ],
+        ),
+      ],
+    );
+    kit.change(mutation(.createAutomation, automationSetup: setup));
+    if (typeChanged) {
+      kit.change(
+        mutation(.setFieldKind, block: table, field: amount, fieldKind: .text),
+      );
+    }
+    kit.change(
       mutation(
-        .addField,
-        block: kit.core.tables.single.id,
-        last: true,
-        text: 'Note',
-        fieldKind: .text,
+        .setCell,
+        block: table,
+        row: kit.id(expenses.first.id),
+        field: amount,
+        cell: typeChanged
+            ? cell(.text, text: '600')
+            : cell(.number, number: 600),
       ),
     );
-    kit.sortsWhenEmpty(added.field!);
-    kit.core.now((bridge) => bridge.revert(actions: [added.action]));
-    kit.spend(600);
     await tap(tester, find.byKey(const Key('sidebar history')));
-    expect(inHistory(find.text('Stopped “Sort expenses”')), findsNWidgets(2));
+    return kit;
+  }
+
+  testWidgets('a stopped run says why', (tester) async {
+    await shownRun(tester, typeChanged: true);
     expectOne(
       find.text(
-        'Its steps changed nothing: the condition of step 2 uses a field that '
-        'was deleted',
+        'Its steps changed nothing: its condition uses “Amount”, whose type '
+        'was changed',
       ),
     );
   });
@@ -172,15 +168,10 @@ void main() {
   testWidgets('a run says which of its steps it skipped and why', (
     tester,
   ) async {
-    final kit = CoreKit();
-    await kit.show(tester, [TablePart(expenses)]);
-    kit
-      ..sortsWhenEmpty(kit.id('category'))
-      ..spend(600);
-    await tap(tester, find.byKey(const Key('sidebar history')));
+    await shownRun(tester);
     expectOne(inHistory(find.textContaining('skipped 1 step')));
     expectOne(
-      find.text('Step 2, show a notification: only if “Category” is empty'),
+      find.text('Step 2, show a notification: only if “Name” is “Rent”'),
     );
   });
 
@@ -260,6 +251,85 @@ void main() {
     await tap(tester, find.text('Restore version…'));
     expectNone(find.text('Show the later change'));
     expect(kit.workspace.pageHistory.value, kit.page);
+  });
+
+  testWidgets('a refused revert of a cell offers the version of the Page that '
+      'shows its Table, one of a Page name offers none', (tester) async {
+    final kit = CoreKit();
+    await kit.show(tester, [TablePart(expenses)]);
+    final table = kit.core.tables.single.id;
+    for (final number in [600.0, 700.0]) {
+      kit.change(
+        mutation(
+          .setCell,
+          block: table,
+          row: kit.id(expenses.first.id),
+          field: kit.id('amount'),
+          cell: cell(.number, number: number),
+        ),
+      );
+      kit.later();
+    }
+    for (final title in ['Budget', 'Costs']) {
+      kit.change(mutation(.renamePage, page: kit.page, text: title));
+      kit.later();
+    }
+    final changes = kit.core.entries();
+    Future<void> refused(int at) async {
+      await tap(tester, inHistory(find.text(changes[at].title)).last);
+      await tap(tester, find.text('Revert…'));
+      await tap(tester, find.text('Revert'));
+      expectOne(find.textContaining('It cannot be reverted cleanly'));
+    }
+
+    await tap(tester, find.byKey(const Key('sidebar history')));
+    await refused(1);
+    expectNone(find.textContaining('Restore version'));
+    await tap(tester, find.text('Show the later change'));
+    await refused(3);
+    await tap(tester, find.text('Restore version…'));
+    expect(kit.workspace.pageHistory.value, kit.page);
+
+    final overview = kit.change(
+      mutation(.createPage, area: kit.core.areas.first.id, text: 'Overview'),
+    );
+    kit.change(
+      mutation(.addTableView, page: overview.page, block: table, text: ''),
+    );
+    kit.workspace.pageHistory.value = null;
+    kit.workspace.history.value = (
+      block: null,
+      name: 'Overview',
+      page: overview.page,
+    );
+    await tester.pumpAndSettle();
+    await refused(3);
+    await tap(tester, find.text('Restore version…'));
+    expect(kit.workspace.pageHistory.value, overview.page);
+  });
+
+  testWidgets('a field in a change reads as its Table names its kind', (
+    tester,
+  ) async {
+    final kit = CoreKit();
+    await kit.show(tester, [TablePart(expenses)]);
+    await tap(tester, find.byKey(const Key('sidebar history')));
+    for (final kind in BridgeFieldKind.values) {
+      final made = kit.change(
+        mutation(
+          kind == .id ? .addIdField : .addField,
+          block: kit.core.tables.single.id,
+          last: true,
+          text: 'New',
+          prefix: kind == .id ? 'EXP' : null,
+          fieldKind: kind == .id ? null : kind,
+        ),
+      );
+      final change = await kit.workspace.workspace.entryChanges(
+        actions: [made.action],
+      );
+      expect(change.single.after, 'New (${fieldKindName(kind)})');
+    }
   });
 
   testWidgets('a revert dismissed while it loads still completes', (

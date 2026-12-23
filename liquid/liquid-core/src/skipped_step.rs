@@ -9,6 +9,7 @@ use crate::{
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum StepKind {
     Set(FieldId),
+    Change(FieldId),
     AddRow(BlockId),
     CreatePage,
     Notify,
@@ -21,6 +22,7 @@ impl StepKind {
     pub(crate) fn of(act: &Step) -> Self {
         match act {
             Step::Set { field, .. } => Self::Set(field.clone()),
+            Step::Change { field, .. } => Self::Change(field.clone()),
             Step::AddRow { table, .. } => Self::AddRow(table.clone()),
             Step::CreatePage { .. } => Self::CreatePage,
             Step::Notify { .. } => Self::Notify,
@@ -93,6 +95,10 @@ impl<S: Store> Workspace<S> {
             StepKind::Set(field) => match known(fields, field) {
                 Some(field) => format!("set {}", quoted(&field.name)),
                 None => "set a deleted field".into(),
+            },
+            StepKind::Change(field) => match known(fields, field) {
+                Some(field) => format!("change {}", quoted(&field.name)),
+                None => "change a deleted field".into(),
             },
             StepKind::AddRow(to) => match self.any_table_name(to) {
                 Some(name) if !name.is_empty() => format!("add a row to {}", quoted(&name)),

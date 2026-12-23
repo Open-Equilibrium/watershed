@@ -11,22 +11,29 @@ import 'package:liquid/src/rust/api/chart.dart';
 import 'package:liquid/src/rust/api/conversation.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/history.dart';
+import 'package:liquid/src/rust/api/joined.dart';
 import 'package:liquid/src/rust/api/local_model.dart';
 import 'package:liquid/src/rust/api/media.dart';
 import 'package:liquid/src/rust/api/replica.dart';
 import 'package:liquid/src/rust/api/role.dart';
 import 'package:liquid/src/rust/api/source.dart';
+import 'package:liquid/src/rust/api/templates.dart';
 import 'package:liquid/src/rust/api/drawing.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
+import 'package:liquid/src/workspace/cell_values.dart'
+    show heldValues, numberValue;
+import 'package:liquid/src/workspace/lookup.dart' show TitleField;
 import 'package:liquid/src/workspace/workspace_state.dart' show mutation;
 import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 
 part 'fake_workspace_blocks.dart';
+part 'fake_workspace_joined.dart';
 part 'fake_workspace_model.dart';
 part 'fake_workspace_pages.dart';
 part 'fake_workspace_queries.dart';
 part 'fake_workspace_roles.dart';
+part 'fake_workspace_several.dart';
 part 'fake_workspace_tables.dart';
 part 'fake_workspace_text.dart';
 
@@ -118,6 +125,9 @@ class FakeWorkspace() with _FakeModel implements LiquidWorkspace {
   @override
   final rows = <String, List<BridgeRow>>{};
   final tables = <BridgeTable>[];
+  final closed = <String>{};
+  final _joined = <String, _Joined>{};
+  final _mixed = <String>{};
   final whiteboards = <String, BridgeDrawing>{};
   final calculations = <String, List<BridgeLine>>{};
   final conversations = <String, BridgeConversation>{};
@@ -214,6 +224,53 @@ class FakeWorkspace() with _FakeModel implements LiquidWorkspace {
   }
 
   final automations = <BridgeWorkspaceAutomation>[];
+  final shipped = <BridgeTemplateEntry>[];
+  final previews = <String, BridgeTemplatePreview>{};
+  final choicesOf = <String, BridgeTemplateChoices>{};
+  var broughtBy = <BridgeTemplateAutomation>[];
+  final copiesAsked = <BridgeCopied>[];
+
+  List<BridgeMissing> missingIn(BridgeAutomationSetup setup) => [
+    for (final step in setup.steps)
+      if (step.assign case final assign?) ...[
+        if (assign.agent?.id == '') .agent,
+        if (assign.thread?.root == '') .project,
+        if (assign.thread?.askAccess ?? false) .access,
+      ],
+  ];
+
+  @override
+  Future<List<BridgeTemplateEntry>> templates() async => [...shipped];
+
+  @override
+  Future<BridgeTemplatePreview> templatePreview({
+    required String template,
+  }) async =>
+      previews[template] ??
+      const BridgeTemplatePreview(
+        title: '',
+        about: '',
+        pages: [],
+        tables: [],
+        shared: [],
+        views: [],
+        automations: [],
+        board: [],
+      );
+
+  @override
+  Future<BridgeTemplateChoices> templateChoices({required String page}) async =>
+      choicesOf[page] ?? const BridgeTemplateChoices(pages: [], parts: []);
+
+  @override
+  Future<List<BridgeTemplateAutomation>> templateAutomations({
+    required String page,
+    required BridgeCopied copied,
+  }) async {
+    copiesAsked.add(copied);
+    return broughtBy;
+  }
+
   final apps = <BridgeAppEntry>[];
   final appSummaries = <String, BridgeApp>{};
   List<BridgeRan> ranNext = const [];
@@ -579,8 +636,13 @@ class FakeWorkspace() with _FakeModel implements LiquidWorkspace {
   Future<List<BridgePending>> toReview() async => .of(pending);
 
   @override
-  Future<BridgeReviewMarks> reviewMarks({required String page}) async =>
-      reviewMarksOf[page] ?? const BridgeReviewMarks(created: null, marks: []);
+  Future<BridgeReviewMarks> reviewMarks({required String page}) async {
+    marksAsked.add(page);
+    return reviewMarksOf[page] ??
+        const BridgeReviewMarks(created: null, marks: []);
+  }
+
+  final marksAsked = <String>[];
 
   @override
   Future<void> keep({required List<String> actions}) async {
@@ -743,6 +805,7 @@ class FakeWorkspace() with _FakeModel implements LiquidWorkspace {
     }
     applied.add(mutation);
     final result =
+        _joinedMutation(mutation) ??
         _rolesMutation(mutation) ??
         _pagesMutation(mutation) ??
         _textMutation(mutation) ??
@@ -804,6 +867,16 @@ class FakeWorkspace() with _FakeModel implements LiquidWorkspace {
   }
 
   Completer<void>? agentWorkGate;
+
+  late BridgeIdOffer Function(String table, String? prefix) idOffer =
+      (table, prefix) => BridgeIdOffer(
+        prefix:
+            prefix ??
+            databases[table]!.name.toUpperCase().padRight(3).substring(0, 3),
+        numbered: false,
+        fromColumn: 0,
+        newNumbers: rows[table]!.length,
+      );
 
   @override
   Future<BridgeAnswer> query({required BridgeQuery query}) async {

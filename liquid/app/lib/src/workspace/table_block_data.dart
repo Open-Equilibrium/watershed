@@ -50,6 +50,29 @@ extension _TableBlockData on _TableBlockState {
         if (mounted) unawaited(_read());
       }, onError: (Object _) {});
 
+  Future<void> _setSeveral(BridgeField field, bool several) async {
+    if (several == field.several) return;
+    if (!several) _fieldMenus.close();
+    final database = _database;
+    if (database == null) return;
+    final rest = several
+        ? null
+        : await askOneValue(
+            context,
+            _data(database, _cells.numbers, _cells.days),
+            field,
+          );
+    if (!several && rest == null) return;
+    await _writeField(
+      _table.change(
+        .setFieldSeveral,
+        field: field.id,
+        text: rest?.field,
+        on: several,
+      ),
+    );
+  }
+
   Future<BridgeApplied> _addFieldWrite(String text, BridgeFieldKind kind) =>
       _table.write(
         _table.change(.addField, text: text, fieldKind: kind, last: true),
@@ -61,7 +84,7 @@ extension _TableBlockData on _TableBlockState {
     BridgeCell cell,
   ) async {
     if (_database case final database?) {
-      final data = _data(database, _cells.numbers, _cells.days);
+      final data = _data(database, _cells.numbers, _cells.days).of(row);
       await data.write(await data.typedCell(row.id, field, cell));
     }
   }
@@ -84,11 +107,23 @@ extension _TableBlockData on _TableBlockState {
   Future<void> _read() async {
     final read = ++_reads;
     try {
-      final answer = await _state.read(query(.database, block: _block));
+      final answer = await _state.read(
+        _overTables
+            ? query(.joinedTables, page: _page, view: widget.view.id)
+            : query(.database, block: _block),
+      );
       if (!mounted || read != _reads) return;
+      final joined = answer.joined;
+      final database = joined == null
+          ? answer.database
+          : joined.tables.isEmpty && !joined.incomplete
+          ? null
+          : BridgeDatabase(
+              name: widget.view.title,
+              fields: [for (final column in joined.columns) column.field],
+            );
       if (_fieldAdded case final field?) {
-        if (answer.database?.fields.any((shown) => shown.id == field) ??
-            false) {
+        if (database?.fields.any((shown) => shown.id == field) ?? false) {
           _fieldAdded = null;
           _toLastField = true;
         } else if (read > _readsAtFieldAdd) {
@@ -96,13 +131,18 @@ extension _TableBlockData on _TableBlockState {
         }
       }
       _update(() {
-        _database = answer.database;
+        _database = database;
+        _joinedTables.value = joined;
         _read1 = true;
         _revision++;
       });
       _fieldMenus.read();
-      unawaited(_readLinks(answer.database));
-      _cells.relocate((id) => _rows.indexWhere((row) => row.id == id));
+      if (joined == null) {
+        unawaited(_readLinks(database));
+      } else {
+        _followTables(joined);
+      }
+      _cells.relocate(_indexOf);
     } on Object catch (error) {
       if (read > _readsAtRowAdd) _rowAdded = false;
       if (read > _readsAtFieldAdd) _fieldAdded = null;

@@ -19,87 +19,126 @@ extension _TableBlockEdits on _TableBlockState {
   }
 
   Future<void> _insertRow(String? after) async {
+    if (_joinedNow case final data?) return _insertInto(data, after);
+    final above = after == null ? null : _rowNamed(after)?.id ?? after;
     try {
-      final added = await _table.write(_table.change(.addRow, after: after));
+      final added = await _table.write(_table.change(.addRow, after: above));
       await _takeFilterValue(added.row!);
     } on Object catch (_) {}
   }
 
   BridgeRow? _rowNamed(String row) {
-    final index = _rows.indexWhere((shown) => shown.id == row);
+    final index = _indexOf(row);
     return index == null ? null : _rows.at(index);
   }
 
-  Future<void> _rowDropped(String row, int rowIndex) async {
+  Future<void> _rowDropped(String line, int rowIndex) async {
     final target = _rows.at(rowIndex);
-    final dragged = _rowNamed(row);
-    if (target == null || dragged == null || target.id == row) return;
+    final dragged = _rowNamed(line);
+    if (target == null || dragged == null || _rows.keyAt(rowIndex) == line) {
+      return;
+    }
+    if (_joinedNow case final data?) {
+      return _movedInView(data, dragged, rowIndex, line: line);
+    }
     final grouped = _grouping;
-    final value = grouped == null
-        ? null
-        : cellOf(target, grouped.id) ?? emptyValue;
+    final value = _valueAt(rowIndex);
+    final from = _groupNamed(line);
     final regroup =
-        grouped != null &&
-        value != null &&
-        !sameGroup(cellOf(dragged, grouped.id) ?? emptyValue, value);
+        grouped != null && value != null && _leaves(line, dragged, value);
+    if (regroup && _groupRefusal(line, value) != null) return;
     try {
       final after = rowIndex == 0 ? null : await _rows.load(rowIndex - 1);
-      final moves = _liveSorts.isEmpty && after?.id != row;
+      final moves = _liveSorts.isEmpty && after?.id != dragged.id;
       if (!moves) {
-        if (regroup) await _setCell(dragged, grouped, value);
+        if (regroup) await _regroup(dragged, grouped, value, from);
         return;
       }
       await _write(
         _table.change(
           .moveRow,
-          row: row,
+          row: dragged.id,
           after: after?.id,
           field: regroup ? grouped.id : null,
           cell: regroup ? value : null,
+          from: regroup && grouped.several ? from : null,
         ),
       );
     } on Object catch (_) {}
   }
 
-  Future<void> _groupDropped(String row, BridgeCell value) async {
+  Future<void> _regroup(
+    BridgeRow row,
+    BridgeField field,
+    BridgeCell group,
+    BridgeCell? from,
+  ) => field.several
+      ? _data(
+          _database!,
+          _cells.numbers,
+          _cells.days,
+        ).regroup(row, field, group, from: from)
+      : _setCell(row, field, group);
+
+  Future<void> _groupDropped(String line, BridgeCell value) async {
     final grouped = _grouping;
-    final dragged = _rowNamed(row);
+    final dragged = _rowNamed(line);
     if (grouped == null || dragged == null) return;
-    if (sameGroup(cellOf(dragged, grouped.id) ?? emptyValue, value)) return;
+    if (_groupRefusal(line, value) != null) return;
+    final from = _groupNamed(line);
+    if (_joinedNow case final data?) {
+      data.regroup(dragged, grouped, value, from: from).ignore();
+      return;
+    }
+    if (!_leaves(line, dragged, value)) return;
     try {
-      await _setCell(dragged, grouped, value);
+      await _regroup(dragged, grouped, value, from);
     } on Object catch (_) {}
   }
 
   Future<void> _removeRow(String row) async {
     if (_rowNamed(row) case final shown?) {
-      await deleteRow(context, _table, shown);
+      await deleteRow(
+        context,
+        TableWriter(widget.views, shown.table ?? _block),
+        shown,
+      );
     }
   }
 
-  void _openRow(String row, {bool aside = false}) =>
-      unawaited(_table.openRow(row, aside: aside));
+  void _openRow(String key, {bool aside = false}) {
+    final (row, database) = (_rowNamed(key), _database);
+    if (row == null || database == null) return;
+    unawaited(
+      _data(database, _cells.numbers, _cells.days).open(row, aside: aside),
+    );
+  }
 
   Future<void> _takeFilterValue(String row) async {
     for (final filter in _liveFilters) {
-      if (filter
-          case BridgeFilter(:final field, :final matches, value: final value?)
-          when (matches == .is_ || matches == .contains) &&
-              (value.kind != .checkbox || value.checked)) {
-        await _table.setCell(row, field, value);
+      if (_database?.fields.byId(filter.field)?.kind == .id) continue;
+      if (filledBy(filter).firstOrNull case final value?) {
+        await _table.setCell(row, filter.field, value);
       }
     }
     await _table.linkHere(row, _liveFilters);
   }
 
-  Future<String> _addOption(BridgeField field, String name, int color) async {
-    final added = await _table.write(
-      _table.change(.addOption, field: field.id, text: name, color: color),
+  Future<String> _addOption(
+    BridgeRow row,
+    BridgeField field,
+    String name,
+    int color,
+  ) async {
+    final table = TableWriter(widget.views, row.table ?? _block);
+    final added = await table.write(
+      table.change(.addOption, field: field.id, text: name, color: color),
     );
     return added.option!;
   }
 
   Future<void> _addRow() async {
+    if (_overTables) return _update(() => _entering = true);
     _rowsWriting++;
     try {
       final added = await _table.write(_table.change(.addRow, last: true));
@@ -114,6 +153,7 @@ extension _TableBlockEdits on _TableBlockState {
   }
 
   void _togglePanel() {
+    if (_overTables) return _openFields();
     if (_panel.isShowing) return _panel.hide();
     _fieldMenus.close();
     _panelOpened++;
@@ -128,6 +168,29 @@ extension _TableBlockEdits on _TableBlockState {
 
   void _menusChanged() {
     if (mounted) _update(() {});
+  }
+
+  NewId? _newId() {
+    final fields = _database?.fields;
+    if (fields == null || fields.any((field) => field.kind == .id)) {
+      return null;
+    }
+    return NewId(
+      fields: fields,
+      offer: (prefix) async =>
+          (await _state.read(query(.idOffer, block: _block, search: prefix)))
+              .idOffer!,
+      onAdd: _addId,
+    );
+  }
+
+  Future<void> _addId(String name, String prefix, String? numbers) async {
+    await _table.ask(
+      _table.change(.addIdField, text: name, prefix: prefix, field: numbers),
+    );
+    if (!mounted) return;
+    _panel.hide();
+    if (_sideways.hasClients) _silently(() => _sideways.jumpTo(0));
   }
 
   Future<void> _addField(String name, BridgeFieldKind kind) async {

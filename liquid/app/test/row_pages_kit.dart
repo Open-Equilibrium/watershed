@@ -15,6 +15,7 @@ BridgeField _field(
   BridgeFieldKind kind, {
   List<BridgeOption> options = const [],
   String? link,
+  String prefix = '',
 }) => BridgeField(
   id: id,
   name: name,
@@ -22,39 +23,47 @@ BridgeField _field(
   options: options,
   formula: '',
   link: link,
+  prefix: prefix,
+  several: link != null,
 );
 
-BridgeRow _row(String id, String title, {String? epic, String? due}) =>
-    BridgeRow(
-      id: id,
-      cells: [
-        BridgeFieldCell(
-          field: 'title',
-          value: cell(.text, text: title),
+BridgeRow _row(
+  String id,
+  String title, {
+  String? epic,
+  String? due,
+  BridgeCell? number,
+}) => BridgeRow(
+  id: id,
+  cells: [
+    if (number != null) BridgeFieldCell(field: 'id', value: number),
+    BridgeFieldCell(
+      field: 'title',
+      value: cell(.text, text: title),
+    ),
+    BridgeFieldCell(
+      field: 'status',
+      value: cell(.select, text: 'open'),
+    ),
+    if (due != null)
+      BridgeFieldCell(
+        field: 'due',
+        value: cell(.date, text: due),
+      ),
+    if (epic != null)
+      BridgeFieldCell(
+        field: 'epic',
+        value: BridgeCell(
+          kind: .links,
+          number: 0,
+          checked: false,
+          files: const [],
+          links: [BridgeLinkedRow(id: epic, name: 'Reliable exports')],
         ),
-        BridgeFieldCell(
-          field: 'status',
-          value: cell(.select, text: 'open'),
-        ),
-        if (due != null)
-          BridgeFieldCell(
-            field: 'due',
-            value: cell(.date, text: due),
-          ),
-        if (epic != null)
-          BridgeFieldCell(
-            field: 'epic',
-            value: BridgeCell(
-              kind: .links,
-              number: 0,
-              checked: false,
-              files: const [],
-              links: [BridgeLinkedRow(id: epic, name: 'Reliable exports')],
-            ),
-          ),
-      ],
-      computed: const [],
-    );
+      ),
+  ],
+  computed: const [],
+);
 
 class TicketKit() extends PageKit {
   this : super(statusBar: true);
@@ -68,23 +77,32 @@ class TicketKit() extends PageKit {
     WidgetTester tester, {
     BridgeLayout layout = .table,
     Map<String, String> written = const {},
+    List<BridgeCell>? ids,
+    String? template,
   }) async {
     final due = DateTime.now().toIso8601String().substring(0, 10);
     await show(tester, [
       TablePart([
-        _row('t1', 'CSV export breaks', epic: 'e1', due: due),
-        _row('t2', 'Quotes are lost', due: due),
+        _row(
+          't1',
+          'CSV export breaks',
+          epic: 'e1',
+          due: due,
+          number: ids?.first,
+        ),
+        _row('t2', 'Quotes are lost', due: due, number: ids?.last),
       ]),
       TablePart([_row('e1', 'Reliable exports')]),
     ]);
     tickets = blockAt(0);
     epics = blockAt(1);
     _name(tickets, 'Tickets', [
+      if (ids != null) _field('id', 'ID', .id, prefix: 'APP'),
       _field('title', 'Title', .text),
       _field('status', 'Status', .select, options: const [_open, _done]),
       _field('due', 'Due', .date),
       _field('epic', 'Epic', .link, link: epics),
-    ]);
+    ], template: template);
     _name(epics, 'Epics', [
       _field('title', 'Title', .text),
       _field('status', 'Status', .select, options: const [_open, _done]),
@@ -111,7 +129,12 @@ class TicketKit() extends PageKit {
     await tester.pumpAndSettle();
   }
 
-  void _name(String table, String name, List<BridgeField> fields) {
+  void _name(
+    String table,
+    String name,
+    List<BridgeField> fields, {
+    String? template,
+  }) {
     fake.databases[table] = BridgeDatabase(name: name, fields: fields);
     final at = fake.tables.indexWhere((known) => known.id == table);
     fake.tables[at] = BridgeTable(
@@ -120,6 +143,7 @@ class TicketKit() extends PageKit {
       name: name,
       icon: '',
       protected: false,
+      template: template,
     );
   }
 

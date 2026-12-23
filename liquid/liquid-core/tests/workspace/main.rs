@@ -4,11 +4,17 @@
 mod common;
 mod conversations;
 mod history;
+mod joined;
+mod joined_changes;
+mod joined_copies;
 mod markdown;
 mod pages;
+mod revert;
+mod row_ids;
 mod row_pages;
 mod tables;
 mod titles;
+mod undo;
 
 use common::*;
 use liquid_core::{BlockKind, Entry, EntryQuery, PageId};

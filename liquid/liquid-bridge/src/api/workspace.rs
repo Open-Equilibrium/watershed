@@ -1,19 +1,23 @@
+use flutter_rust_bridge::frb;
+
 use super::automation::{BridgeAutomationSetup, BridgeRan, BridgeWorkspaceAutomation};
 use super::calculation::{BridgeLine, BridgeLineSetup};
 use super::chart::{BridgeChart, BridgeChartSetup};
 use super::conversation::{BridgeConversation, BridgeConversationThread};
 use super::database::{
-    BridgeCell, BridgeComputed, BridgeDatabase, BridgeFieldKind, BridgeFieldTotal, BridgeFilter,
-    BridgeGroup, BridgeGroupUnit, BridgeLayout, BridgeNumberFormat, BridgeRow, BridgeSort,
-    BridgeTab, BridgeTotal,
+    BridgeCell, BridgeComputed, BridgeDatabase, BridgeFieldCell, BridgeFieldKind, BridgeFieldTotal,
+    BridgeFilter, BridgeGroup, BridgeGroupUnit, BridgeLayout, BridgeNumberFormat, BridgeRow,
+    BridgeSort, BridgeTab, BridgeTotal,
 };
 use super::drawing::{BridgeDrawing, BridgeDrawingEdit, BridgeDrawingStyle};
 use super::history::BridgeActor;
+use super::joined::{BridgeConversion, BridgeJoinedTables};
 use super::media::BridgeMedia;
 use super::role::{
     BridgeAgentRole, BridgeRole, BridgeRoleAllows, BridgeRoleSetup, BridgeSensitive,
 };
 use super::section::{BridgeParagraph, BridgeSectionEdit};
+use super::templates::BridgeCopied;
 
 pub const MAX_WINDOW: i64 = 500;
 
@@ -74,13 +78,25 @@ pub enum BridgeMutationKind {
     DuplicateTable,
     RenameView,
     SetViewTable,
+    SetViewTables,
+    JoinField,
+    JoinValue,
+    NameColumn,
+    ShowColumn,
+    OrderValues,
+    AddColumn,
+    AddViewRow,
+    MoveViewRow,
     DeleteTable,
     RenameDatabase,
     SetTableIcon,
     AddField,
+    AddIdField,
+    SetPrefix,
     RenameField,
     SetFieldFormula,
     SetFieldKind,
+    SetFieldSeveral,
     SetFieldFormat,
     RemoveField,
     SetFieldLink,
@@ -91,6 +107,7 @@ pub enum BridgeMutationKind {
     RemoveRow,
     MoveRow,
     SetCell,
+    ChangeValues,
     LinkRow,
     SetFirstCell,
     CreateAutomation,
@@ -112,6 +129,10 @@ pub enum BridgeMutationKind {
     DuplicatePage,
     CreatePageFrom,
     InsertTemplate,
+    EditTemplate,
+    SetTemplateTables,
+    SetTemplateRemoved,
+    LeaveAutomationsOff,
     DeletePage,
     MovePage,
     CopyBlock,
@@ -169,6 +190,7 @@ pub struct BridgeMutation {
     pub color: i64,
     pub option: Option<String>,
     pub cell: Option<BridgeCell>,
+    pub from: Option<BridgeCell>,
     pub sorts: Vec<BridgeSort>,
     pub filters: Vec<BridgeFilter>,
     pub tab: Option<String>,
@@ -196,9 +218,17 @@ pub struct BridgeMutation {
     pub role_setup: Option<BridgeRoleSetup>,
     pub roles: Vec<String>,
     pub template: Option<String>,
+    pub copied: Option<BridgeCopied>,
     pub source: Option<String>,
     pub table: Option<String>,
     pub agent: Option<String>,
+    pub tables: Vec<String>,
+    pub column: Option<String>,
+    pub value: Option<String>,
+    pub values: Vec<String>,
+    pub after_table: Option<String>,
+    pub cells: Vec<BridgeFieldCell>,
+    pub prefix: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -234,6 +264,9 @@ pub enum BridgeQueryKind {
     Chart,
     Conversation,
     Database,
+    JoinedTables,
+    Conversion,
+    Surplus,
     Rows,
     Groups,
     Search,
@@ -251,12 +284,15 @@ pub enum BridgeQueryKind {
     Proposals,
     AgentRoles,
     AgentGrants,
+    IdAtEnd,
+    IdOffer,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeDependentKind {
     Chart,
     Calculation,
+    View,
     OwnAutomation,
     WorkspaceAutomation,
 }
@@ -267,6 +303,7 @@ pub struct BridgeDependent {
     pub name: String,
 }
 
+#[frb]
 #[derive(Debug, Clone, PartialEq)]
 pub struct BridgeQuery {
     pub kind: BridgeQueryKind,
@@ -283,6 +320,12 @@ pub struct BridgeQuery {
     pub row: Option<String>,
     pub search: Option<String>,
     pub totals: Vec<BridgeFieldTotal>,
+    pub view: Option<String>,
+    #[frb(default = "const []")]
+    pub tables: Vec<String>,
+    pub field_kind: Option<BridgeFieldKind>,
+    #[frb(default = false)]
+    pub several: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -310,6 +353,11 @@ pub struct BridgeProposal {
     pub sensitive: Option<BridgeSensitive>,
     pub at: i64,
     pub description: String,
+    pub template: Option<String>,
+    pub title: Option<String>,
+    pub area: Option<String>,
+    pub under: Option<String>,
+    pub joins: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -338,6 +386,7 @@ pub struct BridgeTable {
     pub name: String,
     pub icon: String,
     pub protected: bool,
+    pub template: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -363,6 +412,7 @@ pub enum BridgeBlockKind {
     Unknown,
 }
 
+#[frb]
 #[derive(Debug, Clone, PartialEq)]
 pub struct BridgeView {
     pub id: String,
@@ -372,6 +422,8 @@ pub struct BridgeView {
     pub kind_name: Option<String>,
     pub tabs: Vec<BridgeTab>,
     pub tile: Option<BridgeTile>,
+    #[frb(default = "const []")]
+    pub tables: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -478,6 +530,16 @@ pub struct BridgeHit {
     pub page: Option<String>,
     pub row_page: Option<BridgeRowPage>,
     pub text: String,
+    pub shown_id: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeIdOffer {
+    pub prefix: String,
+    pub numbered: bool,
+    pub column: Option<String>,
+    pub from_column: i64,
+    pub new_numbers: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -511,6 +573,9 @@ pub struct BridgeAnswer {
     pub media: Option<BridgeMedia>,
     pub drawing: Option<BridgeDrawing>,
     pub database: Option<BridgeDatabase>,
+    pub joined: Option<BridgeJoinedTables>,
+    pub conversion: Option<BridgeConversion>,
+    pub incomplete: bool,
     pub rows: Vec<BridgeRow>,
     pub row_page: Option<BridgeRowPage>,
     pub groups: Vec<BridgeGroup>,
@@ -532,6 +597,7 @@ pub struct BridgeAnswer {
     pub proposals: Vec<BridgeProposal>,
     pub agent_roles: Vec<BridgeAgentRole>,
     pub agent_grants: Vec<BridgeAgentGrant>,
+    pub id_offer: Option<BridgeIdOffer>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -549,6 +615,7 @@ pub enum BridgeResourceKind {
     Starts,
     Roles,
     Proposals,
+    Templates,
     Reviews,
     Capabilities,
     Asks,

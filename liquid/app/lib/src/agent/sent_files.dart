@@ -1,6 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
@@ -23,15 +21,6 @@ const _tile = Size(160, 120);
 const _cardWidth = 256.0;
 const _foldAt = 4;
 const _previewBytes = 128 * 1024;
-
-String _startOf(Uint8List bytes) {
-  if (bytes.length <= _previewBytes) return utf8.decode(bytes);
-  var end = _previewBytes;
-  while (end > _previewBytes - 4 && bytes[end] & 0xC0 == 0x80) {
-    end--;
-  }
-  return utf8.decode(Uint8List.sublistView(bytes, 0, end));
-}
 
 class const SentFiles({
   super.key,
@@ -255,7 +244,7 @@ class const _FilePreview({required final Future<BridgeFileAsset> asset})
       }
       final String text;
       try {
-        text = _startOf(file.bytes);
+        text = startOfText(file.bytes, _previewBytes);
       } on FormatException {
         return const Center(child: Text('No preview for this file'));
       }

@@ -9,6 +9,7 @@ use crate::revision_changes::{object, paths};
 const ROWS: &str = "rows";
 const CELLS: &str = "cells";
 use crate::store::Store;
+use crate::values::field_of;
 use crate::workspace::Workspace;
 use crate::{
     Action, ActionId, Actor, BlockId, Document, Error, FieldId, Operation, Origin, PageId, RowId,
@@ -71,9 +72,12 @@ pub fn by_agent(actor: &Actor) -> bool {
 }
 
 pub fn reviewable(action: &Action) -> bool {
+    !action.changes.is_empty() && awaits_review(action)
+}
+
+pub(crate) fn awaits_review(action: &Action) -> bool {
     by_agent(&action.actor)
         && action.approver.is_none()
-        && !action.changes.is_empty()
         && matches!(
             action.operation,
             Operation::Mutation(_) | Operation::App { .. }
@@ -223,12 +227,12 @@ impl<S: Store> Workspace<S> {
                                 }
                                 [CELLS, field, ..]
                                     if !added.contains(&(*table, *row))
-                                        && seen.insert(key("cell", field)) =>
+                                        && seen.insert(key("cell", field_of(field))) =>
                                 {
                                     marks.cells.push((
                                         BlockId::stored(table),
                                         RowId::stored(row),
-                                        FieldId::stored(field),
+                                        FieldId::stored(field_of(field)),
                                         id.clone(),
                                     ));
                                 }
@@ -303,6 +307,7 @@ impl<S: Store> Workspace<S> {
             created: None,
             changed: vec![crate::Changed::Reviews],
             ran: Vec::new(),
+            left: crate::Left::default(),
         })
     }
 }

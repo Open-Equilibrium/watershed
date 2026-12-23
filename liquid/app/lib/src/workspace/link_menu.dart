@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../rust/api/database.dart';
+import '../rust/api/workspace.dart';
 import 'link_cells.dart';
+import 'lookup.dart';
 import 'pending_setup.dart';
 import 'table_data.dart';
 import 'workspace_state.dart';
@@ -21,7 +23,9 @@ class const LinkMenu({
 
 class _LinkMenuState() extends State<LinkMenu> {
   late String? _table = widget.field.link;
-  final _names = <String, String>{};
+  final _known = <String, LinkChoice>{};
+  var _search = '';
+  var _reads = 0;
 
   PendingSetup<BridgeCell?> get _cell =>
       widget.data.cell(widget.row, widget.field.id);
@@ -36,37 +40,46 @@ class _LinkMenuState() extends State<LinkMenu> {
 
   Future<void> _load() async {
     final table = _table;
+    final read = ++_reads;
     final choices = table == null
         ? [
-            for (final known in (await widget.data.read(query(.tables))).tables)
-              (id: known.id, name: known.name),
+            for (final known in _offered(
+              (await widget.data.read(query(.tables))).tables,
+            ))
+              (id: known.id, name: known.name, shownId: null),
           ]
         : await _rows(table);
     for (final choice in choices) {
-      _names[choice.id] = choice.name;
+      _known[choice.id] = choice;
     }
-    if (mounted) setState(() => _choices = choices);
+    if (mounted && read == _reads) setState(() => _choices = choices);
+  }
+
+  Iterable<BridgeTable> _offered(List<BridgeTable> tables) {
+    final own = tables.byId(widget.data.block)?.template;
+    return tables.where(
+      (known) => known.template == null || known.template == own,
+    );
   }
 
   Future<List<LinkChoice>> _rows(String table) async {
-    final first = (await widget.data.read(query(.database, block: table)))
-        .database
-        ?.fields
-        .firstOrNull;
+    final database = (await widget.data.read(query(.database, block: table)))
+        .database;
     final rows = (await widget.data.read(
-      query(.rows, block: table, limit: 200),
+      query(
+        .rows,
+        block: table,
+        limit: 200,
+        search: _search.isEmpty ? null : _search,
+      ),
     )).rows;
+    final title = database?.fields.title?.id;
     return [
       for (final row in rows)
         (
           id: row.id,
-          name:
-              row.cells
-                  .where((cell) => cell.field == first?.id)
-                  .firstOrNull
-                  ?.value
-                  .text ??
-              '',
+          name: title == null ? '' : cellOf(row, title)?.text ?? '',
+          shownId: shownIdOf(row),
         ),
     ];
   }
@@ -74,6 +87,7 @@ class _LinkMenuState() extends State<LinkMenu> {
   void _chooseTable(String table) {
     _table = table;
     _choices = null;
+    _search = '';
     widget.data
         .write(
           widget.data.change(
@@ -88,8 +102,9 @@ class _LinkMenuState() extends State<LinkMenu> {
 
   void _toggle(String id) {
     final (data, links) = (widget.data, _links);
-    final others = links.where((link) => link.id != id).toList();
-    final on = others.length == links.length;
+    final left = links.where((link) => link.id != id).toList();
+    final on = left.length == links.length;
+    final others = widget.field.several ? left : const <BridgeLinkedRow>[];
     final change = data.change(
       .linkRow,
       row: widget.row.id,
@@ -104,7 +119,12 @@ class _LinkMenuState() extends State<LinkMenu> {
       files: const [],
       links: [
         ...others,
-        if (on) BridgeLinkedRow(id: id, name: _names[id] ?? ''),
+        if (on)
+          BridgeLinkedRow(
+            id: id,
+            name: _known[id]?.name ?? '',
+            shownId: _known[id]?.shownId,
+          ),
       ],
     );
     _cell
@@ -114,7 +134,7 @@ class _LinkMenuState() extends State<LinkMenu> {
         )
         .onError((Object _, _) {})
         .whenComplete(_changed);
-    _changed();
+    widget.field.several ? _changed() : widget.done();
   }
 
   void _changed() {
@@ -127,7 +147,11 @@ class _LinkMenuState() extends State<LinkMenu> {
     if (choices == null) return const SizedBox(width: 280, height: 40);
     final linked = _table != null;
     return LinkPicker(
-      heading: linked ? 'Linked rows' : 'Link to a table',
+      heading: !linked
+          ? 'Link to a table'
+          : widget.field.several
+          ? 'Linked rows'
+          : 'Linked row',
       choices: choices,
       chosen: linked ? {for (final link in _links) link.id} : const {},
       onChoose: (id) {
@@ -137,9 +161,18 @@ class _LinkMenuState() extends State<LinkMenu> {
           _chooseTable(id);
         }
       },
+      key: ValueKey(_table),
+      onClose: widget.done,
+      onSearch: linked
+          ? (text) {
+              _search = text.trim();
+              unawaited(_load());
+            }
+          : null,
       onChangeTable: linked
           ? () {
               _table = null;
+              _search = '';
               setState(() => _choices = null);
               unawaited(_load());
             }

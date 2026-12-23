@@ -73,7 +73,7 @@ impl<S: Store> Workspace<S> {
             return Ok(());
         }
         let mut edges = Vec::new();
-        for table in self.tables()? {
+        for table in self.every_table()? {
             let doc = self.doc(&Document::Table(table.id.clone()))?;
             edges.push((table.id.clone(), database::link_targets(doc, &table.id)?));
         }

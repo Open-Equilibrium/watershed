@@ -10,6 +10,7 @@ import 'media.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'session.dart';
+import 'templates.dart';
 
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
@@ -279,6 +280,7 @@ class BridgeNewThread {
   final BridgePermissions permissions;
   final String? role;
   final String? area;
+  final bool askAccess;
 
   const BridgeNewThread({
     required this.root,
@@ -287,6 +289,7 @@ class BridgeNewThread {
     required this.permissions,
     this.role,
     this.area,
+    required this.askAccess,
   });
 
   @override
@@ -296,7 +299,8 @@ class BridgeNewThread {
       model.hashCode ^
       permissions.hashCode ^
       role.hashCode ^
-      area.hashCode;
+      area.hashCode ^
+      askAccess.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -308,7 +312,8 @@ class BridgeNewThread {
           model == other.model &&
           permissions == other.permissions &&
           role == other.role &&
-          area == other.area;
+          area == other.area &&
+          askAccess == other.askAccess;
 }
 
 class BridgeOrder {
@@ -459,6 +464,7 @@ class BridgeStep {
   final BridgeStepKind kind;
   final String? field;
   final BridgeCell? value;
+  final BridgeCell? remove;
   final String? table;
   final List<BridgeStepCell> cells;
   final String? message;
@@ -474,6 +480,7 @@ class BridgeStep {
     required this.kind,
     this.field,
     this.value,
+    this.remove,
     this.table,
     required this.cells,
     this.message,
@@ -491,6 +498,7 @@ class BridgeStep {
       kind.hashCode ^
       field.hashCode ^
       value.hashCode ^
+      remove.hashCode ^
       table.hashCode ^
       cells.hashCode ^
       message.hashCode ^
@@ -510,6 +518,7 @@ class BridgeStep {
           kind == other.kind &&
           field == other.field &&
           value == other.value &&
+          remove == other.remove &&
           table == other.table &&
           cells == other.cells &&
           message == other.message &&
@@ -526,11 +535,18 @@ class BridgeStepCell {
   final String field;
   final BridgeCell? value;
   final String? from;
+  final bool fromRow;
 
-  const BridgeStepCell({required this.field, this.value, this.from});
+  const BridgeStepCell({
+    required this.field,
+    this.value,
+    this.from,
+    this.fromRow = false,
+  });
 
   @override
-  int get hashCode => field.hashCode ^ value.hashCode ^ from.hashCode;
+  int get hashCode =>
+      field.hashCode ^ value.hashCode ^ from.hashCode ^ fromRow.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -539,10 +555,11 @@ class BridgeStepCell {
           runtimeType == other.runtimeType &&
           field == other.field &&
           value == other.value &&
-          from == other.from;
+          from == other.from &&
+          fromRow == other.fromRow;
 }
 
-enum BridgeStepKind { set_, addRow, createPage, notify, assign, fill }
+enum BridgeStepKind { set_, change, addRow, createPage, notify, assign, fill }
 
 class BridgeTestMessage {
   final String title;
@@ -653,6 +670,9 @@ class BridgeWorkspaceAutomation {
   final BridgeLastRun? last;
   final String? owner;
   final String role;
+  final String? template;
+  final String? cameWith;
+  final List<BridgeMissing> missing;
 
   const BridgeWorkspaceAutomation({
     required this.id,
@@ -662,6 +682,9 @@ class BridgeWorkspaceAutomation {
     this.last,
     this.owner,
     required this.role,
+    this.template,
+    this.cameWith,
+    required this.missing,
   });
 
   @override
@@ -672,7 +695,10 @@ class BridgeWorkspaceAutomation {
       attention.hashCode ^
       last.hashCode ^
       owner.hashCode ^
-      role.hashCode;
+      role.hashCode ^
+      template.hashCode ^
+      cameWith.hashCode ^
+      missing.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -685,5 +711,8 @@ class BridgeWorkspaceAutomation {
           attention == other.attention &&
           last == other.last &&
           owner == other.owner &&
-          role == other.role;
+          role == other.role &&
+          template == other.template &&
+          cameWith == other.cameWith &&
+          missing == other.missing;
 }

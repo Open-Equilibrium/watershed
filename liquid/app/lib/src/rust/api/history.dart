@@ -267,6 +267,7 @@ class BridgeReverted {
   final bool purged;
   final String? laterAction;
   final String? laterTitle;
+  final String? page;
 
   const BridgeReverted({
     this.action,
@@ -274,6 +275,7 @@ class BridgeReverted {
     required this.purged,
     this.laterAction,
     this.laterTitle,
+    this.page,
   });
 
   @override
@@ -282,7 +284,8 @@ class BridgeReverted {
       conflict.hashCode ^
       purged.hashCode ^
       laterAction.hashCode ^
-      laterTitle.hashCode;
+      laterTitle.hashCode ^
+      page.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -293,7 +296,8 @@ class BridgeReverted {
           conflict == other.conflict &&
           purged == other.purged &&
           laterAction == other.laterAction &&
-          laterTitle == other.laterTitle;
+          laterTitle == other.laterTitle &&
+          page == other.page;
 }
 
 class BridgeReviewMark {

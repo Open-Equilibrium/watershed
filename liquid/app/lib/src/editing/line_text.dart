@@ -33,16 +33,18 @@ class const LineText({
   required final LineOwner owner,
   required final LineMap map,
   required final bool wrap,
+  final double? letters,
   required super.child,
 }) extends SingleChildRenderObjectWidget {
   @override
   RenderLineText createRenderObject(BuildContext context) =>
-      RenderLineText(id, owner, map, wrap);
+      RenderLineText(id, owner, map, wrap, letters);
 
   @override
   void updateRenderObject(BuildContext context, RenderLineText renderObject) =>
       renderObject
         ..map = map
+        ..letters = letters
         ..wrap = wrap;
 }
 
@@ -82,6 +84,7 @@ class RenderLineText(
   final LineOwner host,
   var LineMap _map,
   var bool _wrap,
+  var double? _letters,
 ) extends RenderProxyBox {
   static const caretWidth = 2.0;
   static const _caretGap = 1.0;
@@ -90,6 +93,12 @@ class RenderLineText(
   LineMap get map => _map;
   set map(LineMap value) {
     _map = value;
+    markNeedsPaint();
+  }
+
+  set letters(double? value) {
+    if (_letters == value) return;
+    _letters = value;
     markNeedsPaint();
   }
 
@@ -166,13 +175,14 @@ class RenderLineText(
 
   Rect caretRect(int column, [TextAffinity affinity = .downstream]) {
     final at = TextPosition(offset: map.toDrawn(column), affinity: affinity);
-    final height = paragraph.getFullHeightForCaret(at);
-    final size = Size(caretWidth, height);
+    final row = paragraph.getFullHeightForCaret(at);
+    final height = _letters ?? row;
     final Offset(:dx, :dy) = paragraph.getOffsetForCaret(
       at,
-      Offset.zero & size,
+      Offset.zero & Size(caretWidth, row),
     );
-    return (Offset(dx, dy) + shift) & size;
+    return (Offset(dx, dy + (row - height) / 2) + shift) &
+        Size(caretWidth, height);
   }
 
   TextPosition positionAt(Offset local) {
@@ -186,7 +196,19 @@ class RenderLineText(
     final at = paragraph.getPositionForOffset(
       Offset(local.dx, local.dy.clamp(0, size.height - 0.1)) - shift,
     );
-    return TextPosition(offset: map.toColumn(at.offset), affinity: at.affinity);
+    return TextPosition(
+      offset: map.toColumn(at.offset),
+      affinity: map.sideOf(at.offset) ?? at.affinity,
+    );
+  }
+
+  Object? tagAt(Offset local) {
+    for (final (tag, range) in map.tagged) {
+      if (boxes(range.start, range.end).any((box) => box.contains(local))) {
+        return tag;
+      }
+    }
+    return null;
   }
 
   TextRange wordAt(int column, TextAffinity affinity) {
@@ -206,7 +228,7 @@ class RenderLineText(
     );
   }
 
-  List<Rect> boxes(int from, int to) => from == to
+  Iterable<Rect> boxes(int from, int to) => from == to
       ? const []
       : [
           for (final box in paragraph.getBoxesForSelection(

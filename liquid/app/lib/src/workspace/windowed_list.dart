@@ -48,10 +48,15 @@ class WindowedList<T, H>(
     return items != null && at < items.length ? items[at] : null;
   }
 
-  int? indexWhere(bool Function(T item) test) {
+  int? indexWhere(bool Function(T item) test) =>
+      indexOf((_, item) => test(item));
+
+  int? indexOf(bool Function(int index, T item) test) {
     for (final MapEntry(key: chunk, value: items) in _chunks.entries) {
-      final at = items.indexWhere(test);
-      if (at >= 0) return chunk * windowItems + at;
+      for (final (at, item) in items.indexed) {
+        final index = chunk * windowItems + at;
+        if (test(index, item)) return index;
+      }
     }
     return null;
   }

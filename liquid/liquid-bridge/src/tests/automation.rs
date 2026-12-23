@@ -18,6 +18,7 @@ pub(super) fn step(kind: BridgeStepKind) -> BridgeStep {
         kind,
         field: None,
         value: None,
+        remove: None,
         table: None,
         cells: Vec::new(),
         message: None,
@@ -67,6 +68,7 @@ fn an_automation_saved_as_read_keeps_its_linked_rows() {
             id: space.row(&trips),
             name: String::new(),
             page: false,
+            shown_id: None,
         }],
         ..cell(BridgeCellKind::Links)
     };
@@ -81,6 +83,7 @@ fn an_automation_saved_as_read_keeps_its_linked_rows() {
             field: trip,
             value: Some(lisbon),
             from: None,
+            from_row: false,
         }],
         ..step(BridgeStepKind::AddRow)
     };
@@ -109,6 +112,13 @@ fn an_automation_saved_as_read_keeps_its_linked_rows() {
 fn an_automation_keeps_its_setup_and_reports_its_runs() {
     let space = Space::new("automation");
     let table = space.table("Expenses");
+    let origin = space.field(&table, "Origin", BridgeFieldKind::Link);
+    space.make(mutation!(
+        SetFieldLink,
+        block = &table,
+        field = &origin,
+        link = &table
+    ));
     let amount = space.field(&table, "Amount", BridgeFieldKind::Number);
     let note = space.field(&table, "Note", BridgeFieldKind::Text);
     let flag = space.field(&table, "Flag", BridgeFieldKind::Button);
@@ -121,6 +131,7 @@ fn an_automation_keeps_its_setup_and_reports_its_runs() {
         field: note.clone(),
         value,
         from: from.cloned(),
+        from_row: false,
     };
     let setup = BridgeAutomationSetup {
         conditions: vec![BridgeFilter {
@@ -140,7 +151,15 @@ fn an_automation_keeps_its_setup_and_reports_its_runs() {
                 },
                 BridgeStep {
                     table: Some(table.clone()),
-                    cells: vec![copy(Some(written(BridgeCellKind::Text, "copy")), None)],
+                    cells: vec![
+                        copy(Some(written(BridgeCellKind::Text, "copy")), None),
+                        BridgeStepCell {
+                            field: origin.clone(),
+                            value: None,
+                            from: None,
+                            from_row: true,
+                        },
+                    ],
                     ..step(BridgeStepKind::AddRow)
                 },
                 BridgeStep {
@@ -167,6 +186,12 @@ fn an_automation_keeps_its_setup_and_reports_its_runs() {
     assert_eq!(ran[0].notices, ["Large: 950"]);
     let last = read().unwrap().last.unwrap();
     assert_eq!((last.added, last.pages, last.notified), (1, 1, 1));
+    let rows = space.find(query!(Rows, block = &table)).rows;
+    let copies: Vec<_> = rows.iter().filter(|copy| copy.id != row).collect();
+    assert_eq!(copies.len(), 1);
+    let linked = copies[0].cells.iter().find(|cell| cell.field == origin);
+    let linked = linked.unwrap().value.links.iter().map(|link| &link.id);
+    assert_eq!(linked.collect::<Vec<_>>(), [&row]);
 
     let set = BridgeStep {
         field: Some(amount.clone()),
@@ -341,6 +366,7 @@ fn a_dependent_names_what_would_break_by_its_kind() {
             Dependent::Calculation(name()),
             BridgeDependentKind::Calculation,
         ),
+        (Dependent::View(name()), BridgeDependentKind::View),
         (
             Dependent::OwnAutomation(name()),
             BridgeDependentKind::OwnAutomation,
@@ -396,6 +422,7 @@ pub(super) fn new_thread(space: &Space) -> BridgeAssign {
             permissions: BridgePermissions::Supervised,
             role: Some(liquid_core::Template::CanEdit.id().to_string()),
             area: Some(space.area.clone()),
+            ask_access: false,
         }),
         task: "Fix the ticket".into(),
     }

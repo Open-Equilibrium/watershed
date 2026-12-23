@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use crate::agent::{Gate, scope_of, sensitive_kind};
 use crate::app::{AppBlock, AppCall, AppRuntime, Declaration, Hosted, app_error, validate_args};
 use crate::database::Database;
-use crate::database_query::{Filter, GroupUnit, Match, RowQuery, Sort};
+use crate::database_query::{Filter, GroupUnit, Match, RowQuery, Sort, check_filter, check_sort};
 use crate::proposal::Staged;
 use crate::role::Scope;
 use crate::row_json::row_fields;
@@ -299,7 +299,7 @@ impl<S: Store> Workspace<S> {
         let Pending {
             mut touched,
             mut changed,
-            index,
+            mut index,
             fired,
             ..
         } = pending;
@@ -313,12 +313,9 @@ impl<S: Store> Workspace<S> {
         if unchanged {
             return Ok(None);
         }
-        match self.refresh_section_values(&mut touched, Some(changed.as_slice())) {
-            Ok(more) => changed.extend(more),
-            Err(error) => {
-                self.rollback();
-                return Err(error);
-            }
+        if let Err(error) = self.refresh_shown_values(&mut touched, &mut changed, &mut index) {
+            self.rollback();
+            return Err(error);
         }
         touched.sort_by_key(Document::key);
         touched.dedup();
@@ -342,7 +339,7 @@ impl<S: Store> Workspace<S> {
             approver,
             quiet: self.stays_quiet(&call.actor, &fired),
         };
-        if crate::reviewable(&record) {
+        if crate::review::awaits_review(&record) {
             changed.push(crate::Changed::Reviews);
         }
         self.record(record, &touched, Vec::new(), index)?;
@@ -352,6 +349,7 @@ impl<S: Store> Workspace<S> {
             created: None,
             changed,
             ran,
+            left: crate::Left::default(),
         }))
     }
 }
@@ -452,6 +450,16 @@ fn renamed(mutation: &mut Mutation, from: &RowId, to: &RowId) {
         Mutation::SetCells { row, cells, .. } => {
             rename_row(row);
             cells.iter_mut().for_each(|(_, cell)| rename_cell(cell));
+        }
+        Mutation::ChangeValues {
+            row, cells, values, ..
+        } => {
+            rename_row(row);
+            cells.iter_mut().for_each(|(_, cell)| rename_cell(cell));
+            for change in values {
+                rename_cell(&mut change.add);
+                rename_cell(&mut change.remove);
+            }
         }
         Mutation::AddRow { cells, .. } => {
             cells.iter_mut().for_each(|(_, cell)| rename_cell(cell));
@@ -777,12 +785,14 @@ fn filters_of(
             let matches = if given.is_null() {
                 Match::Empty
             } else {
-                Match::Is(cell_of(field, given)?)
+                Match::of(cell_of(field, given)?)
             };
-            Ok(Filter {
+            let filter = Filter {
                 field: field.id.clone(),
                 matches,
-            })
+            };
+            check_filter(database, &filter).map_err(|_| not_taken(field))?;
+            Ok(filter)
         })
         .collect()
 }
@@ -796,10 +806,13 @@ fn sorts_of(
         return Ok(Vec::new());
     };
     let field = readable_field(database, hidden, text_of(value, "field")?)?;
-    Ok(vec![Sort {
+    let sort = Sort {
         field: field.id.clone(),
         descending: value.get("desc").and_then(Value::as_bool).unwrap_or(false),
-    }])
+    };
+    check_sort(database, &sort)
+        .map_err(|_| Error::App(format!("rows cannot be sorted by field {}", field.name)))?;
+    Ok(vec![sort])
 }
 
 fn cells_of(database: &Database, value: Option<&Value>) -> Result<Vec<(FieldId, Cell)>, Error> {
@@ -815,8 +828,12 @@ fn cells_of(database: &Database, value: Option<&Value>) -> Result<Vec<(FieldId, 
         .collect()
 }
 
+fn not_taken(field: &Field) -> Error {
+    Error::App(format!("field {} does not take that value", field.name))
+}
+
 fn cell_of(field: &Field, value: &Value) -> Result<Cell, Error> {
-    let refused = || Error::App(format!("field {} does not take that value", field.name));
+    let refused = || not_taken(field);
     Ok(match (field.kind, value) {
         (_, Value::Null) => Cell::Empty,
         (FieldKind::Text, Value::String(text)) => Cell::Text(text.clone()),
@@ -824,8 +841,18 @@ fn cell_of(field: &Field, value: &Value) -> Result<Cell, Error> {
         (FieldKind::Number, Value::Number(number)) => {
             Cell::Number(number.as_f64().ok_or_else(refused)?)
         }
+        (FieldKind::Id, Value::String(id)) => {
+            Cell::Number(field.typed_number(id).ok_or_else(refused)? as f64)
+        }
         (FieldKind::Checkbox, Value::Bool(checked)) => Cell::Checkbox(*checked),
         (FieldKind::Select, Value::String(name)) => Cell::Select(option_named(field, name)?),
+        (FieldKind::Select, Value::Array(names)) if names.is_empty() => Cell::Empty,
+        (FieldKind::Select, Value::Array(names)) => Cell::Options(
+            names
+                .iter()
+                .map(|name| option_named(field, name.as_str().ok_or_else(refused)?))
+                .collect::<Result<Vec<_>, _>>()?,
+        ),
         (FieldKind::Link, Value::Array(ids)) => Cell::Links(
             ids.iter()
                 .map(|id| id.as_str().map(RowId::stored).ok_or_else(refused))

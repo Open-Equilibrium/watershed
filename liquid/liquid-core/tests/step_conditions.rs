@@ -8,7 +8,7 @@ use liquid_core::{
     AutomationStep, BlockId,
     Cell::{self, *},
     CellInput, Created, Entry, Error, FieldId, FieldKind as Kind, Filter, Grant, MAX_CONDITIONS,
-    Match::{self, Above, Below, Between, Contains, Is, IsNot, NotEmpty},
+    Match::{self, Above, AllOf, AnyOf, Below, Between, Contains, Is, IsNot, NoneOf, NotEmpty},
     ModelPick,
     Mutation::{self, *},
     NewThread, OptionId, Origin, Purge, Ran, Request, RowId,
@@ -222,6 +222,7 @@ impl Desk {
                 },
                 permissions: ThreadPermissions::Supervised,
                 access: None,
+                ask_access: false,
             })),
             task: "Fix it.".into(),
             field: None,
@@ -326,6 +327,114 @@ fn a_reason_says_the_condition_in_words() {
         d.runs(vec![only_if(notify("Yes"), &field, matches)]);
         assert_eq!(d.skipped()[0].2, format!("only if {said}"));
     }
+}
+
+#[test]
+fn a_reason_names_several_values_linked_rows_and_an_id() {
+    let mut d = Desk::new();
+    let labels = AddField {
+        block: d.table.clone(),
+        place: liquid_core::Place::Last,
+        name: "Labels".into(),
+        kind: Kind::Select,
+    };
+    let (Created::Field(labels), _) = d.added(labels) else {
+        panic!("a field")
+    };
+    let several = SetFieldSeveral {
+        block: d.table.clone(),
+        field: labels.clone(),
+        several: true,
+        rest: None,
+    };
+    apply(&mut d.w, several).unwrap();
+    let export = option(&mut d.w, &d.table, &labels, "Export");
+    let safari = option(&mut d.w, &d.table, &labels, "Safari");
+    let both = Options(vec![export.clone(), safari]);
+    let epic = field(&mut d.w, &d.table, "Epic", Kind::Link);
+    let link = SetFieldLink {
+        block: d.table.clone(),
+        field: epic.clone(),
+        table: Some(d.table.clone()),
+    };
+    apply(&mut d.w, link).unwrap();
+    let id = give_ids(&mut d.w, &d.table, "REQ");
+    let row = d.row.clone();
+    for (field, matches, said) in [
+        (
+            &labels,
+            AnyOf(both.clone()),
+            "“Labels” contains any of “Export, Safari”",
+        ),
+        (
+            &labels,
+            AllOf(both.clone()),
+            "“Labels” contains all of “Export, Safari”",
+        ),
+        (
+            &epic,
+            AnyOf(Links(vec![row.clone()])),
+            "“Epic” contains any of the chosen row",
+        ),
+        (
+            &id,
+            Above(Text("REQ-7".into())),
+            "“ID” is more than “REQ-7”",
+        ),
+    ] {
+        d.runs(vec![only_if(notify("Yes"), field, matches)]);
+        assert_eq!(d.skipped()[0].2, format!("only if {said}"));
+    }
+    d.set(&labels, Options(vec![export]));
+    let change = Step::Change {
+        field: labels.clone(),
+        add: Empty,
+        remove: both.clone(),
+    };
+    d.runs(vec![only_if(change, &labels, NoneOf(both))]);
+    let (_, what, reason) = d.skipped().remove(0);
+    assert_eq!(what, "change “Labels”");
+    assert_eq!(reason, "only if “Labels” contains none of “Export, Safari”");
+}
+
+#[test]
+fn a_condition_stays_while_one_of_its_options_is_left_and_stops_the_run_without_any() {
+    let mut d = Desk::new();
+    let labels = field(&mut d.w, &d.table, "Labels", Kind::Select);
+    let several = SetFieldSeveral {
+        block: d.table.clone(),
+        field: labels.clone(),
+        several: true,
+        rest: None,
+    };
+    apply(&mut d.w, several).unwrap();
+    let mut option = |name: &str| {
+        let add = AddOption {
+            block: d.table.clone(),
+            field: labels.clone(),
+            name: name.into(),
+            color: 0,
+        };
+        match d.added(add) {
+            (Created::Option(option), action) => (option, action),
+            (other, _) => panic!("an option, not {other:?}"),
+        }
+    };
+    let ((export, first), (safari, second)) = (option("Export"), option("Safari"));
+    let step = only_if(
+        notify("Yes"),
+        &labels,
+        NoneOf(Options(vec![export, safari])),
+    );
+    d.save(vec![step]).unwrap();
+    d.w.revert(&owner(), &[second]).unwrap();
+    assert_eq!(d.press().notices, ["Yes"]);
+    d.w.revert(&owner(), &[first]).unwrap();
+    let ran = d.press();
+    d.stops(
+        ran,
+        "the condition of step 1 uses an option of “Labels” that was deleted",
+    );
 }
 
 #[test]

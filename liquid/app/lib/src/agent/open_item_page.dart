@@ -94,6 +94,7 @@ class const OpenItemPage({
       state: workspace,
       open: open,
       agents: agents,
+      sessions: sessions,
       conversation: conversation,
     );
   }

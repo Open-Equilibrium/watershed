@@ -61,6 +61,7 @@ void main() {
     final (kit, _) = await _show(
       tester,
       automation: (table) => BridgeWorkspaceAutomation(
+        missing: const [],
         id: 'a1',
         setup: BridgeAutomationSetup(
           name: 'Sort',
@@ -335,6 +336,7 @@ void main() {
       tester,
       stage: .missing,
       automation: (table) => BridgeWorkspaceAutomation(
+        missing: const [],
         id: 'a1',
         setup: BridgeAutomationSetup(
           name: 'Sort',

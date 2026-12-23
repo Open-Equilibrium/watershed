@@ -59,6 +59,7 @@ fn assign() -> Step {
             },
             permissions: ThreadPermissions::Supervised,
             access: None,
+            ask_access: false,
         })),
         task: "Fix it.".into(),
         field: None,

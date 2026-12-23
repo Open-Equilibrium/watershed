@@ -5,7 +5,6 @@ import 'package:liquid/src/rust/api/role.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/explorer.dart' show untitled;
 import 'package:liquid/src/workspace/roles.dart' show otherAgents;
-import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'automations_test.dart' show buttonFields, flagLarge;
 import 'core_kit.dart';

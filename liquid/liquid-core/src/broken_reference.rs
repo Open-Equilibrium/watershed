@@ -1,7 +1,10 @@
 use serde::{Deserialize, Serialize};
 
+use crate::automation::check_condition;
+use crate::database_query::trimmed;
 use crate::step_condition::{known, quoted, reads};
 use crate::store::Store;
+use crate::values::count;
 use crate::{Automation, BlockId, Error, Field, FieldId, Filter, Permission, Step, Workspace};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -160,7 +163,9 @@ impl<S: Store> Workspace<S> {
             } else if hidden.contains(&field) {
                 Problem::Hidden(field)
             } else {
-                match self.check_condition(table, condition) {
+                let live = trimmed(&database, condition);
+                let left = live.matches.values().is_none_or(|left| count(left) > 0);
+                match check_condition(&database, if left { &live } else { condition }) {
                     Ok(()) => continue,
                     Err(Error::NotFound) => Problem::OptionDeleted(field),
                     Err(Error::WrongKind) => Problem::TypeChanged(field),

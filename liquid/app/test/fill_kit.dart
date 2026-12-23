@@ -30,6 +30,7 @@ BridgeWorkspaceAutomation filling(
   bool outside = false,
   List<BridgeStep> more = const [],
 }) => BridgeWorkspaceAutomation(
+  missing: const [],
   id: id,
   setup: BridgeAutomationSetup(
     name: name,

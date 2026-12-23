@@ -41,7 +41,7 @@ impl ThreadPermissions {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ModelPick {
     pub instance: String,
     pub model: String,
@@ -62,6 +62,8 @@ pub struct NewThread {
     pub model: ModelPick,
     pub permissions: ThreadPermissions,
     pub access: Option<Access>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ask_access: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -280,8 +282,7 @@ impl<S: Store> Workspace<S> {
         let database = self.database(table)?.ok_or(Error::NotFound)?;
         let shown = self.shown_row(table, row)?;
         Ok(database
-            .fields
-            .first()
+            .title()
             .map(|field| field_text(field, &shown))
             .unwrap_or_default())
     }
@@ -298,7 +299,7 @@ impl<S: Store> Workspace<S> {
         }
         let role = Permission::Role(role.clone());
         let hidden = self.hidden_fields(&role, table, &database, &[])?;
-        match database.fields.first() {
+        match database.title() {
             Some(first) if hidden.contains(&first.id) => Ok(String::new()),
             _ => Ok(on_one_line(&self.shown_title(table, row)?, MAX_NAME)),
         }

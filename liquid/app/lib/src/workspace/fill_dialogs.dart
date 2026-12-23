@@ -22,7 +22,7 @@ const unsureChoices = [
 ];
 
 bool fillableField(BridgeField field) =>
-    field.kind == .select && field.options.isNotEmpty ||
+    field.kind == .select && !field.several && field.options.isNotEmpty ||
     field.kind == .checkbox;
 
 bool readableField(BridgeField field) => switch (field.kind) {

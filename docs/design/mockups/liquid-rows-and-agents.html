@@ -40,7 +40,8 @@
   --ws-accent-subtle: #e5f0fd;
   --ws-person: #065c6a;
   --ws-tide: #5a35c4;
-  --ws-tide-under: rgba(90, 53, 196, 0.1);
+  --ws-seam: rgba(90, 53, 196, 0.75);
+  --ws-seam-glow: rgba(90, 53, 196, 0.45);
   --ws-focus: #1d2026;
   --ws-key: #1d2026;
   --ws-on-key: #fefaf0;
@@ -88,7 +89,8 @@
   --ws-accent-subtle: #182c44;
   --ws-person: #67d5ea;
   --ws-tide: #b6a1fb;
-  --ws-tide-under: rgba(182, 161, 251, 0.16);
+  --ws-seam: rgba(182, 161, 251, 0.75);
+  --ws-seam-glow: rgba(182, 161, 251, 0.45);
   --ws-focus: #e6e8eb;
   --ws-key: #e6e8eb;
   --ws-on-key: #16181c;
@@ -264,7 +266,7 @@ a{color:var(--ws-accent);text-decoration:none}
 .st{border-radius:6px;background:var(--ws-subtle);padding:12px}
 .st .bcard{width:100%;margin:8px 0 10px}
 .st p{white-space:normal;color:var(--ws-text-muted);font-size:13px;line-height:20px}
-.rev{background:var(--ws-tide-under);box-shadow:0 2px 0 var(--ws-tide);border-radius:6px 6px 0 0}
+.bcard:has(.rev){border-color:transparent;box-shadow:0 0 0 1px var(--ws-seam),0 0 7px var(--ws-seam-glow)}
 .hist{width:760px;border:1px solid var(--ws-border);border-radius:6px;overflow:hidden;background:var(--ws-card)}
 .he{display:flex;gap:0;padding:6px 8px 6px 12px;border-bottom:1px solid var(--ws-border)}.he:last-child{border:0}.he>span:first-child{width:48px;font-size:12px;line-height:20px;color:var(--ws-text-faint);flex:none}
 .bub{background:var(--ws-raised);border-radius:6px;padding:10px 14px;margin-left:96px;white-space:normal}
@@ -370,7 +372,7 @@ a{color:var(--ws-accent);text-decoration:none}
 <h2 class="part">Put together</h2>
 
 <section><h2>The template “Tickets”</h2>
-<p class="sub">A normal Page template: two Tables, their Views, one Page template for a bug report and one Automation. Nothing in it exists only for tickets. An Automation that assigns rows always arrives switched off, because a project and permissions are a choice about this computer.</p>
+<p class="sub">A normal template: two Tables, their Views, one template for a bug report and one Automation. Nothing in it exists only for tickets. An Automation that assigns rows always arrives switched off, because a project and permissions are a choice about this computer.</p>
 <div id="f-tickets"></div></section>
 
 <section><h2>What stands in for Jira</h2>
@@ -493,7 +495,7 @@ const T='CSV export breaks on commas';
 put('f-status',`<div class="steps">
 <div class="st"><b class="sb">1. You assign it</b>${card(T,[st('Ready'),ag('Thread','Starting')],{pg:1})}<p>A click on the row’s Assign button. Until the agent host answers, the Status stays.</p></div>
 <div class="st"><b class="sb">2. The agent has it</b>${card(T,[st('In progress'),ag('Thread','Working 4m','a')],{pg:1})}<p>“Assign a ticket” sets the Status and the Agent field as one entry in History.</p></div>
-<div class="st"><b class="sb">3. The agent is done</b>${card(T,[`<span class="rev">${st('In review')}</span>`,ag('Thread','Completed','g')],{pg:1})}<p>The agent set the Status. Like every change by an agent it is marked for Keep or Revert.</p></div>
+<div class="st"><b class="sb">3. The agent is done</b>${card(T,[`<span class="rev">${st('In review')}</span>`,ag('Thread','Completed','g')],{pg:1})}<p>The agent set the Status. Like every change by an agent it carries the Light seam until Keep or Revert.</p></div>
 <div class="st"><b class="sb">4. You decide</b>${card(T,[st('Done'),ag('Thread','Completed','g')],{pg:1})}<p>Move it to Done, or back to Ready and Assign again: the same thread goes on with the row as it is now.</p></div></div>`);
 
 const S7=[
@@ -559,7 +561,7 @@ ${view('Tickets of this epic')}${strip('Table')}${setup('Table','Epic is this ro
 const tb=`<div class="board" style="--bh:220px">${colm('Ready',2,[card('Your first ticket',[pr('Medium'),btn()],{pg:1}),card('Open me as a Page',[pr('Low'),btn()],{pg:1})])}${colm('In progress',0,[])}${colm('In review',0,[])}${colm('Done',0,[])}</div>`;
 put('f-tickets',win({h:592,side:lib('board'),tabs:[['file','Ticket board',1]],body:boardPage({board:tb,note:`<div class="note i" style="margin:0 0 10px">${ic('zap')}<span>“Assign a ticket” is off. Choose the project and the permissions your tickets start with.</span><span class="sp"></span>${btnp('Set up…','o')}</div>`})}));
 
-const J=[['Issue, issue key','A row and its Page. A key is a formula field over a number field'],['Board, backlog, calendar','View tabs of one Table, each with its own filter'],['Epic, sub-task, “blocks”','Link fields, and a Table filtered by “this row” on the Page'],['Description template','A Page template, created in the row by an Automation'],['Assign to an agent','A button field and one Automation'],['Workflow rules','Automations; there are no enforced transitions'],['Not covered yet','Assignee and Inbox need people (after sync); comments; a sprint is a Select field, without a burndown report']];
+const J=[['Issue, issue key','A row and its Page. A key is a formula field over a number field'],['Board, backlog, calendar','View tabs of one Table, each with its own filter'],['Epic, sub-task, “blocks”','Link fields, and a Table filtered by “this row” on the Page'],['Description template','A template, created in the row by an Automation'],['Assign to an agent','A button field and one Automation'],['Workflow rules','Automations; there are no enforced transitions'],['Not covered yet','Assignee and Inbox need people (after sync); comments; a sprint is a Select field, without a burndown report']];
 put('f-jira',`<table class="t" style="margin-top:6px"><colgroup><col style="width:260px"><col></colgroup>${J.map(r=>`<tr><td class="sb">${r[0]}</td><td>${r[1]}</td></tr>`).join('')}</table>`);
 
 const K=[['Table','Space on a selected first cell opens the row’s Page, ⌘⏎ opens it in a new tab. The row menu has Open and Open in new tab.'],['Board and Calendar','Tab reaches every card, ⏎ opens the card, ⌘⏎ the Page, Esc closes the card and returns the focus to it.'],['Row’s Page','Tab goes through the fields, ⏎ edits one, ↓ from the last field enters the text. ⌘[ goes back to the View at the same row.'],['Agent field','It is a button: ⏎ opens the thread, ⇧F10 or a right-click its menu with Open, Stop, Try again and Remove from row.'],['Task text','{ opens the list of fields, ↑ ↓ choose, ⏎ inserts, Esc keeps the brace.'],['Screen reader','“CSV export breaks on commas, has a Page. Agent: thread, working for 4 minutes.” Only Pending Approval, Awaiting Input, Didn’t start, Failed and Completed are announced, each once, politely.'],['Not by color alone','Every state is a word, the file mark has a name, changes for review have a number. Nothing moves when a state changes; its line keeps its height.']];

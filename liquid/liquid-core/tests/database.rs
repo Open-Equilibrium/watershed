@@ -57,6 +57,7 @@ fn conversions_keep_unparsed_text_sort_it_after_numbers_and_group_it_as_blank() 
         block: t.clone(),
         field: f.clone(),
         kind,
+        several: false,
     };
     apply(&mut w, convert(Kind::Number)).unwrap();
     let mut expected = [
@@ -73,7 +74,7 @@ fn conversions_keep_unparsed_text_sort_it_after_numbers_and_group_it_as_blank() 
         assert_eq!(cells(&mut w, &t, &f, vec![sort]), expected);
         expected.reverse();
     }
-    let groups = w.groups(&t, &all(), &f).unwrap();
+    let groups = w.groups(&t, &all(), &f).unwrap().groups;
     assert_eq!(
         groups
             .iter()
@@ -98,6 +99,63 @@ fn conversions_keep_unparsed_text_sort_it_after_numbers_and_group_it_as_blank() 
 }
 
 #[test]
+fn a_conversion_tells_which_values_do_not_fit_before_it_is_made() {
+    let (mut w, t) = sheet();
+    let f = field(&mut w, &t, "Points", Kind::Text);
+    let points = ["1,200", "big", "3", "", "big", "2-3", "?", "many"].map(String::from);
+    texts(&mut w, &t, &f, points.clone());
+    let told = w.conversion(&t, &f, Kind::Number, false).unwrap();
+    assert_eq!((told.values, told.fitting), (7, 2));
+    assert_eq!(told.kept, ["big", "2-3", "?"]);
+    let told = w.conversion(&t, &f, Kind::Select, false).unwrap();
+    assert_eq!((told.values, told.fitting, told.kept.len()), (7, 7, 0));
+    assert_eq!(
+        w.conversion(&t, &f, Kind::Link, false).unwrap_err(),
+        Error::WrongKind
+    );
+    let kept = &w.database(&t).unwrap().unwrap().fields[1];
+    assert_eq!(
+        (&kept.id, kept.kind, kept.options.len()),
+        (&f, Kind::Text, 0)
+    );
+    let held = cells(&mut w, &t, &f, vec![]);
+    assert_eq!(held, points.map(Text));
+}
+
+#[test]
+fn a_conversion_past_the_option_limit_is_refused_before_it_is_made() {
+    let (mut w, t) = sheet();
+    let f = field(&mut w, &t, "Points", Kind::Text);
+    let convert = |kind| SetFieldKind {
+        block: t.clone(),
+        field: f.clone(),
+        kind,
+        several: false,
+    };
+    texts(&mut w, &t, &f, ["old", " "].map(String::from));
+    apply(&mut w, convert(Kind::Select)).unwrap();
+    apply(&mut w, convert(Kind::Text)).unwrap();
+    let many: Vec<String> = (0..499).map(|nth| format!("value {}", nth % 498)).collect();
+    texts(&mut w, &t, &f, many);
+    let told = w.conversion(&t, &f, Kind::Select, false).unwrap();
+    assert_eq!((told.values, told.fitting), (500, 500));
+    texts(&mut w, &t, &f, ["value 7"].map(String::from));
+    let told = w.conversion(&t, &f, Kind::Select, false).unwrap();
+    assert_eq!((told.values, told.fitting), (501, 501));
+    texts(&mut w, &t, &f, ["one more"].map(String::from));
+    let field = |w: &mut Workspace| w.database(&t).unwrap().unwrap().fields[1].clone();
+    let before = (field(&mut w), cells(&mut w, &t, &f, vec![]));
+    assert_eq!(before.0.kind, Kind::Text);
+    assert_eq!(
+        w.conversion(&t, &f, Kind::Select, false).unwrap_err(),
+        Error::TooMany
+    );
+    assert_eq!((field(&mut w), cells(&mut w, &t, &f, vec![])), before);
+    assert_eq!(apply(&mut w, convert(Kind::Select)), Err(Error::TooMany));
+    assert_eq!((field(&mut w), cells(&mut w, &t, &f, vec![])), before);
+}
+
+#[test]
 fn select_options_preserve_identity_across_rename_and_convert_back_by_name() {
     let (mut w, t) = sheet();
     let label = field(&mut w, &t, "Label", Kind::Text);
@@ -111,6 +169,7 @@ fn select_options_preserve_identity_across_rename_and_convert_back_by_name() {
         block: t.clone(),
         field: label.clone(),
         kind,
+        several: false,
     };
     apply(&mut w, convert(Kind::Select)).unwrap();
     let fields = w.database(&t).unwrap().unwrap().fields;
@@ -260,7 +319,7 @@ fn unchecked_includes_unset_boxes() {
     let never = row(&mut w, &t);
     let ticked = row(&mut w, &t);
     set_cell(&mut w, &t, &ticked, &paid, Checkbox(true));
-    let groups = w.groups(&t, &all(), &paid).unwrap();
+    let groups = w.groups(&t, &all(), &paid).unwrap().groups;
     assert_eq!(
         groups
             .iter()
@@ -292,6 +351,7 @@ fn rows_keep_their_cells_through_moves_deletion_and_conversion() {
             row: ids[0].clone(),
             place: Place::After(ids[199].clone()),
             group: None,
+            from: None,
         },
     )
     .unwrap();
@@ -309,6 +369,7 @@ fn rows_keep_their_cells_through_moves_deletion_and_conversion() {
             block: t.clone(),
             field: f.clone(),
             kind: Kind::Number,
+            several: false,
         },
     )
     .unwrap();
@@ -385,7 +446,7 @@ fn filters_and_totals_use_the_whole_result_before_paging_and_grouping() {
     assert_eq!(page.rows[0].id, ids[1]);
     assert_eq!(page.count, 3);
     assert_eq!(values(&page.totals), [Value::Number(16.)]);
-    let groups = w.groups(&t, &q, &twice).unwrap();
+    let groups = w.groups(&t, &q, &twice).unwrap().groups;
     assert_eq!(
         groups
             .iter()
@@ -419,12 +480,12 @@ fn totals_preserve_first_seen_order_for_case_ties_in_a_count_only_query() {
         field: order.clone(),
         descending: false,
     });
-    let before = w.groups(&t, &q, &label).unwrap();
+    let before = w.groups(&t, &q, &label).unwrap().groups;
     q.totals.push(FieldTotal {
         field: order,
         total: Total::Sum,
     });
-    let after = w.groups(&t, &q, &label).unwrap();
+    let after = w.groups(&t, &q, &label).unwrap().groups;
     assert!(
         before
             .iter()
@@ -461,7 +522,7 @@ fn empty_and_calendar_groups_total_their_own_rows_before_paging() {
         (GroupUnit::Week, "2025-01-06"),
     ] {
         q.unit = unit;
-        let groups = w.groups(&t, &q, &day).unwrap();
+        let groups = w.groups(&t, &q, &day).unwrap().groups;
         assert_eq!(
             groups
                 .iter()
@@ -516,6 +577,7 @@ fn date_groups_cross_calendar_years_and_search_uses_option_names() {
         assert_eq!(
             w.groups(&t, &q, &day)
                 .unwrap()
+                .groups
                 .into_iter()
                 .map(|g| (g.value, g.count))
                 .collect::<Vec<_>>(),
@@ -530,7 +592,7 @@ fn date_groups_cross_calendar_years_and_search_uses_option_names() {
         field: day,
         descending: false,
     }];
-    let groups = w.groups(&t, &q, &status).unwrap();
+    let groups = w.groups(&t, &q, &status).unwrap().groups;
     assert_eq!(groups.len(), 2);
     assert_eq!(groups[0].value, Select(open));
     assert_eq!(

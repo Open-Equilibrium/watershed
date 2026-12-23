@@ -71,7 +71,7 @@ impl Asked {
 
 pub(crate) fn choices(field: &Field) -> Vec<(Choice, String)> {
     match field.kind {
-        FieldKind::Select => field
+        FieldKind::Select if !field.several => field
             .options
             .iter()
             .map(|option| (Choice::Option(option.id.clone()), option.name.clone()))
@@ -90,12 +90,15 @@ pub(crate) fn best(percents: &[u8]) -> Option<(usize, u8)> {
     Some((at, most))
 }
 
-pub(crate) fn fillable(kind: FieldKind) -> bool {
-    matches!(kind, FieldKind::Select | FieldKind::Checkbox)
+pub(crate) fn fillable(field: &Field) -> bool {
+    matches!(field.kind, FieldKind::Select | FieldKind::Checkbox) && !field.several
 }
 
-pub(crate) fn readable(kind: FieldKind) -> bool {
-    !matches!(kind, FieldKind::Button | FieldKind::Agent | FieldKind::File)
+pub(crate) fn readable(field: &Field) -> bool {
+    !matches!(
+        field.kind,
+        FieldKind::Button | FieldKind::Agent | FieldKind::File
+    )
 }
 
 impl Fill {
@@ -158,14 +161,15 @@ impl<S: Store> Workspace<S> {
         if fill.read.is_empty() || fill.fill.is_empty() {
             return Err(Error::NotFound);
         }
+        let known_fields = self.fields_of(table)?;
         let mut seen = Vec::new();
         for (fields, usable) in [
-            (&fill.read, readable as fn(FieldKind) -> bool),
+            (&fill.read, readable as fn(&Field) -> bool),
             (&fill.fill, fillable),
         ] {
             for field in fields {
-                let kind = database::field_kind(self.table_doc(table)?, table, field)?;
-                if !usable(kind) || seen.contains(&field) {
+                let known = known(&known_fields, field).ok_or(Error::NotFound)?;
+                if !usable(known) || seen.contains(&field) {
                     return Err(Error::WrongKind);
                 }
                 seen.push(field);

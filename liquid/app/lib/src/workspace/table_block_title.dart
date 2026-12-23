@@ -28,6 +28,9 @@ extension _TableBlockTitle on _TableBlockState {
   }
 
   Future<void> _deleteView() async {
+    if (_overTables || _tableDeleted) {
+      return widget.views.removeBlock(widget.view);
+    }
     final view = titled(widget.view.title);
     final chosen = await showDialog<LastView>(
       context: context,
@@ -62,8 +65,8 @@ extension _TableBlockTitle on _TableBlockState {
     ),
     MenuRow(
       icon: LucideIcons.arrowLeftRight,
-      label: 'Change Table…',
-      onTap: () => unawaited(_changeSource()),
+      label: 'Tables…',
+      onTap: () => unawaited(_chooseTables()),
     ),
     const MenuDivider(),
     MenuRow(
@@ -75,6 +78,9 @@ extension _TableBlockTitle on _TableBlockState {
   ];
 
   void _duplicate() {
+    if (_overTables) {
+      return unawaited(widget.views.duplicateBlock(widget.view));
+    }
     final name = _database?.name ?? widget.view.title;
     unawaited(
       _write(
@@ -90,22 +96,8 @@ extension _TableBlockTitle on _TableBlockState {
     );
   }
 
-  Future<void> _changeSource() async {
-    final table = await pickSourceTable(context, _state, _block);
-    if (table == null || !mounted || table.id == _block) return;
-    unawaited(
-      _write(
-        mutation(
-          .setViewTable,
-          page: _page,
-          view: widget.view.id,
-          block: table.id,
-        ),
-      ),
-    );
-  }
-
   Future<void> _copy() async {
+    if (_overTables) return widget.views.copyBlock(widget.view);
     final name = _database?.name ?? widget.view.title;
     final text = titled(name);
     _state.copiedView = null;
@@ -223,7 +215,10 @@ extension _TableBlockTitle on _TableBlockState {
                       valueListenable: _state.tables,
                       builder: (context, tables, _) =>
                           tables.any(
-                            (table) => table.id == _block && table.protected,
+                            (table) =>
+                                !_overTables &&
+                                table.id == _block &&
+                                table.protected,
                           )
                           ? const ProtectedMark()
                           : const SizedBox.shrink(),
@@ -234,10 +229,18 @@ extension _TableBlockTitle on _TableBlockState {
                         database,
                         ConstrainedBox(
                           constraints: BoxConstraints(maxWidth: width * 0.4),
-                          child: TableNote(
-                            name: database.name,
-                            onOpen: _openTable,
-                          ),
+                          child: switch (_joined) {
+                            final joined? => TableNote.joined(
+                              joined: [
+                                for (final table in joined.tables) table.name,
+                              ],
+                              onOpen: () => unawaited(_chooseTables()),
+                            ),
+                            null => TableNote(
+                              name: database.name,
+                              onOpen: _openTable,
+                            ),
+                          },
                         ),
                       ),
                     ),
@@ -257,8 +260,8 @@ extension _TableBlockTitle on _TableBlockState {
                 (LucideIcons.clipboardCopy, 'Copy', () => unawaited(_copy())),
                 (
                   LucideIcons.arrowLeftRight,
-                  'Change Table…',
-                  () => unawaited(_changeSource()),
+                  'Tables…',
+                  () => unawaited(_chooseTables()),
                 ),
                 (LucideIcons.trash, 'Delete View…', _deleteView),
               ],

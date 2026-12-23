@@ -1,8 +1,11 @@
-use liquid_core::{Cell, FieldKind, Mutation, OutsideState, Place, TabSetup};
+use liquid_core::{
+    Cell, Copied, FieldId, FieldKind, Mutation, OutsideState, Place, RowId, TabSetup, ValueChange,
+    ViewRow,
+};
 
 use super::Mirror;
 use super::database::{filters, optional_fields, sorts};
-use crate::api::database::BridgeTab;
+use crate::api::database::{BridgeCell, BridgeTab};
 use crate::api::section::BridgeSectionEdit;
 use crate::api::workspace::{BridgeMutation, BridgeMutationKind};
 use crate::given::{after_or, each, each_given, given, needed, place, units};
@@ -40,19 +43,45 @@ impl BridgeMutation {
             Ok(needed(&self.field_kind, "field kind")?.mirror())
         };
         let cell = || -> Result<Cell, String> { needed(&self.cell, "cell")?.to_core() };
+        let from = || -> Result<Option<Cell>, String> {
+            self.from.as_ref().map(BridgeCell::to_core).transpose()
+        };
         let line = || needed(&self.line_setup, "line_setup").map(|setup| setup.clone().mirror());
         let automation = || needed(&self.automation_setup, "automation_setup")?.to_core();
+        let copied = || match &self.copied {
+            Some(copied) => copied.to_core(),
+            None => Ok(Copied::default()),
+        };
         let role = || needed(&self.role_setup, "role_setup")?.to_core();
+        let group = || -> Result<Option<(FieldId, Cell)>, String> {
+            let cell = self.cell.as_ref();
+            cell.map(|cell| Ok((given(&self.field, "field")?, cell.to_core()?)))
+                .transpose()
+        };
+        let view_place = || -> Result<Place<ViewRow>, String> {
+            Ok(match place::<RowId>(self.last, &self.after)? {
+                Place::First => Place::First,
+                Place::Last => Place::Last,
+                Place::After(row) => Place::After(ViewRow {
+                    table: given(&self.after_table, "table")?,
+                    row,
+                }),
+            })
+        };
         Ok(mutations!(self {
             RenameWorkspace { name = text }
             SetWorkspaceIcon { icon = text }
             CreateArea { name = text, id }
             RenameArea { area, name = text }
-            CreatePage { area, parent, title = text, id }
-            DuplicatePage { page, template: self.on, id }
+            CreatePage { area, parent, title = text, id, table = view }
+            DuplicatePage { page, template: self.on, with: copied()?, id }
             DeletePage { page }
+            EditTemplate { template, area, id }
+            SetTemplateTables { page, with: copied()? }
+            SetTemplateRemoved { template, removed: self.on }
+            LeaveAutomationsOff { page }
             MovePage { page, parent, place: after_or(Place::Last, &self.after, "after")? }
-            CreatePageFrom { area, parent, template, id }
+            CreatePageFrom { area, parent, template, title: None, id }
             InsertTemplate { page, after, template }
             RenamePage { page, title = text }
             SetPageIcon { page, icon = text }
@@ -122,14 +151,38 @@ impl BridgeMutation {
             DuplicateTable { page, after, table = block, name = text, tabs: tabs()?, id }
             AddTableView { page, after, table = block, title = text, tabs: tabs()? }
             SetViewTable { page, view, table = block }
+            SetViewTables { page, view, tables: each_given(&self.tables, "table")? }
+            JoinField { page, view, table, field, column }
+            JoinValue { page, view, table, option, value }
+            NameColumn { page, view, column, name = text }
+            ShowColumn { page, view, column, shown: self.on }
+            OrderValues { page, view, column, values: each_given(&self.values, "value")? }
+            AddColumn {
+                page, view, tables: each_given(&self.tables, "table")?, name = text,
+                kind: kind()?, column
+            }
+            AddViewRow {
+                page, view, block, place: view_place()?,
+                cells: each(&self.cells, |cell| {
+                    Ok((given(&cell.field, "field")?, cell.value.to_core()?))
+                })?
+            }
+            MoveViewRow {
+                page, view, block, row, place: view_place()?, group: group()?, from: from()?
+            }
             DeleteTable { block }
             RenameDatabase { block, name = text }
             SetTableIcon { block, icon = text }
             AddField {
                 block, place: place(self.last, &self.after)?, name = text, kind: kind()?
             }
+            AddIdField {
+                block, place: place(self.last, &self.after)?, name = text, prefix, numbers = field
+            }
+            SetPrefix { block, field, prefix }
             RenameField { block, field, name = text }
-            SetFieldKind { block, field, kind: kind()? }
+            SetFieldKind { block, field, kind: kind()?, several: self.on }
+            SetFieldSeveral { block, field, several: self.on, rest: self.text.clone() }
             SetFieldFormat {
                 block, field, format: needed(&self.format, "the number format")?.clone().mirror()
             }
@@ -143,12 +196,16 @@ impl BridgeMutation {
             RemoveRow { block, row }
             MoveRow {
                 block, row, place: place(self.last, &self.after)?,
-                group: match &self.cell {
-                    Some(cell) => Some((given(&self.field, "field")?, cell.to_core()?)),
-                    None => None,
-                }
+                group: group()?, from: from()?
             }
             SetCell { block, row, field, value: cell()? }
+            ChangeValues {
+                block, row, cells: Vec::new(), values: vec![ValueChange {
+                    field: given(&self.field, "field")?,
+                    add: cell()?,
+                    remove: from()?.unwrap_or(Cell::Empty),
+                }]
+            }
             SetFirstCell { block, row, field, kind: kind()?, value: cell()? }
             CreateAutomation { setup: Box::new(automation()?) }
             SetAutomation { automation, setup: Box::new(automation()?) }

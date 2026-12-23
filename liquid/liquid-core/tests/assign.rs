@@ -46,6 +46,7 @@ fn thread_in(area: Option<AreaId>, role: RoleId) -> Assignee {
         },
         permissions: ThreadPermissions::Supervised,
         access: Some(Access { role, area }),
+        ask_access: false,
     }))
 }
 
@@ -487,14 +488,16 @@ fn a_run_fills_the_page_of_the_row_only_once_the_host_took_it_and_revert_takes_b
     let template = page(&mut t.w, &t.area, "Bug report");
     section(&mut t.w, &template, None, "Steps to reproduce");
     let mut setup = t.setup();
-    let page = Step::CreatePage {
-        template,
-        area: t.area.clone(),
-        parent: None,
-        title: None,
-        row: true,
-    };
-    setup.steps.push(page.into());
+    setup.steps.push(
+        Step::CreatePage {
+            template,
+            area: t.area.clone(),
+            parent: None,
+            title: None,
+            row: true,
+        }
+        .into(),
+    );
     t.change(setup);
     t.switch(true);
     let own = t.w.row_page(&t.table, &t.row).unwrap();

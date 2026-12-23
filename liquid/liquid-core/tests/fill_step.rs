@@ -240,6 +240,7 @@ impl Desk {
                 },
                 permissions: ThreadPermissions::Supervised,
                 access: None,
+                ask_access: false,
             })),
             task: format!("Fix it. Priority: {{{}}}", self.priority),
             field: None,
@@ -653,6 +654,37 @@ fn one_run_is_one_entry_that_one_revert_takes_back() {
 }
 
 #[test]
+fn reverting_a_run_keeps_and_counts_the_values_a_person_changed_since() {
+    for changed in 0..=4 {
+        let mut d = Desk::new();
+        let step = d.fill(&[&d.priority]);
+        for name in ["Slow list", "Export breaks", "Typo"] {
+            d.add(name);
+        }
+        d.save(vec![step.into()]).unwrap();
+        let automation = d.automation.clone().unwrap();
+        d.w.fill_empty_rows(&owner(), &automation).unwrap();
+        for _ in 0..4 {
+            d.answers(&[&[97, 3]]);
+        }
+        let actions = d.entries().remove(0).actions;
+        let rows = d.w.rows(&d.table, &all()).unwrap().rows;
+        for (at, row) in rows.iter().take(changed).enumerate() {
+            d.row = row.id.clone();
+            let chosen = if at == 0 { &d.high } else { &d.low };
+            d.choose(&chosen.clone());
+        }
+        let reverted = d.w.revert(&owner(), &actions).unwrap();
+        assert_eq!(reverted.left.cells, changed);
+        for (at, row) in rows.iter().enumerate() {
+            d.row = row.id.clone();
+            assert_eq!(d.cell(&d.priority.clone()) != Empty, at < changed);
+            assert_eq!(d.mark(), None);
+        }
+    }
+}
+
+#[test]
 fn undoing_a_choice_brings_no_waiting_mark_back() {
     let mut d = Desk::filling(|_| Vec::new());
     d.add("Slow list");
@@ -1039,6 +1071,40 @@ fn only_fields_that_can_be_answered_are_accepted() {
     assert_eq!(d.save(too_many), Err(Error::TooMany));
     assert_eq!(d.save(nothing_read), Err(Error::NotFound));
     assert_eq!(d.save(itself), Err(Error::WrongKind));
+}
+
+#[test]
+fn a_field_that_holds_several_values_is_never_filled() {
+    let several = |d: &mut Desk, field: &FieldId| {
+        let change = SetFieldSeveral {
+            block: d.table.clone(),
+            field: field.clone(),
+            several: true,
+            rest: None,
+        };
+        apply(&mut d.w, change).unwrap();
+    };
+    let mut d = Desk::new();
+    let labels = field(&mut d.w, &d.table, "Labels", Kind::Select);
+    several(&mut d, &labels);
+    let step = d.fill(&[&labels]);
+    assert_eq!(d.save(vec![step.into()]), Err(Error::WrongKind));
+
+    let mut d = Desk::filling(|_| Vec::new());
+    d.add("Slow list");
+    d.answers(&[&[97, 3]]);
+    let filled = d.row.clone();
+    d.add("Export breaks");
+    d.confirm();
+    let priority = d.priority.clone();
+    several(&mut d, &priority);
+    for waiting in d.w.asks().unwrap() {
+        assert!(!matches!(d.w.ask(&waiting.id).unwrap(), Asking::Ask(..)));
+    }
+    assert_eq!(d.cell(&d.priority.clone()), Empty);
+    d.row = filled;
+    let kept = Options(vec![d.high.clone()]);
+    assert_eq!((d.cell(&d.priority.clone()), d.mark()), (kept, None));
 }
 
 #[test]

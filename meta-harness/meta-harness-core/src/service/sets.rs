@@ -611,7 +611,10 @@ fn set_missing(turn: u64) -> ChatItem {
         id: ItemId(u32::MAX.into()),
         turn: TurnId(turn),
         kind: ItemKind::SystemNotice,
-        detail: ItemDetail::Notice { warning: false },
+        detail: ItemDetail::Notice {
+            warning: false,
+            sign_in: None,
+        },
         text: "This thread's capability set is not on this agent host. It continues with No set."
             .to_owned(),
         status: None,

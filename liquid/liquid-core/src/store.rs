@@ -575,6 +575,7 @@ impl Store for MemoryStore {
                     id,
                     page: entry.page.clone(),
                     text: entry.text.clone(),
+                    shown_id: None,
                 })
             })
             .collect())

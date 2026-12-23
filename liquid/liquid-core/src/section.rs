@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::model::{self, BLOCK, BLOCKS, KIND, STYLE, TEXT, VIEWS};
+use crate::template::Names;
 use crate::{BlockId, Error, ParagraphId, TextStyle};
 
 const ID: &str = "id";
@@ -38,6 +39,17 @@ impl TextMark {
             Self::Code => "code",
             Self::Link(_) => "link",
             Self::Value { .. } => "value",
+        }
+    }
+
+    fn renamed(self, names: &Names) -> Self {
+        match self {
+            Self::Link(url) => Self::Link(names.within(&url)),
+            Self::Value { formula, shown } => Self::Value {
+                formula: names.within(&formula),
+                shown,
+            },
+            mark => mark,
         }
     }
 
@@ -229,7 +241,7 @@ fn indent_of(doc: &AutoCommit, marker: &ObjId) -> Result<u64, Error> {
 }
 
 fn indent_at(doc: &AutoCommit, text: &ObjId, at: usize) -> Result<u64, Error> {
-    match (0..=at).rev().find_map(|unit| marker(doc, text, unit)) {
+    match (0..at).rev().find_map(|unit| marker(doc, text, unit)) {
         Some(found) => indent_of(doc, &found),
         None => Ok(0),
     }
@@ -442,24 +454,6 @@ pub(crate) fn set_value(
 
 fn is_legacy_value(name: &str, value: &ScalarValue) -> bool {
     name == "value" && matches!(value, ScalarValue::Str(_)) && TextMark::of(name, value).is_none()
-}
-
-pub(crate) fn keep_legacy_values(
-    doc: &mut AutoCommit,
-    text: &ObjId,
-    (start, end): (usize, usize),
-    marks: Option<&automerge::marks::MarkSet>,
-) -> Result<(), Error> {
-    for (name, value) in marks.iter().flat_map(|set| set.iter()) {
-        if is_legacy_value(name, value) {
-            doc.mark(
-                text,
-                Mark::new(name.to_owned(), value.clone(), start, end),
-                ExpandMark::None,
-            )?;
-        }
-    }
-    Ok(())
 }
 
 pub(crate) fn migrate_values(doc: &mut AutoCommit, text: &ObjId) -> Result<bool, Error> {
@@ -755,7 +749,7 @@ pub(crate) fn copy(
     to: &ObjId,
 ) -> Result<(), Error> {
     let spans: Vec<Span> = doc.spans(from)?.collect();
-    write_spans(doc, spans, range, to)
+    write_spans(doc, spans, range, to, &Names::default())
 }
 
 pub(crate) fn copy_between(
@@ -763,9 +757,10 @@ pub(crate) fn copy_between(
     from: &ObjId,
     target: &mut AutoCommit,
     to: &ObjId,
+    names: &Names,
 ) -> Result<(), Error> {
     let spans: Vec<Span> = source.spans(from)?.collect();
-    write_spans(target, spans, (0, source.length(from)), to)
+    write_spans(target, spans, (0, source.length(from)), to, names)
 }
 
 fn write_spans(
@@ -773,6 +768,7 @@ fn write_spans(
     spans: Vec<Span>,
     (start, end): (usize, usize),
     to: &ObjId,
+    names: &Names,
 ) -> Result<(), Error> {
     let mut index = 0;
     for span in spans {
@@ -802,7 +798,11 @@ fn write_spans(
                 let at = doc.length(to);
                 doc.splice_text(to, at, 0, &piece)?;
                 let stop = at + (to_unit - from_unit);
-                exact(doc, to, (at, stop), &found(marks.as_deref()))?;
+                let marks: Vec<TextMark> = found(marks.as_deref())
+                    .into_iter()
+                    .map(|mark| mark.renamed(names))
+                    .collect();
+                exact(doc, to, (at, stop), &marks)?;
             }
         }
     }

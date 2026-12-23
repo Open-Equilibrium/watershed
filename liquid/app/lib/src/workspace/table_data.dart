@@ -16,6 +16,7 @@ class const TableWriter(final PageViews views, final String block) {
     String? row,
     String? field,
     BridgeCell? cell,
+    BridgeCell? from,
     String? text,
     String? after,
     bool last = false,
@@ -24,6 +25,7 @@ class const TableWriter(final PageViews views, final String block) {
     BridgeNumberFormat? format,
     String? option,
     String? link,
+    String? prefix,
     bool on = false,
   }) => mutation(
     kind,
@@ -32,6 +34,7 @@ class const TableWriter(final PageViews views, final String block) {
     row: row,
     field: field,
     cell: cell,
+    from: from,
     text: text,
     after: after,
     last: last,
@@ -40,18 +43,42 @@ class const TableWriter(final PageViews views, final String block) {
     format: format,
     option: option,
     link: link,
+    prefix: prefix,
     on: on,
   );
 
   Future<BridgeApplied> write(BridgeMutation change) =>
       views.write(change, const []);
 
+  Future<BridgeApplied> ask(BridgeMutation change) =>
+      views.write(change, const [], shouldReport: unreported);
+
   Future<void> setCell(String row, String field, BridgeCell cell) =>
       write(change(.setCell, row: row, field: field, cell: cell));
 
-  Future<void> openRow(String row, {bool aside = false, bool write = false}) {
-    if (!aside) views.state.leftFor(views.page, block, row);
-    return views.state.openRow(block, row, aside: aside, write: write);
+  Future<void> changeValues(
+    String row,
+    String field, {
+    List<String> add = const [],
+    List<String> remove = const [],
+  }) => write(
+    change(
+      .changeValues,
+      row: row,
+      field: field,
+      cell: optionsValue(add),
+      from: optionsValue(remove),
+    ),
+  );
+
+  Future<void> open(BridgeRow row, {bool aside = false, bool write = false}) {
+    if (!aside) views.state.leftFor(views.page, block, rowKey(row));
+    return views.state.openRow(
+      row.table ?? block,
+      row.id,
+      aside: aside,
+      write: write,
+    );
   }
 
   Future<void> linkHere(String row, List<BridgeFilter> filters) async {
@@ -86,6 +113,63 @@ class TableData(
     for (final field in database.fields)
       for (final option in field.options) option.id: option,
   };
+
+  String? get view => null;
+
+  List<BridgeField> get cardable => database.fields;
+
+  TableData of(BridgeRow row) => this;
+
+  BridgeField? fieldIn(BridgeRow row, BridgeField column) => column;
+
+  BridgeCell? valueIn(BridgeRow row, BridgeField column) =>
+      switch (fieldIn(row, column)) {
+        final field? => cellOf(row, field.id),
+        null => null,
+      };
+
+  BridgeCell? groupIn(BridgeRow row, BridgeField column) =>
+      valueIn(row, column);
+
+  String? refusal(
+    BridgeRow row,
+    BridgeField column,
+    BridgeCell group, {
+    BridgeCell? from,
+  }) => stays(row, column, group, from);
+
+  String? stays(
+    BridgeRow row,
+    BridgeField column,
+    BridgeCell group,
+    BridgeCell? from,
+  ) {
+    if (group.kind != .empty || !(fieldIn(row, column)?.several ?? false)) {
+      return null;
+    }
+    final left = heldValues(groupIn(row, column))
+        .where((value) => value != from?.text)
+        .map((value) => column.options.byId(value)?.name)
+        .firstOrNull;
+    return left == null ? null : 'It also has “${titled(left)}”';
+  }
+
+  Future<void> regroup(
+    BridgeRow row,
+    BridgeField column,
+    BridgeCell group, {
+    BridgeCell? from,
+  }) => column.several
+      ? changeValues(
+          row.id,
+          column.id,
+          add: heldValues(group),
+          remove: heldValues(from),
+        )
+      : setCell(row.id, column.id, group);
+
+  Map<String, BridgeOption> optionsIn(BridgeRow row, BridgeField column) =>
+      of(row).options;
 
   Future<BridgeAnswer> read(BridgeQuery query) => views.state.read(query);
 
@@ -128,6 +212,9 @@ class TableData(
   }
 }
 
+String rowKey(BridgeRow row) =>
+    row.table == null ? row.id : '${row.table}/${row.id}';
+
 BridgeCell? cellOf(BridgeRow row, String field) {
   if (row.cells.where((cell) => cell.field == field).firstOrNull
       case final held?) {
@@ -143,8 +230,11 @@ BridgeCell? cellOf(BridgeRow row, String field) {
   };
 }
 
+String? shownIdOf(BridgeRow row) =>
+    row.cells.where((cell) => cell.value.kind == .id).firstOrNull?.value.text;
+
 String rowTitle(BridgeRow row, BridgeDatabase database) {
-  final first = database.fields.firstOrNull;
+  final first = database.fields.title;
   final text = first == null ? null : cellOf(row, first.id)?.text;
   return titled(text);
 }

@@ -25,6 +25,7 @@ import 'image_viewer.dart';
 import 'html_render.dart';
 import 'html_render_webkit.dart';
 import 'agent_chat.dart';
+import 'mcp_sign_in.dart';
 import 'media_tile.dart';
 import 'message_actions.dart';
 import 'plan_card.dart';
@@ -403,7 +404,15 @@ class const ItemTile({
             ),
           },
           .reasoning => ReasoningRow(item: item),
-          .systemNotice => WarningNotice(text, info: !item.warning),
+          .systemNotice => switch (item.mcpSignIn) {
+            final asked? => McpSignInNotice(
+              state: state,
+              asked: asked,
+              text: text,
+              warning: item.warning,
+            ),
+            null => WarningNotice(text, info: !item.warning),
+          },
           .error => _ErrorRow(text: text, onRetry: _retry),
           .taskList => TaskListRow(item: item),
           .proposedPlan => PlanCard(text: text, state: state),

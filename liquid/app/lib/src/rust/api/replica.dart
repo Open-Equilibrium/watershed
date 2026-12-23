@@ -15,6 +15,7 @@ import 'database.dart';
 import 'drawing.dart';
 import 'handoff.dart';
 import 'history.dart';
+import 'joined.dart';
 import 'local_model.dart';
 import 'markdown.dart';
 import 'media.dart';
@@ -25,6 +26,7 @@ import 'role.dart';
 import 'section.dart';
 import 'session.dart';
 import 'source.dart';
+import 'templates.dart';
 import 'thread_tools.dart';
 import 'workspace.dart';
 
@@ -471,6 +473,17 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required String block,
     required String query,
   });
+
+  Future<List<BridgeTemplateAutomation>> templateAutomations({
+    required String page,
+    required BridgeCopied copied,
+  });
+
+  Future<BridgeTemplateChoices> templateChoices({required String page});
+
+  Future<BridgeTemplatePreview> templatePreview({required String template});
+
+  Future<List<BridgeTemplateEntry>> templates();
 
   Future<BridgeRan> test({required String automation});
 

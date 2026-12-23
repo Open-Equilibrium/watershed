@@ -11,6 +11,7 @@ import '../session/agents_state.dart' show HostAgent;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'agent_review.dart';
 import 'block_insert.dart';
 import 'cell_values.dart';
 import 'follow.dart';
@@ -127,7 +128,7 @@ class _RowPageState() extends State<RowPage> {
       crossAxisAlignment: .stretch,
       children: [
         const SizedBox(height: WsMetrics.space3),
-        if (database.fields.length > 1)
+        if (database.fields.besideTitle.isNotEmpty)
           IgnorePointer(
             ignoring: widget.version,
             child: RowFields(
@@ -141,7 +142,7 @@ class _RowPageState() extends State<RowPage> {
                 days: intlLocale(locale, DateFormat.localeExists),
               ),
               row: row,
-              fields: database.fields.skip(1).toList(),
+              fields: database.fields.besideTitle,
               group: _group,
               onPast: intoText,
             ),
@@ -154,9 +155,9 @@ class _RowPageState() extends State<RowPage> {
   Widget? _start(BuildContext context, PageViews views) {
     if (widget.version) return null;
     return ListenableBuilder(
-      listenable: _state.templatesChanged,
+      listenable: _state.templates.changed,
       builder: (context, _) {
-        final templates = _state.templates.take(_offeredTemplates).toList();
+        final templates = _state.templates.listed.take(_offeredTemplates);
         if (templates.isEmpty) return const SizedBox.shrink();
         return Padding(
           padding: const .only(top: WsMetrics.space2),
@@ -166,7 +167,7 @@ class _RowPageState() extends State<RowPage> {
             crossAxisAlignment: .center,
             children: [
               Text('Start from', style: compactStyle(context.ws.textMuted)),
-              for (final (_, template) in templates)
+              for (final template in templates)
                 SecondaryButton(
                   key: ValueKey('start from ${template.id}'),
                   icon: LucideIcons.file,
@@ -197,7 +198,7 @@ class _RowPageState() extends State<RowPage> {
     if (database == null || row == null || place == null) {
       return const SizedBox.shrink();
     }
-    final first = database.fields.firstOrNull;
+    final first = database.fields.title;
     return WorkspacePage(
       key: ValueKey(widget.open.page),
       state: _state,
@@ -213,6 +214,18 @@ class _RowPageState() extends State<RowPage> {
       },
       row: (
         written: place.written,
+        titled: (context, title) => first == null
+            ? title
+            : reviewedCell(
+                context,
+                _table,
+                _rowId,
+                first.id,
+                title,
+                kind: first.kind,
+                value: null,
+                fills: true,
+              ),
         fields: (context, intoText) =>
             _fields(context, database, row, intoText),
         start: _start,
