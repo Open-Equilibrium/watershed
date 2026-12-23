@@ -5,7 +5,7 @@ use super::font_face::Source;
 use super::media;
 use super::open::Defined;
 use super::selector::{Element, Generated, Key, Selector, Selectors};
-use super::sheet::{AGENT_PATH, Declaration, Gate, Ids, Rule, Sheet, parse};
+use super::sheet::{AGENT_PATH, Declaration, Gate, Ids, Rule, Sheet, is_wide, parse};
 use super::variables::is_personal;
 use crate::AppError;
 use crate::error::build;
@@ -208,4 +208,24 @@ pub fn ordered(matched: &mut [Match]) {
             held.declaration.id,
         )
     });
+}
+
+pub fn settled<'m>(
+    matched: impl Iterator<Item = &'m Match>,
+) -> BTreeMap<&'m str, &'m Rc<Declaration>> {
+    let (mut set, mut before, mut group) = (BTreeMap::new(), BTreeMap::new(), None);
+    for held in matched {
+        let (own, declaration) = ((held.important, held.origin, held.layer), &held.declaration);
+        if group.replace(own) != Some(own) {
+            before.clear();
+        }
+        let name = declaration.name.as_str();
+        let earlier = *before.entry(name).or_insert(set.get(name).copied());
+        match (is_wide(&declaration.value), earlier) {
+            (Some("revert-layer"), None) => set.remove(name),
+            (Some("revert-layer"), Some(earlier)) => set.insert(name, earlier),
+            _ => set.insert(name, declaration),
+        };
+    }
+    set
 }

@@ -11,7 +11,7 @@ use super::property::{
 use super::selector::{Element, Generated};
 use super::sheet::{Declaration, aligns_heading, is_wide, skipped, step_ease};
 use super::shown::shown;
-use super::styles::{Match, Origin, ordered};
+use super::styles::{Match, Origin, ordered, settled};
 use super::svg::{ELEMENTS, camel};
 use super::tokens::{Scanner, Token, cost, print, trimmed};
 use super::value::Context;
@@ -520,10 +520,10 @@ impl Pass<'_, '_> {
         parent: &Computed,
         context: &Context,
     ) -> Result<Rc<Variables>, AppError> {
-        let declared = matched.iter().map(|held| &held.declaration);
-        let declared = declared.filter(|held| held.name.starts_with("--"));
-        let set: BTreeMap<&str, &Rc<Declaration>> =
-            declared.map(|held| (held.name.as_str(), held)).collect();
+        let declared = matched
+            .iter()
+            .filter(|held| held.declaration.name.starts_with("--"));
+        let set = settled(declared);
         let resets = self.open.registered.iter().any(|(name, known)| {
             let missing = || !parent.variables.contains_key(*name);
             !known.inherits || known.initial.is_some() && missing()
@@ -577,9 +577,10 @@ impl Pass<'_, '_> {
             }
             if let Some(known) = registered {
                 let fits = known.computed(&value, context);
-                match (fits, &known.initial) {
+                let above = parent.variables.get(name).filter(|_| known.inherits);
+                match (fits, above.or(known.initial.as_ref())) {
                     (Some(found), _) => value = found,
-                    (None, Some(initial)) => value.clone_from(initial),
+                    (None, Some(usual)) => value.clone_from(usual),
                     (None, None) => continue,
                 }
             }

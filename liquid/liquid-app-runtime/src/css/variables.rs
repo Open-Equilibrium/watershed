@@ -10,6 +10,22 @@ use std::rc::Rc;
 pub type Variables = BTreeMap<Rc<str>, Rc<Vec<Token>>>;
 
 const PERSONAL: [&str; 3] = ["attr", "sibling-index", "sibling-count"];
+const AROUND: [&str; 14] = [
+    "safe-area-inset-top",
+    "safe-area-inset-right",
+    "safe-area-inset-bottom",
+    "safe-area-inset-left",
+    "safe-area-max-inset-top",
+    "safe-area-max-inset-right",
+    "safe-area-max-inset-bottom",
+    "safe-area-max-inset-left",
+    "keyboard-inset-top",
+    "keyboard-inset-right",
+    "keyboard-inset-bottom",
+    "keyboard-inset-left",
+    "keyboard-inset-width",
+    "keyboard-inset-height",
+];
 const SHARED: [&str; 3] = ["var", "env", "if"];
 
 fn names(tokens: &[Token], among: &[&str]) -> bool {
@@ -120,12 +136,14 @@ impl<'v> Expansion<'v> {
             return Err(format!("{name} refers to itself"));
         }
         let variables = self.variables;
-        let held = variables.get(name.as_str()).map(|held| held.as_slice());
-        let found = held.or(fallback(args)).ok_or_else(|| {
-            format!("{name} is not defined; define it on :root or give var() a fallback")
-        })?;
+        let Some(held) = variables.get(name.as_str()) else {
+            let found = fallback(args).ok_or_else(|| {
+                format!("{name} is not defined; define it on :root or give var() a fallback")
+            })?;
+            return self.inner(trimmed(found));
+        };
         self.open.push(name.clone());
-        let made = self.expand(trimmed(found))?;
+        let made = self.expand(trimmed(held))?;
         self.open.pop();
         Ok(made)
     }
@@ -134,7 +152,7 @@ impl<'v> Expansion<'v> {
         let Some(Token::Ident(name)) = args.first() else {
             return Err("env() needs a name such as env(safe-area-inset-top)".into());
         };
-        if name.starts_with("safe-area-") || name.starts_with("keyboard-inset-") {
+        if AROUND.contains(&name.as_str()) {
             return Ok(vec![Token::Dimension(0.0, "px".into())]);
         }
         match fallback(args) {

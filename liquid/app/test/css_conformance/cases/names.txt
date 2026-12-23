@@ -156,3 +156,196 @@
 .b { --turn: red; margin-left: var(--turn); width: 50px; height: 20px; background: #888888; }
 ---
 <div className="page"><div className="a" /><div className="b" /></div>
+
+=== variables-reverted
+.page > div { height: 5px; width: 10px; }
+@layer low, high;
+@layer low { .a, .b, .c, .e, .g { --w: 30px; } }
+@layer high { .a { --w: revert-layer; } .b { --w: 50px; } .c { --w: 60px !important; } }
+.b { --w: revert-layer; }
+.c { --w: revert-layer; }
+.page { --w: 20px; --only: 25px; }
+.d { --only: revert-layer; }
+@layer high { .e { --w: 70px; } .e { --w: revert-layer; } }
+.f { --w: 80px; --w: revert; }
+.g { --w: 90px; }
+.page > .x { width: var(--w, 15px); }
+.page > .y { width: var(--only, 15px); }
+---
+<div className="page">
+  <div className="a x" />
+  <div className="b x" />
+  <div className="c x" />
+  <div className="d y" />
+  <div className="e x" />
+  <div className="f x" />
+  <div className="g x" style="--w: revert-layer" />
+</div>
+
+=== variables-fallback
+.page > div { height: 5px; width: 10px; }
+.page > .a { width: var(--none, var(--none, 20px)); }
+.page > .b { width: calc(var(--none, 10px) + var(--none, 20px)); }
+.page > .c { --a: var(--none, var(--b, 40px)); width: var(--a); }
+.page > .d { width: var(--e, var(--f, var(--e, 50px))); }
+.page > .e { width: env(none, 20px); }
+.page > .f { width: calc(30px + env(safe-area-inset-top, 20px)); }
+.page > .g { width: env(safe-area-none, 40px); }
+.page > .h { width: env(safe-area-inset-none, 50px); }
+.page > .i { width: calc(60px + env(keyboard-inset-height, 20px)); }
+.page > .j { width: env(keyboard-inset-none, 70px); }
+.page > .k { width: calc(30px + env(safe-area-max-inset-bottom, 20px)); }
+.page > .l { width: calc(30px + env(keyboard-inset-left, 20px)); }
+.page > .m { width: calc(30px + env(titlebar-area-width, 20px)); }
+---
+<div className="page">
+  <div className="a" /><div className="b" /><div className="c" /><div className="d" /><div className="e" /><div className="f" /><div className="g" />
+  <div className="h" /><div className="i" /><div className="j" /><div className="k" /><div className="l" /><div className="m" />
+</div>
+
+=== registered-syntax
+.page > div { height: 5px; width: 10px; }
+@property --p1 { syntax: "<integer>"; inherits: false; initial-value: 3; }
+.d1 { --p1: 4; --n1: 1; }
+@container style(--p1: 3) { .page .d1 > div { width: 30px; } }
+@property --p2 { syntax: "<integer>"; inherits: false; initial-value: 3; }
+.d2 { --p2: 4.5; --n2: 1; }
+@container style(--p2: 3) { .page .d2 > div { width: 30px; } }
+@property --p3 { syntax: "<integer>"; inherits: false; initial-value: 3; }
+.d3 { --p3: calc(4.6); --n3: 1; }
+@container style(--p3: 3) { .page .d3 > div { width: 30px; } }
+@property --p4 { syntax: "<integer>"; inherits: false; initial-value: 3; }
+.d4 { --p4: 5px; --n4: 1; }
+@container style(--p4: 3) { .page .d4 > div { width: 30px; } }
+@property --p5 { syntax: "<number>"; inherits: false; initial-value: 1; }
+.d5 { --p5: 2.5; --n5: 1; }
+@container style(--p5: 1) { .page .d5 > div { width: 30px; } }
+@property --p6 { syntax: "<number>"; inherits: false; initial-value: 1; }
+.d6 { --p6: 2%; --n6: 1; }
+@container style(--p6: 1) { .page .d6 > div { width: 30px; } }
+@property --p7 { syntax: "<resolution>"; inherits: false; initial-value: 1dppx; }
+.d7 { --p7: 96dpi; --n7: 1; }
+@container style(--p7: 1dppx) { .page .d7 > div { width: 30px; } }
+@property --p8 { syntax: "<resolution>"; inherits: false; initial-value: 1dppx; }
+.d8 { --p8: 2x; --n8: 1; }
+@container style(--p8: 1dppx) { .page .d8 > div { width: 30px; } }
+@property --p9 { syntax: "<resolution>"; inherits: false; initial-value: 1dppx; }
+.d9 { --p9: 3px; --n9: 1; }
+@container style(--p9: 1dppx) { .page .d9 > div { width: 30px; } }
+@property --p10 { syntax: "<resolution>"; inherits: false; initial-value: 1dppx; }
+.d10 { --p10: 3; --n10: 1; }
+@container style(--p10: 1dppx) { .page .d10 > div { width: 30px; } }
+@property --p11 { syntax: "<image>"; inherits: false; initial-value: linear-gradient(red, red); }
+.d11 { --p11: linear-gradient(red, blue); --n11: 1; }
+@container style(--p11: linear-gradient(red, red)) { .page .d11 > div { width: 30px; } }
+@property --p12 { syntax: "<image>"; inherits: false; initial-value: linear-gradient(red, red); }
+.d12 { --p12: rotate(1deg); --n12: 1; }
+@container style(--p12: linear-gradient(red, red)) { .page .d12 > div { width: 30px; } }
+@property --p13 { syntax: "<image>"; inherits: false; initial-value: linear-gradient(red, red); }
+.d13 { --p13: none; --n13: 1; }
+@container style(--p13: linear-gradient(red, red)) { .page .d13 > div { width: 30px; } }
+@property --p14 { syntax: "<transform-function>"; inherits: false; initial-value: scale(1); }
+.d14 { --p14: rotate(1deg); --n14: 1; }
+@container style(--p14: scale(1)) { .page .d14 > div { width: 30px; } }
+@property --p15 { syntax: "<transform-function>"; inherits: false; initial-value: scale(1); }
+.d15 { --p15: rotate(1deg) scale(2); --n15: 1; }
+@container style(--p15: scale(1)) { .page .d15 > div { width: 30px; } }
+@property --p16 { syntax: "<transform-function>"; inherits: false; initial-value: scale(1); }
+.d16 { --p16: blur(1px); --n16: 1; }
+@container style(--p16: scale(1)) { .page .d16 > div { width: 30px; } }
+@property --p17 { syntax: "<transform-list>"; inherits: false; initial-value: scale(1); }
+.d17 { --p17: rotate(1deg) scale(2); --n17: 1; }
+@container style(--p17: scale(1)) { .page .d17 > div { width: 30px; } }
+@property --p18 { syntax: "<transform-list>"; inherits: false; initial-value: scale(1); }
+.d18 { --p18: none; --n18: 1; }
+@container style(--p18: scale(1)) { .page .d18 > div { width: 30px; } }
+@property --p19 { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+.d19 { --p19: 1turn; --n19: 1; }
+@container style(--p19: 0deg) { .page .d19 > div { width: 30px; } }
+@property --p20 { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+.d20 { --p20: 0; --n20: 1; }
+@container style(--p20: 0deg) { .page .d20 > div { width: 30px; } }
+@property --p21 { syntax: "<time>"; inherits: false; initial-value: 0s; }
+.d21 { --p21: 10ms; --n21: 1; }
+@container style(--p21: 0s) { .page .d21 > div { width: 30px; } }
+@property --p22 { syntax: "<time>"; inherits: false; initial-value: 0s; }
+.d22 { --p22: 0; --n22: 1; }
+@container style(--p22: 0s) { .page .d22 > div { width: 30px; } }
+@property --p23 { syntax: "<length>"; inherits: false; initial-value: 0px; }
+.d23 { --p23: 0; --n23: 1; }
+@container style(--p23: 0px) { .page .d23 > div { width: 30px; } }
+@property --p24 { syntax: "<length>"; inherits: false; initial-value: 0px; }
+.d24 { --p24: 5%; --n24: 1; }
+@container style(--p24: 0px) { .page .d24 > div { width: 30px; } }
+@property --p25 { syntax: "<length>+"; inherits: false; initial-value: 1px; }
+.d25 { --p25: 1px 2px; --n25: 1; }
+@container style(--p25: 1px) { .page .d25 > div { width: 30px; } }
+@property --p26 { syntax: "<length>#"; inherits: false; initial-value: 1px; }
+.d26 { --p26: 1px, 2px; --n26: 1; }
+@container style(--p26: 1px) { .page .d26 > div { width: 30px; } }
+@property --p27 { syntax: "<length>#"; inherits: false; initial-value: 1px; }
+.d27 { --p27: 1px 2px; --n27: 1; }
+@container style(--p27: 1px) { .page .d27 > div { width: 30px; } }
+@property --p28 { syntax: "<color>"; inherits: false; initial-value: red; }
+.d28 { --p28: nope; --n28: 1; }
+@container style(--p28: red) { .page .d28 > div { width: 30px; } }
+@property --p29 { syntax: "<custom-ident>"; inherits: false; initial-value: a; }
+.d29 { --p29: b; --n29: 1; }
+@container style(--p29: a) { .page .d29 > div { width: 30px; } }
+@property --p30 { syntax: "<custom-ident>"; inherits: false; initial-value: a; }
+.d30 { --p30: inherit2 b; --n30: 1; }
+@container style(--p30: a) { .page .d30 > div { width: 30px; } }
+@property --p31 { syntax: "<string>"; inherits: false; initial-value: "a"; }
+.d31 { --p31: "b"; --n31: 1; }
+@container style(--p31: "a") { .page .d31 > div { width: 30px; } }
+@property --p32 { syntax: "<string>"; inherits: false; initial-value: "a"; }
+.d32 { --p32: b; --n32: 1; }
+@container style(--p32: "a") { .page .d32 > div { width: 30px; } }
+@property --p33 { syntax: "small | big"; inherits: false; initial-value: small; }
+.d33 { --p33: big; --n33: 1; }
+@container style(--p33: small) { .page .d33 > div { width: 30px; } }
+@property --p34 { syntax: "small | big"; inherits: false; initial-value: small; }
+.d34 { --p34: huge; --n34: 1; }
+@container style(--p34: small) { .page .d34 > div { width: 30px; } }
+@property --p35 { syntax: "<length> | auto"; inherits: false; initial-value: auto; }
+.d35 { --p35: 3px; --n35: 1; }
+@container style(--p35: auto) { .page .d35 > div { width: 30px; } }
+.x { height: 5px; width: 60px; }
+---
+<div className="page">
+  <div className="d1"><div className="x" /></div>
+  <div className="d2"><div className="x" /></div>
+  <div className="d3"><div className="x" /></div>
+  <div className="d4"><div className="x" /></div>
+  <div className="d5"><div className="x" /></div>
+  <div className="d6"><div className="x" /></div>
+  <div className="d7"><div className="x" /></div>
+  <div className="d8"><div className="x" /></div>
+  <div className="d9"><div className="x" /></div>
+  <div className="d10"><div className="x" /></div>
+  <div className="d11"><div className="x" /></div>
+  <div className="d12"><div className="x" /></div>
+  <div className="d13"><div className="x" /></div>
+  <div className="d14"><div className="x" /></div>
+  <div className="d15"><div className="x" /></div>
+  <div className="d16"><div className="x" /></div>
+  <div className="d17"><div className="x" /></div>
+  <div className="d18"><div className="x" /></div>
+  <div className="d19"><div className="x" /></div>
+  <div className="d20"><div className="x" /></div>
+  <div className="d21"><div className="x" /></div>
+  <div className="d22"><div className="x" /></div>
+  <div className="d23"><div className="x" /></div>
+  <div className="d24"><div className="x" /></div>
+  <div className="d25"><div className="x" /></div>
+  <div className="d26"><div className="x" /></div>
+  <div className="d27"><div className="x" /></div>
+  <div className="d28"><div className="x" /></div>
+  <div className="d29"><div className="x" /></div>
+  <div className="d30"><div className="x" /></div>
+  <div className="d31"><div className="x" /></div>
+  <div className="d32"><div className="x" /></div>
+  <div className="d33"><div className="x" /></div>
+  <div className="d34"><div className="x" /></div>
+  <div className="d35"><div className="x" /></div>
+</div>
