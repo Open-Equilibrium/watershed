@@ -14,9 +14,9 @@ const filledByAi = 'Filled in by AI';
 BridgeAiMark? markOn(BridgeRow row, String field) =>
     row.marks.where((mark) => mark.field == field).firstOrNull;
 
-String waitsFor(BridgeAiMark mark) => switch (mark.computer) {
+String computerNamed(String? name) => switch (name) {
   null || '' => 'another computer',
-  final computer => computer,
+  final name => name,
 };
 
 bool isOpen(BridgeRow row, String field) => switch (markOn(row, field)?.state) {
@@ -25,13 +25,13 @@ bool isOpen(BridgeRow row, String field) => switch (markOn(row, field)?.state) {
 };
 
 String openText(BridgeAiMark mark) =>
-    mark.state == .waits ? 'Waits for ${waitsFor(mark)}' : 'Not sure';
+    mark.state == .waits ? 'Waits for ${computerNamed(mark.computer)}' : 'Not sure';
 
 String markText(BridgeAiMark mark) => switch (mark.state) {
   .filled => 'by AI, ${dayAndClock(.fromMillisecondsSinceEpoch(mark.at))}',
   .unsure => 'AI was not sure enough',
   .waits =>
-    '${capitalized(waitsFor(mark))} fills this in once Liquid is open there. You can also '
+    '${capitalized(computerNamed(mark.computer))} fills this in once Liquid is open there. You can also '
         'choose now.',
 };
 

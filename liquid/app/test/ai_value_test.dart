@@ -82,7 +82,7 @@ void main() {
   testWidgets('a value by AI has the seam and an open one says why', (
     tester,
   ) async {
-    await _show(tester, [
+    final (kit, table) = await _show(tester, [
       _row('r1', option: 'food', mark: markOf(.filled, at: 7)),
       _row('r2', option: 'food'),
       _row('r3', mark: markOf(.unsure)),
@@ -96,7 +96,17 @@ void main() {
       _in(_cellOf('r4'), find.text('Waits for Office Mac')),
       findsOneWidget,
     );
+    expect(find.textContaining('waits for Office'), findsNothing);
+    expect(kit.fake.waitingAsked, 0, reason: 'no step fills in this Table');
+    kit.fake
+      ..automations.add(filling(table))
+      ..announce(const BridgeResource(kind: .automations));
+    await tester.pumpAndSettle();
     expect(find.text('1 row waits for Office Mac'), findsOneWidget);
+    final asked = kit.fake.waitingAsked;
+    kit.fake.setModel(localModelAt(.loading));
+    await tester.pumpAndSettle();
+    expect(kit.fake.waitingAsked, asked, reason: 'only the download moved');
   });
 
   testWidgets(
@@ -139,6 +149,32 @@ void main() {
     await tap(tester, find.text('Clear'));
     expect(kit.fake.rows[table]!.single.cells, hasLength(1));
     expect(kit.fake.rows[table]!.single.marks, isEmpty);
+  });
+
+  testWidgets('a Table of 2,000 rows comes to rest after a few reads', (
+    tester,
+  ) async {
+    final (kit, table) = await _show(tester, [
+      for (var at = 0; at < 2000; at++) _row('r$at'),
+    ]);
+    int reads() => kit.fake.asked
+        .where((query) => query.kind == .rows && query.block == table)
+        .where((query) => query.limit > 0)
+        .length;
+    final opened = reads();
+    expect(opened, lessThanOrEqualTo(3));
+    kit.workspace.openTable(table);
+    await tester.pumpAndSettle();
+    expect(reads() - opened, lessThanOrEqualTo(3));
+    final shown = reads();
+    kit.workspace.openTable(table, row: 'r1700');
+    await tester.pumpAndSettle();
+    expect(find.text('Row r1700'), findsOneWidget);
+    expect(reads() - shown, lessThanOrEqualTo(24));
+    final found = reads();
+    kit.workspace.openTable(table, row: 'gone');
+    await tester.pumpAndSettle();
+    expect(reads() - found, lessThanOrEqualTo(24));
   });
 
   testWidgets('a held row shows its text to the person and can go through', (
@@ -256,6 +292,15 @@ void main() {
     final fake = FakeWorkspace();
     final state = WorkspaceState(fake);
     addTearDown(state.dispose);
+    fake.automations.add(filling('t'));
+    fake.rows['t'] = [
+      for (var at = 0; at < 12; at++)
+        _row(
+          'w$at',
+          mark: markOf(.waits, computer: 'The computer in the office'),
+        ),
+    ];
+    await state.start();
     final database = BridgeDatabase(name: 'Tickets', fields: expenseFields);
     final held = BridgeHeldRow(
       row: 'r1',
@@ -291,7 +336,6 @@ void main() {
                     revision: 1,
                     held: [held],
                     onHeld: (_) {},
-                    waiting: const {'The computer in the office': 12},
                   ),
                   for (final mark in [
                     markOf(.filled),
@@ -319,6 +363,10 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('1 row held back'), findsOneWidget);
+    expect(
+      find.text('12 rows wait for The computer in the office'),
+      findsOneWidget,
+    );
     for (final open in <void Function()>[
       () => showHeldRow(
         context,

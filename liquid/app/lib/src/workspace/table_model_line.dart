@@ -9,6 +9,7 @@ import '../rust/api/database.dart';
 import '../rust/api/local_model.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'ai_value.dart' show computerNamed;
 import 'fill_dialogs.dart';
 import 'local_model.dart';
 import 'lookup.dart';
@@ -27,7 +28,6 @@ class const TableModelLine({
   required final int revision,
   required final List<BridgeHeldRow> held,
   required final ValueChanged<BridgeHeldRow> onHeld,
-  required final Map<String, int> waiting,
   final Widget? note,
 }) extends StatefulWidget {
   static const fewestRows = 10;
@@ -41,6 +41,8 @@ class _TableModelLineState() extends State<TableModelLine> {
   late final _local = widget.state.localModel;
   _Offered? _offered;
   int? _counted;
+  List<BridgeRowsWaiting> _elsewhere = const [];
+  (int, List<BridgeWaiting>)? _askedElsewhere;
 
   @override
   void initState() {
@@ -48,13 +50,18 @@ class _TableModelLineState() extends State<TableModelLine> {
     _local.addListener(_look);
     _local.offers.addListener(_look);
     widget.state.automations.addListener(_look);
+    _read();
+  }
+
+  void _read() {
     unawaited(_count());
+    unawaited(_countElsewhere());
   }
 
   @override
   void didUpdateWidget(TableModelLine old) {
     super.didUpdateWidget(old);
-    if (old.revision != widget.revision) unawaited(_count());
+    if (old.revision != widget.revision) _read();
   }
 
   @override
@@ -68,7 +75,7 @@ class _TableModelLineState() extends State<TableModelLine> {
   void _look() {
     if (!mounted) return;
     setState(() {});
-    unawaited(_count());
+    _read();
   }
 
   Iterable<BridgeWorkspaceAutomation> get _filling =>
@@ -115,6 +122,24 @@ class _TableModelLineState() extends State<TableModelLine> {
     if (mounted && revision == widget.revision) {
       setState(() => _offered = found);
     }
+  }
+
+  Future<void> _countElsewhere() async {
+    final asks = _filling.isEmpty ? null : (widget.revision, _local.waiting);
+    if (asks == _askedElsewhere) return;
+    _askedElsewhere = asks;
+    var found = const <BridgeRowsWaiting>[];
+    try {
+      if (asks != null) {
+        found = await widget.state.workspace.rowsWaiting(table: widget.table);
+      }
+    } on Object catch (error) {
+      if (mounted) widget.state.readFailed(error);
+      return;
+    }
+    if (!mounted || asks != _askedElsewhere) return;
+    if (found.isEmpty && _elsewhere.isEmpty) return;
+    setState(() => _elsewhere = found);
   }
 
   Future<void> _setUp(BridgeField field) async {
@@ -212,9 +237,10 @@ class _TableModelLineState() extends State<TableModelLine> {
         action: null,
         run: null,
       ),
-    for (final MapEntry(key: computer, value: rows) in widget.waiting.entries)
+    for (final BridgeRowsWaiting(:computer, :rows) in _elsewhere)
       (
-        text: '${rows == 1 ? '1 row waits' : '$rows rows wait'} for $computer',
+        text:
+            '${rows == 1 ? '1 row waits' : '$rows rows wait'} for ${computerNamed(computer)}',
         action: null,
         run: null,
       ),

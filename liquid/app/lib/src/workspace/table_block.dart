@@ -127,6 +127,7 @@ class _TableBlockState()
 
   late final CellSelection _cells = CellSelection(
     rowAt: _rows.at,
+    rowNamed: _rowNamed,
     rowCount: () => _rows.count ?? 0,
     fields: () => _database?.fields ?? const [],
     write: _setCell,
@@ -249,21 +250,30 @@ class _TableBlockState()
 
   void _forgetRow() => _pendingRow = null;
 
+  var _finding = false;
+
   void _findPendingRow() {
-    final row = _pendingRow;
-    final count = _rows.count;
-    if (row == null || count == null) return;
-    for (var at = 0; at < count; at++) {
-      final shown = _rows.at(at);
-      if (shown == null) return;
-      if (shown.id == row) {
-        _pendingRow = null;
-        _cells.select(at, 0);
-        _cells.cellsFocus.requestFocus();
-        return;
+    if (_pendingRow == null || _finding || _rows.count == null) return;
+    _finding = true;
+    unawaited(_landOnPendingRow().whenComplete(() => _finding = false));
+  }
+
+  Future<void> _landOnPendingRow() async {
+    while (mounted && _pendingRow != null) {
+      final row = _pendingRow;
+      int? at;
+      try {
+        at = await _rows.find((shown) => shown.id == row);
+        if (at != null) await _rows.load(at);
+      } on Object catch (error) {
+        _report(error);
       }
+      if (!mounted || _pendingRow != row) continue;
+      _pendingRow = null;
+      if (at == null) return;
+      _cells.select(at, 0);
+      _cells.cellsFocus.requestFocus();
     }
-    _pendingRow = null;
   }
 
   void _lookUpRow() {

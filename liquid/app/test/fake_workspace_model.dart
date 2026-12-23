@@ -64,6 +64,28 @@ mixin _FakeModel implements LiquidWorkspace {
   @override
   Future<List<BridgeWaiting>> asks() async => [...askList];
 
+  var waitingAsked = 0;
+
+  Map<String, List<BridgeRow>> get rows;
+
+  @override
+  Future<List<BridgeRowsWaiting>> rowsWaiting({required String table}) async {
+    waitingAsked++;
+    final found = <String, int>{};
+    for (final row in rows[table] ?? const <BridgeRow>[]) {
+      for (final computer in {
+        for (final mark in row.marks)
+          if (mark.state == .waits && !mark.here) mark.computer ?? '',
+      }) {
+        found[computer] = (found[computer] ?? 0) + 1;
+      }
+    }
+    return [
+      for (final MapEntry(key: computer, value: rows) in found.entries)
+        BridgeRowsWaiting(computer: computer, rows: rows),
+    ];
+  }
+
   @override
   Future<List<BridgeOpenRow>> openRows() async => [...openList];
 

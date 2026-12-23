@@ -54,6 +54,8 @@ class TableRows({
   int? indexWhere(bool Function(BridgeRow row) test) =>
       _window.indexWhere(test);
 
+  Future<int?> find(bool Function(BridgeRow row) test) => _window.find(test);
+
   Future<BridgeRow?> load(int index) => _window.load(index);
 
   Future<void> reread() => _window.reread();

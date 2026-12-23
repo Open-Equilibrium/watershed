@@ -141,20 +141,6 @@ extension _TableBlockData on _TableBlockState {
   String _heldText(BridgeField field, BridgeCell cell) =>
       cellPlainText(field, cell, _cells.numbers, shownDays(_cells.days));
 
-  Map<String, int> _rowsWaiting() {
-    final waiting = <String, int>{};
-    for (var at = 0; at < (_rows.count ?? 0); at++) {
-      final computers = {
-        for (final mark in _rows.at(at)?.marks ?? const <BridgeAiMark>[])
-          if (mark.state == .waits) waitsFor(mark),
-      };
-      for (final computer in computers) {
-        waiting[computer] = (waiting[computer] ?? 0) + 1;
-      }
-    }
-    return waiting;
-  }
-
   Widget _modelLine(BridgeDatabase database, [Widget? note]) => TableModelLine(
     state: _state,
     table: _block,
@@ -162,7 +148,6 @@ extension _TableBlockData on _TableBlockState {
     revision: _revision,
     held: _heldRows.values.toList(),
     onHeld: _showHeld,
-    waiting: _rowsWaiting(),
     note: note,
   );
 

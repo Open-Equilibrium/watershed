@@ -69,6 +69,8 @@ class LocalModelState(final WorkspaceState _state) extends ChangeNotifier {
 
   BridgeLocalModel? get model => _model;
 
+  List<BridgeWaiting> get waiting => _waiting;
+
   bool get keepsStopping => _stops >= _stopsInARow;
 
   List<BridgeWorkspaceAutomation> get users => [

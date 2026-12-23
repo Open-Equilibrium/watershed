@@ -110,6 +110,7 @@ class FakeWorkspace() with _FakeModel implements LiquidWorkspace {
   final saved = <String, Uint8List>{};
   Completer<void>? uploadGate;
   final databases = <String, BridgeDatabase>{};
+  @override
   final rows = <String, List<BridgeRow>>{};
   final tables = <BridgeTable>[];
   final whiteboards = <String, BridgeDrawing>{};

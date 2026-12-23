@@ -22,6 +22,7 @@ import 'table_cells.dart';
 
 class CellSelection({
   required final BridgeRow? Function(int index) rowAt,
+  required final BridgeRow? Function(String id) rowNamed,
   required final int Function() rowCount,
   required final List<BridgeField> Function() fields,
   required final Future<void> Function(
@@ -179,20 +180,13 @@ class CellSelection({
   List<PendingUpload> uploadsOf(String row, String field) =>
       _uploads[(row, field)] ?? const [];
 
-  BridgeRow? _rowById(String id) {
-    for (var at = 0; at < rowCount(); at++) {
-      if (rowAt(at) case final found? when found.id == id) return found;
-    }
-    return null;
-  }
-
   Future<void> _addFiles(
     String rowId,
     String fieldId,
     List<MediaSource> sources,
   ) async {
     final column = fields().byId(fieldId);
-    final read = _rowById(rowId);
+    final read = rowNamed(rowId);
     if (read == null ||
         column == null ||
         column.kind != .file ||
@@ -236,7 +230,7 @@ class CellSelection({
       _changed();
     }
     if (added.isEmpty || _disposed) return;
-    final now = _rowById(read.id);
+    final now = rowNamed(read.id);
     if (now == null) {
       report(
         'Liquid did not add the files, as their row went; add them again.',
