@@ -778,6 +778,8 @@ async fn a_removed_instance_leaves_nothing_its_harness_wrote_beside_the_threads(
         ".tmp/plugins-clone-5XKzzR/.git/HEAD",
         "tmp/arg0-macos/codex-arg0zAJajC/.lock",
     ];
+        ".tmp/.staging.lock",
+        ".tmp/.staging/marketplace-macos-Y7zXwk/.lock",
     let claude = [
         "history.jsonl",
         ".claude.json",
