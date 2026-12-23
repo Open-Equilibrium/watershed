@@ -160,6 +160,13 @@ impl<S: Store> Workspace<S> {
         unread.map_or(Ok(None), Err)
     }
 
+    pub(crate) fn area_with(&mut self, page: &PageId) -> Result<Option<AreaId>, Error> {
+        match self.area_holding(PAGES, page.as_str()) {
+            Err(_) if self.row_of(page)?.is_some() => Ok(None),
+            held => held,
+        }
+    }
+
     pub(crate) fn any_page(&mut self, page: &PageId) -> Option<(AreaId, String)> {
         let area = self.area_holding(PAGES, page.as_str()).ok()??;
         let doc = self.doc(&Document::Area(area.clone())).ok()?;

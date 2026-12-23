@@ -344,7 +344,11 @@ impl<S: Store> Workspace<S> {
             return Ok(false);
         }
         for (document, hash) in &action.changes {
-            let Some(patches) = self.patches_of(document, hash)? else {
+            let patches = match self.patches_of(document, hash) {
+                Err(_) if matches!(document, Document::Area(_)) => continue,
+                patches => patches?,
+            };
+            let Some(patches) = patches else {
                 continue;
             };
             if patch::touched(&patches)
@@ -385,7 +389,7 @@ impl<S: Store> Workspace<S> {
         if self.page_lives(page)? {
             return Ok(Vec::new());
         }
-        let Some(area) = self.area_holding(PAGES, page.as_str())? else {
+        let Some(area) = self.area_with(page)? else {
             return Ok(Vec::new());
         };
         let doc = self.doc(&Document::Area(area))?;
@@ -519,10 +523,7 @@ impl<S: Store> Workspace<S> {
                     return Err(Error::NoChange);
                 }
                 let removed = !self.page_lives(page)?;
-                if removed
-                    && self.area_holding(PAGES, page.as_str())?.is_none()
-                    && self.row_of(page)?.is_none()
-                {
+                if removed && self.area_with(page)?.is_none() && self.row_of(page)?.is_none() {
                     return Err(Error::NotFound);
                 }
                 (Document::Page(page.clone()), removed)
@@ -636,7 +637,7 @@ impl<S: Store> Workspace<S> {
             }
             Purge::Page(page) if sources.is_empty() => {
                 let mut scanned = vec![document.clone()];
-                let area = self.area_holding(PAGES, page.as_str())?;
+                let area = self.area_with(page)?;
                 scanned.extend(area.map(Document::Area));
                 scanned.push(Document::Workspace);
                 Some(scanned)
@@ -650,7 +651,7 @@ impl<S: Store> Workspace<S> {
         let mut touched = Vec::new();
         match target {
             Purge::Page(page) if removed => {
-                if let Some(area) = self.area_holding(PAGES, page.as_str())? {
+                if let Some(area) = self.area_with(page)? {
                     let area = Document::Area(area);
                     bury(self.doc(&area)?, PAGES, page.as_str(), TITLE)?;
                     touched.push(area);
@@ -682,7 +683,11 @@ impl<S: Store> Workspace<S> {
             for holder in holders.chain([document.clone()]) {
                 for page in self.shown_on(&holder)? {
                     let within = Document::Page(page.clone());
-                    if gone.contains(&within) || !self.page_lives(&page)? {
+                    let turns = match self.turned_views(&page) {
+                        Err(Error::NotFound) => false,
+                        turned => !turned?.0.is_empty(),
+                    };
+                    if gone.contains(&within) || !turns || !self.page_lives(&page)? {
                         continue;
                     }
                     self.settle_lost(&page)?;

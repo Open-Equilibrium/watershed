@@ -1362,9 +1362,10 @@ impl<S: Store> Workspace<S> {
                 }
             }
             Document::Source(source) => {
-                let area = self.area_holding(SOURCES, source.as_str())?;
-                changed.extend(area.map(Changed::Pages));
-                index.push(self.source_index(source));
+                if let Ok(area) = self.area_holding(SOURCES, source.as_str()) {
+                    changed.extend(area.map(Changed::Pages));
+                    index.push(self.source_index(source));
+                }
             }
             Document::Page(page) => {
                 changed.push(Changed::Views(page.clone()));

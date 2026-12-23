@@ -1,7 +1,9 @@
+use std::slice::from_ref;
+
 use super::{Flaky, add_text, apply, created, new_page, new_table, row_query};
 use crate::{
     Actor, AgentProfileId, Allows, AreaId, Cell, Created, Document, Error, FieldKind, Grant,
-    Mutation, Origin, PageId, PersonId, Place, Repository, Request, RoleSetup, SectionEdit,
+    Mutation, Origin, PageId, PersonId, Place, Purge, Repository, Request, RoleSetup, SectionEdit,
     SourceKind, Target, Template, Workspace,
 };
 
@@ -197,7 +199,7 @@ fn an_undo_in_an_area_that_cannot_be_read_says_so_and_takes_nothing_else_back() 
     let newest = |w: &mut Workspace<Flaky>| w.history(None, 1).unwrap()[0].id.clone();
     for _ in 0..2 {
         assert_eq!(w.undo(&owner()), unreadable());
-        assert_eq!(w.revert(&owner(), &[renamed.clone()]), unreadable());
+        assert_eq!(w.revert(&owner(), from_ref(&renamed)), unreadable());
         assert_eq!(newest(&mut w), renamed);
     }
     w.store.unreadable = None;
@@ -246,7 +248,7 @@ fn an_undo_brings_back_no_right_whose_area_cannot_be_read() {
     let [beside, within] = deleted;
     w.revert(&owner(), &[beside]).unwrap();
     assert_eq!(grants(&mut w), held + 1);
-    assert_eq!(w.revert(&owner(), &[within.clone()]), unreadable());
+    assert_eq!(w.revert(&owner(), from_ref(&within)), unreadable());
     assert_eq!(grants(&mut w), held + 1);
     w.store.unreadable = None;
     w.revert(&owner(), &[within]).unwrap();
@@ -266,10 +268,48 @@ fn a_repository_returns_only_once_every_area_that_may_hold_it_can_be_read() {
         .unwrap()
         .action;
     let mut w = without(w, &broken);
-    assert_eq!(w.revert(&owner(), &[gone.clone()]), unreadable());
+    assert_eq!(w.revert(&owner(), from_ref(&gone)), unreadable());
     w.store.unreadable = None;
     w.revert(&owner(), &[gone]).unwrap();
     assert_eq!(w.sources(&area).unwrap().len(), 1);
+}
+
+fn scribe(w: &mut Workspace<Flaky>) -> Actor {
+    let profile = AgentProfileId::new("scribe");
+    let allow = Mutation::AllowAgentGrant {
+        host: "desk".into(),
+        thread: "t1".into(),
+        profile: profile.clone(),
+        role: Template::CanManage.id(),
+        area: None,
+        expires: None,
+    };
+    apply(w, allow).unwrap();
+    Actor::Agent {
+        profile,
+        for_person: PersonId::new("benni"),
+        host: "desk".into(),
+        thread: "t1".into(),
+    }
+}
+
+fn by(w: &mut Workspace<Flaky>, actor: &Actor, mutation: Mutation) -> Created {
+    let request = Request {
+        actor: actor.clone(),
+        origin: Origin::Cli,
+        mutation,
+    };
+    w.apply(request).unwrap().created.unwrap()
+}
+
+fn write(w: &mut Workspace<Flaky>, actor: &Actor, page: &PageId) {
+    let add = Mutation::AddSection {
+        id: None,
+        page: page.clone(),
+        after: None,
+        text: "Boats".into(),
+    };
+    by(w, actor, add);
 }
 
 #[test]
@@ -294,39 +334,79 @@ fn what_others_did_beside_an_area_that_cannot_be_read_is_counted() {
     apply(&mut w, show).unwrap();
     let plan = page_in(&mut w, &area, "Plan");
     let made = w.history(None, 1).unwrap()[0].id.clone();
-    let scribe = AgentProfileId::new("scribe");
-    let allow = Mutation::AllowAgentGrant {
-        host: "desk".into(),
-        thread: "t1".into(),
-        profile: scribe.clone(),
-        role: Template::CanManage.id(),
-        area: None,
-        expires: None,
-    };
-    apply(&mut w, allow).unwrap();
-    let agent = Actor::Agent {
-        profile: scribe,
-        for_person: PersonId::new("benni"),
-        host: "desk".into(),
-        thread: "t1".into(),
-    };
+    let scribe = scribe(&mut w);
     for page in [plan, lisbon] {
-        let mutation = Mutation::AddSection {
-            id: None,
-            page,
-            after: None,
-            text: "Boats".into(),
-        };
-        let request = Request {
-            actor: agent.clone(),
-            origin: Origin::Cli,
-            mutation,
-        };
-        w.apply(request).unwrap();
+        write(&mut w, &scribe, &page);
     }
     let mut w = without(w, &broken);
     let hidden = w.revert(&owner(), &[made]).unwrap().left.hidden;
     assert_eq!(hidden, 1);
     w.revert(&owner(), &[added]).unwrap();
     assert_eq!(w.rows(&table, &row_query()).unwrap().rows.len(), 0);
+}
+
+#[test]
+fn an_area_with_pages_of_others_goes_and_returns_beside_one_that_cannot_be_read() {
+    let mut w = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+    let (broken, _) = new_page(&mut w);
+    let scribe = scribe(&mut w);
+    let home = work(&mut w);
+    let area = work(&mut w);
+    let create = Mutation::CreatePage {
+        table: None,
+        id: None,
+        area: area.clone(),
+        parent: None,
+        title: "Plan".into(),
+    };
+    let Created::Page(plan) = by(&mut w, &scribe, create) else {
+        panic!("a Page")
+    };
+    write(&mut w, &scribe, &plan);
+    let before = shown(&mut w, &area);
+    let mut w = without(w, &broken);
+    let undone = w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(undone.left.hidden, 2);
+    let areas = |w: &mut Workspace<Flaky>| -> Vec<AreaId> {
+        w.areas().unwrap().into_iter().map(|area| area.id).collect()
+    };
+    assert_eq!(areas(&mut w), [broken.clone(), home.clone()]);
+    w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(areas(&mut w), [broken]);
+    w.redo(&owner()).unwrap().unwrap();
+    w.redo(&owner()).unwrap().unwrap();
+    assert_eq!(shown(&mut w, &area), before);
+}
+
+#[test]
+fn the_history_of_a_row_page_is_deleted_for_good_beside_an_area_that_cannot_be_read() {
+    let mut w = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+    let (broken, _) = new_page(&mut w);
+    let area = work(&mut w);
+    let table = new_table(&mut w, &area, "Costs");
+    let pages = ["Sails", "Ropes"].map(|text| {
+        let row = Mutation::AddRow {
+            block: table.clone(),
+            place: Place::Last,
+            cells: Vec::new(),
+        };
+        let Created::Row(row) = created(&mut w, row) else {
+            panic!("a row")
+        };
+        let page = w.row_page(&table, &row).unwrap();
+        add_text(&mut w, &page, None, text);
+        page
+    });
+    let mut w = without(w, &broken);
+    let told = |w: &mut Workspace<Flaky>, text: &str| {
+        let actions = w.history(None, 1_000).unwrap();
+        format!("{actions:?}").contains(text)
+    };
+    let [sails, ropes] = pages;
+    assert!(told(&mut w, "Sails") && told(&mut w, "Ropes"));
+    w.purge(&owner(), &Purge::Page(sails)).unwrap();
+    assert!(!told(&mut w, "Sails") && told(&mut w, "Ropes"));
+    apply(&mut w, Mutation::DeleteTable { block: table }).unwrap();
+    w.purge(&owner(), &Purge::Page(ropes)).unwrap();
+    assert!(!told(&mut w, "Ropes"));
 }

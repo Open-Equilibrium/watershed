@@ -22,6 +22,8 @@ pub const MAX_ROLES: usize = 100;
 pub const MAX_GRANTS: usize = 500;
 pub const MAX_ROLE_NAME: usize = 200;
 
+type Granted = (RoleId, Grant);
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Capability {
     Read,
@@ -721,11 +723,11 @@ impl<S: Store> Workspace<S> {
         }
     }
 
-    pub(crate) fn unread_grants(&mut self) -> Result<Vec<(RoleId, Grant)>, Error> {
+    pub(crate) fn unread_grants(&mut self) -> Result<Vec<Granted>, Error> {
         Ok(self.grants_unread()?.0)
     }
 
-    pub(crate) fn refuse_unread_grants(&mut self, before: &[(RoleId, Grant)]) -> Result<(), Error> {
+    pub(crate) fn refuse_unread_grants(&mut self, before: &[Granted]) -> Result<(), Error> {
         let (after, unread) = self.grants_unread()?;
         match unread {
             Some(error) if after.iter().any(|grant| !before.contains(grant)) => Err(error),
@@ -733,7 +735,7 @@ impl<S: Store> Workspace<S> {
         }
     }
 
-    fn grants_unread(&mut self) -> Result<(Vec<(RoleId, Grant)>, Option<Error>), Error> {
+    fn grants_unread(&mut self) -> Result<(Vec<Granted>, Option<Error>), Error> {
         let mut unread = None;
         for area in self.all_areas()? {
             unread = self.held(&Document::Area(area.id)).err().or(unread);
@@ -745,10 +747,7 @@ impl<S: Store> Workspace<S> {
         for role in read(self.doc(&Document::Workspace)?) {
             for grant in role.setup.grants {
                 let held = match &grant.target {
-                    Target::Page(page) => {
-                        self.area_holding(PAGES, page.as_str()).is_ok()
-                            || self.row_of(page)?.is_some()
-                    }
+                    Target::Page(page) => self.area_with(page).is_ok(),
                     Target::Source(source) => self.area_holding(SOURCES, source.as_str()).is_ok(),
                     _ => true,
                 };

@@ -39,6 +39,7 @@ impl ViewsOn {
     }
 }
 
+type Turned = Vec<(ObjId, bool)>;
 type TakenIn = (Vec<Document>, Taken);
 type OpenIn = (Document, Open);
 
@@ -219,6 +220,11 @@ impl<S: Store> Workspace<S> {
         for (document, _) in actions.iter().flat_map(|action| &action.changes) {
             if !stepped.contains(document) {
                 stepped.push(document.clone());
+            }
+        }
+        for document in &stepped {
+            if let Document::Source(source) = document {
+                self.area_holding(SOURCES, source.as_str())?;
             }
         }
         let turned = self.areas_turned(actions)?;
@@ -417,8 +423,11 @@ impl<S: Store> Workspace<S> {
                 continue;
             };
             for (page, view) in self.table_views(table)? {
-                let shown = self.page_lives(&page)?
-                    && matches!(self.view(&page, &view)?, Some(shown) if shown.block == *table);
+                let shown = match self.view(&page, &view) {
+                    Err(Error::NotFound) => false,
+                    shown => shown?.is_some_and(|shown| shown.block == *table),
+                };
+                let shown = shown && self.page_lives(&page)?;
                 if !shown {
                     let holder = document.clone();
                     stale.push(Connection::View { holder, page, view });
@@ -521,10 +530,7 @@ impl<S: Store> Workspace<S> {
 
     fn holder_of(&mut self, document: &Document) -> Result<Option<(Document, ObjId)>, Error> {
         let (holder, map) = match document {
-            Document::Page(page) => match self.area_holding(PAGES, page.as_str()) {
-                Err(_) if self.row_of(page)?.is_some() => return Ok(None),
-                held => (held?, PAGES),
-            },
+            Document::Page(page) => (self.area_with(page)?, PAGES),
             Document::Source(source) => (self.area_holding(SOURCES, source.as_str())?, SOURCES),
             Document::Table(_) => (None, TABLES),
             Document::Area(_) => (None, AREAS),
@@ -647,7 +653,10 @@ impl<S: Store> Workspace<S> {
         Ok(now.left(|view| !before.shown.contains(view) && !before.waiting.contains_key(view)))
     }
 
-    pub(crate) fn settle_lost(&mut self, page: &PageId) -> Result<Vec<Connection>, Error> {
+    pub(crate) fn turned_views(
+        &mut self,
+        page: &PageId,
+    ) -> Result<(Turned, Vec<Connection>), Error> {
         let doc = self.page_doc(page)?;
         let mut views = model::children(doc, VIEWS);
         views.retain(|(_, view)| !model::deleted(doc, view) || model::is_lost(doc, view));
@@ -681,6 +690,11 @@ impl<S: Store> Workspace<S> {
                 }
             }));
         }
+        Ok((turned, lost))
+    }
+
+    pub(crate) fn settle_lost(&mut self, page: &PageId) -> Result<Vec<Connection>, Error> {
+        let (turned, lost) = self.turned_views(page)?;
         if !turned.is_empty() {
             let doc = self.page_doc(page)?;
             for (view, gone) in &turned {
@@ -947,6 +961,8 @@ impl<S: Store> Workspace<S> {
             Changed::Block(page, block) => Some((page.clone(), block.clone())),
             _ => None,
         });
+        let mut joined: Vec<(PageId, BlockId)> = joined.collect();
+        joined.retain(|(page, _)| self.page_lives(page).is_ok());
         index.extend(self.block_entries(joined)?);
         changed.extend(written.changed);
         index.extend(written.index);

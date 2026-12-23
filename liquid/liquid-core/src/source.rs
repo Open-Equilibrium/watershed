@@ -321,8 +321,11 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn area_holding_source(&mut self, source: &SourceId) -> Result<AreaId, Error> {
-        self.area_holding(SOURCES, source.as_str())?
-            .ok_or(Error::NotFound)
+        let held = self.area_holding(SOURCES, source.as_str());
+        if held.is_err() && self.held(&Document::Source(source.clone()))?.is_none() {
+            return Err(Error::NotFound);
+        }
+        held?.ok_or(Error::NotFound)
     }
 
     pub(crate) fn area_of_source(&mut self, source: &SourceId) -> Result<AreaId, Error> {
@@ -431,7 +434,10 @@ impl<S: Store> Workspace<S> {
         block: &BlockId,
         used: bool,
     ) -> Result<Written, Error> {
-        let area = self.area_holding_source(source)?;
+        let area = match self.area_holding_source(source) {
+            Err(Error::NotFound) => return Err(Error::NotFound),
+            area => area.ok(),
+        };
         let content = self.doc(&Document::Source(source.clone()))?;
         let key = format!("{USED}{block}");
         if used {
@@ -441,6 +447,9 @@ impl<S: Store> Workspace<S> {
         } else if content.get(ROOT, key.as_str())?.is_some() {
             content.delete(ROOT, key)?;
         }
-        Ok(Written::source(source, area))
+        Ok(match area {
+            Some(area) => Written::source(source, area),
+            None => Written::default().also(vec![Document::Source(source.clone())]),
+        })
     }
 }

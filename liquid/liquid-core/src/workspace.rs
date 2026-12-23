@@ -535,23 +535,19 @@ impl<S: Store> Workspace<S> {
         if self.row_pages.contains_key(page) {
             return self.area_of_row_page(page);
         }
-        let (mut unread, mut deleted) = (None, false);
+        let mut unread = None;
         for area in model::areas(self.doc(&Document::Workspace)?) {
             match self.doc(&Document::Area(area.id.clone())) {
                 Ok(doc) if model::live(doc, PAGES, page.as_str()).is_some() => return Ok(area.id),
-                Ok(doc) => {
-                    let pages = model::child(doc, &ROOT, PAGES);
-                    deleted |= pages
-                        .is_some_and(|pages| model::child(doc, &pages, page.as_str()).is_some());
-                }
-                Err(Error::NotFound) => {}
+                Ok(_) | Err(Error::NotFound) => {}
                 Err(error) => unread = Some(error),
             }
         }
-        match (self.area_of_row_page(page), unread) {
-            (Err(Error::NotFound), Some(error)) if !deleted => Err(error),
-            (found, _) => found,
+        let found = self.area_of_row_page(page);
+        if found == Err(Error::NotFound) && unread.is_some() {
+            self.area_with(page)?;
         }
+        found
     }
 
     pub(crate) fn area_lives(&mut self, area: &AreaId) -> Result<bool, Error> {
