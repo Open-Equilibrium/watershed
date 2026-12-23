@@ -142,6 +142,7 @@ Future<void> main(List<String> args) async {
     browserFile.save,
     'the recently used pages',
   );
+  chatSettings.keepBrowserPermissions();
   unawaited(
     BrowserProfileData.start(
       chatSettings.value.browser.profiles,

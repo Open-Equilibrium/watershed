@@ -637,7 +637,10 @@ void main() {
     bool opens(String url) => openerOf(chat.state, Uri.parse(url)) != null;
     expect(opens('https://a.dev/'), isTrue);
     expect(opens('http://localhost:3000/'), isTrue);
-    expect(opens('http://a.dev/'), isFalse);
+    expect(opens('http://a.dev/'), isTrue);
+    for (final other in ['file:///etc/hosts', 'ssh://a.dev/', 'http:a.dev']) {
+      expect(opens(other), isFalse, reason: other);
+    }
     await chat.state.addHost('studio', FakeAgentHost()..environment = 'studio');
     await chat.state.openThread('thread-1', address: 'studio', root: acmeRoot);
     await tester.pumpAndSettle();
