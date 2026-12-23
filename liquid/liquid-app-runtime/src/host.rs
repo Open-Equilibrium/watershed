@@ -219,7 +219,7 @@ impl AppWorker {
                     return Err(refused.unwrap_or(self.failed(error)));
                 }
                 Response::Error(error) => return Err(error),
-                Response::Loaded { .. } => return Err(self.unexpected()),
+                Response::Loaded { .. } | Response::Ended(_) => return Err(self.unexpected()),
             }
         }
     }
@@ -279,8 +279,16 @@ impl AppWorker {
     }
 
     fn exchange(&mut self, request: &Request, deadline: Instant) -> Result<Response, AppError> {
-        self.try_exchange(request, deadline)
-            .inspect_err(|_| self.stop())
+        let reply = self
+            .try_exchange(request, deadline)
+            .inspect_err(|_| self.stop())?;
+        Ok(match reply {
+            Response::Ended(error) => {
+                self.stop();
+                Response::Error(error)
+            }
+            reply => reply,
+        })
     }
 
     fn try_exchange(&self, request: &Request, deadline: Instant) -> Result<Response, AppError> {

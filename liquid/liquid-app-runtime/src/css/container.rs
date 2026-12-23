@@ -1,6 +1,6 @@
 use super::condition::Condition;
 use super::media::{Feature, Measure, Screen, sized};
-use super::tokens::{Token, print, split, trimmed, words};
+use super::tokens::{Token, cost, print, split, trimmed, words};
 use super::variables::Variables;
 use std::rc::Rc;
 
@@ -14,6 +14,7 @@ pub enum Query {
 pub struct Container {
     name: Option<String>,
     condition: Condition<Query>,
+    pub cost: usize,
 }
 
 #[derive(Clone, Debug)]
@@ -34,7 +35,11 @@ impl Container {
             [] if name.is_some() => Condition::Always(true),
             rest => Condition::read(rest, &leaf)?,
         };
-        Ok(Self { name, condition })
+        Ok(Self {
+            name,
+            condition,
+            cost: cost(tokens),
+        })
     }
 
     fn needs(&self) -> (bool, bool) {
@@ -79,7 +84,7 @@ impl Container {
 pub fn same(variables: &Variables, name: &str, wanted: Option<&[Token]>) -> bool {
     match (variables.get(name), wanted) {
         (held, None) => held.is_some(),
-        (Some(held), Some(wanted)) => print(held) == print(wanted),
+        (Some(held), Some(wanted)) => trimmed(held) == trimmed(wanted),
         (None, Some(_)) => false,
     }
 }

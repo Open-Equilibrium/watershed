@@ -2,12 +2,12 @@ use super::condition::Condition;
 use super::container::{Query, same, style};
 use super::media::{self, Screen};
 use super::sheet::supports;
-use super::tokens::{Scanner, Token, print, split, trimmed};
-use crate::{MAX_CSS_NESTING, MAX_CSS_VARIABLE_TOKENS};
+use super::tokens::{Scanner, Token, cost, print, split, trimmed};
+use crate::{MAX_CSS_EXPANSION, MAX_CSS_NESTING, MAX_CSS_VARIABLE_TOKENS};
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
-pub type Variables = BTreeMap<String, Rc<Vec<Token>>>;
+pub type Variables = BTreeMap<Rc<str>, Rc<Vec<Token>>>;
 
 const PERSONAL: [&str; 3] = ["attr", "sibling-index", "sibling-count"];
 const SHARED: [&str; 3] = ["var", "env", "if"];
@@ -41,7 +41,8 @@ pub struct Expansion<'v> {
     facts: Facts<'v>,
     open: Vec<String>,
     depth: usize,
-    pub values: usize,
+    values: usize,
+    bytes: usize,
     pub missing: bool,
 }
 
@@ -53,8 +54,29 @@ impl<'v> Expansion<'v> {
             open: within.map(str::to_owned).into_iter().collect(),
             depth: 0,
             values: 0,
+            bytes: 0,
             missing: false,
         }
+    }
+
+    pub fn steps(&self) -> usize {
+        self.values * 4 + self.bytes / 16
+    }
+
+    fn reads(&mut self, token: &Token) -> Result<(), String> {
+        self.values += 1;
+        self.bytes += token.text().map_or(0, str::len);
+        if self.values > MAX_CSS_VARIABLE_TOKENS {
+            return Err(format!(
+                "var() expands to more than {MAX_CSS_VARIABLE_TOKENS} values"
+            ));
+        }
+        if self.bytes > MAX_CSS_EXPANSION {
+            return Err(format!(
+                "var() expands to more than {MAX_CSS_EXPANSION} bytes"
+            ));
+        }
+        Ok(())
     }
 
     pub fn expand(&mut self, value: &[Token]) -> Result<Vec<Token>, String> {
@@ -63,12 +85,7 @@ impl<'v> Expansion<'v> {
         }
         let mut made = Vec::new();
         for token in value {
-            self.values += 1;
-            if self.values > MAX_CSS_VARIABLE_TOKENS {
-                return Err(format!(
-                    "var() expands to more than {MAX_CSS_VARIABLE_TOKENS} values"
-                ));
-            }
+            self.reads(token)?;
             match token {
                 Token::Function(name, args) => match name.as_str() {
                     "var" => made.extend(self.variable(trimmed(args))?),
@@ -103,7 +120,7 @@ impl<'v> Expansion<'v> {
             return Err(format!("{name} refers to itself"));
         }
         let variables = self.variables;
-        let held = variables.get(name).map(|held| held.as_slice());
+        let held = variables.get(name.as_str()).map(|held| held.as_slice());
         let found = held.or(fallback(args)).ok_or_else(|| {
             format!("{name} is not defined; define it on :root or give var() a fallback")
         })?;
@@ -160,7 +177,10 @@ impl<'v> Expansion<'v> {
             _ => None,
         });
         match (made, fallback(args)) {
-            (Some(made), _) => Ok(made),
+            (Some(made), _) => {
+                self.taken(&made)?;
+                Ok(made)
+            }
             (None, Some(fallback)) => self.inner(trimmed(fallback)),
             (None, None) if kind.is_empty() => Ok(vec![Token::Text(String::new())]),
             (None, None) => {
@@ -170,7 +190,15 @@ impl<'v> Expansion<'v> {
         }
     }
 
+    fn taken(&mut self, tokens: &[Token]) -> Result<(), String> {
+        tokens.iter().try_for_each(|token| {
+            self.reads(token)?;
+            self.taken(token.inner())
+        })
+    }
+
     fn choice(&mut self, args: &[Token]) -> Result<Vec<Token>, String> {
+        self.bytes += cost(args);
         for part in split(args, &Token::Semicolon) {
             let Some(at) = part.iter().position(|token| *token == Token::Colon) else {
                 continue;

@@ -23,6 +23,8 @@ mod limits;
 #[cfg(feature = "worker")]
 mod look;
 #[cfg(feature = "worker")]
+mod memory;
+#[cfg(feature = "worker")]
 mod names;
 mod protocol;
 mod sandbox;
@@ -40,11 +42,11 @@ mod worker;
 mod written;
 
 pub use error::{AppError, AppErrorKind};
-#[cfg(feature = "worker")]
-pub use font::CappedAllocator;
 pub use font_check::{Dropped, RebuiltFont, rebuild_font};
 pub use host::{AppWorker, Host, LoadReport, Review, ViewRequest, worker_program};
 pub use limits::*;
+#[cfg(feature = "worker")]
+pub use memory::CappedAllocator;
 pub use sandbox::{Confinement, SEATBELT_PROFILE};
 #[cfg(feature = "worker")]
 pub use worker::worker_main;

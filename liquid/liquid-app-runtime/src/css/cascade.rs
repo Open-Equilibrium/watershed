@@ -12,8 +12,9 @@ use super::sheet::Declarations;
 use super::styles::{Match, Origin, Styles};
 use super::tokens::{Scanner, print};
 use super::value::Metrics;
+use super::variables::Variables;
 use crate::error::{limit, run};
-use crate::{AppError, MAX_CSS_EFFECTS, MAX_CSS_SEARCHES};
+use crate::{AppError, MAX_CSS_EFFECTS, MAX_VIEW_DEPTH, MAX_VIEW_NODES, MAX_WORKER_RESPONSE_BYTES};
 use serde::Deserialize;
 use serde_json::{Map, Value as Json, json};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -93,7 +94,6 @@ pub struct Pass<'s, 't> {
     pub inline: HashMap<String, Declarations>,
     pub table: Vec<Json>,
     pub bytes: usize,
-    pub expanded: usize,
     pub notes: Vec<String>,
     pub at: usize,
     pub containers: Vec<Held>,
@@ -101,7 +101,9 @@ pub struct Pass<'s, 't> {
     pub copying: Vec<usize>,
     counting: Counting,
     sizes: &'t BTreeMap<u32, (f64, f64)>,
-    canvases: Vec<Json>,
+    canvases: Canvases,
+    depth: usize,
+    copied: usize,
     effects: usize,
     live: usize,
 }
@@ -126,7 +128,6 @@ pub fn style(styles: &Styles, root: &Json, around: &Surroundings) -> Result<Json
         inline: HashMap::new(),
         table: Vec::new(),
         bytes: 0,
-        expanded: 0,
         notes: Vec::new(),
         at: 0,
         containers: Vec::new(),
@@ -134,7 +135,9 @@ pub fn style(styles: &Styles, root: &Json, around: &Surroundings) -> Result<Json
         copying: Vec::new(),
         counting: Counting::default(),
         sizes: &around.containers,
-        canvases: Vec::new(),
+        canvases: Canvases::default(),
+        depth: 0,
+        copied: 0,
         effects: 0,
         live: 0,
     };
@@ -142,7 +145,7 @@ pub fn style(styles: &Styles, root: &Json, around: &Surroundings) -> Result<Json
         let usual = if around.dark { dark } else { light };
         let given = around.theme.get(*name).map_or(*usual, String::as_str);
         let tokens = Scanner::new(given).until(&[]).unwrap_or_default();
-        (format!("--liquid-{name}"), Rc::new(tokens))
+        (format!("--liquid-{name}").into(), Rc::new(tokens))
     });
     let mut tree = pass.element(0, &Computed::base(theme.collect(), around.scale))?;
     if pass.effects > MAX_CSS_EFFECTS {
@@ -151,18 +154,67 @@ pub fn style(styles: &Styles, root: &Json, around: &Surroundings) -> Result<Json
             pass.effects
         )));
     }
-    if elements.searches.get() == 0 {
-        return Err(limit(format!(
-            "the App's :has() and :nth-child(… of …) look at more than {MAX_CSS_SEARCHES} elements"
-        )));
-    }
+    elements.work.check()?;
     let fonts: Vec<_> = styles.fonts.iter().map(Descriptors::json).collect();
-    tree["css"] = json!({"styles": pass.table, "scale": around.scale, "fonts": fonts, "canvases": pass.canvases, "notes": pass.notes});
+    tree["css"] = json!({"styles": pass.table, "scale": around.scale, "fonts": fonts, "canvases": [pass.canvases.maps, pass.canvases.places], "notes": pass.notes});
     Ok(tree)
+}
+
+#[derive(Default)]
+struct Canvases {
+    maps: Vec<Json>,
+    places: Vec<usize>,
+    known: HashMap<*const Variables, usize>,
+    bytes: usize,
+}
+
+impl Canvases {
+    fn add(&mut self, variables: &Rc<Variables>) -> Result<(), AppError> {
+        let next = self.maps.len();
+        let at = *self.known.entry(Rc::as_ptr(variables)).or_insert(next);
+        self.places.push(at);
+        if at < next {
+            return Ok(());
+        }
+        let mut map = Map::new();
+        for (name, value) in variables.iter() {
+            let value = print(value);
+            self.bytes += name.len() + value.len();
+            if self.bytes > MAX_WORKER_RESPONSE_BYTES {
+                return Err(limit(format!(
+                    "the custom properties of the <canvas> elements are over {MAX_WORKER_RESPONSE_BYTES} bytes"
+                )));
+            }
+            map.insert(name.to_string(), json!(value));
+        }
+        self.maps.push(json!(map));
+        Ok(())
+    }
 }
 
 impl Pass<'_, '_> {
     pub fn element(&mut self, index: usize, parent: &Computed) -> Result<Json, AppError> {
+        self.depth += 1;
+        if self.depth > MAX_VIEW_DEPTH + 1 {
+            return Err(limit(format!(
+                "the App view nests deeper than {MAX_VIEW_DEPTH} elements in its <use>"
+            )));
+        }
+        self.elements.work.check()?;
+        if !self.copying.is_empty() {
+            self.copied += 1;
+            if self.copied > MAX_VIEW_NODES {
+                return Err(limit(format!(
+                    "the <use> elements of the App view draw more than {MAX_VIEW_NODES} elements"
+                )));
+            }
+        }
+        let made = self.made(index, parent);
+        self.depth -= 1;
+        made
+    }
+
+    fn made(&mut self, index: usize, parent: &Computed) -> Result<Json, AppError> {
         let node = &self.elements.nodes[index];
         let live = self.live;
         let html = if index == 0 {
@@ -179,11 +231,7 @@ impl Pass<'_, '_> {
         let computed = self.styled(index, None, parent)?;
         let props = node.json["props"].as_object();
         if node.json["type"] == "canvas" {
-            let variables = computed.variables.iter();
-            let variables: Map<String, Json> = variables
-                .map(|(name, value)| (name.clone(), json!(print(value))))
-                .collect();
-            self.canvases.push(json!(variables));
+            self.canvases.add(&computed.variables)?;
         }
         let now = node.json["now"].as_object();
         let props: Map<String, Json> = (props.into_iter().flatten())
@@ -211,7 +259,7 @@ impl Pass<'_, '_> {
             None
         } else {
             let marker = self.styled(index, Some(Generated::Marker), &computed)?;
-            Some(json!([marker.id, self.words(index, &marker)]))
+            Some(json!([marker.id, self.words(index, &marker)?]))
         };
         let mut children = Vec::new();
         if let Some(before) = self.generated(index, Generated::Before, "::before", &computed)? {
@@ -457,7 +505,7 @@ impl Pass<'_, '_> {
         }
         let computed = self.styled(index, Some(which), parent)?;
         self.counting.count(&computed.values, None, None);
-        let Some(text) = self.words(index, &computed) else {
+        let Some(text) = self.words(index, &computed)? else {
             return Ok(None);
         };
         let children = match which {
@@ -472,11 +520,11 @@ impl Pass<'_, '_> {
         ))
     }
 
-    fn words(&mut self, index: usize, computed: &Computed) -> Option<String> {
+    fn words(&mut self, index: usize, computed: &Computed) -> Result<Option<String>, AppError> {
         let spoken = || closest(At(self.elements, index), "lang");
-        let text = self.counting.words(&computed.values, &spoken)?;
-        self.bytes += text.len();
-        Some(text)
+        let text = self.counting.words(&computed.values, &spoken);
+        self.weigh(text.as_ref().map_or(0, String::len))?;
+        Ok(text)
     }
 
     pub fn matched(&self, index: usize, generated: Option<Generated>) -> Vec<Match> {

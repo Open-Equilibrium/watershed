@@ -88,7 +88,7 @@ impl View {
             notes: Vec::new(),
             asks: VecDeque::new(),
             asked: 0,
-            themes: json!([]),
+            themes: json!([[], []]),
             animate: json!(false),
             window: json!([]),
             beat: Value::Null,

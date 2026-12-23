@@ -1,12 +1,13 @@
 use super::cascade::Surroundings;
 use super::parts;
 use super::script;
-use super::selector::Element;
+use super::selector::{Element, Selectors};
 use super::svg::ELEMENTS;
-use crate::MAX_CSS_SEARCHES;
+use super::work::Work;
 use serde_json::Value as Json;
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 const FIELDS: [&str; 7] = [
     "button", "input", "select", "textarea", "optgroup", "option", "fieldset",
@@ -27,8 +28,7 @@ pub struct Elements<'t> {
     pub nodes: Vec<Node<'t>>,
     around: &'t Surroundings,
     within: BTreeSet<usize>,
-    pub searches: Cell<usize>,
-    pub copied: Cell<usize>,
+    pub work: Work,
     names: BTreeMap<&'t str, usize>,
     pub native: Cell<Option<usize>>,
     pub guise: Cell<Guise>,
@@ -87,12 +87,16 @@ impl Element for At<'_, '_> {
             name => name,
         };
         let props = json["props"].as_object()?;
+        self.spend(props.len() / 8);
         let same = |(held, _): &(&String, &Json)| held.eq_ignore_ascii_case(name);
         match props
             .get_key_value(name)
             .or_else(|| props.iter().find(same))?
         {
-            (_, Json::String(text)) => Some(text.clone()),
+            (_, Json::String(text)) => {
+                self.spend(text.len() / 32);
+                Some(text.clone())
+            }
             (_, Json::Number(number)) => Some(number.to_string()),
             (held, Json::Bool(set)) if spelled(held) => Some(set.to_string()),
             (_, Json::Bool(true)) => Some(String::new()),
@@ -126,7 +130,9 @@ impl Element for At<'_, '_> {
     }
 
     fn has_class(self, name: &str) -> bool {
-        self.node().classes.contains(&name)
+        let classes = &self.node().classes;
+        self.spend(classes.len() / 8);
+        classes.contains(&name)
     }
 
     fn states(self) -> u8 {
@@ -157,7 +163,10 @@ impl Element for At<'_, '_> {
     }
 
     fn leans(self) -> bool {
-        script::leans(self.node().json).unwrap_or(false)
+        let mut read = 0;
+        let leans = script::leans(self.node().json, &mut read);
+        self.spend(read / 8);
+        leans.unwrap_or(false)
     }
 
     fn parent(self) -> Option<Self> {
@@ -173,6 +182,10 @@ impl Element for At<'_, '_> {
 
     fn place(self, end: bool, typed: bool) -> i64 {
         let siblings = self.siblings();
+        self.spend(siblings.len() / 8);
+        if siblings.is_empty() {
+            return 1;
+        }
         let same = |other: &&usize| !typed || self.0.nodes[**other].tag == self.node().tag;
         let index = self.node().index;
         let count = match end {
@@ -197,14 +210,23 @@ impl Element for At<'_, '_> {
         self.node().children.first().map(|child| At(self.0, *child))
     }
 
-    fn may_search(self) -> bool {
-        let left = self.0.searches.get();
-        self.0.searches.set(left.saturating_sub(1));
-        left > 0
+    fn spend(self, steps: usize) -> bool {
+        self.0.work.spend(steps)
+    }
+
+    fn blame(self, place: impl FnOnce() -> String) {
+        self.0.work.blame(place);
+    }
+
+    fn once(self, group: &Selectors, lenient: bool, find: impl FnOnce() -> bool) -> bool {
+        let way = self.0.guise.get() as u8 * 2 + u8::from(lenient);
+        let asked = (Rc::as_ptr(group) as usize, self.1, way);
+        self.0.work.once(asked, find)
     }
 
     fn is_empty(self) -> bool {
         let children = self.node().json["children"].as_array();
+        self.spend(children.map_or(0, Vec::len) / 8);
         let real = |child: &Json| match child.as_str() {
             Some(text) => !text.is_empty(),
             None => child["type"]
@@ -238,8 +260,7 @@ impl<'t> Elements<'t> {
             nodes: Vec::new(),
             around,
             within: BTreeSet::new(),
-            searches: Cell::new(MAX_CSS_SEARCHES),
-            copied: Cell::new(0),
+            work: Work::default(),
             names: BTreeMap::new(),
             native: Cell::new(None),
             guise: Cell::new(Guise::Both),

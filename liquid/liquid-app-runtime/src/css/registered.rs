@@ -1,13 +1,14 @@
 use super::colour;
 use super::tokens::{Token, print, split, trimmed};
 use super::value::{Context, Expr, Quantity, evaluate};
+use std::rc::Rc;
 
 #[derive(Clone, Debug, Default)]
 pub struct Registered {
     syntax: Vec<(String, char)>,
     any: bool,
     pub inherits: bool,
-    pub initial: Option<Vec<Token>>,
+    pub initial: Option<Rc<Vec<Token>>>,
 }
 
 const KINDS: [&str; 12] = [
@@ -51,7 +52,7 @@ impl Registered {
             ("inherits", [Token::Ident(word)]) if word == "true" || word == "false" => {
                 self.inherits = word == "true";
             }
-            ("initial-value", value) => self.initial = Some(value.to_vec()),
+            ("initial-value", value) => self.initial = Some(Rc::new(value.to_vec())),
             _ => {
                 return Err(format!(
                     "{name}: {} is not a part of @property; it has syntax, inherits and initial-value",
@@ -74,7 +75,7 @@ impl Registered {
         };
         match self.computed(initial, &Context::default()) {
             Some(value) => {
-                self.initial = Some(value);
+                self.initial = Some(Rc::new(value));
                 Ok(())
             }
             None => Err(format!(

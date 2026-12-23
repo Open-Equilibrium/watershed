@@ -4,12 +4,12 @@ use super::faces::Faces;
 use super::font_face::{Descriptors, Source};
 use super::media;
 use super::registered::Registered;
-use super::selector::{Element, Generated, Selector};
+use super::selector::{Element, Generated, Key, Selector, Selectors};
 use super::sheet::{AGENT_PATH, Declaration, Gate, Ids, Keyframes, Rule, Sheet, parse};
 use super::variables::is_personal;
 use crate::AppError;
 use crate::error::build;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
 
 const AGENT: &str = include_str!("agent.css");
@@ -40,18 +40,11 @@ pub struct Styles {
     pub notes: Vec<String>,
     pub faces: Faces,
     index: HashMap<Key, Vec<(usize, usize)>>,
-    stateful: Vec<(usize, usize)>,
+    stateful: Vec<(usize, Selectors, bool)>,
     layers: Vec<u32>,
     pub registered: BTreeMap<String, Registered>,
     pub contained: bool,
     pub personal: bool,
-}
-
-#[derive(Debug, PartialEq, Eq, Hash)]
-enum Key {
-    Class(String),
-    Tag(String),
-    Any,
 }
 
 impl Styles {
@@ -70,16 +63,22 @@ impl Styles {
         let mut steps = steps.flat_map(|(_, declarations)| declarations.iter());
         styles.personal = steps.any(|held| is_personal(&held.value));
         for (rule, (_, held)) in styles.rules.iter().enumerate() {
-            for (selector, found) in held.selectors.iter().enumerate() {
-                let key = match (found.class(), found.tag()) {
-                    (Some(class), _) => Key::Class(class.to_owned()),
-                    (None, Some(tag)) => Key::Tag(tag.to_owned()),
-                    (None, None) => Key::Any,
-                };
-                styles.index.entry(key).or_default().push((rule, selector));
-                if found.stateful() {
-                    styles.stateful.push((rule, selector));
+            for (selector, found) in held.selectors.all.iter().enumerate() {
+                let places = styles.index.entry(found.key.clone()).or_default();
+                places.push((rule, selector));
+            }
+        }
+        let mut seen = HashSet::new();
+        for (rule, (_, held)) in styles.rules.iter().enumerate() {
+            let mut visit = |group: &Selectors, whole: bool| {
+                let new = group.stateful && seen.insert((Rc::as_ptr(group), whole));
+                if new {
+                    styles.stateful.push((rule, group.clone(), whole));
                 }
+                new
+            };
+            if visit(&held.selectors, true) {
+                held.selectors.deeper(&mut visit);
             }
         }
         Ok(styles)
@@ -133,12 +132,20 @@ impl Styles {
     }
 
     fn selector(&self, (rule, selector): (usize, usize)) -> &Selector {
-        &self.rules[rule].1.selectors[selector]
+        &self.rules[rule].1.selectors.all[selector]
+    }
+
+    fn place(&self, rule: usize) -> String {
+        self.rules[rule].1.place()
     }
 
     pub fn sensitive<E: Element>(&self, element: E) -> u8 {
-        let selectors = self.stateful.iter().map(|place| self.selector(*place));
-        selectors.fold(0, |all, selector| all | selector.sensitive(element))
+        let mut all = 0;
+        for (rule, group, whole) in &self.stateful {
+            all |= group.sensitive(element, *whole);
+            element.blame(|| self.place(*rule));
+        }
+        all
     }
 
     pub fn matched<E: Element>(
@@ -149,24 +156,33 @@ impl Styles {
         generated: Option<Generated>,
         around: &Around<'_>,
     ) -> Vec<Match> {
-        let tags = tags.iter().map(|tag| Key::Tag((*tag).to_owned()));
-        let classes = classes.iter().map(|class| Key::Class((*class).to_owned()));
+        element.spend(classes.len());
+        let tags = tags.iter().map(|tag| Key::Tag((*tag).into()));
+        let classes = classes.iter().map(|class| Key::Class((*class).into()));
         let keys = std::iter::once(Key::Any).chain(tags).chain(classes);
         let mut specificities: BTreeMap<usize, u32> = BTreeMap::new();
         for place in keys.filter_map(|key| self.index.get(&key)).flatten() {
             let selector = self.selector(*place);
+            element.spend(1);
             if selector.generated == generated && selector.matches(element, false) {
                 let held = specificities.entry(place.0).or_insert(0);
                 *held = (*held).max(selector.specificity);
             }
+            element.blame(|| self.place(place.0));
         }
         let mut found = Vec::new();
         for (rule, specificity) in specificities {
             let (agent, rule) = &self.rules[rule];
             let open = |gate: &Rc<Gate>| match &**gate {
                 Gate::Media(media) => media::holds(media, around.screen),
-                Gate::Container(container) => container.holds(around.containers),
+                Gate::Container(container) => {
+                    let names = around.containers.iter().map(|held| 1 + held.names.len());
+                    element.spend(container.cost + names.sum::<usize>());
+                    container.holds(around.containers)
+                }
             };
+            element.spend(rule.gates.len() + rule.declarations.len());
+            element.blame(|| rule.place());
             if rule.gates.iter().all(open) {
                 let origin = if *agent { Origin::Agent } else { Origin::App };
                 found.extend(rule.declarations.iter().map(|declaration| Match {

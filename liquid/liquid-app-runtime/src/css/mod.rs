@@ -16,6 +16,7 @@ mod layers;
 mod letter;
 mod media;
 pub mod parts;
+mod places;
 mod property;
 mod registered;
 mod script;
@@ -27,6 +28,7 @@ mod svg;
 mod tokens;
 mod value;
 mod variables;
+mod work;
 
 #[cfg(test)]
 mod tests;

@@ -1,5 +1,5 @@
 use super::property::STYLES;
-use crate::MAX_CSS_LIST;
+use crate::{MAX_CSS_LIST, MAX_WORKER_RESPONSE_BYTES};
 use serde_json::Value as Json;
 use std::collections::BTreeMap;
 
@@ -102,6 +102,9 @@ impl Counting {
         let parts = values.get("content").and_then(Json::as_array)?;
         let mut text = String::new();
         for part in parts {
+            if text.len() > MAX_WORKER_RESPONSE_BYTES {
+                break;
+            }
             if let Some(words) = part.as_str() {
                 text += words;
             } else if let Some(name) = part["count"].as_str() {

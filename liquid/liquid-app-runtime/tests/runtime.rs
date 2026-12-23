@@ -328,3 +328,20 @@ fn the_seatbelt_profile_runs_only_the_worker_and_denies_reading_writing_and_loop
     assert!(!written.exists());
     assert!(listener.accept().is_err());
 }
+
+#[test]
+fn an_app_that_fills_the_memory_of_its_worker_ends_in_a_limit_error_and_harms_no_other() {
+    let mut worker = loaded();
+    let heavy = format!(".a {{ --x: {} }}", "x ".repeat(1_900_000));
+    let ui = format!("import \"./a.css\";\n{UI}");
+    let app = files(&[
+        ("app.ts", APP),
+        ("math.ts", MATH),
+        ("ui.tsx", &ui),
+        ("a.css", &heavy),
+    ]);
+    fails(worker.load("app.ts", app), "MB of memory", Limit);
+    let app = files(&[("app.ts", APP), ("math.ts", MATH)]);
+    worker.load("app.ts", app).expect("a small App loads");
+    assert_eq!(total(&mut worker, &[]).unwrap(), 9);
+}

@@ -1,8 +1,7 @@
 use super::cascade::Pass;
 use super::computed::Computed;
 use super::svg::ELEMENTS;
-use crate::error::limit;
-use crate::{AppError, MAX_VIEW_NODES};
+use crate::AppError;
 use serde_json::{Value as Json, json};
 
 impl Pass<'_, '_> {
@@ -21,13 +20,7 @@ impl Pass<'_, '_> {
         let made = self.element(source, computed);
         self.copying.pop();
         let mut made = made?;
-        let parts = elements.copied.get() + strip(&mut made);
-        elements.copied.set(parts);
-        if parts > MAX_VIEW_NODES {
-            return Err(limit(format!(
-                "the <use> elements of the App view draw more than {MAX_VIEW_NODES} elements"
-            )));
-        }
+        strip(&mut made);
         if matches!(made["type"].as_str(), Some("symbol" | "svg")) {
             made["type"] = json!("svg");
             for name in ["width", "height"] {
@@ -40,9 +33,9 @@ impl Pass<'_, '_> {
     }
 }
 
-fn strip(made: &mut Json) -> usize {
+fn strip(made: &mut Json) {
     if !made.is_object() {
-        return 0;
+        return;
     }
     made["id"] = Json::Null;
     if let Some(props) = made["props"].as_object_mut() {
@@ -51,5 +44,5 @@ fn strip(made: &mut Json) -> usize {
         });
     }
     let children = made["children"].as_array_mut();
-    1 + children.into_iter().flatten().map(strip).sum::<usize>()
+    children.into_iter().flatten().for_each(strip);
 }

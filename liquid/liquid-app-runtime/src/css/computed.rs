@@ -13,11 +13,11 @@ use super::sheet::{Declaration, aligns_heading, is_wide, skipped, step_ease};
 use super::shown::shown;
 use super::styles::{Match, Origin, ordered};
 use super::svg::{ELEMENTS, camel};
-use super::tokens::{Scanner, Token, print, trimmed};
+use super::tokens::{Scanner, Token, cost, print, trimmed};
 use super::value::Context;
 use super::variables::{Expansion, Facts, Variables, is_personal, uses_variable};
 use crate::error::{limit, run};
-use crate::{AppError, MAX_CSS_EXPANSION, MAX_CSS_NOTES, MAX_WORKER_RESPONSE_BYTES};
+use crate::{AppError, MAX_CSS_NOTES, MAX_WORKER_RESPONSE_BYTES};
 use serde_json::{Map, Value as Json, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -315,7 +315,10 @@ impl Stage {
     }
 }
 
-pub type MemoKey = (usize, Vec<u32>, String);
+const ENTRY: usize = 4;
+const VARIABLE: usize = 20;
+
+pub type MemoKey = (usize, Vec<u32>, String, String);
 
 impl Pass<'_, '_> {
     pub fn computed(
@@ -364,8 +367,15 @@ impl Pass<'_, '_> {
             text += &format!("|{:?} {}", held.size, held.sides.1);
         }
         self.at = index;
+        self.elements.work.spend(matched.len() + text.len() / 16);
+        self.elements.work.check()?;
         let ids = matched.iter().map(|held| held.declaration.id).collect();
-        let key = (parent.id, ids, text);
+        let key = (
+            parent.id,
+            ids,
+            text,
+            self.elements.nodes[index].tag.to_owned(),
+        );
         if let Some(known) = self.memo.get(&key) {
             return Ok(known.clone());
         }
@@ -380,16 +390,21 @@ impl Pass<'_, '_> {
         }
         computed.id = self.table.len();
         let values = shown(&computed.values, computed.zoom);
-        self.bytes += values.to_string().len();
-        if self.bytes > MAX_WORKER_RESPONSE_BYTES {
-            return Err(limit(format!(
-                "the styles of the App view are over {MAX_WORKER_RESPONSE_BYTES} bytes"
-            )));
-        }
+        self.weigh(values.to_string().len())?;
         self.table.push(values);
         let computed = Rc::new(computed);
         self.memo.insert(key, computed.clone());
         Ok(computed)
+    }
+
+    pub fn weigh(&mut self, bytes: usize) -> Result<(), AppError> {
+        self.bytes += bytes;
+        match self.bytes > MAX_WORKER_RESPONSE_BYTES {
+            true => Err(limit(format!(
+                "the styles of the App view are over {MAX_WORKER_RESPONSE_BYTES} bytes"
+            ))),
+            false => Ok(()),
+        }
     }
 
     fn spoken(&self, index: usize) -> &str {
@@ -472,6 +487,7 @@ impl Pass<'_, '_> {
             }
             let (value, _) = until(&[';'], ';')?;
             made.push(Rc::new(Declaration {
+                cost: cost(&value),
                 id: u32::MAX,
                 name: print(&name),
                 value: trimmed(&value).to_vec(),
@@ -485,14 +501,12 @@ impl Pass<'_, '_> {
         Ok(made)
     }
 
-    fn spend(&mut self, values: usize) -> Result<(), AppError> {
-        self.expanded += values;
-        match self.expanded > MAX_CSS_EXPANSION {
-            true => Err(limit(format!(
-                "the App view's custom properties expand to more than {MAX_CSS_EXPANSION} values"
-            ))),
-            false => Ok(()),
+    fn spend(&self, steps: usize, held: Option<&Declaration>) -> Result<(), AppError> {
+        self.elements.work.spend(steps);
+        if let Some(held) = held {
+            self.elements.work.blame(|| held.place.clone());
         }
+        self.elements.work.check()
     }
 
     fn variables(
@@ -506,22 +520,29 @@ impl Pass<'_, '_> {
         let set: BTreeMap<&str, &Rc<Declaration>> =
             declared.map(|held| (held.name.as_str(), held)).collect();
         let styles = self.styles;
-        let own = |known: &&String| !styles.registered[*known].inherits;
-        let resets = styles.registered.keys().any(|known| own(&known));
+        let resets = styles.registered.iter().any(|(name, known)| {
+            let missing = || !parent.variables.contains_key(name.as_str());
+            !known.inherits || known.initial.is_some() && missing()
+        });
         if set.is_empty() && !resets {
             return Ok(parent.variables.clone());
         }
-        self.spend(parent.variables.len() + set.len())?;
+        let first = set.values().next().map(|held| &***held);
+        self.spend(
+            VARIABLE * (parent.variables.len() + set.len() + styles.registered.len()),
+            first,
+        )?;
         let mut raw = (*parent.variables).clone();
         for (name, known) in &styles.registered {
             if let Some(initial) = &known.initial
-                && (!known.inherits || !raw.contains_key(name))
+                && (!known.inherits || !raw.contains_key(name.as_str()))
             {
-                raw.insert(name.clone(), Rc::new(initial.clone()));
+                raw.insert(name.as_str().into(), initial.clone());
             }
         }
         for (name, held) in &set {
-            raw.insert((*name).to_owned(), Rc::new(held.value.clone()));
+            self.spend(held.cost, Some(held))?;
+            raw.insert((*name).into(), Rc::new(held.value.clone()));
         }
         let mut own = raw.clone();
         for (name, held) in set {
@@ -531,19 +552,19 @@ impl Pass<'_, '_> {
             if let Some(word) = wide {
                 let inherits = registered.is_none_or(|known| known.inherits);
                 let kept = word == "inherit" || (word != "initial" && inherits);
-                let initial = registered.and_then(|known| known.initial.clone().map(Rc::new));
+                let initial = registered.and_then(|known| known.initial.clone());
                 let found = match kept {
                     true => parent.variables.get(name).cloned(),
                     false => initial,
                 };
                 match found {
-                    Some(found) => own.insert(name.to_owned(), found),
+                    Some(found) => own.insert(name.into(), found),
                     None => own.remove(name),
                 };
                 continue;
             }
-            let (value, values, missing) = self.expanded(&raw, Some(name), &held.value);
-            self.spend(values)?;
+            let (value, steps, missing) = self.expanded(&raw, Some(name), &held.value);
+            self.spend(steps, Some(held))?;
             let mut value =
                 value.map_err(|message| run(format!("{}: {name}: {message}", held.place)))?;
             if missing || (held.value.len() == 1 && is_word(&held.value, "initial")) {
@@ -552,12 +573,13 @@ impl Pass<'_, '_> {
             }
             if let Some(known) = registered {
                 let fits = known.computed(&value, context);
-                match fits.or_else(|| known.initial.clone()) {
-                    Some(found) => value = found,
-                    None => continue,
+                match (fits, &known.initial) {
+                    (Some(found), _) => value = found,
+                    (None, Some(initial)) => value.clone_from(initial),
+                    (None, None) => continue,
                 }
             }
-            own.insert(name.to_owned(), Rc::new(value));
+            own.insert(name.into(), Rc::new(value));
         }
         Ok(Rc::new(own))
     }
@@ -588,7 +610,7 @@ impl Pass<'_, '_> {
         };
         let mut expansion = Expansion::new(variables, within, facts);
         let value = expansion.expand(value);
-        (value, expansion.values, expansion.missing)
+        (value, expansion.steps(), expansion.missing)
     }
 
     fn compute(&mut self, matched: &[Match], parent: &Computed) -> Result<Computed, AppError> {
@@ -652,6 +674,7 @@ impl Pass<'_, '_> {
             for held in &declared {
                 if layered && group != Some((held.important, held.origin, held.layer)) {
                     group = Some((held.important, held.origin, held.layer));
+                    self.spend(values.len(), Some(&held.declaration))?;
                     before.clone_from(&values);
                 }
                 let held = &*held.declaration;
@@ -838,10 +861,11 @@ impl Pass<'_, '_> {
         variables: &Variables,
         context: &Context,
     ) -> Result<Option<Props>, AppError> {
+        self.spend(ENTRY + held.cost, Some(held))?;
         let mut props = Props::new();
         let outcome = if uses_variable(&held.value) {
-            let (value, values, missing) = self.expanded(variables, None, &held.value);
-            self.spend(values)?;
+            let (value, steps, missing) = self.expanded(variables, None, &held.value);
+            self.spend(steps, Some(held))?;
             if missing {
                 return Ok(None);
             }

@@ -1,3 +1,5 @@
+mod hostile;
+
 use super::{Styles, Surroundings, check_asset, colour, inline, parse_svg, style};
 use crate::{
     MAX_CSS_EFFECTS, MAX_CSS_LAYERS, MAX_CSS_LIST, MAX_CSS_NESTING, MAX_CSS_RULES, MAX_CSS_STOPS,
@@ -285,7 +287,7 @@ fn an_app_view_spends_bounded_work_on_effects_variables_and_styles() {
         &rows(&|index| index.to_string()),
         &around,
     );
-    assert!(error.unwrap_err().contains("custom properties expand"));
+    assert!(error.unwrap_err().contains("steps"));
     let words = "word ".repeat(400);
     let css = format!("p {{ font-family: \"{words}\", var(--x) }}");
     let error = styled(&css, &rows(&|index| format!("f{index}")), &around);

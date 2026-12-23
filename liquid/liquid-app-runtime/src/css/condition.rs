@@ -55,9 +55,6 @@ impl<T> Condition<T> {
         leaf: &impl Fn(&Token) -> Result<Self, String>,
         depth: usize,
     ) -> Result<Self, String> {
-        if depth > MAX_CSS_NESTING {
-            return Err(format!("a condition nests deeper than {MAX_CSS_NESTING}"));
-        }
         let link = |word: &Token| match word {
             Token::Ident(name) => ["and", "or"]
                 .into_iter()
@@ -87,6 +84,9 @@ impl<T> Condition<T> {
         leaf: &impl Fn(&Token) -> Result<Self, String>,
         depth: usize,
     ) -> Result<Self, String> {
+        if depth > MAX_CSS_NESTING {
+            return Err(format!("a condition nests deeper than {MAX_CSS_NESTING}"));
+        }
         match words {
             [Token::Ident(not), rest @ ..] if not.eq_ignore_ascii_case("not") => {
                 Ok(Self::Not(Box::new(Self::one(rest, leaf, depth + 1)?)))

@@ -1,66 +1,75 @@
 use super::tokens::{Token, split};
-use crate::MAX_CSS_RULES;
+use crate::{MAX_CSS_NESTING, MAX_CSS_RULES};
+use std::collections::HashMap;
+
+struct Layer {
+    depth: usize,
+    inner: Vec<usize>,
+}
 
 pub struct Layers {
-    known: Vec<Vec<String>>,
+    all: Vec<Layer>,
+    known: HashMap<(usize, String), usize>,
 }
 
 impl Default for Layers {
     fn default() -> Self {
+        let outer = Layer {
+            depth: 0,
+            inner: Vec::new(),
+        };
         Self {
-            known: vec![Vec::new()],
+            all: vec![outer],
+            known: HashMap::new(),
         }
     }
 }
 
 impl Layers {
     pub fn named(&mut self, within: usize, name: &[Token]) -> Result<usize, String> {
-        let mut path = self.known[within].clone();
         if name.is_empty() {
-            path.push(format!(" {}", self.known.len()));
-            return self.add(path);
+            return self.add(within, format!(" {}", self.all.len()));
         }
-        let mut at = within;
-        for part in split(name, &Token::Delim('.')) {
-            let [Token::Ident(part)] = part else {
-                return Err("@layer takes names, for example @layer base, parts".into());
-            };
-            path.push(part.clone());
-            at = self.add(path.clone())?;
-        }
-        Ok(at)
+        split(name, &Token::Delim('.'))
+            .into_iter()
+            .try_fold(within, |at, part| match part {
+                [Token::Ident(part)] => self.add(at, part.clone()),
+                _ => Err("@layer takes names, for example @layer base, parts".into()),
+            })
     }
 
-    fn add(&mut self, path: Vec<String>) -> Result<usize, String> {
-        if let Some(at) = self.known.iter().position(|known| *known == path) {
-            return Ok(at);
+    fn add(&mut self, within: usize, name: String) -> Result<usize, String> {
+        let (depth, next) = (self.all[within].depth + 1, self.all.len());
+        let key = (within, name);
+        if let Some(at) = self.known.get(&key) {
+            return Ok(*at);
         }
-        if self.known.len() >= MAX_CSS_RULES {
+        if depth > MAX_CSS_NESTING {
+            return Err(format!("layers nest deeper than {MAX_CSS_NESTING}"));
+        }
+        if next >= MAX_CSS_RULES {
             return Err(format!("a stylesheet has at most {MAX_CSS_RULES} layers"));
         }
-        self.known.push(path);
-        Ok(self.known.len() - 1)
+        self.known.insert(key, next);
+        self.all[within].inner.push(next);
+        self.all.push(Layer {
+            depth,
+            inner: Vec::new(),
+        });
+        Ok(next)
     }
 
     pub fn ranks(&self) -> Vec<u32> {
-        let place = |path: &[String]| {
-            let at = self.known.iter().position(|known| known.as_slice() == path);
-            at.unwrap_or(usize::MAX)
-        };
-        let keys: Vec<Vec<usize>> = self
-            .known
-            .iter()
-            .map(|path| {
-                let steps = (1..=path.len()).map(|end| place(&path[..end]));
-                steps.chain([usize::MAX]).collect()
-            })
-            .collect();
-        let mut order: Vec<usize> = (0..keys.len()).collect();
-        order.sort_by(|a, b| keys[*a].cmp(&keys[*b]));
-        let mut ranks = vec![0; keys.len()];
-        for (rank, layer) in (0_u32..).zip(order) {
-            ranks[layer] = rank;
-        }
+        let mut ranks = vec![0; self.all.len()];
+        self.rank(0, &mut 0, &mut ranks);
         ranks
+    }
+
+    fn rank(&self, layer: usize, next: &mut u32, ranks: &mut [u32]) {
+        for inner in &self.all[layer].inner {
+            self.rank(*inner, next, ranks);
+        }
+        ranks[layer] = *next;
+        *next += 1;
     }
 }

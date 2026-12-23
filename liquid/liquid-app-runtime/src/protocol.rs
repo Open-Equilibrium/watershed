@@ -52,6 +52,7 @@ pub enum Response {
         value: Value,
     },
     Error(AppError),
+    Ended(AppError),
     Ask {
         request: Value,
     },

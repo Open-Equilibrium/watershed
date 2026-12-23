@@ -42,9 +42,36 @@ impl fmt::Display for Token {
     }
 }
 
+impl Token {
+    pub fn text(&self) -> Option<&str> {
+        match self {
+            Self::Ident(text)
+            | Self::At(text)
+            | Self::Hash(text)
+            | Self::Text(text)
+            | Self::Url(text)
+            | Self::Dimension(_, text)
+            | Self::Function(text, _) => Some(text),
+            _ => None,
+        }
+    }
+
+    pub fn inner(&self) -> &[Self] {
+        match self {
+            Self::Function(_, inner) | Self::Group(_, inner) => inner,
+            _ => &[],
+        }
+    }
+}
+
 pub fn print(tokens: &[Token]) -> String {
     let text: String = tokens.iter().map(Token::to_string).collect();
     text.trim().to_owned()
+}
+
+pub fn cost(tokens: &[Token]) -> usize {
+    let one = |token: &Token| 1 + token.text().map_or(0, str::len) / 16 + cost(token.inner());
+    tokens.iter().map(one).sum()
 }
 
 fn closing(open: char) -> char {

@@ -3,13 +3,14 @@ use super::container::Container;
 use super::font_face::Descriptors;
 use super::layers::Layers;
 use super::media::{self, Media};
+use super::places::Places;
 use super::property::{Props, declare, ease, is_invalid, longhands, unknown};
 use super::registered::Registered;
-use super::selector::Selector;
-use super::tokens::{Failure, Scanner, Token, failure, print, split, trimmed, words};
+use super::selector::{Group, Selector, Selectors};
+use super::tokens::{Failure, Scanner, Token, cost, failure, print, split, trimmed, words};
 use super::value::Context;
 use super::variables::uses_variable;
-use crate::transform::{error_at, place};
+use crate::transform::error_at;
 use crate::{AppError, MAX_CSS_NESTING, MAX_CSS_NOTES, MAX_CSS_RULES, MAX_KEYFRAME_STEPS};
 use serde_json::Value as Json;
 use std::rc::Rc;
@@ -22,6 +23,7 @@ pub struct Declaration {
     pub important: bool,
     pub folder: String,
     pub place: String,
+    pub cost: usize,
 }
 
 pub type Declarations = Rc<Vec<Rc<Declaration>>>;
@@ -34,10 +36,17 @@ pub enum Gate {
 
 #[derive(Debug)]
 pub struct Rule {
-    pub selectors: Rc<Vec<Selector>>,
+    pub selectors: Selectors,
     pub declarations: Declarations,
     pub gates: Vec<Rc<Gate>>,
     pub layer: usize,
+}
+
+impl Rule {
+    pub fn place(&self) -> String {
+        let first = self.declarations.first();
+        first.map(|held| held.place.clone()).unwrap_or_default()
+    }
 }
 
 #[derive(Debug)]
@@ -67,7 +76,7 @@ pub struct Ids {
 struct Scope {
     gates: Vec<Rc<Gate>>,
     layer: usize,
-    parent: Option<Rc<Vec<Selector>>>,
+    parent: Option<Selectors>,
     depth: usize,
     dead: bool,
 }
@@ -75,7 +84,7 @@ struct Scope {
 pub(super) struct Parser<'s> {
     pub(super) scanner: Scanner<'s>,
     path: &'s str,
-    source: &'s str,
+    places: Places<'s>,
     pub(super) folder: String,
     pub(super) sheet: Sheet,
     ids: &'s mut Ids,
@@ -89,7 +98,7 @@ pub fn parse(path: &str, source: &str, ids: &mut Ids) -> Result<Sheet, AppError>
     let mut parser = Parser {
         scanner: Scanner::new(source),
         path,
-        source,
+        places: Places::new(path, source),
         folder,
         sheet: Sheet::default(),
         ids,
@@ -147,7 +156,7 @@ fn is_own(token: &Token) -> bool {
 
 impl Parser<'_> {
     pub(super) fn place(&self, offset: usize) -> String {
-        place(self.path, self.source, offset)
+        self.places.of(offset)
     }
 
     fn body(&mut self, scope: &Scope) -> Result<Vec<Rc<Declaration>>, Failure> {
@@ -188,8 +197,8 @@ impl Parser<'_> {
         }
         let mut inner = self.deeper(scope, start)?;
         inner.dead |= prelude.iter().any(is_foreign);
-        let parent = scope.parent.as_deref().map(Vec::as_slice);
-        inner.parent = Some(Rc::new(match Selector::list(trimmed(prelude), parent) {
+        let parent = scope.parent.as_ref();
+        inner.parent = Some(Group::of(match Selector::list(trimmed(prelude), parent) {
             Ok(selectors) => selectors,
             Err(_) if inner.dead => Vec::new(),
             Err(message) => return failure(start, message),
@@ -208,11 +217,11 @@ impl Parser<'_> {
     ) -> Result<(), Failure> {
         let selectors = scope.parent.clone().unwrap_or_default();
         let (hosts, parts): (Vec<Selector>, Vec<Option<&str>>) =
-            selectors.iter().filter_map(Selector::scroller).unzip();
+            selectors.all.iter().filter_map(Selector::scroller).unzip();
         if hosts.is_empty() || declarations.is_empty() {
             return Ok(());
         }
-        if hosts.len() < selectors.len() {
+        if hosts.len() < selectors.all.len() {
             return failure(start, "write ::-webkit-scrollbar in a rule of its own");
         }
         let hides = |held: &Rc<Declaration>| match held.name.as_str() {
@@ -248,7 +257,7 @@ impl Parser<'_> {
         let shown =
             shown.map(|(name, value)| self.declaration(name.into(), value, important, start));
         *declarations = shown.transpose()?.into_iter().map(Rc::new).collect();
-        scope.parent = Some(Rc::new(hosts));
+        scope.parent = Some(Group::of(hosts));
         Ok(())
     }
 
@@ -390,6 +399,7 @@ impl Parser<'_> {
         self.ids.last += 1;
         let (id, folder) = (self.ids.last, self.folder.clone());
         Ok(Declaration {
+            cost: cost(&value),
             id,
             name,
             value,

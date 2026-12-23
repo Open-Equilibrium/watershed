@@ -307,8 +307,8 @@ globalThis.__liquid_view = {
   },
   received,
   audit: (written) => written.map(audit),
-  themed(themes) {
-    view.themes = themes;
+  themed([maps, places]) {
+    view.themes = places.map((place) => maps[place]);
   },
   frame(index, info) {
     const node = view.canvases[index];

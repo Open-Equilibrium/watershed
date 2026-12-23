@@ -11,8 +11,9 @@ const RIGHT: [(u32, u32); 6] = [
 ];
 const APART: [&str; 3] = ["bdi", "textarea", "option"];
 
-fn leaning(text: &str) -> Option<bool> {
-    let strong = |letter: char| {
+fn leaning(text: &str, read: &mut usize) -> Option<bool> {
+    let mut strong = |letter: char| {
+        *read += 1;
         let code = u32::from(letter);
         let right = RIGHT
             .iter()
@@ -20,18 +21,19 @@ fn leaning(text: &str) -> Option<bool> {
         let counted = letter.is_alphabetic() || code == 0x200e || code == 0x200f;
         counted.then_some(right)
     };
-    text.chars().find_map(strong)
+    text.chars().find_map(&mut strong)
 }
 
-pub fn leans(json: &Json) -> Option<bool> {
+pub fn leans(json: &Json, read: &mut usize) -> Option<bool> {
+    *read += 1;
     if let Some(text) = json.as_str() {
-        return leaning(text);
+        return leaning(text, read);
     }
     let props = &json["props"];
     match json["type"].as_str() {
         Some("input" | "textarea") => {
             let typed = json["now"]["value"].as_str().or(props["value"].as_str());
-            leaning(typed.or(props["defaultValue"].as_str())?)
+            leaning(typed.or(props["defaultValue"].as_str())?, read)
         }
         _ => {
             let inner = json["children"].as_array().into_iter().flatten();
@@ -41,7 +43,7 @@ pub fn leans(json: &Json) -> Option<bool> {
                     .is_some_and(|tag| APART.contains(&tag));
                 !apart && child["props"]["dir"].is_null()
             };
-            inner.filter(kept).find_map(leans)
+            inner.filter(kept).find_map(|child| leans(child, read))
         }
     }
 }

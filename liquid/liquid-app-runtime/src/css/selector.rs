@@ -1,6 +1,7 @@
 use super::parts;
 use super::script::runs_back;
 use super::tokens::{Token, print, split, trimmed};
+use std::rc::Rc;
 
 pub const HOVER: u8 = 1;
 pub const ACTIVE: u8 = 2;
@@ -41,23 +42,54 @@ enum Test {
         first: i64,
         end: bool,
         typed: bool,
-        of: Vec<Selector>,
+        of: Selectors,
     },
     Anchor,
-    Has(Vec<Selector>),
+    Has(Selectors),
     Lang(String),
     Direction(String),
     Root,
     Empty,
     Flag(&'static str),
-    Any(Vec<Selector>, bool),
+    Any(Selectors, bool),
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct Selector {
     parts: Vec<(Combinator, Vec<Test>)>,
     pub generated: Option<Generated>,
     pub specificity: u32,
+    pub key: Key,
+    states: u8,
+    stateful: bool,
+    nested: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Key {
+    Class(Rc<str>),
+    Tag(Rc<str>),
+    #[default]
+    Any,
+}
+
+#[derive(Debug, Default)]
+pub struct Group {
+    pub all: Vec<Selector>,
+    weight: u32,
+    states: u8,
+    pub stateful: bool,
+    nested: bool,
+}
+
+pub type Selectors = Rc<Group>;
+
+#[derive(Clone, Copy, PartialEq)]
+enum Fit {
+    Yes,
+    No,
+    NoneBeside,
+    NoneAbove,
 }
 
 pub trait Element: Copy {
@@ -72,7 +104,9 @@ pub trait Element: Copy {
     fn is_same(self, other: Self) -> bool;
     fn next(self) -> Option<Self>;
     fn child(self) -> Option<Self>;
-    fn may_search(self) -> bool;
+    fn spend(self, steps: usize) -> bool;
+    fn blame(self, place: impl FnOnce() -> String);
+    fn once(self, group: &Selectors, lenient: bool, find: impl FnOnce() -> bool) -> bool;
     fn flag(self, name: &str) -> bool;
     fn is_part(self) -> bool;
     fn leans(self) -> bool;
@@ -105,8 +139,41 @@ const FLAGS: [&str; 23] = [
     "-liquid-native",
 ];
 
+impl Group {
+    pub fn of(all: Vec<Selector>) -> Selectors {
+        let weights = all.iter().map(|selector| selector.specificity);
+        Rc::new(Self {
+            weight: weights.max().unwrap_or(0),
+            states: all.iter().fold(0, |held, selector| held | selector.states),
+            stateful: all.iter().any(|selector| selector.stateful),
+            nested: all.iter().any(|selector| selector.nested),
+            all,
+        })
+    }
+
+    pub fn sensitive<E: Element>(&self, element: E, whole: bool) -> u8 {
+        let apart = |selector: &&Selector| whole || selector.parts.len() > 1;
+        let selectors = self.all.iter().filter(apart);
+        selectors.fold(0, |all, selector| all | selector.sensitive(element))
+    }
+
+    pub fn deeper(&self, visit: &mut impl FnMut(&Selectors, bool) -> bool) {
+        let tests = self.all.iter().flat_map(|selector| &selector.parts);
+        for test in tests.flat_map(|(_, tests)| tests) {
+            let (inner, whole) = match test {
+                Test::Any(inner, _) => (inner, false),
+                Test::Has(inner) | Test::Nth { of: inner, .. } => (inner, true),
+                _ => continue,
+            };
+            if inner.stateful && visit(inner, whole) {
+                inner.deeper(visit);
+            }
+        }
+    }
+}
+
 impl Selector {
-    pub fn list(tokens: &[Token], within: Option<&[Self]>) -> Result<Vec<Self>, String> {
+    pub fn list(tokens: &[Token], within: Option<&Selectors>) -> Result<Vec<Self>, String> {
         let parts = split(tokens, &Token::Comma).into_iter();
         let Some(within) = within else {
             return parts.map(|part| Self::parse(part, None)).collect();
@@ -122,24 +189,50 @@ impl Selector {
         nested.collect()
     }
 
-    fn list_within(tokens: &[Token], within: Option<&[Self]>) -> Result<Vec<Self>, String> {
+    fn list_within(tokens: &[Token], within: Option<&Selectors>) -> Result<Selectors, String> {
         let parts = split(tokens, &Token::Comma).into_iter();
-        parts.map(|part| Self::parse(part, within)).collect()
+        let parts = parts.map(|part| Self::parse(part, within));
+        parts.collect::<Result<_, _>>().map(Group::of)
     }
 
-    fn relative(tokens: &[Token], within: Option<&[Self]>) -> Result<Vec<Self>, String> {
+    fn relative(tokens: &[Token], within: Option<&Selectors>) -> Result<Selectors, String> {
         let anchored = split(tokens, &Token::Comma).into_iter().map(|part| {
             let head = [Token::Delim('\0'), Token::Space];
             Self::parse(&[&head, part].concat(), within)
         });
-        anchored.collect()
+        anchored.collect::<Result<_, _>>().map(Group::of)
     }
 
-    fn parse(tokens: &[Token], within: Option<&[Self]>) -> Result<Self, String> {
+    fn settled(mut self) -> Self {
+        let last = self.parts.last().into_iter().flat_map(|(_, tests)| tests);
+        let keys = last.map(|test| match test {
+            Test::Class(class) => Key::Class(class.as_str().into()),
+            Test::Tag(tag) | Test::Part(tag) => Key::Tag(tag.as_str().into()),
+            Test::Root => Key::Tag("html".into()),
+            Test::Any(inner, true) => match inner.all.as_slice() {
+                [only] => only.key.clone(),
+                _ => Key::Any,
+            },
+            _ => Key::Any,
+        });
+        let rank = |key: &Key| match key {
+            Key::Class(_) => 0,
+            Key::Tag(_) => 1,
+            Key::Any => 2,
+        };
+        self.key = keys.min_by_key(rank).unwrap_or_default();
+        let tests = || self.parts.iter().flat_map(|(_, tests)| tests);
+        self.states = tests().fold(0, |all, test| all | test.states());
+        self.stateful = self.states != 0 || tests().any(Test::stateful);
+        self.nested =
+            self.nested || tests().any(|test| matches!(test, Test::Any(inner, _) if inner.nested));
+        self
+    }
+
+    fn parse(tokens: &[Token], within: Option<&Selectors>) -> Result<Self, String> {
         let mut selector = Self {
             parts: vec![(Combinator::Descendant, Vec::new())],
-            generated: None,
-            specificity: 0,
+            ..Self::default()
         };
         if tokens.is_empty() {
             return Err("a rule has an empty selector".into());
@@ -175,7 +268,7 @@ impl Selector {
                         false => pseudo_class(&tokens[index], within)?,
                     };
                     index += 1;
-                    selector.specificity += test.1;
+                    selector.specificity = selector.specificity.saturating_add(test.1);
                     if let Some((_, tests)) = selector.parts.last_mut() {
                         tests.push(test.0);
                     }
@@ -191,8 +284,8 @@ impl Selector {
                 Token::Delim('\0') => (Test::Anchor, 0),
                 Token::Delim('&') => match within {
                     Some(within) => {
-                        let weights = within.iter().map(|selector| selector.specificity);
-                        (Test::Any(within.to_vec(), true), weights.max().unwrap_or(0))
+                        selector.nested = true;
+                        (Test::Any(within.clone(), true), within.weight)
                     }
                     None => (Test::Root, 0),
                 },
@@ -214,30 +307,26 @@ impl Selector {
                     if let Some(generated) = generated(pseudo) {
                         ended = true;
                         selector.generated = Some(generated);
-                        selector.specificity += 1;
+                        selector.specificity = selector.specificity.saturating_add(1);
                         continue;
                     }
                     if double {
                         ended = true;
                         let part = Test::Part(parts::named(pseudo)?);
                         selector.parts.push((Combinator::Host, vec![part]));
-                        selector.specificity += 1;
+                        selector.specificity = selector.specificity.saturating_add(1);
                         continue;
                     }
                     pseudo_class(pseudo, within)?
                 }
                 other => return Err(format!("'{other}' is not valid in a selector")),
             };
-            selector.specificity += weight;
+            selector.specificity = selector.specificity.saturating_add(weight);
             if let Some((_, tests)) = selector.parts.last_mut() {
                 tests.push(test);
             }
         }
-        Ok(selector)
-    }
-
-    fn last(&self) -> impl Iterator<Item = &Test> {
-        self.parts.last().into_iter().flat_map(|(_, tests)| tests)
+        Ok(selector.settled())
     }
 
     pub fn scroller(&self) -> Option<(Self, Option<&str>)> {
@@ -251,37 +340,7 @@ impl Selector {
         let mut host = self.clone();
         host.parts.pop();
         host.specificity -= 1;
-        Some((host, states.is_empty().then_some(part)))
-    }
-
-    pub fn class(&self) -> Option<&str> {
-        self.last().find_map(|test| match test {
-            Test::Class(class) => Some(class.as_str()),
-            Test::Any(inner, true) => match inner.as_slice() {
-                [only] => only.class(),
-                _ => None,
-            },
-            _ => None,
-        })
-    }
-
-    pub fn tag(&self) -> Option<&str> {
-        self.last().find_map(|test| match test {
-            Test::Tag(tag) | Test::Part(tag) => Some(tag.as_str()),
-            Test::Root => Some("html"),
-            Test::Any(inner, true) => match inner.as_slice() {
-                [only] => only.tag(),
-                _ => None,
-            },
-            _ => None,
-        })
-    }
-
-    pub fn stateful(&self) -> bool {
-        self.parts
-            .iter()
-            .flat_map(|(_, tests)| tests)
-            .any(|test| test.states() != 0 || test.searched().any(Self::stateful))
+        Some((host.settled(), states.is_empty().then_some(part)))
     }
 
     pub fn matches<E: Element>(&self, element: E, lenient: bool) -> bool {
@@ -289,7 +348,7 @@ impl Selector {
     }
 
     fn anchored<E: Element>(&self, element: E, anchor: Option<E>, lenient: bool) -> bool {
-        self.from(self.parts.len() - 1, element, anchor, lenient)
+        self.from(self.parts.len() - 1, element, anchor, lenient) == Fit::Yes
     }
 
     fn found<E: Element>(&self, anchor: E, lenient: bool) -> bool {
@@ -304,7 +363,7 @@ impl Selector {
         };
         let mut depth = 0_usize;
         while let Some(element) = at {
-            if !element.may_search() {
+            if !element.spend(1) {
                 return false;
             }
             if self.anchored(element, Some(anchor), lenient) {
@@ -326,46 +385,57 @@ impl Selector {
         false
     }
 
-    fn from<E: Element>(&self, index: usize, element: E, anchor: Option<E>, lenient: bool) -> bool {
+    fn from<E: Element>(&self, index: usize, element: E, anchor: Option<E>, lenient: bool) -> Fit {
         let (combinator, tests) = &self.parts[index];
+        if !element.spend(1) {
+            return Fit::NoneAbove;
+        }
         if element.is_part() != (*combinator == Combinator::Host) {
-            return false;
+            return Fit::No;
         }
         let fits = |test: &Test| test.matches(element, anchor, lenient);
         if !tests.iter().all(fits) {
-            return false;
+            return Fit::No;
         }
         if index == 0 {
-            return true;
+            return Fit::Yes;
         }
-        let mut next = match combinator {
-            Combinator::Descendant | Combinator::Child | Combinator::Host => element.parent(),
-            Combinator::Next | Combinator::Later => element.previous(),
-        };
-        while let Some(candidate) = next {
-            if self.from(index - 1, candidate, anchor, lenient) {
-                return true;
+        let before = |candidate| self.from(index - 1, candidate, anchor, lenient);
+        let mut up = std::iter::successors(element.parent(), |at| at.parent());
+        let mut back = std::iter::successors(element.previous(), |at| at.previous());
+        match combinator {
+            Combinator::Child => match up.next().map(before) {
+                Some(Fit::No) => Fit::NoneBeside,
+                found => found.unwrap_or(Fit::NoneAbove),
+            },
+            Combinator::Next => back.next().map_or(Fit::NoneBeside, before),
+            Combinator::Descendant => up
+                .map(before)
+                .find(|fit| matches!(fit, Fit::Yes | Fit::NoneAbove))
+                .unwrap_or(Fit::NoneAbove),
+            Combinator::Later => back
+                .map(before)
+                .find(|fit| *fit != Fit::No)
+                .unwrap_or(Fit::NoneBeside),
+            Combinator::Host => {
+                let mut inside = true;
+                let mut hosts =
+                    up.take_while(|host| std::mem::replace(&mut inside, host.is_part()));
+                match hosts.any(|host| before(host) == Fit::Yes) {
+                    true => Fit::Yes,
+                    false => Fit::No,
+                }
             }
-            next = match combinator {
-                Combinator::Host if !candidate.is_part() => None,
-                Combinator::Descendant | Combinator::Host => candidate.parent(),
-                Combinator::Later => candidate.previous(),
-                Combinator::Child | Combinator::Next => None,
-            };
         }
-        false
     }
 
-    pub fn sensitive<E: Element>(&self, element: E) -> u8 {
+    fn sensitive<E: Element>(&self, element: E) -> u8 {
         let states = |tests: &[Test]| tests.iter().fold(0, |all, test| all | test.states());
         let parts = self.parts.iter().enumerate();
         let found = parts.filter(|(index, (_, tests))| {
-            states(tests) != 0 && self.from(*index, element, None, true)
+            states(tests) != 0 && self.from(*index, element, None, true) == Fit::Yes
         });
-        let own = found.fold(0, |all, (_, (_, tests))| all | states(tests));
-        let tests = self.parts.iter().flat_map(|(_, tests)| tests);
-        let searched = tests.flat_map(Test::searched);
-        searched.fold(own, |all, selector| all | selector.sensitive(element))
+        found.fold(0, |all, (_, (_, tests))| all | states(tests))
     }
 }
 
@@ -373,29 +443,28 @@ impl Test {
     fn states(&self) -> u8 {
         match self {
             Self::State(state) => *state,
-            Self::Any(inner, _) => inner
-                .iter()
-                .flat_map(|selector| &selector.parts)
-                .flat_map(|(_, tests)| tests)
-                .fold(0, |all, test| all | test.states()),
+            Self::Any(inner, _) => inner.states,
             _ => 0,
         }
     }
 
-    fn searched(&self) -> impl Iterator<Item = &Selector> {
-        let inner = match self {
-            Self::Has(inner) => inner.as_slice(),
-            _ => &[],
-        };
-        inner.iter()
+    fn stateful(&self) -> bool {
+        match self {
+            Self::Any(inner, _) | Self::Has(inner) | Self::Nth { of: inner, .. } => inner.stateful,
+            _ => false,
+        }
     }
 
     fn matches<E: Element>(&self, element: E, anchor: Option<E>, lenient: bool) -> bool {
+        if !element.spend(1) {
+            return false;
+        }
         match self {
             Self::Anchor => anchor.is_none_or(|anchor| element.is_same(anchor)),
-            Self::Has(inner) => inner.iter().any(|selector| {
-                (lenient && selector.stateful()) || selector.found(element, lenient)
-            }),
+            Self::Has(inner) => inner
+                .all
+                .iter()
+                .any(|selector| (lenient && selector.stateful) || selector.found(element, lenient)),
             Self::Lang(wanted) => {
                 let held = closest(element, "lang");
                 held.is_some_and(|held| speaks(&held, wanted))
@@ -431,9 +500,10 @@ impl Test {
                 typed,
                 of,
             } => {
-                let place = match of.is_empty() {
+                let place = match of.all.is_empty() {
+                    _ if lenient && of.stateful => return true,
                     true => element.place(*end, *typed),
-                    false => match among(element, of, *end, lenient) {
+                    false => match among(element, &of.all, *end, lenient) {
                         Some(place) => place,
                         None => return false,
                     },
@@ -448,11 +518,18 @@ impl Test {
             Self::Empty => element.is_empty(),
             Self::Flag(name) => element.flag(name),
             Self::Any(inner, wanted) => {
-                (lenient && self.states() != 0)
-                    || inner
+                let find = || {
+                    inner
+                        .all
                         .iter()
-                        .any(|selector| selector.anchored(element, anchor, lenient))
-                        == *wanted
+                        .any(|selector| selector.matches(element, lenient))
+                };
+                (lenient && inner.stateful)
+                    || *wanted
+                        == match inner.nested {
+                            true => element.once(inner, lenient, find),
+                            false => find(),
+                        }
             }
         }
     }
@@ -486,7 +563,7 @@ fn among<E: Element>(element: E, of: &[Selector], end: bool, lenient: bool) -> O
     let fits = |at: &E| of.iter().any(|selector| selector.matches(*at, lenient));
     let step = |at: &E| if end { at.next() } else { at.previous() };
     let line = std::iter::successors(Some(element).filter(fits), step);
-    let count = line.take_while(|at| at.may_search()).filter(fits).count();
+    let count = line.take_while(|at| at.spend(1)).filter(fits).count();
     i64::try_from(count).ok().filter(|count| *count > 0)
 }
 
@@ -558,26 +635,21 @@ fn attribute(tokens: &[Token]) -> Result<Test, String> {
 
 const NEVER: &str = "target autofill -webkit-autofill fullscreen -webkit-full-screen playing paused muted seeking buffering stalled volume-locked picture-in-picture host current past future popover-open window-inactive active-view-transition target-current target-before target-after interest-source interest-target xr-overlay corner-present";
 
-fn pseudo_class(token: &Token, within: Option<&[Selector]>) -> Result<(Test, u32), String> {
+fn pseudo_class(token: &Token, within: Option<&Selectors>) -> Result<(Test, u32), String> {
     let nth = |step, first, end, typed| Test::Nth {
         step,
         first,
         end,
         typed,
-        of: Vec::new(),
+        of: Selectors::default(),
     };
     let only = |typed| {
         let ends = vec![nth(0, 1, false, typed), nth(0, 1, true, typed)];
         let both = Selector {
             parts: vec![(Combinator::Descendant, ends)],
-            generated: None,
-            specificity: 0,
+            ..Selector::default()
         };
-        Test::Any(vec![both], true)
-    };
-    let heaviest = |inner: &[Selector]| {
-        let weights = inner.iter().map(|selector| selector.specificity);
-        weights.max().unwrap_or(0)
+        Test::Any(Group::of(vec![both]), true)
     };
     let unknown = || Err(format!(":{token} is not supported; use one of {STATES}"));
     let test = match token {
@@ -594,8 +666,10 @@ fn pseudo_class(token: &Token, within: Option<&[Selector]>) -> Result<(Test, u32
             "only-child" => only(false),
             "only-of-type" => only(true),
             "-webkit-any-link" => Test::Flag("any-link"),
-            "defined" => Test::Any(Vec::new(), false),
-            name if NEVER.split(' ').any(|never| never == name) => Test::Any(Vec::new(), true),
+            "defined" => Test::Any(Selectors::default(), false),
+            name if NEVER.split(' ').any(|never| never == name) => {
+                Test::Any(Selectors::default(), true)
+            }
             "root" | "scope" => Test::Root,
             "empty" => Test::Empty,
             name => match FLAGS.iter().find(|flag| **flag == name) {
@@ -611,18 +685,18 @@ fn pseudo_class(token: &Token, within: Option<&[Selector]>) -> Result<(Test, u32
                 let mut weight = 100;
                 if let (Some(word), Test::Nth { of, .. }) = (word, &mut test) {
                     *of = Selector::list_within(trimmed(&args[word + 1..]), within)?;
-                    weight += heaviest(of);
+                    weight = of.weight.saturating_add(weight);
                 }
                 return Ok((test, weight));
             }
             "not" | "is" | "where" | "-webkit-any" => {
                 let inner = Selector::list_within(trimmed(args), within)?;
-                let weight = if name == "where" { 0 } else { heaviest(&inner) };
+                let weight = if name == "where" { 0 } else { inner.weight };
                 return Ok((Test::Any(inner, name != "not"), weight));
             }
             "has" => {
                 let inner = Selector::relative(trimmed(args), within)?;
-                let weight = heaviest(&inner);
+                let weight = inner.weight;
                 return Ok((Test::Has(inner), weight));
             }
             "lang" => {
@@ -633,7 +707,7 @@ fn pseudo_class(token: &Token, within: Option<&[Selector]>) -> Result<(Test, u32
             }
             "dir" => Test::Direction(print(args)),
             "host" | "host-context" | "state" | "active-view-transition-type" => {
-                Test::Any(Vec::new(), true)
+                Test::Any(Selectors::default(), true)
             }
             _ => return unknown(),
         },

@@ -1,13 +1,15 @@
 use crate::{
-    AppError, AppErrorKind, BUILD_CACHE_BYTES, Confinement,
+    AppError, AppErrorKind, BUILD_CACHE_BYTES, Confinement, MAX_WORKER_RESPONSE_BYTES,
+    WORKER_MEMORY_LIMIT_BYTES,
     bridge::Channel,
     cache::BuildCache,
     engine::Engine,
-    error::worker,
+    error::{limit, worker},
     font,
     font_check::FONT_FLAG,
     look::Look,
-    protocol::{Request, Response},
+    memory,
+    protocol::{Request, Response, frame},
     transform::{self, Modules},
     view::View,
 };
@@ -64,7 +66,10 @@ pub fn worker_main(args: impl IntoIterator<Item = String>) -> ExitCode {
     }
     let served = match args.next().as_deref() {
         Some(FONT_FLAG) => font::serve(&mut io::stdin().lock(), &mut io::stdout().lock()),
-        _ => serve(io::stdin().lock(), io::stdout().lock()),
+        _ => {
+            memory::cap(WORKER_MEMORY_LIMIT_BYTES, Some(last_words()));
+            serve(io::stdin().lock(), io::stdout().lock())
+        }
     };
     match served {
         Ok(()) => ExitCode::SUCCESS,
@@ -73,6 +78,14 @@ pub fn worker_main(args: impl IntoIterator<Item = String>) -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+fn last_words() -> Vec<u8> {
+    let error = limit(format!(
+        "the App takes more than {} MB of memory to build or draw; use fewer elements, shorter styles or smaller files",
+        WORKER_MEMORY_LIMIT_BYTES / 1024 / 1024
+    ));
+    frame(&Response::Ended(error), MAX_WORKER_RESPONSE_BYTES).unwrap_or_default()
 }
 
 struct App {
