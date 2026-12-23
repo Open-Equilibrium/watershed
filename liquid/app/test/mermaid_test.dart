@@ -83,6 +83,21 @@ void main() {
     turns: [if (streaming) runningTurn(1) else turnOf(1)],
   );
 
+  Future<void> answer(
+    WidgetTester tester,
+    String what,
+    bool Function() came,
+  ) async {
+    await tester.runAsync(() async {
+      final waited = Stopwatch()..start();
+      while (!came() && waited.elapsed < const Duration(minutes: 1)) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+        await tester.pump();
+      }
+    });
+    expect(came(), isTrue, reason: '$what did not come within a minute');
+  }
+
   testDiagrams('a mermaid block shows its code while the agent writes it and '
       'its diagram once the fence closes', (tester) async {
     await show(tester, '```mermaid\n$_flow', streaming: true);
@@ -180,6 +195,26 @@ void main() {
     expectOne(find.text('Unable to render diagram: Line 2'));
     expectOne(_code);
     expectNone(find.text('Retry'));
+  });
+
+  testDiagrams('a diagram that gave no picture keeps its code and is drawn by '
+      'a new page on Retry', (tester) async {
+    await show(tester, _fenced(_flow));
+    await say(tester, pages.single, {
+      'type': 'failed',
+      'message': 'The diagram gave no picture.',
+      'again': true,
+    });
+    expectOne(find.textContaining('The diagram gave no picture.'));
+    expectOne(_code);
+    expect(pages.single.closed, isTrue);
+    await tap(tester, find.text('Retry'));
+    await say(tester, pages.last, {..._drawn(), 'image': ''});
+    expectNone(_diagram);
+    expectOne(_code);
+    await tap(tester, find.text('Retry'));
+    await say(tester, pages.last, _drawn());
+    expectOne(_diagram);
   });
 
   testDiagrams('a page that stops is opened again on Retry', (tester) async {
@@ -365,10 +400,11 @@ void main() {
         {'key': r'16:\nope{', 'tex': r'\nope{', 'size': 16},
       ],
     });
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 200)),
+    await answer(
+      tester,
+      'The drawn formula',
+      () => pages.single.asked.last.containsKey('formulas'),
     );
-    await tester.pump();
     final formulas = pages.single.asked.last['formulas']! as Map;
     final drawn = formulas['16:x^2']! as Map;
     expect(formulas, hasLength(1));
@@ -387,6 +423,8 @@ void main() {
     ('of too many parts together', 12, 16.0, '${'{}' * 450}x'),
     ('one too wide', 1, 16.0, long * 5),
     ('one nested too deep', 1, 16.0, '${r'\sqrt{' * 60}x${'}' * 60}'),
+    ('one with a huge size', 1, 16.0, r'\left(\rule{0pt}{100000pt}\right)'),
+    ('one with many accents', 1, 16.0, 'x${'\u0302' * 1200}'),
     ('one too long', 1, 16.0, 'x${' ' * 5000}'),
     (
       'one whose macros multiply',
@@ -409,14 +447,13 @@ void main() {
       final refused = find.textContaining(
         'Its formulas are too large to show.',
       );
-      await tester.runAsync(() async {
-        for (var wait = 0; wait < 100 && refused.evaluate().isEmpty; wait++) {
-          await Future<void>.delayed(const Duration(milliseconds: 50));
-          await tester.pump();
-        }
-      });
+      await answer(
+        tester,
+        'The refusal or the drawn formulas',
+        () => refused.evaluate().isNotEmpty || pages.single.asked.length > 1,
+      );
       expectOne(refused);
-      expect(pages.single.asked, hasLength(1));
+      expect(pages.single.asked.single, isNot(contains('formulas')));
       expectOne(_code);
     });
   }

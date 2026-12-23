@@ -8,7 +8,32 @@ import XCTest
 
 @testable import Liquid
 
+@objc(TestHost)
+final class TestHost: NSObject {
+  static let identity = "org.openequilibrium.liquid.tests"
+  private(set) static var checked = false
+
+  override init() {
+    guard Bundle.main.bundleIdentifier == Self.identity, MainFlutterWindow.hostsTests else {
+      fatalError(
+        "These tests would use the data of this account's Liquid. Run the scheme Runner with LIQUID_TEST_IDENTITY=.tests.")
+    }
+    Self.checked = true
+  }
+}
+
 class RunnerTests: XCTestCase {
+  func testTheTestHostStartsNoEngineAndLoadsNoWorkspace() throws {
+    XCTAssertTrue(TestHost.checked)
+    XCTAssertEqual(Bundle.main.bundleIdentifier, TestHost.identity)
+    let window = try XCTUnwrap((NSApp.delegate as? AppDelegate)?.mainFlutterWindow)
+    XCTAssertNil(window.contentViewController)
+    let loaded = (0..<_dyld_image_count()).compactMap { _dyld_get_image_name($0) }.map(String.init(cString:))
+      .map { URL(fileURLWithPath: $0).lastPathComponent }
+    XCTAssertTrue(loaded.contains("FlutterMacOS"))
+    XCTAssertEqual(loaded.filter { ["App", "liquid_bridge", "libliquid_bridge.dylib"].contains($0) }, [])
+  }
+
   func testThreadNotificationTellsTheThreadAndStaysSilent() throws {
     let thread = [
       "environment": "env-1", "thread": "one", "title": "Thread completed", "body": "Fix login",
@@ -235,24 +260,32 @@ class RunnerTests: XCTestCase {
           + #"""
           const engine = startDiagrams({}, tell);
           const colors = { bg: '#ffffff', fg: '#000000' };
-          const drawn = async (source) => {
+          const drawn = async (source, refused = false) => {
             engine.draw({ source, colors, room: 600, density: 2, font: 'serif', mono: 'monospace', large: false });
-            const { type, image, width } = await next();
-            if (!image) return report(type);
-            const picture = await createImageBitmap(new Blob([fromBase64(image)]));
+            const { type, image, width, message } = await next();
+            if (!image) return report(refused ? type : `${type} ${message}`);
+            const picture = new Image();
+            picture.src = `data:image/png;base64,${image}`;
+            await picture.decode();
             const canvas = document.createElement('canvas');
-            [canvas.width, canvas.height] = [picture.width, picture.height];
-            const context = canvas.getContext('2d');
+            [canvas.width, canvas.height] = [picture.naturalWidth, picture.naturalHeight];
+            const context = canvas.getContext('2d', { willReadFrequently: true });
             context.drawImage(picture, 0, 0);
-            const { data } = context.getImageData(0, 0, picture.width, picture.height);
-            let dark = 0;
-            for (let at = 0; at < data.length; at += 4) dark += data[at + 3] > 128 && data[at + 1] < 128;
-            report(`${type} ${picture.width === Math.round(width * 2)} ${dark > 100}`);
+            const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+            let dark = 0, inked = 0, darkest = 255;
+            for (let at = 0; at < data.length; at += 4) {
+              dark += data[at + 3] > 128 && data[at + 1] < 128;
+              inked += data[at + 3] > 0;
+              if (data[at + 3] > 128) darkest = Math.min(darkest, data[at + 1]);
+            }
+            const sized = canvas.width === Math.round(width * 2);
+            const measured = `${canvas.width}x${canvas.height} for ${width}, ${dark} dark, ${inked} inked, darkest ${darkest}`;
+            report(`${type} ${sized} ${dark > 100}${sized && dark > 100 ? '' : `: ${measured}`}`);
           };
           await drawn('flowchart LR\n A --> B');
           await drawn(`flowchart LR\n A["<img src='${away}a.png'>"] --> B\n click A "${away}c"\n ` +
             `style A fill:red\n C@{ img: "${away}b.png" }`);
-          await drawn('no diagram');
+          await drawn('no diagram', true);
           const root = cleanDiagram(`<svg xmlns="http://www.w3.org/2000/svg" onload="fetch('${away}')">` +
             `<style>@import '${away}e'</style><script>fetch('${away}')<\/script><image href="${away}f"/>` +
             `<a href="${away}g"><text>go</text></a><foreignObject><img xmlns="http://www.w3.org/1999/xhtml" ` +

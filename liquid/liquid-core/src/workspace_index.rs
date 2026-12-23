@@ -6,8 +6,8 @@ use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::{
     BlockId, BlockKind, Cell, Changed, Created, Document, Error, Field, FieldId, Found, Hit,
-    INDEX_VERSION, IndexEntry, IndexMatch, IndexWrite, Mutation, PageId, RowId, ViewId, database,
-    model, search_words,
+    INDEX_VERSION, IndexEntry, IndexMatch, IndexWrite, Mutation, PageId, RowId, SourceId, ViewId,
+    database, model, search_words,
 };
 
 pub(crate) fn row_key(table: &BlockId, row: &RowId) -> String {
@@ -108,6 +108,11 @@ impl<S: Store> Workspace<S> {
             }
         }
         hits.truncate(limit);
+        if found == Found::Source {
+            for hit in &mut hits {
+                hit.text = self.source_content(&SourceId::stored(&hit.id))?.0;
+            }
+        }
         Ok(hits)
     }
 
@@ -561,7 +566,6 @@ impl<S: Store> Workspace<S> {
                 | Mutation::BreakSection { page, .. }
                 | Mutation::TurnIntoCode { page, .. }
                 | Mutation::TurnIntoMath { page, .. }
-                | Mutation::PasteMarkdown { page, .. }
                 | Mutation::TurnIntoText { page, .. }
                 | Mutation::AddMediaBlock { page, .. }
                 | Mutation::AddConversationBlock { page, .. },

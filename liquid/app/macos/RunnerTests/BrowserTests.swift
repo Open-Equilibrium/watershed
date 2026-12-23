@@ -602,7 +602,11 @@ final class BrowserTests: XCTestCase {
 
   private func silent() throws -> (server: NWListener, url: String) {
     let server = try NWListener(using: .tcp, on: .any)
-    server.newConnectionHandler = { $0.start(queue: .main) }
+    var held: [NWConnection] = []
+    server.newConnectionHandler = {
+      held.append($0)
+      $0.start(queue: .main)
+    }
     server.start(queue: .main)
     spin("the server listens", until: { server.port?.rawValue ?? 0 != 0 })
     return (server, "http://127.0.0.1:\(try XCTUnwrap(server.port).rawValue)/")
@@ -615,12 +619,21 @@ final class BrowserTests: XCTestCase {
     var told: [BrowserStatus] = []
     let view = made { if case .status(let status) = $0 { told.append(status) } }
     let shop = pages.url("/shop").absoluteString
+    let seen = { [unowned view] in
+      let wanted = view.records.pending.map { "\($0.address ?? "none") by \($0.asker), \($0.state)" }
+      return """
+        shop \(shop), bank \(bank), address \(view.address ?? "none"), \
+        committed \(view.records.committed.address ?? "none"), url \(view.url?.absoluteString ?? "none"), \
+        pending \(wanted ?? "none"), loading \(view.isLoading) \(view.records.loading), told:
+        \(told.map { "\($0)" }.joined(separator: "\n"))
+        """
+    }
     view.show(pages.url("/shop"), by: .person)
-    XCTAssertNil(try XCTUnwrap(told.last).url)
-    XCTAssertEqual(told.last?.wished, shop)
+    XCTAssertNil(try XCTUnwrap(told.last).url, seen())
+    XCTAssertEqual(told.last?.wished, shop, seen())
     spin("the page loads", until: { told.last?.title == "/shop" })
-    XCTAssertEqual(told.last?.url, shop)
-    XCTAssertNil(told.last?.wished)
+    XCTAssertEqual(told.last?.url, shop, seen())
+    XCTAssertNil(told.last?.wished, seen())
     let gone = try LocalPages { _ in ("text/html", "") }.url("/gone").absoluteString
     for away in [
       "location = '\(bank)'", "location = '\(gone)'", "location = 'data:text/html,Your password'",
@@ -631,25 +644,25 @@ final class BrowserTests: XCTestCase {
       asks("\(away); 0", view)
       RunLoop.main.run(until: Date().addingTimeInterval(0.3))
       for status in told {
-        XCTAssertTrue([shop, pages.url("/pushed").absoluteString].contains(status.url), away)
-        XCTAssertNil(status.wished, away)
+        XCTAssertTrue([shop, pages.url("/pushed").absoluteString].contains(status.url), "\(away): \(seen())")
+        XCTAssertNil(status.wished, "\(away): \(seen())")
       }
     }
-    XCTAssertEqual(view.address, pages.url("/pushed").absoluteString)
+    XCTAssertEqual(view.address, pages.url("/pushed").absoluteString, seen())
 
     view.show(try XCTUnwrap(URL(string: bank)), by: .person)
     spin("the person's load starts", until: { told.last?.wished == bank && view.isLoading })
     RunLoop.main.run(until: Date().addingTimeInterval(0.3))
-    XCTAssertEqual(told.last?.wished, bank)
-    XCTAssertEqual(told.last?.loading, true)
-    XCTAssertEqual(told.last?.url, pages.url("/pushed").absoluteString)
+    XCTAssertEqual(told.last?.wished, bank, seen())
+    XCTAssertEqual(told.last?.loading, true, seen())
+    XCTAssertEqual(told.last?.url, pages.url("/pushed").absoluteString, seen())
     asks("location = '/own'; 0", view)
     spin("the page went elsewhere", until: { told.last?.title == "/own" })
-    XCTAssertNil(told.last?.wished)
+    XCTAssertNil(told.last?.wished, seen())
     view.show(try XCTUnwrap(URL(string: bank)), by: .person)
     view.stop()
-    XCTAssertNil(told.last?.wished)
-    XCTAssertEqual(told.last?.url, pages.url("/own").absoluteString)
+    XCTAssertNil(told.last?.wished, seen())
+    XCTAssertEqual(told.last?.url, pages.url("/own").absoluteString, seen())
     view.show(try XCTUnwrap(URL(string: "about:blank")), by: .person)
     spin("the empty page shows", until: { told.last?.finished == true && view.address == blankPage })
   }
@@ -672,13 +685,14 @@ final class BrowserTests: XCTestCase {
     shop.views.call("load", ["id": id, "url": bank]) { _ in }
     RunLoop.main.run(until: Date().addingTimeInterval(0.5))
     let told = { shop.told.filter { $0.method == "status" && $0.args["id"] as? Int64 == id } }
-    XCTAssertEqual(told().last?.args["loading"] as? Bool, false)
-    XCTAssertEqual(told().last?.args["url"] as? String, pages.url("/").absoluteString)
+    let seen = { "bank \(bank), told:\n" + told().map { "\($0.args)" }.joined(separator: "\n") }
+    XCTAssertEqual(told().last?.args["loading"] as? Bool, false, seen())
+    XCTAssertEqual(told().last?.args["url"] as? String, pages.url("/").absoluteString, seen())
     asks("popup.location = '\(bank)'; 0", shop.page)
     spin("the tab loads", until: { told().last?.args["loading"] as? Bool == true })
     asks("popup.document.body.innerHTML = 'Your password'; 0", shop.page)
-    XCTAssertFalse(told().contains { ($0.args["url"] as? String)?.contains("127.0.0.1") ?? false })
-    XCTAssertFalse(told().contains { $0.args["wished"] != nil })
+    XCTAssertFalse(told().contains { ($0.args["url"] as? String)?.contains("127.0.0.1") ?? false }, seen())
+    XCTAssertFalse(told().contains { $0.args["wished"] != nil }, seen())
   }
 
   func testAPageThatWasOpenedReachesOnlyTheLoopbackPortItMay() throws {

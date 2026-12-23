@@ -322,12 +322,13 @@ fn a_repository_is_searchable_and_refuses_what_only_a_file_source_or_another_lis
     assert_eq!(refused, Err(Error::WrongKind));
     add(&mut w, &area, &[("acme_enterprise", "app")]).unwrap();
 
-    let found = |w: &mut Workspace, query: &str| -> Vec<String> {
+    let found = |w: &mut Workspace, query: &str| -> Vec<(String, String)> {
         let hits = w.search(query, Found::Source, 10).unwrap().into_iter();
-        hits.map(|hit| hit.id).collect()
+        hits.map(|hit| (hit.id, hit.text)).collect()
     };
     for query in ["watershed", "release"] {
-        assert_eq!(found(&mut w, query), [source.to_string()]);
+        let named = (source.to_string(), "watershed".to_owned());
+        assert_eq!(found(&mut w, query), [named]);
     }
     apply(&mut w, remove(&source)).unwrap();
     assert!(found(&mut w, "release").is_empty());

@@ -26277,6 +26277,7 @@ impl SseDecode for crate::api::workspace::BridgeApplied {
         let mut var_page = <Option<String>>::sse_decode(deserializer);
         let mut var_block = <Option<String>>::sse_decode(deserializer);
         let mut var_view = <Option<String>>::sse_decode(deserializer);
+        let mut var_at = <Option<i64>>::sse_decode(deserializer);
         let mut var_field = <Option<String>>::sse_decode(deserializer);
         let mut var_row = <Option<String>>::sse_decode(deserializer);
         let mut var_option = <Option<String>>::sse_decode(deserializer);
@@ -26292,6 +26293,7 @@ impl SseDecode for crate::api::workspace::BridgeApplied {
             page: var_page,
             block: var_block,
             view: var_view,
+            at: var_at,
             field: var_field,
             row: var_row,
             option: var_option,
@@ -44833,6 +44835,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeApplied {
             self.page.into_into_dart().into_dart(),
             self.block.into_into_dart().into_dart(),
             self.view.into_into_dart().into_dart(),
+            self.at.into_into_dart().into_dart(),
             self.field.into_into_dart().into_dart(),
             self.row.into_into_dart().into_dart(),
             self.option.into_into_dart().into_dart(),
@@ -58724,6 +58727,7 @@ impl SseEncode for crate::api::workspace::BridgeApplied {
         <Option<String>>::sse_encode(self.page, serializer);
         <Option<String>>::sse_encode(self.block, serializer);
         <Option<String>>::sse_encode(self.view, serializer);
+        <Option<i64>>::sse_encode(self.at, serializer);
         <Option<String>>::sse_encode(self.field, serializer);
         <Option<String>>::sse_encode(self.row, serializer);
         <Option<String>>::sse_encode(self.option, serializer);

@@ -55,6 +55,11 @@ void main() {
       (r'\renewcommand{\pi}{p}\providecommand{\e}{e}\pi\e', 'pe'),
       (r'\newcommand{\a}{x}\newcommand{\b}{\a\a}\b', 'xx'),
       (r'{\newcommand{\a}{x}\a}\newcommand{\a}{y}\a', '{x}y'),
+      (
+        r'\newcommand{\a}{\textcolor{#ff0000}{!}\textcolor{#0a0}{?}}\a',
+        r'\textcolor{#ff0000}{!}\textcolor{#0a0}{?}',
+      ),
+      (r'\newcommand{\a}[9]{#9#1}\a 123456789', '91'),
     ]) {
       expect(
         Latex.read(source).tree.greenRoot.encodeTeX(),
@@ -73,6 +78,11 @@ void main() {
       r'\newcommand{\a}[1]{#2}\a x',
       r'\newcommand{\a}[1]{#1#}\a x',
       r'{\newcommand{\a}{x}}\a',
+      r'\newcommand{\a}[999999999]{x}\a',
+      r'\newcommand{\a}[10]{x}',
+      r'\renewcommand{\pi}[999999999]{x}\pi',
+      r'\providecommand{\a}[999999999]{x}\a',
+      r'\def\a#1{x}\a y',
       '{x',
     ]) {
       expect(
@@ -102,6 +112,198 @@ void main() {
         () => Latex.read(source),
         refused(tooLarge: true),
         reason: source.length > 80 ? source.substring(0, 80) : source,
+      );
+    }
+  });
+
+  Future<int> drawn(WidgetTester tester, String source) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: liquidTheme(.light),
+        home: SingleChildScrollView(
+          child: SingleChildScrollView(
+            scrollDirection: .horizontal,
+            child: LatexView(
+              source,
+              instead: (problem) => Text('${problem?.message}'),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull, reason: source);
+    expectOne(find.byType(Math));
+    return find.byType(RichText).evaluate().length;
+  }
+
+  test('sizes are limited, each and together', () {
+    const huge = [
+      '100000000pt',
+      '-100000000pt',
+      '9999em',
+      '99999ex',
+      '999999mu',
+      '99999999lp',
+      '99999cm',
+      '99999px',
+    ];
+    for (final size in huge) {
+      for (final source in [
+        '\\rule{0pt}{$size}',
+        '\\rule[$size]{0pt}{0pt}',
+        '\\rule{$size}{0pt}',
+        '\\kern$size x',
+        '\\hskip$size x',
+        '\\hspace{$size}',
+        '\\raisebox{$size}{x}',
+        '\\genfrac(){$size}{0}{a}{b}',
+        '{a\\above{$size}b}',
+        '\\begin{pmatrix}a\\\\[$size]b\\end{pmatrix}',
+        '\\begin{aligned}a\\\\[$size]b\\end{aligned}',
+        '\\phantom{\\rule{0pt}{$size}}',
+        '\\left(\\rule{0pt}{$size}\\right)',
+      ]) {
+        expect(
+          () => Latex.read(source),
+          refused(tooLarge: true),
+          reason: source,
+        );
+      }
+    }
+    for (final stretch in ['100000', '9' * 99, '1e300', 'Infinity', 'NaN']) {
+      for (final environment in ['matrix', 'cases']) {
+        final source =
+            '\\newcommand{\\arraystretch}{$stretch}'
+            '\\begin{$environment}a\\\\b\\end{$environment}';
+        expect(
+          () => Latex.read(source),
+          refused(tooLarge: true),
+          reason: source,
+        );
+      }
+    }
+    for (final source in [
+      r'\left(\rule{0pt}{40em}\right)',
+      r'\begin{pmatrix}a\\[20em]b\end{pmatrix}',
+      r'\begin{array}{:c}\rule{0pt}{90em}\end{array}',
+    ]) {
+      expect(parts(source), lessThan(800), reason: source);
+    }
+    for (final source in [
+      '\\left(${r'\frac{\rule{0pt}{40em}}{' * 20}x${'}' * 20}\\right)',
+      '\\begin{pmatrix}${r'a\\[20em]' * 40}b\\end{pmatrix}',
+      '\\begin{matrix}${r'\rule{0pt}{40em}\\' * 40}b\\end{matrix}',
+      r'\kern99em' * 90,
+    ]) {
+      expect(() => Latex.read(source), refused(tooLarge: true), reason: source);
+    }
+  });
+
+  test('what grows with a size counts as parts', () {
+    String within(String open, String close, int deep) =>
+        '${open * deep}x${close * deep}';
+    String column(int rows) =>
+        '\\begin{matrix}${List.filled(rows, 'x').join(r'\\')}\\end{matrix}';
+    for (final source in [
+      within(r'\left(x^{', r'}\right)', 12),
+      within(r'\left(\frac{', r'}{x}\right)', 12),
+      '\\left(${within(r'\left\langle ', r'\right\rangle ', 9)}'
+              '\\right)'
+          .replaceFirst('x', r'\rule{0pt}{3em}'),
+      '\\left(\\rule{0pt}{3em}${r'\middle/' * 20}\\right)',
+      '\\left(${column(100)}${r'\middle|' * 100}\\right)',
+      '\\begin{array}{${':c' * 30}}\\rule{0pt}{90em}\\end{array}',
+      '\\begin{matrix}${r'\hdashline\rule{20em}{0pt}\\' * 60}\\end{matrix}',
+      '\\phantom{${'x' * 801}}',
+      within(r'\phantom{', '}', 60),
+      'x${'\u0302' * 900}',
+      '\\text{e${'\u0301' * 60}}',
+    ]) {
+      expect(
+        () => Latex.read(source),
+        refused(tooLarge: true),
+        reason: source.length > 80 ? source.substring(0, 80) : source,
+      );
+    }
+    for (final source in [
+      within(r'\left(', r'\right)', 20),
+      within(r'\left(x^{', r'}\right)', 3),
+      '\\left(${column(20)}\\middle|${column(20)}\\right)',
+      '\\begin{array}{:c:c:}\\hdashline a&b\\\\\\hdashline\\end{array}',
+      r'\phantom{x}\hphantom{y}\vphantom{\frac{a}{b}}',
+      'x\u0302+\\text{e\u0301}',
+    ]) {
+      expect(parts(source), lessThan(400), reason: source);
+    }
+  });
+
+  test('large ordinary formulas stay within the limits', () {
+    String matrix(int rows, int columns) => [
+      for (var row = 0; row < rows; row++) List.filled(columns, 'a').join('&'),
+    ].join(r'\\');
+    for (final source in [
+      '\\begin{pmatrix}${matrix(14, 14)}\\end{pmatrix}',
+      '\\left\\{\\begin{array}{c|c}${matrix(40, 2)}\\end{array}\\right.',
+      '\\begin{aligned}${r'f(x)&=\frac{a}{b}+\sqrt{c}\\[1em]' * 25}\\end{aligned}',
+      '${r'1+\cfrac{1}{' * 15}x${'}' * 15}',
+      '${r'\left(1+\frac{1}{' * 4}x${r'}\right)^2' * 4}',
+      r'\overbrace{a\qquad b}^{n}\quad\Huge\left|\frac{\partial f}{\partial x}'
+          r'\right|_{x=0}\hspace{3cm}\xrightarrow[n\to\infty]{\text{as it grows}}',
+    ]) {
+      expect(parts(source), lessThan(800), reason: source);
+    }
+  });
+
+  test('a sparse matrix is refused before its empty cells are filled', () {
+    const wide =
+        r'\newcommand{\a}{&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&}';
+    const tall =
+        r'\newcommand{\b}{\cr\cr\cr\cr\cr\cr\cr\cr\cr\cr\cr\cr\cr\cr\cr\cr}';
+    final sparse =
+        '$wide$tall\\begin{matrix}${r'\a' * 95}${r'\b' * 300}\\end{matrix}';
+    final columns =
+        '\\newcommand{\\c}{${'c' * 100}}$tall'
+        '\\begin{array}{${r'\c' * 50}}${r'\b' * 40}\\end{array}';
+    for (final source in [sparse, columns]) {
+      final watch = Stopwatch()..start();
+      expect(() => Latex.read(source), refused(tooLarge: true));
+      final first = watch.elapsedMicroseconds;
+      expect(first, lessThan(100000));
+    }
+    expect(
+      parts('\\begin{matrix}${r'a&b&c\\' * 40}&&&&&&&&&&\\end{matrix}'),
+      lessThan(800),
+    );
+  });
+
+  test('a size of many digits is refused before it is read', () {
+    for (final source in [
+      '\\kern${'1' * 4000}pt',
+      '\\rule{${'1' * 4000}pt}{1pt}',
+      '\\textcolor{${'a' * 4000}}{x}',
+    ]) {
+      expect(() => Latex.read(source), refused(tooLarge: true));
+    }
+    expect(parts(r'\kern 1.23456789 em x\rule{ 1.5 em }{ -2.25 pt }'), 4);
+  });
+
+  testWidgets('a drawn formula has no more pieces than parts', (tester) async {
+    for (final source in [
+      r'\left(\rule{0pt}{40em}\right)',
+      r'\left\{\rule{0pt}{40em}\right.',
+      r'\left\uparrow\begin{matrix}a\\[9em]b\\[9em]c\end{matrix}\right\Vert',
+      r'\left(\frac{\left(\frac{a}{b}\right)}{\left[\frac{c}{d}\right]}\right)',
+      r'\left(\raisebox{9em}{$\left(\raisebox{9em}{$\left(x\right)$}'
+          r'\right)$}\right)',
+      r'x^{x^{\left(\rule{0pt}{20em}{\Huge\begin{matrix}a\\b\\c\\d\\e'
+          r'\end{matrix}}\right)}}',
+      r'\left(\genfrac..{3em}{0}{a}{b}\right)',
+      r'\left(\int_{\int_a^b x}^{\int_a^b x}\sqrt[{\int_a^b x}]{\int_a^b x}\right)',
+    ]) {
+      expect(
+        await drawn(tester, source),
+        lessThanOrEqualTo(parts(source)),
+        reason: source,
       );
     }
   });

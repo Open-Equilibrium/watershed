@@ -23430,23 +23430,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeApplied dco_decode_bridge_applied(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 14)
-      throw Exception('unexpected arr length: expect 14 but see ${arr.length}');
+    if (arr.length != 15)
+      throw Exception('unexpected arr length: expect 15 but see ${arr.length}');
     return BridgeApplied(
       action: dco_decode_String(arr[0]),
       area: dco_decode_opt_String(arr[1]),
       page: dco_decode_opt_String(arr[2]),
       block: dco_decode_opt_String(arr[3]),
       view: dco_decode_opt_String(arr[4]),
-      field: dco_decode_opt_String(arr[5]),
-      row: dco_decode_opt_String(arr[6]),
-      option: dco_decode_opt_String(arr[7]),
-      tab: dco_decode_opt_String(arr[8]),
-      elements: dco_decode_list_String(arr[9]),
-      line: dco_decode_opt_String(arr[10]),
-      automation: dco_decode_opt_String(arr[11]),
-      role: dco_decode_opt_String(arr[12]),
-      ran: dco_decode_list_bridge_ran(arr[13]),
+      at: dco_decode_opt_box_autoadd_i_64(arr[5]),
+      field: dco_decode_opt_String(arr[6]),
+      row: dco_decode_opt_String(arr[7]),
+      option: dco_decode_opt_String(arr[8]),
+      tab: dco_decode_opt_String(arr[9]),
+      elements: dco_decode_list_String(arr[10]),
+      line: dco_decode_opt_String(arr[11]),
+      automation: dco_decode_opt_String(arr[12]),
+      role: dco_decode_opt_String(arr[13]),
+      ran: dco_decode_list_bridge_ran(arr[14]),
     );
   }
 
@@ -35756,6 +35757,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_page = sse_decode_opt_String(deserializer);
     var var_block = sse_decode_opt_String(deserializer);
     var var_view = sse_decode_opt_String(deserializer);
+    var var_at = sse_decode_opt_box_autoadd_i_64(deserializer);
     var var_field = sse_decode_opt_String(deserializer);
     var var_row = sse_decode_opt_String(deserializer);
     var var_option = sse_decode_opt_String(deserializer);
@@ -35771,6 +35773,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       page: var_page,
       block: var_block,
       view: var_view,
+      at: var_at,
       field: var_field,
       row: var_row,
       option: var_option,
@@ -52195,6 +52198,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_String(self.page, serializer);
     sse_encode_opt_String(self.block, serializer);
     sse_encode_opt_String(self.view, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.at, serializer);
     sse_encode_opt_String(self.field, serializer);
     sse_encode_opt_String(self.row, serializer);
     sse_encode_opt_String(self.option, serializer);

@@ -112,6 +112,11 @@ pub(crate) struct RowPage {
     text: Vec<Document>,
 }
 
+enum Own<'a> {
+    Row(RowPage),
+    Title(&'a PageId, Vec<Document>),
+}
+
 fn typing(action: &Action) -> Option<&BlockId> {
     match &action.operation {
         Operation::Mutation(
@@ -198,7 +203,19 @@ impl<S: Store> Workspace<S> {
     pub fn entries(&mut self, query: &EntryQuery) -> Result<Entries, Error> {
         let (documents, own) = match &query.page {
             Some(page) => {
-                let (documents, own) = self.page_history(page)?;
+                let (mut documents, row) = self.page_history(page)?;
+                let own = match row {
+                    Some(row) => Some(Own::Row(row)),
+                    None => match self.area_of(page) {
+                        Ok(area) => {
+                            let content = documents.clone();
+                            documents.push(Document::Area(area));
+                            Some(Own::Title(page, content))
+                        }
+                        Err(Error::NotFound) => None,
+                        Err(error) => return Err(error),
+                    },
+                };
                 (Some(documents), own)
             }
             None => (None, None),
@@ -236,7 +253,12 @@ impl<S: Store> Workspace<S> {
                         .as_ref()
                         .is_none_or(|block| self.touches_block(&action, block))
                     && match &own {
-                        Some(own) => self.concerns_row_page(&action, own)?,
+                        Some(Own::Row(own)) => self.concerns_row_page(&action, own)?,
+                        Some(Own::Title(page, content)) => {
+                            let written =
+                                |(document, _): &(Document, _)| content.contains(document);
+                            action.changes.iter().any(written) || self.retitles(&action, page)?
+                        }
                         None => true,
                     };
                 if !shown {

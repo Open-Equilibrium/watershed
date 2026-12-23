@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 
-import 'fake_workspace.dart';
+import 'core_kit.dart';
 import 'focus_kit.dart';
 import 'mac_input.dart';
-import 'page_kit.dart';
 import 'row_pages_kit.dart';
 
 void main() {
@@ -16,8 +16,6 @@ void main() {
   _finding();
   _inTexts();
 }
-
-final _numbered = [idCell('APP', 1), idCell('APP', 2)];
 
 void _adding() {
   final panel = find.byKey(const Key('field panel'));
@@ -34,18 +32,11 @@ void _adding() {
       'the numbers first and is offered once', (tester) async {
     final kit = TicketKit();
     await kit.showTickets(tester);
-    kit.fake.databases['other'] = const BridgeDatabase(
-      name: 'Requests',
-      fields: [
-        BridgeField(
-          id: 'other id',
-          name: 'ID',
-          kind: .id,
-          options: [],
-          formula: '',
-          prefix: 'REQ',
-        ),
-      ],
+    final requests = kit.change(
+      mutation(.createTable, area: kit.core.areas.first.id, text: 'Requests'),
+    );
+    kit.change(
+      mutation(.addIdField, block: requests.block, text: 'ID', prefix: 'REQ'),
     );
     await choose(tester, ofEpics);
     expectOne(inside(panel, find.text('EPI-1, EPI-2, …')));
@@ -80,13 +71,31 @@ void _adding() {
     final semantics = tester.ensureSemantics();
     final kit = TicketKit();
     await kit.showTickets(tester);
-    kit.fake.idOffer = (table, prefix) => BridgeIdOffer(
-      prefix: prefix ?? 'OLD',
-      numbered: false,
-      column: 'title',
-      fromColumn: prefix == 'T2' ? 1 : 2,
-      newNumbers: prefix == 'T2' ? 4 : 3,
-    );
+    for (final (row, title) in [('t1', 'OLD-7'), ('t2', 'OLD-9')]) {
+      kit.change(
+        mutation(
+          .setCell,
+          block: kit.tickets,
+          row: kit.id(row),
+          field: kit.id('title'),
+          cell: cell(.text, text: title),
+        ),
+      );
+    }
+    kit.addRows(kit.tickets, [
+      for (final title in ['OLD-8', 'T2-4', 'Quotes'])
+        BridgeRow(
+          id: title,
+          cells: [
+            BridgeFieldCell(
+              field: 'title',
+              value: cell(.text, text: title),
+            ),
+          ],
+          computed: const [],
+        ),
+    ]);
+    await tester.pumpAndSettle();
     await choose(tester, ofTickets);
     expectOne(inside(panel, find.text('OLD-1, OLD-2, …')));
     final keys = inside(panel, find.byKey(const Key('id numbers')));
@@ -107,20 +116,15 @@ void _adding() {
       inside(
         panel,
         find.textContaining(
-          'Number from “Title”: 2 rows. New number after the highest: 3 rows.',
+          'Number from “Title”: 4 rows. New number after the highest: 1 row.',
         ),
       ),
     );
     await typeInto(tester, prefix, 't2');
-    expectOne(
-      inside(
-        panel,
-        find.textContaining('1 row. New number after the highest: 4'),
-      ),
-    );
+    expectOne(inside(panel, find.text('T2-1, T2-2, …')));
     await tap(tester, inside(panel, find.text('Add ID')));
     final added = kit.applied(.addIdField).single;
-    expect((added.prefix, added.field), ('T2', 'title'));
+    expect((added.prefix, added.field), ('T2', kit.id('title')));
     semantics.dispose();
   });
 
@@ -129,12 +133,11 @@ void _adding() {
   ) async {
     final kit = TicketKit();
     await kit.showTickets(tester);
-    kit.fake.idOffer = (table, prefix) => BridgeIdOffer(
-      prefix: prefix ?? 'TIC',
-      numbered: true,
-      fromColumn: 0,
-      newNumbers: 0,
+    final given = kit.change(
+      mutation(.addIdField, block: kit.tickets, text: 'ID', prefix: 'APP'),
     );
+    kit.change(mutation(.removeField, block: kit.tickets, field: given.field));
+    await tester.pumpAndSettle();
     await choose(tester, ofTickets);
     expectNone(inside(panel, find.byKey(const Key('id numbers'))));
     expectOne(
@@ -151,19 +154,24 @@ void _inTheTable() {
     tester,
   ) async {
     final kit = TicketKit();
-    await kit.showTickets(
-      tester,
-      ids: [idCell('APP', 7, shared: true), idCell('APP', 0)],
+    await kit.showTickets(tester, numbered: true);
+    kit.core.otherIds.addAll({
+      kit.id('t1'): idCell('APP', 7, shared: true),
+      kit.id('t2'): idCell('APP', 0),
+    });
+    kit.change(
+      mutation(.renameDatabase, block: kit.tickets, text: 'Open tickets'),
     );
+    await tester.pumpAndSettle();
     expectOne(find.byTooltip('Another row has this ID too'));
     expectOne(find.byTooltip('This row has no number yet'));
 
-    final before = kit.fake.applied.length;
+    final before = kit.core.applied.length;
     await tap(tester, kit.gridCell('t1', 'id'));
     await tap(tester, kit.gridCell('t1', 'id'));
     await tester.sendKeyEvent(.digit4, character: '4');
     await key(tester, .backspace);
-    expect(kit.fake.applied.length, before);
+    expect(kit.core.applied.length, before);
 
     await key(tester, .space);
     expect(kit.titleShown(tester), 'CSV export breaks');
@@ -173,7 +181,7 @@ void _inTheTable() {
   testWidgets('the column menu changes the prefix and nothing else about the '
       'type', (tester) async {
     final kit = TicketKit();
-    await kit.showTickets(tester, ids: _numbered);
+    await kit.showTickets(tester, numbered: true);
     final header = find.ancestor(
       of: kit.inTable(find.text('ID')),
       matching: find.byType(Row),
@@ -193,12 +201,12 @@ void _inTheTable() {
     await tester.testTextInput.receiveAction(.done);
     await tester.pumpAndSettle();
     final written = kit.applied(.setPrefix).single;
-    expect((written.field, written.prefix), ('id', 'BUG'));
+    expect((written.field, written.prefix), (kit.id('id'), 'BUG'));
   });
 
   testWidgets('a filter takes an ID as it is written', (tester) async {
     final kit = TicketKit();
-    await kit.showTickets(tester, ids: _numbered);
+    await kit.showTickets(tester, numbered: true);
     await tap(tester, kit.inTable(find.byKey(const Key('table filter'))).first);
     await tap(tester, find.text('Add a filter'));
     await tap(tester, find.byKey(const Key('filter field')));
@@ -240,7 +248,7 @@ void _finding() {
     tester,
   ) async {
     final kit = TicketKit();
-    await kit.showTickets(tester, ids: _numbered);
+    await kit.showTickets(tester, numbered: true);
     await chord(tester, .metaLeft, .keyK);
     await tester.enterText(inside(bar, find.byType(TextField)), 'app 2');
     await tester.pump(const Duration(milliseconds: 300));
@@ -254,32 +262,37 @@ void _finding() {
     tester,
   ) async {
     final kit = TicketKit();
-    await kit.showTickets(tester, ids: _numbered);
-    kit.fake.databases[kit.epics] = BridgeDatabase(
-      name: 'Epics',
-      fields: [
-        kit.fake.databases[kit.epics]!.fields.first,
-        BridgeField(
-          id: 'blocks',
-          name: 'Blocks',
-          kind: .link,
-          options: const [],
-          formula: '',
-          link: kit.tickets,
-        ),
-      ],
+    await kit.showTickets(tester, numbered: true);
+    final blocks = kit
+        .change(
+          mutation(
+            .addField,
+            block: kit.epics,
+            text: 'Blocks',
+            fieldKind: .link,
+            last: true,
+          ),
+        )
+        .field;
+    kit.change(
+      mutation(
+        .setFieldLink,
+        block: kit.epics,
+        field: blocks,
+        link: kit.tickets,
+      ),
     );
-    kit.fake.announce(BridgeResource(kind: .table, block: kit.epics));
     await tester.pumpAndSettle();
-    final held = kit.gridCell('e1', 'blocks');
+    final held = find.byKey(ValueKey('cell ${kit.id('e1')} $blocks'));
+    final first = find.byKey(ValueKey('link choice ${kit.id('t1')}'));
     await tap(tester, held);
     await tap(tester, held);
-    expectOne(find.byKey(const ValueKey('link choice t1')));
+    expectOne(first);
     await typeInto(tester, find.byKey(const Key('link search')), '2');
-    expectNone(find.byKey(const ValueKey('link choice t1')));
+    expectNone(first);
     expectOne(find.text('APP-2  Quotes are lost'));
     await key(tester, .enter);
-    expect(kit.applied(.linkRow).single.link, 't2');
+    expect(kit.applied(.linkRow).single.link, kit.id('t2'));
     expectOne(inside(held, find.text('APP-2  Quotes are lost')));
   });
 }
@@ -289,7 +302,7 @@ void _inTexts() {
 
   Future<TicketKit> show(WidgetTester tester) async {
     final kit = TicketKit();
-    await kit.showTickets(tester, ids: _numbered, written: {'t1': 'We wait'});
+    await kit.showTickets(tester, numbered: true, written: {'t1': 'We wait'});
     await kit.openRow(tester, kit.tickets, 't1');
     await place(tester, 0, (para: 0, offset: 7));
     return kit;
@@ -389,16 +402,14 @@ void _inTexts() {
     final kit = await show(tester);
     await typeIn(tester, ' APP-1');
     expectOne(offer);
-    kit.fake.deferReads(.idAtEnd);
-    final waiting = kit.fake.deferred!;
+    kit.core.deferReads(.idAtEnd);
+    final waiting = kit.core.deferred!;
     await typeIn(tester, '2');
     expect(waiting, isNotEmpty);
     await key(tester, .enter);
     final paras = editorOf(tester, 0).model.paras;
     expect([for (final para in paras) para.text], ['We wait APP-12', '']);
-    for (final read in waiting) {
-      read.complete();
-    }
+    kit.core.resumeReads();
     await tester.pumpAndSettle();
     expectNone(offer);
   });
