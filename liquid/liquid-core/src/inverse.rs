@@ -4,12 +4,14 @@ use automerge::legacy::{Key, ObjectId, OpId, OpType};
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, Change, ChangeHash, ObjId, Prop, ROOT, ReadDoc};
 
-use crate::copies::{Copies, Heads, Held, Made, Units, alike, pair_copies, places};
+use crate::copies::{Copies, Heads, Held, Made, Open, Units, alike, pair_copies, places};
 use crate::inverse_sequence::{Aligned, Rewrite, put};
 use crate::patch::{self, object};
 use crate::{BlockId, Copied, Document, Error, FieldId, database, model, section_value, values};
 
 const MARK: &str = "ai.";
+
+type Settled<T> = Result<Result<T, Open>, Error>;
 
 #[derive(Clone, PartialEq)]
 enum Step {
@@ -65,14 +67,20 @@ fn align(
             Ok(Units::default())
         }
     };
-    let here = by_keys(doc, path, None).filter(|here| copies.same(here, sequence));
+    let found = by_keys(doc, path, None);
+    let same = found.as_ref().map(|here| copies.same(doc, here, sequence));
+    let (same, open) = match same.transpose() {
+        Ok(same) => (same == Some(true), None),
+        Err(open) => (false, Some(open)),
+    };
+    let here = found.filter(|_| same);
     let now = match &here {
         Some(here) => Units::read(doc, here, None)?,
         None => Units::default(),
     };
     let (was, made) = (then(before)?, then(after)?);
     let mut kept = places(&was.items, &made.items);
-    let paired = pair_copies(
+    let unpaired = pair_copies(
         doc,
         (&was.items, before),
         (&made.items, after),
@@ -82,7 +90,7 @@ fn align(
     Ok(Aligned::new(
         doc,
         (was, made),
-        (kept, paired),
+        (kept, open.or(unpaired)),
         (here, now),
         copies,
     ))
@@ -184,7 +192,7 @@ pub(crate) fn take_back(
     document: &Document,
     changes: &[Change],
     copies: &Copies,
-) -> Result<Option<Taken>, Error> {
+) -> Settled<Taken> {
     let start = doc.get_heads();
     let mut taken = Taken::default();
     let mut left = Left::new();
@@ -199,8 +207,9 @@ pub(crate) fn take_back(
             taken.copied.iter().for_each(|run| copies.follow(run));
             Inverse::of(doc, run, heads, &copies, &mut left)?
         };
-        let Some(inverse) = inverse else {
-            return Ok(None);
+        let inverse = match inverse {
+            Ok(inverse) => inverse,
+            Err(open) => return Ok(Err(open)),
         };
         entries.extend(inverse.entries.iter().cloned());
         taken.copied.extend(inverse.write(doc)?.noted(document));
@@ -219,7 +228,7 @@ pub(crate) fn take_back(
         .map(|((row, field), _)| (row, values::field_of(field)))
         .collect();
     taken.left = cells.len();
-    Ok(Some(taken))
+    Ok(Ok(taken))
 }
 
 fn entry_at(doc: &AutoCommit, entry: &[String], heads: Heads) -> Option<Held> {
@@ -247,7 +256,7 @@ pub(crate) fn restore(
     let since = doc.get_changes(&then);
     let heads = (then, doc.get_heads());
     let inverse = Inverse::of(doc, &since, heads, &Copies::none(), &mut Left::new())?;
-    let made = inverse.map(|inverse| inverse.write(doc)).transpose()?;
+    let made = inverse.map(|inverse| inverse.write(doc)).ok().transpose()?;
     Ok(made.unwrap_or_default().noted(document))
 }
 
@@ -304,7 +313,7 @@ fn changed_since(
     (before, after): (&[ChangeHash], &[ChangeHash]),
     copies: &Copies,
     left: &mut Left,
-) -> Result<(), Error> {
+) -> Settled<()> {
     for (id, found) in touched.iter().filter(|(_, found)| !found.made) {
         for key in &found.keys {
             let Some((row, field)) = cell(&found.path, key) else {
@@ -347,7 +356,11 @@ fn changed_since(
                 back = back && alike(doc, (was.as_ref(), Some(before)), (now.as_ref(), None))?;
             }
             for (made, now) in parts(Some(after)).iter().zip(&now) {
-                changed |= !unchanged(doc, (made.as_ref(), after), now.as_ref(), copies)?;
+                let made = (made.as_ref(), after);
+                match unchanged(doc, made, now.as_ref(), copies)? {
+                    Ok(unchanged) => changed |= !unchanged,
+                    Err(open) => return Ok(Err(open)),
+                }
             }
             if changed && !back {
                 let keys = together.into_iter().chain([field]);
@@ -355,7 +368,7 @@ fn changed_since(
             }
         }
     }
-    Ok(())
+    Ok(Ok(()))
 }
 
 struct Inverse {
@@ -372,7 +385,7 @@ impl Inverse {
         (before, after): (Vec<ChangeHash>, Vec<ChangeHash>),
         copies: &Copies,
         left: &mut Left,
-    ) -> Result<Option<Self>, Error> {
+    ) -> Settled<Self> {
         let mut touched = touched(doc, changes);
         touched.retain(|_, found| {
             found.keys.remove(section_value::REGISTRY);
@@ -397,12 +410,14 @@ impl Inverse {
                 }
             }
         }
-        if aligned.values().any(|aligned| !aligned.known) {
-            return Ok(None);
+        if let Some(open) = aligned.values_mut().find_map(|aligned| aligned.open.take()) {
+            return Ok(Err(open));
         }
         let idle = idle(doc, &touched, (&before, &after), &aligned)?;
         let heads = (&before[..], &after[..]);
-        changed_since(doc, &touched, heads, copies, left)?;
+        if let Err(open) = changed_since(doc, &touched, heads, copies, left)? {
+            return Ok(Err(open));
+        }
         let mut entries = BTreeSet::new();
         let mut maps = Vec::new();
         for (id, found) in touched.iter().filter(|(_, found)| !found.keys.is_empty()) {
@@ -413,10 +428,14 @@ impl Inverse {
             if !then(&after) {
                 continue;
             }
-            let here = walk(doc, &found.path, None, &aligned);
-            let Some(here) = here.filter(|here| copies.same(here, id)) else {
+            let Some(here) = walk(doc, &found.path, None, &aligned) else {
                 continue;
             };
+            match copies.same(doc, &here, id) {
+                Ok(true) => {}
+                Ok(false) => continue,
+                Err(open) => return Ok(Err(open)),
+            }
             for key in &found.keys {
                 if cell(&found.path, key).is_some_and(|cell| left.contains_key(&cell)) {
                     continue;
@@ -430,7 +449,12 @@ impl Inverse {
                     continue;
                 }
                 let now = held(doc, &here, key, None);
-                if !unchanged(doc, (made.as_ref(), &after), now.as_ref(), copies)? {
+                let made = (made.as_ref(), &after[..]);
+                let unchanged = match unchanged(doc, made, now.as_ref(), copies)? {
+                    Ok(unchanged) => unchanged,
+                    Err(open) => return Ok(Err(open)),
+                };
+                if !unchanged {
                     let returned = (was.as_ref(), Some(&before[..]));
                     if !found.made && alike(doc, returned, (now.as_ref(), None))? {
                         continue;
@@ -456,7 +480,7 @@ impl Inverse {
                 sequences.push((here.clone(), aligned.rewrite()));
             }
         }
-        Ok(Some(Self {
+        Ok(Ok(Self {
             entries,
             maps,
             sequences,
@@ -539,11 +563,13 @@ fn unchanged(
     (made, after): (Option<&Held>, &[ChangeHash]),
     now: Option<&Held>,
     copies: &Copies,
-) -> Result<bool, Error> {
-    if let (Some(Held::Object(_, made)), Some(Held::Object(_, now))) = (made, now)
-        && copies.same(made, now)
-    {
-        return Ok(true);
+) -> Settled<bool> {
+    let same = match (made, now) {
+        (Some(Held::Object(_, made)), Some(Held::Object(_, now))) => copies.same(doc, made, now),
+        _ => Ok(false),
+    };
+    if matches!(same, Ok(true)) || alike(doc, (made, Some(after)), (now, None))? {
+        return Ok(Ok(true));
     }
-    alike(doc, (made, Some(after)), (now, None))
+    Ok(same)
 }
