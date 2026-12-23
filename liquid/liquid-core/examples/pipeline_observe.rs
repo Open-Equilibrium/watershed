@@ -1,9 +1,9 @@
 use std::time::{Duration, Instant};
 
 use liquid_core::{
-    Actor, BlockId, Cell, Created, FieldId, FieldKind, Filter, MarkdownFile, Match, MemoryStore,
-    Mutation, Origin, PageId, PersonId, Place, Request, RowQuery, SectionEdit, Sort, Tile,
-    Workspace,
+    Actor, BlockId, Cell, Created, Field, FieldId, FieldKind, Filter, MarkdownFile, Match,
+    MemoryStore, Mutation, Origin, PageId, PersonId, Place, Request, RowQuery, SectionEdit, Sort,
+    Tile, Workspace,
 };
 
 const KEYSTROKES: usize = 10_000;
@@ -124,7 +124,7 @@ const OPENED_ROWS: usize = 10_000;
 const OPENINGS: usize = 21;
 const WRITTEN_PAGES: usize = 1_000;
 
-fn open_table() {
+fn tickets(count: usize) -> (Workspace<MemoryStore>, BlockId, Vec<Field>) {
     let mut workspace = Workspace::create(PersonId::new("observer"), MemoryStore::default())
         .expect("a new in-memory Workspace opens");
     let page = page(&mut workspace);
@@ -147,7 +147,7 @@ fn open_table() {
         .expect("the Table reads")
         .expect("the Table exists")
         .fields;
-    for i in 0..OPENED_ROWS {
+    for i in 0..count {
         let option = fields[1].options[i % 3].id.clone();
         let add = Mutation::AddRow {
             block: block.clone(),
@@ -161,6 +161,89 @@ fn open_table() {
             .apply(request(add))
             .expect("the fixture creates a row");
     }
+    (workspace, block, fields)
+}
+
+const NUMBERED_ROWS: usize = 50_000;
+
+fn number_rows() {
+    let (mut workspace, block, _) = tickets(NUMBERED_ROWS);
+    let mut cold = Vec::new();
+    for _ in 0..OPENINGS {
+        workspace = Workspace::open(workspace.into_store()).expect("the Workspace opens");
+        let start = Instant::now();
+        workspace.rows(&block, &window(0)).expect("the Table reads");
+        cold.push(start.elapsed());
+    }
+    summary(
+        &format!("opening a Table of {NUMBERED_ROWS} rows, first 100"),
+        cold,
+    );
+    let add_row = |w: &mut Workspace<MemoryStore>| {
+        let add = Mutation::AddRow {
+            block: block.clone(),
+            place: Place::Last,
+            cells: Vec::new(),
+        };
+        let start = Instant::now();
+        w.apply(request(add)).expect("the fixture creates a row");
+        start.elapsed()
+    };
+    let before = (0..OPENINGS).map(|_| add_row(&mut workspace)).collect();
+    summary("a row added to it", before);
+    let add = Mutation::AddIdField {
+        block: block.clone(),
+        place: Place::First,
+        name: "ID".into(),
+        prefix: "APP".into(),
+        numbers: None,
+    };
+    let start = Instant::now();
+    let created = workspace
+        .apply(request(add))
+        .expect("the rows are numbered");
+    let took = start.elapsed().as_secs_f64() * 1e3;
+    println!("its rows numbered for the first time: {took:.0} ms");
+    let Some(Created::Field(id)) = created.created else {
+        panic!("a field")
+    };
+    let start = Instant::now();
+    workspace.rows(&block, &window(0)).expect("the Table reads");
+    let took = start.elapsed().as_secs_f64() * 1e3;
+    println!("its first 100 rows after that: {took:.0} ms");
+    let after = (0..OPENINGS).map(|_| add_row(&mut workspace)).collect();
+    summary("a row added with its number", after);
+
+    let (mut cold, mut found, mut filtered) = (Vec::new(), Vec::new(), Vec::new());
+    for opening in 0..OPENINGS {
+        workspace = Workspace::open(workspace.into_store()).expect("the Workspace opens");
+        let start = Instant::now();
+        workspace.rows(&block, &window(0)).expect("the Table reads");
+        cold.push(start.elapsed());
+        let number = (opening + 1) * 2_000;
+        let start = Instant::now();
+        let hits = workspace.id_hits(&format!("app {number}"));
+        found.push(start.elapsed());
+        assert_eq!(hits.expect("the search answers").len(), 1);
+        let query = RowQuery {
+            filters: vec![Filter {
+                field: id.clone(),
+                matches: Match::Is(Cell::Number(number as f64)),
+            }],
+            ..window(0)
+        };
+        let start = Instant::now();
+        let rows = workspace.rows(&block, &query).expect("the Table reads");
+        filtered.push(start.elapsed());
+        assert_eq!(rows.count, 1);
+    }
+    summary("opening it with its IDs", cold);
+    summary("a row found by its ID", found);
+    summary("the same as a filter", filtered);
+}
+
+fn open_table() {
+    let (workspace, block, fields) = tickets(OPENED_ROWS);
     let mut workspace = observe_openings(workspace, &block, &fields[1].id, "");
     let mut rows = Vec::new();
     for start in (0..WRITTEN_PAGES).step_by(100) {
@@ -242,6 +325,9 @@ fn main() {
     }
     if std::env::args().any(|arg| arg == "--table") {
         return open_table();
+    }
+    if std::env::args().any(|arg| arg == "--ids") {
+        return number_rows();
     }
     let mut workspace = Workspace::create(PersonId::new("observer"), MemoryStore::default())
         .expect("a new in-memory Workspace opens");
@@ -472,7 +558,8 @@ fn main() {
     let start = Instant::now();
     let groups = workspace
         .groups(&block, &first_cards, &fields[3])
-        .expect("the Database groups its rows");
+        .expect("the Database groups its rows")
+        .groups;
     println!(
         "{} groups with their first {} rows each, sorted by amount: {:.2} ms",
         groups.len(),

@@ -11,6 +11,7 @@ import '../session/agents_state.dart' show HostAgent;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'agent_review.dart';
 import 'block_insert.dart';
 import 'cell_values.dart';
 import 'follow.dart';
@@ -127,7 +128,7 @@ class _RowPageState() extends State<RowPage> {
       crossAxisAlignment: .stretch,
       children: [
         const SizedBox(height: WsMetrics.space3),
-        if (database.fields.length > 1)
+        if (database.fields.besideTitle.isNotEmpty)
           IgnorePointer(
             ignoring: widget.version,
             child: RowFields(
@@ -141,7 +142,7 @@ class _RowPageState() extends State<RowPage> {
                 days: intlLocale(locale, DateFormat.localeExists),
               ),
               row: row,
-              fields: database.fields.skip(1).toList(),
+              fields: database.fields.besideTitle,
               group: _group,
               onPast: intoText,
             ),
@@ -197,7 +198,7 @@ class _RowPageState() extends State<RowPage> {
     if (database == null || row == null || place == null) {
       return const SizedBox.shrink();
     }
-    final first = database.fields.firstOrNull;
+    final first = database.fields.title;
     return WorkspacePage(
       key: ValueKey(widget.open.page),
       state: _state,
@@ -213,6 +214,18 @@ class _RowPageState() extends State<RowPage> {
       },
       row: (
         written: place.written,
+        titled: (context, title) => first == null
+            ? title
+            : reviewedCell(
+                context,
+                _table,
+                _rowId,
+                first.id,
+                title,
+                kind: first.kind,
+                value: null,
+                fills: true,
+              ),
         fields: (context, intoText) =>
             _fields(context, database, row, intoText),
         start: _start,

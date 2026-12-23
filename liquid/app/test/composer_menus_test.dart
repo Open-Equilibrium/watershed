@@ -8,7 +8,7 @@ import 'chat_kit.dart';
 import 'composer_row_test.dart' show codex;
 import 'fake_backend.dart';
 import 'focus_kit.dart';
-import 'page_kit.dart';
+import 'core_kit.dart';
 
 void main() {
   setUp(readPlainMarkdown);
@@ -99,7 +99,7 @@ void main() {
     final session = SessionState(FakeAgentHost());
     session.chooseStartRoot(acmeRoot);
     await session.loadStart();
-    final kit = PageKit();
+    final kit = CoreKit();
     await kit.show(tester, const [TextPart('Plan')], session: session);
     await place(tester, 0, (para: 0, offset: 0));
     editorOf(tester, 0).selectAll();
@@ -107,7 +107,7 @@ void main() {
     await chord(tester, .metaLeft, .keyX);
     await tester.sendKeyUpEvent(.shiftLeft);
     expect(find.text('Current checkout'), findsWidgets);
-    expect(kit.fake.sectionsOf(kit.page), [
+    expect(kit.core.sectionsOf(kit.page), [
       ['Plan'],
     ]);
   });

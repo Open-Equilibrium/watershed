@@ -6,11 +6,11 @@ import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 import 'package:liquid/src/workspace/workspaces.dart';
 
-import 'fake_workspace.dart';
+import 'core_workspace.dart';
 import 'focus_kit.dart';
 
 void main() {
-  late Map<String, FakeWorkspace> opened;
+  late Map<String, CoreWorkspace> opened;
 
   Future<Workspaces> show(WidgetTester tester, {bool failNew = false}) async {
     await tester.binding.setSurfaceSize(const Size(1400, 900));
@@ -23,9 +23,9 @@ void main() {
           missing: null,
         );
       }
-      final fake = opened.putIfAbsent(path.split('/').last, FakeWorkspace.new);
-      fake.isDisposed = false;
-      final state = WorkspaceState(fake);
+      final core = opened.putIfAbsent(path.split('/').last, CoreWorkspace.new);
+      if (core.bridge.isDisposed) core.reopen();
+      final state = WorkspaceState(core.bridge);
       state.open.value = await state.start();
       return (state: state, problem: null, missing: null);
     });
@@ -70,7 +70,7 @@ void main() {
     final workspaces = await show(tester);
     await tap(tester, find.byKey(const Key('new workspace')));
     expect(workspaces.at, 1);
-    expect(opened['Workspace']!.isDisposed, isTrue);
+    expect(opened['Workspace']!.bridge.isDisposed, isTrue);
     expectOne(find.byKey(const Key('workspace menu')));
     expect(
       tester

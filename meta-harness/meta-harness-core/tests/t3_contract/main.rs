@@ -21,6 +21,7 @@ use tokio::io::AsyncReadExt;
 mod common;
 use common::*;
 
+mod accounts;
 mod agents;
 mod annotations;
 mod deleted;
@@ -30,6 +31,7 @@ mod handoff;
 mod issues;
 mod links;
 mod preview;
+mod providers;
 mod queue;
 mod remote_access;
 mod scheduled_tasks;

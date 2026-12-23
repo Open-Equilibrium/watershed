@@ -842,6 +842,11 @@ fn every_change_of_a_row_page_needs_the_rights_of_its_table() {
     let fields = given.as_object_mut().unwrap();
     fields.extend(more.as_object().unwrap().clone());
     fields.insert("setup".into(), setup);
+    let joined = json!({
+        "tables": [other], "column": any, "option": any, "value": null, "values": [any],
+        "shown": true, "kind": "Text", "row": bug,
+    });
+    fields.extend(joined.as_object().unwrap().clone());
     let mut changes = Vec::new();
     for name in mutations_that_take_a_page() {
         let mut given = given.clone();

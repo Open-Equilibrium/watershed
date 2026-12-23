@@ -5,10 +5,10 @@ import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/paste.dart';
 
 import 'focus_kit.dart';
-import 'page_kit.dart';
+import 'core_kit.dart';
 
 void main() {
-  final kit = PageKit();
+  final kit = CoreKit();
   String? copied;
   var change = 0;
 
@@ -21,7 +21,7 @@ void main() {
     readClipboard = () async => Pasted(text: copied, change: change);
   });
 
-  List<BridgeView> views() => kit.fake.views[kit.page]!;
+  List<BridgeView> views() => kit.views;
 
   Finder handle(BridgeView view) => find.byKey(Key('handle ${view.id}'));
 
@@ -69,22 +69,20 @@ void main() {
     final copy = views()[2];
     expect(copy.kind, BridgeBlockKind.code);
     expect(copy.block, isNot(code.block));
-    expect(kit.fake.texts[copy.block], 'x');
+    expect(kit.codeText(copy.block), 'x');
     expect(views(), hasLength(4));
   });
 
-  testWidgets('a Block copied and deleted since pastes as text', (
+  testWidgets('a Block copied and deleted since pastes from the clipboard', (
     tester,
   ) async {
-    await kit.show(tester, [
-      const TextPart('Plan'),
-      const CodePart('x'),
-      const TextPart('Ideas'),
-    ]);
+    await kit.show(tester, [const TextPart('Plan'), const CodePart('x')]);
     await blockAction(tester, views()[1], 'Copy');
-    kit.fake.views[kit.page]!.removeAt(1);
+    kit.change(mutation(.removeView, page: kit.page, view: views()[1].id));
     await pasteIn(tester, 0);
-    expect(editorOf(tester, 0).model.paras.single.text, 'Planx');
+    expect(kit.texts, ['Plan']);
+    expect(views().last.kind, BridgeBlockKind.code);
+    expect(kit.codeText(views().last.block), 'x');
   });
 
   List<BridgeView> tables() => [
@@ -109,8 +107,8 @@ void main() {
       (original.id, original.block, 'Expenses copy'),
     );
     expect(tables(), hasLength(2));
-    expect(kit.fake.views[kit.page]![1].block, isNot(original.block));
-    expect(kit.fake.tables.map((table) => table.name), [
+    expect(kit.views[1].block, isNot(original.block));
+    expect(kit.core.tables.map((table) => table.name), [
       'Expenses',
       'Expenses copy',
     ]);
@@ -142,7 +140,7 @@ void main() {
   testWidgets('a copy of a Table deleted since pastes as text', (tester) async {
     await kit.show(tester, [TablePart(expenses), const TextPart('')]);
     await viewAction(tester, 'Copy');
-    kit.fake.dropTable(tables().single.block);
+    kit.change(mutation(.deleteTable, block: tables().single.block));
     await pasteIn(tester, 0);
     expect(editorOf(tester, 0).model.paras.single.text, 'Expenses');
   });

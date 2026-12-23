@@ -229,7 +229,7 @@ fn indent_of(doc: &AutoCommit, marker: &ObjId) -> Result<u64, Error> {
 }
 
 fn indent_at(doc: &AutoCommit, text: &ObjId, at: usize) -> Result<u64, Error> {
-    match (0..=at).rev().find_map(|unit| marker(doc, text, unit)) {
+    match (0..at).rev().find_map(|unit| marker(doc, text, unit)) {
         Some(found) => indent_of(doc, &found),
         None => Ok(0),
     }
@@ -442,24 +442,6 @@ pub(crate) fn set_value(
 
 fn is_legacy_value(name: &str, value: &ScalarValue) -> bool {
     name == "value" && matches!(value, ScalarValue::Str(_)) && TextMark::of(name, value).is_none()
-}
-
-pub(crate) fn keep_legacy_values(
-    doc: &mut AutoCommit,
-    text: &ObjId,
-    (start, end): (usize, usize),
-    marks: Option<&automerge::marks::MarkSet>,
-) -> Result<(), Error> {
-    for (name, value) in marks.iter().flat_map(|set| set.iter()) {
-        if is_legacy_value(name, value) {
-            doc.mark(
-                text,
-                Mark::new(name.to_owned(), value.clone(), start, end),
-                ExpandMark::None,
-            )?;
-        }
-    }
-    Ok(())
 }
 
 pub(crate) fn migrate_values(doc: &mut AutoCommit, text: &ObjId) -> Result<bool, Error> {
