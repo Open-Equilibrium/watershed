@@ -5,10 +5,10 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_math_fork/flutter_math.dart';
 
 import '../found_text.dart';
 import '../highlight.dart';
+import '../latex.dart';
 import '../session/assistant_citation.dart';
 import '../rust/api/markdown.dart';
 import '../rust/api/section.dart';
@@ -410,19 +410,24 @@ class _MarkdownViewState() extends State<MarkdownView> {
     if (embed != null) return embed(line());
     return block.widget = switch (item.kind) {
       .paragraph => line(),
-      .code => _framed(ws, _code(item, runnable: _runs(block))),
+      .code => _code(ws, item),
       .image => _pictureText(ws, block, web: true),
       .table => _table(ws, item.text),
       .math => _framed(
         ws,
-        Math.tex(item.text, onErrorFallback: (_) => Text(item.text)),
+        LatexView(
+          item.text,
+          instead: (problem) => switch (problem) {
+            LatexProblem(tooLarge: true) => LatexSource(
+              item.text,
+              problem: problem,
+            ),
+            _ => Text(item.text),
+          },
+        ),
       ),
     };
   }
-
-  bool _runs(_Block block) =>
-      widget.runnable &&
-      (!identical(block, _blocks.last) || endsInFence(widget.text));
 
   Widget _picture(WsPalette ws, _Block block) {
     final build = widget.picture;
@@ -484,7 +489,7 @@ class _MarkdownViewState() extends State<MarkdownView> {
     );
   }
 
-  Widget _code(BridgePasted item, {required bool runnable}) {
+  Widget _code(WsPalette ws, BridgePasted item) {
     final code = _marks.text(
       highlight(context, item.text, language: item.language),
       style: const TextStyle(
@@ -492,14 +497,26 @@ class _MarkdownViewState() extends State<MarkdownView> {
         fontSize: WsMetrics.fsCompact,
       ),
     );
-    return widget.chat
-        ? ChatCode(
-            code: item.text,
-            language: item.language,
-            runnable: runnable,
-            child: code,
-          )
-        : code;
+    if (!widget.chat) return _framed(ws, code);
+    if (item.language == 'mermaid' &&
+        item.closed &&
+        item.text.trim().isNotEmpty) {
+      return ChatDiagram(
+        source: item.text,
+        found: _marks.reveals(code),
+        framed: (code) => _framed(ws, code),
+        child: code,
+      );
+    }
+    return _framed(
+      ws,
+      ChatCode(
+        code: item.text,
+        language: item.language,
+        runnable: widget.runnable && item.closed,
+        child: code,
+      ),
+    );
   }
 
   Widget _framed(WsPalette ws, Widget child) => Container(

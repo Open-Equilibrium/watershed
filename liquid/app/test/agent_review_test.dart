@@ -61,7 +61,7 @@ class ReviewedKit({super.statusBar}) extends CoreKit {
 
   void amount(String row, String amount) => agent('row set', {
     'table': table,
-    'row': id(row),
+    'rows': [id(row)],
     'set': ['Amount=$amount'],
   });
 
@@ -114,7 +114,10 @@ void main() {
       'the review bar and kept', (tester) async {
     final kit = ReviewedKit();
     await kit.show(tester, [const TextPart('Groceries'), TablePart(expenses)]);
-    kit.agent('row rm', {'table': kit.table, 'row': kit.id('r2')});
+    kit.agent('row rm', {
+      'table': kit.table,
+      'rows': [kit.id('r2')],
+    });
     final block = kit.newApp().block;
     kit.amount('r1', '90');
     await tester.pumpAndSettle();

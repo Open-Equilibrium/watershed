@@ -159,7 +159,7 @@ void main() {
       int reads() => kit.core.asked
           .where(
             (query) => shown == BridgeLayout.calendar
-                ? query.within?.matches == .between
+                ? query.within.firstOrNull?.matches == .between
                 : query.kind == .groups,
           )
           .length;

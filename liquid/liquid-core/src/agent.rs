@@ -77,7 +77,10 @@ pub(crate) fn scope_of(mutation: &Mutation) -> Option<Scope> {
         | Mutation::SetFieldKind { block: table, .. }
         | Mutation::SetFieldFormat { block: table, .. }
         | Mutation::AddRow { block: table, .. }
+        | Mutation::AddRows { block: table, .. }
         | Mutation::RemoveRow { block: table, .. }
+        | Mutation::RemoveRows { block: table, .. }
+        | Mutation::SetRows { block: table, .. }
         | Mutation::MoveRow { block: table, .. }
         | Mutation::SetCell { block: table, .. }
         | Mutation::SetCells { block: table, .. }
@@ -121,6 +124,7 @@ pub fn sensitive_kind(mutation: &Mutation) -> Option<Sensitive> {
         | Mutation::RemoveField { .. }
         | Mutation::RemoveOption { .. }
         | Mutation::RemoveRow { .. }
+        | Mutation::RemoveRows { .. }
         | Mutation::RemoveSource { .. }
         | Mutation::SetTemplateRemoved { .. }
         | Mutation::RemoveSourceTab { .. } => Sensitive::Deletion,

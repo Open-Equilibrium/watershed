@@ -1,4 +1,3 @@
-import itertools
 import json
 import os
 import re
@@ -9,6 +8,8 @@ import tempfile
 import tomllib
 import unittest
 from pathlib import Path
+
+from scripts.mac_check import all_steps, field, jobs, run_text
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -93,7 +94,12 @@ GATES = {
     "Check that the app ships no test entry": ("macos-liquid", MAC_APP, "node scripts/run-python.mjs scripts/check_release_bundle.py "
                                                "liquid/app/build/macos/Build/Products/Debug/Liquid.app"),
     "Run the Liquid macOS app tests": ("macos-liquid", MAC_APP,
-                                       "xcodebuild test -workspace macos/Runner.xcworkspace -scheme Runner -destination 'platform=macOS'"),
+                                       "xcodebuild test -workspace macos/Runner.xcworkspace -scheme Runner -destination 'platform=macOS' "
+                                       "-resultBundlePath build/macos-tests.xcresult LIQUID_TEST_IDENTITY=.tests"),
+    "Say why the Liquid macOS app tests failed": ("macos-liquid", "failure()", "node scripts/run-python.mjs scripts/native_test_failures.py "
+                                                  "liquid/app/build/macos-tests.xcresult"),
+    "Start the Liquid macOS app": ("macos-liquid", MAC_APP, "sh liquid/app/macos/RunnerTests/start.sh "
+                                   "liquid/app/build/macos/Build/Products/Debug/Liquid.app"),
 }
 
 
@@ -101,53 +107,12 @@ def workflow_text() -> str:
     return (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
 
 
-def jobs(workflow: str) -> dict[str, list[str]]:
-    result: dict[str, list[str]] = {}
-    for line in workflow.split("\njobs:\n", 1)[1].splitlines():
-        if re.fullmatch(r"  [\w-]+:", line):
-            result[line.strip(" :")] = []
-        else:
-            result[list(result)[-1]].append(line)
-    return result
-
-
-def all_steps(workflow: str) -> dict[str, dict[str, list[str]]]:
-    anchors, result = {}, {}
-    for job, lines in jobs(workflow).items():
-        steps = []
-        for line in lines[lines.index("    steps:") + 1:]:
-            if line.startswith("      - "):
-                steps.append([line])
-            elif steps:
-                steps[-1].append(line)
-        result[job] = {}
-        for step in steps:
-            head = step[0][8:]
-            if head.startswith("&"):
-                step = anchors[head[1:]] = [f"      - {step[1].strip()}", *step[2:]]
-            elif head.startswith("*"):
-                step = anchors[head[1:]]
-            result[job][step[0].removeprefix("      - name: ")] = step
-    return result
-
-
 def step_lines(workflow: str, name: str, job: str | None = None) -> list[str]:
     return next(steps[name] for other, steps in all_steps(workflow).items() if job in (None, other) and name in steps)
 
 
-def field(lines: list[str], key: str) -> str | None:
-    return next((line.split(": ", 1)[1] for line in lines if re.match(rf"\s+(- )?{key}: ", line)), None)
-
-
 def step_run(workflow: str, name: str, job: str | None = None) -> str:
-    lines = step_lines(workflow, name, job)
-    start = next(index for index, line in enumerate(lines) if line.startswith("        run:"))
-    style = lines[start][13:].strip()
-    if style not in ("|", ">-"):
-        return style
-    body = list(itertools.takewhile(lambda line: line.startswith("          ") or not line.strip(), lines[start + 1:]))
-    body = [line[10:] for line in body]
-    return (" " if style == ">-" else "\n").join(body).strip()
+    return run_text(step_lines(workflow, name, job))
 
 
 class CiWorkflowContractTest(unittest.TestCase):
@@ -168,7 +133,8 @@ class CiWorkflowContractTest(unittest.TestCase):
         self.assertIn("lychee --no-progress --offline --include-fragments -- @docs",
                       step_run(workflow, "Check documentation links", "checks"))
         app = list(steps["macos-liquid"])
-        for later in ("Check that the app ships no test entry", "Run the Liquid macOS app tests"):
+        for later in ("Check that the app ships no test entry", "Run the Liquid macOS app tests",
+                      "Start the Liquid macOS app"):
             self.assertLess(app.index("Build the Liquid macOS app"), app.index(later))
         self.assertIn(f"  COVERAGE_EXCLUSIONS: '{EXCLUSIONS}'\n", workflow)
 

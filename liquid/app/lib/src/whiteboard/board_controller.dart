@@ -16,6 +16,7 @@ import '../workspace/workspace_state.dart';
 import 'board.dart';
 import 'board_binding.dart';
 import 'document_pages.dart';
+import 'drawn_images.dart';
 
 enum BoardTool() {
   lasso,
@@ -149,34 +150,47 @@ class BoardController(final PageViews views, final BridgeView view)
   int _reads = 0;
   var _disposed = false;
 
-  final _pictures = <String, Image>{};
-  final _asked = <String>{};
+  late final pictures = DrawnImages<BridgeMedia>(
+    draw: _picture,
+    onDrawn: notifyListeners,
+  );
 
-  bool get pictures => view.kind == .whiteboard;
+  bool get takesPictures => view.kind == .whiteboard;
 
-  Image? pictureOf(BridgeMedia media) => _pictures[media.attachment];
-
-  Future<Image?> loadPicture(BridgeMedia media) async {
-    final held = _pictures[media.attachment];
-    if (held != null ||
-        media.size > maxShown ||
-        !_asked.add(media.attachment)) {
-      return held;
-    }
+  Future<T?> _encoded<T>(
+    BridgeMedia media,
+    Future<T> Function(ImageDescriptor) read,
+  ) async {
+    if (media.size > maxShown) return null;
+    final buffer = await ImmutableBuffer.fromUint8List(
+      await _state.workspace.readAttachment(attachment: media.attachment),
+    );
+    final picture = await ImageDescriptor.encoded(buffer);
     try {
-      final bytes = await _state.workspace.readAttachment(
-        attachment: media.attachment,
+      return await read(picture);
+    } finally {
+      picture.dispose();
+      buffer.dispose();
+    }
+  }
+
+  Future<Image?> _picture(BridgeMedia media, int width) =>
+      _encoded(media, (picture) async {
+        final codec = await picture.instantiateCodec(
+          targetWidth: math.min(width, picture.width),
+        );
+        final frame = await codec.getNextFrame();
+        codec.dispose();
+        return frame.image;
+      });
+
+  Future<Size?> _naturalSize(BridgeMedia media) async {
+    try {
+      return await _encoded(
+        media,
+        (picture) async =>
+            Size(picture.width.toDouble(), picture.height.toDouble()),
       );
-      final codec = await instantiateImageCodec(bytes);
-      final frame = await codec.getNextFrame();
-      codec.dispose();
-      if (_disposed) {
-        frame.image.dispose();
-        return null;
-      }
-      _pictures[media.attachment] = frame.image;
-      notifyListeners();
-      return frame.image;
     } on Object catch (_) {
       return null;
     }
@@ -198,10 +212,8 @@ class BoardController(final PageViews views, final BridgeView view)
     ]);
     final added = <BridgeElement>[];
     for (final (index, file) in files.indexed) {
-      final natural = await loadPicture(file);
-      final size = natural == null
-          ? const Size(320, 240)
-          : _fitted(Size(natural.width.toDouble(), natural.height.toDouble()));
+      final natural = await _naturalSize(file);
+      final size = natural == null ? const Size(320, 240) : _fitted(natural);
       final shift = 24.0 * index;
       added.add(
         newElement(
@@ -277,9 +289,6 @@ class BoardController(final PageViews views, final BridgeView view)
       elements = settled([
         for (final element in board.elements) ?_onBoard(element),
       ]);
-      for (final element in elements) {
-        if (element.media case final media?) unawaited(loadPicture(media));
-      }
       style = board.style;
       loaded = true;
       selected = {
@@ -548,9 +557,7 @@ class BoardController(final PageViews views, final BridgeView view)
   @override
   void dispose() {
     _disposed = true;
-    for (final picture in _pictures.values) {
-      picture.dispose();
-    }
+    pictures.close();
     _pages?.close();
     _followed.dispose();
     super.dispose();

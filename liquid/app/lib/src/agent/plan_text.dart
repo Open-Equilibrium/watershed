@@ -3,6 +3,7 @@ import 'dart:convert';
 import '../workspace/markdown_view.dart' show chatMarkdownPlainText;
 
 final _heading = RegExp(r'^ {0,3}#{1,6}[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$');
+final _diagram = RegExp(r'(?:`{3,}|~{3,})[ \t]*mermaid(?:\s|$)');
 final _fence = RegExp(r'^[ \t>]*(`{3,}|~{3,})(.*)$');
 
 class const PlanText._(
@@ -54,12 +55,15 @@ class const PlanText._(
   String get preview {
     final shown = <String>[];
     String? fence;
+    var diagram = false;
     var visible = 0;
     for (final line in const LineSplitter().convert(body)) {
       if (line.trim().isNotEmpty && visible++ == _previewLines) {
-        return [...shown, ?fence, '', '...'].join('\n');
+        return [...shown, if (!diagram) ?fence, '', '...'].join('\n');
       }
+      final before = fence;
       fence = _after(line, fence);
+      if (fence != before) diagram = fence != null && _diagram.hasMatch(line);
       shown.add(line);
     }
     return body;

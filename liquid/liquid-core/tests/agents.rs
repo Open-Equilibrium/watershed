@@ -677,16 +677,16 @@ fn derived_fields_hide_every_unreadable_reference_from_writes_reads_sorts_and_fi
         .unwrap();
     assert_eq!(
         full["rows"][0]["cells"]["Payroll"],
-        json!([payroll.to_string()])
+        json!([{"id": payroll.to_string(), "name": ""}])
     );
     assert_eq!(full["rows"][0]["cells"]["Inner"], json!(42.0));
     let mut rows = |args| w.cli(actor.clone(), "table rows", args).map(|(v, _)| v);
     let listed = rows(json!({"table":"Expenses"})).unwrap();
     let row = &listed["rows"][0];
     assert_eq!(row["cells"]["Receipts"], json!(["tax.txt"]));
-    let hidden = row["hidden"].as_array().unwrap();
+    let hidden = listed["hidden"].as_array().unwrap();
     for name in ["Loop A", "Loop B", "Payroll", "Inner"] {
-        assert_eq!(row["cells"].get(name), Some(&serde_json::Value::Null));
+        assert_eq!(row["cells"].get(name), None);
         assert!(hidden.contains(&json!(name)));
     }
     assert!(!hidden.contains(&json!("Public")));
@@ -699,6 +699,8 @@ fn derived_fields_hide_every_unreadable_reference_from_writes_reads_sorts_and_fi
         for args in [
             json!({"table":"Expenses","sort":[name]}),
             json!({"table":"Expenses","where":[format!("{name}=1")]}),
+            json!({"table":"Expenses","field":[name]}),
+            json!({"table":"Expenses","total":[format!("{name}:sum")]}),
         ] {
             assert_eq!(rows(args).unwrap_err().code, "denied", "{text}");
         }
@@ -958,6 +960,9 @@ fn every_change_of_a_row_page_needs_the_rights_of_its_table() {
         given["block"] = json!(if name.contains("App") { &app } else { &block });
         if name.ends_with("Line") && name != "AddLine" {
             given["line"] = json!(any);
+        }
+        if name == "SetTabLimit" {
+            given["value"] = json!("Empty");
         }
         if name == "DuplicatePage" {
             given["template"] = json!(false);

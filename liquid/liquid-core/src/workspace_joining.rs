@@ -545,7 +545,7 @@ impl<S: Store> Workspace<S> {
             sorts: Vec::new(),
             filters: Vec::new(),
             unit: crate::GroupUnit::default(),
-            within: None,
+            within: Vec::new(),
             start: 0,
             limit: 0,
             search: None,
@@ -639,7 +639,7 @@ impl<S: Store> Workspace<S> {
         view: &ViewId,
         (block, row): (&BlockId, &RowId),
         place: &Place<ViewRow>,
-        group: Option<(&(FieldId, Cell), Option<&Cell>)>,
+        drags: Vec<(&FieldId, Option<&Cell>, &Cell)>,
     ) -> Result<Written, Error> {
         let moved = ViewRow {
             table: block.clone(),
@@ -647,8 +647,8 @@ impl<S: Store> Workspace<S> {
         };
         self.sort_of(&moved)?;
         let mut written = Written::views(page);
-        if let Some(((field, value), from)) = group {
-            written.absorb(self.write_drag(block, row, field, from, value)?);
+        for (field, from, to) in drags {
+            written.absorb(self.write_drag(block, row, field, from, to)?);
         }
         let after = match place {
             Place::First => None,
@@ -765,6 +765,7 @@ fn owned(setup: &TabSetup, table: &BlockId, columns: &[JoinedColumn]) -> TabSetu
         given => given.clone(),
     };
     let group = setup.group.as_ref().and_then(field);
+    let sub_group = setup.sub_group.as_ref().and_then(field);
     TabSetup {
         folded: if group.is_some() {
             setup.folded.iter().filter_map(cell).collect()
@@ -772,6 +773,23 @@ fn owned(setup: &TabSetup, table: &BlockId, columns: &[JoinedColumn]) -> TabSetu
             Vec::new()
         },
         group,
+        sub_folded: if sub_group.is_some() {
+            setup.sub_folded.iter().filter_map(cell).collect()
+        } else {
+            Vec::new()
+        },
+        sub_group,
+        limits: setup
+            .limits
+            .iter()
+            .filter_map(|limit| {
+                Some(crate::GroupLimit {
+                    field: field(&limit.field)?,
+                    value: cell(&limit.value)?,
+                    rows: limit.rows,
+                })
+            })
+            .collect(),
         date: setup.date.as_ref().and_then(field),
         cards: setup
             .cards

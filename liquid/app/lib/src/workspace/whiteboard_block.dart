@@ -159,7 +159,7 @@ class _DrawingFrameState() extends State<DrawingFrame> implements CellDrop {
   void initState() {
     super.initState();
     unawaited(_board.read());
-    if (_board.pictures) widget.views.cellDrops[widget.view.id] = this;
+    if (_board.takesPictures) widget.views.cellDrops[widget.view.id] = this;
     _focus.addListener(_changed);
     _board.addListener(_followPages);
     widget.views.focusBlock.addListener(_takeFocus);
