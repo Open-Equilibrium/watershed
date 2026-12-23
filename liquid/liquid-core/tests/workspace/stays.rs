@@ -280,6 +280,41 @@ fn new_blocks_stay_with_what_an_agent_added_to_them() {
 }
 
 #[test]
+fn a_new_block_that_stays_keeps_the_line_an_agent_changed() {
+    let mut beside = Beside::new();
+    let page = beside.page.clone();
+    let (block, _) = block_of(beside.step(Mutation::AddCalculationBlock {
+        page: page.clone(),
+        after: None,
+        id: None,
+    }));
+    let line = |label: &str| LineSetup {
+        label: label.into(),
+        formula: "1 + 1".into(),
+        style: LineStyle::default(),
+    };
+    let lines = |w: &mut Workspace| w.calculation(&page, &block).unwrap().unwrap().lines;
+    let first = lines(&mut beside.workspace)[0].id.clone();
+    beside.agent(Mutation::SetLine {
+        page: page.clone(),
+        block: block.clone(),
+        line: first.clone(),
+        setup: line("Rent"),
+    });
+    beside.agent(Mutation::AddLine {
+        page: page.clone(),
+        block: block.clone(),
+        after: Some(first),
+        line: line("Power"),
+    });
+    let undone = beside.workspace.undo(&owner());
+    assert_eq!(undone.err(), Some(Error::Conflict));
+    let kept = lines(&mut beside.workspace);
+    let labels: Vec<_> = kept.iter().map(|line| line.label.as_str()).collect();
+    assert_eq!(labels, ["Rent", "Power"]);
+}
+
+#[test]
 fn a_new_view_stays_with_an_agents_tab() {
     let mut beside = Beside::new();
     let page = beside.page.clone();
