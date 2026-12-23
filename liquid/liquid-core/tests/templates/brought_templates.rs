@@ -19,11 +19,15 @@ fn fills(b: &Board, template: &PageId) -> Step {
 }
 
 fn on_new_row(b: &mut Board, table: &BlockId, step: Step) {
+    on_new_row_all(b, table, vec![step]);
+}
+
+fn on_new_row_all(b: &mut Board, table: &BlockId, steps: Vec<Step>) {
     let setup = AutomationSetup {
         name: "Begin the report".into(),
         trigger: Some(Trigger::RowAdded(table.clone())),
         conditions: Vec::new(),
-        steps: vec![step.into()],
+        steps: steps.into_iter().map(Into::into).collect(),
     };
     let setup = Box::new(setup);
     apply(&mut b.w, CreateAutomation { setup }).unwrap();
@@ -265,40 +269,216 @@ fn a_brought_template_keeps_its_own_tables_pages_and_automations() {
     }
 }
 
+fn made_from(b: &mut Board, title: &str, shown: &[&BlockId], own: bool) -> (PageId, BlockId) {
+    let area = b.area.clone();
+    let draft = page(&mut b.w, &area, None, title);
+    for table in shown {
+        show(&mut b.w, &draft, table);
+    }
+    let (table, _) = table(&mut b.w, &draft, title);
+    let template = as_template(&mut b.w, &draft, copied(&[(&table, true)], true));
+    apply(&mut b.w, DeletePage { page: draft }).unwrap();
+    let table = b.shown(&template, BlockKind::Database);
+    if !own {
+        let view = b.w.views(&template, 0, 1).unwrap().remove(0).id;
+        let remove = RemoveView {
+            page: template.clone(),
+            view,
+        };
+        apply(&mut b.w, remove).unwrap();
+    }
+    (template, table)
+}
+
+fn shows(w: &mut Workspace, page: &PageId) -> Vec<BlockId> {
+    let views = w.views(page, 0, usize::MAX).unwrap().into_iter();
+    views.map(|view| view.block).collect()
+}
+
+fn use_from(r: &mut Reports, table: &BlockId, template: &PageId) {
+    let step = fills(&r.b, template);
+    on_new_row(&mut r.b, table, step);
+}
+
+fn alone() -> Reports {
+    let b = Board::new();
+    let report = b.page.clone();
+    Reports { b, report }
+}
+
+#[test]
+fn a_template_that_leads_to_the_copy_through_another_comes_along() {
+    let mut r = alone();
+    let (tickets, board) = (r.b.tickets.clone(), r.b.page.clone());
+    let (follow, _) = made_from(&mut r.b, "Follow-up", &[&tickets], false);
+    let (report, checks) = made_from(&mut r.b, "Report", &[], true);
+    use_from(&mut r, &checks, &follow);
+    use_from(&mut r, &tickets, &report);
+
+    let choices = r.b.w.template_choices(&board).unwrap().parts;
+    let chosen = choices.iter().find(|part| part.part == tickets).unwrap();
+    assert_eq!((chosen.own, chosen.elsewhere), (true, 0));
+    let said = r.b.w.template_automations(&board, &r.b.whole()).unwrap();
+    assert_eq!(said[0].brings, ["Report", "Follow-up"]);
+
+    let template = r.b.save(r.b.whole());
+    let made = r.b.from(&template);
+    for root in [&template, &made] {
+        let tickets = r.b.shown(root, BlockKind::Database);
+        let own = r.used(root);
+        let next = r.used(&own);
+        assert!(own != report && next != follow);
+        assert_eq!(shows(&mut r.b.w, &next), [tickets]);
+    }
+    let own = r.used(&made);
+    let before = listed(&mut r.b.w);
+    let next = r.used(&own);
+    let page = r.b.from(&own);
+    assert_eq!(r.used(&page), next);
+    assert_eq!(listed(&mut r.b.w), before);
+}
+
 #[test]
 fn templates_that_use_each_other_come_along_once() {
-    let mut b = Board::new();
-    let area = b.area.clone();
-    let mut made = Vec::new();
-    for title in ["Report", "Review"] {
-        let draft = page(&mut b.w, &area, None, title);
-        show(&mut b.w, &draft, &b.tickets);
-        let (own, _) = table(&mut b.w, &draft, title);
-        made.push(as_template(&mut b.w, &draft, copied(&[(&own, true)], true)));
-    }
-    let own: Vec<BlockId> = made
-        .iter()
-        .map(|template| {
-            let views = b.w.views(template, 0, usize::MAX).unwrap();
-            let mut own = views.into_iter().map(|view| view.block);
-            own.find(|table| *table != b.tickets).unwrap()
-        })
-        .collect();
-    for (table, other) in [(&own[0], &made[1]), (&own[1], &made[0])] {
-        let step = fills(&b, other);
-        on_new_row(&mut b, table, step);
-    }
-    let (tickets, step) = (b.tickets.clone(), fills(&b, &made[0]));
-    on_new_row(&mut b, &tickets, step);
-    let template = b.save(b.whole());
-    let brought = b.children(&template);
+    let mut r = alone();
+    let tickets = r.b.tickets.clone();
+    let (report, own) = made_from(&mut r.b, "Report", &[&tickets], true);
+    let (review, other) = made_from(&mut r.b, "Review", &[], true);
+    use_from(&mut r, &own, &review);
+    use_from(&mut r, &other, &report);
+    use_from(&mut r, &tickets, &report);
+    let template = r.b.save(r.b.whole());
+    let brought = r.b.children(&template);
     let titles: Vec<_> = brought.iter().map(|(_, title)| title.as_str()).collect();
+    assert_eq!(titles, ["How we triage", "Report", "Review"]);
+    let made = r.b.from(&template);
+    assert_eq!(r.b.children(&made).len(), 1);
+    for root in [&template, &made] {
+        let first = r.used(root);
+        let second = r.used(&first);
+        assert!(first != report && second != review);
+        assert_eq!(r.used(&second), first);
+    }
+}
+
+#[test]
+fn a_page_is_never_what_further_pages_are_made_from() {
+    let mut r = alone();
+    let (report, own) = made_from(&mut r.b, "Report", &[], true);
+    let (review, other) = made_from(&mut r.b, "Review", &[], true);
+    use_from(&mut r, &own, &review);
+    use_from(&mut r, &other, &report);
+    let page = r.b.from(&report);
+    assert_eq!(r.used(&page), review);
+
+    link_to(&mut r.b.w, &review, &report);
+    let page = r.b.from(&report);
+    let brought = r.used(&page);
+    assert_ne!(brought, review);
+    assert_eq!(r.b.links(&brought), [page.to_string()]);
+    let again = r.used(&brought);
+    assert!(again != page && again != report);
+    assert_eq!(r.used(&again), brought);
+    assert_eq!(
+        listed(&mut r.b.w),
+        ["Report", "Review", "Review 2", "Report 2"]
+    );
+}
+
+#[test]
+fn a_template_below_another_that_comes_along_is_there_once() {
+    let mut r = Reports::new();
+    let outer = r.b.save(r.b.whole());
+    let nested = r.used(&outer);
+    let area = r.b.area.clone();
+    let plan = page(&mut r.b.w, &area, None, "Plan");
+    let (tasks, _) = table(&mut r.b.w, &plan, "Tasks");
+    let mut steps = Vec::new();
+    for template in [&nested, &outer] {
+        show(&mut r.b.w, template, &tasks);
+        steps.push(fills(&r.b, template));
+    }
+    on_new_row_all(&mut r.b, &tasks, steps);
+    let template = as_template(&mut r.b.w, &plan, copied(&[(&tasks, true)], true));
+    let brought = r.b.children(&template);
+    assert_eq!(brought.len(), 1);
+    assert_eq!(brought[0].1, "Ticket board");
+    let below = r.b.children(&brought[0].0);
+    let titles: Vec<_> = below.iter().map(|(_, title)| title.as_str()).collect();
     assert_eq!(titles, ["How we triage", "Report"]);
-    let nested = b.children(&brought[1].0);
-    assert_eq!(nested.len(), 1);
-    assert_eq!(nested[0].1, "Review");
-    let page = b.from(&template);
-    assert_eq!(b.children(&page).len(), 1);
+    assert_eq!(r.used(&brought[0].0), below[1].0);
+}
+
+#[test]
+fn a_template_below_that_shows_nothing_of_the_copy_stays_shared() {
+    let mut r = Reports::new();
+    let template = r.b.save(r.b.whole());
+    let own = r.used(&template);
+    let view = r.b.w.views(&own, 0, 1).unwrap().remove(0).id;
+    let remove = RemoveView {
+        page: own.clone(),
+        view,
+    };
+    apply(&mut r.b.w, remove).unwrap();
+    let before = listed(&mut r.b.w);
+    let page = r.b.from(&template);
+    assert_eq!(r.used(&page), own);
+    assert_eq!(listed(&mut r.b.w), before);
+}
+
+#[test]
+fn a_template_from_another_area_makes_its_pages_beside_the_copy() {
+    let mut r = alone();
+    let tickets = r.b.tickets.clone();
+    let zone = area(&mut r.b.w, "Zone");
+    let draft = page(&mut r.b.w, &zone, None, "Report");
+    let steps = page(&mut r.b.w, &zone, Some(&draft), "Steps");
+    show(&mut r.b.w, &draft, &tickets);
+    let (checks, _) = table(&mut r.b.w, &draft, "Checks");
+    let plain = page(&mut r.b.w, &zone, None, "Plain");
+    let plain = as_template(&mut r.b.w, &plain, copied(&[], true));
+    let step = Step::CreatePage {
+        template: plain,
+        area: zone,
+        parent: Some(steps),
+        title: None,
+        row: false,
+    };
+    on_new_row(&mut r.b, &checks, step);
+    let report = as_template(&mut r.b.w, &draft, copied(&[(&checks, true)], true));
+    use_from(&mut r, &tickets, &report);
+    let template = r.b.save(r.b.whole());
+    let made = r.b.from(&template);
+    for root in [&template, &made] {
+        let own = r.used(root);
+        let checks = shows(&mut r.b.w, &own).remove(0);
+        let mut found = r.b.w.automations().unwrap();
+        found.retain(|known| known.setup.trigger == Some(Trigger::RowAdded(checks.clone())));
+        let Step::CreatePage { area, parent, .. } = &found[0].setup.steps[0].act else {
+            panic!("a Page step")
+        };
+        let steps = r.b.children(&own).remove(0).0;
+        assert_eq!((area, parent), (&r.b.area, &Some(steps)));
+    }
+}
+
+#[test]
+fn starting_a_row_from_a_template_beside_it_shows_the_tables_there() {
+    let mut r = Reports::new();
+    let template = r.b.save(r.b.whole());
+    let own = r.used(&template);
+    let tickets = r.b.shown(&template, BlockKind::Database);
+    let row = r.b.w.rows(&tickets, &all()).unwrap().rows[0].id.clone();
+    let page = r.b.w.row_page(&tickets, &row).unwrap();
+    let before = r.b.w.every_table().unwrap().len();
+    let start = InsertTemplate {
+        page: page.clone(),
+        after: None,
+        template: own,
+    };
+    apply(&mut r.b.w, start).unwrap();
+    assert_eq!(shows(&mut r.b.w, &page), [tickets]);
+    assert_eq!(r.b.w.every_table().unwrap().len(), before);
 }
 
 #[test]

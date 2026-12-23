@@ -7,6 +7,7 @@ use crate::cli::{Answer, Call, answer, pick};
 use crate::model::{PAGES, live};
 use crate::role::Scope;
 use crate::store::Store;
+use crate::template_brought::Becomes;
 use crate::{
     AreaId, BlockId, CapabilityRef, Created, Document, Error, Mutation, PageEntry, PageId,
     Repository, RowId, SourceKind, TemplateEntry, Workspace, github_view, source_link,
@@ -225,7 +226,7 @@ impl<S: Store> Workspace<S> {
     fn usable_templates(&mut self, call: &Call) -> Result<Vec<TemplateEntry>, Failure> {
         let mut usable = Vec::new();
         for entry in self.templates()?.into_iter().filter(|entry| !entry.removed) {
-            let copying = self.copies_of(&entry.id)?;
+            let copying = self.copies_of(&entry.id, Becomes::Page(None))?;
             match self.check_copied(call.permission, copying) {
                 Ok(_) => usable.push(entry),
                 Err(Error::Denied { .. }) => {}

@@ -693,9 +693,9 @@ impl<S: Store> Workspace<S> {
         permission: &Permission,
         copying: Copying,
     ) -> Result<bool, Error> {
-        let (page, with) = match copying {
+        let (page, with, becomes) = match copying {
             Copying::File(file) => return Ok(file.brings_automations()),
-            Copying::Page(page, with) => (page, with),
+            Copying::Page(page, with, becomes) => (page, with, becomes),
         };
         let mut scopes = vec![Scope::Page(page.clone())];
         if with.pages {
@@ -709,9 +709,11 @@ impl<S: Store> Workspace<S> {
             &with,
             crate::template_read::Threads::LeftOut,
             PageId::new()?,
+            &becomes,
         )?;
-        let copied = parts.renamed.iter().map(|part| &part.old);
-        for id in parts.outside.iter().chain(copied) {
+        let named = (parts.automations.iter()).flat_map(|part| part.setup.templates());
+        let named = named.map(PageId::to_string).collect::<Vec<_>>();
+        for id in parts.outside.iter().chain(&parts.sources).chain(&named) {
             scopes.extend(self.scope_named(id)?);
         }
         for scope in scopes {

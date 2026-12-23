@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 
 use automerge::ROOT;
 use automerge::transaction::Transactable;
@@ -10,6 +10,7 @@ use crate::model::{self, APPS, TABLES, TEMPLATE, TITLE, VIEWS};
 use crate::order::Order;
 use crate::store::Store;
 use crate::template::{Copied, CopiedPart};
+use crate::template_brought::Becomes;
 use crate::template_read::Threads;
 use crate::template_write::Spot;
 use crate::workspace::{Workspace, Written};
@@ -50,6 +51,13 @@ impl<S: Store> Workspace<S> {
         Ok(shared)
     }
 
+    pub(crate) fn template_above(
+        &mut self,
+        parent: Option<&PageId>,
+    ) -> Result<Option<PageId>, Error> {
+        parent.map_or(Ok(None), |parent| self.template_of(parent))
+    }
+
     pub(crate) fn is_app(&mut self, id: &str) -> Result<bool, Error> {
         Ok(model::live(self.doc(&Document::Workspace)?, APPS, id).is_some())
     }
@@ -68,6 +76,13 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn table_template(&mut self, table: &BlockId) -> Result<Option<PageId>, Error> {
         let entry = model::entry(self.doc(&Document::Workspace)?, TABLES, table.as_str());
         Ok(entry.and_then(|entry| entry.get(TEMPLATE).map(PageId::stored)))
+    }
+
+    pub(crate) fn part_template(&mut self, part: &BlockId) -> Result<Option<PageId>, Error> {
+        match self.is_app(part.as_str())? {
+            true => self.app_template(part),
+            false => self.table_template(part),
+        }
     }
 
     pub(crate) fn stays_in_template(
@@ -111,17 +126,27 @@ impl<S: Store> Workspace<S> {
         self.all_stay_in_template(&used.collect(), owner)
     }
 
-    pub(crate) fn all_copied(
+    pub(crate) fn duplicated(
         &mut self,
         page: &PageId,
         template: bool,
         with: &Copied,
-    ) -> Result<Copied, Error> {
-        match self.template_of(page)? {
-            Some(own) if own == *page => self.brought(page),
-            Some(_) if template => self.with_template_parts(page, with, false),
-            _ => Ok(with.clone()),
-        }
+    ) -> Result<(Copied, Becomes), Error> {
+        Ok(match self.template_of(page)? {
+            Some(own) if own == *page => {
+                let area = self.area_of(page)?;
+                let doc = self.doc(&Document::Area(area))?;
+                let parent = model::page(doc, page.as_str()).and_then(|entry| entry.parent);
+                let within = self.template_above(parent.as_ref())?;
+                (self.brought(page)?, Becomes::Template(within))
+            }
+            Some(_) if template => {
+                let with = self.with_template_parts(page, with, false, None)?;
+                (with, Becomes::Template(None))
+            }
+            _ if template => (with.clone(), Becomes::Template(None)),
+            within => (with.clone(), Becomes::Page(within)),
+        })
     }
 
     pub(crate) fn with_template_parts(
@@ -129,22 +154,26 @@ impl<S: Store> Workspace<S> {
         page: &PageId,
         with: &Copied,
         rows: bool,
+        within: Option<&PageId>,
     ) -> Result<Copied, Error> {
         let mut with = with.clone();
         loop {
-            let parts = self.read_definition(page, &with, Threads::LeftOut, PageId::new()?)?;
+            let alone = Becomes::Alone;
+            let id = PageId::new()?;
+            let parts = self.read_definition(page, &with, Threads::LeftOut, id, &alone)?;
             let mut more = Copied::default();
             for id in &parts.outside {
                 let part = CopiedPart {
                     part: BlockId::stored(id),
                     rows,
                 };
-                if self.is_app(id)? {
-                    if self.app_template(&part.part)?.is_some() {
-                        more.apps.push(part);
-                    }
-                } else if self.table_template(&part.part)?.is_some() {
-                    more.tables.push(part);
+                match self.part_template(&part.part)? {
+                    Some(template) if !self.encloses(&template, within)? => {}
+                    _ => continue,
+                }
+                match self.is_app(id)? {
+                    true => more.apps.push(part),
+                    false => more.tables.push(part),
                 }
             }
             if more == Copied::default() {
@@ -157,8 +186,9 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn pages_of_template(&mut self, template: &PageId) -> Result<Vec<PageId>, Error> {
         let area = self.area_of(template)?;
         let mut pages = self.branch(&area, template)?;
+        let branch: HashSet<PageId> = pages.iter().cloned().collect();
         for table in self.every_table()? {
-            if table.template.is_some_and(|own| pages.contains(&own)) {
+            if table.template.is_some_and(|own| branch.contains(&own)) {
                 pages.extend(self.written_row_pages(&table.id)?);
             }
         }
@@ -175,7 +205,8 @@ impl<S: Store> Workspace<S> {
         };
         let area = self.area_of(template)?;
         let branch = self.branch(&area, template)?;
-        let inside = |own: &str| branch.iter().any(|page| page.as_str() == own);
+        let branch: HashSet<&str> = branch.iter().map(PageId::as_str).collect();
+        let inside = |own: &str| branch.contains(own);
         let tables = model::sorted(self.doc(&Document::Workspace)?, TABLES)
             .into_iter()
             .filter(|entry| {
@@ -185,15 +216,17 @@ impl<S: Store> Workspace<S> {
             .map(|entry| BlockId::stored(&entry.id))
             .collect();
         let pages = self.pages_of_template(template)?;
+        let inside: HashSet<&PageId> = pages.iter().collect();
+        let mut seen = HashSet::new();
         let mut apps = Vec::new();
         for page in &pages {
             for view in self.views(page, 0, usize::MAX)? {
                 if view.kind == BlockKind::App
-                    && !apps.contains(&view.block)
+                    && seen.insert(view.block.clone())
                     && self
                         .app_views(&view.block)?
                         .iter()
-                        .all(|(_, page)| pages.contains(page))
+                        .all(|(_, page)| inside.contains(page))
                 {
                     apps.push(view.block);
                 }
@@ -216,13 +249,13 @@ impl<S: Store> Workspace<S> {
         let area = self.area_of(page)?;
         let id = id.map_or_else(PageId::new, |id| Ok(id.clone()))?;
         let doubled = self.template_of(page)?.as_ref() == Some(page);
-        let own = self.all_copied(page, template, with)?;
+        let (own, becomes) = self.duplicated(page, template, with)?;
         let template = template || doubled;
         let threads = match template {
             true => Threads::LeftOut,
             false => Threads::Kept,
         };
-        let mut parts = self.read_definition(page, &own, threads, id)?;
+        let mut parts = self.read_definition(page, &own, threads, id, &becomes)?;
         let beside = (doubled || !template).then_some(page);
         let mut parent = None;
         if beside.is_some() {
@@ -249,7 +282,8 @@ impl<S: Store> Workspace<S> {
         id: Option<&PageId>,
     ) -> Result<Written, Error> {
         let id = id.map_or_else(PageId::new, |id| Ok(id.clone()))?;
-        let mut parts = self.template_definition(template, id)?;
+        let within = self.template_above(parent)?;
+        let mut parts = self.template_definition(template, id, &Becomes::Page(within))?;
         if let Some(title) = title {
             parts.pages[0].title = title.to_owned();
         }
@@ -290,7 +324,9 @@ impl<S: Store> Workspace<S> {
         all.add(with);
         let area = self.area_of(template)?;
         let pages = self.branch(&area, template)?;
-        let parts = self.read_pages(&area, &pages, &all, Threads::LeftOut, &pages)?;
+        let becomes = Becomes::Same(template.clone());
+        let id = template.clone();
+        let parts = self.read_definition(template, &all, Threads::LeftOut, id, &becomes)?;
         let mut protected = Vec::new();
         for part in &parts.renamed {
             let table = BlockId::stored(&part.old);
@@ -317,12 +353,16 @@ impl<S: Store> Workspace<S> {
         after: Option<&ViewId>,
         template: &PageId,
     ) -> Result<Written, Error> {
+        let within = self.template_of(page)?;
+        let becomes = Becomes::Page(within.clone());
+        let id = page.clone();
         let parts = match self.template_origin(template)? {
             Shipped::Page(from) if self.row_of(page)?.is_some() => {
-                let with = self.with_template_parts(&from, &Copied::default(), true)?;
-                self.read_definition(&from, &with, Threads::LeftOut, page.clone())?
+                let none = Copied::default();
+                let with = self.with_template_parts(&from, &none, true, within.as_ref())?;
+                self.read_definition(&from, &with, Threads::LeftOut, id, &becomes)?
             }
-            _ => self.template_definition(template, page.clone())?,
+            _ => self.template_definition(template, id, &becomes)?,
         };
         let written = self.write_definition(parts, Spot::Within { page, after })?;
         Ok(Written {

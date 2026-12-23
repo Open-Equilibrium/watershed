@@ -28,6 +28,15 @@ impl Copied {
         self.tables.extend(more.tables.iter().cloned());
         self.apps.extend(more.apps.iter().cloned());
     }
+
+    pub(crate) fn leave(&mut self, less: &Self) {
+        let leave = |from: &mut Vec<CopiedPart>, less: &[CopiedPart]| {
+            let less: HashSet<&BlockId> = less.iter().map(|part| &part.part).collect();
+            from.retain(|part| !less.contains(&part.part));
+        };
+        leave(&mut self.tables, &less.tables);
+        leave(&mut self.apps, &less.apps);
+    }
 }
 
 #[derive(Clone)]
@@ -58,14 +67,15 @@ pub(crate) struct Renamed {
     pub(crate) new: String,
 }
 
+#[derive(Default)]
 pub(crate) struct Definition {
-    pub(crate) area: AreaId,
     pub(crate) pages: Vec<PagePart>,
     pub(crate) tables: Vec<TablePart>,
     pub(crate) apps: Vec<AppPart>,
     pub(crate) automations: Vec<AutomationPart>,
     pub(crate) outside: BTreeSet<String>,
     pub(crate) renamed: Vec<Renamed>,
+    pub(crate) sources: BTreeSet<String>,
 }
 
 pub(crate) struct PagePart {
@@ -98,13 +108,15 @@ pub(crate) struct AppPart {
 }
 
 pub(crate) struct AutomationPart {
+    pub(crate) area: AreaId,
     pub(crate) setup: AutomationSetup,
     pub(crate) role: RoleId,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct Names {
     fresh: HashMap<String, String>,
+    templates: HashMap<String, String>,
     rowless: HashSet<String>,
     outside: RefCell<BTreeSet<String>>,
 }
@@ -143,6 +155,24 @@ impl Names {
         }
     }
 
+    pub(crate) fn template(&self, page: &PageId) -> PageId {
+        let known = self.templates.get(page.as_str());
+        let known = known.or_else(|| self.fresh.get(page.as_str()));
+        known.map_or_else(|| page.clone(), |id| PageId::stored(id))
+    }
+
+    pub(crate) fn set_template(&mut self, page: &PageId, id: &PageId) {
+        self.templates.insert(page.to_string(), id.to_string());
+    }
+
+    pub(crate) fn or(&mut self, others: &Self) {
+        for (name, id) in &others.fresh {
+            if !self.fresh.contains_key(name) {
+                self.set(name, id);
+            }
+        }
+    }
+
     pub(crate) fn within(&self, text: &str) -> String {
         let mut out = String::with_capacity(text.len());
         let mut kept = 0;
@@ -177,6 +207,7 @@ impl Names {
         }
         Self {
             fresh,
+            templates: self.templates.clone(),
             rowless,
             outside: RefCell::default(),
         }

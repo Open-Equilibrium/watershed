@@ -14,22 +14,26 @@ impl Board {
         (ticket, page)
     }
 
-    fn links(&mut self, page: &PageId) -> Vec<String> {
-        let mut links = Vec::new();
-        for view in self.w.views(page, 0, usize::MAX).unwrap() {
-            let Some(text) = self.w.section(page, &view.block).unwrap() else {
-                continue;
-            };
-            let runs = text.into_iter().flat_map(|paragraph| paragraph.runs);
-            links.extend(runs.flat_map(|run| run.marks).filter_map(|mark| {
-                let TextMark::Link(link) = mark else {
-                    return None;
-                };
-                Some(link.strip_prefix(PAGE_LINK)?.to_owned())
-            }));
-        }
-        links
+    pub(super) fn links(&mut self, page: &PageId) -> Vec<String> {
+        links(&mut self.w, page)
     }
+}
+
+pub(super) fn links(w: &mut Workspace, page: &PageId) -> Vec<String> {
+    let mut links = Vec::new();
+    for view in w.views(page, 0, usize::MAX).unwrap() {
+        let Some(text) = w.section(page, &view.block).unwrap() else {
+            continue;
+        };
+        let runs = text.into_iter().flat_map(|paragraph| paragraph.runs);
+        links.extend(runs.flat_map(|run| run.marks).filter_map(|mark| {
+            let TextMark::Link(link) = mark else {
+                return None;
+            };
+            Some(link.strip_prefix(PAGE_LINK)?.to_owned())
+        }));
+    }
+    links
 }
 
 #[test]

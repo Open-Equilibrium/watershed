@@ -123,7 +123,6 @@ impl<S: Store> Workspace<S> {
         let came_with = placed.first().filter(|_| owner.is_none());
         self.write_automations(
             parts.automations,
-            &parts.area,
             &area,
             came_with.map(|(page, _)| page),
             &mut written,

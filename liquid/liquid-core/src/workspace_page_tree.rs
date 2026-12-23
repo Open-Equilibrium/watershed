@@ -5,6 +5,7 @@ use crate::liquid_template::FROM_LIQUID;
 use crate::model::{self, PAGES, TITLE, VIEWS};
 use crate::store::Store;
 use crate::template::Copied;
+use crate::template_brought::Becomes;
 use crate::template_read::Threads;
 use crate::workspace::{Workspace, Written};
 use crate::workspace_index::removed;
@@ -123,7 +124,8 @@ impl<S: Store> Workspace<S> {
                 pages: true,
                 ..Copied::default()
             };
-            let parts = self.read_definition(page, &below, Threads::Kept, PageId::new()?)?;
+            let (id, alone) = (PageId::new()?, Becomes::Alone);
+            let parts = self.read_definition(page, &below, Threads::Kept, id, &alone)?;
             if self
                 .all_stay_in_template(&parts.outside, to.as_ref())
                 .is_err()

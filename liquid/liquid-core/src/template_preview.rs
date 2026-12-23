@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 use std::sync::Arc;
 
 use crate::database::{self, Index};
@@ -6,6 +6,7 @@ use crate::joined::{self, Member};
 use crate::order::Order;
 use crate::store::Store;
 use crate::template::{Copied, CopiedPart, Definition, PagePart};
+use crate::template_brought::{Becomes, Nodes, Plan};
 use crate::workspace::Workspace;
 use crate::{
     BlockId, BlockKind, Cell, ChartValue, Database, Document, Error, FieldId, FieldKind, Layout,
@@ -70,7 +71,7 @@ pub struct TemplateChoice {
 impl<S: Store> Workspace<S> {
     pub fn template_preview(&mut self, template: &PageId) -> Result<TemplatePreview, Error> {
         let about = self.template_about(template)?;
-        let parts = self.template_definition(template, PageId::new()?)?;
+        let parts = self.template_definition(template, PageId::new()?, &Becomes::Page(None))?;
         let own = own_pages(&parts.pages);
         let titles = |pages: Vec<&PagePart>| -> Vec<String> {
             pages.iter().map(|page| page.title.clone()).collect()
@@ -90,7 +91,7 @@ impl<S: Store> Workspace<S> {
                 .collect(),
             board: Vec::new(),
         };
-        for part in &parts.tables {
+        for part in parts.tables.iter().filter(|part| part.template.is_none()) {
             let known = database::read(&part.doc, &part.id)?.ok_or(Error::NotFound)?;
             let mut links = Vec::new();
             for link in known.fields.iter().filter_map(|field| field.link.as_ref()) {
@@ -232,14 +233,14 @@ impl<S: Store> Workspace<S> {
         let change = template.as_ref() == Some(page);
         let pages = self.branch(&area, page)?;
         let doc = self.doc(&Document::Area(area))?;
-        let mut inside: Vec<&PageId> = Vec::new();
+        let mut inside: HashSet<&PageId> = HashSet::new();
         let mut titles = Vec::new();
         for page in &pages[1..] {
             let Some(entry) = model::page(doc, page.as_str()) else {
                 continue;
             };
-            if entry.template || entry.parent.is_some_and(|parent| inside.contains(&&parent)) {
-                inside.push(page);
+            if entry.template || entry.parent.is_some_and(|parent| inside.contains(&parent)) {
+                inside.insert(page);
             } else {
                 titles.push(entry.title);
             }
@@ -264,16 +265,14 @@ impl<S: Store> Workspace<S> {
             ..Copied::default()
         };
         if template.is_some() && !change {
-            always = self.with_template_parts(page, &always, false)?;
+            always = self.with_template_parts(page, &always, false, None)?;
         }
         let ids = |parts: Vec<CopiedPart>| parts.into_iter().map(|part| part.part);
         let mut found = Found {
-            pages,
             shown: shown.iter().map(|(block, ..)| block.clone()).collect(),
             always: ids(always.apps).chain(ids(always.tables)).collect(),
             parts: Vec::new(),
             uses: Vec::new(),
-            along: Vec::new(),
         };
         for (block, title, app) in &shown {
             if *app {
@@ -285,8 +284,7 @@ impl<S: Store> Workspace<S> {
         for table in found.always.clone() {
             self.table_choice(&table, None, &mut found)?;
         }
-        found.along = self.templates_along(&found.parts)?;
-        found.share_used();
+        self.share_used(page, change, &mut found)?;
         found.parts.retain(|part| !(change && part.app && part.own));
         Ok(TemplateChoices {
             pages: titles,
@@ -294,24 +292,32 @@ impl<S: Store> Workspace<S> {
         })
     }
 
-    fn templates_along(&mut self, parts: &[TemplateChoice]) -> Result<Vec<Along>, Error> {
-        let mut along = Vec::new();
-        for automation in self.automations()? {
-            let tables: Vec<BlockId> = automation.setup.tables().cloned().collect();
-            let offered = |table: &BlockId| parts.iter().any(|part| part.part == *table);
-            if !tables.iter().all(offered) {
-                continue;
+    fn share_used(&mut self, page: &PageId, change: bool, found: &mut Found) -> Result<(), Error> {
+        let (base, becomes) = match change {
+            true => (self.brought(page)?, Becomes::Same(page.clone())),
+            false => (Copied::default(), Becomes::Template(None)),
+        };
+        let mut nodes = Nodes::default();
+        loop {
+            let mut with = base.clone();
+            with.pages = true;
+            for choice in found.parts.iter().filter(|choice| choice.own) {
+                let part = CopiedPart {
+                    part: choice.part.clone(),
+                    rows: true,
+                };
+                match choice.app {
+                    true => with.apps.push(part),
+                    false => with.tables.push(part),
+                }
             }
-            for (_, page) in self.page_templates(&automation.setup)? {
-                let area = self.area_of(&page)?;
-                let pages = self.branch(&area, &page)?;
-                along.push(Along {
-                    tables: tables.clone(),
-                    pages,
-                });
+            let plan = self.plan(page, &with, &becomes, &mut nodes)?;
+            let tables = self.copied_tables(&plan.all())?.into_iter();
+            let tables = tables.map(|(table, _)| table).collect();
+            if !found.settle(&plan, &tables) {
+                return Ok(());
             }
         }
-        Ok(along)
     }
 
     fn app_choice(
@@ -417,20 +423,15 @@ impl<S: Store> Workspace<S> {
         with: &Copied,
     ) -> Result<Vec<TemplateAutomation>, Error> {
         let mut all = Copied::default();
+        let mut becomes = Becomes::Template(None);
         if self.template_of(page)?.as_ref() == Some(page) {
             all = self.brought(page)?;
+            becomes = Becomes::Same(page.clone());
         }
         all.add(with);
-        let chosen = self.chosen(page, &all)?;
+        let plan = self.plan(page, &all, &becomes, &mut Nodes::default())?;
+        let chosen = self.chosen(page, &plan.with)?;
         let new = self.copied_tables(with)?;
-        let pages = match all.pages {
-            true => {
-                let area = self.area_of(page)?;
-                self.branch(&area, page)?
-            }
-            false => vec![page.clone()],
-        };
-        let brought = self.brought_templates(&pages, &all)?;
         let titles = self.page_titles()?;
         let mut listed = Vec::new();
         for (automation, stays) in self.automations_copied(&chosen)? {
@@ -438,8 +439,10 @@ impl<S: Store> Workspace<S> {
             if stays.is_some() || new.iter().any(uses) {
                 let mut brings = Vec::new();
                 for (_, page) in self.page_templates(&automation.setup)? {
-                    if stays.is_none() && brought.under(&page).is_some() {
-                        brings.extend(titles.get(&page).cloned());
+                    if stays.is_none() {
+                        let near = automation.template.is_some();
+                        let brought = plan.brings(&page, near).into_iter();
+                        brings.extend(brought.filter_map(|page| titles.get(&page).cloned()));
                     }
                 }
                 listed.push(TemplateAutomation {
@@ -459,62 +462,39 @@ struct Uses {
 }
 
 struct Found {
-    pages: Vec<PageId>,
     shown: Vec<BlockId>,
     always: Vec<BlockId>,
     parts: Vec<TemplateChoice>,
     uses: Vec<Uses>,
-    along: Vec<Along>,
-}
-
-struct Along {
-    tables: Vec<BlockId>,
-    pages: Vec<PageId>,
 }
 
 impl Found {
-    fn owns(&self, table: &BlockId) -> bool {
-        self.parts.iter().any(|by| by.own && by.part == *table)
-    }
-
-    fn elsewhere(&self, at: usize) -> usize {
-        let part = &self.parts[at].part;
-        let along = |table: &BlockId| table == part || self.owns(table);
-        let brought = |page: &PageId| {
-            let mut beside = self.along.iter();
-            beside.any(|by| by.pages.contains(page) && by.tables.iter().all(along))
-        };
-        let shown = self.uses[at].shown.iter().filter(|(page, table)| {
-            !self.pages.contains(page) && !brought(page) && !table.as_ref().is_some_and(along)
-        });
-        shown.collect::<BTreeSet<_>>().len()
-    }
-
-    fn comes_along(&self, at: usize) -> bool {
-        let part = &self.parts[at];
-        let linked = || self.uses[at].linked.iter().all(|by| self.owns(by));
-        part.always || self.elsewhere(at) == 0 && (part.under.is_none() || linked())
-    }
-
-    fn share_used(&mut self) {
-        while let Some(at) =
-            (0..self.parts.len()).find(|at| self.parts[*at].own && !self.comes_along(*at))
-        {
-            self.parts[at].own = false;
+    fn settle(&mut self, plan: &Plan, tables: &HashSet<BlockId>) -> bool {
+        let pages = plan.sources();
+        let mut changed = false;
+        for (choice, uses) in self.parts.iter_mut().zip(&self.uses) {
+            let along = |table: &BlockId| *table == choice.part || tables.contains(table);
+            let shown = uses.shown.iter().filter(|(page, table)| {
+                !pages.contains(page) && !table.as_ref().is_some_and(along)
+            });
+            choice.elsewhere = shown.collect::<BTreeSet<_>>().len();
+            let linked = choice.under.is_none() || uses.linked.iter().all(|by| tables.contains(by));
+            if choice.own && !choice.always && (choice.elsewhere > 0 || !linked) {
+                choice.own = false;
+                changed = true;
+            }
         }
-        for at in 0..self.parts.len() {
-            self.parts[at].elsewhere = self.elsewhere(at);
-        }
+        changed
     }
 }
 
 fn own_pages(pages: &[PagePart]) -> Vec<&PagePart> {
-    let mut inside: Vec<&PageId> = Vec::new();
+    let mut inside: HashSet<&PageId> = HashSet::new();
     let mut own = Vec::new();
     for page in pages {
-        let within = |parent: &PageId| inside.contains(&parent);
+        let within = |parent: &PageId| inside.contains(parent);
         if page.template || page.parent.as_ref().is_some_and(within) {
-            inside.push(&page.id);
+            inside.insert(&page.id);
         } else {
             own.push(page);
         }

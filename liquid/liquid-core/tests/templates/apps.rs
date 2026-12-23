@@ -1,5 +1,7 @@
 use super::*;
-use liquid_core::{AppCall, Origin, Permission};
+use liquid_core::{
+    AgentProfileId, AppCall, AutomationSetup, Origin, Permission, Request, Step, Template as Role,
+};
 use serde_json::json;
 
 const HABITS: &str = r#"import { app, query, action, table, text } from "liquid:app";
@@ -90,4 +92,57 @@ fn an_app_comes_along_with_tables_of_its_own() {
         assert_eq!(names(&mut w, &template), brought);
     }
     assert_eq!(names(&mut w, &page), json!(["Run"]));
+}
+
+#[test]
+fn a_copied_block_brings_no_template_an_agent_may_not_read() {
+    let (mut w, here, page) = app_workspace();
+    let (app, view) = create_app(&mut w, &page, HABITS);
+    let habits = w.tables().unwrap().remove(0).id;
+    let secret = area(&mut w, "Secret");
+    let draft = common::page(&mut w, &secret, "Private report");
+    let show = AddAppView {
+        page: draft.clone(),
+        after: None,
+        app: app.clone(),
+        title: String::new(),
+    };
+    apply(&mut w, show).unwrap();
+    let hidden = save(&mut w, &draft, Copied::default());
+    let step = Step::CreatePage {
+        template: hidden,
+        area: here.clone(),
+        parent: None,
+        title: None,
+        row: true,
+    };
+    let setup = Box::new(AutomationSetup {
+        name: "Begin the report".into(),
+        trigger: Some(Trigger::RowAdded(habits)),
+        conditions: Vec::new(),
+        steps: vec![step.into()],
+    });
+    apply(&mut w, CreateAutomation { setup }).unwrap();
+    allow_grant(&mut w, "t", Role::CanEdit, Some(here.clone()), None);
+    let profile = AgentProfileId::new("scribe");
+    let agent = w
+        .agent_actor("desk", "t", Some(&profile), &mut vec![])
+        .unwrap();
+    let to = common::page(&mut w, &here, "Notes");
+    for actor in [agent, owner()] {
+        let copy = CopyBlock {
+            page: to.clone(),
+            after: None,
+            source: page.clone(),
+            view: view.clone(),
+        };
+        let request = Request {
+            actor,
+            origin: Origin::Ui,
+            mutation: copy,
+        };
+        w.apply(request).unwrap();
+        let titles = w.pages(&here).unwrap().into_iter().map(|entry| entry.title);
+        assert_eq!(titles.collect::<Vec<_>>(), ["Habits", "Notes"]);
+    }
 }

@@ -5,6 +5,7 @@ use sha2::{Digest, Sha256};
 use crate::model::{self, PAGES};
 use crate::store::Store;
 use crate::template::{Copied, Definition};
+use crate::template_brought::Becomes;
 use crate::template_file::TemplateFile;
 use crate::template_read::Threads;
 use crate::template_write::Spot;
@@ -141,12 +142,13 @@ impl<S: Store> Workspace<S> {
         &mut self,
         template: &PageId,
         id: PageId,
+        becomes: &Becomes,
     ) -> Result<Definition, Error> {
         match self.template_origin(template)? {
             Shipped::File(file) => file.definition(&self.device, id),
             Shipped::Page(page) => {
                 let with: Copied = self.brought(&page)?;
-                self.read_definition(&page, &with, Threads::LeftOut, id)
+                self.read_definition(&page, &with, Threads::LeftOut, id, becomes)
             }
         }
     }
