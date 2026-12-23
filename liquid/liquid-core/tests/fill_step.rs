@@ -1118,6 +1118,46 @@ fn only_fields_that_can_be_answered_are_accepted() {
     let itself = broken(|fill| fill.read = fill.fill.clone());
     assert_eq!(d.save(too_long), Err(Error::TooLong));
     assert_eq!(d.save(too_many), Err(Error::TooMany));
+#[test]
+fn a_reverted_run_has_the_same_title_however_little_was_loaded() {
+    let mut d = Desk::new();
+    let step = d.fill(&[&d.priority]);
+    d.add("One");
+    d.add("Two");
+    d.save(vec![step.into()]).unwrap();
+    let automation = d.automation.clone().unwrap();
+    d.w.fill_empty_rows(&owner(), &automation).unwrap();
+    for percents in [[90, 10], [50, 50], [5, 95]] {
+        d.answers(&[&percents]);
+    }
+    for at in 0..70 {
+        d.set(&d.points.clone(), Number(f64::from(at)));
+    }
+    let filled = d
+        .entries()
+        .into_iter()
+        .find(|entry| entry.actions.len() == 4);
+    let filled = filled.unwrap();
+    let title = "Filled in “Priority” in 2 of 3 rows with AI, 1 not sure";
+    assert_eq!(filled.title, title);
+    d.w.revert(&owner(), &filled.actions).unwrap();
+    d.w.undo(&owner()).unwrap().unwrap();
+    d.w.redo(&owner()).unwrap().unwrap();
+    let whole = d.entries();
+    for (at, begins) in ["Redo: Reverted: ", "Undo: Reverted: ", "Reverted: "]
+        .into_iter()
+        .enumerate()
+    {
+        assert_eq!(whole[at].title, format!("{begins}{title}"));
+        let query = EntryQuery {
+            before: at.checked_sub(1).map(|at| whole[at].cursor.clone()),
+            ..everything(1)
+        };
+        let alone = d.w.entries(&query).unwrap().entries.remove(0);
+        assert_eq!(alone.title, whole[at].title);
+    }
+}
+
     assert_eq!(d.save(nothing_read), Err(Error::NotFound));
     assert_eq!(d.save(itself), Err(Error::WrongKind));
 }

@@ -29,7 +29,7 @@ const REVERTS_NAMED: usize = 32;
 #[derive(Default)]
 pub(crate) struct Known<'a> {
     actions: Option<&'a HashMap<ActionId, Action>>,
-    older: HashMap<ActionId, Option<Operation>>,
+    older: HashMap<ActionId, Option<Action>>,
 }
 
 impl<'a> Known<'a> {
@@ -509,16 +509,23 @@ impl<S: Store> Workspace<S> {
         Ok(None)
     }
 
-    fn reverted(&mut self, ids: &[ActionId], known: &mut Known) -> Option<Operation> {
-        let id = ids.first()?;
+    fn past_action(&mut self, id: &ActionId, known: &mut Known) -> Option<Action> {
         if let Some(action) = known.actions.and_then(|actions| actions.get(id)) {
-            return Some(action.operation.clone());
+            return Some(action.clone());
         }
-        let load = || {
-            let action = self.store.action(id).ok().flatten()?;
-            Some(action.operation)
-        };
+        let load = || self.store.action(id).ok().flatten();
         known.older.entry(id.clone()).or_insert_with(load).clone()
+    }
+
+    fn reverted(&mut self, ids: &[ActionId], known: &mut Known) -> Vec<Action> {
+        let first = ids.first().and_then(|id| self.past_action(id, known));
+        let is_run = |action: &Action| matches!(action.operation, Operation::Run { .. });
+        let rest = match first.as_ref().is_some_and(is_run) {
+            true => &ids[1..],
+            false => &[],
+        };
+        let rest = rest.iter().filter_map(|id| self.past_action(id, known));
+        first.into_iter().chain(rest).collect()
     }
 
     pub(crate) fn title(
@@ -603,7 +610,7 @@ impl<S: Store> Workspace<S> {
                         RevertKind::Undo => "Undo: ",
                         RevertKind::Redo => "Redo: ",
                     });
-                    let mut first = self.reverted(reverted, known);
+                    let mut parts = self.reverted(reverted, known);
                     if let (
                         RevertKind::Redo,
                         Some(Operation::Revert {
@@ -611,17 +618,14 @@ impl<S: Store> Workspace<S> {
                             reverted: undone,
                             ..
                         }),
-                    ) = (kind, &first)
+                    ) = (kind, parts.first().map(|action| &action.operation))
                     {
-                        first = self.reverted(undone, known);
+                        parts = self.reverted(&undone.clone(), known);
                     }
-                    let parts: Vec<Action> = (reverted.iter())
-                        .filter_map(|id| known.actions?.get(id).cloned())
-                        .collect();
                     if let Some(filled) = self.filled_title(&parts) {
                         return title + &filled;
                     }
-                    match first {
+                    match parts.into_iter().next().map(|action| action.operation) {
                         Some(Operation::Revert { reverted, kind, .. }) => next = (reverted, kind),
                         Some(first) => return title + &self.title(&first, titles, known),
                         None => break,
