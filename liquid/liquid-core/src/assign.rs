@@ -389,6 +389,17 @@ pub(crate) fn agent_field(database: &Database) -> Option<FieldId> {
         .map(|field| field.id.clone())
 }
 
+pub(crate) fn agent_name<'a>(taken: impl Iterator<Item = &'a str>) -> String {
+    let taken: Vec<&str> = taken.collect();
+    let mut name = "Agent".to_owned();
+    let mut next = 2;
+    while taken.contains(&name.as_str()) {
+        name = format!("Agent {next}");
+        next += 1;
+    }
+    name
+}
+
 fn named(task: &str, database: &Database) -> String {
     fill(task, |id| {
         let known = database.fields.iter().find(|field| field.id.as_str() == id);

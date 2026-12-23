@@ -513,11 +513,13 @@ impl<S: Store> Workspace<S> {
             assign.field = match crate::assign::agent_field(&database) {
                 Some(field) => Some(field),
                 None => {
+                    let names = database.fields.iter().map(|field| field.name.as_str());
+                    let name = crate::assign::agent_name(names);
                     let doc = self.table_doc(table)?;
                     let kind = FieldKind::Agent;
                     written.touched.push(Document::Table(table.clone()));
                     written.changed.push(Changed::Table(table.clone()));
-                    Some(database::add_field(doc, table, Place::Last, "Agent", kind)?)
+                    Some(database::add_field(doc, table, Place::Last, &name, kind)?)
                 }
             };
         }
