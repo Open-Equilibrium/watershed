@@ -106,6 +106,61 @@ void commit(SectionEditorState editor) {
 }
 
 void main() {
+  test('a Section read back is the same only with equal text and marks, '
+      'however its runs are cut', () {
+    const bold = BridgeMark(kind: .bold);
+    const italic = BridgeMark(kind: .italic);
+    BridgeParagraph runs(List<(String, List<BridgeMark>)> runs) =>
+        BridgeParagraph(
+          id: '',
+          style: .paragraph,
+          indent: 0,
+          runs: [
+            for (final (text, marks) in runs)
+              BridgeRun(text: text, marks: marks),
+          ],
+        );
+    final model = Section([
+      runs([
+        ('one ', const []),
+        ('two', const [bold]),
+        (' three', const []),
+      ]),
+    ]).model;
+    bool same(List<(String, List<BridgeMark>)> read) =>
+        model.same([runs(read)]);
+
+    expect(
+      same([
+        ('one', const []),
+        (' ', const []),
+        ('t', const [bold]),
+        ('wo', const [bold]),
+        (' three', const []),
+      ]),
+      isTrue,
+    );
+    for (final (cut, marks) in [
+      (3, const [bold]),
+      (5, const [bold]),
+      (4, const [italic]),
+      (4, const [bold, italic]),
+      (4, const <BridgeMark>[]),
+    ]) {
+      const text = 'one two three';
+      expect(
+        same([
+          (text.substring(0, cut), const []),
+          (text.substring(cut, 7), marks),
+          (text.substring(7), const []),
+        ]),
+        isFalse,
+        reason: '$cut $marks',
+      );
+    }
+    expect(same([('one two thre', const [])]), isFalse);
+  });
+
   testWidgets('a numbered item goes on counting past a deeper item', (
     tester,
   ) async {

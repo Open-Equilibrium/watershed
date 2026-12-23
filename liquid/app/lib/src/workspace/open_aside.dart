@@ -24,6 +24,7 @@ RowAction openInNewTab(BuildContext context, VoidCallback open) {
 class const OpensRow({
   super.key,
   required final VoidCallback onOpen,
+  final VoidCallback? onAside,
   required final Widget Function(BuildContext context, VoidCallback onTap)
   builder,
 }) extends StatelessWidget {
@@ -32,8 +33,8 @@ class const OpensRow({
   @override
   Widget build(BuildContext context) {
     final aside = OpensAside.maybeOf(context);
-    if (aside == null) return builder(context, onOpen);
-    void beside() => aside(onOpen);
+    final beside = onAside ?? (aside == null ? null : () => aside(onOpen));
+    if (beside == null) return builder(context, onOpen);
     return CallbackShortcuts(
       bindings: {
         SingleActivator(.enter, meta: _onMac, control: !_onMac): beside,

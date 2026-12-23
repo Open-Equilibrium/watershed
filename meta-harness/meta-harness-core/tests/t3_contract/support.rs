@@ -1,6 +1,7 @@
 use super::*;
 
 pub(crate) async fn host(home: &Path) -> Host {
+    without_own_providers(home);
     Host::start(HostConfig {
         binary: t3(),
         home: home.to_owned(),

@@ -1022,6 +1022,9 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
   @override
   Future<String> environmentMachine() async => 'server';
 
+  @override
+  Future<void> probe() async => calls.add('probe');
+
   BridgeFollows? follows;
 
   @override

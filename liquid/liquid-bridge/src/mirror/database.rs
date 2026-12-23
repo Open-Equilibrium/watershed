@@ -16,7 +16,7 @@ use crate::given::{each, each_given, given, needed};
 
 same_kinds! {
     BridgeFieldKind = FieldKind {
-        Text, Number, Select, Date, Checkbox, File, Formula, Button, Link,
+        Text, Number, Select, Date, Checkbox, File, Formula, Button, Link, Agent,
     }
     BridgeGroupUnit = GroupUnit { Day, Week, Month }
     BridgeLayout = Layout { Table, Board, Calendar }
@@ -146,6 +146,10 @@ impl Mirror<BridgeCell> for Cell {
                     .collect(),
                 ..empty(BridgeCellKind::Links)
             },
+            Self::Agent(worker) => BridgeCell {
+                worker: Some(worker.mirror()),
+                ..empty(BridgeCellKind::Agent)
+            },
         }
     }
 }
@@ -159,6 +163,7 @@ impl BridgeCell {
             checked: false,
             files: Vec::new(),
             links: Vec::new(),
+            worker: None,
         }
     }
 
@@ -171,6 +176,7 @@ impl BridgeCell {
             BridgeCellKind::Select => Cell::Select(given(&self.text, "option")?),
             BridgeCellKind::Date => Cell::Date(text()?),
             BridgeCellKind::Checkbox => Cell::Checkbox(self.checked),
+            BridgeCellKind::Agent => return Err("only a start fills an Agent field".into()),
             BridgeCellKind::Files => Cell::Files(each(&self.files, BridgeMedia::to_core)?),
             BridgeCellKind::Links => {
                 Cell::Links(each(&self.links, |linked| given(&linked.id, "row"))?)

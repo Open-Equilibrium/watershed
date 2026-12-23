@@ -81,6 +81,8 @@ class CodeText.fromValue(super.value, final String Function() language)
     extends TextEditingController {
   this : super.fromValue();
 
+  ({Object of, TextSpan span})? _shown;
+
   @override
   TextSpan buildTextSpan({
     required BuildContext context,
@@ -94,7 +96,11 @@ class CodeText.fromValue(super.value, final String Function() language)
         withComposing: withComposing,
       );
     }
-    return highlight(context, text, language: language());
+    final of = (text, language(), context.ws, monoStyle(context));
+    if (_shown case final shown? when shown.of == of) return shown.span;
+    final span = highlight(context, text, language: language());
+    _shown = (of: of, span: span);
+    return span;
   }
 }
 

@@ -211,7 +211,7 @@ extension MultiModelSend on ThreadSession {
     ];
     final before = _tried[key];
     final same = before == null || listEquals(before.sent, sent);
-    var thread = before?.thread ?? _newThreadId();
+    var thread = before?.thread ?? newThreadId();
     if (before != null) {
       final there = before.at == at
           ? host
@@ -223,7 +223,7 @@ extension MultiModelSend on ThreadSession {
         if (same) return thread;
         throw _AlreadyStarted(thread, before.at, found.root);
       }
-      thread = before.at == at ? found.thread : _newThreadId();
+      thread = before.at == at ? found.thread : newThreadId();
     }
     _tried[key] = (
       thread: thread,

@@ -6,6 +6,27 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/editing/line_field.dart';
 import 'package:liquid/src/theme/theme.dart';
 
+List<String> heardAnnouncements() {
+  final heard = <String>[];
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  messenger.setMockMessageHandler('flutter/accessibility', (message) async {
+    final event =
+        const StandardMessageCodec().decodeMessage(message)!
+            as Map<Object?, Object?>;
+    if (event['type'] == 'announce') {
+      heard.add(
+        (event['data']! as Map<Object?, Object?>)['message']! as String,
+      );
+    }
+    return null;
+  });
+  addTearDown(
+    () => messenger.setMockMessageHandler('flutter/accessibility', null),
+  );
+  return heard;
+}
+
 Future<void> undo(WidgetTester tester) => chord(tester, .metaLeft, .keyZ);
 
 Future<void> tabTo(WidgetTester tester, Finder target) async {

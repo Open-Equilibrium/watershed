@@ -27,6 +27,10 @@ pub enum Write {
     Forget {
         attachment: AttachmentId,
     },
+    Remember {
+        key: String,
+        value: Option<String>,
+    },
 }
 
 pub trait Store {
@@ -35,6 +39,7 @@ pub trait Store {
     fn clear_log(&mut self) -> Result<(), Error>;
     fn migrate(&mut self, writes: &[Write]) -> Result<(), Error>;
     fn history(&mut self, before: Option<&ActionId>, limit: usize) -> Result<Vec<Action>, Error>;
+    fn action(&mut self, id: &ActionId) -> Result<Option<Action>, Error>;
     fn reviews(&mut self) -> Result<Vec<Action>, Error>;
     fn history_of(
         &mut self,
@@ -62,6 +67,7 @@ pub trait Store {
     fn attachment_size(&mut self, attachment: &AttachmentId) -> Result<Option<u64>, Error>;
     fn part(&mut self, attachment: &AttachmentId, index: u64) -> Result<Option<Vec<u8>>, Error>;
     fn remembered(&mut self, key: &str) -> Result<Option<String>, Error>;
+    fn remembered_under(&mut self, prefix: &str) -> Result<Vec<(String, String)>, Error>;
     fn remember(&mut self, key: &str, value: Option<&str>, most: usize) -> Result<(), Error>;
     fn source_path(&mut self, source: &SourceId) -> Result<Option<String>, Error>;
     fn locate(&mut self, source: &SourceId, path: &str) -> Result<(), Error>;
@@ -106,6 +112,17 @@ impl MemoryStore {
     }
 
     #[cfg(test)]
+    pub(crate) fn index_entries(&self) -> Vec<String> {
+        let mut entries: Vec<String> = self
+            .search
+            .iter()
+            .map(|(found, id, entry)| format!("{} {id} {entry:?}", found.key()))
+            .collect();
+        entries.sort();
+        entries
+    }
+
+    #[cfg(test)]
     pub(crate) fn spoil(&mut self, document: &Document) {
         self.chunks
             .insert(document.clone(), vec![b"spoiled".to_vec()]);
@@ -132,6 +149,9 @@ impl MemoryStore {
                 }
                 Write::Forget { attachment } => {
                     self.forget(attachment)?;
+                }
+                Write::Remember { key, value } => {
+                    self.remember(key, value.as_deref(), crate::MAX_DEVICE_VALUES)?;
                 }
             }
         }
@@ -227,6 +247,10 @@ impl Store for MemoryStore {
             .collect())
     }
 
+    fn action(&mut self, id: &ActionId) -> Result<Option<Action>, Error> {
+        Ok(self.actions.iter().find(|action| action.id == *id).cloned())
+    }
+
     fn history(&mut self, before: Option<&ActionId>, limit: usize) -> Result<Vec<Action>, Error> {
         self.older(before, limit, |_| true)
     }
@@ -317,6 +341,14 @@ impl Store for MemoryStore {
             .iter()
             .find(|(kept, _)| kept == key)
             .map(|(_, value)| value.clone()))
+    }
+
+    fn remembered_under(&mut self, prefix: &str) -> Result<Vec<(String, String)>, Error> {
+        let kept = self
+            .device
+            .iter()
+            .filter(|(key, _)| key.starts_with(prefix));
+        Ok(kept.cloned().collect())
     }
 
     fn remember(&mut self, key: &str, value: Option<&str>, most: usize) -> Result<(), Error> {

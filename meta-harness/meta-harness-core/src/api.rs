@@ -17,7 +17,7 @@ pub const API_HEADER: &str = "meta-harness-api";
 
 pub const PAIRING_HEADER: &str = "meta-harness-pairing";
 
-pub const API_VERSION: u32 = 46;
+pub const API_VERSION: u32 = 47;
 
 pub const UNKNOWN_REQUEST: &str = "Meta-Harness does not understand this request";
 
@@ -229,7 +229,7 @@ pub(crate) enum HostCall {
     LookupRepository {
         repository: String,
     },
-    Threads,
+    ThreadsSince(Option<String>),
     SearchThreads {
         query: String,
     },
@@ -293,6 +293,7 @@ pub(crate) enum HostsCall {
 #[serde(rename_all = "snake_case")]
 pub(crate) enum ProjectCall {
     Threads,
+    Find,
     Start(StartThread),
     Open(String),
     OnlyThreadInWorktree(Box<ThreadSummary>),
