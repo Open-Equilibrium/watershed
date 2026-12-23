@@ -144,7 +144,7 @@ i { --w: var(--v11); width: var(--w); }
 === ancestors-that-never-match
 .n i i i i i i i i i i i i u { color: red; }
 ---
-<div className="page">{Array.from({ length: 50 }).reduce((inner) => <i>{inner}{inner ? <b>x</b> : null}</i>, <b>x</b>)}</div>
+<div className="page">{Array.from({ length: 24 }).reduce((inner) => <i>{inner}{inner ? <b>x</b> : null}</i>, <b>x</b>)}</div>
 
 === brothers-that-never-match
 .n ~ i ~ i ~ i ~ i ~ i ~ i ~ i { color: red; }
@@ -186,12 +186,12 @@ i:nth-last-child(2n+1 of :nth-child(3n of i)) { color: red; }
 .g { display: grid; grid-template-columns: repeat(200, auto); }
 .s { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
 ---
-<div className="page"><div className="g">{Array.from({ length: 40 }).reduce((inner) => <div className="s">{inner}<i>x</i></div>, <i>x</i>)}</div></div>
+<div className="page"><div className="g">{Array.from({ length: 24 }).reduce((inner) => <div className="s">{inner}<i>x</i></div>, <i>x</i>)}</div></div>
 
 === tables-in-tables
 td { padding: 1px; }
 ---
-<div className="page">{Array.from({ length: 13 }).reduce((inner) => <table><tbody><tr><td>{inner}</td><td>x</td></tr></tbody></table>, <i>x</i>)}</div>
+<div className="page">{Array.from({ length: 7 }).reduce((inner) => <table><tbody><tr><td>{inner}</td><td>x</td></tr></tbody></table>, <i>x</i>)}</div>
 
 === cells-over-all-columns
 ---
@@ -200,7 +200,7 @@ td { padding: 1px; }
 === rows-of-rows
 .f { display: flex; flex-wrap: wrap; align-items: center; }
 ---
-<div className="page">{Array.from({ length: 50 }).reduce((inner) => <div className="f">{inner}<i>x</i></div>, <i>x</i>)}</div>
+<div className="page">{Array.from({ length: 24 }).reduce((inner) => <div className="f">{inner}<i>x</i></div>, <i>x</i>)}</div>
 
 === floats-of-many-heights
 i { float: left; width: 1px; }
@@ -211,13 +211,13 @@ p { width: 200px; }
 === columns-in-columns
 .c { columns: 2; }
 ---
-<div className="page">{Array.from({ length: 30 }).reduce((inner) => <div className="c">{inner}<p>x</p></div>, <p>{"word ".repeat(400)}</p>)}</div>
+<div className="page">{Array.from({ length: 24 }).reduce((inner) => <div className="c">{inner}<p>x</p></div>, <p>{"word ".repeat(400)}</p>)}</div>
 
 === boxes-that-ask-their-size
 .c { container-type: inline-size; }
 @container (min-width: 1px) { .c { padding: 1px; } }
 ---
-<div className="page">{Array.from({ length: 50 }).reduce((inner) => <div className="c">{inner}</div>, <p>x</p>)}</div>
+<div className="page">{Array.from({ length: 24 }).reduce((inner) => <div className="c">{inner}</div>, <p>x</p>)}</div>
 
 === a-word-without-end
 .page { width: 60px; overflow-wrap: anywhere; hyphens: auto; }

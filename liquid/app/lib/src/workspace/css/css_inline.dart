@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/widgets.dart' show StringCharacters;
+import 'package:flutter/widgets.dart' show CharacterRange, StringCharacters;
 
 import 'css_bidi.dart';
 import 'css_box.dart';
@@ -13,6 +13,7 @@ import 'css_symbols.dart';
 import 'css_value.dart';
 
 const _slack = 0.01;
+const _context = 32;
 
 final class const Unit(
   final int piece, {
@@ -415,8 +416,10 @@ final class LineBreaker(
     final piece = pieces[unit.piece];
     final shaped = shaper.shape(piece.text, piece.style);
     var at = unit.from;
-    for (final part in piece.text.substring(unit.from, unit.to).characters) {
-      final next = at + part.length;
+    final range = CharacterRange.at(piece.text, unit.from);
+    while (at < unit.to && range.moveNext()) {
+      final end = range.stringBeforeLength + range.current.length;
+      final next = math.min(end, unit.to);
       final fits = shaped.between(unit.from, next) <= room + _slack;
       if (!fits && (at > unit.from || !some)) break;
       at = next;
@@ -601,13 +604,15 @@ final class LineBreaker(
     if (kind != .text || unit.from == 0 || unit.from >= unit.to) {
       return 0;
     }
-    final first = text.substring(unit.from, unit.to).characters.first.length;
-    final after = unit.from + first;
-    final near = text.substring(after, math.min(text.length, after + 16));
-    final next = near.characters.firstOrNull;
+    int ahead(int count) {
+      final range = CharacterRange.at(text, unit.from)..moveNext(count);
+      return range.stringBeforeLength + range.current.length;
+    }
+
+    final first = math.min(ahead(1), unit.to) - unit.from;
     final own = text.substring(
       unit.from,
-      math.max(unit.to, after + (next?.length ?? 0)),
+      math.min(ahead(_context), math.max(unit.to, ahead(2))),
     );
     return shaper.shape(own, style).between(0, first) -
         shaper.shape(text, style).between(unit.from, unit.from + first);
