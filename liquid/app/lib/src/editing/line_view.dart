@@ -481,10 +481,16 @@ class _RenderWhole extends RenderProxyBox {
 
   @override
   void performLayout() {
-    _layers = min(window(), _total);
-    child!.layout(
-      BoxConstraints.tightFor(width: constraints.maxWidth, height: _layers),
-    );
+    for (
+      var fits = false;
+      !fits;
+      fits = _layers >= min(window(), _total) - precisionErrorTolerance
+    ) {
+      _layers = min(window(), _total);
+      child!.layout(
+        BoxConstraints.tightFor(width: constraints.maxWidth, height: _layers),
+      );
+    }
     size = constraints.constrain(Size(constraints.maxWidth, _total));
     settle();
   }

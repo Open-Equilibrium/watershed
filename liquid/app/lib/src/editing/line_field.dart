@@ -542,9 +542,18 @@ class LineFieldState extends State<LineField>
     ).shift(_corner(line));
   }
 
-  Rect? get caretRect => _value.selection.isValid
-      ? rectAt(_value.selection.extentOffset, _value.selection.affinity)
-      : null;
+  Rect? get caretRect {
+    final TextSelection(:isValid, :extentOffset, :affinity) = _value.selection;
+    final box = _box;
+    if (!isValid || box == null) return null;
+    return rectAt(extentOffset, affinity) ??
+        MatrixUtils.transformRect(
+          box.getTransformTo(null),
+          _guessed(_lines.lineAt(extentOffset)),
+        );
+  }
+
+  Rect _guessed(int line) => _corner(line) & Size(1, _lineHeight);
 
   Rect? rectAt(int offset, [TextAffinity? affinity]) {
     final rect = _localRect(offset, affinity);
@@ -847,8 +856,7 @@ class LineFieldState extends State<LineField>
           ? _localRect(range.start, _value.selection.affinity)
           : null;
       if (_whole) {
-        final at = rect ?? Rect.fromLTWH(0, _corner(line).dy, 1, _lineHeight);
-        _box?.showOnScreen(rect: at);
+        _box?.showOnScreen(rect: rect ?? _guessed(line));
         if (rect != null) return _revealSideways(rect);
         if (tries > 0) _reveal(range, alignment, tries - 1);
         return;
