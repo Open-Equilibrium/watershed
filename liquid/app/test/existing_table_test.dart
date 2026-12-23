@@ -2,14 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/theme/icons.dart';
-import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_workspace.dart';
 import 'focus_kit.dart';
-import 'page_kit.dart';
+import 'core_kit.dart';
 
 void main() {
-  final kit = PageKit();
+  final kit = CoreKit();
 
   Future<String> secondPage() async {
     final made = await kit.workspace.apply(
@@ -55,8 +54,11 @@ void main() {
     await kit.show(tester, [const TextPart('')]);
     final review = await secondPage();
     await addTable(tester, 'Expenses');
-    final expenses = kit.fake.tables.single.id;
-    const sort = BridgeSort(field: 'amount', descending: true);
+    final expenses = kit.core.tables.single.id;
+    final sort = BridgeSort(
+      field: kit.core.database(expenses).fields.first.id,
+      descending: true,
+    );
     await kit.workspace.apply(
       mutation(
         .addTableView,
@@ -88,13 +90,13 @@ void main() {
   ) async {
     await kit.show(tester, [const TextPart('')]);
     await addTable(tester, 'Expenses');
-    kit.fake.deferReads(.tableViews);
+    kit.core.deferReads(.tableViews);
     await slash(tester, 'table');
     await key(tester, .arrowDown);
     await tester.sendKeyEvent(.enter);
     await tester.pump();
     expectOne(find.text('Add a View of “Expenses”'));
-    kit.fake.deferred!.single.complete();
+    kit.core.deferred!.single.complete();
     await tester.pumpAndSettle();
     expectNone(find.text('Add a View of “Expenses”'));
     expect(kit.applied(.addTableView), hasLength(1));
@@ -105,7 +107,7 @@ void main() {
       'answer', (tester) async {
     await kit.show(tester, [const TextPart('')]);
     await addTable(tester, 'Expenses');
-    final expenses = kit.fake.tables.single.id;
+    final expenses = kit.core.tables.single.id;
     await kit.workspace.apply(
       mutation(
         .addTableView,
@@ -115,13 +117,13 @@ void main() {
         tabs: [tabOf(.table, name: 'By amount')],
       ),
     );
-    kit.fake.deferReads(.tableViews);
+    kit.core.deferReads(.tableViews);
     await slash(tester, 'table');
     await key(tester, .arrowDown);
     await tester.sendKeyEvent(.enter);
     await tester.pump();
     expectNone(find.text('Or copy the tabs of'));
-    kit.fake.resumeReads();
+    kit.core.resumeReads();
     await tester.pumpAndSettle();
     expectOne(find.text('Or copy the tabs of'));
     await key(tester, .enter);
@@ -131,9 +133,9 @@ void main() {
   testWidgets('Change Table… in a View\'s actions points it at another Table, '
       'marking the current one', (tester) async {
     await kit.show(tester, [TablePart(expenses)]);
-    final table = kit.fake.tables.single.id;
+    final table = kit.core.tables.single.id;
     await addTable(tester, 'Trips');
-    final trips = kit.fake.tables.last.id;
+    final trips = kit.core.tables.last.id;
     await tap(tester, find.byKey(const Key('view actions')));
     await tap(tester, find.text('Change Table…'));
     expectOne(picker);
@@ -144,10 +146,7 @@ void main() {
     await tap(tester, find.byKey(Key('table $trips')));
     final changed = kit.applied(.setViewTable).single;
     expect((changed.page, changed.block), (kit.page, trips));
-    expect(
-      kit.fake.views[kit.page]!.where((view) => view.block == trips),
-      hasLength(1),
-    );
+    expect(kit.views.where((view) => view.block == trips), hasLength(1));
     await tester.pumpAndSettle();
     expectOne(find.textContaining('Table: Trips'));
   });
@@ -158,7 +157,7 @@ void main() {
       const TextPart('Plan'),
       const AppPart('Fitness overview'),
     ]);
-    final app = kit.fake.apps.single.id;
+    final app = kit.core.apps.single.id;
     await slash(tester, 'app');
     expectOne(find.byKey(const Key('app picker')));
     expectNone(find.text('New App'));

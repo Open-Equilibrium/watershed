@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/layout_settings.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/app.dart';
+import 'package:liquid/src/editing/line_field.dart';
 import 'package:liquid/src/launch.dart';
 import 'package:liquid/src/media_type.dart';
 import 'package:liquid/src/rust/api/automation.dart';
@@ -29,6 +30,7 @@ import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'focus_kit.dart';
 import 'fake_workspace.dart';
+import 'mac_input.dart';
 
 export 'focus_kit.dart' show key;
 
@@ -42,6 +44,8 @@ class const TextPart(
 class const TablePart(
   final List<BridgeRow> rows, {
   final List<BridgeField> fields = expenseFields,
+  final String name = 'Expenses',
+  final String? hidden,
 }) extends Part;
 
 class const CodePart(final String code) extends Part;
@@ -433,6 +437,10 @@ Finder sectionText(String text) => find.byWidgetPredicate(
 SectionEditorState editorOf(WidgetTester tester, int index) =>
     tester.state<SectionEditorState>(section(index));
 
+LineFieldState fieldOf(WidgetTester tester, int index) => tester.state(
+  find.descendant(of: section(index), matching: find.byType(LineField)),
+);
+
 Future<void> place(WidgetTester tester, int index, Pos at) async {
   final editor = editorOf(tester, index);
   editor.place(at);
@@ -441,15 +449,7 @@ Future<void> place(WidgetTester tester, int index, Pos at) async {
 }
 
 Future<void> typeIn(WidgetTester tester, String typed) async {
-  final value = tester.testTextInput.editingState!;
-  final text = value['text']! as String;
-  final at = value['selectionBase']! as int;
-  tester.testTextInput.updateEditingValue(
-    TextEditingValue(
-      text: text.replaceRange(at, value['selectionExtent']! as int, typed),
-      selection: .collapsed(offset: at + typed.length),
-    ),
-  );
+  await (macOf(tester)..hear()).type(typed);
   await tester.pumpAndSettle();
 }
 

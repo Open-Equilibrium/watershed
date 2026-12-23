@@ -22,6 +22,7 @@ import 'package:liquid/src/rust/api/host_notices.dart';
 import 'package:liquid/src/rust/api/linked_thread.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
 import 'package:liquid/src/rust/api/project_settings.dart';
+import 'package:liquid/src/rust/api/provider_setup.dart';
 import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/rust/api/scheduled_tasks.dart';
 import 'package:liquid/src/rust/api/session.dart';
@@ -844,7 +845,10 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
   }
 
   @override
-  Future<BridgeModelChoice?> fallbackModel() async => fallback;
+  Future<BridgeModelChoice?> fallbackModel() async {
+    await hook('fallbackModel');
+    return fallback;
+  }
 
   @override
   Future<void> setFallbackModel(BridgeModelChoice? model) async {
@@ -994,6 +998,93 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
     calls.add('update provider $instance');
     await hook('updateProvider');
   }
+
+  final _setups = <String, BridgeProviderSetup>{};
+  final _setupNews = StreamController<String>.broadcast(sync: true);
+
+  void setUpNow(String instance, BridgeProviderSetup setup) {
+    _setups[instance] = setup;
+    _setupNews.add(instance);
+  }
+
+  @override
+  Stream<BridgeProviderSetup> providerSetup(String instance) async* {
+    calls.add('follow setup $instance');
+    await hook('providerSetup');
+    if (_setups[instance] case final setup?) yield setup;
+    yield* _setupNews.stream
+        .where((changed) => changed == instance)
+        .map((_) => _setups[instance]!);
+  }
+
+  Future<void> _asked(String name, String call) async {
+    calls.add(call);
+    await hook(name);
+  }
+
+  @override
+  Future<void> installProvider(String instance) =>
+      _asked('installProvider', 'install $instance');
+
+  @override
+  Future<void> cancelInstall(String instance, String operation) =>
+      _asked('cancelInstall', 'cancel install $instance $operation');
+
+  @override
+  Future<void> startSignIn(String instance, String? method) => _asked(
+    'startSignIn',
+    'sign in $instance${method == null ? '' : ' $method'}',
+  );
+
+  @override
+  Future<void> acceptSignIn(String instance, String flow, String step) =>
+      _asked('acceptSignIn', 'accept sign-in $instance $flow $step');
+
+  @override
+  Future<void> finishSignIn(String instance, BridgeSignInCode code) => _asked(
+    'finishSignIn',
+    'finish sign-in $instance ${code.flow} ${code.step} ${code.asked.name} '
+        '${code.pasted}',
+  );
+
+  @override
+  Future<void> cancelSignIn(String instance, String flow) =>
+      _asked('cancelSignIn', 'cancel sign-in $instance $flow');
+
+  @override
+  Future<void> signOut(String instance) =>
+      _asked('signOut', 'sign out $instance');
+
+  final addedProviders = <BridgeNewProvider>[];
+
+  @override
+  Future<void> addProvider(BridgeNewProvider provider) async {
+    await hook('addProvider');
+    addedProviders.add(provider);
+  }
+
+  @override
+  Future<void> removeProvider(String instance) =>
+      _asked('removeProvider', 'remove provider $instance');
+
+  @override
+  Future<void> setProviderEnabled(String instance, {required bool enabled}) =>
+      _asked(
+        'setProviderEnabled',
+        '${enabled ? 'enable' : 'disable'} provider $instance',
+      );
+
+  @override
+  Future<void> addProviderModel(String instance, String model) =>
+      _asked('addProviderModel', 'add model $instance $model');
+
+  @override
+  Future<void> removeProviderModel(String instance, String model) =>
+      _asked('removeProviderModel', 'remove model $instance $model');
+
+  @override
+  Future<void> unusedHomeRead(String instance) =>
+      _asked('unusedHomeRead', 'read unused home $instance');
 
   BridgeForceStop forceStopped = const BridgeForceStop(
     end: .stopped,
@@ -1598,6 +1689,30 @@ class FakeSession({@override var String id = 'thread-1'})
       'answerSecret $request ${[for (final v in values) '${v.field}=${v.value}'].join(' ')}',
     );
     await hook('answerSecret $request');
+  }
+
+  BridgeMcpSignInPage mcpSignInPage = const BridgeMcpSignInPage(
+    providerThread: 'started',
+    url: 'https://mcp.example/authorize?state=s1',
+  );
+  int mcpSignedInMs = 0;
+
+  @override
+  Future<BridgeMcpSignInPage> startMcpSignIn(String server) async {
+    calls.add('startMcpSignIn $server');
+    await hook('startMcpSignIn $server');
+    return mcpSignInPage;
+  }
+
+  @override
+  Future<int> finishMcpSignIn(
+    String server,
+    String providerThread,
+    String address,
+  ) async {
+    calls.add('finishMcpSignIn $server $providerThread $address');
+    await hook('finishMcpSignIn $server');
+    return mcpSignedInMs;
   }
 
   @override
@@ -3179,6 +3294,7 @@ BridgeItem item(
   List<BridgeAttachment> files = const [],
   List<BridgeMediaSize> sizes = const [],
   bool freshSession = false,
+  BridgeMcpSignIn? mcpSignIn,
 }) => BridgeItem(
   id: id,
   kind: kind,
@@ -3204,6 +3320,7 @@ BridgeItem item(
   files: files,
   sizes: sizes,
   freshSession: freshSession,
+  mcpSignIn: mcpSignIn,
 );
 
 BridgeTaskStep step(String text, BridgeStepStatus status) =>

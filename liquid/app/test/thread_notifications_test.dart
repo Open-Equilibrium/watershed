@@ -14,7 +14,7 @@ import 'package:liquid/src/workspace/workspace_state.dart';
 import 'chat_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
-import 'page_kit.dart';
+import 'core_kit.dart';
 
 class _System() implements SystemNotifications {
   final log = <String>[];
@@ -228,7 +228,7 @@ void main() {
 
   testWidgets('an alert opens its thread in a tab of its own, and none shows '
       'for a thread in the shown tab or on the shown Page', (tester) async {
-    final kit = PageKit();
+    final kit = CoreKit();
     final host = FakeAgentHost()
       ..threadList = [
         threadOf('one', title: 'Fix login', running: true),

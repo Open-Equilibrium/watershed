@@ -4,18 +4,18 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/sidebar.dart';
 
 import 'focus_kit.dart';
-import 'page_kit.dart';
+import 'core_kit.dart';
 
 void main() {
-  final kit = PageKit(statusBar: true);
+  final kit = CoreKit(statusBar: true);
 
   Future<void> show(WidgetTester tester) =>
       kit.show(tester, const [], fresh: true);
 
-  String area() => kit.fake.areas.single.id;
+  String area() => kit.core.areas.single.id;
 
   List<String> titles() => [
-    for (final page in kit.fake.pages[area()]!) page.title,
+    for (final page in kit.core.pagesOf(area())) page.title,
   ];
 
   Finder inSidebar(String text) =>

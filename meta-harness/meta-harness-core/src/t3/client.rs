@@ -522,7 +522,11 @@ fn reason_of(cause: &Value) -> (String, Value) {
         .clone()
         .find_map(|reason| {
             let taken = (reason["threadIdTaken"] == true).then_some(THREAD_ID_TAKEN);
-            let text = taken.or(reason["message"].as_str()).or(reason.as_str())?;
+            let setup = (reason["_tag"] == "ProviderSetupError").then_some(&reason["detail"]);
+            let text = taken
+                .or(reason["message"].as_str())
+                .or(setup.and_then(Value::as_str))
+                .or(reason.as_str())?;
             Some((text.to_owned(), reason.clone()))
         })
         .unwrap_or_else(|| {

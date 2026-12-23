@@ -9,8 +9,8 @@ use serde::Deserialize;
 use crate::config::{
     Action, ApplyReport, Block, BlockState, Blocks, Catalog, Current, Follows, HostSets, LogEntry,
     MAX_ENTRIES, MAX_SUMMARY, Managed, Proposal, Proposed, ServerTools, Sets, ValueKind, Versions,
-    apply, check_blocks, check_change, check_size, check_text, desired, diff_blocks, json,
-    server_tools, sets, shared, tools, values, versions,
+    apply, check_blocks, check_change, check_size, check_text, desired, diff_blocks,
+    instance_homes, json, server_tools, sets, shared, tools, values, versions,
 };
 use crate::thread_sets::{self, Binding, Offered};
 
@@ -48,13 +48,14 @@ impl Store {
         }
         let tx = db.transaction().map_err(failed)?;
         tx.execute_batch(&format!(
-            "{SCHEMA} {} {} {} {} {} {} {} {} {} {} {} {}",
+            "{SCHEMA} {} {} {} {} {} {} {} {} {} {} {} {} {}",
             crate::hosts::SCHEMA,
             crate::agents::SCHEMA,
             crate::arrival::SCHEMA,
             values::SCHEMA,
             desired::SCHEMA,
             sets::SCHEMA,
+            instance_homes::SCHEMA,
             shared::SCHEMA,
             tools::SCHEMA,
             versions::SCHEMA,
@@ -477,7 +478,7 @@ fn followed_sets(db: &Connection) -> Result<Option<Sets>, String> {
     }))
 }
 
-fn current(db: &Connection) -> Result<Current, String> {
+pub(crate) fn current(db: &Connection) -> Result<Current, String> {
     let (revision, blocks): (i64, String) = db
         .query_row(
             "SELECT number, blocks FROM revision ORDER BY number DESC LIMIT 1",

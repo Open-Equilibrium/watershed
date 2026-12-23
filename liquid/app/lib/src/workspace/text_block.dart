@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../editing/text_change.dart';
 import '../rust/api/workspace.dart';
 import '../text.dart';
 import 'history_dialog.dart' show LiveFocusNode;
@@ -93,16 +94,9 @@ abstract class TextBlockState<T extends PageBlock>(
     _edits = EditChain();
     setState(() {
       if (composing && from != null) {
-        if (text != from) showValue(joined(from, controller.value, text));
+        if (text != from) showValue(joined(from, controller.value, text).value);
       } else if (controller.text != text) {
-        showValue(
-          TextEditingValue(
-            text: text,
-            selection: .collapsed(
-              offset: controller.selection.baseOffset.clamp(0, text.length),
-            ),
-          ),
-        );
+        showValue(joined(controller.text, controller.value, text).value);
       }
       received(answer);
     });

@@ -5,20 +5,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/chat_view.dart';
-import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/page_view.dart';
 import 'package:liquid/src/agent/sidebar.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
-import 'page_kit.dart';
+import 'core_kit.dart';
 
 const readOnly = 'the replica is read-only';
 const refusal = 'Liquid did not save this change: the replica is read-only';
 
 void main() {
-  final kit = PageKit(statusBar: true);
+  final kit = CoreKit(statusBar: true);
 
   Future<void> show(WidgetTester tester, {SessionState? session}) async {
     if (session != null) {
@@ -35,8 +34,8 @@ void main() {
   Finder title() => find.byKey(const Key('page-title'));
   String shownTitle(WidgetTester tester) =>
       tester.widget<TextField>(title()).controller!.text;
-  String storedTitle() => kit.fake.pages.values.single.single.title;
-  String pageId() => kit.fake.pages.values.single.single.id;
+  String storedTitle() => kit.pages.single.title;
+  String pageId() => kit.pages.single.id;
   Finder inSidebar(String text) =>
       inside(find.byType(Sidebar), find.text(text));
   Future<void> typeTitle(WidgetTester tester, String text) async {
@@ -79,21 +78,8 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  void renameElsewhere(String title) {
-    final MapEntry(key: area, value: pages) = kit.fake.pages.entries.single;
-    final page = pages.single;
-    kit.fake.pages[area] = [
-      BridgePage(
-        id: page.id,
-        parent: page.parent,
-        title: title,
-        icon: page.icon,
-        template: page.template,
-        protected: page.protected,
-      ),
-    ];
-    kit.fake.announce(BridgeResource(kind: .pages, area: area, page: page.id));
-  }
+  void renameElsewhere(String title) =>
+      kit.change(mutation(.renamePage, page: pageId(), text: title));
 
   Future<void> renameTripToPorto(WidgetTester tester) async {
     await tester.tapAt(
@@ -107,7 +93,7 @@ void main() {
   }
 
   Map<String, String?> parentsOf(String area) => {
-    for (final source in kit.fake.sourceList[area]!) source.name: source.parent,
+    for (final source in kit.core.sourcesOf(area)) source.name: source.parent,
   };
 
   testWidgets('a ⌘Z after Liquid renames keeps the new title', (tester) async {
@@ -130,12 +116,12 @@ void main() {
       'title typed since', (tester) async {
     await show(tester);
     await tap(tester, title());
-    kit.fake.deferReads(.pages);
-    unawaited(kit.workspace.readPages(kit.fake.areas.single.id));
+    kit.core.deferReads(.pages);
+    unawaited(kit.workspace.readPages(kit.core.areas.single.id));
     await typeTitle(tester, 'A');
     await typeTitle(tester, 'AB');
 
-    kit.fake.deferred!.first.complete();
+    kit.core.deferred!.first.complete();
     await tester.pumpAndSettle();
     expect(shownTitle(tester), 'AB');
   });
@@ -153,8 +139,8 @@ void main() {
 
     await shortcut(tester, .keyN, shift: true);
     await tester.pumpAndSettle();
-    final area = kit.fake.areas.single.id;
-    expect(kit.fake.pages[area]!.map((page) => page.title), [
+    final area = kit.core.areas.single.id;
+    expect(kit.core.pagesOf(area).map((page) => page.title), [
       'Trip',
       'Budget',
       '',
@@ -162,9 +148,9 @@ void main() {
 
     await addPageInside(tester, 'Trip');
     await tester.pumpAndSettle();
-    final trip = kit.fake.pages[area]!.first.id;
-    expect(kit.fake.pages[area]![1].parent, trip);
-    expect(kit.workspace.open.value?.page, kit.fake.pages[area]![1].id);
+    final trip = kit.core.pagesOf(area).first.id;
+    expect(kit.core.pagesOf(area)[1].parent, trip);
+    expect(kit.workspace.open.value?.page, kit.core.pagesOf(area)[1].id);
     expectOne(find.bySemanticsLabel('Collapse'));
 
     await tap(tester, find.bySemanticsLabel('Collapse'));
@@ -191,28 +177,28 @@ void main() {
   Future<String> twoPages(WidgetTester tester) async {
     await show(tester);
     await typeTitle(tester, 'Trip');
-    final area = kit.fake.areas.single.id;
+    final area = kit.core.areas.single.id;
     await kit.workspace.newPage(area, show: false);
     await tester.pumpAndSettle();
-    await kit.workspace.rename(kit.fake.pages[area]!.last.id, 'Budget');
+    await kit.workspace.rename(kit.core.pagesOf(area).last.id, 'Budget');
     await tester.pumpAndSettle();
     return area;
   }
 
   testWidgets('a Page dropped on a Page row nests inside it', (tester) async {
     final area = await twoPages(tester);
-    final trip = kit.fake.pages[area]!.first.id;
+    final trip = kit.core.pagesOf(area).first.id;
     await dragRow(tester, inSidebar('Budget'), inSidebar('Trip'));
-    expect(kit.fake.pages[area]!.last.parent, trip);
+    expect(kit.core.pagesOf(area).last.parent, trip);
   });
 
   testWidgets('a Source dropped on another Source row goes after it', (
     tester,
   ) async {
     await show(tester);
-    final area = kit.fake.areas.single.id;
-    await kit.fake.addSource(area: area, path: '/Users/benni/bank.csv');
-    await kit.fake.addSource(area: area, path: '/Users/benni/notes.md');
+    final area = kit.core.areas.single.id;
+    kit.core.addSource('bank.csv');
+    kit.core.addSource('notes.md');
     await tester.pumpAndSettle();
 
     await dragRow(tester, inSidebar('bank.csv'), inSidebar('notes.md'));
@@ -248,31 +234,31 @@ void main() {
   ) async {
     await show(tester);
     await tap(tester, title());
-    kit.fake.gate = Completer<void>();
-    kit.fake.gatedKinds = {.renamePage};
-    kit.fake.deferReads(.pages);
+    kit.core.gate = Completer<void>();
+    kit.core.gatedKinds = {.renamePage};
+    kit.core.deferReads(.pages);
     await tester.enterText(title(), 'Porto');
     await tester.pump();
-    unawaited(kit.workspace.readPages(kit.fake.areas.single.id));
+    unawaited(kit.workspace.readPages(kit.core.areas.single.id));
     await tester.pump();
 
-    kit.fake.deferred!.single.complete();
+    kit.core.deferred!.single.complete();
     await tester.pumpAndSettle();
     expect(shownTitle(tester), 'Porto');
     expectOne(inSidebar('Porto'));
 
-    kit.fake.gate!.complete();
+    kit.core.gate!.complete();
     await tester.pumpAndSettle();
     expect(storedTitle(), 'Porto');
   });
 
   testWidgets('a refused rename shows the stored title', (tester) async {
     await show(tester);
-    kit.fake.deferReads(.pages);
+    kit.core.deferReads(.pages);
     await typeInto(tester, title(), 'P');
-    kit.fake.refuseNext = 1;
+    kit.core.refuseNext = 1;
     await typeInto(tester, title(), 'Pl');
-    kit.fake.resumeReads();
+    kit.core.resumeReads();
     await tester.pumpAndSettle();
     expect(storedTitle(), 'P');
     expect(shownTitle(tester), 'P');
@@ -284,7 +270,7 @@ void main() {
   ) async {
     await show(tester);
     await tap(tester, title());
-    kit.fake.ackGate = Completer<void>();
+    kit.core.ackGate = Completer<void>();
     await typeInto(tester, title(), 'Porto');
     expect(storedTitle(), 'Porto');
 
@@ -292,7 +278,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(shownTitle(tester), 'Porto');
 
-    kit.fake.ackGate!.complete();
+    kit.core.ackGate!.complete();
     await tester.pumpAndSettle();
     expect(shownTitle(tester), 'Lisbon');
     expectOne(inSidebar('Lisbon'));
@@ -302,16 +288,16 @@ void main() {
       'local rename settled shows the stored title', (tester) async {
     await show(tester);
     await tap(tester, title());
-    kit.fake.ackGate = Completer<void>();
+    kit.core.ackGate = Completer<void>();
     await typeInto(tester, title(), 'Porto');
 
-    kit.fake.deferReads(.pages);
+    kit.core.deferReads(.pages);
     renameElsewhere('Lisbon');
     await tester.pump();
-    kit.fake.ackGate!.complete();
+    kit.core.ackGate!.complete();
     await tester.pumpAndSettle();
 
-    kit.fake.resumeReads();
+    kit.core.resumeReads();
     await tester.pumpAndSettle();
     expect(shownTitle(tester), 'Lisbon');
   });
@@ -333,7 +319,7 @@ void main() {
     final notices = <String>[];
     kit.workspace.notify = (level, text, {undo, open}) => notices.add(text);
     await typeTitle(tester, 'Trip');
-    kit.fake.refuseNext = 1;
+    kit.core.refuseNext = 1;
     await renameTripToPorto(tester);
     expect(storedTitle(), 'Trip');
     expect(shownTitle(tester), 'Trip');

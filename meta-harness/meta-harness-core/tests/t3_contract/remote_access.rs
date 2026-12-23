@@ -86,6 +86,7 @@ async fn remote_access_checks_ports_pairing_names_and_handshake_limits_after_a_b
             .is_err()
     );
     assert!(device.hosts().await.is_err());
+    providers::setup(&local, &device, &home).await;
 
     drop(local);
     service.stop().await;
@@ -121,6 +122,7 @@ async fn remote_access_checks_ports_pairing_names_and_handshake_limits_after_a_b
         host.status().await.is_err(),
         "a host asks for a T3 pairing code only"
     );
+    providers::refused_to_hosts(&host).await;
     assert!(
         !host
             .t3_pairing("Other machine")

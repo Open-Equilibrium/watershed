@@ -7,10 +7,10 @@ import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'chat_kit.dart';
 import 'fake_backend.dart';
-import 'page_kit.dart';
+import 'core_kit.dart';
 
 void main() {
-  final kit = PageKit();
+  final kit = CoreKit();
   setUp(readPlainMarkdown);
 
   FakeSession talk(String title, int messages) => FakeSession()
@@ -33,9 +33,13 @@ void main() {
     await kit.show(tester, const [], session: session);
     final workspace = kit.workspace;
     final area = workspace.areas.value.first.id;
-    for (final (id, lines) in [('long', 200), ('short', 1)]) {
+    final (long, short) = (newId(), newId());
+    for (final (id, title, lines) in [
+      (long, 'Long', 200),
+      (short, 'Short', 1),
+    ]) {
       await workspace.apply(
-        mutation(.createPage, area: area, text: id, id: id),
+        mutation(.createPage, area: area, text: title, id: id),
       );
       await workspace.apply(
         mutation(
@@ -57,11 +61,11 @@ void main() {
       matching: find.byType(Scrollable),
     );
 
-    workspace.open.value = OpenPage(area, 'long');
+    workspace.open.value = OpenPage(area, long);
     await tester.pumpAndSettle();
     position(inPage().first).jumpTo(1200);
     await tester.pumpAndSettle();
-    workspace.openAside!(() => workspace.open.value = OpenPage(area, 'short'));
+    workspace.openAside!(() => workspace.open.value = OpenPage(area, short));
     await tester.pumpAndSettle();
     session.showThread!();
     await session.openListed(session.recent.value.single);
@@ -76,7 +80,7 @@ void main() {
         });
     final top = tester.getTopLeft(read).dy;
 
-    workspace.open.value = OpenPage(area, 'long');
+    workspace.open.value = OpenPage(area, long);
     await tester.pumpAndSettle();
     expect(position(inPage().first).pixels, 1200);
 

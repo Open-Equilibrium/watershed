@@ -195,14 +195,13 @@ class _HistoryDialogState() extends State<HistoryDialog> {
       ),
     );
     if (!mounted || outcome == null) return;
-    final page = entry.page;
-    if (outcome.action == 'restore' && page != null) {
-      _state.pageHistory.value = page;
+    if (outcome.action == 'restore') {
+      _state.pageHistory.value = _page ?? outcome.on;
       widget.onClose();
     } else if (outcome.action == 'later') {
       _choose(
         _entries
-                .where((shown) => shown.actions.contains(outcome.later))
+                .where((shown) => shown.actions.contains(outcome.on))
                 .firstOrNull ??
             _chosen,
       );
@@ -699,7 +698,7 @@ Widget changeRow(
   );
 }
 
-typedef _Reverting = ({String action, String? later});
+typedef _Reverting = ({String action, String on});
 
 class const _RevertDialog({
   required final WorkspaceState state,
@@ -770,7 +769,7 @@ class _RevertDialogState() extends State<_RevertDialog> {
             children: const [LoadingRow()],
           );
         }
-        final page = entry.page;
+        final page = reverted.page;
         final later = reverted.laterAction;
         return ActionDialog(
           title: title,
@@ -779,26 +778,25 @@ class _RevertDialogState() extends State<_RevertDialog> {
               PrimaryButton(
                 label: 'Restore version…',
                 onPressed: () =>
-                    Navigator.of(context).pop((action: 'restore', later: null)),
+                    Navigator.of(context).pop((action: 'restore', on: page)),
               ),
             if (later != null)
               SecondaryButton(
                 label: 'Show the later change',
                 onPressed: () =>
-                    Navigator.of(context).pop((action: 'later', later: later)),
+                    Navigator.of(context).pop((action: 'later', on: later)),
               ),
           ],
           children: [
-            Text(switch (reverted.laterTitle) {
-              final title? =>
-                'It cannot be reverted cleanly: “$title” changed it later. '
-                    'Restore version returns the Page to how it was, and the '
-                    'later change stays in History.',
-              null =>
-                'It cannot be reverted cleanly: a later change touched the '
-                    'same thing. Restore version returns the Page to how it '
-                    'was, and the later change stays in History.',
-            }, style: DangerDialog.text(context)),
+            Text(
+              [
+                conflictOf(reverted),
+                if (page != null)
+                  'Restore version returns the Page to how it was, and the '
+                      'later change stays in History.',
+              ].join(' '),
+              style: DangerDialog.text(context),
+            ),
           ],
         );
       },
