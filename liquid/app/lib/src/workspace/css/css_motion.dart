@@ -37,14 +37,12 @@ double eased(Object? curve, double t) {
 double _piecewise(List<Object?> points, double t) {
   double out(int i) => number((points[i]! as List)[0]);
   double at(int i) => number((points[i]! as List)[1]);
-  for (var i = 1; i < points.length; i++) {
-    if (t <= at(i)) {
-      final span = at(i) - at(i - 1);
-      final share = span <= 0 ? 1.0 : (t - at(i - 1)) / span;
-      return out(i - 1) + (out(i) - out(i - 1)) * share;
-    }
-  }
-  return points.isEmpty ? t : out(points.length - 1);
+  if (points.length < 2) return points.isEmpty ? t : out(0);
+  final next = points.indexWhere((point) => t <= number((point! as List)[1]), 1);
+  final i = next < 0 ? points.length - 1 : next;
+  final span = at(i) - at(i - 1);
+  if (span <= 0) return out(i);
+  return out(i - 1) + (out(i) - out(i - 1)) * (t - at(i - 1)) / span;
 }
 
 const _starts = <String, Object?>{
@@ -263,16 +261,12 @@ final class Motion() {
         final values_ = values! as Json;
         if (!values_.containsKey(name)) continue;
         final place = number(offset);
-        if (place <= at) {
+        if (place <= at && place < 1) {
           (from, before, own) = (place, values_[name], ease);
         } else {
           (to, after) = (place, values_[name]);
           break;
         }
-      }
-      if (at >= 1 && from == 1) {
-        over[name] = before;
-        continue;
       }
       final span = to - from;
       final share = span <= 0 ? 1.0 : (at - from) / span;

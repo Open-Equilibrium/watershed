@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
@@ -45,7 +46,6 @@ Map<String, String> filesOf(Case item) {
         'import "./styles.css";\n'
         'export default function View() {\n'
         '  const modal = useRef(null);\n'
-        '  useEffect(() => modal.current?.showModal(), []);\n'
         '  const drawing = useRef(null);\n'
         '  const [said, say] = useState("");\n'
         '  useEffect(() => {\n'
@@ -65,10 +65,15 @@ String _view(Case item) {
       : item.view.replaceFirst('<canvas', '<canvas ref={drawing}');
   final name = item.options['modal']?.substring(1);
   if (name == null) return view;
-  return view.replaceFirst(
-    '<dialog className="$name"',
-    '<dialog ref={modal} className="$name"',
-  );
+  return view
+      .replaceFirst(
+        '<dialog className="$name"',
+        '<dialog ref={modal} className="$name"',
+      )
+      .replaceFirst(
+        ' className="page"',
+        ' className="page" onPointerDown={() => modal.current.showModal()}',
+      );
 }
 
 final class CasePage(
@@ -150,6 +155,10 @@ final class CasePage(
         ),
       ),
     );
+    await rest();
+    if (!item.options.containsKey('modal')) return;
+    await tester.tapAt(const Offset(370, 300));
+    await tester.sendKeyEvent(LogicalKeyboardKey.f1);
     await rest();
   }
 
