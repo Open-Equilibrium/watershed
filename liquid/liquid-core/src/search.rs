@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::PageId;
 
-pub const INDEX_VERSION: u32 = 6;
+pub const INDEX_VERSION: u32 = 7;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Found {
@@ -12,6 +12,7 @@ pub enum Found {
     Source,
     Row,
     Media,
+    View,
 }
 
 impl Found {
@@ -23,6 +24,7 @@ impl Found {
             Self::Source => "source",
             Self::Row => "row",
             Self::Media => "media",
+            Self::View => "view",
         }
     }
 }
@@ -46,6 +48,7 @@ pub struct Hit {
     pub id: String,
     pub page: Option<PageId>,
     pub text: String,
+    pub shown_id: Option<String>,
 }
 
 pub fn search_words(query: &str) -> Vec<String> {

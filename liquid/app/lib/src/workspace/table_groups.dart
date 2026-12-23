@@ -30,7 +30,7 @@ List<BridgeField> cardFieldsOf(
   final chosen = tab.cards;
   if (chosen == null) {
     return [
-      for (final field in fields.skip(1))
+      for (final field in fields.besideTitle)
         if (field.id != exclude) field,
     ];
   }
@@ -211,6 +211,7 @@ class const GroupHeader({
   required final bool folded,
   required final VoidCallback onToggle,
   required final NumberFormat numbers,
+  final String? note,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -243,6 +244,17 @@ class const GroupHeader({
           Flexible(child: label),
           const SizedBox(width: WsMetrics.space2),
           Text(numbers.format(count), style: compactStyle(ws.textFaint)),
+          if (note case final note?) ...[
+            const SizedBox(width: WsMetrics.space3),
+            Flexible(
+              child: Text(
+                note,
+                maxLines: 1,
+                overflow: .ellipsis,
+                style: compactStyle(ws.textMuted),
+              ),
+            ),
+          ],
         ],
       ),
     );

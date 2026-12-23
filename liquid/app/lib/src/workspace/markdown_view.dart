@@ -3,10 +3,10 @@ import 'dart:async';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_math_fork/flutter_math.dart';
 
 import '../found_text.dart';
 import '../highlight.dart';
+import '../latex.dart';
 import '../session/assistant_citation.dart';
 import '../rust/api/markdown.dart';
 import '../rust/api/section.dart';
@@ -281,7 +281,16 @@ class _MarkdownViewState() extends State<MarkdownView> {
                 BridgePastedKind.table => _table(ws, item.text),
                 BridgePastedKind.math => _framed(
                   ws,
-                  Math.tex(item.text, onErrorFallback: (_) => Text(item.text)),
+                  LatexView(
+                    item.text,
+                    instead: (problem) => switch (problem) {
+                      LatexProblem(tooLarge: true) => LatexSource(
+                        item.text,
+                        problem: problem,
+                      ),
+                      _ => Text(item.text),
+                    },
+                  ),
                 ),
               },
           ],

@@ -74,7 +74,11 @@
   --ws-motion-panel: 200ms;
   --ws-tooltip-wait: 600ms;
   --ws-glass-blur: 12px;
+  --ws-seam-blur: 7px;
+  --ws-seam-light: 1.5px;
   --ws-ease: cubic-bezier(0, 0, 0.2, 1);
+  --ws-motion-seam: 1700ms;
+  --ws-ease-seam: cubic-bezier(0.3, 0.1, 0.25, 1);
 }
 
 .theme-light {
@@ -97,6 +101,9 @@
   --ws-person: #065c6a;
   --ws-tide: #5a35c4;
   --ws-tide-under: rgba(90, 53, 196, 0.1);
+  --ws-seam: rgba(90, 53, 196, 0.75);
+  --ws-seam-glow: rgba(90, 53, 196, 0.45);
+  --ws-seam-tip: #a78bff;
   --ws-focus: #1d2026;
   --ws-key: #1d2026;
   --ws-on-key: #fefaf0;
@@ -178,6 +185,9 @@
   --ws-person: #67d5ea;
   --ws-tide: #b6a1fb;
   --ws-tide-under: rgba(182, 161, 251, 0.16);
+  --ws-seam: rgba(182, 161, 251, 0.75);
+  --ws-seam-glow: rgba(182, 161, 251, 0.45);
+  --ws-seam-tip: #f3efff;
   --ws-focus: #e6e8eb;
   --ws-key: #e6e8eb;
   --ws-on-key: #16181c;

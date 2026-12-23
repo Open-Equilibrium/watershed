@@ -14,17 +14,29 @@ bool get touchFirst => switch (defaultTargetPlatform) {
   _ => false,
 };
 
-class const TableNote({
-  super.key,
-  required final String name,
-  required final VoidCallback onOpen,
-}) extends StatelessWidget {
+class TableNote extends StatelessWidget {
+  const TableNote({super.key, required this.name, required this.onOpen})
+    : joined = null;
+
+  const TableNote.joined({
+    super.key,
+    required List<String> this.joined,
+    required this.onOpen,
+  }) : name = '';
+
+  final String name;
+  final List<String>? joined;
+  final VoidCallback onOpen;
+
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
+    final names = joined?.map(titled).join(', ');
     return Semantics(
       link: true,
-      label: 'Open the Table ${titled(name)}',
+      label: names == null
+          ? 'Open the Table ${titled(name)}'
+          : 'Choose the Tables: $names',
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
         child: GestureDetector(
@@ -34,10 +46,10 @@ class const TableNote({
           child: ExcludeSemantics(
             child: Text.rich(
               TextSpan(
-                text: 'Table: ',
+                text: names == null ? 'Table: ' : 'Tables: ',
                 children: [
                   TextSpan(
-                    text: titled(name),
+                    text: names ?? titled(name),
                     style: TextStyle(color: ws.textMuted),
                   ),
                 ],
@@ -242,6 +254,7 @@ class const DependentsList(
     final name = titled(dependent.name);
     return switch (dependent.kind) {
       .chart => 'Chart “$name”, shows no data',
+      .view => 'View “$name”, loses its rows',
       .calculation => 'Calculation “$name”, shows an error',
       .ownAutomation => 'Automation “$name”, deleted',
       .workspaceAutomation => 'Automation “$name”, turned off, needs attention',
@@ -250,6 +263,34 @@ class const DependentsList(
 }
 
 String rowCount(int rows) => '$rows ${rows == 1 ? 'row' : 'rows'}';
+
+class const ClosedTablesNote({super.key}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    return Container(
+      margin: const .only(bottom: WsMetrics.space2),
+      padding: const .symmetric(
+        horizontal: WsMetrics.space3,
+        vertical: WsMetrics.space2,
+      ),
+      decoration: roundedBox(ws.subtle),
+      child: Row(
+        spacing: WsMetrics.space2,
+        children: [
+          Icon(LucideIcons.lock, size: 14, color: ws.textMuted),
+          Expanded(
+            child: Text(
+              'Some Tables of this View are not open to you. Their rows are '
+              'left out.',
+              style: compactStyle(ws.textMuted),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 class const TablePlaceholder(final String text, {super.key})
     extends StatelessWidget {

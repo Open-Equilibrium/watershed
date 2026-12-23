@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_math_fork/flutter_math.dart';
 
 import '../../editing/line_field.dart';
 import '../../editing/line_look.dart';
 import '../../editing/line_list.dart';
 import '../../editing/lines.dart';
 import '../../editing/prose_direction.dart';
+import '../../latex.dart';
 import '../../rust/api/section.dart';
 import '../../rust/api/workspace.dart';
 import '../../theme/icons.dart';
@@ -240,11 +240,17 @@ class SectionLook(
   }
 
   Widget _formula(RegExpMatch match, TextStyle base) =>
-      _chips[(match[0], base)] ??= Math.tex(
+      _chips[(match[0], base)] ??= LatexView(
         match[1]!,
         mathStyle: .text,
         textStyle: base,
-        onErrorFallback: (_) => Text(match[0]!, style: base),
+        instead: (problem) {
+          final source = Text(match[0]!, style: base);
+          if (problem case LatexProblem(tooLarge: true, :final message)) {
+            return Tooltip(message: message, child: source);
+          }
+          return source;
+        },
       );
 
   Widget _value(BridgeMark value, Marks marks, TextStyle base) {

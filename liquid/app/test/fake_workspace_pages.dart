@@ -229,6 +229,7 @@ extension _FakePages on FakeWorkspace {
     BridgeBlockKind? kind,
     String? block,
     List<BridgeTab>? tabs,
+    List<String>? tables,
     (BridgeTile?,)? tile,
   }) => BridgeView(
     id: view.id,
@@ -237,6 +238,7 @@ extension _FakePages on FakeWorkspace {
     kind: kind ?? view.kind,
     kindName: view.kindName,
     tabs: tabs ?? view.tabs,
+    tables: tables ?? view.tables,
     tile: tile == null ? view.tile : tile.$1,
   );
 

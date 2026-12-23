@@ -3,15 +3,11 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter_math_fork/flutter_math.dart';
-import 'package:flutter_math_fork/tex.dart';
+
+import '../latex.dart';
 
 const _sharpness = 4.0;
 const _widest = 4000.0;
-const _deepest = 50;
-const _longest = 1000;
-const _settings = TexParserSettings(maxExpand: 300);
-final _macro = RegExp(r'\\(new|renew|provide)command');
 
 class const FormulasTooLarge() implements Exception;
 
@@ -21,21 +17,22 @@ class FormulaPictures() {
   var _pixels = 16000000;
 
   Future<Map<String, Object>?> draw(String tex, double size) async {
-    if (_formulas-- == 0 || tex.length > _longest) {
-      throw const FormulasTooLarge();
-    }
-    if (_macro.hasMatch(tex)) return null;
-    final EquationRowNode formula;
+    if (_formulas-- == 0) throw const FormulasTooLarge();
+    final Latex formula;
     try {
-      formula = TexParser(tex, _settings).parse();
-    } on Object {
+      formula = Latex.read(tex);
+    } on LatexProblem catch (problem) {
+      if (problem.tooLarge) throw const FormulasTooLarge();
       return null;
     }
-    _count(formula, _deepest);
+    _parts -= formula.parts;
+    if (_parts < 0) throw const FormulasTooLarge();
     final boundary = RenderRepaintBoundary();
     final view = RenderView(
       view: WidgetsBinding.instance.platformDispatcher.views.first,
-      configuration: const ViewConfiguration(),
+      configuration: const ViewConfiguration(
+        logicalConstraints: BoxConstraints(),
+      ),
       child: RenderPositionedBox(child: boundary),
     );
     final pipeline = PipelineOwner()..rootNode = view;
@@ -47,10 +44,9 @@ class FormulaPictures() {
         container: boundary,
         child: Directionality(
           textDirection: .ltr,
-          child: Math(
-            ast: SyntaxTree(greenRoot: formula),
+          child: formula.typeset(
             textStyle: TextStyle(fontSize: size, color: Colors.white),
-            onErrorFallback: (_) {
+            instead: (_) {
               readable = false;
               return const SizedBox.shrink();
             },
@@ -78,13 +74,6 @@ class FormulaPictures() {
     } finally {
       pipeline.rootNode = null;
       view.dispose();
-    }
-  }
-
-  void _count(GreenNode? part, int deeper) {
-    if (_parts-- == 0 || deeper == 0) throw const FormulasTooLarge();
-    for (final each in part?.children ?? const <GreenNode?>[]) {
-      _count(each, deeper - 1);
     }
   }
 }

@@ -249,11 +249,12 @@ void main() {
     for (final kind in BridgeFieldKind.values) {
       final made = kit.change(
         mutation(
-          .addField,
+          kind == .id ? .addIdField : .addField,
           block: kit.core.tables.single.id,
           last: true,
           text: 'New',
-          fieldKind: kind,
+          prefix: kind == .id ? 'EXP' : null,
+          fieldKind: kind == .id ? null : kind,
         ),
       );
       final change = await kit.workspace.workspace.entryChanges(

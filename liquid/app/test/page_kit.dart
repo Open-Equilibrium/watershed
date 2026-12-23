@@ -448,8 +448,12 @@ Future<void> place(WidgetTester tester, int index, Pos at) async {
   await tester.pump();
 }
 
+void strike(WidgetTester tester, String typed) {
+  (macOf(tester)..hear()).type(typed);
+}
+
 Future<void> typeIn(WidgetTester tester, String typed) async {
-  await (macOf(tester)..hear()).type(typed);
+  strike(tester, typed);
   await tester.pumpAndSettle();
 }
 
