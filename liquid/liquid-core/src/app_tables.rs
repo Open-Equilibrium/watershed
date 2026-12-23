@@ -9,6 +9,7 @@ use crate::app::{
     CONNECTIONS, Declaration, DeclaredField, DeclaredTable, ENTRY, OWNING_APP, kind_of,
     read_connections, read_files,
 };
+use crate::assign::agent_name;
 use crate::model::{self, TABLES};
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
@@ -196,7 +197,7 @@ impl<S: Store> Workspace<S> {
     fn narrowed_links(&mut self, table: &BlockId, known: &DeclaredTable) -> Result<Links, Error> {
         let database = self.database(table)?.ok_or(Error::NotFound)?;
         let mut live = HashMap::new();
-        for field in &database.fields {
+        for field in declarable(&database) {
             let narrows = |declared: &DeclaredField| {
                 declared.name == field.name && !holds_several(declared) && field.several
             };
@@ -214,7 +215,7 @@ impl<S: Store> Workspace<S> {
         let links = self.narrowed_links(table, known)?;
         let (_, index) = self.table_index(table)?;
         let mut drops = Vec::new();
-        for field in &database.fields {
+        for field in declarable(&database) {
             let holds = |option: Option<&Cell>| {
                 index.entries().any(|(_, cells)| match option {
                     Some(cell) => {
@@ -268,6 +269,13 @@ impl<S: Store> Workspace<S> {
 
 type Links = HashMap<FieldId, HashSet<String>>;
 
+fn declarable(database: &database::Database) -> impl Iterator<Item = &database::Field> {
+    database
+        .fields
+        .iter()
+        .filter(|field| field.kind != FieldKind::Agent)
+}
+
 fn declare_fields(
     doc: &mut AutoCommit,
     index: &mut database::Index,
@@ -278,7 +286,7 @@ fn declare_fields(
     targets: &mut Vec<BlockId>,
 ) -> Result<(), Error> {
     let current = database::read(doc, table)?.ok_or(Error::NotFound)?;
-    for field in &current.fields {
+    for field in declarable(&current) {
         if !known
             .fields
             .iter()
@@ -289,10 +297,7 @@ fn declare_fields(
     }
     for declared in &known.fields {
         let kind = kind_of(&declared.kind)?;
-        let existing = current
-            .fields
-            .iter()
-            .find(|field| field.name == declared.name);
+        let existing = declarable(&current).find(|field| field.name == declared.name);
         let (field, options) = match existing {
             Some(field) => {
                 let several = holds_several(declared);
@@ -321,6 +326,12 @@ fn declare_fields(
             let target = ids.get(&declared.table).ok_or(Error::NotFound)?;
             database::set_link(doc, table, &field, Some(target))?;
             targets.push(target.clone());
+        }
+    }
+    let names = || known.fields.iter().map(|field| field.name.as_str());
+    for field in &current.fields {
+        if field.kind == FieldKind::Agent && names().any(|name| name == field.name) {
+            database::rename_field(doc, table, &field.id, &agent_name(names()))?;
         }
     }
     Ok(())
