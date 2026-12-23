@@ -77,12 +77,21 @@ fn inside(cluster: &str) -> bool {
     matches!(letter, '-' | '_') || letter.is_alphanumeric() && joins()
 }
 
+fn hangul(cluster: &str) -> bool {
+    cluster.starts_with(|letter| {
+        matches!(letter, '\u{1100}'..='\u{11ff}' | '\u{3130}'..='\u{318f}'
+            | '\u{a960}'..='\u{a97f}' | '\u{ac00}'..='\u{d7ff}' | '\u{ffa0}'..='\u{ffdc}')
+    })
+}
+
 fn named_in(text: &str) -> impl Iterator<Item = &str> {
     text.match_indices('@')
         .filter(|(at, _)| !text[..*at].graphemes(true).next_back().is_some_and(inside))
         .map(|(at, sign)| {
             let rest = &text[at + sign.len()..];
-            let name = rest.graphemes(true).take_while(|cluster| inside(cluster));
+            let name = rest
+                .graphemes(true)
+                .take_while(|cluster| inside(cluster) && !hangul(cluster));
             &rest[..name.map(str::len).sum()]
         })
         .filter(|name| !name.is_empty())
