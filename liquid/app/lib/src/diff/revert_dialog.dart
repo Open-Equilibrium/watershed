@@ -11,10 +11,11 @@ Future<void> confirmRevert(
   int turn,
 ) async {
   if (thread.status.value != RunStatus.idle) return;
-  final kept = thread.turns.value
+  final shown = thread.turns.value
       .where((shown) => shown.number == turn)
-      .firstOrNull
-      ?.revertible;
+      .firstOrNull;
+  final kept =
+      shown?.revertible ?? (shown != null && shown.checkpoint ? .files : null);
   const rewinds =
       'Rewind chat to before this message. Your prompt and attachments return to '
       'the composer.';
@@ -23,7 +24,11 @@ Future<void> confirmRevert(
     .chat =>
       '$rewinds Files stay as they are: their state from before this message '
           'cannot be restored.',
-    .no || null =>
+    .sharedFolder =>
+      '$rewinds Files stay as they are: they are only restored in a worktree '
+          'of the thread’s own.',
+    null => '$rewinds Files stay as they are.',
+    .no =>
       'This chat cannot go back to before this message, because its state from '
           'then was not kept.',
   };
@@ -32,7 +37,7 @@ Future<void> confirmRevert(
     builder: (context) => ActionDialog(
       title: 'Edit from here?',
       actions: [
-        if (kept == .chat || kept == .files)
+        if (kept != .no)
           PrimaryButton(
             label: 'Revert and keep changes',
             onPressed: () => Navigator.of(context).pop(false),

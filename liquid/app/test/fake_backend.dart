@@ -3378,7 +3378,7 @@ BridgeTurn turnOf(
   int added = 0,
   int removed = 0,
   bool checkpoint = true,
-  BridgeRevertible revertible = .files,
+  BridgeRevertible? revertible = .files,
   bool repositoriesChanged = false,
   bool retryable = false,
   BridgeQueuedMessage? queued,

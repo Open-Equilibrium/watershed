@@ -680,6 +680,9 @@ void main() {
         turnOf(1, checkpoint: false),
         turnOf(2, revertible: .chat),
         turnOf(3, revertible: .no),
+        turnOf(4, revertible: .sharedFolder),
+        turnOf(5, revertible: null),
+        turnOf(6, revertible: null, checkpoint: false),
       ];
     final state = SessionState(FakeAgentHost(session: session));
     addTearDown(state.dispose);
@@ -704,8 +707,11 @@ void main() {
     state.thread.status.value = RunStatus.idle;
     for (final (turn, chat, files, said) in [
       (1, true, true, 'also undoes your own edits'),
-      (2, true, false, 'Files stay as they are'),
+      (2, true, false, 'their state from before this message'),
       (3, false, false, 'cannot go back to before this message'),
+      (4, true, false, 'only restored in a worktree of the thread’s own'),
+      (5, true, true, 'also undoes your own edits'),
+      (6, true, false, 'Files stay as they are.'),
     ]) {
       await ask(turn);
       final expected = {

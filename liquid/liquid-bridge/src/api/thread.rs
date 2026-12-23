@@ -36,7 +36,7 @@ pub struct BridgeTurn {
     pub added: i64,
     pub removed: i64,
     pub checkpoint: bool,
-    pub revertible: BridgeRevertible,
+    pub revertible: Option<BridgeRevertible>,
     #[frb(default = false)]
     pub repositories_changed: bool,
     pub retryable: bool,
@@ -47,6 +47,7 @@ pub struct BridgeTurn {
 pub enum BridgeRevertible {
     No,
     Chat,
+    SharedFolder,
     Files,
 }
 

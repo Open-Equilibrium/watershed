@@ -111,7 +111,7 @@ async fn a_message_that_left_the_queue_does_not_stop_the_next_turn_from_being_re
     .await;
     let last = shown.turns.iter().find(|turn| turn.prompt == "append last");
     let last = last.unwrap();
-    assert_eq!(last.revertible, Revertible::Files);
+    assert_eq!(last.revertible, Some(Revertible::Files));
     assert_eq!(
         thread.revert(last.number, true).await.unwrap(),
         "append last"

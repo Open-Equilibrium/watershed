@@ -78,7 +78,7 @@ async fn reverting_a_turn_restores_its_files_and_deleting_a_thread_removes_its_w
             (turns[2].number, turns[2].added, turns[2].removed),
             (number, 1, 0)
         );
-        assert_eq!(turns[2].revertible, Revertible::Files);
+        assert_eq!(turns[2].revertible, Some(Revertible::Files));
         let diff = thread.diff(number, number, false).await.unwrap();
         let path = &diff.sections[0].files[0].path;
         let patch = thread.file_patch(number, number, path, false).await;

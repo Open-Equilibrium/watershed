@@ -473,11 +473,12 @@ pub(crate) fn turn(turn: Turn) -> BridgeTurn {
         added: int(turn.added),
         removed: int(turn.removed),
         checkpoint: turn.checkpoint,
-        revertible: match turn.revertible {
+        revertible: turn.revertible.map(|kept| match kept {
             Revertible::No => BridgeRevertible::No,
             Revertible::Chat => BridgeRevertible::Chat,
+            Revertible::SharedFolder => BridgeRevertible::SharedFolder,
             Revertible::Files => BridgeRevertible::Files,
-        },
+        }),
         repositories_changed: turn.repositories_changed,
         retryable: turn.retryable,
         queued: turn.queued.map(queued),

@@ -85,6 +85,7 @@ pub(super) fn withdrawn(run: &Value) -> bool {
 }
 
 pub(super) struct Kept<'a> {
+    own_worktree: bool,
     turns: Vec<u64>,
     checkpoints: HashMap<u64, &'a Value>,
 }
@@ -101,6 +102,7 @@ impl<'a> Kept<'a> {
             .collect();
         turns.sort_unstable();
         Self {
+            own_worktree: projection.thread["worktreePath"].is_string(),
             turns,
             checkpoints: checkpoints(projection, &["ready", "missing", "error"]),
         }
@@ -110,6 +112,15 @@ impl<'a> Kept<'a> {
         let earlier = self.turns.partition_point(|&number| number < turn);
         let previous = earlier.checked_sub(1).map_or(0, |last| self.turns[last]);
         self.checkpoints.get(&previous).copied()
+    }
+
+    pub fn revertible(&self, turn: u64) -> Revertible {
+        match self.before(turn) {
+            None => Revertible::No,
+            Some(_) if !self.own_worktree => Revertible::SharedFolder,
+            Some(checkpoint) if checkpoint["status"] == "ready" => Revertible::Files,
+            Some(_) => Revertible::Chat,
+        }
     }
 }
 
@@ -175,12 +186,6 @@ pub(super) fn turns(projection: &Projection) -> Vec<Turn> {
         .filter_map(|c| c["runId"].as_str())
         .collect();
     let kept = Kept::of(projection);
-    let own_worktree = projection.thread["worktreePath"].is_string();
-    let revertible = |turn| match kept.before(turn) {
-        Some(checkpoint) if own_worktree && checkpoint["status"] == "ready" => Revertible::Files,
-        Some(_) => Revertible::Chat,
-        None => Revertible::No,
-    };
     let messages = super::queue::messages(projection);
     let mut turns: Vec<_> = projection
         .runs
@@ -204,7 +209,7 @@ pub(super) fn turns(projection: &Projection) -> Vec<Turn> {
                 added,
                 removed,
                 checkpoint: checkpoint.is_some(),
-                revertible: revertible(number),
+                revertible: Some(kept.revertible(number)),
                 repositories_changed: of_any(&changed, &run["id"]),
                 retryable: super::setup::retryable(projection, run),
                 queued,

@@ -27,11 +27,11 @@ async fn a_turn_whose_files_were_not_kept_still_gives_back_the_chat_and_only_tha
     assert_eq!(
         offered,
         [
-            Revertible::Chat,
-            Revertible::Files,
-            Revertible::Chat,
-            Revertible::Files,
-            Revertible::No,
+            Some(Revertible::Chat),
+            Some(Revertible::Files),
+            Some(Revertible::Chat),
+            Some(Revertible::Files),
+            Some(Revertible::No),
         ]
     );
     for turn in [1, 3] {
@@ -63,14 +63,20 @@ async fn files_are_offered_once_the_thread_has_a_worktree_of_its_own() {
     own["worktreePath"] = json!("/w");
     let (fake, thread) = follow(shared, 1).await;
     let offered = || thread.turns()[1].revertible;
-    assert_eq!(offered(), Revertible::Chat);
+    assert_eq!(offered(), Some(Revertible::SharedFolder));
+    let refused = thread.revert(2, true).await.unwrap_err();
+    assert!(
+        refused.contains("worktree of the thread's own"),
+        "{refused}"
+    );
+    assert!(fake.payloads(COMMAND).is_empty());
     let (_, mut events) = thread.subscribe();
     fake.push(SUBSCRIBE, vec![event(2, "thread.updated", own)]);
     let seen = until_sequence(&fake, &mut events, 3).await;
-    assert_eq!(offered(), Revertible::Files);
+    assert_eq!(offered(), Some(Revertible::Files));
     let told = seen.iter().any(|event| {
         matches!(event, AgentEvent::TurnsChanged { turns, .. }
-            if turns.iter().map(|turn| turn.number).eq([2, 4]))
+            if turns.iter().map(|turn| turn.number).eq([1, 2, 3, 4]))
     });
     assert!(told, "{seen:?}");
 }
@@ -92,7 +98,7 @@ async fn a_message_withdrawn_from_the_queue_does_not_stand_before_the_next_turn(
             .unwrap()
     };
     for (number, checkpoint) in [(3, "root-1"), (5, "root-3")] {
-        assert_eq!(turn(number).revertible, Revertible::Files, "{number}");
+        assert_eq!(turn(number).revertible, Some(Revertible::Files), "{number}");
         thread.revert(number, true).await.unwrap();
         let sent = fake.payloads(COMMAND).pop().unwrap();
         assert_eq!(sent["checkpointId"], checkpoint);
