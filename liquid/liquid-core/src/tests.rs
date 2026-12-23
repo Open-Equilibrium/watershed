@@ -142,6 +142,16 @@ impl Store for Flaky {
         self.inner.migrate(writes)
     }
 
+    fn replace(
+        &mut self,
+        document: &Document,
+        chunks: &[Vec<u8>],
+        snapshot: Vec<u8>,
+    ) -> Result<bool, Error> {
+        self.write()?;
+        self.inner.replace(document, chunks, snapshot)
+    }
+
     fn loose(&mut self) -> Result<Vec<Document>, Error> {
         self.inner.loose()
     }

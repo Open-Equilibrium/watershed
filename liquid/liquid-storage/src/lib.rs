@@ -1,11 +1,11 @@
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::Path;
 
 use liquid_core::{
     Action, ActionId, AttachmentId, Commit, Document, Error, Found, Hit, IndexWrite, KeptKind,
-    LOOSE_CHUNKS, MAX_DEVICE_VALUES, PageId, SourceId, Store, Write, check_kept, is_chunk_of,
+    LOOSE_CHUNKS, MAX_DEVICE_VALUES, MAX_LOOSE_BYTES, PageId, SourceId, Store, Write, check_kept,
+    is_chunk_of,
 };
 use rusqlite::{
     Connection, ErrorCode, OpenFlags, OptionalExtension, Params, params, types::FromSql,
@@ -13,7 +13,7 @@ use rusqlite::{
 
 mod records;
 mod search;
-use records::{Records, newest_first, pack_next, redact_packed, seq_of, seqs_of};
+use records::{Changing, Records, index_documents, newest_first, pack_next, seq_of};
 use search::write_index;
 
 const VERSION: i64 = 7;
@@ -117,8 +117,9 @@ impl Sqlite {
         if mode != "wal" {
             return Err(failed(format!("journal mode {mode}, not WAL")));
         }
+        db.execute_batch(FLUSHED).map_err(failed)?;
         db.execute_batch(
-            "PRAGMA synchronous = FULL; PRAGMA fullfsync = ON; PRAGMA checkpoint_fullfsync = ON;
+            "PRAGMA fullfsync = ON; PRAGMA checkpoint_fullfsync = ON;
              PRAGMA secure_delete = ON;",
         )
         .map_err(failed)?;
@@ -127,6 +128,7 @@ impl Sqlite {
                 "schema version {version} is newer than this Liquid"
             ))
         })?;
+        free_pages_in_steps(db).ok();
         let tx = connection.transaction().map_err(failed)?;
         for sql in migrations {
             tx.execute_batch(sql).map_err(failed)?;
@@ -144,6 +146,18 @@ impl Sqlite {
         Ok(Self { connection })
     }
 
+    fn flushed_later<T>(
+        &mut self,
+        step: impl FnOnce(&mut Connection) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        self.connection
+            .execute_batch("PRAGMA synchronous = NORMAL")
+            .map_err(failed)?;
+        let done = step(&mut self.connection);
+        self.connection.execute_batch(FLUSHED).map_err(failed)?;
+        done
+    }
+
     pub fn snapshot(source: &Path, key: &[u8; 32], target: &Path) -> Result<(), Error> {
         let db = Connection::open_with_flags(source, OpenFlags::SQLITE_OPEN_READ_ONLY)
             .map_err(failed)?;
@@ -156,6 +170,8 @@ impl Sqlite {
             .map_err(open_error)
     }
 }
+
+const FLUSHED: &str = "PRAGMA synchronous = FULL";
 
 fn keyed(connection: &Connection, key: &[u8; 32]) -> Result<(), Error> {
     let mut hex = String::with_capacity(64);
@@ -234,6 +250,22 @@ fn write_chunks(db: &Connection, writes: &[Write]) -> Result<(), Error> {
         )?;
     }
     Ok(())
+}
+
+fn holds(db: &Connection, document: &Document, chunks: &[Vec<u8>]) -> Result<bool, Error> {
+    let mut stored = db
+        .prepare_cached("SELECT bytes FROM chunks WHERE document = ?1 ORDER BY seq")
+        .map_err(failed)?;
+    let mut stored = stored.query([document.key()]).map_err(failed)?;
+    for chunk in chunks {
+        let Some(row) = stored.next().map_err(failed)? else {
+            return Ok(false);
+        };
+        if row.get_ref(0).map_err(failed)?.as_blob().map_err(failed)? != chunk {
+            return Ok(false);
+        }
+    }
+    Ok(stored.next().map_err(failed)?.is_none())
 }
 
 fn kept(db: &Connection, kind: KeptKind, id: &str) -> Result<Option<String>, Error> {
@@ -346,33 +378,37 @@ fn action_of(db: &Connection, id: &ActionId) -> Result<Option<Action>, Error> {
     let Some(seq) = seq_of(db, id)? else {
         return Ok(None);
     };
-    let record = Records::default().at(db, seq)?;
+    let record = Records::of(db).at(seq)?;
     Ok(record.and_then(|record| serde_json::from_str(&record).ok()))
 }
 
 const PAGES_A_STEP: i64 = 256;
 
-const MOST_REWRITTEN: i64 = 8 * 1024;
+const MOST_REWRITTEN: i64 = 16 * 1024;
 
-fn give_back(db: &Connection) -> Result<bool, Error> {
+fn free_pages_in_steps(db: &Connection) -> Result<(), Error> {
     let number = |pragma: &str| scalar::<i64>(db, pragma, []).map_err(failed);
     let (free, pages) = (
         number("PRAGMA freelist_count")?,
         number("PRAGMA page_count")?,
     );
-    if number("PRAGMA auto_vacuum")? != 0 {
-        if free * 10 <= pages {
-            return Ok(false);
-        }
-        let sql = format!("PRAGMA incremental_vacuum({PAGES_A_STEP})");
-        let _: Vec<()> = collect(db, &sql, [], |_| Ok(()))?;
-        return Ok(true);
-    }
-    if free > pages / 4 && pages - free <= MOST_REWRITTEN {
+    let gains = free > pages / 4 && pages - free <= MOST_REWRITTEN;
+    if gains && number("PRAGMA auto_vacuum")? == 0 {
         db.execute_batch("PRAGMA auto_vacuum = INCREMENTAL; VACUUM")
             .map_err(failed)?;
     }
-    Ok(false)
+    Ok(())
+}
+
+fn give_back(db: &Connection) -> Result<bool, Error> {
+    let number = |pragma: &str| scalar::<i64>(db, pragma, []).map_err(failed);
+    let free = number("PRAGMA freelist_count")?;
+    if number("PRAGMA auto_vacuum")? == 0 || free * 10 <= number("PRAGMA page_count")? {
+        return Ok(false);
+    }
+    let sql = format!("PRAGMA incremental_vacuum({PAGES_A_STEP})");
+    let _: Vec<()> = collect(db, &sql, [], |_| Ok(()))?;
+    Ok(true)
 }
 
 fn seqs_named(db: &Connection, ids: &[ActionId]) -> Result<Vec<i64>, Error> {
@@ -390,17 +426,17 @@ fn listed<T: Into<serde_json::Value>>(values: impl Iterator<Item = T>) -> String
 
 fn actions_at(
     db: &Connection,
-    seqs: impl IntoIterator<Item = i64>,
+    seqs: impl IntoIterator<Item = Result<i64, Error>>,
     limit: usize,
     strict: bool,
 ) -> Result<Vec<Action>, Error> {
-    let mut records = Records::default();
+    let mut records = Records::of(db);
     let mut actions = Vec::new();
     for seq in seqs {
         if actions.len() == limit {
             break;
         }
-        if let Some(record) = records.at(db, seq)? {
+        if let Some(record) = records.at(seq?)? {
             actions.extend(read(&record, strict)?);
         }
     }
@@ -455,16 +491,8 @@ fn history_page(
             return Err(failed("an unindexed action is unreadable"));
         }
     }
-    actions_at(db, seqs_of(db, documents, end)?, limit, strict)
-}
-
-fn index_documents(db: &Connection, seq: i64, action: &Action) -> Result<(), Error> {
-    let documents: BTreeSet<_> = action.changes.iter().map(|(doc, _)| doc.key()).collect();
-    let insert = "INSERT INTO action_documents (seq, document) VALUES (?1, ?2)";
-    for document in documents {
-        execute(db, insert, params![seq, document])?;
-    }
-    Ok(())
+    let changing = Changing::newest_first(db, documents, end, limit);
+    actions_at(db, changing, limit, strict)
 }
 
 impl Store for Sqlite {
@@ -474,38 +502,15 @@ impl Store for Sqlite {
     }
 
     fn commit(&mut self, commit: &Commit<'_>) -> Result<(), Error> {
-        let record = serde_json::to_string(commit.action).map_err(failed)?;
         let tx = self.connection.transaction().map_err(failed)?;
+        let seq = records::add(&tx, commit.action)?;
         write_chunks(&tx, &commit.writes)?;
-        let mut packed = BTreeMap::new();
-        for redacted in &commit.redact {
-            let record = serde_json::to_string(redacted).map_err(failed)?;
-            let update = "UPDATE actions SET record = ?1 WHERE id = ?2 RETURNING seq";
-            let loose: Option<i64> = lookup(&tx, update, params![record, redacted.id.as_str()])?;
-            let seq = match loose {
-                Some(seq) => {
-                    execute(&tx, "DELETE FROM action_documents WHERE seq = ?1", [seq])?;
-                    index_documents(&tx, seq, redacted)?;
-                    seq
-                }
-                None => {
-                    let seq = seq_of(&tx, &redacted.id)?.ok_or(Error::NotFound)?;
-                    packed.insert(seq, redacted);
-                    seq
-                }
-            };
+        let redacted = records::redact(&tx, &commit.redact)?;
+        for (seq, action) in redacted.into_iter().zip(&commit.redact) {
             execute(&tx, "DELETE FROM action_targets WHERE seq = ?1", [seq])?;
-            index_targets(&tx, seq, redacted)?;
+            index_targets(&tx, seq, action)?;
         }
-        redact_packed(&tx, &packed)?;
         write_index(&tx, &commit.index)?;
-        execute(
-            &tx,
-            "INSERT INTO actions (id, record) VALUES (?1, ?2)",
-            params![commit.action.id.as_str(), record],
-        )?;
-        let seq = tx.last_insert_rowid();
-        index_documents(&tx, seq, commit.action)?;
         index_targets(&tx, seq, commit.action)?;
         review(&tx, seq, commit.action, &commit.redact)?;
         let erased = !commit.redact.is_empty()
@@ -533,21 +538,41 @@ impl Store for Sqlite {
     }
 
     fn tidy(&mut self) -> Result<bool, Error> {
-        let tx = self.connection.transaction().map_err(failed)?;
-        let packed = pack_next(&tx)?;
-        tx.commit().map_err(failed)?;
-        Ok(packed || give_back(&self.connection)?)
+        self.flushed_later(|db| {
+            let tx = db.transaction().map_err(failed)?;
+            let packed = pack_next(&tx)?;
+            tx.commit().map_err(failed)?;
+            Ok(packed || give_back(db)?)
+        })
+    }
+
+    fn replace(
+        &mut self,
+        document: &Document,
+        chunks: &[Vec<u8>],
+        snapshot: Vec<u8>,
+    ) -> Result<bool, Error> {
+        let document = document.clone();
+        self.flushed_later(|db| {
+            let tx = db.transaction().map_err(failed)?;
+            if !holds(&tx, &document, chunks)? {
+                return Ok(false);
+            }
+            write_chunks(&tx, &[Write::Replace { document, snapshot }])?;
+            tx.commit().map_err(failed)?;
+            Ok(true)
+        })
     }
 
     fn loose(&mut self) -> Result<Vec<Document>, Error> {
         let sql = "SELECT document FROM
                        (SELECT document FROM chunks GROUP BY document HAVING count(*) > ?1) AS many
                    WHERE (SELECT sum(length(bytes)) FROM chunks
-                          WHERE chunks.document = many.document) >
-                         (SELECT length(bytes) / 4 * 5 FROM chunks
-                          WHERE chunks.document = many.document ORDER BY seq LIMIT 1)";
-        let most = i64::try_from(LOOSE_CHUNKS).map_err(failed)?;
-        let keys: Vec<String> = collect(&self.connection, sql, [most], |row| row.get(0))?;
+                          WHERE chunks.document = many.document) BETWEEN
+                         (SELECT length(bytes) / 4 * 5 + 1 FROM chunks
+                          WHERE chunks.document = many.document ORDER BY seq LIMIT 1) AND ?2";
+        let most = [LOOSE_CHUNKS, MAX_LOOSE_BYTES].map(|most| most as i64);
+        let keys: Vec<String> = collect(&self.connection, sql, most, |row| row.get(0))?;
         Ok(keys.iter().filter_map(|key| Document::parse(key)).collect())
     }
 
@@ -578,7 +603,12 @@ impl Store for Sqlite {
         let mut seqs = seqs_named(&self.connection, ids)?;
         seqs.sort_unstable_by_key(|seq| Reverse(*seq));
         seqs.dedup();
-        actions_at(&self.connection, seqs, usize::MAX, false)
+        actions_at(
+            &self.connection,
+            seqs.into_iter().map(Ok),
+            usize::MAX,
+            false,
+        )
     }
 
     fn targeting(&mut self, ids: &[ActionId]) -> Result<Vec<Action>, Error> {
@@ -592,7 +622,12 @@ impl Store for Sqlite {
                    SELECT seq FROM found ORDER BY seq DESC";
         let named = listed(seqs_named(&self.connection, ids)?.into_iter());
         let seqs: Vec<i64> = collect(&self.connection, sql, [named], |row| row.get(0))?;
-        actions_at(&self.connection, seqs, usize::MAX, false)
+        actions_at(
+            &self.connection,
+            seqs.into_iter().map(Ok),
+            usize::MAX,
+            false,
+        )
     }
 
     fn review_ids(&mut self) -> Result<Vec<ActionId>, Error> {
@@ -823,5 +858,22 @@ mod tests {
         store.connection.execute_batch("COMMIT").unwrap();
         store.clear_log().unwrap();
         assert_eq!(log(), 0);
+    }
+
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn commits_reach_the_disk_again_after_a_step_that_fails() {
+        let home = std::path::PathBuf::from(std::env::var_os("WATERSHED_TEST_USER_HOME").unwrap());
+        let mut store = Sqlite::open(&home.join("flushed.db"), &[7; 32]).unwrap();
+        let full = |store: &Sqlite| -> i64 {
+            let db = &store.connection;
+            scalar(db, "PRAGMA synchronous", []).unwrap()
+        };
+        assert_eq!(full(&store), 2);
+        store.tidy().unwrap();
+        assert_eq!(full(&store), 2);
+        store.connection.execute_batch("DROP TABLE packs").unwrap();
+        store.tidy().unwrap_err();
+        assert_eq!(full(&store), 2);
     }
 }

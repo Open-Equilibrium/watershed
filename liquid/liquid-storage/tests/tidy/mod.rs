@@ -1,3 +1,5 @@
+mod model;
+
 use std::fs;
 use std::io::Read as _;
 
@@ -184,6 +186,7 @@ fn a_workspace_of_an_older_liquid_opens_and_is_given_back_its_space() {
     let mut db = reopen();
     while step(&mut db).unwrap() {}
     drop(db);
+    drop(reopen());
     assert_eq!(count("PRAGMA auto_vacuum"), 2);
     assert!(fs::metadata(path()).unwrap().len() * 3 < large * 2);
     assert_eq!(told(store(), &page, &block), before);

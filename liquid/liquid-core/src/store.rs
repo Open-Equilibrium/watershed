@@ -117,12 +117,19 @@ pub fn check_kept(
 }
 
 pub const LOOSE_CHUNKS: usize = 50;
+pub const MAX_LOOSE_BYTES: usize = 1024 * 1024;
 
 pub trait Store {
     fn chunks(&mut self, document: &Document) -> Result<Vec<Vec<u8>>, Error>;
     fn commit(&mut self, commit: &Commit<'_>) -> Result<(), Error>;
     fn clear_log(&mut self) -> Result<(), Error>;
     fn migrate(&mut self, writes: &[Write]) -> Result<(), Error>;
+    fn replace(
+        &mut self,
+        document: &Document,
+        chunks: &[Vec<u8>],
+        snapshot: Vec<u8>,
+    ) -> Result<bool, Error>;
     fn loose(&mut self) -> Result<Vec<Document>, Error>;
     fn tidy(&mut self) -> Result<bool, Error>;
     fn history(&mut self, before: Option<&ActionId>, limit: usize) -> Result<Vec<Action>, Error>;
@@ -307,6 +314,10 @@ impl Store for MemoryStore {
     }
 
     fn commit(&mut self, commit: &Commit<'_>) -> Result<(), Error> {
+        if self.actions.iter().any(|kept| kept.id == commit.action.id) {
+            let twice = "an Action with this id is stored already";
+            return Err(Error::Storage(twice.into()));
+        }
         self.write_chunks(&commit.writes)?;
         for redacted in &commit.redact {
             if let Some(kept) = self.actions.iter_mut().find(|kept| kept.id == redacted.id) {
@@ -345,10 +356,26 @@ impl Store for MemoryStore {
         self.write_chunks(writes)
     }
 
+    fn replace(
+        &mut self,
+        document: &Document,
+        chunks: &[Vec<u8>],
+        snapshot: Vec<u8>,
+    ) -> Result<bool, Error> {
+        let stored = self.chunks.get_mut(document);
+        let Some(stored) = stored.filter(|stored| *stored == chunks) else {
+            return Ok(false);
+        };
+        *stored = vec![snapshot];
+        Ok(true)
+    }
+
     fn loose(&mut self) -> Result<Vec<Document>, Error> {
         let loose = self.chunks.iter().filter(|(_, chunks)| {
             let bytes: usize = chunks.iter().map(Vec::len).sum();
-            chunks.len() > LOOSE_CHUNKS && bytes > chunks[0].len() / 4 * 5
+            chunks.len() > LOOSE_CHUNKS
+                && bytes > chunks[0].len() / 4 * 5
+                && bytes <= MAX_LOOSE_BYTES
         });
         Ok(loose.map(|(document, _)| document.clone()).collect())
     }

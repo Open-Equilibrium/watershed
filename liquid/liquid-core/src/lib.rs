@@ -180,7 +180,8 @@ pub use source_repository::Repository;
 pub use source_tab::{SourceFilter, SourceList, SourceTab, SourceTabSetup};
 pub use start::{AssignedRow, Order, Start, StartState};
 pub use store::{
-    Commit, KeptKind, LOOSE_CHUNKS, MAX_ARMED, MAX_KEPT_ROWS, MemoryStore, Store, Write, check_kept,
+    Commit, KeptKind, LOOSE_CHUNKS, MAX_ARMED, MAX_KEPT_ROWS, MAX_LOOSE_BYTES, MemoryStore, Store,
+    Write, check_kept,
 };
 pub use tab::{Layout, MAX_TABS, Tab, TabSetup};
 pub use tidy::{LooseDocument, PackedDocument};

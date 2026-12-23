@@ -1,12 +1,12 @@
 use super::*;
 use crate::LOOSE_CHUNKS;
 
-fn typing(w: &mut Workspace<Flaky>, page: &PageId, block: &BlockId, keys: usize) -> ActionId {
-    let typed = (0..keys).map(|_| {
+fn typing(w: &mut Workspace<Flaky>, page: &PageId, block: &BlockId, keys: &str) -> ActionId {
+    let typed = keys.chars().map(|key| {
         let edits = vec![crate::SectionEdit::Splice {
             at: 1,
             delete: 0,
-            insert: "x".into(),
+            insert: key.into(),
         }];
         let typed = Mutation::EditSection {
             page: page.clone(),
@@ -24,35 +24,36 @@ fn a_document_is_replaced_by_its_packed_form_only_while_nothing_was_added() {
     let (_, page) = new_page(&mut w);
     let (block, _) = add_text(&mut w, &page, None, "");
     let document = Document::Page(page.clone());
-    typing(&mut w, &page, &block, LOOSE_CHUNKS - 2);
+    typing(&mut w, &page, &block, &"a".repeat(LOOSE_CHUNKS - 2));
     assert_eq!(w.loose_documents().unwrap(), []);
-    typing(&mut w, &page, &block, 10);
+    typing(&mut w, &page, &block, "0123456789");
     assert_eq!(
         w.loose_documents().unwrap(),
         std::slice::from_ref(&document)
     );
 
     let stale = w.loose_document(&document).unwrap().packed().unwrap();
-    let last = typing(&mut w, &page, &block, 1);
+    let chosen = typing(&mut w, &page, &block, "b");
     let chunks = w.store.chunks(&document).unwrap();
     assert!(!w.replace_packed(stale).unwrap(), "a key came in between");
     assert_eq!(w.store.chunks(&document).unwrap(), chunks);
 
-    for open in [true, false] {
+    for (open, key) in [(true, "c"), (false, "d")] {
         if !open {
             w.close_page(&page);
         }
         let packed = w.loose_document(&document).unwrap().packed().unwrap();
         assert!(w.replace_packed(packed).unwrap());
         assert_eq!(w.store.chunks(&document).unwrap().len(), 1);
-        typing(&mut w, &page, &block, 1);
+        typing(&mut w, &page, &block, key);
         assert_eq!(w.store.chunks(&document).unwrap().len(), 2);
     }
     w.close_page(&page);
-    w.revert(&Actor::Person(PersonId::new("benni")), &[last])
+    w.revert(&Actor::Person(PersonId::new("benni")), &[chosen])
         .unwrap();
     let text = text_of(&mut w, &page, &block).unwrap();
-    assert_eq!(text.len(), LOOSE_CHUNKS - 2 + 10 + 2);
+    let first = "a".repeat(LOOSE_CHUNKS - 2);
+    assert_eq!(text, format!("dc9876543210{first}"));
 }
 
 #[test]

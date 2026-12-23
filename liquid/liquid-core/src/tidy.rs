@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use automerge::{ActorId, AutoCommit};
 
 use crate::model;
-use crate::store::{Store, Write};
+use crate::store::Store;
 use crate::{Document, Error, Workspace};
 
 pub struct LooseDocument {
@@ -62,14 +62,12 @@ impl<S: Store> Workspace<S> {
             snapshot,
         } = packed;
         let begun = |loaded: &crate::workspace::Loaded| loaded.begun.is_some();
-        if self.docs.get(&document).is_some_and(begun) || self.store.chunks(&document)? != chunks {
+        let bytes = snapshot.len();
+        if self.docs.get(&document).is_some_and(begun)
+            || !self.store.replace(&document, &chunks, snapshot)?
+        {
             return Ok(false);
         }
-        let bytes = snapshot.len();
-        self.store.migrate(&[Write::Replace {
-            document: document.clone(),
-            snapshot,
-        }])?;
         if let Some(loaded) = self.docs.get_mut(&document) {
             loaded.chunks = 1;
             loaded.bytes = bytes;
