@@ -51,10 +51,12 @@ class _ProposalCardState() extends State<ProposalCard> {
   Widget build(BuildContext context) {
     final preview = _preview;
     final area = cards.workspace.areas.value.byId(proposal.area);
+    final chosen = proposal.title;
     return AgentCardFrame(
       title: preview == null
           ? '${widget.name} proposes a change'
-          : 'Make “${titled(preview.title)}”'
+          : 'Make ${chosen == null ? '' : '“${titled(chosen)}” from '}'
+                '“${titled(preview.title)}”'
                 '${area == null ? '' : ' in ${titled(area.name)}'}?',
       actions: [
         SecondaryButton(

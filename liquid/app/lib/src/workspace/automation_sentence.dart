@@ -52,7 +52,7 @@ extension _SentenceEditing on _AutomationEditorState {
                       row: step.row,
                       cells: [
                         for (final cell in step.cells)
-                          if (cell.from == null) cell,
+                          if (cell.from == null && !cell.fromRow) cell,
                       ],
                       message: step.kind == .notify
                           ? shownMessage(step.message ?? '', fields)
@@ -80,6 +80,14 @@ extension _SentenceEditing on _AutomationEditorState {
 
   Iterable<BridgeField> _fields(bool Function(BridgeField) keep) =>
       (_database?.fields ?? const <BridgeField>[]).where(keep);
+
+  bool _linksHere(BridgeField? field) =>
+      field?.kind == .link && field?.link == _table;
+
+  Iterable<BridgeField> _fillable(BridgeDatabase? target) =>
+      (target?.fields ?? const <BridgeField>[]).where(
+        (field) => _copyable(field.kind) || _linksHere(field),
+      );
 
   BridgeField? _fieldOf(String? id) => _database?.fields.byId(id);
 
@@ -322,6 +330,20 @@ extension _SentenceEditing on _AutomationEditorState {
     final edit = _editCell(index, step, at);
     void set(BridgeStepCell next) => edit((_) => next);
     final field = target?.fields.byId(cell.field);
+    final sources = [
+      if (field != null) ...[
+        if (field.kind != .link)
+          ('a value', cell.from == null, () => set(_firstCell(field))),
+        if (_linksHere(field))
+          ('this row', cell.fromRow, () => set(_firstCell(field))),
+        ..._fieldChoices(
+          _fields((known) => known.kind == field.kind && _copyable(known.kind)),
+          cell.from,
+          (known) => set(BridgeStepCell(field: cell.field, from: known.id)),
+        ),
+      ],
+    ];
+    final source = 'cell source $index $at';
     return _Line(
       keyword: at == 0 ? 'with' : 'and',
       onRemove: () => edit(null),
@@ -332,25 +354,29 @@ extension _SentenceEditing on _AutomationEditorState {
           cell.field,
           field,
           _fieldChoices(
-            _copyableOf(target),
+            _fillable(target),
             cell.field,
             (known) => set(_firstCell(known)),
           ),
         ),
         const Text('set to'),
-        _fieldToken('cell source $index $at', cell.from, _fieldOf(cell.from), [
-          if (field != null) ...[
-            ('a value', cell.from == null, () => set(_firstCell(field))),
-            ..._fieldChoices(
-              _fields(
-                (known) => known.kind == field.kind && _copyable(known.kind),
-              ),
-              cell.from,
-              (known) => set(BridgeStepCell(field: cell.field, from: known.id)),
-            ),
-          ],
-        ], unset: 'a value'),
-        if (cell.from == null && field != null)
+        if (cell.fromRow)
+          Token(
+            name: source,
+            label: 'this row',
+            reference: true,
+            danger: !_linksHere(field),
+            choices: sources,
+          )
+        else
+          _fieldToken(
+            source,
+            cell.from,
+            _fieldOf(cell.from),
+            sources,
+            unset: 'a value',
+          ),
+        if (cell.from == null && !cell.fromRow && field != null)
           _value(
             'cell value $index $at',
             field,
@@ -435,7 +461,7 @@ extension _SentenceEditing on _AutomationEditorState {
                   label: 'cell',
                   add: true,
                   choices: _fieldChoices(
-                    _copyableOf(target),
+                    _fillable(target),
                     null,
                     (known) => _editCell(index, step, step.cells.length)(
                       (_) => _firstCell(known),

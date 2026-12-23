@@ -30,7 +30,7 @@ List<Object?>? _parts(Object? of) => switch (of) {
     of.values,
     of.toggleIds,
   ],
-  BridgeStepCell() => [of.field, of.value, of.from],
+  BridgeStepCell() => [of.field, of.value, of.from, of.fromRow],
   BridgeTab() => [
     (of.id, of.name, of.layout, of.group, of.groupUnit, of.date, of.week),
     of.cards,
