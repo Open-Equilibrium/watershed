@@ -1,15 +1,30 @@
-use liquid_channel::{CODE_LINK, Failure};
+use std::collections::{HashMap, HashSet};
+
+use liquid_channel::{CODE_LINK, Failure, PAGES_DEFAULT, PAGES_MAX};
 use serde_json::{Value, json};
 
-use crate::cli::{Answer, Call, answer, pick};
+use crate::cli::{Answer, Call, Window, answer, pick, usage};
 use crate::role::Scope;
+use crate::search::search_words;
 use crate::store::Store;
 use crate::{
-    AreaId, BlockId, CapabilityRef, Created, Document, Error, Mutation, PageEntry, PageId,
+    AreaId, BlockId, CapabilityRef, Created, Document, Error, Found, Mutation, PageEntry, PageId,
     Repository, RowId, SourceKind, Workspace, github_view, source_link,
 };
 
 const PRIVATE_AREA: &str = "Private";
+
+fn page_json(area: &AreaId, page: &PageEntry) -> Value {
+    let mut entry = json!({
+        "id": page.id.to_string(),
+        "title": page.title,
+        "area": area.to_string(),
+    });
+    if let Some(parent) = &page.parent {
+        entry["parent"] = json!(parent.to_string());
+    }
+    entry
+}
 
 impl<S: Store> Workspace<S> {
     pub(crate) fn readable_pages(
@@ -28,16 +43,120 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn pages_listed(&mut self, call: &Call) -> Answer {
-        let pages = self.readable_pages(call)?.into_iter();
-        let listed = pages.map(|(area, page)| {
-            json!({
-                "id": page.id.to_string(),
-                "title": page.title,
-                "parent": page.parent.map(|parent| parent.to_string()),
-                "area": area.to_string(),
-            })
+        let holds = format!("pages lists at most {PAGES_MAX} Pages.");
+        let window = call.window("pages", holds, PAGES_MAX, PAGES_DEFAULT)?;
+        let below = match call.text("under") {
+            Some(under) => {
+                let under = self.page_id(call, under)?;
+                Some(self.pages_below(&under)?)
+            }
+            None => None,
+        };
+        if let Some(words) = call.text("search") {
+            return self.scanning(|w| w.pages_found(call, words, below.as_ref(), window));
+        }
+        let mut pages = self.readable_pages(call)?;
+        pages.retain(|(_, page)| below.as_ref().is_none_or(|below| below.contains(&page.id)));
+        let shown = pages.iter().skip(window.start).take(window.limit);
+        let mut listed = json!({
+            "pages": shown.map(|(area, page)| page_json(area, page)).collect::<Vec<_>>(),
+            "count": pages.len(),
         });
-        Ok(listed.collect())
+        window.mark(&mut listed, window.end() < pages.len());
+        Ok(listed)
+    }
+
+    fn pages_below(&mut self, page: &PageId) -> Result<HashSet<PageId>, Failure> {
+        let area = self.area_of(page)?;
+        let mut children: HashMap<PageId, Vec<PageId>> = HashMap::new();
+        for page in self.pages(&area)? {
+            if let Some(parent) = page.parent {
+                children.entry(parent).or_default().push(page.id);
+            }
+        }
+        let mut below = HashSet::new();
+        let mut open = vec![page.clone()];
+        while let Some(page) = open.pop() {
+            for child in children.remove(&page).unwrap_or_default() {
+                below.insert(child.clone());
+                open.push(child);
+            }
+        }
+        Ok(below)
+    }
+
+    fn pages_found(
+        &mut self,
+        call: &Call,
+        words: &str,
+        below: Option<&HashSet<PageId>>,
+        window: Window,
+    ) -> Answer {
+        if search_words(words).is_empty() {
+            return Err(usage("pages --search takes at least one word."));
+        }
+        let mut titled = HashMap::new();
+        for area in self.areas()? {
+            for page in self.pages(&area.id)? {
+                titled.insert(page.id.clone(), page_json(&area.id, &page));
+            }
+        }
+        let wanted = window.end().saturating_add(1);
+        let mut seen = HashSet::new();
+        let mut found = Vec::new();
+        for kind in [Found::Page, Found::Text] {
+            let (mut looked, mut most) = (0, wanted.saturating_mul(2));
+            while found.len() < wanted {
+                let hits = self.search(words, kind, most)?;
+                let all = hits.len() < most;
+                for hit in hits.into_iter().skip(looked) {
+                    let Some(page) = hit.page.or_else(|| PageId::parse(&hit.id)) else {
+                        continue;
+                    };
+                    if !seen.insert(page.clone())
+                        || below.is_some_and(|below| !below.contains(&page))
+                    {
+                        continue;
+                    }
+                    let entry = match titled.remove(&page) {
+                        Some(entry) => Some(entry),
+                        None => self.row_page_json(&page)?,
+                    };
+                    let Some(mut entry) = entry else {
+                        continue;
+                    };
+                    if !self.may_read(call, &Scope::Page(page))? {
+                        continue;
+                    }
+                    if kind == Found::Text {
+                        entry["text"] = json!(hit.text);
+                    }
+                    found.push(entry);
+                }
+                if all {
+                    break;
+                }
+                looked = most;
+                most = most.saturating_mul(4);
+            }
+        }
+        let more = found.len() >= wanted;
+        let shown = found.into_iter().skip(window.start).take(window.limit);
+        let mut listed = json!({"pages": shown.collect::<Vec<_>>()});
+        window.mark(&mut listed, more);
+        Ok(listed)
+    }
+
+    fn row_page_json(&mut self, page: &PageId) -> Result<Option<Value>, Failure> {
+        let Some(table) = self.live_row_page(page)? else {
+            return Ok(None);
+        };
+        let title = self.row_page_title(page)?.unwrap_or_default();
+        Ok(Some(json!({
+            "id": page.to_string(),
+            "title": title,
+            "table": table.to_string(),
+        })))
     }
 
     pub(crate) fn page_id(&mut self, call: &Call, given: &str) -> Result<PageId, Failure> {

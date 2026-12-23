@@ -17,8 +17,11 @@ pub const MAX_RESPONSE_BYTES: usize = 8 * 1024 * 1024;
 pub const MAX_CLIENTS: usize = 4;
 pub const CLIENT_WAIT: Duration = Duration::from_secs(10);
 pub const MAX_REMEMBERED_THREADS: usize = 10_000;
+pub const PAGES_DEFAULT: usize = 50;
+pub const PAGES_MAX: usize = 500;
 pub const ROWS_DEFAULT: usize = 50;
 pub const ROWS_MAX: usize = 200;
+pub const MAX_ROWS_PER_CHANGE: usize = 200;
 pub const HISTORY_DEFAULT: usize = 20;
 pub const HISTORY_MAX: usize = 200;
 

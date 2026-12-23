@@ -118,6 +118,43 @@ impl<'a> Call<'a> {
         }
         Ok(limit)
     }
+
+    pub(crate) fn window(
+        &self,
+        command: &str,
+        holds: String,
+        most: usize,
+        default: usize,
+    ) -> Result<Window, Failure> {
+        let limit = self.limit(command, holds, most, default)?;
+        if limit == 0 {
+            return Err(usage(format!("{command} --limit takes at least 1.")));
+        }
+        let start = self.text("cursor").map_or(Ok(0), |cursor| {
+            cursor
+                .parse::<usize>()
+                .map_err(|_| usage(format!("The cursor is not one from {command}.")))
+        })?;
+        Ok(Window { start, limit })
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Window {
+    pub(crate) start: usize,
+    pub(crate) limit: usize,
+}
+
+impl Window {
+    pub(crate) fn end(self) -> usize {
+        self.start.saturating_add(self.limit)
+    }
+
+    pub(crate) fn mark(self, answer: &mut Value, more: bool) {
+        if more {
+            answer["cursor"] = json!(self.end().to_string());
+        }
+    }
 }
 
 pub(crate) fn usage(message: impl Into<String>) -> Failure {

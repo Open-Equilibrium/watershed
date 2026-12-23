@@ -7,6 +7,7 @@ mod composer;
 mod config;
 mod context;
 mod context_record;
+mod diff;
 mod event;
 mod git;
 mod handoff;
@@ -47,6 +48,7 @@ pub use config::{
     fixed_version,
 };
 pub use context::Context;
+pub use diff::{DiffFile, DiffFiles, DiffSection, DiffSource, FileChange, FilePatch, TurnDiff};
 pub use event::{
     AgentEvent, ApprovalOption, Attached, ChatEvent, ChatEventKind, ChatEventState, FileOperation,
     HandoffRequest, HtmlRender, ItemDetail, ItemId, ItemKind, ItemStatus, MediaSize,
@@ -135,10 +137,10 @@ pub use thread::{
     BrowserViewItem, BrowserViewport, ChatItem, CommandOutputFrame, CommandOutputKind,
     CompactFirst, Delivery, FileShell, Group, HostResources, LimitPause, Lineage, LineageRow,
     LocalServer, MAX_BROWSER_FILE_BYTES, MAX_BROWSER_FILES, Pace, ProjectScript, PromptSuggestion,
-    QueuedMessage, QueuedSource, Relation, RemoteOpenTarget, Repository, RepositoryDiff, RunPhase,
+    QueuedMessage, QueuedSource, Relation, RemoteOpenTarget, Repository, Resumed, RunPhase,
     RunStatus, Schedule, ScheduleKind, ServerBrowserTab, ServerBrowserTabState, SetupPhase,
-    SetupScript, SetupStage, SetupStageKind, SetupStatus, Snapshot, SubagentAsk, SubagentRow,
-    SubagentState, TerminalEvent, ThreadActivity, ThreadEvent, ThreadFailure, Turn, TurnDiff,
+    SetupScript, SetupStage, SetupStageKind, SetupStatus, Snapshot, StreamPoint, SubagentAsk,
+    SubagentRow, SubagentState, TerminalEvent, ThreadActivity, ThreadEvent, ThreadFailure, Turn,
     TurnFile, TurnStatus, UsageLimits, UsageWindow, WorktreeSetup,
 };
 pub use thread_placement::Placement;

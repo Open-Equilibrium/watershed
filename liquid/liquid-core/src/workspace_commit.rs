@@ -38,12 +38,24 @@ pub(crate) fn trigger(
             })
             .collect::<Vec<_>>()
     };
+    let added = |block: &BlockId, row: &RowId, cells: &[(FieldId, Cell)]| {
+        let mut fired = vec![(crate::Trigger::RowAdded(block.clone()), row.clone())];
+        fired.extend(changed(block, row, cells));
+        fired
+    };
     match (mutation, created) {
         (Mutation::AddRow { block, cells, .. }, Some(Created::Row(row))) => {
-            let mut fired = vec![(crate::Trigger::RowAdded(block.clone()), row.clone())];
-            fired.extend(changed(block, row, cells));
-            fired
+            added(block, row, cells)
         }
+        (Mutation::AddRows { block, rows }, Some(Created::Rows(made))) => made
+            .iter()
+            .zip(rows)
+            .flat_map(|(row, cells)| added(block, row, cells))
+            .collect(),
+        (Mutation::SetRows { block, rows }, _) => rows
+            .iter()
+            .flat_map(|(row, cells)| changed(block, row, cells))
+            .collect(),
         (Mutation::SetCells { block, row, cells }, _) => changed(block, row, cells),
         (
             Mutation::SetCell {

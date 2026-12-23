@@ -30,7 +30,9 @@ mod stream;
 mod subagents;
 mod terminal;
 mod timeline_event;
+mod told;
 mod tool_use;
+mod turn_diff;
 
 pub use activity::{BackgroundKind, BackgroundTask, LimitPause, RunPhase, ThreadActivity};
 pub(crate) use browser_files::Form;
@@ -49,11 +51,14 @@ pub use preview::{
 pub use queue::{QueuedMessage, QueuedSource};
 use record::{active, checkpoints, predecessor, run_id, turns};
 pub(crate) use record::{describe, duration, failed, usage_of};
-pub use repositories::{ProjectScript, Repository, RepositoryDiff, TurnDiff};
+pub use repositories::{ProjectScript, Repository};
 pub use setup::{SetupPhase, SetupScript, SetupStage, SetupStageKind, SetupStatus, WorktreeSetup};
-use stream::{apply, restore, snapshot};
+use stream::{apply, requests, restore, snapshot};
 pub use subagents::{SubagentAsk, SubagentRow, SubagentState};
 pub use terminal::TerminalEvent;
+pub(crate) use told::RESUME;
+use told::Told;
+pub use told::{Resumed, StreamPoint};
 mod preview;
 
 fn decode<T: serde::de::DeserializeOwned>(value: Value) -> Result<T, String> {
@@ -61,6 +66,7 @@ fn decode<T: serde::de::DeserializeOwned>(value: Value) -> Result<T, String> {
 }
 
 const BACKLOG: usize = 4096;
+const LIGHT: usize = 64 * 1024;
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct ThreadEvent {
@@ -91,7 +97,7 @@ pub struct Turn {
     pub prompt: String,
     pub started_ms: Option<u64>,
     pub ended_ms: Option<u64>,
-    pub files: Vec<TurnFile>,
+    pub files: u32,
     pub added: u32,
     pub removed: u32,
     pub checkpoint: bool,
@@ -130,6 +136,8 @@ pub struct Snapshot {
     pub instructions: Vec<crate::InstructionSource>,
     #[serde(default)]
     pub activity: ThreadActivity,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub point: Option<StreamPoint>,
 }
 
 struct State {
@@ -137,6 +145,7 @@ struct State {
     sequence: u64,
     items: HashMap<String, ItemId>,
     subscribers: Vec<mpsc::Sender<ThreadEvent>>,
+    told: Option<Told>,
     ended: bool,
     metadata: u64,
     lineage: watch::Sender<()>,
@@ -172,7 +181,16 @@ pub struct Thread {
     id: String,
     pub(crate) root: String,
     state: Arc<Mutex<State>>,
+    diffs: turn_diff::Held,
     _follower: Arc<Follower>,
+}
+
+fn attend(state: &mut State) -> mpsc::Receiver<ThreadEvent> {
+    let (sender, receiver) = mpsc::channel(BACKLOG);
+    if !state.ended {
+        state.subscribers.push(sender);
+    }
+    receiver
 }
 
 async fn subscribe(client: &Client, thread: &str, deltas: bool) -> Result<Subscription, String> {
@@ -196,6 +214,7 @@ impl Thread {
             sequence: first["snapshotSequence"].as_u64().unwrap_or_default(),
             items: HashMap::new(),
             subscribers: Vec::new(),
+            told: None,
             ended: false,
             metadata: 0,
             lineage: watch::Sender::new(()),
@@ -227,6 +246,7 @@ impl Thread {
             id,
             root,
             state,
+            diffs: turn_diff::Held::default(),
             _follower: Arc::new(Follower([follower, around])),
         })
     }
@@ -298,15 +318,34 @@ impl Thread {
     }
 
     pub fn subscribe(&self) -> (Snapshot, mpsc::Receiver<ThreadEvent>) {
-        let (sender, receiver) = mpsc::channel(BACKLOG);
         let mut state = self.state();
-        state
-            .subscribers
-            .retain(|subscriber| !subscriber.is_closed());
-        if !state.ended {
-            state.subscribers.push(sender);
+        let mut snapshot = snapshot(&mut state);
+        let told = state
+            .told
+            .get_or_insert_with(|| Told::new(snapshot.turns.clone()));
+        snapshot.point = Some(told.point());
+        (snapshot, attend(&mut state))
+    }
+
+    pub(crate) fn resume(&self, since: &StreamPoint) -> (Resumed, mpsc::Receiver<ThreadEvent>) {
+        let mut state = self.state();
+        let missed = state.told.as_ref().and_then(|told| {
+            let (events, size) = told.missed(since)?;
+            Some((events, size, told.point()))
+        });
+        if let Some((events, size, point)) = missed
+            && (size <= LIGHT || size <= told::size(&snapshot(&mut state)))
+        {
+            return (Resumed::Missed { events, point }, attend(&mut state));
         }
-        (snapshot(&mut state), receiver)
+        drop(state);
+        let (snapshot, events) = self.subscribe();
+        (Resumed::Snapshot(Box::new(snapshot)), events)
+    }
+
+    pub(crate) fn resumes(&self) -> bool {
+        let state = self.state();
+        !state.ended && state.told.is_some()
     }
 
     pub(crate) fn watched(&self) -> bool {
@@ -323,8 +362,16 @@ impl Thread {
         snapshot(&mut self.state())
     }
 
+    pub fn requests(&self) -> Vec<PendingRequest> {
+        requests(&self.state().projection)
+    }
+
     pub fn turns(&self) -> Vec<Turn> {
         turns(&self.state().projection)
+    }
+
+    pub fn turn_files(&self) -> Vec<(u64, Vec<TurnFile>)> {
+        record::turn_files(&self.state().projection)
     }
 
     pub(crate) fn idle(&self) -> bool {
@@ -507,36 +554,6 @@ impl Thread {
 
     pub async fn stop(&self) -> Result<(), String> {
         self.dispatch(json!({"type": "thread.stop"})).await
-    }
-
-    pub async fn diff(
-        &self,
-        from: u64,
-        to: u64,
-        ignore_whitespace: bool,
-    ) -> Result<TurnDiff, String> {
-        let from = {
-            let state = self.state();
-            let projection = &state.projection;
-            let mut ended = checkpoints(projection, &["ready"]);
-            if !ended.contains_key(&to) {
-                ended = checkpoints(projection, &["ready", "missing"]);
-            }
-            predecessor(projection, &ended, from)
-        };
-        let result = self
-            .client
-            .call(
-                "orchestration.getTurnDiff",
-                json!({
-                    "threadId": self.id,
-                    "fromTurnCount": from,
-                    "toTurnCount": to,
-                    "ignoreWhitespace": ignore_whitespace,
-                }),
-            )
-            .await?;
-        Ok(repositories::turn_diff(&result))
     }
 
     pub async fn revert(&self, turn: u64, restore_files: bool) -> Result<String, String> {

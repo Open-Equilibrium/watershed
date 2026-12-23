@@ -980,7 +980,7 @@ extension ThreadActions on ThreadSession {
     if (!identical(_modelChange, change)) return;
     _modelChange = null;
     await Future.wait([
-      for (final view in _state.viewsOf(this)) view.readStatistics(),
+      for (final view in _state.viewsOf(this)) view.readUsage(),
     ]);
   }
 

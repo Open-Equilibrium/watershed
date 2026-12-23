@@ -7,9 +7,10 @@ use std::time::Duration;
 use meta_harness_core::remote::{Host, Preview, Project, Stream, Thread};
 use meta_harness_core::{
     Attachment, Automation, LineageChanges, LocalServer, ModelFavorite, Outgoing,
-    PreviewAnnotation, PreviewElement, PreviewRect, PreviewStyleChange, ProviderStatusKey,
-    ReviewComment, StartThread, ThreadChange, ThreadEvent, ThreadReference, ThreadSummary,
-    TurnDiff, TurnStatus, Watch, Workspace, default_home, visible, visible_lines, visible_name,
+    PreviewAnnotation, PreviewElement, PreviewRect, PreviewStyleChange, ProviderStatusKey, Resumed,
+    ReviewComment, StartThread, StreamPoint, ThreadChange, ThreadEvent, ThreadReference,
+    ThreadSummary, TurnStatus, Watch, Workspace, default_home, visible, visible_lines,
+    visible_name,
 };
 use tokio::runtime::{Runtime, RuntimeFlavor};
 
@@ -19,7 +20,7 @@ use crate::api::details::{
     BridgeAutomation, BridgeDelivery, BridgeHostResources, BridgeLineage, BridgeLocalServer,
     BridgeProjectScript, BridgeRepository, BridgeUsageLimits,
 };
-use crate::api::events::{BridgeDiffSection, BridgeEvent, BridgeEventKind};
+use crate::api::events::{BridgeEvent, BridgeEventKind, BridgeFilePatch, BridgeTurnDiff};
 use crate::api::files::{
     BridgeContentSearch, BridgeFileAsset, BridgeFileContents, BridgeFileListing,
 };
@@ -34,7 +35,7 @@ use crate::convert;
 use crate::frb_generated::StreamSink;
 use crate::keys::{DeviceTokens, Tokens};
 use crate::mirror::Mirror;
-use crate::stream::{self, attach, attach_results, next_item, until_ended};
+use crate::stream::{self, Missed, Opened, attach, attach_results, next_item, until_ended};
 use crate::threads;
 use liquid_core::LIQUID_AI;
 
@@ -1078,21 +1079,46 @@ fn pump(mut events: Stream<ThreadEvent>) -> tokio::sync::mpsc::Receiver<ThreadEv
     receiver
 }
 
-async fn subscribe_again(
+async fn open_stream(thread: &Thread) -> Result<(BridgeSnapshot, Opened), String> {
+    let (mut snapshot, events) = thread.subscribe().await?;
+    let point = snapshot.point.take();
+    let opened = Opened {
+        point,
+        events: pump(events),
+    };
+    Ok((convert::snapshot(snapshot), opened))
+}
+
+async fn open_again(
     thread: &Thread,
-) -> Result<Option<tokio::sync::mpsc::Receiver<ThreadEvent>>, String> {
+    point: Option<&StreamPoint>,
+) -> Result<Option<(Missed, Opened)>, String> {
     if thread.ended().await? {
         return Ok(None);
     }
-    let (_, events) = thread.subscribe().await?;
-    Ok(Some(pump(events)))
+    let Some(point) = point else {
+        let (snapshot, opened) = open_stream(thread).await?;
+        return Ok(Some((Missed::Everything(Box::new(snapshot)), opened)));
+    };
+    let (resumed, events) = thread.resume(point).await?;
+    let (missed, point) = match resumed {
+        Resumed::Missed { events, point } => (Missed::Events(events), Some(point)),
+        Resumed::Snapshot(mut snapshot) => {
+            let point = snapshot.point.take();
+            let snapshot = Box::new(convert::snapshot(*snapshot));
+            (Missed::Everything(snapshot), point)
+        }
+    };
+    let events = pump(events);
+    Ok(Some((missed, Opened { point, events })))
 }
 
 async fn resubscribe(
     thread: Thread,
+    point: Option<StreamPoint>,
     mut ended: tokio::sync::watch::Receiver<()>,
-) -> Option<tokio::sync::mpsc::Receiver<ThreadEvent>> {
-    stream::reconnect(&mut ended, || subscribe_again(&thread))
+) -> Option<(Missed, Opened)> {
+    stream::reconnect(&mut ended, || open_again(&thread, point.as_ref()))
         .await?
         .ok()
         .flatten()
@@ -1114,7 +1140,7 @@ pub fn call_unanswered(error: String) -> bool {
 pub struct AgentSession {
     pub(crate) thread: Thread,
     pub(crate) root: String,
-    subscriptions: Mutex<HashMap<i64, tokio::sync::mpsc::Receiver<ThreadEvent>>>,
+    subscriptions: Mutex<HashMap<i64, Opened>>,
     last_subscription: AtomicI64,
     credit: Arc<stream::Credit>,
     ended: tokio::sync::watch::Sender<()>,
@@ -1213,22 +1239,19 @@ impl AgentSession {
     }
 
     pub fn subscribe(&self) -> Result<BridgeSubscription, String> {
-        let (snapshot, events) = run(self.thread.subscribe())?;
+        let (snapshot, opened) = run(open_stream(&self.thread))?;
         let id = self.last_subscription.fetch_add(1, Ordering::Relaxed) + 1;
         let mut subscriptions = self
             .subscriptions
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
-        subscriptions.insert(id, pump(events));
+        subscriptions.insert(id, opened);
         while subscriptions.len() > UNSTREAMED {
             let oldest = *subscriptions.keys().min().expect("the map is not empty");
             subscriptions.remove(&oldest);
         }
         drop(subscriptions);
-        Ok(BridgeSubscription {
-            id,
-            snapshot: convert::snapshot(snapshot),
-        })
+        Ok(BridgeSubscription { id, snapshot })
     }
 
     pub fn events(&self, id: i64, sink: StreamSink<BridgeEvent>) -> Result<(), String> {
@@ -1241,13 +1264,13 @@ impl AgentSession {
         id: i64,
         deliver: impl FnMut(BridgeEvent) -> bool + Send + 'static,
     ) -> Result<(), String> {
-        let receiver = self
+        let opened = self
             .subscriptions
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .remove(&id)
             .ok_or_else(|| "This subscription is not open.".to_owned())?;
-        self.spawn_stream(receiver, deliver, Some(self.events_generation.replace()));
+        self.spawn_stream(opened, deliver, Some(self.events_generation.replace()));
         Ok(())
     }
 
@@ -1260,22 +1283,22 @@ impl AgentSession {
         &self,
         deliver: impl FnMut(BridgeEvent) -> bool + Send + 'static,
     ) -> Result<BridgeSnapshot, String> {
-        let (snapshot, events) = run(self.thread.subscribe())?;
-        self.spawn_stream(pump(events), deliver, None);
-        Ok(convert::snapshot(snapshot))
+        let (snapshot, opened) = run(open_stream(&self.thread))?;
+        self.spawn_stream(opened, deliver, None);
+        Ok(snapshot)
     }
 
     fn spawn_stream(
         &self,
-        receiver: tokio::sync::mpsc::Receiver<ThreadEvent>,
+        opened: Opened,
         deliver: impl FnMut(BridgeEvent) -> bool + Send + 'static,
         replaced: Option<tokio::sync::watch::Receiver<u64>>,
     ) {
         let thread = self.thread.clone();
         let ended = self.ended.subscribe();
         let forwarding = stream::forward(
-            receiver,
-            move || resubscribe(thread.clone(), ended.clone()),
+            opened,
+            move |point| resubscribe(thread.clone(), point, ended.clone()),
             self.credit.clone(),
             deliver,
         );
@@ -1345,17 +1368,14 @@ impl AgentSession {
             .collect())
     }
 
-    pub fn turn_changes(
+    pub fn turn_diff(
         &self,
         from: i64,
         to: i64,
         hide_whitespace: bool,
-    ) -> Result<Vec<BridgeDiffSection>, String> {
-        let diff = self.range_diff(from, to, hide_whitespace)?;
-        Ok(convert::diff_sections(diff)
-            .into_iter()
-            .map(|(section, _)| section)
-            .collect())
+    ) -> Result<BridgeTurnDiff, String> {
+        let (from, to) = turn_range(from, to)?;
+        run(self.thread.diff(from, to, hide_whitespace)).map(convert::turn_diff)
     }
 
     pub fn turn_patch(
@@ -1364,23 +1384,9 @@ impl AgentSession {
         to: i64,
         path: String,
         hide_whitespace: bool,
-    ) -> Result<String, String> {
-        let diff = self.range_diff(from, to, hide_whitespace)?;
-        Ok(convert::diff_sections(diff)
-            .into_iter()
-            .flat_map(|(section, patches)| section.files.into_iter().zip(patches))
-            .find(|(file, _)| file.path == path)
-            .map(|(_, patch)| patch)
-            .unwrap_or_default())
-    }
-
-    fn range_diff(&self, from: i64, to: i64, hide_whitespace: bool) -> Result<TurnDiff, String> {
-        let from = u64::try_from(from)
-            .ok()
-            .filter(|turn| *turn > 0)
-            .ok_or_else(|| "Turns start at 1.".to_owned())?;
-        let to = u64::try_from(to).map_err(|_| "Turns start at 1.".to_owned())?;
-        run(self.thread.diff(from, to, hide_whitespace))
+    ) -> Result<BridgeFilePatch, String> {
+        let (from, to) = turn_range(from, to)?;
+        run(self.thread.file_patch(from, to, &path, hide_whitespace)).map(convert::file_patch)
     }
 
     pub fn revert(&self, turn: i64, restore_files: bool) -> Result<String, String> {
@@ -1408,8 +1414,7 @@ impl AgentSession {
         request: String,
         answers: Vec<BridgeQuestionAnswer>,
     ) -> Result<(), String> {
-        let asked = run(self.thread.snapshot())?
-            .requests
+        let asked = run(self.thread.requests())?
             .into_iter()
             .find_map(|pending| match pending.request {
                 meta_harness_core::Request::Questions(questions) if pending.id.0 == request => {
@@ -1929,6 +1934,7 @@ impl AgentSession {
     ) -> Result<PathBuf, String> {
         let thread = run(self.thread.record())?;
         let turns = run(self.thread.turns())?;
+        let files: HashMap<_, _> = run(self.thread.turn_files())?.into_iter().collect();
         let harness = self.model()?.map(|m| m.instance);
         let record = serde_json::json!({
             "schema": "watershed-session-record-v2",
@@ -1946,7 +1952,8 @@ impl AgentSession {
                 },
                 "startedMs": t.started_ms,
                 "endedMs": t.ended_ms,
-                "files": t.files.iter().map(|f| serde_json::json!({
+                "changedFiles": t.files,
+                "files": files.get(&t.number).into_iter().flatten().map(|f| serde_json::json!({
                     "path": f.path, "kind": f.kind, "added": f.added, "removed": f.removed,
                 })).collect::<Vec<_>>(),
             })).collect::<Vec<_>>(),
@@ -1976,4 +1983,14 @@ pub(crate) fn issue_link(
         display_key: meta_harness_core::from_visible(display_key),
         title,
     }
+}
+
+fn turn_range(from: i64, to: i64) -> Result<(u64, u64), String> {
+    let turn = |value| {
+        u64::try_from(value)
+            .ok()
+            .filter(|turn| *turn > 0)
+            .ok_or_else(|| "Turns start at 1.".to_owned())
+    };
+    Ok((turn(from)?, turn(to)?))
 }

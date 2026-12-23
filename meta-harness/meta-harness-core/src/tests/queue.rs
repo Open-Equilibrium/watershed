@@ -133,7 +133,13 @@ async fn queued_messages_come_in_the_order_they_will_run_and_can_be_moved() {
         vec![event(2, "run.updated", waiting("r2", 2, Some(1)))],
     );
     let told = until_sequence(&fake, &mut events, 3).await;
-    assert!(told.contains(&AgentEvent::TurnsChanged), "{told:?}");
+    assert_eq!(
+        told,
+        [AgentEvent::TurnsChanged {
+            turns: Vec::new(),
+            order: Some(vec![1, 2, 3, 4])
+        }]
+    );
     assert_eq!(order(&thread), [1, 2, 3, 4]);
 }
 
@@ -154,7 +160,8 @@ async fn a_queued_message_that_loses_a_file_tells_its_turns_changed() {
         vec![event(2, "message.updated", message(json!([])))],
     );
     let told = until_sequence(&fake, &mut events, 3).await;
-    assert!(told.contains(&AgentEvent::TurnsChanged), "{told:?}");
+    let turns = thread.turns();
+    assert_eq!(told, [AgentEvent::TurnsChanged { turns, order: None }]);
     assert!(queued(&thread, 1).files.is_empty());
     assert_eq!(thread.snapshot().turns[0].status, TurnStatus::Queued);
 }
@@ -184,7 +191,8 @@ async fn a_queued_message_is_listed_only_once_its_text_is_known_and_holds_the_th
         "scheduledTaskId": "task-1"});
     fake.push(SUBSCRIBE, vec![event(4, "message.updated", message)]);
     let told = until_sequence(&fake, &mut events, 5).await;
-    assert!(told.contains(&AgentEvent::TurnsChanged), "{told:?}");
+    let changed = |event: &AgentEvent| matches!(event, AgentEvent::TurnsChanged { .. });
+    assert!(told.iter().any(changed), "{told:?}");
     assert_eq!(order(&thread), [1, 2]);
     assert_eq!(thread.snapshot().turns[1].prompt, "next");
     let task = "task-1".to_owned();

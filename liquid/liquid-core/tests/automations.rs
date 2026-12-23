@@ -708,7 +708,7 @@ fn only_a_persons_change_starts_an_automation() {
     let scribe = scribe(&mut b.w, Template::CanManage);
     let mut liq = |command: &str, args| b.w.cli(scribe.clone(), command, args).unwrap().0;
     let added = liq("row add", json!({"table": "Expenses", "set": ["Amount=1"]}));
-    let set = json!({"table": "Expenses", "row": added["row"], "set": ["Amount=2"]});
+    let set = json!({"table": "Expenses", "rows": [added["row"]], "set": ["Amount=2"]});
     liq("row set", set);
     assert_eq!(runs(&mut b.w), 0);
     assert!(entries(&mut b.w)[..2].iter().all(|entry| entry.quiet));
@@ -719,7 +719,7 @@ fn only_a_persons_change_starts_an_automation() {
     };
     let suggest = role(&mut b.w, vec![suggest], vec![]);
     set_agent_role(&mut b.w, suggest);
-    let set = json!({"table": "Expenses", "row": added["row"], "set": ["Amount=3"]});
+    let set = json!({"table": "Expenses", "rows": [added["row"]], "set": ["Amount=3"]});
     b.w.cli(scribe, "row set", set).unwrap();
     let held = b.w.proposals().unwrap().remove(0).id;
     let approved = b.w.approve(&owner(), &Permission::Owner, &held).unwrap();
