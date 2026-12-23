@@ -18,6 +18,8 @@ const ROUNDS: u64 = 8;
 const TURNS: usize = 150;
 const LIKE: u8 = 3;
 
+type Example = (String, Vec<Cell>);
+
 struct Dice(u64);
 
 impl Dice {
@@ -564,22 +566,26 @@ impl Shop {
         Ok(())
     }
 
-    fn sorted_by_person(&mut self, except: &RowId, fields: &[FieldId]) -> Vec<(String, Vec<Cell>)> {
+    fn sorted_by_person(&mut self, except: &RowId, fields: &[FieldId]) -> Vec<(bool, Example)> {
         let table = self.table.clone();
         let mut found = Vec::new();
         for row in self.rows(&table) {
             if row.id == *except || row.outside.is_some_and(OutsideState::withheld) {
                 continue;
             }
-            let own = |field: &FieldId| self.chosen(&row.id, field).cloned();
-            let own: Option<Vec<Cell>> = fields.iter().map(own).collect();
-            let Some(own) = own else {
+            let place = |field: &FieldId| (row.id.clone(), field.clone());
+            let own = fields
+                .iter()
+                .map(|field| self.by_person.get(&place(field)).cloned());
+            let Some(own) = own.collect() else {
                 continue;
             };
-            found.push((self.named(&row), own));
+            let certain = !fields
+                .iter()
+                .any(|field| self.by_both.contains(&place(field)));
+            found.push((certain, (self.named(&row), own)));
         }
-        let most = found.len().saturating_sub(usize::from(LIKE));
-        found.split_off(most)
+        found
     }
 
     fn chosen(&self, row: &RowId, field: &FieldId) -> Option<&Cell> {
@@ -686,6 +692,9 @@ impl Shop {
                     (example.row[0].1.clone(), cells)
                 })
                 .collect();
+            examples.retain(|(certain, example)| *certain || shown.contains(example));
+            let most = examples.len().saturating_sub(usize::from(LIKE));
+            let examples: Vec<_> = examples.drain(most..).map(|(_, example)| example).collect();
             assert_eq!(shown, examples, "examples are what a person sorted");
             self.was_right_to_write(id, *question, &ask, run.as_ref().unwrap(), &before);
         }
