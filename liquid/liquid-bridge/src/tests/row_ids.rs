@@ -88,11 +88,14 @@ fn ids_reach_the_app_and_lead_back_to_their_row() {
 
     assert!(offer(&table, None).numbered);
 
-    let ids = |hits: Vec<crate::api::workspace::BridgeHit>| -> Vec<Option<String>> {
+    let rows = space.find(query!(Rows, block = &table)).rows;
+    let named = |hits: Vec<crate::api::workspace::BridgeHit>| -> Vec<(String, String)> {
         let rows = hits.into_iter().filter(|hit| hit.found == BridgeFound::Row);
-        rows.map(|hit| hit.shown_id).collect()
+        rows.map(|hit| (hit.row_page.unwrap().row, hit.shown_id.unwrap()))
+            .collect()
     };
-    for (asked, shown) in [("app 1", "APP-1"), ("REQ-1", "APP-1"), ("app2", "APP-2")] {
+    for (asked, at) in [("app 1", 0), ("REQ-1", 0), ("app2", 1)] {
+        let wanted = [(rows[at].id.clone(), format!("APP-{}", at + 1))];
         let text = format!("We wait for {asked}");
         let ending = space.find(query!(IdAtEnd, search = text.as_str()));
         assert_eq!(ending.text.as_deref(), Some(asked));
@@ -101,13 +104,13 @@ fn ids_reach_the_app_and_lead_back_to_their_row() {
             .iter()
             .map(|hit| hit.row_page.as_ref().unwrap().title.clone())
             .collect();
-        assert_eq!(titles, [if shown == "APP-1" { "Quotes" } else { "old-7" }]);
-        assert_eq!(ids(ending.hits), [Some(shown.to_owned())]);
+        assert_eq!(titles, [["Quotes", "old-7"][at]]);
+        assert_eq!(named(ending.hits), wanted);
         let found = space.find(query!(Search, search = asked)).hits;
-        assert_eq!(ids(found), [Some(shown.to_owned())]);
+        assert_eq!(named(found), wanted);
     }
     let none = space.find(query!(IdAtEnd, search = "We wait for APP-3"));
     assert_eq!((none.text.as_deref(), none.hits.len()), (Some("APP-3"), 0));
     let none = space.find(query!(Search, search = "APP-3")).hits;
-    assert_eq!(ids(none), []);
+    assert_eq!(named(none), []);
 }

@@ -8,25 +8,16 @@ use automerge::{
 
 use crate::Error;
 use crate::model::WRITTEN;
-use crate::numbering::{GIVEN, NUMBER};
+use crate::numbering;
 
 #[derive(Default)]
 pub(crate) struct Ids {
     made: HashMap<ObjId, ObjId>,
-    numbers: bool,
 }
 
 impl Ids {
-    pub(crate) fn with_numbers(numbers: bool) -> Self {
-        Self {
-            numbers,
-            ..Self::default()
-        }
-    }
-
     fn keeps(&self, patch: &Patch) -> bool {
-        let applies = self.numbers || self.made.contains_key(&patch.obj);
-        is_mark(patch) && (written(patch) || !applies)
+        is_mark(patch) && (written(patch) || !self.made.contains_key(&patch.obj))
     }
 
     fn of(&self, obj: &ObjId) -> ObjId {
@@ -142,7 +133,7 @@ fn written(patch: &Patch) -> bool {
 }
 
 pub(crate) fn is_mark(patch: &Patch) -> bool {
-    matches!(key(patch), Some(WRITTEN | NUMBER | GIVEN))
+    key(patch).is_some_and(|key| key == WRITTEN || numbering::is_number(key))
 }
 
 pub(crate) fn touched(patches: &[Patch]) -> Vec<(ObjId, String)> {
@@ -177,11 +168,13 @@ pub(crate) fn copy(
                         let made = target.put_object(to, key.as_str(), kind)?;
                         copy(source, &child, target, &made)?;
                     }
-                    Value::Scalar(scalar) => target.put(to, key.as_str(), scalar.into_owned())?,
+                    Value::Scalar(scalar) => {
+                        let value = numbering::copied(source, from, &key, scalar.into_owned());
+                        if let Some(value) = value {
+                            target.put(to, key.as_str(), value)?;
+                        }
+                    }
                 }
-            }
-            if let Some(given) = crate::numbering::given(source, from) {
-                target.put(to, GIVEN, given)?;
             }
         }
         ObjType::List => {

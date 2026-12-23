@@ -379,7 +379,7 @@ impl<S: Store> Workspace<S> {
             touched: documents.to_vec(),
             ..Written::default()
         }
-        .also(self.settle_ids(documents, &before.prefixes)?);
+        .also(self.settle_ids(documents, Some(&before.prefixes))?);
         for (table, row) in self.rows_of(documents)?.rows.difference(&before.rows) {
             let page = Document::Page(id_of(table, row));
             if !self.store.chunks(&page)?.is_empty() {

@@ -8,7 +8,7 @@ use crate::store::Store;
 use crate::workspace::{Recorded, Workspace, header};
 use crate::{
     Action, ActionId, Actor, Applied, BlockId, Document, Error, Mutation, Operation, Origin,
-    PageId, Permission, RevertKind, numbering, patch, section,
+    PageId, Permission, RevertKind, patch, section,
 };
 
 enum Visit {
@@ -234,9 +234,7 @@ impl<S: Store> Workspace<S> {
                 }
                 None => probe,
             };
-            let numbers = matches!(&document, Document::Table(table)
-                if numbering::gave_the_numbers(doc, table, &base, newest, anchors.is_none()));
-            let mut ids = patch::Ids::with_numbers(numbers);
+            let mut ids = patch::Ids::default();
             for patches in replay {
                 patch::apply(&mut fork, &mut ids, patches)?;
                 commit_step(&mut fork, message, &document, documents, &mut recorded)?;

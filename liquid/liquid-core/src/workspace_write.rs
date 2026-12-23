@@ -449,7 +449,13 @@ impl<S: Store> Workspace<S> {
             Mutation::RemoveField { block, field } => {
                 let mut written = table_changed(block, None);
                 self.field_removed(block, field, &mut written)?;
-                database::remove_field(self.table_doc(block)?, block, field)?;
+                let doc = self.table_doc(block)?;
+                let shows_ids = database::field_kind(doc, block, field)? == crate::FieldKind::Id;
+                database::remove_field(doc, block, field)?;
+                if shows_ids {
+                    let (doc, index) = self.table_index(block)?;
+                    index.show_ids(doc, block)?;
+                }
                 self.relink_table(block)?;
                 Ok(written.also(vec![Document::Workspace]))
             }

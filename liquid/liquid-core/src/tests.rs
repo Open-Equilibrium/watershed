@@ -3200,6 +3200,7 @@ fn numbers_from_a_reserve_merge_without_touching_the_rows_there_are() {
     database::create(&mut desk, &table).unwrap();
     let mut index = Index::read(&desk, &table).unwrap();
     let old = database::add_row(&mut desk, &mut index, &table, Place::Last).unwrap();
+    database::add_field(&mut desk, &table, Place::Last, "ID", FieldKind::Id).unwrap();
     number_rows(&mut desk, &mut index, &table, None).unwrap();
     let entry = database::entry(&desk, &table).unwrap();
     desk.put(&entry, GIVEN, 200_u64).unwrap();

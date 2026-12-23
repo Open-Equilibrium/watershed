@@ -34,11 +34,15 @@ pub struct Database {
 
 impl Field {
     pub(crate) fn number_of(&self, id: &str) -> Option<u64> {
+        self.numbers_of(id).first().copied()
+    }
+
+    fn numbers_of(&self, id: &str) -> Vec<u64> {
         let own: Vec<&str> = std::iter::once(&self.prefix)
             .chain(&self.former)
             .map(String::as_str)
             .collect();
-        shown_id::number_in(&own, id)
+        shown_id::numbers_in(&own, id)
     }
 
     pub(crate) fn typed_number(&self, id: &str) -> Option<u64> {
@@ -49,6 +53,14 @@ impl Field {
 impl Database {
     pub fn title(&self) -> Option<&Field> {
         self.fields.iter().find(|field| field.kind != FieldKind::Id)
+    }
+
+    pub(crate) fn numbers_of(&self, id: &str) -> HashSet<u64> {
+        let ids = self
+            .fields
+            .iter()
+            .filter(|field| field.kind == FieldKind::Id);
+        ids.flat_map(|field| field.numbers_of(id)).collect()
     }
 }
 
@@ -171,13 +183,14 @@ impl Index {
             .filter_map(|field| Some((field.id.clone(), kind(field.get(KIND))?)))
             .collect();
         let rows_map = map(doc, &entry, ROWS)?;
+        let number_key = numbering::number_key(doc, &entry);
         let rows = model::sorted_in(doc, &rows_map)
             .into_iter()
             .map(|row| Indexed {
                 sort: row.sort().unwrap_or_default().to_string(),
                 written: row.get(WRITTEN) == Some("true"),
                 number: row
-                    .get(NUMBER)
+                    .get(&number_key)
                     .and_then(|number| number.parse().ok())
                     .filter(|number| (1..=MAX_NUMBER).contains(number)),
                 cells: cells(doc, &rows_map, &row.id, &kinds),
@@ -219,7 +232,13 @@ impl Index {
         }
     }
 
-    fn awaits_numbers(&self) -> bool {
+    pub(crate) fn forget_numbers(&mut self) {
+        for row in &mut self.rows {
+            row.number = None;
+        }
+    }
+
+    pub(crate) fn awaits_numbers(&self) -> bool {
         !self.ids.is_empty() && self.unnumbered
     }
 
@@ -722,7 +741,10 @@ pub(crate) fn add_row(
     let row = RowId::new()?;
     let entry = model::insert_in(doc, &rows, row.as_str(), &[(SORT, &sort)])?;
     doc.put_object(&entry, CELLS, ObjType::Map)?;
-    let number = numbering::number_row(doc, &table, &entry)?;
+    let number = match index.ids.is_empty() {
+        true => None,
+        false => numbering::number_row(doc, &table, &entry)?,
+    };
     index.insert(sort, row.clone(), number);
     Ok(row)
 }
@@ -1028,10 +1050,11 @@ pub(crate) fn copy(
         kinds.insert(field.id.clone(), kind);
     }
     let source_rows = map(from, &source, ROWS)?;
+    let number_key = numbering::number_key(from, &source);
     for row in model::sorted_in(from, &source_rows) {
         let sort = row.get(SORT).unwrap_or_default();
         let entry = model::insert_in(to, &rows, &row.id, &[(SORT, sort)])?;
-        if let Some(number) = row.get(NUMBER).and_then(|number| number.parse().ok()) {
+        if let Some(number) = row.get(&number_key).and_then(|number| number.parse().ok()) {
             to.put(&entry, NUMBER, ScalarValue::Uint(number))?;
         }
         let cells_map = to.put_object(&entry, CELLS, ObjType::Map)?;

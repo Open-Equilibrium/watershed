@@ -175,7 +175,13 @@ fn a_very_large_change_is_saved_whole_and_loses_no_edit() {
     assert_eq!(shown(&mut db), format!("elsewhere {small}{large} end"));
     db.undo(&owner()).unwrap().unwrap();
     let undone = shown(&mut db);
-    assert!(undone.starts_with("elsewhere ") && !undone.ends_with(" end"));
+    let whole_edits = [String::new(), small.clone(), format!("{small}{large}")];
+    let left = undone.strip_prefix("elsewhere ").unwrap();
+    assert!(whole_edits.iter().any(|kept| kept == left));
+    db.redo(&owner()).unwrap().unwrap();
+    let again = shown(&mut db);
+    assert!(again.contains("elsewhere "));
+    assert!(again.replace("elsewhere ", "") == format!("{small}{large} end"));
 }
 
 #[test]

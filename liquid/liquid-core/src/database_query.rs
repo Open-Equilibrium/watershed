@@ -335,7 +335,10 @@ fn usable(doc: &AutoCommit, block: &BlockId, database: &Database, query: &RowQue
         numbered(database, std::slice::from_mut(filter)).is_ok()
             && check_filter(doc, block, filter) != Err(Error::WrongKind)
     });
-    for filter in &mut kept.filters {
+    if let Some(within) = &mut kept.within {
+        let _ = numbered(database, std::slice::from_mut(within));
+    }
+    for filter in kept.filters.iter_mut().chain(&mut kept.within) {
         if let Some(field) = id_field(database, filter)
             && let Match::Contains(part) = &mut filter.matches
             && let Some(number) = field.number_of(part)
@@ -378,9 +381,7 @@ pub(crate) fn matching<R: QueryRow>(
     if !R::COMPUTED
         && let Some(search) = query.search.as_deref().filter(|text| !text.is_empty())
     {
-        let mut ids = database.fields.iter();
-        let id = ids.find(|field| field.kind == FieldKind::Id);
-        let named = id.and_then(|field| field.number_of(search));
+        let named = database.numbers_of(search);
         let search = search.to_lowercase();
         let options: HashMap<_, _> = database
             .fields
@@ -394,7 +395,9 @@ pub(crate) fn matching<R: QueryRow>(
                 .iter()
                 .any(|field| match row.value(&field.id).as_deref() {
                     Some(Cell::Text(text)) => text.to_lowercase().contains(&search),
-                    Some(Cell::Id(id)) if named.is_some() => id.number == named,
+                    Some(Cell::Id(id)) if !named.is_empty() => {
+                        id.number.is_some_and(|number| named.contains(&number))
+                    }
                     Some(Cell::Id(id)) => id.to_string().to_lowercase().contains(&search),
                     Some(Cell::Select(option)) => options
                         .get(option.as_str())

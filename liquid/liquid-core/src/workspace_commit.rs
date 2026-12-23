@@ -212,7 +212,12 @@ impl<S: Store> Workspace<S> {
         new: Vec<(Document, AutoCommit)>,
         index: Vec<IndexWrite>,
     ) -> Result<(), Error> {
-        self.record_with(action, touched, new, index, Recorded::default())
+        let settled = self
+            .settle_ids(touched, None)
+            .inspect_err(|_| self.rollback())?;
+        let mut touched = touched.to_vec();
+        touched.extend(settled.into_iter().take(1));
+        self.record_with(action, &touched, new, index, Recorded::default())
     }
 
     pub(crate) fn record_with(

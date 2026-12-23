@@ -59,12 +59,17 @@ pub(crate) fn readings(text: &str) -> Vec<(String, u64)> {
         .collect()
 }
 
-pub(crate) fn number_in(prefixes: &[impl AsRef<str>], text: &str) -> Option<u64> {
+pub(crate) fn numbers_in(prefixes: &[impl AsRef<str>], text: &str) -> Vec<u64> {
     let readings = readings(text);
-    prefixes.iter().find_map(|own| {
-        let mut own = readings.iter().filter(|(prefix, _)| prefix == own.as_ref());
-        Some(own.next()?.1)
-    })
+    let own = prefixes.iter().flat_map(|own| {
+        let mine = readings.iter().filter(|(prefix, _)| prefix == own.as_ref());
+        mine.map(|(_, number)| *number)
+    });
+    own.collect()
+}
+
+pub(crate) fn number_in(prefixes: &[impl AsRef<str>], text: &str) -> Option<u64> {
+    numbers_in(prefixes, text).first().copied()
 }
 
 pub(crate) fn at_end(text: &str) -> Option<&str> {

@@ -132,7 +132,7 @@ fn liq_names_a_row_by_its_id() {
     let second = row(&mut w, &table);
     row(&mut w, &closed);
     let numbered = w.database(&table).unwrap().unwrap().fields[0].id.clone();
-    for prefix in ["APP2", "APP"] {
+    for prefix in ["APP1", "APP"] {
         let renamed = Mutation::SetPrefix {
             block: table.clone(),
             field: numbered.clone(),
@@ -166,7 +166,7 @@ fn liq_names_a_row_by_its_id() {
     );
     let set = json!({"table": "Requests", "row": "app 2", "set": ["Name=Quotes"]});
     assert!(run("row set", set).unwrap()["action"].is_string());
-    for wanted in ["ID=APP-2", "ID=2", "ID=APP-02", "ID=APP2-2"] {
+    for wanted in ["ID=APP-2", "ID=2", "ID=APP-02", "ID=APP1-2"] {
         let rows = json!({"table": "Requests", "where": [wanted]});
         let rows = run("table rows", rows).unwrap();
         assert_eq!(rows["count"], 1, "{wanted}");
@@ -208,7 +208,7 @@ fn liq_names_a_row_by_its_id() {
             "{command} {args}"
         );
     }
-    for named in ["APP-2", "app2-2", second.as_str()] {
+    for named in ["APP-2", "app1-2", second.as_str()] {
         let read = run("page read", json!({"page": named})).unwrap();
         assert!(
             read["markdown"].as_str().unwrap().contains("Quotes"),

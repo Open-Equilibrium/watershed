@@ -1,7 +1,9 @@
+use std::collections::{HashMap, HashSet};
+
 use liquid_core::{
-    AutomationSetup, BlockId, Cell, CellInput, Created, Document, Error, FieldId, FieldKind,
-    Filter, Found, Match, MemoryStore, Mutation, Origin, PageId, Place, Purge, Request, RowId,
-    Sort, Step, Store, Template, Trigger, Write,
+    ActionId, AutomationSetup, BlockId, Cell, CellInput, Created, Document, Error, FieldId,
+    FieldKind, Filter, Found, MAX_CONDITIONS, Match, MemoryStore, Mutation, Origin, PageId, Place,
+    Purge, Request, RowId, Sort, Step, Store, Template, Trigger, Write,
 };
 
 use super::entries;
@@ -885,4 +887,434 @@ fn a_column_of_keys_is_offered_with_what_becomes_of_every_row() {
     assert_eq!(offer(&mut t.w, &other, Some("T2")), two);
     apply(&mut t.w, id_field_from(&other, "T2", &name)).unwrap();
     assert_eq!(listed(&mut t.w, &other), ["T2-1", "T2-2", "T2-13"]);
+}
+
+fn from_elsewhere(w: &mut Workspace, mutation: Mutation) {
+    let request = Request {
+        actor: owner(),
+        origin: Origin::Cli,
+        mutation,
+    };
+    w.apply(request).unwrap();
+}
+
+#[test]
+fn every_way_back_to_the_field_finds_its_numbers_and_a_prefix_of_its_own() {
+    type Way = fn(&mut Workspace, &PageId, &[ActionId]);
+    let undo: Way = |w, _, _| drop(w.undo(&owner()).unwrap().unwrap());
+    let redo: Way = |w, _, _| drop(w.redo(&owner()).unwrap().unwrap());
+    let revert: Way = |w, _, added| drop(w.revert(&owner(), added).unwrap());
+    let revert_the_undo: Way = |w, _, _| {
+        let undone = entries(w)
+            .into_iter()
+            .find(|entry| entry.origin == Origin::Ui)
+            .unwrap();
+        w.revert(&owner(), &undone.actions).unwrap();
+    };
+    let restore: Way = |w, page, added| drop(w.restore(&owner(), page, &added[0]).unwrap());
+    let ways = [
+        ("redo", undo, redo),
+        ("undo of a revert", revert, undo),
+        ("revert of an undo", undo, revert_the_undo),
+        ("restore", undo, restore),
+    ];
+    for (way, away, back) in ways {
+        for taken in [false, true] {
+            let mut t = requests(&["One", "Two"]);
+            let area = t.w.areas().unwrap()[0].id.clone();
+            let other = table_in_area(&mut t.w, &area, "Other");
+            let second = t.w.rows(&t.table, &all()).unwrap().rows[1].id.clone();
+            give_ids(&mut t.w, &t.table, "APP");
+            let added = entries(&mut t.w)[0].actions.clone();
+            away(&mut t.w, &t.page, &added);
+            assert_eq!(listed(&mut t.w, &t.table), ["", ""], "{way}");
+            let moved = Mutation::MoveRow {
+                block: t.table.clone(),
+                row: second,
+                place: Place::First,
+                group: None,
+            };
+            from_elsewhere(&mut t.w, moved);
+            if taken {
+                from_elsewhere(&mut t.w, id_field(&other, "APP"));
+            }
+            back(&mut t.w, &t.page, &added);
+            let own = if taken { "APP2" } else { "APP" };
+            for (number, title) in [(1, "One"), (2, "Two")] {
+                let id = format!("{own}-{number}");
+                assert_eq!(hits(&mut t.w, &id), [title], "{way}, {id}");
+            }
+            assert_eq!(hits(&mut t.w, "APP-2").len(), usize::from(!taken), "{way}");
+            let refused = apply(&mut t.w, id_field(&other, own)).unwrap_err();
+            assert!(matches!(refused, Error::Refused(_)), "{way}: {refused:?}");
+        }
+    }
+}
+
+#[test]
+fn numbers_start_over_only_when_the_field_was_undone() {
+    let mut t = requests(&["One", "Two"]);
+    let field = give_ids(&mut t.w, &t.table, "APP");
+    let gone = Mutation::RemoveField {
+        block: t.table.clone(),
+        field,
+    };
+    apply(&mut t.w, gone).unwrap();
+    let second = t.w.rows(&t.table, &all()).unwrap().rows[1].id.clone();
+    let moved = Mutation::MoveRow {
+        block: t.table.clone(),
+        row: second,
+        place: Place::First,
+        group: None,
+    };
+    apply(&mut t.w, moved.clone()).unwrap();
+    give_ids(&mut t.w, &t.table, "APP");
+    assert_eq!(listed(&mut t.w, &t.table), ["APP-2", "APP-1"]);
+
+    let mut t = requests(&["One", "Two", "Three"]);
+    let rows = t.w.rows(&t.table, &all()).unwrap().rows;
+    let removed = Mutation::RemoveRow {
+        block: t.table.clone(),
+        row: rows[0].id.clone(),
+    };
+    give_ids(&mut t.w, &t.table, "APP");
+    t.w.undo(&owner()).unwrap().unwrap();
+    apply(&mut t.w, removed).unwrap();
+    let removed = entries(&mut t.w)[0].actions.clone();
+    give_ids(&mut t.w, &t.table, "APP");
+    assert_eq!(listed(&mut t.w, &t.table), ["APP-1", "APP-2"]);
+    t.w.revert(&owner(), &removed).unwrap();
+    assert_eq!(listed(&mut t.w, &t.table), ["APP-3", "APP-1", "APP-2"]);
+}
+
+#[test]
+fn a_row_another_device_added_gets_its_number_with_the_next_change_of_the_table() {
+    let t = requests(&["One"]);
+    let store = t.w.into_store();
+    let mut desk = Workspace::open(store.clone()).unwrap();
+    let mut laptop = Workspace::open(store).unwrap();
+    give_ids(&mut desk, &t.table, "APP");
+    add(&mut laptop, &t.table, &t.name, "Unnumbered");
+    let mut w = merged(desk, laptop, &[&t.table]);
+    let one = w.rows(&t.table, &all()).unwrap().rows[0].id.clone();
+    let edited = Mutation::SetCell {
+        block: t.table.clone(),
+        row: one,
+        field: t.name.clone(),
+        value: Cell::Text("Edited".into()),
+    };
+    apply(&mut w, edited).unwrap();
+    assert_eq!(listed(&mut w, &t.table), ["APP-1", "APP-2"]);
+    w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(listed(&mut w, &t.table), ["APP-1", "APP-2"]);
+}
+
+#[test]
+fn an_id_narrows_a_group_under_any_way_to_write_it() {
+    let mut t = requests(&["a", "b"]);
+    let field = give_ids(&mut t.w, &t.table, "REQ");
+    set_prefix(&mut t.w, &t.table, &field, "APP");
+    let mut within = |matches: Match| {
+        let query = liquid_core::RowQuery {
+            within: Some(Filter {
+                field: field.clone(),
+                matches,
+            }),
+            ..all()
+        };
+        let rows = t.w.rows(&t.table, &query).unwrap().rows;
+        rows.iter()
+            .map(|row| row.cell(&t.name).cloned().unwrap())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(within(Match::Is(typed("req 2"))), [typed("b")]);
+    assert_eq!(within(Match::IsNot(typed("APP-2"))), [typed("a")]);
+    assert_eq!(within(Match::Contains("REQ-2".into())), [typed("b")]);
+}
+
+#[test]
+fn every_row_an_id_can_mean_in_one_table_is_found() {
+    let mut t = requests(&["row"; 23]);
+    let rows = t.w.rows(&t.table, &all()).unwrap().rows;
+    let field = give_ids(&mut t.w, &t.table, "T");
+    set_prefix(&mut t.w, &t.table, &field, "T2");
+    let meant: HashSet<RowId> = [&rows[2], &rows[22]].map(|row| row.id.clone()).into();
+    let found = t.w.rows_with_id("T23").unwrap();
+    assert_eq!(found.len(), 2);
+    let found: HashSet<RowId> = found.into_iter().map(|(_, row)| row).collect();
+    assert_eq!(found, meant);
+    assert_eq!(numbers_where(&mut t.w, &t.table, None, "T23"), [3, 23]);
+    assert_eq!(numbers_where(&mut t.w, &t.table, None, "T-23"), [23]);
+}
+
+#[test]
+fn a_table_with_two_id_fields_is_searched_by_both() {
+    let t = requests(&["One", "Two"]);
+    let store = t.w.into_store();
+    let mut desk = Workspace::open(store.clone()).unwrap();
+    let mut laptop = Workspace::open(store).unwrap();
+    give_ids(&mut desk, &t.table, "APP");
+    let theirs = give_ids(&mut laptop, &t.table, "REQ");
+    set_prefix(&mut laptop, &t.table, &theirs, "BUG");
+    let mut w = merged(desk, laptop, &[&t.table]);
+    for id in ["app 2", "bug 2", "req 2"] {
+        assert_eq!(numbers_where(&mut w, &t.table, None, id), [2], "{id}");
+        assert_eq!(hits(&mut w, id), ["Two"], "{id}");
+    }
+}
+
+#[test]
+fn an_oversized_setup_is_refused_before_its_ids_are_read() {
+    let mut t = requests(&["a"]);
+    let field = give_ids(&mut t.w, &t.table, "APP");
+    let condition = Filter {
+        field,
+        matches: Match::Is(typed("LAW-1")),
+    };
+    let setup = AutomationSetup {
+        name: "Many".into(),
+        trigger: Some(Trigger::RowAdded(t.table.clone())),
+        conditions: vec![condition; MAX_CONDITIONS + 1],
+        steps: Vec::new(),
+    };
+    let refused = apply(
+        &mut t.w,
+        Mutation::CreateAutomation {
+            setup: Box::new(setup),
+        },
+    );
+    assert_eq!(refused.unwrap_err(), Error::TooMany);
+}
+
+struct Dice(u64);
+
+impl Dice {
+    fn below(&mut self, end: usize) -> usize {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        (self.0 % end as u64) as usize
+    }
+}
+
+#[derive(Clone, Default)]
+struct Given {
+    names: HashMap<u64, HashSet<RowId>>,
+    first: Option<u64>,
+    begun: u32,
+    elsewhere: HashSet<(u64, RowId)>,
+}
+
+impl Given {
+    fn highest(&self) -> u64 {
+        self.names.keys().max().copied().unwrap_or_default()
+    }
+}
+
+#[derive(Clone)]
+struct Model {
+    page: PageId,
+    tables: Vec<(BlockId, FieldId)>,
+    given: HashMap<BlockId, Given>,
+    apart: bool,
+    alike: HashSet<String>,
+}
+
+impl Model {
+    fn step(&mut self, w: &mut Workspace, dice: &mut Dice) -> (String, Option<BlockId>) {
+        let (table, name) = self.tables[dice.below(self.tables.len())].clone();
+        let rows = w.rows(&table, &all()).unwrap().rows;
+        let fields = w.database(&table).unwrap().unwrap().fields;
+        let id = fields.iter().find(|field| field.kind == FieldKind::Id);
+        let row = |dice: &mut Dice| {
+            rows.get(dice.below(rows.len().max(1)))
+                .map(|r| r.id.clone())
+        };
+        let block = table.clone();
+        let made = match dice.below(14) {
+            0..=2 => Some(id_field(&table, ["APP", "BUG"][dice.below(2)])),
+            3 | 4 => Some(Mutation::AddRow {
+                block,
+                place: Place::First,
+                cells: vec![(name, Cell::Text("row".into()))],
+            }),
+            5 => row(dice).map(|row| Mutation::MoveRow {
+                block,
+                row,
+                place: Place::First,
+                group: None,
+            }),
+            6 => row(dice).map(|row| Mutation::RemoveRow { block, row }),
+            7 => id.map(|field| Mutation::RemoveField {
+                block,
+                field: field.id.clone(),
+            }),
+            8 => id.map(|field| Mutation::SetPrefix {
+                block,
+                field: field.id.clone(),
+                prefix: ["APP", "BUG"][dice.below(2)].into(),
+            }),
+            9 | 10 => return (format!("undo {:?}", w.undo(&owner()).err()), None),
+            11 => return (format!("redo {:?}", w.redo(&owner()).err()), None),
+            way => {
+                let known = entries(w);
+                let entry = &known[dice.below(known.len().min(12))];
+                let at = known.iter().position(|known| known == entry);
+                let done = if way == 12 {
+                    w.revert(&owner(), &entry.actions).err()
+                } else {
+                    w.restore(&owner(), &self.page, &entry.actions[0]).err()
+                };
+                let way = if way == 12 { "revert" } else { "restore" };
+                return (format!("{way} {at:?} {done:?}"), None);
+            }
+        };
+        let Some(made) = made else {
+            return ("nothing".into(), None);
+        };
+        let adds = matches!(made, Mutation::AddIdField { .. });
+        let said = format!("{made:?}");
+        let done = apply(w, made);
+        let began = (adds && done.is_ok()).then_some(table);
+        (format!("{said} {:?}", done.err()), began)
+    }
+
+    fn check(&mut self, w: &mut Workspace, began: Option<&BlockId>, trace: &str) {
+        let mut live: HashMap<String, HashSet<BlockId>> = HashMap::new();
+        for (table, _) in &self.tables {
+            let fields = w.database(table).unwrap().unwrap().fields;
+            let ids: Vec<_> = fields
+                .into_iter()
+                .filter(|field| field.kind == FieldKind::Id)
+                .collect();
+            let given = self.given.entry(table.clone()).or_default();
+            let mut numbers = Vec::new();
+            for row in w.rows(table, &all()).unwrap().rows {
+                for field in &ids {
+                    let Some(Cell::Id(id)) = row.cell(&field.id) else {
+                        panic!("no ID: {trace}")
+                    };
+                    let number = id.number.unwrap_or_else(|| panic!("no number: {trace}"));
+                    let named = w.rows_with_id(&id.to_string()).unwrap();
+                    let own = (table.clone(), row.id.clone());
+                    assert!(named.contains(&own), "{id} is not claimed: {trace}");
+                    assert!(self.apart || named.len() == 1, "{id} is shared: {trace}");
+                    numbers.push((number, row.id.clone()));
+                }
+            }
+            for field in &ids {
+                let holders = live.entry(field.prefix.clone()).or_default();
+                holders.insert(table.clone());
+            }
+            let other = |given: &Given, named: &(u64, RowId)| {
+                let names = given.names.get(&named.0);
+                names.is_some_and(|names| !names.contains(&named.1))
+                    && !given.elsewhere.contains(named)
+            };
+            let unused = given.first.is_none_or(|first| first == given.highest());
+            if began == Some(table) && unused {
+                given.names.clear();
+                given.begun += 1;
+                given.first = numbers.iter().map(|(number, _)| *number).max().or(Some(0));
+            }
+            for named in numbers {
+                assert!(!other(given, &named), "{named:?} named another: {trace}");
+                given.names.entry(named.0).or_default().insert(named.1);
+            }
+        }
+        let alike: HashSet<String> = live
+            .into_iter()
+            .filter(|(_, tables)| tables.len() > 1)
+            .map(|(prefix, _)| prefix)
+            .collect();
+        assert!(alike.is_subset(&self.alike), "{alike:?} twice: {trace}");
+        self.alike = alike;
+    }
+
+    fn meet(&mut self, w: &mut Workspace, away: Self) {
+        self.apart = true;
+        let held = |w: &mut Workspace, table: &BlockId| -> HashSet<String> {
+            let fields = w.database(table).unwrap().unwrap().fields.into_iter();
+            let ids = fields.filter(|field| field.kind == FieldKind::Id);
+            ids.map(|field| field.prefix).collect()
+        };
+        let [one, two] = [0, 1].map(|at| held(w, &self.tables[at].0));
+        self.alike = one.intersection(&two).cloned().collect();
+        for (table, mut theirs) in away.given {
+            let mut ours = self.given.remove(&table).unwrap_or_default();
+            if ours.begun < theirs.begun {
+                std::mem::swap(&mut ours, &mut theirs);
+            }
+            if ours.begun > theirs.begun {
+                for (number, rows) in theirs.names {
+                    ours.elsewhere
+                        .extend(rows.into_iter().map(|row| (number, row)));
+                }
+            } else {
+                if ours.first != theirs.first {
+                    ours.first = Some(u64::MAX);
+                }
+                for (number, rows) in theirs.names {
+                    ours.names.entry(number).or_default().extend(rows);
+                }
+            }
+            for row in w.rows(&table, &all()).unwrap().rows {
+                for (_, cell) in row.cells {
+                    if let Cell::Id(id) = cell {
+                        let names = ours.names.entry(id.number.unwrap()).or_default();
+                        names.insert(row.id.clone());
+                    }
+                }
+            }
+            self.given.insert(table, ours);
+        }
+    }
+
+    fn run(&mut self, w: &mut Workspace, dice: &mut Dice, steps: usize, trace: &mut String) {
+        for _ in 0..steps {
+            let (said, began) = self.step(w, dice);
+            trace.push('\n');
+            trace.push_str(&said);
+            for (table, _) in &self.tables {
+                trace.push_str(&format!(" {}", listed(w, table).join(",")));
+            }
+            self.check(w, began.as_ref(), trace);
+        }
+    }
+}
+
+#[test]
+fn a_live_id_field_is_whole_after_any_change_and_no_number_names_two_rows() {
+    for seed in (1..=30_u64).chain([104]) {
+        let mut dice = Dice(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15));
+        let mut t = requests(&["One", "Two"]);
+        let (other, _) = table(&mut t.w, &t.page, "Bugs");
+        let name = t.w.database(&other).unwrap().unwrap().fields[0].id.clone();
+        add(&mut t.w, &other, &name, "Another");
+        let mut model = Model {
+            page: t.page,
+            tables: vec![(t.table, t.name), (other, name)],
+            given: HashMap::new(),
+            apart: false,
+            alike: HashSet::new(),
+        };
+        let mut trace = format!("seed {seed}");
+        model.run(&mut t.w, &mut dice, 20, &mut trace);
+
+        let store = t.w.into_store();
+        let mut desk = Workspace::open(store.clone()).unwrap();
+        let mut laptop = Workspace::open(store).unwrap();
+        let mut away = model.clone();
+        model.run(&mut desk, &mut dice, 6, &mut trace);
+        trace.push_str("\non the laptop");
+        away.run(&mut laptop, &mut dice, 6, &mut trace);
+        trace.push_str("\nboth");
+        let tables: Vec<_> = model.tables.iter().map(|(table, _)| table).collect();
+        let mut both = merged(desk, laptop, &tables);
+        for (table, name) in &model.tables {
+            add(&mut both, table, name, "After");
+        }
+        model.meet(&mut both, away);
+        model.run(&mut both, &mut dice, 12, &mut trace);
+    }
 }

@@ -2,7 +2,7 @@ use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 
 use automerge::transaction::Transactable;
-use automerge::{AutoCommit, ChangeHash, ObjId, ROOT, ReadDoc, ScalarValue, Value};
+use automerge::{AutoCommit, ObjId, ROOT, ReadDoc, ScalarValue};
 
 use crate::database::{self, Index};
 use crate::model::{self, TABLES};
@@ -18,6 +18,7 @@ const REGISTERED: &str = "prefix:";
 pub(crate) const PREFIX: &str = "prefix";
 pub(crate) const NUMBER: &str = "row-number";
 pub(crate) const GIVEN: &str = "last-row-number";
+const BEGUN: &str = "row-numbers-begun";
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct IdOffer {
@@ -47,35 +48,69 @@ fn next(last: u64) -> Result<u64, Error> {
     Ok(last + 1)
 }
 
-pub(crate) fn given(doc: &AutoCommit, table: &ObjId) -> Option<u64> {
-    let known = doc.get_all(table, GIVEN).ok()?.into_iter();
-    known
-        .filter_map(|(value, _)| match value {
-            Value::Scalar(value) => value.as_u64(),
-            Value::Object(_) => None,
-        })
-        .max()
+fn counts(doc: &AutoCommit, table: &ObjId, key: &str) -> Vec<u64> {
+    let known = doc.get_all(table, key).unwrap_or_default().into_iter();
+    known.filter_map(|(value, _)| value.as_u64()).collect()
 }
 
-pub(crate) fn gave_the_numbers(
+fn round_of(key: &str, name: &str) -> Option<u32> {
+    match key.strip_prefix(name)? {
+        "" => Some(1),
+        round => round.strip_prefix(':')?.parse().ok(),
+    }
+}
+
+fn in_round(name: &str, round: u32) -> String {
+    match round {
+        1 => name.to_owned(),
+        _ => format!("{name}:{round}"),
+    }
+}
+
+fn round(doc: &AutoCommit, table: &ObjId) -> u32 {
+    let keys = doc.map_range(table, ..);
+    keys.filter_map(|item| round_of(&item.key, GIVEN))
+        .max()
+        .unwrap_or(1)
+}
+
+pub(crate) fn is_number(key: &str) -> bool {
+    [NUMBER, GIVEN, BEGUN]
+        .iter()
+        .any(|name| round_of(key, name).is_some())
+}
+
+pub(crate) fn number_key(doc: &AutoCommit, table: &ObjId) -> String {
+    in_round(NUMBER, round(doc, table))
+}
+
+pub(crate) fn given(doc: &AutoCommit, table: &ObjId) -> Option<u64> {
+    let key = in_round(GIVEN, round(doc, table));
+    counts(doc, table, &key).into_iter().max()
+}
+
+pub(crate) fn copied(
     doc: &AutoCommit,
-    block: &BlockId,
-    base: &[ChangeHash],
-    newest: ChangeHash,
-    undoing: bool,
-) -> bool {
-    let Ok(table) = database::entry(doc, block) else {
-        return false;
-    };
-    let count = |found: Result<Vec<(Value<'_>, ObjId)>, _>| -> Vec<u64> {
-        let found = found.unwrap_or_default().into_iter();
-        found.filter_map(|(value, _)| value.as_u64()).collect()
-    };
-    let gave = count(doc.get_all_at(&table, GIVEN, std::slice::from_ref(&newest)));
-    let now = count(doc.get_all(&table, GIVEN));
-    count(doc.get_all_at(&table, GIVEN, base)).is_empty()
-        && !gave.is_empty()
-        && now == if undoing { gave } else { Vec::new() }
+    obj: &ObjId,
+    key: &str,
+    value: ScalarValue,
+) -> Option<ScalarValue> {
+    if round_of(key, BEGUN).is_some() {
+        return None;
+    }
+    let highest = round_of(key, GIVEN).and_then(|_| counts(doc, obj, key).into_iter().max());
+    Some(highest.map_or(value, ScalarValue::Uint))
+}
+
+fn starts_over(doc: &AutoCommit, table: &ObjId) -> Result<bool, Error> {
+    let fields = database::map(doc, table, database::FIELDS)?;
+    let added = doc.map_range(&fields, ..).any(|field| {
+        let kind = model::string(doc, &field.id(), model::KIND);
+        database::kind(kind.as_deref()) == Some(FieldKind::Id)
+    });
+    let begun = counts(doc, table, &in_round(BEGUN, round(doc, table)));
+    let given = given(doc, table);
+    Ok(!added && !begun.is_empty() && begun.iter().all(|begun| Some(*begun) == given))
 }
 
 fn put_number(doc: &mut AutoCommit, obj: &ObjId, key: &str, number: u64) -> Result<(), Error> {
@@ -91,8 +126,9 @@ pub(crate) fn number_row(
         return Ok(None);
     };
     let number = next(last)?;
-    put_number(doc, row, NUMBER, number)?;
-    put_number(doc, table, GIVEN, number)?;
+    let round = round(doc, table);
+    put_number(doc, row, &in_round(NUMBER, round), number)?;
+    put_number(doc, table, &in_round(GIVEN, round), number)?;
     Ok(Some(number))
 }
 
@@ -146,6 +182,8 @@ pub(crate) fn number_rows(
 ) -> Result<bool, Error> {
     let table = database::entry(doc, block)?;
     let rows = database::map(doc, &table, database::ROWS)?;
+    let round = round(doc, &table);
+    let number_key = in_round(NUMBER, round);
     let brought = keys.map_or_else(
         || vec![None; index.rows.len()],
         |(column, prefix)| numbers_of(index, column, prefix),
@@ -167,12 +205,12 @@ pub(crate) fn number_rows(
             }
         };
         let entry = model::child(doc, &rows, row.id.as_str()).ok_or(Error::NotFound)?;
-        put_number(doc, &entry, NUMBER, number)?;
+        put_number(doc, &entry, &number_key, number)?;
         row.number = Some(number);
         wrote = true;
     }
     if before != Some(last) {
-        put_number(doc, &table, GIVEN, last)?;
+        put_number(doc, &table, &in_round(GIVEN, round), last)?;
         wrote = true;
     }
     index.show_ids(doc, block)?;
@@ -332,10 +370,18 @@ impl<S: Store> Workspace<S> {
         {
             return Err(Error::WrongKind);
         }
-        if numbers.is_some() && given(doc, &database::entry(doc, block)?).is_some() {
+        let table = database::entry(doc, block)?;
+        let over = starts_over(doc, &table)?;
+        let begins = over || given(doc, &table).is_none();
+        if numbers.is_some() && !begins {
             return Err(Error::Refused(
                 "The rows of this Table keep the numbers they have.".into(),
             ));
+        }
+        if over {
+            let next = round(doc, &table) + 1;
+            put_number(doc, &table, &in_round(GIVEN, next), 0)?;
+            index.forget_numbers();
         }
         let field = database::add_field(doc, block, place, name, FieldKind::Id)?;
         put_prefix(doc, block, &field, &prefix)?;
@@ -345,6 +391,10 @@ impl<S: Store> Workspace<S> {
             block,
             numbers.map(|column| (column, prefix.as_str())),
         )?;
+        if begins && let Some(given) = given(doc, &table) {
+            let begun = in_round(BEGUN, round(doc, &table));
+            put_number(doc, &table, &begun, given)?;
+        }
         Ok(table_changed(block, Some(Created::Field(field))).also(vec![Document::Workspace]))
     }
 
@@ -364,30 +414,37 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn settle_ids(
         &mut self,
         documents: &[Document],
-        before: &HashSet<(BlockId, FieldId, String)>,
+        before: Option<&HashSet<(BlockId, FieldId, String)>>,
     ) -> Result<Vec<Document>, Error> {
         let mut touched = Vec::new();
         for document in documents {
             let Document::Table(table) = document else {
                 continue;
             };
-            let (doc, index) = match self.database_index(table) {
+            let mut wanted = match prefixes(self.doc(document)?, table) {
                 Ok(found) => found,
                 Err(Error::NotFound) => continue,
                 Err(error) => return Err(error),
             };
-            if given(doc, &database::entry(doc, table)?).is_none() {
+            if wanted.is_empty() {
                 continue;
             }
-            number_rows(doc, index, table, None)?;
-            let mut wanted = prefixes(doc, table)?;
-            wanted.retain(|(field, prefix)| {
-                !before.contains(&(table.clone(), field.clone(), prefix.clone()))
-            });
+            let (doc, index) = self.database_index(table)?;
+            if index.awaits_numbers() || given(doc, &database::entry(doc, table)?).is_none() {
+                number_rows(doc, index, table, None)?;
+            }
             let workspace = self.doc(&Document::Workspace)?;
             let listed = model::child(workspace, &ROOT, TABLES)
                 .and_then(|tables| model::child(workspace, &tables, table.as_str()));
-            if listed.is_none() {
+            let Some(listed) = listed else {
+                continue;
+            };
+            let held = held(workspace, &listed);
+            wanted.retain(|(field, prefix)| {
+                let named = (table.clone(), field.clone(), prefix.clone());
+                !held.contains(prefix) || before.is_some_and(|before| !before.contains(&named))
+            });
+            if wanted.is_empty() {
                 continue;
             }
             let (listed, renamed) = claim(workspace, table, wanted)?;
@@ -417,13 +474,15 @@ impl<S: Store> Workspace<S> {
     pub fn id_offer(&mut self, table: &BlockId, prefix: Option<&str>) -> Result<IdOffer, Error> {
         let database = self.database(table)?.ok_or(Error::NotFound)?;
         let (doc, index) = self.table_index(table)?;
-        let counted = given(doc, &database::entry(doc, table)?).is_some();
+        let entry = database::entry(doc, table)?;
+        let begins = given(doc, &entry).is_none() || starts_over(doc, &entry)?;
         let column = database
             .fields
             .iter()
-            .filter(|field| !counted && field.kind == FieldKind::Text)
+            .filter(|field| begins && field.kind == FieldKind::Text)
             .find_map(|field| Some((field.id.clone(), commonest_prefix(index, &field.id)?)));
-        let waiting = index.rows.iter().filter(|row| row.number.is_none()).count();
+        let unnumbered = index.rows.iter().filter(|row| row.number.is_none()).count();
+        let waiting = if begins { index.rows.len() } else { unnumbered };
         let numbered = waiting < index.rows.len();
         let wanted = match (&column, prefix) {
             (_, Some(prefix)) => prefix.trim().to_ascii_uppercase(),
@@ -469,12 +528,13 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn rows_named(&mut self, table: &BlockId, id: &str) -> Result<Vec<RowId>, Error> {
-        let Some(number) = shown_id::number_in(&self.own_prefixes(table)?, id) else {
+        let numbers = shown_id::numbers_in(&self.own_prefixes(table)?, id);
+        if numbers.is_empty() {
             return Ok(Vec::new());
-        };
+        }
         let rows = self.table_index(table)?.1.rows.iter();
         Ok(rows
-            .filter(|row| row.number == Some(number))
+            .filter(|row| row.number.is_some_and(|number| numbers.contains(&number)))
             .map(|row| row.id.clone())
             .collect())
     }
