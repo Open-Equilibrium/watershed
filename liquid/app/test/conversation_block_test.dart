@@ -636,6 +636,7 @@ void main() {
     await wheel(-120);
     expect((page.pixels, conversation.pixels), (0, 120));
     await wheel(-1000000);
+    await wheel(-1000000);
     final top = conversation.pixels;
     expect(top, conversation.maxScrollExtent);
     await wheel(-60);
