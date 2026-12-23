@@ -32,6 +32,10 @@ pub enum Request {
         method: String,
         args: Value,
     },
+    Review {
+        view: u64,
+        files: BTreeMap<String, String>,
+    },
     CloseView {
         view: u64,
     },
@@ -40,10 +44,18 @@ pub enum Request {
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum Response {
-    Loaded { declaration: Value },
-    Value { value: Value },
+    Loaded {
+        declaration: Value,
+        notes: Vec<String>,
+    },
+    Value {
+        value: Value,
+    },
     Error(AppError),
-    Ask { request: Value },
+    Ended(AppError),
+    Ask {
+        request: Value,
+    },
 }
 
 pub fn frame(message: &impl Serialize, max: usize) -> Result<Vec<u8>, AppError> {

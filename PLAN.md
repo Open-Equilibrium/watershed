@@ -5,6 +5,7 @@ Validate orchestration with technical teams first, then adopt the [integrated wo
 ## Dependency follow-ups
 
 - Before Linux, Windows or Android Liquid builds, use supported OpenSSL for SQLCipher. Before Windows or Android, lock native_toolchain_rust ≥1.1.1. Before Android, add keyring-core with platform stores.
+- Before Windows or Linux Liquid shows agent threads, choose the system web engine for HTML renders there. They stay interactive pages under the same [isolation](SECURITY.md#liquid-html-renders) as on macOS, never pictures or a conversion to App CSS.
 - Before Windows ARM64 or Android Liquid builds, provide clang in CI for aws-lc-sys. Adopt AWS-LC ≥5.13 when vendored.
 - Before each product's first release, include third-party notices for SQLCipher, OpenSSL and linked Rust crates in every applicable bundle.
 
@@ -93,6 +94,10 @@ Keep Liquid useful offline without agents or a hosted service. Prove reversible 
 2. Load read-only web Sources and pasted embeds on demand in the built-in browser.
 
 **Done when** Liquid AI builds an interactive App over connected data without user build or deployment work. Users can inspect and restore versions, permit selected CLI/API actions and share within a Workspace once M3c adds human Roles. All paths share permission, mutation and History checks.
+
+Before an App can show a picture a person chose in its file field, decide how to isolate the image decoder, which today runs in Liquid's own process.
+
+App CSS leaves out, until Apps ask for it: `::first-line`, scroll-driven animations, `<bdo>` and `bidi-override`, vertical tables, columns and text fields, `vertical-lr` and `sideways-*` text, `list-style-image`, splitting a table, flex or grid box between columns, dates in time zones other than the person's and UTC, `aspect-ratio: auto <ratio>`, `%` next to lengths inside `abs()`, `mod()`, `round()` and `hypot()`, and in fonts default variation sequences and own left side bearings. App render waits on Linux and Windows for their clients.
 
 After M3b add agent annotations and image versions as Media Blocks without changing originals (`liq` commands and `liquid-media` skill), plus in-app human draft editing with the same checks.
 

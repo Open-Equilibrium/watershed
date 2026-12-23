@@ -26,6 +26,7 @@ mod provider_setup;
 mod reach;
 mod reader;
 mod record;
+mod render;
 mod row_ids;
 mod row_pages;
 mod scheduled_tasks;

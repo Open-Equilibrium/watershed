@@ -414,6 +414,13 @@ class CiWorkflowContractTest(unittest.TestCase):
             commit("liquid/app/test/a_test.dart", "scripts/check-new.mjs")
             self.assertEqual(gate("flutter-platform", GATE_BASE="HEAD~1"), (0, [worker, both]))
             self.assertEqual(gate("windows", GATE_BASE="HEAD~1"), (0, [f"|{nextest} -p meta-harness-core"]))
+            commit("liquid/app/test/css_glass_test.dart")
+            drawn = "test/css_glass_test.dart"
+            self.assertEqual(gate("flutter-platform"), (0, [
+                worker, f"|{flutter} test/core_workspace_test.dart {drawn} test/e_test.dart",
+                worker, f"|{flutter} --enable-impeller {drawn}"]))
+            self.assertEqual(gate("dart-shard", SHARD="1/1", STUB_SKIPPED=drawn)[0], 0)
+            self.assertNotEqual(gate("flutter-platform", STUB_SKIPPED=drawn)[0], 0)
             (root / "liquid/app/test/core_workspace_test.dart").unlink()
             self.assertNotEqual(gate("flutter-platform")[0], 0)
 
