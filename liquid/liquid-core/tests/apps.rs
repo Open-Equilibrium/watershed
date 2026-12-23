@@ -7,8 +7,8 @@ use std::collections::BTreeMap;
 use common::*;
 use liquid_core::{
     Actor, AgentProfileId, Allows, AppCall, Assign, Assignee, AutomationSetup, BlockId, Cell,
-    Created, Document, Error, FieldKind, Grant, Mutation, NamedAgent, Origin, PageId, Permission,
-    PersonId, Purge, Sensitive, Step, Store, Target, Trigger,
+    Created, Document, Error, FieldKind, Found, Grant, Mutation, NamedAgent, Origin, PageId,
+    Permission, PersonId, Purge, Sensitive, Step, Store, Target, Trigger,
 };
 use serde_json::{Value, json};
 
@@ -550,6 +550,124 @@ fn a_draft_leaves_the_agent_field_of_an_assigning_automation() {
     );
     assert_eq!(query_value(&mut w, &page, &app, "names"), json!(["Mia"]));
     assert!(matches!(worker(&mut w, "t2"), Some(Cell::Agent(_))));
+}
+
+#[test]
+fn a_draft_leaves_every_column_a_person_added_whatever_its_kind() {
+    let (mut w, _, page) = app_workspace();
+    let (app, _) = create_app(&mut w, &page, HABITS);
+    let habits = table_id(&mut w, "Habits");
+    let first = row(&mut w, &habits);
+    let kinds = [
+        FieldKind::Text,
+        FieldKind::Number,
+        FieldKind::Select,
+        FieldKind::Date,
+        FieldKind::Checkbox,
+        FieldKind::File,
+        FieldKind::Formula,
+        FieldKind::Button,
+        FieldKind::Link,
+        FieldKind::Agent,
+    ];
+    let mut own = Vec::new();
+    for kind in kinds {
+        own.push(field(&mut w, &habits, &format!("{kind:?}"), kind));
+    }
+    own.push(give_ids(&mut w, &habits, "HAB"));
+    let mine = option(&mut w, &habits, &own[2], "Mine");
+    let goals = table(&mut w, &page, "Goals").0;
+    let goal = row(&mut w, &goals);
+    let title = w.database(&goals).unwrap().unwrap().fields[0].id.clone();
+    let link = Mutation::SetFieldLink {
+        block: habits.clone(),
+        field: own[8].clone(),
+        table: Some(goals.clone()),
+    };
+    apply(&mut w, link).unwrap();
+    for (at, cell) in [
+        (0, Cell::Text("kept".into())),
+        (1, Cell::Number(7.0)),
+        (2, Cell::Select(mine)),
+        (8, Cell::Links(vec![goal.clone()])),
+    ] {
+        set_cell(&mut w, &habits, &first, &own[at], cell);
+    }
+    let fields = |w: &mut Workspace| w.database(&habits).unwrap().unwrap().fields;
+    let added = |w: &mut Workspace| {
+        let mut fields = fields(w);
+        fields.retain(|field| own.contains(&field.id));
+        fields
+    };
+    let cells = |w: &mut Workspace| {
+        let rows = w.rows(&habits, &all()).unwrap().rows;
+        let shown = own.iter().map(|field| rows[0].cell(field).cloned());
+        shown.collect::<Vec<_>>()
+    };
+    let follows = |w: &mut Workspace, name: &str| {
+        let rename = Mutation::SetCell {
+            block: goals.clone(),
+            row: goal.clone(),
+            field: title.clone(),
+            value: Cell::Text(name.into()),
+        };
+        apply(w, rename).unwrap();
+        w.search(name, Found::Row, 9).unwrap().len() == 2
+    };
+    assert!(follows(&mut w, "Rest"));
+    let (before, held) = (added(&mut w), cells(&mut w));
+    assert_eq!(before.len(), kinds.len() + 1);
+
+    draft_file(&mut w, &page, &app, "app.ts", NAMES_ONLY);
+    apply_draft(&mut w, &page, &app, 2, "Only names", false).unwrap();
+    assert_eq!(
+        (added(&mut w), cells(&mut w)),
+        (before.clone(), held.clone())
+    );
+    assert_eq!(fields(&mut w).len(), before.len() + 1);
+    assert!(follows(&mut w, "Sleep"));
+
+    let declared: Vec<_> = before
+        .iter()
+        .map(|field| match field.kind {
+            FieldKind::Select => format!("{}: select([\"New\"])", field.name),
+            _ => format!("{}: text()", field.name),
+        })
+        .collect();
+    let same_names = NAMES_ONLY
+        .replace("table, text }", "select, table, text }")
+        .replace(
+            "name: text()",
+            &format!("name: text(), {}", declared.join(", ")),
+        );
+    draft_file(&mut w, &page, &app, "app.ts", &same_names);
+    apply_draft(&mut w, &page, &app, 3, "The same names", false).unwrap();
+    let mut renamed = before.clone();
+    for field in &mut renamed {
+        if !matches!(field.kind, FieldKind::Text | FieldKind::Select) {
+            field.name = format!("{} 2", field.name);
+        }
+    }
+    let mut now = added(&mut w);
+    let select = now
+        .iter()
+        .position(|field| field.kind == FieldKind::Select)
+        .unwrap();
+    let options = now[select]
+        .options
+        .iter()
+        .map(|option| option.name.as_str());
+    assert_eq!(options.collect::<Vec<_>>(), ["Mine", "New"]);
+    now[select].options = before[select].options.clone();
+    assert_eq!((now, cells(&mut w)), (renamed.clone(), held.clone()));
+    assert_eq!(fields(&mut w).len(), 1 + 2 * before.len() - 2);
+
+    draft_file(&mut w, &page, &app, "app.ts", NAMES_ONLY);
+    apply_draft(&mut w, &page, &app, 4, "Only names again", false).unwrap();
+    let mut left = added(&mut w);
+    left[select].options = before[select].options.clone();
+    assert_eq!((left, cells(&mut w)), (renamed, held));
+    assert_eq!(fields(&mut w).len(), before.len() + 1);
 }
 
 const LIST: &str = r#"import { action, app, query, table, text } from "liquid:app";

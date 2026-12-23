@@ -3,7 +3,6 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use automerge::AutoCommit;
 
 use crate::app::{Declaration, DeclaredField, DeclaredTable, kind_of};
-use crate::assign::agent_name;
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::{
@@ -74,27 +73,23 @@ impl<S: Store> Workspace<S> {
 
         for known in &declared.tables {
             let table = ids[&known.name].clone();
-            let mut targets = Vec::new();
             if let Some(at) = fresh.iter().position(|(id, _)| *id == table) {
                 let (_, mut doc) = fresh.swap_remove(at);
+                for field in database::read(&doc, &table)?.ok_or(Error::NotFound)?.fields {
+                    database::mark_from_app(&mut doc, &table, &field.id)?;
+                }
                 let mut index = database::Index::read(&doc, &table)?;
                 let live = HashMap::new();
-                declare_fields(
-                    &mut doc,
-                    &mut index,
-                    &table,
-                    known,
-                    &ids,
-                    &live,
-                    &mut targets,
-                )?;
+                declare_fields(&mut doc, &mut index, &table, known, &ids, &live)?;
+                let targets = database::link_targets(&doc, &table)?;
                 link_index::relink(self.doc(&Document::Workspace)?, &table, &targets)?;
                 written.new.push((Document::Table(table.clone()), doc));
                 written.touched.push(Document::Table(table.clone()));
             } else {
                 let live = self.narrowed_links(&table, known)?;
                 let (doc, index) = self.table_index(&table)?;
-                declare_fields(doc, index, &table, known, &ids, &live, &mut targets)?;
+                declare_fields(doc, index, &table, known, &ids, &live)?;
+                let targets = database::link_targets(doc, &table)?;
                 link_index::relink(self.doc(&Document::Workspace)?, &table, &targets)?;
                 written.touched.push(Document::Table(table.clone()));
             }
@@ -121,9 +116,9 @@ impl<S: Store> Workspace<S> {
     }
 
     fn narrowed_links(&mut self, table: &BlockId, known: &DeclaredTable) -> Result<Links, Error> {
-        let database = self.database(table)?.ok_or(Error::NotFound)?;
+        let brought = brought(self.table_doc(table)?, table)?;
         let mut live = HashMap::new();
-        for field in declarable(&database) {
+        for field in &brought {
             let narrows = |declared: &DeclaredField| {
                 declared.name == field.name && !holds_several(declared) && field.several
             };
@@ -139,9 +134,10 @@ impl<S: Store> Workspace<S> {
     fn dropped_by(&mut self, table: &BlockId, known: &DeclaredTable) -> Result<Vec<String>, Error> {
         let database = self.database(table)?.ok_or(Error::NotFound)?;
         let links = self.narrowed_links(table, known)?;
-        let (_, index) = self.table_index(table)?;
+        let (doc, index) = self.table_index(table)?;
+        let brought = brought(doc, table)?;
         let mut drops = Vec::new();
-        for field in declarable(&database) {
+        for field in &brought {
             let holds = |option: Option<&Cell>| {
                 index.entries().any(|(_, cells)| match option {
                     Some(cell) => {
@@ -195,11 +191,35 @@ impl<S: Store> Workspace<S> {
 
 type Links = HashMap<FieldId, HashSet<String>>;
 
-fn declarable(database: &database::Database) -> impl Iterator<Item = &database::Field> {
-    database
-        .fields
-        .iter()
-        .filter(|field| field.kind != FieldKind::Agent)
+fn brought(doc: &AutoCommit, table: &BlockId) -> Result<Vec<database::Field>, Error> {
+    let marked = database::from_app(doc, table)?;
+    let mut fields = database::read(doc, table)?.ok_or(Error::NotFound)?.fields;
+    fields.retain(|field| marked.contains(&field.id));
+    Ok(fields)
+}
+
+fn already_is(
+    field: &database::Field,
+    declared: &DeclaredField,
+    kind: FieldKind,
+    ids: &BTreeMap<String, BlockId>,
+) -> bool {
+    field.kind == kind
+        && match kind {
+            FieldKind::Formula => field.formula == declared.formula,
+            FieldKind::Select => field.several == holds_several(declared),
+            FieldKind::Link => {
+                field.several == holds_several(declared)
+                    && field.link.as_ref() == ids.get(&declared.table)
+            }
+            _ => true,
+        }
+}
+
+fn free_name(name: &str, taken: &HashSet<String>) -> String {
+    let mut numbered = (2..).map(|next| format!("{name} {next}"));
+    let free = numbered.find(|name| !taken.contains(name));
+    free.unwrap_or_else(|| name.to_owned())
 }
 
 fn declare_fields(
@@ -209,10 +229,10 @@ fn declare_fields(
     known: &DeclaredTable,
     ids: &BTreeMap<String, BlockId>,
     live: &Links,
-    targets: &mut Vec<BlockId>,
 ) -> Result<(), Error> {
-    let current = database::read(doc, table)?.ok_or(Error::NotFound)?;
-    for field in declarable(&current) {
+    let current = database::read(doc, table)?.ok_or(Error::NotFound)?.fields;
+    let brought = brought(doc, table)?;
+    for field in &brought {
         if !known
             .fields
             .iter()
@@ -221,9 +241,31 @@ fn declare_fields(
             database::remove_field(doc, table, &field.id)?;
         }
     }
+    let mut taken: HashSet<String> = current.iter().map(|field| field.name.clone()).collect();
+    taken.extend(known.fields.iter().map(|field| field.name.clone()));
+    let added = |field: &&database::Field| !brought.iter().any(|own| own.id == field.id);
     for declared in &known.fields {
         let kind = kind_of(&declared.kind)?;
-        let existing = declarable(&current).find(|field| field.name == declared.name);
+        let existing = brought.iter().find(|field| field.name == declared.name);
+        let mut used = None;
+        for field in current.iter().filter(added) {
+            if field.name != declared.name {
+                continue;
+            }
+            if existing.is_none() && used.is_none() && already_is(field, declared, kind, ids) {
+                used = Some(field);
+                continue;
+            }
+            let name = free_name(&field.name, &taken);
+            database::rename_field(doc, table, &field.id, &name)?;
+            taken.insert(name);
+        }
+        if let Some(field) = used {
+            if kind == FieldKind::Select {
+                declare_options(doc, table, &field.id, &field.options, &declared.options)?;
+            }
+            continue;
+        }
         let (field, options) = match existing {
             Some(field) => {
                 let several = holds_several(declared);
@@ -238,6 +280,7 @@ fn declare_fields(
             }
             None => {
                 let made = database::add_field(doc, table, Place::Last, &declared.name, kind)?;
+                database::mark_from_app(doc, table, &made)?;
                 hold(doc, index, table, &made, holds_several(declared), live)?;
                 (made, Vec::new())
             }
@@ -251,13 +294,6 @@ fn declare_fields(
         if kind == FieldKind::Link {
             let target = ids.get(&declared.table).ok_or(Error::NotFound)?;
             database::set_link(doc, table, &field, Some(target))?;
-            targets.push(target.clone());
-        }
-    }
-    let names = || known.fields.iter().map(|field| field.name.as_str());
-    for field in &current.fields {
-        if field.kind == FieldKind::Agent && names().any(|name| name == field.name) {
-            database::rename_field(doc, table, &field.id, &agent_name(names()))?;
         }
     }
     Ok(())

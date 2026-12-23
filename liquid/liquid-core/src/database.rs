@@ -22,6 +22,7 @@ const FORMULA: &str = "formula";
 const FORMAT: &str = "format";
 const LINK: &str = "link";
 const SEVERAL: &str = "several";
+const FROM_APP: &str = "from_app";
 
 pub use liquid_channel::MAX_FIELDS;
 pub const MAX_OPTIONS: usize = 500;
@@ -637,6 +638,21 @@ pub(crate) fn add_field(
     let field = FieldId::new()?;
     add_field_to(doc, &fields, &field, place, name, kind)?;
     Ok(field)
+}
+
+pub(crate) fn mark_from_app(
+    doc: &mut AutoCommit,
+    block: &BlockId,
+    field_id: &FieldId,
+) -> Result<(), Error> {
+    let (entry, _) = field(doc, block, field_id)?;
+    Ok(doc.put(&entry, FROM_APP, true)?)
+}
+
+pub(crate) fn from_app(doc: &AutoCommit, block: &BlockId) -> Result<HashSet<FieldId>, Error> {
+    let fields = model::sorted_in(doc, &map(doc, &entry(doc, block)?, FIELDS)?);
+    let brought = fields.iter().filter(|field| field.get(FROM_APP).is_some());
+    Ok(brought.map(|field| FieldId::stored(&field.id)).collect())
 }
 
 pub(crate) fn hold_several(
@@ -1511,6 +1527,9 @@ pub(crate) fn copy(
         }
         if let Some(several) = field.get(SEVERAL) {
             to.put(&entry, SEVERAL, several == "true")?;
+        }
+        if field.get(FROM_APP).is_some() {
+            to.put(&entry, FROM_APP, true)?;
         }
         let options = to.put_object(&entry, OPTIONS, ObjType::Map)?;
         let source_options = fields_entry(from, &source, &field.id)
