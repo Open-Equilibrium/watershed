@@ -721,6 +721,45 @@ impl<S: Store> Workspace<S> {
         }
     }
 
+    pub(crate) fn unread_grants(&mut self) -> Result<Vec<(RoleId, Grant)>, Error> {
+        Ok(self.grants_unread()?.0)
+    }
+
+    pub(crate) fn refuse_unread_grants(&mut self, before: &[(RoleId, Grant)]) -> Result<(), Error> {
+        let (after, unread) = self.grants_unread()?;
+        match unread {
+            Some(error) if after.iter().any(|grant| !before.contains(grant)) => Err(error),
+            _ => Ok(()),
+        }
+    }
+
+    fn grants_unread(&mut self) -> Result<(Vec<(RoleId, Grant)>, Option<Error>), Error> {
+        let mut unread = None;
+        for area in self.all_areas()? {
+            unread = self.held(&Document::Area(area.id)).err().or(unread);
+        }
+        let mut found = Vec::new();
+        if unread.is_none() {
+            return Ok((found, unread));
+        }
+        for role in read(self.doc(&Document::Workspace)?) {
+            for grant in role.setup.grants {
+                let held = match &grant.target {
+                    Target::Page(page) => {
+                        self.area_holding(PAGES, page.as_str()).is_ok()
+                            || self.row_of(page)?.is_some()
+                    }
+                    Target::Source(source) => self.area_holding(SOURCES, source.as_str()).is_ok(),
+                    _ => true,
+                };
+                if !held {
+                    found.push((role.id.clone(), grant));
+                }
+            }
+        }
+        Ok((found, unread))
+    }
+
     pub(crate) fn grants_left(
         &mut self,
         gone: &[Target],

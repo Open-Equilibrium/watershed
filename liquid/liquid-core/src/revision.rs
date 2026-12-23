@@ -362,7 +362,8 @@ impl<S: Store> Workspace<S> {
             let carried = carrier(&reverters, &action.id);
             let revertable = !undone
                 && known.get(&carried).is_some_and(|carried| {
-                    revertable(carried) && !carried.changes.is_empty() && self.kept(carried)
+                    let changes = revertable(carried) && !carried.changes.is_empty();
+                    changes && self.kept(carried).unwrap_or(false)
                 });
             entries.push(Entry {
                 actions: vec![action.id.clone()],
@@ -1078,14 +1079,17 @@ impl<S: Store> Workspace<S> {
         Ok(found)
     }
 
-    pub(crate) fn kept(&mut self, action: &Action) -> bool {
-        !content_purged(action)
-            && action.changes.iter().all(|(document, hash)| {
-                self.doc(document)
-                    .ok()
-                    .and_then(|doc| doc.get_change_meta_by_hash(hash).map(|_| ()))
-                    .is_some()
-            })
+    pub(crate) fn kept(&mut self, action: &Action) -> Result<bool, Error> {
+        if content_purged(action) {
+            return Ok(false);
+        }
+        for (document, hash) in &action.changes {
+            let doc = self.held(document)?;
+            if doc.is_none_or(|doc| doc.get_change_meta_by_hash(hash).is_none()) {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
 
     pub(crate) fn part_of(

@@ -200,12 +200,7 @@ impl<S: Store> Workspace<S> {
         kind: RevertKind,
         past: &mut Past,
     ) -> Result<Applied, Error> {
-        if actions
-            .iter()
-            .any(|action| action.changes.is_empty() || !self.kept(action))
-        {
-            return Err(Error::Purged);
-        }
+        self.all_kept(actions)?;
         let replayed = match kind {
             RevertKind::Redo => {
                 let Operation::Revert { reverted, .. } = &actions[0].operation else {
@@ -213,12 +208,7 @@ impl<S: Store> Workspace<S> {
                 };
                 self.reach(past, reverted)?;
                 let group = past.chosen(reverted)?;
-                if group
-                    .iter()
-                    .any(|action| action.changes.is_empty() || !self.kept(action))
-                {
-                    return Err(Error::Purged);
-                }
+                self.all_kept(&group)?;
                 group
             }
             RevertKind::Undo | RevertKind::Revert => actions.to_vec(),
@@ -245,7 +235,20 @@ impl<S: Store> Workspace<S> {
         let rows = self.rows_of(&stepped, &parts)?;
         let shown = self.shown_in(&stepped, &parts)?;
         let held = self.live_connections(&stepped, &parts)?;
-        let repositories = self.repositories()?;
+        let within = |document: &Document| {
+            matches!(
+                document,
+                Document::Workspace | Document::Area(_) | Document::Source(_)
+            )
+        };
+        let repositories = match stepped.iter().any(within) {
+            true => Some(self.known_repositories()?.0),
+            false => None,
+        };
+        let grants = match stepped.contains(&Document::Workspace) {
+            true => Some(self.unread_grants()?),
+            false => None,
+        };
         let oldest = |kept: &Action| actions.iter().any(|action| action.id == kept.id);
         let since = past.actions.iter().rposition(oldest).unwrap_or(0);
         let others = self.others_since(actor, &stepped, &past.actions[..since])?;
@@ -278,8 +281,13 @@ impl<S: Store> Workspace<S> {
                     if !taken.changed && kind == RevertKind::Revert {
                         return Err(taken.unwritten());
                     }
-                    self.refuse_repository_clash(&repositories)?;
+                    if let Some(repositories) = &repositories {
+                        self.refuse_repository_clash(repositories)?;
+                    }
                     let mut written = self.reconnect(&stepped, &shown, held, &mut parts)?;
+                    if let Some(grants) = &grants {
+                        self.refuse_unread_grants(grants)?;
+                    }
                     written.touched.extend(touched);
                     for document in &written.touched {
                         let holds = matches!(document, Document::Workspace | Document::Area(_));
@@ -306,6 +314,34 @@ impl<S: Store> Workspace<S> {
             self.rollback();
         }
         written
+    }
+
+    fn all_kept(&mut self, actions: &[Action]) -> Result<(), Error> {
+        for action in actions {
+            if action.changes.is_empty() || !self.kept(action)? {
+                return Err(Error::Purged);
+            }
+        }
+        Ok(())
+    }
+
+    fn areas_turned(&mut self, actions: &[Action]) -> Result<Vec<Document>, Error> {
+        let changes = actions.iter().flat_map(|action| &action.changes);
+        let mut turned = Vec::new();
+        for (_, hash) in changes.filter(|(document, _)| *document == Document::Workspace) {
+            let doc = self.doc(&Document::Workspace)?;
+            for path in crate::revision_changes::written_paths(doc, hash) {
+                if let [areas, area, rest @ ..] = &path[..]
+                    && areas == AREAS
+                    && rest.iter().all(|key| key == model::DELETED)
+                {
+                    turned.push(Document::Area(AreaId::stored(area)));
+                }
+            }
+        }
+        turned.sort_by_key(Document::key);
+        turned.dedup();
+        Ok(turned)
     }
 
     fn shown_in(
@@ -452,7 +488,9 @@ impl<S: Store> Workspace<S> {
             .map(|table| Target::Table(BlockId::stored(table)))
             .collect();
         for area in self.all_areas()? {
-            let doc = self.doc(&Document::Area(area.id))?;
+            let Ok(doc) = self.doc(&Document::Area(area.id)) else {
+                continue;
+            };
             let pages = model::purged(doc, PAGES);
             gone.extend(pages.iter().map(|id| Target::Page(PageId::stored(id))));
             let sources = model::purged(doc, SOURCES);
@@ -483,9 +521,9 @@ impl<S: Store> Workspace<S> {
 
     fn holder_of(&mut self, document: &Document) -> Result<Option<(Document, ObjId)>, Error> {
         let (holder, map) = match document {
-            Document::Page(page) => match self.any_page(page) {
-                Some((area, _)) => (Document::Area(area), PAGES),
-                None => return Ok(Written::default()),
+            Document::Page(page) => match self.area_holding(PAGES, page.as_str()) {
+                Err(_) if self.row_of(page)?.is_some() => return Ok(None),
+                held => (held?, PAGES),
             },
             Document::Source(source) => (self.area_holding(SOURCES, source.as_str())?, SOURCES),
             Document::Table(_) => (None, TABLES),
@@ -1050,7 +1088,7 @@ impl<S: Store> Workspace<S> {
     fn newest_to_undo(&mut self, actor: &Actor, past: &mut Past) -> Result<Vec<Action>, Error> {
         let mut group: Vec<Action> = Vec::new();
         while let Some(action) = self.next_own(actor, past)? {
-            let counts = !past.undone.contains(&action.id)
+            let undoes = !past.undone.contains(&action.id)
                 && match &action.operation {
                     Operation::Mutation(Mutation::FollowConversationTitle { .. }) => false,
                     Operation::Mutation(_) | Operation::Restore { .. } | Operation::App { .. } => {
@@ -1058,8 +1096,12 @@ impl<S: Store> Workspace<S> {
                     }
                     Operation::Revert { kind, .. } => *kind != RevertKind::Undo,
                     _ => false,
-                }
-                && self.kept(&action);
+                };
+            let counts = undoes
+                && match self.kept(&action) {
+                    Err(_) if !group.is_empty() => false,
+                    kept => kept?,
+                };
             let joins = counts
                 && group.last().is_none_or(|newer| {
                     let mut changes = group.iter().flat_map(|member| &member.changes);
@@ -1094,7 +1136,7 @@ impl<S: Store> Workspace<S> {
         while let Some(action) = self.next_own(actor, past)? {
             let passed = past.undone.contains(&action.id)
                 || matches!(action.operation, Operation::Keep { .. });
-            if !passed && !self.kept(&action) {
+            if !passed && !self.kept(&action).unwrap_or(true) {
                 return Ok(None);
             }
             match &action.operation {

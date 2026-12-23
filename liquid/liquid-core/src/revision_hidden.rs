@@ -128,11 +128,12 @@ impl<S: Store> Workspace<S> {
         Ok(hidden)
     }
 
-    fn spots(&mut self, action: &Action) -> Result<HashSet<Spot>, Error> {
+    fn spots(&mut self, action: &Action, stepped: &[Document]) -> Result<HashSet<Spot>, Error> {
         let mut spots = HashSet::new();
         for (document, hash) in &action.changes {
             let doc = match self.doc(document) {
                 Err(Error::NotFound) => continue,
+                Err(_) if !stepped.contains(document) => continue,
                 doc => doc?,
             };
             let written = crate::revision_changes::written(doc, hash).unwrap_or_default();
