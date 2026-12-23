@@ -132,16 +132,31 @@ extension ThreadEvents on ThreadSession {
       return;
     }
     if (event.kind == .fellBehind || event.kind == .rolledBack) {
-      unawaited(_reload());
+      if (event.snapshot case final snapshot?) {
+        _reloads++;
+        _startOver(snapshot);
+      } else {
+        unawaited(_reload());
+      }
       return;
     }
     if (event.sequence <= _sequence && !_newerActivity(event)) return;
     switch (event.kind) {
-      case .turnStarted || .turnsChanged || .turnCompleted || .turnAborted:
-        unawaited(_readTurns(ended: event.kind != .turnStarted));
-        if (event.kind == .turnCompleted) {
-          unawaited(_state.agents.turnEnded());
+      case .turnStarted:
+        break;
+      case .turnsChanged:
+        _setTurns(_turnsWith(event));
+        final ended = event.turns.any(
+          (turn) => turn.status == .completed || turn.status == .aborted,
+        );
+        if (ended || event.turns.isEmpty) {
+          unawaited(_turnEndRead());
         }
+      case .turnCompleted:
+        unawaited(_turnEndRead());
+        unawaited(_state.agents.turnEnded());
+      case .turnAborted:
+        unawaited(_turnEndRead());
       case .itemStarted:
         final view = _view(event.item!, event.turn ?? 0);
         _byId[view.id] = view;
@@ -170,7 +185,7 @@ extension ThreadEvents on ThreadSession {
         }
       case .modelRequestCompleted:
         totals.value = totals.value.add(event.usage!);
-        unawaited(readStatistics());
+        unawaited(readUsage());
       case .activityChanged:
         activity.value = event.activity ?? idleActivity;
       case .threadChanged:
@@ -190,30 +205,27 @@ extension ThreadEvents on ThreadSession {
       event.kind == .activityChanged &&
       (event.activity?.revision ?? 0) > activity.value.revision;
 
-  Future<void> _readTurns({required bool ended}) async {
+  List<BridgeTurn> _turnsWith(BridgeEvent event) {
+    final byNumber = {
+      for (final turn in turns.value) turn.number: turn,
+      for (final turn in event.turns) turn.number: turn,
+    };
+    return switch (event.turnOrder) {
+      null => byNumber.values.toList(),
+      final order => [for (final number in order) ?byNumber[number]],
+    };
+  }
+
+  Future<void> _readTurnEnd() async {
     final session = _session;
     if (session == null) return;
-    final turnRead = ++_turnReads;
-    try {
-      final read = await session.turns();
-      if (_left) return;
-      if (turnRead == _turnReads) {
-        _setTurns(read);
-        _status();
-      }
-      if (ended) {
-        unawaited(
-          _fill('the repositories', session.repositories, repositories),
-        );
-        await _readTitle();
-        if (_left) return;
-        unawaited(readChanges());
-        unawaited(readStatistics());
-        unawaited(_state.loadStart());
-      }
-    } on Object catch (error) {
-      _warn('Could not read the turns: $error');
-    }
+    unawaited(_state.loadStart());
+    await Future.wait([
+      _fill('the repositories', session.repositories, repositories),
+      _readTitle(),
+      readUsage(),
+      if (diff.changed.watched) readChanges(),
+    ]);
   }
 
   Future<void> _readTitle() async {
@@ -236,6 +248,16 @@ extension ThreadEvents on ThreadSession {
     }
   }
 
+  void _startOver(BridgeSnapshot snapshot) {
+    final held = _held ?? const <BridgeEvent>[];
+    _restore(snapshot);
+    _replay(held, snapshot.sequence);
+    unawaited(_readTitle());
+    unawaited(_state.agents.load());
+    _refreshChanges();
+    unawaited(readUsage());
+  }
+
   Future<void> _reload() async {
     final session = _session;
     if (session == null) return;
@@ -244,13 +266,7 @@ extension ThreadEvents on ThreadSession {
     try {
       final snapshot = await session.snapshot();
       if (_left || reload != _reloads) return;
-      final held = _held ?? const <BridgeEvent>[];
-      _restore(snapshot);
-      _replay(held, snapshot.sequence);
-      unawaited(_readTitle());
-      unawaited(_state.agents.load());
-      unawaited(readChanges());
-      unawaited(readStatistics());
+      _startOver(snapshot);
     } on Object catch (error) {
       if (!_left && reload == _reloads) {
         _replay(_held ?? const [], _sequence);

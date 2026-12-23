@@ -742,8 +742,11 @@ class _PullRequestCodeState() extends State<PullRequestCode> with Listening {
     final stack = StackedDiff(
       files: _visible,
       generation: _generation,
-      load: (change) async =>
-          (lines: _lines[change.path] ?? const <DiffLine>[], note: null),
+      load: (change) async => (
+        lines: _lines[change.path] ?? const <DiffLine>[],
+        note: null,
+        open: null,
+      ),
       settings: DiffSettings(layout: settings.layout, wordWrap: _wrap),
       collapsed: _collapsed,
       onToggle: (path) => setState(() {

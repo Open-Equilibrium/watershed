@@ -89,6 +89,44 @@ pub(super) fn turn_status(run: &Value) -> TurnStatus {
     }
 }
 
+pub(super) fn turn_files(projection: &Projection) -> Vec<(u64, Vec<TurnFile>)> {
+    let mut turns: Vec<_> = checkpoints(projection, &["ready"])
+        .into_iter()
+        .map(|(turn, checkpoint)| {
+            let files = checkpoint["files"].as_array().into_iter().flatten();
+            let files = files.map(|file| TurnFile {
+                path: file["path"].as_str().unwrap_or_default().to_owned(),
+                kind: file["kind"].as_str().unwrap_or("modified").to_owned(),
+                added: count(&file["additions"]),
+                removed: count(&file["deletions"]),
+            });
+            (turn, files.collect())
+        })
+        .collect();
+    turns.sort_by_key(|(turn, _)| *turn);
+    turns
+}
+
+fn changed_lines(checkpoint: &Value) -> (u32, u32, u32) {
+    let total = &checkpoint["filesTotal"];
+    if total.is_object() {
+        return (
+            count(&total["count"]),
+            count(&total["additions"]),
+            count(&total["deletions"]),
+        );
+    }
+    let files = checkpoint["files"]
+        .as_array()
+        .map_or(&[][..], Vec::as_slice);
+    let sum = |lines: &str| files.iter().map(|file| count(&file[lines])).sum();
+    (
+        u32::try_from(files.len()).unwrap_or(u32::MAX),
+        sum("additions"),
+        sum("deletions"),
+    )
+}
+
 pub(super) fn turns(projection: &Projection) -> Vec<Turn> {
     let prompts = projection.prompts();
     let ready = checkpoints(projection, &["ready"]);
@@ -111,17 +149,7 @@ pub(super) fn turns(projection: &Projection) -> Vec<Turn> {
         .map(|run| {
             let number = run["ordinal"].as_u64().unwrap_or_default();
             let checkpoint = ready.get(&number);
-            let files: Vec<TurnFile> = checkpoint
-                .and_then(|c| c["files"].as_array())
-                .into_iter()
-                .flatten()
-                .map(|file| TurnFile {
-                    path: file["path"].as_str().unwrap_or_default().to_owned(),
-                    kind: file["kind"].as_str().unwrap_or("modified").to_owned(),
-                    added: count(&file["additions"]),
-                    removed: count(&file["deletions"]),
-                })
-                .collect();
+            let (files, added, removed) = checkpoint.map_or((0, 0, 0), |c| changed_lines(c));
             let queued = super::queue::queued_message(&messages, run);
             let place = queued
                 .is_some()
@@ -132,9 +160,9 @@ pub(super) fn turns(projection: &Projection) -> Vec<Turn> {
                 prompt: prompt_of(&prompts, run).to_owned(),
                 started_ms: millis(&run["startedAt"]),
                 ended_ms: millis(&run["completedAt"]),
-                added: files.iter().map(|f| f.added).sum(),
-                removed: files.iter().map(|f| f.removed).sum(),
                 files,
+                added,
+                removed,
                 checkpoint: checkpoint.is_some(),
                 repositories_changed: of_any(&changed, &run["id"]),
                 retryable: super::setup::retryable(projection, run),

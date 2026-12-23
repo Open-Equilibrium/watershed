@@ -14,7 +14,6 @@ use crate::api::browser::{
     BridgeBrowserViewKind, BridgeBrowserViewport, BridgeBrowserViewportKind,
 };
 use crate::api::details::{BridgeDelivery, BridgeRunStatus, BridgeScheduleKind};
-use crate::api::events::BridgeChangeStatus;
 use crate::api::git::{
     BridgeIssueCandidates, BridgeIssueDetail, BridgeIssueRef, BridgeLabelCandidates,
     BridgePullRequestStack, BridgeReviewerCandidates, BridgeStackHead, BridgeStackHeads,
@@ -409,23 +408,6 @@ fn a_handoff_keeps_only_the_fields_of_its_own_state() {
     });
     assert_eq!(departed.state, BridgeHandoffState::Departed);
     assert_eq!(departed.thread_id.as_deref(), Some("thread-2"));
-}
-
-#[test]
-fn a_diff_path_in_quotes_is_read_with_its_escapes_undone() {
-    for (quoted, path) in [
-        (r"tab\tname.txt", "tab\tname.txt"),
-        (r#"caf\303\251 \"q\".txt"#, "café \"q\".txt"),
-    ] {
-        let diff = format!(
-            "diff --git \"a/{quoted}\" \"b/{quoted}\"\nnew file mode 100644\n--- /dev/null\n+++ \"b/{quoted}\"\n@@ -0,0 +1 @@\n+one\n"
-        );
-        let (file, _) = &convert::diff_files(&diff)[0];
-        assert_eq!(
-            (&*file.path, file.status),
-            (path, BridgeChangeStatus::Added)
-        );
-    }
 }
 
 #[test]

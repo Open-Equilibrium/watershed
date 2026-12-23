@@ -2,10 +2,11 @@ use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use meta_harness_core::remote::{connection_lost, may_pass};
-use meta_harness_core::{ThreadEvent, Watch};
+use meta_harness_core::{AgentEvent, StreamPoint, ThreadEvent, Watch};
 use tokio::sync::{Notify, mpsc, watch};
 
 use crate::api::events::{BridgeEvent, BridgeEventKind};
+use crate::api::thread::BridgeSnapshot;
 use crate::frb_generated::{SseEncode, StreamSink};
 use crate::state::locked;
 
@@ -127,6 +128,23 @@ impl Outbox {
         self.pending
             .push(crate::convert::event(BridgeEventKind::FellBehind, sequence));
         self.behind = true;
+    }
+
+    fn start_over(&mut self, snapshot: BridgeSnapshot) {
+        self.pending.clear();
+        self.pending.push(BridgeEvent {
+            snapshot: Some(snapshot),
+            ..crate::convert::event(BridgeEventKind::FellBehind, 0)
+        });
+        self.behind = false;
+    }
+
+    fn catch_up(&mut self, missed: Vec<ThreadEvent>, credit: &Credit) {
+        for event in missed {
+            self.admit(BridgeEvent::from(event), credit);
+        }
+        self.pending
+            .push(crate::convert::event(BridgeEventKind::AgentChanged, 0));
     }
 
     pub(crate) fn open(&self) -> bool {
@@ -302,9 +320,27 @@ pub(crate) async fn follow_watch<S, T: Clone, Fut: Future<Output = Result<Watch<
     }
 }
 
-pub(crate) async fn forward<Next: Future<Output = Option<mpsc::Receiver<ThreadEvent>>>>(
-    mut receiver: mpsc::Receiver<ThreadEvent>,
-    mut resubscribe: impl FnMut() -> Next,
+pub(crate) struct Opened {
+    pub(crate) point: Option<StreamPoint>,
+    pub(crate) events: mpsc::Receiver<ThreadEvent>,
+}
+
+impl Opened {
+    fn took(&mut self, event: &ThreadEvent) {
+        if let Some(point) = &mut self.point {
+            point.count += u64::from(event.event != AgentEvent::AgentChanged);
+        }
+    }
+}
+
+pub(crate) enum Missed {
+    Events(Vec<ThreadEvent>),
+    Everything(Box<BridgeSnapshot>),
+}
+
+pub(crate) async fn forward<Next: Future<Output = Option<(Missed, Opened)>>>(
+    mut opened: Opened,
+    mut resubscribe: impl FnMut(Option<StreamPoint>) -> Next,
     credit: Arc<Credit>,
     mut deliver: impl FnMut(BridgeEvent) -> bool,
 ) {
@@ -321,13 +357,14 @@ pub(crate) async fn forward<Next: Future<Output = Option<mpsc::Receiver<ThreadEv
             continue;
         }
         let idle = outbox.pending.is_empty();
-        match next_or_wake(&credit, &mut receiver).await {
+        match next_or_wake(&credit, &mut opened.events).await {
             Some(Some(event)) => {
+                opened.took(&event);
                 outbox.admit(BridgeEvent::from(event), &credit);
                 if idle {
                     gather(
                         &mut outbox,
-                        &mut receiver,
+                        &mut opened,
                         &credit,
                         tokio::time::sleep(STREAM_WINDOW),
                     )
@@ -335,7 +372,7 @@ pub(crate) async fn forward<Next: Future<Output = Option<mpsc::Receiver<ThreadEv
                 }
             }
             Some(None) => {
-                let mut attempt = Box::pin(resubscribe());
+                let mut attempt = Box::pin(resubscribe(opened.point.clone()));
                 let next = loop {
                     tokio::select! {
                         next = &mut attempt => break next,
@@ -346,12 +383,13 @@ pub(crate) async fn forward<Next: Future<Output = Option<mpsc::Receiver<ThreadEv
                         }
                     }
                 };
-                let Some(next) = next else {
+                let Some((missed, next)) = next else {
                     return send_waiting(&mut outbox, &credit, &mut deliver).await;
                 };
-                receiver = next;
-                if !outbox.behind {
-                    outbox.fell_behind();
+                opened = next;
+                match missed {
+                    Missed::Events(events) => outbox.catch_up(events, &credit),
+                    Missed::Everything(snapshot) => outbox.start_over(*snapshot),
                 }
             }
             None => {}
@@ -371,7 +409,7 @@ async fn send_waiting(
 
 pub(crate) async fn gather(
     outbox: &mut Outbox,
-    receiver: &mut mpsc::Receiver<ThreadEvent>,
+    opened: &mut Opened,
     credit: &Credit,
     window: impl Future<Output = ()>,
 ) {
@@ -381,11 +419,14 @@ pub(crate) async fn gather(
             if window.as_mut().poll(context).is_ready() {
                 return std::task::Poll::Ready(None);
             }
-            receiver.poll_recv(context).map(Some)
+            opened.events.poll_recv(context).map(Some)
         })
         .await;
         match next {
-            Some(Some(event)) => outbox.admit(BridgeEvent::from(event), credit),
+            Some(Some(event)) => {
+                opened.took(&event);
+                outbox.admit(BridgeEvent::from(event), credit);
+            }
             _ => break,
         }
     }
