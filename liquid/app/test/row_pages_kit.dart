@@ -22,6 +22,7 @@ BridgeField _field(
   options: options,
   formula: '',
   link: link,
+  several: link != null,
 );
 
 BridgeRow _row(String id, String title, {String? epic, String? due}) =>

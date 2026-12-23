@@ -5,6 +5,7 @@ import '../rust/api/database.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'cell_values.dart';
 import 'lookup.dart';
 import 'table_cells.dart';
 import 'table_tabs.dart';
@@ -75,6 +76,35 @@ BridgeFilter groupFilter(
   );
 }
 
+List<BridgeCell> filledBy(BridgeFilter filter) => switch (filter) {
+  BridgeFilter(
+    matches: BridgeMatch.is_ || BridgeMatch.contains,
+    value: final value?,
+  ) =>
+    value.kind != BridgeCellKind.checkbox || value.checked ? [value] : const [],
+  BridgeFilter(matches: BridgeMatch.allOf, value: final value?) => [value],
+  BridgeFilter(matches: BridgeMatch.anyOf, value: final value?) => [
+    for (final option in value.options)
+      textValue(BridgeCellKind.select, option),
+  ],
+  _ => const [],
+};
+
+bool standsIn(BridgeCell? held, BridgeCell group) =>
+    held?.kind == BridgeCellKind.options
+    ? held!.options.contains(group.text)
+    : sameGroup(held ?? emptyValue, group);
+
+String spreadText(NumberFormat numbers, List<BridgeGroup> groups) {
+  var (rows, spread) = (0, 0);
+  for (final group in groups) {
+    rows += group.count - group.again;
+    spread += group.spread;
+  }
+  return '${numbers.format(rows)} ${rows == 1 ? 'row' : 'rows'}'
+      '${spread == 0 ? '' : ', ${numbers.format(spread)} in several columns'}';
+}
+
 bool folds(BridgeTab tab, BridgeCell value) =>
     tab.folded.any((folded) => sameGroup(folded, value));
 
@@ -107,7 +137,7 @@ class GroupLines {
       ));
       line += 1 + count + (subtotal ? 1 : 0);
       row += count;
-      _total += group.count;
+      _total += group.count - group.again;
     }
     lineCount = line;
     rowCount = row;
@@ -136,6 +166,15 @@ class GroupLines {
       return (group: null, row: segment.row + offset, subtotal: null);
     }
     return (group: null, row: null, subtotal: null);
+  }
+
+  BridgeGroup? groupOf(int row) {
+    for (final segment in _segments) {
+      if (row >= segment.row && row < segment.row + segment.count) {
+        return groups[segment.group];
+      }
+    }
+    return null;
   }
 
   int lineOf(int row) {

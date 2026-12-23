@@ -587,7 +587,7 @@ extension _TableBlockGrid on _TableBlockState {
                   }
                   final rowIndex = at?.row ?? shownLine;
                   final row = _rows.at(rowIndex);
-                  final key = row == null ? null : rowKey(row);
+                  final key = _rows.keyAt(rowIndex);
                   final hovered = key != null && key == _rowHandles.handleRow;
                   bool absent(int index) =>
                       row != null &&
@@ -691,7 +691,7 @@ extension _TableBlockGrid on _TableBlockState {
                                   content(
                                     field,
                                     cellOf(row, field.id),
-                                    _cells.uploadsOf(key!, field.id),
+                                    _cells.uploadsOf(rowKey(row), field.id),
                                     data.optionsIn(row, column),
                                   ),
                                 ),
@@ -716,7 +716,7 @@ extension _TableBlockGrid on _TableBlockState {
                         _rowHandles.hoverRow(key, hovered, region),
                     child: DragTarget<String>(
                       onWillAcceptWithDetails: (offered) =>
-                          _rowRefusal(offered.data, row) == null,
+                          _rowRefusal(offered.data, rowIndex) == null,
                       onAcceptWithDetails: (dropped) =>
                           unawaited(_rowDropped(dropped.data, rowIndex)),
                       builder: (context, offered, refused) => Stack(
@@ -740,7 +740,7 @@ extension _TableBlockGrid on _TableBlockState {
                                           : 0),
                                 ),
                                 child: Text(
-                                  _rowRefusal(dragged, row) ?? '',
+                                  _rowRefusal(dragged, rowIndex) ?? '',
                                   style: compactStyle(ws.textMuted),
                                 ),
                               ),

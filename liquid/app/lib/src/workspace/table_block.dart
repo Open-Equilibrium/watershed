@@ -53,6 +53,8 @@ import 'total_menu.dart';
 import 'follow.dart';
 import 'page_block.dart';
 import 'page_views.dart';
+import 'several_values.dart';
+import 'values_menu.dart';
 import 'paste.dart';
 import 'pending_setup.dart';
 import 'same_content.dart';
@@ -160,6 +162,17 @@ class _TableBlockState extends NamedBlockState<TableBlock> implements CellDrop {
       row: row,
       done: done,
     ),
+    valuesMenu: (field, row, cells) => ValuesMenu(
+      key: ValueKey('values menu ${field.id}'),
+      data: _data(_database!, cells.numbers, cells.days).of(row),
+      field: field,
+      row: row,
+      text: cells.pickText,
+      onClose: cells.closePick,
+      onTab: cells.tabFromPick,
+      onKeys: (keys) => cells.pickKeys = keys,
+    ),
+    keyAt: _rows.keyAt,
     fieldIn: _nativeField,
     absent: _isAbsent,
   )..addListener(_changed);
@@ -382,10 +395,8 @@ class _TableBlockState extends NamedBlockState<TableBlock> implements CellDrop {
 
   late final _rowHandles = RowHandles(
     indexOf: _indexOf,
-    idAt: (index) async => switch (await _rows.load(index)) {
-      final row? => rowKey(row),
-      null => null,
-    },
+    idAt: (index) async =>
+        await _rows.load(index) == null ? null : _rows.keyAt(index),
     insert: _insertRow,
     remove: _removeRow,
     open: _openRow,
@@ -430,6 +441,7 @@ class _TableBlockState extends NamedBlockState<TableBlock> implements CellDrop {
         ),
       ),
     ),
+    several: (field, several) => unawaited(_setSeveral(field, several)),
     format: (field, format) => unawaited(
       _writeField(
         _table.change(

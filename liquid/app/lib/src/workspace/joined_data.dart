@@ -4,7 +4,7 @@ import '../rust/api/workspace.dart';
 import 'cell_values.dart';
 import 'lookup.dart';
 import 'table_data.dart';
-import 'table_tabs.dart';
+import 'table_groups.dart';
 import 'workspace_state.dart';
 
 const tableColumn = '00000000000000000000000000000001';
@@ -93,17 +93,22 @@ class JoinedData extends TableData {
   @override
   BridgeCell? groupIn(BridgeRow row, BridgeField column) {
     final held = valueIn(row, column);
-    if (held?.kind != BridgeCellKind.select || column.id == tableColumn) {
+    final several = held?.kind == BridgeCellKind.options;
+    if (!several && held?.kind != BridgeCellKind.select ||
+        column.id == tableColumn) {
       return held;
     }
-    final value = joined
-        .column(column.id)
-        ?.values
-        .where(
-          (member) => member.table == row.table && member.option == held!.text,
-        )
-        .firstOrNull;
-    return value == null ? null : textValue(BridgeCellKind.select, value.value);
+    final ids = heldValues(held);
+    final values = {
+      for (final member
+          in joined.column(column.id)?.values ?? const <BridgeValueMember>[])
+        if (member.table == row.table && ids.contains(member.option))
+          member.value,
+    };
+    if (values.isEmpty) return null;
+    return several
+        ? optionsValue([...values])
+        : textValue(BridgeCellKind.select, values.first);
   }
 
   @override
@@ -117,6 +122,19 @@ class JoinedData extends TableData {
     final native = nativeOf(table, column.id);
     if (group.kind == BridgeCellKind.empty) return emptyValue;
     if (native == null || native.kind == BridgeFieldKind.formula) return null;
+    if (group.kind == BridgeCellKind.options) {
+      final options = [
+        for (final value in group.options)
+          ?cellFor(
+            table,
+            column,
+            textValue(BridgeCellKind.select, value),
+          )?.text,
+      ];
+      return options.length == group.options.length
+          ? optionsValue(options)
+          : null;
+    }
     if (group.kind != BridgeCellKind.select) {
       return native.kind == column.kind ? group : null;
     }
@@ -129,9 +147,15 @@ class JoinedData extends TableData {
     return option == null ? null : textValue(BridgeCellKind.select, option);
   }
 
-  String? refusal(BridgeRow row, BridgeField column, BridgeCell group) {
+  @override
+  String? refusal(
+    BridgeRow row,
+    BridgeField column,
+    BridgeCell group, {
+    BridgeCell? from,
+  }) {
     final table = row.table ?? block;
-    if (sameGroup(groupIn(row, column) ?? emptyValue, group)) return null;
+    if (standsIn(groupIn(row, column), group)) return null;
     if (column.id == tableColumn) return 'A row cannot change its Table';
     final native = nativeOf(table, column.id);
     if (native?.kind == BridgeFieldKind.formula) {
@@ -140,7 +164,9 @@ class JoinedData extends TableData {
     if (native == null) {
       return '${nameOf(table)} has no field “${titled(column.name)}”';
     }
-    if (cellFor(table, column, group) != null) return null;
+    if (cellFor(table, column, group) != null) {
+      return stays(row, column, group, from);
+    }
     final name = column.options
         .where((option) => option.id == group.text)
         .firstOrNull
@@ -197,20 +223,23 @@ class JoinedData extends TableData {
       this.table(table).database.fields.firstOrNull;
 
   Map<String, Map<String, BridgeCell>> offered(
-    Map<String, BridgeCell> wanted,
+    Map<String, List<BridgeCell>> wanted,
   ) => {
     for (final table in joined.tables) table.id: ?cellsFor(table.id, wanted),
   };
 
   Map<String, BridgeCell>? cellsFor(
     String table,
-    Map<String, BridgeCell> wanted,
+    Map<String, List<BridgeCell>> wanted,
   ) {
     final cells = <String, BridgeCell>{};
-    for (final MapEntry(key: id, value: group) in wanted.entries) {
+    for (final MapEntry(key: id, value: groups) in wanted.entries) {
       final column = joined.column(id)?.field;
       if (column == null) continue;
-      final cell = cellFor(table, column, group);
+      final cell = groups
+          .map((group) => cellFor(table, column, group))
+          .nonNulls
+          .firstOrNull;
       if (cell == null) return null;
       if (cell.kind == BridgeCellKind.empty) continue;
       cells[nativeOf(table, id)!.id] = cell;
@@ -218,16 +247,10 @@ class JoinedData extends TableData {
     return cells;
   }
 
-  static Map<String, BridgeCell> wanted(List<BridgeFilter> filters) => {
+  static Map<String, List<BridgeCell>> wanted(List<BridgeFilter> filters) => {
     for (final filter in filters)
-      if (filter
-          case BridgeFilter(
-            :final field,
-            value: final value?,
-            matches: BridgeMatch.is_ || BridgeMatch.contains,
-          )
-          when value.kind != BridgeCellKind.checkbox || value.checked)
-        field: value,
+      if (filledBy(filter) case final cells when cells.isNotEmpty)
+        filter.field: cells,
   };
 
   BridgeMutation changeView(
@@ -342,6 +365,7 @@ class JoinedData extends TableData {
     BridgeRow? after,
     BridgeField? column,
     BridgeCell? group,
+    BridgeCell? from,
   }) {
     final table = row.table ?? block;
     final cell = column == null || group == null
@@ -358,15 +382,31 @@ class JoinedData extends TableData {
         afterTable: after?.table,
         field: cell == null ? null : nativeOf(table, column!.id)?.id,
         cell: cell,
+        from: cell == null || from == null || !column!.several
+            ? null
+            : cellFor(table, column, from),
       ),
     );
   }
 
-  Future<void> regroup(BridgeRow row, BridgeField column, BridgeCell group) {
+  @override
+  Future<void> regroup(
+    BridgeRow row,
+    BridgeField column,
+    BridgeCell group, {
+    BridgeCell? from,
+  }) {
     final table = row.table ?? block;
     final field = nativeOf(table, column.id);
     final cell = cellFor(table, column, group);
     if (field == null || cell == null) return Future.value();
-    return this.table(table).setCell(row.id, field.id, cell);
+    return this
+        .table(table)
+        .regroup(
+          row,
+          field,
+          cell,
+          from: from == null ? null : cellFor(table, column, from),
+        );
   }
 }

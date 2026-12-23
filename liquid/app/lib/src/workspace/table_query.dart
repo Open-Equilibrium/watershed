@@ -79,7 +79,14 @@ String? filterLabel(
   if (field == null) return null;
   final value = filter.value;
   final name = field.name;
-  return switch (filter.matches) {
+  final named = [
+    for (final id in heldValues(value))
+      field.options.byId(id)?.name ?? 'a removed option',
+  ].join(', ');
+  return switch (matchOf(field, filter.matches)) {
+    BridgeMatch.anyOf => '$name contains any of $named',
+    BridgeMatch.allOf => '$name contains all of $named',
+    BridgeMatch.noneOf => '$name contains none of $named',
     BridgeMatch.empty => '$name is empty',
     BridgeMatch.notEmpty => '$name is not empty',
     BridgeMatch.contains => '$name contains ${value?.text ?? ''}',
@@ -450,6 +457,13 @@ class _FilterEditorState extends State<FilterEditor> {
       BridgeMatch.notEmpty,
     ],
     BridgeFieldKind.file => const [BridgeMatch.notEmpty, BridgeMatch.empty],
+    BridgeFieldKind.select when field.several => const [
+      BridgeMatch.anyOf,
+      BridgeMatch.allOf,
+      BridgeMatch.noneOf,
+      BridgeMatch.empty,
+      BridgeMatch.notEmpty,
+    ],
     BridgeFieldKind.link
         when widget.offersThisRow(field) || _shownThisRow(field) =>
       const [
@@ -475,7 +489,12 @@ class _FilterEditorState extends State<FilterEditor> {
     BridgeMatch.above => 'is more than',
     BridgeMatch.below => 'is less than',
     BridgeMatch.thisRow => 'is this row',
+    BridgeMatch.anyOf => 'contains any of',
+    BridgeMatch.allOf => 'contains all of',
+    BridgeMatch.noneOf => 'contains none of',
   };
+
+  bool get _several => matchesSeveral(_match);
 
   bool get _types =>
       _match == BridgeMatch.contains ||
@@ -511,8 +530,8 @@ class _FilterEditorState extends State<FilterEditor> {
       return;
     }
     _field = field;
-    _match = filter.matches;
-    _value = filter.value;
+    _match = matchOf(field, filter.matches);
+    _value = _several ? optionsValue(heldValues(filter.value)) : filter.value;
     final value = filter.value;
     _show(switch (value?.kind) {
       BridgeCellKind.number => numberText(widget.numbers, value!.number),
@@ -589,9 +608,11 @@ class _FilterEditorState extends State<FilterEditor> {
 
   BridgeFilter? _built() {
     final needsValue =
-        _match == BridgeMatch.is_ || _match == BridgeMatch.contains;
+        _several || _match == BridgeMatch.is_ || _match == BridgeMatch.contains;
     final value = _types ? _parsed() : _value;
-    if (needsValue && value == null) return null;
+    if (needsValue && (value == null || value.kind == BridgeCellKind.empty)) {
+      return null;
+    }
     return BridgeFilter(
       field: _field.id,
       matches: _match,
@@ -697,6 +718,18 @@ class _FilterEditorState extends State<FilterEditor> {
         ),
       );
     }
+    if (_several) {
+      return _choices([
+        for (final option in _field.options)
+          MenuRow.custom(
+            leading: CellCheckbox(
+              checked: heldValues(_value).contains(option.id),
+            ),
+            child: OptionTag(option),
+            onTap: () => _toggle(option.id),
+          ),
+      ]);
+    }
     if (_match != BridgeMatch.is_) return const SizedBox.shrink();
     final choices = _field.kind == BridgeFieldKind.checkbox
         ? [
@@ -721,6 +754,12 @@ class _FilterEditorState extends State<FilterEditor> {
               ),
           ];
     return _choices(choices);
+  }
+
+  void _toggle(String option) {
+    setState(() => _value = toggledValue(_field, _value, option));
+    if (_built() != null) return _commit();
+    if (widget.filter != null) widget.onSet(null);
   }
 
   Widget _choices(List<MenuEntry> entries) =>

@@ -32,9 +32,11 @@ class SelectPicker extends StatefulWidget {
     required this.onClose,
     required this.onTab,
     this.onKeys,
+    this.chosen,
   });
 
   final BridgeField field;
+  final List<String>? chosen;
 
   final TextEditingController text;
   final ValueChanged<BridgeOption> onPick;
@@ -47,8 +49,8 @@ class SelectPicker extends StatefulWidget {
   static const _filterHeight = 34.0;
   static const _labelHeight = 22.0;
 
-  static double heightFor(int options) =>
-      _filterHeight +
+  static double heightFor(int options, {bool several = false}) =>
+      (several ? 2 : 1) * _filterHeight +
       2 * WsMetrics.space2 +
       _labelHeight +
       options * WsMetrics.rowMenu;
@@ -92,14 +94,22 @@ class _SelectPickerState extends State<SelectPicker> {
         (option) => option.name.toLowerCase() == _typed.toLowerCase(),
       );
 
+  List<BridgeOption> get _held => [
+    for (final option in widget.field.options)
+      if (widget.chosen?.contains(option.id) ?? false) option,
+  ];
+
   int get _count => _options.length + (_creates ? 1 : 0);
 
   void _take(int index) {
     final options = _options;
     if (index < options.length) {
+      if (widget.chosen != null) _text.clear();
       widget.onPick(options[index]);
     } else if (_creates) {
-      widget.onCreate(_typed);
+      final name = _typed;
+      if (widget.chosen != null) _text.clear();
+      widget.onCreate(name);
     }
   }
 
@@ -108,12 +118,26 @@ class _SelectPickerState extends State<SelectPicker> {
     chosen: _chosen,
     onChoose: _choose,
     onTake: _take,
-    before: const {0: MenuHeading('Choose an option or create one')},
+    before: {
+      0: MenuHeading(
+        widget.chosen == null
+            ? 'Choose an option or create one'
+            : 'Choose options or create one',
+      ),
+    },
     field: _text,
     onEscape: widget.onClose,
   );
 
   KeyEventResult _key(FocusNode _, KeyEvent event) {
+    if (event.logicalKey == LogicalKeyboardKey.backspace &&
+        event is KeyDownEvent &&
+        _text.text.isEmpty) {
+      final last = _held.lastOrNull;
+      if (last == null) return KeyEventResult.ignored;
+      widget.onPick(last);
+      return KeyEventResult.handled;
+    }
     if (event.logicalKey != LogicalKeyboardKey.tab) return _keys.key(event);
     if (event is KeyUpEvent || !_text.value.composing.isCollapsed) {
       return KeyEventResult.ignored;
@@ -133,6 +157,17 @@ class _SelectPickerState extends State<SelectPicker> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (_held.isNotEmpty)
+            Padding(
+              key: const Key('chosen options'),
+              padding: const EdgeInsets.fromLTRB(
+                WsMetrics.space3,
+                WsMetrics.space2,
+                WsMetrics.space3,
+                0,
+              ),
+              child: OptionTags(_held, wrap: true),
+            ),
           Container(
             height: SelectPicker._filterHeight,
             padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
@@ -149,6 +184,11 @@ class _SelectPickerState extends State<SelectPicker> {
           Flexible(
             child: _keys.menu(
               (index, take) => MenuRow.custom(
+                leading: widget.chosen == null || index >= options.length
+                    ? null
+                    : CellCheckbox(
+                        checked: widget.chosen!.contains(options[index].id),
+                      ),
                 child: index < options.length
                     ? Align(
                         alignment: Alignment.centerLeft,

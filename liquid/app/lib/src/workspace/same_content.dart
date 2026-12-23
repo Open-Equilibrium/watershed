@@ -15,6 +15,7 @@ List<Object?>? _parts(Object? of) => switch (of) {
     (of.kind, of.field, of.table, of.message),
     (of.template, of.area, of.parent, of.row),
     of.value,
+    of.remove,
     of.cells,
   ],
   BridgeStepCell() => [of.field, of.value, of.from],
@@ -26,6 +27,11 @@ List<Object?>? _parts(Object? of) => switch (of) {
     if (of.group != null) of.folded,
   ],
   BridgeFilter() => [of.field, of.matches, of.value, of.until],
-  BridgeCell() => [of.kind, of.text, of.number, of.checked, of.files, of.links],
+  BridgeCell() => [
+    (of.kind, of.text, of.number, of.checked),
+    of.files,
+    of.links,
+    of.options,
+  ],
   _ => null,
 };

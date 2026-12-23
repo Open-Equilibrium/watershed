@@ -50,6 +50,29 @@ extension _TableBlockData on _TableBlockState {
         if (mounted) unawaited(_read());
       }, onError: (Object _) {});
 
+  Future<void> _setSeveral(BridgeField field, bool several) async {
+    if (several == field.several) return;
+    if (!several) _fieldMenus.close();
+    final database = _database;
+    if (database == null) return;
+    final rest = several
+        ? null
+        : await askOneValue(
+            context,
+            _data(database, _cells.numbers, _cells.days),
+            field,
+          );
+    if (!several && rest == null) return;
+    await _writeField(
+      _table.change(
+        BridgeMutationKind.setFieldSeveral,
+        field: field.id,
+        text: rest?.field,
+        on: several,
+      ),
+    );
+  }
+
   Future<BridgeApplied> _addFieldWrite(String text, BridgeFieldKind kind) =>
       _table.write(
         _table.change(

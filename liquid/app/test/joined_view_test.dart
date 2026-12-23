@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/workspace/cell_values.dart';
 import 'package:liquid/src/workspace/joined_data.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
@@ -325,6 +326,45 @@ void main() {
     expect(kit.applied(BridgeMutationKind.setCell), isEmpty);
     expect(kit.applied(BridgeMutationKind.moveViewRow), isEmpty);
     expectOne(inside(column('Open'), find.text('Refund')));
+  });
+
+  testWidgets('a Table of several values joins one of one value: a card stands '
+      'in each column and a drag changes the value it came from', (
+    tester,
+  ) async {
+    await showBoth(
+      tester,
+      layout: BridgeLayout.board,
+      firstFields: [
+        for (final field in ticketFields)
+          changedField(field, several: field.id == 'state'),
+      ],
+    );
+    await kit.workspace.apply(
+      mutation(
+        BridgeMutationKind.changeValues,
+        block: tickets,
+        row: 't1',
+        field: 'state',
+        cell: optionsValue(['done']),
+        from: emptyValue,
+      ),
+    );
+    await tester.pumpAndSettle();
+    final open = inside(column('Open'), card('Login fails'));
+    final done = inside(column('Done'), card('Login fails'));
+    expectOne(open);
+    expectOne(done);
+    await tester.timedDrag(
+      done,
+      tester.getCenter(inside(column('Open'), card('Refund'))) -
+          tester.getCenter(done),
+      const Duration(milliseconds: 400),
+    );
+    await tester.pumpAndSettle();
+    expect(held(tickets, 't1', 'state')?.options, ['open']);
+    expectOne(open);
+    expectNone(done);
   });
 
   testWidgets('a value moved under another joins their cards', (tester) async {

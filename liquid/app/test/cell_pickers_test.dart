@@ -8,6 +8,7 @@ import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/theme/icons.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
+import 'fake_workspace.dart' show changedField;
 import 'focus_kit.dart';
 import 'page_kit.dart';
 
@@ -115,15 +116,20 @@ void main() {
     options: [],
     formula: '',
     link: 'people',
+    several: true,
   );
 
-  Future<void> showHosts(WidgetTester tester) async {
+  Future<void> showHosts(WidgetTester tester, {bool several = true}) async {
     await kit.show(
       tester,
       [
         TablePart(
           expenses,
-          fields: [expenseFields.first, host, ...expenseFields.skip(1)],
+          fields: [
+            expenseFields.first,
+            changedField(host, several: several),
+            ...expenseFields.skip(1),
+          ],
         ),
       ],
       before: () {
@@ -175,6 +181,21 @@ void main() {
     final set = kit.applied(BridgeMutationKind.linkRow).single;
     expect((set.row, set.link, set.on_), ('r1', 'ana', true));
     expectOne(inside(cellOf('r1', 'host'), find.text('Ana')));
+  });
+
+  testWidgets('a link field of one row replaces its row and closes the list', (
+    tester,
+  ) async {
+    await showHosts(tester, several: false);
+    for (final id in ['ana', 'bo']) {
+      await tap(tester, cellOf('r1', 'host'));
+      if (find.byKey(ValueKey('link choice $id')).evaluate().isEmpty) {
+        await tap(tester, cellOf('r1', 'host'));
+      }
+      await tap(tester, find.byKey(ValueKey('link choice $id')));
+      expectNone(find.byKey(ValueKey('link choice $id')));
+      expect(links(), [id]);
+    }
   });
 
   for (final board in [true, false]) {

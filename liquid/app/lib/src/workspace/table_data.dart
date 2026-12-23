@@ -22,6 +22,7 @@ class TableWriter {
     String? row,
     String? field,
     BridgeCell? cell,
+    BridgeCell? from,
     String? text,
     String? after,
     bool last = false,
@@ -38,6 +39,7 @@ class TableWriter {
     row: row,
     field: field,
     cell: cell,
+    from: from,
     text: text,
     after: after,
     last: last,
@@ -54,6 +56,21 @@ class TableWriter {
 
   Future<void> setCell(String row, String field, BridgeCell cell) => write(
     change(BridgeMutationKind.setCell, row: row, field: field, cell: cell),
+  );
+
+  Future<void> changeValues(
+    String row,
+    String field, {
+    List<String> add = const [],
+    List<String> remove = const [],
+  }) => write(
+    change(
+      BridgeMutationKind.changeValues,
+      row: row,
+      field: field,
+      cell: optionsValue(add),
+      from: optionsValue(remove),
+    ),
   );
 
   Future<void> open(BridgeRow row, {bool aside = false, bool write = false}) {
@@ -127,6 +144,44 @@ class TableData extends TableWriter {
 
   BridgeCell? groupIn(BridgeRow row, BridgeField column) =>
       valueIn(row, column);
+
+  String? refusal(
+    BridgeRow row,
+    BridgeField column,
+    BridgeCell group, {
+    BridgeCell? from,
+  }) => stays(row, column, group, from);
+
+  String? stays(
+    BridgeRow row,
+    BridgeField column,
+    BridgeCell group,
+    BridgeCell? from,
+  ) {
+    if (group.kind != BridgeCellKind.empty ||
+        !(fieldIn(row, column)?.several ?? false)) {
+      return null;
+    }
+    final left = heldValues(groupIn(row, column))
+        .where((value) => value != from?.text)
+        .map((value) => column.options.byId(value)?.name)
+        .firstOrNull;
+    return left == null ? null : 'It also has “${titled(left)}”';
+  }
+
+  Future<void> regroup(
+    BridgeRow row,
+    BridgeField column,
+    BridgeCell group, {
+    BridgeCell? from,
+  }) => column.several
+      ? changeValues(
+          row.id,
+          column.id,
+          add: heldValues(group),
+          remove: heldValues(from),
+        )
+      : setCell(row.id, column.id, group);
 
   Map<String, BridgeOption> optionsIn(BridgeRow row, BridgeField column) =>
       of(row).options;

@@ -385,7 +385,7 @@ class _CalendarLayoutState extends CardLayoutState<CalendarLayout> {
     if (data == null || _entering != day) return child;
     final offered = data.offered({
       ...JoinedData.wanted(widget.tab.filters),
-      widget.date!.id: _dayValue(day),
+      widget.date!.id: [_dayValue(day)],
     });
     void close() => setState(() => _entering = null);
     return AnchoredMenu(

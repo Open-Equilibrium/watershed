@@ -250,6 +250,22 @@ extension _FakeQueries on FakeWorkspace {
           query.tables,
         ),
       ),
+      BridgeQueryKind.surplus => answer(
+        rows: window(_crowded(query)),
+        conversion: BridgeConversion(
+          values: rows[query.block]!
+              .where((row) => heldValues(_heldAt(row, query.field)).isNotEmpty)
+              .length,
+          fitting:
+              rows[query.block]!
+                  .where(
+                    (row) => heldValues(_heldAt(row, query.field)).isNotEmpty,
+                  )
+                  .length -
+              _crowded(query).length,
+          kept: const [],
+        ),
+      ),
       BridgeQueryKind.conversion => answer(conversion: _conversion(query)),
       BridgeQueryKind.rows when query.view != null => _overTables(query, (
         inside,
@@ -348,6 +364,7 @@ extension _FakeQueries on FakeWorkspace {
         number: value.number,
         checked: value.checked,
         files: [...value.files],
+        options: [...value.options],
       ),
       null => null,
     },
@@ -431,7 +448,9 @@ extension _FakeQueries on FakeWorkspace {
       for (final cell in row.cells)
         switch (cell.value.kind) {
           BridgeCellKind.text || BridgeCellKind.date => cell.value.text ?? '',
-          BridgeCellKind.select => options[cell.value.text] ?? '',
+          BridgeCellKind.select || BridgeCellKind.options => [
+            for (final id in heldValues(cell.value)) options[id] ?? '',
+          ].join(' '),
           _ => '',
         },
     ].where((text) => text.isNotEmpty).join(', ');
@@ -535,16 +554,24 @@ extension _FakeQueries on FakeWorkspace {
             (held(row)?.checked ?? false) == value.checked,
           BridgeCellKind.empty => held(row) == null,
           BridgeCellKind.number => held(row)?.number == value.number,
+          BridgeCellKind.select => heldValues(held(row)).contains(value.text),
           _ => held(row)?.text == value.text,
         })
           row,
     ];
+    int placesOf(BridgeRow row) => heldValues(held(row)).length;
+    bool first(BridgeRow row, BridgeCell value) =>
+        placesOf(row) < 2 || heldValues(held(row)).first == value.text;
     return [
       for (final value in values)
         if (value.kind != BridgeCellKind.empty || within(value).isNotEmpty)
           BridgeGroup(
             value: value,
             count: within(value).length,
+            again: within(value).where((row) => !first(row, value)).length,
+            spread: within(value)
+                .where((row) => first(row, value) && placesOf(row) > 1)
+                .length,
             rows: [
               for (final row in within(value).take(query.limit)) _withPage(row),
             ],
@@ -573,6 +600,12 @@ extension _FakeQueries on FakeWorkspace {
         BridgeMatch.contains =>
           cell?.text?.toLowerCase().contains(value!.text!.toLowerCase()) ??
               false,
+        BridgeMatch.anyOf => heldValues(value).any(heldValues(cell).contains),
+        BridgeMatch.allOf => heldValues(value).every(heldValues(cell).contains),
+        BridgeMatch.noneOf => !heldValues(value).any(heldValues(cell).contains),
+        BridgeMatch.is_ when cell?.kind == BridgeCellKind.options => heldValues(
+          cell,
+        ).contains(value!.text),
         BridgeMatch.is_ =>
           (cell != null &&
                   cell.kind == value!.kind &&
@@ -604,8 +637,9 @@ extension _FakeQueries on FakeWorkspace {
     bool found(BridgeRow row) => row.cells.any(
       (cell) => switch (cell.value.kind) {
         BridgeCellKind.text => cell.value.text!.toLowerCase().contains(search),
-        BridgeCellKind.select =>
-          options[cell.value.text]?.toLowerCase().contains(search) ?? false,
+        BridgeCellKind.select || BridgeCellKind.options => heldValues(
+          cell.value,
+        ).any((id) => options[id]?.toLowerCase().contains(search) ?? false),
         _ => false,
       },
     );
@@ -624,7 +658,7 @@ extension _FakeQueries on FakeWorkspace {
             ? null
             : (cell.kind == BridgeCellKind.number
                       ? cell.number
-                      : cell.text ?? '')
+                      : cell.text ?? cell.options.firstOrNull ?? '')
                   as Comparable<Object?>;
       }
 

@@ -6,6 +6,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'file_cells.dart';
+import 'cell_values.dart';
 import 'link_cells.dart';
 import 'media_block.dart';
 
@@ -89,6 +90,10 @@ String cellPlainText(
   BridgeCellKind.select =>
     field.options.where((option) => option.id == cell.text).firstOrNull?.name ??
         '',
+  BridgeCellKind.options => [
+    for (final option in field.options)
+      if (cell.options.contains(option.id)) option.name,
+  ].join(', '),
   BridgeCellKind.checkbox => cell.checked ? '✓' : '',
   _ => '',
 };
@@ -152,6 +157,7 @@ class CellView extends StatelessWidget {
     this.uploading = const [],
     this.format,
     this.onLink,
+    this.wrap = false,
   });
 
   final BridgeCell? cell;
@@ -164,6 +170,7 @@ class CellView extends StatelessWidget {
   final List<PendingUpload> uploading;
   final BridgeNumberFormat? format;
   final ValueChanged<String>? onLink;
+  final bool wrap;
 
   @override
   Widget build(BuildContext context) {
@@ -186,6 +193,9 @@ class CellView extends StatelessWidget {
         final option? => OptionTag(option),
         null => const SizedBox.shrink(),
       },
+      BridgeCellKind.options => OptionTags([
+        for (final id in heldValues(cell)) ?options[id],
+      ], wrap: wrap),
       BridgeCellKind.date => cellText(switch (DateTime.tryParse(
         cell!.text ?? '',
       )) {
@@ -232,6 +242,33 @@ class OptionTag extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+class OptionTags extends StatelessWidget {
+  const OptionTags(this.options, {super.key, this.wrap = false});
+
+  final List<BridgeOption> options;
+  final bool wrap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tags = [for (final option in options) OptionTag(option)];
+    return wrap
+        ? Wrap(
+            spacing: WsMetrics.space1,
+            runSpacing: WsMetrics.space1,
+            children: tags,
+          )
+        : SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            physics: const NeverScrollableScrollPhysics(),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: WsMetrics.space1,
+              children: tags,
+            ),
+          );
   }
 }
 

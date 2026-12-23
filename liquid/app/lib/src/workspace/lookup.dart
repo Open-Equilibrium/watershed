@@ -5,6 +5,11 @@ import 'explorer.dart' show untitled;
 
 String titled(String? name) => name == null || name.isEmpty ? untitled : name;
 
+extension OptionLookup on Iterable<BridgeOption> {
+  BridgeOption? byId(String? id) =>
+      where((option) => option.id == id).firstOrNull;
+}
+
 extension FieldById on Iterable<BridgeField> {
   BridgeField? byId(String? id) => where((field) => field.id == id).firstOrNull;
 }

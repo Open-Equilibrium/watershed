@@ -14,6 +14,7 @@ import 'confirm_danger.dart';
 import 'field_panel.dart';
 import 'formula_field.dart';
 import 'formula_text.dart';
+import 'several_values.dart';
 
 enum _Open { kind, format, options }
 
@@ -38,6 +39,7 @@ class FieldMenu extends StatefulWidget {
     required this.onRemoveOption,
     required this.onKind,
     required this.onFormat,
+    required this.onSeveral,
     this.formula,
   });
 
@@ -53,6 +55,7 @@ class FieldMenu extends StatefulWidget {
   final void Function(BridgeOption option) onRemoveOption;
   final ValueChanged<BridgeFieldKind> onKind;
   final ValueChanged<BridgeNumberFormat> onFormat;
+  final ValueChanged<bool> onSeveral;
 
   @override
   State<FieldMenu> createState() => _FieldMenuState();
@@ -351,6 +354,10 @@ class _FieldMenuState extends State<FieldMenu> {
           ),
         ),
       if (kind == BridgeFieldKind.number) ..._formatRows(context),
+      if (kind == BridgeFieldKind.select || kind == BridgeFieldKind.link)
+        MenuWidget(
+          HoldsChoice(field: widget.field, onSeveral: widget.onSeveral),
+        ),
       if (kind == BridgeFieldKind.select) ...[
         MenuRow(
           key: const Key('field options'),
@@ -468,6 +475,7 @@ class FieldMenus extends ChangeNotifier {
     required this.removeOption,
     required this.kind,
     required this.format,
+    required this.several,
     required this.remove,
     required this.confirm,
     this.custom,
@@ -495,6 +503,8 @@ class FieldMenus extends ChangeNotifier {
   final void Function(String field, BridgeFieldKind kind) kind;
 
   final void Function(String field, BridgeNumberFormat format) format;
+
+  final void Function(BridgeField field, bool several) several;
 
   final Future<void> Function(String field) remove;
 
@@ -577,6 +587,7 @@ class FieldMenus extends ChangeNotifier {
       onRemoveOption: (option) => unawaited(removeOption(field.id, option)),
       onKind: (kind) => this.kind(field.id, kind),
       onFormat: (format) => this.format(field.id, format),
+      onSeveral: (several) => this.several(field, several),
       formula: FieldFormula(
         names: tokenNames(field.formula, (ids, link) {
           final (id, name) = table();
