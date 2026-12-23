@@ -97,6 +97,13 @@ class _TableBlockState()
   BridgeJoinedTables? get _joined => _joinedTables.value;
   JoinedData? _joinedData;
   bool get _overTables => widget.view.tables.isNotEmpty;
+
+  bool get _tableDeleted =>
+      _read1 &&
+      _database == null &&
+      !_state.tables.value.any(
+        (table) => table.id == _block || widget.view.tables.contains(table.id),
+      );
   bool _entering = false;
 
   List<BridgeField> get _fields =>
@@ -509,9 +516,17 @@ class _TableBlockState()
                     const ClosedTablesNote(),
                   if (database == null && _read1)
                     TablePlaceholder(
-                      _state.tables.value.any((table) => table.id == _block)
+                      !_tableDeleted
                           ? 'Liquid could not read this Table.'
+                          : widget.view.tables.length > 1
+                          ? 'The Tables of this View were deleted.'
                           : 'This Table was deleted.',
+                      action: _tableDeleted
+                          ? GhostButton(
+                              label: 'Delete View',
+                              onPressed: () => unawaited(_deleteView()),
+                            )
+                          : null,
                     ),
                 ],
                 if (database != null &&

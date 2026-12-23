@@ -3384,6 +3384,29 @@ fn a_page_a_new_index_could_not_read_still_leaves_a_deleted_table() {
     assert_eq!(shown.shows(), tables[2..3]);
 }
 
+#[test]
+fn a_view_come_back_without_a_live_table_reads_as_no_table_and_can_be_removed() {
+    let mut shown = view_over(2);
+    let (page, view) = (shown.page.clone(), shown.view.clone());
+    shown.choose(&shown.tables.clone()).unwrap();
+    let remove = Mutation::RemoveView {
+        page: page.clone(),
+        view: view.clone(),
+    };
+    let removed = apply(&mut shown.workspace, remove.clone()).unwrap().action;
+    for table in shown.tables.clone() {
+        shown.delete(&table).unwrap();
+    }
+    let owner = Actor::Person(PersonId::new("benni"));
+    shown.workspace.revert(&owner, &[removed]).unwrap();
+    let read = shown
+        .workspace
+        .joined_tables(&Permission::Owner, &page, &view);
+    let read = read.unwrap();
+    assert!(read.tables.is_empty() && !read.incomplete);
+    apply(&mut shown.workspace, remove).unwrap();
+}
+
 struct Chance(u64);
 
 impl Chance {

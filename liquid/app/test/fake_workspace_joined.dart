@@ -14,6 +14,11 @@ class _Joined() {
 String _plain(String name) => name.trim().toLowerCase();
 
 extension JoinedFakes on FakeWorkspace {
+  void showAgain(String page, BridgeView view) {
+    views[page]!.add(view);
+    _viewsChanged(page);
+  }
+
   void nameDeletedTable(String page, String table) {
     closed.add(table);
     final view = views[page]!.first;
@@ -179,7 +184,7 @@ extension _FakeJoined on FakeWorkspace {
     final wanted = chosen == null || chosen.isEmpty ? view.tables : chosen;
     final tables = [
       for (final table in wanted)
-        if (!closed.contains(table)) table,
+        if (!closed.contains(table) && databases.containsKey(table)) table,
     ];
     final built = <(String, List<BridgeColumnMember>)>[];
     BridgeField fieldOf(BridgeColumnMember member) => databases[member.table]!
@@ -254,7 +259,7 @@ extension _FakeJoined on FakeWorkspace {
           ),
       ],
       columns: columns,
-      incomplete: tables.length < wanted.length,
+      incomplete: wanted.any(closed.contains),
     );
   }
 

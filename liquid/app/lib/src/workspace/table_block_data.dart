@@ -116,6 +116,8 @@ extension _TableBlockData on _TableBlockState {
       final joined = answer.joined;
       final database = joined == null
           ? answer.database
+          : joined.tables.isEmpty && !joined.incomplete
+          ? null
           : BridgeDatabase(
               name: widget.view.title,
               fields: [for (final column in joined.columns) column.field],
