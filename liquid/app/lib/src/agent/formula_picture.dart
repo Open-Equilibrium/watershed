@@ -11,6 +11,7 @@ const _widest = 4000.0;
 const _deepest = 50;
 const _longest = 1000;
 const _settings = TexParserSettings(maxExpand: 300);
+final _macro = RegExp(r'\\(new|renew|provide)command');
 
 class const FormulasTooLarge() implements Exception;
 
@@ -23,6 +24,7 @@ class FormulaPictures() {
     if (_formulas-- == 0 || tex.length > _longest) {
       throw const FormulasTooLarge();
     }
+    if (_macro.hasMatch(tex)) return null;
     final EquationRowNode formula;
     try {
       formula = TexParser(tex, _settings).parse();
@@ -33,12 +35,7 @@ class FormulaPictures() {
     final boundary = RenderRepaintBoundary();
     final view = RenderView(
       view: WidgetsBinding.instance.platformDispatcher.views.first,
-      configuration: const ViewConfiguration(
-        logicalConstraints: BoxConstraints(
-          maxWidth: _widest,
-          maxHeight: _widest,
-        ),
-      ),
+      configuration: const ViewConfiguration(),
       child: RenderPositionedBox(child: boundary),
     );
     final pipeline = PipelineOwner()..rootNode = view;
@@ -63,6 +60,7 @@ class FormulaPictures() {
       owner.buildScope(root);
       pipeline.flushLayout();
       if (!readable || boundary.size.isEmpty) return null;
+      if (boundary.size.longestSide > _widest) throw const FormulasTooLarge();
       final scaled = boundary.size * _sharpness;
       _pixels -= (scaled.width * scaled.height).ceil();
       if (_pixels < 0) throw const FormulasTooLarge();

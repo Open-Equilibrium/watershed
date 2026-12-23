@@ -378,18 +378,42 @@ void main() {
     expectOne(_diagram);
   });
 
+  testDiagrams('a formula that defines macros stays text', (tester) async {
+    await show(tester, _fenced(_flow));
+    const tenfold = '#1#1#1#1#1#1#1#1#1#1';
+    pages.single.tell({
+      'type': 'formulas',
+      'wanted': [
+        {'key': 'x', 'tex': 'x', 'size': 16},
+        for (final define in [
+          r'\newcommand',
+          r'\renewcommand',
+          r'\providecommand',
+        ])
+          {
+            'key': define,
+            'tex':
+                '$define{\\pi}[1]{$tenfold}'
+                '$define{\\xi}[1]{\\pi{$tenfold}}'
+                '\\xi{\\xi{\\xi{x}}}',
+            'size': 16,
+          },
+      ],
+    });
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 200)),
+    );
+    await tester.pump();
+    expect((pages.single.asked.last['formulas']! as Map).keys, ['x']);
+  });
+
   final long = 'x' * 100;
   for (final (what, count, size, tex) in [
     ('too many', 65, 16.0, 'x'),
     ('one too large', 1, 3000.0, 'x'),
     ('too large together', 60, 250.0, 'x + y'),
-    (
-      'one of too many parts',
-      1,
-      16.0,
-      r'\newcommand{\a}{'
-          '$long}${r'\a' * 60}',
-    ),
+    ('of too many parts together', 12, 16.0, '${'{}' * 450}x'),
+    ('one too wide', 1, 16.0, long * 5),
     ('one nested too deep', 1, 16.0, '${r'\sqrt{' * 60}x${'}' * 60}'),
     ('one too long', 1, 16.0, long * 11),
   ]) {
