@@ -1,8 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/intl.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/theme/theme.dart';
+import 'package:liquid/src/workspace/page_views.dart';
+import 'package:liquid/src/workspace/several_values.dart';
 import 'package:liquid/src/workspace/table_cells.dart';
+import 'package:liquid/src/workspace/table_data.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_workspace.dart' show optionsCell;
@@ -321,5 +326,41 @@ void main() {
     expectNone(find.byType(Dialog));
     final set = kit.applied(.setFieldSeveral).single;
     expect((set.on_, set.text), (false, null));
+  });
+
+  testWidgets('a row whose linked rows are gone is told without one', (
+    tester,
+  ) async {
+    await show(tester);
+    const parent = BridgeField(
+      id: 'parent',
+      name: 'Parent',
+      kind: .link,
+      options: [],
+      formula: '',
+      several: true,
+    );
+    final table = view().block;
+    final told = await kit.workspace.read(
+      query(.surplus, block: table, field: 'labels', limit: 5),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: liquidTheme(.light),
+        home: OneValueDialog(
+          data: TableData(
+            PageViews(kit.workspace, kit.page),
+            table,
+            database: const BridgeDatabase(name: 'Tickets', fields: [parent]),
+            numbers: NumberFormat(),
+            days: 'yyyy-MM-dd',
+          ),
+          field: parent,
+          told: told,
+        ),
+      ),
+    );
+    expectOne(find.byKey(const ValueKey('surplus t1')));
+    expect(tester.takeException(), isNull);
   });
 }

@@ -411,6 +411,57 @@ void main() {
     expectNone(done);
   });
 
+  testWidgets('a card dragged out of a column leaves every value of its own '
+      'Table the column stands for', (tester) async {
+    await showBoth(
+      tester,
+      layout: .board,
+      secondFields: [
+        requestFields.first,
+        changedField(
+          field('progress', 'Status', .select, [
+            ('todo', 'Open'),
+            ('waiting', 'Waiting'),
+            ('closed', 'Closed'),
+          ]),
+          several: true,
+        ),
+      ],
+    );
+    await kit.workspace.apply(
+      mutation(
+        .changeValues,
+        block: requests,
+        row: 'q1',
+        field: 'progress',
+        cell: optionsValue(['waiting']),
+        from: emptyValue,
+      ),
+    );
+    await kit.workspace.apply(
+      mutation(
+        .joinValue,
+        page: kit.page,
+        view: view().id,
+        block: requests,
+        field: 'progress',
+        option: 'waiting',
+        value: 'open',
+      ),
+    );
+    await tester.pumpAndSettle();
+    final open = inside(column('Open'), card('Refund'));
+    expectOne(open);
+    await tester.timedDrag(
+      open,
+      tester.getCenter(column('Closed')) - tester.getCenter(open),
+      const Duration(milliseconds: 400),
+    );
+    await tester.pumpAndSettle();
+    expect(held(requests, 'q1', 'progress')?.options, ['closed']);
+    expectNone(open);
+  });
+
   testWidgets('a value moved under another joins their cards', (tester) async {
     await showBoth(tester, layout: .board);
     await openFields(tester);

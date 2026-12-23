@@ -143,7 +143,7 @@ class _OneValueDialogState() extends State<OneValueDialog> {
 
   Widget _values(BridgeCell cell, {bool first = false}) {
     if (_link) {
-      return LinkChips(links: first ? [cell.links.first] : cell.links);
+      return LinkChips(links: first ? cell.links.take(1).toList() : cell.links);
     }
     final options = [
       for (final option in widget.field.options)

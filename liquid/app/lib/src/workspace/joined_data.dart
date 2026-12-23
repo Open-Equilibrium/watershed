@@ -107,6 +107,20 @@ class JoinedData(
         : textValue(.select, values.first);
   }
 
+  BridgeCell? _leftBy(BridgeRow row, BridgeField column, BridgeCell from) {
+    final table = row.table ?? block;
+    if (from.kind != .select) return cellFor(table, column, from);
+    final held = heldValues(valueIn(row, column));
+    return optionsValue([
+      for (final member
+          in joined.column(column.id)?.values ?? const <BridgeValueMember>[])
+        if (member.table == table &&
+            member.value == from.text &&
+            held.contains(member.option))
+          member.option,
+    ]);
+  }
+
   @override
   Map<String, BridgeOption> optionsIn(BridgeRow row, BridgeField column) =>
       column.id == tableColumn ? options : super.optionsIn(row, column);
@@ -369,7 +383,7 @@ class JoinedData(
         cell: cell,
         from: cell == null || from == null || !column!.several
             ? null
-            : cellFor(table, column, from),
+            : _leftBy(row, column, from),
       ),
     );
   }
@@ -391,7 +405,7 @@ class JoinedData(
           row,
           field,
           cell,
-          from: from == null ? null : cellFor(table, column, from),
+          from: from == null ? null : _leftBy(row, column, from),
         );
   }
 }
