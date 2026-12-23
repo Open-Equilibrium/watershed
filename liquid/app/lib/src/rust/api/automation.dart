@@ -367,6 +367,8 @@ class BridgeStart {
   final String title;
   final BridgeAssign to;
   final String? thread;
+  final String? over;
+  final bool held;
   final BridgeStartState state;
   final String? refused;
 
@@ -379,6 +381,8 @@ class BridgeStart {
     required this.title,
     required this.to,
     this.thread,
+    this.over,
+    required this.held,
     required this.state,
     this.refused,
   });
@@ -393,6 +397,8 @@ class BridgeStart {
       title.hashCode ^
       to.hashCode ^
       thread.hashCode ^
+      over.hashCode ^
+      held.hashCode ^
       state.hashCode ^
       refused.hashCode;
 
@@ -409,6 +415,8 @@ class BridgeStart {
           title == other.title &&
           to == other.to &&
           thread == other.thread &&
+          over == other.over &&
+          held == other.held &&
           state == other.state &&
           refused == other.refused;
 }

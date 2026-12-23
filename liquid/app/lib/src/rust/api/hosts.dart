@@ -7,8 +7,9 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `answer_host_with`, `client_name`, `computer_name`, `device_answers`, `pair_with`, `reach_remote_with`, `reach`, `tag`, `unlink_forgotten_hosts_with`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`
+// These functions are ignored because they are not marked as `pub`: `answer_host_with`, `answer_link`, `client_name`, `computer_name`, `device_answers`, `holds`, `pair_with`, `reach_remote_with`, `reach`, `tag`, `unlink_forgotten_hosts_with`
+// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Reported`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 Future<BridgePairing> pairAgentHost({
   required String address,
@@ -28,6 +29,52 @@ Future<BridgeReach> reachRemoteAgentHost({required String address}) =>
     RustLib.instance.api.crateApiHostsReachRemoteAgentHost(address: address);
 
 enum BridgeHostAccess { ready, noLiq, refused }
+
+class BridgeKnownHosts {
+  final String? thisComputer;
+  final List<BridgeLinkedHost> linked;
+
+  const BridgeKnownHosts({this.thisComputer, required this.linked});
+
+  @override
+  int get hashCode => thisComputer.hashCode ^ linked.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeKnownHosts &&
+          runtimeType == other.runtimeType &&
+          thisComputer == other.thisComputer &&
+          linked == other.linked;
+}
+
+class BridgeLinkedHost {
+  final String id;
+  final String name;
+  final String address;
+  final bool linked;
+
+  const BridgeLinkedHost({
+    required this.id,
+    required this.name,
+    required this.address,
+    required this.linked,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^ name.hashCode ^ address.hashCode ^ linked.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeLinkedHost &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          name == other.name &&
+          address == other.address &&
+          linked == other.linked;
+}
 
 class BridgePairing {
   final String host;

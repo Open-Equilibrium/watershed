@@ -1606,6 +1606,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeKeepWhen dco_decode_bridge_keep_when(dynamic raw);
 
   @protected
+  BridgeKnownHosts dco_decode_bridge_known_hosts(dynamic raw);
+
+  @protected
   BridgeLabelCandidate dco_decode_bridge_label_candidate(dynamic raw);
 
   @protected
@@ -1661,6 +1664,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeLineageRow dco_decode_bridge_lineage_row(dynamic raw);
+
+  @protected
+  BridgeLinkedHost dco_decode_bridge_linked_host(dynamic raw);
 
   @protected
   BridgeLinkedIssue dco_decode_bridge_linked_issue(dynamic raw);
@@ -2928,6 +2934,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeLineageRow> dco_decode_list_bridge_lineage_row(dynamic raw);
+
+  @protected
+  List<BridgeLinkedHost> dco_decode_list_bridge_linked_host(dynamic raw);
 
   @protected
   List<BridgeLinkedIssue> dco_decode_list_bridge_linked_issue(dynamic raw);
@@ -6002,6 +6011,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeKeepWhen sse_decode_bridge_keep_when(SseDeserializer deserializer);
 
   @protected
+  BridgeKnownHosts sse_decode_bridge_known_hosts(SseDeserializer deserializer);
+
+  @protected
   BridgeLabelCandidate sse_decode_bridge_label_candidate(
     SseDeserializer deserializer,
   );
@@ -6073,6 +6085,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeLineageRow sse_decode_bridge_lineage_row(SseDeserializer deserializer);
+
+  @protected
+  BridgeLinkedHost sse_decode_bridge_linked_host(SseDeserializer deserializer);
 
   @protected
   BridgeLinkedIssue sse_decode_bridge_linked_issue(
@@ -7804,6 +7819,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeLineageRow> sse_decode_list_bridge_lineage_row(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<BridgeLinkedHost> sse_decode_list_bridge_linked_host(
     SseDeserializer deserializer,
   );
 
@@ -11811,6 +11831,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_bridge_known_hosts(
+    BridgeKnownHosts self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bridge_label_candidate(
     BridgeLabelCandidate self,
     SseSerializer serializer,
@@ -11906,6 +11932,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_bridge_lineage_row(
     BridgeLineageRow self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_linked_host(
+    BridgeLinkedHost self,
     SseSerializer serializer,
   );
 
@@ -14189,6 +14221,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_lineage_row(
     List<BridgeLineageRow> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_linked_host(
+    List<BridgeLinkedHost> self,
     SseSerializer serializer,
   );
 
