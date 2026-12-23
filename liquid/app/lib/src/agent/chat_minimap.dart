@@ -7,6 +7,7 @@ import '../menu.dart';
 import '../session/session_state.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'sent_text.dart';
 
 const _minimapMarkHeight = 2 + WsMetrics.space3;
 
@@ -49,7 +50,10 @@ class _MinimapState() extends State<Minimap> {
       box.localToGlobal(Offset(box.size.width, 0)),
       (choose) => [
         for (final prompt in group)
-          MenuRow(label: prompt.text.value, onTap: () => choose(prompt)),
+          MenuRow(
+            label: sentPlainText(prompt.text.value),
+            onTap: () => choose(prompt),
+          ),
       ],
     );
     if (chosen != null && mounted) widget.onJump(chosen);
@@ -75,7 +79,7 @@ class _MinimapState() extends State<Minimap> {
                   box.maxHeight,
                 ))
                   Tooltip(
-                    message: group.first.text.value,
+                    message: sentPlainText(group.first.text.value),
                     child: Builder(
                       builder: (mark) => InkWell(
                         onTap: () => unawaited(_open(mark, group)),

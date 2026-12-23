@@ -15,7 +15,6 @@ Follow ADR-0350 for Liquid's agent surface.
 - **Browser.** For screen recording, choose between WebKit snapshots and ScreenCaptureKit with macOS Screen Recording permission. Decide whether pages may load over plain http: macOS App Transport Security refuses it for host names other than `localhost` and `.local` ones, so `http://app.localhost:5173` does not open.
 - **Right panel.** The Devices tab.
 - **Voice and files.** Add T3's microphone and speech models to composer and annotation editor. Resolve [Office previews](docs/decisions/open-decisions.html#d-123). EPUB, archive and SQLite previews are potential features, not scheduled: each needs a dependency the maintainer approves.
-- **File editor.** Lay a file out line by line. Today every key colors the whole file and lays it out twice as one paragraph: 118 ms per key at 5,000 lines (158 kB).
 - **Workflows.** Live updates, a feed with references and linked threads, Needs you shortcuts, external edit warning and remaining Labs settings.
 - **Scheduled tasks.** Filters and a signature while adding a routine, an existing thread as destination, and T3's age limit, duplicate and coalescing keys, gate script and task templates.
 - **Link requests.** Answer an agent's request once the host it named is linked, instead of the person telling the agent.
@@ -66,6 +65,7 @@ Repeat the Section typing spike on a real Mac, including previously passing case
 #### After M3a
 
 - Bring Linux, Windows and Android clients with native keystores, Windows and Android Automerge CI, desktop folder selection, link clipboard readers, the `liquid` link scheme and native PDF rendering (Windows.Data.Pdf, Android PdfRenderer, Linux choice pending).
+- Before Linux or Windows Liquid clients ship, handle compositions started over a selection: their Flutter engines report a plain insertion, so the selected text would stay.
 - **Left from tabs (ADR-0368).** Mock up and sequence side-by-side splits, Tide's tab and the Inbox rail entry. Until Inbox, offscreen agent questions show Waiting. Decide wall time versus zoned instant for tasks. Calls and meetings follow core functionality.
 - Localize Liquid text. Remove pre-release Block/database migration and its tests before release.
 - Add Automation notifications using Source column formulas. Decide cross-Page storage for synchronized Chart and Calculation Views and [one View over several Tables](docs/decisions/open-decisions.html#d-115).
@@ -87,7 +87,7 @@ After M3b add agent annotations and image versions as Media Blocks without chang
 - Implement [resumable sync](docs/concept/V-Spec_Liquid.html#sync), human Roles and server retention and legal holds for purge. Show both concurrent field values after mockup approval. Decide how to keep concurrently applied App versions intact before sync.
 - Enforce read limits across concurrent additions (500 fields/options or paged/async reads, drawing element and point caps per page and overall). Initialize pre-tab Views once across devices. Recalculate affected Section values on Table/Page merges through the shared mutation and History path.
 - After a merge, two Capabilities with the same name must not silently drop one from the export to hosts or let a set switch on the wrong one. Proposal: send neither, apply the rest and show it on both.
-- Add phone annotation, Phone preview, long-press handles and focused editing.
+- Add phone annotation, Phone preview, long-press handles, focused editing, and touch selection handles, magnifier and iOS cursor dragging in the [line field](GLOSSARY.md#pages-and-navigation).
 
 **Done when** full laptop, phone and explicitly opted-in headless replicas converge through the Sync Server, work independently offline and resume without silent loss. Server agents stay within Workspace and Role. Co-location preserves the [separate responsibilities](VISION.md#topology-and-ownership-invariants).
 

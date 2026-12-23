@@ -102,6 +102,14 @@ class const ChatPane({
           ],
           const SettingsSectionTitle('Composer'),
           switchSetting(
+            richTextComposerText,
+            value: chat.richTextComposer,
+            resetLabel: 'Reset rich text composer to default',
+            defaultValue: true,
+            onChanged: (on) =>
+                settings.change(chat.copyWith(richTextComposer: on)),
+          ),
+          switchSetting(
             resizeImagesText,
             value: chat.resizeImages,
             resetLabel: 'Reset resize image attachments to default',
@@ -358,6 +366,10 @@ const newThreadPermissionsText = SettingText(
   'The permissions new threads start with. Unset uses Full access in a project and Supervised without one.',
 );
 
+const richTextComposerText = SettingText(
+  'Rich text composer',
+  'Show formatted Markdown as you type.',
+);
 const resizeImagesText = SettingText(
   'Resize image attachments',
   'Scale attached images to at most 2000px on the longest edge. Turn off to keep original dimensions up to 10 MB; some providers reject oversized images in long threads. Saved on this device.',
@@ -391,6 +403,7 @@ const autoShowFloatingPreviewText = SettingText(
 const chatTexts = [
   newThreadModelText,
   newThreadPermissionsText,
+  richTextComposerText,
   resizeImagesText,
   followUpBehaviorText,
   openAtLastMessageText,

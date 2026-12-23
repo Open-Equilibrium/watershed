@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../pasted_keys/key_pastes.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
@@ -29,17 +30,21 @@ class const DialogField({
     spacing: WsMetrics.space2,
     children: [
       DialogLabel(label),
-      TextField(
-        key: Key('$label field'),
-        controller: controller,
-        autofocus: autofocus,
-        minLines: lines,
-        maxLines: lines,
-        style: code ? codeStyle(context) : null,
-        decoration: InputDecoration(
-          isDense: true,
-          hintText: placeholder,
-          prefixText: prefix,
+      WithoutKeys(
+        builder: (keys) => TextField(
+          key: Key('$label field'),
+          controller: controller,
+          autofocus: autofocus,
+          minLines: lines,
+          maxLines: lines,
+          style: code ? codeStyle(context) : null,
+          decoration: InputDecoration(
+            isDense: true,
+            hintText: placeholder,
+            prefixText: prefix,
+          ),
+          inputFormatters: [keys],
+          contextMenuBuilder: keys.menu,
         ),
       ),
       if (hint case final hint?)

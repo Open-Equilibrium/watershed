@@ -380,6 +380,11 @@ abstract class AgentHost implements RustOpaqueInterface {
 
   Future<void> startSignIn({required String instance, String? method});
 
+  Future<String?> storePastedKey({
+    required String thread,
+    required String value,
+  });
+
   Future<BridgeModelChoice?> textGenerationModel();
 
   Stream<BridgeEvent> threadChanges();

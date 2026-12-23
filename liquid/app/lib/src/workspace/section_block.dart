@@ -8,8 +8,10 @@ import '../menu.dart';
 import '../rust/api/section.dart';
 import '../rust/api/workspace.dart';
 import '../shortcuts/keymap.dart';
+import '../shortcuts/paste_keys.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'app_picker.dart';
 import 'block_insert.dart';
 import 'explorer.dart' show untitled;
 import 'formula_field.dart';
@@ -24,7 +26,6 @@ import 'section/section_links.dart';
 import 'section/section_model.dart';
 import 'section/section_outline.dart';
 import 'slash_commands.dart';
-import 'app_picker.dart';
 import 'table_pickers.dart';
 import 'workspace_state.dart';
 
@@ -60,6 +61,7 @@ class SectionBlockState()
   var _chain = EditChain();
   final _loads = ValueNotifier<int>(0);
   int _reads = 0;
+  bool _missed = false;
 
   BlockWatch? _changes;
 
@@ -151,9 +153,16 @@ class SectionBlockState()
       (_block == null || widget.views.pending(_block!) == 0) &&
       editor?.composing == null;
 
+  bool _skipped(String block) {
+    if (_writing == null) return false;
+    if (widget.views.pending(block) == 0) _missed = true;
+    return true;
+  }
+
   Future<void> _read() async {
     final block = _block;
-    if (block == null || _writing != null) return;
+    if (block == null) return;
+    if (_skipped(block)) return;
     final read = ++_reads;
     final sent = widget.views.sent(block);
     final BridgeAnswer answer;
@@ -163,7 +172,7 @@ class SectionBlockState()
       _report(error);
       return;
     }
-    if (!mounted || read != _reads || !_idle) return;
+    if (!mounted || _skipped(block) || read != _reads || !_idle) return;
     if (sent != widget.views.sent(block)) return;
     if (answer.section.isEmpty) return;
     _chain = EditChain();
@@ -233,10 +242,14 @@ class SectionBlockState()
       }
     } on Object {
       _queue.clear();
+      _missed = true;
     } finally {
       _writing = null;
       writing.complete();
-      if (_block case final block?) views.reread(block);
+      if (_block case final block? when _missed || !mounted) {
+        views.reread(block);
+      }
+      _missed = false;
     }
   }
 
@@ -378,24 +391,27 @@ class SectionBlockState()
   void _insert(int para, Future<void> Function(String? after) add) {
     final at = model.marker(para);
     final last = para == model.paras.length - 1;
+    final blankOnly = _blankLine;
     model.cut(para);
     final index = widget.index;
     _then((block, view) async {
       final views = widget.views;
-      final stays = index == (views.count ?? 0) - 1;
+      final stays = index >= (views.count ?? 0) - 1;
       String? after = view;
       if (at == 0) {
         after = index == 0 ? null : (await views.viewAt(index - 1))?.id;
       }
-      final broken = await views.write(
-        mutation(.breakSection, page: _page, view: view, at: at),
-        [block],
-      );
+      final broken = blankOnly
+          ? null
+          : await views.write(
+              mutation(.breakSection, page: _page, view: view, at: at),
+              [block],
+            );
       await add(after);
       if (!last || stays) return;
-      final left = at > 0 ? broken.view : view;
+      final left = at > 0 ? broken?.view : view;
       final blank = at > 0
-          ? broken.block != null && await _blankSection(broken.block!)
+          ? broken?.block != null && await _blankSection(broken!.block!)
           : _blankLine;
       if (blank && left != null) {
         await views.write(

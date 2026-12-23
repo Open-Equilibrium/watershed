@@ -516,6 +516,7 @@ final _reserved = <(Area?, Keys, String)>[
   (null, const Keys(.keyF, meta: true, control: true), 'Full Screen'),
   (null, const Keys(.keyC, meta: true), 'Copy'),
   (null, const Keys(.keyV, meta: true), 'Paste'),
+  (null, const Keys(.keyV, meta: true, shift: true), 'Paste as Plain Text'),
   (null, const Keys(.keyX, meta: true), 'Cut'),
   (null, const Keys(.keyA, meta: true), 'Select All'),
   (null, const Keys(.keyZ, meta: true), 'Undo'),

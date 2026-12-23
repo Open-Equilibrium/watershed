@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../controls.dart';
+import '../pasted_keys/key_pastes.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -229,21 +230,25 @@ class _BrowserStylePanelState() extends State<BrowserStylePanel> {
               ),
             ),
           Expanded(
-            child: TextField(
-              key: Key('browser style $label'),
-              controller: controller,
-              style: monoStyle(context, color: ws.text),
-              inputFormatters: [
-                LengthLimitingTextInputFormatter(200),
-                if (unit != null) FilteringTextInputFormatter.digitsOnly,
-              ],
-              decoration: InputDecoration(
-                isDense: true,
-                hintText: hint,
-                suffixText: unit,
-                semanticCounterText: '',
+            child: WithoutKeys(
+              builder: (keys) => TextField(
+                key: Key('browser style $label'),
+                controller: controller,
+                style: monoStyle(context, color: ws.text),
+                contextMenuBuilder: keys.menu,
+                inputFormatters: [
+                  keys,
+                  LengthLimitingTextInputFormatter(200),
+                  if (unit != null) FilteringTextInputFormatter.digitsOnly,
+                ],
+                decoration: InputDecoration(
+                  isDense: true,
+                  hintText: hint,
+                  suffixText: unit,
+                  semanticCounterText: '',
+                ),
+                onChanged: (text) => edit(property, text),
               ),
-              onChanged: (text) => edit(property, text),
             ),
           ),
         ],

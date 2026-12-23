@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../pasted_keys/key_pastes.dart';
 import '../rust/api/host_settings.dart';
 import '../session/backend.dart';
 import '../theme/icons.dart';
@@ -424,15 +425,19 @@ class _CommitTextFieldState() extends State<CommitTextField> {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: .end,
     children: [
-      TextField(
-        controller: _text,
-        focusNode: _focus,
-        minLines: widget.minLines,
-        maxLines: widget.maxLines,
-        onSubmitted: (_) => _commit(),
-        decoration: InputDecoration(
-          hintText: widget.hint,
-          isDense: widget.dense,
+      WithoutKeys(
+        builder: (keys) => TextField(
+          controller: _text,
+          focusNode: _focus,
+          minLines: widget.minLines,
+          maxLines: widget.maxLines,
+          onSubmitted: (_) => _commit(),
+          decoration: InputDecoration(
+            hintText: widget.hint,
+            isDense: widget.dense,
+          ),
+          inputFormatters: [keys],
+          contextMenuBuilder: keys.menu,
         ),
       ),
       if (_problem case final problem?)

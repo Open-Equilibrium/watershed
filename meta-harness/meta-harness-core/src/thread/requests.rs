@@ -3,7 +3,6 @@ use crate::event::{
     ApprovalOption, PendingRequest, Question, Request, RequestId, SecretField, SecretRequest,
 };
 use crate::t3::Projection;
-use crate::util::echoes;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 
@@ -191,11 +190,8 @@ impl Thread {
             _ => return Err("This request asks for different values.".to_owned()),
         };
         self.answer_request(request, answer).await.map_err(|error| {
-            if values.iter().any(|(_, value)| echoes(&error, value)) {
-                "T3 refused the answer.".to_owned()
-            } else {
-                error
-            }
+            let secrets: Vec<&str> = values.iter().map(|(_, value)| *value).collect();
+            crate::util::without_echo(error, &secrets, "T3 refused the answer.")
         })
     }
 

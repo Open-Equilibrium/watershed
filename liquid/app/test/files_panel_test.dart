@@ -18,6 +18,7 @@ import 'package:liquid/src/agent/media_page.dart';
 import 'package:liquid/src/agent/sealed_page.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/diff/review_comment_views.dart';
+import 'package:liquid/src/editing/lines.dart';
 import 'package:liquid/src/format.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/files.dart';
@@ -77,8 +78,25 @@ Future<void> _pump(
   await tester.pumpAndSettle();
 }
 
+ScrollPosition downIn(WidgetTester tester) => tester
+    .stateList<ScrollableState>(
+      find.descendant(
+        of: find.byType(FileEditor),
+        matching: find.byType(Scrollable),
+      ),
+    )
+    .map((scrollable) => scrollable.position)
+    .firstWhere((position) => position.axis == .vertical);
+
+Future<void> tapText(WidgetTester tester) => tester.tapAt(
+  linesIn(tester, find.byKey(const Key('file editor'))).rectAt(0)!.center,
+);
+
+String shownIn(WidgetTester tester) =>
+    codeIn(tester, find.byKey(const Key('file editor'))).text;
+
 Future<void> edit(WidgetTester tester, String text) async {
-  await tester.enterText(find.byKey(const Key('file editor')), text);
+  await enterCode(tester, find.byKey(const Key('file editor')), text);
   await tester.pump(const Duration(milliseconds: 600));
 }
 
@@ -126,7 +144,7 @@ void main() {
       await tap(tester, find.text('main.dart'));
       expect(files.path, 'lib/main.dart');
       expect(session.calls, contains('read file lib/main.dart'));
-      expectOne(find.textContaining('void main() {}'));
+      expect(shownIn(tester), contains('void main() {}'));
     },
   );
 
@@ -146,7 +164,6 @@ void main() {
   );
 
   test('a mention is added to the end of the composer after a space', () {
-    expect(fileMention('lib/main.dart'), '@lib/main.dart');
     expect(withMention('', '@a.md'), '@a.md ');
     expect(withMention('Look at', '@a.md'), 'Look at @a.md ');
     expect(withMention('Look at ', '@a.md'), 'Look at @a.md ');
@@ -406,7 +423,8 @@ void main() {
       await _pump(tester, session, files, onError: errors.add);
       files.open('lib/main.dart');
       await tester.pumpAndSettle();
-      await tester.enterText(
+      await enterCode(
+        tester,
         find.byKey(const Key('file editor')),
         'void main() { run(); }\n',
       );
@@ -453,7 +471,8 @@ void main() {
     expect(session.files['todo.md'], '# Plan\n\n- [x] ship\n- [ ] test\n');
 
     await tap(tester, find.byTooltip('Show markdown source'));
-    await tester.enterText(
+    await enterCode(
+      tester,
       find.byKey(const Key('file editor')),
       '# Plan\n\n- [ ] ship\n',
     );
@@ -482,7 +501,7 @@ void main() {
     ]) {
       files.open(path);
       await tester.pumpAndSettle();
-      await tester.enterText(find.byKey(const Key('file editor')), '$path!\n');
+      await enterCode(tester, find.byKey(const Key('file editor')), '$path!\n');
       files.open(next);
       await tester.pumpAndSettle();
       expect(session.files[path], '$path!\n', reason: path);
@@ -507,7 +526,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(session.calls, isNot(contains('write file a.dart')));
     expect(session.files['a.dart'], 'agent\n');
-    expectOne(find.text('agent\n'));
+    expect(shownIn(tester), 'agent\n');
     expectNone(find.byKey(const Key('file unsaved')));
     expect(errors, [
       'a.dart changed on disk, so it shows the new version. Your last '
@@ -534,7 +553,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(errors, isEmpty);
     expect(session.files['a.dart'], 'AB\n');
-    expectOne(find.text('AB\n'));
+    expect(shownIn(tester), 'AB\n');
   });
 
   testWidgets('opening the open file at a line scrolls the editor there', (
@@ -547,20 +566,10 @@ void main() {
     await _pump(tester, session, files);
     files.open('long.dart');
     await tester.pumpAndSettle();
-    ScrollPosition position() => tester
-        .state<ScrollableState>(
-          find
-              .descendant(
-                of: find.byType(FileEditor),
-                matching: find.byType(Scrollable),
-              )
-              .first,
-        )
-        .position;
-    expect(position().pixels, 0);
+    expect(downIn(tester).pixels, 0);
     files.open('long.dart', line: 120);
     await tester.pumpAndSettle();
-    expect(position().pixels, greaterThan(0));
+    expect(downIn(tester).pixels, greaterThan(0));
   });
 
   testWidgets('with larger text a file opens at the line asked for, and its '
@@ -622,7 +631,7 @@ void main() {
     await _pump(tester, first, files);
     files.open('a.dart');
     await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const Key('file editor')), 'mine\n');
+    await enterCode(tester, find.byKey(const Key('file editor')), 'mine\n');
     await _pump(tester, second, files);
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pumpAndSettle();
@@ -751,16 +760,22 @@ void main() {
     expectOne(find.byTooltip('Copy contents'));
 
     final editor = find.byKey(const Key('file editor'));
-    final flat = tester.getSize(editor);
+    Rect first() => linesIn(tester, editor).rectOfLines(0, 0);
+    double second() => tester
+        .getTopLeft(
+          find.descendant(
+            of: find.byType(FileEditor),
+            matching: find.text('2'),
+          ),
+        )
+        .dy;
+    final flat = first();
+    expect(flat.height, WsMetrics.lhMono);
+    final flatSecond = second();
     await tap(tester, find.byTooltip('Enable word wrap'));
-    final wrapped = tester.getSize(editor);
-    expect(wrapped.width, lessThan(flat.width));
-    expect(wrapped.height, greaterThan(flat.height));
-    final numbers = find.descendant(
-      of: find.byType(FileEditor),
-      matching: find.textContaining(RegExp('^1\n')),
-    );
-    expect(tester.getSize(numbers).height, wrapped.height);
+    expect(first().height, greaterThan(flat.height));
+    expect(second() - flatSecond, first().height - flat.height);
+    expect(first().width, lessThanOrEqualTo(tester.getSize(editor).width));
   });
 
   testWidgets('Copy contents copies the text as edited, before and after it is '
@@ -768,7 +783,7 @@ void main() {
     final copied = recordClipboard(tester);
     final session = FakeSession()..files['a.dart'] = 'a\n';
     await _pump(tester, session, FilesController()..open('a.dart'));
-    await tester.enterText(find.byKey(const Key('file editor')), 'b\n');
+    await enterCode(tester, find.byKey(const Key('file editor')), 'b\n');
     await tester.pump();
     await tap(tester, find.byTooltip('Copy contents'));
     await tester.pump(const Duration(seconds: 2));
@@ -806,16 +821,7 @@ void main() {
     await tester.enterText(field, 'needle');
     await tester.pumpAndSettle();
     expectOne(find.text('1/3'));
-    final view = tester
-        .state<ScrollableState>(
-          find
-              .descendant(
-                of: find.byType(FileEditor),
-                matching: find.byType(Scrollable),
-              )
-              .first,
-        )
-        .position;
+    final view = downIn(tester);
     expect(view.pixels, 0);
     await tap(tester, find.byTooltip('Next match'));
     expectOne(find.text('2/3'));
@@ -1005,8 +1011,8 @@ void main() {
     );
     final editor = find.byKey(const Key('file editor'));
     Future<void> select(int from, int to) async {
-      await tester.tapAt(tester.getTopLeft(editor) + const Offset(4, 4));
-      final text = tester.widget<TextField>(editor).controller!;
+      await tapText(tester);
+      final text = codeIn(tester, editor);
       text.selection = TextSelection(baseOffset: from, extentOffset: to);
       await tester.pumpAndSettle();
     }
@@ -1049,7 +1055,7 @@ void main() {
       int end,
       String about, [
       String? on,
-    ]) => fileReviewComment(on ?? 'a.dart', lines, (
+    ]) => fileReviewComment(on ?? 'a.dart', Lines(lines), (
       start: start,
       end: end,
     ), about);
@@ -1068,7 +1074,7 @@ void main() {
         FilesController()..open('a.dart'),
         comments: comments,
       );
-      text = tester.widget<TextField>(editor).controller!;
+      text = codeIn(tester, editor);
     }
 
     int caretLine() =>
@@ -1175,7 +1181,7 @@ void main() {
         await tester.pumpAndSettle();
       }
 
-      await tester.tapAt(tester.getTopLeft(editor) + const Offset(4, 4));
+      await tapText(tester);
       await tester.pumpAndSettle(const Duration(milliseconds: 600));
       final states = [text.text];
       await type('line 9', 'first ');
@@ -1253,20 +1259,24 @@ void main() {
       final off = find.byTooltip('Disable word wrap');
       if (off.evaluate().isNotEmpty) await tap(tester, off);
       final at = tester.getTopLeft(block);
-      final below = find.byKey(const Key('file editor 2'));
-      final before = tester.getTopLeft(editor).dx;
+      double left(int line) {
+        final field = linesIn(tester, editor);
+        return field.rectAt(field.lines.startOf(line))!.left;
+      }
+
+      final before = left(0);
       final wheel = TestPointer(1, .mouse)..hover(under(tester, 14));
       await tester.sendEventToBinding(wheel.scroll(const Offset(120, 0)));
       await tester.pumpAndSettle();
-      expect(tester.getTopLeft(editor).dx, lessThan(before - 50));
-      expect(tester.getTopLeft(below).dx, tester.getTopLeft(editor).dx);
+      expect(left(0), lessThan(before - 50));
+      expect(left(4), left(0));
       expect(tester.getTopLeft(block), at);
     });
 
     testWidgets('are written between the lines', (tester) async {
       await show(tester, []);
       Future<void> select(String part) async {
-        await tester.tapAt(tester.getTopLeft(editor) + const Offset(4, 4));
+        await tapText(tester);
         final from = text.text.indexOf(part);
         text.selection = TextSelection(
           baseOffset: from,
@@ -1301,6 +1311,97 @@ void main() {
     });
   });
 
+  testWidgets('a key in a long file lays out a bounded number of lines', (
+    tester,
+  ) async {
+    final session = FakeSession()
+      ..files['a.dart'] = [
+        for (var line = 0; line < 5000; line++) 'final value$line = $line;',
+      ].join('\n');
+    await _pump(tester, session, FilesController()..open('a.dart'));
+    final editor = find.byKey(const Key('file editor'));
+    final field = linesIn(tester, editor);
+    expect(field.linesLaidOut, lessThan(200));
+    for (final line in [3, 4990]) {
+      expect(await linesLaidOutByKey(tester, editor, line, 'a'), lessThan(4));
+      expect(await linesLaidOutByKey(tester, editor, line, '/*'), lessThan(80));
+    }
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('a comment being written waits in place while the file is '
+      'scrolled away and back', (tester) async {
+    final comments = ValueNotifier<List<BridgeReviewComment>>([]);
+    addTearDown(comments.dispose);
+    final session = FakeSession()
+      ..files['a.dart'] = [for (var n = 1; n <= 400; n++) 'line $n'].join('\n');
+    await _pump(
+      tester,
+      session,
+      FilesController()..open('a.dart'),
+      comments: comments,
+    );
+    final editor = find.byKey(const Key('file editor'));
+    final field = linesIn(tester, editor);
+    await tapText(tester);
+    field.widget.controller.selection = const TextSelection(
+      baseOffset: 0,
+      extentOffset: 6,
+    );
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Comment'));
+    final box = find.byKey(const Key('diff-comment-field'));
+    await tester.enterText(box, 'Half a tho');
+    field.reveal(.collapsed(field.lines.startOf(390)));
+    await tester.pumpAndSettle();
+    expectNone(box.hitTestable());
+    field.reveal(const .collapsed(0));
+    await tester.pumpAndSettle();
+    expectOne(box.hitTestable());
+    expectOne(find.text('Half a tho'));
+  });
+
+  testWidgets('a file opens at its line, wrapped or not', (tester) async {
+    final session = FakeSession()
+      ..files['a.dart'] = [
+        for (var n = 1; n <= 900; n++) n % 7 == 0 ? 'word ' * 60 : 'line $n',
+      ].join('\n');
+    final files = FilesController()..open('a.dart', line: 500);
+    await _pump(tester, session, files);
+    final editor = find.byKey(const Key('file editor'));
+    double top(int line) =>
+        linesIn(tester, editor).rectOfLines(line - 1, line - 1).top;
+    expect(top(500), moreOrLessEquals(0, epsilon: 1));
+    await tap(tester, find.byTooltip('Enable word wrap'));
+    files.open('a.dart', line: 700);
+    await tester.pumpAndSettle();
+    expect(top(700), moreOrLessEquals(0, epsilon: 1));
+  });
+
+  testWidgets('a file cut off at its size limit marks the line it was opened '
+      'at and is not edited', (tester) async {
+    final session = FakeSession()
+      ..files['a.dart'] = 'one\ntwo\nthree'
+      ..truncatedFiles.add('a.dart');
+    await _pump(
+      tester,
+      session,
+      FilesController()..open('a.dart', line: 2),
+      comments: ValueNotifier([]),
+    );
+    final text = find.byKey(const Key('file text'));
+    final field = linesIn(tester, text);
+    expect(field.widget.readOnly, isTrue);
+    final ws = tester.element(text).ws;
+    expect(
+      [
+        for (var line = 0; line < 3; line++)
+          field.widget.look!(line, field.lines).color,
+      ],
+      [null, ws.accentSubtle, null],
+    );
+  });
+
   testWidgets('a comment follows its lines while the file is edited under it', (
     tester,
   ) async {
@@ -1314,14 +1415,9 @@ void main() {
       FilesController()..open('a.dart'),
       comments: comments,
     );
-    final text = tester
-        .widget<TextField>(find.byKey(const Key('file editor')))
-        .controller!;
+    final text = codeIn(tester, find.byKey(const Key('file editor')));
     Future<void> comment(String from, String to, List<String> edits) async {
-      await tester.tapAt(
-        tester.getTopLeft(find.byKey(const Key('file editor'))) +
-            const Offset(4, 4),
-      );
+      await tapText(tester);
       text.selection = TextSelection(
         baseOffset: text.text.indexOf(from),
         extentOffset: text.text.indexOf(to) + to.length,

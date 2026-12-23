@@ -881,6 +881,9 @@ impl Session {
                     .await?)
             }
             HostCall::DiscardAttachment(id) => to(host.discard_attachment(&id).await?),
+            HostCall::StorePastedKey { thread, value } => {
+                to(host.store_pasted_key(&thread, &value).await?)
+            }
             HostCall::TextGenerationModel => to(host.text_generation_model().await?),
             HostCall::SetTextGenerationModel(choice) => {
                 to(host.set_text_generation_model(&choice).await?)
