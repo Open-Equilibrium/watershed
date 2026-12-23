@@ -43,10 +43,7 @@ class _DiagramFileState() extends State<DiagramFile> {
   Widget build(BuildContext context) => SingleChildScrollView(
     padding: const .all(WsMetrics.space7),
     child: switch (_refused) {
-      final refused? => Text(
-        refused,
-        style: smallStyle(context.ws.textMuted),
-      ),
+      final refused? => Text(refused, style: smallStyle(context.ws.textMuted)),
       null => DiagramPicture(
         source: widget.text,
         code: Text(widget.text, style: monoStyle(context)),

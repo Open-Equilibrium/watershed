@@ -176,7 +176,17 @@ impl LiquidWorkspace {
         sweep_staging(dir, None);
         let path = dir.join(DATABASE_FILE);
         let key = replica_key(dir, keys, has_data(&path))?;
-        let disk = || Sqlite::open(&path, &key).map(Replica::Disk);
+        let opened = Self::open_replica(|| Sqlite::open(&path, &key), lock, runtime)?;
+        end_creation(dir)?;
+        Ok(opened)
+    }
+
+    pub(crate) fn open_replica(
+        store: impl Fn() -> Result<Sqlite, Error>,
+        lock: SessionLock,
+        runtime: impl Fn() -> Result<AppRuntime, Error> + Send + Sync + 'static,
+    ) -> Result<LiquidWorkspace, String> {
+        let disk = || store().map(Replica::Disk);
         let opened = match disk().and_then(Workspace::open) {
             Err(Error::NotFound) => {
                 let owner = PersonId::new(random_hex()?);
@@ -185,7 +195,6 @@ impl LiquidWorkspace {
             opened => opened,
         };
         let mut workspace = opened.map_err(message)?;
-        end_creation(dir)?;
         workspace.set_app_runtime_source(runtime);
         Ok(Self::around(Inner::new(workspace, Some(lock)), false))
     }

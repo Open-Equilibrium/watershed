@@ -129,7 +129,9 @@ void main() {
 
   test('a diagram a preview cuts off stays open, so it is read as code', () {
     final code = [for (var line = 0; line < 30; line++) 'A$line --> B'];
-    final cut = PlanText(['```mermaid', ...code, '```', '~~~sh', 'ls'].join('\n'));
+    final cut = PlanText(
+      ['```mermaid', ...code, '```', '~~~sh', 'ls'].join('\n'),
+    );
     expect(cut.preview, endsWith('A8 --> B\n\n...'));
     final whole = PlanText(
       ['```mermaid', 'A --> B', '```', '~~~sh', ...code].join('\n'),

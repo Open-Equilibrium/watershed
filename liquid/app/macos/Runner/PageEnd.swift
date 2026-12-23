@@ -1,5 +1,7 @@
 import Darwin
+import FlutterMacOS
 import WebKit
+import webview_flutter_wkwebview
 
 private let pageProcess = "_webProcessIdentifier"
 private let contentProcess = "/com.apple.WebKit.WebContent"
@@ -31,4 +33,20 @@ func endPage(
   let shared = open().contains { $0 !== webView && processOf($0) == process }
   if let process, !shared, kill(process, SIGKILL) == 0 { return }
   webView.loadHTMLString("", baseURL: nil)
+}
+
+func pagesCall(
+  of registry: FlutterPluginRegistry, beside browser: BrowserViews
+) -> FlutterMethodCallHandler {
+  { [weak registry] call, result in
+    guard call.method == "end", let registry, let args = call.arguments as? [String: Any],
+      let id = args["id"] as? Int64, let open = args["open"] as? [Int64]
+    else { return result(FlutterMethodNotImplemented) }
+    let page = { (id: Int64) in
+      FWFWebViewFlutterWKWebViewExternalAPI.webView(
+        forIdentifier: id, withPluginRegistry: registry)
+    }
+    if let closed = page(id) { endPage(closed) { open.compactMap(page) + browser.all } }
+    result(nil)
+  }
 }

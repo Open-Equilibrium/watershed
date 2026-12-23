@@ -1,0 +1,279 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:ffi';
+import 'dart:io';
+
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_io.dart';
+import 'package:flutter_rust_bridge/src/generalized_frb_rust_binding/generalized_frb_rust_binding.dart';
+import 'package:flutter_rust_bridge/src/main_components/port_manager.dart';
+import 'package:liquid/src/rust/api/replica.dart';
+import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/rust/frb_generated.dart';
+import 'package:liquid/src/rust/frb_generated.io.dart';
+
+const _asset = 'package:liquid/src/rust/frb_generated.io.dart';
+const _answerWithin = Duration(seconds: 30);
+const _streamClosed = 2;
+
+@Native<Int64 Function()>(symbol: 'liquid_test_port', assetId: _asset)
+external int _newPort();
+
+@Native<Pointer<Uint8> Function(Int64, Uint64)>(
+  symbol: 'liquid_test_take',
+  assetId: _asset,
+)
+external Pointer<Uint8> _take(int port, int millis);
+
+@Native<Int64 Function()>(symbol: 'liquid_test_arrived', assetId: _asset)
+external int _arrived();
+
+@Native<Void Function(Pointer<Uint8>)>(
+  symbol: 'liquid_test_free',
+  assetId: _asset,
+)
+external void _free(Pointer<Uint8> parcel);
+
+@Native<Size Function(Int64, Pointer<Uint8>, Size, Pointer<Uint8>)>(
+  symbol: 'liquid_test_open',
+  assetId: _asset,
+  isLeaf: true,
+)
+external int _open(
+  int port,
+  Pointer<Uint8> folder,
+  int length,
+  Pointer<Uint8> key,
+);
+
+@Native<Void Function(Int64, Pointer<Uint8>, Size)>(
+  symbol: 'liquid_test_ask',
+  assetId: _asset,
+  isLeaf: true,
+)
+external void _ask(int port, Pointer<Uint8> asked, int length);
+
+@Native<Void Function(Uint64)>(symbol: 'liquid_test_passed', assetId: _asset)
+external void _setPassed(int millis);
+
+Uint8List? _receive(int port, [Duration patience = .zero]) {
+  final parcel = _take(port, patience.inMilliseconds);
+  if (parcel == nullptr) return null;
+  final length = parcel.cast<Uint64>().value;
+  final bytes = Uint8List.fromList((parcel + 8).asTypedList(length));
+  _free(parcel);
+  return bytes;
+}
+
+abstract interface class CoreCalls() {
+  Future<T> through<T>(
+    String name,
+    Map<String, dynamic> args,
+    T Function() run,
+  );
+}
+
+class CoreLibrary._() {
+  static final instance = CoreLibrary._().._load();
+
+  final _calls = Expando<CoreCalls>();
+  final _ports = Expando<int>();
+  final _streams = <int, void Function(Uint8List)>{};
+  RustStreamSink<dynamic>? _sink;
+  bool _direct = false;
+  late dynamic _answer;
+
+  void _load() {
+    try {
+      _newPort();
+    } on ArgumentError catch (error) {
+      throw StateError(
+        'This run has no Rust library with the test entry. `flutter test` in '
+        'liquid/app builds it through hook/build.dart: $error',
+      );
+    }
+    final library = ExternalLibrary.open(
+      File(
+        Platform.isMacOS
+            ? 'build/native_assets/macos/libliquid_bridge.dylib'
+            : 'build/native_assets/linux/libliquid_bridge.so',
+      ).absolute.path,
+    );
+    final binding = GeneralizedFrbRustBinding(library);
+    final handler = _Handler(this);
+    RustLib.initMock(
+      api: _Api(
+        this,
+        handler: handler,
+        wire: RustLibWire.fromExternalLibrary(library),
+        generalizedFrbRustBinding: binding,
+        portManager: PortManager(binding, handler),
+      ),
+    );
+  }
+
+  LiquidWorkspace open(String folder, Uint8List key, CoreCalls calls) {
+    final port = _newPort();
+    final path = utf8.encode(folder);
+    final opened = _open(port, path.address, path.length, key.address);
+    if (opened == 0) throw StateError(utf8.decode(_receive(port)!));
+    final workspace = LiquidWorkspaceImpl.frbInternalSseDecode(
+      .from(opened),
+      0,
+    );
+    _calls[workspace] = calls;
+    _ports[workspace] = port;
+    return workspace;
+  }
+
+  Object? ask(LiquidWorkspace workspace, Map<String, Object?> asked) {
+    final port = _ports[workspace]!;
+    final request = utf8.encode(jsonEncode(asked));
+    _ask(port, request.address, request.length);
+    final answer = jsonDecode(utf8.decode(_receive(port)!)) as Map;
+    deliver();
+    if (answer['error'] case final String error) throw StateError(error);
+    return answer['answer'];
+  }
+
+  Duration _passed = .zero;
+
+  void pass(Duration time) => _setPassed((_passed += time).inMilliseconds);
+
+  void startClock() => pass(-_passed);
+
+  T now<T>(Future<T> Function() ask) {
+    final before = _direct;
+    _direct = true;
+    try {
+      ask().ignore();
+      return switch (_answer) {
+        (error: final Object error) => throw error,
+        final answer => answer as T,
+      };
+    } finally {
+      _direct = before;
+    }
+  }
+
+  S _run<S, E extends Object>(NormalTask<S, E> task) {
+    final port = _newPort();
+    task.callFfi(port);
+    final bytes = _receive(port, _answerWithin);
+    if (bytes == null) {
+      throw TimeoutException('${task.constMeta.debugName} gave no answer');
+    }
+    if (_sink == null) deliver();
+    return task.codec.decodeObject(bytes);
+  }
+
+  void deliver() {
+    for (var port = _arrived(); port != 0; port = _arrived()) {
+      final got = _receive(port)!;
+      _streams[port]?.call(got);
+    }
+  }
+
+  Future<S> _execute<S, E extends Object>(NormalTask<S, E> task) {
+    if (task.argValues.lastOrNull case final RustStreamSink<dynamic> sink) {
+      _sink = sink;
+      return Future.sync(() => _run(task));
+    }
+    if (_direct) {
+      try {
+        _answer = _run(task);
+      } on Object catch (error) {
+        _answer = (error: error);
+      }
+      return Completer<S>().future;
+    }
+    final calls = switch (task.argValues.firstOrNull) {
+      final LiquidWorkspace workspace => _calls[workspace],
+      _ => null,
+    };
+    return calls == null
+        ? Future.sync(() => _run(task))
+        : calls.through(
+            task.constMeta.debugName,
+            task.argMap,
+            () => _run(task),
+          );
+  }
+
+  Stream<T> _stream<T>(
+    SseCodec<T, AnyhowException> codec,
+    Stream<T> Function() start, {
+    bool begins = false,
+  }) {
+    final controller = StreamController<T>();
+    start();
+    final port = int.parse(_sink!.setupAndSerialize(codec: codec));
+    _sink = null;
+    void feed(Uint8List bytes) {
+      if (bytes.first == _streamClosed) {
+        _streams.remove(port);
+        controller.close().ignore();
+      } else {
+        controller.add(codec.decodeObject(bytes));
+      }
+    }
+
+    _streams[port] = feed;
+    if (begins) feed(_receive(port, _answerWithin)!);
+    deliver();
+    return controller.stream;
+  }
+}
+
+class _Handler(final CoreLibrary _core) extends BaseHandler {
+  @override
+  Future<S> executeNormal<S, E extends Object>(NormalTask<S, E> task) =>
+      _core._execute(task);
+}
+
+class _Api(
+  final CoreLibrary _core, {
+  required super.handler,
+  required super.wire,
+  required super.generalizedFrbRustBinding,
+  required super.portManager,
+}) extends RustLibApiImpl {
+  SseCodec<T, AnyhowException> _codec<T>(
+    T Function(SseDeserializer) decodeSuccessData,
+  ) => SseCodec(
+    decodeSuccessData: decodeSuccessData,
+    decodeErrorData: sse_decode_AnyhowException,
+  );
+
+  @override
+  Stream<BridgeChange> crateApiReplicaLiquidWorkspaceSubscribe({
+    required LiquidWorkspace that,
+    required int subscription,
+    required BridgeResource resource,
+  }) => _core._stream(
+    _codec(sse_decode_bridge_change),
+    () => super.crateApiReplicaLiquidWorkspaceSubscribe(
+      that: that,
+      subscription: subscription,
+      resource: resource,
+    ),
+  );
+
+  @override
+  Stream<BridgeAppView> crateApiReplicaLiquidWorkspaceOpenAppView({
+    required LiquidWorkspace that,
+    required int view,
+    required String page,
+    required String block,
+    String? role,
+  }) => _core._stream(
+    _codec(sse_decode_bridge_app_view),
+    begins: true,
+    () => super.crateApiReplicaLiquidWorkspaceOpenAppView(
+      that: that,
+      view: view,
+      page: page,
+      block: block,
+      role: role,
+    ),
+  );
+}

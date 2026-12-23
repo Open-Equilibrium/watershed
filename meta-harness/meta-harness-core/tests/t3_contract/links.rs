@@ -1,4 +1,129 @@
 use super::*;
+use meta_harness_core::{
+    EarlierTurns, ItemKind, LinkedThreadFrame, LinkedThreadProblem, LinkedThreadView, Outgoing,
+};
+
+type Frames = remote::Stream<LinkedThreadFrame>;
+
+async fn frame(frames: &mut Frames) -> LinkedThreadFrame {
+    tokio::time::timeout(Duration::from_secs(60), frames.recv())
+        .await
+        .expect("the linked host is read")
+        .unwrap()
+        .expect("the subagent stays open")
+}
+
+async fn viewed(frames: &mut Frames) -> LinkedThreadView {
+    loop {
+        match frame(frames).await {
+            LinkedThreadFrame::View(view) => return *view,
+            LinkedThreadFrame::Failure(Some(failure)) => panic!("{failure:?}"),
+            _ => {}
+        }
+    }
+}
+
+fn prompts(view: &LinkedThreadView) -> usize {
+    let items = view.snapshot.transcript.iter();
+    items
+        .filter(|item| item.kind == ItemKind::UserMessage)
+        .count()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_subagent_on_a_linked_host_is_read_through_the_host_of_its_thread() {
+    let dir = tempdir::Dir::new();
+    let (repo_a, repo_b, link) = handoff::linked_repos(dir.path()).await;
+    let (a, b) = (&link.a.1, &link.b.1);
+    let there = b.project(&repo_b).await.unwrap();
+    let studio = b.environment_id().await.unwrap();
+    let asks = format!("delegate-to {studio}");
+    let project = a.project(&repo_a).await.unwrap();
+    let thread = project
+        .start(start(&asks, Workspace::Checkout, Permissions::FullAccess))
+        .await
+        .unwrap();
+    wait(&thread, completed(1)).await;
+    let subagent = settle("the subagent is listed", async || {
+        let listed = thread.lineage().await.unwrap().subagents;
+        listed.into_iter().find_map(|row| row.place_thread)
+    })
+    .await;
+    assert_refused(
+        thread.linked_thread_earlier(&studio, &subagent).await,
+        "not open",
+    );
+
+    let mut frames = thread
+        .linked_thread(&studio, &subagent, None)
+        .await
+        .unwrap();
+    let mut view = viewed(&mut frames).await;
+    assert_eq!((prompts(&view), view.earlier), (1, EarlierTurns::None));
+    let own = there.open(&subagent).await.unwrap();
+    assert_eq!(view.title, own.title().await.unwrap());
+    let command = settle("the command is read", async || {
+        let mut late = thread
+            .linked_thread(&studio, &subagent, None)
+            .await
+            .unwrap();
+        view = viewed(&mut late).await;
+        let mut items = view.snapshot.transcript.iter();
+        items
+            .find(|item| item.kind == ItemKind::CommandExecution)
+            .map(|item| item.id)
+    })
+    .await;
+    own.stop().await.unwrap();
+    wait(&own, |s| s.turns[0].status == TurnStatus::Aborted).await;
+    let output = settle("the output is stored", async || {
+        let read = thread
+            .linked_command_output(&studio, &subagent, command)
+            .await
+            .unwrap();
+        (!read.running).then_some(read)
+    })
+    .await;
+    assert!(output.text.contains("line"), "{output:?}");
+
+    for turn in 2..=12 {
+        own.send_with("stream 1", false, Outgoing::default())
+            .await
+            .unwrap();
+        wait(&own, completed(turn - 1)).await;
+    }
+    drop(frames);
+    let mut frames = thread
+        .linked_thread(&studio, &subagent, None)
+        .await
+        .unwrap();
+    let recent = viewed(&mut frames).await;
+    assert_eq!((prompts(&recent), recent.earlier), (10, EarlierTurns::More));
+    assert_eq!(recent.snapshot.turns.len(), 12);
+    thread
+        .linked_thread_earlier(&studio, &subagent)
+        .await
+        .unwrap();
+    let whole = viewed(&mut frames).await;
+    assert_eq!((prompts(&whole), whole.earlier), (12, EarlierTurns::None));
+
+    let linked = a.hosts().await.unwrap().hosts;
+    a.host_remove(&linked[0].name).await.unwrap();
+    drop(frames);
+    settle("the open view has ended", async || {
+        let asked = thread.linked_thread_earlier(&studio, &subagent).await;
+        asked.is_err().then_some(())
+    })
+    .await;
+    let mut frames = thread
+        .linked_thread(&studio, &subagent, None)
+        .await
+        .unwrap();
+    let LinkedThreadFrame::Failure(Some(failure)) = frame(&mut frames).await else {
+        panic!("a removed link is told")
+    };
+    assert_eq!(failure.problem, LinkedThreadProblem::UnknownLink);
+}
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_host_links_another_hosts_t3_through_t3s_peer_link_and_removing_it_unlinks_it() {

@@ -95,12 +95,14 @@ class ConversationBlockSession._(
   Future<void> choose(HostThread listed) {
     final environment = main.environmentOf(listed.address);
     if (environment == null) return Future.value();
-    final unsent = isNew ? session?.composerDrafts.composer.text.trim() : null;
-    if (unsent != null && unsent.isNotEmpty) {
-      main.composerDrafts.merge(
-        draftOfThread((environment: environment, thread: listed.thread.id)),
-        unsent,
-      );
+    if (session?.composerDrafts case final drafts? when isNew) {
+      final chosen = draftOfThread((
+        environment: environment,
+        thread: listed.thread.id,
+      ));
+      final unsent = drafts.composer.text.trim();
+      if (unsent.isNotEmpty) main.composerDrafts.merge(chosen, unsent);
+      main.composerDrafts.moveKeys(drafts.key, chosen);
     }
     return _keep(
       BridgeConversationThread(

@@ -31,6 +31,7 @@ use crate::api::record::{README, THREAD_FILE, download_dir, record_name, write_f
 use crate::api::terminal::{BridgeTerminalEvent, grid};
 use crate::api::thread::{BridgeContext, BridgeSnapshot, BridgeStatistics, BridgeTurn};
 use crate::api::thread_tools::{BridgeSetChoice, BridgeToolChanges};
+use crate::api::usage::BridgeProviderLimits;
 use crate::convert;
 use crate::frb_generated::StreamSink;
 use crate::keys::{DeviceTokens, Tokens};
@@ -668,6 +669,16 @@ impl AgentHost {
         run(self.host.discard_attachment(&id))
     }
 
+    pub fn store_pasted_key(
+        &self,
+        thread: String,
+        value: String,
+    ) -> Result<Option<String>, String> {
+        run(self
+            .host
+            .store_pasted_key(&thread, meta_harness_core::Secret::from(value)))
+    }
+
     pub fn source_control_writer_model(&self) -> Result<Option<BridgeModelChoice>, String> {
         Ok(run(self.host.source_control_writer_model())?.map(|m| convert::model_choice(&m)))
     }
@@ -1022,6 +1033,17 @@ impl AgentProject {
         run(self.project.change(&id, &change))
     }
 
+    pub fn watch_pull_request(
+        &self,
+        id: String,
+        key: crate::api::git::BridgePullRequestKey,
+        watching: bool,
+    ) -> Result<(), String> {
+        let key = crate::mirror::Mirror::mirror(key);
+        let change = ThreadChange::WatchPullRequest { key, watching };
+        run(self.project.change(&id, &change))
+    }
+
     pub fn reorder_thread(
         &self,
         id: String,
@@ -1124,7 +1146,7 @@ pub struct AgentSession {
     servers_generation: stream::Generation,
     automations_generation: stream::Generation,
     terminal_generations: Mutex<HashMap<String, stream::Generation>>,
-    pub(crate) command_outputs: Mutex<HashMap<i64, stream::Generation>>,
+    pub(crate) views: Mutex<HashMap<i64, stream::View>>,
     lineage: Mutex<Option<LineageChanges>>,
     events_generation: stream::Generation,
     lineage_generation: stream::Generation,
@@ -1157,7 +1179,7 @@ impl AgentSession {
             servers_generation: stream::Generation::default(),
             automations_generation: stream::Generation::default(),
             terminal_generations: Mutex::default(),
-            command_outputs: Mutex::default(),
+            views: Mutex::default(),
             lineage: Mutex::default(),
             events_generation: stream::Generation::default(),
             lineage_generation: stream::Generation::default(),
@@ -1705,6 +1727,10 @@ impl AgentSession {
 
     pub fn usage_limits(&self) -> Result<Option<BridgeUsageLimits>, String> {
         Ok(run(self.thread.usage_limits())?.map(convert::usage_limits))
+    }
+
+    pub fn source_limits(&self) -> Result<Vec<BridgeProviderLimits>, String> {
+        run(self.thread.source_limits()).map(Mirror::mirror)
     }
 
     pub fn editors(&self) -> Result<Vec<String>, String> {

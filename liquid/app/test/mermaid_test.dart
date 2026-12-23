@@ -271,26 +271,29 @@ void main() {
     expect(page.asked, hasLength(2));
   });
 
-  testDiagrams('an enlargement that fails says so and is asked for again on the '
-      'next click', (tester) async {
-    await show(tester, _fenced(_flow));
-    await say(tester, pages.single, _drawn());
-    await tester.tap(_diagram);
-    await tester.pump();
-    pages.single.gone('');
-    await tester.pumpAndSettle();
-    expectOne(find.textContaining('Unable to render diagram: '));
-    expectOne(_diagram);
-    expectNone(find.byType(ImageViewer));
+  testDiagrams(
+    'an enlargement that fails says so and is asked for again on the '
+    'next click',
+    (tester) async {
+      await show(tester, _fenced(_flow));
+      await say(tester, pages.single, _drawn());
+      await tester.tap(_diagram);
+      await tester.pump();
+      pages.single.gone('');
+      await tester.pumpAndSettle();
+      expectOne(find.textContaining('Unable to render diagram: '));
+      expectOne(_diagram);
+      expectNone(find.byType(ImageViewer));
 
-    await tester.tap(_diagram);
-    await tester.pump();
-    expectNone(find.textContaining('Unable to render diagram: '));
-    expect(pages.last.asked.single, containsPair('large', true));
-    await say(tester, pages.last, _drawn());
-    expectOne(find.byType(ImageViewer));
-    expect(pages, hasLength(2));
-  });
+      await tester.tap(_diagram);
+      await tester.pump();
+      expectNone(find.textContaining('Unable to render diagram: '));
+      expect(pages.last.asked.single, containsPair('large', true));
+      await say(tester, pages.last, _drawn());
+      expectOne(find.byType(ImageViewer));
+      expect(pages, hasLength(2));
+    },
+  );
 
   testDiagrams('text selected across a diagram holds its source', (
     tester,
@@ -380,7 +383,13 @@ void main() {
     ('too many', 65, 16.0, 'x'),
     ('one too large', 1, 3000.0, 'x'),
     ('too large together', 60, 250.0, 'x + y'),
-    ('one of too many parts', 1, 16.0, r'\newcommand{\a}{' '$long}${r'\a' * 60}'),
+    (
+      'one of too many parts',
+      1,
+      16.0,
+      r'\newcommand{\a}{'
+          '$long}${r'\a' * 60}',
+    ),
     ('one nested too deep', 1, 16.0, '${r'\sqrt{' * 60}x${'}' * 60}'),
     ('one too long', 1, 16.0, long * 11),
   ]) {
@@ -393,7 +402,9 @@ void main() {
             {'key': '$n', 'tex': tex, 'size': size},
         ],
       });
-      final refused = find.textContaining('Its formulas are too large to show.');
+      final refused = find.textContaining(
+        'Its formulas are too large to show.',
+      );
       await tester.runAsync(() async {
         for (var wait = 0; wait < 100 && refused.evaluate().isEmpty; wait++) {
           await Future<void>.delayed(const Duration(milliseconds: 50));

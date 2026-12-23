@@ -240,7 +240,7 @@ class UsageData(final SessionState state) extends ChangeNotifier {
       _limitTurns[address] = (_limitTurns[address] ?? 0) + 1;
 
   void take(CreditRead read) {
-    final (:host, :environment, instance: _) = read.redeem;
+    final (:host, :environment, instance: _, source: _) = read.redeem;
     if (state.environmentOf(host) != environment) return;
     _nextTurn(host);
     if (read.limits case final limits?) {

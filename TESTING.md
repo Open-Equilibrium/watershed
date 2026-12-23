@@ -18,7 +18,7 @@ Use the [milestone criteria](PLAN.md) plus these checks.
 
 Use [Node](.node-version) and [pnpm](package.json) pins for development and CI. Watershed ships no Node runtime of its own (ADR-0001). T3 supplies its own runtime. Ubuntu also tests tooling and HTML rendering at the declared Node minimum. [The Python launcher](scripts/run-python.mjs) checks for Python ≥3.11 (TOML) without installing it.
 
-Run from the root with a private target directory. Stop if any prerequisite fails. [The runner](scripts/run-isolated-rust-test.mjs) gives each executable a temporary private `WATERSHED_TEST_USER_HOME`, preserves the parent environment and cleans up. For Cargo tests pass `--config .cargo/test-isolation.toml`. Nextest needs the runner inline. Build the App worker into the same target before core and bridge tests.
+Run from the root with a private target directory. Stop if any prerequisite fails. [The runner](scripts/run-isolated-rust-test.mjs) gives each executable a temporary private `WATERSHED_TEST_USER_HOME`, preserves the parent environment and cleans up. For Cargo tests pass `--config .cargo/test-isolation.toml`. Nextest needs the runner inline. Build the App worker into the same target before core, bridge and Flutter tests.
 
 ```sh
 export CARGO_TARGET_DIR="$PWD/target"
@@ -31,6 +31,15 @@ cargo nextest run --config 'target."cfg(all())".runner = ["node", "../../scripts
 Build Flutter desktops on their [target OS](PLATFORMS.md), after `node scripts/install-viewers.mjs` has put the pinned [Office viewer and pele](liquid/viewers.lock) into the app's assets; the macOS build fails without it. macOS needs full Xcode (free Apple ID) except for Rust core tests, Flutter tests and analysis. Windows needs Visual Studio's Desktop development with C++. Linux needs clang, CMake, Ninja, pkg-config and GTK 3 headers. Android needs its SDK on any of these systems. SQLCipher uses CommonCrypto on macOS and builds OpenSSL elsewhere with Perl and make (Windows nmake). After key storage changes run `cargo --config .cargo/test-isolation.toml test -p liquid_bridge -- --ignored keychain` on each desktop target. CI lacks a keychain.
 
 Flutter builds including tests compile the bridge via native_toolchain_rust and rustup, hence the duplicate [Rust pin](liquid/liquid-bridge/rust-toolchain.toml). The hook builds into the root `target`, which the macOS app's worker build shares: without optimization for `flutter test`, as release for every app. Hooks record forwarded variables in `.dart_tool/hooks_runner` and verbose output. Keep `PATH`, `HOME`, proxy settings and `CCACHE_`, `DOTNET_`, `NIX_`, `NUGET_` and `CONAN_` variables credential-free. Check flutter_rust_bridge maintenance (one main maintainer, releases and issues) on each Rust or Flutter pin change.
+
+### App tests on the real core
+
+`flutter test` builds the bridge library with its [test entry](GLOSSARY.md) through [the hook](liquid/app/hook/build.dart), once per checkout and again when Rust sources change, so no test runs on an old library. Test replicas never wait for the disk.
+
+- `CoreKit` in [core_kit.dart](liquid/app/test/core_kit.dart) shows a Page made of parts, as `PageKit` does on the fake. `kit.id('amount')` gives the real ID of a named field, row or option, `kit.change` writes as from elsewhere and `kit.core` reads the core.
+- [CoreWorkspace](liquid/app/test/core_workspace.dart) opens a fresh Workspace and forces only what the core cannot produce on demand: held (`gate`, `holds`), late (`deferReads`), refused (`refuse…`) and replaced (`answers`) answers. It never computes one. `agent` runs a `liq` command as the built-in agent and `pass` lets time pass for the core.
+- Answers arrive without real waiting, so `pump` and `pumpAndSettle` behave as with a fake. Never add `runAsync` or a delay for the core.
+- New tests use `CoreKit`. `FakeWorkspace` goes once its last test is converted.
 
 ## CI
 

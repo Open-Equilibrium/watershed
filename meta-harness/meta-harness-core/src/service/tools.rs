@@ -74,7 +74,7 @@ async fn made_by(
         }
         match stream.failure() {
             Some(Failure::ConnectionLost) => Err("T3 closed the connection.".to_owned()),
-            Some(Failure::Refused(_)) | None => Ok(None),
+            Some(Failure::Refused(..)) | None => Ok(None),
         }
     };
     tokio::time::timeout(answer, read)

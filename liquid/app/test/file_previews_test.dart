@@ -154,9 +154,12 @@ void main() {
       await tap(tester, find.text('c.dart'));
       expect(page.calls, ['read [2,null]']);
       await say(tester, page, _read(0, utf8.encode('late answer')));
-      expectNone(find.textContaining('late answer', findRichText: true));
+      expectNone(find.byKey(const Key('file text')));
       await say(tester, page, _read(2, utf8.encode('void main() {}')));
-      expectOne(find.textContaining('void main', findRichText: true));
+      expect(
+        codeIn(tester, find.byKey(const Key('file text'))).text,
+        'void main() {}',
+      );
 
       await tap(tester, find.byTooltip('Back to archive'));
       await tap(tester, find.byTooltip('Parent folder'));
@@ -195,7 +198,7 @@ void main() {
         'read [0,"right"]',
       ]);
       await say(tester, page, _read(0, utf8.encode('open')));
-      expectOne(find.textContaining('open', findRichText: true));
+      expect(codeIn(tester, find.byKey(const Key('file text'))).text, 'open');
 
       await tap(tester, find.byTooltip('Back to archive'));
       await tap(tester, find.text('huge.bin'));

@@ -106,6 +106,19 @@ extension SessionHosts on SessionState {
     return open(address);
   }
 
+  Future<void> toggleHostPin(String? address) async {
+    final pinned = hostPins.value.contains(address);
+    try {
+      await hostPins.toggle(address);
+    } on Object catch (error) {
+      notify(
+        .error,
+        'Could not ${pinned ? 'unpin' : 'pin'} ${hostNameOf(address)}: '
+        '${messageOf(error)}',
+      );
+    }
+  }
+
   bool answers(String? address) => _agents.answers(address);
 
   bool reconnects(String? address) =>

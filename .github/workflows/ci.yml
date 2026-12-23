@@ -400,7 +400,7 @@ jobs:
 
       # The command of the app's build hook, which then finds the bridge built.
       - name: Build the bridge during the remaining setup
-        run: cargo build --locked -p liquid_bridge --target x86_64-unknown-linux-gnu
+        run: cargo build --locked -p liquid_bridge --features test-harness --target x86_64-unknown-linux-gnu
 
       - *setup-done
 
@@ -576,6 +576,10 @@ jobs:
       - name: Check the bundled Office viewer
         if: needs.scope.outputs.macos_app == 'true' || github.event_name == 'push'
         run: node scripts/run-python.mjs -m unittest discover -s tests -p test_office_viewer.py
+
+      - name: Check that the app ships no test entry
+        if: needs.scope.outputs.macos_app == 'true' || github.event_name == 'push'
+        run: node scripts/run-python.mjs scripts/check_release_bundle.py liquid/app/build/macos/Build/Products/Debug/Liquid.app
 
       - name: Run the Liquid macOS app tests
         if: needs.scope.outputs.macos_app == 'true' || github.event_name == 'push'

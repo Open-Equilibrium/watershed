@@ -7,6 +7,7 @@ import '../controls.dart';
 import '../format.dart';
 import '../menu.dart';
 import '../rust/api/git.dart';
+import '../rust/api/session.dart';
 import '../rust/api/source.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
@@ -39,6 +40,11 @@ class const LinkedItemsTab({super.key, required final SessionState state})
   @override
   State<LinkedItemsTab> createState() => _LinkedItemsTabState();
 }
+
+bool _canWatch(BridgeThreadSummary thread) =>
+    !thread.archived &&
+    !thread.placement.settled &&
+    (!thread.signals.child || thread.signals.sideChatOf != null);
 
 class _LinkedItemsTabState() extends State<LinkedItemsTab> {
   final _focus = FocusNode(debugLabel: 'Linked items', skipTraversal: true);
@@ -287,6 +293,14 @@ class _LinkedItemsTabState() extends State<LinkedItemsTab> {
             ),
           ),
           null,
+          if (link.pullRequest.state == 'open' &&
+              (link.watching || _canWatch(listed.thread)))
+            RowAction(
+              link.watching ? 'Stop watching' : 'Watch for changes',
+              () => unawaited(
+                _state.watchPullRequest(listed, link, watching: !link.watching),
+              ),
+            ),
           RowAction(
             link.source == 'stack'
                 ? 'Dismiss from thread'
@@ -325,6 +339,18 @@ class _LinkedItemsTabState() extends State<LinkedItemsTab> {
                       ),
               ),
             ),
+            if (link.watching && link.pullRequest.state == 'open')
+              Tooltip(
+                message:
+                    'Watching: the agent wakes when checks finish, someone '
+                    'comments, or the branch conflicts',
+                child: Icon(
+                  LucideIcons.eye,
+                  size: WsMetrics.iconSm,
+                  color: context.ws.textMuted,
+                  semanticLabel: 'Watching',
+                ),
+              ),
             menu,
           ],
         ),

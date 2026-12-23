@@ -1,3 +1,4 @@
+import 'package:flutter_rust_bridge_hooks/flutter_rust_bridge_hooks.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../hook/build.dart';
@@ -11,6 +12,19 @@ void main() {
 
     expect(log.toString(), contains('Running cargo build'));
     expect(log.toString(), isNot(contains('not-for-logs')));
+  });
+
+  test('only an unoptimized bridge holds the test entry', () {
+    expect(
+      {
+        for (final mode in FlutterRustBridgeBuildMode.values)
+          mode.name: bridgeFeatures(mode),
+      },
+      {
+        for (final mode in FlutterRustBridgeBuildMode.values)
+          mode.name: mode.name == 'debug' ? ['test-harness'] : isEmpty,
+      },
+    );
   });
 
   test('only flutter test compiles the bridge without optimization', () {
