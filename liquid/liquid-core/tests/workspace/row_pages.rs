@@ -693,6 +693,21 @@ fn a_row_tells_where_its_page_is_and_what_else_reads_it() {
         t.w.row_dependents(&t.table, &t.row).unwrap(),
         [Dependent::Calculation("Sums".into())]
     );
+    let other = row(&mut t.w, &t.table);
+    let both = [&other, &t.row, &t.row].map(|row| liquid_core::RangeRow {
+        table: 0,
+        row: row.clone(),
+    });
+    let range = |rows: &[liquid_core::RangeRow]| liquid_core::CellRange {
+        tables: vec![liquid_core::RangeTable {
+            table: t.table.clone(),
+            fields: vec![None],
+        }],
+        rows: rows.to_vec(),
+    };
+    let sums = [Dependent::Calculation("Sums".into())];
+    assert_eq!(t.w.rows_dependents(&range(&both)).unwrap(), sums);
+    assert!(t.w.rows_dependents(&range(&both[..1])).unwrap().is_empty());
     let remove = Mutation::RemoveRow {
         block: t.table.clone(),
         row: t.row.clone(),

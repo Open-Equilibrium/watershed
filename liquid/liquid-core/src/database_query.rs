@@ -54,7 +54,7 @@ impl GroupUnit {
     }
 }
 
-fn civil(date: &str) -> (i64, i64, i64) {
+pub(crate) fn civil(date: &str) -> (i64, i64, i64) {
     let mut parts = date.split('-').map(|part| part.parse::<i64>().unwrap_or(0));
     (
         parts.next().unwrap_or(0),
@@ -63,7 +63,7 @@ fn civil(date: &str) -> (i64, i64, i64) {
     )
 }
 
-fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
+pub(crate) fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
     let year = if month <= 2 { year - 1 } else { year };
     let era = year.div_euclid(400);
     let of_era = year - era * 400;
@@ -72,7 +72,7 @@ fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
     era * 146_097 + of_era_days - 719_468
 }
 
-fn civil_from_days(days: i64) -> (i64, i64, i64) {
+pub(crate) fn civil_from_days(days: i64) -> (i64, i64, i64) {
     let days = days + 719_468;
     let era = days.div_euclid(146_097);
     let of_era = days - era * 146_097;

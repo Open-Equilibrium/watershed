@@ -1,5 +1,5 @@
-use crate::NumberStyle;
 use crate::database::valid_date;
+use crate::{Cell, NumberFormat, NumberStyle};
 
 const MAX_DIGITS: usize = 15;
 const DAY_ONE: i64 = 25_569;
@@ -66,13 +66,14 @@ pub struct Region {
 pub struct Given {
     pub text: String,
     pub exact: Option<f64>,
+    pub own: Option<Cell>,
 }
 
 impl Given {
     pub fn text(text: impl Into<String>) -> Self {
         Self {
             text: text.into(),
-            exact: None,
+            ..Self::default()
         }
     }
 
@@ -101,6 +102,12 @@ pub(crate) struct TypedNumber {
 pub(crate) enum Tick {
     Said(bool),
     Mark,
+}
+
+impl Tick {
+    pub(crate) fn ticked(self) -> bool {
+        self != Self::Said(false)
+    }
 }
 
 impl Region {
@@ -175,6 +182,21 @@ impl Region {
             })
     }
 
+    pub(crate) fn written(&self, number: f64, format: &NumberFormat) -> String {
+        let percent = format.style == NumberStyle::Percent;
+        let shown = match percent {
+            true => format!("{number}e2").parse().unwrap_or(number),
+            false => number,
+        };
+        let currency = matches!(format.style, NumberStyle::Currency(_)).then_some(2);
+        let text = match format.decimals.or(currency) {
+            Some(decimals) => format!("{shown:.*}", usize::from(decimals)),
+            None => format!("{shown}"),
+        };
+        let text = text.replace('.', &self.decimal.to_string());
+        if percent { format!("{text}%") } else { text }
+    }
+
     pub(crate) fn number(&self, given: &Given, order: Order) -> Option<TypedNumber> {
         let text = given.filled()?;
         let read = self.number_in(text, order);
@@ -187,7 +209,7 @@ impl Region {
                 ..read
             });
         }
-        scientific(text).then(|| TypedNumber {
+        scientific(text).then_some(TypedNumber {
             number: exact,
             style: NumberStyle::Plain,
             decimals: 0,
@@ -382,13 +404,8 @@ fn shows(read: &TypedNumber, exact: f64) -> bool {
     (read.number - exact).abs() <= half * (1.0 + 1e-9)
 }
 
-fn serial(day: &str) -> Option<i64> {
+pub(crate) fn serial(day: &str) -> Option<i64> {
     let mut parts = day.split('-').map(|part| part.parse::<i64>().ok());
     let (year, month, day) = (parts.next()??, parts.next()??, parts.next()??);
-    let shifted = if month <= 2 { year - 1 } else { year };
-    let era = shifted.div_euclid(400);
-    let of_era = shifted.rem_euclid(400);
-    let of_year = (153 * ((month + 9) % 12) + 2) / 5 + day - 1;
-    let days = era * 146_097 + of_era * 365 + of_era / 4 - of_era / 100 + of_year - 719_468;
-    Some(days + DAY_ONE)
+    Some(crate::database_query::days_from_civil(year, month, day) + DAY_ONE)
 }

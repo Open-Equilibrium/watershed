@@ -30,6 +30,7 @@ mod cli;
 mod cli_page;
 mod cli_table;
 mod cli_view;
+mod clipboard_cells;
 mod clock;
 #[cfg(feature = "test-clock")]
 pub use clock::passed;
@@ -87,6 +88,7 @@ mod step_condition;
 mod store;
 mod tab;
 mod table_change;
+mod table_range;
 mod template;
 mod template_automation;
 mod template_file;
@@ -153,6 +155,9 @@ pub use capability_tools::{MAX_TOOLS, ToolChoice};
 pub use capability_transfer::CapabilityExport;
 pub use chart::{
     Chart, ChartKind, ChartPoint, ChartSetup, ChartSource, ChartValue, MAX_CHART_POINTS,
+};
+pub use clipboard_cells::{
+    Clipboard, MAX_PASTED_BYTES, MAX_PASTED_CELLS, MAX_PASTED_ROWS, holds_cells, read_cells,
 };
 pub use conversation::{
     Conversation, ConversationThread, MAX_CONVERSATION_HEIGHT, MAX_CONVERSATION_TEXT,
@@ -231,6 +236,7 @@ pub use store::{
 };
 pub use tab::{GroupLimit, Layout, MAX_TABS, Tab, TabSetup};
 pub use table_change::{FieldChange, NewOption, RowChange, RowCount, TableChange};
+pub use table_range::{CellRange, RangeRow, RangeSummary, RangeTable};
 pub use template::{Copied, CopiedPart};
 pub use total::{FieldTotal, Total};
 pub use typed_text::{Given, Region};

@@ -192,6 +192,7 @@ fn the_exact_value_of_the_other_program_settles_what_reads_two_ways() {
     let given = |text: &str, exact: f64| Given {
         text: text.into(),
         exact: Some(exact),
+        own: None,
     };
     let unsure = |cells: &[Given], region: &Region| {
         let found = find_kind(cells, region, &[]);
