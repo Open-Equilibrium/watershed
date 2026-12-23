@@ -96,6 +96,7 @@ pub enum BridgeMisfit {
     TooManyOptions,
     TooManyValues,
     NoTable,
+    NoFile,
     Missing,
     Several,
 }

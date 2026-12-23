@@ -139,9 +139,17 @@ impl<'a> Asked<'a> {
             return Ok(shown.collect());
         }
         let table = self.block()?;
-        let query = self.rows(workspace, &table)?;
-        let rows = workspace.row_ids(&table, &query)?.into_iter();
-        let shown = rows.map(|row| BridgeRowId {
+        let rows = match self.row()? {
+            Some(row) => {
+                let rows = workspace.one_row(&table, &row)?.rows.into_iter();
+                rows.map(|row| row.id).collect()
+            }
+            None => {
+                let query = self.rows(workspace, &table)?;
+                workspace.row_ids(&table, &query)?
+            }
+        };
+        let shown = rows.into_iter().map(|row| BridgeRowId {
             table: None,
             row: row.mirror(),
         });

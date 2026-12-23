@@ -216,6 +216,48 @@ void main() {
     expect(find.text('20'), findsNWidgets(3));
   });
 
+  testWidgets('a formula refused after its Table closed is told with its text', (
+    tester,
+  ) async {
+    await show(tester);
+    await add(tester, 'Gross');
+    await tester.sendKeyEvent(.equal, character: '=');
+    await tester.pumpAndSettle();
+    await typeInto(tester, editor, '= Amount * (');
+    kit.workspace.open.value = .table(kit.core.tables.single.id);
+    await tester.pumpAndSettle();
+    expect(fields().last.kind, BridgeFieldKind.text);
+    expectOne(find.textContaining('Liquid did not write “= Amount * (”'));
+  });
+
+  testWidgets('a found Formula turns into another kind and keeps what it '
+      'shows', (tester) async {
+    await show(tester);
+    await add(tester, 'Gross');
+    await type(tester, '= Amount * 2');
+    await tap(tester, find.text('Change…'));
+    await tap(tester, inside(menu, find.byKey(const Key('kind number'))));
+    expect(fields().last.kind, BridgeFieldKind.number);
+    expect(fields().last.found, isFalse);
+    expect(last(), [20, 20, 20]);
+    await key(tester, .escape);
+    await undo(tester);
+    expect(fields().last.kind, BridgeFieldKind.formula);
+  });
+
+  testWidgets('a found Formula that is confirmed stays as it is', (
+    tester,
+  ) async {
+    await show(tester);
+    await add(tester, 'Gross');
+    await type(tester, '= Amount * 2');
+    final formula = fields().last.formula;
+    await tap(tester, find.text('Change…'));
+    await tap(tester, inside(menu, find.byKey(const Key('kind formula'))));
+    expect(fields().last.found, isFalse);
+    expect(fields().last.formula, formula);
+  });
+
   testWidgets('a day keeps its picker, and a text typed there makes it Text', (
     tester,
   ) async {

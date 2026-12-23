@@ -79,6 +79,7 @@ impl Mirror<BridgePasteQuestion> for Question {
             Misfit::TooManyOptions => plain(BridgeMisfit::TooManyOptions),
             Misfit::TooManyValues => plain(BridgeMisfit::TooManyValues),
             Misfit::NoTable => plain(BridgeMisfit::NoTable),
+            Misfit::NoFile => plain(BridgeMisfit::NoFile),
             Misfit::Missing { table, may_add } => {
                 (BridgeMisfit::Missing, Some(table), may_add, Vec::new())
             }

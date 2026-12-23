@@ -608,9 +608,10 @@ class CellSelection({
     typeFound(row, field, typed).then(
       (_) {},
       onError: (Object problem) {
-        if (_disposed) return;
+        final refusal = 'Liquid did not write “$typed”: $problem';
+        if (_disposed) return report(refusal);
         _unwritten[at] = typed;
-        refuse('Liquid did not write “$typed”: $problem');
+        refuse(refusal);
       },
     );
   }

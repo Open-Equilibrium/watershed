@@ -267,6 +267,30 @@ void main() {
     },
   );
 
+  testWidgets('text over a File field is asked about and the files stay', (
+    tester,
+  ) async {
+    const receipt = BridgeField(
+      id: 'receipt',
+      name: 'Receipt',
+      kind: .file,
+      options: [],
+      formula: '',
+    );
+    await show(tester, fields: [_customer, receipt, _amount]);
+    held = const Pasted(text: 'Elm\tnone\t5\nFir\t\t6\n');
+    await click(tester, 0, 0);
+    await command(tester, .keyV);
+    expectOne(find.textContaining('1 of 2 is no file: “none”'));
+    expectOne(find.text('Add as text in “Receipt (text)”'));
+    await tap(tester, find.text('Leave as it is'));
+    await tap(tester, find.text('Paste 2 rows'));
+    expect(stored().take(2), [
+      ['Elm', '', '5'],
+      ['Fir', '', '6'],
+    ]);
+  });
+
   testWidgets('one value that does not fit is refused like a typed one', (
     tester,
   ) async {

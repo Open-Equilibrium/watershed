@@ -8,6 +8,7 @@ import '../rust/api/cells.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'field_panel.dart';
 import 'lookup.dart';
 
 const _empty = BridgePasteAnswer(kind: .empty);
@@ -37,6 +38,7 @@ String misfitText(BridgePasteQuestion question, int rows) {
       '$of would make more options than a field holds$examples',
     .tooManyValues => '$of hold more values than a cell takes$examples',
     .noTable => '$of cannot be linked, as the field has no Table$examples',
+    .noFile => '$of $are no file$examples',
     .missing =>
       '${_quoted(question, most: 2)} $are not in ${titled(question.table)}',
     .several =>
@@ -55,7 +57,7 @@ List<(BridgePasteAnswer, String)> answersTo(BridgePasteQuestion question) => [
     ),
   for (final row in question.rows)
     (BridgePasteAnswer(kind: .row, row: row.row), titled(row.name)),
-  (_empty, 'Leave empty'),
+  (_empty, question.problem == .noFile ? 'Leave as it is' : 'Leave empty'),
 ];
 
 IconData _iconOf(BridgeMisfit problem) => switch (problem) {
@@ -63,6 +65,7 @@ IconData _iconOf(BridgeMisfit problem) => switch (problem) {
   .noDate => LucideIcons.calendar,
   .noCheck => LucideIcons.squareCheck,
   .tooManyOptions || .tooManyValues => LucideIcons.circleChevronDown,
+  .noFile => fieldKindIcon(.file),
   .noTable || .missing || .several => LucideIcons.link,
 };
 

@@ -170,7 +170,8 @@ extension _TableBlockNewField on _TableBlockState {
       );
     }
     try {
-      if (!convertible.contains(kind)) {
+      final empties = field.kind == .file || !convertible.contains(kind);
+      if (kind != field.kind && empties) {
         await _state.settled;
         final filled = await _filledIn(id);
         if (!mounted) return;

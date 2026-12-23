@@ -57,6 +57,15 @@ fn a_range_is_pasted_filled_copied_and_cleared_through_one_call_each() {
         let pasted = space.paste_cells(copied(text), target(), region(), answers);
         pasted.unwrap()
     };
+    let held = || {
+        let rows = space.find(query!(Rows, block = &table)).rows;
+        let cell = |row: crate::api::database::BridgeRow| {
+            let cell = row.cells.into_iter().find(|cell| cell.field == amount);
+            cell.map(|cell| cell.value.number)
+        };
+        rows.into_iter().map(cell).collect::<Vec<_>>()
+    };
+    paste("8\n9", None);
     let asked = paste("1,5\nopen", None).asked.unwrap();
     assert_eq!(asked.questions[0].problem, BridgeMisfit::NoNumber);
     assert_eq!((asked.rows, asked.columns, asked.fitting), (2, 1, 1));
@@ -69,6 +78,7 @@ fn a_range_is_pasted_filled_copied_and_cleared_through_one_call_each() {
     };
     let report = paste("1,5\nopen", Some(answers)).report.unwrap();
     assert!(report.applied.is_some());
+    assert_eq!(held(), [Some(1.5), None, None]);
     paste("1,5\n2", None);
 
     let fill = || BridgeFill {
@@ -84,6 +94,7 @@ fn a_range_is_pasted_filled_copied_and_cleared_through_one_call_each() {
     let filled = space.fill_cells(fill(), region(), None).unwrap();
     assert!(filled.continues);
     assert_eq!(filled.report.unwrap().added, 1);
+    assert_eq!(held(), [Some(1.5), Some(2.0), Some(2.5), Some(3.0)]);
 
     let summary = space.range_summary(whole()).unwrap();
     assert_eq!((summary.cells, summary.sum), (3, Some(6.0)));
@@ -105,6 +116,10 @@ fn a_range_is_pasted_filled_copied_and_cleared_through_one_call_each() {
     let before = ids();
     assert_eq!(before[..3], rows);
     assert!(space.rows_dependents(whole()).unwrap().is_empty());
+    let one = space.row_ids(query!(Rows, block = &table, row = &rows[1]));
+    assert_eq!(one.unwrap()[0].row, rows[1]);
+    let one = space.row_ids(query!(Rows, block = &table, row = &rows[1]));
+    assert_eq!(one.unwrap().len(), 1);
     space.remove_rows(whole()).unwrap();
     assert_eq!(ids(), before[3..]);
 }
