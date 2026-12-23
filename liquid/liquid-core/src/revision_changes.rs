@@ -330,7 +330,11 @@ fn summary(doc: &AutoCommit, target: &Target, titles: &Titles) -> Option<Shown> 
         }
         Target::Comment(comment) => {
             let obj = object(doc, &[COMMENTS, comment])?;
-            ("Comment", model::string(doc, &obj, TEXT)?)
+            let mut text = model::string(doc, &obj, TEXT)?;
+            if crate::comment::is_resolved(doc, &obj) {
+                text.push_str(" (resolved)");
+            }
+            ("Comment", text)
         }
     };
     Some(Shown { kind, text, cells })

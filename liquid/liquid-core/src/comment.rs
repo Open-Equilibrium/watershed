@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use automerge::transaction::Transactable;
@@ -52,6 +52,10 @@ fn flag(doc: &AutoCommit, entry: &ObjId, key: &str) -> bool {
     matches!(doc.get(entry, key), Ok(Some((value, _))) if value.as_bool() == Some(true))
 }
 
+pub(crate) fn is_resolved(doc: &AutoCommit, entry: &ObjId) -> bool {
+    flag(doc, entry, RESOLVED)
+}
+
 fn read(doc: &AutoCommit, id: &str, entry: &ObjId) -> Option<Comment> {
     let at = doc.get(entry, AT).ok().flatten()?.0.as_i64()?;
     Some(Comment {
@@ -61,7 +65,7 @@ fn read(doc: &AutoCommit, id: &str, entry: &ObjId) -> Option<Comment> {
         text: model::string(doc, entry, TEXT)?,
         edited: flag(doc, entry, EDITED),
         answers: model::string(doc, entry, ANSWERS).map(|top| CommentId::stored(&top)),
-        resolved: flag(doc, entry, RESOLVED),
+        resolved: is_resolved(doc, entry),
     })
 }
 
@@ -101,7 +105,7 @@ pub(crate) fn listed(doc: &AutoCommit) -> Vec<Comment> {
 }
 
 pub(crate) fn sweep(doc: &mut AutoCommit) -> Result<bool, Error> {
-    let shown: Vec<String> = listed(doc)
+    let shown: HashSet<String> = listed(doc)
         .iter()
         .map(|comment| comment.id.to_string())
         .collect();
@@ -152,7 +156,7 @@ pub(crate) fn items(comments: &[Comment]) -> Vec<Item> {
 #[derive(Default)]
 pub(crate) struct Commented {
     pages: HashMap<String, PageId>,
-    held: HashMap<PageId, Vec<String>>,
+    held: HashMap<PageId, BTreeSet<String>>,
 }
 
 impl Commented {
@@ -162,7 +166,7 @@ impl Commented {
         self.held
             .entry(page.clone())
             .or_default()
-            .push(id.to_string());
+            .insert(id.to_string());
     }
 
     fn take(&mut self, id: &str) {
@@ -170,7 +174,7 @@ impl Commented {
             return;
         };
         if let Some(held) = self.held.get_mut(&page) {
-            held.retain(|known| known != id);
+            held.remove(id);
             if held.is_empty() {
                 self.held.remove(&page);
             }
@@ -191,13 +195,13 @@ impl Commented {
         self.pages.get(comment.as_str()).or_else(closed)
     }
 
-    fn on(&self, page: &PageId) -> &[String] {
-        self.held.get(page).map_or(&[], Vec::as_slice)
+    fn on(&self, page: &PageId) -> impl Iterator<Item = &String> {
+        self.held.get(page).into_iter().flatten()
     }
 
     fn open(&self, page: &PageId) -> usize {
         let open = |id: &&String| !id.ends_with(CLOSED);
-        self.on(page).iter().filter(open).count()
+        self.on(page).filter(open).count()
     }
 }
 
@@ -286,7 +290,7 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn uncommented(&mut self, page: &PageId) -> Result<Vec<IndexWrite>, Error> {
-        let held = self.commented()?.on(page).iter();
+        let held = self.commented()?.on(page);
         Ok(held.map(|id| removed(Found::Comment, id)).collect())
     }
 
@@ -317,9 +321,9 @@ impl<S: Store> Workspace<S> {
         let listed = self.visiting(document.clone(), |w| {
             Ok::<_, Error>(listed(w.doc(&document)?))
         })?;
-        let held = self.commented()?.on(page).to_vec();
+        let held: BTreeSet<String> = self.commented()?.on(page).cloned().collect();
         let mut writes = Vec::new();
-        let mut shown = Vec::new();
+        let mut shown = HashSet::new();
         for comment in listed {
             let end = if comment.resolved { CLOSED } else { "" };
             let id = format!("{}{end}", comment.id);
@@ -333,9 +337,9 @@ impl<S: Store> Workspace<S> {
                     }),
                 });
             }
-            shown.push(id);
+            shown.insert(id);
         }
-        let left = held.iter().filter(|id| !shown.contains(id));
+        let left = held.iter().filter(|id| !shown.contains(*id));
         writes.extend(left.map(|id| removed(Found::Comment, id)));
         Ok(writes)
     }
@@ -366,6 +370,11 @@ impl<S: Store> Workspace<S> {
         id: Option<&CommentId>,
     ) -> Result<Written, Error> {
         let text = checked(text)?;
+        if let Some(id) = id
+            && self.page_of_comment(id)?.is_some()
+        {
+            return Err(crate::id::taken());
+        }
         let doc = self.doc(&Document::Comments(page.clone()))?;
         if listed(doc).len() >= MAX_COMMENTS {
             return Err(Error::TooMany);

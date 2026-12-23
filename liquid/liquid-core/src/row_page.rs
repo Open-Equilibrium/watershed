@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use automerge::legacy::{Key, ObjectId, OpId, OpType};
 use automerge::transaction::Transactable;
@@ -38,19 +38,13 @@ fn begin(device: &ActorId, table: &BlockId, row: &RowId) -> Result<Loaded, Error
     })
 }
 
-fn ever_added(doc: &mut AutoCommit) -> HashSet<RowId> {
-    let mut added = HashSet::new();
-    for change in doc.get_changes(&[]) {
-        for op in change.decode().operations {
-            if let (OpType::Make(_), Key::Map(key)) = (op.action, op.key) {
-                added.extend(RowId::parse(&key));
-            }
-        }
-    }
-    added
+#[derive(Default)]
+struct EverRows {
+    added: BTreeSet<RowId>,
+    written: BTreeSet<RowId>,
 }
 
-fn ever_written(doc: &mut AutoCommit) -> HashSet<RowId> {
+fn ever_rows(doc: &mut AutoCommit) -> EverRows {
     let mut entries: HashMap<OpId, String> = HashMap::new();
     let mut written = Vec::new();
     for change in doc.get_changes(&[]) {
@@ -68,11 +62,14 @@ fn ever_written(doc: &mut AutoCommit) -> HashSet<RowId> {
             }
         }
     }
-    written
-        .iter()
-        .filter_map(|entry| entries.get(entry))
-        .map(|row| RowId::stored(row))
-        .collect()
+    let written = written.iter().filter_map(|entry| entries.get(entry));
+    EverRows {
+        written: written.map(|row| RowId::stored(row)).collect(),
+        added: entries
+            .values()
+            .filter_map(|row| RowId::parse(row))
+            .collect(),
+    }
 }
 
 fn holder(doc: &AutoCommit, page: &PageId) -> Option<(BlockId, RowId)> {
@@ -464,14 +461,16 @@ impl<S: Store> Workspace<S> {
         Ok(Some((made, written)))
     }
 
+    fn ever_rows(&mut self, table: &BlockId) -> Result<EverRows, Error> {
+        match self.doc(&Document::Table(table.clone())) {
+            Ok(doc) => Ok(ever_rows(doc)),
+            Err(Error::NotFound) => Ok(EverRows::default()),
+            Err(error) => Err(error),
+        }
+    }
+
     pub(crate) fn all_row_pages(&mut self, table: &BlockId) -> Result<Vec<PageId>, Error> {
-        let doc = match self.doc(&Document::Table(table.clone())) {
-            Ok(doc) => doc,
-            Err(Error::NotFound) => return Ok(Vec::new()),
-            Err(error) => return Err(error),
-        };
-        let mut rows: Vec<RowId> = ever_written(doc).into_iter().collect();
-        rows.sort();
+        let rows = self.ever_rows(table)?.written;
         Ok(rows.iter().map(|row| id_of(table, row)).collect())
     }
 
@@ -479,16 +478,12 @@ impl<S: Store> Workspace<S> {
         &mut self,
         table: &BlockId,
     ) -> Result<Vec<Document>, Error> {
-        let pages = self.all_row_pages(table)?.into_iter().map(Document::Page);
-        let mut documents: Vec<Document> = pages.collect();
-        let added = match self.doc(&Document::Table(table.clone())) {
-            Ok(doc) => ever_added(doc),
-            Err(Error::NotFound) => HashSet::new(),
-            Err(error) => return Err(error),
-        };
-        let mut added: Vec<PageId> = added.iter().map(|row| id_of(table, row)).collect();
-        added.sort();
-        documents.extend(added.into_iter().map(Document::Comments));
+        let EverRows { added, written } = self.ever_rows(table)?;
+        let pages = written.iter().map(|row| Document::Page(id_of(table, row)));
+        let comments = added
+            .iter()
+            .map(|row| Document::Comments(id_of(table, row)));
+        let mut documents: Vec<Document> = pages.chain(comments).collect();
         if self.table_name(table)?.is_some() {
             let rows = self.table_index(table)?.1.row_ids();
             let live: HashSet<PageId> = rows.iter().map(|row| id_of(table, row)).collect();
