@@ -265,6 +265,7 @@ class _ChartBlockState() extends NamedBlockState<ChartBlock> {
       return;
     }
     unawaited(_loadSources());
+    unawaited(_read());
     setState(_panel.show);
   }
 
