@@ -21,8 +21,10 @@ import 'formula_text.dart';
 import 'history_dialog.dart' show LiveFocusNode;
 import 'media_block.dart';
 import 'page_block.dart';
+import 'page_table_paste.dart';
 import 'page_views.dart';
 import 'paste.dart';
+import 'region.dart';
 import 'row_offer.dart';
 import 'section/section_editor.dart';
 import 'section/section_links.dart';
@@ -738,6 +740,14 @@ class SectionBlockState()
       if (await views.pasteBlock(copied, _view)) return;
       if (!mounted) return;
       _state.copiedBlock = null;
+    }
+    final cells = cellsOf(pasted);
+    if (_state.workspace.holdsCells(clipboard: cells)) {
+      final region = regionIn(context);
+      return _insert(
+        _emptyAt(editor.caret.para),
+        (after) => pasteTable(widget.views, cells, region, after: after),
+      );
     }
     if (text == null || text.isEmpty || !mounted) return;
     final items = SectionMarkdown.pasted(text.replaceAll('\r\n', '\n'));
