@@ -447,6 +447,50 @@ async fn reaches(fake: &Fake, frames: &mut LinkedThreadFrames, shown: &mut Shown
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn each_step_shows_its_newest_text_whether_a_page_a_kept_or_a_direct_update_told_it() {
+    let (fake, _thread, mut frames, asked) = waiting().await;
+    let push = |sequence, kind: &str, record| fake.push(LINKED, vec![event(sequence, kind, record)]);
+    let update = |sequence, id, ordinal, text: &str| {
+        push(sequence, "turn-item.updated", settled(id, ordinal, text));
+    };
+    update(6, "covered", 2, "before the page");
+    for sequence in 8..500 {
+        update(sequence, "kept", 3, &sequence.to_string());
+    }
+    update(500, "direct", 4, "kept");
+    push(501, "run.updated", run("earlier", 0, "running", "m"));
+    update(502, "direct", 4, "direct");
+    reaches(&fake, &mut frames, &mut Shown::default(), 503).await;
+    let rows = [("covered", 2, "in the page"), ("kept", 3, "old"), ("direct", 4, "old")];
+    let rows = rows.map(|(id, ordinal, text)| row("local", settled(id, ordinal, text)));
+    let mut read = page(rows.into(), None);
+    read["snapshotSequence"] = json!(7);
+    fake.answer(asked, read);
+    let read = loaded(&mut frames).await;
+    assert_eq!(texts(&read), ["in the page", "499", "direct", "now"]);
+    assert_eq!(fake.payloads(HISTORY).len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_thread_is_read_on_however_many_steps_have_gone_by() {
+    let (fake, thread) = parent(|tag, _, id| {
+        (tag == LINKED).then(|| vec![chunk(id, vec![window(5, vec![said("a", 1, "Hi")], None)])])
+    })
+    .await;
+    let few = Limits { items: 10, ..LIMITS };
+    let frames = thread.linked_thread_within("studio", "there", None, few);
+    let (mut frames, mut shown) = (frames.unwrap(), Shown::default());
+    view(&mut frames).await;
+    for at in 6..66 {
+        let step = said(&format!("s{at}"), at, &at.to_string());
+        fake.push(LINKED, vec![event(at, "turn-item.updated", step)]);
+    }
+    reaches(&fake, &mut frames, &mut shown, 66).await;
+    assert_eq!(shown.transcript.last().unwrap().1, "65");
+    assert!(shown.transcript.len() <= 10);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn updates_that_do_not_fit_beside_a_page_fail_it_and_it_can_be_asked_for_again() {
     let (fake, thread, mut frames, cancelled) = waiting().await;
     let text = "x".repeat(MIB);

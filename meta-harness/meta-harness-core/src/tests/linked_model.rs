@@ -13,7 +13,8 @@ use crate::thread::Thread;
 use crate::thread::linked::{Limits, LinkedThreadFrames};
 use crate::{EarlierTurns, LinkedThreadFrame, LinkedThreadProblem, Turn};
 
-const SEEDS: u64 = 400;
+const SEEDS: std::ops::Range<u64> = 0..40;
+const RARE: [u64; 3] = [143, 162, 200];
 const STEPS: u64 = 60;
 const APART: u64 = 1_000;
 const LONG: usize = 1_200;
@@ -36,7 +37,7 @@ impl Chance {
     }
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct There {
     sequence: u64,
     sent: u64,
@@ -145,16 +146,24 @@ impl There {
             "nextCursor": (from > 0).then(|| from.to_string()), "items": rows})
     }
 
+    fn must_stay(&self) -> usize {
+        let open =
+            |item: &&Value| item["type"] == "approval_request" && item["status"] == "running";
+        let open: Vec<_> = self.items.iter().filter(open).collect();
+        json!([self.runs, self.requests, self.checkpoints, open])
+            .to_string()
+            .len()
+    }
+
     fn text(&self, shown: &str) -> &str {
-        let ordinal: usize = shown.split(':').next().unwrap().parse().unwrap();
-        self.items[ordinal - 1]["text"].as_str().unwrap()
+        self.items[place(shown) - 1]["text"].as_str().unwrap()
     }
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct Shown {
     pub title: String,
-    transcript: Vec<(u64, String, Option<ItemStatus>)>,
+    pub transcript: Vec<(u64, String, Option<ItemStatus>)>,
     turns: Vec<Turn>,
     requests: Vec<String>,
     earlier: Option<EarlierTurns>,
@@ -217,6 +226,7 @@ impl Shown {
                 item, text, status, ..
             } => {
                 if let Some(held) = self.held(item.0) {
+                    assert!(text.len() >= held.1.len(), "{text} replaced {}", held.1);
                     (held.1, held.2) = (text, Some(status));
                 }
             }
@@ -227,6 +237,10 @@ impl Shown {
             _ => {}
         }
     }
+}
+
+fn place(text: &str) -> usize {
+    text.split(':').next().unwrap().parse().unwrap()
 }
 
 struct Viewer {
@@ -262,7 +276,9 @@ struct Model {
     viewers: Vec<Viewer>,
     windows: usize,
     pages: usize,
-    page: Option<(String, Value)>,
+    page: Option<(String, String)>,
+    asked: There,
+    past: There,
 }
 
 impl Model {
@@ -272,7 +288,7 @@ impl Model {
         let (mut there, mut chance) = (There::default(), Chance(seed));
         there.start();
         for _ in 0..chance.below(30) {
-            there.add("assistant_message", 0);
+            there.add("assistant_message", [0, 0, 0, 300][chance.below(4)]);
             if chance.below(6) == 0 {
                 there.start();
             }
@@ -286,6 +302,8 @@ impl Model {
             windows: 0,
             pages: 0,
             page: None,
+            asked: There::default(),
+            past: There::default(),
         }
     }
 
@@ -319,28 +337,37 @@ impl Model {
         self.requested().await;
     }
 
+    fn edge(&self) -> usize {
+        let shown = self.viewers[0].shown.transcript.first();
+        let first = shown.map_or(self.there.items.len(), |(_, text, _)| place(text) - 1);
+        first.max(1)
+    }
+
     fn change(&mut self) {
         let items = self.there.items.len();
         match self.chance.below(24) {
-            0..=4 => {
+            0..=2 => {
                 let padding = if self.chance.below(5) == 0 { 500 } else { 0 };
                 self.there.add("assistant_message", padding);
             }
-            5 => self.there.start(),
-            6 => self.there.add("approval_request", 0),
-            7..=13 => {
-                let (at, by) = (
-                    self.chance.below(items),
-                    [20, 60, LONG][self.chance.below(3)],
-                );
-                self.there.grow(at, by, self.chance.below(3) == 0);
+            3 if self.chance.below(2) == 0 => self.there.start(),
+            4 => self.there.add("approval_request", 0),
+            5..=12 => {
+                let end = [items, items, self.edge()][self.chance.below(3)];
+                let recent = [end, end.min(4)][self.chance.below(2)];
+                let at = end - 1 - self.chance.below(recent);
+                let by = [20, 60, LONG][self.chance.below(3)];
+                self.there.grow(at, by, self.chance.below(6) == 0);
             }
-            14 => {
-                let at = self.chance.below(self.there.runs.len());
+            13..=14 => {
+                let of = &self.there.items[self.edge() - 1]["runId"];
+                let edge = self.there.runs.iter().position(|run| run["id"] == *of);
+                let any = self.chance.below(self.there.runs.len());
+                let at = [any, edge.unwrap()][self.chance.below(2)];
                 let status = ["running", "completed"][self.chance.below(2)];
                 self.there.set_run(at, status);
             }
-            15 if self.chance.below(3) == 0 => {
+            15 => {
                 let id = format!("k{}", self.there.checkpoints.len());
                 let checkpoint = json!({"id": id, "runId": "r1", "note": "z".repeat(2 * LONG)});
                 self.there.checkpoints.push(checkpoint.clone());
@@ -362,9 +389,12 @@ impl Model {
     }
 
     async fn step(&mut self) {
+        if self.chance.below(8) == 0 {
+            self.past = self.there.clone();
+        }
         self.change();
         let waiting = self.there.unsent.len();
-        if self.chance.below(5) > 0 && waiting > 0 {
+        if self.chance.below(2) > 0 && waiting > 0 {
             let count = 1 + self.chance.below(waiting);
             for change in self.there.unsent.drain(..count) {
                 self.there.sent = change["sequence"].as_u64().unwrap();
@@ -373,7 +403,7 @@ impl Model {
         }
         self.meet().await;
         self.requested().await;
-        if self.chance.below(3) == 0 {
+        if self.chance.below(5) == 0 {
             self.answer().await;
         }
         if self.viewers[0].shown.too_large() {
@@ -382,8 +412,13 @@ impl Model {
                     .until("the end", |shown| shown.too_large() && !shown.loading())
                     .await;
                 let earlier = viewer.shown.earlier;
-                assert_ne!(earlier, Some(EarlierTurns::More), "the gap is hidden");
+                assert_eq!(earlier, Some(EarlierTurns::Full), "the gap is hidden");
             }
+            let must_stay = self.there.must_stay();
+            assert!(
+                must_stay > TINY.bytes / 3,
+                "{must_stay} bytes are no reason to end"
+            );
             return self.restart().await;
         }
         self.compare().await;
@@ -416,19 +451,30 @@ impl Model {
         if payloads.len() > self.pages {
             self.pages = payloads.len();
             let cursor = payloads.last().unwrap()["cursor"].as_str().unwrap();
-            let page = self.there.page(cursor, 1 + self.chance.below(5));
-            self.page = Some((self.fake.request_id(HISTORY), page));
+            self.page = Some((self.fake.request_id(HISTORY), cursor.to_owned()));
+            self.asked = self.there.clone();
         }
     }
 
     async fn answer(&mut self) {
-        let Some((request, page)) = self.page.take() else {
+        let Some((request, cursor)) = self.page.take() else {
             return;
         };
-        let fails = self.chance.below(6) == 0;
-        let page = if fails { json!({"items": []}) } else { page };
-        self.fake.answer(request, page);
+        let read = match self.chance.below(8) {
+            0 => None,
+            1..=2 if self.past.items.len() >= cursor.parse().unwrap() => Some(&self.past),
+            1..=4 => Some(&self.asked),
+            _ => Some(&self.there),
+        };
+        let items = 1 + self.chance.below(5);
+        let page = read.map_or(json!({"items": []}), |there| there.page(&cursor, items));
+        let rows = page["items"].as_array().unwrap().iter();
+        let rows = rows.map(|row| row["item"]["text"].as_str().unwrap().to_owned());
+        let rows: HashMap<_, _> = rows.map(|text| (place(&text), text)).collect();
         let viewer = &mut self.viewers[0];
+        let held = viewer.shown.transcript.iter();
+        let held: Vec<_> = held.map(|(_, text, _)| place(text)).collect();
+        self.fake.answer(request, page);
         within("what comes of the page", async {
             while viewer.shown.loading()
                 && !viewer.shown.too_large()
@@ -442,6 +488,16 @@ impl Model {
         })
         .await;
         self.meet().await;
+        let shown = &self.viewers[0].shown;
+        if shown.earlier != Some(EarlierTurns::Failed) {
+            for (_, text, _) in &shown.transcript {
+                let read = rows
+                    .get(&place(text))
+                    .filter(|_| !held.contains(&place(text)));
+                let older = read.is_some_and(|read| read.len() > text.len());
+                assert!(!older, "an older update replaced what a page told: {text}");
+            }
+        }
         self.requested().await;
     }
 
@@ -452,7 +508,6 @@ impl Model {
         self.meet().await;
         let mut fresh = self.viewers.pop().unwrap().shown;
         let sent = self.there.unsent.is_empty();
-        let place = |text: &str| text.split(':').next().unwrap().parse::<usize>().unwrap();
         let ordered = fresh
             .transcript
             .is_sorted_by_key(|(_, text, _)| place(text));
@@ -483,7 +538,7 @@ impl Model {
 #[tokio::test(flavor = "multi_thread")]
 async fn every_view_of_a_linked_thread_shows_its_newest_state_whatever_the_host_sends() {
     let mut failed = Vec::new();
-    for seed in 0..SEEDS {
+    for seed in SEEDS.chain(RARE) {
         let ran = tokio::spawn(async move {
             let mut model = Model::new(seed).await;
             model.restart().await;

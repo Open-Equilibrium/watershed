@@ -723,7 +723,8 @@ impl Reader {
             return News::NONE;
         };
         let sequence = page["snapshotSequence"].as_u64().unwrap_or_default();
-        kept.retain(|_, update| update.sequence > sequence);
+        let covered = kept.extract_if(|_, update| update.sequence <= sequence);
+        self.miss(covered.collect());
         let next = next_cursor(&page, "nextCursor");
         let rows = page["items"].as_array().map_or(&[][..], Vec::as_slice);
         let unmet = page["detached"] != true
