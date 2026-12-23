@@ -36,6 +36,7 @@ class MacCheckTest(unittest.TestCase):
                 steps = mac_check.plan(WORKFLOW, job, EVERYTHING)
                 self.assertEqual([step["name"] for step in steps], list(mac_check.all_steps(WORKFLOW)[job]))
                 self.assertEqual(names(steps, "github", "app-tests", "unselected"), expected)
+                self.assertEqual(names(steps, "on-failure"), ["Say why the Liquid macOS app tests failed"] if job == "macos-liquid" else [])
                 self.assertEqual(names(steps, "setup"), [step["name"] for step in steps if step["name"] in mac_check.SETUP])
                 self.assertTrue(mac_check.job_selected(WORKFLOW, job, EVERYTHING))
 
@@ -71,7 +72,7 @@ class MacCheckTest(unittest.TestCase):
 
     def test_a_condition_or_job_setting_it_does_not_know_is_refused(self) -> None:
         condition = "    if: needs.scope.outputs.macos_liquid == 'true'\n"
-        for new in ("    if: false\n", "", condition.replace("macos_liquid", "other"), condition.replace("==", "!="),
+        for new in ("    if: false\n", "    if: failure()\n", "", condition.replace("macos_liquid", "other"), condition.replace("==", "!="),
                     f"{condition}    container: image\n", f"{condition}    strategy:\n      matrix:\n        a: [1]\n"):
             self.refused(condition, new)
         self.refused("\njobs:\n", "\ndefaults:\n  run:\n    shell: sh\n\njobs:\n")
@@ -79,6 +80,9 @@ class MacCheckTest(unittest.TestCase):
         key = "      - name: Check the Liquid key helper\n        if: needs.scope.outputs.macos_app == 'true' || github.event_name == 'push'\n"
         self.refused(key, key.replace("macos_app", "other"))
         self.refused(key, key.replace("push", "pull_request"))
+        for name in ("Run the Liquid macOS app tests", "Start the Liquid macOS app"):
+            step = f"      - name: {name}\n        if: needs.scope.outputs.macos_app == 'true' || github.event_name == 'push'\n"
+            self.refused(step, f"      - name: {name}\n        if: failure()\n")
         self.assertFalse(mac_check.job_selected(WORKFLOW, "macos-liquid", {**EVERYTHING, "macos_liquid": "false"}))
 
     def test_yaml_is_read_as_github_reads_it_or_refused(self) -> None:
@@ -102,8 +106,8 @@ class MacCheckTest(unittest.TestCase):
         self.assertEqual((found["GATE_BASE"], found["CARGO_PROFILE_DEV_DEBUG"]), ("abc", "0"))
         self.assertIn(f"  COVERAGE_EXCLUSIONS: '{found['COVERAGE_EXCLUSIONS']}'\n", WORKFLOW)
 
-    def check(self, job, scope, wait=None, fails=None, commits=({"head": "h", "base": "abc", "tree": "t"},) * 2, xcode="Xcode 27.3"):
-        ran = []
+    def check(self, job, scope, wait=None, fails=None, commits=({"head": "h", "base": "abc", "tree": "t"},) * 2, xcode="Xcode 27.3", ran=None):
+        ran = [] if ran is None else ran
 
         def start(command, folder):
             ran.append(command[-1] if command[0] == "bash" else command[1])
@@ -138,6 +142,15 @@ class MacCheckTest(unittest.TestCase):
         with self.assertRaises(subprocess.CalledProcessError):
             self.check("macos-liquid", EVERYTHING, fails="LiquidKey")
         self.assertEqual(dict(os.environ), before)
+
+    def test_what_github_runs_after_a_failure_runs_only_then(self) -> None:
+        ran, result = self.check("macos-liquid", EVERYTHING)
+        self.assertNotIn("native_test_failures.py", "".join(ran))
+        self.assertNotIn("Say why the Liquid macOS app tests failed", json.dumps(result))
+        ran = []
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.check("macos-liquid", EVERYTHING, fails="LiquidKey", ran=ran)
+        self.assertEqual(["LiquidKey" in ran[-2], "native_test_failures.py" in ran[-1]], [True, True])
 
     def test_another_xcode_or_a_commit_that_changed_meanwhile_gives_no_result(self) -> None:
         with self.assertRaises(mac_check.Refused):
@@ -205,6 +218,8 @@ class MacCheckTest(unittest.TestCase):
             products = Path(folder, "build/macos-tests/Build/Products")
             products.mkdir(parents=True)
             (products / "Runner_older.xctestrun").write_bytes(plistlib.dumps({}))
+            older = Path(folder, "build/macos-tests.xcresult")
+            older.mkdir()
 
             def start(command, _):
                 started.append(command)
@@ -223,9 +238,11 @@ class MacCheckTest(unittest.TestCase):
             forget.side_effect = owned
             why = mac_check.app_tests(command, Path(folder), start, wait)
             forget.assert_called_once_with(products)
+            self.assertFalse(older.exists())
         options = ["-workspace", "macos/Runner.xcworkspace", "-scheme", "Runner", "-destination", "platform=macOS", "LIQUID_TEST_IDENTITY=.tests"]
         build = ["xcodebuild", "build-for-testing", *options, "-derivedDataPath", str(Path(folder, "build/macos-tests"))]
-        run = ["xcodebuild", "test-without-building", "-xctestrun", str(products / "Runner.xctestrun"), "-destination", "platform=macOS"]
+        run = ["xcodebuild", "test-without-building", "-xctestrun", str(products / "Runner.xctestrun"), "-destination", "platform=macOS",
+               "-resultBundlePath", "build/macos-tests.xcresult"]
         self.assertEqual(started, [build] if why else [build, run])
         return why
 
