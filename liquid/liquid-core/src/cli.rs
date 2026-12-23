@@ -187,6 +187,10 @@ impl<S: Store> Workspace<S> {
         };
         match self.authority(&actor) {
             Ok(_) => Ok(actor),
+            Err(Error::NoGrant) if self.starting(host, thread)? => Err(Failure::new(
+                "busy",
+                "Liquid is still handing this thread its row. Run the command again.",
+            )),
             Err(Error::NoGrant) => {
                 if self.request_agent_grant(&actor)? {
                     changed.push(Changed::Workspace);

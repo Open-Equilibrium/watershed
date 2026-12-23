@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/editing/line_text.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/code_block.dart';
 import 'package:liquid/src/workspace/paste.dart';
@@ -61,6 +62,33 @@ void main() {
       isTrue,
       reason: 'no move',
     );
+  });
+
+  testWidgets('a caret move keeps the colored code, and new text or another '
+      'language colors it again', (tester) async {
+    await kit.show(tester, [const CodePart('let x = 1;\nlet y = 2;')]);
+    await caretInCode(tester, 0);
+    LineText line(int at) => tester
+        .widgetList<LineText>(inside(code, find.byType(LineText)))
+        .toList()[at];
+    final first = line(0);
+    await caretInCode(tester, 4);
+    expect(line(0), same(first));
+    final field = linesIn(tester, code);
+    final laidOut = field.linesLaidOut;
+
+    await input(tester, valueOf('let xy = 1;\nlet y = 2;', 6));
+    expect(line(0).map.text, 'let xy = 1;');
+    expect(line(0).map.span(const TextStyle()).children, hasLength(1));
+    expect(field.linesLaidOut, laidOut + 1, reason: 'only the line typed in');
+
+    await tap(tester, find.text('Plain text'));
+    await typeInto(tester, find.byKey(const Key('language search')), 'rust');
+    await key(tester, .enter);
+    for (final at in [0, 1]) {
+      final shown = line(at).map.span(const TextStyle()).children!;
+      expect(shown.length, greaterThan(1));
+    }
   });
 
   testWidgets('the language picker filters and sets it', (tester) async {

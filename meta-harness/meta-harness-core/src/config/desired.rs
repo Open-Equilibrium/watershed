@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
-use super::{Blocks, Change, MAX_ENTRIES, MAX_SUMMARY, ValueKeys, check_text, json};
+use super::{Blocks, Change, MAX_ENTRIES, MAX_SUMMARY, ValueKeys, check_text, shared};
 use crate::store::failed;
 
 pub(crate) const SCHEMA: &str = "
@@ -224,9 +224,7 @@ pub(crate) fn baseline(db: &Connection, workspace: &str) -> Result<Blocks, Strin
     )
     .optional()
     .map_err(failed)?
-    .map_or(Ok(Blocks::default()), |text| {
-        serde_json::from_str(&text).map_err(|e| format!("The Meta-Harness store is damaged: {e}"))
-    })
+    .map_or(Ok(Blocks::default()), |text| shared::load(db, &text))
 }
 
 pub(crate) fn set_baseline(
@@ -236,7 +234,7 @@ pub(crate) fn set_baseline(
 ) -> Result<(), String> {
     db.execute(
         "INSERT OR REPLACE INTO baseline (workspace, blocks) VALUES (?1, ?2)",
-        params![workspace, json(blocks)],
+        params![workspace, shared::save(db, blocks)?],
     )
     .map(drop)
     .map_err(failed)

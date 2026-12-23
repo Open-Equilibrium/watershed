@@ -7,6 +7,8 @@ import 'package:intl/intl.dart';
 
 import '../after_build.dart';
 import '../controls.dart';
+import 'agent_cell.dart';
+import 'assign_notice.dart';
 import 'agent_review.dart';
 import '../menu.dart';
 import '../text.dart';
@@ -132,6 +134,7 @@ class _TableBlockState()
     insertBelow: (row) => unawaited(_insertRow(row)),
     removeRow: (row) => unawaited(_removeRow(row)),
     openRow: _openRow,
+    openAgent: (row) => openRowAgent(_state, _block, row),
     linkMenu: (field, row, done) => LinkMenu(
       key: ValueKey('link menu ${field.id}'),
       data: _data(_database!, _cells.numbers, _cells.days),
@@ -443,6 +446,7 @@ class _TableBlockState()
             child: Column(
               crossAxisAlignment: .stretch,
               children: [
+                AssignNotice(state: _state, table: _block),
                 if (widget.fullPage)
                   Padding(
                     padding: const .only(bottom: WsMetrics.space3),

@@ -101,6 +101,11 @@ async fn queued_messages_come_in_the_order_they_will_run_and_can_be_moved() {
                 waiting("r3", 3, Some(1)),
                 waiting("r4", 4, None),
             ],
+            "messages": [
+                {"id": "m-r2", "text": "two"},
+                {"id": "m-r3", "text": "three"},
+                {"id": "m-r4", "text": "four"},
+            ],
         })),
         1,
     )
@@ -152,4 +157,36 @@ async fn a_queued_message_that_loses_a_file_tells_its_turns_changed() {
     assert!(told.contains(&AgentEvent::TurnsChanged), "{told:?}");
     assert!(queued(&thread, 1).files.is_empty());
     assert_eq!(thread.snapshot().turns[0].status, TurnStatus::Queued);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_queued_message_is_listed_only_once_its_text_is_known_and_holds_the_thread_from_the_start()
+ {
+    let (fake, thread) = follow(
+        projection(json!({
+            "runs": [run("r1", 1, "completed", "m-r1")],
+            "messages": [{"id": "m-r1", "text": "go"}],
+        })),
+        1,
+    )
+    .await;
+    assert!(thread.idle());
+    let (_, mut events) = thread.subscribe();
+    fake.push(
+        SUBSCRIBE,
+        vec![event(2, "run.created", waiting("r2", 2, None))],
+    );
+    until_sequence(&fake, &mut events, 3).await;
+    assert_eq!(order(&thread), [1]);
+    assert!(!thread.idle());
+
+    let message = json!({"id": "m-r2", "text": "next", "createdBy": "agent",
+        "scheduledTaskId": "task-1"});
+    fake.push(SUBSCRIBE, vec![event(4, "message.updated", message)]);
+    let told = until_sequence(&fake, &mut events, 5).await;
+    assert!(told.contains(&AgentEvent::TurnsChanged), "{told:?}");
+    assert_eq!(order(&thread), [1, 2]);
+    assert_eq!(thread.snapshot().turns[1].prompt, "next");
+    let task = "task-1".to_owned();
+    assert_eq!(queued(&thread, 2).source, QueuedSource::Routine { task });
 }

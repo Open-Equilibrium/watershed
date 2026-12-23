@@ -187,13 +187,13 @@ fn an_agent_change_waits_as_a_proposal_until_a_person_decides() {
 }
 
 #[test]
-fn approving_a_proposal_announces_each_write_once_with_what_its_automation_changed() {
-    for (name, events) in [("Log", 1), ("Asked", 2)] {
-        announced_once_per_write(name, events);
+fn each_write_is_announced_once_with_what_its_automation_changed() {
+    for (name, asked) in [("Log", 0), ("Asked", 1)] {
+        announced_once_per_write(name, asked);
     }
 }
 
-fn announced_once_per_write(name: &str, events: usize) {
+fn announced_once_per_write(name: &str, own: usize) {
     let space = Space::new(&format!("proposal-automation-{name}"));
     let asked = space.table("Asked");
     let log = if name == "Asked" {
@@ -228,9 +228,14 @@ fn announced_once_per_write(name: &str, events: usize) {
         },
     );
     let before = heard.lock().unwrap().len();
+    let rows = || space.find(query!(Rows, block = &log)).count as usize;
     space.approve(proposals(&space).remove(0).id).unwrap();
-    assert_eq!(space.find(query!(Rows, block = &log)).count, events as i64);
-    assert_eq!(heard.lock().unwrap().len(), before + events, "{name}");
+    assert_eq!(rows(), own);
+    assert_eq!(heard.lock().unwrap().len(), before + own, "{name}");
+    assert!(space.entries(every_entry()).remove(0).quiet);
+    space.row(&asked);
+    assert_eq!(rows(), own * 2 + 1);
+    assert_eq!(heard.lock().unwrap().len(), before + own * 2 + 1, "{name}");
 }
 
 #[test]

@@ -10,12 +10,13 @@ use liquid_core::{
     MAX_CONDITIONS,
     Match::*,
     Mutation::{self, *},
-    OptionId, Place, RowId, Sensitive,
+    Operation, OptionId, Permission, Place, RowId, Sensitive,
     Step::{self, Notify, Set},
     Target, Template,
     Trigger::{self, *},
     Value,
 };
+use serde_json::json;
 
 fn notify(message: &str) -> Step {
     Notify {
@@ -687,4 +688,58 @@ fn a_removed_title_field_does_not_stop_a_step_that_fills_the_page_of_the_row() {
     });
     let on: Vec<bool> = b.w.automations().unwrap().iter().map(|a| a.on).collect();
     assert_eq!(on, [true, false]);
+}
+
+#[test]
+fn only_a_persons_change_starts_an_automation() {
+    let mut b = Budget::new();
+    let review = Set {
+        field: b.category.clone(),
+        value: Select(b.review.clone()),
+    };
+    for trigger in [RowAdded(b.t.clone()), b.changed(&b.amount)] {
+        create(&mut b.w, rule(trigger, vec![], vec![review.clone()])).unwrap();
+    }
+    let runs = |w: &mut Workspace| {
+        let kept = w.history(None, 200).unwrap();
+        let run = |a: &&liquid_core::Action| matches!(a.operation, Operation::Run { .. });
+        kept.iter().filter(run).count()
+    };
+    let scribe = scribe(&mut b.w, Template::CanManage);
+    let mut liq = |command: &str, args| b.w.cli(scribe.clone(), command, args).unwrap().0;
+    let added = liq("row add", json!({"table": "Expenses", "set": ["Amount=1"]}));
+    let set = json!({"table": "Expenses", "row": added["row"], "set": ["Amount=2"]});
+    liq("row set", set);
+    assert_eq!(runs(&mut b.w), 0);
+    assert!(entries(&mut b.w)[..2].iter().all(|entry| entry.quiet));
+
+    let suggest = Grant {
+        target: Target::Workspace,
+        allows: SUGGEST,
+    };
+    let suggest = role(&mut b.w, vec![suggest], vec![]);
+    set_agent_role(&mut b.w, suggest);
+    let set = json!({"table": "Expenses", "row": added["row"], "set": ["Amount=3"]});
+    b.w.cli(scribe, "row set", set).unwrap();
+    let held = b.w.proposals().unwrap().remove(0).id;
+    let approved = b.w.approve(&owner(), &Permission::Owner, &held).unwrap();
+    assert!(approved.ran.is_empty());
+    b.w.undo(&owner()).unwrap().unwrap();
+    b.w.redo(&owner()).unwrap().unwrap();
+    assert_eq!(runs(&mut b.w), 0);
+
+    let row = RowId::parse(added["row"].as_str().unwrap()).unwrap();
+    let amount = b.amount.clone();
+    assert_eq!(b.set(&row, &amount, Number(4.)).ran.len(), 1);
+    assert!(!entries(&mut b.w)[1].quiet);
+    let added = AddRow {
+        block: b.t.clone(),
+        place: Place::Last,
+        cells: Vec::new(),
+    };
+    let added = apply(&mut b.w, added).unwrap();
+    assert_eq!(added.ran.len(), 1, "a person's new row starts one too");
+    let rows = b.w.rows(&b.t, &all()).unwrap().rows;
+    let review = Select(b.review.clone());
+    assert_eq!(rows.last().unwrap().cell(&b.category), Some(&review));
 }
