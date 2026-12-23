@@ -99,9 +99,6 @@ jobs:
         name: Finish the setup
         wait-all:
 
-      - name: Run repository tooling tests
-        run: node scripts/gate.mjs --ci python
-
       - name: Install check tools
         uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
@@ -155,6 +152,9 @@ jobs:
 
       - name: Render HTML docs
         run: node scripts/check-html-render.mjs
+
+      - name: Run repository tooling tests
+        run: node scripts/gate.mjs --ci python
 
       - name: Check documentation links
         shell: pwsh

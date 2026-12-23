@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/provider_update_pill.dart';
+import 'package:liquid/src/agent/update_all_dialog.dart';
 import 'package:liquid/src/rust/api/host_notices.dart';
 import 'package:liquid/src/rust/api/session.dart';
+import 'package:liquid/src/session/host_notices.dart';
 import 'package:liquid/src/settings/providers_pane.dart';
 
 import 'chat_kit.dart';
@@ -24,7 +26,7 @@ BridgeProviderUpdate _update(
   name: name,
   version: '1.3.0',
   latest: '1.4.0',
-  canUpdate: true,
+  canUpdate: state != .succeeded,
   state: state,
   finishedMs: at,
   message: message,
@@ -47,6 +49,8 @@ const _running = BridgeUpdateState.running;
 const _done = BridgeUpdateState.succeeded;
 const _failed = BridgeUpdateState.failed;
 
+String _name(String? address) => address ?? 'This Mac';
+
 final _pill = find.byKey(const Key('provider-update'));
 
 void main() {
@@ -68,11 +72,11 @@ void main() {
     return bench.host;
   }
 
-  testWidgets('an update shows while it runs and leaves soon after it '
-      'succeeded', (tester) async {
+  testWidgets('an update shows once it is available and while it runs, and '
+      'leaves soon after it succeeded', (tester) async {
     final host = await showSidebar(tester);
     await tell(tester, host, [_update(_idle)]);
-    expectNone(_pill);
+    expectOne(inside(_pill, find.text('Updates for This Mac')));
     await tell(tester, host, [_update(_running)]);
     expectOne(inside(_pill, find.text('Updating Codex')));
     await tell(tester, host, [_update(_done, at: 5)]);
@@ -82,10 +86,12 @@ void main() {
   });
 
   testWidgets('a failed update stays until it is dismissed, and what ended '
-      'before the host was connected stays quiet', (tester) async {
+      'before the host was connected is only an available update', (
+    tester,
+  ) async {
     final host = await showSidebar(tester);
     await tell(tester, host, [_update(_failed, at: 1)]);
-    expectNone(_pill);
+    expectOne(inside(_pill, find.text('Updates for This Mac')));
     await tell(tester, host, [_update(_failed, at: 2)]);
     expectOne(inside(_pill, find.text('Codex v1.4.0 update failed')));
     await tap(tester, find.byTooltip('Dismiss until provider status changes'));
@@ -94,7 +100,7 @@ void main() {
     expectOne(_pill);
 
     await tap(tester, inside(_pill, find.textContaining('update failed')));
-    expectOne(find.byType(ProvidersPane));
+    expectOne(inside(find.byType(UpdateAllDialog), find.text('Retry')));
   });
 
   testWidgets('an update that failed while the sidebar was hidden is told when '
@@ -119,14 +125,18 @@ void main() {
   });
 
   test('updates of several providers are told together, a provider once', () {
-    final running = updateNotice({
-      null: [
-        _update(_running, instance: 'codex-work'),
-        _update(_running),
-        _update(_running, driver: 'claudeAgent', name: 'Claude'),
-        _update(_failed, driver: 'pi', name: 'Pi', at: 9),
-      ],
-    }, const {});
+    final running = updateNotice(
+      {
+        null: [
+          _update(_running, instance: 'codex-work'),
+          _update(_running),
+          _update(_running, driver: 'claudeAgent', name: 'Claude'),
+          _update(_failed, driver: 'pi', name: 'Pi', at: 9),
+        ],
+      },
+      const {},
+      nameOf: _name,
+    );
     expect(running!.title, 'Updating 2 providers');
     expect(running.description, 'Codex and Claude updates are in progress.');
 
@@ -137,11 +147,19 @@ void main() {
         _update(.unchanged, driver: 'fx', name: 'fx', at: 4),
       ],
     };
-    final failed = updateNotice(hosts, const {});
+    final failed = updateNotice(hosts, const {}, nameOf: _name);
     expect(failed!.tone, UpdateTone.error);
     expect(failed.description, 'No npm.');
-    expect(failed.address, 'box');
-    final next = updateNotice(hosts, failed.keys);
+    expect(failed.title, 'box failed');
+    expect(
+      updateNotice(hosts, failed.keys, nameOf: _name)!.tone,
+      UpdateTone.available,
+    );
+
+    final one = {'box': hosts['box']!};
+    final newest = updateNotice(one, const {}, nameOf: _name);
+    expect(newest!.title, 'Pi v1.4.0 update failed');
+    final next = updateNotice(one, newest.keys, nameOf: _name);
     expect(next!.title, 'fx still needs an update');
     expect(
       next.description,
@@ -151,17 +169,23 @@ void main() {
 
   group('the providers page', () {
     late FakeAgentHost host;
-    final news = ValueNotifier(0);
+    late HostNotices notices;
 
     Future<void> show(WidgetTester tester, BridgeProviderUpdate update) {
       host = FakeAgentHost()..providerStatusList = [_status(update)];
+      notices = HostNotices()..put(null, BridgeHostNotices(updates: [update]));
       return pumpApp(
         tester,
         Scaffold(
-          body: ProvidersPane(host: host, updates: news),
+          body: ProvidersPane(host: host, notices: notices),
         ),
         size: const Size(1250, 1800),
       );
+    }
+
+    void tellNow(BridgeProviderUpdate update) {
+      host.providerStatusList = [_status(update)];
+      notices.put(null, BridgeHostNotices(updates: [update]));
     }
 
     testWidgets('updates a provider on request and tells what went wrong', (
@@ -184,7 +208,7 @@ void main() {
 
       host.failures['updateProvider'] = 'offline';
       await tap(tester, find.text('Update now'));
-      expectOne(find.text('Could not update Codex: offline'));
+      expectOne(find.text('Could not update Codex: offline.'));
     });
 
     testWidgets('forgets a lost answer once the host tells how the update '
@@ -192,9 +216,8 @@ void main() {
       await show(tester, _update(_idle));
       host.failures['updateProvider'] = 'offline';
       await tap(tester, find.text('Update now'));
-      expectOne(find.text('Could not update Codex: offline'));
-      host.providerStatusList = [_status(_update(_done, at: 5))];
-      news.value++;
+      expectOne(find.text('Could not update Codex: offline.'));
+      tellNow(_update(_done, at: 5));
       await tester.pumpAndSettle();
       expectNone(find.textContaining('Could not update'));
     });
@@ -206,8 +229,7 @@ void main() {
           Completer<void>();
       await tap(tester, find.text('Choose model'));
       await tap(tester, find.text('Claude Opus 5.5').last);
-      host.providerStatusList = [_status(_update(_running))];
-      news.value++;
+      tellNow(_update(_running));
       await tester.pumpAndSettle();
       expectOne(find.text('Updating'));
       expectOne(find.text('Claude Opus 5.5'));
@@ -218,8 +240,7 @@ void main() {
 
     testWidgets('follows an update that runs on the host', (tester) async {
       await show(tester, _update(_idle));
-      host.providerStatusList = [_status(_update(_running))];
-      news.value++;
+      tellNow(_update(_running));
       await tester.pumpAndSettle();
       expectOne(find.text('Updating'));
     });

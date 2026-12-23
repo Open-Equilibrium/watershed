@@ -1,0 +1,682 @@
+=== sizing widths=400,240
+.w { width: 200px; }
+.h { height: 40px; }
+.both { width: 60px; height: 60px; }
+.full { width: 100%; }
+.block { display: block; }
+.auto { width: 50%; height: auto; }
+---
+<div className="page">
+  <div><svg><rect x="0" y="0" width="100" height="50" fill="#f00" /></svg></div>
+  <div><svg viewBox="0 0 100 50"><rect x="0" y="0" width="100" height="50" fill="#f00" /></svg></div>
+  <div>
+    <svg className="w" viewBox="0 0 100 50"><rect x="0" y="0" width="100" height="50" fill="#f00" /></svg>
+  </div>
+  <div>
+    <svg className="h" viewBox="0 0 100 50"><rect x="0" y="0" width="100" height="50" fill="#f00" /></svg>
+  </div>
+  <div>
+    <svg className="both" viewBox="0 0 100 50"><rect x="0" y="0" width="100" height="50" fill="#f00" /></svg>
+  </div>
+  <div>
+    <svg className="full" viewBox="0 0 100 50"><rect x="0" y="0" width="100" height="50" fill="#f00" /></svg>
+  </div>
+  <svg className="block" viewBox="0 0 100 50" width="80" height="30"><rect x="0" y="0" width="100" height="50" fill="#f00" /></svg>
+  <div>
+    <svg className="auto" viewBox="0 0 100 50"><rect x="0" y="0" width="100" height="50" fill="#f00" /></svg>
+  </div>
+</div>
+
+=== sizing-in-flex
+.row { display: flex; align-items: center; gap: 10px; width: 200px; }
+.icon { width: 24px; height: 24px; flex: none; }
+.chart { flex: 1; min-width: 0; }
+---
+<div className="page">
+  <div className="row">
+    <svg className="icon" viewBox="0 0 100 50"><rect x="0" y="0" width="100" height="50" fill="#f00" /></svg>
+    xx
+  </div>
+  <div className="row">
+    <svg className="chart" viewBox="0 0 100 50"><rect x="0" y="0" width="100" height="50" fill="#f00" /></svg>
+    <div className="b" />
+  </div>
+</div>
+
+=== aspect paint=5
+.a { width: 60px; height: 60px; display: block; background: #ccc; }
+---
+<div className="page">
+  <svg className="a" viewBox="0 0 100 50" preserveAspectRatio="xMinYMin meet"><rect x="0" y="0" width="50" height="50" fill="#f00" /><rect x="50" y="0" width="50" height="50" fill="#00f" /></svg>
+</div>
+
+=== aspect-slice paint=5
+.a { width: 60px; height: 60px; display: block; background: #ccc; }
+---
+<div className="page">
+  <svg className="a" viewBox="0 0 100 50" preserveAspectRatio="xMidYMid slice"><rect x="0" y="0" width="50" height="50" fill="#f00" /><rect x="50" y="0" width="50" height="50" fill="#00f" /></svg>
+</div>
+
+=== aspect-none paint=5
+.a { width: 60px; height: 60px; display: block; background: #ccc; }
+---
+<div className="page">
+  <svg className="a" viewBox="0 0 100 50" preserveAspectRatio="none"><rect x="0" y="0" width="50" height="50" fill="#f00" /><rect x="50" y="0" width="50" height="50" fill="#00f" /></svg>
+</div>
+
+=== shapes paint=5
+svg { width: 200px; height: 200px; display: block; }
+---
+<div className="page">
+  <svg viewBox="0 0 100 100">
+    <rect x="5" y="5" width="20" height="20" rx="5" fill="#f00" />
+    <circle cx="45" cy="15" r="10" fill="#0f0" />
+    <ellipse cx="75" cy="15" rx="15" ry="8" fill="#00f" />
+    <line x1="5" y1="35" x2="95" y2="35" stroke="#f00" strokeWidth="4" />
+    <polyline points="5,60 25,45 45,60" fill="none" stroke="#00f" strokeWidth="4" />
+    <polygon points="55,60 75,45 95,60" fill="#ff0" />
+    <path d="M5 70h20v20h-20z M10 75v10h10v-10z" fill="#f0f" fillRule="evenodd" />
+    <path d="M40 90a15 15 0 0 1 30 0Q80 60 95 90T95 95L40 95Z" fill="#088" />
+  </svg>
+</div>
+
+=== paint-css paint=5
+svg { width: 120px; height: 120px; display: block; }
+.a { fill: #f00; stroke: #00f; stroke-width: 4; }
+.b { fill: none; stroke: #0f0; stroke-width: 10px; stroke-linecap: round; }
+.c { fill: rgb(0 0 255 / 50%); fill-opacity: 0.5; stroke: #000; stroke-opacity: 0.5; stroke-width: 6; }
+.g { fill: #f0f; }
+.rule { fill-rule: evenodd; }
+---
+<div className="page">
+  <svg viewBox="0 0 60 60">
+    <rect className="a" x="4" y="4" width="20" height="20" />
+    <line className="b" x1="34" y1="14" x2="54" y2="14" />
+    <rect className="c" x="4" y="34" width="20" height="20" />
+    <g className="g"><path className="rule" d="M32 32h24v24h-24z M38 38h12v12h-12z" /></g>
+  </svg>
+</div>
+
+=== stroke-linecap paint=2
+svg { width: 80px; height: 40px; display: block; }
+polyline { fill: #0f0; stroke: #f00; stroke-width: 10; }
+.v1 { stroke-linecap: butt; }
+.v2 { stroke-linecap: round; }
+.v3 { stroke-linecap: square; }
+---
+<div className="page">
+  <div className="row v1"><svg viewBox="0 0 80 40"><polyline points="15,30 40,10 65,30 20,18 60,18" /></svg></div>
+  <div className="row v2"><svg viewBox="0 0 80 40"><polyline points="15,30 40,10 65,30 20,18 60,18" /></svg></div>
+  <div className="row v3"><svg viewBox="0 0 80 40"><polyline points="15,30 40,10 65,30 20,18 60,18" /></svg></div>
+</div>
+
+=== stroke-linejoin paint=2
+svg { width: 80px; height: 40px; display: block; }
+polyline { fill: #0f0; stroke: #f00; stroke-width: 10; }
+.v1 { stroke-linejoin: miter; }
+.v2 { stroke-linejoin: round; }
+.v3 { stroke-linejoin: bevel; }
+---
+<div className="page">
+  <div className="row v1"><svg viewBox="0 0 80 40"><polyline points="15,30 40,10 65,30 20,18 60,18" /></svg></div>
+  <div className="row v2"><svg viewBox="0 0 80 40"><polyline points="15,30 40,10 65,30 20,18 60,18" /></svg></div>
+  <div className="row v3"><svg viewBox="0 0 80 40"><polyline points="15,30 40,10 65,30 20,18 60,18" /></svg></div>
+</div>
+
+=== fill-rule paint=2
+svg { width: 80px; height: 40px; display: block; }
+polyline { fill: #0f0; stroke: #f00; stroke-width: 0; }
+.v1 { fill-rule: nonzero; }
+.v2 { fill-rule: evenodd; }
+---
+<div className="page">
+  <div className="row v1"><svg viewBox="0 0 80 40"><polyline points="15,30 40,10 65,30 20,18 60,18" /></svg></div>
+  <div className="row v2"><svg viewBox="0 0 80 40"><polyline points="15,30 40,10 65,30 20,18 60,18" /></svg></div>
+</div>
+
+=== dashes paint=5
+svg { width: 120px; height: 60px; display: block; }
+line { stroke: #f00; stroke-width: 8; }
+.a { stroke-dasharray: 20 10; }
+.b { stroke-dasharray: 20, 10; stroke-dashoffset: 10; }
+.c { stroke-dasharray: none; }
+---
+<div className="page">
+  <svg viewBox="0 0 120 60">
+    <line className="a" x1="0" y1="10" x2="120" y2="10" />
+    <line className="b" x1="0" y1="30" x2="120" y2="30" />
+    <line className="c" x1="0" y1="50" x2="120" y2="50" />
+  </svg>
+</div>
+
+=== gradients paint=10
+svg { width: 120px; height: 60px; display: block; }
+.stop { stop-color: #0f0; stop-opacity: 0.5; }
+.sky { fill: url(#one); }
+---
+<div className="page">
+  <svg viewBox="0 0 120 60">
+    <defs>
+      <linearGradient id="one"><stop offset="0" stopColor="#f00" /><stop offset="1" stopColor="#00f" /></linearGradient>
+      <radialGradient id="two"><stop offset="0" stopColor="#f00" /><stop offset="100%" className="stop" /></radialGradient>
+      <linearGradient id="three" x1="0" y1="0" x2="0" y2="60" gradientUnits="userSpaceOnUse"><stop offset="0" stopColor="#f00" /><stop offset="1" stopColor="#00f" /></linearGradient>
+    </defs>
+    <rect className="sky" x="0" y="0" width="40" height="60" />
+    <rect x="40" y="0" width="40" height="60" fill="url(#two)" />
+    <rect x="80" y="0" width="40" height="60" fill="url(#three)" />
+  </svg>
+</div>
+
+=== text-anchor paint=5
+svg { width: 100px; height: 30px; display: block; }
+text { font-size: 20px; fill: #f00; }
+.v1 { text-anchor: start; }
+.v2 { text-anchor: middle; }
+.v3 { text-anchor: end; }
+---
+<div className="page">
+  <div className="row v1"><svg viewBox="0 0 100 30"><text x="50" y="20">xp</text></svg></div>
+  <div className="row v2"><svg viewBox="0 0 100 30"><text x="50" y="20">xp</text></svg></div>
+  <div className="row v3"><svg viewBox="0 0 100 30"><text x="50" y="20">xp</text></svg></div>
+</div>
+
+=== transforms paint=5
+svg { width: 120px; height: 120px; display: block; }
+.css { transform: translate(60px, 60px); fill: #00f; }
+.turn { transform: rotate(45deg); transform-origin: 20px 90px; fill: #0f0; }
+---
+<div className="page">
+  <svg viewBox="0 0 120 120">
+    <g transform="translate(20 20) scale(2)"><rect x="0" y="0" width="10" height="10" fill="#f00" /></g>
+    <rect className="css" x="0" y="0" width="20" height="20" />
+    <rect className="turn" x="10" y="80" width="20" height="20" />
+  </svg>
+</div>
+
+=== current-colour paint=10
+.a { color: #f00; width: 40px; height: 40px; display: block; }
+---
+<div className="page">
+  <svg className="a" viewBox="0 0 10 10"><rect x="0" y="0" width="10" height="10" fill="currentColor" /></svg>
+  <svg className="a" viewBox="0 0 10 10"><rect x="0" y="0" width="10" height="10" /></svg>
+</div>
+
+=== overflow paint=5
+.a { width: 40px; height: 40px; display: block; margin: 20px; }
+.shown { overflow: visible; }
+---
+<div className="page">
+  <svg className="a" viewBox="0 0 40 40"><rect x="-10" y="10" width="60" height="20" fill="#f00" /></svg>
+  <svg className="a shown" viewBox="0 0 40 40"><rect x="-10" y="10" width="60" height="20" fill="#f00" /></svg>
+</div>
+
+=== marker paint=2
+svg { width: 200px; height: 100px; display: block; }
+---
+<div className="page">
+  <svg viewBox="0 0 200 100">
+  <defs>
+    <marker id="tip" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#f00" /></marker>
+    <marker id="dot" refX="5" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse"><circle cx="5" cy="5" r="5" fill="#0f0" /></marker>
+  </defs>
+  <line x1="20" y1="20" x2="100" y2="20" stroke="#00f" strokeWidth="5" markerStart="url(#tip)" markerEnd="url(#tip)" />
+  <polyline points="20,80 60,50 100,80" fill="none" stroke="#00f" strokeWidth="2" markerMid="url(#dot)" />
+  <path d="M150 20v60" stroke="#00f" strokeWidth="5" markerEnd="url(#tip)" />
+  </svg>
+</div>
+
+=== marker-css paint=2
+svg { width: 200px; height: 100px; display: block; }
+line { marker-end: url(#tip); marker-start: url(#dot); stroke: #00f; stroke-width: 5; }
+---
+<div className="page">
+  <svg viewBox="0 0 200 100">
+  <defs>
+    <marker id="tip" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#f00" /></marker>
+    <marker id="dot" refX="5" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse"><circle cx="5" cy="5" r="5" fill="#0f0" /></marker>
+  </defs>
+  <line x1="20" y1="20" x2="100" y2="20" />
+  </svg>
+</div>
+
+=== marker-turns paint=2
+svg { width: 300px; height: 200px; display: block; }
+path, polyline, polygon, line { fill: none; stroke: #00f; stroke-width: 2; }
+.all { marker: url(#tip); }
+.none { marker: none; }
+.arrow { fill: #f00; stroke: none; marker: none; }
+.mid { marker-mid: url(#tip); }
+.shown { overflow: visible; }
+---
+<div className="page">
+  <svg viewBox="0 0 300 200">
+    <defs>
+      <marker id="tip" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="8" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" className="arrow" /></marker>
+      <marker id="fixed" refX="2" markerWidth="6" markerHeight="6" orient="90"><rect width="6" height="3" fill="#0a0" /></marker>
+      <marker id="wide" className="shown" markerWidth="4" markerHeight="4" markerUnits="userSpaceOnUse"><rect width="12" height="8" fill="#0a0" /></marker>
+    </defs>
+    <path className="all" d="M20 20h40v40h-40" />
+    <path className="all" d="M100 20c40 0 40 40 0 40s-20 20 30 20" />
+    <path className="all" d="M160 20q30 40 60 0t30 30" />
+    <path className="all" d="M20 100a30 20 0 0 1 60 0" />
+    <path className="all" d="M100 100h40v30zM160 100l20 20" />
+    <polygon className="all" points="210,100 250,100 230,130" />
+    <polyline className="mid" points="20,150 50,180 80,150 110,180" />
+    <line x1="130" y1="160" x2="170" y2="160" markerStart="url(#fixed)" markerEnd="url(#wide)" />
+    <line className="none" x1="200" y1="160" x2="240" y2="160" markerEnd="url(#tip)" />
+  </svg>
+</div>
+
+=== text-baselines paint=5
+svg { width: 240px; height: 120px; display: block; }
+text { font-size: 20px; }
+.v5 { dominant-baseline: central; }
+---
+<div className="page">
+  <svg viewBox="0 0 240 120">
+    <text x="0" y="30" fill="#f00">xp</text>
+    <text x="40" y="30" fill="#f00" dominantBaseline="middle">xp</text>
+    <text x="80" y="30" fill="#f00" dominantBaseline="hanging">xp</text>
+    <text x="120" y="30" fill="#f00" dominantBaseline="text-before-edge">xp</text>
+    <text x="160" y="30" fill="#f00" dominantBaseline="text-after-edge">xp</text>
+    <text className="v5" x="200" y="30" fill="#f00">xp</text>
+    <text x="0" y="90" fill="#00f" dominantBaseline="mathematical">xp</text>
+    <text x="40" y="90" fill="#00f" dominantBaseline="ideographic">xp</text>
+  </svg>
+</div>
+
+=== text-places paint=5
+svg { width: 240px; height: 160px; display: block; }
+text { font-size: 20px; }
+---
+<div className="page">
+  <svg viewBox="0 0 120 80">
+    <text x="0 30 70" y="20 30" fill="#f00">xpxx</text>
+    <text x="50%" y="50%" fill="#00f" textAnchor="middle">xx</text>
+    <text x="10" y="60" dx="5 5 5" dy="1em" fill="#080" letterSpacing="4">xxxx</text>
+  </svg>
+</div>
+
+=== text-brushes paint=5
+svg { width: 240px; height: 160px; display: block; }
+text { font-size: 40px; }
+---
+<div className="page">
+  <svg viewBox="0 0 240 160">
+    <defs><linearGradient id="hue"><stop offset="0" stopColor="#f00" /><stop offset="1" stopColor="#00f" /></linearGradient></defs>
+    <text x="0" y="40" fill="url(#hue)">xxx</text>
+    <text x="20" y="100" fill="#ff0" stroke="#00f" strokeWidth="6">xx</text>
+    <text x="140" y="100" fill="#ff0" stroke="#00f" strokeWidth="6" paintOrder="stroke">xx</text>
+    <text x="20" y="150" fill="none" stroke="#080" strokeWidth="4" strokeLinejoin="round">xx</text>
+  </svg>
+</div>
+
+=== gradient-focus paint=10
+svg { width: 240px; height: 80px; display: block; }
+---
+<div className="page">
+  <svg viewBox="0 0 240 80">
+    <defs>
+      <radialGradient id="one" fx="0.25" fy="25%"><stop offset="0" stopColor="#f00" /><stop offset="1" stopColor="#00f" /></radialGradient>
+      <radialGradient id="two" r="0.2" spreadMethod="reflect"><stop offset="0" stopColor="#f00" /><stop offset="1" stopColor="#00f" /></radialGradient>
+      <linearGradient id="three" x2="0.25" spreadMethod="repeat"><stop offset="0" stopColor="#f00" /><stop offset="1" stopColor="#00f" /></linearGradient>
+    </defs>
+    <rect width="80" height="80" fill="url(#one)" />
+    <rect x="80" width="80" height="80" fill="url(#two)" />
+    <rect x="160" width="80" height="80" fill="url(#three)" />
+  </svg>
+</div>
+
+=== stroke-widths paint=5
+svg { width: 240px; height: 120px; display: block; }
+---
+<div className="page">
+  <svg viewBox="0 0 120 60">
+    <line x1="5" y1="5" x2="115" y2="5" stroke="#f00" strokeWidth="4" vectorEffect="non-scaling-stroke" />
+    <path d="M5 15H115" stroke="#00f" strokeWidth="4" strokeDasharray="8 4" vectorEffect="non-scaling-stroke" />
+    <path d="M10 50L20 30L30 50" fill="none" stroke="#080" strokeWidth="6" strokeMiterlimit="2" />
+    <path d="M50 50L60 30L70 50" fill="none" stroke="#080" strokeWidth="6" />
+    <rect x="90" y="30" width="20" height="20" fill="#ff0" stroke="#f0f" strokeWidth="6" paintOrder="stroke" />
+  </svg>
+</div>
+
+=== geometry paint=5
+svg { width: 240px; height: 120px; display: block; }
+.dot { cx: 30px; cy: 25%; r: 20px; }
+.box { width: 25%; height: 40px; rx: 10px; }
+.bent { d: path("M20 70h40v20z"); }
+---
+<div className="page">
+  <svg viewBox="0 0 240 120">
+    <circle className="dot" fill="#f00" />
+    <rect className="box" x="60" y="10" fill="#00f" />
+    <path className="bent" fill="#080" />
+    <circle cx="75%" cy="50%" r="10%" fill="#f0f" />
+    <rect x="140" y="60" width="30" height="50" ry="40" fill="#0ff" />
+    <line x1="0" y1="100%" x2="50%" y2="80%" stroke="#000" strokeWidth="1%" />
+  </svg>
+</div>
+
+=== crisp paint=1
+svg { width: 60px; height: 60px; display: block; }
+---
+<div className="page">
+  <svg viewBox="0 0 60 60" shapeRendering="crispEdges">
+    <rect x="5.3" y="5.3" width="20" height="20" fill="#f00" />
+    <rect x="30.6" y="30.6" width="20" height="20" fill="#00f" shapeRendering="auto" />
+  </svg>
+</div>
+
+=== pattern paint=5
+svg { width: 200px; height: 100px; display: block; }
+---
+<div className="page">
+  <svg viewBox="0 0 200 100">
+    <defs>
+      <pattern id="grid" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M10 0H0V10" fill="none" stroke="#00f" strokeWidth="2" /></pattern>
+      <pattern id="share" width="0.25" height="0.5"><circle cx="5" cy="10" r="4" fill="#f00" /></pattern>
+      <pattern id="turned" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="4" height="8" fill="#0a0" /></pattern>
+      <pattern id="moved" x="5" y="5" width="20" height="20" patternUnits="userSpaceOnUse"><rect x="0" y="0" width="10" height="10" fill="#f0f" /></pattern>
+      <pattern id="fit" width="20" height="20" viewBox="0 0 2 2" patternUnits="userSpaceOnUse"><rect width="1" height="1" /><rect x="1" y="1" width="1" height="1" fill="#ff0" /></pattern>
+      <pattern id="whole" width="0.5" height="0.5" patternContentUnits="objectBoundingBox"><rect width="0.25" height="0.25" fill="#088" /></pattern>
+    </defs>
+    <rect x="0" y="0" width="40" height="40" fill="url(#grid)" />
+    <rect x="50" y="0" width="40" height="40" fill="url(#share)" />
+    <circle cx="120" cy="20" r="20" fill="url(#turned)" />
+    <rect x="150" y="0" width="40" height="40" fill="url(#moved)" />
+    <rect x="0" y="50" width="40" height="40" fill="url(#fit)" />
+    <rect x="50" y="50" width="40" height="40" fill="url(#whole)" fillOpacity="0.5" />
+    <rect x="110" y="60" width="70" height="30" fill="none" stroke="url(#grid)" strokeWidth="10" />
+  </svg>
+</div>
+
+=== percentages paint=2
+svg { width: 200px; height: 100px; display: block; }
+---
+<div className="page">
+  <svg viewBox="0 0 200 100">
+    <defs>
+
+    </defs>
+    <rect width="50%" height="50%" fill="#f00" />
+    <circle cx="75%" cy="50%" r="10%" fill="#00f" />
+    <line x1="0" y1="90%" x2="100%" y2="90%" stroke="#0a0" strokeWidth="4" />
+  </svg>
+</div>
+
+=== gradient-spread paint=10
+svg { width: 200px; height: 100px; display: block; }
+---
+<div className="page">
+  <svg viewBox="0 0 200 100">
+    <defs>
+      <linearGradient id="a" x1="0.4" x2="0.6" spreadMethod="reflect"><stop offset="0" stopColor="#f00" /><stop offset="1" stopColor="#00f" /></linearGradient>
+      <linearGradient id="b" x1="0.4" x2="0.6" spreadMethod="repeat"><stop offset="0" stopColor="#f00" /><stop offset="1" stopColor="#00f" /></linearGradient>
+      <radialGradient id="c" fx="0.25" fy="0.4"><stop offset="0" stopColor="#ff0" /><stop offset="1" stopColor="#00f" /></radialGradient>
+    </defs>
+    <rect width="60" height="60" fill="url(#a)" />
+    <rect x="70" width="60" height="60" fill="url(#b)" />
+    <rect x="140" width="60" height="60" fill="url(#c)" />
+    <line x1="0" y1="80" x2="200" y2="80" stroke="url(#a)" strokeWidth="5" />
+  </svg>
+</div>
+
+=== stroke-details paint=2
+svg { width: 200px; height: 100px; display: block; }
+---
+<div className="page">
+  <svg viewBox="0 0 200 100">
+    <defs>
+
+    </defs>
+    <polyline points="10,40 30,10 50,40" fill="none" stroke="#f00" strokeWidth="6" strokeMiterlimit="1" />
+    <polyline points="70,40 74,10 78,40" fill="none" stroke="#f00" strokeWidth="4" strokeMiterlimit="20" />
+    <g transform="scale(4 1)"><rect x="25" y="10" width="15" height="30" fill="none" stroke="#00f" strokeWidth="4" vectorEffect="non-scaling-stroke" /></g>
+    <path d="M10.3 60.4l40.5 20.2v10.3z" fill="#0a0" shapeRendering="crispEdges" />
+    <g shapeRendering="crispEdges"><rect x="70.4" y="60.3" width="30.3" height="20.5" fill="#088" /></g>
+  </svg>
+</div>
+
+=== context-paint paint=2
+svg { width: 200px; height: 100px; display: block; }
+---
+<div className="page">
+  <svg viewBox="0 0 200 100">
+    <defs>
+      <marker id="tip" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0 0L10 5L0 10z" fill="context-stroke" /></marker>
+      <marker id="dot" refX="5" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse"><circle cx="5" cy="5" r="4" fill="context-fill" stroke="context-stroke" /></marker>
+    </defs>
+    <line x1="20" y1="20" x2="100" y2="20" stroke="#00f" strokeWidth="5" markerEnd="url(#tip)" />
+    <path d="M20 60h60l20 20" fill="#ff0" stroke="#f00" strokeWidth="2" markerStart="url(#dot)" markerMid="url(#dot)" markerEnd="url(#tip)" />
+    <rect x="150" y="10" width="20" height="20" fill="context-stroke" />
+  </svg>
+</div>
+
+=== filter-blur paint=5
+svg { width: 200px; height: 100px; display: block; }
+---
+<div className="page">
+  <svg viewBox="0 0 200 100">
+    <defs>
+      <filter id="f0" ><feGaussianBlur stdDeviation="4" /></filter>
+      <filter id="f1" colorInterpolationFilters="sRGB"><feGaussianBlur in="SourceGraphic" stdDeviation="6 0" /></filter>
+      <filter id="f2" ><feGaussianBlur in="SourceAlpha" stdDeviation="3" /></filter>
+      <filter id="f3" x="0" y="0" width="1" height="1"><feGaussianBlur stdDeviation="4" /></filter>
+    </defs>
+    <rect x="15" y="30" width="30" height="40" fill="#e04000" filter="url(#f0)" />
+    <rect x="65" y="30" width="30" height="40" fill="#e04000" filter="url(#f1)" />
+    <rect x="115" y="30" width="30" height="40" fill="#e04000" filter="url(#f2)" />
+    <rect x="165" y="30" width="30" height="40" fill="#e04000" filter="url(#f3)" />
+  </svg>
+</div>
+
+=== filter-shadow paint=5
+svg { width: 200px; height: 100px; display: block; }
+.sea { flood-color: #0a0; flood-opacity: 0.8; }
+---
+<div className="page">
+  <svg viewBox="0 0 200 100">
+    <defs>
+      <filter id="f0" ><feDropShadow dx="4" dy="4" stdDeviation="0" /></filter>
+      <filter id="f1" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="0" dy="4" stdDeviation="4" floodColor="#00f" floodOpacity="0.5" /></filter>
+      <filter id="f2" x="-1" y="-1" width="3" height="3"><feGaussianBlur in="SourceAlpha" stdDeviation="3" result="soft" /><feOffset in="soft" dx="3" dy="3" result="far" /><feMerge><feMergeNode in="far" /><feMergeNode in="SourceGraphic" /></feMerge></filter>
+      <filter id="f3" filterUnits="userSpaceOnUse" x="150" y="20" width="50" height="60"><feDropShadow dx="6" dy="0" stdDeviation="2" className="sea" /></filter>
+    </defs>
+    <rect x="15" y="30" width="30" height="40" fill="#e04000" filter="url(#f0)" />
+    <rect x="65" y="30" width="30" height="40" fill="#e04000" filter="url(#f1)" />
+    <rect x="115" y="30" width="30" height="40" fill="#e04000" filter="url(#f2)" />
+    <rect x="165" y="30" width="30" height="40" fill="#e04000" filter="url(#f3)" />
+  </svg>
+</div>
+
+=== filter-colour paint=2
+svg { width: 200px; height: 100px; display: block; }
+---
+<div className="page">
+  <svg viewBox="0 0 200 100">
+    <defs>
+      <filter id="f0" ><feColorMatrix type="saturate" values="0.2" /></filter>
+      <filter id="f1" colorInterpolationFilters="sRGB"><feColorMatrix type="hueRotate" values="90" /></filter>
+      <filter id="f2" colorInterpolationFilters="sRGB"><feColorMatrix values="0 0 1 0 0 0 1 0 0 0 1 0 0 0 0.2 0 0 0 0.5 0" /></filter>
+      <filter id="f3" ><feColorMatrix type="luminanceToAlpha" /></filter>
+    </defs>
+    <rect x="15" y="30" width="30" height="40" fill="#e04000" filter="url(#f0)" />
+    <rect x="65" y="30" width="30" height="40" fill="#e04000" filter="url(#f1)" />
+    <rect x="115" y="30" width="30" height="40" fill="#e04000" filter="url(#f2)" />
+    <rect x="165" y="30" width="30" height="40" fill="#e04000" filter="url(#f3)" />
+  </svg>
+</div>
+
+=== filter-morphology paint=2
+svg { width: 200px; height: 100px; display: block; }
+---
+<div className="page">
+  <svg viewBox="0 0 200 100">
+    <defs>
+      <filter id="f0" ><feMorphology operator="dilate" radius="2" /></filter>
+      <filter id="f1" ><feMorphology operator="erode" radius="4 8" /></filter>
+      <filter id="f2" ><feMorphology radius="3" /></filter>
+    </defs>
+    <rect x="15" y="30" width="30" height="40" fill="#e04000" filter="url(#f0)" />
+    <rect x="65" y="30" width="30" height="40" fill="#e04000" filter="url(#f1)" />
+    <rect x="115" y="30" width="30" height="40" fill="#e04000" filter="url(#f2)" />
+  </svg>
+</div>
+
+=== filter-group paint=5
+svg { width: 200px; height: 100px; display: block; }
+---
+<div className="page">
+  <svg viewBox="0 0 200 100">
+    <defs>
+      <filter id="f"><feDropShadow dx="3" dy="3" stdDeviation="1" /></filter>
+      <filter id="none"></filter>
+    </defs>
+    <g filter="url(#f)" opacity="0.5"><rect x="10" y="10" width="30" height="30" fill="#f00" /><circle cx="50" cy="40" r="15" fill="#0f0" stroke="#000" /></g>
+    <rect x="90" y="10" width="30" height="30" fill="#00f" filter="url(#lost)" />
+    <rect x="130" y="10" width="30" height="30" fill="#00f" filter="url(#none)" />
+    <rect x="10" y="70" width="30" height="20" fill="#00f" filter="blur(2px)" />
+    <line x1="60" y1="80" x2="120" y2="80" stroke="#f00" strokeWidth="6" filter="url(#f)" />
+  </svg>
+</div>
+
+=== text-paint paint=10
+svg { width: 200px; height: 100px; display: block; }
+---
+<div className="page">
+  <svg viewBox="0 0 200 100">
+    <defs>
+      <linearGradient id="a"><stop offset="0" stopColor="#f00" /><stop offset="1" stopColor="#00f" /></linearGradient>
+    </defs>
+    <text x="10" y="40" fontSize="30" fill="url(#a)">xxx</text>
+    <text x="110" y="40" fontSize="30" fill="#ff0" stroke="#00f" strokeWidth="2">xx</text>
+  </svg>
+</div>
+
+=== text-levels paint=5
+@font-face { font-family: "Hand Test"; src: url("./excalifont.ttf"); }
+svg { width: 330px; height: 190px; display: block; }
+text { font: 13px "Hand Test"; fill: #0f172a; }
+.small { font: 11px "Hand Test"; }
+.wide { font: 22px "Hand Test"; }
+.map { font: 11px "Hand Test"; paint-order: stroke; stroke: #ffffff; stroke-width: 3px; }
+---
+<div className="page">
+  <svg viewBox="0 0 390 224">
+    <g transform="translate(10 14)"><text x="60" y="22" textAnchor="middle" dominantBaseline="central">Gateway</text></g>
+    <text x="150" y="36" dominantBaseline="middle">Gateway</text>
+    <text x="250" y="36">Gateway</text>
+    <text className="small" x="10" y="70" dominantBaseline="central">Queue 12</text>
+    <text className="small" x="90" y="70" dominantBaseline="middle">Queue 12</text>
+    <text className="small" x="170" y="70" dominantBaseline="hanging">Queue 12</text>
+    <text className="small" x="250" y="70">Queue 12</text>
+    <text className="wide" x="10" y="110" dominantBaseline="central">Harbour</text>
+    <text className="wide" x="120" y="110" dominantBaseline="text-before-edge">Harbour</text>
+    <text className="wide" x="240" y="110" dominantBaseline="text-after-edge">Harbour</text>
+    <text className="map" x="20" y="180" transform="rotate(-20 20 180)">Old Town</text>
+    <text className="map" x="120" y="180" transform="rotate(-20 120 180)">Harbour</text>
+    <text className="map" x="220" y="180">Harbour</text>
+  </svg>
+</div>
+
+=== dashed-corners paint=2
+svg { display: block; fill: none; stroke: #336699; stroke-width: 2; }
+.a { stroke-dasharray: 6 4; }
+.b { stroke-dasharray: 9 5; stroke-dashoffset: 3; }
+---
+<svg width="140" height="70"><rect className="a" x="4" y="4" width="60" height="44" rx="12" /><rect className="b" x="72" y="6" width="56" height="50" rx="14" ry="8" /></svg>
+
+=== paths-with-mistakes paint=2
+svg { display: block; fill: none; stroke: #336699; stroke-width: 2; }
+---
+<svg width="180" height="40"><path d="M10 H30 V20" /><path d="M35 5 L50 10 60 V30 H65" /><path d="L70 5 90 20" /><path d="M95 5 H110 V20 z 8 9 L130 30" /><path d="M120 5 L130 20 NaN 40 L140 30" /><path d="M140 20a10 8 0 0120 0 10 8" /></svg>
+
+=== drawings-between-dots paint=1
+.page { padding: 3.3px 2.4px; } svg { display: block; background: #eeeeee; margin-bottom: 1.3px; }
+---
+<div className="page"><svg width="60.4" height="20.6" viewBox="0 0 60 20"><rect x="4" y="4" width="20" height="10" fill="#336699" /><path d="M30 4 H50 V16" fill="none" stroke="#993333" strokeWidth="2" /></svg><svg width="40.7" height="21" viewBox="0 0 80 40"><circle cx="20" cy="20" r="15" fill="#336699" /><rect x="50" y="5" width="20" height="30" fill="#339966" /></svg></div>
+
+=== rounded-drawings-cut-their-shapes paint=1
+.page { padding: 4px; } svg, img { display: block; width: 40px; height: 26px; margin-bottom: 4px; border-radius: 9px; background: #fff; }
+.a { border: 2px solid #369; } .b { padding: 3px; background: #dff; } .c { overflow: visible; } .d { border-radius: 50% 0 10px 4px; }
+---
+<div className="page"><svg className="a" viewBox="0 0 40 26"><rect width="40" height="26" fill="#fc0" /></svg><svg className="b" viewBox="0 0 40 26"><rect width="40" height="26" fill="#fc0" /></svg><svg className="c" viewBox="0 0 40 26"><rect width="40" height="26" fill="#fc0" /></svg><svg className="d" viewBox="0 0 40 26"><rect width="40" height="26" fill="#fc0" /></svg></div>
+
+=== small-letters-in-large-units paint=1
+svg { display: block; width: 120px; height: 90px; } text { font: 0.5px Ahem; fill: #369; paint-order: stroke; stroke: #c33; stroke-width: 0.1px; } .b { stroke: none; font-size: 0.5px; }
+---
+<div className="page"><svg viewBox="0 0 4 3" preserveAspectRatio="none"><text x="1" y="1" textAnchor="middle">X</text><text x="2.5" y="1" className="b">XX</text><text x="1" y="2" className="b" textAnchor="middle">X</text></svg></div>
+
+=== words-in-other-cases paint=1
+.page { padding: 4px; } text { font: 20px Ahem; fill: #222; } .u { text-transform: uppercase; } .l { text-transform: lowercase; } .c { text-transform: capitalize; }
+---
+<div className="page"><svg width="160" height="90"><text className="u" x="4" y="24">XppX pX</text><text className="l" x="4" y="50">PPxx PX</text><text className="c" x="4" y="76">ppx <tspan fill="#c33">pxp</tspan></text></svg></div>
+
+=== hard-edges-side-by-side paint=1
+.page { padding: 4.3px; } .m { shape-rendering: crispEdges; } .k rect { fill: rgba(200, 30, 60, 0.4); stroke: #246; stroke-width: 1.3; }
+---
+<div className="page"><svg className="m" width="87" height="45" viewBox="0 0 6 3"><rect x="0" y="0" width="1" height="1" /><rect x="1" y="0" width="1" height="1" /><rect x="2" y="1" width="1" height="1" /><rect x="3" y="1" width="1.02" height="1" /><rect x="4" y="1" width="1" height="1" /><rect x="4" y="2" width="1" height="1" /></svg><svg className="k" width="90" height="50"><rect x="4.4" y="3.2" width="30" height="20" /><rect x="50.1" y="8.7" width="22.3" height="31" /></svg></div>
+
+=== lines-of-one-path-between-dots widths=300 paint=1
+.h { padding-top: .39px; } .p { position: relative; } svg { display: block; width: 100%; }
+---
+<div className="h"><div className="p"><svg viewBox="0 0 160 60"><rect width="160" height="60" fill="#d9e4ea" /><path d="M10.2 4V56M20.1 4V56M4 30.4H156" stroke="#234" strokeWidth="3" /><path d="M60.2 4V56M70.1 4V56M54 44.4H156" stroke="#a34" strokeOpacity=".5" strokeWidth="3" /><line x1="90" x2="150" y1="10" y2="10" stroke="#a34" strokeWidth="2.3" strokeDasharray="7.1 3.3" /></svg></div></div>
+
+=== drawings-end-at-whole-dots widths=300,301 paint=1
+.h { padding-top: .1px; } svg { display: block; width: 100%; } .i { display: inline; width: 33.3px; height: 20.3px; } .b { padding: 1.3px; border: 1px solid #a00; } .r { border-radius: 5px; }
+---
+<div className="h">
+  <svg viewBox="0 0 400 110.0667"><rect width="400" height="110.0667" fill="#393" /></svg>
+  <svg className="b" viewBox="0 0 400 53"><rect width="500" height="80" fill="#339" /></svg>
+  <svg className="b r" viewBox="0 0 400 53"><rect width="500" height="80" fill="#339" /></svg>
+  <svg className="i" viewBox="0 0 10 5" preserveAspectRatio="none"><rect width="10" height="5" fill="#933" /></svg>
+</div>
+
+=== thin-lines-by-coverage widths=300 paint=1
+svg { display: block; width: 100%; } .n { fill: none; stroke: #000; stroke-width: .3; }
+---
+<svg viewBox="0 0 300 120"><rect width="300" height="120" fill="#fff" /><circle cx="30" cy="30" r="20" className="n" /><rect x="60" y="10" width="40" height="40" className="n" /><rect x="110.2" y="10.2" width="40" height="40" className="n" /><path d="M10 60.2H100M160 10V50H200" className="n" /><path d="M10 70.2H100" className="n" strokeDasharray="6 3" /><path d="M10 80H100" /><path d="M10 90L100 110" /></svg>
+
+=== pattern-in-a-box-between-dots widths=300 paint=1
+svg { display: block; width: 298.6px; }
+---
+<svg viewBox="0 0 320 120"><defs><pattern id="p" width="8" height="8" patternUnits="userSpaceOnUse"><rect width="8" height="8" fill="#fff" /><path d="M0 0H8M0 0V8" stroke="#000" /></pattern><linearGradient id="g"><stop stopColor="#a34" /><stop offset="1" stopColor="#246" /></linearGradient></defs><rect x="4" y="4" width="100" height="100" fill="url(#p)" /><path d="M110 4H200V100H110z" fill="url(#p)" /><rect x="210.3" y="4.2" width="60" height="90" fill="url(#g)" /></svg>
+
+=== lines-that-lean widths=300 paint=1
+svg { display: block; width: 100%; } line, path { stroke: #1d2a25; stroke-width: 3; } .t { stroke-width: .3; }
+---
+<svg viewBox="0 0 300 120"><line x1="40" x2="40" y1="10" y2="70" transform="rotate(30 40 40)" /><path d="M120 10L160 80" /><path d="M190 10L220 60" className="t" /><line x1="240" x2="280" y1="20" y2="60" strokeLinecap="square" strokeDasharray="6 5" /></svg>
+
+=== short-dashes-of-a-ring-stay-bent widths=300 paint=1
+svg { display: block; width: 240px; height: 240px; }
+---
+<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="36" pathLength={100} fill="none" stroke="#2f5d80" strokeWidth="12" strokeDasharray="9 91" strokeDashoffset="-80" /><circle cx="50" cy="50" r="36" pathLength={100} fill="none" stroke="#8d8d8d" strokeWidth="12" strokeDasharray="6 94" strokeDashoffset="-92" /></svg>
+
+=== a-ring-of-dashes-closes-without-a-tail widths=300 paint=1
+svg { display: block; width: 240px; height: 240px; } g { transform: rotate(-90deg); transform-origin: 50px 50px; }
+---
+<svg viewBox="0 0 100 100"><g><circle cx="50" cy="50" r="36" pathLength={100} fill="none" stroke="#2f6d70" strokeWidth="15" strokeDasharray="40 60" strokeDashoffset="0" /><circle cx="50" cy="50" r="36" pathLength={100} fill="none" stroke="#8d8d8d" strokeWidth="12" strokeDasharray="12 88" strokeDashoffset="-88" /></g></svg>
+
+=== shares-of-rings-of-all-sizes widths=300 paint=1
+svg { display: block; } g { transform: rotate(-90deg); transform-origin: 50% 50%; } .a180 { width: 180px; height: 180px; } .a197 { width: 197px; height: 197px; } .a200 { width: 200px; height: 200px; } .a213 { width: 213px; height: 213px; } .a220 { width: 220px; height: 220px; } .a240 { width: 240px; height: 240px; } .a251 { width: 251px; height: 251px; } .a260 { width: 260px; height: 260px; } .a277 { width: 277px; height: 277px; } .a288 { width: 288px; height: 288px; }
+---
+<main><svg viewBox="0 0 100 100" className="a180"><g><circle cx="50" cy="50" r="36" pathLength={100} fill="none" stroke="#3d5a80" strokeWidth="12" strokeDasharray="15 85" strokeDashoffset="-70" /><circle cx="50" cy="50" r="36" pathLength={100} fill="none" stroke="#8d8d8d" strokeWidth="12" strokeDasharray="5 95" strokeDashoffset="-95" /></g></svg><svg viewBox="0 0 100 100" className="a197"><g><circle cx="50" cy="50" r="36" pathLength={100} fill="none" stroke="#3d5a80" strokeWidth="12" strokeDasharray="15 85" strokeDashoffset="-70" /><circle cx="50" cy="50" r="36" pathLength={100} fill="none" stroke="#8d8d8d" strokeWidth="12" strokeDasharray="5 95" strokeDashoffset="-95" /></g></svg><svg viewBox="0 0 100 100" className="a200"><g><circle cx="50" cy="50" r="36" pathLength={100} fill="none" stroke="#3d5a80" strokeWidth="12" strokeDasharray="15 85" strokeDashoffset="-70" /><circle cx="50" cy="50" r="36" pathLength={100} fill="none" stroke="#8d8d8d" strokeWidth="12" strokeDasharray="5 95" strokeDashoffset="-95" /></g></svg><svg viewBox="0 0 100 100" className="a213"><g><circle cx="50" cy="50" r="36" pathLength={100} fill="none" stroke="#3d5a80" strokeWidth="12" strokeDasharray="15 85" strokeDashoffset="-70" /><circle cx="50" cy="50" r="36" pathLength={100} fill="none" stroke="#8d8d8d" strokeWidth="12" strokeDasharray="5 95" strokeDashoffset="-95" /></g></svg><svg viewBox="0 0 100 100" className="a220"><g><circle cx="50" cy="50" r="36" pathLength={100} fill="none" stroke="#3d5a80" strokeWidth="12" strokeDasharray="15 85" strokeDashoffset="-70" /><circle cx="50" cy="50" r="36" pathLength={100} fill="none" stroke="#8d8d8d" strokeWidth="12" strokeDasharray="5 95" strokeDashoffset="-95" /></g></svg><svg viewBox="0 0 100 100" className="a240"><g><circle cx="50" cy="50" r="36" pathLength={100} fill="none" stroke="#3d5a80" strokeWidth="12" strokeDasharray="15 85" strokeDashoffset="-70" /><circle cx="50" cy="50" r="36" pathLength={100} fill="none" stroke="#8d8d8d" strokeWidth="12" strokeDasharray="5 95" strokeDashoffset="-95" /></g></svg><svg viewBox="0 0 100 100" className="a251"><g><circle cx="50" cy="50" r="36" pathLength={100} fill="none" stroke="#3d5a80" strokeWidth="12" strokeDasharray="15 85" strokeDashoffset="-70" /><circle cx="50" cy="50" r="36" pathLength={100} fill="none" stroke="#8d8d8d" strokeWidth="12" strokeDasharray="5 95" strokeDashoffset="-95" /></g></svg><svg viewBox="0 0 100 100" className="a260"><g><circle cx="50" cy="50" r="36" pathLength={100} fill="none" stroke="#3d5a80" strokeWidth="12" strokeDasharray="15 85" strokeDashoffset="-70" /><circle cx="50" cy="50" r="36" pathLength={100} fill="none" stroke="#8d8d8d" strokeWidth="12" strokeDasharray="5 95" strokeDashoffset="-95" /></g></svg><svg viewBox="0 0 100 100" className="a277"><g><circle cx="50" cy="50" r="36" pathLength={100} fill="none" stroke="#3d5a80" strokeWidth="12" strokeDasharray="15 85" strokeDashoffset="-70" /><circle cx="50" cy="50" r="36" pathLength={100} fill="none" stroke="#8d8d8d" strokeWidth="12" strokeDasharray="5 95" strokeDashoffset="-95" /></g></svg><svg viewBox="0 0 100 100" className="a288"><g><circle cx="50" cy="50" r="36" pathLength={100} fill="none" stroke="#3d5a80" strokeWidth="12" strokeDasharray="15 85" strokeDashoffset="-70" /><circle cx="50" cy="50" r="36" pathLength={100} fill="none" stroke="#8d8d8d" strokeWidth="12" strokeDasharray="5 95" strokeDashoffset="-95" /></g></svg></main>
+
+=== shades-fit-the-curve-not-its-handles widths=300 paint=1
+svg { display: block; width: 240px; height: 240px; }
+---
+<svg viewBox="0 0 120 120"><defs><linearGradient id="g"><stop offset="0" stopColor="#fff" /><stop offset="1" stopColor="#000" /></linearGradient></defs><path d="M60 110 C-10 90 -10 30 60 8 C130 30 130 90 60 110Z" fill="url(#g)" /></svg>
+
+=== small-words-in-huge-units paint=2
+@font-face { font-family: "Hand Test"; src: url("./excalifont.ttf"); }
+svg { display: block; width: 360px; height: 240px; }
+text { font: 0.32px "Hand Test"; fill: #0f172a; }
+.edge { fill: #ffffff; paint-order: stroke; stroke: #dc2626; stroke-width: 0.08px; }
+.wide { letter-spacing: 0.1px; }
+---
+<div className="page"><svg viewBox="0 0 3 2"><text x="0.1" y="0.5">Gate 5</text><text className="edge" x="1.6" y="0.5">Gate 5</text><text className="wide" x="0.1" y="1.1">Gate 5</text><text className="edge" x="1.5" y="1.6" textAnchor="middle">Gate 5</text></svg></div>
+
+=== letters-larger-than-their-picture paint=2
+svg { display: block; width: 300px; height: 150px; } text { font: 1px Ahem; fill: #369; }
+---
+<div className="page"><svg viewBox="0 0 0.1 0.05"><text x="0.05" y="0.02">X</text></svg></div>

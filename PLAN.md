@@ -5,6 +5,7 @@ Validate orchestration with technical teams first, then adopt the [integrated wo
 ## Dependency follow-ups
 
 - Before Linux, Windows or Android Liquid builds, use supported OpenSSL for SQLCipher. Before Windows or Android, lock native_toolchain_rust ≥1.1.1. Before Android, add keyring-core with platform stores.
+- Before Windows or Linux Liquid shows agent threads, choose the system web engine for HTML renders there. They stay interactive pages under the same [isolation](SECURITY.md#liquid-html-renders) as on macOS, never pictures or a conversion to App CSS.
 - Before Windows ARM64 or Android Liquid builds, provide clang in CI for aws-lc-sys. Adopt AWS-LC ≥5.13 when vendored.
 - Before each product's first release, include third-party notices for SQLCipher, OpenSSL and linked Rust crates in every applicable bundle.
 
@@ -28,6 +29,18 @@ Follow ADR-0350 for Liquid's agent surface.
 
 - **Agent moves.** Retry a refused move without a restart.
 - **Launch while a home moves.** T3 rebuilds a provider whose instance moves to its managed home and has none to launch with for some milliseconds, so a thread started right then fails. Its list shows the old entry meanwhile, so the wait `change_provider` uses cannot tell when it is done.
+
+## Releases and updates
+
+Build the [target](docs/concept/V-Spec_MetaHarness.html#updates) of ADR-0406 with its [mockup](docs/design/mockups/liquid-update-agent-hosts.html) in this order; 1 to 3 come before the first public Meta-Harness.
+
+1. **Releases.** Protected workflow, signed release statement with its check, Apple and Windows signing, `meta --version`, and each host's version on Settings › Agent hosts, with steps by hand for a host that is too old. Needs the maintainer's signing accounts and keys and [D-065](docs/decisions/open-decisions.html#d-065). Prove on real machines that a signed update keeps macOS folder permissions and what Windows says to it.
+2. **Service launcher and `meta update`.** Versions side by side, trial and return, on macOS, Linux and Windows; `meta update` refuses agents, as in ADR-0377. Needs 1 and moves the login service to it.
+3. **Update contract and Update all for agent hosts.** Meta-Harness in Update all, providers first; “Up to date” and Check for updates; the way there from a refused thread move. Needs 2.
+4. **Liquid.** Link to the download page first, then Sparkle on macOS, restarting last. Needs 1 and the supply-chain check for Sparkle.
+5. **Organizations.** A policy file only an administrator can write (off, or a mirror) and a release Liquid hands to a host without internet. Needs 3.
+
+From the first public release, keep the previous API version working for one release, with tests. Once some releases went well, offer automatic updates per host, off by default.
 
 ## Milestones
 
@@ -81,6 +94,10 @@ Keep Liquid useful offline without agents or a hosted service. Prove reversible 
 2. Load read-only web Sources and pasted embeds on demand in the built-in browser.
 
 **Done when** Liquid AI builds an interactive App over connected data without user build or deployment work. Users can inspect and restore versions, permit selected CLI/API actions and share within a Workspace once M3c adds human Roles. All paths share permission, mutation and History checks.
+
+Before an App can show a picture a person chose in its file field, decide how to isolate the image decoder, which today runs in Liquid's own process.
+
+App CSS leaves out, until Apps ask for it: `::first-line`, scroll-driven animations, `<bdo>` and `bidi-override`, vertical tables, columns and text fields, `vertical-lr` and `sideways-*` text, `list-style-image`, splitting a table, flex or grid box between columns, dates in time zones other than the person's and UTC, `aspect-ratio: auto <ratio>`, `%` next to lengths inside `abs()`, `mod()`, `round()` and `hypot()`, and in fonts default variation sequences and own left side bearings. App render waits on Linux and Windows for their clients.
 
 After M3b add agent annotations and image versions as Media Blocks without changing originals (`liq` commands and `liquid-media` skill), plus in-app human draft editing with the same checks.
 
