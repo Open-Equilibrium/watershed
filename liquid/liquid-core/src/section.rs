@@ -63,7 +63,7 @@ impl TextMark {
         }
     }
 
-    fn value(&self) -> ScalarValue {
+    pub(crate) fn value(&self) -> ScalarValue {
         match self {
             Self::Link(url) => ScalarValue::Str(url.as_str().into()),
             Self::Value { formula, shown, id } => {
@@ -78,7 +78,7 @@ impl TextMark {
         }
     }
 
-    fn of(name: &str, value: &ScalarValue) -> Option<Self> {
+    pub(crate) fn of(name: &str, value: &ScalarValue) -> Option<Self> {
         match (name, value) {
             ("bold", ScalarValue::Boolean(true)) => Some(Self::Bold),
             ("italic", ScalarValue::Boolean(true)) => Some(Self::Italic),

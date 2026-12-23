@@ -93,6 +93,7 @@ mod start;
 mod table_index;
 mod table_reads;
 mod template;
+mod value_links;
 mod wander;
 
 #[derive(Default)]

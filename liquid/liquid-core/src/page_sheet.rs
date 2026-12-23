@@ -13,6 +13,12 @@ pub(crate) struct Change {
     pub(crate) passage: usize,
 }
 
+#[derive(Clone)]
+pub(crate) struct Given {
+    pub(crate) was: Range<usize>,
+    pub(crate) now: Range<usize>,
+}
+
 pub(crate) struct Sheet {
     pub(crate) view: Option<View>,
     pub(crate) paragraphs: Vec<Paragraph>,
@@ -21,7 +27,7 @@ pub(crate) struct Sheet {
     pub(crate) text: String,
     pub(crate) changes: Vec<Change>,
     pub(crate) passages: Vec<String>,
-    pub(crate) given: Vec<Range<usize>>,
+    pub(crate) given: Vec<Given>,
 }
 
 pub(crate) struct Kept(Vec<(Range<usize>, usize)>);
@@ -36,6 +42,49 @@ impl Kept {
     pub(crate) fn iter(&self) -> impl Iterator<Item = &(Range<usize>, usize)> {
         self.0.iter()
     }
+}
+
+fn beyond(places: &[Range<usize>], part: &Range<usize>) -> (usize, usize) {
+    let around = |at: usize| {
+        let next = places.partition_point(|place| place.end <= at);
+        places.get(next).filter(|place| place.start < at)
+    };
+    (
+        around(part.start).map_or(0, |place| part.start - place.start),
+        around(part.end).map_or(0, |place| place.end - part.end),
+    )
+}
+
+pub(crate) fn whole(given: &[Given], old: &[Range<usize>], new: &[Range<usize>]) -> Vec<Given> {
+    let mut whole: Vec<Given> = Vec::new();
+    let mut rest = given.iter().cloned().rev().collect::<Vec<_>>();
+    while let Some(mut part) = rest.pop() {
+        loop {
+            let (was, now) = (beyond(old, &part.was), beyond(new, &part.now));
+            let (above, below) = (was.0.max(now.0), was.1.max(now.1));
+            if (above, below) == (0, 0) {
+                break;
+            }
+            if let Some(last) = whole.pop_if(|last| last.now.end + above > part.now.start) {
+                part = Given {
+                    was: last.was.start..part.was.end,
+                    now: last.now.start..part.now.end,
+                };
+            } else if let Some(next) = rest.pop_if(|next| part.now.end + below > next.now.start) {
+                part = Given {
+                    was: part.was.start..next.was.end,
+                    now: part.now.start..next.now.end,
+                };
+            } else {
+                part = Given {
+                    was: part.was.start - above..part.was.end + below,
+                    now: part.now.start - above..part.now.end + below,
+                };
+            }
+        }
+        whole.push(part);
+    }
+    whole
 }
 
 impl Sheet {
@@ -70,7 +119,7 @@ impl Sheet {
     pub(crate) fn replace(&mut self, at: Range<usize>, new: &str) {
         let old = self.text[at.clone()].to_owned();
         self.passages.push(named(&old));
-        self.given.push(self.read_from(&at));
+        self.give(&at, new.len());
         let mut hunks = Vec::new();
         for (was, now) in between_equal_lines(&old, new) {
             for hunk in changed_words(&old[was.clone()], &new[now]) {
@@ -83,29 +132,42 @@ impl Sheet {
         self.text.replace_range(at, new);
     }
 
-    fn read_from(&self, at: &Range<usize>) -> Range<usize> {
-        let place = |place: usize, end: bool| {
-            let next = self
-                .changes
-                .partition_point(|change| change.now.end < place);
-            match self.changes.get(next) {
-                Some(change) if change.now.start <= place => match end {
-                    true => change.was.end,
-                    false => change.was.start,
-                },
-                _ => match next.checked_sub(1).map(|last| &self.changes[last]) {
-                    Some(last) => place - last.now.end + last.was.end,
-                    None => place,
-                },
-            }
+    fn give(&mut self, at: &Range<usize>, length: usize) {
+        let first = self
+            .given
+            .partition_point(|given| given.now.end <= at.start);
+        let met = self.given[first..].iter();
+        let met = met.take_while(|given| given.now.start < at.end).count();
+        let last = first + met;
+        let above = first.checked_sub(1).map(|above| &self.given[above]);
+        let (now, was) = above.map_or((0, 0), |above| (above.now.end, above.was.end));
+        let start = at.start - now + was;
+        let mut given = Given {
+            was: start..start + at.len(),
+            now: at.clone(),
         };
-        place(at.start, false)..place(at.end, true)
+        if let [open, ..] = &self.given[first..last]
+            && open.now.start <= at.start
+        {
+            (given.was.start, given.now.start) = (open.was.start, open.now.start);
+        }
+        if let [.., close] = &self.given[first..last] {
+            let beyond = at.end.saturating_sub(close.now.end);
+            given.was.end = close.was.end + beyond;
+            given.now.end = close.now.end + beyond;
+        }
+        let moved = |place: usize| place - at.len() + length;
+        given.now.end = moved(given.now.end);
+        for given in &mut self.given[last..] {
+            given.now = moved(given.now.start)..moved(given.now.end);
+        }
+        self.given.splice(first..last, [given]);
     }
 
     pub(crate) fn takes_in(&self, text: &Range<usize>, start: usize) -> bool {
-        let start = self.read_from(&(start..start)).start;
-        let whole =
-            |given: &Range<usize>| given.start <= text.start.min(start) && text.end <= given.end;
+        let whole = |given: &Given| {
+            given.was.start <= text.start && text.end <= given.was.end && given.now.start <= start
+        };
         self.given.iter().any(whole)
     }
 

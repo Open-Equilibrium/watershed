@@ -7,7 +7,6 @@ use automerge::{AutoCommit, ChangeHash, ObjType, Prop, ROOT, ReadDoc, Value};
 use crate::database::{self, Named};
 use crate::dry_run::{Staged, Staging};
 use crate::model::{self, AREAS, BLOCKS, KIND, NAME, PAGES, SORT, TABLES, TITLE};
-use crate::passage_change::replaced;
 use crate::store::Store;
 use crate::workspace::Workspace;
 use crate::{
@@ -494,7 +493,14 @@ impl<S: Store> Workspace<S> {
     pub fn proposed_changes(&mut self, proposal: &ProposalId) -> Result<ProposedChanges, Error> {
         let steps = self.stored_proposal(proposal)?.steps;
         let passages = match steps.iter().map(|step| &step.mutation).collect::<Vec<_>>()[..] {
-            [Mutation::EditPage { passages, .. }] => Some(passages.iter().map(replaced).collect()),
+            [
+                Mutation::EditPage {
+                    page,
+                    passages,
+                    hidden,
+                    ..
+                },
+            ] => Some(self.passages_told(page, passages, hidden)?),
             _ => None,
         };
         let mut after = Vec::new();

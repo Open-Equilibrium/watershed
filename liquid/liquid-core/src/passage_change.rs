@@ -1,8 +1,8 @@
 use std::ops::Range;
 
-use crate::Passage;
+use crate::page_sheet::{Sheet, whole};
 use crate::revision_changes::{CONTEXT, LIMIT, ObjectChange};
-use crate::value_link::as_shown;
+use crate::value_link::Values;
 
 type Told = Vec<(char, bool)>;
 
@@ -60,16 +60,50 @@ fn values_in(text: &Told) -> Vec<Range<usize>> {
     runs.filter(|(value, _)| *value).map(|(_, at)| at).collect()
 }
 
-pub(crate) fn replaced(passage: &Passage) -> ObjectChange {
-    let (old, new) = (as_shown(&passage.old), as_shown(&passage.new));
-    let spaces = words(&old).eq(words(&new));
+type Places = Vec<(Range<usize>, String)>;
+
+fn shown_in(text: &str, part: Range<usize>, places: &Places) -> Told {
+    let mut shown = Told::new();
+    let mut at = part.start;
+    let first = places.partition_point(|(place, _)| place.start < part.start);
+    let inside = places[first..].iter();
+    for (place, value) in inside.take_while(|(place, _)| place.end <= part.end) {
+        shown.extend(text[at..place.start].chars().map(|ch| (ch, false)));
+        shown.extend(value.chars().map(|ch| (ch, true)));
+        at = place.end;
+    }
+    shown.extend(text[at..part.end].chars().map(|ch| (ch, false)));
+    shown
+}
+
+pub(crate) fn told(sheet: &Sheet, values: &Values) -> Vec<ObjectChange> {
+    if sheet.given.is_empty() {
+        return Vec::new();
+    }
+    let read = sheet.read.as_deref().unwrap_or_default();
+    let places = |text: &str| match sheet.holds_lines() {
+        true => values.places(text),
+        false => Places::new(),
+    };
+    let (old, new) = (places(read), places(&sheet.text));
+    let at = |places: &Places| places.iter().map(|(at, _)| at.clone()).collect::<Vec<_>>();
+    let parts = whole(&sheet.given, &at(&old), &at(&new)).into_iter();
+    let told = parts.map(|part| {
+        let was = shown_in(read, part.was, &old);
+        replaced(&was, &shown_in(&sheet.text, part.now, &new))
+    });
+    told.collect()
+}
+
+fn replaced(old: &Told, new: &Told) -> ObjectChange {
+    let spaces = words(old).eq(words(new));
     let same = old
         .iter()
-        .zip(&new)
+        .zip(new)
         .take_while(|(old, new)| old == new)
         .count();
     let skipped = if same < LIMIT / 2 { 0 } else { same - CONTEXT };
-    let both = |skipped, spaces| (part(&old, skipped, spaces), part(&new, skipped, spaces));
+    let both = |skipped, spaces| (part(old, skipped, spaces), part(new, skipped, spaces));
     let (mut before, mut after) = both(skipped, spaces);
     if before == after {
         (before, after) = both(same.saturating_sub(CONTEXT), true);

@@ -7,6 +7,8 @@ use crate::markdown::{self, Item, Line};
 use crate::order::Order;
 use crate::page_lines::Laid;
 use crate::page_sheet::{MANY, Sheet, place_of, places_of};
+use crate::passage_change::told;
+use crate::revision_changes::ObjectChange;
 use crate::section::{self, SectionEdit};
 use crate::store::Store;
 use crate::value_link::{Values, linked};
@@ -332,6 +334,18 @@ impl<S: Store> Workspace<S> {
         self.write_sheets(page, &sheets, &values, &newer)
     }
 
+    pub(crate) fn passages_fit(
+        &mut self,
+        page: &PageId,
+        read: &ActionId,
+        passages: &[Passage],
+        hidden: &[String],
+    ) -> Result<(), Error> {
+        let fits = self.write_edit_page(page, read, passages, hidden);
+        self.rollback();
+        fits.map(drop)
+    }
+
     pub(crate) fn values_removed(
         &mut self,
         page: &PageId,
@@ -343,6 +357,19 @@ impl<S: Store> Workspace<S> {
         }
         let (sheets, values) = self.sheets_with(page, passages, hidden)?;
         Ok(values.removed(&sheets))
+    }
+
+    pub(crate) fn passages_told(
+        &mut self,
+        page: &PageId,
+        passages: &[Passage],
+        hidden: &[String],
+    ) -> Result<Vec<ObjectChange>, Error> {
+        let (sheets, values) = self.sheets_with(page, passages, hidden)?;
+        Ok(sheets
+            .iter()
+            .flat_map(|sheet| told(sheet, &values))
+            .collect())
     }
 
     fn sheets_with(
@@ -398,7 +425,7 @@ impl<S: Store> Workspace<S> {
         if let Some(error) = laid.iter().find_map(|laid| laid.newer(newer)) {
             return Err(Error::Passage(error));
         }
-        values.check(&laid, sheets)?;
+        values.check(sheets)?;
         let mut written = Written::views(page);
         for laid in &laid {
             match &laid.sheet.view {
