@@ -780,3 +780,35 @@ fn a_changed_field_reads_with_its_kind_and_options() {
         )
     );
 }
+
+#[test]
+fn a_changed_link_reads_as_the_titles_of_the_rows_it_points_to() {
+    let (mut workspace, area, _) = private_page("Work");
+    let [tickets, epics] =
+        ["Tickets", "Epics"].map(|name| table_in_area(&mut workspace, &area, name));
+    let named = |w: &mut Workspace, table: &BlockId, name: &str| {
+        let title = w.database(table).unwrap().unwrap().fields[0].id.clone();
+        let made = row(w, table);
+        set_cell(w, table, &made, &title, Cell::Text(name.into()));
+        made
+    };
+    let ticket = named(&mut workspace, &tickets, "Fix login");
+    let epic = named(&mut workspace, &epics, "Launch");
+    let untitled = row(&mut workspace, &epics);
+    let link = field(&mut workspace, &tickets, "Epic", FieldKind::Link);
+    let to = Mutation::SetFieldLink {
+        block: tickets.clone(),
+        field: link.clone(),
+        table: Some(epics.clone()),
+    };
+    apply(&mut workspace, to).unwrap();
+    let both = Cell::Links(vec![epic, untitled]);
+    set_cell(&mut workspace, &tickets, &ticket, &link, both);
+    assert_eq!(
+        last_change(&mut workspace),
+        (
+            Some("Fix login".into()),
+            Some("Fix login, Launch, Untitled".into())
+        )
+    );
+}

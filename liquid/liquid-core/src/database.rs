@@ -1123,7 +1123,12 @@ impl ShownCell {
     }
 }
 
-pub(crate) fn shown_row(doc: &AutoCommit, block: &BlockId, row: &str) -> Option<Vec<ShownCell>> {
+pub(crate) fn shown_row(
+    doc: &AutoCommit,
+    block: &BlockId,
+    row: &str,
+    title: &mut dyn FnMut(&BlockId, &RowId) -> String,
+) -> Option<Vec<ShownCell>> {
     let fields = read(doc, block).ok()??.fields;
     let rows = map(doc, &entry(doc, block).ok()?, ROWS).ok()?;
     let kinds = fields
@@ -1136,6 +1141,11 @@ pub(crate) fn shown_row(doc: &AutoCommit, block: &BlockId, row: &str) -> Option<
         let text = match &cell {
             Cell::Empty | Cell::Checkbox(false) => return None,
             Cell::Checkbox(true) => field.name,
+            Cell::Links(rows) => {
+                let table = field.link.as_ref()?;
+                let titles: Vec<String> = rows.iter().map(|row| title(table, row)).collect();
+                titles.join(", ")
+            }
             cell => cell.text(&field),
         };
         Some(ShownCell {
