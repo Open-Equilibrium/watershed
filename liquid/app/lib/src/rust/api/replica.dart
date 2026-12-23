@@ -236,6 +236,12 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<String?> channelNotice();
 
+  Future<BridgeApplied> chooseFoundKind({
+    required String table,
+    required String field,
+    required BridgeFieldKind kind,
+  });
+
   Future<BridgeApplied?> clearCells({required BridgeCellRange range});
 
   Future<void> close({required PlatformInt64 subscription});

@@ -552,11 +552,12 @@ class BridgeRowId {
 class BridgeTyped {
   final BridgeApplied? applied;
   final BridgeFieldKind? turned;
+  final bool first;
 
-  const BridgeTyped({this.applied, this.turned});
+  const BridgeTyped({this.applied, this.turned, required this.first});
 
   @override
-  int get hashCode => applied.hashCode ^ turned.hashCode;
+  int get hashCode => applied.hashCode ^ turned.hashCode ^ first.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -564,7 +565,8 @@ class BridgeTyped {
       other is BridgeTyped &&
           runtimeType == other.runtimeType &&
           applied == other.applied &&
-          turned == other.turned;
+          turned == other.turned &&
+          first == other.first;
 }
 
 class BridgeTypedCell {
@@ -572,23 +574,17 @@ class BridgeTypedCell {
   final String row;
   final String field;
   final String text;
-  final BridgeCell? fitting;
 
   const BridgeTypedCell({
     required this.table,
     required this.row,
     required this.field,
     required this.text,
-    this.fitting,
   });
 
   @override
   int get hashCode =>
-      table.hashCode ^
-      row.hashCode ^
-      field.hashCode ^
-      text.hashCode ^
-      fitting.hashCode;
+      table.hashCode ^ row.hashCode ^ field.hashCode ^ text.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -598,6 +594,5 @@ class BridgeTypedCell {
           table == other.table &&
           row == other.row &&
           field == other.field &&
-          text == other.text &&
-          fitting == other.fitting;
+          text == other.text;
 }
