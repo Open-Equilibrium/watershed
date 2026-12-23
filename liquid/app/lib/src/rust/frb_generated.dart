@@ -114,7 +114,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 457980724;
+  int get rustContentHash => -654882383;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -2666,7 +2666,7 @@ abstract class RustLibApi extends BaseApi {
     required List<BridgeParagraph> paragraphs,
   });
 
-  String? crateApiCommentMentionedName({required String text});
+  List<String> crateApiCommentMentionedNames({required String text});
 
   Future<BridgePairing> crateApiHostsPairAgentHost({
     required String address,
@@ -21339,7 +21339,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "markdown_of", argNames: ["paragraphs"]);
 
   @override
-  String? crateApiCommentMentionedName({required String text}) {
+  List<String> crateApiCommentMentionedNames({required String text}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
@@ -21352,18 +21352,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           )!;
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_opt_String,
+          decodeSuccessData: sse_decode_list_String,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiCommentMentionedNameConstMeta,
+        constMeta: kCrateApiCommentMentionedNamesConstMeta,
         argValues: [text],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCommentMentionedNameConstMeta =>
-      const TaskConstMeta(debugName: "mentioned_name", argNames: ["text"]);
+  TaskConstMeta get kCrateApiCommentMentionedNamesConstMeta =>
+      const TaskConstMeta(debugName: "mentioned_names", argNames: ["text"]);
 
   @override
   Future<BridgePairing> crateApiHostsPairAgentHost({
