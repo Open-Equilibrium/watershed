@@ -8,6 +8,7 @@ use crate::database::Database;
 use crate::database_query::{self, Gone};
 use crate::grouping::{Group, Groups, SubGrouping, SubGroups};
 use crate::model::{self, ICON, NAME, PAGE, VIEWS};
+use crate::row_move;
 use crate::store::Store;
 use crate::workspace::Workspace;
 use crate::{
@@ -170,6 +171,14 @@ impl<S: Store> Workspace<S> {
         }))
     }
 
+    pub(crate) fn tab_database(
+        &mut self,
+        table: &BlockId,
+    ) -> Result<Arc<database::Database>, Error> {
+        let read = self.table_setup(table)?.ok_or(Error::NotFound)?;
+        self.with_former(table, read)
+    }
+
     pub(crate) fn with_former(
         &mut self,
         table: &BlockId,
@@ -277,18 +286,14 @@ impl<S: Store> Workspace<S> {
         if waiting.peek().is_none() {
             return Ok(query);
         }
-        let Some((shown, row)) = self.row_of(page)? else {
-            return Ok(query);
-        };
+        let places = self.every_place(page)?;
         let fields = self
             .database(table)?
             .map_or_else(Vec::new, |read| read.fields);
         for filter in waiting {
-            if fields
-                .iter()
-                .any(|field| field.id == filter.field && field.link.as_ref() == Some(&shown))
-            {
-                filter.matches = database_query::Match::Is(crate::Cell::Links(vec![row.clone()]));
+            let field = fields.iter().find(|field| field.id == filter.field);
+            if let Some(linking) = field.and_then(|field| row_move::linking(field, &places)) {
+                filter.matches = linking;
             }
         }
         Ok(query)
@@ -367,7 +372,7 @@ impl<S: Store> Workspace<S> {
             }
             let (rows, mut uses) =
                 self.formula_rows(&Permission::Owner, table, &database, &query, &grouped)?;
-            let places = self.places(grouped[0], query.unit)?;
+            let places = self.places(table, grouped[0], query.unit)?;
             let mut groups = database_query::groups(&database, &query, field, places, rows);
             fill_groups(&mut groups, |rows| {
                 let used =
@@ -381,7 +386,7 @@ impl<S: Store> Workspace<S> {
             let gone = self.gone_links(&Permission::Owner, table, links)?;
             let index = self.held_index(table).ok_or(Error::NotFound)?;
             let rows = database_query::matching(&database, query, &gone, index.rows.iter());
-            let places = self.places(grouped[0], query.unit)?;
+            let places = self.places(table, grouped[0], query.unit)?;
             let mut groups = database_query::groups(&database, query, field, places, rows);
             let mut uses = Vec::new();
             fill_groups(&mut groups, |rows| {
@@ -409,7 +414,7 @@ impl<S: Store> Workspace<S> {
         let mut found = if database_query::computes(&database, query, &grouped) {
             let (rows, uses) =
                 self.formula_rows(&Permission::Owner, table, &database, query, &grouped)?;
-            let places = self.both_places(grouped, query.unit)?;
+            let places = self.both_places(table, grouped, query.unit)?;
             let (found, mut rows) =
                 database_query::sub_groups(&database, query.limit, asked, places, &rows);
             let used =
@@ -418,7 +423,7 @@ impl<S: Store> Workspace<S> {
         } else {
             let links = database_query::asked_links(&database, query.asked());
             let gone = self.gone_links(&Permission::Owner, table, links)?;
-            let places = self.both_places(grouped, query.unit)?;
+            let places = self.both_places(table, grouped, query.unit)?;
             let index = self.held_index(table).ok_or(Error::NotFound)?;
             let rows = database_query::matching(&database, query, &gone, index.rows.iter());
             let (found, mut rows) =

@@ -19,8 +19,8 @@ use crate::workspace::{Workspace, Written};
 use crate::workspace_markdown::PAGE_LINK;
 use crate::workspace_table::table_changed;
 use crate::{
-    BlockId, Cell, Changed, Copied, Created, Document, Error, Field, FieldId, FieldKind, OptionId,
-    PageId, Permission, Place, RowId, RowPlace, TextMark, TextStyle, ViewId,
+    BlockId, Cell, Changed, Copied, Created, Document, Error, Field, FieldId, FieldKind, Match,
+    OptionId, PageId, Permission, Place, RowId, RowPlace, TextMark, TextStyle, ViewId,
 };
 
 pub const MAX_MOVED_ROWS: usize = 1_000;
@@ -368,6 +368,19 @@ pub(crate) fn fits(from: &Field, to: &Field) -> bool {
     }
 }
 
+pub(crate) fn linking(field: &Field, places: &[RowAt]) -> Option<Match> {
+    let within = places
+        .iter()
+        .filter(|(table, _)| field.link.as_ref() == Some(table));
+    let mut rows: Vec<RowId> = within.map(|(_, row)| row.clone()).collect();
+    rows.truncate(values::MAX_VALUES);
+    match rows.len() {
+        0 => None,
+        1 => Some(Match::Is(Cell::Links(rows))),
+        _ => Some(Match::AnyOf(Cell::Links(rows))),
+    }
+}
+
 pub(crate) fn leaves_nothing(kind: FieldKind) -> bool {
     matches!(kind, FieldKind::Id | FieldKind::Formula | FieldKind::Button)
 }
@@ -402,6 +415,38 @@ impl<S: Store> Workspace<S> {
                 places.push(place);
             }
         }
+        Ok(places)
+    }
+
+    pub(crate) fn name_as_linked(
+        &mut self,
+        target: &BlockId,
+        rows: &mut [RowId],
+    ) -> Result<(), Error> {
+        let (_, index) = match self.database_index(target) {
+            Ok(found) => found,
+            Err(Error::NotFound) => return Ok(()),
+            Err(error) => return Err(error),
+        };
+        for row in rows {
+            if index.at(row).is_none() && !index.moved.contains_key(row) {
+                let mut moved = index.moved.iter();
+                if let Some((known, _)) = moved.find(|(_, (_, now))| now == row) {
+                    *row = known.clone();
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn every_place(&mut self, page: &PageId) -> Result<Vec<RowAt>, Error> {
+        let Some((table, row)) = self.row_of(page)? else {
+            return Ok(Vec::new());
+        };
+        let doc = self.held(&Document::Table(table.clone()))?;
+        let from = doc.and_then(|doc| Some(kept(doc, &table, &row)?.from));
+        let mut places = vec![(table, row)];
+        places.extend(from.into_iter().flatten().rev());
         Ok(places)
     }
 

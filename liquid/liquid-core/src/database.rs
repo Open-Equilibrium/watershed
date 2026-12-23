@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -53,6 +53,22 @@ impl Field {
             .map(String::as_str)
             .collect();
         shown_id::numbers_in(&own, id)
+    }
+
+    pub(crate) fn brought_id(&self, id: &str) -> Option<String> {
+        let mut readings = shown_id::readings(id).into_iter();
+        let (prefix, number) = readings.find(|(prefix, _)| self.brought.contains(prefix))?;
+        Some(shown_id::written(&prefix, number))
+    }
+
+    pub(crate) fn typed_id(&self, id: &str) -> Option<Cell> {
+        if self.prefix.is_empty() && !shown_id::readings(id).is_empty() {
+            return Some(Cell::Text(id.trim().to_owned()));
+        }
+        if let Some(brought) = self.brought_id(id) {
+            return Some(Cell::Text(brought));
+        }
+        Some(Cell::Number(self.typed_number(id)? as f64))
     }
 
     pub(crate) fn typed_number(&self, id: &str) -> Option<u64> {
@@ -229,11 +245,18 @@ pub(crate) struct Index {
     ids: Vec<(FieldId, String)>,
     unnumbered: bool,
     pub(crate) moved: HashMap<RowId, RowAt>,
-    pub(crate) away: HashMap<RowId, usize>,
+    pub(crate) away: HashMap<FieldId, Away>,
+}
+
+pub(crate) struct Away {
+    pub(crate) read: (u64, u64),
+    pub(crate) linked: Arc<BTreeMap<BlockId, Vec<(RowId, RowId)>>>,
+    pub(crate) rows: HashMap<RowId, usize>,
 }
 
 pub(crate) struct Unlinked {
     pub(crate) read: (u64, Option<u64>),
+    pub(crate) away: Option<HashMap<RowId, usize>>,
     pub(crate) rows: Arc<HashSet<RowId>>,
 }
 
@@ -474,15 +497,8 @@ impl Index {
         Ok(sort)
     }
 
-    pub(crate) fn holds(&self, row: &RowId) -> bool {
-        self.positions.contains_key(row) || self.away.contains_key(row)
-    }
-
-    pub(crate) fn send_away(&mut self, away: HashMap<RowId, usize>) {
-        if self.away != away {
-            self.away = away;
-            self.members = stamp();
-        }
+    pub(crate) fn holds(&self, row: &RowId, away: Option<&HashMap<RowId, usize>>) -> bool {
+        self.positions.contains_key(row) || away.is_some_and(|away| away.contains_key(row))
     }
 
     fn remove(&mut self, row: &RowId) {

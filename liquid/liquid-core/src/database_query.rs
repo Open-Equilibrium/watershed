@@ -414,10 +414,8 @@ pub(crate) fn numbered(database: &Database, filters: &mut [Filter]) -> Result<()
                 }
                 continue;
             }
-            let brought = shown_id::readings(typed).into_iter();
-            let mut brought = brought.filter(|(prefix, _)| field.brought.contains(prefix));
-            if let Some((prefix, number)) = brought.next() {
-                *value = Cell::Text(shown_id::written(&prefix, number));
+            if let Some(brought) = field.brought_id(typed) {
+                *value = Cell::Text(brought);
                 continue;
             }
             let number = field.typed_number(typed).ok_or_else(|| {
@@ -686,6 +684,11 @@ pub(crate) fn check_filter(database: &Database, filter: &Filter) -> Result<(), E
             | Match::Above(Cell::Number(number))
             | Match::Below(Cell::Number(number)),
         ) if number.is_finite() => Ok(()),
+        (FieldKind::Id, Match::Is(Cell::Text(text)) | Match::IsNot(Cell::Text(text)))
+            if field.brought_id(text).is_some() =>
+        {
+            Ok(())
+        }
         (
             FieldKind::Id,
             Match::Is(Cell::Text(text))

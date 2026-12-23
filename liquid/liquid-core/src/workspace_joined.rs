@@ -181,8 +181,8 @@ impl<S: Store> Workspace<S> {
         column: &FieldId,
         unit: GroupUnit,
     ) -> Result<Places<'_>, Error> {
-        let targets = plan.linked(column);
-        Places::new(plan.database.field(column)?, unit, self.positions(targets))
+        let linking = plan.linking(column);
+        Places::new(plan.database.field(column)?, unit, self.positions(linking))
     }
 
     fn name_joined<'a>(
@@ -191,8 +191,13 @@ impl<S: Store> Workspace<S> {
         columns: &[&FieldId],
         groups: impl Iterator<Item = &'a mut Group<JoinedRow>>,
     ) -> Result<(), Error> {
-        let targets = columns.iter().flat_map(|column| plan.linked(column));
-        self.name_linked(&plan.from.reader, &targets.collect::<Vec<_>>(), groups)
+        let linking = columns.iter().flat_map(|column| plan.linking(column));
+        let mut targets: Vec<_> = linking
+            .filter_map(|(_, field)| field.link.as_ref())
+            .collect();
+        targets.sort_unstable();
+        targets.dedup();
+        self.name_linked(&plan.from.reader, &targets, groups)
     }
 
     pub(crate) fn joined_plan(
@@ -277,14 +282,14 @@ impl<S: Store> Workspace<S> {
         groups: &[&FieldId],
     ) -> Result<usize, Error> {
         for column in groups {
-            for table in plan.linked(column) {
-                self.read_target(&plan.from.reader, table)?;
+            for (table, field) in plan.linking(column) {
+                self.read_target(&plan.from.reader, table, field)?;
             }
         }
         let this_row = if database_query::on_this_row(query) {
-            self.row_of(page)?
+            self.every_place(page)?
         } else {
-            None
+            Vec::new()
         };
         let stored = plan.from.stored.as_ref();
         let asked = plan.asked(query, groups, this_row);

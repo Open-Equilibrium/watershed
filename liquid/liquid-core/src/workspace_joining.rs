@@ -28,7 +28,7 @@ impl<S: Store> Workspace<S> {
                 .joined_plan(&Permission::Owner, page, view)?
                 .database
                 .clone()),
-            None => database::live(self.table_doc(table)?, table),
+            None => Ok(Database::clone(&*self.tab_database(table)?)),
         }
     }
 

@@ -207,7 +207,7 @@ impl<S: Store> Workspace<S> {
         id: Option<&ViewId>,
     ) -> Result<Written, Error> {
         let (mut part, outside) = self.read_table(source, name)?;
-        let database = database::live(self.table_doc(source)?, source)?;
+        let database = self.tab_database(source)?;
         let tabs: Vec<TabSetup> = tabs
             .iter()
             .map(|setup| tab::live(&database, setup))
@@ -522,6 +522,12 @@ impl<S: Store> Workspace<S> {
         change: &ValueChange,
     ) -> Result<Written, Error> {
         let field = &change.field;
+        let mut add = change.add.clone();
+        if let Cell::Links(rows) = &mut add
+            && let Some(target) = self.link_target(block, field)?
+        {
+            self.name_as_linked(&target, rows)?;
+        }
         let (doc, index) = self.table_index(block)?;
         let holds = database::holds(doc, block, field)?;
         let same_kind = |cell: &Cell| {
@@ -533,17 +539,17 @@ impl<S: Store> Workspace<S> {
             )
         };
         if !matches!(holds.0, FieldKind::Select | FieldKind::Link)
-            || !same_kind(&change.add)
+            || !same_kind(&add)
             || !same_kind(&change.remove)
         {
             return Err(Error::WrongKind);
         }
         let now = index.cells(row).ok_or(Error::NotFound)?.get(field.as_str());
-        let mut value = values::changed(holds, now, &change.add, &change.remove);
+        let mut value = values::changed(holds, now, &add, &change.remove);
         if let Cell::Links(linked) = &mut value {
             let target = self.link_target(block, field)?.ok_or(Error::WrongKind)?;
             let doc = self.table_doc(&target)?;
-            let added = values::ids(&change.add);
+            let added = values::ids(&add);
             linked.retain(|known| {
                 added.contains(&known.as_str()) || database::linkable(doc, &target, known).is_ok()
             });

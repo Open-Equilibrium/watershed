@@ -571,7 +571,7 @@ impl<S: Store> Workspace<S> {
                 }
             }
         }
-        let database = database::live(self.table_doc(table)?, table)?;
+        let database = self.tab_database(table)?;
         for condition in setup.filters() {
             check_condition(&database, condition)?;
         }

@@ -1,13 +1,13 @@
 use std::slice::from_ref;
 
 use liquid_core::{
-    Actor, Allows, BlockId, Cell, Created, Error, FieldId, FieldKind, FieldMove, Found, Grant,
-    Media, MovedSince, Mutation, Origin, PageId, Permission, Place, Request, RowId, Since, Target,
-    Template,
+    Actor, Allows, BlockId, Cell, Created, Error, FieldId, FieldKind, FieldMove, Filter, Found,
+    Grant, Match, Media, MovedSince, Mutation, Origin, PageId, Permission, Place, Request, RowId,
+    RowQuery, Since, Target, Template,
 };
 
 use crate::common::*;
-use crate::moved_rows::*;
+use crate::moved_rows::{give_ids, *};
 
 fn first_field(w: &mut Workspace, table: &BlockId, name: &str, kind: FieldKind) -> FieldId {
     let first = Mutation::AddField {
@@ -305,6 +305,161 @@ fn a_row_named_twice_is_refused_in_the_offer_and_in_the_move() {
     );
     assert_eq!(offered.unwrap_err(), Error::NotFound);
     assert_eq!(moved.unwrap_err(), Error::NotFound);
+}
+
+fn on_page(w: &mut Workspace, page: &PageId, table: &BlockId, link: &FieldId) -> usize {
+    let query = RowQuery {
+        filters: vec![Filter {
+            field: link.clone(),
+            matches: Match::ThisRow,
+        }],
+        ..all()
+    };
+    let query = w.on_page(Some(page), table, query).unwrap();
+    w.rows(table, &query).unwrap().count
+}
+
+#[test]
+fn this_row_finds_links_to_every_place_the_row_had() {
+    let mut s = support();
+    let [epics, notes] = ["Epics", "Notes"].map(|name| table(&mut s.w, &s.page, name));
+    let (joined, view) = table(&mut s.w, &s.page, "Both");
+    let before = linking(&mut s.w, &epics.0, "Ticket", &s.tickets);
+    let after = linking(&mut s.w, &notes.0, "Request", &s.requests);
+    let same = linking(&mut s.w, &joined, "Ticket", &s.tickets);
+    let ticket = named(&mut s.w, &s.tickets, "CSV export breaks");
+    let page = s.w.row_page(&s.tickets, &ticket).unwrap();
+    let link = |w: &mut Workspace, table: &BlockId, field: &FieldId, to: &RowId| {
+        let from = named(w, table, "Export");
+        set_cell(w, table, &from, field, Cell::Links(vec![to.clone()]));
+    };
+    link(&mut s.w, &epics.0, &before, &ticket);
+    link(&mut s.w, &joined, &same, &ticket);
+    let there = move_rows(&mut s.w, &s.tickets, &[ticket], &s.requests, Vec::new());
+    link(&mut s.w, &notes.0, &after, &there[0]);
+    assert_eq!(on_page(&mut s.w, &page, &epics.0, &before), 1);
+    assert_eq!(on_page(&mut s.w, &page, &notes.0, &after), 1);
+    let added = row(&mut s.w, &epics.0);
+    let at = (epics.0.clone(), added, before.clone());
+    s.w.link_row(owner(), Origin::Ui, at, &there[0], true)
+        .unwrap();
+    assert_eq!(on_page(&mut s.w, &page, &epics.0, &before), 2);
+
+    let choose = Mutation::SetViewTables {
+        page: s.page.clone(),
+        view: view.clone(),
+        tables: vec![epics.0.clone(), joined],
+    };
+    apply(&mut s.w, choose).unwrap();
+    let shown = s.w.joined_tables(&Permission::Owner, &s.page, &view);
+    let mut columns = shown.unwrap().columns.into_iter();
+    let column = columns.find(|column| column.field.name == "Ticket");
+    let copied = Mutation::CopyBlock {
+        page: page.clone(),
+        source: s.page.clone(),
+        view,
+        after: None,
+    };
+    let Created::Block { view, .. } = created(&mut s.w, copied) else {
+        panic!("a View")
+    };
+    let query = RowQuery {
+        filters: vec![Filter {
+            field: column.unwrap().field.id,
+            matches: Match::ThisRow,
+        }],
+        ..all()
+    };
+    let read = s.w.joined_rows(&Permission::Owner, &page, &view, &query);
+    assert_eq!(read.unwrap().count, 3);
+}
+
+#[test]
+fn a_filter_by_an_id_a_row_brought_along_finds_it() {
+    let mut s = support();
+    give_ids(&mut s.w, &s.tickets, "APP");
+    let ids = give_ids(&mut s.w, &s.requests, "REQ");
+    let ticket = named(&mut s.w, &s.tickets, "CSV export breaks");
+    for name in ["Dark mode", "Sign-in"] {
+        named(&mut s.w, &s.requests, name);
+    }
+    let moved = move_rows(&mut s.w, &s.tickets, &[ticket], &s.requests, Vec::new());
+    let found = |w: &mut Workspace, matches| {
+        let filter = Filter {
+            field: ids.clone(),
+            matches,
+        };
+        let query = RowQuery {
+            filters: vec![filter],
+            ..all()
+        };
+        let rows = w.rows(&s.requests, &query).unwrap().rows;
+        rows.into_iter().map(|row| row.id).collect::<Vec<_>>()
+    };
+    let brought = |typed: &str| Cell::Text(typed.into());
+    for typed in ["APP-1", "app-1"] {
+        assert_eq!(found(&mut s.w, Match::Is(brought(typed))), moved);
+    }
+    assert_eq!(found(&mut s.w, Match::IsNot(brought("APP-1"))).len(), 2);
+    assert_eq!(found(&mut s.w, Match::Is(brought("REQ-1"))).len(), 1);
+
+    let views = s.w.views(&s.page, 0, 9).unwrap();
+    let view = views.into_iter().find(|view| view.block == s.requests);
+    let view = view.unwrap();
+    let kept = |w: &mut Workspace| {
+        let shown = w.view(&s.page, &view.id).unwrap().unwrap();
+        shown.tabs[0].clone()
+    };
+    let filter = Filter {
+        field: ids.clone(),
+        matches: Match::Is(brought("app-1")),
+    };
+    let set = Mutation::SetTabFilter {
+        page: s.page.clone(),
+        view: view.id.clone(),
+        tab: kept(&mut s.w).id,
+        filters: vec![filter],
+    };
+    apply(&mut s.w, set).unwrap();
+    let setup = kept(&mut s.w).setup;
+    let again = Mutation::AddTableView {
+        page: s.page.clone(),
+        after: None,
+        table: s.requests.clone(),
+        title: "Again".into(),
+        tabs: vec![setup.clone()],
+    };
+    let (_, again) = block(&mut s.w, again);
+    let copy = Mutation::DuplicateTable {
+        page: s.page.clone(),
+        after: None,
+        table: s.requests.clone(),
+        name: "Requests copy".into(),
+        tabs: vec![setup],
+        id: None,
+    };
+    block(&mut s.w, copy);
+    for view in [&view.id, &again] {
+        let tabs = s.w.view(&s.page, view).unwrap().unwrap().tabs;
+        let query = RowQuery {
+            filters: tabs[0].setup.filters.clone(),
+            ..all()
+        };
+        let query = s.w.on_page(None, &s.requests, query).unwrap();
+        assert_eq!(query.filters.len(), 1);
+        let rows = s.w.rows(&s.requests, &query).unwrap().rows;
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].id, moved[0]);
+    }
+
+    let agent = scribe(&mut s.w, Template::CanEdit);
+    let on_view = serde_json::json!({"page": s.page.to_string(), "view": view.id.to_string()});
+    let on_table = serde_json::json!({"table": s.requests.to_string()});
+    for (command, mut asked) in [("table rows", on_table), ("view rows", on_view)] {
+        asked["where"] = serde_json::json!(["ID=APP-1"]);
+        let (read, _) = s.w.cli(agent.clone(), command, asked).unwrap();
+        assert_eq!(read["count"], 1, "{command}");
+    }
 }
 
 struct Told {

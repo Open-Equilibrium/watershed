@@ -87,7 +87,7 @@ pub(crate) fn cell_of(field: &Field, text: &str) -> Result<Cell, Failure> {
                 _ => Cell::Options(given),
             }
         }
-        FieldKind::Id => Cell::Number(field.typed_number(text).ok_or_else(wrong)? as f64),
+        FieldKind::Id => field.typed_id(text).ok_or_else(wrong)?,
         _ => return Err(unsettable(field)),
     })
 }
