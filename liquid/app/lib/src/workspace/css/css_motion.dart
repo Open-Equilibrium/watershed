@@ -78,10 +78,10 @@ Object? _startOf(CssStyle style, String name) {
   if (name.startsWith('border-') && name.endsWith('-color')) {
     return hexOf(style.colour);
   }
-  final zero =
-      name.startsWith('margin') ||
-      name.startsWith('padding') ||
-      name.endsWith('-width') && name.startsWith('border');
+  if (name.startsWith('border-') && name.endsWith('-width')) {
+    return 3 * style.zoom;
+  }
+  final zero = name.startsWith('margin') || name.startsWith('padding');
   if (zero || name.endsWith('gap')) return 0;
   if (name.endsWith('-radius')) return const [0, 0];
   return null;
@@ -102,6 +102,21 @@ final class _Transition(
       : _mixed(name, from, to, eased(curve, (now - start) / length));
 }
 
+final class Glide(
+  final List<double> times,
+  final List<CssStyle> steps,
+  final List<(String, double)> ends,
+) {
+  double start = 0;
+
+  Set<String> changes(CssStyle base) => {
+    for (final step in steps)
+      if (!identical(step, base))
+        for (final name in {...step.map.keys, ...base.map.keys})
+          if (!same(step.map[name], base.map[name])) name,
+  };
+}
+
 typedef Milestone = ({String on, String name, double time});
 
 final class Motion() {
@@ -111,12 +126,46 @@ final class Motion() {
   final happened = <Milestone>[];
   CssStyle? _shown;
 
+  Glide? _glide;
+  Set<String> _gliding = const {};
+
   bool _running = false;
   double? _last;
 
   bool get running => _running;
 
   Set<String> touched = const {};
+
+  void glide(Glide? glide, CssStyle base, double now) {
+    _glide = glide?..start = now;
+    _gliding = glide?.changes(base) ?? const {};
+  }
+
+  void _glided(Glide glide, CssStyle base, double now, Json over, bool still) {
+    final Glide(:times, :steps) = glide;
+    final passed = math.max(0.0, now - glide.start);
+    if (still || passed >= times.last) {
+      _glide = null;
+      for (final (name, time) in glide.ends) {
+        happened.add((on: 'onTransitionEnd', name: name, time: time));
+      }
+      return;
+    }
+    _running = true;
+    final at = times.lastIndexWhere((time) => time <= passed + 1e-5);
+    final from = steps[at];
+    final to = at + 1 < steps.length ? steps[at + 1] : base;
+    final share = math.max(
+      0.0,
+      (passed - times[at]) / (times[at + 1] - times[at]),
+    );
+    for (final name in _gliding) {
+      final (a, b) = (from.map[name], to.map[name]);
+      over[name] = a != null && b != null && glides(name, a, b)
+          ? _mixed(name, a, b, share)
+          : a;
+    }
+  }
 
   void retarget(CssStyle old, CssStyle next, double now) {
     if (identical(old, next)) return;
@@ -153,9 +202,15 @@ final class Motion() {
     }
   }
 
-  CssStyle sample(CssStyle base, double now, {bool still = false}) {
+  CssStyle sample(
+    CssStyle base,
+    double now, {
+    bool still = false,
+    double? Function(List<Object?> timeline)? along,
+  }) {
     final over = <String, Object?>{};
     _running = false;
+    if (_glide case final glide?) _glided(glide, base, now, over, still);
     _transitions.removeWhere((name, move) {
       final over = still || move.over(now);
       if (over) {
@@ -173,6 +228,15 @@ final class Motion() {
     for (var index = 0; index < names.length; index++) {
       final name = '${names[index]}';
       if (name == 'none') continue;
+      switch (base.cycled('animation-timeline', index)) {
+        case 'none':
+          _animate(base, index, 0, over, held: true);
+          continue;
+        case final List<Object?> timeline:
+          final share = along?.call(timeline);
+          if (share != null) _scrolled(base, index, share, over);
+          continue;
+      }
       if (base.cycled('animation-play-state', index) == 'paused') {
         _started[name] = (_started[name] ?? now) + now - (_last ?? now);
       }
@@ -203,13 +267,31 @@ final class Motion() {
     _turns[name] = turn;
   }
 
-  void _animate(CssStyle base, int index, double passed, Json over) {
+  void _scrolled(CssStyle base, int index, double share, Json over) {
+    final length = number(base.cycled('animation-duration', index));
+    final count = number(base.cycled('animation-iteration-count', index), 1);
+    final delay = number(base.cycled('animation-delay', index));
+    if (count < 0) return;
+    if (length <= 0) return _placed(base, index, share * count, count, over);
+    final time = share * (delay + length * count) - delay;
+    final fill = base.cycled('animation-fill-mode', index);
+    if (time < 0 && fill != 'backwards' && fill != 'both') return;
+    _placed(base, index, math.max(0, time) / length, count, over);
+  }
+
+  void _animate(
+    CssStyle base,
+    int index,
+    double passed,
+    Json over, {
+    bool held = false,
+  }) {
     final frames = base.list('animation-frames')[index]! as List<Object?>;
     final length = number(base.cycled('animation-duration', index));
     final count = number(base.cycled('animation-iteration-count', index), 1);
     final fill = base.cycled('animation-fill-mode', index);
-    final direction = '${base.cycled('animation-direction', index)}';
-    final paused = base.cycled('animation-play-state', index) == 'paused';
+    final paused =
+        held || base.cycled('animation-play-state', index) == 'paused';
     final delay = number(base.cycled('animation-delay', index));
     final time = passed - delay;
     if (frames.isEmpty) return;
@@ -219,10 +301,25 @@ final class Motion() {
     }
     final turns = length <= 0 ? count : math.max(0, time) / length;
     final ended = count >= 0 && turns >= count;
-    _passed('${base.list('animation-name')[index]}', length, turns, count);
+    if (!held) {
+      _passed('${base.list('animation-name')[index]}', length, turns, count);
+    }
     if (ended && fill != 'forwards' && fill != 'both') return;
     if (!ended && !paused) _running = true;
-    final place = ended ? count : turns;
+    _placed(base, index, ended ? count : turns, count, over);
+  }
+
+  void _placed(
+    CssStyle base,
+    int index,
+    double place,
+    double count,
+    Json over,
+  ) {
+    final frames = base.list('animation-frames')[index]! as List<Object?>;
+    if (frames.isEmpty) return;
+    final ended = count >= 0 && place >= count;
+    final direction = '${base.cycled('animation-direction', index)}';
     var turn = place.floor();
     var share = place - turn;
     if (ended && share == 0 && place > 0) {

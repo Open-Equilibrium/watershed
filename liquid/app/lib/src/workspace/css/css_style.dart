@@ -92,6 +92,7 @@ bool _forWords(String name) =>
     name.startsWith('font-');
 
 const _inherited = [
+  'ruby-',
   'color',
   'font-',
   'line-height',
@@ -342,6 +343,10 @@ final class CssStyle(final Json map) {
             if (!_unmoved.contains(key)) key: value,
         })
       : this;
+
+  late final bool inlined = display.startsWith('inline') || display == 'ruby';
+
+  bool get reads => display == 'ruby-text';
 
   bool get floats => !loose && str('float', 'none') != 'none';
 

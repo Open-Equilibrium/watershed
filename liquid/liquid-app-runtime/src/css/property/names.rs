@@ -1,3 +1,5 @@
+pub const MOST_FLEX: f64 = 1e24;
+
 pub const PERCENT: u8 = 1;
 pub const NEGATIVE: u8 = 2;
 
@@ -25,6 +27,9 @@ pub const INHERITED: &[&str] = &[
     "overflow-wrap",
     "word-break",
     "line-break",
+    "ruby-align",
+    "ruby-position",
+    "ruby-overhang",
     "visibility",
     "cursor",
     "pointer-events",
@@ -86,7 +91,7 @@ pub const INHERITED: &[&str] = &[
 pub const KEYWORDS: &[(&str, &str)] = &[
     (
         "display",
-        "none block inline inline-block flex inline-flex grid inline-grid flow-root contents list-item table inline-table table-caption table-row-group table-header-group table-footer-group table-row table-cell table-column table-column-group -webkit-box -webkit-inline-box",
+        "none block inline inline-block flex inline-flex grid inline-grid flow-root contents list-item table inline-table table-caption table-row-group table-header-group table-footer-group table-row table-cell table-column table-column-group -webkit-box -webkit-inline-box ruby ruby-text",
     ),
     ("table-layout", "auto fixed"),
     ("float", "none left right inline-start inline-end"),
@@ -98,6 +103,7 @@ pub const KEYWORDS: &[(&str, &str)] = &[
     ),
     ("scroll-behavior", "auto smooth"),
     ("scroll-snap-stop", "normal always"),
+    ("box-decoration-break", "slice clone"),
     ("break-inside", "auto avoid avoid-column avoid-page"),
     (
         "break-before",
@@ -182,6 +188,9 @@ pub const KEYWORDS: &[(&str, &str)] = &[
     ("overflow-wrap", "normal break-word anywhere"),
     ("word-break", "normal break-word break-all keep-all"),
     ("line-break", "auto normal strict"),
+    ("ruby-align", "space-around space-between center start"),
+    ("ruby-position", "over under"),
+    ("ruby-overhang", "auto none"),
     ("visibility", "visible hidden"),
     ("pointer-events", "auto none"),
     (
@@ -358,8 +367,8 @@ pub const COLOURS: &[&str] = &[
 
 pub const NUMBERS: &[(&str, f64, f64)] = &[
     ("opacity", 0.0, 1.0),
-    ("flex-grow", 0.0, 1e6),
-    ("flex-shrink", 0.0, 1e6),
+    ("flex-grow", 0.0, MOST_FLEX),
+    ("flex-shrink", 0.0, MOST_FLEX),
     ("order", -1e4, 1e4),
     ("z-index", -1e6, 1e6),
     ("fill-opacity", 0.0, 1.0),
@@ -481,6 +490,7 @@ pub const OTHERS: &[&str] = &[
     "animation-direction",
     "animation-fill-mode",
     "animation-play-state",
+    "animation-timeline",
     "stroke-width",
     "stroke-dasharray",
     "stroke-dashoffset",

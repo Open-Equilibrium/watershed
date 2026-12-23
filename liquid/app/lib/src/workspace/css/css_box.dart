@@ -28,31 +28,42 @@ enum PieceKind() {
 
 final class Piece {
   const Piece(this.kind, this.host, {this.text = '', this.edge = true})
-    : joints = const [];
+    : joints = const [],
+      look = null;
+
+  Piece.leading(Piece plain, CssStyle this.look, String? text)
+    : kind = plain.kind,
+      host = plain.host,
+      text = text ?? plain.text,
+      joints = plain.joints,
+      edge = plain.edge;
 
   Piece.joined(Piece before, String text)
     : kind = before.kind,
       host = before.host,
       text = '${before.text}$text',
       joints = [...before.joints, before.text.length],
+      look = null,
       edge = true;
 
-  const Piece.atomic(this.host)
+  const Piece.atomic(this.host, [this.text = '\ufffc'])
     : kind = .atomic,
-      text = '\ufffc',
       joints = const [],
+      look = null,
       edge = true;
 
   const Piece.float(this.host)
     : kind = .float,
       text = '',
       joints = const [],
+      look = null,
       edge = true;
 
   const Piece.spot(this.host)
     : kind = .spot,
       text = '',
       joints = const [],
+      look = null,
       edge = false;
 
   final PieceKind kind;
@@ -60,17 +71,16 @@ final class Piece {
   final String text;
   final List<int> joints;
   final bool edge;
+  final CssStyle? look;
 
   bool get atomic => kind == .atomic;
 
   bool get holds => atomic || kind == .float;
 
-  bool get leans =>
-      kind == .spot &&
-      (host.base.display.startsWith('inline') || host.parent!.flat);
+  bool get leans => kind == .spot && (host.base.inlined || host.parent!.flat);
   bool get fills => atomic || kind == .text;
 
-  CssStyle get style => atomic ? host.parent!.style : host.style;
+  CssStyle get style => look ?? (atomic ? host.parent!.style : host.style);
 }
 
 typedef Window = ({double from, double view, double tall});
@@ -121,6 +131,7 @@ final class Box(
   TextFlow? flow;
   InlineLines? lines;
   Motion? motion;
+  Glide? glide;
   RenderBox? child;
   Offset childPlace = .zero;
   (ui.Picture, bool)? drawing;
@@ -148,6 +159,14 @@ final class Box(
   String? markerText;
 
   bool get isText => pieces != null;
+
+  CssStyle? leading;
+
+  List<Piece> leads = const [];
+
+  late final List<Piece> drawn = leads.isEmpty
+      ? pieces!
+      : [...pieces!, ...leads];
 
   Rect get rect => Offset.zero & size;
 
@@ -266,6 +285,8 @@ final class Box(
       z != null ||
       tag == stripTag ||
       (parent?.style.deepens ?? false) && (style.positioned || style.turns);
+
+  late final bool clones = style.str('box-decoration-break') == 'clone';
 
   bool get heading => _heading.hasMatch(tag);
 

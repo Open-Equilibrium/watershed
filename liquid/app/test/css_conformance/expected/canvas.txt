@@ -516,3 +516,190 @@ div.page 0 0 400 120
 5x 00b4ff*5 0ab400*5 14b4ff*5 1eb400*5 28b4ff*5 32b400*5 3cb4ff*5 46b400*5 50b4ff*5 5ab400*5 64b4ff*5 6eb400*5 78b4ff*5 82b400*5 8cb4ff*5 96b400*5 a0b4ff*5 aab400*5 b4b4ff*5 beb400*5 c8b4ff*5 d2b400*5 dcb4ff*5 e6b400*5
 5x 00c800*5 0ac8ff*5 14c800*5 1ec8ff*5 28c800*5 32c8ff*5 3cc800*5 46c8ff*5 50c800*5 5ac8ff*5 64c800*5 6ec8ff*5 78c800*5 82c8ff*5 8cc800*5 96c8ff*5 a0c800*5 aac8ff*5 b4c800*5 bec8ff*5 c8c800*5 d2c8ff*5 dcc800*5 e6c8ff*5
 5x 00dcff*5 0adc00*5 14dcff*5 1edc00*5 28dcff*5 32dc00*5 3cdcff*5 46dc00*5 50dcff*5 5adc00*5 64dcff*5 6edc00*5 78dcff*5 82dc00*5 8cdcff*5 96dc00*5 a0dcff*5 aadc00*5 b4dcff*5 bedc00*5 c8dcff*5 d2dc00*5 dcdcff*5 e6dc00*5
+=== path-objects 0c92ed34
+# 400
+div.page 0 0 400 200
+ canvas 0 0 240 200
+:
+1x eee*34 -*2 eee*84
+2x eee*9 -*2 eee*22 -*3 eee*84
+1x eee*8 -*3 eee*22 -*4 eee*62 - eee*20
+1x eee*8 -*4 eee*20 -*5 eee*22 -*2 eee*8 -*17 eee*12 -*4 eee*18
+1x eee*7 -*2 24c -*2 eee*20 -*6 eee*20 -*3 eee*8 -*17 eee*12 -*5 eee*17
+1x eee*7 -*2 24c*2 - eee*20 -*2 eee -*3 eee*20 -*3 eee*8 -*2 0a6*13 -*2 eee*11 -*10 eee*13
+1x eee*7 - 24c*3 -*2 eee*18 -*3 eee -*3 eee*20 -*4 eee*7 -*2 0a6*13 -*2 eee*10 -*4 0a6 -*6 eee*13
+1x eee*6 -*2 24c*3 -*2 eee*18 -*3 eee*2 -*3 eee*18 -*5 eee*7 -*2 0a6*13 -*2 eee*10 -*3 0a6 -*7 eee*13
+1x -*8 24c*4 -*9 eee -*11 eee*3 -*12 eee*4 -*15 eee*2 -*2 0a6*13 -*2 eee*9 -*3 0a6 -*9 eee*12
+1x - 24c*17 -*3 eee -*11 eee*4 -*10 eee*6 -*6 0a6 -*7 eee*2 -*2 0a6*13 -*2 eee*8 -*4 0a6 -*4 0a6*2 -*5 eee*10
+1x -*2 24c*15 -*3 eee*4 -*4 eee*13 -*5 eee*8 -*5 0a6*2 -*4 eee*4 -*2 0a6*13 -*2 eee*8 -*8 0a6*4 -*5 eee*9
+1x eee -*3 24c*12 -*3 eee*6 -*5 eee*10 -*4 eee*12 -*3 0a6*2 -*3 eee*5 -*2 0a6*13 -*2 eee*7 -*8 0a6*7 -*3 eee*9
+1x eee*2 -*3 24c*9 -*3 eee*9 -*5 eee*8 -*4 eee*13 -*8 eee*5 -*2 0a6*13 -*2 eee*6 -*9 0a6*7 -*3 eee*9
+1x eee*4 -*2 24c*8 -*2 eee*12 -*4 eee*6 -*4 eee*13 -*9 eee*5 -*2 0a6*13 -*2 eee*6 -*6 eee -*3 0a6*5 -*4 eee*9
+1x eee*4 -*2 24c*8 - eee*14 -*2 eee*7 -*3 eee*14 -*9 eee*5 -*2 0a6*13 -*2 eee*5 -*6 eee*2 -*4 0a6*3 -*4 eee*10
+1x eee*4 -*2 24c*8 -*2 eee*12 -*3 eee*7 -*3 eee*14 -*3 eee*3 -*4 eee*4 -*2 0a6*13 -*2 eee*4 -*6 eee*4 -*9 eee*11
+1x eee*4 - 24c*4 -*2 24c*3 -*2 eee*12 -*3 eee*2 -*4 eee*2 -*2 eee*14 -*2 eee*6 -*2 eee*4 -*2 0a6*13 -*2 eee*4 -*5 eee*6 -*7 eee*12
+1x eee*3 -*2 24c*2 -*5 24c*3 - eee*12 -*2 eee -*7 eee -*3 eee*27 -*2 0a6*13 -*2 eee*3 -*4 eee*27
+1x eee*3 -*2 24c -*3 eee*2 -*3 24c -*2 eee*10 -*15 eee*27 -*17 eee*2 -*4 eee*28
+1x eee*3 -*4 eee*5 -*5 eee*10 -*6 eee*3 -*6 eee*27 -*17 eee*2 -*3 eee*29
+1x eee*2 -*4 eee*7 -*4 eee*10 -*5 eee*6 -*5 eee*44 -*3 eee*30
+1x eee*2 -*3 eee*10 -*2 eee*9 -*4 eee*9 -*4 eee*44 -*2 eee*31
+1x eee*26 -*3 eee*11 -*3 eee*77
+1x eee*26 -*2 eee*14 - eee*77
+4x eee*120
+1x eee*14 -*12 eee*94
+1x eee*12 -*16 eee*92
+1x eee*10 -*7 0a6*6 -*6 eee*91
+1x eee*9 -*5 0a6*12 -*5 eee*89
+1x eee*8 -*4 0a6*15 -*5 eee*88
+1x eee*7 -*25 eee*7 -*21 eee*9 -*16 eee*35
+1x eee*6 -*4 fa0*20 -*3 eee*6 - fa0*19 - eee*8 -*2 fa0*14 -*2 eee*34
+1x eee*6 -*3 fa0*8 -*6 fa0*7 -*4 eee*5 - fa0*19 - eee*7 -*2 fa0*15 -*2 eee*34
+1x eee*5 -*3 fa0*7 -*10 fa0*6 -*3 eee*5 - fa0*19 - eee*6 -*2 fa0*16 -*2 eee*34
+1x eee*5 -*3 fa0*5 -*13 fa0*6 -*3 eee*4 - fa0*19 - eee*6 -*2 fa0*17 - eee*34
+1x eee*4 -*3 fa0*6 -*4 eee*6 -*4 fa0*5 -*3 eee*4 - fa0*19 - eee*5 -*2 fa0*18 - eee*34
+1x eee*4 -*3 fa0*5 -*3 eee*9 -*4 fa0*5 -*2 eee*4 - fa0*19 - eee*5 -*2 fa0*18 - eee*34
+1x eee*4 -*2 fa0*6 -*3 eee*10 -*3 fa0*5 -*3 eee*3 - fa0*19 - eee*4 -*2 fa0*19 - eee*34
+1x eee*4 -*2 fa0*5 -*3 eee*11 -*3 fa0*5 -*3 eee*3 - fa0*19 - eee*4 -*2 fa0*19 - eee*34
+1x eee*4 -*2 fa0*5 -*3 eee*12 -*2 fa0*5 -*3 eee*3 - fa0*19 - eee*4 - fa0*20 - eee*34
+1x eee*4 -*2 fa0*5 -*3 eee*12 -*10 eee*3 - fa0*19 - eee*4 - fa0*19 -*2 eee*34
+1x eee*4 -*2 fa0*5 -*3 eee*12 -*10 eee*3 - fa0*19 - eee*3 -*2 fa0*19 -*2 eee*34
+1x eee*4 -*2 fa0*5 -*3 eee*12 -*2 fa0*5 -*3 eee*3 - fa0*19 - eee*3 -*2 fa0*19 -*2 eee*34
+1x eee*4 -*2 fa0*5 -*3 eee*11 -*3 fa0*5 -*3 eee*3 - fa0*19 - eee*3 -*2 fa0*18 -*2 eee*35
+1x eee*4 -*3 fa0*5 -*3 eee*10 -*3 fa0*5 -*3 eee*3 - fa0*19 - eee*3 -*2 fa0*18 -*2 eee*35
+1x eee*4 -*12 eee*7 -*12 eee*4 -*21 eee*3 -*21 eee*36
+1x eee*4 -*3 0a6*6 -*5 eee*4 -*4 0a6*6 -*3 eee*85
+1x eee*5 -*3 0a6*6 -*11 0a6*7 -*3 eee*85
+1x eee*5 -*4 0a6*7 -*8 0a6*7 -*3 eee*86
+1x eee*6 -*3 0a6*21 -*4 eee*86
+1x eee*7 -*3 0a6*19 -*4 eee*87
+1x eee*7 -*4 0a6*17 -*4 eee*88
+1x eee*8 -*5 0a6*14 -*4 eee*89
+1x eee*10 -*5 0a6*10 -*5 eee*90
+1x eee*11 -*18 eee*91
+1x eee*13 -*14 eee*93
+1x eee*15 -*9 eee*96
+4x eee*120
+1x eee*98 -*6 eee*16
+1x eee*96 -*4 808*2 -*4 eee*14
+1x eee*95 -*3 808*6 -*3 eee*13
+1x eee*95 -*2 808*9 -*2 eee*12
+1x eee*4 -*31 eee*14 -*41 eee*4 -*2 808*11 -*2 eee*11
+1x eee*4 - 808*29 - eee*14 - 808*39 - eee*4 - 808*13 -*2 eee*10
+1x eee*4 - 808*29 - eee*14 - 808*39 - eee*4 - 808*14 -*2 eee*7 -*2
+1x eee*4 - 808*29 - eee*14 - 808*9 -*21 808*9 - eee*4 - 808*15 -*2 eee*5 -*3
+1x eee*4 - 808*29 - eee*14 - 808*9 - eee*19 - 808*9 - eee*4 - 808*16 -*2 eee*3 -*4
+1x eee*4 - 808*29 - eee*14 - 808*9 - eee*19 - 808*9 - eee*3 -*2 808*17 -*2 eee*2 -*4
+1x eee*4 - 808*29 - eee*14 - 808*9 - eee*19 - 808*9 - eee*3 -*2 808*18 -*6 eee
+1x eee*4 - 808*29 - eee*14 - 808*9 - eee*19 - 808*9 - eee*3 -*2 808*19 -*5 eee
+1x eee*4 - 808*29 - eee*14 - 808*9 - eee*19 - 808*9 - eee*3 -*2 808*18 -*2 eee - eee*3
+1x eee*4 - 808*29 - eee*14 - 808*9 - eee*19 - 808*9 - eee*3 -*2 808*17 -*3 eee*5
+1x eee*4 - 808*29 - eee*14 - 808*9 - eee*19 - 808*9 - eee*3 -*2 808*17 -*2 eee*6
+1x eee*4 - 808*29 - eee*14 - 808*9 - eee*19 - 808*9 - eee*3 -*2 808*16 -*2 eee*7
+1x eee*4 - 808*29 - eee*14 - 808*9 - eee*19 - 808*9 - eee*3 -*2 808*15 -*2 eee*8
+1x eee*4 - 808*29 - eee*14 - 808*9 - eee*19 - 808*9 - eee*3 -*2 808*14 -*2 eee*9
+1x eee*4 - 808*29 - eee*14 - 808*9 - eee*19 - 808*9 - eee*3 -*2 808*13 -*3 eee*9
+1x eee*4 - 808*29 - eee*14 - 808*9 - eee*19 - 808*9 - eee*4 - 808*13 -*2 eee*10
+1x eee*4 - 808*29 - eee*14 - 808*9 - eee*19 - 808*9 - eee*4 - 808*12 -*2 eee*11
+1x eee*4 - 808*29 - eee*14 - 808*9 - eee*19 - 808*9 - eee*4 - 808*11 -*2 eee*12
+1x eee*4 - 808*29 - eee*14 - 808*9 -*21 808*9 - eee*4 -*2 808*9 -*2 eee*13
+1x eee*4 - 808*29 - eee*14 - 808*39 - eee*4 -*2 808*8 -*3 eee*13
+1x eee*4 -*31 eee*14 -*41 eee*5 -*2 808*6 -*3 eee*14
+1x eee*95 -*2 808*5 -*3 eee*15
+1x eee*96 -*2 808*4 -*2 eee*16
+1x eee*96 -*3 808*2 -*2 eee*17
+1x eee*97 -*5 eee*18
+1x eee*98 -*3 eee*19
+5x eee*120
+# 400 2x
+div.page 0 0 400 200
+ canvas 0 0 240 200
+:
+2x eee*34 -*2 eee*84
+1x eee*9 -*2 eee*22 -*3 eee*84
+1x eee*8 -*3 eee*22 -*4 eee*83
+1x eee*8 -*4 eee*21 -*4 eee*22 -*2 eee*8 -*17 eee*13 -*2 eee*19
+1x eee*8 - 24c -*2 eee*20 -*5 eee*22 -*2 eee*8 -*17 eee*12 -*5 eee*17
+1x eee*7 -*2 24c*2 - eee*20 -*2 eee -*3 eee*20 -*3 eee*8 -*2 0a6*13 -*2 eee*11 -*9 eee*14
+1x eee*7 - 24c*3 -*2 eee*18 -*3 eee*2 -*2 eee*20 -*4 eee*7 -*2 0a6*13 -*2 eee*11 -*3 0a6 -*6 eee*13
+1x eee*7 - 24c*4 - eee*18 -*3 eee*2 -*3 eee*19 -*4 eee*7 -*2 0a6*13 -*2 eee*10 -*3 0a6 -*7 eee*13
+1x -*8 24c*4 -*9 eee -*11 eee*3 -*12 eee*5 -*14 eee*2 -*2 0a6*13 -*2 eee*9 -*3 0a6 -*9 eee*12
+1x - 24c*18 -*2 eee*2 -*10 eee*4 -*10 eee*6 -*2 c22 -*3 0a6 -*7 eee*2 -*2 0a6*13 -*2 eee*9 -*3 0a6 - c22 -*2 0a6*3 -*3 eee*11
+1x -*2 24c*16 -*2 eee*4 -*4 eee*14 -*4 eee*9 -*3 0a6*3 -*4 eee*4 -*2 0a6*13 -*2 eee*8 -*3 0a6 -*4 0a6*5 -*4 eee*9
+1x eee -*2 24c*13 -*3 eee*6 -*4 eee*12 -*3 eee*12 -*3 0a6*2 -*3 eee*5 -*2 0a6*13 -*2 eee*7 -*3 0a6 -*4 0a6*7 -*3 eee*9
+1x eee*3 -*2 24c*10 -*2 eee*10 -*3 eee*9 -*4 eee*13 -*8 eee*5 -*2 0a6*13 -*2 eee*7 -*8 0a6*7 -*3 eee*9
+1x eee*4 -*2 24c*8 -*2 eee*12 -*4 eee*6 -*4 eee*14 -*8 eee*5 -*2 0a6*13 -*2 eee*6 -*6 eee -*3 0a6*6 -*3 eee*9
+1x eee*4 -*2 24c*8 - eee*14 -*2 eee*7 -*3 eee*14 -*7 c22 - eee*5 -*2 0a6*13 -*2 eee*5 -*6 eee*3 -*3 0a6*4 -*3 eee*10
+1x eee*4 -*2 24c*8 -*2 eee*13 -*2 eee*8 -*2 eee*14 -*3 eee*4 -*3 eee*4 -*2 0a6*13 -*2 eee*5 -*5 eee*4 -*9 eee*11
+1x eee*4 - 24c*4 -*2 24c*3 -*2 eee*12 -*3 eee*2 -*3 eee*3 -*2 eee*14 -*2 eee*6 -*2 eee*4 -*2 0a6*13 -*2 eee*4 -*5 eee*6 -*7 eee*12
+1x eee*3 -*2 24c*3 -*4 24c*3 - eee*12 -*2 eee*2 -*6 eee -*3 eee*27 -*2 0a6*13 -*2 eee*3 -*4 eee*27
+1x eee*3 -*2 24c -*3 eee*2 -*2 24c*2 - eee*12 -*2 eee -*8 eee -*2 eee*27 -*17 eee*3 -*3 eee*28
+1x eee*3 - 24c -*2 eee*5 -*5 eee*10 -*6 eee*4 -*5 eee*27 -*17 eee*2 -*3 eee*29
+1x eee*3 -*3 eee*8 -*3 eee*10 -*5 eee*6 -*5 eee*44 -*3 eee*30
+1x eee*2 -*3 eee*10 -*2 eee*10 -*3 eee*9 -*4 eee*44 -*2 eee*31
+1x eee*27 -*2 eee*12 -*2 eee*77
+1x eee*27 - eee*14 - eee*77
+4x eee*120
+1x eee*15 -*10 eee*95
+1x eee*12 -*15 eee*93
+1x eee*11 -*6 0a6*7 -*5 eee*91
+1x eee*10 -*4 0a6*12 -*4 eee*90
+1x eee*8 -*4 0a6*16 -*3 eee*89
+1x eee*8 -*24 eee*8 -*20 eee*9 -*16 eee*35
+1x eee*7 -*3 fa0*20 -*3 eee*6 - fa0*19 - eee*8 -*2 fa0*14 - eee*35
+1x eee*6 -*3 fa0*9 -*4 fa0*9 -*3 eee*5 - fa0*19 - eee*7 -*2 fa0*15 -*2 eee*34
+1x eee*5 -*3 fa0*7 -*9 fa0*8 -*2 eee*5 - fa0*19 - eee*7 - fa0*17 - eee*34
+1x eee*5 -*3 fa0*6 -*12 fa0*6 -*3 eee*4 - fa0*19 - eee*6 -*2 fa0*17 - eee*34
+1x eee*5 -*2 fa0*6 -*4 eee*6 -*4 fa0*6 -*2 eee*4 - fa0*19 - eee*6 - fa0*18 - eee*34
+1x eee*4 -*3 fa0*6 -*2 eee*9 -*3 fa0*6 -*2 eee*4 - fa0*19 - eee*5 -*2 fa0*18 - eee*34
+1x eee*4 -*2 fa0*6 -*3 eee*10 -*3 fa0*5 -*3 eee*3 - fa0*19 - eee*5 - fa0*19 - eee*34
+1x eee*4 -*2 fa0*6 -*2 eee*12 -*2 fa0*6 -*2 eee*3 - fa0*19 - eee*4 -*2 fa0*19 - eee*34
+1x eee*4 -*2 fa0*5 -*3 eee*12 -*2 fa0*6 -*2 eee*3 - fa0*19 - eee*4 - fa0*20 - eee*34
+1x eee*4 -*2 fa0*5 -*3 eee*12 -*10 eee*3 - fa0*19 - eee*4 - fa0*20 - eee*34
+1x eee*4 -*2 fa0*5 -*3 eee*12 -*10 eee*3 - fa0*19 - eee*4 - fa0*19 -*2 eee*34
+1x eee*4 -*2 fa0*5 -*3 eee*12 -*2 fa0*6 -*2 eee*3 - fa0*19 - eee*3 -*2 fa0*19 -*2 eee*34
+1x eee*4 -*2 fa0*6 -*2 eee*11 -*3 fa0*6 -*2 eee*3 - fa0*19 - eee*3 -*2 fa0*19 - eee*35
+1x eee*4 -*3 fa0*5 -*3 eee*10 -*3 fa0*5 -*3 eee*3 - fa0*19 - eee*3 -*2 fa0*18 -*2 eee*35
+1x eee*4 -*12 eee*8 -*11 eee*4 -*21 eee*3 -*21 eee*36
+1x eee*5 -*2 0a6*6 -*4 eee*6 -*3 0a6*6 -*3 eee*85
+1x eee*5 -*3 0a6*6 -*11 0a6*7 -*3 eee*85
+1x eee*6 -*2 0a6*8 -*8 0a6*7 -*3 eee*86
+1x eee*6 -*3 0a6*22 -*3 eee*86
+1x eee*7 -*3 0a6*20 -*3 eee*87
+1x eee*8 -*3 0a6*18 -*3 eee*88
+1x eee*9 -*3 0a6*15 -*4 eee*89
+1x eee*10 -*4 0a6*11 -*5 eee*90
+1x eee*11 -*7 0a6*4 -*7 eee*91
+1x eee*13 -*14 eee*93
+1x eee*16 -*8 eee*96
+4x eee*120
+1x eee*98 -*6 eee*16
+1x eee*97 -*3 808*3 -*3 eee*14
+1x eee*96 -*2 808*7 -*2 eee*13
+1x eee*95 -*2 808*9 -*2 eee*12
+1x eee*5 -*30 eee*15 -*40 eee*4 -*2 808*11 -*2 eee*11
+1x eee*4 - 808*29 - eee*14 - 808*39 - eee*4 - 808*13 -*2 eee*10
+1x eee*4 - 808*29 - eee*14 - 808*39 - eee*4 - 808*14 -*2 eee*9
+1x eee*4 - 808*29 - eee*14 - 808*9 -*21 808*9 - eee*4 - 808*15 -*2 eee*6 -*2
+1x eee*4 - 808*29 - eee*14 - 808*9 - eee*19 - 808*9 - eee*4 - 808*16 -*2 eee*4 -*3
+1x eee*4 - 808*29 - eee*14 - 808*9 - eee*19 - 808*9 - eee*4 - 808*17 -*2 eee*2 -*4
+1x eee*4 - 808*29 - eee*14 - 808*9 - eee*19 - 808*9 - eee*4 - 808*18 -*4 808 - eee
+1x eee*4 - 808*29 - eee*14 - 808*9 - eee*19 - 808*9 - eee*3 -*2 808*19 -*5 eee
+1x eee*4 - 808*29 - eee*14 - 808*9 - eee*19 - 808*9 - eee*3 -*2 808*19 - eee - eee*3
+1x eee*4 - 808*29 - eee*14 - 808*9 - eee*19 - 808*9 - eee*3 -*2 808*18 -*2 eee*5
+1x eee*4 - 808*29 - eee*14 - 808*9 - eee*19 - 808*9 - eee*3 -*2 808*17 -*2 eee*6
+1x eee*4 - 808*29 - eee*14 - 808*9 - eee*19 - 808*9 - eee*3 -*2 808*16 -*2 eee*7
+1x eee*4 - 808*29 - eee*14 - 808*9 - eee*19 - 808*9 - eee*3 -*2 808*15 -*2 eee*8
+1x eee*4 - 808*29 - eee*14 - 808*9 - eee*19 - 808*9 - eee*3 -*2 808*15 - eee*9
+1x eee*4 - 808*29 - eee*14 - 808*9 - eee*19 - 808*9 - eee*4 - 808*14 -*2 eee*9
+1x eee*4 - 808*29 - eee*14 - 808*9 - eee*19 - 808*9 - eee*4 - 808*13 -*2 eee*10
+1x eee*4 - 808*29 - eee*14 - 808*9 - eee*19 - 808*9 - eee*4 - 808*12 -*2 eee*11
+1x eee*4 - 808*29 - eee*14 - 808*9 - eee*19 - 808*9 - eee*4 - 808*11 -*2 eee*12
+1x eee*4 - 808*29 - eee*14 - 808*9 -*21 808*9 - eee*4 -*2 808*10 - eee*13
+1x eee*4 - 808*29 - eee*14 - 808*39 - eee*5 - 808*9 -*2 eee*13
+1x eee*4 -*31 eee*14 -*41 eee*5 - 808*8 -*2 eee*14
+1x eee*95 -*2 808*6 -*2 eee*15
+1x eee*96 - 808*5 -*2 eee*16
+1x eee*96 -*2 808*3 -*2 eee*17
+1x eee*97 -*2 808 -*2 eee*18
+1x eee*98 -*3 eee*19
+5x eee*120

@@ -4,7 +4,7 @@ use crate::{
     canvas::Canvas,
     contrast,
     css::parts::is_part,
-    css::{Surroundings, page},
+    css::{Moves, Surroundings, page},
     engine::Engine,
     error::run,
     labels,
@@ -16,6 +16,7 @@ use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
     rc::Rc,
+    time::Instant,
 };
 
 const CONTROL: u64 = 0;
@@ -55,6 +56,8 @@ pub struct View {
     held: VecDeque<Value>,
     read: Value,
     placed: bool,
+    moves: Moves,
+    began: Instant,
 }
 
 fn places(node: &Value, drawn: bool, next: &mut u32, made: &mut Vec<Option<u32>>) {
@@ -99,6 +102,8 @@ impl View {
             held: VecDeque::new(),
             read: Value::Null,
             placed: false,
+            moves: Moves::default(),
+            began: Instant::now(),
         };
         view.engine.mount()?;
         let tree = view.settled(false)?;
@@ -353,7 +358,9 @@ impl View {
     }
 
     fn styled(&mut self) -> Result<Value, AppError> {
-        let mut tree = self.look.styled(&self.raw, &self.around)?;
+        let now = self.began.elapsed().as_secs_f64();
+        let moves = Some((&mut self.moves, now));
+        let mut tree = self.look.moved(&self.raw, &self.around, moves)?;
         self.note(tree["css"]["notes"].take());
         let themes = tree["css"]["canvases"].take();
         if themes != self.themes {

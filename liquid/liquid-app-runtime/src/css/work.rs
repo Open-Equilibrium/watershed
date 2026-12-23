@@ -34,6 +34,11 @@ impl Work {
         !self.over.get()
     }
 
+    pub fn turns(&self) -> usize {
+        let left = self.left.get();
+        left / (2 * (MAX_CSS_STEPS - left).max(1))
+    }
+
     pub fn blame(&self, place: impl FnOnce() -> String) {
         if self.over.get() {
             self.place.borrow_mut().get_or_insert_with(place);

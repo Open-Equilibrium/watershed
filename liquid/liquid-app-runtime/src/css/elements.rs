@@ -34,6 +34,25 @@ pub struct Elements<'t> {
     pub guise: Cell<Guise>,
 }
 
+impl Elements<'_> {
+    pub fn trail(&self, index: usize, tell: &mut dyn FnMut(&str, Option<&str>, usize)) {
+        let mut at = Some(index);
+        while let Some(index) = at {
+            let node = &self.nodes[index];
+            let key = node.json["props"]["key"].as_str();
+            let mut place = 0;
+            let mut before = node.previous.filter(|_| key.is_none());
+            while let Some(index) = before {
+                place += usize::from(self.nodes[index].tag == node.tag);
+                before = self.nodes[index].previous;
+            }
+            self.work.spend(1 + place);
+            tell(node.tag, key, place);
+            at = node.parent;
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq)]
 pub enum Guise {
     Both,

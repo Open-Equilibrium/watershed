@@ -69,6 +69,8 @@ class AppElement {
     const given = Object.entries(this.#node.props).filter(([name]) => name.startsWith("data-"));
     return Object.fromEntries(given.map(([name, value]) => [name.slice(5).replace(/-./g, (part) => part[1].toUpperCase()), `${value}`]));
   }
+  get style() { return styleOf(this.#node); }
+  set style(_) { throw new Error("set each property, for example element.style.color, or use the prop style"); }
   get parentElement() { return this.#node.host ? handle(this.#node.host) : null; }
   getAttribute(name) {
     const value = this.#node.props[{ class: "className", for: "htmlFor", tabindex: "tabIndex" }[name] ?? name];
@@ -131,7 +133,7 @@ SIZES.forEach((name, at) => Object.defineProperty(AppElement.prototype, name, {
   get() { return Math.round(boxOf(AppElement.node(this))[at + 4]); },
 }));
 const ABSENT = {
-  style: "use the prop style", classList: "use className", innerHTML: "write the elements as TSX", closest: "use event.currentTarget, or data- attributes", matches: "compare id, className or dataset",
+  classList: "use className", innerHTML: "write the elements as TSX", closest: "use event.currentTarget, or data- attributes", matches: "compare id, className or dataset",
   querySelector: "give the element its own ref", querySelectorAll: "give each element its own ref", children: "give each element its own ref",
   appendChild: "render the element", animate: "use @keyframes or transition",
   submit: "use requestSubmit()",

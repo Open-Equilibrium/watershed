@@ -9,6 +9,7 @@ import 'css_fonts.dart';
 import 'css_ink.dart';
 import 'css_limits.dart';
 import 'css_metered.dart';
+import 'css_path.dart';
 import 'css_pixels.dart';
 import 'css_shape.dart';
 import 'css_sharp.dart';
@@ -31,10 +32,10 @@ int after(List<Object?> commands, int at) =>
     1 +
     switch (commands[at]) {
       final int code when code >= 1 && code <= 12 => 1,
-      40 || 48 => 1,
+      40 || 48 || 54 || 55 => 1,
       final int code when code >= 20 && code <= 35 => _counts[code - 20],
-      41 || resetCommand => 0,
-      42 || 49 => 6,
+      41 || 52 || 56 || resetCommand => 0,
+      42 || 49 || 53 => 6,
       43 => 8,
       44 || 47 || 51 => 5,
       45 || 46 => 3,
@@ -97,6 +98,8 @@ final class Replay(var AppInk _ink) {
   var isolated = false;
   var _length = 0;
   var _joins = false;
+  ({Path path, Matrix4 base, bool empty, int length, bool joins})? _aside;
+  var _whole = Path();
 
   TextShaper? _shaper;
 
@@ -341,6 +344,46 @@ final class Replay(var AppInk _ink) {
     _placed();
   }
 
+  void _begin() {
+    _path = Path();
+    _empty = true;
+    _length = 0;
+    _joins = false;
+  }
+
+  Matrix4 _sixth() {
+    final [a, b, c, d, e, f] = [for (var at = 0; at < 6; at++) _next()];
+    return .fromList([a, b, 0, 0, c, d, 0, 0, 0, 0, 1, 0, e, f, 0, 1]);
+  }
+
+  void _joinPart() {
+    final by = _sixth();
+    _whole.addPath(_path, .zero, matrix4: by.storage);
+    _path = Path();
+    _empty = true;
+    _joins = false;
+  }
+
+  void _drawAside(int act) {
+    final whole = _whole..fillType = _winding(act == 4 ? 1 : act.toDouble());
+    switch (act) {
+      case 0 || 1:
+        _outlined(_state.fill, whole);
+      case 2:
+        _stroked(whole);
+      default:
+        _clip(whole);
+    }
+    if (_aside case final held?) {
+      _path = held.path;
+      _base = held.base;
+      _empty = held.empty;
+      _length = held.length;
+      _joins = held.joins;
+    }
+    _aside = null;
+  }
+
   static bool _outlines(int code) =>
       code >= 28 && code <= 32 || code >= 42 && code <= 44;
 
@@ -396,10 +439,7 @@ final class Replay(var AppInk _ink) {
             final name => blendOf(name),
           };
         case 20:
-          _path = Path();
-          _empty = true;
-          _length = 0;
-          _joins = false;
+          _begin();
         case 21:
           _drawing().close();
         case 22:
@@ -453,8 +493,28 @@ final class Replay(var AppInk _ink) {
           final path = _drawing()..fillType = _winding(_next());
           _outlined(_state.fill, path);
         case 41:
-          final path = _drawing()..fillType = .nonZero;
-          _clip(path);
+          _clip(_drawing()..fillType = .nonZero);
+        case 56:
+          _clip(_drawing()..fillType = .evenOdd);
+        case 52:
+          _aside = (
+            path: _path,
+            base: _base,
+            empty: _empty,
+            length: _length,
+            joins: _joins,
+          );
+          _whole = Path();
+          _begin();
+        case 53:
+          _joinPart();
+        case 54:
+          _drawAside(_next().toInt());
+        case 55:
+          final words = '${_list[_at++]}';
+          _length += words.length ~/ 4;
+          _ink.spend(words.length ~/ 8);
+          _drawing().addPath(svgPath(words), .zero);
         case 42:
           final (x, y, r) = (_next(), _next(), _next());
           _arc(x, y, r, r, 0);
@@ -509,32 +569,7 @@ final class Replay(var AppInk _ink) {
             for (final dash in _list[_at++]! as List) number(dash),
           ];
         case 49:
-          final (a, b, c, d, e, f) = (
-            _next(),
-            _next(),
-            _next(),
-            _next(),
-            _next(),
-            _next(),
-          );
-          _state.matrix = .fromList([
-            a,
-            b,
-            0,
-            0,
-            c,
-            d,
-            0,
-            0,
-            0,
-            0,
-            1,
-            0,
-            e,
-            f,
-            0,
-            1,
-          ]);
+          _state.matrix = _sixth();
           _placed();
         default:
           throw StateError('an App canvas sent an unknown command $code');

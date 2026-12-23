@@ -7,6 +7,7 @@ import 'package:liquid/src/workspace/css/css_control.dart';
 import 'package:liquid/src/workspace/css/css_crossed.dart';
 import 'package:liquid/src/workspace/css/css_geometry.dart';
 import 'package:liquid/src/workspace/css/css_lines.dart';
+import 'package:liquid/src/workspace/css/css_ruby.dart';
 import 'package:liquid/src/workspace/css/css_scene.dart';
 import 'package:liquid/src/workspace/css/css_shape.dart';
 
@@ -111,9 +112,17 @@ final class _Words(final Rect Function(Box box, [Rect? inner]) bounds) {
   final lines = Map<Box, List<Rect>>.identity();
 
   void read(Box text, TextShaper shaper) {
-    final pieces = text.pieces!;
+    final pieces = text.drawn;
     final parts = text.lines!.parts.whereType<TextPart>();
-    for (final (index, piece) in pieces.indexed) {
+    final count = text.pieces!.length;
+    final order = [
+      for (var at = 0; at < count; at++) ...[
+        if (text.leads.isNotEmpty) at + count,
+        at,
+      ],
+    ];
+    for (final index in order) {
+      final piece = pieces[index];
       final own = [...parts.where((part) => part.piece == index)];
       if (own.isEmpty) continue;
       var host = piece.host;
@@ -136,13 +145,35 @@ final class _Words(final Rect Function(Box box, [Rect? inner]) bounds) {
             math.max(one, two),
             part.rect.bottom,
           );
+          final wide = _spread(text, rect, pieces);
           final own = part.stood == null
-              ? rect
-              : stoodIn(text.size.width, rect);
+              ? wide
+              : stoodIn(text.size.width, wide);
           _add(held, bounds(text, own));
         }
       }
     }
+  }
+
+  Rect _spread(Box text, Rect rect, List<Piece> pieces) {
+    final block = text.parent!;
+    if (block.tag != baseTag && !block.style.reads) return rect;
+    final row = [
+      for (final part in text.lines!.parts)
+        if (part is TextPart &&
+            part.rect.top < rect.bottom &&
+            part.rect.bottom > rect.top)
+          part.rect,
+    ];
+    final far = text.lines!.parts.first.stood == null
+        ? text.size.width
+        : text.size.height;
+    return .fromLTRB(
+      row.any((other) => other.left < rect.left - 0.01) ? rect.left : 0,
+      rect.top,
+      row.any((other) => other.right > rect.right + 0.01) ? rect.right : far,
+      rect.bottom,
+    );
   }
 
   void _add(List<Rect> held, Rect rect) {

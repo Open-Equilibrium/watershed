@@ -49,6 +49,8 @@ const maxFontTries = 4;
 const maxRanges = 1000;
 const maxAppFontBytes = 16 * 1024 * 1024;
 const maxFiles = 20;
+const maxPastedText = 1 << 20;
+const maxGlideSteps = 32;
 const maxFileBytes = 10 * 1024 * 1024;
 const filePart = 1024 * 1024;
 const maxFontBytes = 64 * 1024 * 1024;
@@ -107,7 +109,14 @@ int _parts(Json tree) {
       final int style => heavy[style],
       _ => false,
     };
-    if (heavily) {
+    final glides = switch (node['mv']) {
+      null => false,
+      [final List<Object?> times, final List<Object?> steps, List<Object?>()]
+          when steps.length <= maxGlideSteps && _rise(times, steps.length) =>
+        steps.any((step) => heavy[step! as int]),
+      _ => throw const AppRefused('It moves in an unknown way.'),
+    };
+    if (heavily || glides) {
       if (++effects > maxEffects) {
         throw const AppRefused('Too many of its elements use effects.');
       }
@@ -123,6 +132,18 @@ int _parts(Json tree) {
 
   visit(tree, 1);
   return parts;
+}
+
+bool _rise(List<Object?> times, int steps) {
+  if (steps == 0 || times.length != steps + 1 || times.first != 0) return false;
+  for (var at = 1; at < times.length; at++) {
+    if ((times[at - 1], times[at]) case (final num one, final num next)
+        when next > one && next.isFinite) {
+      continue;
+    }
+    return false;
+  }
+  return true;
 }
 
 void admitState(Json css) {

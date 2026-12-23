@@ -8,6 +8,7 @@ mod fields;
 mod files;
 mod live;
 mod locales;
+mod looks;
 mod names;
 mod review;
 mod window;

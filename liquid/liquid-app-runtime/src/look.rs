@@ -1,6 +1,6 @@
 use crate::{
     AppError, MAX_VIEW_DEPTH, MAX_VIEW_NODES,
-    css::{self, Styles, Surroundings},
+    css::{self, Moves, Styles, Surroundings},
     error::{build, limit, run},
     transform::{Modules, stylesheets},
 };
@@ -82,7 +82,16 @@ impl Look {
     }
 
     pub fn styled(&self, tree: &Value, around: &Surroundings) -> Result<Value, AppError> {
-        let mut tree = css::style(&self.styles, tree, around)?;
+        self.moved(tree, around, None)
+    }
+
+    pub fn moved(
+        &self,
+        tree: &Value,
+        around: &Surroundings,
+        moves: Option<(&mut Moves, f64)>,
+    ) -> Result<Value, AppError> {
+        let mut tree = css::style_after(&self.styles, tree, around, moves)?;
         let (mut used, mut nodes) = (Map::new(), 0);
         for url in urls(&tree) {
             self.file(url)?;
@@ -135,7 +144,7 @@ impl Look {
                 nodes += self.embed(child, depth + 1)?;
                 if nodes > MAX_VIEW_NODES {
                     return Err(limit(format!(
-                        "the App view with its SVG files has more than {MAX_VIEW_NODES} nodes"
+                        "the App view with its SVG files has more than {MAX_VIEW_NODES} nodes; show fewer rows at a time or simpler SVG files"
                     )));
                 }
             }

@@ -4,6 +4,7 @@ use super::controls::{is_decor, settle};
 use super::elements::At;
 use super::faces::{Face, Faces, Wish};
 use super::letter;
+use super::opening;
 use super::property::{
     INHERITED, Props, declare, is_flow, is_inline_flow, is_invalid, is_shorthand, longhands,
     mirrored, standing,
@@ -243,6 +244,13 @@ fn is_fixed(values: &Values) -> bool {
     families.is_some_and(|families| families.len() == 1 && families[0] == "monospace")
 }
 
+fn zoomed(name: &str, value: &mut Json, by: f64) {
+    let ratio = name == "line-height" && value.is_number();
+    if ZOOMED.contains(&name) && !ratio {
+        rescale(value, by);
+    }
+}
+
 fn fixed(values: &mut Values, parent: &Computed, zoom: f64) {
     const SHARE: f64 = 13.0 / 16.0;
     let (own, before) = (is_fixed(values), is_fixed(&parent.values));
@@ -336,6 +344,11 @@ impl Pass<'_, '_> {
         if generated == Some(Generated::FirstLetter) {
             matched.retain(|held| letter::takes(&held.declaration.name));
         }
+        if generated == Some(Generated::FirstLine) {
+            let kept: Result<Vec<_>, _> = matched.iter().map(opening::takes).collect();
+            let mut kept = kept.map_err(run)?.into_iter();
+            matched.retain(|_| kept.next() == Some(true));
+        }
         let mut text = String::new();
         if generated.is_none() {
             let (mut attributes, inline) = self.written(index);
@@ -371,7 +384,11 @@ impl Pass<'_, '_> {
         if let Some(held) = self.containers.iter().rev().find(|held| held.sides.0) {
             text += &format!("|{:?} {}", held.size, held.sides.1);
         }
+        if let Some(mark) = self.gliding.mark((index, generated)) {
+            text += &mark;
+        }
         self.at = index;
+        self.part = generated;
         self.elements.work.spend(matched.len() + text.len() / 16);
         self.elements.work.check()?;
         let ids = matched.iter().map(|held| held.declaration.id).collect();
@@ -528,7 +545,8 @@ impl Pass<'_, '_> {
             let missing = || !parent.variables.contains_key(*name);
             !known.inherits || known.initial.is_some() && missing()
         });
-        if set.is_empty() && !resets {
+        let glides = self.gliding.given.get(&(self.at, self.part)).cloned();
+        if set.is_empty() && !resets && glides.is_none() {
             return Ok(parent.variables.clone());
         }
         let first = set.values().next().map(|held| &***held);
@@ -586,6 +604,7 @@ impl Pass<'_, '_> {
             }
             own.insert(name.into(), Rc::new(value));
         }
+        own.extend(glides.into_iter().flatten());
         Ok(Rc::new(own))
     }
 
@@ -764,10 +783,7 @@ impl Pass<'_, '_> {
         let by = context.zoom / base.parent.zoom;
         if by != 1.0 {
             for (name, value) in values.iter_mut() {
-                let ratio = *name == "line-height" && value.is_number();
-                if ZOOMED.contains(name) && !ratio {
-                    rescale(value, by);
-                }
+                zoomed(name, value, by);
             }
             let parent = base.parent;
             context.parent = parent.face.metrics(parent.size * by, parent.line * by);
@@ -848,6 +864,7 @@ impl Pass<'_, '_> {
             }
             return Ok(());
         };
+        let by = context.zoom / base.parent.zoom;
         for name in names {
             let inherits = word == "inherit" || (word == "unset" && INHERITED.contains(&name));
             let found = match word {
@@ -855,7 +872,13 @@ impl Pass<'_, '_> {
                 _ => base.parent.values.get(name).filter(|_| inherits),
             };
             match found {
-                Some(value) => values.insert(name, value.clone()),
+                Some(value) => {
+                    let mut value = value.clone();
+                    if by != 1.0 && word != "revert" {
+                        zoomed(name, &mut value, by);
+                    }
+                    values.insert(name, value)
+                }
                 None => values.remove(name),
             };
         }

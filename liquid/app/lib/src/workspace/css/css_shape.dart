@@ -15,6 +15,7 @@ import 'css_weight.dart';
 
 const _probe = 1000.0;
 
+typedef Reach = ({double up, double down});
 typedef Glyph = ({double left, double right, bool upright, String sign});
 typedef Metrics = ({double ascent, double descent, double gap, bool raised});
 
@@ -466,7 +467,36 @@ final class TextShaper(final AppInk ink) {
 
   Shaped strut(CssStyle style) => shape('x', style);
 
-  double lineHeight(CssStyle style) => style.lineHeight ?? strut(style).tall;
+  Reach reach(String text, CssStyle style) {
+    final own = strut(style);
+    final strangers = _strangers(text, style);
+    var (up, down) = (0.0, 0.0);
+    void hold(int code, Metrics font, double scale) {
+      final family = ink.fonts.pick(style.faces, code).families.first;
+      final share = style.vertical
+          ? 0.5
+          : CssFonts.topOf(family) ??
+                font.ascent / (font.ascent + font.descent);
+      final size = style.fontSize * scale;
+      double whole(double part) => (size * part - 1e-3).ceilToDouble();
+      up = math.max(up, whole(share));
+      down = math.max(down, whole(1 - share));
+    }
+
+    if (text.runes.any((code) => code > 0x20 && !strangers.containsKey(code))) {
+      hold(0x20, _metricsOf(style), 1);
+    }
+    for (final MapEntry(key: code, value: (font, scale)) in strangers.entries) {
+      hold(code, font, scale);
+    }
+    return (up: math.min(up, own.ascent), down: math.min(down, own.descent));
+  }
+
+  double lineHeight(CssStyle style) {
+    if (style.lineHeight case final height? when !style.reads) return height;
+    final strut = this.strut(style);
+    return style.reads ? strut.ascent + strut.descent : strut.tall;
+  }
 }
 
 double tabAt(TextShaper shaper, CssStyle style, double x) {

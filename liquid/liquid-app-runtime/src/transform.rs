@@ -30,6 +30,7 @@ const SDK_SOURCE: &str = concat!(
     include_str!("sdk/files.js"),
     include_str!("sdk/layers.js"),
     include_str!("sdk/events.js"),
+    include_str!("sdk/looks.js"),
     include_str!("sdk/elements.js"),
     include_str!("sdk/states.js"),
     include_str!("sdk/canvas.js"),

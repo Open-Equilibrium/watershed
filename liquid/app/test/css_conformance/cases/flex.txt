@@ -502,3 +502,27 @@ span { padding: 0 0.45em; background: #ffffff; }
   <div className="g"><div className="x" /></div>
   <div className="h"><div className="x" /></div>
 </div>
+
+=== grow-large
+.b { display: flex; height: 22px; } .s { min-width: 0; flex-basis: 0; } .t .s { transition: flex-grow 0.3s ease; } .s:nth-child(odd) { background: teal; } .y1 { flex-grow: 8000000 } .y2 { flex-grow: 4666000 } .y3 { flex-grow: 3125000 } .y4 { flex-grow: 750000 } .y5 { flex-grow: 2000000 } .y6 { flex-grow: 1000000000.0 } .y7 { flex-grow: 2000000000.0 } .y8 { flex-grow: 500000000.0 } .y9 { flex-grow: 1e+20 } .y10 { flex-grow: 3e+20 } .y11 { flex-grow: 1e-09 } .y12 { flex-grow: 3e-09 } .y13 { flex-grow: 0.2 } .y14 { flex-grow: 0.3 } .y15 { flex-grow: 8000000 } .y16 { flex-grow: 4666000 } .y17 { flex-grow: 3125000 } .y18 { flex-grow: 750000 } .y19 { flex-grow: 2000000 } .y20 { flex-grow: 1000000000.0 } .y21 { flex-grow: 2000000000.0 } .y22 { flex-grow: 500000000.0 } .y23 { flex-grow: 1e+20 } .y24 { flex-grow: 3e+20 } .y25 { flex-grow: 1e-09 } .y26 { flex-grow: 3e-09 } .y27 { flex-grow: 0.2 } .y28 { flex-grow: 0.3 }
+---
+<div className="page">
+<div className="b"><span className="s y1"></span><span className="s y2"></span><span className="s y3"></span><span className="s y4"></span><span className="s y5"></span></div>
+<div className="b"><span className="s y6"></span><span className="s y7"></span><span className="s y8"></span></div>
+<div className="b"><span className="s y9"></span><span className="s y10"></span></div>
+<div className="b"><span className="s y11"></span><span className="s y12"></span></div>
+<div className="b"><span className="s y13"></span><span className="s y14"></span></div>
+<div className="b t"><span className="s y15"></span><span className="s y16"></span><span className="s y17"></span><span className="s y18"></span><span className="s y19"></span></div>
+<div className="b t"><span className="s y20"></span><span className="s y21"></span><span className="s y22"></span></div>
+<div className="b t"><span className="s y23"></span><span className="s y24"></span></div>
+<div className="b t"><span className="s y25"></span><span className="s y26"></span></div>
+<div className="b t"><span className="s y27"></span><span className="s y28"></span></div>
+</div>
+
+=== shrink-large
+.b { display: flex; width: 300px; } .s { width: 200px; height: 9px; background: teal; } .s + .s { background: red; } .y1 { flex-shrink: 8000000 } .y2 { flex-shrink: 4000000 } .y3 { flex-shrink: 1000000000000.0 } .y4 { flex-shrink: 3000000000000.0 }
+---
+<div className="page">
+<div className="b"><span className="s y1"></span><span className="s y2"></span></div>
+<div className="b"><span className="s y3"></span><span className="s y4"></span></div>
+</div>

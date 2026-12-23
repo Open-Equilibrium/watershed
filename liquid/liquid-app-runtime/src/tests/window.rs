@@ -237,8 +237,18 @@ fn window_reaches_nothing_an_app_lacks_without_it() {
         ("window.localStorage", "keep data in a table of the App"),
         (
             "document.body",
-            "the document of an App has no body; use state, className and ref",
+            "the document of an App has no body; style body in a .css file",
         ),
+        (
+            "document.createElement(\"canvas\")",
+            "draw it on its own small <canvas>",
+        ),
+        ("document.querySelector(\"p\")", "put a ref on the element"),
+        (
+            "document.documentElement.style.color = \"red\"",
+            "set ref.current.style",
+        ),
+        ("document.createRange()", "use state, className and ref"),
         ("window.parent", "parent is not defined"),
         ("window.__liquid_view", "is not defined"),
         ("window.fetch", "no internet access"),
@@ -351,7 +361,7 @@ fn an_element_of_a_ref_hears_what_an_app_adds_to_it() {
 #[test]
 fn an_element_refuses_what_it_never_hears() {
     for (body, hint) in [
-        ("canvas.addEventListener(\"paste\", () => {})", "not paste"),
+        ("canvas.addEventListener(\"copy\", () => {})", "not copy"),
         ("canvas.addEventListener(\"change\", () => {})", "use input"),
         ("canvas.addEventListener(\"wheel\", 1)", "addEventListener"),
         (

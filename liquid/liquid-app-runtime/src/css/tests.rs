@@ -107,10 +107,23 @@ fn media_queries_follow_the_apps_width_the_theme_and_reduced_motion() {
 }
 
 #[test]
+fn a_reading_stands_only_straight_inside_ruby() {
+    let reading = node("rt", "", json!(["b"]));
+    let inside = node("ruby", "", json!(["a", reading]));
+    let around = Surroundings::default();
+    let tree = styled("", &inside, &around).expect("a ruby");
+    assert_eq!(at(&tree, &[1])["display"], "ruby-text");
+    let error = styled("", &node("p", "", json!([reading])), &around).unwrap_err();
+    assert!(error.contains("<ruby>漢字<rt>"), "{error}");
+    let error = styled("ruby { display: inline-block; }", &inside, &around).unwrap_err();
+    assert!(error.contains("without another display"), "{error}");
+}
+
+#[test]
 fn anything_unsupported_names_its_line_the_value_and_an_alternative() {
     for case in [
         "a.css:2:3|offset-path|@keyframes|.a {\n  offset-path: circle(9px);\n}",
-        "a.css:1:6|ruby|inline-table|.a { display: ruby; }",
+        "a.css:1:6|math|inline-table|.a { display: math; }",
         "a.css:1:1|@import|import|@import \"b.css\";",
         "a.css:1:1|@scope|@scope|@scope (.a) { p { top: 0 } }",
         "a.css:1:13|--nope|not defined|       .a { color: var(--nope); }",
@@ -267,10 +280,16 @@ fn an_app_view_spends_bounded_work_on_effects_variables_and_styles() {
         json!(vec![node("p", "a", json!([])); MAX_CSS_EFFECTS + 1]),
     );
     let error = styled(".a { filter: blur(1px) }", &blurred, &around).unwrap_err();
-    assert!(error.contains("at most 64"), "{error}");
+    assert!(
+        error.contains("at most 64 can; put one effect on"),
+        "{error}"
+    );
     let css = "@keyframes glow { to { filter: blur(1px) } } .a { animation: glow 1s }";
     let error = styled(css, &blurred, &around).unwrap_err();
-    assert!(error.contains("at most 64"), "{error}");
+    assert!(
+        error.contains("at most 64 can; put one effect on"),
+        "{error}"
+    );
 
     let rows = |value: &dyn Fn(usize) -> String| {
         let row =
@@ -317,7 +336,7 @@ fn what_no_browser_reads_is_left_out_and_named() {
             "{one}"
         );
     }
-    let kept = "display: ruby|visibility: collapse|corner-top-shape: bevel|width: -webkit-min-content|\
+    let kept = "display: math|visibility: collapse|corner-top-shape: bevel|width: -webkit-min-content|\
         appearance: button|rule-color: red|text-transform: math-auto|empty-cells: hide";
     for one in kept.split('|') {
         let css = format!(".a {{ {one} }}");
@@ -639,7 +658,10 @@ fn a_control_keeps_the_browsers_look_until_its_author_draws_it() {
     for kind in ["checkbox", "radio", "range"] {
         let drawn = look("background: red; border: 1px solid", "input", kind, false);
         assert_eq!(drawn["appearance"], "auto");
-        assert!(drawn.get("background-color").is_none() && drawn.get("border-top-width").is_none());
+        assert!(drawn.get("background-color").is_none());
+        let edge = drawn.get("border-top-width").is_some();
+        assert_eq!(edge, kind == "range");
+        assert!(!edge || drawn["border-top-color"] == "#00000000");
     }
     let bare = look("appearance: none", "input", "range", true);
     assert_eq!(bare["appearance"], "none dark");
@@ -907,7 +929,6 @@ fn a_field_part_is_styled_through_its_field_and_counts_as_no_child() {
         ),
         ("input::-liquid-row { color: red }", "belong to Liquid"),
         ("select:-liquid-list { color: red }", "belong to Liquid"),
-        ("p::first-line { color: red }", "::before"),
     ] {
         assert!(refused(css).contains(hint), "{css}: {}", refused(css));
     }

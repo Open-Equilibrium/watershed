@@ -170,3 +170,24 @@ const c = canvas.getContext("2d");
 const i = c.createImageData(24, 12);
 for (let y = 0; y < 12; y++) for (let x = 0; x < 24; x++) i.data.set([x * 10, y * 20, (x + y) % 2 * 255, 255], (y * 24 + x) * 4);
 c.putImageData(i, 0, 0);
+
+=== path-objects paint=2
+canvas { display: block; background: #eee; }
+---
+<div className="page"><canvas width="240" height="200" /></div>
+---
+---
+const c = canvas.getContext("2d");
+const star = new Path2D("M20 4 L26 20 L42 20 L29 30 L34 46 L20 36 L6 46 L11 30 L-2 20 L14 20 Z");
+c.fillStyle = "#24c"; c.fill(star);
+c.translate(50, 0); c.strokeStyle = "#c22"; c.lineWidth = 2; c.stroke(star); c.translate(-50, 0);
+const two = new Path2D(); two.addPath(star, { a: 0.5, d: 0.5, e: 110, f: 10 }); two.rect(140, 10, 30, 30); two.moveTo(180, 40); two.lineTo(200, 10); two.arc(210, 25, 10, 0, Math.PI * 1.5); two.closePath();
+c.fillStyle = "#0a6"; c.fill(two); c.stroke(two);
+const ring = new Path2D(); ring.arc(40, 90, 30, 0, Math.PI * 2); ring.arc(40, 90, 15, 0, Math.PI * 2);
+c.fill(ring, "evenodd");
+const copy = new Path2D(ring); copy.roundRect(80, 60, 40, 60, 10); copy.ellipse(150, 90, 20, 30, 0.4, 0, Math.PI * 2);
+c.save(); c.clip(copy, "evenodd"); c.fillStyle = "#fa0"; c.fillRect(0, 70, 240, 30); c.restore();
+c.beginPath(); c.rect(10, 140, 60, 40); c.stroke(ring); c.fillStyle = "#808"; c.fill();
+c.save(); c.beginPath(); c.rect(100, 130, 80, 60); c.rect(120, 145, 40, 30); c.clip("evenodd"); c.fillRect(90, 140, 100, 40); c.restore();
+c.save(); c.scale(2, 0.5); const bent = new Path2D("M95 280 c10 -60 20 60 24 20 S 110 340 100 380 q-8 -20 -5 -100"); c.fill(bent); c.restore();
+c.fill(new Path2D()); c.fill(new Path2D("not a path"));

@@ -392,3 +392,108 @@
 @keyframes deep { from { transform: perspective(300px) rotateY(20deg); } to { transform: perspective(300px) rotateY(90deg); } }
 ---
 <div className="page"><div className="a" /><div className="b" /><div className="c" /><div className="d" /><div className="e" /><div className="turn a" /><div className="turn b" /><div className="turn c" /><div className="turn d" /><div className="turn e" /><div className="far a" /><div className="far b" /><div className="far c" /><div className="far d" /><div className="far e" /><div className="deep a"><i /></div><div className="deep b"><i /></div><div className="deep c"><i /></div><div className="deep d"><i /></div><div className="deep e"><i /></div></div>
+
+=== registered-number hover=.page at=0,100,250,450 paint=4
+@property --h { syntax: '<number>'; inherits: false; initial-value: 10; } @property --a { syntax: '<angle>'; inherits: true; initial-value: 0deg; } @property --w { syntax: '<length>'; inherits: true; initial-value: 40px; } @property --p { syntax: '<length-percentage>'; inherits: false; initial-value: 10px; } @property --c { syntax: '<color>'; inherits: true; initial-value: red; } .page { width: 300px; } .a { height: 30px; margin-bottom: 4px; } .a { background: hsl(var(--h) 70% 50%); transition: --h 0.4s; } .page:hover .a { --h: 200; } .l { transition-timing-function: linear; } .s { transition-timing-function: steps(4); } .d { transition-delay: 0.1s; }
+---
+<div className="page">
+<p className="a l">x</p><p className="a">x</p><p className="a s">x</p><p className="a d">x</p>
+</div>
+
+=== registered-angle hover=.page at=0,100,250,450 paint=4
+@property --h { syntax: '<number>'; inherits: false; initial-value: 10; } @property --a { syntax: '<angle>'; inherits: true; initial-value: 0deg; } @property --w { syntax: '<length>'; inherits: true; initial-value: 40px; } @property --p { syntax: '<length-percentage>'; inherits: false; initial-value: 10px; } @property --c { syntax: '<color>'; inherits: true; initial-value: red; } .page { width: 300px; } .a { height: 30px; margin-bottom: 4px; } .a { background: linear-gradient(var(--a), red, blue); transition: --a 0.4s linear; } .page:hover .a { --a: 180deg; } .b { background: conic-gradient(from var(--a), red, blue, red); height: 60px; transition: all 0.4s linear; }
+---
+<div className="page">
+<p className="a">x</p><p className="a b">x</p>
+</div>
+
+=== registered-length hover=.page at=0,100,250,450 paint=4
+@property --h { syntax: '<number>'; inherits: false; initial-value: 10; } @property --a { syntax: '<angle>'; inherits: true; initial-value: 0deg; } @property --w { syntax: '<length>'; inherits: true; initial-value: 40px; } @property --p { syntax: '<length-percentage>'; inherits: false; initial-value: 10px; } @property --c { syntax: '<color>'; inherits: true; initial-value: red; } .page { width: 300px; } .a { height: 30px; margin-bottom: 4px; } .a { transition: --w 0.4s linear, --p 0.4s linear; width: var(--w); padding-left: var(--p); background: gold; } .page:hover .a { --w: 200px; --p: 25%; } i { display: block; width: calc(var(--w) / 2); height: 8px; background: teal; }
+---
+<div className="page">
+<div className="a"><i></i>ab</div><p>after</p>
+</div>
+
+=== registered-colour hover=.page at=0,100,250,450 paint=4
+@property --h { syntax: '<number>'; inherits: false; initial-value: 10; } @property --a { syntax: '<angle>'; inherits: true; initial-value: 0deg; } @property --w { syntax: '<length>'; inherits: true; initial-value: 40px; } @property --p { syntax: '<length-percentage>'; inherits: false; initial-value: 10px; } @property --c { syntax: '<color>'; inherits: true; initial-value: red; } .page { width: 300px; } .a { height: 30px; margin-bottom: 4px; } .a { transition: --c 0.4s linear; border: 3px solid var(--c); } .page:hover .a { --c: rgb(0 0 255 / 40%); } b { color: var(--c); font-weight: 400; }
+---
+<div className="page">
+<p className="a">x <b>words</b></p>
+</div>
+
+=== registered-part hover=.page at=0,100,250,450 paint=4
+@property --h { syntax: '<number>'; inherits: false; initial-value: 10; } @property --a { syntax: '<angle>'; inherits: true; initial-value: 0deg; } @property --w { syntax: '<length>'; inherits: true; initial-value: 40px; } @property --p { syntax: '<length-percentage>'; inherits: false; initial-value: 10px; } @property --c { syntax: '<color>'; inherits: true; initial-value: red; } .page { width: 300px; } .a { height: 30px; margin-bottom: 4px; } .a::before { content: 'Go'; display: block; width: var(--w); background: gold; transition: --w 0.4s linear; } .page:hover .a::before { --w: 160px; }
+---
+<div className="page">
+<p className="a">x</p>
+</div>
+
+=== registered-none hover=.page at=0,100,250,450 paint=4
+@property --h { syntax: '<number>'; inherits: false; initial-value: 10; } @property --a { syntax: '<angle>'; inherits: true; initial-value: 0deg; } @property --w { syntax: '<length>'; inherits: true; initial-value: 40px; } @property --p { syntax: '<length-percentage>'; inherits: false; initial-value: 10px; } @property --c { syntax: '<color>'; inherits: true; initial-value: red; } .page { width: 300px; } .a { height: 30px; margin-bottom: 4px; } .a { --z: 1; opacity: var(--z); transition: --z 0.4s linear, --u 1s; } .page:hover .a { --z: 0.2; }
+---
+<div className="page">
+<p className="a">x</p>
+</div>
+
+=== timeline-nearest scroll=.s,150 paint=4
+.page { width: 300px; } .s { height: 100px; width: 200px; overflow: auto; } .in { height: 400px; width: 600px; } .t { position: sticky; top: 0; left: 0; height: 10px; width: 100px; background: gold; } @keyframes grow { from { width: 0; opacity: 0.2; } to { width: 100px; } } .a { animation: grow linear; animation-timeline: scroll(); } .b { animation: grow 1s linear both; animation-timeline: none; }
+---
+<div className="page">
+<div className="s"><div className="in"><div className="t a"></div></div></div><div className="t b"></div>
+</div>
+
+=== timeline-seconds scroll=.s,150 paint=4
+.page { width: 300px; } .s { height: 100px; width: 200px; overflow: auto; } .in { height: 400px; width: 600px; } .t { position: sticky; top: 0; left: 0; height: 10px; width: 100px; background: gold; } @keyframes grow { from { width: 0; opacity: 0.2; } to { width: 100px; } } .a { animation: grow 2s ease-in 1s 2 alternate both; animation-timeline: scroll(nearest block); }
+---
+<div className="page">
+<div className="s"><div className="in"><div className="t a"></div></div></div><div className="t b"></div>
+</div>
+
+=== timeline-late scroll=.s,150 paint=4
+.page { width: 300px; } .s { height: 100px; width: 200px; overflow: auto; } .in { height: 400px; width: 600px; } .t { position: sticky; top: 0; left: 0; height: 10px; width: 100px; background: gold; } @keyframes grow { from { width: 0; opacity: 0.2; } to { width: 100px; } } .a { animation: grow 2s linear 6s; animation-timeline: scroll(); }
+---
+<div className="page">
+<div className="s"><div className="in"><div className="t a"></div></div></div><div className="t b"></div>
+</div>
+
+=== timeline-axis scroll=.s,0,100 paint=4
+.page { width: 300px; } .s { height: 100px; width: 200px; overflow: auto; } .in { height: 400px; width: 600px; } .t { position: sticky; top: 0; left: 0; height: 10px; width: 100px; background: gold; } @keyframes grow { from { width: 0; opacity: 0.2; } to { width: 100px; } } .a { animation: grow linear; animation-timeline: scroll(x); }
+---
+<div className="page">
+<div className="s"><div className="in"><div className="t a"></div></div></div><div className="t b"></div>
+</div>
+
+=== timeline-end scroll=.s,300 paint=4
+.page { width: 300px; } .s { height: 100px; width: 200px; overflow: auto; } .in { height: 400px; width: 600px; } .t { position: sticky; top: 0; left: 0; height: 10px; width: 100px; background: gold; } @keyframes grow { from { width: 0; opacity: 0.2; } to { width: 100px; } } .a { animation: grow linear; animation-timeline: scroll(); }
+---
+<div className="page">
+<div className="s"><div className="in"><div className="t a"></div></div></div><div className="t b"></div>
+</div>
+
+=== timeline-self scroll=.s,150 paint=4
+.page { width: 300px; } .s { height: 100px; width: 200px; overflow: auto; } .in { height: 400px; width: 600px; } .t { position: sticky; top: 0; left: 0; height: 10px; width: 100px; background: gold; } @keyframes grow { from { width: 0; opacity: 0.2; } to { width: 100px; } } .s { animation: pad linear; animation-timeline: scroll(self); } @keyframes pad { to { border-left: 20px solid red; } }
+---
+<div className="page">
+<div className="s"><div className="in"><div className="t a"></div></div></div><div className="t b"></div>
+</div>
+
+=== timeline-still scroll=.s,150 paint=4
+.page { width: 300px; } .s { height: 100px; width: 200px; overflow: auto; } .in { height: 400px; width: 600px; } .t { position: sticky; top: 0; left: 0; height: 10px; width: 100px; background: gold; } @keyframes grow { from { width: 0; opacity: 0.2; } to { width: 100px; } } .in { height: 50px; width: 50px; } .a { animation: grow linear; animation-timeline: scroll(); }
+---
+<div className="page">
+<div className="s"><div className="in"><div className="t a"></div></div></div><div className="t b"></div>
+</div>
+
+=== timeline-endless scroll=.s,150 paint=4
+.page { width: 300px; } .s { height: 100px; width: 200px; overflow: auto; } .in { height: 400px; width: 600px; } .t { position: sticky; top: 0; left: 0; height: 10px; width: 100px; background: gold; } @keyframes grow { from { width: 0; opacity: 0.2; } to { width: 100px; } } .a { animation: grow 1s linear infinite; animation-timeline: scroll(); }
+---
+<div className="page">
+<div className="s"><div className="in"><div className="t a"></div></div></div><div className="t b"></div>
+</div>
+
+=== timeline-resets at=500
+.page { width: 300px; } .s { height: 100px; width: 200px; overflow: auto; } .in { height: 400px; width: 600px; } .t { position: sticky; top: 0; left: 0; height: 10px; width: 100px; background: gold; } @keyframes grow { from { width: 0; opacity: 0.2; } to { width: 100px; } } .a { animation-timeline: scroll(); animation: grow 1s linear forwards; }
+---
+<div className="page">
+<div className="s"><div className="in"><div className="t a"></div></div></div><div className="t b"></div>
+</div>

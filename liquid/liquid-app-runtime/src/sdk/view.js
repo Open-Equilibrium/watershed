@@ -9,7 +9,7 @@ class Node {
     Object.assign(this, {
       type, parent, props: null, kids: null, seen: 0, turn: 0, order: -1, cells: null, at: 0,
       ids: null, id: 0, heard: null, key: "", ref: null, element: null, box: null, held: null, given: null,
-      host: null, form: null, pick: null, options: [], legend: null, out: null, inner: [], own: null, pen: null, shown: "",
+      host: null, form: null, pick: null, options: [], legend: null, out: null, inner: [], own: null, pen: null, shown: "", looks: null, styled: null,
     });
   }
 }
@@ -97,6 +97,7 @@ function hosted(child, node, key) {
   if (key) props.key = key;
   if (props.autoFocus && node.props === null) view.first = node;
   node.props = child.props;
+  if (node.looks) props.style = worn(node);
   if (node.pen) resized(node);
   dwell(node, view.host);
   if (OWNED.has(type)) begin(node);

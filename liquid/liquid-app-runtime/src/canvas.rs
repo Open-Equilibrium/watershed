@@ -55,6 +55,7 @@ impl Canvas {
         };
         let (mut at, mut commands) = (0, 0);
         let (mut pixels, mut bytes) = (0, 0);
+        let mut aside = false;
         while at < list.len() {
             commands += 1;
             if commands > MAX_DRAW_COMMANDS {
@@ -68,7 +69,20 @@ impl Canvas {
             let Some(args) = list.get_mut(args) else {
                 return Err(run("a <canvas> frame ends early"));
             };
+            let outlines = matches!(code, 21 | 28..=32 | 42..=44);
+            if aside != matches!(code, 53..=55) && !(aside && outlines) {
+                return Err(run("a <canvas> frame is not readable"));
+            }
             match code {
+                52 => aside = true,
+                54 => {
+                    numbers(args)?;
+                    aside = false;
+                }
+                55 if !args[0].is_string() => {
+                    return Err(run("new Path2D() takes the text of an SVG path"));
+                }
+                55 => {}
                 1 | 2 if args[0].is_object() => self.gradient(&mut args[0])?,
                 1 | 2 | 11 => self.colour(&mut args[0])?,
                 5..=9 | 12 if !args[0].is_string() => {
@@ -113,6 +127,9 @@ impl Canvas {
                 _ => numbers(args)?,
             }
             at += 1 + count;
+        }
+        if aside {
+            return Err(run("a <canvas> frame ends early"));
         }
         Ok(Weight { commands, bytes })
     }
@@ -186,12 +203,51 @@ fn arity(code: u64) -> Option<usize> {
     match code {
         1..=12 => Some(1),
         20..=35 => Some(CALLS[code as usize - 20]),
-        40 | 48 => Some(1),
-        41 | 50 => Some(0),
-        42 | 49 => Some(6),
+        40 | 48 | 54 | 55 => Some(1),
+        41 | 50 | 52 | 56 => Some(0),
+        42 | 49 | 53 => Some(6),
         43 => Some(8),
         44 | 47 | 51 => Some(5),
         45 | 46 => Some(3),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Canvas;
+    use crate::look::Look;
+    use serde_json::{Value, json};
+
+    fn checked(mut frame: Value) -> Result<(), String> {
+        let checked = Canvas::default().check(&mut frame, &Look::default());
+        checked.map(|_| ()).map_err(|error| error.to_string())
+    }
+
+    #[test]
+    fn a_path_of_its_own_holds_only_outlines_and_ends() {
+        let part = [53, 1, 0, 0, 1, 0, 0];
+        let frame = |inner: &[Value], end: &[u8]| {
+            let mut frame = vec![json!(52)];
+            frame.extend(part.iter().map(|code| json!(code)));
+            frame.extend(inner.iter().cloned());
+            frame.extend(end.iter().map(|code| json!(code)));
+            json!(frame)
+        };
+        let text = [json!(55), json!("M0 0L9 9")];
+        assert_eq!(checked(frame(&text, &[54, 0])), Ok(()));
+        for (bad, hint) in [
+            (frame(&text, &[]), "ends early"),
+            (
+                frame(&[json!(55), json!(4)], &[54, 0]),
+                "the text of an SVG path",
+            ),
+            (frame(&[json!(23)], &[54, 0]), "not readable"),
+            (json!([53, 1, 0, 0, 1, 0, 0]), "not readable"),
+            (json!([54, 0]), "not readable"),
+        ] {
+            let refusal = checked(bad.clone()).expect_err("refused");
+            assert!(refusal.contains(hint), "{bad}: {refusal}");
+        }
     }
 }

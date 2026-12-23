@@ -83,13 +83,17 @@ Object.defineProperty(globalThis, "window", {
   }),
 });
 
-const only = (name, held, hint) => new Proxy(held, {
-  get(_, key) {
-    if (key in held || typeof key === "symbol") return held[key];
-    throw new Error(`${name} has no ${key}; ${hint}`);
-  },
-  set(_, key) { throw new Error(`Apps set no ${String(key)} on ${name}; ${hint}`); },
-});
+const only = (name, held, hint, hints = {}) => {
+  const way = (key) => Object.hasOwn(hints, key) ? hints[key] : hint;
+  return new Proxy(held, {
+    get(_, key) {
+      if (key in held || typeof key === "symbol") return held[key];
+      throw new Error(`${name} has no ${key}; ${way(key)}`);
+    },
+    set(_, key) { throw new Error(`Apps set no ${String(key)} on ${name}; ${way(key)}`); },
+  });
+};
+const REF = "put a ref on the element; ref.current measures with getBoundingClientRect(), scrolls and takes the focus";
 const PAGE = only("document.documentElement", {
   get clientWidth() { return WINDOW.innerWidth; },
   get clientHeight() { return WINDOW.innerHeight; },
@@ -97,7 +101,17 @@ const PAGE = only("document.documentElement", {
   get scrollTop() { return page.y; },
   get scrollWidth() { return Math.max(WINDOW.innerWidth, Math.round(page.wide)); },
   get scrollHeight() { return Math.max(WINDOW.innerHeight, Math.round(page.tall)); },
-}, "it only says how large the page is and how far it is scrolled; for elements use a ref");
+}, "it only says how large the page is and how far it is scrolled; for elements use a ref", {
+  style: "put a ref on your outermost element and set ref.current.style, or write the variable in its prop style",
+  classList: "keep the class in state and write it in the className of your outermost element", dataset: "write data- attributes on your outermost element",
+});
 globalThis.document = only("the document of an App", {
   documentElement: PAGE, addEventListener: WINDOW.addEventListener, removeEventListener: WINDOW.removeEventListener,
-}, "use state, className and ref");
+}, "use state, className and ref", {
+  getElementById: REF, querySelector: REF, querySelectorAll: REF, getElementsByClassName: REF, getElementsByTagName: REF,
+  createElement: "render the element; to make a picture larger, draw it on its own small <canvas> and give that a CSS width, smooth or with image-rendering: pixelated; for drawings on top, lay a second <canvas> over it with position: absolute",
+  createElementNS: "render the element, for example <svg>", createTextNode: "render the text",
+  body: "style body in a .css file; for elements use a ref", head: "import a .css file in ui.tsx",
+  title: "a person names the App; show a heading in the view", cookie: "keep data in a table of the App", location: "Apps have no address; keep the open part in state",
+  activeElement: "keep it in state with onFocus and onBlur", execCommand: "people copy the text they selected", fonts: "put the font in the App's files and name it in @font-face",
+});

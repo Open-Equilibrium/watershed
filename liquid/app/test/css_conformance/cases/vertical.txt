@@ -127,3 +127,31 @@ ul { display: flex; flex-direction: row-reverse; gap: 8px; padding: 0; list-styl
 .page { font: 10px/1.6 Ahem; } .v { writing-mode: vertical-rl; height: 60px; padding: 4px 10px; background: #dde; } .x:hover { background: #a00; color: #fff; } .f { display: flex; gap: 12px; }
 ---
 <div className="page"><div className="v f"><b>ab</b><div>one two <span className="x">here</span> on</div></div></div>
+
+=== ratio-card widths=390,760
+.d { display: flex; flex-wrap: wrap; justify-content: center; gap: 18px; } .c { box-sizing: border-box; width: min(100%, 340px); aspect-ratio: 91 / 55; padding: 6%; position: relative; border: 1px solid; } .v { display: flex; flex-direction: column; writing-mode: vertical-rl; align-items: flex-start; padding: 8% 6%; gap: 2%; } .b { display: flex; align-items: flex-end; } p { margin: 0; } .o { position: absolute; top: 6%; right: 6%; } .n { font-size: 26px; margin-inline-start: 4%; } .l { margin-block-start: 0.8em; } .k { position: absolute; bottom: 6%; left: 6%; writing-mode: horizontal-tb; } dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0; width: 100%; } dd { margin: 0; } @media (max-width: 420px) { .c { width: 100%; } }
+---
+<div className="page">
+<div className="d"><section className="c v"><p className="o">Company</p><p className="n">Name It</p><p className="l">Role</p><p className="k">kana</p></section><section className="c b"><dl><dt>Tel</dt><dd>03 1234</dd><dt>Mail</dt><dd>a b c</dd></dl></section></div>
+</div>
+
+=== ratio-width widths=390
+.c { box-sizing: border-box; width: 200px; aspect-ratio: 2 / 1; padding: 8% 6%; writing-mode: vertical-rl; display: flex; flex-direction: column; background: gold; } .d { display: flex; } .g { display: grid; justify-content: center; } p { margin: 0; }
+---
+<div className="page">
+<div className="b"><section className="c"><p>One two</p><p>Three</p></section></div><div className="d"><section className="c"><p>One two</p><p>Three</p></section></div><div className="g"><section className="c"><p>One two</p><p>Three</p></section></div>
+</div>
+
+=== ratio-height widths=390
+.c { box-sizing: border-box; height: 100px; aspect-ratio: 2 / 1; padding: 8% 6%; writing-mode: vertical-rl; display: flex; flex-direction: column; background: gold; } .d { display: flex; } .g { display: grid; justify-content: center; } p { margin: 0; }
+---
+<div className="page">
+<div className="b"><section className="c"><p>One two</p><p>Three</p></section></div><div className="d"><section className="c"><p>One two</p><p>Three</p></section></div><div className="g"><section className="c"><p>One two</p><p>Three</p></section></div>
+</div>
+
+=== ratio-flex widths=390
+.c { box-sizing: border-box; width: 200px; aspect-ratio: 2 / 1; padding: 8% 6%; writing-mode: vertical-rl; display: flex; background: gold; } .d { display: flex; } .g { display: grid; justify-content: center; } p { margin: 0; }
+---
+<div className="page">
+<div className="b"><section className="c"><p>One two</p><p>Three</p></section></div><div className="d"><section className="c"><p>One two</p><p>Three</p></section></div><div className="g"><section className="c"><p>One two</p><p>Three</p></section></div>
+</div>

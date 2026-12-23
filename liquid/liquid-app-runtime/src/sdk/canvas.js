@@ -97,8 +97,20 @@ Object.entries(CALLS).forEach(([name, count], at) => {
   };
 });
 Object.assign(Drawing2D.prototype, {
-  fill(rule) { this.out.push(40, rule === "evenodd" ? 1 : 0); },
-  clip() { this.out.push(41); },
+  fill(...given) {
+    const [path, odd] = pathAnd(given);
+    if (path) this.out.push(...path.sent(), odd ? 1 : 0);
+    else this.out.push(40, odd ? 1 : 0);
+  },
+  clip(...given) {
+    const [path, odd] = pathAnd(given);
+    if (path) this.out.push(...path.sent(), odd ? 4 : 3);
+    else this.out.push(odd ? 56 : 41);
+  },
+  stroke(path) {
+    if (path === undefined) this.out.push(22);
+    else this.out.push(...pathAnd([path])[0].sent(), 2);
+  },
   arc(x, y, r, from, to, back) { this.out.push(42, round(x), round(y), round(r), exact(from), exact(to), back ? 1 : 0); },
   ellipse(x, y, rx, ry, turn, from, to, back) { this.out.push(43, round(x), round(y), round(rx), round(ry), exact(turn), exact(from), exact(to), back ? 1 : 0); },
   roundRect(x, y, w, h, r) { this.out.push(44, round(x), round(y), round(w), round(h), round(Array.isArray(r) ? r[0] : r ?? 0)); },
@@ -117,6 +129,41 @@ Object.assign(Drawing2D.prototype, {
   setTransform(a, b, c, d, e, f) { this.out.push(49, ...[a, b, c, d, e, f].map(exact)); },
   resetTransform() { this.out.push(49, 1, 0, 0, 1, 0, 0); },
 });
+
+const SAME = [1, 0, 0, 1, 0, 0];
+const joined = ([a, b, c, d, e, f], [g, h, i, j, k, l]) =>
+  [a * g + c * h, b * g + d * h, a * i + c * j, b * i + d * j, a * k + c * l + e, b * k + d * l + f];
+
+class Path2D {
+  #parts = [];
+  constructor(given) {
+    if (given instanceof Path2D) this.addPath(given);
+    else if (given !== undefined) this.#parts.push([SAME, [55, `${given}`]]);
+  }
+  get out() {
+    if (this.#parts.at(-1)?.[0] !== SAME) this.#parts.push([SAME, []]);
+    return this.#parts.at(-1)[1];
+  }
+  addPath(path, by) {
+    if (!(path instanceof Path2D)) throw new Error("addPath() takes a Path2D");
+    const turn = ["a", "b", "c", "d", "e", "f"].map((name, at) => exact(Number(by?.[name] ?? SAME[at])));
+    const more = path.#parts.map(([held, out]) => [by ? joined(turn, held) : [...held], [...out]]);
+    this.#parts.push(...more);
+  }
+  sent() {
+    return [52, ...this.#parts.flatMap(([by, out]) => [...out, 53, ...by]), 54];
+  }
+}
+for (const name of ["closePath", "rect", "moveTo", "lineTo", "quadraticCurveTo", "bezierCurveTo", "arc", "ellipse", "roundRect"]) {
+  Path2D.prototype[name] = Drawing2D.prototype[name];
+}
+globalThis.Path2D = Path2D;
+
+function pathAnd(given) {
+  const path = typeof given[0] === "object" ? given.shift() : null;
+  if (path !== null && !(path instanceof Path2D)) throw new Error("a <canvas> draws a path of new Path2D()");
+  return [path, given[0] === "evenodd"];
+}
 
 const LARGEST = 16777216;
 

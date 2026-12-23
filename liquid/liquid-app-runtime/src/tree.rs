@@ -4,7 +4,7 @@ use serde_json::Value;
 pub fn check(tree: &Value) -> Result<(), AppError> {
     if count_nodes(tree) > MAX_VIEW_NODES {
         return Err(limit(format!(
-            "the App view has more than {MAX_VIEW_NODES} nodes"
+            "the App view has more than {MAX_VIEW_NODES} nodes; show fewer rows at a time and add a button for the next ones"
         )));
     }
     if tree["timers"].as_array().map_or(0, Vec::len) > MAX_VIEW_TIMERS {
@@ -43,7 +43,10 @@ mod tests {
         };
         let nodes = |count| json!({"type": "div", "children": vec![json!({}); count]});
         assert!(super::check(&nodes(crate::MAX_VIEW_NODES - 1)).is_ok());
-        refused(nodes(crate::MAX_VIEW_NODES), "the App view has more than");
+        refused(
+            nodes(crate::MAX_VIEW_NODES),
+            "the App view has more than 2000 nodes; show fewer rows",
+        );
         let timers = vec![json!([1, 50]); crate::MAX_VIEW_TIMERS + 1];
         let busy = json!({"type": "div", "timers": timers});
         refused(busy, "the App view uses useInterval more than");

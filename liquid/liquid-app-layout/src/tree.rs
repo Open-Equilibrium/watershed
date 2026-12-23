@@ -85,7 +85,7 @@ pub(crate) struct Node {
     pub(crate) unlimited: bool,
     centers: bool,
     squeezes: bool,
-    crosses: bool,
+    pub(crate) crosses: bool,
     contained: Size<Option<f32>>,
     room: Option<f32>,
     pub(crate) calcs: Calcs,

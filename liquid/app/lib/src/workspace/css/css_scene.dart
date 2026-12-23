@@ -76,6 +76,7 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
     }
     root = next;
     movers = [];
+    _followers.clear();
     canvases = [];
     widgetBoxes = [];
     containers = [];
@@ -143,7 +144,8 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
       return;
     }
     final style = box.base;
-    if (style.list('animation-name').isEmpty &&
+    if (box.glide == null &&
+        style.list('animation-name').isEmpty &&
         style.list('transition-property').isEmpty) {
       box
         ..motion = null
@@ -152,8 +154,40 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
     }
     movers.add(box);
     final motion = box.motion ??= Motion();
-    box.style = motion.sample(style, now, still: still);
+    if (style.list('animation-timeline').any((held) => held is List)) {
+      _followers.add(box);
+    }
+    box.style = motion.sample(style, now, still: still, along: _along(box));
   }
+
+  final _followers = <Box>[];
+
+  void scrolled() {
+    if (_followers.isNotEmpty && !relayout) step(now);
+  }
+
+  double? Function(List<Object?> timeline) _along(Box box) => (timeline) {
+    final [who, axis] = timeline;
+    Box? up = who == 'self' ? box : null;
+    if (who == 'nearest') {
+      up = box.anchor;
+      while (up != null && !up.style.scrolls) {
+        up = up.anchor;
+      }
+    }
+    if (who == 'self' && !box.style.scrolls) return null;
+    final stands = (up ?? root)?.style.vertical ?? false;
+    final down = axis == 'y' || axis == (stands ? 'inline' : 'block');
+    if (up == null) {
+      final range = down ? tall - view * scale : 0.0;
+      return range > 0 ? (_from / range).clamp(0.0, 1.0) : null;
+    }
+    final (range, at) = (up.scrollRange, up.scroll);
+    final far = down ? range.height : range.width;
+    return far > 0
+        ? ((down ? at.dy : at.dx).abs() / far).clamp(0.0, 1.0)
+        : null;
+  };
 
   void step(double time) {
     now = time;
@@ -161,7 +195,12 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
     for (final box in movers) {
       final before = box.style;
       final motion = box.motion!;
-      final next = motion.sample(box.base, now, still: still);
+      final next = motion.sample(
+        box.base,
+        now,
+        still: still,
+        along: _along(box),
+      );
       if (identical(before, next)) continue;
       box.style = next;
       for (final child in box.children) {
@@ -332,6 +371,7 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
     final root = this.root;
     if (root == null || relayout) return;
     _look(root);
+    scrolled();
     if (moveRooms(root, tall, top) || _follows) painted();
   }
 

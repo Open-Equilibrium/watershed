@@ -61,31 +61,40 @@ impl Pass<'_, '_, '_> {
             width: inputs.known_dimensions.width.or(size.width.map(across)),
             height: inputs.known_dimensions.height.or(size.height.map(down)),
         };
-        let ask = |pass: &mut Self, known, width, axis| {
+        let crosses = self.node(id).crosses;
+        let ask = |pass: &mut Self, known, room: Size<AvailableSpace>, axis| {
             let inputs = LayoutInput {
                 known_dimensions: known,
-                available_space: Size {
-                    width,
-                    ..inputs.available_space
-                },
+                available_space: room,
                 run_mode: RunMode::ComputeSize,
                 axis,
                 ..inputs
             };
             pass.inside(id, inputs, None).size
         };
+        let along = |width| Size {
+            width,
+            height: match crosses {
+                true => AvailableSpace::MinContent,
+                false => inputs.available_space.height,
+            },
+        };
         let mut frozen = Vec::new();
         if known.width.is_none() {
             let width = if let Some(height) = known.height {
                 let content = if widens {
-                    let least = AvailableSpace::MinContent;
-                    ask(self, Size::NONE, least, RequestedAxis::Horizontal).width
+                    let least = Size {
+                        width: AvailableSpace::MinContent,
+                        ..inputs.available_space
+                    };
+                    let known = if crosses { known } else { Size::NONE };
+                    ask(self, known, least, RequestedAxis::Horizontal).width
                 } else {
                     0.0
                 };
                 wide(height).max(content)
             } else {
-                let room = inputs.available_space.width;
+                let room = inputs.available_space;
                 let content = ask(self, Size::NONE, room, RequestedAxis::Horizontal).width;
                 let (least, most) = (least.height.map(wide), most.height.map(wide));
                 hold(content, least, most, 0.0)
@@ -97,10 +106,10 @@ impl Pass<'_, '_, '_> {
             let shape = down(tall(width));
             let grid = self.node(id).style.display == Display::Grid;
             let content = if heightens {
-                if !grid {
+                if !grid && !crosses {
                     frozen = self.freeze(id, (shape - edges.height).max(0.0));
                 }
-                let room = AvailableSpace::Definite(width);
+                let room = along(AvailableSpace::Definite(width));
                 let content = match frozen.is_empty() {
                     true => ask(self, known, room, RequestedAxis::Both).height,
                     false => self.grown(id, inputs, width),

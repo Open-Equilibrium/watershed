@@ -57,9 +57,10 @@ export interface ScrollTo { left?: number; top?: number; behavior?: "auto" | "in
 type Edge = "start" | "center" | "end" | "nearest";
 export type AppValidity = Record<"valid" | "valueMissing" | "typeMismatch" | "patternMismatch" | "tooLong" | "tooShort" | "rangeUnderflow" | "rangeOverflow" | "stepMismatch" | "badInput" | "customError", boolean>;
 export interface AppFileList { readonly length: number; readonly [at: number]: File; item(at: number): File | null; [Symbol.iterator](): IterableIterator<File> }
+export type AppStyle = Record<string, string> & { getPropertyValue(name: string): string; setProperty(name: string, value: string): void; removeProperty(name: string): string };
 export interface AppElement {
   readonly textContent: string; readonly innerText: string; readonly tagName: string; readonly id: string; readonly className: string; readonly name: string; readonly type: string;
-  readonly dataset: Record<string, string>; readonly disabled: boolean;
+  readonly dataset: Record<string, string>; readonly disabled: boolean; readonly style: AppStyle;
   readonly parentElement: AppElement | null;
   readonly offsetLeft: number; readonly offsetTop: number; readonly offsetWidth: number; readonly offsetHeight: number;
   readonly clientLeft: number; readonly clientTop: number; readonly clientWidth: number; readonly clientHeight: number;
@@ -87,10 +88,11 @@ export interface AppEvent {
   key: string; code: string; repeat: boolean; shiftKey: boolean; metaKey: boolean; ctrlKey: boolean; altKey: boolean;
   readonly propertyName: string; readonly animationName: string; readonly elapsedTime: number;
   submitter: AppElement | null; oldState: "open" | "closed"; newState: "open" | "closed";
+  readonly clipboardData: { readonly types: string[]; getData(type: "text/plain" | "text"): string };
   preventDefault(): void; stopPropagation(): void; stopImmediatePropagation(): void;
 }
 export type AppEventName = "click" | "dblclick" | "pointerdown" | "pointermove" | "pointerup" | "pointercancel" | "pointerenter" | "pointerleave"
-  | "mousedown" | "mousemove" | "mouseup" | "mouseenter" | "mouseleave" | "keydown" | "keyup" | "input" | "change" | "focus" | "blur" | "wheel" | "scroll"
+  | "mousedown" | "mousemove" | "mouseup" | "mouseenter" | "mouseleave" | "keydown" | "keyup" | "input" | "change" | "select" | "paste" | "focus" | "blur" | "wheel" | "scroll"
   | "submit" | "reset" | "invalid" | "toggle" | "close" | "cancel" | "transitionend" | "animationstart" | "animationiteration" | "animationend";
 type Listener = (event: AppEvent) => void | Promise<void>;
 
@@ -109,7 +111,7 @@ export interface Markup {
   dir?: "ltr" | "rtl" | "auto"; className?: string; style?: Record<string, string | number>; id?: string; title?: string; role?: string; tabIndex?: number; key?: string | number;
   ref?: Ref<AppElement>; autoFocus?: boolean; children?: Child;
   onClick?: Listener; onDoubleClick?: Listener; onPointerDown?: Listener; onPointerMove?: Listener; onPointerUp?: Listener; onPointerCancel?: Listener;
-  onPointerEnter?: Listener; onPointerLeave?: Listener; onKeyDown?: Listener; onKeyUp?: Listener; onChange?: Listener; onInput?: Listener;
+  onPointerEnter?: Listener; onPointerLeave?: Listener; onKeyDown?: Listener; onKeyUp?: Listener; onChange?: Listener; onInput?: Listener; onSelect?: Listener; onPaste?: Listener;
   onMouseDown?: Listener; onMouseMove?: Listener; onMouseUp?: Listener; onMouseEnter?: Listener; onMouseLeave?: Listener; onScroll?: Listener;
   onTransitionEnd?: Listener; onAnimationStart?: Listener; onAnimationIteration?: Listener; onAnimationEnd?: Listener;
   onFocus?: Listener; onBlur?: Listener; onWheel?: Listener; onSubmit?: Listener;
@@ -146,7 +148,8 @@ declare global {
     readonly canvas: AppElement | null; width: number; height: number; fillStyle: string | CanvasGradient; strokeStyle: string | CanvasGradient; lineWidth: number; globalAlpha: number;
     font: string; textAlign: "start" | "end" | "left" | "right" | "center"; textBaseline: "alphabetic" | "top" | "middle" | "bottom" | "hanging" | "ideographic";
     lineCap: "butt" | "round" | "square"; lineJoin: "miter" | "round" | "bevel"; shadowBlur: number; shadowColor: string; globalCompositeOperation: string;
-    reset(): void; save(): void; restore(): void; beginPath(): void; closePath(): void; stroke(): void; fill(rule?: "nonzero" | "evenodd"): void; clip(): void;
+    reset(): void; save(): void; restore(): void; beginPath(): void; closePath(): void;
+    stroke(path?: Path2D): void; fill(rule?: "nonzero" | "evenodd"): void; fill(path: Path2D, rule?: "nonzero" | "evenodd"): void; clip(rule?: "nonzero" | "evenodd"): void; clip(path: Path2D, rule?: "nonzero" | "evenodd"): void;
     fillRect(x: number, y: number, w: number, h: number): void; strokeRect(x: number, y: number, w: number, h: number): void; clearRect(x: number, y: number, w: number, h: number): void;
     rect(x: number, y: number, w: number, h: number): void; roundRect(x: number, y: number, w: number, h: number, r?: number | number[]): void;
     moveTo(x: number, y: number): void; lineTo(x: number, y: number): void; quadraticCurveTo(cx: number, cy: number, x: number, y: number): void;
@@ -156,6 +159,8 @@ declare global {
     translate(x: number, y: number): void; rotate(angle: number): void; scale(x: number, y: number): void; setTransform(a: number, b: number, c: number, d: number, e: number, f: number): void; resetTransform(): void;
     createLinearGradient(x0: number, y0: number, x1: number, y1: number): CanvasGradient; createRadialGradient(x0: number, y0: number, r0: number, x1: number, y1: number, r1: number): CanvasGradient;
   }
+  interface Path2D extends Pick<CanvasRenderingContext2D, "closePath" | "rect" | "roundRect" | "moveTo" | "lineTo" | "quadraticCurveTo" | "bezierCurveTo" | "arc" | "ellipse"> { addPath(path: Path2D): void }
+  const Path2D: { new (path?: Path2D | string): Path2D };
   class FormData {
     constructor(form?: AppElement, submitter?: AppElement | null);
     append(name: string, value: string | File): void; delete(name: string): void; get(name: string): string | File | null; getAll(name: string): (string | File)[];
