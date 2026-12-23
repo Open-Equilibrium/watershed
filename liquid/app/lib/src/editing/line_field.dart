@@ -28,6 +28,7 @@ enum LineHeight() {
 }
 
 typedef LineLooks = LineLook Function(int line, Lines lines);
+typedef LineBox = ({TextStyle style, EdgeInsets padding});
 
 @immutable
 class const LineMark(
@@ -49,6 +50,7 @@ class const LineField({
   required final FocusNode focusNode,
   required final TextStyle style,
   final LineLooks? look,
+  final LineBox? Function(int line)? box,
   final void Function(Lines lines, LineSplice? splice)? onLines,
   final ValueChanged<String>? onChanged,
   final List<TextInputFormatter> inputFormatters = const [],
@@ -131,6 +133,7 @@ class LineFieldState()
   var _style = const TextStyle();
   var _lineHeight = 0.0;
   var _charWidth = 0.0;
+  final _sizes = Map<TextStyle, Size>.identity();
   int? _heldLine;
   Offset? _dragged;
   TextSelection? _dragFrom;
@@ -258,15 +261,10 @@ class LineFieldState()
   void _measure() {
     final before = (_style, _lineHeight, _charWidth);
     _style = Theme.of(context).textTheme.bodyLarge!.merge(widget.style);
-    final painter = TextPainter(
-      text: TextSpan(text: '0', style: _style),
-      textDirection: .ltr,
-      textScaler: MediaQuery.textScalerOf(context),
-      strutStyle: .fromTextStyle(_style, forceStrutHeight: true),
-    )..layout();
-    _lineHeight = painter.height;
-    _charWidth = painter.width;
-    painter.dispose();
+    final size = _sizeOf(_style, strut: true);
+    _lineHeight = size.height;
+    _charWidth = size.width;
+    _sizes.clear();
     _built.clear();
     if (_lineHeight != before.$2 ||
         _charWidth != before.$3 ||
@@ -275,11 +273,36 @@ class LineFieldState()
     }
   }
 
+  Size _sizeOf(TextStyle style, {required bool strut}) {
+    final painter = TextPainter(
+      text: TextSpan(text: '0', style: style),
+      textDirection: .ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+      strutStyle: strut ? .fromTextStyle(style, forceStrutHeight: true) : null,
+    )..layout();
+    final size = painter.size;
+    painter.dispose();
+    return size;
+  }
+
   double _guess(int line) {
-    if (!widget.wrap || _textWidth <= 0 || _charWidth <= 0) return _lineHeight;
+    var size = Size(_charWidth, _lineHeight);
+    var padding = EdgeInsets.zero;
+    if (widget.box case final boxOf?) {
+      final box = boxOf(line);
+      if (box == null) return 0;
+      padding = box.padding;
+      size = _sizes[box.style] ??= _sizeOf(
+        _style.merge(box.style),
+        strut: !widget.prose,
+      );
+    }
+    final width = _textWidth - padding.horizontal;
     final length = _lines.endOf(line) - _lines.startOf(line);
-    final rows = (length * _charWidth / _textWidth).ceil();
-    return _lineHeight * max(1, rows);
+    final rows = widget.wrap && width > 0
+        ? max(1, (length * size.width / width).ceil())
+        : 1;
+    return size.height * rows + padding.vertical;
   }
 
   void _resized(double width) {

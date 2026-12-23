@@ -77,11 +77,11 @@ TextStyle markedStyle(
 
 class SectionLook(
   final SectionModel model, {
+  required final Pos? Function() caret,
   required final ValueChanged<int> onDone,
   required final ValueChanged<int> onFold,
 }) {
   late BuildContext _context;
-  Pos? _caret;
   var _inside = true;
   String? _placeholder;
   final _bases = <BridgeTextStyle, TextStyle>{};
@@ -96,12 +96,10 @@ class SectionLook(
 
   void prepare(
     BuildContext context, {
-    required Pos? caret,
     required bool inside,
     required String? placeholder,
   }) {
     _context = context;
-    _caret = caret;
     _inside = inside;
     _placeholder = placeholder;
     if (_chips.length > 500) _chips.clear();
@@ -116,18 +114,24 @@ class SectionLook(
     if (line >= model.paras.length) return const LineLook();
     if (model.hidden[line]) return const LineLook(caret: false, frame: _gone);
     final para = model.paras[line];
-    final (_, _, top) = paragraphMetrics(para.style);
     return LineLook(
       pieces: _pieces(line, para),
       style: _base(para.style),
       direction: proseDirection(para.text),
-      padding: .only(
-        top: top,
-        bottom: WsMetrics.space1,
-        left: 24.0 * para.indent,
-      ),
+      padding: _padding(para),
       frame: _frame(line, para.style),
     );
+  }
+
+  LineBox? box(int line) {
+    if (line >= model.paras.length || model.hidden[line]) return null;
+    final para = model.paras[line];
+    return (style: _base(para.style), padding: _padding(para));
+  }
+
+  static EdgeInsets _padding(Para para) {
+    final (_, _, top) = paragraphMetrics(para.style);
+    return .only(top: top, bottom: WsMetrics.space1, left: 24.0 * para.indent);
   }
 
   static Widget _gone(Widget text) => const SizedBox.shrink();
@@ -146,7 +150,10 @@ class SectionLook(
           .drawn(hint, faint),
       ];
     }
-    final caret = _caret?.para == line ? _caret!.offset : null;
+    final caret = switch (this.caret()) {
+      (:final para, :final offset) when para == line => offset,
+      _ => null,
+    };
     bool touched(int start, int end) =>
         caret != null && start <= caret && caret <= end;
     final closers = <int, List<LinePiece>>{};

@@ -80,6 +80,7 @@ class SectionEditorState() extends State<SectionEditor> {
   final _card = OverlayPortalController();
   late final _look = SectionLook(
     model,
+    caret: () => focus.hasFocus && collapsed ? caret : null,
     onDone: _toggleDone,
     onFold: toggleFold,
   );
@@ -791,12 +792,7 @@ class SectionEditorState() extends State<SectionEditor> {
 
   @override
   Widget build(BuildContext context) {
-    _look.prepare(
-      context,
-      caret: focus.hasFocus && collapsed ? caret : null,
-      inside: _inside,
-      placeholder: widget.placeholder,
-    );
+    _look.prepare(context, inside: _inside, placeholder: widget.placeholder);
     return OverlayPortal(
       controller: _card,
       overlayChildBuilder: (context) => switch (_hovered) {
@@ -831,6 +827,7 @@ class SectionEditorState() extends State<SectionEditor> {
               height: .whole,
               history: _history,
               look: _look.of,
+              box: _look.box,
               onEdit: _edited,
               onHover: _pointed,
               onTag: _tapped,
