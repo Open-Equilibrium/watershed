@@ -11,7 +11,6 @@ import 'package:liquid/src/rust/api/reader.dart';
 import 'package:liquid/src/rust/api/replica.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/rust/frb_generated.dart';
-import 'package:liquid/src/rust/frb_generated.io.dart';
 import 'package:liquid/src/workspace/workspace_state.dart' as requests;
 
 const _asset = 'package:liquid/src/rust/frb_generated.io.dart';
