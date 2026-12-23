@@ -332,6 +332,19 @@ impl MemoryStore {
     }
 }
 
+fn targeting(actions: &[Action], ids: &[ActionId]) -> Vec<Action> {
+    let mut reached: HashSet<&ActionId> = ids.iter().collect();
+    let mut found = Vec::new();
+    for action in actions {
+        if crate::targets(action).iter().any(|id| reached.contains(id)) {
+            reached.insert(&action.id);
+            found.push(action.clone());
+        }
+    }
+    found.reverse();
+    found
+}
+
 impl Store for MemoryStore {
     fn chunks(&mut self, document: &Document) -> Result<Vec<Vec<u8>>, Error> {
         Ok(self.chunks.get(document).cloned().unwrap_or_default())
@@ -350,10 +363,11 @@ impl Store for MemoryStore {
         }
         let settled: Vec<&ActionId> = crate::settled(commit.action, &commit.redact).collect();
         self.reviews.retain(|(id, _)| !settled.contains(&id));
+        self.actions.push(commit.action.clone());
         let actions = &self.actions;
-        let reverting = crate::reverting(commit.action, |id| {
-            Ok::<_, Error>(actions.iter().find(|action| action.id == *id).cloned())
-        })?;
+        let load =
+            |id: &ActionId| Ok::<_, Error>(actions.iter().find(|action| action.id == *id).cloned());
+        let reverting = crate::reverting(commit.action, load, |ids| Ok(targeting(actions, ids)))?;
         for (id, hidden) in reverting {
             if let Some(entry) = self.reviews.iter_mut().find(|(pending, _)| *pending == id) {
                 entry.1 = hidden;
@@ -362,7 +376,6 @@ impl Store for MemoryStore {
         if crate::reviewable(commit.action) {
             self.reviews.push((commit.action.id.clone(), false));
         }
-        self.actions.push(commit.action.clone());
         self.write_index(&commit.index);
         Ok(())
     }
@@ -418,16 +431,7 @@ impl Store for MemoryStore {
     }
 
     fn targeting(&mut self, ids: &[ActionId]) -> Result<Vec<Action>, Error> {
-        let mut reached: HashSet<&ActionId> = ids.iter().collect();
-        let mut found = Vec::new();
-        for action in &self.actions {
-            if crate::targets(action).iter().any(|id| reached.contains(id)) {
-                reached.insert(&action.id);
-                found.push(action.clone());
-            }
-        }
-        found.reverse();
-        Ok(found)
+        Ok(targeting(&self.actions, ids))
     }
 
     fn action(&mut self, id: &ActionId) -> Result<Option<Action>, Error> {

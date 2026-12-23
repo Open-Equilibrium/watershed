@@ -144,7 +144,7 @@ pub(crate) fn together(newer: &Action, older: &Action) -> bool {
         && newer.at - older.at <= TYPING_PAUSE_MS
 }
 
-fn undone(newest_first: &[Action]) -> HashSet<ActionId> {
+pub(crate) fn undone(newest_first: &[Action]) -> HashSet<ActionId> {
     let mut undone = HashSet::new();
     for action in newest_first {
         if let Operation::Revert { reverted, .. } = &action.operation

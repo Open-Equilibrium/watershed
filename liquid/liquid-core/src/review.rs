@@ -4,7 +4,7 @@ use std::sync::Arc;
 use automerge::{AutoCommit, ChangeHash, ROOT, ReadDoc};
 
 use crate::model::{self, BLOCKS, DELETED, PAGES, TEXT};
-use crate::revision::Known;
+use crate::revision::{Known, undone};
 use crate::revision_changes::{object, paths};
 
 const ROWS: &str = "rows";
@@ -191,22 +191,31 @@ pub fn targets(action: &Action) -> &[ActionId] {
 pub fn reverting<E>(
     action: &Action,
     mut load: impl FnMut(&ActionId) -> Result<Option<Action>, E>,
+    targeting: impl FnOnce(&[ActionId]) -> Result<Vec<Action>, E>,
 ) -> Result<Vec<(ActionId, bool)>, E> {
     let Operation::Revert { reverted, .. } = &action.operation else {
         return Ok(Vec::new());
     };
-    let mut found = Vec::new();
-    let mut open: Vec<(ActionId, bool)> = reverted.iter().map(|id| (id.clone(), true)).collect();
-    while let Some((id, hidden)) = open.pop() {
+    let (mut found, mut seen) = (Vec::new(), HashSet::new());
+    let mut open = reverted.clone();
+    while let Some(id) = open.pop() {
+        if !seen.insert(id.clone()) {
+            continue;
+        }
         match load(&id)? {
             Some(Action {
                 operation: Operation::Revert { reverted, .. },
                 ..
-            }) => open.extend(reverted.into_iter().map(|id| (id, !hidden))),
-            _ => found.push((id, hidden)),
+            }) => open.extend(reverted),
+            _ => found.push(id),
         }
     }
-    Ok(found)
+    let undone = undone(&targeting(&found)?);
+    let hidden = found.into_iter().map(|id| {
+        let hidden = undone.contains(&id);
+        (id, hidden)
+    });
+    Ok(hidden.collect())
 }
 
 impl<S: Store> Workspace<S> {
