@@ -6,6 +6,18 @@ use crate::revision::Known;
 use crate::revision::together;
 use crate::{EntryQuery, Operation, ReviewState};
 
+fn renames(action: &Action, page: &PageId, known: &HashMap<ActionId, Action>) -> bool {
+    match &action.operation {
+        Operation::Mutation(Mutation::RenamePage { page: renamed, .. }) => renamed == page,
+        Operation::Revert { reverted, .. } => {
+            let area = |(document, _): &(Document, _)| matches!(document, Document::Area(_));
+            action.changes.iter().any(area)
+                && reverted.iter().any(|id| renames(&known[id], page, known))
+        }
+        _ => false,
+    }
+}
+
 type Told = (Vec<ActionId>, String, bool, Option<ReviewState>);
 
 fn unknown() -> PageId {
@@ -48,7 +60,10 @@ fn computed(
         let on_page = documents.as_ref().is_none_or(|documents| {
             let mut changed = action.changes.iter();
             changed.any(|(document, _)| documents.contains(document))
-        });
+        }) || query
+            .page
+            .as_ref()
+            .is_some_and(|page| renames(action, page, &known));
         let by_agent = !matches!(action.actor, Actor::Person(_));
         if !on_page || query.agents && !by_agent || query.to_review && !pending.contains(&action.id)
         {
