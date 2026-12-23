@@ -29,8 +29,9 @@ class RunnerTests: XCTestCase {
     let window = try XCTUnwrap((NSApp.delegate as? AppDelegate)?.mainFlutterWindow)
     XCTAssertNil(window.contentViewController)
     let loaded = (0..<_dyld_image_count()).compactMap { _dyld_get_image_name($0) }.map(String.init(cString:))
-    XCTAssertTrue(loaded.contains { $0.contains("FlutterMacOS.framework") })
-    XCTAssertEqual(loaded.filter { $0.contains("liquid_bridge") || $0.contains("/App.framework/") }, [])
+      .map { URL(fileURLWithPath: $0).lastPathComponent }
+    XCTAssertTrue(loaded.contains("FlutterMacOS"))
+    XCTAssertEqual(loaded.filter { ["App", "liquid_bridge", "libliquid_bridge.dylib"].contains($0) }, [])
   }
 
   func testThreadNotificationTellsTheThreadAndStaysSilent() throws {

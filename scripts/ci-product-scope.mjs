@@ -56,7 +56,7 @@ function base(eventName) {
 }
 
 async function main() {
-  const sha = base(process.env.GITHUB_EVENT_NAME);
+  const sha = process.argv[2] ?? base(process.env.GITHUB_EVENT_NAME);
   if (typeof sha !== "string" || !/^([a-f0-9]{40})?$/i.test(sha)) {
     throw new Error("CI comparison requires a commit SHA");
   }

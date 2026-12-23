@@ -1,4 +1,7 @@
 import argparse
+import contextlib
+import fcntl
+import hashlib
 import itertools
 import json
 import os
@@ -14,10 +17,11 @@ import tomllib
 from pathlib import Path
 
 HOST = "xcode-27"
-ON_GITHUB_ONLY = {"Start the Liquid macOS app"}
+ON_GITHUB_ONLY = {"Start the Liquid macOS app": "sh liquid/app/macos/RunnerTests/start.sh "}
 APP_TESTS = "Run the Liquid macOS app tests"
 TEST_IDENTITY = "org.openequilibrium.liquid.tests"
 TEST_VARIABLE = "LIQUID_TESTS"
+WORKFLOW_KEYS = {"name", "on", "concurrency", "permissions", "env", "jobs"}
 JOB_KEYS = {"name", "needs", "if", "runs-on", "timeout-minutes", "env", "steps"}
 RUN_KEYS = {"name", "if", "run", "working-directory"}
 SCOPED = re.compile(r"needs\.scope\.outputs\.(\w+) == 'true'( \|\| github\.event_name == 'push')?")
@@ -80,47 +84,126 @@ def keys(lines, indent):
     return {found[1] for line in lines if (found := re.match(rf" {{{indent}}}(?:- )?([\w-]+):", line))}
 
 
-def values(lines, indent):
-    found = (re.fullmatch(rf" {{{indent}}}(\w+): (.+)", line) for line in lines)
-    return {match[1]: match[2].strip("'") for match in found if match}
+def plain(text):
+    if re.match(r"[-?:,\[\]{}#&*!|>'\"%@`]", text) or re.search(r"\s#|:\s|:$", text):
+        raise Refused(f"this check does not read the YAML value {text}")
+    return text
+
+
+def number(text):
+    for read in (float, lambda value: int(value, 0)):
+        with contextlib.suppress(ValueError):
+            read(text)
+            return True
+    return False
+
+
+def value(text):
+    if found := re.fullmatch(r"'((?:[^']|'')*)'", text):
+        return found[1].replace("''", "'")
+    if found := re.fullmatch(r'"([^"\\]*)"', text):
+        return found[1]
+    if (number(text) and not re.fullmatch("0|[1-9][0-9]*", text)) or text.lower() in ("~", "null", "true", "false"):
+        raise Refused(f"this check does not read the YAML value {text}")
+    return plain(text)
+
+
+def command(lines):
+    start = next((index for index, line in enumerate(lines) if line.startswith("        run:")), None)
+    if start is None:
+        raise Refused("a step without a command")
+    style = lines[start][13:].strip()
+    body = list(itertools.takewhile(lambda line: line.startswith("          ") or not line.strip(), lines[start + 1:]))
+    while body and not body[-1].strip():
+        body.pop()
+    if style not in ("|", ">-") and (body or not plain(style)):
+        raise Refused("a command that this check does not read as YAML does")
+    if style == ">-" and any(not line.strip() or line.startswith("           ") for line in body):
+        raise Refused("a folded command that this check does not read as YAML does")
+    return run_text(lines)
+
+
+def block(lines, indent):
+    pad = " " * indent
+    if f"{pad}env:" not in lines:
+        if any(line.startswith(f"{pad}env:") for line in lines):
+            raise Refused("an environment that this check does not read as YAML does")
+        return {}
+    found = {}
+    for line in lines[lines.index(f"{pad}env:") + 1:]:
+        if not line.strip() or line.strip().startswith("#"):
+            continue
+        if not line.startswith(f"{pad} "):
+            break
+        entry = re.fullmatch(rf"{pad}  (\w+): (.+?)\s*", line)
+        if not entry:
+            raise Refused(f"this check does not read the YAML line {line.strip()}")
+        found[entry[1]] = entry[2]
+    return found
 
 
 def job_environment(workflow, job, base):
-    top = workflow.split("\nenv:\n", 1)[1].split("\n\n", 1)[0].splitlines()
-    lines = jobs(workflow)[job]
-    found = values(top, 2)
-    if "    env:" in lines:
-        start = lines.index("    env:") + 1
-        found |= values(itertools.takewhile(lambda line: line.startswith("      "), lines[start:]), 6)
-    found = {key: value.replace("${{ needs.scope.outputs.base }}", base) for key, value in found.items()}
-    unknown = [key for key, value in found.items() if "${{" in value]
+    found = block(workflow.split("\njobs:\n", 1)[0].splitlines(), 0) | block(jobs(workflow)[job], 4)
+    found = {key: base if text == "${{ needs.scope.outputs.base }}" else value(text) for key, text in found.items()}
+    unknown = [key for key, text in found.items() if "${{" in text]
     if unknown:
         raise Refused(f"{job} sets {', '.join(unknown)} from an expression this check does not know")
     return found
 
 
+def selected(condition, scope, also_on_push):
+    found = SCOPED.fullmatch(condition or "")
+    if not found or bool(found[2]) != also_on_push or scope.get(found[1]) not in ("true", "false"):
+        raise Refused(f"this check does not know the condition {condition}")
+    return scope[found[1]] == "true"
+
+
+def job_selected(workflow, job, scope):
+    lines = jobs(workflow)[job]
+    unknown = {line.split(":")[0] for line in workflow.splitlines() if re.match(r"[^\s#]", line)} - WORKFLOW_KEYS | keys(lines, 4) - JOB_KEYS
+    if unknown or field(lines, "needs") != "scope":
+        raise Refused(f"{job} uses {', '.join(sorted(unknown)) or 'other jobs'}, which this check does not know")
+    return selected(field(lines, "if"), scope, False)
+
+
+def setup_shape(lines):
+    if "        wait-all:" in lines:
+        return "wait-all"
+    if uses := field(lines, "uses"):
+        return " ".join([uses.split("@")[0], *sorted(keys(lines, 10))])
+    return hashlib.sha256(run_text(lines).encode()).hexdigest()[:16]
+
+
+def step_plan(name, lines, scope):
+    found = keys(lines[:1], 6) | keys(lines, 8)
+    if name in SETUP:
+        if found - SETUP_KEYS or setup_shape(lines) != SETUP[name][0]:
+            raise Refused(f"it is no longer the known setup step; compare what it does and set its shape to {setup_shape(lines)}")
+        return {"name": name, "kind": "setup", "lines": lines}
+    text, folder = command(lines), plain(field(lines, "working-directory") or ".")
+    if found - RUN_KEYS or "${{" in text + folder:
+        raise Refused(f"it uses {', '.join(sorted(found - RUN_KEYS)) or 'an expression'}")
+    kind = "run"
+    if "if" in found and not selected(field(lines, "if"), scope, True):
+        kind = "unselected"
+    elif name in ON_GITHUB_ONLY:
+        kind = "github"
+    elif name == APP_TESTS:
+        kind = "app-tests"
+    if (name == APP_TESTS) != ("xcodebuild" in text) or "\n" in text and name == APP_TESTS:
+        raise Refused(f"app tests run only as the step {APP_TESTS!r}")
+    if ("RunnerTests/start.sh" in text or name in ON_GITHUB_ONLY) and not text.startswith(ON_GITHUB_ONLY.get(name, "\0")):
+        raise Refused("it is not the known step that runs on GitHub only")
+    return {"name": name, "kind": kind, "command": text, "folder": folder}
+
+
 def plan(workflow, job, scope):
-    unknown = keys(jobs(workflow)[job], 4) - JOB_KEYS
-    if unknown:
-        raise Refused(f"{job} uses {', '.join(sorted(unknown))}, which this check does not know")
     steps = []
     for name, lines in all_steps(workflow)[job].items():
-        if name in SETUP:
-            steps.append({"name": name, "kind": "setup", "lines": lines})
-            continue
-        unknown = (keys(lines[:1], 6) | keys(lines, 8)) - RUN_KEYS
-        condition = field(lines, "if")
-        selected = SCOPED.fullmatch(condition) if condition else None
-        if unknown or (condition and not selected) or "        run:" not in "\n".join(lines) or "${{" in run_text(lines):
-            raise Refused(f"{job}: this check does not know how to run the step {name!r}")
-        kind = "run"
-        if selected and scope.get(selected[1]) != "true":
-            kind = "unselected"
-        elif name in ON_GITHUB_ONLY:
-            kind = "github"
-        elif name == APP_TESTS:
-            kind = "app-tests"
-        steps.append({"name": name, "kind": kind, "command": run_text(lines), "folder": field(lines, "working-directory") or "."})
+        try:
+            steps.append(step_plan(name, lines, scope))
+        except Refused as error:
+            raise Refused(f"{job}, step {name!r}: {error}") from error
     return steps
 
 
@@ -168,11 +251,22 @@ def t3(root, workflow, lines, tools):
     return {"T3 Code": version}
 
 
+SETUP_KEYS = {"name", "id", "if", "uses", "with", "env", "run", "shell", "background", "timeout-minutes", "wait-all"}
 SETUP = {
-    "Checkout": None, "Install pinned Node": node, "Select pinned Rust": rust, "Install pinned T3 Code": t3,
-    "Install test tools": test_tools, "Install pinned Flutter": flutter, "Install pinned Zig and Ghostty source": zig,
-    "Finish the setup": None, "Restore Rust build": None, "Save Rust build": None, "Restore native builds": None,
-    "Save native builds": None, "Remove restored native sources": None, "Remove native sources before saving": None,
+    "Checkout": ("actions/checkout fetch-depth persist-credentials", None),
+    "Install pinned Node": ("actions/setup-node node-version-file", node),
+    "Select pinned Rust": ("6a133542ffb4b4c8", rust),
+    "Install pinned T3 Code": ("2a822aabc878ef13", t3),
+    "Install test tools": ("taiki-e/install-action tool", test_tools),
+    "Install pinned Flutter": ("ce7acf611e68da1c", flutter),
+    "Install pinned Zig and Ghostty source": ("fbc15fb75921d7b7", zig),
+    "Finish the setup": ("wait-all", None),
+    "Restore Rust build": ("actions/cache/restore key path restore-keys", None),
+    "Save Rust build": ("actions/cache/save key path", None),
+    "Restore native builds": ("actions/cache/restore key path restore-keys", None),
+    "Save native builds": ("actions/cache/save key path", None),
+    "Remove restored native sources": ("d88f667ff42dea49", None),
+    "Remove native sources before saving": ("e654d581a88e8369", None),
 }
 
 
@@ -182,8 +276,36 @@ def scopes(root, base):
         event.write_text(json.dumps({"pull_request": {"base": {"sha": base}}}))
         output.touch()
         environment = {**os.environ, "GITHUB_EVENT_NAME": "pull_request", "GITHUB_EVENT_PATH": str(event), "GITHUB_OUTPUT": str(output)}
-        subprocess.run(["node", "scripts/ci-product-scope.mjs"], cwd=root, env=environment, check=True)
-        return dict(line.split("=", 1) for line in output.read_text().splitlines())
+        subprocess.run(["node", "scripts/ci-product-scope.mjs", base], cwd=root, env=environment, check=True)
+        found = dict(line.split("=", 1) for line in output.read_text().splitlines())
+    if found["base"] != base:
+        raise Refused(f"the scope was computed against {found['base']}, not {base}")
+    return found
+
+
+def commit(root, base):
+    if changes := said(root, "git", "status", "--porcelain", "--untracked-files=all"):
+        raise Refused(f"the result would not be the commit's, the tree has changes:\n{changes}")
+    if subprocess.run(["git", "merge-base", "--is-ancestor", base, "HEAD"], cwd=root).returncode:
+        raise Refused(f"HEAD does not contain the base {base}; merge it first, as GitHub does")
+    return {"head": said(root, "git", "rev-parse", "HEAD"), "base": base, "tree": said(root, "git", "rev-parse", "HEAD^{tree}")}
+
+
+def request(root, job, base):
+    workflow = (root / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    scope = scopes(root, base)
+    steps = plan(workflow, job, scope) if job_selected(workflow, job, scope) else []
+    asked = {"job": field(jobs(workflow)[job], "name"), **commit(root, base),
+             "selected": [step["name"] for step in steps if step["kind"] not in ("setup", "unselected")],
+             "unselected": [step["name"] for step in steps if step["kind"] == "unselected"],
+             "flutter": json.loads(said(root, "node", "scripts/gate.mjs", "--plan", base))["flutter"]}
+    return workflow, steps, asked
+
+
+def covers(result, asked):
+    everything = result["flutter"] in ([], ["test"])
+    return (result["tree"] == asked["tree"] and set(asked["selected"]) <= set(result["selected"])
+            and (everything or result["flutter"] == asked["flutter"]))
 
 
 def test_targets(run):
@@ -213,12 +335,30 @@ def forget_test_app(products):
         subprocess.run([services, "-u", str(app)], capture_output=True)
 
 
+@contextlib.contextmanager
+def test_identity():
+    with open(Path.home() / "Library/Caches" / f"{TEST_IDENTITY}.lock", "a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print("mac-check: waiting for the app tests of another check", flush=True)
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
 def app_tests(command, folder, start, wait):
+    with test_identity():
+        return owned_app_tests(command, folder, start, wait)
+
+
+def owned_app_tests(command, folder, start, wait):
     words = shlex.split(command)
-    if words[:2] != ["xcodebuild", "test"] or "\n" in command:
+    if words[:2] != ["xcodebuild", "test"]:
         raise Refused(f"this check does not know how to run {command!r}")
     build = folder / "build/macos-tests"
     products = build / "Build/Products"
+    for old in products.glob("*.xctestrun"):
+        old.unlink()
     try:
         start(["xcodebuild", "build-for-testing", *words[2:], "-derivedDataPath", str(build)], folder)
         [file] = products.glob("*.xctestrun")
@@ -232,22 +372,31 @@ def app_tests(command, folder, start, wait):
 
 
 def check(root, job, base, tools, start, app_tests_wait=None):
-    workflow = (root / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-    scope = scopes(root, base)
-    result = {"job": field(jobs(workflow)[job], "name"), "versions": {}, "steps": [], "missing": []}
-    if scope[job.replace("-", "_")] != "true":
+    before = dict(os.environ)
+    try:
+        return checked(root, job, base, tools, start, app_tests_wait)
+    finally:
+        os.environ.clear()
+        os.environ.update(before)
+
+
+def checked(root, job, base, tools, start, app_tests_wait):
+    workflow, steps, asked = request(root, job, base)
+    result, waits = {**asked, "versions": {}, "steps": [], "missing": []}, []
+    if not steps:
         return {**result, "result": "not selected"}
-    steps, waits = plan(workflow, job, scope), []
 
     def timed(command, folder):
         waits.append(start(command, folder) or 0)
 
-    os.environ.update(job_environment(workflow, job, scope["base"]))
-    result["versions"]["Xcode"] = said(root, "xcodebuild", "-version").splitlines()[0].split()[-1]
+    os.environ.update(job_environment(workflow, job, base))
+    xcode = said(root, "xcodebuild", "-version").splitlines()[0].split()[-1]
+    pinned("Xcode", HOST.removeprefix("xcode-"), xcode.split(".")[0])
+    result["versions"]["Xcode"] = xcode
     result["versions"]["macOS"] = said(root, "sw_vers", "-productVersion")
     for step in steps:
-        if step["kind"] == "setup" and SETUP[step["name"]]:
-            result["versions"] |= SETUP[step["name"]](root, workflow, step["lines"], tools)
+        if step["kind"] == "setup" and SETUP[step["name"]][1]:
+            result["versions"] |= SETUP[step["name"]][1](root, workflow, step["lines"], tools)
     for step in steps:
         name, kind = step["name"], step["kind"]
         waits.clear()
@@ -264,6 +413,8 @@ def check(root, job, base, tools, start, app_tests_wait=None):
         elif kind in ("run", "app-tests"):
             result["steps"].append({"name": name, "seconds": round(time.time() - began - sum(waits))})
             print(f"mac-check: {name}: passed in {result['steps'][-1]['seconds']} s", flush=True)
+    if commit(root, base) != {key: asked[key] for key in ("head", "base", "tree")}:
+        raise Refused("another commit was checked out during the check")
     left = [step for step in result["missing"] if step["name"] not in ON_GITHUB_ONLY]
     return {**result, "result": "incomplete" if left else "passed"}
 
