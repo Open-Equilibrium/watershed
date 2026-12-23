@@ -2,6 +2,7 @@ use std::sync::{Arc, Mutex};
 
 use futures_util::FutureExt;
 use serde_json::{Value, json};
+use tokio_tungstenite::tungstenite::Message;
 
 use super::fake_t3::{Fake, chunk, ok};
 use super::linked_model::Chance;
@@ -30,6 +31,7 @@ struct There {
     size: usize,
     stream: String,
     unread: Option<Gate>,
+    unsent: Option<tokio::sync::mpsc::UnboundedSender<Message>>,
     setup: Option<Value>,
 }
 
@@ -282,7 +284,14 @@ impl Host {
                     }
                     SUBSCRIBE => {
                         there.wholes += 1;
-                        vec![chunk(id, vec![there.whole()])]
+                        let whole = chunk(id, vec![there.whole()]);
+                        match there.unsent.take() {
+                            Some(unsent) => {
+                                unsent.send(whole).unwrap();
+                                Vec::new()
+                            }
+                            None => vec![whole],
+                        }
                     }
                     RECORDS => vec![ok(id, there.records())],
                     "orchestration.getTurnItem" => {
@@ -713,6 +722,22 @@ async fn statistics_read_a_long_thread_only_once() {
     assert_eq!((wholes(), calls().await), (1, 13));
     host.tell(|there| vec![there.command(0, "completed")]).await;
     assert_eq!((calls().await, wholes()), (14, 2));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn statistics_count_again_what_changed_while_the_thread_was_read() {
+    let host = Host::open(long(4, 3)).await;
+    let calls = async || host.thread.statistics().await.unwrap().tools[0].succeeded;
+    let (unsent, mut whole) = tokio::sync::mpsc::unbounded_channel();
+    host.there.lock().unwrap().unsent = Some(unsent);
+    let change = async {
+        let whole = whole.recv().await.unwrap();
+        host.tell(|there| vec![there.command(0, "completed")]).await;
+        host.fake.answer(whole);
+    };
+    let ((), first) = tokio::join!(change, calls());
+    assert!([12, 13].contains(&first));
+    assert_eq!(calls().await, 13);
 }
 
 #[tokio::test(flavor = "multi_thread")]

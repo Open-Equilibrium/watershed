@@ -135,7 +135,6 @@ impl Edge {
                 runs.entry(run.to_owned()).or_default().add(item);
             }
         }
-        self.missed = self.missed.min(sequence);
         self.work = Some(Counted { sequence, runs });
     }
 
@@ -459,9 +458,10 @@ impl Thread {
                 state.edge.since
             };
             let (whole, sequence) = self.read_whole().await?;
-            let edge = &mut self.state().edge;
-            if edge.since == since {
-                edge.count(&whole, sequence);
+            let state = &mut *self.state();
+            if state.edge.since == since {
+                state.edge.count(&whole, sequence);
+                return Ok(state.edge.statistics(&state.projection));
             }
         }
     }
