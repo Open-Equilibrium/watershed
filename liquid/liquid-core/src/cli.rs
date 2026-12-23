@@ -37,6 +37,7 @@ impl From<Error> for Failure {
             Error::Conflict | Error::Changed => {
                 Failure::new("conflict", "A later change got there first.")
             }
+            Error::Loses => Failure::new("refused", "Allowing this would lose values."),
             Error::Limit(limit) => Failure::limit(
                 "limit",
                 format!("{} is reached: it allows {}.", limit.name, limit.value),

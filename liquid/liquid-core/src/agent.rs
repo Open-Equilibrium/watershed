@@ -575,6 +575,20 @@ impl<S: Store> Workspace<S> {
         }
     }
 
+    pub(crate) fn holds_back(
+        &mut self,
+        permission: &Permission,
+        mutation: &Mutation,
+    ) -> Result<bool, Error> {
+        match sensitive_kind(mutation) {
+            Some(kind) => self.sensitive_in(permission, kind),
+            None if crate::loss::may_lose(mutation) => {
+                Ok(self.sensitive_in(permission, Sensitive::Deletion)? && self.loses(mutation)?)
+            }
+            None => Ok(false),
+        }
+    }
+
     pub(crate) fn gate(
         &mut self,
         permission: &Permission,
@@ -610,10 +624,7 @@ impl<S: Store> Workspace<S> {
                 None => false,
             },
         };
-        let sensitive = match sensitive_kind(mutation) {
-            Some(kind) => self.sensitive_in(permission, kind)?,
-            None => false,
-        };
+        let sensitive = self.holds_back(permission, mutation)?;
         let starts_agents = self.starts_agents(mutation)?;
         if starts_agents && matches!(mutation, Mutation::SetAutomationOn { on: true, .. }) {
             return Err(Error::NotAllowed);

@@ -1410,6 +1410,7 @@ pub enum Error {
     App(String),
     Changed,
     Conflict,
+    Loses,
     NoGrant,
     Purged,
     Random,

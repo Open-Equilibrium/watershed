@@ -9,8 +9,8 @@ use crate::source::SOURCES;
 use crate::store::Store;
 use crate::workspace::Written;
 use crate::{
-    AreaId, BlockId, Changed, Document, Error, PageEntry, PageId, Permission, Place, RoleId,
-    SourceId, Workspace,
+    AgentProfileId, AreaId, BlockId, Changed, Document, Error, PageEntry, PageId, Permission,
+    Place, RoleId, SourceId, Workspace,
 };
 
 pub(crate) const ROLES: &str = "roles";
@@ -72,13 +72,22 @@ impl Allows {
     }
 
     pub(crate) fn both(self, other: Self) -> Self {
+        let suggests = |allows: Self| allows.propose || allows.apply;
         Self {
             read: self.read && other.read,
-            propose: self.propose && other.propose,
+            propose: suggests(self) && suggests(other),
             apply: self.apply && other.apply,
             approve: self.approve && other.approve,
             manage: self.manage && other.manage,
         }
+    }
+
+    fn within(self, limit: Self) -> bool {
+        self.both(limit)
+            == Self {
+                propose: self.propose || self.apply,
+                ..self
+            }
     }
 
     pub fn allows(&self, capability: Capability) -> bool {
@@ -145,22 +154,29 @@ pub enum Template {
     CanManage,
     CanEdit,
     CanView,
+    CanSuggest,
 }
 
 impl Template {
-    const ALL: [Self; 3] = [Self::CanManage, Self::CanEdit, Self::CanView];
+    const ALL: [Self; 4] = [
+        Self::CanManage,
+        Self::CanEdit,
+        Self::CanSuggest,
+        Self::CanView,
+    ];
 
     pub fn id(self) -> RoleId {
         RoleId::stored(match self {
             Self::CanManage => "00000000000000000000000000000001",
             Self::CanEdit => "00000000000000000000000000000002",
             Self::CanView => "00000000000000000000000000000003",
+            Self::CanSuggest => "00000000000000000000000000000004",
         })
     }
 
     pub(crate) fn kept(role: &RoleId) -> RoleId {
         match Self::of(role) {
-            Some(Self::CanView) => Self::CanView.id(),
+            Some(Self::CanView | Self::CanSuggest) => role.clone(),
             _ => Self::CanEdit.id(),
         }
     }
@@ -176,12 +192,14 @@ impl Template {
             Self::CanManage => "Can manage",
             Self::CanEdit => "Can edit",
             Self::CanView => "Can view",
+            Self::CanSuggest => "Can suggest",
         };
         let allows = if self == Self::CanManage {
             Allows::ALL
         } else {
             Allows {
                 read: true,
+                propose: self == Self::CanSuggest,
                 apply: self == Self::CanEdit,
                 ..Allows::default()
             }
@@ -414,6 +432,55 @@ impl<S: Store> Workspace<S> {
                 manages(role) || within(role, &area, page.protected, &target).read
             })
         })
+    }
+
+    pub fn roles_within(&mut self, agent: &AgentProfileId) -> Result<Vec<RoleId>, Error> {
+        let own = self.agent_role(agent)?;
+        let own = self.role(&own)?;
+        let mut within = Vec::new();
+        for role in self.roles()? {
+            if role.id == own.id || self.is_within(&role, &own)? {
+                within.push(role.id);
+            }
+        }
+        Ok(within)
+    }
+
+    fn is_within(&mut self, role: &Role, limit: &Role) -> Result<bool, Error> {
+        if manages(limit) || manages(role) {
+            return Ok(manages(limit));
+        }
+        let applies = role.setup.grants.iter().any(|grant| grant.allows.apply);
+        let holds = |kind| role.setup.sensitive.contains(kind);
+        if applies && !limit.setup.sensitive.iter().all(holds) {
+            return Ok(false);
+        }
+        let everywhere = direct(limit, &Target::Workspace).unwrap_or_default();
+        for grant in &role.setup.grants {
+            let scope = match &grant.target {
+                Target::Workspace => Scope::Workspace,
+                Target::Area(area) => Scope::Area(area.clone()),
+                Target::Table(table) => Scope::Table(table.clone()),
+                Target::Page(page) => Scope::Page(page.clone()),
+                Target::Source(source) => Scope::Source(source.clone()),
+                Target::App { .. } => {
+                    let reads = everywhere.read || !grant.allows.read;
+                    let applies = everywhere.apply || !grant.allows.apply;
+                    if reads && applies || limit.setup.grants.contains(grant) {
+                        continue;
+                    }
+                    return Ok(false);
+                }
+            };
+            let allowed = match self.scope_allows(&limit.id, &scope) {
+                Err(Error::NotFound) => continue,
+                allowed => allowed?,
+            };
+            if !self.scope_allows(&role.id, &scope)?.within(allowed) {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
 
     pub(crate) fn app_allows(

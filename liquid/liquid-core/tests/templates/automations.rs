@@ -284,6 +284,7 @@ fn an_automation_comes_along_as_can_edit_at_most() {
     let expected = [
         (Template::CanManage, Template::CanEdit),
         (Template::CanEdit, Template::CanEdit),
+        (Template::CanSuggest, Template::CanSuggest),
         (Template::CanView, Template::CanView),
     ];
     for (given, brought) in expected {

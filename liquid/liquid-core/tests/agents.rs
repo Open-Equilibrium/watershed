@@ -146,7 +146,7 @@ fn changes_to_roles_assignments_and_protection_wait_for_an_agent() {
         },
     );
     assert_eq!(office.proposals().len(), 3);
-    assert_eq!(office.w.roles().unwrap().len(), 3);
+    assert_eq!(office.w.roles().unwrap().len(), 4);
     assert_eq!(
         office.w.agent_roles().unwrap(),
         [

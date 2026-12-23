@@ -3,7 +3,6 @@ use std::collections::{HashMap, HashSet};
 use liquid_channel::{Failure, ROWS_DEFAULT, ROWS_MAX};
 use serde_json::{Value, json};
 
-use crate::agent::Gate;
 use crate::cli::{Answer, Call, answer, missing, pick, sorting, usage};
 use crate::database::{self, Database, Field};
 use crate::database_query::{Filter, GroupUnit, Match, RowQuery, Sort, check_filter, check_sort};
@@ -432,18 +431,11 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn row_add(&mut self, call: &mut Call) -> Answer {
         let (block, database) = self.table_named(call)?;
         let cells = self.given_cells(call, &database, "set")?;
-        let filled = !cells.is_empty();
         let add = Mutation::AddRow {
             block,
             place: Place::Last,
             cells,
         };
-        if filled && self.gate(call.permission, &add)? == Gate::Propose {
-            return Err(Failure::new(
-                "refused",
-                "This thread's Role only proposes rows, so a row cannot be added with values here.",
-            ));
-        }
         let applied = self.write_as(call, add)?;
         let mut added = answer(&applied);
         if let Some(Created::Row(row)) = &applied.created {

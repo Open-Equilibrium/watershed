@@ -2,7 +2,7 @@ use automerge::transaction::Transactable;
 use liquid_app_runtime::{AppError, AppErrorKind, AppWorker, Host};
 use serde_json::{Value, json};
 
-use crate::agent::{Gate, scope_of, sensitive_kind};
+use crate::agent::{Gate, scope_of};
 use crate::app::{AppBlock, AppCall, AppRuntime, Declaration, Hosted, app_error, validate_args};
 use crate::database::Database;
 use crate::database_query::{Filter, GroupUnit, Match, RowQuery, Sort, check_filter, check_sort};
@@ -433,7 +433,7 @@ fn track<S: Store>(
     Ok(created)
 }
 
-fn renamed(mutation: &mut Mutation, from: &RowId, to: &RowId) {
+pub(crate) fn renamed(mutation: &mut Mutation, from: &RowId, to: &RowId) {
     let rename_row = |row: &mut RowId| {
         if row == from {
             *row = to.clone();
@@ -711,10 +711,7 @@ impl<'a, S: Store> Access<'a, S> {
             Some(Scope::Table(table)) if self.owned.iter().any(|(known, _)| *known == table)
         );
         if owned_table {
-            return Ok(match sensitive_kind(mutation) {
-                Some(kind) => self.workspace.sensitive_in(self.permission, kind)?,
-                None => false,
-            });
+            return self.workspace.holds_back(self.permission, mutation);
         }
         Ok(self.workspace.gate(self.permission, mutation)? == Gate::Propose)
     }

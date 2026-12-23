@@ -1,0 +1,204 @@
+use super::{apply, created, new_page};
+use crate::proposal::Staged;
+use crate::{
+    Actor, AgentProfileId, BlockId, Cell, Changed, Created, Document, Error, FieldId, FieldKind,
+    MemoryStore, Mutation, Origin, Permission, PersonId, Place, Proposal, RowId, Workspace,
+};
+
+struct Crew {
+    workspace: Workspace<MemoryStore>,
+    table: BlockId,
+    title: FieldId,
+    friends: FieldId,
+    rows: Vec<RowId>,
+}
+
+impl Crew {
+    fn new(names: &[&str]) -> Self {
+        let mut workspace =
+            Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+        let (area, _) = new_page(&mut workspace);
+        let table = Mutation::CreateTable {
+            id: None,
+            area,
+            name: "People".into(),
+        };
+        let Created::Table(table) = created(&mut workspace, table) else {
+            panic!("a Table")
+        };
+        let title = workspace.database(&table).unwrap().unwrap().fields[0]
+            .id
+            .clone();
+        let friends = Mutation::AddField {
+            block: table.clone(),
+            place: Place::Last,
+            name: "Friends".into(),
+            kind: FieldKind::Link,
+        };
+        let Created::Field(friends) = created(&mut workspace, friends) else {
+            panic!("a field")
+        };
+        let link = Mutation::SetFieldLink {
+            block: table.clone(),
+            field: friends.clone(),
+            table: Some(table.clone()),
+        };
+        apply(&mut workspace, link).unwrap();
+        let mut crew = Self {
+            workspace,
+            table,
+            title,
+            friends,
+            rows: Vec::new(),
+        };
+        for name in names {
+            let added = crew.added(name);
+            let Created::Row(row) = created(&mut crew.workspace, added) else {
+                panic!("a row")
+            };
+            crew.rows.push(row);
+        }
+        crew
+    }
+
+    fn added(&self, name: &str) -> Mutation {
+        Mutation::AddRow {
+            block: self.table.clone(),
+            place: Place::Last,
+            cells: vec![(self.title.clone(), Cell::Text(name.into()))],
+        }
+    }
+
+    fn named(&self, at: usize, name: &str) -> Staged {
+        Staged::of(Mutation::SetCell {
+            block: self.table.clone(),
+            row: self.rows[at].clone(),
+            field: self.title.clone(),
+            value: Cell::Text(name.into()),
+        })
+    }
+
+    fn befriended(&self, at: usize, friends: &[&RowId]) -> Staged {
+        Staged::of(Mutation::SetCell {
+            block: self.table.clone(),
+            row: self.rows[at].clone(),
+            field: self.friends.clone(),
+            value: Cell::Links(friends.iter().copied().cloned().collect()),
+        })
+    }
+
+    fn proposed(&mut self, steps: Vec<Staged>) -> Proposal {
+        let agent = Actor::Agent {
+            profile: AgentProfileId::new("scribe"),
+            for_person: PersonId::new("benni"),
+            host: "desk".into(),
+            thread: "t1".into(),
+        };
+        let run = Some((BlockId::stored(&"b".repeat(32)), "run".into()));
+        self.workspace
+            .propose_staged(agent, Origin::Cli, Permission::Owner, steps, run)
+            .unwrap();
+        self.workspace.proposals().unwrap().remove(0)
+    }
+}
+
+#[test]
+fn a_later_step_tells_what_it_loses_of_the_steps_before_it() {
+    let mut crew = Crew::new(&["Mara", "Jonas"]);
+    let made = RowId::new().unwrap();
+    let added = Staged {
+        mutation: crew.added("Ida"),
+        made: Some(made.clone()),
+    };
+    let one = Staged::of(Mutation::SetFieldSeveral {
+        block: crew.table.clone(),
+        field: crew.friends.clone(),
+        several: false,
+        rest: None,
+    });
+    let both = crew.befriended(0, &[&crew.rows[1], &made]);
+    let steps = vec![added, both, one];
+    let proposal = crew.proposed(steps);
+    let loss = crew.workspace.proposed_loss(&proposal).unwrap().unwrap();
+    let field = &loss.fields[0];
+    assert_eq!((loss.fields.len(), field.rows), (1, 1));
+    let lost = &field.shown[0];
+    assert_eq!(
+        [&lost.title, &lost.from, &lost.to],
+        ["Mara", "Jonas, Ida", "Jonas"]
+    );
+    let (_, index) = crew.workspace.table_index(&crew.table).unwrap();
+    assert_eq!(index.row_ids(), crew.rows);
+    let mut allow = |told| {
+        let by = Permission::Owner;
+        let owner = Actor::Person(PersonId::new("benni"));
+        let allowed = crew.workspace.approve_told(&owner, &by, &proposal.id, told);
+        allowed.map(drop)
+    };
+    assert_eq!(allow(None), Err(Error::Loses));
+    assert_eq!(allow(Some(&loss.mark)), Ok(()));
+}
+
+#[test]
+fn a_proposal_shows_links_with_the_names_of_before_and_after() {
+    let mut crew = Crew::new(&["Mara", "Jonas"]);
+    let friends = crew.befriended(0, &[&crew.rows[1]]).mutation;
+    apply(&mut crew.workspace, friends).unwrap();
+    let made = RowId::new().unwrap();
+    let added = Staged {
+        mutation: crew.added("Ida"),
+        made: Some(made.clone()),
+    };
+    let steps = vec![
+        added,
+        crew.named(1, "Joe"),
+        crew.befriended(0, &[&made]),
+        crew.befriended(1, &[&crew.rows[1]]),
+    ];
+    let proposal = crew.proposed(steps);
+    let changes = crew
+        .workspace
+        .proposed_changes(&proposal.id)
+        .unwrap()
+        .changes;
+    let mut told: Vec<_> = changes
+        .iter()
+        .map(|change| (change.before.as_deref(), change.after.as_deref()))
+        .collect();
+    told.sort_unstable();
+    assert_eq!(
+        told,
+        [
+            (None, Some("Ida")),
+            (Some("Jonas"), Some("Joe, Joe")),
+            (Some("Mara, Jonas"), Some("Mara, Ida")),
+        ]
+    );
+}
+
+#[test]
+fn looking_at_a_proposal_keeps_the_index_of_its_table_exact() {
+    let mut crew = Crew::new(&["Mara", "Jonas", "Ida"]);
+    let gone = Mutation::RemoveRow {
+        block: crew.table.clone(),
+        row: crew.rows[2].clone(),
+    };
+    let steps = vec![
+        crew.named(1, "Joe"),
+        Staged::of(crew.added("Paul")),
+        Staged::of(gone),
+    ];
+    let proposal = crew.proposed(steps);
+    let entries = |index: &crate::database::Index| -> Vec<_> {
+        let rows = index.entries();
+        rows.map(|(row, cells)| (row.clone(), cells.clone()))
+            .collect()
+    };
+    let before = entries(crew.workspace.table_index(&crew.table).unwrap().1);
+    let proposed = crew.workspace.proposed_changes(&proposal.id).unwrap();
+    assert_eq!(proposed.changes.len(), 3);
+    assert_eq!(proposed.follows, [Changed::Table(crew.table.clone())]);
+    let document = Document::Table(crew.table.clone());
+    let kept = &crew.workspace.docs[&document].databases[&crew.table];
+    assert_eq!(entries(kept), before);
+}

@@ -38,6 +38,7 @@ mod copies;
 mod database;
 mod database_query;
 mod drawing;
+mod dry_run;
 mod entry_map;
 mod formula;
 mod history;
@@ -48,6 +49,7 @@ mod joined;
 mod joined_query;
 mod link_index;
 mod liquid_template;
+mod loss;
 mod markdown;
 mod markdown_growing;
 mod mcp_value;
@@ -181,6 +183,7 @@ pub use joined::{
     ViewRow,
 };
 pub use joined_query::{JoinedGroup, JoinedGroups, JoinedRow, JoinedRows};
+pub use loss::{FieldLoss, Loss, Lost};
 pub use markdown::{
     Item as MarkdownItem, Line as MarkdownLine, chat_blocks, chat_task_markers,
     copy as markdown_of, images as markdown_images, parse as parse_markdown,
@@ -203,7 +206,7 @@ pub use review::{
     targets,
 };
 pub use revision::{Entry, EntryQuery, SAVE_POINT_GAP_MS, TYPING_PAUSE_MS, Version};
-pub use revision_changes::{ObjectChange, VersionMarks};
+pub use revision_changes::{ObjectChange, ProposedChanges, VersionMarks};
 pub use revision_restore::RowVersion;
 pub use role::{
     Allows, Capability, Grant, MAX_GRANTS, MAX_ROLE_NAME, MAX_ROLES, Role, RoleSetup, Sensitive,
