@@ -5,10 +5,12 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use meta_harness_core::{
-    Blocks, CapabilitySet, Follows, McpServer, Permissions, Service, ServiceConfig, SetChoice,
-    Sets, StartThread, ToolChoice, TurnStatus, ValueKind, Workspace, remote,
+    Access, Blocks, CapabilitySet, ClientKind, Follows, McpServer, Permissions, Service,
+    ServiceConfig, SetChoice, Sets, StartThread, ToolChoice, TurnStatus, ValueKind, Workspace,
+    remote,
 };
-use serde_json::Value;
+use serde_json::{Value, json};
+use tokio::io::{AsyncBufReadExt as _, AsyncWriteExt as _, BufReader};
 
 #[path = "../../meta-harness-core/tests/common/mod.rs"]
 #[allow(dead_code)]
@@ -293,6 +295,69 @@ async fn a_thread_and_its_copies_use_only_the_tools_their_set_gives() {
 async fn listed(host: &remote::Host) -> Vec<String> {
     let threads = host.threads().await.unwrap();
     threads.into_iter().map(|listed| listed.thread.id).collect()
+}
+
+fn device_call(home: &Path, thread: &str) -> tokio::process::Child {
+    tokio::process::Command::new(env!("CARGO_BIN_EXE_meta"))
+        .args(["device-call", thread])
+        .env("META_HARNESS_HOME", home)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap()
+}
+
+async fn refused(home: &Path, thread: &str) -> Value {
+    let asked = device_call(home, thread).wait_with_output().await.unwrap();
+    serde_json::from_slice(&asked.stdout).unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_program_beside_a_thread_reaches_the_device_that_started_it() {
+    let (dir, repo, home) = fixture();
+    let nowhere = refused(&dir.path().join("unserved"), "thread").await;
+    assert_eq!(nowhere, json!({"state": "not_passed"}));
+    let here = Some(vec![std::net::Ipv4Addr::LOCALHOST.into()]);
+    let service = Service::start_with_remote(service_config(&home), here);
+    let service = service.await.unwrap();
+    let local = remote::Host::connect(&home, "contract").await.unwrap();
+    let free = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let port = free.local_addr().unwrap().port();
+    drop(free);
+    local.remote_on(port).await.unwrap();
+    let url = format!("ws://127.0.0.1:{port}");
+    let code = local.invite(ClientKind::Device, Access::Auto).await;
+    let paired = remote::pair(&url, &code.unwrap(), "phone").await.unwrap();
+    let device = remote::Host::connect_to(&url, &paired.token, "phone").await;
+    let device = device.unwrap();
+    let begun = StartThread {
+        device_calls: true,
+        ..start("Go", Workspace::Checkout, Permissions::FullAccess)
+    };
+    let project = device.project(&repo).await.unwrap();
+    let thread = project.start(begun).await.unwrap().id().to_owned();
+    assert_eq!(refused(&home, &thread).await, json!({"state": "away"}));
+    assert_eq!(refused(&home, "t").await, json!({"state": "not_passed"}));
+
+    let mut calls = device.device_calls().await.unwrap();
+    let mut program = device_call(&home, &thread);
+    let mut asks = program.stdin.take().unwrap();
+    let mut heard = BufReader::new(program.stdout.take().unwrap()).lines();
+    let call = calls.recv().await.unwrap().unwrap();
+    assert_eq!(call.thread, thread);
+    let mut line = device.take_device_call(&call.connection).await.unwrap();
+    let state = heard.next_line().await.unwrap();
+    assert_eq!(state.as_deref(), Some(r#"{"state":"open"}"#));
+    asks.write_all(b"asked\n").await.unwrap();
+    assert_eq!(line.read().await.unwrap().as_deref(), Some(&b"asked\n"[..]));
+    line.write(b"answered\n").await.unwrap();
+    drop(line);
+    let answer = heard.next_line().await.unwrap();
+    assert_eq!(answer.as_deref(), Some("answered"));
+    assert_eq!(heard.next_line().await.unwrap(), None);
+    assert!(program.wait().await.unwrap().success());
+    service.stop().await;
 }
 
 struct Serving(std::process::Child);
