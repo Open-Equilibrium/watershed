@@ -264,12 +264,14 @@ fn rebuild(db: &Connection, documents: bool) -> Result<(), Error> {
 
 fn target_known(db: &Connection) -> Result<(), Error> {
     execute(db, "DELETE FROM action_targets", [])?;
-    let sql = "SELECT seq, record FROM actions
-               WHERE record LIKE '%\"Revert\":%' OR record LIKE '%\"Keep\":%' ORDER BY seq";
-    let found: Vec<(i64, String)> = collect(db, sql, [], |row| Ok((row.get(0)?, row.get(1)?)))?;
-    for (seq, record) in found {
+    let mut query = db
+        .prepare("SELECT seq, record FROM actions ORDER BY seq")
+        .map_err(failed)?;
+    let mut rows = query.query([]).map_err(failed)?;
+    while let Some(row) = rows.next().map_err(failed)? {
+        let record: String = row.get(1).map_err(failed)?;
         if let Ok(action) = serde_json::from_str(&record) {
-            index_targets(db, seq, &action)?;
+            index_targets(db, row.get(0).map_err(failed)?, &action)?;
         }
     }
     Ok(())
