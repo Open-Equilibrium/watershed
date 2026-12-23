@@ -387,6 +387,8 @@ void main() {
     ('of too many parts together', 12, 16.0, '${'{}' * 450}x'),
     ('one too wide', 1, 16.0, long * 5),
     ('one nested too deep', 1, 16.0, '${r'\sqrt{' * 60}x${'}' * 60}'),
+    ('one with a huge size', 1, 16.0, r'\left(\rule{0pt}{100000pt}\right)'),
+    ('one with many accents', 1, 16.0, 'x${'\u0302' * 1200}'),
     ('one too long', 1, 16.0, 'x${' ' * 5000}'),
     (
       'one whose macros multiply',

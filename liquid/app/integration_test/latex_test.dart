@@ -27,12 +27,32 @@ final _terms = {
   'accents': r'\widehat{xy}',
   'braces': r'\overbrace{x}',
   'matrix': r'\begin{matrix}x&y&z\\a&b&c\end{matrix}',
+  'tall brackets': r'\left(\rule{0pt}{9em}\right)',
+  'tall braces': r'\left\{\rule{0pt}{9em}\right\}',
+  'dashed lines':
+      r'\begin{array}{:c:}\hdashline\rule{9em}{9em}\\\hdashline\end{array}',
+  'phantoms': r'\phantom{x}',
+  'stacked accents': 'x\u0302\u0302\u0302\u0302',
+  'arrows': r'\xleftrightarrow{ab}',
   for (final deep in [5, 10, 15, 22]) ...{
     'roots $deep deep': _nested(r'\sqrt{', '}', deep),
     'fractions $deep deep': _nested(r'\frac{', '}{y}', deep),
     'brackets $deep deep': _nested(r'\left(', r'\right)', deep),
     'scripts $deep deep': _nested('x^{', '}', deep),
   },
+};
+
+final _refused = {
+  'symbols': '\\newcommand{\\a}{${'x' * 99}}${r'\a' * 100}',
+  'groups': '\\newcommand{\\a}{${'{}' * 49}}${r'\a' * 100}',
+  'empty cells':
+      '\\newcommand{\\a}{${'&' * 50}}\\newcommand{\\b}{${r'\cr' * 50}}'
+      '\\begin{matrix}${r'\a' * 14}${r'\b' * 14}\\end{matrix}',
+  'empty columns':
+      '\\newcommand{\\a}{${'c' * 100}}'
+      '\\begin{array}{${r'\a' * 7}}${r'\cr' * 780}\\end{array}',
+  'digits': '\\kern${'1' * 4900}pt',
+  'arguments': r'\newcommand{\a}[999999999]{x}\a',
 };
 
 String _written(String term, int times) {
@@ -74,16 +94,18 @@ void main() {
     );
   });
 
-  Future<List<double>> frames(Future<void> Function() work) async {
+  Future<List<FrameTiming>> frames(Future<void> Function() work) async {
     final timings = <FrameTiming>[];
     SchedulerBinding.instance.addTimingsCallback(timings.addAll);
     await work();
     await Future<void>.delayed(const Duration(milliseconds: 1200));
     SchedulerBinding.instance.removeTimingsCallback(timings.addAll);
-    return [
-      for (final timing in timings) timing.buildDuration.inMicroseconds / 1000,
-    ];
+    return timings;
   }
+
+  List<double> built(List<FrameTiming> timings) => [
+    for (final timing in timings) timing.buildDuration.inMicroseconds / 1000,
+  ];
 
   Widget page(Widget child) => MaterialApp(
     theme: liquidTheme(.light),
@@ -93,7 +115,7 @@ void main() {
   testWidgets('the longest formula of each shape', (tester) async {
     for (final MapEntry(key: name, value: term) in _terms.entries) {
       final source = _longest(term);
-      final built = await frames(() async {
+      final timings = await frames(() async {
         for (var run = 0; run < _runs; run++) {
           await tester.pumpWidget(page(const SizedBox.shrink()));
           await tester.pumpWidget(
@@ -110,15 +132,35 @@ void main() {
           );
         }
       });
-      built.sort();
+      final longest = built(timings)..sort();
       reports[name] = {
         'parts': Latex.read(source).parts,
-        'frame_ms': spread(built.sublist(built.length - _runs)),
+        'frame_ms': spread(longest.sublist(longest.length - _runs)),
+        'raster_ms': spread([
+          for (final timing in timings)
+            timing.rasterDuration.inMicroseconds / 1000,
+        ]),
       };
       stdout.writeln('LATEX $name ${jsonEncode(reports[name])}');
     }
     binding.reportData = reports;
   }, timeout: const Timeout(Duration(minutes: 10)));
+
+  test('a formula over a limit is refused', () {
+    for (final MapEntry(key: name, value: source) in _refused.entries) {
+      final held = <double>[];
+      for (var run = 0; run < _runs; run++) {
+        final watch = Stopwatch()..start();
+        expect(_fits(source), isFalse);
+        held.add(watch.elapsedMicroseconds / 1000);
+      }
+      reports['refused $name'] = {'held_ms': spread(held)};
+      stdout.writeln(
+        'LATEX refused $name ${jsonEncode(reports['refused $name'])}',
+      );
+    }
+    binding.reportData = reports;
+  });
 
   testWidgets('a message of 200 dense formulas', (tester) async {
     final source = _longest(r'\left(x\right)');
@@ -142,8 +184,8 @@ void main() {
         ),
       );
       reports['message $name'] = {
-        'opened_build_ms': spread(opened),
-        'scrolled_build_ms': spread(scrolled),
+        'opened_build_ms': spread(built(opened)),
+        'scrolled_build_ms': spread(built(scrolled)),
       };
       stdout.writeln(
         'LATEX message $name ${jsonEncode(reports['message $name'])}',
