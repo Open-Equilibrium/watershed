@@ -21896,28 +21896,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeEntry dco_decode_bridge_entry(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 19)
-      throw Exception('unexpected arr length: expect 19 but see ${arr.length}');
+    if (arr.length != 20)
+      throw Exception('unexpected arr length: expect 20 but see ${arr.length}');
     return BridgeEntry(
       actions: dco_decode_list_String(arr[0]),
-      at: dco_decode_i_64(arr[1]),
-      actor: dco_decode_bridge_actor(arr[2]),
-      approver: dco_decode_opt_box_autoadd_bridge_actor(arr[3]),
-      quiet: dco_decode_bool(arr[4]),
-      origin: dco_decode_bridge_origin(arr[5]),
-      allowedBy: dco_decode_String(arr[6]),
-      title: dco_decode_String(arr[7]),
-      page: dco_decode_opt_String(arr[8]),
-      undone: dco_decode_bool(arr[9]),
-      revertable: dco_decode_bool(arr[10]),
-      purged: dco_decode_bool(arr[11]),
-      deletedTable: dco_decode_opt_String(arr[12]),
-      deletedPage: dco_decode_opt_String(arr[13]),
-      deletedSource: dco_decode_opt_String(arr[14]),
-      toReview: dco_decode_bool(arr[15]),
-      keptBy: dco_decode_opt_box_autoadd_bridge_actor(arr[16]),
-      skipped: dco_decode_list_bridge_skipped_step(arr[17]),
-      stopped: dco_decode_opt_String(arr[18]),
+      cursor: dco_decode_String(arr[1]),
+      at: dco_decode_i_64(arr[2]),
+      actor: dco_decode_bridge_actor(arr[3]),
+      approver: dco_decode_opt_box_autoadd_bridge_actor(arr[4]),
+      quiet: dco_decode_bool(arr[5]),
+      origin: dco_decode_bridge_origin(arr[6]),
+      allowedBy: dco_decode_String(arr[7]),
+      title: dco_decode_String(arr[8]),
+      page: dco_decode_opt_String(arr[9]),
+      undone: dco_decode_bool(arr[10]),
+      revertable: dco_decode_bool(arr[11]),
+      purged: dco_decode_bool(arr[12]),
+      deletedTable: dco_decode_opt_String(arr[13]),
+      deletedPage: dco_decode_opt_String(arr[14]),
+      deletedSource: dco_decode_opt_String(arr[15]),
+      toReview: dco_decode_bool(arr[16]),
+      keptBy: dco_decode_opt_box_autoadd_bridge_actor(arr[17]),
+      skipped: dco_decode_list_bridge_skipped_step(arr[18]),
+      stopped: dco_decode_opt_String(arr[19]),
     );
   }
 
@@ -22555,13 +22556,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeHeldRow dco_decode_bridge_held_row(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 4)
-      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
     return BridgeHeldRow(
       row: dco_decode_String(arr[0]),
       at: dco_decode_i_64(arr[1]),
       checked: dco_decode_bool(arr[2]),
-      cells: dco_decode_list_bridge_field_cell(arr[3]),
+      readable: dco_decode_bool(arr[3]),
+      cells: dco_decode_list_bridge_field_cell(arr[4]),
     );
   }
 
@@ -26805,8 +26807,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeWaiting dco_decode_bridge_waiting(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 7)
-      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
     return BridgeWaiting(
       id: dco_decode_String(arr[0]),
       automation: dco_decode_String(arr[1]),
@@ -26815,6 +26817,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       row: dco_decode_String(arr[4]),
       title: dco_decode_String(arr[5]),
       confirmed: dco_decode_bool(arr[6]),
+      failed: dco_decode_opt_String(arr[7]),
     );
   }
 
@@ -32532,6 +32535,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeEntry sse_decode_bridge_entry(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_actions = sse_decode_list_String(deserializer);
+    var var_cursor = sse_decode_String(deserializer);
     var var_at = sse_decode_i_64(deserializer);
     var var_actor = sse_decode_bridge_actor(deserializer);
     var var_approver = sse_decode_opt_box_autoadd_bridge_actor(deserializer);
@@ -32552,6 +32556,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_stopped = sse_decode_opt_String(deserializer);
     return BridgeEntry(
       actions: var_actions,
+      cursor: var_cursor,
       at: var_at,
       actor: var_actor,
       approver: var_approver,
@@ -33283,11 +33288,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_row = sse_decode_String(deserializer);
     var var_at = sse_decode_i_64(deserializer);
     var var_checked = sse_decode_bool(deserializer);
+    var var_readable = sse_decode_bool(deserializer);
     var var_cells = sse_decode_list_bridge_field_cell(deserializer);
     return BridgeHeldRow(
       row: var_row,
       at: var_at,
       checked: var_checked,
+      readable: var_readable,
       cells: var_cells,
     );
   }
@@ -38440,6 +38447,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_row = sse_decode_String(deserializer);
     var var_title = sse_decode_String(deserializer);
     var var_confirmed = sse_decode_bool(deserializer);
+    var var_failed = sse_decode_opt_String(deserializer);
     return BridgeWaiting(
       id: var_id,
       automation: var_automation,
@@ -38448,6 +38456,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       row: var_row,
       title: var_title,
       confirmed: var_confirmed,
+      failed: var_failed,
     );
   }
 
@@ -46281,6 +46290,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   void sse_encode_bridge_entry(BridgeEntry self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_list_String(self.actions, serializer);
+    sse_encode_String(self.cursor, serializer);
     sse_encode_i_64(self.at, serializer);
     sse_encode_bridge_actor(self.actor, serializer);
     sse_encode_opt_box_autoadd_bridge_actor(self.approver, serializer);
@@ -46872,6 +46882,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.row, serializer);
     sse_encode_i_64(self.at, serializer);
     sse_encode_bool(self.checked, serializer);
+    sse_encode_bool(self.readable, serializer);
     sse_encode_list_bridge_field_cell(self.cells, serializer);
   }
 
@@ -50722,6 +50733,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.row, serializer);
     sse_encode_String(self.title, serializer);
     sse_encode_bool(self.confirmed, serializer);
+    sse_encode_opt_String(self.failed, serializer);
   }
 
   @protected

@@ -25020,6 +25020,7 @@ impl SseDecode for crate::api::history::BridgeEntry {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_actions = <Vec<String>>::sse_decode(deserializer);
+        let mut var_cursor = <String>::sse_decode(deserializer);
         let mut var_at = <i64>::sse_decode(deserializer);
         let mut var_actor = <crate::api::history::BridgeActor>::sse_decode(deserializer);
         let mut var_approver = <Option<crate::api::history::BridgeActor>>::sse_decode(deserializer);
@@ -25041,6 +25042,7 @@ impl SseDecode for crate::api::history::BridgeEntry {
         let mut var_stopped = <Option<String>>::sse_decode(deserializer);
         return crate::api::history::BridgeEntry {
             actions: var_actions,
+            cursor: var_cursor,
             at: var_at,
             actor: var_actor,
             approver: var_approver,
@@ -25922,11 +25924,13 @@ impl SseDecode for crate::api::local_model::BridgeHeldRow {
         let mut var_row = <String>::sse_decode(deserializer);
         let mut var_at = <i64>::sse_decode(deserializer);
         let mut var_checked = <bool>::sse_decode(deserializer);
+        let mut var_readable = <bool>::sse_decode(deserializer);
         let mut var_cells = <Vec<crate::api::database::BridgeFieldCell>>::sse_decode(deserializer);
         return crate::api::local_model::BridgeHeldRow {
             row: var_row,
             at: var_at,
             checked: var_checked,
+            readable: var_readable,
             cells: var_cells,
         };
     }
@@ -31914,6 +31918,7 @@ impl SseDecode for crate::api::local_model::BridgeWaiting {
         let mut var_row = <String>::sse_decode(deserializer);
         let mut var_title = <String>::sse_decode(deserializer);
         let mut var_confirmed = <bool>::sse_decode(deserializer);
+        let mut var_failed = <Option<String>>::sse_decode(deserializer);
         return crate::api::local_model::BridgeWaiting {
             id: var_id,
             automation: var_automation,
@@ -31922,6 +31927,7 @@ impl SseDecode for crate::api::local_model::BridgeWaiting {
             row: var_row,
             title: var_title,
             confirmed: var_confirmed,
+            failed: var_failed,
         };
     }
 }
@@ -41755,6 +41761,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::history::BridgeEntry {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
             self.actions.into_into_dart().into_dart(),
+            self.cursor.into_into_dart().into_dart(),
             self.at.into_into_dart().into_dart(),
             self.actor.into_into_dart().into_dart(),
             self.approver.into_into_dart().into_dart(),
@@ -42997,6 +43004,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::local_model::BridgeHeldRow {
             self.row.into_into_dart().into_dart(),
             self.at.into_into_dart().into_dart(),
             self.checked.into_into_dart().into_dart(),
+            self.readable.into_into_dart().into_dart(),
             self.cells.into_into_dart().into_dart(),
         ]
         .into_dart()
@@ -50787,6 +50795,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::local_model::BridgeWaiting {
             self.row.into_into_dart().into_dart(),
             self.title.into_into_dart().into_dart(),
             self.confirmed.into_into_dart().into_dart(),
+            self.failed.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -52918,6 +52927,7 @@ impl SseEncode for crate::api::history::BridgeEntry {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <Vec<String>>::sse_encode(self.actions, serializer);
+        <String>::sse_encode(self.cursor, serializer);
         <i64>::sse_encode(self.at, serializer);
         <crate::api::history::BridgeActor>::sse_encode(self.actor, serializer);
         <Option<crate::api::history::BridgeActor>>::sse_encode(self.approver, serializer);
@@ -53618,6 +53628,7 @@ impl SseEncode for crate::api::local_model::BridgeHeldRow {
         <String>::sse_encode(self.row, serializer);
         <i64>::sse_encode(self.at, serializer);
         <bool>::sse_encode(self.checked, serializer);
+        <bool>::sse_encode(self.readable, serializer);
         <Vec<crate::api::database::BridgeFieldCell>>::sse_encode(self.cells, serializer);
     }
 }
@@ -58010,6 +58021,7 @@ impl SseEncode for crate::api::local_model::BridgeWaiting {
         <String>::sse_encode(self.row, serializer);
         <String>::sse_encode(self.title, serializer);
         <bool>::sse_encode(self.confirmed, serializer);
+        <Option<String>>::sse_encode(self.failed, serializer);
     }
 }
 

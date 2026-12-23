@@ -10,26 +10,31 @@ import 'media.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `attach_model`, `built_in_model`, `decided`, `done`, `failed`, `failed`, `next_work`, `of`, `ready_model`
-// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Work`
+// These functions are ignored because they are not marked as `pub`: `attach_model`, `built_in_model`, `done`, `failed`, `failed`, `of`, `ready_model`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeHeldRow {
   final String row;
   final PlatformInt64 at;
   final bool checked;
+  final bool readable;
   final List<BridgeFieldCell> cells;
 
   const BridgeHeldRow({
     required this.row,
     required this.at,
     required this.checked,
+    this.readable = true,
     required this.cells,
   });
 
   @override
   int get hashCode =>
-      row.hashCode ^ at.hashCode ^ checked.hashCode ^ cells.hashCode;
+      row.hashCode ^
+      at.hashCode ^
+      checked.hashCode ^
+      readable.hashCode ^
+      cells.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -39,6 +44,7 @@ class BridgeHeldRow {
           row == other.row &&
           at == other.at &&
           checked == other.checked &&
+          readable == other.readable &&
           cells == other.cells;
 }
 
@@ -227,6 +233,7 @@ class BridgeWaiting {
   final String row;
   final String title;
   final bool confirmed;
+  final String? failed;
 
   const BridgeWaiting({
     required this.id,
@@ -236,6 +243,7 @@ class BridgeWaiting {
     required this.row,
     required this.title,
     required this.confirmed,
+    this.failed,
   });
 
   @override
@@ -246,7 +254,8 @@ class BridgeWaiting {
       table.hashCode ^
       row.hashCode ^
       title.hashCode ^
-      confirmed.hashCode;
+      confirmed.hashCode ^
+      failed.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -259,5 +268,6 @@ class BridgeWaiting {
           table == other.table &&
           row == other.row &&
           title == other.title &&
-          confirmed == other.confirmed;
+          confirmed == other.confirmed &&
+          failed == other.failed;
 }
