@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::database_query;
 use crate::row_page::id_of;
@@ -6,7 +6,8 @@ use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::{
     BlockId, BlockKind, Cell, Changed, Created, Document, Error, Field, FieldId, Found, Hit,
-    INDEX_VERSION, IndexEntry, IndexWrite, Mutation, PageId, RowId, database, model, search_words,
+    INDEX_VERSION, IndexEntry, IndexWrite, Mutation, PageId, RowId, ViewId, database, model,
+    search_words,
 };
 
 pub(crate) fn row_key(table: &BlockId, row: &RowId) -> String {
@@ -18,14 +19,10 @@ fn row_text(fields: &[Field], row: &database::Row) -> String {
         .iter()
         .filter_map(|field| {
             let shown = match row.links.iter().find(|(id, _)| id == &field.id) {
-                Some((_, linked)) => linked
-                    .iter()
-                    .map(|(_, name)| name.as_str())
-                    .collect::<Vec<_>>()
-                    .join(", "),
+                Some((_, linked)) => crate::database::joined(linked),
                 None => row
                     .cell(&field.id)
-                    .filter(|cell| !matches!(cell, Cell::Checkbox(_)))
+                    .filter(|cell| !matches!(cell, Cell::Checkbox(_) | Cell::Id(_)))
                     .map(|cell| cell.text(field))
                     .unwrap_or_default(),
             };
@@ -89,7 +86,15 @@ impl<S: Store> Workspace<S> {
         if words.is_empty() {
             return Ok(Vec::new());
         }
-        self.store.search(&words, found, limit)
+        let mut hits = match found {
+            Found::Row => self.id_hits(query)?,
+            _ => Vec::new(),
+        };
+        let mut named: HashSet<String> = hits.iter().map(|hit| hit.id.clone()).collect();
+        let worded = self.store.search(&words, found, limit)?.into_iter();
+        hits.extend(worded.filter(|hit| named.insert(hit.id.clone())));
+        hits.truncate(limit);
+        Ok(hits)
     }
 
     pub(crate) fn ensure_index(&mut self) -> Result<(), Error> {
@@ -202,21 +207,108 @@ impl<S: Store> Workspace<S> {
             writes.extend(unindexed(&mut self.store, Found::Text, block.as_str())?);
             writes.push(removed(Found::Media, block.as_str()));
         }
+        writes.push(removed(Found::View, page.as_str()));
         Ok(writes)
+    }
+
+    pub(crate) fn view_entry(&mut self, page: &PageId) -> Result<IndexWrite, Error> {
+        let mut tables: Vec<&str> = self
+            .page(page)?
+            .1
+            .placed_views()
+            .filter_map(|view| view.joined.as_ref())
+            .flat_map(|joined| &joined.tables)
+            .map(BlockId::as_str)
+            .collect();
+        tables.sort_unstable();
+        tables.dedup();
+        let text = tables.join(" ");
+        Ok(IndexWrite {
+            found: Found::View,
+            id: page.to_string(),
+            entry: (!text.is_empty()).then_some(IndexEntry { page: None, text }),
+        })
+    }
+
+    fn view_writes(&mut self, page: &PageId) -> Result<Option<IndexWrite>, Error> {
+        let write = self.view_entry(page)?;
+        let held = self.store.indexed(Found::View, page.as_str())?;
+        let held = held.first().map(|(_, text)| text);
+        let changed = held != write.entry.as_ref().map(|entry| &entry.text);
+        Ok(changed.then_some(write))
+    }
+
+    fn every_page(&mut self) -> Result<Vec<PageId>, Error> {
+        let mut pages = Vec::new();
+        for area in self.all_areas()? {
+            let document = Document::Area(area.id.clone());
+            if let Ok(held) = self.visiting(document, |w| w.pages(&area.id)) {
+                pages.extend(held.into_iter().map(|page| page.id));
+            }
+        }
+        for table in self.tables()? {
+            let document = Document::Table(table.id.clone());
+            if let Ok(held) = self.visiting(document, |w| w.written_row_pages(&table.id)) {
+                pages.extend(held);
+            }
+        }
+        Ok(pages)
+    }
+
+    pub(crate) fn joined_views(&mut self, table: &BlockId) -> Result<Vec<(PageId, ViewId)>, Error> {
+        let complete = self.store.index_version()? >= INDEX_VERSION;
+        let mut pages: Vec<PageId> = if complete {
+            let hits = self
+                .store
+                .search(&[table.to_string()], Found::View, usize::MAX)?;
+            hits.iter().map(|hit| PageId::stored(&hit.id)).collect()
+        } else {
+            self.every_page()?
+        };
+        pages.sort_unstable();
+        let mut found = Vec::new();
+        for page in pages {
+            let shown = Document::Page(page.clone());
+            let views = match self.visiting(shown, |w| w.views(&page, 0, usize::MAX)) {
+                Err(Error::NotFound) => continue,
+                Err(_) if !complete => continue,
+                views => views?,
+            };
+            let over = views.into_iter().filter(|view| view.joins(table));
+            found.extend(over.map(|view| (page.clone(), view.id)));
+        }
+        Ok(found)
     }
 
     pub(crate) fn page_text(&mut self, page: &PageId) -> Result<Vec<IndexWrite>, Error> {
         let blocks = self.text_blocks(page)?;
+        self.entries_on(page, &blocks)
+    }
+
+    fn entries_on(&mut self, page: &PageId, blocks: &[BlockId]) -> Result<Vec<IndexWrite>, Error> {
         let mut writes = Vec::new();
-        for block in &blocks {
-            writes.extend(self.block_entries(page, block)?);
+        for block in blocks {
+            writes.extend(self.text_writes(page, block)?);
+            writes.push(self.media_entry(page, block)?);
         }
+        writes.push(self.view_entry(page)?);
         Ok(writes)
     }
 
-    fn block_entries(&mut self, page: &PageId, block: &BlockId) -> Result<Vec<IndexWrite>, Error> {
-        let mut writes = self.text_writes(page, block)?;
-        writes.push(self.media_entry(page, block)?);
+    pub(crate) fn block_entries(
+        &mut self,
+        blocks: impl IntoIterator<Item = (PageId, BlockId)>,
+    ) -> Result<Vec<IndexWrite>, Error> {
+        let mut pages: BTreeMap<PageId, Vec<BlockId>> = BTreeMap::new();
+        for (page, block) in blocks {
+            pages.entry(page).or_default().push(block);
+        }
+        let mut writes = Vec::new();
+        for (page, blocks) in pages {
+            if self.page_lives(&page)? {
+                writes.extend(self.entries_on(&page, &blocks)?);
+            }
+        }
         Ok(writes)
     }
 
@@ -300,7 +392,7 @@ impl<S: Store> Workspace<S> {
         ))
     }
 
-    fn linking_rows(
+    pub(crate) fn linking_rows(
         &mut self,
         linker: &BlockId,
         target: &BlockId,
@@ -413,8 +505,9 @@ impl<S: Store> Workspace<S> {
                 }
             }
             (Mutation::ImportMarkdown { area, .. }, _) => {
+                let touched: HashSet<&Document> = written.touched.iter().collect();
                 for entry in self.pages(area)? {
-                    if written.touched.contains(&Document::Page(entry.id.clone())) {
+                    if touched.contains(&Document::Page(entry.id.clone())) {
                         writes.push(page_entry(&entry.id, &entry.title));
                     }
                 }
@@ -468,6 +561,9 @@ impl<S: Store> Workspace<S> {
             (
                 Mutation::AddRow {
                     block, cells: set, ..
+                }
+                | Mutation::AddViewRow {
+                    block, cells: set, ..
                 },
                 Some(Created::Row(row)),
             ) => {
@@ -502,10 +598,16 @@ impl<S: Store> Workspace<S> {
                     row,
                     group: Some((field, _)),
                     ..
+                }
+                | Mutation::MoveViewRow {
+                    block,
+                    row,
+                    group: Some((field, _)),
+                    ..
                 },
                 _,
             ) => cells.push((block.clone(), row.clone(), field.clone())),
-            (Mutation::MoveRow { .. }, _) => {}
+            (Mutation::MoveRow { .. } | Mutation::MoveViewRow { .. }, _) => {}
             (Mutation::RemoveRow { block, row }, _) => {
                 rows.push((block.clone(), row.clone()));
                 named.push((block.clone(), Some(row.clone())));
@@ -563,20 +665,34 @@ impl<S: Store> Workspace<S> {
         for (table, ids) in by_table {
             writes.extend(self.row_writes(&table, Some(&ids))?);
         }
+        let mut pages: Vec<PageId> = Vec::new();
         for changed in &written.changed {
             match changed {
                 Changed::Block(page, block) => blocks.push((page.clone(), block.clone())),
                 Changed::Table(table) => tables.push(table.clone()),
+                Changed::Views(page) => pages.push(page.clone()),
                 _ => {}
             }
+        }
+        pages.extend(
+            written
+                .new
+                .iter()
+                .filter_map(|(document, _)| match document {
+                    Document::Page(page) => Some(page.clone()),
+                    _ => None,
+                }),
+        );
+        pages.sort();
+        pages.dedup();
+        for page in pages {
+            writes.extend(self.view_writes(&page)?);
         }
         blocks.sort();
         blocks.dedup();
         tables.sort();
         tables.dedup();
-        for (page, block) in blocks {
-            writes.extend(self.block_entries(&page, &block)?);
-        }
+        writes.extend(self.block_entries(blocks)?);
         for table in tables {
             let name = self.table_name(&table)?;
             writes.push(table_entry(&table, name.as_deref()));
@@ -584,9 +700,9 @@ impl<S: Store> Workspace<S> {
         Ok(writes)
     }
 
-    fn first_field(&mut self, table: &BlockId) -> Result<Option<FieldId>, Error> {
+    pub(crate) fn first_field(&mut self, table: &BlockId) -> Result<Option<FieldId>, Error> {
         Ok(self
             .database(table)?
-            .and_then(|database| database.fields.first().map(|field| field.id.clone())))
+            .and_then(|database| database.title().map(|field| field.id.clone())))
     }
 }

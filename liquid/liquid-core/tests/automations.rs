@@ -6,16 +6,17 @@ use common::*;
 use liquid_core::{
     Applied, AreaId, Attention, AutomationId, AutomationSetup, BlockId, Capability,
     Cell::{self, *},
-    CellInput, Created, Error, FieldId, FieldKind as Kind, Filter, Grant, MAX_AUTOMATION_TEXT,
-    MAX_CONDITIONS,
+    CellInput, Changed, Created, Error, FieldId, FieldKind as Kind, Filter, Found, Grant,
+    MAX_AUTOMATION_TEXT, MAX_CONDITIONS,
     Match::*,
     Mutation::{self, *},
-    OptionId, Place, RowId, Sensitive,
+    Operation, OptionId, Permission, Place, RowId, SectionEdit, Sensitive,
     Step::{self, Notify, Set},
     Target, Template,
     Trigger::{self, *},
     Value,
 };
+use serde_json::json;
 
 fn notify(message: &str) -> Step {
     Notify {
@@ -592,6 +593,65 @@ fn template_steps_need_read_on_the_source_area_and_apply_on_each_table() {
 }
 
 #[test]
+fn what_an_automation_writes_is_found_and_counted_where_it_shows() {
+    let mut b = Budget::new();
+    let page = page(&mut b.w, &b.private.clone(), "Report");
+    let (to, name) = sheet(&mut b.w, &b.private, "Months");
+    let spent = field(&mut b.w, &to, "Spent", Kind::Number);
+    let (trips, _) = sheet(&mut b.w, &b.private, "Trips");
+    let paid = field(&mut b.w, &trips, "Paid", Kind::Link);
+    let r = b.row();
+    b.edit(SetFieldLink {
+        block: trips.clone(),
+        field: paid.clone(),
+        table: Some(b.t.clone()),
+    });
+    let trip = row(&mut b.w, &trips);
+    set_cell(&mut b.w, &trips, &trip, &paid, Links(vec![r.clone()]));
+    let (text, _) = section(&mut b.w, &page, None, "Spent: ");
+    b.edit(EditSection {
+        page: page.clone(),
+        block: text.clone(),
+        edits: vec![SectionEdit::Value {
+            at: 8,
+            formula: format!("SUM({{{to}.{spent}}})"),
+        }],
+    });
+    let steps = vec![
+        Set {
+            field: b.name.clone(),
+            value: Text("Overdue".into()),
+        },
+        Step::AddRow {
+            table: to.clone(),
+            cells: vec![
+                (name, CellInput::Value(Text("Flagged".into()))),
+                (spent, CellInput::Trigger(b.amount.clone())),
+            ],
+        },
+    ];
+    let rule = rule(b.changed(&b.amount), vec![], steps);
+    create(&mut b.w, rule).unwrap();
+    let amount = b.amount.clone();
+    let ran = b.set(&r, &amount, Number(950.)).ran;
+    let mut found = |words: &str, found| -> Vec<String> {
+        let hits = b.w.search(words, found, 10).unwrap();
+        let holder = |id: String| id.split(['/', '#']).next().unwrap().to_owned();
+        hits.into_iter().map(|hit| holder(hit.id)).collect()
+    };
+    let mut overdue = found("overdue", Found::Row);
+    overdue.sort();
+    let mut expected = vec![b.t.to_string(), trips.to_string()];
+    expected.sort();
+    assert_eq!(overdue, expected);
+    assert_eq!(found("flagged", Found::Row), [to.to_string()]);
+    assert_eq!(found("950", Found::Text), [text.to_string()]);
+    let shown = paragraphs(&mut b.w, &page, &text).unwrap();
+    assert_eq!(shown, ["Spent: 950"]);
+    assert!(ran[0].changed.contains(&Changed::Block(page, text)));
+}
+
+#[test]
 fn a_template_step_fills_the_page_of_the_row_and_never_a_written_one() {
     let mut b = Budget::new();
     let template = page(&mut b.w, &b.private, "Bug report");
@@ -687,4 +747,69 @@ fn a_removed_title_field_does_not_stop_a_step_that_fills_the_page_of_the_row() {
     });
     let on: Vec<bool> = b.w.automations().unwrap().iter().map(|a| a.on).collect();
     assert_eq!(on, [true, false]);
+}
+
+#[test]
+fn only_a_persons_change_starts_an_automation() {
+    let mut b = Budget::new();
+    let review = Set {
+        field: b.category.clone(),
+        value: Select(b.review.clone()),
+    };
+    for trigger in [RowAdded(b.t.clone()), b.changed(&b.amount)] {
+        create(&mut b.w, rule(trigger, vec![], vec![review.clone()])).unwrap();
+    }
+    let runs = |w: &mut Workspace| {
+        let kept = w.history(None, 200).unwrap();
+        let run = |a: &&liquid_core::Action| matches!(a.operation, Operation::Run { .. });
+        kept.iter().filter(run).count()
+    };
+    let (t, amount, category) = (b.t.clone(), b.amount.clone(), b.category.clone());
+    let only_amount = |w: &mut Workspace, expected: f64| {
+        let row = w.rows(&t, &all()).unwrap().rows.remove(0);
+        assert_eq!(row.cell(&amount), Some(&Number(expected)));
+        assert_eq!(row.cell(&category), None, "Amount {expected}");
+    };
+    let scribe = scribe(&mut b.w, Template::CanManage);
+    let add = json!({"table": "Expenses", "set": ["Amount=1"]});
+    let added = b.w.cli(scribe.clone(), "row add", add).unwrap().0;
+    only_amount(&mut b.w, 1.);
+    let set = json!({"table": "Expenses", "row": added["row"], "set": ["Amount=2"]});
+    b.w.cli(scribe.clone(), "row set", set).unwrap();
+    only_amount(&mut b.w, 2.);
+    assert_eq!(runs(&mut b.w), 0);
+    assert!(entries(&mut b.w)[..2].iter().all(|entry| entry.quiet));
+
+    let suggest = Grant {
+        target: Target::Workspace,
+        allows: SUGGEST,
+    };
+    let suggest = role(&mut b.w, vec![suggest], vec![]);
+    set_agent_role(&mut b.w, suggest);
+    let set = json!({"table": "Expenses", "row": added["row"], "set": ["Amount=3"]});
+    b.w.cli(scribe, "row set", set).unwrap();
+    let held = b.w.proposals().unwrap().remove(0).id;
+    let approved = b.w.approve(&owner(), &Permission::Owner, &held).unwrap();
+    assert!(approved.ran.is_empty());
+    only_amount(&mut b.w, 3.);
+    b.w.undo(&owner()).unwrap().unwrap();
+    only_amount(&mut b.w, 2.);
+    b.w.redo(&owner()).unwrap().unwrap();
+    only_amount(&mut b.w, 3.);
+    assert_eq!(runs(&mut b.w), 0);
+
+    let row = RowId::parse(added["row"].as_str().unwrap()).unwrap();
+    let amount = b.amount.clone();
+    assert_eq!(b.set(&row, &amount, Number(4.)).ran.len(), 1);
+    assert!(!entries(&mut b.w)[1].quiet);
+    let added = AddRow {
+        block: b.t.clone(),
+        place: Place::Last,
+        cells: Vec::new(),
+    };
+    let added = apply(&mut b.w, added).unwrap();
+    assert_eq!(added.ran.len(), 1, "a person's new row starts one too");
+    let rows = b.w.rows(&b.t, &all()).unwrap().rows;
+    let review = Select(b.review.clone());
+    assert_eq!(rows.last().unwrap().cell(&b.category), Some(&review));
 }

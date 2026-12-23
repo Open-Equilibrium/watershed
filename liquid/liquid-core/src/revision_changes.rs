@@ -1,12 +1,14 @@
 use std::collections::{HashMap, HashSet};
 
+use automerge::legacy::{Key, ObjectId, OpId, OpType};
 use automerge::{AutoCommit, ChangeHash, ObjType, Prop, ROOT, ReadDoc, Value};
 
+use crate::database::{self, ShownCell};
 use crate::model::{self, AREAS, BLOCKS, KIND, NAME, PAGES, TABLES, TITLE};
 use crate::revision::content_purged;
 use crate::store::Store;
 use crate::workspace::Workspace;
-use crate::{Action, ActionId, BlockId, Document, Error, PageId, RowId};
+use crate::{Action, ActionId, BlockId, Document, Error, PageId, RowId, patch};
 
 const LIMIT: usize = 300;
 const SKIP: &[&str] = &[
@@ -44,12 +46,16 @@ enum Target {
     Area(String),
 }
 
+fn key(prop: &Prop) -> String {
+    match prop {
+        Prop::Map(key) => key.clone(),
+        Prop::Seq(at) => at.to_string(),
+    }
+}
+
 fn keys(path: &[(automerge::ObjId, Prop)], last: Option<&str>) -> Vec<String> {
     path.iter()
-        .map(|(_, prop)| match prop {
-            Prop::Map(key) => key.clone(),
-            Prop::Seq(at) => at.to_string(),
-        })
+        .map(|(_, prop)| key(prop))
         .chain(last.map(str::to_string))
         .collect()
 }
@@ -63,18 +69,50 @@ pub(crate) fn paths(
     };
     let deps = change.deps().to_vec();
     let mut found: Vec<Vec<String>> = Vec::new();
-    for patch in doc.diff(&deps, [*hash]) {
+    let mut seen = HashSet::new();
+    for patch in patch::of_change(doc, &change) {
+        if patch::is_mark(&patch) {
+            continue;
+        }
         let last = match &patch.action {
             automerge::PatchAction::PutMap { key, .. }
             | automerge::PatchAction::DeleteMap { key } => Some(key.as_str()),
             _ => None,
         };
         let path = keys(&patch.path, last);
-        if !found.contains(&path) {
+        if seen.insert(path.clone()) {
             found.push(path);
         }
     }
     (deps, found)
+}
+
+pub(crate) fn written_paths(doc: &mut AutoCommit, hash: &ChangeHash) -> HashSet<Vec<String>> {
+    let Some(change) = doc.get_change_by_hash(hash) else {
+        return HashSet::new();
+    };
+    let mut above: HashMap<ObjectId, Vec<String>> = HashMap::new();
+    let mut found = HashSet::new();
+    for (id, operation) in (change.start_op().get()..).zip(change.decode().operations) {
+        let path = above.entry(operation.obj).or_insert_with_key(|object| {
+            let parents = doc.parents_at(patch::object(object), change.deps());
+            let mut path: Vec<_> = parents.into_iter().flatten().collect();
+            path.reverse();
+            path.iter().map(|parent| key(&parent.prop)).collect()
+        });
+        let mut path = path.clone();
+        if let Key::Map(last) = &operation.key {
+            path.push(last.to_string());
+        }
+        found.insert(path.clone());
+        if matches!(operation.action, OpType::Make(_)) {
+            if matches!(operation.key, Key::Seq(_)) {
+                path.push(String::new());
+            }
+            above.insert(ObjectId::Id(OpId(id, change.actor_id().clone())), path);
+        }
+    }
+    found
 }
 
 fn target(document: &Document, keys: &[String]) -> Option<Target> {
@@ -165,8 +203,39 @@ fn block_kind(name: Option<&str>) -> &'static str {
     }
 }
 
-fn summary(doc: &AutoCommit, target: &Target) -> Option<(&'static str, String)> {
-    match target {
+#[derive(PartialEq)]
+struct Shown {
+    kind: &'static str,
+    text: String,
+    cells: Vec<ShownCell>,
+}
+
+impl Shown {
+    fn since(self, before: Option<&Self>) -> String {
+        let Some(before) = before else {
+            return self.text;
+        };
+        let text = if self.cells.is_empty() {
+            self.text
+        } else {
+            joined(self.cells.iter().map(|cell| cell.since(&before.cells)))
+        };
+        if text == before.text {
+            format!("{text} (changed)").trim_start().to_owned()
+        } else {
+            text
+        }
+    }
+}
+
+fn joined(texts: impl Iterator<Item = String>) -> String {
+    let shown: Vec<String> = texts.filter(|text| !text.is_empty()).collect();
+    shown.join(", ")
+}
+
+fn summary(doc: &AutoCommit, target: &Target) -> Option<Shown> {
+    let mut cells = Vec::new();
+    let (kind, text) = match target {
         Target::Block(block) => {
             let obj = object(doc, &[BLOCKS, block])?;
             let kind = block_kind(model::string(doc, &obj, KIND).as_deref());
@@ -186,31 +255,31 @@ fn summary(doc: &AutoCommit, target: &Target) -> Option<(&'static str, String)> 
                     out.join(", ")
                 }
             };
-            Some((kind, text))
+            (kind, text)
         }
         Target::Page(page) => {
             let obj = object(doc, &[PAGES, page])?;
-            Some(("Page", model::string(doc, &obj, TITLE).unwrap_or_default()))
+            ("Page", model::string(doc, &obj, TITLE).unwrap_or_default())
         }
         Target::Row(table, row) => {
-            let obj = object(doc, &[BLOCKS, table, "rows", row])?;
-            let mut out = Vec::new();
-            scalars(doc, &obj, &mut out);
-            Some(("Row", out.join(", ")))
+            object(doc, &[BLOCKS, table, "rows", row])?;
+            cells = database::shown_row(doc, &BlockId::stored(table), row)?;
+            ("Row", joined(cells.iter().map(|cell| cell.text.clone())))
         }
         Target::Field(table, field) => {
             let obj = object(doc, &[BLOCKS, table, "fields", field])?;
-            Some(("Field", model::string(doc, &obj, NAME).unwrap_or_default()))
+            ("Field", model::string(doc, &obj, NAME).unwrap_or_default())
         }
         Target::Table(table) => {
             let obj = object(doc, &[TABLES, table]).or_else(|| object(doc, &[BLOCKS, table]))?;
-            Some(("Table", model::string(doc, &obj, NAME).unwrap_or_default()))
+            ("Table", model::string(doc, &obj, NAME).unwrap_or_default())
         }
         Target::Area(area) => {
             let obj = object(doc, &[AREAS, area])?;
-            Some(("Area", model::string(doc, &obj, NAME).unwrap_or_default()))
+            ("Area", model::string(doc, &obj, NAME).unwrap_or_default())
         }
-    }
+    };
+    Some(Shown { kind, text, cells })
 }
 
 impl<S: Store> Workspace<S> {
@@ -237,7 +306,7 @@ impl<S: Store> Workspace<S> {
 
     pub fn changes(&mut self, ids: &[ActionId]) -> Result<Vec<ObjectChange>, Error> {
         let actions = self.actions(ids)?;
-        let mut changes: Vec<ObjectChange> = Vec::new();
+        let mut changes: Vec<(Option<Shown>, Option<Shown>)> = Vec::new();
         let mut position: HashMap<Target, usize> = HashMap::new();
         for action in actions
             .iter()
@@ -260,51 +329,44 @@ impl<S: Store> Workspace<S> {
                 let past = doc.fork_at(deps)?;
                 let now = doc.fork_at([*hash])?;
                 for (target, _) in &found {
-                    let before = summary(&past, target);
                     let after = summary(&now, target);
-                    let kind = after
-                        .as_ref()
-                        .or(before.as_ref())
-                        .map_or("Block", |found| found.0);
-                    let name = after
-                        .as_ref()
-                        .or(before.as_ref())
-                        .map(|found| found.1.trim().chars().take(60).collect())
-                        .unwrap_or_default();
-                    match position.get(target) {
-                        Some(&index) => changes[index].after = after.map(|found| found.1),
-                        None => {
-                            position.insert(target.clone(), changes.len());
-                            changes.push(ObjectChange {
-                                kind: kind.into(),
-                                name,
-                                before: before.map(|found| found.1),
-                                after: after.map(|found| found.1),
-                            });
-                        }
+                    if let Some(&index) = position.get(target) {
+                        changes[index].1 = after;
+                    } else {
+                        position.insert(target.clone(), changes.len());
+                        changes.push((summary(&past, target), after));
                     }
                 }
             }
         }
         Ok(changes
             .into_iter()
-            .filter(|change| change.before != change.after)
-            .map(|change| ObjectChange {
-                before: change.before.map(clip),
-                after: change.after.map(clip),
-                ..change
+            .filter(|(before, after)| before != after)
+            .map(|(before, after)| {
+                let shown = after.as_ref().or(before.as_ref());
+                ObjectChange {
+                    kind: shown.map_or("Block", |shown| shown.kind).into(),
+                    name: shown
+                        .map(|shown| shown.text.trim().chars().take(60).collect())
+                        .unwrap_or_default(),
+                    after: after.map(|after| clip(after.since(before.as_ref()))),
+                    before: before.map(|before| clip(before.text)),
+                }
             })
             .collect())
     }
 
     pub(crate) fn touches_block(&mut self, action: &Action, block: &BlockId) -> bool {
         action.changes.iter().any(|(document, hash)| {
-            self.targets(document, hash).is_ok_and(|found| {
-                found.iter().any(|(target, _)| match target {
-                    Target::Block(id) | Target::Table(id) => id == block.as_str(),
-                    Target::Row(table, _) | Target::Field(table, _) => table == block.as_str(),
-                    _ => false,
-                })
+            self.doc(document).is_ok_and(|doc| {
+                written_paths(doc, hash)
+                    .iter()
+                    .filter_map(|path| target(document, path))
+                    .any(|target| match target {
+                        Target::Block(id) | Target::Table(id) => id == block.as_str(),
+                        Target::Row(table, _) | Target::Field(table, _) => table == block.as_str(),
+                        _ => false,
+                    })
             })
         })
     }
@@ -340,7 +402,7 @@ impl<S: Store> Workspace<S> {
             let doc = self.doc(&document)?;
             if then
                 .iter()
-                .any(|hash| doc.get_change_by_hash(hash).is_none())
+                .any(|hash| doc.get_change_meta_by_hash(hash).is_none())
             {
                 continue;
             }

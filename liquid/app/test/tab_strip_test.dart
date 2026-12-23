@@ -183,7 +183,7 @@ void main() {
   final composer = find.byKey(const Key('composer'));
 
   Future<void> type(WidgetTester tester, String text) async {
-    await tester.enterText(composer, text);
+    await writeIn(tester, composer, text);
     await tester.pumpAndSettle();
   }
 

@@ -35,12 +35,20 @@ pub struct Sent {
     pub workspace: String,
     pub blocks: Vec<SentBlock>,
     pub own: Vec<String>,
+    #[serde(default)]
+    pub taken: Vec<TakenBlock>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct SentBlock {
     pub block: Block,
     pub id: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct TakenBlock {
+    pub take_over: String,
+    pub block: Block,
 }
 
 impl Sent {
@@ -53,6 +61,12 @@ impl Sent {
         let differing: Vec<String> = differing.filter_map(|sent| sent.id.clone()).collect();
         let had = |id: &String| before.is_some_and(|before| before.own.contains(id));
         self.own.retain(|id| had(id) || !differing.contains(id));
+        let had = |take_over: &String| {
+            let mut taken = before.iter().flat_map(|before| &before.taken);
+            taken.any(|had| had.take_over == *take_over)
+        };
+        self.taken
+            .retain(|taken| had(&taken.take_over) || plan.own.contains(&taken.block));
         self.blocks
             .retain(|sent| plan.target.holds(&sent.block) && !kept(&sent.block));
         self
@@ -65,6 +79,10 @@ fn direct_name(server: &str, sets: &BTreeSet<&String>) -> String {
 }
 
 impl Sets {
+    pub(crate) fn workspace(&self) -> Option<&str> {
+        self.sent.as_ref().map(|sent| sent.workspace.as_str())
+    }
+
     pub(crate) fn limited_servers(&self) -> BTreeMap<String, String> {
         let mut limited: BTreeMap<&String, BTreeSet<&String>> = BTreeMap::new();
         for set in &self.sets {
@@ -173,7 +191,7 @@ fn check_label(what: &str, text: &str) -> Result<(), String> {
     let fine = !text.is_empty()
         && text.len() <= MAX_NAME
         && text.trim() == text
-        && !text.chars().any(crate::visible::hides_in_name);
+        && !text.chars().any(visible_text::hides_in_name);
     if fine {
         Ok(())
     } else {

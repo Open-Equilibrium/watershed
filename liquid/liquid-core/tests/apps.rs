@@ -7,9 +7,10 @@ use std::slice::from_ref;
 
 use common::*;
 use liquid_core::{
-    ActionId, Actor, AgentProfileId, Allows, AppCall, AutomationSetup, BlockId, ChartSource,
-    ChartValue, Created, Document, Error, FieldKind, Grant, Mutation, Operation, Origin, PageId,
-    Permission, PersonId, Purge, SectionEdit, Sensitive, Store, Target, Template, Trigger,
+    ActionId, Actor, AgentProfileId, Allows, AppCall, Assign, Assignee, AutomationSetup, BlockId,
+    Cell, ChartSource, ChartValue, Created, Document, Error, FieldKind, Grant, Mutation,
+    NamedAgent, Operation, Origin, PageId, Permission, PersonId, Purge, SectionEdit, Sensitive,
+    Step, Store, Target, Template, Trigger,
 };
 use serde_json::{Value, json};
 
@@ -170,6 +171,95 @@ fn connections_need_both_app_and_table_access_and_denials_only_disclose_the_alia
     );
     add(&mut w, &editor).unwrap();
     assert_eq!(peek(&mut w, &read_only).unwrap().value, 1);
+}
+
+#[test]
+fn a_row_an_app_adds_gets_the_next_number_and_the_app_reads_it() {
+    let source = HABITS
+        .replace(
+            r#"db.table("tasks").insert({ title: args.title }); return "task";"#,
+            r#"db.table("tasks").insert({ title: args.title }); db.table("tasks").insert({ title: args.title }); return "tasks";"#,
+        )
+        .replace(
+            r#"db.table("tasks").list().length"#,
+            r#"db.table("tasks").list({ filter: { ID: "TODO-3" } }).map((row) => row.fields.ID)"#,
+        );
+    let (mut w, _, p) = app_workspace();
+    let (app, _) = create_app(&mut w, &p, &source);
+    let tasks = table(&mut w, &p, "Tasks").0;
+    field(&mut w, &tasks, "title", FieldKind::Text);
+    let add_row = |w: &mut Workspace| {
+        let add = Mutation::AddRow {
+            block: tasks.clone(),
+            place: liquid_core::Place::Last,
+            cells: Vec::new(),
+        };
+        apply(w, add).unwrap();
+    };
+    add_row(&mut w);
+    let ids = Mutation::AddIdField {
+        block: tasks.clone(),
+        place: liquid_core::Place::First,
+        name: "ID".into(),
+        prefix: "TODO".into(),
+        numbers: None,
+    };
+    apply(&mut w, ids).unwrap();
+    let bind = Mutation::BindAppConnection {
+        page: p.clone(),
+        block: app.clone(),
+        alias: "tasks".into(),
+        table: tasks.clone(),
+    };
+    apply(&mut w, bind).unwrap();
+    w.run_action(&p, &app, &owner_call(), "addTask", json!({"title":"t"}))
+        .unwrap();
+    let given = |w: &mut Workspace| {
+        let fields = w.database(&tasks).unwrap().unwrap().fields;
+        let rows = w.rows(&tasks, &all()).unwrap().rows;
+        rows.iter()
+            .map(|row| {
+                fields
+                    .iter()
+                    .filter_map(|field| match row.cell(&field.id)? {
+                        liquid_core::Cell::Text(text) => Some(text.clone()),
+                        liquid_core::Cell::Id(id) => Some(id.to_string()),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            })
+            .collect::<Vec<_>>()
+    };
+    let three = ["TODO-1", "TODO-2 t", "TODO-3 t"];
+    assert_eq!(given(&mut w), three);
+    let id = w.database(&tasks).unwrap().unwrap().fields[0].id.clone();
+    let renamed = Mutation::SetPrefix {
+        block: tasks.clone(),
+        field: id,
+        prefix: "TASK".into(),
+    };
+    apply(&mut w, renamed).unwrap();
+    assert_eq!(query_value(&mut w, &p, &app, "peek"), json!(["TASK-3"]));
+    add_row(&mut w);
+    assert_eq!(given(&mut w)[3], "TASK-4");
+}
+
+#[test]
+fn an_app_cannot_declare_an_id_field() {
+    let source = HABITS.replacen("text()", r#"{ kind: "id" }"#, 1);
+    assert_ne!(source, HABITS);
+    let (mut w, _, page) = app_workspace();
+    let declared = Mutation::CreateApp {
+        page,
+        after: None,
+        name: String::new(),
+        entry: "app.ts".into(),
+        files: std::collections::BTreeMap::from([("app.ts".into(), source)]),
+    };
+    let refused = app_error(apply(&mut w, declared));
+    assert!(refused.contains("cannot declare an ID field"), "{refused}");
+    assert!(w.tables().unwrap().is_empty());
 }
 
 #[test]
@@ -387,6 +477,37 @@ fn draft_file(w: &mut Workspace, page: &PageId, app: &BlockId, path: &str, text:
     .unwrap();
 }
 
+#[test]
+fn an_old_draft_step_is_not_reverted_over_a_newer_draft() {
+    let (mut w, _, page) = app_workspace();
+    let (app, _) = create_app(&mut w, &page, HABITS);
+    let files = |w: &mut Workspace| {
+        let draft = w.app_summary(&page, &app).unwrap().draft;
+        draft.map(|draft| draft.files["notes.ts"].clone())
+    };
+    draft_file(&mut w, &page, &app, "notes.ts", "old");
+    let old = w.history(None, 1).unwrap().remove(0).id;
+    let discard = Mutation::DiscardAppDraft {
+        page: page.clone(),
+        block: app.clone(),
+    };
+    apply(&mut w, discard.clone()).unwrap();
+    w.undo(&owner()).unwrap().unwrap();
+    w.redo(&owner()).unwrap().unwrap();
+    draft_file(&mut w, &page, &app, "notes.ts", "new");
+    assert_eq!(
+        w.revert(&owner(), std::slice::from_ref(&old)),
+        Err(Error::Conflict)
+    );
+    assert_eq!(files(&mut w).as_deref(), Some("new"));
+    w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(files(&mut w), None);
+    w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(files(&mut w).as_deref(), Some("old"));
+    w.revert(&owner(), &[old]).unwrap();
+    assert_eq!(files(&mut w), None);
+}
+
 fn apply_draft(
     w: &mut Workspace,
     page: &PageId,
@@ -519,6 +640,78 @@ fn a_draft_that_drops_stored_data_is_refused_until_confirmed() {
 
     apply_draft(&mut w, &page, &app, 3, "No tables", true).unwrap();
     assert!(table_id_of(&mut w, "Habits").is_none());
+}
+
+#[test]
+fn a_draft_leaves_the_agent_field_of_an_assigning_automation() {
+    let (mut w, _, page) = app_workspace();
+    let (app, _) = create_app(&mut w, &page, NAMES_ONLY);
+    let habits = table_id(&mut w, "Habits");
+    let assign = Assign {
+        host: "desk".into(),
+        host_name: "This Mac".into(),
+        to: Assignee::Agent(NamedAgent {
+            id: "builder".into(),
+            name: "Builder".into(),
+        }),
+        task: "Do it.".into(),
+        field: None,
+    };
+    let setup = Box::new(AutomationSetup {
+        name: "Hand over".into(),
+        trigger: Some(Trigger::RowAdded(habits.clone())),
+        conditions: Vec::new(),
+        steps: vec![Step::Assign(Box::new(assign))],
+    });
+    let Created::Automation(automation) = created(&mut w, Mutation::CreateAutomation { setup })
+    else {
+        panic!("an Automation")
+    };
+    let on = true;
+    apply(&mut w, Mutation::SetAutomationOn { automation, on }).unwrap();
+    let agent = |w: &mut Workspace| {
+        let fields = w.database(&habits).unwrap().unwrap().fields;
+        let mut agents = fields.into_iter();
+        agents.find(|field| field.kind == FieldKind::Agent)
+    };
+    let before = agent(&mut w).unwrap();
+    let worker = |w: &mut Workspace, thread: &str| {
+        row(w, &habits);
+        let start = w.starts().unwrap().remove(0).id;
+        w.confirm_starts(std::slice::from_ref(&start), &[]).unwrap();
+        w.send_start(&start, thread).unwrap();
+        let ran = w.accept_start(&start, None).unwrap().unwrap();
+        ran.outcome.unwrap().unwrap();
+        let rows = w.rows(&habits, &all()).unwrap().rows;
+        rows.last().unwrap().cell(&before.id).cloned()
+    };
+
+    let quieter = NAMES_ONLY.replace("Object.keys(row.fields)", "row.fields.name");
+    draft_file(&mut w, &page, &app, "app.ts", &quieter);
+    apply_draft(&mut w, &page, &app, 2, "Only names", false).unwrap();
+    assert_eq!(agent(&mut w).as_ref(), Some(&before));
+    assert!(w.automations().unwrap()[0].on);
+    assert!(matches!(worker(&mut w, "t1"), Some(Cell::Agent(_))));
+
+    let own = NAMES_ONLY
+        .replace("name: text()", "name: text(), Agent: text()")
+        .replace("Object.keys(row.fields)", "row.fields.Agent");
+    draft_file(&mut w, &page, &app, "app.ts", &own);
+    apply_draft(&mut w, &page, &app, 3, "Its own Agent", false).unwrap();
+    assert_eq!(agent(&mut w).unwrap().id, before.id);
+    let fields = w.database(&habits).unwrap().unwrap().fields;
+    let declared = fields.iter().find(|field| field.name == "Agent").unwrap();
+    assert_eq!(declared.kind, FieldKind::Text);
+    let first = w.rows(&habits, &all()).unwrap().rows[0].id.clone();
+    set_cell(
+        &mut w,
+        &habits,
+        &first,
+        &declared.id,
+        Cell::Text("Mia".into()),
+    );
+    assert_eq!(query_value(&mut w, &page, &app, "names"), json!(["Mia"]));
+    assert!(matches!(worker(&mut w, "t2"), Some(Cell::Agent(_))));
 }
 
 const LIST: &str = r#"import { action, app, query, table, text } from "liquid:app";
@@ -914,4 +1107,28 @@ fn additional_views_share_app_data_but_do_not_confer_owner_access() {
         .unwrap();
     assert_eq!(query_value(&mut w, &p, &app, "open"), json!(["Walk"]));
     assert_eq!(w.apps().unwrap().len(), 1);
+}
+
+#[test]
+fn an_app_action_starts_an_automation_only_for_a_person() {
+    let (mut w, _, page) = app_workspace();
+    let (app, _) = create_app(&mut w, &page, HABITS);
+    let setup = AutomationSetup {
+        name: "Greet".into(),
+        trigger: Some(Trigger::RowAdded(table_id(&mut w, "Habits"))),
+        conditions: vec![],
+        steps: vec![Step::Notify {
+            message: "Hi".into(),
+        }],
+    };
+    let setup = Box::new(setup);
+    apply(&mut w, Mutation::CreateAutomation { setup }).unwrap();
+    let scribe = agent_call(&mut w, Vec::new(), &app);
+    let mut ran = |call: &AppCall| {
+        let args = json!({"name": "Run"});
+        let run = w.run_action(&page, &app, call, "addHabit", args).unwrap();
+        run.applied.unwrap().ran.len()
+    };
+    assert_eq!(ran(&scribe), 0);
+    assert_eq!(ran(&owner_call()), 1);
 }

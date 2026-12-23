@@ -41,6 +41,17 @@ impl ToolChoice {
         }
     }
 
+    pub(crate) fn is_within(&self, other: &Self) -> bool {
+        match (self, other) {
+            (_, Self::All) | (Self::ReadOnly, Self::ReadOnly) => true,
+            (Self::Selected(now), Self::Selected(before)) => {
+                let mut on = now.iter().filter(|(_, on)| **on);
+                on.all(|(tool, _)| before.get(tool) == Some(&true))
+            }
+            _ => false,
+        }
+    }
+
     pub(crate) fn mark(&self) -> Option<String> {
         let given: BTreeSet<&String> = match self {
             Self::All => return None,
@@ -76,7 +87,7 @@ impl ToolChoice {
 pub(crate) fn is_tool_name(name: &str) -> bool {
     (1..=MAX_TOOL_NAME).contains(&name.len())
         && name.trim() == name
-        && !name.chars().any(crate::visible::hides_in_name)
+        && !name.chars().any(visible_text::hides_in_name)
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -141,12 +152,12 @@ fn shown(description: &str) -> String {
     let line = crate::util::collapse(start);
     let plain: String = line
         .chars()
-        .filter(|c| !crate::visible::hides_in_name(*c))
+        .filter(|c| !visible_text::hides_in_name(*c))
         .collect();
     crate::util::clamp(&plain, MAX_DESCRIPTION)
 }
 
-pub(super) fn digest(text: &str) -> String {
+pub(crate) fn digest(text: &str) -> String {
     use sha2::Digest as _;
     crate::util::hex(&sha2::Sha256::digest(text)[..8])
 }

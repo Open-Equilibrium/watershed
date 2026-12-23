@@ -1,6 +1,7 @@
 use liquid_core::{
-    Cell, Database, Field, FieldId, FieldKind, FieldTotal, Filter, Group, GroupUnit, Layout, Match,
-    NumberFormat, NumberStyle, Row, RowId, SelectOption, Sort, Tab, TabSetup, Total, Value,
+    Cell, Database, Field, FieldId, FieldKind, FieldTotal, Filter, Group, GroupUnit, JoinedGroup,
+    JoinedRow, Layout, LinkedRow, Match, NumberFormat, NumberStyle, Row, SelectOption, Sort, Tab,
+    TabSetup, Total, Value,
 };
 
 use super::{Mirror, mirrors, same_kinds};
@@ -16,7 +17,7 @@ use crate::given::{each, each_given, given, needed};
 
 same_kinds! {
     BridgeFieldKind = FieldKind {
-        Text, Number, Select, Date, Checkbox, File, Formula, Button, Link,
+        Text, Number, Select, Date, Checkbox, File, Formula, Button, Link, Agent, Id,
     }
     BridgeGroupUnit = GroupUnit { Day, Week, Month }
     BridgeLayout = Layout { Table, Board, Calendar }
@@ -24,7 +25,9 @@ same_kinds! {
 
 mirrors! {
     (database: Database) -> BridgeDatabase { name, fields }
-    (field: Field) -> BridgeField { id, name, kind, options, formula, format, link }
+    (field: Field) -> BridgeField {
+        id, name, kind, options, formula, format, link, prefix,
+    }
     (option: SelectOption) -> BridgeOption { id, name, color }
     (sort: Sort) -> BridgeSort { field, descending }
     (group: Group) -> BridgeGroup { value, count, totals, rows }
@@ -42,12 +45,14 @@ mirrors! {
             .cells
             .into_iter()
             .map(|(field, cell)| BridgeFieldCell {
-                value: linked(cell, row.links.iter().find(|(known, _)| *known == field), &row.linked),
+                value: linked(cell, row.links.iter().find(|(known, _)| *known == field)),
                 field: field.to_string(),
             })
             .collect(),
+        table: None,
         id, computed, page,
     }
+    (group: JoinedGroup) -> BridgeGroup { value, count, totals, rows }
     (tab: Tab) -> BridgeTab {
         id,
         name: tab.setup.name,
@@ -88,9 +93,16 @@ impl Mirror<Option<BridgeNumberFormat>> for NumberFormat {
     }
 }
 
-type Names = (FieldId, Vec<(RowId, String)>);
+impl Mirror<BridgeRow> for JoinedRow {
+    fn mirror(self) -> BridgeRow {
+        BridgeRow {
+            table: Some(self.table.mirror()),
+            ..self.row.mirror()
+        }
+    }
+}
 
-fn linked(cell: Cell, names: Option<&Names>, written: &[RowId]) -> BridgeCell {
+fn linked(cell: Cell, names: Option<&(FieldId, Vec<LinkedRow>)>) -> BridgeCell {
     let Cell::Links(rows) = cell else {
         return cell.mirror();
     };
@@ -99,11 +111,12 @@ fn linked(cell: Cell, names: Option<&Names>, written: &[RowId]) -> BridgeCell {
         links: rows
             .iter()
             .filter_map(|id| {
-                let (_, name) = names.iter().find(|(known, _)| known == id)?;
+                let known = names.iter().find(|known| known.id == *id)?;
                 Some(BridgeLinkedRow {
                     id: id.to_string(),
-                    name: name.clone(),
-                    page: written.contains(id),
+                    name: known.name.clone(),
+                    page: known.page,
+                    shown_id: known.shown_id.clone(),
                 })
             })
             .collect(),
@@ -131,6 +144,11 @@ impl Mirror<BridgeCell> for Cell {
                 checked,
                 ..empty(BridgeCellKind::Checkbox)
             },
+            Self::Id(id) => BridgeCell {
+                number: id.number.unwrap_or_default() as f64,
+                shared: id.shared,
+                ..text(BridgeCellKind::Id, id.to_string())
+            },
             Self::Files(files) => BridgeCell {
                 files: files.mirror(),
                 ..empty(BridgeCellKind::Files)
@@ -142,9 +160,14 @@ impl Mirror<BridgeCell> for Cell {
                         id: row.to_string(),
                         name: String::new(),
                         page: false,
+                        shown_id: None,
                     })
                     .collect(),
                 ..empty(BridgeCellKind::Links)
+            },
+            Self::Agent(worker) => BridgeCell {
+                worker: Some(worker.mirror()),
+                ..empty(BridgeCellKind::Agent)
             },
         }
     }
@@ -159,6 +182,8 @@ impl BridgeCell {
             checked: false,
             files: Vec::new(),
             links: Vec::new(),
+            worker: None,
+            shared: false,
         }
     }
 
@@ -171,7 +196,9 @@ impl BridgeCell {
             BridgeCellKind::Select => Cell::Select(given(&self.text, "option")?),
             BridgeCellKind::Date => Cell::Date(text()?),
             BridgeCellKind::Checkbox => Cell::Checkbox(self.checked),
+            BridgeCellKind::Agent => return Err("only a start fills an Agent field".into()),
             BridgeCellKind::Files => Cell::Files(each(&self.files, BridgeMedia::to_core)?),
+            BridgeCellKind::Id => return Err("an ID cannot be written".into()),
             BridgeCellKind::Links => {
                 Cell::Links(each(&self.links, |linked| given(&linked.id, "row"))?)
             }

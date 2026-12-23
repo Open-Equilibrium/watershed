@@ -7,10 +7,13 @@ import 'package:intl/intl.dart';
 
 import '../after_build.dart';
 import '../controls.dart';
+import 'agent_cell.dart';
+import 'assign_notice.dart';
 import 'agent_review.dart';
 import '../menu.dart';
 import '../text.dart';
 import '../rust/api/database.dart';
+import '../rust/api/joined.dart';
 import '../shortcuts/keymap.dart';
 import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
@@ -26,10 +29,15 @@ import 'field_menu.dart';
 import 'field_panel.dart';
 import 'formula_field.dart';
 import 'formula_text.dart';
+import 'joined_data.dart';
+import 'joined_dialogs.dart';
+import 'joined_menus.dart';
+import 'new_row_entry.dart';
 import 'link_cells.dart';
 import 'lookup.dart';
 import 'media_block.dart';
 import 'page_icon.dart';
+import 'row_id.dart';
 import 'row_menu.dart';
 import 'link_menu.dart';
 import 'row_delete.dart';
@@ -38,7 +46,6 @@ import 'table_cells.dart';
 import 'table_data.dart';
 import 'table_query.dart';
 import 'table_groups.dart';
-import 'table_pickers.dart';
 import 'table_selection.dart';
 import 'table_rows.dart';
 import 'table_tabs.dart';
@@ -59,6 +66,7 @@ part 'table_block_query.dart';
 part 'table_block_layouts.dart';
 part 'table_block_grid.dart';
 part 'table_block_edits.dart';
+part 'table_block_joined.dart';
 part 'table_block_title.dart';
 
 const _headerHeight = 32.0;
@@ -86,12 +94,21 @@ class _TableBlockState()
   this : super('View title');
 
   BridgeDatabase? _database;
+  final _joinedTables = ValueNotifier<BridgeJoinedTables?>(null);
+  BridgeJoinedTables? get _joined => _joinedTables.value;
+  JoinedData? _joinedData;
+  bool get _overTables => widget.view.tables.isNotEmpty;
+  bool _entering = false;
+
+  List<BridgeField> get _fields =>
+      _joined?.shownFields ?? _database?.fields ?? const [];
   late final _rows = TableRows(
     state: _state,
     block: _block,
     page: _table.onPage,
     setup: () => _rowsSetup,
     report: _report,
+    view: _overTables ? widget.view.id : null,
   );
   final _totalMenus = <String, OverlayPortalController>{};
   var _footerHovered = false;
@@ -120,7 +137,7 @@ class _TableBlockState()
   late final CellSelection _cells = CellSelection(
     rowAt: _rows.at,
     rowCount: () => _rows.count ?? 0,
-    fields: () => _database?.fields ?? const [],
+    fields: () => _fields,
     write: _setCell,
     reveal: _reveal,
     leave: _leave,
@@ -132,13 +149,16 @@ class _TableBlockState()
     insertBelow: (row) => unawaited(_insertRow(row)),
     removeRow: (row) => unawaited(_removeRow(row)),
     openRow: _openRow,
+    openAgent: (row) => openRowAgent(_state, row.table ?? _block, row),
     linkMenu: (field, row, done) => LinkMenu(
       key: ValueKey('link menu ${field.id}'),
-      data: _data(_database!, _cells.numbers, _cells.days),
+      data: _data(_database!, _cells.numbers, _cells.days).of(row),
       field: field,
       row: row,
       done: done,
     ),
+    fieldIn: _nativeField,
+    absent: _isAbsent,
   )..addListener(_changed);
 
   final _rowsKey = GlobalKey(debugLabel: 'Table rows');
@@ -176,6 +196,11 @@ class _TableBlockState()
   var _toLastRow = false;
   var _toLastField = false;
   StreamSubscription<BridgeChange>? _followed;
+  late final _followedTables = FollowedSources(
+    _state.workspace,
+    changed: () => unawaited(_read()),
+    failed: _report,
+  );
 
   String _search = '';
   bool _searching = false;
@@ -206,10 +231,9 @@ class _TableBlockState()
 
   void _changed() {
     if (!mounted) return;
-    int? rowIndex(String id) => _rows.indexWhere((row) => row.id == id);
     _cells
-      ..relocate(rowIndex)
-      ..read(rowIndex);
+      ..relocate(_indexOf)
+      ..read(_indexOf);
     _findPendingRow();
     _rowHandles.read();
     _update(() {});
@@ -247,7 +271,7 @@ class _TableBlockState()
     for (var at = 0; at < count; at++) {
       final shown = _rows.at(at);
       if (shown == null) return;
-      if (shown.id == row) {
+      if (rowKey(shown) == row) {
         _pendingRow = null;
         _cells.select(at, 0);
         _cells.cellsFocus.requestFocus();
@@ -289,7 +313,9 @@ class _TableBlockState()
     unawaited(_recall());
     _followed = follow(
       _state.workspace,
-      BridgeResource(kind: .table, block: _block),
+      _overTables
+          ? BridgeResource(kind: .views, page: _page)
+          : BridgeResource(kind: .table, block: _block),
     ).listen((_) => unawaited(_read()), onError: _report);
   }
 
@@ -325,6 +351,8 @@ class _TableBlockState()
     }
     _pageScroll?.removeListener(_moved);
     unawaited(_followed?.cancel());
+    if (_overTables) _followedTables.dispose();
+    _joinedTables.dispose();
     unawaited(_settled?.cancel());
     widget.views.caret.removeListener(_takeCaret);
     _state.pendingPlacementsDropped.removeListener(_forgetRow);
@@ -348,8 +376,11 @@ class _TableBlockState()
   var _scrollingItself = false;
 
   late final _rowHandles = RowHandles(
-    indexOf: (row) => _rows.indexWhere((shown) => shown.id == row),
-    idAt: (index) async => (await _rows.load(index))?.id,
+    indexOf: _indexOf,
+    idAt: (index) async => switch (await _rows.load(index)) {
+      final row? => rowKey(row),
+      null => null,
+    },
     insert: _insertRow,
     remove: _removeRow,
     open: _openRow,
@@ -358,6 +389,7 @@ class _TableBlockState()
   final _linkedFields = <String, List<Suggestion>>{};
 
   late final _fieldMenus = FieldMenus(
+    custom: _overTables ? _columnMenu : null,
     linked: (field) => _linkedFields[field] ?? const [],
     fieldOf: (id) => _database?.fields.byId(id),
     fields: () => _database?.fields ?? const [],
@@ -366,7 +398,11 @@ class _TableBlockState()
       _table.change(.setFieldFormula, field: field, text: formula),
     ),
     rename: (field, name) => unawaited(
-      _writeField(_table.change(.renameField, field: field, text: name)),
+      _writeField(
+        _overTables
+            ? _viewChange(.nameColumn, column: field, text: name)
+            : _table.change(.renameField, field: field, text: name),
+      ),
     ),
     kind: (field, kind) => unawaited(
       _writeField(_table.change(.setFieldKind, field: field, fieldKind: kind)),
@@ -385,6 +421,8 @@ class _TableBlockState()
         ),
       ),
     ),
+    prefix: (field, prefix) =>
+        _table.ask(_table.change(.setPrefix, field: field, prefix: prefix)),
     remove: (field) => _writeField(_table.change(.removeField, field: field)),
     confirm: (field) => confirmDeleteField(context, field, _rows.allRows),
     removeOption: (field, option) async {
@@ -410,6 +448,8 @@ class _TableBlockState()
     final lineCount = _rows.lines?.lineCount ?? count;
     final sorts = _liveSorts;
     final filters = _liveFilters;
+    final data = database == null ? null : _data(database, numberFormat, days);
+    final fields = _fields;
     if (_toLastRow || _toLastField) {
       final (down, sideways) = (_toLastRow, _toLastField);
       _toLastRow = _toLastField = false;
@@ -438,11 +478,16 @@ class _TableBlockState()
           plus: _plus,
           anchor: _panelAt,
           onAdd: _addField,
+          ids: _newId,
           child: Padding(
             padding: const .symmetric(vertical: WsMetrics.space3),
             child: Column(
               crossAxisAlignment: .stretch,
               children: [
+                AssignNotice(
+                  state: _state,
+                  tables: _overTables ? widget.view.tables : [_block],
+                ),
                 if (widget.fullPage)
                   Padding(
                     padding: const .only(bottom: WsMetrics.space3),
@@ -459,6 +504,8 @@ class _TableBlockState()
                   _tabStrip(),
                   if (database != null && database.fields.isNotEmpty)
                     _setupLine(database, sorts, filters, numberFormat, days),
+                  if (_rows.incomplete || (_joined?.incomplete ?? false))
+                    const ClosedTablesNote(),
                   if (database == null && _read1)
                     TablePlaceholder(
                       _state.tables.value.any((table) => table.id == _block)
@@ -470,7 +517,7 @@ class _TableBlockState()
                     !widget.fullPage &&
                     _tab.layout == .board)
                   BoardLayout(
-                    data: _data(database, numberFormat, days),
+                    data: data!,
                     tab: _tab,
                     group: _groupOf(database),
                     search: _search.isEmpty ? null : _search,
@@ -483,7 +530,7 @@ class _TableBlockState()
                     !widget.fullPage &&
                     _tab.layout == .calendar)
                   CalendarLayout(
-                    data: _data(database, numberFormat, days),
+                    data: data!,
                     tab: _tab,
                     date: _dateOf(database),
                     month: _month,
@@ -506,7 +553,7 @@ class _TableBlockState()
                         child: Column(
                           crossAxisAlignment: .stretch,
                           children: [
-                            if (database.fields.isEmpty)
+                            if (fields.isEmpty)
                               Container(
                                 height: _headerHeight,
                                 color: ws.subtle,
@@ -524,10 +571,9 @@ class _TableBlockState()
                             else
                               LayoutBuilder(
                                 builder: (context, constraints) => _grid(
-                                  database.fields,
+                                  data!,
+                                  fields,
                                   constraints.maxWidth,
-                                  numberFormat,
-                                  shownDays(days),
                                   footer: count > 0 || filters.isNotEmpty,
                                   counted: _rowCount(
                                     numberFormat,
@@ -536,9 +582,9 @@ class _TableBlockState()
                                   ),
                                 ),
                               ),
-                            if (database.fields.isEmpty)
+                            if (fields.isEmpty)
                               _NewRow(onTap: () => unawaited(_addRow())),
-                            if (database.fields.isEmpty &&
+                            if (fields.isEmpty &&
                                 (count > 0 || filters.isNotEmpty))
                               Container(
                                 height: _footerHeight,
@@ -554,7 +600,9 @@ class _TableBlockState()
                                   style: compactStyle(ws.textFaint),
                                 ),
                               ),
-                            ReviewRemoved(table: _block),
+                            for (final table
+                                in _overTables ? widget.view.tables : [_block])
+                              ReviewRemoved(table: table),
                           ],
                         ),
                       ),

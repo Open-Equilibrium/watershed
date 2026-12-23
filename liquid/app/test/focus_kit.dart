@@ -3,7 +3,29 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/editing/line_field.dart';
 import 'package:liquid/src/theme/theme.dart';
+
+List<String> heardAnnouncements() {
+  final heard = <String>[];
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  messenger.setMockMessageHandler('flutter/accessibility', (message) async {
+    final event =
+        const StandardMessageCodec().decodeMessage(message)!
+            as Map<Object?, Object?>;
+    if (event['type'] == 'announce') {
+      heard.add(
+        (event['data']! as Map<Object?, Object?>)['message']! as String,
+      );
+    }
+    return null;
+  });
+  addTearDown(
+    () => messenger.setMockMessageHandler('flutter/accessibility', null),
+  );
+  return heard;
+}
 
 Future<void> undo(WidgetTester tester) => chord(tester, .metaLeft, .keyZ);
 
@@ -52,9 +74,55 @@ Future<void> chord(
   await tester.pumpAndSettle();
 }
 
+Finder _lineFieldIn(Finder field) =>
+    find.descendant(of: field, matching: find.byType(LineField));
+
+({TextEditingController controller, FocusNode focus, String? hint}) textIn(
+  WidgetTester tester,
+  Finder field,
+) {
+  final lines = _lineFieldIn(field);
+  if (lines.evaluate().isNotEmpty) {
+    final LineField(:controller, :focusNode, :hint) = tester.widget(lines);
+    return (controller: controller, focus: focusNode, hint: hint);
+  }
+  final editable = tester.widget<EditableText>(
+    find.descendant(of: field, matching: find.byType(EditableText)),
+  );
+  return (
+    controller: editable.controller,
+    focus: editable.focusNode,
+    hint: tester.widget<TextField>(field).decoration?.hintText,
+  );
+}
+
+Future<void> writeIn(WidgetTester tester, Finder field, String text) async {
+  if (_lineFieldIn(field).evaluate().isEmpty) {
+    return tester.enterText(field, text);
+  }
+  textIn(tester, field).focus.requestFocus();
+  await tester.pump();
+  tester.testTextInput.enterText(text);
+  await tester.idle();
+}
+
 Future<void> typeInto(WidgetTester tester, Finder field, String text) async {
-  await tester.enterText(field, text);
+  await writeIn(tester, field, text);
   await tester.pumpAndSettle();
+}
+
+LineFieldState linesIn(WidgetTester tester, Finder at) => tester.state(
+  find.descendant(of: at, matching: find.byType(LineField), matchRoot: true),
+);
+
+TextEditingController codeIn(WidgetTester tester, Finder at) =>
+    linesIn(tester, at).widget.controller;
+
+Future<void> enterCode(WidgetTester tester, Finder at, String text) async {
+  linesIn(tester, at).widget.focusNode.requestFocus();
+  await tester.pump();
+  tester.testTextInput.enterText(text);
+  await tester.pump();
 }
 
 Future<String?> copied(
@@ -115,4 +183,26 @@ String semanticsText(SemanticsNode node) {
     return true;
   });
   return text.toString();
+}
+
+Future<int> linesLaidOutByKey(
+  WidgetTester tester,
+  Finder at,
+  int line,
+  String typed,
+) async {
+  final field = linesIn(tester, at);
+  final start = field.lines.startOf(line);
+  field.widget.focusNode.requestFocus();
+  field.widget.controller.selection = .collapsed(offset: start);
+  field.reveal(.collapsed(start));
+  await tester.pumpAndSettle();
+  final before = field.linesLaidOut;
+  final known = TextEditingValue.fromJSON(tester.testTextInput.editingState!);
+  tester.testTextInput.updateEditingValue(
+    known.replaced(known.selection, typed),
+  );
+  await tester.pumpAndSettle();
+  expect(field.lines.shown(line), startsWith(typed));
+  return field.linesLaidOut - before;
 }

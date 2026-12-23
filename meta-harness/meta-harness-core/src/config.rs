@@ -17,6 +17,7 @@ mod homes;
 mod keys;
 pub(crate) mod server_tools;
 pub(crate) mod sets;
+pub(crate) mod shared;
 pub(crate) mod tools;
 pub(crate) mod values;
 mod version_order;
@@ -27,7 +28,9 @@ pub use check::{Diagnostic, SyntaxCheck};
 pub use desired::{ApplyReport, Block, BlockKind, BlockReport, BlockState, Follows};
 pub(crate) use homes::{Homes, provider_instances};
 pub use server_tools::{ServerTool, ServerTools, ToolChoice};
-pub use sets::{CapabilitySet, HostSets, Sent, SentBlock, SetChoice, Sets, ToolChanges};
+pub use sets::{
+    CapabilitySet, HostSets, Sent, SentBlock, SetChoice, Sets, TakenBlock, ToolChanges,
+};
 pub(crate) use tools::{Catalog, Managed};
 pub(crate) use values::HostValues;
 pub use values::{ValueKeys, ValueKind};
@@ -226,7 +229,7 @@ pub(crate) fn check_instruction_name(name: &str) -> Result<(), String> {
         && name.trim() == name
         && name
             .chars()
-            .all(|c| !crate::visible::hides_in_name(c) && c != '/' && c != '\\');
+            .all(|c| !visible_text::hides_in_name(c) && c != '/' && c != '\\');
     if fine {
         Ok(())
     } else {

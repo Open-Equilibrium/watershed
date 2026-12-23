@@ -103,40 +103,6 @@
   <section id="m3">
     <h2>M3 - Liquid</h2>
     <div class="grid">
-      <details id="d-110" class="decision wide">
-        <summary><h3>D-110 - Checking Liquid's Test Workspace Against The Real Core</h3></summary>
-        <p><strong>Status:</strong> Open.</p>
-        <p><strong>Problem:</strong> Liquid's Flutter tests run against <code>FakeWorkspace</code> (<code>liquid/app/test/fake_workspace.dart</code>), a second, Dart-side copy of what the core does when Text Blocks split or join, Sections start, rows, fields and options are placed, a cell is set or a View filters and sorts its rows. No test compares the two, so the fake can drift from the core and every app test still passes. Each later slice (the deletion cascade, other Blocks) adds more to copy. The real Workspace opens only with a key from the operating system's keychain, and Flutter tests load no Rust code today.</p>
-        <p><strong>Question:</strong> How should the app's tests be tied to the real core?</p>
-        <div class="dia">
-          <div class="opt rec"><h4>A: Shared scenarios <span class="tag">Recommended</span></h4>
-            <div class="b ws">Scenario files: changes, then the answers expected</div>
-            <div class="a">a Rust test plays them on the real Workspace, a Dart test on the fake</div>
-            <ul><li>Pro: a fake that differs from the core fails a test; no new way to open a Workspace; Flutter tests stay fast and need no Rust build.</li><li>Con: only what a scenario covers is checked, and scenarios are one more file format to keep.</li></ul>
-          </div>
-          <div class="opt"><h4>B: The real bridge in Flutter tests</h4>
-            <div class="b ws">Flutter tests load the Rust library</div>
-            <div class="a">a test-only entry, behind a Cargo feature, opens a Workspace with a given key</div>
-            <ul><li>Pro: the app's tests run on the real core end to end.</li><li>Con: a second way to open the encrypted replica, which must never reach a release build; the Dart CI job builds Rust and gets slower.</li></ul>
-          </div>
-          <div class="opt"><h4>C: App tests on macOS</h4>
-            <div class="b ws">Flutter integration tests drive the built app with a test keychain</div>
-            <ul><li>Pro: the shipped app, keychain included, is what runs.</li><li>Con: slow, macOS runners only, and the fake stays for the fast tests, so drift stays possible there.</li></ul>
-          </div>
-        </div>
-        <p><strong>Recommendation:</strong> A; the fake keeps the app's tests fast, and the scenarios keep it honest.</p>
-        <p><strong>Acceptance criterion:</strong> a change to the fake that makes it answer a covered scenario differently from the core fails a test in CI, and every mutation kind the fake handles is covered by a scenario.</p>
-      </details>
-
-      <details id="d-115" class="decision">
-        <summary><h3>D-115 - One View Over Several Tables</h3></summary>
-        <p><strong>Status:</strong> Open.</p>
-        <p><strong>Problem:</strong> A View shows one Table (ADR-0309). Access is granted per area, so teams that keep their tasks in their own areas cannot share one Table, and nobody can see all their tasks in one View.</p>
-        <p><strong>Question:</strong> May a View show the rows of several Tables?</p>
-        <ul><li><strong>A:</strong> No; data that belongs together lives in one Table, and Views filter it, as in Notion. Pro: nothing new. Con: no overview across areas.</li><li><strong>B:</strong> A read-only View over several Tables whose fields are matched by name, as Airtable's synced tables do. Pro: the overview across areas, and each row still edits in its own Table. Con: field matching, rows from Tables the viewer cannot read are left out, and no new rows from there.</li><li><strong>C:</strong> B, plus new rows that ask which Table they go into. Pro: a full View. Con: the most new rules.</li></ul>
-        <p><strong>Recommendation:</strong> B, if the cross-area overview is still missing.</p>
-      </details>
-
       <details id="d-123" class="decision">
         <summary><h3>D-123 - Previewing Office Files In Liquid's Files Tab</h3></summary>
         <p><strong>Status:</strong> Open.</p>

@@ -280,11 +280,14 @@ fn a_linked_row_says_that_it_has_a_page() {
     apply(&mut t.w, to).unwrap();
     let linked = Cell::Links(vec![epic.clone()]);
     set_cell(&mut t.w, &t.table, &t.row, &link, linked);
-    let shown = |w: &mut Workspace| w.rows(&t.table, &all()).unwrap().rows[0].linked.clone();
-    assert!(shown(&mut t.w).is_empty());
+    let shown = |w: &mut Workspace| {
+        let links = &w.rows(&t.table, &all()).unwrap().rows[0].links;
+        (links[0].1[0].id.clone(), links[0].1[0].page)
+    };
+    assert_eq!(shown(&mut t.w), (epic.clone(), false));
     let page = t.w.row_page(&epics, &epic).unwrap();
     section(&mut t.w, &page, None, "Goal");
-    assert_eq!(shown(&mut t.w), [epic]);
+    assert_eq!(shown(&mut t.w), (epic, true));
     let _ = &t.name;
 }
 

@@ -6,48 +6,22 @@ import 'package:flutter/services.dart';
 
 import '../after_build.dart';
 import '../controls.dart';
+import '../editing/line_field.dart';
+import '../editing/line_look.dart';
+import '../editing/lines.dart';
+import '../line_colours.dart';
 import '../menu.dart';
-import '../highlight.dart';
-import '../text.dart';
 import '../rust/api/workspace.dart';
 import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'language_picker.dart';
 import 'text_block.dart';
 import 'page_block.dart';
 import 'page_views.dart';
 import 'paste.dart' show writeClipboard;
 import 'workspace_state.dart';
-
-const codeLanguages = [
-  ('', 'Plain text'),
-  ('bash', 'Bash'),
-  ('c', 'C'),
-  ('cpp', 'C++'),
-  ('csharp', 'C#'),
-  ('css', 'CSS'),
-  ('dart', 'Dart'),
-  ('go', 'Go'),
-  ('html', 'HTML'),
-  ('java', 'Java'),
-  ('javascript', 'JavaScript'),
-  ('json', 'JSON'),
-  ('kotlin', 'Kotlin'),
-  ('markdown', 'Markdown'),
-  ('python', 'Python'),
-  ('ruby', 'Ruby'),
-  ('rust', 'Rust'),
-  ('sql', 'SQL'),
-  ('swift', 'Swift'),
-  ('toml', 'TOML'),
-  ('typescript', 'TypeScript'),
-  ('yaml', 'YAML'),
-];
-
-String languageLabel(String language) =>
-    codeLanguages.where((known) => known.$1 == language).firstOrNull?.$2 ??
-    language;
 
 const codeLines = 24;
 
@@ -105,27 +79,6 @@ TextEditingValue indentLines(TextEditingValue value, {required bool out}) {
   );
 }
 
-class CodeText.fromValue(super.value, final String Function() language)
-    extends TextEditingController {
-  this : super.fromValue();
-
-  @override
-  TextSpan buildTextSpan({
-    required BuildContext context,
-    TextStyle? style,
-    required bool withComposing,
-  }) {
-    if (withComposing && !value.composing.isCollapsed) {
-      return super.buildTextSpan(
-        context: context,
-        style: style,
-        withComposing: withComposing,
-      );
-    }
-    return highlight(context, text, language: language());
-  }
-}
-
 class const CodeBlock({
   super.key,
   required super.views,
@@ -140,20 +93,26 @@ class _CodeBlockState() extends TextBlockState<CodeBlock> {
   this : super(.code, 'Code Block');
 
   String _language = '';
+  String? _coloured;
+  LineColours _colours = LineColours('');
+  final _field = GlobalKey<LineFieldState>();
+
+  void _color(Lines lines, LineSplice? splice) {
+    if (_coloured == _language) return _colours.follow(lines, splice);
+    _coloured = _language;
+    _colours = LineColours(_language)..follow(lines, null);
+  }
+
+  LineLook _look(int line, Lines lines) {
+    if (_coloured != _language) _color(lines, null);
+    return LineLook(pieces: _colours.pieces(context, lines, line));
+  }
+
   @override
-  TextEditingController createController(TextEditingValue value) =>
-      CodeText.fromValue(value, () => _language);
+  Rect? caretRect() => _field.currentState?.caretRect;
 
   @override
   void received(BridgeAnswer answer) => _language = answer.language ?? '';
-  final _picker = OverlayPortalController();
-  final _search = TextEditingController();
-  late final _searchFocus = FocusNode(
-    debugLabel: 'Language search',
-    onKeyEvent: (_, event) => _pickerKey(event),
-  );
-  int _chosen = 0;
-
   @override
   void initState() {
     super.initState();
@@ -164,8 +123,6 @@ class _CodeBlockState() extends TextBlockState<CodeBlock> {
   @override
   void dispose() {
     widget.views.ready.removeListener(_redraw);
-    _search.dispose();
-    _searchFocus.dispose();
     super.dispose();
   }
 
@@ -192,7 +149,7 @@ class _CodeBlockState() extends TextBlockState<CodeBlock> {
     controller.selection = .collapsed(
       offset: caret.offset.clamp(0, controller.text.length),
     );
-    revealEditableCaret(fieldKey, controller);
+    _field.currentState?.revealCaret();
   }
 
   bool get _editable => loaded && widget.views.ready.value;
@@ -215,14 +172,14 @@ class _CodeBlockState() extends TextBlockState<CodeBlock> {
     if (!selection.isValid) return .ignored;
     final key = event.logicalKey;
     if (key == .tab) {
-      edit(indentLines(value, out: keys.isShiftPressed));
+      _edit(indentLines(value, out: keys.isShiftPressed));
       return .handled;
     }
     if (keys.isShiftPressed) return .ignored;
     final text = value.text;
     switch (key) {
       case .enter || .numpadEnter:
-        edit(newLine(value));
+        _edit(newLine(value));
       case .escape:
         _leave();
       case .backspace when text.isEmpty:
@@ -231,6 +188,11 @@ class _CodeBlockState() extends TextBlockState<CodeBlock> {
         return moveAtEdge(key, widget.index);
     }
     return .handled;
+  }
+
+  void _edit(TextEditingValue value) {
+    edit(value);
+    _field.currentState?.revealCaret();
   }
 
   void _leave() {
@@ -244,119 +206,17 @@ class _CodeBlockState() extends TextBlockState<CodeBlock> {
 
   void _copy() => unawaited(writeClipboard(controller.text));
 
-  List<(String, String)> get _choices {
-    final typed = _search.text.toLowerCase();
-    return [
-      for (final language in codeLanguages)
-        if (language.$2.toLowerCase().contains(typed)) language,
-    ];
-  }
-
-  void _openPicker() {
-    _search.clear();
-    setState(
-      () => _chosen = math.max(
-        0,
-        codeLanguages.indexWhere((known) => known.$1 == _language),
-      ),
-    );
-    _picker.show();
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => _searchFocus.requestFocus(),
-    );
-  }
-
-  void _closePicker() {
-    if (!_picker.isShowing) return;
-    _picker.hide();
-    focus.requestFocus();
-    setState(() {});
-  }
-
-  void _choose((String, String) language) {
-    _closePicker();
-    if (language.$1 == _language) return;
-    setState(() => _language = language.$1);
+  void _choose(String language) {
+    setState(() => _language = language);
     widget.views.write(
       mutation(
         .setCodeLanguage,
         page: widget.views.page,
         block: widget.view.block,
-        text: language.$1,
+        text: language,
       ),
       [widget.view.block],
     ).ignore();
-  }
-
-  Picker get _choiceKeys {
-    final choices = _choices;
-    return Picker(
-      count: choices.length,
-      chosen: _chosen,
-      onChoose: (index) => setState(() => _chosen = index),
-      onTake: (index) => _choose(choices[index]),
-    );
-  }
-
-  KeyEventResult _pickerKey(KeyEvent event) {
-    if (event is KeyUpEvent) return .ignored;
-    if (event.logicalKey != .escape) {
-      return _choiceKeys.key(event);
-    }
-    _closePicker();
-    return .handled;
-  }
-
-  Widget _pickerView(BuildContext context) {
-    final ws = context.ws;
-    final choices = _choices;
-    return FloatingPanel(
-      key: const Key('language picker'),
-      width: 240,
-      padding: const .all(WsMetrics.space1),
-      child: Column(
-        mainAxisSize: .min,
-        crossAxisAlignment: .stretch,
-        children: [
-          Padding(
-            padding: const .all(WsMetrics.space1),
-            child: TextField(
-              key: const Key('language search'),
-              controller: _search,
-              focusNode: _searchFocus,
-              onChanged: (_) => setState(() => _chosen = 0),
-              style: uiStyle(ws.text),
-              decoration: InputDecoration(
-                isDense: true,
-                hintText: 'Search',
-                hintStyle: TextStyle(color: ws.textFaint),
-                prefixIcon: Icon(
-                  LucideIcons.search,
-                  size: WsMetrics.iconSm,
-                  color: ws.textFaint,
-                ),
-                contentPadding: const .symmetric(
-                  horizontal: WsMetrics.space3,
-                  vertical: WsMetrics.space2,
-                ),
-                border: OutlineInputBorder(
-                  borderRadius: .circular(WsMetrics.radius),
-                ),
-              ),
-            ),
-          ),
-          Flexible(
-            child: _choiceKeys.menu(
-              (index, take) => MenuRow(
-                label: choices[index].$2,
-                checked: choices[index].$1 == _language,
-                onTap: take,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
   }
 
   @override
@@ -373,22 +233,10 @@ class _CodeBlockState() extends TextBlockState<CodeBlock> {
         spacing: WsMetrics.space3,
         children: [
           Icon(LucideIcons.code, size: WsMetrics.iconMd, color: ws.textMuted),
-          AnchoredMenu(
-            controller: _picker,
-            height: 360,
-            onTapOutside: (_) => _closePicker(),
-            menu: _pickerView,
-            child: MouseRegion(
-              cursor: SystemMouseCursors.click,
-              child: GestureDetector(
-                key: const Key('code language'),
-                onTap: _openPicker,
-                child: Text(
-                  languageLabel(_language),
-                  style: compactStyle(ws.text, WsMetrics.fwSemibold),
-                ),
-              ),
-            ),
+          LanguagePicker(
+            language: _language,
+            onChosen: _choose,
+            onClosed: focus.requestFocus,
           ),
           Expanded(
             child: Text(
@@ -416,49 +264,25 @@ class _CodeBlockState() extends TextBlockState<CodeBlock> {
         ],
       ),
     );
-    final mono = codeStyle(context);
     final code = !loaded
         ? const LoadingRow()
-        : ListenableBuilder(
-            listenable: controller,
-            builder: (context, _) => LayoutBuilder(
-              builder: (context, constraints) {
-                final width = measureText(
-                  controller.text,
-                  mono,
-                  MediaQuery.textScalerOf(context),
-                ).width;
-                return ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxHeight: codeLines * WsMetrics.lhCode,
-                  ),
-                  child: SingleChildScrollView(
-                    child: SingleChildScrollView(
-                      scrollDirection: .horizontal,
-                      child: SizedBox(
-                        key: fieldKey,
-                        width: math.max(
-                          constraints.maxWidth,
-                          width + WsMetrics.space2,
-                        ),
-                        child: TextField(
-                          key: const Key('code'),
-                          controller: controller,
-                          focusNode: focus,
-                          readOnly: !_editable,
-                          maxLines: null,
-                          keyboardType: .multiline,
-                          style: mono,
-                          decoration: .collapsed(
-                            hintText: 'Code',
-                            hintStyle: mono.copyWith(color: ws.textFaint),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                );
-              },
+        : ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxHeight: codeLines * WsMetrics.lhCode,
+            ),
+            child: KeyedSubtree(
+              key: const Key('code'),
+              child: LineField(
+                key: _field,
+                controller: controller,
+                focusNode: focus,
+                style: codeStyle(context),
+                readOnly: !_editable,
+                wrap: false,
+                onLines: _color,
+                look: _look,
+                hint: 'Code',
+              ),
             ),
           );
     return Container(

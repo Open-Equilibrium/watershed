@@ -120,6 +120,17 @@ impl<'a> Call<'a> {
     }
 }
 
+pub(crate) fn sorting(spec: &str) -> Result<(&str, bool), Failure> {
+    match spec.rsplit_once(':') {
+        None => Ok((spec, false)),
+        Some((name, "asc" | "")) => Ok((name, false)),
+        Some((name, "desc")) => Ok((name, true)),
+        Some((_, order)) => Err(usage(format!(
+            "{order} is no sort direction. Use asc or desc."
+        ))),
+    }
+}
+
 pub(crate) fn usage(message: impl Into<String>) -> Failure {
     Failure::new("usage", message)
 }
@@ -187,6 +198,10 @@ impl<S: Store> Workspace<S> {
         };
         match self.authority(&actor) {
             Ok(_) => Ok(actor),
+            Err(Error::NoGrant) if self.starting(host, thread)? => Err(Failure::new(
+                "busy",
+                "Liquid is still handing this thread its row. Run the command again.",
+            )),
             Err(Error::NoGrant) => {
                 if self.request_agent_grant(&actor)? {
                     changed.push(Changed::Workspace);
@@ -274,6 +289,7 @@ impl<S: Store> Workspace<S> {
             "sources" => self.sources_listed(call),
             "table rows" => self.rows_listed(call),
             "table read" => self.table_read(call),
+            "view rows" => self.view_rows(call),
             "row add" => self.row_add(call),
             "row set" => self.row_set(call),
             "row rm" => self.row_rm(call),

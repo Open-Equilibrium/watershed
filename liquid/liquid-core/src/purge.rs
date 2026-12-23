@@ -4,8 +4,7 @@ use automerge::legacy::OpType;
 use automerge::transaction::{CommitOptions, Transactable};
 use automerge::{AutoCommit, ROOT, ReadDoc, ScalarValue};
 
-use crate::model::{self, APPS, AREAS, NAME, PAGES, TABLES, TITLE};
-use crate::revision_undo::commit_step;
+use crate::model::{self, APPS, AREAS, NAME, PAGES, TABLES, TITLE, VIEWS};
 use crate::source::SOURCES;
 use crate::store::{Store, Write};
 use crate::workspace::{Recorded, header};
@@ -144,8 +143,32 @@ fn keys(doc: &AutoCommit, map: &str) -> Vec<String> {
 fn bury(doc: &mut AutoCommit, map: &str, id: &str, name: &str) -> Result<(), Error> {
     let top = model::child(doc, &ROOT, map).ok_or(Error::NotFound)?;
     let entry = model::child(doc, &top, id).ok_or(Error::NotFound)?;
+    crate::numbering::release(doc, &entry)?;
     doc.put(&entry, name, "")?;
     model::mark_purged(doc, map, id)
+}
+
+fn commit_step(
+    fork: &mut AutoCommit,
+    message: &str,
+    document: &Document,
+    documents: &mut Vec<Document>,
+    recorded: &mut Recorded,
+) -> Result<(), Error> {
+    let options = CommitOptions::default().with_message(message.to_owned());
+    let Some(made) = fork.commit_with(options) else {
+        return Ok(());
+    };
+    let chunk = fork
+        .get_change_by_hash(&made)
+        .ok_or(Error::NotFound)?
+        .bytes()
+        .into_owned();
+    if !documents.contains(document) {
+        documents.push(document.clone());
+    }
+    recorded.merged.push((document.clone(), made, chunk));
+    Ok(())
 }
 
 impl<S: Store> Workspace<S> {
@@ -179,6 +202,20 @@ impl<S: Store> Workspace<S> {
             }
         }
         Ok(())
+    }
+
+    pub(crate) fn shown_on(&mut self, holder: &Document) -> Result<Vec<PageId>, Error> {
+        let doc = match self.doc(holder) {
+            Err(Error::NotFound) => return Ok(Vec::new()),
+            doc => doc?,
+        };
+        let views = model::sorted(doc, VIEWS).into_iter();
+        let mut pages: Vec<PageId> = views
+            .filter_map(|entry| entry.get(model::PAGE).map(PageId::stored))
+            .collect();
+        pages.sort_unstable();
+        pages.dedup();
+        Ok(pages)
     }
 
     fn forgotten(
@@ -230,7 +267,8 @@ impl<S: Store> Workspace<S> {
             let Some(patches) = self.patches_of(document, hash)? else {
                 return Ok(false);
             };
-            if !connection::only_connects(document, &patches) {
+            let idle = patches.is_empty() && matches!(action.operation, Operation::Revert { .. });
+            if !idle && !connection::only_connects(document, &patches) {
                 return Ok(false);
             }
         }
@@ -287,7 +325,7 @@ impl<S: Store> Workspace<S> {
     }
 
     fn removed_under(&mut self, page: &PageId) -> Result<Vec<SourceId>, Error> {
-        if self.area_of(page).is_ok() {
+        if self.page_lives(page)? {
             return Ok(Vec::new());
         }
         let Some((area, _)) = self.any_page(page) else {
@@ -441,7 +479,7 @@ impl<S: Store> Workspace<S> {
                 {
                     return Err(Error::NoChange);
                 }
-                let removed = self.area_of(page).is_err();
+                let removed = !self.page_lives(page)?;
                 if removed && self.any_page(page).is_none() && self.row_of(page)?.is_none() {
                     return Err(Error::NotFound);
                 }
@@ -488,6 +526,7 @@ impl<S: Store> Workspace<S> {
             heads: Vec::new(),
             at: 0,
             approver: None,
+            quiet: false,
         };
         let message = header(&action);
         let owned = match target {
@@ -519,6 +558,13 @@ impl<S: Store> Workspace<S> {
         let mut gone: HashSet<Document> = under.iter().cloned().collect();
         gone.insert(document.clone());
         let mut recorded = Recorded::default();
+        let tables = match target {
+            Purge::Table(table) => std::slice::from_ref(table),
+            _ => &owned[..],
+        };
+        for table in tables {
+            recorded.writes.extend(self.forget_starts(table, removed)?);
+        }
         let mut marks = match target {
             Purge::Table(table) if removed => Marks {
                 anywhere: vec![table.as_str()],
@@ -587,6 +633,19 @@ impl<S: Store> Workspace<S> {
             }
             Purge::Source(_) => {}
         }
+        if removed && matches!(target, Purge::Table(_) | Purge::App(_)) {
+            let holders = tables.iter().cloned().map(Document::Table);
+            for holder in holders.chain([document.clone()]) {
+                for page in self.shown_on(&holder)? {
+                    let within = Document::Page(page.clone());
+                    if gone.contains(&within) || !self.page_lives(&page)? {
+                        continue;
+                    }
+                    self.settle_lost(&page)?;
+                    touched.push(within);
+                }
+            }
+        }
         for source in &sources {
             let area = Document::Area(self.area_holding_source(source)?);
             model::mark_purged(self.doc(&area)?, SOURCES, source.as_str())?;
@@ -649,7 +708,7 @@ impl<S: Store> Workspace<S> {
             .chain(documents.iter().cloned())
             .collect();
         for kept in &shown {
-            self.changes_of(kept, &mut changed, &mut index)?;
+            self.changes_of(kept, None, &mut changed, &mut index)?;
         }
         for source in &sources {
             index.push(removed_index(Found::Source, source.as_str()));
@@ -672,6 +731,7 @@ impl<S: Store> Workspace<S> {
             created: None,
             changed,
             ran: Vec::new(),
+            left: crate::Left::default(),
         })
     }
 }

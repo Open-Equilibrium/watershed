@@ -6,21 +6,38 @@ use crate::app::OWNING_APP;
 use crate::connection::{self, Connection};
 use crate::model;
 use crate::order::Order;
-use crate::revision::{HISTORY_BATCH, RowPage, SAVE_POINT_GAP_MS, Version};
+use crate::revision::{HISTORY_BATCH, Parts, RowPage, SAVE_POINT_GAP_MS, Version};
 use crate::store::Store;
 use crate::workspace::Workspace;
 use crate::{
     Action, ActionId, Actor, Applied, BlockId, BlockKind, Cell, ChartSource, Document, Error,
     FieldId, MemoryStore, Mutation, Operation, Origin, PageId, Permission, Purge, Request, RowId,
-    chart, database, patch, section, source,
+    chart, database, inverse, section, source,
 };
 
-fn lost_views(doc: &AutoCommit, at: &[ChangeHash], gone: &HashSet<String>) -> HashSet<ObjId> {
+fn all_gone(
+    doc: &AutoCommit,
+    view: &ObjId,
+    at: &[ChangeHash],
+    tables: &HashSet<String>,
+) -> Option<bool> {
+    let (Value::Object(_), joined) = doc.get_at(view, model::TABLES, at).ok()?? else {
+        return None;
+    };
+    let mut known = doc.map_range_at(&joined, .., at).peekable();
+    known.peek()?;
+    Some(known.all(|item| tables.contains(item.key.as_ref() as &str)))
+}
+
+fn lost_views(doc: &AutoCommit, at: &[ChangeHash], gone: &HashSet<String>) -> Vec<String> {
     let Ok(Some((Value::Object(_), views))) = doc.get_at(&ROOT, model::VIEWS, at) else {
-        return HashSet::new();
+        return Vec::new();
     };
     doc.map_range_at(&views, .., at)
         .filter(|item| {
+            if let Some(lost) = all_gone(doc, &item.id(), at, gone) {
+                return lost;
+            }
             [model::TABLE, model::APP].iter().any(|key| {
                 matches!(
                     doc.get_at(item.id(), *key, at),
@@ -28,7 +45,7 @@ fn lost_views(doc: &AutoCommit, at: &[ChangeHash], gone: &HashSet<String>) -> Ha
                 )
             })
         })
-        .map(|item| item.id())
+        .map(|item| item.key.to_string())
         .collect()
 }
 
@@ -80,6 +97,15 @@ fn heads_of(action: &Action, document: &Document) -> Option<Vec<ChangeHash>> {
 
 type RowThen = (BlockId, RowId, Vec<(FieldId, Cell)>);
 
+fn hide(doc: &mut AutoCommit, views: &[String]) -> Result<(), Error> {
+    for view in views {
+        if let Some(shown) = model::live(doc, model::VIEWS, view) {
+            model::mark_deleted(doc, &shown)?;
+        }
+    }
+    Ok(())
+}
+
 impl<S: Store> Workspace<S> {
     fn gone_blocks(&mut self) -> Result<HashSet<String>, Error> {
         let workspace = self.doc(&Document::Workspace)?;
@@ -123,7 +149,7 @@ impl<S: Store> Workspace<S> {
         };
         let then = doc.fork_at(&heads)?;
         for view in Order::read(&then).window(0, usize::MAX) {
-            for table in self.view_tables(view.kind, &view.block)? {
+            for table in self.view_tables(&view)? {
                 let table = Document::Table(table);
                 if !documents.contains(&table) {
                     documents.push(table);
@@ -133,7 +159,7 @@ impl<S: Store> Workspace<S> {
         Ok(documents)
     }
 
-    fn charted_tables(
+    fn shown_tables_at(
         &mut self,
         page: &PageId,
         at: Option<&Vec<ChangeHash>>,
@@ -143,14 +169,18 @@ impl<S: Store> Workspace<S> {
             return Ok(Vec::new());
         };
         let then = doc.fork_at(at)?;
-        let views = Order::read(&then).window(0, usize::MAX).into_iter();
-        let setups = views.filter_map(|view| chart::stored(&then, &view.block));
-        Ok(setups
-            .filter_map(|setup| match setup.source {
-                Some(ChartSource::Table(table)) => Some(table),
-                _ => None,
-            })
-            .collect())
+        let shown = Order::read(&then);
+        let mut tables = Vec::new();
+        for view in shown.placed_views() {
+            if view.joined.is_some() {
+                tables.extend(view.tables().to_vec());
+            }
+            let source = chart::stored(&then, &view.block).and_then(|setup| setup.source);
+            if let Some(ChartSource::Table(table)) = source {
+                tables.push(table);
+            }
+        }
+        Ok(tables)
     }
 
     fn present(&mut self, action: &Action, documents: &[Document]) -> bool {
@@ -159,7 +189,7 @@ impl<S: Store> Workspace<S> {
                 || self
                     .doc(document)
                     .ok()
-                    .and_then(|doc| doc.get_change_by_hash(hash))
+                    .and_then(|doc| doc.get_change_meta_by_hash(hash).map(|_| ()))
                     .is_some()
         })
     }
@@ -429,33 +459,28 @@ impl<S: Store> Workspace<S> {
             .iter()
             .map(|(document, _)| document.clone())
             .collect();
-        let before = self.indexed(&shown)?;
-        let rows = self.rows_of(&shown)?;
-        let mut lost = self.live_connections(&shown)?;
+        let before = self.indexed(&shown, &Parts::new())?;
+        let rows = self.rows_of(&shown, &Parts::new())?;
+        let mut lost = self.live_connections(&shown, &Parts::new())?;
         let row_pages = self.live_row_pages(&shown)?;
         let mut touched = Vec::new();
+        let mut copied = Vec::new();
         for (document, target) in targets {
             let doc = self.doc(&document)?;
-            let current = doc.get_heads();
-            if current == target {
+            if doc.get_heads() == target {
                 continue;
             }
             let hidden = match document {
                 Document::Page(_) => lost_views(doc, &target, &gone),
-                _ => HashSet::new(),
+                _ => Vec::new(),
             };
-            let patches = patch::between(doc, &current, &target)?
-                .into_iter()
-                .filter(|patch| {
-                    !hidden.contains(&patch.obj)
-                        && !patch::is_mark(patch)
-                        && !connection::links(&document, patch)
-                })
-                .collect();
-            patch::apply(doc, &mut patch::Ids::default(), patches)?;
-            for view in &hidden {
-                model::mark_deleted(doc, view)?;
-            }
+            let apart = hidden.iter().map(|view| (model::VIEWS, view.clone()));
+            copied.extend(inverse::restore(
+                doc,
+                (&document, &apart.collect()),
+                target,
+            )?);
+            hide(doc, &hidden)?;
             touched.push(document);
         }
         if touched.is_empty() {
@@ -491,7 +516,7 @@ impl<S: Store> Workspace<S> {
         if workspace_changed {
             touched.push(Document::Workspace);
         }
-        touched.extend(self.remark_row_pages(&touched.clone(), &rows)?);
+        touched.extend(self.remark_row_pages(&touched.clone(), &rows, &mut Parts::new())?);
         let returned: Vec<Document> = revived.iter().cloned().map(Document::Table).collect();
         lost.extend(self.stale_views(&returned)?);
         let mut linked = shown.clone();
@@ -500,7 +525,7 @@ impl<S: Store> Workspace<S> {
         let left: Vec<Document> = row_pages.difference(&now).cloned().collect();
         lost.extend(self.connections_of(&left)?);
         linked.extend(now.difference(&row_pages).cloned());
-        let connected = self.live_connections(&linked)?;
+        let connected = self.live_connections(&linked, &Parts::new())?;
         let kept: HashSet<&Connection> = connected.iter().collect();
         lost.retain(|connection| !kept.contains(connection));
         let (left, mut linked_changes) = connection::disconnect(self, lost)?;
@@ -511,6 +536,9 @@ impl<S: Store> Workspace<S> {
         linked_changes.extend(self.refresh_section_values(&mut touched, None)?);
         touched.sort_by_key(Document::key);
         touched.dedup();
+        if !self.written(&touched) {
+            return Err(Error::NoChange);
+        }
         let id = ActionId::new()?;
         let action = Action {
             id: id.clone(),
@@ -520,13 +548,19 @@ impl<S: Store> Workspace<S> {
             operation: Operation::Restore {
                 page: page.clone(),
                 to: to.clone(),
+                copied,
             },
             changes: Vec::new(),
             heads: Vec::new(),
             at: 0,
             approver: None,
+            quiet: false,
         };
-        let (mut changed, index) = self.reindex(&touched, &shown, before)?;
+        let mut held = shown;
+        held.extend(touched.iter().cloned());
+        held.sort_by_key(Document::key);
+        held.dedup();
+        let (mut changed, index) = self.reindex(&held, before, &Parts::new())?;
         changed.append(&mut linked_changes);
         self.record(action, &touched, Vec::new(), index)?;
         Ok(Applied {
@@ -534,6 +568,7 @@ impl<S: Store> Workspace<S> {
             created: None,
             changed,
             ran: Vec::new(),
+            left: crate::Left::default(),
         })
     }
 
@@ -624,7 +659,7 @@ impl<S: Store> Workspace<S> {
         let gone = self.gone_blocks()?;
         let hidden = self.hidden_blocks()?;
         let mut saved = Vec::new();
-        for table in self.charted_tables(page, targets.get(&Document::Page(page.clone())))? {
+        for table in self.shown_tables_at(page, targets.get(&Document::Page(page.clone())))? {
             let table = Document::Table(table);
             if !documents.contains(&table) {
                 documents.push(table);
@@ -639,9 +674,8 @@ impl<S: Store> Workspace<S> {
                     let mut then = doc.fork_at(heads)?;
                     if let Document::Page(_) = document {
                         let at = then.get_heads();
-                        for view in lost_views(&then, &at, &gone) {
-                            model::mark_deleted(&mut then, &view)?;
-                        }
+                        let hidden = lost_views(&then, &at, &gone);
+                        hide(&mut then, &hidden)?;
                     }
                     if let Document::Area(_) = document {
                         for source in &purged {

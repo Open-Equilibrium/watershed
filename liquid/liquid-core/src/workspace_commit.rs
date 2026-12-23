@@ -1,9 +1,8 @@
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use automerge::transaction::{CommitOptions, Transactable};
 use automerge::{AutoCommit, ReadDoc};
 
 use crate::agent::Gate;
+use crate::clock;
 use crate::store::{Commit, Store, Write};
 use crate::workspace::{Loaded, Recorded, Workspace, Written, header};
 use crate::{
@@ -21,6 +20,7 @@ pub(crate) struct Turn {
 }
 
 const COMPACT_AFTER: usize = 1_000;
+const COMPACT_CHANGE: usize = 10_000;
 pub const MAX_PAGE_BYTES: usize = 64 * 1024 * 1024;
 
 pub(crate) fn trigger(
@@ -39,7 +39,10 @@ pub(crate) fn trigger(
             .collect::<Vec<_>>()
     };
     match (mutation, created) {
-        (Mutation::AddRow { block, cells, .. }, Some(Created::Row(row))) => {
+        (
+            Mutation::AddRow { block, cells, .. } | Mutation::AddViewRow { block, cells, .. },
+            Some(Created::Row(row)),
+        ) => {
             let mut fired = vec![(crate::Trigger::RowAdded(block.clone()), row.clone())];
             fired.extend(changed(block, row, cells));
             fired
@@ -53,6 +56,12 @@ pub(crate) fn trigger(
                 block, row, field, ..
             }
             | Mutation::MoveRow {
+                block,
+                row,
+                group: Some((field, _)),
+                ..
+            }
+            | Mutation::MoveViewRow {
                 block,
                 row,
                 group: Some((field, _)),
@@ -114,6 +123,7 @@ impl<S: Store> Workspace<S> {
             self.rollback();
             return Err(error);
         }
+        let arming = self.arming(&actor, approver.as_ref(), &mutation)?;
         let id = ActionId::new()?;
         let leaving = self.leaving(&mutation);
         let mut written = match self.write(&mutation) {
@@ -160,6 +170,10 @@ impl<S: Store> Workspace<S> {
         if unchanged {
             return Err(Error::NoChange);
         }
+        if let Err(error) = self.stamp_take_overs(&written.taken, &id) {
+            self.rollback();
+            return Err(error);
+        }
         let index = match self.index_writes(&mutation, &written, leaving) {
             Ok(index) => index,
             Err(error) => {
@@ -167,9 +181,10 @@ impl<S: Store> Workspace<S> {
                 return Err(error);
             }
         };
+        let quiet = self.stays_quiet(&actor, &fired);
         let action = Action {
             id: id.clone(),
-            actor,
+            actor: actor.clone(),
             origin,
             permission,
             operation: Operation::Mutation(mutation.recorded()),
@@ -177,24 +192,30 @@ impl<S: Store> Workspace<S> {
             heads: Vec::new(),
             at: 0,
             approver,
+            quiet,
         };
         if crate::review::awaits_review(&action) {
             written.changed.push(crate::Changed::Reviews);
         }
-        self.record(action, &written.touched, Vec::new(), index)?;
-        let mut ran = Vec::new();
-        for (trigger, row) in &fired {
-            ran.extend(self.run_triggered(trigger, row, Some(&id)));
+        if let Some((automation, on)) = arming
+            && let Err(error) = self.arm(&automation, on)
+        {
+            self.rollback();
+            return Err(error);
         }
+        self.record(action, &written.touched, Vec::new(), index)?;
+        let ran = self.run_fired(&actor, &fired, &id);
         Ok(Applied {
             action: id,
             created: written.created,
             changed: written.changed,
             ran,
+            left: crate::Left::default(),
         })
     }
 
     pub(crate) fn rollback(&mut self) {
+        self.pending.clear();
         self.docs.retain(|_, loaded| loaded.chunks > 0);
         for loaded in self.docs.values_mut() {
             if loaded.doc.rollback() > 0 {
@@ -211,7 +232,12 @@ impl<S: Store> Workspace<S> {
         new: Vec<(Document, AutoCommit)>,
         index: Vec<IndexWrite>,
     ) -> Result<(), Error> {
-        self.record_with(action, touched, new, index, Recorded::default())
+        let settled = self
+            .settle_ids(touched, None)
+            .inspect_err(|_| self.rollback())?;
+        let mut touched = touched.to_vec();
+        touched.extend(settled.into_iter().take(1));
+        self.record_with(action, &touched, new, index, Recorded::default())
     }
 
     pub(crate) fn record_with(
@@ -222,9 +248,7 @@ impl<S: Store> Workspace<S> {
         index: Vec<IndexWrite>,
         recorded: Recorded,
     ) -> Result<(), Error> {
-        let elapsed = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default();
+        let elapsed = clock::since_epoch();
         action.at = elapsed.as_millis() as i64;
         for (document, doc) in new {
             self.docs.insert(document, Loaded::new(doc, 0));
@@ -233,6 +257,7 @@ impl<S: Store> Workspace<S> {
         let message = header(&action);
         let time = elapsed.as_secs() as i64;
         let mut writes = recorded.writes;
+        writes.append(&mut self.pending);
         let mut oversized = false;
         let cap = self.page_bytes;
         let mut merged = Vec::new();
@@ -266,13 +291,15 @@ impl<S: Store> Workspace<S> {
                     chunk,
                 });
             }
-            if loaded.chunks >= COMPACT_AFTER {
+            let change = loaded.doc.get_change_by_hash(&hash);
+            let large = change.as_ref().is_some_and(|it| it.len() >= COMPACT_CHANGE);
+            if large || loaded.chunks >= COMPACT_AFTER {
                 let snapshot = loaded.doc.save();
                 loaded.bytes = snapshot.len();
                 loaded.chunks = 1;
                 oversized |= is_oversized(&document, loaded, cap);
                 writes.push(Write::Replace { document, snapshot });
-            } else if let Some(mut change) = loaded.doc.get_change_by_hash(&hash) {
+            } else if let Some(mut change) = change {
                 let chunk = change.bytes().into_owned();
                 loaded.bytes += chunk.len();
                 loaded.chunks += 1;

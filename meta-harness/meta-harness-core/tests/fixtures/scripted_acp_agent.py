@@ -132,6 +132,12 @@ def prompt(mid, sid, script):
     elif script.startswith("stream "):
         for _ in range(int(script[len("stream "):])):
             say(sid, "sixteen bytes ok")
+    elif script.startswith("paragraphs "):
+        for number in range(1, int(script[len("paragraphs "):]) + 1):
+            say(sid, f"Paragraph {number} 👋\n\n")
+            seen = os.path.join(sessions[sid], ".git", f"seen-{number}")
+            while not os.path.exists(seen) and not cancelled[sid].wait(0.02):
+                pass
     elif script == "plan":
         for status in ("in_progress", "completed"):
             update(sid, {"sessionUpdate": "plan", "entries": [
@@ -171,6 +177,9 @@ def prompt(mid, sid, script):
         say(sid, json.dumps(call_t3(sid, "create_threads", {"threads": [thread]})))
     elif script == "delegate" or script.startswith("delegate "):
         say(sid, json.dumps(call_t3(sid, "delegate_task", {"task": script[len("delegate "):] or "tools"})))
+    elif script.startswith("delegate-to "):
+        say(sid, json.dumps(call_t3(sid, "delegate_task", {
+            "task": "print 2", "target": {"environmentId": script[len("delegate-to "):]}})))
     elif script == "wait":
         cancelled[sid].wait()
         reason = "cancelled"
@@ -206,7 +215,7 @@ for raw in sys.stdin:
             instructions[sid] = named.group(1)
         lines = [line.split("<")[0].strip() for line in text.splitlines()]
         handoff = "Imported conversation history from the previous host" in text
-        script = "" if handoff else next((line for line in reversed(lines) if line.startswith(("append ", "stream ", "print ", "link ", "delegate ")) or line in ("ask", "secret", "secrets", "wait", "plan", "fill", "instruct", "reinstruct", "rename", "rewrite-wait", "rewrite-task-wait", "redirect", "servers", "offered", "tools", "tools-unnamed", "spawn", "spawn-silent", "delegate")), "")
+        script = "" if handoff else next((line for line in reversed(lines) if line.startswith(("append ", "stream ", "paragraphs ", "print ", "link ", "delegate ", "delegate-to ")) or line in ("ask", "secret", "secrets", "wait", "plan", "fill", "instruct", "reinstruct", "rename", "rewrite-wait", "rewrite-task-wait", "redirect", "servers", "offered", "tools", "tools-unnamed", "spawn", "spawn-silent", "delegate")), "")
         threading.Thread(target=prompt, args=(mid, sid, script)).start()
     elif method == "session/cancel":
         cancelled[params["sessionId"]].set()

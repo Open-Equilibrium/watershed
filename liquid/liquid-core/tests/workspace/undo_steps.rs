@@ -1,7 +1,8 @@
 use std::slice::from_ref;
 
 use liquid_core::{
-    Cell, ChartSource, ChartValue, Created, FieldId, FieldKind, Mutation, PageId, SectionEdit, Used,
+    Actor, Applied, AreaId, Cell, ChartSource, ChartValue, Created, Error, FieldId, FieldKind,
+    Found, Left, Mutation, Origin, PageId, Place, Purge, Request, SectionEdit, Template, Used,
 };
 
 use crate::common::*;
@@ -247,8 +248,7 @@ fn undoing_a_late_revert_leaves_what_was_gone_before_it() {
     let typed = apply(&mut w, splice(&trip, &note, 1, 0, "Tent")).unwrap();
     w.restore(&owner(), &trip, &version).unwrap();
     let steps = [typed.action, removed.action];
-    let reverted = w.revert(&owner(), &steps).unwrap();
-    w.revert(&owner(), &[reverted.action]).unwrap();
+    assert_eq!(w.revert(&owner(), &steps), Err(Error::NoChange));
     assert_eq!(texts(&mut w, &trip), [["Pack"]]);
 }
 
@@ -350,4 +350,355 @@ export default app({ tables: { habits }, queries: {}, actions: {} });"#;
     let again = w.revert(&owner(), &[reverted]);
     assert_eq!(again, Err(liquid_core::Error::NoChange));
     assert_eq!(w.apps().unwrap().len(), 1);
+}
+
+struct Guest {
+    w: Workspace,
+    guest: Actor,
+}
+
+impl Guest {
+    fn new() -> (Self, AreaId, PageId) {
+        let (mut w, area, trip) = private_page("Trip");
+        let guest = scribe(&mut w, Template::CanEdit);
+        (Self { w, guest }, area, trip)
+    }
+
+    fn adds(&mut self, mutation: Mutation) -> Applied {
+        let request = Request {
+            actor: self.guest.clone(),
+            origin: Origin::Cli,
+            mutation,
+        };
+        self.w.apply(request).unwrap()
+    }
+
+    fn writes(&mut self, page: &PageId, text: &str) {
+        self.adds(Mutation::AddSection {
+            id: None,
+            page: page.clone(),
+            after: None,
+            text: text.into(),
+        });
+    }
+
+    fn page(&mut self, area: &AreaId, parent: Option<&PageId>, title: &str) -> PageId {
+        let create = Mutation::CreatePage {
+            id: None,
+            area: area.clone(),
+            parent: parent.cloned(),
+            title: title.into(),
+        };
+        let Some(Created::Page(page)) = self.adds(create).created else {
+            panic!("a Page")
+        };
+        page
+    }
+
+    fn finds(&mut self, text: &str) -> usize {
+        let kinds = [Found::Page, Found::Text, Found::Table, Found::Row];
+        let hits = kinds.map(|found| self.w.search(text, found, 5).unwrap().len());
+        hits.into_iter().sum()
+    }
+
+    fn undone(&mut self) -> Left {
+        self.w.undo(&owner()).unwrap().unwrap().left
+    }
+
+    fn redone(&mut self) -> Left {
+        self.w.redo(&owner()).unwrap().unwrap().left
+    }
+}
+
+const NOTHING: Left = Left {
+    cells: 0,
+    hidden: 0,
+    purged: 0,
+};
+
+#[test]
+fn taking_back_a_page_hides_what_others_added_to_it_and_counts_it() {
+    let (mut g, area, trip) = Guest::new();
+    let packing = page(&mut g.w, &area, "Packing");
+    g.writes(&packing, "Suitcase");
+    let shoes = g.page(&area, Some(&packing), "Shoes");
+    g.writes(&shoes, "Sandals");
+    g.writes(&trip, "Elsewhere");
+    for hidden in [3, 0] {
+        assert_eq!(g.undone(), Left { hidden, ..NOTHING });
+        assert_eq!(g.w.pages(&area).unwrap().len(), 1);
+        assert_eq!(
+            ["Suitcase", "Shoes", "Sandals"].map(|text| g.finds(text)),
+            [0; 3]
+        );
+        assert_eq!(g.finds("Elsewhere"), 1);
+        assert_eq!(g.redone(), NOTHING);
+        assert_eq!(texts(&mut g.w, &packing), [["Suitcase"]]);
+        assert_eq!(texts(&mut g.w, &shoes), [["Sandals"]]);
+        assert_eq!(
+            ["Suitcase", "Shoes", "Sandals"].map(|text| g.finds(text)),
+            [1; 3]
+        );
+    }
+}
+
+#[test]
+fn what_was_taken_back_before_is_not_counted_as_hidden() {
+    let (mut g, area, _) = Guest::new();
+    let create = Mutation::CreatePage {
+        id: None,
+        area,
+        parent: None,
+        title: "Packing".into(),
+    };
+    let made = apply(&mut g.w, create).unwrap();
+    let Some(Created::Page(packing)) = made.created else {
+        panic!("a Page")
+    };
+    g.writes(&packing, "Suitcase");
+    let rename = Mutation::RenamePage {
+        page: packing,
+        title: "Luggage".into(),
+    };
+    let renamed = g.adds(rename).action;
+    g.w.revert(&owner(), &[renamed]).unwrap();
+    let hidden = Left {
+        hidden: 1,
+        ..NOTHING
+    };
+    assert_eq!(g.w.revert(&owner(), &[made.action]).unwrap().left, hidden);
+}
+
+#[test]
+fn taking_back_an_area_hides_its_pages_and_apps() {
+    let (mut g, _, _) = Guest::new();
+    let work = area(&mut g.w, "Work");
+    let plan = g.page(&work, None, "Plan");
+    g.writes(&plan, "Milestones");
+    for hidden in [2, 0] {
+        assert_eq!(g.undone(), Left { hidden, ..NOTHING });
+        assert_eq!(g.w.areas().unwrap().len(), 1);
+        assert_eq!(["Plan", "Milestones"].map(|text| g.finds(text)), [0; 2]);
+        assert_eq!(g.redone(), NOTHING);
+        assert_eq!(g.w.pages(&work).unwrap().len(), 1);
+        assert_eq!(texts(&mut g.w, &plan), [["Milestones"]]);
+        assert_eq!(["Plan", "Milestones"].map(|text| g.finds(text)), [1; 2]);
+    }
+}
+
+#[test]
+fn taking_back_a_table_hides_the_rows_of_others_with_their_pages() {
+    let (mut g, area, _) = Guest::new();
+    let costs = table_in_area(&mut g.w, &area, "Costs");
+    let name = g.w.database(&costs).unwrap().unwrap().fields[0].id.clone();
+    let add = Mutation::AddRow {
+        block: costs.clone(),
+        place: Place::Last,
+        cells: vec![(name, Cell::Text("Hotel".into()))],
+    };
+    let Some(Created::Row(hotel)) = g.adds(add).created else {
+        panic!("a row")
+    };
+    let page = g.w.row_page(&costs, &hotel).unwrap();
+    g.writes(&page, "Breakfast");
+    for hidden in [2, 0] {
+        assert_eq!(g.undone(), Left { hidden, ..NOTHING });
+        assert!(g.w.tables().unwrap().is_empty());
+        assert_eq!(["Hotel", "Breakfast"].map(|text| g.finds(text)), [0; 2]);
+        assert_eq!(g.redone(), NOTHING);
+        assert_eq!(["Hotel", "Breakfast"].map(|text| g.finds(text)), [1; 2]);
+        assert_eq!(texts(&mut g.w, &page), [["Breakfast"]]);
+    }
+}
+
+#[test]
+fn taking_back_a_row_hides_the_page_others_wrote_for_it() {
+    let (mut g, area, _) = Guest::new();
+    let costs = table_in_area(&mut g.w, &area, "Costs");
+    let name = g.w.database(&costs).unwrap().unwrap().fields[0].id.clone();
+    let hotel = row(&mut g.w, &costs);
+    let page = g.w.row_page(&costs, &hotel).unwrap();
+    g.writes(&page, "Breakfast");
+    let set = Mutation::SetCell {
+        block: costs.clone(),
+        row: hotel,
+        field: name,
+        value: Cell::Text("Hotel".into()),
+    };
+    g.adds(set);
+    for hidden in [2, 0] {
+        assert_eq!(g.undone(), Left { hidden, ..NOTHING });
+        assert_eq!(["Hotel", "Breakfast"].map(|text| g.finds(text)), [0; 2]);
+        assert_eq!(g.redone(), NOTHING);
+        assert_eq!(texts(&mut g.w, &page), [["Breakfast"]]);
+        assert_eq!(shown(&mut g.w, &costs).len(), 1);
+    }
+}
+
+#[test]
+fn a_page_deleted_for_good_stays_gone_and_is_counted() {
+    let (mut w, area, trip) = private_page("Trip");
+    let create = Mutation::CreatePage {
+        id: None,
+        area: area.clone(),
+        parent: Some(trip.clone()),
+        title: "Shoes".into(),
+    };
+    let Created::Page(shoes) = created(&mut w, create) else {
+        panic!("a Page")
+    };
+    let delete = Mutation::DeletePage { page: trip.clone() };
+    let deleted = apply(&mut w, delete).unwrap().action;
+    w.purge(&owner(), &Purge::Page(shoes)).unwrap();
+    let back = w.revert(&owner(), &[deleted]).unwrap();
+    let purged = Left {
+        purged: 1,
+        ..NOTHING
+    };
+    assert_eq!(back.left, purged);
+    let pages = w.pages(&area).unwrap();
+    assert_eq!((pages.len(), &pages[0].id), (1, &trip));
+}
+
+#[test]
+fn a_change_in_a_removed_row_names_the_removal_as_what_came_later() {
+    let (mut w, area, _) = private_page("Trip");
+    let costs = table_in_area(&mut w, &area, "Costs");
+    let name = w.database(&costs).unwrap().unwrap().fields[0].id.clone();
+    let hotel = row(&mut w, &costs);
+    let set = Mutation::SetCell {
+        block: costs.clone(),
+        row: hotel.clone(),
+        field: name,
+        value: Cell::Text("Hotel".into()),
+    };
+    let set = apply(&mut w, set).unwrap().action;
+    let remove = Mutation::RemoveRow {
+        block: costs,
+        row: hotel,
+    };
+    let removed = apply(&mut w, remove).unwrap().action;
+    assert_eq!(w.revert(&owner(), from_ref(&set)), Err(Error::Conflict));
+    let later = w.later_change(&[set]).unwrap().map(|(id, _)| id);
+    assert_eq!(later, Some(removed));
+}
+
+#[test]
+fn a_chart_that_returns_knows_the_table_that_came_back_before_it() {
+    let (mut w, area, trip) = private_page("Trip");
+    let costs = table_in_area(&mut w, &area, "Costs");
+    let spent = chart(&mut w, &trip, ChartSource::Table(costs), ChartValue::Count);
+    let create = Mutation::CreateTable {
+        id: None,
+        area,
+        name: "Totals".into(),
+    };
+    let made = apply(&mut w, create).unwrap();
+    let Some(Created::Table(totals)) = made.created else {
+        panic!("a Table")
+    };
+    let total = field(&mut w, &totals, "Total", FieldKind::Formula);
+    let reads = Mutation::SetFieldFormula {
+        block: totals.clone(),
+        field: total,
+        formula: format!("SUM({{{trip}.{spent}}})"),
+    };
+    apply(&mut w, reads).unwrap();
+    let hidden = w.revert(&owner(), &[made.action]).unwrap().action;
+    let view = w.views(&trip, 0, 5).unwrap()[0].id.clone();
+    let remove = Mutation::RemoveView {
+        page: trip.clone(),
+        view,
+    };
+    let removed = apply(&mut w, remove).unwrap().action;
+    w.revert(&owner(), &[hidden]).unwrap();
+    w.revert(&owner(), &[removed]).unwrap();
+    let chart = w.chart(&trip, &spent).unwrap().unwrap();
+    assert_eq!(chart.used_by, [Used::Table(totals)]);
+}
+
+#[test]
+fn a_page_put_back_under_a_deleted_page_keeps_its_subpages() {
+    let (mut w, area, trip) = private_page("Trip");
+    let under = |parent: &PageId, title: &str| Mutation::CreatePage {
+        id: None,
+        area: area.clone(),
+        parent: Some(parent.clone()),
+        title: title.into(),
+    };
+    let mut add = |parent: &PageId, title: &str| match created(&mut w, under(parent, title)) {
+        Created::Page(page) => page,
+        _ => panic!("a Page"),
+    };
+    let packing = add(&trip, "Packing");
+    let shoes = add(&packing, "Shoes");
+    let out = Mutation::MovePage {
+        page: packing.clone(),
+        parent: None,
+        place: Place::Last,
+    };
+    let moved = apply(&mut w, out).unwrap().action;
+    apply(&mut w, Mutation::DeletePage { page: trip }).unwrap();
+    w.revert(&owner(), &[moved]).unwrap();
+    let pages = w.pages(&area).unwrap().into_iter();
+    let placed: Vec<_> = pages.map(|page| (page.id, page.parent)).collect();
+    assert_eq!(placed, [(packing.clone(), None), (shoes, Some(packing))]);
+}
+
+#[test]
+fn a_view_brought_back_goes_once_its_table_is_deleted_for_good() {
+    let (mut w, area, trip) = private_page("Trip");
+    let costs = table_in_area(&mut w, &area, "Costs");
+    let show = Mutation::AddTableView {
+        page: trip.clone(),
+        after: None,
+        table: costs.clone(),
+        title: String::new(),
+        tabs: Vec::new(),
+    };
+    let (_, view) = block(&mut w, show);
+    let remove = Mutation::RemoveView {
+        page: trip.clone(),
+        view,
+    };
+    let removed = apply(&mut w, remove).unwrap().action;
+    let delete = Mutation::DeleteTable {
+        block: costs.clone(),
+    };
+    apply(&mut w, delete).unwrap();
+    w.revert(&owner(), &[removed]).unwrap();
+    w.purge(&owner(), &Purge::Table(costs)).unwrap();
+    assert_eq!(views_on(&mut w, &trip), 0);
+    let mut w = Workspace::open(w.into_store()).unwrap();
+    assert_eq!(views_on(&mut w, &trip), 0);
+}
+
+#[test]
+fn a_view_returns_with_its_table_when_its_page_came_back_first() {
+    let (mut w, area, _) = private_page("Trip");
+    let plan = page(&mut w, &area, "Plan");
+    let costs = table_in_area(&mut w, &area, "Costs");
+    let show = Mutation::AddTableView {
+        page: plan.clone(),
+        after: None,
+        table: costs.clone(),
+        title: String::new(),
+        tabs: Vec::new(),
+    };
+    apply(&mut w, show).unwrap();
+    let delete = Mutation::DeletePage { page: plan.clone() };
+    let page_gone = apply(&mut w, delete).unwrap().action;
+    let delete = Mutation::DeleteTable {
+        block: costs.clone(),
+    };
+    let table_gone = apply(&mut w, delete).unwrap().action;
+    w.revert(&owner(), &[page_gone]).unwrap();
+    assert_eq!(views_on(&mut w, &plan), 0);
+    let back = w.revert(&owner(), &[table_gone]).unwrap().action;
+    assert_eq!(views_on(&mut w, &plan), 1);
+    assert_eq!(w.table_views(&costs).unwrap().len(), 1);
+    w.revert(&owner(), &[back]).unwrap();
+    assert_eq!(views_on(&mut w, &plan), 0);
+    let mut w = Workspace::open(w.into_store()).unwrap();
+    assert_eq!(views_on(&mut w, &plan), 0);
 }

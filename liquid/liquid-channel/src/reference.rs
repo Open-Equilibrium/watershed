@@ -48,6 +48,8 @@ commands! {
     "table read" => " <table>", ["table"], [], [];
     "table rows" => " <table> [--where field=value] [--sort field[:desc]] [--limit n] [--cursor c]",
         ["table"], ["where", "sort", "limit", "cursor"], [];
+    "view rows" => " <view> [--tab name] [--where column=value] [--sort column[:desc]] [--limit n] [--cursor c]",
+        ["view"], ["tab", "where", "sort", "limit", "cursor"], [];
     "row add" => " <table> [--set field=value]...", ["table"], ["set"], [];
     "row set" => " <table> <row> [--set field=value]...", ["table", "row"], ["set"], [];
     "row rm" => " <table> <row>", ["table", "row"], [], [];
@@ -102,8 +104,10 @@ const TABLES: &str = "\
 Rows are read with table rows (filters, sorts, a limit and a cursor) and changed with row add, row set and row rm.
 A row can have a Page of its own with more text: table rows then gives its id as \"page\", and page read takes that id or the row's id. A row Page belongs to its row: it has no title of its own and is not listed by pages.
 table rows returns a cursor while more rows remain: pass it back as --cursor to read the next page.
+A Table can give its rows IDs such as APP-142 (a field of the kind id, which cannot be set): use one wherever a command takes a row or a row's Page.
 A Table's fields are named by their name or id in --set field=value and --where field=value.
-table read <table> returns its fields (name, kind, the option names of a select, and the formula text where there is one) and the Views that show it.
+table read <table> returns its fields (name, kind, the prefix of an id, the option names of a select, and the formula text where there is one) and the Views that show it.
+A View can show the rows of several Tables. view rows <view> reads them as its tab does, also for a View of one Table: each row names its table and its cells by column. Change a row with row set in its own table. incomplete is true when the View has Tables you may not read: their rows, counts and names are left out.
 ";
 
 const WORKFLOW: &str = "\
@@ -144,7 +148,7 @@ pub fn usage_line() -> String {
 
 fn topic_of(name: &str) -> &'static str {
     match name.split(' ').next() {
-        Some("table" | "tables" | "row") => "tables",
+        Some("table" | "tables" | "row" | "view") => "tables",
         Some("app" | "apps") => "apps",
         _ => "workspace",
     }

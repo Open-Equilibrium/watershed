@@ -9,6 +9,19 @@ import '../rust/api/database.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'row_id.dart';
+
+const addableFields = [
+  BridgeFieldKind.text,
+  BridgeFieldKind.number,
+  BridgeFieldKind.select,
+  BridgeFieldKind.date,
+  BridgeFieldKind.checkbox,
+  BridgeFieldKind.file,
+  BridgeFieldKind.formula,
+  BridgeFieldKind.button,
+  BridgeFieldKind.link,
+];
 
 String fieldKindName(BridgeFieldKind kind) => switch (kind) {
   .text => 'Text',
@@ -20,6 +33,8 @@ String fieldKindName(BridgeFieldKind kind) => switch (kind) {
   .formula => 'Formula',
   .button => 'Button',
   .link => 'Link',
+  .agent => 'Agent',
+  .id => 'ID',
 };
 
 IconData fieldKindIcon(BridgeFieldKind kind) => switch (kind) {
@@ -32,12 +47,15 @@ IconData fieldKindIcon(BridgeFieldKind kind) => switch (kind) {
   .formula => LucideIcons.functionSquare,
   .link => LucideIcons.link,
   .button => LucideIcons.mousePointerClick,
+  .agent => LucideIcons.bot,
+  .id => LucideIcons.barcode,
 };
 
 class const FieldPanel({
   super.key,
   required final Future<void> Function(String name, BridgeFieldKind kind) onAdd,
   required final VoidCallback onClose,
+  final NewId? ids,
 }) extends StatefulWidget {
   static const _rowHeight = WsMetrics.rowMenu;
   static const _labelHeight = 22.0;
@@ -47,7 +65,7 @@ class const FieldPanel({
       _rowHeight +
       2 * WsMetrics.space1 +
       _labelHeight +
-      BridgeFieldKind.values.length * _rowHeight;
+      (addableFields.length + 1) * _rowHeight;
 
   @override
   State<FieldPanel> createState() => _FieldPanelState();
@@ -62,6 +80,12 @@ class _FieldPanelState() extends State<FieldPanel> {
   var _kind = BridgeFieldKind.text;
 
   var _adding = false;
+  var _numbering = false;
+
+  List<BridgeFieldKind> get _kinds => [
+    ...addableFields,
+    if (widget.ids != null) .id,
+  ];
 
   @override
   void initState() {
@@ -77,6 +101,7 @@ class _FieldPanelState() extends State<FieldPanel> {
   }
 
   Future<void> _add(BridgeFieldKind kind) async {
+    if (kind == .id) return setState(() => _numbering = true);
     if (_adding) return;
     _adding = true;
     final name = _name.text.trim();
@@ -89,10 +114,10 @@ class _FieldPanelState() extends State<FieldPanel> {
   }
 
   Picker get _picker => Picker(
-    count: BridgeFieldKind.values.length,
-    chosen: BridgeFieldKind.values.indexOf(_kind),
-    onChoose: (index) => setState(() => _kind = BridgeFieldKind.values[index]),
-    onTake: (index) => unawaited(_add(.values[index])),
+    count: _kinds.length,
+    chosen: _kinds.indexOf(_kind),
+    onChoose: (index) => setState(() => _kind = _kinds[index]),
+    onTake: (index) => unawaited(_add(_kinds[index])),
     field: _name,
     onEscape: widget.onClose,
     width: 250,
@@ -101,7 +126,19 @@ class _FieldPanelState() extends State<FieldPanel> {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    const kinds = BridgeFieldKind.values;
+    final kinds = _kinds;
+    if (widget.ids case final ids? when _numbering) {
+      final name = _name.text.trim();
+      return IdForm(
+        id: ids,
+        name: name.isEmpty ? fieldKindName(.id) : name,
+        onKind: () {
+          setState(() => _numbering = false);
+          afterBuild(_focus.requestFocus);
+        },
+        onClose: widget.onClose,
+      );
+    }
     return KeyedSubtree(
       key: const Key('field panel'),
       child: _picker.menu(
@@ -148,6 +185,7 @@ class const FieldPanelPortal({
   required final LayerLink plus,
   required final Rect? anchor,
   required final Future<void> Function(String name, BridgeFieldKind kind) onAdd,
+  required final NewId? Function() ids,
   required final Widget child,
 }) extends StatelessWidget {
   @override
@@ -175,7 +213,11 @@ class const FieldPanelPortal({
               groupId: panel,
               onTapOutside: (_) => panel.hide(),
               child: TextFieldTapRegion(
-                child: FieldPanel(onAdd: onAdd, onClose: panel.hide),
+                child: FieldPanel(
+                  onAdd: onAdd,
+                  onClose: panel.hide,
+                  ids: ids(),
+                ),
               ),
             ),
           ),

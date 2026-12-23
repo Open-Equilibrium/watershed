@@ -3,10 +3,12 @@ import 'package:liquid/src/agent/session_card_settings.dart';
 import 'package:liquid/src/entry_switch.dart';
 import 'package:liquid/src/format.dart';
 import 'package:liquid/src/rust/api/details.dart';
+import 'package:liquid/src/rust/api/usage.dart';
 
 import 'card_harness.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
+import 'usage_kit.dart';
 
 BridgeUsageWindow windowOf(String label, int remaining) =>
     BridgeUsageWindow(label: label, remainingPercent: remaining);
@@ -104,5 +106,72 @@ void main() {
     expect(answers(), ['access claudeAgent true']);
     expectNone(find.text('Show agent usage?'));
     expectOne(find.text('5-hour'));
+  });
+
+  testWidgets('an agent sent through a hub shows what the hub\'s accounts '
+      'have left together', (tester) async {
+    BridgeProviderLimits pooled(String email, double used) => limitsOf(
+      instance: email,
+      email: email,
+      windows: [
+        BridgeUsageWindow(
+          id: 'five_hour',
+          kind: 'session',
+          label: 'Session',
+          usedPercent: used,
+          remainingPercent: (100 - used).round(),
+        ),
+      ],
+      source: hubOf(account: email),
+    );
+    await pumpCard(
+      tester,
+      session: FakeSession()
+        ..chosen = choiceOf('claude-opus-5-5')
+        ..limits = const BridgeUsageLimits(
+          needsAccess: false,
+          notice: 'No login.',
+          windows: [],
+        )
+        ..sources = [
+          limitsOf(
+            instance: choiceOf('claude-opus-5-5').instance,
+            endpoint: 'https://hub.example.com',
+            notice: 'No login.',
+          ),
+          pooled('a@b.c', 20),
+          pooled('b@b.c', 40),
+        ],
+      settings: usageShown,
+    );
+    expectOne(find.text('Session'));
+    expectOne(find.text('70%'));
+    expectNone(find.text('Unavailable'));
+  });
+
+  testWidgets('a quota source of the agent adds its windows to the card', (
+    tester,
+  ) async {
+    final chosen = choiceOf('claude-opus-5-5');
+    await pumpCard(
+      tester,
+      session: FakeSession()
+        ..chosen = chosen
+        ..sources = [
+          limitsOf(
+            name: 'Shared key',
+            windows: [windowOf('Daily', 35)],
+            source: quotaOf(instance: chosen.instance),
+          ),
+          limitsOf(
+            name: 'Other key',
+            windows: [windowOf('Daily', 5)],
+            source: quotaOf(instance: 'other'),
+          ),
+        ],
+      settings: usageShown,
+    );
+    expectOne(find.text('Daily · Shared key'));
+    expectNone(find.text('Daily · Other key'));
   });
 }

@@ -1,15 +1,16 @@
 use std::collections::BTreeSet;
 
+use meta_harness_core::Change;
+
 use super::capability_sets::only;
 use super::space::{Space, every_entry};
 use super::t3::{Home, start, stop};
 use crate::api::capabilities::{
-    BridgeBlock, BridgeBlockReport, BridgeBlockState, BridgeCapabilities, BridgeFollows,
-    BridgeSentBlock,
+    BridgeBlock, BridgeBlockReport, BridgeBlockState, BridgeCapabilities, BridgeFollows, BridgeSent,
 };
 use crate::api::handoff::BridgeConfigKind;
 use crate::api::replica::LiquidWorkspace;
-use crate::api::session::AgentHost;
+use crate::api::session::{AgentHost, run};
 
 const MAIL: &str = "{\"command\": \"mail-mcp\", \"args\": [], \"env\": {}}";
 
@@ -37,8 +38,8 @@ fn blocks(held: &BridgeCapabilities) -> Vec<BridgeBlock> {
     instructions.chain(skills).chain(servers).collect()
 }
 
-fn reads(desired: &BridgeCapabilities) -> Vec<BridgeSentBlock> {
-    desired.sent.clone().unwrap().blocks
+fn reads(desired: &BridgeCapabilities) -> BridgeSent {
+    desired.sent.clone().unwrap()
 }
 
 fn list<const N: usize>(names: [&str; N]) -> BTreeSet<String> {
@@ -74,12 +75,17 @@ impl Host {
         host
     }
 
-    fn send(&self, workspace: &str, desired: BridgeCapabilities, leave: Vec<BridgeBlock>) {
+    fn follow(&self, workspace: &str) -> BridgeFollows {
         let follows = BridgeFollows {
             workspace: workspace.into(),
             name: workspace.into(),
         };
         self.host.capabilities_follow(follows.clone()).unwrap();
+        follows
+    }
+
+    fn send(&self, workspace: &str, desired: BridgeCapabilities, leave: Vec<BridgeBlock>) {
+        let follows = self.follow(workspace);
         self.host
             .capabilities_apply_in(&self.home.0, follows, desired, [Vec::new(), leave])
             .unwrap();
@@ -87,6 +93,16 @@ impl Host {
 
     fn held(&self) -> BTreeSet<String> {
         names(&self.host.capabilities_current().unwrap())
+    }
+
+    fn remove(&self, name: &str) {
+        let removed = Change::McpServer {
+            name: name.into(),
+            server: None,
+        };
+        let host = &self.host.host;
+        let number = run(host.propose("Edited on the host", vec![removed])).unwrap();
+        run(host.approve(number)).unwrap();
     }
 
     fn text(&self, name: &str) -> String {
@@ -106,10 +122,11 @@ impl Host {
         space: &LiquidWorkspace,
         mut desired: BridgeCapabilities,
     ) -> BTreeSet<String> {
+        self.follow(&space.capabilities().unwrap().area);
         let current = self.host.capabilities_current().unwrap();
         let wanted = names(&desired);
         let plan = space
-            .capabilities_for_host(blocks(&current), current.sent, reads(&desired))
+            .capabilities_for_host(blocks(&current), current.sent, reads(&desired), Vec::new())
             .unwrap();
         let kept = plan.leave.iter().map(|block| block.name.clone()).collect();
         desired.sent = Some(plan.sent);
@@ -247,6 +264,61 @@ fn undoing_a_take_over_and_its_rename_keeps_the_item_only_where_it_was() {
     stop(mac.service);
 }
 
+fn take_mail(space: &LiquidWorkspace, laptop: &Host) {
+    let mail = BridgeBlockReport {
+        kind: BridgeConfigKind::McpServer,
+        name: "mail".into(),
+        state: BridgeBlockState::Differs,
+        error: None,
+        host_text: Some(laptop.text("mail")),
+        host_files: None,
+    };
+    space.capabilities_take_over("Laptop".into(), mail).unwrap();
+    laptop.sync(space);
+}
+
+#[test]
+fn an_undone_take_over_keeps_no_other_item_that_got_its_name() {
+    let space = Space::new("sent-reused");
+    let laptop = Host::holding("sent-reused", add, "mail");
+    let notes = add(&space, "notes");
+    let mail = add_other(&space, "mail");
+    laptop.sync(&space);
+    take_mail(&space, &laptop);
+    space.capabilities_delete(mail).unwrap();
+    space.capabilities_rename(notes, "mail".into()).unwrap();
+    laptop.sync(&space);
+    assert_eq!(laptop.held(), list(["mail"]));
+    let renamed = laptop.text("mail");
+    let entries = space.entries(every_entry());
+    let all = entries.into_iter().take(3).flat_map(|entry| entry.actions);
+    assert!(!space.revert(all.collect()).unwrap().conflict);
+    assert_eq!(laptop.sync(&space), list([]));
+    assert_eq!(laptop.held(), list(["mail", "notes"]));
+    assert_ne!(laptop.text("mail"), renamed);
+    stop(laptop.service);
+}
+
+#[test]
+fn an_item_like_one_a_host_has_again_by_itself_leaves_it_there_when_undone() {
+    let space = Space::new("sent-alike");
+    let laptop = Host::holding("sent-alike", add, "mail");
+    add(&space, "notes");
+    let mail = add_other(&space, "mail");
+    laptop.sync(&space);
+    take_mail(&space, &laptop);
+    space.undo().unwrap();
+    space.capabilities_delete(mail).unwrap();
+    add(&space, "mail");
+    laptop.sync(&space);
+    while names(&space.capabilities_export().unwrap()).contains("mail") {
+        assert!(space.undo().unwrap());
+    }
+    laptop.sync(&space);
+    assert_eq!(laptop.held(), list(["mail", "notes"]));
+    stop(laptop.service);
+}
+
 #[test]
 fn a_host_without_a_record_loses_nothing_that_is_no_longer_wanted() {
     let space = Space::new("sent-unknown");
@@ -329,7 +401,12 @@ fn undoing_a_deletion_and_then_the_take_over_leaves_the_item_on_its_host() {
     assert!(!space.revert(last.collect()).unwrap().conflict);
     let current = laptop.host.capabilities_current().unwrap();
     let plan = space
-        .capabilities_for_host(blocks(&current), current.sent.clone(), reads(&read_before))
+        .capabilities_for_host(
+            blocks(&current),
+            current.sent.clone(),
+            reads(&read_before),
+            Vec::new(),
+        )
         .unwrap();
     assert_eq!(Some(plan.sent), current.sent);
     laptop.sync(&space);
@@ -405,5 +482,138 @@ fn what_changes_while_it_is_sent_leaves_the_host_or_stays_as_if_it_had_been_sent
     let kept = read(&|| space.capabilities_delete(notes.clone()).unwrap());
     assert_eq!(kept, list(["github"]));
     assert_eq!(laptop.held(), list(["github", "Review"]));
+    stop(laptop.service);
+}
+
+fn set_text(space: &LiquidWorkspace, name: &str, text: &str) {
+    let code = server(space, name);
+    space.capabilities_set_code_text(code, text.into()).unwrap();
+}
+
+fn differing(host: &Host, space: &LiquidWorkspace, name: &str) -> BridgeBlockReport {
+    let compared = host.host.capabilities_compare(
+        space.capabilities().unwrap().area,
+        space.capabilities_export().unwrap(),
+    );
+    let mut blocks = compared.unwrap().blocks.into_iter();
+    let found = blocks.find(|block| block.name == name).unwrap();
+    assert_eq!(found.state, BridgeBlockState::Differs);
+    found
+}
+
+#[test]
+fn undoing_the_take_over_of_a_differing_item_leaves_the_hosts_own_text_until_a_choice() {
+    let space = Space::new("sent-differs");
+    let laptop = Host::holding("sent-differs", add_other, "github");
+    let mac = Host::new("sent-differs-mac");
+    let own = laptop.text("github");
+    add(&space, "github");
+    for host in [&laptop, &mac] {
+        host.sync(&space);
+    }
+    let older = mac.text("github");
+    assert_ne!(own, older);
+    let take = |name: &str| {
+        let found = differing(&laptop, &space, "github");
+        space.capabilities_take_over(name.into(), found).unwrap();
+    };
+    let both = || {
+        for host in [&laptop, &mac] {
+            host.sync(&space);
+        }
+        (laptop.text("github"), mac.text("github"))
+    };
+    take("Laptop");
+    assert_eq!(both(), (own.clone(), own.clone()));
+    assert!(space.undo().unwrap());
+    for _ in 0..2 {
+        assert_eq!(both(), (own.clone(), older.clone()));
+        differing(&laptop, &space, "github");
+    }
+
+    take("Laptop");
+    both();
+    set_text(&space, "github", "{\"command\": \"newer\"}");
+    let (newer, _) = both();
+    assert!(newer.contains("newer"));
+    assert!(space.undo().unwrap());
+    assert_eq!(both(), (own.clone(), own.clone()));
+    assert!(space.undo().unwrap());
+    assert_eq!(both(), (own, older));
+    stop(laptop.service);
+    stop(mac.service);
+}
+
+#[test]
+fn undoing_the_take_over_of_a_deletion_leaves_the_item_missing_where_it_was_deleted() {
+    let space = Space::new("sent-missing");
+    let laptop = Host::new("sent-missing");
+    let mac = Host::new("sent-missing-mac");
+    add(&space, "github");
+    add(&space, "notes");
+    let sync = || {
+        for host in [&laptop, &mac] {
+            host.sync(&space);
+        }
+        (laptop.held(), mac.held())
+    };
+    sync();
+    laptop.remove("github");
+    let found = differing(&laptop, &space, "github");
+    assert_eq!(found.host_text, None);
+    space
+        .capabilities_take_over("Laptop".into(), found)
+        .unwrap();
+    assert_eq!(sync(), (list(["notes"]), list(["notes"])));
+    let late = Host::new("sent-missing-late");
+    late.sync(&space);
+    assert!(space.undo().unwrap());
+    for _ in 0..2 {
+        assert_eq!(sync(), (list(["notes"]), list(["github", "notes"])));
+        differing(&laptop, &space, "github");
+    }
+    late.sync(&space);
+    assert_eq!(late.held(), list(["github", "notes"]));
+    stop(laptop.service);
+    stop(mac.service);
+    stop(late.service);
+}
+
+#[test]
+fn a_host_back_from_another_workspace_keeps_its_own_text_when_a_take_over_is_undone() {
+    let space = Space::new("sent-back");
+    let other = Space::new("sent-back-other");
+    let laptop = Host::holding("sent-back", add_other, "github");
+    let own = laptop.text("github");
+    add(&space, "github");
+    add(&space, "notes");
+    add(&other, "mail");
+    laptop.sync(&space);
+    let away = || {
+        laptop.sync(&other);
+        assert_eq!(laptop.held(), list(["github", "mail", "notes"]));
+        assert_eq!(laptop.text("github"), own);
+    };
+    for undone_while_away in [true, false] {
+        let found = differing(&laptop, &space, "github");
+        space
+            .capabilities_take_over("Laptop".into(), found)
+            .unwrap();
+        laptop.sync(&space);
+        away();
+        if !undone_while_away {
+            laptop.sync(&space);
+        }
+        assert!(space.undo().unwrap());
+        for _ in 0..2 {
+            laptop.sync(&space);
+            assert_eq!(laptop.text("github"), own);
+            differing(&laptop, &space, "github");
+        }
+    }
+    away();
+    space.capabilities_delete(server(&space, "notes")).unwrap();
+    laptop.sync(&space);
+    assert_eq!(laptop.held(), list(["github", "mail"]));
     stop(laptop.service);
 }

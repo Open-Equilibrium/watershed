@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
@@ -44,12 +45,6 @@ Rect? editableCaretRect(GlobalKey field, TextEditingController text) {
   return null;
 }
 
-void revealEditableCaret(GlobalKey field, TextEditingController text) {
-  if (_laidOutEditable(field) case final editable?) {
-    editable.showOnScreen(rect: _localCaret(editable, text));
-  }
-}
-
 RenderEditable? _laidOutEditable(GlobalKey field) {
   final editable = _renderEditable(field.currentContext?.findRenderObject());
   return editable != null && editable.attached && editable.hasSize
@@ -87,7 +82,7 @@ class PageViews(final WorkspaceState state, final String page)
       final answer = await state.read(
         query(.views, page: page, start: start, limit: limit),
       );
-      if (!answer.arranged) await _readFloors(answer.views);
+      if (!answer.arranged) await _readFloors(start, answer.views);
       return (answer.count, answer.arranged, answer.views);
     },
     _report,
@@ -114,18 +109,30 @@ class PageViews(final WorkspaceState state, final String page)
     return heights.fold<double>(0, (top, height) => top + (height ?? average));
   }
 
-  Future<void> _readFloors(List<BridgeView> views) async {
+  final _floorsRead = <int>{};
+
+  String _floorsKey(int start) => 'flow heights/$page/$start';
+
+  static String _short(String view) =>
+      view.substring(math.max(0, view.length - 8));
+
+  Future<void> _readFloors(int start, List<BridgeView> views) async {
+    if (!_floorsRead.add(start)) return;
+    final String? kept;
+    try {
+      kept = await state.workspace.remembered(key: _floorsKey(start));
+    } on Object {
+      return;
+    }
+    final heights = {
+      for (final one in (kept ?? '').split(' '))
+        if (one.split(':') case [final view, final height])
+          view: ?double.tryParse(height),
+    };
     for (final view in views) {
-      if (_floors.containsKey(view.id)) continue;
-      try {
-        final kept = double.tryParse(
-          await state.workspace.remembered(key: 'flow height/${view.id}') ?? '',
-        );
-        if (kept == null) continue;
-        _floors.putIfAbsent(view.id, () => kept);
-        _floorsKept.putIfAbsent(view.id, () => kept);
-      } on Object {
-        return;
+      if (heights[_short(view.id)] case final height?) {
+        _floors.putIfAbsent(view.id, () => height);
+        _floorsKept.putIfAbsent(view.id, () => height);
       }
     }
   }
@@ -141,11 +148,21 @@ class PageViews(final WorkspaceState state, final String page)
 
   void _keep() {
     if (_disposed) return;
+    final starts = <int>{};
     for (final MapEntry(key: view, :value) in _floors.entries) {
       if (_floorsKept[view] == value) continue;
       _floorsKept[view] = value;
+      if (indexOf(view) case final at?) starts.add(at - at % windowItems);
+    }
+    for (final start in starts) {
+      final heights = [
+        for (var at = start; at < start + windowItems; at++)
+          if (peek(at) case final view?)
+            if (floorOf(view.id) case final height?)
+              '${_short(view.id)}:${height.round()}',
+      ];
       state.workspace
-          .remember(key: 'flow height/$view', value: value.round().toString())
+          .remember(key: _floorsKey(start), value: heights.join(' '))
           .ignore();
     }
   }

@@ -3,12 +3,16 @@ mod common;
 
 use common::{KEY, Replica, apply, create, edit, owner, page, section};
 use liquid_core::{
-    AgentProfileId, AttachmentId, Created, Document, Error, Found, Mutation, Operation, Origin,
-    PageId, Purge, Request, SourceId, Store, Template, Write,
+    AgentProfileId, AttachmentId, BlockId, Created, Document, Error, Found, KeptKind,
+    MAX_KEPT_ROWS, MemoryStore, Mutation, Operation, Origin, PageId, Purge, Request, SourceId,
+    Store, Template, Write,
 };
 use liquid_storage::Sqlite;
 use rusqlite::Connection;
-use std::{fs, path::PathBuf};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
 fn path() -> PathBuf {
     let home = PathBuf::from(std::env::var_os("WATERSHED_TEST_USER_HOME").unwrap());
@@ -66,6 +70,21 @@ fn encrypted_replica_is_searchable_after_compaction() {
     apply(&mut db, edit(&p, &b, 1001, 0, " Porto by train"));
     let mut sql = db.into_store();
     sql.remember("recent", Some("p"), 1).unwrap();
+    assert_eq!(
+        sql.remembered_under("rec").unwrap(),
+        [("recent".into(), "p".into())]
+    );
+    assert!(sql.remembered_under("p").unwrap().is_empty());
+    sql.remember("cut\0short", Some("q"), 9).unwrap();
+    for prefix in ["cut", "cut\0", "cut\0short"] {
+        assert_eq!(sql.remembered_under(prefix).unwrap().len(), 1, "{prefix:?}");
+    }
+    let several = ["one", "two"].map(|key| liquid_core::Write::Remember {
+        key: key.into(),
+        value: Some(key.into()),
+    });
+    sql.migrate(&several).unwrap();
+    assert_eq!(sql.remembered("two").unwrap().as_deref(), Some("two"));
     assert_eq!(sql.index_version().unwrap(), liquid_core::INDEX_VERSION);
     assert_eq!(sql.text_entries().unwrap()[0].1.as_ref(), Some(&p));
     let wal = fs::read(path().with_extension("db-wal")).unwrap();
@@ -100,6 +119,151 @@ fn encrypted_replica_is_searchable_after_compaction() {
         db.search("lisb", Found::Page, 10).unwrap()[0].text,
         "Lisbon"
     );
+}
+
+fn copy_of_the_files(name: &str) -> Sqlite {
+    let copy = path().with_extension(name);
+    for end in ["", "-wal"] {
+        let named = |path: &Path| PathBuf::from(format!("{}{end}", path.display()));
+        fs::copy(named(&path()), named(&copy)).unwrap();
+    }
+    Sqlite::open(&copy, &KEY).unwrap()
+}
+
+#[test]
+fn a_very_large_change_is_saved_whole_and_loses_no_edit() {
+    let mut db = create(&path());
+    let p = page(&mut db);
+    let b = section(&mut db, &p);
+    let document = Document::Page(p.clone());
+    let small = "s".repeat(5_000);
+    let large = "L".repeat(10_000);
+    let shown = |db: &mut Replica| db.section(&p, &b).unwrap().unwrap()[0].text();
+    let saved = |sql: &mut Sqlite| sql.chunks(&document).unwrap().len();
+    apply(&mut db, edit(&p, &b, 1, 0, &small));
+    let mut sql = db.into_store();
+    let before = saved(&mut sql);
+    assert!(before > 1);
+
+    let mut other = Replica::open(copy_of_the_files("other")).unwrap();
+    apply(&mut other, edit(&p, &b, 1, 0, "elsewhere "));
+    let chunk = other.into_store().chunks(&document).unwrap().pop().unwrap();
+
+    drop(sql);
+    keyed()
+        .execute_batch(
+            "CREATE TRIGGER stop AFTER INSERT ON actions
+             BEGIN SELECT RAISE(ROLLBACK, 'stopped'); END",
+        )
+        .unwrap();
+    let mut db = reopen();
+    let paste = || Request {
+        actor: owner(),
+        origin: Origin::Ui,
+        mutation: edit(&p, &b, 5_001, 0, &large),
+    };
+    let refused = db.apply(paste());
+    assert!(matches!(refused, Err(Error::Storage(e)) if e.contains("stopped")));
+    assert_eq!(shown(&mut db), small);
+    let mut sql = db.into_store();
+    assert_eq!(saved(&mut sql), before);
+    drop(sql);
+    keyed().execute_batch("DROP TRIGGER stop").unwrap();
+    let mut db = reopen();
+    assert_eq!(shown(&mut db), small);
+
+    db.apply(paste()).unwrap();
+    let mut stopped = copy_of_the_files("stopped");
+    assert_eq!(saved(&mut stopped), 1);
+    let mut stopped = Replica::open(stopped).unwrap();
+    assert_eq!(shown(&mut stopped), format!("{small}{large}"));
+
+    apply(&mut db, edit(&p, &b, 15_001, 0, " end"));
+    let mut sql = db.into_store();
+    assert_eq!(saved(&mut sql), 2);
+    sql.migrate(&[Write::Append {
+        document: document.clone(),
+        chunk,
+    }])
+    .unwrap();
+    drop(sql);
+    let mut db = reopen();
+    assert_eq!(shown(&mut db), format!("elsewhere {small}{large} end"));
+    db.undo(&owner()).unwrap().unwrap();
+    let undone = shown(&mut db);
+    let whole_edits = [String::new(), small.clone(), format!("{small}{large}")];
+    let left = undone.strip_prefix("elsewhere ").unwrap();
+    assert!(whole_edits.iter().any(|kept| kept == left));
+    db.redo(&owner()).unwrap().unwrap();
+    let again = shown(&mut db);
+    assert!(again.contains("elsewhere "));
+    assert!(again.replace("elsewhere ", "") == format!("{small}{large} end"));
+}
+
+fn keep(kind: KeptKind, id: impl ToString, value: Option<&str>) -> Write {
+    Write::Keep {
+        kind,
+        id: id.to_string(),
+        value: value.map(str::to_owned),
+    }
+}
+
+fn what_is_kept_is_refused_at_the_limit_and_never_dropped(store: &mut impl Store) {
+    let (start, assigned) = (KeptKind::Start, KeptKind::Assigned);
+    let first = ["b", "a"].map(|id| keep(start, id, Some("asked")));
+    store.migrate(&first).unwrap();
+    store.migrate(&[keep(start, "b", Some("sent"))]).unwrap();
+    let pair = |id: &str, value: &str| (id.to_owned(), value.to_owned());
+    let waiting = [pair("b", "sent"), pair("a", "asked")];
+    assert_eq!(store.kept_under(start, "").unwrap(), waiting);
+    assert_eq!(store.kept(start, "b").unwrap().as_deref(), Some("sent"));
+    assert_eq!(store.kept(assigned, "b").unwrap(), None);
+    assert_eq!(store.kept_under(start, "a").unwrap(), waiting[1..]);
+
+    let fill: Vec<Write> = (2..MAX_KEPT_ROWS)
+        .map(|n| keep(assigned, n, Some("done")))
+        .collect();
+    store.migrate(&fill).unwrap();
+    let document = Document::Table(BlockId::new().unwrap());
+    let chunk = b"changed".to_vec();
+    let with_a_document = [
+        Write::Append {
+            document: document.clone(),
+            chunk,
+        },
+        keep(start, "c", Some("asked")),
+        keep(KeptKind::Armed, "c", Some("print")),
+    ];
+    let refused = store.migrate(&with_a_document);
+    assert!(matches!(refused, Err(Error::Refused(_))), "{refused:?}");
+    assert!(store.chunks(&document).unwrap().is_empty());
+    assert_eq!(store.kept_under(start, "").unwrap(), waiting);
+
+    assert_eq!(store.kept(KeptKind::Armed, "c").unwrap(), None);
+    let apart = keep(KeptKind::Armed, "a", Some("print"));
+    store.migrate(&[apart]).unwrap();
+
+    let settled = [keep(assigned, "b", Some("done")), keep(start, "b", None)];
+    store.migrate(&settled).unwrap();
+    assert_eq!(store.kept_under(start, "").unwrap(), waiting[1..]);
+    assert_eq!(
+        store.kept_under(assigned, "").unwrap().len(),
+        MAX_KEPT_ROWS - 1
+    );
+    store.migrate(&[keep(start, "a", None)]).unwrap();
+    store.migrate(&with_a_document).unwrap();
+    assert_eq!(store.chunks(&document).unwrap().len(), 1);
+    store.remember("draft", Some("held"), 1).unwrap();
+    store.remember("tab", Some("held"), 1).unwrap();
+    assert_eq!(store.remembered_under("").unwrap().len(), 1);
+    assert_eq!(store.kept_under(start, "").unwrap(), [pair("c", "asked")]);
+}
+
+#[test]
+fn both_stores_refuse_to_keep_more_than_the_limit_and_drop_nothing() {
+    what_is_kept_is_refused_at_the_limit_and_never_dropped(&mut MemoryStore::default());
+    what_is_kept_is_refused_at_the_limit_and_never_dropped(&mut store());
+    assert_eq!(store().kept_under(KeptKind::Start, "").unwrap().len(), 1);
 }
 
 #[test]
@@ -298,6 +462,46 @@ fn a_read_through_host_survives_a_reopen_until_it_is_cleared_or_its_source_is_re
     store().migrate(&[Write::Remove { document }]).unwrap();
     assert_eq!(store().read_through(&source).unwrap(), None);
     assert_eq!(store().source_path(&source).unwrap(), None);
+}
+
+#[test]
+fn text_an_undo_or_a_restore_brought_back_is_still_known_after_a_reopen() {
+    let mut db = create(&path());
+    let p = page(&mut db);
+    let block = section(&mut db, &p);
+    let shown = |db: &mut Replica| -> String {
+        let paragraphs = db.section(&p, &block).unwrap().unwrap();
+        paragraphs
+            .iter()
+            .map(|paragraph| paragraph.text())
+            .collect()
+    };
+    let beside = |db: &mut Replica, at: usize, text: &str| {
+        db.apply(Request {
+            actor: owner(),
+            origin: Origin::Cli,
+            mutation: edit(&p, &block, at, 0, text),
+        })
+        .unwrap();
+    };
+    beside(&mut db, 1, "!");
+    let one = apply(&mut db, edit(&p, &block, 1, 0, "one ")).action;
+    beside(&mut db, 1, "?");
+    let two = apply(&mut db, edit(&p, &block, 6, 0, "two ")).action;
+    beside(&mut db, 11, ".");
+    apply(&mut db, edit(&p, &block, 1, 5, ""));
+    let whole = db.undo(&owner()).unwrap().unwrap().action;
+    assert_eq!(shown(&mut db), "?one two !.");
+    apply(&mut db, edit(&p, &block, 1, 11, ""));
+    db.restore(&owner(), &p, &whole).unwrap();
+    assert_eq!(shown(&mut db), "?one two !.");
+    drop(db);
+    let mut db = reopen();
+    beside(&mut db, 12, "…");
+    db.revert(&owner(), &[two]).unwrap();
+    assert_eq!(shown(&mut db), "?one !.…");
+    db.revert(&owner(), &[one]).unwrap();
+    assert_eq!(shown(&mut db), "?!.…");
 }
 
 #[test]

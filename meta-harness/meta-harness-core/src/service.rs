@@ -10,7 +10,7 @@ use futures_util::{SinkExt, StreamExt};
 use serde::Serialize;
 use serde_json::{Value, json};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::{Mutex, Semaphore, mpsc};
+use tokio::sync::{Mutex, OwnedSemaphorePermit, Semaphore, mpsc};
 use tokio::task::{AbortHandle, JoinHandle};
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
@@ -30,11 +30,12 @@ pub(crate) mod tools;
 use crate::api::{
     self, Call, Checkout, HostCall, HostsCall, ProjectCall, Reply, Stream, ThreadCall,
 };
+use crate::backlog::{self, MOST_BYTES};
 use crate::config::{Homes, provider_instances};
 use crate::hosts::{self, Access, Links};
 use crate::store::{Store, now_ms};
 
-use crate::util::IDLE;
+use crate::remote::traffic::{Counted, Heard, Line};
 use crate::{AcpAgent, AgentEvent, Host, HostConfig, Project, Thread, ThreadEvent, Watch};
 use admit::{Admission, Caller, Listener, admit, header, revoked};
 
@@ -43,6 +44,7 @@ pub const CONNECTION_FILE: &str = "connection.json";
 const OUTGOING: usize = 256;
 
 const FOLLOWED: usize = 32;
+const RESTING: usize = 3;
 
 const HANDSHAKES: usize = 32;
 
@@ -318,7 +320,11 @@ async fn serve(
     };
     let Ok(Ok(mut socket)) = tokio::time::timeout(
         HANDSHAKE,
-        tokio_tungstenite::accept_hdr_async_with_config(socket, check, Some(api::socket_config())),
+        tokio_tungstenite::accept_hdr_async_with_config(
+            Counted::new(socket),
+            check,
+            Some(api::socket_config()),
+        ),
     )
     .await
     else {
@@ -333,6 +339,7 @@ async fn serve(
                 caller,
                 projects: Mutex::default(),
                 threads: Mutex::default(),
+                told: Mutex::default(),
                 previews: preview::Previews::default(),
                 viewers: browser::Viewers::default(),
             });
@@ -353,18 +360,18 @@ async fn serve(
 }
 
 async fn converse(
-    socket: tokio_tungstenite::WebSocketStream<TcpStream>,
+    socket: tokio_tungstenite::WebSocketStream<Counted<TcpStream>>,
     session: Arc<Session>,
     owner: Option<String>,
     mut stopping: tokio::sync::watch::Receiver<bool>,
     mut revocations: tokio::sync::broadcast::Receiver<String>,
 ) {
-    let (mut sink, mut frames) = socket.split();
-    let (out, mut outgoing) = mpsc::channel::<Message>(OUTGOING);
+    let (mut sink, mut line) = Line::split(socket);
+    let (out, mut outgoing) = Outgoing::new();
     let mut tasks = tokio::task::JoinSet::new();
     let stopped = stopping.clone();
     tasks.spawn(async move {
-        while let Some(message) = outgoing.recv().await {
+        while let Some((message, _room)) = outgoing.recv().await {
             if *stopped.borrow() || sink.send(message).await.is_err() {
                 break;
             }
@@ -373,26 +380,21 @@ async fn converse(
     let mut streams: HashMap<u64, AbortHandle> = HashMap::new();
     let mut credits: HashMap<u64, Arc<Credit>> = HashMap::new();
     let requests = Arc::new(tokio::sync::Semaphore::new(REQUESTS));
-    let mut ping = crate::util::pings();
-    let mut heard = tokio::time::Instant::now();
     loop {
-        let frame = tokio::select! {
-            frame = frames.next() => Some(frame),
+        let heard = tokio::select! {
+            heard = line.next() => heard,
             _ = stopping.wait_for(|stopped| *stopped) => break,
             () = revoked(&mut revocations, owner.as_deref()) => break,
             Some(_) = tasks.join_next() => continue,
-            _ = ping.tick() => None,
         };
-        let Some(frame) = frame else {
-            if heard.elapsed() > IDLE {
-                break;
+        let text = match heard {
+            Some(Heard::Text(text)) => text,
+            Some(Heard::Beat) => {
+                out.ping();
+                continue;
             }
-            let _ = out.try_send(Message::Ping(Vec::new().into()));
-            continue;
+            None => break,
         };
-        let Some(Ok(frame)) = frame else { break };
-        heard = tokio::time::Instant::now();
-        let Message::Text(text) = frame else { continue };
         let request = match serde_json::from_str::<api::Request>(&text) {
             Ok(request) => request,
             Err(error) => {
@@ -462,6 +464,36 @@ async fn converse(
     tasks.abort_all();
 }
 
+type Unsent = (Message, OwnedSemaphorePermit);
+
+#[derive(Clone)]
+pub(crate) struct Outgoing {
+    messages: mpsc::Sender<Unsent>,
+    room: Arc<Semaphore>,
+}
+
+impl Outgoing {
+    pub(crate) fn new() -> (Self, mpsc::Receiver<Unsent>) {
+        let (messages, unsent) = mpsc::channel(OUTGOING);
+        let room = Arc::new(Semaphore::new(MOST_BYTES));
+        (Self { messages, room }, unsent)
+    }
+
+    async fn send(&self, message: Message) -> Result<(), ()> {
+        let bytes = message.len().min(MOST_BYTES) as u32;
+        let room = self.room.clone().acquire_many_owned(bytes).await;
+        let unsent = (message, room.map_err(|_| ())?);
+        self.messages.send(unsent).await.map_err(|_| ())
+    }
+
+    fn ping(&self) {
+        if let Ok(room) = self.room.clone().try_acquire_many_owned(0) {
+            let ping = Message::Ping(Vec::new().into());
+            let _ = self.messages.try_send((ping, room));
+        }
+    }
+}
+
 fn frame_of(reply: &Reply) -> Message {
     Message::Text(
         serde_json::to_string(reply)
@@ -471,7 +503,7 @@ fn frame_of(reply: &Reply) -> Message {
 }
 
 pub(crate) async fn answer(
-    out: &mpsc::Sender<Message>,
+    out: &Outgoing,
     id: u64,
     first: Value,
     items: impl futures_util::Stream<Item = Result<Value, String>>,
@@ -498,7 +530,7 @@ fn to(value: impl Serialize) -> Result<Value, String> {
 }
 
 pub(super) fn thread_items(
-    events: mpsc::Receiver<ThreadEvent>,
+    events: backlog::Receiver<ThreadEvent>,
     changed: tokio::sync::broadcast::Receiver<()>,
 ) -> impl futures_util::Stream<Item = Result<Value, String>> + Send {
     unfold((events, changed), |(mut events, mut changed)| async move {
@@ -536,12 +568,27 @@ fn watch_items<T: Clone + Serialize + Send + Sync + 'static>(
     })
 }
 
+pub(super) fn keep(threads: &mut Vec<(String, Thread)>, thread: Thread) {
+    threads.retain(|(known, _)| known != thread.id());
+    threads.push((thread.id().to_owned(), thread));
+    let resting = threads.iter().filter(|(_, thread)| !thread.watched());
+    let mut excess = resting.count().saturating_sub(RESTING);
+    threads.retain(|(_, thread)| {
+        let goes = excess > 0 && !thread.watched();
+        excess -= usize::from(goes);
+        !goes
+    });
+    let excess = threads.len().saturating_sub(FOLLOWED);
+    threads.drain(..excess);
+}
+
 struct Session {
     shared: Arc<Shared>,
     client: String,
     caller: Caller,
     projects: Mutex<HashMap<String, Project>>,
     threads: Mutex<Vec<(String, Thread)>>,
+    told: Mutex<crate::thread_list::ThreadList>,
     previews: preview::Previews,
     viewers: browser::Viewers,
 }
@@ -581,11 +628,7 @@ impl Session {
     }
 
     async fn keep(&self, thread: Thread) {
-        let mut threads = self.threads.lock().await;
-        threads.retain(|(known, _)| known != thread.id());
-        threads.push((thread.id().to_owned(), thread));
-        let excess = threads.len().saturating_sub(FOLLOWED);
-        threads.drain(..excess);
+        keep(&mut *self.threads.lock().await, thread);
     }
 
     async fn git(&self, checkout: &Checkout) -> Result<crate::Git, String> {
@@ -631,7 +674,7 @@ impl Session {
         }
         let root = self
             .host()
-            .threads()
+            .listed()
             .await?
             .into_iter()
             .find(|listed| listed.thread.id == id)
@@ -751,7 +794,10 @@ impl Session {
             HostCall::LookupRepository { repository } => {
                 to(host.lookup_repository(&repository).await?)
             }
-            HostCall::Threads => to(host.threads().await?),
+            HostCall::ThreadsSince(since) => {
+                let mut told = self.told.lock().await;
+                to(told.news(host.threads().await?, since.as_deref()))
+            }
             HostCall::SearchThreads { query } => to(host.search_threads(&query).await?),
             HostCall::CloneProject { remote_url, path } => {
                 to(host.clone_project(&remote_url, &path).await?)
@@ -771,6 +817,9 @@ impl Session {
                     .await?)
             }
             HostCall::DiscardAttachment(id) => to(host.discard_attachment(&id).await?),
+            HostCall::StorePastedKey { thread, value } => {
+                to(host.store_pasted_key(&thread, &value).await?)
+            }
             HostCall::TextGenerationModel => to(host.text_generation_model().await?),
             HostCall::SetTextGenerationModel(choice) => {
                 to(host.set_text_generation_model(&choice).await?)
@@ -823,9 +872,13 @@ impl Session {
             HostCall::UseResetCredit {
                 instance,
                 credit_id,
+                source,
             } => to(host
-                .use_reset_credit(&instance, credit_id.as_deref())
+                .use_reset_credit(&instance, credit_id.as_deref(), source.as_deref())
                 .await?),
+            HostCall::LimitSources => to(host.limit_sources().await?),
+            HostCall::AddLimitSource(source) => to(host.add_limit_source(&source).await?),
+            HostCall::RemoveLimitSource(id) => to(host.remove_limit_source(&id).await?),
             HostCall::Workflows => to(host.workflow_runs().await?),
             HostCall::WorkflowRun(run_id) => to(host.workflow_run(&run_id).await?),
             HostCall::AnswerWorkflow {
@@ -861,6 +914,7 @@ impl Session {
         let project = self.project(root).await?;
         match call {
             ProjectCall::Threads => to(project.threads().await?),
+            ProjectCall::Find => to(()),
             ProjectCall::Start(start) => {
                 let (id, thread) = sets::start(&self.shared, &project, start).await?;
                 if let Some(thread) = thread {
@@ -964,9 +1018,11 @@ impl Session {
                 let id = thread.side_chat(id).await?;
                 sets::branched(&self.shared, &thread, id).await
             }
-            ThreadCall::SetTools { set, changes } => {
-                to(sets::switch(&self.shared, &thread, &set, changes).await?)
-            }
+            ThreadCall::SetTools {
+                set,
+                changes,
+                turned,
+            } => to(sets::switch(&self.shared, &thread, &set, changes, &turned).await?),
             ThreadCall::SetAutomationEnabled { ref id, enabled } => {
                 let change = (id.clone(), "enabled", enabled.into());
                 agents::change_automation(&self.shared, &thread, call, change).await
@@ -983,7 +1039,7 @@ impl Session {
         &self,
         id: u64,
         stream: Stream,
-        out: &mpsc::Sender<Message>,
+        out: &Outgoing,
         credit: Arc<Credit>,
     ) -> Result<(), String> {
         if !self.caller.streams() {
@@ -1094,6 +1150,27 @@ impl Session {
                         Ok(Some(event)) => Some((to(event), events)),
                         Ok(None) => None,
                         Err(error) => Some((Err(error), events)),
+                    }
+                });
+                answer(out, id, Value::Null, items).await;
+            }
+            Stream::LinkedThread {
+                root,
+                id: thread,
+                environment,
+                thread: linked,
+                through,
+            } => {
+                let frames = self.thread(&root, &thread).await?.linked_thread(
+                    &environment,
+                    &linked,
+                    through,
+                )?;
+                let items = unfold(Some(frames), |frames| async move {
+                    let mut frames = frames?;
+                    match frames.recv().await {
+                        Some(frame) => Some((to(frame), Some(frames))),
+                        None => Some((Err("T3 closed the connection".to_owned()), None)),
                     }
                 });
                 answer(out, id, Value::Null, items).await;

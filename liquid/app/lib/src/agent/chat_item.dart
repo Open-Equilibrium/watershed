@@ -28,6 +28,7 @@ import 'agent_chat.dart';
 import 'media_tile.dart';
 import 'message_actions.dart';
 import 'plan_card.dart';
+import 'row_message.dart';
 import 'sent_files.dart';
 import 'sent_text.dart';
 import 'task_list_row.dart';
@@ -104,6 +105,9 @@ class const ItemTile({
   }
 
   Widget _sentText(String text, TextStyle? prose) {
+    if (rowOrderIn(text) case final order?) {
+      return RowMessage(order, workspace: workspace, style: prose);
+    }
     final split = splitAssistantCitations(text);
     return Column(
       crossAxisAlignment: .start,
@@ -152,6 +156,7 @@ class const ItemTile({
 
   VoidCallback? get _retry {
     final thread = state.thread;
+    if (thread.readOnly) return null;
     final retryable = thread.turns.value.any(
       (turn) => turn.number == item.turn && turn.retryable,
     );
@@ -232,7 +237,7 @@ class const ItemTile({
       chat: true,
       onCite: cites ? _cite : null,
       askAside: cites ? _askAside : null,
-      runnable: item.outcome.value != null,
+      runnable: item.outcome.value != null && !state.thread.readOnly,
       picture: (pictures, index) => _picture(context, pictures, index),
       embed: workspace == null
           ? null
@@ -278,6 +283,12 @@ class const ItemTile({
             ],
           );
         }
+        if ((item.render.value, thread.linked) case (_?, final linked?)) {
+          return Text(
+            'Open this thread on ${linked.label} to see this visual.',
+            style: smallStyle(ws.textMuted),
+          );
+        }
         if (item.render.value case final render?) {
           return HtmlRenderRow(
             key: ValueKey(render.attachmentId),
@@ -299,6 +310,11 @@ class const ItemTile({
             message: Column(
               crossAxisAlignment: .end,
               children: [
+                if ((rowOrderIn(text), workspace) case (
+                  final order?,
+                  final workspace?,
+                ))
+                  RowRunLine(order, workspace: workspace, state: state),
                 if (!continuesSteer)
                   if (item.steer.value case final steer?) _SteerMarker(steer),
                 if (item.facts.value.files.isNotEmpty)
@@ -337,7 +353,7 @@ class const ItemTile({
               ],
             ),
             actions: [
-              if (item.routine case final routine?)
+              if (item.routine case final routine? when !thread.readOnly)
                 OpenAutomation(
                   onOpen: () => state.taskAsked.value = (
                     address: thread.address,
@@ -345,35 +361,39 @@ class const ItemTile({
                   ),
                 ),
               ?_time(item.facts.value.atMs),
-              LiquidIconButton(
-                icon: LucideIcons.pencil,
-                tooltip: 'Edit from here',
-                onPressed: () =>
-                    unawaited(confirmRevert(context, thread, item.turn)),
-              ),
+              if (!thread.readOnly)
+                LiquidIconButton(
+                  icon: LucideIcons.pencil,
+                  tooltip: 'Edit from here',
+                  onPressed: () =>
+                      unawaited(confirmRevert(context, thread, item.turn)),
+                ),
               CopyMessage(text),
-              if (_promptLink case final link?) CopyPromptLink(link),
+              if (_promptLink case final link? when !thread.readOnly)
+                CopyPromptLink(link),
             ],
           ),
           .assistantMessage => switch (replyPlace) {
-            null => _markdown(context, text, cites: true),
+            null => _markdown(context, text, cites: !thread.readOnly),
             final place => HoverActions(
               end: false,
               alwaysVisible: place.alwaysVisible,
-              message: _markdown(context, text, cites: true),
+              message: _markdown(context, text, cites: !thread.readOnly),
               actions: [
                 CopyMessage(text),
                 if (item.outcome.value != null) ...[
-                  LiquidIconButton(
-                    icon: LucideIcons.gitFork,
-                    tooltip: 'Fork from this response',
-                    onPressed: () => unawaited(thread.fork(item.turn)),
-                  ),
-                  LiquidIconButton(
-                    icon: LucideIcons.reply,
-                    tooltip: 'Reply to this response',
-                    onPressed: _reply,
-                  ),
+                  if (!thread.readOnly) ...[
+                    LiquidIconButton(
+                      icon: LucideIcons.gitFork,
+                      tooltip: 'Fork from this response',
+                      onPressed: () => unawaited(thread.fork(item.turn)),
+                    ),
+                    LiquidIconButton(
+                      icon: LucideIcons.reply,
+                      tooltip: 'Reply to this response',
+                      onPressed: _reply,
+                    ),
+                  ],
                   ?_time(
                     item.facts.value.atMs ??
                         (place.last ? _endedAt(state, item.turn) : null),
@@ -390,8 +410,10 @@ class const ItemTile({
           .event => EventRow(
             state: state,
             item: item,
-            onOpenThread: (id, [intent]) =>
-                unawaited(thread.openRelated(id, intent: intent)),
+            onOpenThread: thread.readOnly
+                ? null
+                : (id, [intent]) =>
+                      unawaited(thread.openRelated(id, intent: intent)),
             onRetry: item.facts.value.event?.kind == .interrupted
                 ? _retry
                 : null,

@@ -5,31 +5,32 @@ import 'package:flutter/material.dart';
 import '../after_build.dart';
 import '../controls.dart';
 import '../menu.dart';
+import '../pasted_keys/key_pastes.dart';
 import '../rust/api/section.dart';
+import '../rust/api/source.dart';
 import '../rust/api/workspace.dart';
-import '../theme/icons.dart';
-import '../theme/theme.dart';
-import '../theme/tumbled.dart';
-import '../theme/tokens.g.dart';
 import '../session/session_state.dart';
 import '../session/thread_search.dart';
 import '../shortcuts/keymap.dart';
+import '../theme/icons.dart';
+import '../theme/theme.dart';
+import '../theme/tokens.g.dart';
+import '../theme/tumbled.dart';
+import 'app_picker.dart';
 import 'block_insert.dart';
 import 'lookup.dart';
 import 'markdown_export.dart';
 import 'media_block.dart';
+import 'page_icon.dart';
 import 'page_views.dart';
 import 'repository_add_dialog.dart';
 import 'repository_reads.dart';
 import 'repository_rows.dart';
 import 'repository_search.dart';
-import 'slash_commands.dart';
-import 'app_picker.dart';
-import 'table_pickers.dart';
-import '../rust/api/source.dart';
-import 'page_icon.dart';
-import 'source_kind.dart' show sourceIcon;
 import 'section/section_links.dart' show pageLink;
+import 'slash_commands.dart';
+import 'source_kind.dart' show sourceIcon;
+import 'table_pickers.dart';
 import 'workspace_state.dart';
 
 const _width = 560.0;
@@ -52,6 +53,7 @@ class const _Item({
   required final String group,
   required final Object icon,
   required final String label,
+  final String? lead,
   final String? detail,
   final String? keys,
   required final Future<void> Function() run,
@@ -186,7 +188,19 @@ class _CommandCenterState() extends State<CommandCenter> {
         query(.search, search: typed, limit: _shown),
       )).hits;
       if (mounted && search == _searches) {
-        setState(() => _hits = (typed, hits));
+        final byId = hits.any(
+          (hit) => hit.found == .row && hit.shownId != null,
+        );
+        setState(
+          () => _hits = (
+            typed,
+            [
+              if (byId) ...hits.where((hit) => hit.found == .row),
+              for (final hit in hits)
+                if (!byId || hit.found != .row) hit,
+            ],
+          ),
+        );
       }
     } on Object {
       if (mounted && search == _searches) {
@@ -700,13 +714,17 @@ class _CommandCenterState() extends State<CommandCenter> {
                 detail: hit.page == null ? null : _titleOf(hit.page!),
                 run: () => _openHit(hit),
               ),
-              .row when hit.rowPage?.written ?? false => _Item(
-                group: 'Rows',
-                icon: LucideIcons.fileText,
-                label: titled(hit.rowPage!.title),
-                detail: _inTable(hit.rowPage!),
-                run: () async => _state.openRowPage(hit.rowPage!),
-              ),
+              .row
+                  when hit.shownId != null && hit.rowPage != null ||
+                      (hit.rowPage?.written ?? false) =>
+                _Item(
+                  group: 'Rows',
+                  icon: LucideIcons.fileText,
+                  lead: hit.shownId,
+                  label: titled(hit.rowPage!.title),
+                  detail: _inTable(hit.rowPage!),
+                  run: () async => _state.openRowPage(hit.rowPage!),
+                ),
               .row => _Item(
                 group: 'Rows',
                 icon: LucideIcons.table,
@@ -864,13 +882,17 @@ class _CommandCenterState() extends State<CommandCenter> {
                               bottom: BorderSide(color: ws.glassRim),
                             ),
                           ),
-                          child: TextField(
-                            controller: _text,
-                            focusNode: _focus,
-                            style: _query.copyWith(color: ws.text),
-                            decoration: .collapsed(
-                              hintText: null,
-                              hint: _placeholder(context),
+                          child: WithoutKeys(
+                            builder: (keys) => TextField(
+                              controller: _text,
+                              focusNode: _focus,
+                              style: _query.copyWith(color: ws.text),
+                              decoration: .collapsed(
+                                hintText: null,
+                                hint: _placeholder(context),
+                              ),
+                              inputFormatters: [keys],
+                              contextMenuBuilder: keys.menu,
                             ),
                           ),
                         ),
@@ -880,6 +902,7 @@ class _CommandCenterState() extends State<CommandCenter> {
                               final item = items[index];
                               return MenuRow(
                                 leading: _icon(item.icon, ws.textMuted),
+                                lead: item.lead,
                                 label: item.label,
                                 detail: item.detail,
                                 trailing: item.keys == null

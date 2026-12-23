@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/agent/sidebar.dart';
+import 'package:liquid/src/agent/thread_card.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/session.dart';
@@ -92,6 +93,39 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets('a list of 300 threads builds only the rows in reach, scrolls '
+      'to the Settled row and finds only those in reach by search', (
+    tester,
+  ) async {
+    await showThreads(tester, [
+      for (var index = 100; index < 400; index++)
+        threadOf('t$index', title: 'Thread $index'),
+    ]);
+    final cards = find.byType(ThreadCard);
+    final last = find.text('Thread 399');
+    expect(cards.evaluate().length, inInclusiveRange(5, 40));
+    expect(last, findsNothing);
+
+    final settled = find.byKey(const Key('shelf-settled'));
+    final list = Scrollable.of(tester.element(cards.first)).position;
+    while (list.pixels < list.maxScrollExtent) {
+      list.jumpTo(list.maxScrollExtent);
+      await tester.pumpAndSettle();
+    }
+    expect(last, findsOneWidget);
+    expect(
+      tester.getTopLeft(settled).dy,
+      greaterThan(tester.getTopLeft(last).dy),
+    );
+    expect(cards.evaluate().length, lessThan(40));
+
+    list.jumpTo(0);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('thread-search')), 'thread');
+    await tester.pumpAndSettle();
+    expect(cards.evaluate().length, inInclusiveRange(5, 40));
+  });
 
   testWidgets('the Pull requests and Issues rows show only while an agent '
       'host has a Git project outside GitHub; Usage and Workflows always', (

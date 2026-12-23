@@ -62,6 +62,7 @@ pub struct BridgeEntry {
     pub at: i64,
     pub actor: BridgeActor,
     pub approver: Option<BridgeActor>,
+    pub quiet: bool,
     pub origin: BridgeOrigin,
     pub allowed_by: String,
     pub title: String,
@@ -223,9 +224,8 @@ impl LiquidWorkspace {
 
     pub fn restore(&self, page: String, to: String) -> Result<(), String> {
         let (page, to) = version_at(&page, &to)?;
-        self.change(|workspace, owner| workspace.restore(owner, &page, &to))
+        self.change_maybe(|workspace, owner| workspace.restore(owner, &page, &to).map(Some))
             .map(drop)
-            .map_err(message)
     }
 
     pub fn row_version(&self, page: String, to: String) -> Result<BridgeRowVersion, String> {

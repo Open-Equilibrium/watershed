@@ -27,7 +27,7 @@ pub(crate) fn row_fields(
     (fields, withheld)
 }
 
-fn cell_json(field: &Field, cell: &Cell) -> Value {
+pub(crate) fn cell_json(field: &Field, cell: &Cell) -> Value {
     match cell {
         Cell::Empty => Value::Null,
         Cell::Text(text) | Cell::Date(text) => json!(text),
@@ -44,11 +44,13 @@ fn cell_json(field: &Field, cell: &Cell) -> Value {
                 .map(|file| file.name.as_str())
                 .collect::<Vec<_>>()
         ),
+        Cell::Agent(worker) => json!(worker.label()),
+        Cell::Id(id) => json!(id.number.map(|_| id.to_string())),
         Cell::Links(rows) => json!(rows.iter().map(RowId::as_str).collect::<Vec<_>>()),
     }
 }
 
-fn value_json(value: &crate::Value) -> Value {
+pub(crate) fn value_json(value: &crate::Value) -> Value {
     match value {
         crate::Value::Blank => Value::Null,
         crate::Value::Number(number) => json!(number),

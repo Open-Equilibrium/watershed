@@ -150,7 +150,7 @@ fn at_rest(shared: &Shared, agent: &str, thread: &str) -> Result<Option<Thread>,
         return Ok(None);
     };
     let noticed = agents::noticed(&shared.store.db(), agent, thread)?;
-    let rests = idle(&followed) && noticed.is_some_and(|noticed| last_turn(&followed) <= noticed);
+    let rests = followed.idle() && noticed.is_some_and(|noticed| last_turn(&followed) <= noticed);
     Ok(rests.then_some(followed))
 }
 
@@ -446,17 +446,20 @@ fn assign(
     agent: &Agent,
     choice: &SetChoice,
 ) -> Result<Option<thread_sets::Binding>, String> {
-    let binding = sets::offered(shared)?.chosen(choice, Default::default());
+    let nothing = Default::default();
+    let binding = shared.store.rebind(&agent.thread, |offered, earlier| {
+        Ok(offered.switched(earlier, choice, Default::default(), &nothing))
+    })?;
     let set = binding.as_ref().and_then(|bound| bound.set.as_deref());
     agents::set_tools(&shared.store.db(), &agent.id, set)?;
-    thread_sets::set(&shared.store.db(), &agent.thread, binding.as_ref())?;
     shared.thread_sets.wake();
     Ok(binding)
 }
 
 async fn reassign(shared: &Shared, agent: &Agent, choice: &SetChoice) -> Result<(), String> {
     if let Some(thread) = existing(shared, &agent.root, &agent.thread).await? {
-        sets::switch(shared, &thread, choice, Default::default()).await?;
+        let nothing = Default::default();
+        sets::switch(shared, &thread, choice, nothing, &Default::default()).await?;
     }
     assign(shared, agent, choice).map(|_| ())
 }
@@ -1232,7 +1235,7 @@ async fn follow(shared: &Shared, id: &str) -> Result<(), String> {
         };
         crate::util::lock(&shared.agents.followed).insert(id.to_owned(), thread.clone());
         let (_, mut events) = thread.subscribe();
-        if idle(&thread) {
+        if thread.idle() {
             let _serial = shared.agents.serial.lock().await;
             let agent = agents::get(&shared.store.db(), &shared.home, id)?;
             if let Some(agent) = agent.filter(|agent| agent.thread == thread.id()) {
@@ -1279,13 +1282,6 @@ async fn follow(shared: &Shared, id: &str) -> Result<(), String> {
     }
 }
 
-fn idle(thread: &Thread) -> bool {
-    thread
-        .turns()
-        .iter()
-        .all(|turn| !matches!(turn.status, TurnStatus::Queued | TurnStatus::Running))
-}
-
 fn last_turn(thread: &Thread) -> Option<u64> {
     thread
         .turns()
@@ -1296,7 +1292,7 @@ fn last_turn(thread: &Thread) -> Option<u64> {
 }
 
 fn filled(thread: &Thread) -> bool {
-    idle(thread) && agents::full(thread.context())
+    thread.idle() && agents::full(thread.context())
 }
 
 pub(super) async fn blocking<T: Send + 'static>(

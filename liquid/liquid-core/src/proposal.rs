@@ -1,12 +1,11 @@
-use std::collections::HashMap;
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjId, ROOT};
 use serde::{Deserialize, Serialize};
 
 use crate::agent::{scope_of, sensitive_kind};
+use crate::clock::now_ms;
 use crate::model;
+use crate::revision::Known;
 use crate::role::Scope;
 use crate::store::Store;
 use crate::workspace::Written;
@@ -161,13 +160,6 @@ fn missing(steps: &[Staged]) -> String {
     format!("{noun} this change {verb} no longer exists.")
 }
 
-fn now_ms() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as i64
-}
-
 fn hostless(actor: &Actor) -> bool {
     match actor {
         Actor::Agent { host, .. } => host.is_empty(),
@@ -231,11 +223,19 @@ impl<S: Store> Workspace<S> {
                 self.title(
                     &Operation::Mutation(step.mutation.clone()),
                     &titles,
-                    &HashMap::new(),
+                    &mut Known::default(),
                 )
             })
             .collect();
-        let summary = summary.join("; ");
+        let mut summary = summary.join("; ");
+        for step in &steps {
+            if let Mutation::CreateAutomation { setup } | Mutation::SetAutomation { setup, .. } =
+                &step.mutation
+                && let Some(assign) = setup.assigns()
+            {
+                summary = format!("{summary}; it {}", self.assign_summary(assign)?);
+            }
+        }
         let description = match &run {
             Some((app, action)) => {
                 let name = self
@@ -274,6 +274,7 @@ impl<S: Store> Workspace<S> {
             heads: Vec::new(),
             at: 0,
             approver: None,
+            quiet: false,
         };
         self.record(action, &[Document::Workspace], Vec::new(), Vec::new())?;
         Ok(Applied {
@@ -281,6 +282,7 @@ impl<S: Store> Workspace<S> {
             created: Some(Created::Proposal(proposal.id)),
             changed: vec![Changed::Proposals],
             ran: Vec::new(),
+            left: crate::Left::default(),
         })
     }
 
@@ -405,6 +407,7 @@ impl<S: Store> Workspace<S> {
             heads: Vec::new(),
             at: 0,
             approver: Some(approver.clone()),
+            quiet: false,
         };
         self.record(action, &written.touched, Vec::new(), Vec::new())?;
         Ok(Applied {
@@ -412,6 +415,7 @@ impl<S: Store> Workspace<S> {
             created: None,
             changed: vec![Changed::Proposals],
             ran: Vec::new(),
+            left: crate::Left::default(),
         })
     }
 }

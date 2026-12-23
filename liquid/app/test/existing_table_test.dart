@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/database.dart';
-import 'package:liquid/src/theme/icons.dart';
+import 'package:liquid/src/workspace/table_cells.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_workspace.dart';
@@ -47,8 +47,6 @@ void main() {
     }
     await key(tester, .enter);
   }
-
-  final picker = find.byKey(const Key('table picker'));
 
   testWidgets('a Table with Views offers their tabs to copy; ↑↓ and ⏎ choose '
       'one', (tester) async {
@@ -128,27 +126,29 @@ void main() {
     expect(kit.applied(.addTableView), hasLength(2));
   });
 
-  testWidgets('Change Table… in a View\'s actions points it at another Table, '
+  testWidgets('Tables… in a View\'s actions points it at another Table, '
       'marking the current one', (tester) async {
     await kit.show(tester, [TablePart(expenses)]);
     final table = kit.fake.tables.single.id;
     await addTable(tester, 'Trips');
     final trips = kit.fake.tables.last.id;
     await tap(tester, find.byKey(const Key('view actions')));
-    await tap(tester, find.text('Change Table…'));
-    expectOne(picker);
-    expectNone(find.byKey(const Key('new table')));
-    expectOne(
-      inside(find.byKey(Key('table $table')), find.byIcon(LucideIcons.check)),
+    await tap(tester, find.text('Tables…'));
+    expectOne(find.byKey(const Key('view tables')));
+    CellCheckbox mark(String table) => tester.widget(
+      inside(find.byKey(Key('choose $table')), find.byType(CellCheckbox)),
     );
-    await tap(tester, find.byKey(Key('table $trips')));
-    final changed = kit.applied(.setViewTable).single;
-    expect((changed.page, changed.block), (kit.page, trips));
+    expect((mark(table).checked, mark(trips).checked), (true, false));
+    await tap(tester, find.byKey(Key('choose $table')));
+    await tap(tester, find.byKey(Key('choose $trips')));
+    await tap(tester, find.text('Show 0 rows'));
+    final changed = kit.applied(.setViewTables).single;
+    expect(changed.page, kit.page);
+    expect(changed.tables, [trips]);
     expect(
       kit.fake.views[kit.page]!.where((view) => view.block == trips),
       hasLength(1),
     );
-    await tester.pumpAndSettle();
     expectOne(find.textContaining('Table: Trips'));
   });
 

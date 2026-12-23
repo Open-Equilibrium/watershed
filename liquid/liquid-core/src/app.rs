@@ -233,8 +233,11 @@ impl Declaration {
 }
 
 pub(crate) fn kind_of(name: &str) -> Result<FieldKind, Error> {
-    crate::database::kind(Some(name))
-        .ok_or_else(|| Error::App(format!("no field kind named {name}")))
+    match crate::database::kind(Some(name)) {
+        Some(FieldKind::Id) => Err(Error::App("an App cannot declare an ID field".into())),
+        Some(kind) => Ok(kind),
+        None => Err(Error::App(format!("no field kind named {name}"))),
+    }
 }
 
 pub(crate) fn app_error(error: AppError) -> Error {
@@ -600,6 +603,7 @@ impl<S: Store> Workspace<S> {
                 title: title.to_string(),
                 kind: BlockKind::App,
                 tabs: Vec::new(),
+                joined: None,
                 tile: None,
             },
         );

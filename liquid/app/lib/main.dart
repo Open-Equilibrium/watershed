@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import 'src/agent/issue_views.dart';
@@ -9,6 +10,7 @@ import 'src/agent/layout_settings.dart';
 import 'src/agent/usage_preferences.dart';
 import 'src/browser/browser_capture.dart';
 import 'src/browser/browser_history.dart';
+import 'src/browser/browser_profiles.dart';
 import 'src/whiteboard/board_controller.dart';
 import 'src/workspace/moved_rows_notice.dart';
 import 'src/workspace/workspaces.dart';
@@ -88,6 +90,8 @@ Future<void> main() async {
     unawaited(links.connect(host.address));
   }
   AppLifecycleListener(onResume: links.retryAll);
+  const MethodChannel('liquid/network')
+      .setMethodCallHandler((_) async => links.networkChanged());
   followIncomingLinks().ignore();
   final workspaces = await Workspaces.load(
     settings,
@@ -136,6 +140,13 @@ Future<void> main() async {
     browserFile.save,
     'the recently used pages',
   );
+  unawaited(
+    BrowserProfileData.start(
+      chatSettings.value.browser.profiles,
+      (id) =>
+          chatSettings.changeBrowserProfiles((profiles) => profiles.gone(id)),
+    ),
+  );
   browserHistories
     ..restore(browserSaved.value)
     ..saveTo = browserSaved.change;
@@ -152,6 +163,7 @@ Future<void> main() async {
     links: links,
     workspaces: () => followable(workspaces, hosts.value.areas),
   );
+  launch.state.hostPins.follow(hosts);
   runApp(
     LiquidApp(
       launch: surface,

@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::{Blocks, McpServer};
-use crate::store::failed;
+use crate::store::{failed, parse};
 
 pub(crate) const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS mcp_value (
@@ -238,7 +238,7 @@ fn latest(db: &Connection) -> Result<Blocks, String> {
         |row| row.get::<_, String>(0),
     )
     .map_err(failed)
-    .and_then(|text| parse(&text))
+    .and_then(|text| super::shared::load(db, &text))
 }
 
 type Found = BTreeMap<(String, ValueKind, String), (Option<String>, String)>;
@@ -365,8 +365,4 @@ fn rows(db: &Connection, query: &str) -> Result<Vec<(i64, String)>, String> {
         .map_err(failed)?
         .collect::<Result<_, _>>()
         .map_err(failed)
-}
-
-fn parse<T: serde::de::DeserializeOwned>(text: &str) -> Result<T, String> {
-    serde_json::from_str(text).map_err(|e| format!("The Meta-Harness store is damaged: {e}"))
 }

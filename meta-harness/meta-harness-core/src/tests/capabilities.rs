@@ -37,6 +37,7 @@ fn an_mcp_value_stays_on_the_host_and_shows_only_as_a_key_that_has_one() {
     let raw = fixture.raw();
     let stored: String = [
         "SELECT group_concat(blocks) FROM revision",
+        "SELECT group_concat(block) FROM stored_block",
         "SELECT group_concat(summary || proposed || client) FROM proposal",
     ]
     .iter()

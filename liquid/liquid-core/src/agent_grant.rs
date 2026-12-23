@@ -1,8 +1,7 @@
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use automerge::ReadDoc;
 use automerge::transaction::Transactable;
 
+use crate::clock::now_ms;
 use crate::model::{self, Entry};
 use crate::store::{Store, Write};
 use crate::workspace::Written;
@@ -90,13 +89,6 @@ fn ended(grant: &AgentGrant, now: i64) -> bool {
     }
 }
 
-fn now_ms() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as i64
-}
-
 impl<S: Store> Workspace<S> {
     pub fn agent_grants(&mut self) -> Result<Vec<AgentGrant>, Error> {
         let doc = self.doc(&Document::Workspace)?;
@@ -159,6 +151,10 @@ impl<S: Store> Workspace<S> {
         Ok(model::entry(doc, GRANTS, key)
             .and_then(|entry| read(&entry))
             .filter(|grant| self::key(&grant.host, &grant.thread) == key))
+    }
+
+    pub(crate) fn granted(&mut self, host: &str, thread: &str) -> Result<bool, Error> {
+        Ok(self.live_agent_grant(&key(host, thread))?.is_some())
     }
 
     pub(crate) fn live_agent_grant(&mut self, key: &str) -> Result<Option<AgentGrant>, Error> {

@@ -600,7 +600,7 @@ void main() {
       final at = tester.getCenter(find.byType(StopButton));
       await tester.tap(find.byType(StopButton));
       await tester.pump();
-      await tester.enterText(find.byKey(const Key('composer')), 'Next');
+      await writeIn(tester, find.byKey(const Key('composer')), 'Next');
       await tester.pump();
       expect(tester.getCenter(find.byType(StopButton)), at);
       expect(tester.getCenter(find.byType(SendButton)).dx, lessThan(at.dx));

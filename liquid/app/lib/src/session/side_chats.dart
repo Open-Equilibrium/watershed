@@ -13,6 +13,7 @@ typedef SideMessage = ({
 
 abstract interface class SideChats() {
   void openSideChat(ThreadKey of, String thread, {bool subagent = false});
+  void openLinkedThread(ThreadKey of, String environment, String thread);
   void dropSideChat(ThreadKey of, String thread);
   bool holdsSideChat(ThreadKey of, String thread);
 }
@@ -112,7 +113,7 @@ extension SideChatActions on ThreadSession {
     }
     if (startingSideChat.value) return false;
     startingSideChat.value = true;
-    final side = (environment: key.environment, thread: _newThreadId());
+    final side = (environment: key.environment, thread: newThreadId());
     main.startingSideChats.value = {
       ...main.startingSideChats.value,
       side.thread,

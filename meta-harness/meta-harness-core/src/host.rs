@@ -1,5 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
 use futures_util::FutureExt;
@@ -7,8 +8,10 @@ use serde_json::{Value, json};
 
 mod attachments;
 pub(crate) mod github_accounts;
+pub(crate) mod limit_sources;
 pub(crate) mod model_fallback;
 pub(crate) mod notices;
+pub(crate) mod pasted_key;
 pub(crate) mod project_settings;
 pub(crate) mod projects;
 pub(crate) mod provider_labels;
@@ -22,7 +25,7 @@ pub(crate) mod workflows;
 use crate::ToolChanges;
 use crate::git::text;
 use crate::host_settings::{HostSettings, HostSettingsPatch};
-use crate::t3::{Client, Server};
+use crate::t3::{Client, SHELL, Server};
 use crate::thread::Thread;
 use crate::thread_placement::{self, Placement};
 use crate::thread_signals::{self, Signals};
@@ -47,7 +50,7 @@ pub struct Host {
     server: tokio::sync::Mutex<Server>,
     pub(crate) client: Client,
     origin: String,
-    account_edits: tokio::sync::Mutex<()>,
+    settings_edits: tokio::sync::Mutex<()>,
 }
 
 pub(crate) fn each(value: &Value) -> impl Iterator<Item = &Value> {
@@ -65,7 +68,7 @@ impl Host {
             origin: server.origin.clone(),
             server: tokio::sync::Mutex::new(server),
             client,
-            account_edits: tokio::sync::Mutex::default(),
+            settings_edits: tokio::sync::Mutex::default(),
         })
     }
 
@@ -86,16 +89,17 @@ impl Host {
 
     pub async fn project(&self, root: &Path) -> Result<Project, String> {
         let root = root.to_string_lossy().into_owned();
-        let snapshot = self
-            .client
-            .first("orchestration.subscribeShell")
-            .await?
-            .ok_or("T3 sent no projects")?;
-        let existing = each(&snapshot["snapshot"]["projects"])
-            .find(|p| {
-                p["workspaceRoot"].as_str() == Some(root.as_str()) && p["deletedAt"].is_null()
-            })
-            .and_then(|p| p["id"].as_str().map(str::to_owned));
+        let known = |shell: &Value| {
+            each(&shell["snapshot"]["projects"])
+                .find(|p| {
+                    p["workspaceRoot"].as_str() == Some(root.as_str()) && p["deletedAt"].is_null()
+                })
+                .and_then(|p| p["id"].as_str().map(str::to_owned))
+        };
+        let mut existing = known(&*shell_snapshot(&self.client).await?);
+        if existing.is_none() {
+            existing = known(&fresh_shell(&self.client).await?);
+        }
         let id = match existing {
             Some(id) => id,
             None => {
@@ -127,6 +131,10 @@ impl Host {
         threads_with_terminals(&self.client).await
     }
 
+    pub(crate) async fn listed(&self) -> Result<Vec<HostThread>, String> {
+        listed_threads(&self.client).await
+    }
+
     pub async fn thread_changes(&self) -> Result<crate::Watch<()>, String> {
         thread_changes(&self.client).await
     }
@@ -151,7 +159,7 @@ impl Host {
     }
 
     pub(crate) async fn leaving(&self) -> Result<HashMap<String, String>, String> {
-        let snapshot = shell_snapshot(&self.client).await?;
+        let snapshot = fresh_shell(&self.client).await?;
         let threads = each(&snapshot["snapshot"]["threads"]);
         let leaving: HashSet<&str> = threads
             .filter(|thread| !thread["handoff"].is_null())
@@ -671,7 +679,7 @@ pub(crate) async fn existing_threads(
     if found.is_empty() {
         return Ok(HashSet::new());
     }
-    let snapshot = shell_snapshot(client).await?;
+    let snapshot = fresh_shell(client).await?;
     let projects: HashSet<&str> = each(&snapshot["snapshot"]["projects"])
         .filter(|p| p["deletedAt"].is_null())
         .filter_map(|p| p["id"].as_str())
@@ -687,13 +695,13 @@ pub(crate) async fn existing_threads(
 }
 
 async fn listed_threads(client: &Client) -> Result<Vec<HostThread>, String> {
-    Ok(threads_of(&shell_snapshot(client).await?))
+    Ok(threads_of(&fresh_shell(client).await?))
 }
 
 pub(crate) async fn threads_with_terminals(client: &Client) -> Result<Vec<HostThread>, String> {
-    let (threads, terminals) = tokio::join!(listed_threads(client), client.first(TERMINALS));
+    let (shell, terminals) = tokio::join!(shell_snapshot(client), client.first(TERMINALS));
     let running = thread_signals::running_terminals(terminals.ok().flatten().as_ref());
-    let mut threads = threads?;
+    let mut threads = threads_of(&*shell?);
     for listed in &mut threads {
         listed.thread.signals.terminals =
             running.get(&listed.thread.id).copied().unwrap_or_default();
@@ -702,18 +710,11 @@ pub(crate) async fn threads_with_terminals(client: &Client) -> Result<Vec<HostTh
 }
 
 pub(crate) async fn thread_changes(client: &Client) -> Result<crate::Watch<()>, String> {
-    let mut shells = client
-        .stream("orchestration.subscribeShell", json!({}))
-        .await?;
+    client.open()?;
     let client = client.clone();
     let (wake, latest) = tokio::sync::watch::channel(());
     let task = tokio::spawn(async move {
         let changed = tokio::sync::Notify::new();
-        let follow_shells = async {
-            while shells.recv().await.is_some() {
-                changed.notify_one();
-            }
-        };
         let tell = async {
             loop {
                 changed.notified().await;
@@ -723,7 +724,7 @@ pub(crate) async fn thread_changes(client: &Client) -> Result<crate::Watch<()>, 
             }
         };
         tokio::select! {
-            () = follow_shells => {}
+            () = client.follow_shell(|_| changed.notify_one()) => {}
             () = client.follow(TERMINALS, json!({}), |_| changed.notify_one()) => {}
             () = tell => {}
         }
@@ -747,13 +748,17 @@ fn threads_of(snapshot: &Value) -> Vec<HostThread> {
             })
         })
         .collect();
-    threads.sort_by_key(|listed| std::cmp::Reverse(listed.thread.updated_ms));
+    crate::thread_list::in_order(&mut threads);
     threads
 }
 
-pub(crate) async fn shell_snapshot(client: &Client) -> Result<Value, String> {
+pub(crate) async fn shell_snapshot(client: &Client) -> Result<Arc<Value>, String> {
+    client.shell().await
+}
+
+pub(crate) async fn fresh_shell(client: &Client) -> Result<Value, String> {
     client
-        .first("orchestration.subscribeShell")
+        .first(SHELL)
         .await?
         .ok_or_else(|| "T3 sent no threads".to_owned())
 }
@@ -830,6 +835,10 @@ pub enum ThreadChange {
         url: String,
     },
     UnlinkPullRequest(crate::PullRequestKey),
+    WatchPullRequest {
+        key: crate::PullRequestKey,
+        watching: bool,
+    },
     Undo {
         action: Undoable,
         before: Placement,
@@ -1274,6 +1283,13 @@ impl Project {
                 let mut command = key.link_fields();
                 command["type"] = json!("thread.pull-request.unlink");
                 command["threadId"] = json!(thread);
+                command
+            }
+            ThreadChange::WatchPullRequest { key, watching } => {
+                let mut command = key.link_fields();
+                command["type"] = json!("thread.pull-request.watch");
+                command["threadId"] = json!(thread);
+                command["watching"] = json!(watching);
                 command
             }
         };

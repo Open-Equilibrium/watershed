@@ -47,6 +47,7 @@ import 'workspace_state.dart';
 
 typedef RowOnPage = ({
   bool written,
+  Widget Function(BuildContext context, Widget title) titled,
   Widget Function(BuildContext context, VoidCallback intoText) fields,
   Widget? Function(BuildContext context, PageViews views) start,
 });
@@ -492,7 +493,9 @@ class _WorkspacePageState() extends State<WorkspacePage> {
           index,
           switch (view.kind) {
             .database => TableBlock(
-              key: ValueKey(view.block),
+              key: ValueKey(
+                view.tables.isEmpty ? view.block : view.tables.join(' '),
+              ),
               views: _views,
               view: view,
             ),
@@ -581,12 +584,12 @@ class _WorkspacePageState() extends State<WorkspacePage> {
       listenable: widget.state.pages(widget.open.area),
       builder: (context, _) {
         final icon = widget.state.iconOf(widget.open.page);
-        if (widget.row != null) {
+        if (widget.row case final row?) {
           return Column(
             crossAxisAlignment: .stretch,
             children: [
               const SizedBox(height: WsMetrics.sizeButton),
-              title,
+              row.titled(context, title),
             ],
           );
         }

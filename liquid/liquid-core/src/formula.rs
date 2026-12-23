@@ -1,7 +1,10 @@
 use std::cell::RefCell;
 use std::cmp::Ordering;
+use std::collections::HashMap;
 use std::fmt;
 use std::rc::Rc;
+
+use crate::FieldKind;
 
 pub const MAX_FORMULA: usize = 8_192;
 pub const MAX_NESTING: usize = 64;
@@ -49,6 +52,14 @@ pub trait Resolve {
 
     fn linked(&mut self, _link: &Reference, _field: &Reference) -> Operand {
         Operand::Value(Value::Error(Failure::Name))
+    }
+
+    fn settled(&self, _column: &[String; 2]) -> bool {
+        false
+    }
+
+    fn results(&mut self) -> Option<&mut HashMap<String, Result<Value, Failure>>> {
+        None
     }
 
     fn enter(&mut self) -> bool {
@@ -137,10 +148,67 @@ impl Formula {
         self.above
     }
 
+    pub(crate) fn kind(&self, field: &dyn Fn(&str) -> Option<FieldKind>) -> Option<FieldKind> {
+        self.kind_of(&self.expr, field)
+    }
+
+    fn kind_of(&self, expr: &Expr, field: &dyn Fn(&str) -> Option<FieldKind>) -> Option<FieldKind> {
+        Some(match expr {
+            Expr::Value(Value::Number(_)) | Expr::Sign { .. } | Expr::Percent { .. } => {
+                FieldKind::Number
+            }
+            Expr::Value(Value::Text(_)) => FieldKind::Text,
+            Expr::Value(Value::Bool(_)) => FieldKind::Checkbox,
+            Expr::Value(_) | Expr::Linked { .. } | Expr::Above | Expr::Name => return None,
+            Expr::Ref(at) => match self.references[*at].ids() {
+                [id] => match field(id)? {
+                    kind @ (FieldKind::Number | FieldKind::Checkbox | FieldKind::Text) => kind,
+                    FieldKind::Select | FieldKind::File => FieldKind::Text,
+                    _ => return None,
+                },
+                _ => return None,
+            },
+            Expr::Chain(_, rest) => match rest.last()?.0 {
+                Op::Eq | Op::Ne | Op::Lt | Op::Le | Op::Gt | Op::Ge => FieldKind::Checkbox,
+                Op::Concat => FieldKind::Text,
+                Op::Add | Op::Sub | Op::Mul | Op::Div | Op::Pow => FieldKind::Number,
+            },
+            Expr::Call(name, args) => match name.as_str() {
+                "IF" if args.len() == 2 => {
+                    let kind = self.kind_of(&args[1], field)?;
+                    (kind == FieldKind::Checkbox).then_some(kind)?
+                }
+                "IF" => self.one_kind(args.get(1..)?, field)?,
+                "IFERROR" => self.one_kind(args, field)?,
+                "AND" | "OR" | "NOT" | "ISBLANK" | "ISNUMBER" | "ISTEXT" | "ISERROR" => {
+                    FieldKind::Checkbox
+                }
+                "CONCAT" | "TEXTJOIN" | "UPPER" | "LOWER" | "TRIM" | "LEFT" | "RIGHT" | "MID" => {
+                    FieldKind::Text
+                }
+                "INDEX" => return None,
+                name => arity(name).map(|_| FieldKind::Number)?,
+            },
+        })
+    }
+
+    fn one_kind(
+        &self,
+        parts: &[Expr],
+        field: &dyn Fn(&str) -> Option<FieldKind>,
+    ) -> Option<FieldKind> {
+        let first = self.kind_of(parts.first()?, field)?;
+        parts[1..]
+            .iter()
+            .all(|part| self.kind_of(part, field) == Some(first))
+            .then_some(first)
+    }
+
     pub fn evaluate(&self, resolver: &mut dyn Resolve) -> Value {
         Eval {
             resolver: RefCell::new(resolver),
             references: &self.references,
+            read: RefCell::default(),
         }
         .value(&self.expr)
     }
@@ -468,6 +536,7 @@ impl Parser {
 struct Eval<'a> {
     resolver: RefCell<&'a mut dyn Resolve>,
     references: &'a [Reference],
+    read: RefCell<HashMap<usize, Operand>>,
 }
 
 type Outcome<T> = Result<T, Failure>;
@@ -475,7 +544,13 @@ type Outcome<T> = Result<T, Failure>;
 impl Eval<'_> {
     fn operand(&self, expr: &Expr) -> Operand {
         match expr {
-            Expr::Ref(index) => self.resolver.borrow_mut().resolve(&self.references[*index]),
+            Expr::Ref(index) => {
+                let read = self.read.borrow_mut().remove(index);
+                read.unwrap_or_else(|| {
+                    let reference = &self.references[*index];
+                    self.resolver.borrow_mut().resolve(reference)
+                })
+            }
             Expr::Linked { link, field } => self
                 .resolver
                 .borrow_mut()
@@ -528,7 +603,7 @@ impl Eval<'_> {
                 }
                 left
             }
-            Expr::Call(name, args) => self.call(name, args).unwrap_or_else(Value::Error),
+            Expr::Call(name, args) => self.kept(name, args).unwrap_or_else(Value::Error),
         }
     }
 
@@ -603,6 +678,66 @@ impl Eval<'_> {
             Value::Text(_) => Err(Failure::Value),
             value => Ok(number(&value)? != 0.0),
         }
+    }
+
+    fn kept(&self, name: &str, args: &[Expr]) -> Outcome<Value> {
+        let Some(key) = self.key(name, args) else {
+            return self.call(name, args);
+        };
+        if let Some(results) = self.resolver.borrow_mut().results()
+            && let Some(result) = results.get(&key)
+        {
+            return result.clone();
+        }
+        let result = self.call(name, args);
+        if let Some(results) = self.resolver.borrow_mut().results() {
+            results.insert(key, result.clone());
+        }
+        result
+    }
+
+    fn key(&self, name: &str, args: &[Expr]) -> Option<String> {
+        let settled = |arg: &Expr| {
+            matches!(arg, Expr::Ref(index)
+                if <&[String; 2]>::try_from(self.references[*index].ids())
+                    .is_ok_and(|column| self.resolver.borrow().settled(column)))
+        };
+        let (min, max) = arity(name)?;
+        if !REDUCERS.contains(&name)
+            || !(min..=max).contains(&args.len())
+            || !args.iter().any(settled)
+            || self.resolver.borrow_mut().results().is_none()
+        {
+            return None;
+        }
+        let conditional = name.ends_with("IF");
+        let mut read: Vec<(usize, &Expr)> = args.iter().enumerate().collect();
+        if name == "COUNTIF" {
+            read.reverse();
+        }
+        let mut key = name.to_string();
+        for (at, arg) in read {
+            let criterion = conditional && at == 1;
+            let part = match arg {
+                Expr::Value(value) => format!(" ={value:?}"),
+                Expr::Ref(_) if criterion && settled(arg) => return None,
+                Expr::Ref(index) if settled(arg) => {
+                    format!(" {:?}", self.references[*index].ids())
+                }
+                Expr::Ref(index) if self.references[*index].ids().len() != 2 => {
+                    let operand = self.operand(arg);
+                    self.read.borrow_mut().insert(*index, operand.clone());
+                    match operand {
+                        Operand::Value(Value::Error(_)) if criterion => return None,
+                        Operand::Value(value) => format!(" {value:?}"),
+                        Operand::Range(_) => return None,
+                    }
+                }
+                _ => return None,
+            };
+            key.push_str(&part);
+        }
+        Some(key)
     }
 
     fn call(&self, name: &str, args: &[Expr]) -> Outcome<Value> {
@@ -803,6 +938,20 @@ fn each(operands: &[Operand]) -> impl Iterator<Item = (&Value, bool)> {
         values.iter().map(move |value| (value, direct))
     })
 }
+
+const REDUCERS: [&str; 11] = [
+    "SUM",
+    "AVERAGE",
+    "PRODUCT",
+    "MIN",
+    "MAX",
+    "MEDIAN",
+    "COUNT",
+    "COUNTA",
+    "SUMIF",
+    "COUNTIF",
+    "AVERAGEIF",
+];
 
 fn arity(name: &str) -> Option<(usize, usize)> {
     Some(match name {

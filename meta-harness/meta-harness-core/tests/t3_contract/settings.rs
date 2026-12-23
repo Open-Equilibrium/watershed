@@ -1,9 +1,10 @@
 use super::*;
 use meta_harness_core::{
-    AccountRule, AccountRuleKind, BlockState, ForceStopEnd, HostSettingsPatch, ModelAlias,
-    ModelChoice, ModelPrice, ProjectScriptConfig, ProjectSettingsPatch, UsageAnswer,
-    UsagePriceChange, UsageRead, current_period, default_snooze_presets,
+    AccountRule, AccountRuleKind, BlockState, ForceStopEnd, HostSettingsPatch, LimitSourceKind,
+    ModelAlias, ModelChoice, ModelPrice, NewLimitSource, ProjectScriptConfig, ProjectSettingsPatch,
+    UsageAnswer, UsagePriceChange, UsageRead, current_period, default_snooze_presets,
 };
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 pub(super) async fn round_trip(host: &remote::Host, home: &Path) {
     let (_dir, repo, _) = fixture();
@@ -14,7 +15,7 @@ pub(super) async fn round_trip(host: &remote::Host, home: &Path) {
     notices(host).await;
 }
 
-pub(super) async fn empty_usage(host: &remote::Host) {
+pub(super) async fn empty_usage(host: &remote::Host, home: &Path) {
     for days in [1, 30] {
         let period = current_period(days).unwrap();
         for how in [UsageRead::Provisional, UsageRead::Complete] {
@@ -23,8 +24,9 @@ pub(super) async fn empty_usage(host: &remote::Host) {
         }
     }
     custom_prices(host).await;
-    usage_access(host).await;
-    assert!(host.use_reset_credit("missing", None).await.is_err());
+    limit_sources(host).await;
+    usage_access(host, home).await;
+    assert!(host.use_reset_credit("missing", None, None).await.is_err());
     for fresh in [false, true] {
         let limits = host.usage_limits(fresh).await.unwrap();
         assert!(
@@ -32,6 +34,48 @@ pub(super) async fn empty_usage(host: &remote::Host) {
             "{limits:?}"
         );
     }
+}
+
+async fn limit_sources(host: &remote::Host) {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/quota", listener.local_addr().unwrap());
+    let quota = tokio::spawn(async move {
+        loop {
+            let (mut caller, _) = listener.accept().await.unwrap();
+            let mut asked = vec![0; 4096];
+            let read = caller.read(&mut asked).await.unwrap();
+            let asked = String::from_utf8_lossy(&asked[..read]).to_lowercase();
+            let body = if asked.contains("authorization: bearer contract-key") {
+                r#"{"version":1,"accounts":[{"id":"a","label":"Research","windows":[
+                    {"id":"w","kind":"weekly","label":"Weekly","usedPercent":25}]}]}"#
+            } else {
+                "{}"
+            };
+            let length = body.len();
+            let answer = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n{body}"
+            );
+            caller.write_all(answer.as_bytes()).await.unwrap();
+        }
+    });
+    host.add_limit_source(&NewLimitSource {
+        kind: LimitSourceKind::Http,
+        label: Some("Contract quota".into()),
+        url: url.clone(),
+        key: "contract-key".to_owned().into(),
+    })
+    .await
+    .unwrap();
+    let saved = host.limit_sources().await.unwrap();
+    assert_eq!(saved.len(), 1);
+    assert_eq!((&saved[0].url, saved[0].enabled), (&url, true));
+    let limits = host.usage_limits(true).await.unwrap();
+    let read = limits.iter().find(|entry| entry.source.is_some()).unwrap();
+    assert_eq!(read.provider, "Research", "{:?}", read.limits.notice);
+    assert_eq!(read.limits.windows[0].remaining_percent, 75);
+    host.remove_limit_source(&saved[0].id).await.unwrap();
+    assert!(host.limit_sources().await.unwrap().is_empty());
+    quota.abort();
 }
 
 async fn custom_prices(host: &remote::Host) {
@@ -65,26 +109,33 @@ async fn custom_prices(host: &remote::Host) {
     assert!(prices.models.is_empty() && prices.aliases.is_empty());
 }
 
-async fn usage_access(host: &remote::Host) {
+async fn usage_access(host: &remote::Host, home: &Path) {
+    let instance = "contract-codex".to_owned();
+    let config = json!({"homePath": home.join("codex"), "binaryPath": home.join("no-codex")});
+    let unasked = json!({"patch": {}, "providerInstanceMutation": {
+        "operation": "upsert", "instanceId": instance,
+        "instance": {"driver": "codex", "enabled": true, "config": config},
+    }});
+    t3_call(home, "server.updateSettings", unasked).await;
     let period = current_period(1).unwrap();
     let asked = async || {
         let summary = host.usage(&period, UsageRead::Complete).await.unwrap();
         let requests = summary.access_requests.into_iter();
         requests.map(|request| request.instance).collect::<Vec<_>>()
     };
-    let instance = asked()
-        .await
-        .into_iter()
-        .next()
-        .expect("T3 asks about an agent nobody has answered for");
+    assert_eq!(asked().await, [instance.as_str()]);
     let answer =
         async |instance: &str, allowed, how| host.set_usage_access(instance, allowed, how).await;
     assert!(answer(&instance, false, UsageAnswer::First).await.unwrap());
     assert!(!answer(&instance, true, UsageAnswer::First).await.unwrap());
     assert!(!asked().await.contains(&instance));
-    let statuses = host.provider_statuses().await.unwrap();
-    let status = statuses.iter().find(|status| status.instance == instance);
-    assert_eq!(status.unwrap().usage_access, Some(false));
+    let status = settle("the added provider is listed", async || {
+        let statuses = host.provider_statuses().await.unwrap();
+        let mut statuses = statuses.into_iter();
+        statuses.find(|status| status.instance == instance)
+    })
+    .await;
+    assert_eq!(status.usage_access, Some(false));
     assert!(answer(&instance, true, UsageAnswer::Change).await.unwrap());
     assert!(answer("missing", true, UsageAnswer::First).await.is_err());
     assert!(answer("missing", true, UsageAnswer::Change).await.is_err());

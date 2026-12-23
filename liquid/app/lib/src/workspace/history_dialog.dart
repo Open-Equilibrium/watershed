@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 
 import '../after_build.dart';
 import '../controls.dart';
+import '../editing/line_field.dart' show inTextField;
 import '../menu.dart';
 import '../rust/api/history.dart';
 import '../theme/icons.dart';
@@ -425,7 +426,10 @@ class _HistoryDialogState() extends State<HistoryDialog> {
         _EntryRow(
           entry: entry,
           chosen: entry == _chosen,
-          by: byLine(_state, entry, widget.agents),
+          by: [
+            byLine(_state, entry, widget.agents),
+            if (entry.quiet) 'started no Automation',
+          ].join(' · '),
           review: _review(entry),
           onTap: () => _choose(entry),
         ),
@@ -495,6 +499,11 @@ class _HistoryDialogState() extends State<HistoryDialog> {
       ('When', '${dayOf(at, .now())} ${formatClock(at)}'),
       ('Allowed by', entry.allowedBy),
       if (pageTitle != null) ('On', titled(pageTitle)),
+      if (entry.quiet)
+        (
+          'Automations',
+          'It started none. Only a person’s own change or click does.',
+        ),
       if (_review(entry) case final review?) ('Review', review),
     ];
     return ListView(
@@ -807,9 +816,7 @@ class _HistoryAction<T extends Intent>(
   bool isEnabled(T intent) {
     if (!active()) return false;
     final focus = primaryFocus;
-    final typing =
-        focus?.context?.findAncestorWidgetOfExactType<EditableText>() != null;
-    return !typing || focus is LiveFocusNode;
+    return !inTextField(focus?.context) || focus is LiveFocusNode;
   }
 
   @override

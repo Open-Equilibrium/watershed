@@ -48,13 +48,14 @@ class const AutomationsDialog({
   super.key,
   required final WorkspaceState state,
   required final VoidCallback onClose,
+  final String? first,
 }) extends StatefulWidget {
   @override
   State<AutomationsDialog> createState() => _AutomationsDialogState();
 }
 
 class _AutomationsDialogState() extends State<AutomationsDialog> {
-  String? _open;
+  late String? _open = widget.first;
   final _databases = <String, BridgeDatabase>{};
 
   WorkspaceState get _state => widget.state;
@@ -300,6 +301,7 @@ class const DialogHeader({
   required final List<Widget> actions,
   required final VoidCallback onClose,
   final VoidCallback? onBack,
+  final String backTo = 'All Automations',
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -313,9 +315,8 @@ class const DialogHeader({
         children: [
           if (onBack case final back?)
             LiquidIconButton(
-              key: const Key('automations back'),
               icon: LucideIcons.arrowLeft,
-              tooltip: 'All Automations',
+              tooltip: backTo,
               onPressed: back,
             ),
           Expanded(

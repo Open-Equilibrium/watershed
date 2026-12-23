@@ -1,11 +1,14 @@
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use automerge::transaction::Transactable;
 use automerge::{ActorId, AutoCommit, ChangeHash, Patch, ROOT};
 
 use crate::app::{AppRuntime, AppRuntimeSource, Hosted};
+use crate::capability::CapabilityRef;
 use crate::history::Header;
 use crate::id::{random_bytes, taken};
+use crate::link_index;
 use crate::model::{self, AREAS, NAME, OWNER, PAGES, TABLES};
 use crate::order::Order;
 use crate::store::{Store, Write};
@@ -34,6 +37,8 @@ pub struct Workspace<S: Store> {
     pub(crate) checks: HashMap<(String, BlockId), crate::app_check::AppCheck>,
     pub(crate) page_bytes: usize,
     pub(crate) row_pages: HashMap<PageId, (BlockId, RowId)>,
+    pub(crate) pending: Vec<Write>,
+    pub(crate) joined: Vec<crate::joined_query::Held>,
 }
 
 pub(crate) struct Loaded {
@@ -42,6 +47,7 @@ pub(crate) struct Loaded {
     pub(crate) bytes: usize,
     pub(crate) order: Option<Order>,
     pub(crate) databases: HashMap<BlockId, database::Index>,
+    pub(crate) fields: Option<(Vec<ChangeHash>, Arc<database::Database>)>,
     pub(crate) begun: Option<Vec<u8>>,
 }
 
@@ -53,6 +59,7 @@ impl Loaded {
             bytes: 0,
             order: None,
             databases: HashMap::new(),
+            fields: None,
             begun: None,
         }
     }
@@ -65,6 +72,7 @@ pub(crate) struct Written {
     pub(crate) touched: Vec<Document>,
     pub(crate) new: Vec<(Document, AutoCommit)>,
     pub(crate) index: Vec<IndexWrite>,
+    pub(crate) taken: Vec<String>,
 }
 
 impl Written {
@@ -73,6 +81,11 @@ impl Written {
         self.changed.extend(other.changed);
         self.index.extend(other.index);
         self.new.extend(other.new);
+        self.taken.extend(other.taken);
+    }
+
+    pub(crate) fn replace(&mut self, item: &CapabilityRef) {
+        self.taken.push(item.as_str().to_owned());
     }
 
     pub(crate) fn new(touched: Document, changed: Changed) -> Self {
@@ -82,6 +95,7 @@ impl Written {
             touched: vec![touched],
             new: Vec::new(),
             index: Vec::new(),
+            taken: Vec::new(),
         }
     }
 
@@ -152,6 +166,7 @@ impl<S: Store> Workspace<S> {
             heads: Vec::new(),
             at: 0,
             approver: None,
+            quiet: false,
         };
         this.record(
             action,
@@ -178,6 +193,8 @@ impl<S: Store> Workspace<S> {
             checks: HashMap::new(),
             page_bytes: crate::MAX_PAGE_BYTES,
             row_pages: HashMap::new(),
+            pending: Vec::new(),
+            joined: Vec::new(),
         })
     }
 
@@ -262,8 +279,43 @@ impl<S: Store> Workspace<S> {
     }
 
     pub fn retain_loaded(&mut self, mut keep: impl FnMut(&Document) -> bool) {
+        let mut kept: HashSet<BlockId> = HashSet::new();
+        let mut others: Vec<BlockId> = Vec::new();
         self.docs.retain(|document, _| {
-            matches!(document, Document::Workspace | Document::Area(_)) || keep(document)
+            let keeps =
+                matches!(document, Document::Workspace | Document::Area(_)) || keep(document);
+            match document {
+                Document::Table(table) if keeps => kept.insert(table.clone()),
+                Document::Table(table) => {
+                    others.push(table.clone());
+                    return true;
+                }
+                _ => false,
+            };
+            keeps
+        });
+        if !kept.is_empty()
+            && !others.is_empty()
+            && let Some(workspace) = self.docs.get(&Document::Workspace)
+        {
+            let linking: HashSet<BlockId> = kept
+                .iter()
+                .flat_map(|table| link_index::linkers(&workspace.doc, table))
+                .collect();
+            others.retain(|table| {
+                !linking.contains(table)
+                    && !link_index::linkers(&workspace.doc, table)
+                        .iter()
+                        .any(|linker| kept.contains(linker))
+            });
+        }
+        for table in others {
+            self.docs.remove(&Document::Table(table));
+        }
+        let docs = &self.docs;
+        self.joined.retain(|held| {
+            let mut members = held.plan.members.iter();
+            members.all(|member| docs.contains_key(&Document::Table(member.id.clone())))
         });
     }
 
@@ -348,8 +400,7 @@ impl<S: Store> Workspace<S> {
         let Some(change) = doc.get_change_by_hash(hash) else {
             return Ok(None);
         };
-        let deps = change.deps().to_vec();
-        Ok(Some(doc.diff(&deps, [*hash])))
+        Ok(Some(crate::patch::of_change(doc, &change)))
     }
 
     pub(crate) fn permit(&self, actor: &Actor) -> Result<Permission, Error> {
@@ -392,6 +443,14 @@ impl<S: Store> Workspace<S> {
         match (self.area_of_row_page(page), unread) {
             (Err(Error::NotFound), Some(error)) => Err(error),
             (found, _) => found,
+        }
+    }
+
+    pub(crate) fn page_lives(&mut self, page: &PageId) -> Result<bool, Error> {
+        match self.area_of(page) {
+            Ok(_) => Ok(true),
+            Err(Error::NotFound) => Ok(false),
+            Err(unreadable) => Err(unreadable),
         }
     }
 

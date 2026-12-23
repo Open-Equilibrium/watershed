@@ -4,10 +4,12 @@ import 'package:liquid/src/rust/api/history.dart';
 import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 
 import 'fake_backend.dart';
 import 'page_kit.dart';
+import 'seam_kit.dart';
 
 const _draft = BridgeAppDraft(
   files: [BridgeAppFile(path: 'ui.tsx', text: 'New line\n')],
@@ -108,6 +110,34 @@ void main() {
     await tester.pumpAndSettle();
     expect(kit.workspace.open.value?.app, 'app1');
     expect(kit.workspace.open.value?.review, isTrue);
+  });
+
+  testWidgets('a linked App carries the Light seam while its draft waits and '
+      'a neutral frame once it is applied', (tester) async {
+    final kit = await show(tester, '[Habits](liquid://page/p1/app1)');
+    final embed = find.byKey(const ValueKey('app embed app1'));
+    Color frame() =>
+        ((tester.widget<Container>(embed).decoration! as BoxDecoration).border!
+                as Border)
+            .top
+            .color;
+    expect(seamOver(embed), findsOneWidget);
+    expect(frame().a, 0);
+    expect(
+      tester.getRect(find.byKey(const ValueKey('app embed open app1'))).right,
+      moreOrLessEquals(tester.getRect(embed).right - 5, epsilon: 1),
+    );
+
+    kit.fake.appSummaries['app1'] = const BridgeApp(
+      actions: [],
+      connections: [],
+      draft: null,
+      versions: [],
+    );
+    kit.fake.announce(const BridgeResource(kind: .app, block: 'app1'));
+    await tester.pumpAndSettle();
+    expect(seamOver(embed), findsNothing);
+    expect(frame(), tester.element(embed).ws.border);
   });
 
   testWidgets('a linked App shows once the App list has it and turns back '

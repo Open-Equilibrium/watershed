@@ -20,15 +20,19 @@ import '../rust/api/drawing.dart';
 import '../rust/api/history.dart';
 import '../rust/api/workspace.dart';
 import '../session/session_state.dart';
+import '../theme/seam_lights.dart';
 import 'agent_work.dart';
 import 'follow.dart';
 import 'kept_tabs.dart';
 import 'page_views.dart';
 import 'pending_setup.dart';
 import 'repository_rows.dart';
+import 'row_agents.dart';
 import 'row_pages.dart';
 
 const window = 500;
+
+const _seenChanges = 'seen changes';
 
 typedef Reveal = ({String page, String block, bool caret});
 
@@ -95,8 +99,15 @@ BridgeMutation mutation(
   String? template,
   String? source,
   String? table,
+  String? prefix,
   BridgeConversationThread? conversation,
   int? height,
+  List<String> tables = const [],
+  String? column,
+  String? value,
+  List<String> values = const [],
+  String? afterTable,
+  List<BridgeFieldCell> cells = const [],
 }) => BridgeMutation(
   kind: kind,
   area: area,
@@ -149,8 +160,15 @@ BridgeMutation mutation(
   template: template,
   source: source,
   table: table,
+  prefix: prefix,
   conversation: conversation,
   height: height,
+  tables: tables,
+  column: column,
+  value: value,
+  values: values,
+  afterTable: afterTable,
+  cells: cells,
 );
 
 BridgeQuery query(
@@ -168,6 +186,9 @@ BridgeQuery query(
   String? search,
   List<BridgeFieldTotal> totals = const [],
   BridgeGroupUnit? groupUnit,
+  String? view,
+  List<String> tables = const [],
+  BridgeFieldKind? fieldKind,
 }) => BridgeQuery(
   kind: kind,
   area: area,
@@ -183,6 +204,9 @@ BridgeQuery query(
   row: row,
   search: search,
   totals: totals,
+  view: view,
+  tables: tables,
+  fieldKind: fieldKind,
 );
 
 typedef CopiedView = ({
@@ -442,6 +466,17 @@ class WorkspaceState(
 
   final automations = ValueNotifier<List<BridgeWorkspaceAutomation>>(const []);
 
+  final starts = ValueNotifier<List<BridgeStart>>(const []);
+
+  RowAgents? rowAgents;
+
+  void Function(String automation)? showAutomation;
+
+  Future<void> _readStarts() async {
+    final read = await workspace.starts();
+    if (!_disposed) starts.value = read;
+  }
+
   final roles = ValueNotifier<List<BridgeRole>>(const []);
 
   final agentRoles = ValueNotifier<List<BridgeAgentRole>>(const []);
@@ -494,6 +529,8 @@ class WorkspaceState(
       report('Its content was deleted for good, so it cannot be reverted.');
     } else if (reverted.conflict && explain) {
       reportConflict(reverted);
+    } else if (!reverted.conflict) {
+      rowAgents?.reverted(actions);
     }
     return reverted;
   }
@@ -560,7 +597,7 @@ class WorkspaceState(
       roles.value.where((kept) => kept.id == role).firstOrNull?.setup.name ??
       'a deleted Role';
 
-  void _ran(List<BridgeRan> ran) {
+  void ran(List<BridgeRan> ran) {
     for (final run in ran) {
       if (run.failure case final failure?) {
         _notify(.error, '“${run.name}” did not run: $failure');
@@ -578,27 +615,35 @@ class WorkspaceState(
   Future<void> _press(String table, String row, String field) async {
     await settled;
     try {
-      _ran(await edited(workspace.press(table: table, row: row, field: field)));
+      ran(await edited(workspace.press(table: table, row: row, field: field)));
     } on Object catch (error) {
       report('Liquid did not run this button: $error');
     }
   }
 
   Future<void> testAutomation(String automation) =>
-      track(_testAutomation(automation));
+      track(_tested(() => workspace.test(automation: automation)));
 
-  Future<void> _testAutomation(String automation) async {
+  Future<void> _tested(Future<BridgeRan> Function() test) async {
     await settled;
     try {
-      _ran([await workspace.test(automation: automation)]);
+      ran([await test()]);
     } on Object catch (error) {
       report('Liquid did not test this Automation: $error');
     }
   }
 
+  Future<void> testWithoutAgent(String automation) =>
+      track(_tested(() => workspace.testWithoutAgent(automation: automation)));
+
   final open = ValueNotifier<OpenPage?>(null);
 
   late final keptTabs = KeptTabs(workspace);
+
+  late final seamLights = SeamLights(
+    read: () => workspace.remembered(key: _seenChanges),
+    write: (kept) => workspace.remember(key: _seenChanges, value: kept),
+  );
 
   void Function(VoidCallback open)? openAside;
 
@@ -877,7 +922,7 @@ class WorkspaceState(
       return;
     }
     try {
-      await _whenFound(
+      final found = await _whenFound(
         _Wanted(
           (place) => place.table == table && place.row == row,
           aside: aside,
@@ -885,6 +930,7 @@ class WorkspaceState(
         ),
         () => rowPages.read(table, row),
       );
+      if (!found) report('This row was deleted.');
     } on Object catch (error) {
       report('Liquid did not open this row: $error');
     }
@@ -1138,7 +1184,7 @@ class WorkspaceState(
         .then(
           (applied) {
             _show(null);
-            _ran(applied.ran);
+            ran(applied.ran);
             return applied;
           },
           onError: (Object error) {
@@ -1172,6 +1218,7 @@ class WorkspaceState(
     await _loadLayout();
     await _loadRecent();
     await keptTabs.load();
+    unawaited(seamLights.load());
     await agentWork.start();
     final areas = _Reread(_readAreas);
     _listen(const BridgeResource(kind: .areas), areas);
@@ -1180,6 +1227,7 @@ class WorkspaceState(
     _listen(const BridgeResource(kind: .apps), _Reread(readApps));
     final automations = _Reread(_readAutomations);
     _listen(const BridgeResource(kind: .automations), automations);
+    _listen(const BridgeResource(kind: .starts), _Reread(_readStarts));
     _listen(const BridgeResource(kind: .roles), _Reread(_readRoles));
     _listen(const BridgeResource(kind: .workspace), _Reread(_readNamed));
     _listen(const BridgeResource(kind: .reviews), _Reread(_readReviews));
@@ -1623,6 +1671,7 @@ class WorkspaceState(
     pendingPlacementsDropped.dispose();
     tables.dispose();
     automations.dispose();
+    starts.dispose();
     roles.dispose();
     agentRoles.dispose();
     apps.dispose();

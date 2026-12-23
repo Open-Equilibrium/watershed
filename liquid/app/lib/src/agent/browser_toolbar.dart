@@ -8,9 +8,54 @@ import '../menu.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'browser_address_text.dart';
 import 'browser_device_frame.dart';
 
 const openPageFirst = 'Open a page first.';
+
+class const _Address({
+  required final TextEditingController controller,
+  required final FocusNode focus,
+  required final String? note,
+  required final Widget field,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: .merge([controller, focus]),
+    builder: (context, _) {
+      final ws = context.ws;
+      final text = controller.text;
+      final still = !focus.hasFocus && text.isNotEmpty;
+      final style = Theme.of(context).textTheme.bodyLarge!
+          .copyWith(color: note == null ? ws.text : ws.textMuted);
+      return Stack(
+        alignment: .centerStart,
+        children: [
+          Opacity(
+            opacity: still ? 0 : 1,
+            alwaysIncludeSemantics: true,
+            child: field,
+          ),
+          if (still)
+            IgnorePointer(
+              child: Row(
+                spacing: WsMetrics.space2,
+                children: [
+                  if (note case final note?)
+                    Text(note, style: smallStyle(ws.textFaint)),
+                  Expanded(
+                    child: ExcludeSemantics(
+                      child: BrowserAddressText(text, style: style),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      );
+    },
+  );
+}
 
 Widget browserToolbar(
   BuildContext context, {
@@ -26,6 +71,7 @@ Widget browserToolbar(
   required ValueChanged<String> onError,
   required List<MenuEntry> Function(ValueChanged<VoidCallback>) entries,
   String? locked,
+  String? note,
   FocusOnKeyEventCallback? onKeyEvent,
   List<Widget> actions = const [],
   Listenable? listenable,
@@ -37,6 +83,7 @@ Widget browserToolbar(
       url = browserAddressOf(text, search: search);
     } on FormatException catch (error) {
       onError(error.message);
+      focus.requestFocus();
       return;
     }
     if (url == null) return;
@@ -83,9 +130,14 @@ Widget browserToolbar(
           onPressed: locked == null ? refresh : null,
         ),
         Expanded(
-          child: onKeyEvent == null
-              ? field
-              : Focus(onKeyEvent: onKeyEvent, child: field),
+          child: _Address(
+            controller: address,
+            focus: focus,
+            note: note,
+            field: onKeyEvent == null
+                ? field
+                : Focus(onKeyEvent: onKeyEvent, child: field),
+          ),
         ),
         ...actions,
         MenuButton<VoidCallback>(
@@ -111,6 +163,7 @@ List<MenuEntry> browserDisplayMenu(
   required BrowserAppearance appearance,
   required ValueChanged<BrowserAppearance> onAppearance,
   required Widget zoom,
+  String? profile,
   required VoidCallback clearCookies,
   required VoidCallback clearCache,
   bool enabled = true,
@@ -132,6 +185,7 @@ List<MenuEntry> browserDisplayMenu(
   const MenuDivider(),
   MenuWidget(zoom),
   const MenuDivider(),
+  if (profile != null) MenuHeading('Profile: $profile'),
   MenuRow(label: 'Clear cookies', onTap: () => choose(clearCookies)),
   MenuRow(label: 'Clear cache', onTap: () => choose(clearCache)),
 ];

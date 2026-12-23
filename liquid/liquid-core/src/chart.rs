@@ -1,8 +1,8 @@
 use std::collections::HashMap;
 
-use automerge::AutoCommit;
 use automerge::ReadDoc;
 use automerge::transaction::Transactable;
+use automerge::{AutoCommit, ROOT};
 use serde::{Deserialize, Serialize};
 
 use crate::MAX_OPTIONS;
@@ -300,7 +300,10 @@ pub(crate) fn link_reader<S: Store>(
     let Ok(doc) = workspace.doc(&document) else {
         return Ok(None);
     };
-    let Some(entry) = model::of_kind(doc, chart.as_str(), BlockKind::Chart) else {
+    let entry = model::child(doc, &ROOT, BLOCKS)
+        .and_then(|blocks| model::child(doc, &blocks, chart.as_str()))
+        .filter(|entry| model::string(doc, entry, KIND).as_deref() == Some("chart"));
+    let Some(entry) = entry else {
         return Ok(None);
     };
     if doc.get(&entry, key.as_str())?.is_some() == on {

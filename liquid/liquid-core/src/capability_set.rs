@@ -15,6 +15,7 @@ pub(crate) const DEFAULT_SET: &str = "default-set";
 const SKILLS: &str = "skills";
 pub(crate) const SERVERS: &str = "servers";
 const EVERYDAY: &str = "Everyday";
+const STARTED: &str = "started";
 
 pub(crate) const SETS: Named = Named {
     map: "sets",
@@ -149,6 +150,10 @@ pub(crate) fn default_set(doc: &AutoCommit) -> Option<SetId> {
     SETS.find(doc, &id).ok().map(|_| SetId::stored(&id))
 }
 
+pub(crate) fn started(doc: &AutoCommit) -> bool {
+    matches!(doc.get(ROOT, STARTED), Ok(Some(_)))
+}
+
 pub(crate) fn exported_sets(doc: &AutoCommit, content: &Content) -> Vec<ExportedSet> {
     let named = |id: &CapabilityRef| {
         let held = content.items.iter().find(|held| held.id == *id);
@@ -169,6 +174,12 @@ pub(crate) fn exported_sets(doc: &AutoCommit, content: &Content) -> Vec<Exported
             .collect(),
     })
     .collect()
+}
+
+fn known_sets(doc: &AutoCommit) -> impl Iterator<Item = String> {
+    let sets = model::children(doc, SETS.map).into_iter();
+    sets.filter(|(_, set)| !model::is_undone(doc, set))
+        .map(|(id, _)| id)
 }
 
 impl<S: Store> Workspace<S> {
@@ -193,8 +204,7 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn never_had_a_set(&mut self) -> Result<bool, Error> {
         let content = self.content()?;
         let doc = self.doc(&Document::Area(content.area))?;
-        let sets = model::child(doc, &ROOT, SETS.map);
-        Ok(content.items.is_empty() && sets.is_none_or(|sets| doc.length(&sets) == 0))
+        Ok(content.items.is_empty() && known_sets(doc).next().is_none())
     }
 
     pub fn capabilities_untouched(&mut self) -> Result<bool, Error> {
@@ -205,10 +215,23 @@ impl<S: Store> Workspace<S> {
 
     pub fn unknown_sets(&mut self, ids: &[String]) -> Result<Vec<String>, Error> {
         let (doc, _) = self.catalog_doc()?;
-        let sets = model::child(doc, &ROOT, SETS.map);
-        let known =
-            |id: &String| (sets.as_ref()).is_some_and(|sets| model::child(doc, sets, id).is_some());
-        Ok(ids.iter().filter(|id| !known(id)).cloned().collect())
+        let known: Vec<String> = known_sets(doc).collect();
+        Ok(ids
+            .iter()
+            .filter(|id| !known.contains(id))
+            .cloned()
+            .collect())
+    }
+
+    pub(crate) fn write_start_capabilities(&mut self) -> Result<Written, Error> {
+        if !self.content()?.items.is_empty() {
+            return Err(Error::NoChange);
+        }
+        let (doc, written) = self.catalog_doc()?;
+        if !started(doc) {
+            doc.put(ROOT, STARTED, true)?;
+        }
+        Ok(written)
     }
 
     pub(crate) fn write_everyday(&mut self) -> Result<(), Error> {

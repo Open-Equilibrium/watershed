@@ -103,6 +103,7 @@ impl Key {
 struct Held {
     value: String,
     gone: bool,
+    lost: bool,
 }
 
 type State = BTreeMap<Key, Held>;
@@ -157,6 +158,7 @@ struct Known {
     names: BTreeMap<String, FieldId>,
     moved: BTreeSet<String>,
     table_names: BTreeSet<String>,
+    placed_rows: BTreeSet<Key>,
     order: BTreeMap<Key, usize>,
 }
 
@@ -236,6 +238,21 @@ impl Known {
             Key::Placed(source) => vec![Key::Source(source.clone())],
             Key::Page(_) | Key::Table(_) | Key::Source(_) | Key::App(_) => Vec::new(),
         }
+    }
+}
+
+fn settle_lost(state: &mut State) {
+    let dead = |shown: &Key| state.get(shown).is_none_or(|held| held.gone);
+    let mut turned = Vec::new();
+    for (key, held) in state.iter().filter(|(key, _)| matches!(key, Key::View(..))) {
+        let lost = shown_block(&held.value).is_some_and(|shown| dead(&shown));
+        if if lost { !held.gone } else { held.lost } {
+            turned.push((key.clone(), lost));
+        }
+    }
+    for (key, lost) in turned {
+        let held = state.get_mut(&key).unwrap();
+        (held.gone, held.lost) = (lost, lost);
     }
 }
 
@@ -336,6 +353,7 @@ impl Model {
             let held = Held {
                 value: value.clone(),
                 gone: false,
+                lost: false,
             };
             state.insert(key.clone(), held);
         }
@@ -350,6 +368,7 @@ impl Model {
                 state.remove(key);
             }
         }
+        settle_lost(&mut state);
         state
     }
 
@@ -376,7 +395,13 @@ impl Model {
             }
             for row in self.w.rows(&table.id, &all()).unwrap().rows {
                 let key = row.id.to_string();
-                seen.insert(Key::Row(id.clone(), key.clone()), String::new());
+                let held = Key::Row(id.clone(), key.clone());
+                if row.page {
+                    self.known.placed_rows.insert(held.clone());
+                } else {
+                    self.known.placed_rows.remove(&held);
+                }
+                seen.insert(held, String::new());
                 for (field, cell) in row.cells {
                     if cell != Cell::Empty {
                         let cell = format!("{cell:?}");
@@ -528,7 +553,33 @@ impl Model {
         self.known.names.insert(table.to_string(), name);
     }
 
-    fn invert(&self, state: &mut State, delta: &Delta) -> Result<(), Key> {
+    fn goes_with(&self, made: &BTreeSet<&Key>, key: &Key) -> bool {
+        self.known.holders(key).iter().any(|holder| {
+            let placed = match holder {
+                Key::Page(_) | Key::Table(_) | Key::Source(_) | Key::App(_) => true,
+                row => self.known.placed_rows.contains(row),
+            };
+            made.contains(holder) && placed || self.goes_with(made, holder)
+        })
+    }
+
+    fn stays(&self, state: &State, delta: &Delta, key: &Key) -> bool {
+        let Key::Cell(table, row, _) = key else {
+            return false;
+        };
+        let row = Key::Row(table.clone(), row.clone());
+        if delta.iter().any(|(touched, ..)| *touched == row) {
+            return false;
+        }
+        let mut changes = delta.iter().filter(|(touched, ..)| touched == key);
+        let lives = state.get(&row).is_some_and(|held| !held.gone);
+        let now = state.get(key);
+        !lives
+            || changes.all(|(_, before, after)| ![before.as_ref(), after.as_ref()].contains(&now))
+    }
+
+    fn invert(&self, state: &mut State, delta: &Delta, left: &mut usize) -> Result<(), Key> {
+        let start = state.clone();
         let made: BTreeSet<&Key> = delta
             .iter()
             .filter(|(_, before, _)| before.is_none())
@@ -540,7 +591,17 @@ impl Model {
             if gone(key) || holders.iter().any(gone) {
                 continue;
             }
-            let hidden = before.is_none() && holders.iter().any(|holder| made.contains(holder));
+            if self.stays(&start, delta, key) {
+                *left += 1;
+                continue;
+            }
+            let within = before.is_none() && holders.iter().any(|holder| made.contains(holder));
+            let lost = |holder: &Key| made.contains(holder) && start[holder].gone;
+            let hidden = within
+                && (key.merges()
+                    || matches!(key, Key::Setup(..))
+                    || holders.iter().any(lost)
+                    || self.goes_with(&made, key));
             let missing =
                 before.is_none() && key.lives() && state.get(key).is_none_or(|held| held.gone);
             let known = [before.as_ref(), after.as_ref()].contains(&state.get(key));
@@ -551,7 +612,7 @@ impl Model {
                 Some(held) => {
                     state.insert(key.clone(), held.clone());
                 }
-                None if hidden => {}
+                None if within => {}
                 None if key.lives() => {
                     if let Some(held) = state.get_mut(key) {
                         held.gone = true;
@@ -567,8 +628,14 @@ impl Model {
 
     fn taken_back(&self, group: &[usize]) -> Result<State, Key> {
         let mut state = self.state.clone();
+        let mut left = 0;
         for at in group {
-            self.invert(&mut state, &self.acts[*at].delta)?;
+            self.invert(&mut state, &self.acts[*at].delta, &mut left)?;
+        }
+        if left > 0 && state == self.state {
+            let mut touched = group.iter().flat_map(|at| &self.acts[*at].delta);
+            let cell = touched.find(|(key, ..)| matches!(key, Key::Cell(..)));
+            return Err(cell.unwrap().0.clone());
         }
         for key in state.keys().cloned().collect::<Vec<_>>() {
             if self.purged.contains(&key)
@@ -582,6 +649,7 @@ impl Model {
             }
         }
         self.leave(&mut state);
+        settle_lost(&mut state);
         Ok(state)
     }
 
@@ -664,7 +732,8 @@ impl Model {
         let newest = *group.iter().max().unwrap();
         let reason = self.acts[newest + 1..]
             .iter()
-            .any(|act| !act.own && act.delta.iter().any(|(touched, ..)| touched == key));
+            .filter(|act| !act.own || act.stripped)
+            .any(|act| act.delta.iter().any(|(touched, ..)| touched == key));
         assert!(reason, "undo is blocked at {key:?}");
         *self.counts.entry("conflict").or_default() += 1;
     }
@@ -1768,7 +1837,11 @@ impl Model {
                 Found::Source,
                 Found::Row,
             ] {
-                assert!(self.w.search(token, found, 5).unwrap().is_empty());
+                assert!(
+                    self.w.search(token, found, 5).unwrap().is_empty(),
+                    "{token} {:?}",
+                    self.w.search(token, found, 5)
+                );
             }
         }
     }

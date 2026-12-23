@@ -4,6 +4,7 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import 'automation.dart';
 import 'calculation.dart';
 import 'media.dart';
 
@@ -18,6 +19,8 @@ class BridgeCell {
   final bool checked;
   final List<BridgeMedia> files;
   final List<BridgeLinkedRow> links;
+  final BridgeWorker? worker;
+  final bool shared;
 
   const BridgeCell({
     required this.kind,
@@ -26,6 +29,8 @@ class BridgeCell {
     required this.checked,
     required this.files,
     required this.links,
+    this.worker,
+    this.shared = false,
   });
 
   @override
@@ -35,7 +40,9 @@ class BridgeCell {
       number.hashCode ^
       checked.hashCode ^
       files.hashCode ^
-      links.hashCode;
+      links.hashCode ^
+      worker.hashCode ^
+      shared.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -47,7 +54,9 @@ class BridgeCell {
           number == other.number &&
           checked == other.checked &&
           files == other.files &&
-          links == other.links;
+          links == other.links &&
+          worker == other.worker &&
+          shared == other.shared;
 }
 
 enum BridgeCellKind {
@@ -59,6 +68,8 @@ enum BridgeCellKind {
   checkbox,
   files,
   links,
+  agent,
+  id,
 }
 
 class BridgeComputed {
@@ -115,6 +126,7 @@ class BridgeField {
   final String formula;
   final BridgeNumberFormat? format;
   final String? link;
+  final String prefix;
 
   const BridgeField({
     required this.id,
@@ -124,6 +136,7 @@ class BridgeField {
     required this.formula,
     this.format,
     this.link,
+    this.prefix = r"",
   });
 
   @override
@@ -134,7 +147,8 @@ class BridgeField {
       options.hashCode ^
       formula.hashCode ^
       format.hashCode ^
-      link.hashCode;
+      link.hashCode ^
+      prefix.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -147,7 +161,8 @@ class BridgeField {
           options == other.options &&
           formula == other.formula &&
           format == other.format &&
-          link == other.link;
+          link == other.link &&
+          prefix == other.prefix;
 }
 
 class BridgeFieldCell {
@@ -178,6 +193,8 @@ enum BridgeFieldKind {
   formula,
   button,
   link,
+  agent,
+  id,
 }
 
 class BridgeFieldTotal {
@@ -268,15 +285,18 @@ class BridgeLinkedRow {
   final String id;
   final String name;
   final bool page;
+  final String? shownId;
 
   const BridgeLinkedRow({
     required this.id,
     required this.name,
     this.page = false,
+    this.shownId,
   });
 
   @override
-  int get hashCode => id.hashCode ^ name.hashCode ^ page.hashCode;
+  int get hashCode =>
+      id.hashCode ^ name.hashCode ^ page.hashCode ^ shownId.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -285,7 +305,8 @@ class BridgeLinkedRow {
           runtimeType == other.runtimeType &&
           id == other.id &&
           name == other.name &&
-          page == other.page;
+          page == other.page &&
+          shownId == other.shownId;
 }
 
 enum BridgeMatch {
@@ -362,17 +383,23 @@ class BridgeRow {
   final List<BridgeFieldCell> cells;
   final List<BridgeComputed> computed;
   final bool page;
+  final String? table;
 
   const BridgeRow({
     required this.id,
     required this.cells,
     required this.computed,
     this.page = false,
+    this.table,
   });
 
   @override
   int get hashCode =>
-      id.hashCode ^ cells.hashCode ^ computed.hashCode ^ page.hashCode;
+      id.hashCode ^
+      cells.hashCode ^
+      computed.hashCode ^
+      page.hashCode ^
+      table.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -382,7 +409,8 @@ class BridgeRow {
           id == other.id &&
           cells == other.cells &&
           computed == other.computed &&
-          page == other.page;
+          page == other.page &&
+          table == other.table;
 }
 
 class BridgeSort {

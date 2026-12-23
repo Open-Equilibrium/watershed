@@ -25,6 +25,7 @@ fn checked_icon(icon: &str) -> Result<&str, Error> {
 
 impl<S: Store> Workspace<S> {
     pub(crate) fn write(&mut self, mutation: &Mutation) -> Result<Written, Error> {
+        self.refuse_outside_view(mutation)?;
         match mutation {
             Mutation::CreateArea { name, id } => self.write_create_area(name, id.as_ref()),
             Mutation::RenameArea { area, name } => self.write_rename_area(area, name),
@@ -391,6 +392,64 @@ impl<S: Store> Workspace<S> {
             Mutation::SetViewTable { page, view, table } => {
                 self.write_set_view_table(page, view, table)
             }
+            Mutation::SetViewTables { page, view, tables } => {
+                self.write_set_view_tables(page, view, tables)
+            }
+            Mutation::JoinField {
+                page,
+                view,
+                table,
+                field,
+                column,
+            } => self.write_join_field(page, view, table, field, column.as_ref()),
+            Mutation::JoinValue {
+                page,
+                view,
+                table,
+                option,
+                value,
+            } => self.write_join_value(page, view, table, option, value.as_ref()),
+            Mutation::NameColumn {
+                page,
+                view,
+                column,
+                name,
+            } => self.write_name_column(page, view, column, name),
+            Mutation::ShowColumn {
+                page,
+                view,
+                column,
+                shown,
+            } => self.write_show_column(page, view, column, *shown),
+            Mutation::OrderValues {
+                page,
+                view,
+                column,
+                values,
+            } => self.write_order_values(page, view, column, values),
+            Mutation::AddColumn {
+                page,
+                view,
+                tables,
+                name,
+                kind,
+                column,
+            } => self.write_add_column(page, view, tables, name, *kind, column.as_ref()),
+            Mutation::AddViewRow {
+                page,
+                view,
+                block,
+                place,
+                cells,
+            } => self.write_add_view_row(page, view, block, place, cells),
+            Mutation::MoveViewRow {
+                page,
+                view,
+                block,
+                row,
+                place,
+                group,
+            } => self.write_move_view_row(page, view, (block, row), place, group.as_ref()),
             Mutation::DeleteTable { block } => self.write_delete_table(block),
             Mutation::RenameDatabase { block, name } => self.write_table_field(block, NAME, name),
             Mutation::SetTableIcon { block, icon } => {
@@ -402,10 +461,25 @@ impl<S: Store> Workspace<S> {
                 name,
                 kind,
             } => {
+                if *kind == crate::FieldKind::Id {
+                    return Err(Error::WrongKind);
+                }
                 let doc = self.table_doc(block)?;
                 let field = database::add_field(doc, block, place.as_ref(), name, *kind)?;
                 Ok(table_changed(block, Some(Created::Field(field))))
             }
+            Mutation::AddIdField {
+                block,
+                place,
+                name,
+                prefix,
+                numbers,
+            } => self.write_add_id_field(block, place.as_ref(), name, prefix, numbers.as_ref()),
+            Mutation::SetPrefix {
+                block,
+                field,
+                prefix,
+            } => self.write_set_prefix(block, field, prefix),
             Mutation::SetFieldFormula {
                 block,
                 field,
@@ -431,7 +505,13 @@ impl<S: Store> Workspace<S> {
             Mutation::RemoveField { block, field } => {
                 let mut written = table_changed(block, None);
                 self.field_removed(block, field, &mut written)?;
-                database::remove_field(self.table_doc(block)?, block, field)?;
+                let doc = self.table_doc(block)?;
+                let shows_ids = database::field_kind(doc, block, field)? == crate::FieldKind::Id;
+                database::remove_field(doc, block, field)?;
+                if shows_ids {
+                    let (doc, index) = self.table_index(block)?;
+                    index.show_ids(doc, block)?;
+                }
                 self.relink_table(block)?;
                 Ok(written.also(vec![Document::Workspace]))
             }
@@ -603,7 +683,7 @@ impl<S: Store> Workspace<S> {
                 view,
                 tab,
                 filters,
-            } => self.write_tab(page, view, tab, |setup| setup.filters.clone_from(filters)),
+            } => self.write_tab_filters(page, view, tab, filters),
             Mutation::SetTabTotal {
                 page,
                 view,
@@ -755,13 +835,14 @@ impl<S: Store> Workspace<S> {
                 self.write_move_to_folder(item, folder.as_ref())
             }
             Mutation::SkipVersion { server, version } => self.write_skip_version(server, version),
+            Mutation::StartCapabilities => self.write_start_capabilities(),
             Mutation::TakeOver {
+                host,
                 instructions,
                 skills,
                 mcp_servers,
                 sets,
-                ..
-            } => self.write_take_over(instructions, skills, mcp_servers, sets),
+            } => self.write_take_over(host, (instructions, skills, mcp_servers), sets),
         }
     }
 

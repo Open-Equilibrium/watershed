@@ -19,6 +19,8 @@ use crate::{
     StartThread, Thread, ToolChanges, TurnId,
 };
 
+const MOVED: &str = "The tools of this agent host changed just now. Try again.";
+
 pub(crate) struct ThreadSets {
     threads: Mutex<Threads>,
     renewed: AtomicBool,
@@ -55,18 +57,26 @@ impl ThreadSets {
         thread: &Thread,
         choice: &SetChoice,
         changes: ToolChanges,
+        turned: &BTreeMap<String, bool>,
     ) -> Result<(), String> {
         let mut threads = self.threads.lock().await;
         let offered = store.offered()?;
-        let binding = offered.chosen(choice, changes);
+        let earlier = thread_sets::bound(&store.db(), thread.id())?;
+        let binding = offered.switched(earlier.as_ref(), choice, changes, turned);
         let tools = offered.tools(&binding.clone().unwrap_or_default());
         let sequence = thread.set_tools(&tools).await?;
         if let Some(row) = threads.rows.get_mut(thread.id()) {
             (row.tools, row.sequence) = (tools, sequence);
         }
-        thread_sets::set(&store.db(), thread.id(), binding.as_ref())?;
         self.wake();
-        Ok(())
+        let stored = store.rebind(thread.id(), |now, bound| {
+            if bound == earlier.as_ref() && now.servers == offered.servers {
+                Ok(binding)
+            } else {
+                Err(MOVED.to_owned())
+            }
+        });
+        stored.map(|_| ())
     }
 
     pub(crate) async fn unlaunched(
@@ -124,7 +134,7 @@ impl ThreadSets {
             if let Some(item) = item {
                 let unsure = threads.merge(&item);
                 if unsure {
-                    threads.merge(&crate::host::shell_snapshot(client).await?);
+                    threads.merge(&crate::host::fresh_shell(client).await?);
                 }
             }
             if !threads.listed {
@@ -142,7 +152,7 @@ impl ThreadSets {
 
     pub(crate) async fn settle(&self, client: &Client, store: &Store) -> Result<(), String> {
         let mut threads = self.threads.lock().await;
-        threads.merge(&crate::host::shell_snapshot(client).await?);
+        threads.merge(&crate::host::fresh_shell(client).await?);
         self.renewed.store(false, Ordering::SeqCst);
         self.reconcile(client, store, &mut threads).await?;
         Ok(())
@@ -299,7 +309,7 @@ impl Threads {
         let archived = client
             .call("orchestration.getArchivedShellSnapshot", json!({}))
             .await?;
-        let listed = crate::host::shell_snapshot(client).await?;
+        let listed = crate::host::fresh_shell(client).await?;
         let kept: BTreeSet<String> = [&archived["threads"], &listed["snapshot"]["threads"]]
             .into_iter()
             .flat_map(crate::host::each)
@@ -428,9 +438,11 @@ pub(super) async fn switch(
     thread: &Thread,
     choice: &SetChoice,
     changes: ToolChanges,
+    turned: &BTreeMap<String, bool>,
 ) -> Result<(), String> {
     let threads = &shared.thread_sets;
-    threads.switch(&shared.store, thread, choice, changes).await
+    let switched = threads.switch(&shared.store, thread, choice, changes, turned);
+    switched.await
 }
 
 pub(super) async fn start(
@@ -440,10 +452,11 @@ pub(super) async fn start(
 ) -> Result<(String, Option<Thread>), String> {
     let (id, left) = project.place(start.thread.as_deref()).await?;
     let earlier = earlier(shared, &id, left.as_ref()).await?;
-    let offered = offered(shared)?;
     let changes = std::mem::take(&mut start.changes);
-    let binding = offered.chosen(&start.set, changes);
-    thread_sets::set(&shared.store.db(), &id, binding.as_ref())?;
+    let turned = changes.servers.clone();
+    let binding = shared.store.rebind(&id, |offered, earlier| {
+        Ok(offered.switched(earlier, &start.set, changes, &turned))
+    })?;
     shared.thread_sets.wake();
     let tools = tools(shared, &id)?;
     if let Err(error) = project.launch(&id, left, start, &tools).await {
@@ -494,6 +507,7 @@ pub(super) fn carried(shared: &Shared, thread: &str) -> Result<Option<CarriedToo
     Ok(bound.map(|bound| CarriedTools {
         workspace: follows.workspace,
         set: offered.set(&bound).map(|set| set.id.clone()),
+        ceilings: offered.seen(&bound),
         changes: bound.changes,
     }))
 }
@@ -514,8 +528,12 @@ pub(super) async fn arrive(
     begun(shared, thread, id).await?;
     let mut db = shared.store.db();
     let tx = db.transaction().map_err(failed)?;
+    let copy = thread_sets::bound(&tx, id)?;
     thread_sets::drop_copy(&tx, id)?;
     let own = thread_sets::bound(&tx, id)?.is_some();
+    if let Some(copy) = copy.filter(|_| !own) {
+        carried.ceilings.extend(copy.ceilings);
+    }
     thread_sets::arrive(&tx, &offered, workspace, id, turn, carried)?;
     if adopting && !own {
         thread_sets::mark_copy(&tx, id)?;

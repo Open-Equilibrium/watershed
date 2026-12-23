@@ -8,6 +8,7 @@ import '../theme/tokens.g.dart';
 import 'file_cells.dart';
 import 'link_cells.dart';
 import 'media_block.dart';
+import 'row_id.dart';
 
 String numberText(NumberFormat format, double number) {
   if (!number.isFinite) return format.format(number);
@@ -87,6 +88,7 @@ String cellPlainText(
     field.options.where((option) => option.id == cell.text).firstOrNull?.name ??
         '',
   .checkbox => cell.checked ? '✓' : '',
+  .id => cell.text ?? '',
   _ => '',
 };
 
@@ -174,7 +176,9 @@ class const CellView({
         null => cell.text ?? '',
       }),
       .checkbox => CellCheckbox(checked: cell!.checked),
+      .agent => cellText(cell!.worker?.agent?.name ?? 'Thread'),
       .files => FileChips(cell!.files, uploading: uploading),
+      .id => RowIdView(cell!),
     };
   }
 }

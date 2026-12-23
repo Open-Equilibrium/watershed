@@ -13,10 +13,10 @@ use base64::Engine as _;
 use crate::{
     AccountRule, Attachment, AttachmentKind, GitHubAccountHost, GitHubRepositoryLookup,
     GitHubStatus, HostProject, HostSettings, HostSettingsPatch, HostThread, ModelChoice,
-    ModelFallback, ModelFavorite, ProjectSettings, ProjectSettingsPatch, Provider, ProviderLimits,
-    ProviderStatus, ResetCreditUse, ThreadMatch, ToolApproval, ToolChanges, UsageAnswer,
-    UsagePeriod, UsagePriceChange, UsagePrices, UsageRead, UsageSummary, WorkflowDefinitions,
-    WorkflowInbox, WorkflowRunDetail, WorkflowWrite,
+    ModelFallback, ModelFavorite, NewLimitSource, ProjectSettings, ProjectSettingsPatch, Provider,
+    ProviderLimits, ProviderStatus, ResetCreditUse, SavedLimitSource, Secret, ThreadMatch,
+    ToolApproval, ToolChanges, UsageAnswer, UsagePeriod, UsagePriceChange, UsagePrices, UsageRead,
+    UsageSummary, WorkflowDefinitions, WorkflowInbox, WorkflowRunDetail, WorkflowWrite,
 };
 
 use super::Host;
@@ -40,6 +40,13 @@ impl Host {
         self.watch(api::Stream::ScheduledTasks).await
     }
 
+    pub async fn threads(&self) -> Result<Vec<HostThread>, String> {
+        let mut known = self.inner.threads.lock().await;
+        let since = Call::Host(HostCall::ThreadsSince(known.revision()));
+        let news = self.call(since).await?;
+        Ok(known.take(news))
+    }
+
     calls! {
         change_task(id: &str, change: crate::TaskChange) -> Option<crate::Secret> =>
             Call::Host(HostCall::ChangeTask { id: id.to_owned(), change });
@@ -58,7 +65,6 @@ impl Host {
                 data: base64::engine::general_purpose::STANDARD.encode(bytes),
             });
         status() -> api::Status => Call::Host(HostCall::Status);
-        threads() -> Vec<HostThread> => Call::Host(HostCall::Threads);
         search_threads(query: &str) -> Vec<ThreadMatch> =>
             Call::Host(HostCall::SearchThreads { query: query.to_owned() });
         providers() -> Vec<Provider> => Call::Host(HostCall::Providers);
@@ -85,6 +91,8 @@ impl Host {
             });
         discard_attachment(id: &str) -> () =>
             Call::Host(HostCall::DiscardAttachment(id.to_owned()));
+        store_pasted_key(thread: &str, value: Secret) -> Option<String> =>
+            Call::Host(HostCall::StorePastedKey { thread: thread.to_owned(), value });
         text_generation_model() -> Option<ModelChoice> => Call::Host(HostCall::TextGenerationModel);
         set_text_generation_model(choice: &ModelChoice) -> () =>
             Call::Host(HostCall::SetTextGenerationModel(choice.clone()));
@@ -136,11 +144,21 @@ impl Host {
             Call::Host(HostCall::SetUsagePrices(changes.to_vec()));
         set_usage_access(instance: &str, allowed: bool, how: UsageAnswer) -> bool =>
             Call::Host(HostCall::SetUsageAccess { instance: instance.to_owned(), allowed, how });
-        use_reset_credit(instance: &str, credit_id: Option<&str>) -> ResetCreditUse =>
+        use_reset_credit(
+            instance: &str,
+            credit_id: Option<&str>,
+            source: Option<&str>
+        ) -> ResetCreditUse =>
             Call::Host(HostCall::UseResetCredit {
                 instance: instance.to_owned(),
                 credit_id: credit_id.map(str::to_owned),
+                source: source.map(str::to_owned),
             });
+        limit_sources() -> Vec<SavedLimitSource> => Call::Host(HostCall::LimitSources);
+        add_limit_source(source: &NewLimitSource) -> () =>
+            Call::Host(HostCall::AddLimitSource(source.clone()));
+        remove_limit_source(id: &str) -> () =>
+            Call::Host(HostCall::RemoveLimitSource(id.to_owned()));
         workflow_runs() -> WorkflowInbox => Call::Host(HostCall::Workflows);
         workflow_run(run_id: &str) -> WorkflowRunDetail =>
             Call::Host(HostCall::WorkflowRun(run_id.to_owned()));

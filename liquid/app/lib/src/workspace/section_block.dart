@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -8,8 +9,10 @@ import '../menu.dart';
 import '../rust/api/section.dart';
 import '../rust/api/workspace.dart';
 import '../shortcuts/keymap.dart';
+import '../shortcuts/paste_keys.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'app_picker.dart';
 import 'block_insert.dart';
 import 'explorer.dart' show untitled;
 import 'formula_field.dart';
@@ -19,14 +22,16 @@ import 'media_block.dart';
 import 'page_block.dart';
 import 'page_views.dart';
 import 'paste.dart';
+import 'row_offer.dart';
 import 'section/section_editor.dart';
 import 'section/section_links.dart';
 import 'section/section_model.dart';
 import 'section/section_outline.dart';
 import 'slash_commands.dart';
-import 'app_picker.dart';
 import 'table_pickers.dart';
 import 'workspace_state.dart';
+
+const readBackPause = Duration(milliseconds: 400);
 
 typedef _Write = Future<void> Function(String block, String view);
 
@@ -60,9 +65,13 @@ class SectionBlockState()
   var _chain = EditChain();
   final _loads = ValueNotifier<int>(0);
   int _reads = 0;
+  int _announced = 0;
+  int? _shown;
+  Timer? _pause;
 
   BlockWatch? _changes;
 
+  final _rows = GlobalKey<RowOfferState>();
   final _menu = OverlayPortalController();
   final _formulaCard = OverlayPortalController();
   final _formulaShown = ValueNotifier<_FormulaEdit?>(null);
@@ -106,12 +115,36 @@ class SectionBlockState()
   void _follow(String block) {
     _block = block;
     _changes?.dispose();
-    _changes = BlockWatch(widget.views, block, _read, _report);
+    _announced = 0;
+    _shown = null;
+    _changes = BlockWatch(
+      widget.views,
+      block,
+      _written,
+      _report,
+      changed: _changed,
+    );
     unawaited(_read());
   }
 
+  void _changed(BridgeChange change) {
+    _announced = change.seq;
+    if (!_current) unawaited(_read());
+  }
+
+  Future<void> _written() async {
+    if (_current && (_pause?.isActive ?? false)) return;
+    await _read();
+  }
+
+  bool get _current => switch (_shown) {
+    final shown? => _announced <= shown,
+    null => false,
+  };
+
   @override
   void dispose() {
+    _pause?.cancel();
     _changes?.dispose();
     widget.views.caret.removeListener(_takeCaret);
     widget.views.state.pendingPlacementsDropped.removeListener(_forgetPending);
@@ -141,6 +174,7 @@ class SectionBlockState()
       widget.views.lastFocused = _view;
     } else {
       _closeMenu();
+      _rows.currentState?.close();
       _wanted = null;
     }
   }
@@ -153,8 +187,10 @@ class SectionBlockState()
 
   Future<void> _read() async {
     final block = _block;
-    if (block == null) return;
+    if (block == null || _writing != null) return;
+    _pause?.cancel();
     final read = ++_reads;
+    final announced = _announced;
     final sent = widget.views.sent(block);
     final BridgeAnswer answer;
     try {
@@ -167,7 +203,8 @@ class SectionBlockState()
     if (sent != widget.views.sent(block)) return;
     if (answer.section.isEmpty) return;
     _chain = EditChain();
-    if (!model.same(answer.section)) model.load(answer.section);
+    _shown = math.max(_shown ?? 0, announced);
+    model.adopt(answer.section);
     if (!_loaded) setState(() => _loaded = true);
     _loads.value++;
   }
@@ -195,6 +232,8 @@ class SectionBlockState()
 
   Future<void> _pump() async {
     if (_writing != null) return;
+    _pause?.cancel();
+    var typed = true;
     final writing = _writing = Completer<void>();
     _state.track(writing.future);
     final views = widget.views;
@@ -202,6 +241,7 @@ class SectionBlockState()
     try {
       while (_queue.isNotEmpty) {
         if (_block == null) {
+          typed = false;
           final added = await views.write(
             mutation(.addSection, page: _page, text: ''),
             const [],
@@ -218,6 +258,7 @@ class SectionBlockState()
         final (block, view) = (_block!, _view!);
         final next = _queue.removeAt(0);
         if (next is _Write) {
+          typed = false;
           await next(block, view);
           continue;
         }
@@ -230,13 +271,20 @@ class SectionBlockState()
           [block],
           chain: _chain,
         );
+        typed &= edits.every((edit) => edit.kind != .value);
+        if (_shown case final shown?) _shown = shown + 1;
       }
     } on Object {
+      typed = false;
       _queue.clear();
     } finally {
       _writing = null;
       writing.complete();
-      if (_block case final block?) views.reread(block);
+      if (typed && mounted && _current) {
+        _pause = Timer(readBackPause, () => unawaited(_read()));
+      } else if (_block case final block?) {
+        views.reread(block);
+      }
     }
   }
 
@@ -278,7 +326,10 @@ class SectionBlockState()
     });
   }
 
-  void _moved() => _wanted = null;
+  void _moved() {
+    _wanted = null;
+    _rows.currentState?.moved();
+  }
 
   @override
   bool tailParagraph() {
@@ -378,24 +429,27 @@ class SectionBlockState()
   void _insert(int para, Future<void> Function(String? after) add) {
     final at = model.marker(para);
     final last = para == model.paras.length - 1;
+    final blankOnly = _blankLine;
     model.cut(para);
     final index = widget.index;
     _then((block, view) async {
       final views = widget.views;
-      final stays = index == (views.count ?? 0) - 1;
+      final stays = index >= (views.count ?? 0) - 1;
       String? after = view;
       if (at == 0) {
         after = index == 0 ? null : (await views.viewAt(index - 1))?.id;
       }
-      final broken = await views.write(
-        mutation(.breakSection, page: _page, view: view, at: at),
-        [block],
-      );
+      final broken = blankOnly
+          ? null
+          : await views.write(
+              mutation(.breakSection, page: _page, view: view, at: at),
+              [block],
+            );
       await add(after);
       if (!last || stays) return;
-      final left = at > 0 ? broken.view : view;
+      final left = at > 0 ? broken?.view : view;
       final blank = at > 0
-          ? broken.block != null && await _blankSection(broken.block!)
+          ? broken?.block != null && await _blankSection(broken!.block!)
           : _blankLine;
       if (blank && left != null) {
         await views.write(
@@ -616,6 +670,9 @@ class SectionBlockState()
     if (widget.views.blockRange.value != null) {
       final handled = _rangeKey(event);
       if (handled != null) return handled;
+    }
+    if (_rows.currentState?.key(event) == .handled) {
+      return .handled;
     }
     if (!_menu.isShowing) return .ignored;
     if (event.logicalKey == .escape) {
@@ -852,6 +909,7 @@ class SectionBlockState()
       onJoinAbove: _joinAbove,
       onBreak: _break,
       onSlash: _openMenu,
+      onTyped: () => _rows.currentState?.typed(),
       onTurnInto: _turnInto,
       onKey: _key,
       onLink: _openLink,
@@ -885,6 +943,13 @@ class SectionBlockState()
     );
     editor = CallbackShortcuts(
       bindings: Keymap.of(context).bind({.toggleToDo: _toggleToDo}),
+      child: editor,
+    );
+    editor = RowOffer(
+      key: _rows,
+      state: _state,
+      model: model,
+      editor: () => this.editor,
       child: editor,
     );
     return AnchoredMenu(

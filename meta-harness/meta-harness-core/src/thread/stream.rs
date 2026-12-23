@@ -13,9 +13,10 @@ use super::setup::stopped_setup;
 use super::{ChatItem, Snapshot, State, ThreadActivity, ThreadEvent};
 use crate::event::{AgentEvent, ItemDetail, ItemId, RequestId, TurnId};
 use crate::t3::{Change, Projection};
+use crate::util::json_size;
 
-fn item_id(items: &mut HashMap<String, ItemId>, id: &Value) -> ItemId {
-    let next = ItemId(items.len() as u64 + 1);
+pub(super) fn item_id(items: &mut HashMap<String, ItemId>, forgotten: u64, id: &Value) -> ItemId {
+    let next = ItemId(forgotten + items.len() as u64 + 1);
     *items
         .entry(id.as_str().unwrap_or_default().to_owned())
         .or_insert(next)
@@ -30,16 +31,37 @@ pub(super) fn restore(state: &mut State, snapshot: &mut Value) {
     state.around.weigh(&state.projection);
 }
 
-pub(super) fn apply(state: &mut State, message: &mut Value) {
-    if message["kind"] != "event" {
-        return;
+pub(super) fn apply(state: &mut State, message: &mut Value) -> bool {
+    let delta = message["kind"] == "text-delta";
+    if !delta && message["kind"] != "event" {
+        return true;
     }
     let sequence = message["sequence"].as_u64().unwrap_or_default();
     if sequence <= state.sequence {
-        return;
+        return true;
     }
+    if delta && let Some(change) = state.projection.append(message) {
+        state.sequence = sequence;
+        changed(state, change);
+        return true;
+    }
+    let events = if delta {
+        let Some(events) = state.projection.written_out(message) else {
+            return false;
+        };
+        events
+    } else {
+        vec![message["event"].take()]
+    };
     state.sequence = sequence;
-    let change = state.projection.apply(message["event"].take());
+    for event in events {
+        let change = state.projection.apply(event);
+        changed(state, change);
+    }
+    true
+}
+
+fn changed(state: &mut State, change: Change) {
     if matches!(change, Change::Thread) {
         state.metadata += 1;
     }
@@ -56,7 +78,7 @@ pub(super) fn apply(state: &mut State, message: &mut Value) {
             update.before.as_ref(),
             &state.projection.turn_items[update.index],
         ),
-        Change::Message(_) => state.around.holds_setup(),
+        Change::Message(_) | Change::Grown { .. } => state.around.holds_setup(),
         Change::Checkpoint => false,
     };
     let mut events = translate(state, change);
@@ -86,12 +108,13 @@ fn update_activity(state: &mut State) -> bool {
     let State {
         projection,
         items,
+        forgotten,
         around,
         ..
     } = &mut *state;
     let now = ThreadActivity {
         revision,
-        ..activity(projection, around, |id| item_id(items, id))
+        ..activity(projection, around, |id| item_id(items, *forgotten, id))
     };
     let changed = state.activity != now;
     if changed {
@@ -104,16 +127,22 @@ fn update_activity(state: &mut State) -> bool {
 }
 
 fn tell(state: &mut State, events: &[AgentEvent]) {
+    if state.subscribers.is_empty() {
+        return;
+    }
     let sequence = state.sequence;
+    let events = events.iter().cloned().map(|event| {
+        let told = ThreadEvent { sequence, event };
+        let bytes = json_size(&told);
+        (told, bytes)
+    });
+    let events: Vec<_> = events.collect();
     state.subscribers.retain(|subscriber| {
-        events.iter().all(|event| {
-            subscriber
-                .try_send(ThreadEvent {
-                    sequence,
-                    event: event.clone(),
-                })
-                .is_ok()
-        })
+        let keeps_up = subscriber.send_all(&events);
+        if !keeps_up {
+            subscriber.clear();
+        }
+        keeps_up
     });
 }
 
@@ -178,7 +207,7 @@ fn translate(state: &mut State, change: Change) -> Vec<AgentEvent> {
                     .collect();
             };
             let turn = turn_of(&state.projection, payload);
-            let item = item_id(&mut state.items, &payload["id"]);
+            let item = item_id(&mut state.items, state.forgotten, &payload["id"]);
             let mut events = Vec::new();
             let ends = ended(payload) && !before.as_ref().is_some_and(ended);
             let attached = attached_to(payload);
@@ -238,6 +267,17 @@ fn translate(state: &mut State, change: Change) -> Vec<AgentEvent> {
             events.extend(request);
             events
         }
+        Change::Grown {
+            item: Some(index),
+            text,
+        } if !text.is_empty() => {
+            let payload = &state.projection.turn_items[index];
+            if !state.projection.visible(payload) || describe(payload).is_none() {
+                return Vec::new();
+            }
+            let item = item_id(&mut state.items, state.forgotten, &payload["id"]);
+            vec![AgentEvent::ContentDelta { item, delta: text }]
+        }
         Change::ProviderTurn(index) => {
             let payload = &state.projection.provider_turns[index];
             match usage_of(payload) {
@@ -275,7 +315,7 @@ fn translate(state: &mut State, change: Change) -> Vec<AgentEvent> {
         }
         Change::Message(true) => vec![AgentEvent::TurnsChanged],
         Change::Thread => vec![AgentEvent::ThreadChanged],
-        Change::Message(false) | Change::Other => Vec::new(),
+        Change::Message(false) | Change::Grown { .. } | Change::Other => Vec::new(),
     }
 }
 
@@ -283,7 +323,10 @@ pub(super) fn snapshot(state: &mut State) -> Snapshot {
     let sequence = state.sequence;
     update_activity(state);
     let State {
-        projection, items, ..
+        projection,
+        items,
+        forgotten,
+        ..
     } = state;
     let transcript = projection
         .inherited
@@ -297,7 +340,7 @@ pub(super) fn snapshot(state: &mut State) -> Snapshot {
         .filter_map(|item| {
             let (kind, detail) = describe(item)?;
             Some(ChatItem {
-                id: item_id(items, &item["id"]),
+                id: item_id(items, *forgotten, &item["id"]),
                 turn: turn_of(projection, item),
                 kind,
                 detail,

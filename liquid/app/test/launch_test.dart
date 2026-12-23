@@ -200,6 +200,39 @@ void main() {
     );
 
     testWidgets(
+      'a changed network probes the connected remote hosts and connects the lost ones at once',
+      (tester) async {
+        const laptop = 'ws://laptop.local:3774';
+        final answers = <String?, Object>{
+          null: FakeAgentHost(),
+          studio: FakeAgentHost(),
+          laptop: 'no answer',
+        };
+        final (:launch, :links) = windowFor(environment, answers: answers);
+        for (final address in answers.keys) {
+          await links.connect(address);
+        }
+        final connected = answers[laptop] = FakeAgentHost();
+        final probes = [
+          for (final host in [answers[null], answers[studio], connected])
+            (host! as FakeAgentHost).calls,
+        ];
+        expect(launch.state.answers(laptop), isFalse);
+
+        links.networkChanged();
+        await tester.pump();
+
+        expect(launch.state.answers(laptop), isTrue);
+        expect(
+          [for (final calls in probes) calls.where((c) => c == 'probe').length],
+          [0, 1, 0],
+        );
+        links.disconnect(laptop);
+        await tester.pump(const Duration(hours: 1));
+      },
+    );
+
+    testWidgets(
       'removing an agent host while it connects ends that attempt, its retries and its project, and pairing it again connects it',
       (tester) async {
         var opens = 0;

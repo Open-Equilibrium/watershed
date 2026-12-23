@@ -31,30 +31,35 @@ pub(crate) enum Connection {
     },
 }
 
-pub(crate) fn is_connection(document: &Document, patch: &Patch) -> bool {
-    let mut path = patch.path.iter().map(|(_, prop)| match prop {
-        Prop::Map(key) => key.as_str(),
-        Prop::Seq(_) => "",
-    });
-    let key = match &patch.action {
-        PatchAction::PutMap { key, .. } | PatchAction::DeleteMap { key } => Some(key.as_str()),
-        _ => None,
-    };
-    let starts = |prefix: &str| key.is_some_and(|key| key.starts_with(prefix));
+pub(crate) fn is_link(document: &Document, path: &[&str], key: &str) -> bool {
     match document {
-        Document::Source(_) => patch.path.is_empty() && starts(USED),
-        Document::App(_) => path.next() == Some(VIEWS),
-        Document::Table(_) => patch::is_mark(patch) || path.next() == Some(VIEWS),
-        Document::Page(_) => match &patch.action {
-            PatchAction::Mark { marks } => marks.iter().all(|mark| mark.name() == VALUE_MARK),
-            _ => patch.path.len() == 2 && path.next() == Some(BLOCKS) && starts(READERS),
-        },
+        Document::Source(_) => path.is_empty() && key.starts_with(USED),
+        Document::App(_) | Document::Table(_) => path.first().is_some_and(|top| *top == VIEWS),
+        Document::Page(_) => path.len() == 2 && path[0] == BLOCKS && key.starts_with(READERS),
         Document::Workspace | Document::Area(_) | Document::Code(_) => false,
     }
 }
 
-pub(crate) fn links(document: &Document, patch: &Patch) -> bool {
-    !matches!(patch.action, PatchAction::Mark { .. }) && is_connection(document, patch)
+fn is_connection(document: &Document, patch: &Patch) -> bool {
+    let path: Vec<&str> = patch
+        .path
+        .iter()
+        .map(|(_, prop)| match prop {
+            Prop::Map(key) => key.as_str(),
+            Prop::Seq(_) => "",
+        })
+        .collect();
+    match &patch.action {
+        PatchAction::PutMap { key, .. } | PatchAction::DeleteMap { key } => {
+            is_link(document, &path, key)
+                || matches!(document, Document::Table(_)) && patch::is_mark(patch)
+        }
+        PatchAction::Mark { marks } => {
+            matches!(document, Document::Page(_))
+                && marks.iter().all(|mark| mark.name() == VALUE_MARK)
+        }
+        _ => is_link(document, &path, ""),
+    }
 }
 
 pub(crate) fn only_connects(document: &Document, patches: &[Patch]) -> bool {

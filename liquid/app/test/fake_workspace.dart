@@ -11,17 +11,21 @@ import 'package:liquid/src/rust/api/chart.dart';
 import 'package:liquid/src/rust/api/conversation.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/history.dart';
+import 'package:liquid/src/rust/api/joined.dart';
 import 'package:liquid/src/rust/api/media.dart';
 import 'package:liquid/src/rust/api/replica.dart';
 import 'package:liquid/src/rust/api/role.dart';
 import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/rust/api/drawing.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
+import 'package:liquid/src/workspace/cell_values.dart' show numberValue;
+import 'package:liquid/src/workspace/lookup.dart' show TitleField;
 import 'package:liquid/src/workspace/workspace_state.dart' show mutation;
 import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 
 part 'fake_workspace_blocks.dart';
+part 'fake_workspace_joined.dart';
 part 'fake_workspace_pages.dart';
 part 'fake_workspace_queries.dart';
 part 'fake_workspace_roles.dart';
@@ -98,6 +102,7 @@ class FakeWorkspace() implements LiquidWorkspace {
   final views = <String, List<BridgeView>>{};
   final texts = <String, String>{};
   final paraStyles = <String, List<BridgeTextStyle>>{};
+  final paraIndents = <String, List<int>>{};
   final textMarks = <String, List<(int, int, BridgeMark)>>{};
   final inserted = <(String, String?, String)>[];
   final languages = <String, String>{};
@@ -109,6 +114,9 @@ class FakeWorkspace() implements LiquidWorkspace {
   final databases = <String, BridgeDatabase>{};
   final rows = <String, List<BridgeRow>>{};
   final tables = <BridgeTable>[];
+  final closed = <String>{};
+  final _joined = <String, _Joined>{};
+  final _mixed = <String>{};
   final whiteboards = <String, BridgeDrawing>{};
   final calculations = <String, List<BridgeLine>>{};
   final conversations = <String, BridgeConversation>{};
@@ -161,6 +169,7 @@ class FakeWorkspace() implements LiquidWorkspace {
   Set<BridgeMutationKind> refuseKinds = {};
   Completer<void>? gate;
   Completer<void>? ackGate;
+  final formulaTables = <String, List<BridgeResource>>{};
   Set<BridgeMutationKind>? gatedKinds;
   Duration Function()? delay;
   final asked = <BridgeQuery>[];
@@ -226,6 +235,191 @@ class FakeWorkspace() implements LiquidWorkspace {
     pressed.add((table, row, field));
     return _takeRan();
   }
+
+  final startList = <BridgeStart>[];
+  final startCalls = <String>[];
+  final assignedRows = <(String, String), BridgeAssignedRow>{};
+  BridgeWorker? previousWorker;
+  String? staleStart;
+  String? acceptFailure;
+  BridgeTestMessage testMessageValue = const BridgeTestMessage(
+    title: 'CSV export breaks',
+    message: 'The message',
+  );
+
+  void ask(List<BridgeStart> starts) {
+    startList.addAll(starts);
+    _startsChanged();
+  }
+
+  void _startsChanged() => announce(const BridgeResource(kind: .starts));
+
+  BridgeStart? _startOf(String id) =>
+      startList.where((start) => start.id == id).firstOrNull;
+
+  Object? startsError;
+  Object? declineError;
+
+  bool _setStart(
+    String id,
+    Set<BridgeStartState> from,
+    BridgeStartState state, {
+    String? thread,
+    String? refused,
+  }) {
+    if (startsError case final error?) throw error;
+    final start = _startOf(id);
+    if (start == null || !from.contains(start.state)) return false;
+    startList[startList.indexOf(start)] = BridgeStart(
+      id: start.id,
+      automation: start.automation,
+      name: start.name,
+      table: start.table,
+      row: start.row,
+      title: start.title,
+      to: start.to,
+      thread: thread ?? start.thread,
+      state: state,
+      refused: refused,
+    );
+    _startsChanged();
+    return true;
+  }
+
+  @override
+  Future<List<BridgeStart>> starts() async => [...startList];
+
+  @override
+  Future<void> confirmStarts({
+    required List<String> confirmed,
+    required List<String> declined,
+  }) async {
+    if (declined.isNotEmpty) {
+      if (declineError case final error?) throw error;
+    }
+    for (final start in declined) {
+      startCalls.add('drop $start');
+      _startOf(start)?.thread == null
+          ? _removeStart(start)
+          : _setStart(start, {.asked}, .canceled);
+    }
+    for (final start in confirmed) {
+      _setStart(start, {.asked}, .ready);
+    }
+  }
+
+  @override
+  Future<BridgeOrder?> startOrder({required String start}) async {
+    final known = _startOf(start);
+    if (known == null) return null;
+    return BridgeOrder(
+      title: known.title,
+      message:
+          'Row\nTitle: "${known.title}"\nAssignment: ${known.id}\n\n'
+          'Task\nFix it',
+      previous: previousWorker,
+      stale: staleStart,
+    );
+  }
+
+  @override
+  Future<bool> sendStart({
+    required String start,
+    required String thread,
+  }) async {
+    startCalls.add('send $start');
+    final other = _startOf(start)?.thread != thread;
+    return _setStart(
+      start,
+      {.ready, if (!other) .sending},
+      .sending,
+      thread: thread,
+    );
+  }
+
+  @override
+  Future<bool> unsendStart({
+    required String start,
+    required String thread,
+  }) async {
+    startCalls.add('unsend $start');
+    if (_startOf(start)?.thread != thread) return false;
+    return _setStart(start, {.sending}, .ready);
+  }
+
+  @override
+  Future<bool> refuseStart({
+    required String start,
+    required String reason,
+  }) async {
+    startCalls.add('refuse $start $reason');
+    return _setStart(start, {.ready, .sending}, .refused, refused: reason);
+  }
+
+  @override
+  Future<bool> retryStart({required String start}) async {
+    startCalls.add('retry $start');
+    return _setStart(start, {.refused}, .ready);
+  }
+
+  @override
+  Future<bool> cancelStart({required String start}) async {
+    startCalls.add('cancel $start');
+    final known = _startOf(start);
+    if (known == null || known.state == .canceled) return false;
+    return known.thread == null
+        ? _removeStart(start)
+        : _setStart(start, {known.state}, .canceled);
+  }
+
+  @override
+  Future<bool> dropStart({required String start}) async {
+    startCalls.add('drop $start');
+    return _removeStart(start);
+  }
+
+  bool _removeStart(String id) {
+    if (startsError case final error?) throw error;
+    final start = _startOf(id);
+    if (start == null) return false;
+    startList.remove(start);
+    _startsChanged();
+    return true;
+  }
+
+  @override
+  Future<BridgeRan?> acceptStart({required String start}) async {
+    startCalls.add('accept $start');
+    final known = _startOf(start);
+    if (known?.state != .sending) return null;
+    startList.remove(known);
+    _startsChanged();
+    return BridgeRan(
+      automation: known!.automation,
+      name: known.name,
+      notices: const [],
+      action: acceptFailure == null ? 'run ${known.id}' : null,
+      failure: acceptFailure,
+    );
+  }
+
+  @override
+  Future<BridgeTestMessage> testMessage({required String automation}) async =>
+      testMessageValue;
+
+  final testedWithoutAgent = <String>[];
+
+  @override
+  Future<BridgeRan> testWithoutAgent({required String automation}) async {
+    testedWithoutAgent.add(automation);
+    return BridgeRan(automation: automation, name: '', notices: const []);
+  }
+
+  @override
+  Future<BridgeAssignedRow?> rowOfThread({
+    required String host,
+    required String thread,
+  }) async => assignedRows[(host, thread)];
 
   @override
   Future<BridgeRan> test({required String automation}) async {
@@ -412,10 +606,12 @@ class FakeWorkspace() implements LiquidWorkspace {
 
   int undos = 0;
   int redos = 0;
+  void Function()? takeBack;
 
   @override
   Future<bool> undo() async {
     undos++;
+    takeBack?.call();
     return true;
   }
 
@@ -538,6 +734,7 @@ class FakeWorkspace() implements LiquidWorkspace {
     }
     applied.add(mutation);
     final result =
+        _joinedMutation(mutation) ??
         _rolesMutation(mutation) ??
         _pagesMutation(mutation) ??
         _textMutation(mutation) ??
@@ -599,6 +796,16 @@ class FakeWorkspace() implements LiquidWorkspace {
   }
 
   Completer<void>? agentWorkGate;
+
+  late BridgeIdOffer Function(String table, String? prefix) idOffer =
+      (table, prefix) => BridgeIdOffer(
+        prefix:
+            prefix ??
+            databases[table]!.name.toUpperCase().padRight(3).substring(0, 3),
+        numbered: false,
+        fromColumn: 0,
+        newNumbers: rows[table]!.length,
+      );
 
   @override
   Future<BridgeAnswer> query({required BridgeQuery query}) async {

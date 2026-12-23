@@ -19,6 +19,7 @@ import 'card_reorder.dart';
 import 'changes_row.dart';
 import 'card_automations.dart';
 import 'card_environment.dart';
+import 'card_limits.dart';
 import 'card_lineage.dart';
 import 'card_repositories.dart';
 import 'card_scripts.dart';
@@ -27,6 +28,7 @@ import 'card_usage.dart';
 import 'git_actions.dart';
 import 'instruction_list.dart';
 import 'pull_request_rows.dart';
+import 'row_message.dart';
 import 'session_card_layout.dart';
 import 'session_card_rows.dart';
 import 'session_card_settings.dart';
@@ -104,6 +106,7 @@ class _SessionCardState() extends State<SessionCard> {
                     widget.state.thread.model,
                     widget.state.thread.lineage,
                     widget.state.thread.limits,
+                    widget.state.thread.sourceLimits,
                     widget.state.thread.hostName,
                     git.running,
                   ]),
@@ -162,7 +165,17 @@ class _SessionCardState() extends State<SessionCard> {
     final hasMachineLoad =
         shown.shows(.machineLoad) && state.thread.session != null;
     final limits = shown.shows(.usage) ? state.thread.limits.value : null;
-    final hasUsage = limits != null && showsLimits(limits);
+    final model = state.thread.model.value;
+    final limitRows = shown.shows(.usage)
+        ? cardLimits(
+            limits,
+            state.thread.sourceLimits.value ?? const [],
+            instance: model?.instance,
+            model: model?.model,
+            now: state.clock().millisecondsSinceEpoch,
+          )
+        : const <CardLimit>[];
+    final hasUsage = limitRows.isNotEmpty || limits?.notice != null;
     final window = shown.shows(.context)
         ? state.thread.contextWindow.value
         : null;
@@ -298,9 +311,13 @@ class _SessionCardState() extends State<SessionCard> {
       if (hasStatistics)
         'figures': (divided) =>
             _StatisticsSection(state: state, divided: divided),
-      if (limits != null && hasUsage)
-        'usage': (divided) =>
-            UsageSection(state: state, limits: limits, divided: divided),
+      if (hasUsage)
+        'usage': (divided) => UsageSection(
+          state: state,
+          limits: limits,
+          rows: limitRows,
+          divided: divided,
+        ),
       if (window != null)
         'context': (divided) => CardSection(
           divided: divided,
@@ -348,7 +365,11 @@ class _SessionCardState() extends State<SessionCard> {
               key: _contentKey,
               mainAxisSize: .min,
               crossAxisAlignment: .stretch,
-              children: blocks,
+              children: [
+                if (widget.workspace case final workspace?)
+                  RowSection(workspace: workspace, state: state),
+                ...blocks,
+              ],
             ),
           ],
         ),

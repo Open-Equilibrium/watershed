@@ -258,8 +258,8 @@ async fn the_page_lists_a_project_with_its_filters_and_loads_more_by_cursor() {
     assert_eq!(gone.unwrap().pull_requests, []);
     assert_eq!(
         fake.payloads(SHELL).len(),
-        3,
-        "each list reads T3's projects once"
+        1,
+        "the lists share one read of T3's projects"
     );
     assert_eq!(
         fake.payloads(LIST),
@@ -328,9 +328,9 @@ async fn more_projects_than_one_query_takes_are_listed_once_across_batches_by_re
     let projects: Vec<Value> = roots
         .iter()
         .enumerate()
-        .map(|(n, root)| json!({"id": n, "workspaceRoot": root}))
+        .map(|(n, root)| json!({"id": n.to_string(), "workspaceRoot": root}))
         .collect();
-    let shell = json!({"snapshot": {"projects": projects}});
+    let shell = json!({"snapshot": {"projects": projects, "threads": []}});
     let known = shell.clone();
     let fake = Fake::start(move |tag, payload, id| {
         if tag == SHELL {
@@ -338,7 +338,7 @@ async fn more_projects_than_one_query_takes_are_listed_once_across_batches_by_re
         }
         let ids = payload["projectIds"].as_array().unwrap();
         let pull = |id: &Value| {
-            let n = id.as_u64().unwrap();
+            let n: u64 = id.as_str().unwrap().parse().unwrap();
             entry(n, json!({"projectId": id, "updatedAt": format!("{n:03}")}))
         };
         let errors = json!([{"projectTitle": ids.len().to_string(), "message": "No token."}]);
@@ -954,16 +954,28 @@ fn a_thread_lists_its_pull_requests_newest_first_without_the_dismissed_ones() {
     let snapshot = json!({"state": "open", "title": "Add it", "headBranch": "two",
         "baseBranch": "one", "isDraft": true, "updatedAt": "2026-12-02", "syncedAt": "2026-12-03",
         "author": {"login": "ann"}, "additions": 3, "deletions": 0, "checksState": "passing"});
+    let mut watched = link(1, "manual", "2026-12-01T00:00:00Z", Value::Null);
+    watched["watch"] = json!({"passed": false});
     let thread = json!({"pullRequests": [
-        link(1, "manual", "2026-12-01T00:00:00Z", Value::Null),
+        watched,
         link(2, "stack-dismissed", "2026-12-04T00:00:00Z", Value::Null),
         link(3, "agent", "2026-12-02T00:00:00Z", snapshot)]});
     let links = links_of(&thread);
     let shown: Vec<_> = links
         .iter()
-        .map(|link| (link.key.number, link.source.as_str(), link.read))
+        .map(|link| {
+            (
+                link.key.number,
+                link.source.as_str(),
+                link.read,
+                link.watching,
+            )
+        })
         .collect();
-    assert_eq!(shown, [(3, "agent", true), (1, "manual", false)]);
+    assert_eq!(
+        shown,
+        [(3, "agent", true, false), (1, "manual", false, true)]
+    );
     let pull = &links[0].pull_request;
     assert_eq!(
         (

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'editing/line_field.dart' show inTextField;
 import 'shortcuts/keymap.dart';
 import 'shortcuts/shortcut_reveal.dart';
 import 'theme/glass.dart';
@@ -11,6 +12,18 @@ import 'theme/theme.dart';
 import 'theme/tokens.g.dart';
 
 const double readingWidth = WsMetrics.widthReading;
+
+class const SettingsSectionTitle(final String title, {super.key})
+    extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const .only(bottom: WsMetrics.space3),
+    child: Text(
+      title,
+      style: smallStyle(context.ws.textMuted, WsMetrics.fwMedium),
+    ),
+  );
+}
 
 class const Hint(final String text, {super.key}) extends StatelessWidget {
   @override
@@ -393,12 +406,12 @@ class const ActionDialog({
 
   KeyEventResult _enter(KeyEvent event) {
     final main = _main;
-    final field = FocusManager.instance.primaryFocus?.context
-        ?.findAncestorWidgetOfExactType<EditableText>();
+    final focus = FocusManager.instance.primaryFocus?.context;
+    final field = focus?.findAncestorWidgetOfExactType<EditableText>();
     if (main == null ||
         event is! KeyDownEvent ||
         event.logicalKey != .enter ||
-        (field != null && field.maxLines != 1)) {
+        (field == null ? inTextField(focus) : field.maxLines != 1)) {
       return .ignored;
     }
     main();
@@ -689,6 +702,7 @@ class const LiquidIconButton({
   required final VoidCallback? onPressed,
   final String? semanticsLabel,
   final String? caption,
+  final IconData? mark,
   final bool on = false,
   final bool spinning = false,
   final String? disabledReason,
@@ -730,6 +744,16 @@ class const LiquidIconButton({
             alignment: .center,
             children: [
               spinning ? _Spin(child: glyph) : glyph,
+              if (mark case final mark?)
+                Positioned(
+                  right: 0,
+                  top: 0,
+                  child: Icon(
+                    mark,
+                    size: WsMetrics.fsCaption,
+                    color: ws.warning,
+                  ),
+                ),
               if (caption case final caption?)
                 Positioned(
                   right: 0,

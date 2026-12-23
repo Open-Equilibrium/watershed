@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 
 import '../after_build.dart';
@@ -46,6 +47,7 @@ import '../text.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../workspace/assign_dialogs.dart';
 import '../workspace/automations.dart';
 import '../workspace/chat_code.dart';
 import '../workspace/command_center.dart';
@@ -57,6 +59,7 @@ import '../workspace/page_history.dart';
 import '../workspace/repository_add_dialog.dart';
 import '../workspace/repository_list.dart' show SwitchPartIntent;
 import '../workspace/roles.dart';
+import '../workspace/row_agents.dart';
 import '../workspace/workspace_general.dart';
 import '../workspace/workspace_state.dart';
 import '../workspace/workspaces.dart';
@@ -204,6 +207,27 @@ class _AgentShellState() extends State<AgentShell> with Listening {
     null => null,
   };
 
+  RowAgents? _rowAgents;
+
+  void _announce(String news) => unawaited(
+    SemanticsService.sendAnnouncement(
+      View.of(context),
+      news,
+      Directionality.of(context),
+    ),
+  );
+
+  Future<void> _askManyRows() async {
+    final many = _rowAgents!.asking.value;
+    if (many == null) return;
+    final count = await askManyRows(
+      context,
+      many,
+      tableName(widget.workspace!, many.starts.first.table),
+    );
+    if (mounted) many.assign(count ?? 0);
+  }
+
   bool _threadShows() =>
       _tabs.showsThread &&
       _section != RailItem.capabilities &&
@@ -319,8 +343,14 @@ class _AgentShellState() extends State<AgentShell> with Listening {
     if (widget.capabilities case final caps?) unawaited(caps.load());
     listen(_diffSettings, _hideWhitespace);
     _hideWhitespace();
+    widget.workspace?.showAutomation = _showAutomations;
     if (widget.state case final state?) {
       state.hostLabel = _hostName;
+      if (widget.workspace case final workspace?) {
+        workspace.rowAgents = _rowAgents = RowAgents(workspace, state)
+          ..announce = _announce;
+        listen(_rowAgents!.asking, _askManyRows);
+      }
       state
         ..showThread = _showAside
         ..revealThread = _reveal;
@@ -503,6 +533,13 @@ class _AgentShellState() extends State<AgentShell> with Listening {
       widget.state?.revealThread = null;
     }
     _cards?.dispose();
+    if (widget.workspace case final workspace?
+        when workspace.showAutomation == _showAutomations) {
+      workspace
+        ..rowAgents = null
+        ..showAutomation = null;
+    }
+    _rowAgents?.dispose();
     _notifications?.dispose();
     _links?.dispose();
     widget.workspaces?.shellUnmounted();
@@ -1160,7 +1197,12 @@ class _AgentShellState() extends State<AgentShell> with Listening {
 
   void _showCommandCenter() => _commandCenter.value = true;
 
-  void _showAutomations() => _automations.value = true;
+  String? _firstAutomation;
+
+  void _showAutomations([String? first]) {
+    _firstAutomation = first;
+    _automations.value = true;
+  }
 
   Timer? _liquidAlone;
 
@@ -1716,6 +1758,7 @@ class _AgentShellState() extends State<AgentShell> with Listening {
             Positioned.fill(
               child: AutomationsDialog(
                 state: workspace,
+                first: _firstAutomation,
                 onClose: () => _closeOverlay(_automations, false),
               ),
             ),
@@ -1853,6 +1896,7 @@ class _AgentShellState() extends State<AgentShell> with Listening {
                               onCloseTerminal: _closeTerminal,
                               onAddToChat: _addToChat,
                               onOpenDiff: (turn) => _openDiff(OneTurn(turn)),
+                              onConnect: () => _settings.value = .agentHosts,
                               cards: _cards,
                               openCode: widget.capabilities == null
                                   ? null
@@ -1879,6 +1923,7 @@ class _AgentShellState() extends State<AgentShell> with Listening {
                                 composerFocus: _composerFocus,
                                 chatSettings: _chatSettings,
                                 shown: _threadShows,
+                                openFile: _openFile,
                               ),
                             ),
                             cards: _cards,
