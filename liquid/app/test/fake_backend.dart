@@ -1602,7 +1602,22 @@ class FakeSession({@override var String id = 'thread-1'})
     activity: current.activity,
     tools: tools,
     instructions: instructionSources,
+    earlier: current.earlier,
+    start: current.start,
   );
+
+  final earlierItems = <String, BridgeEarlierItems>{};
+
+  @override
+  Future<BridgeEarlierItems> earlier(String cursor) async {
+    calls.add('earlier $cursor');
+    await hook('earlier');
+    if (refuses) throw StateError('Not now.');
+    return earlierItems[cursor]!;
+  }
+
+  @override
+  void dropEarlier() => calls.add('drop earlier');
 
   final reviewComments = <BridgeReviewComment>[];
   final previewAnnotations = <BridgePreviewAnnotation>[];
@@ -3273,6 +3288,8 @@ BridgeSnapshot snapshotOf({
   BridgeThreadTools? tools,
   List<BridgeInstructionSource> instructions = const [],
   BridgeThreadActivity activity = idleActivity,
+  String? earlier,
+  int? start,
 }) => BridgeSnapshot(
   sequence: sequence,
   turns: turns,
@@ -3282,12 +3299,15 @@ BridgeSnapshot snapshotOf({
   tools: tools,
   instructions: instructions,
   activity: activity,
+  earlier: earlier,
+  start: start,
 );
 
 BridgeEvent event(
   BridgeEventKind kind,
   int sequence, {
   int? turn,
+  int? place,
   BridgeItem? item,
   String? text,
   BridgeUsage? usage,
@@ -3298,6 +3318,7 @@ BridgeEvent event(
   kind: kind,
   sequence: sequence,
   turn: turn,
+  place: place,
   item: item,
   text: text,
   usage: usage,
@@ -3375,8 +3396,12 @@ BridgeItem item(
 BridgeTaskStep step(String text, BridgeStepStatus status) =>
     BridgeTaskStep(text: text, status: status);
 
-BridgeTranscriptItem chatItem(BridgeItem item, int turn, String text) =>
-    BridgeTranscriptItem(item: item, turn: turn, text: text);
+BridgeTranscriptItem chatItem(
+  BridgeItem item,
+  int turn,
+  String text, {
+  int? place,
+}) => BridgeTranscriptItem(item: item, turn: turn, text: text, place: place);
 
 BridgeTranscriptItem userMessage(int turn, String text) =>
     chatItem(item(turn * 10 + 1, .userMessage, ended: true), turn, text);
@@ -3723,6 +3748,24 @@ List<BridgePasted> plainMarkdown(String text, bool ours) {
     table.clear();
   }
 
+  void flushCode({required bool closed}) {
+    pasted.add(
+      BridgePasted(
+        kind: .code,
+        paragraph: BridgeParagraph(
+          indent: 0,
+          id: '',
+          style: .paragraph,
+          runs: const [],
+        ),
+        language: language,
+        text: code.join('\n'),
+        closed: closed,
+      ),
+    );
+    code.clear();
+  }
+
   BridgePasted line(String text, BridgeTextStyle style) => BridgePasted(
     kind: .paragraph,
     paragraph: BridgeParagraph(
@@ -3748,22 +3791,7 @@ List<BridgePasted> plainMarkdown(String text, bool ours) {
     }
     flushTable();
     if (text.startsWith('```')) {
-      if (fenced) {
-        pasted.add(
-          BridgePasted(
-            kind: .code,
-            paragraph: BridgeParagraph(
-              indent: 0,
-              id: '',
-              style: .paragraph,
-              runs: const [],
-            ),
-            language: language,
-            text: code.join('\n'),
-          ),
-        );
-        code.clear();
-      }
+      if (fenced) flushCode(closed: true);
       if (!fenced) language = text.substring(3).trim();
       fenced = !fenced;
     } else if (fenced) {
@@ -3796,6 +3824,7 @@ List<BridgePasted> plainMarkdown(String text, bool ours) {
       pasted.add(line(text, .paragraph));
     }
   }
+  if (fenced) flushCode(closed: false);
   flushTable();
   return pasted;
 }

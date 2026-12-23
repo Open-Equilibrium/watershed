@@ -9,6 +9,7 @@ import '../entry_switch.dart';
 import '../menu.dart';
 import '../rust/api/capabilities.dart';
 import '../rust/api/hosts.dart';
+import '../text.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -23,6 +24,9 @@ class const AgentHostsPane({
   super.key,
   required final AgentHostsController hosts,
   required final void Function(String? failure) saveOutcome,
+  required final ValueChanged<UpdateScope?> onUpdate,
+  required final Map<String?, int> Function() updates,
+  final Listenable? updateNews,
 }) extends StatefulWidget {
   @override
   State<AgentHostsPane> createState() => _AgentHostsPaneState();
@@ -180,7 +184,9 @@ class _AgentHostsPaneState() extends State<AgentHostsPane> {
               name: name,
               label: 'Check for new versions on $name',
               on: on,
-              note: _checks[address]?.reach == .connected ? null : 'Offline',
+              note: _checks[address]?.reach == .connected
+                  ? null
+                  : _status(address),
               onChanged: _checks[address]?.reach == .connected
                   ? (on) => unawaited(_setVersionCheck(address, name, on))
                   : null,
@@ -264,7 +270,7 @@ class _AgentHostsPaneState() extends State<AgentHostsPane> {
       follows: shown,
       workspaces: workspaces,
       disabledReason: !connected
-          ? '$name is offline'
+          ? '$name: ${_status(address)}'
           : widget.hosts.changing
           ? 'Wait until the change is done'
           : null,
@@ -275,9 +281,16 @@ class _AgentHostsPaneState() extends State<AgentHostsPane> {
   String _status(String? address) => switch (_checks[address]) {
     null => 'Connecting',
     (reach: _, error: final error?) => 'Connection failed: $error',
-    (reach: .connected, error: _) => 'Connected',
+    (reach: .connected, error: _) => switch (_updates(address)) {
+      0 => 'Connected',
+      final count => 'Connected · ${countOf(count, 'provider update')}',
+    },
+    (reach: .hostOlder, error: _) => 'Meta-Harness is too old to connect',
+    (reach: .hostNewer, error: _) => 'Newer than this Liquid',
     _ => 'Offline',
   };
+
+  int _updates(String? address) => widget.updates()[address] ?? 0;
 
   Widget _row(
     BuildContext context, {
@@ -337,6 +350,16 @@ class _AgentHostsPaneState() extends State<AgentHostsPane> {
                 decoration: roundedBox(ws.accentSubtle),
                 child: Text('Used for threads', style: smallStyle(ws.accent)),
               ),
+            if (_updates(address) > 0)
+              Padding(
+                padding: const .only(right: WsMetrics.space3),
+                child: SecondaryButton(
+                  label: 'Update…',
+                  semanticsLabel: 'Update $name…',
+                  color: ws.text,
+                  onPressed: () => widget.onUpdate((address: address)),
+                ),
+              ),
             ?_next(address, name),
             ?_follows(address, name),
             const SizedBox(width: WsMetrics.space2),
@@ -374,7 +397,14 @@ class _AgentHostsPaneState() extends State<AgentHostsPane> {
   ) {
     final ws = context.ws;
     final result = widget.hosts.capabilitiesResults.value[address];
-    final style = smallStyle(failed ? ws.danger : ws.textMuted);
+    final style = smallStyle(
+      failed
+          ? ws.danger
+          : switch (_checks[address]?.reach) {
+              .hostOlder || .hostNewer => ws.warning,
+              _ => ws.textMuted,
+            },
+    );
     return Column(
       crossAxisAlignment: .start,
       children: [
@@ -445,7 +475,11 @@ class _AgentHostsPaneState() extends State<AgentHostsPane> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: .merge([widget.hosts, widget.hosts.capabilitiesResults]),
+    listenable: .merge([
+      widget.hosts,
+      widget.hosts.capabilitiesResults,
+      ?widget.updateNews,
+    ]),
     builder: (context, _) {
       final settings = widget.hosts.value;
       final active = settings.activeAddress;
@@ -471,6 +505,12 @@ class _AgentHostsPaneState() extends State<AgentHostsPane> {
                         ?.copyWith(fontWeight: WsMetrics.fwSemibold),
                   ),
                 ),
+                if (widget.updates().isNotEmpty)
+                  SecondaryButton(
+                    label: 'Update all…',
+                    color: context.ws.text,
+                    onPressed: () => widget.onUpdate(null),
+                  ),
                 GhostButton(
                   label: 'Add agent host',
                   icon: LucideIcons.plus,

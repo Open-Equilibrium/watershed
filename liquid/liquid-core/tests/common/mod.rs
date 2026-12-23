@@ -40,7 +40,7 @@ pub fn all() -> RowQuery {
         sorts: Vec::new(),
         filters: Vec::new(),
         unit: GroupUnit::default(),
-        within: None,
+        within: Vec::new(),
         start: 0,
         limit: usize::MAX,
         search: None,
@@ -388,8 +388,8 @@ pub fn set_chart(
         setup: ChartSetup {
             kind: liquid_core::ChartKind::Bar,
             source: Some(source),
-            group: None,
             value,
+            ..Default::default()
         },
     }
 }

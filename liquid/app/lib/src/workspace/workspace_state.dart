@@ -33,6 +33,7 @@ import 'row_agents.dart';
 import 'row_pages.dart';
 import 'unsaved_pages.dart';
 import 'workspace_templates.dart';
+import 'zone.dart';
 
 const window = 500;
 
@@ -120,6 +121,8 @@ BridgeMutation mutation(
   List<String> values = const [],
   String? afterTable,
   List<BridgeFieldCell> cells = const [],
+  BridgeRegroup? sub,
+  int? limit,
 }) => BridgeMutation(
   kind: kind,
   area: area,
@@ -183,6 +186,8 @@ BridgeMutation mutation(
   values: values,
   afterTable: afterTable,
   cells: cells,
+  sub: sub,
+  limit: limit,
 );
 
 BridgeQuery query(
@@ -195,7 +200,7 @@ BridgeQuery query(
   String? field,
   List<BridgeSort> sorts = const [],
   List<BridgeFilter> filters = const [],
-  BridgeFilter? within,
+  List<BridgeFilter> within = const [],
   String? row,
   String? search,
   List<BridgeFieldTotal> totals = const [],
@@ -204,6 +209,8 @@ BridgeQuery query(
   List<String> tables = const [],
   BridgeFieldKind? fieldKind,
   bool several = false,
+  String? step,
+  BridgeSubGrouping? sub,
 }) => BridgeQuery(
   kind: kind,
   area: area,
@@ -223,6 +230,8 @@ BridgeQuery query(
   tables: tables,
   fieldKind: fieldKind,
   several: several,
+  step: step,
+  sub: sub,
 );
 
 typedef CopiedView = ({
@@ -1233,7 +1242,10 @@ class WorkspaceState(
 
   void readSucceeded() => _show(null);
 
+  late final _zone = HeldZone(workspace);
+
   Future<BridgeAnswer> read(BridgeQuery asked) async {
+    if (asked.kind == .chart || asked.kind == .chartMoves) await _zone.hold();
     final answer = await workspace.query(query: asked);
     readSucceeded();
     return answer;
@@ -1307,6 +1319,7 @@ class WorkspaceState(
   }
 
   Future<OpenPage?> start({bool show = true}) async {
+    await _zone.hold();
     await _loadLayout();
     await _loadRecent();
     await keptTabs.load();

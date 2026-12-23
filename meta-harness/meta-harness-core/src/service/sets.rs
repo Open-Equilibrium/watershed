@@ -576,7 +576,7 @@ pub(super) async fn arrive(
     carried: CarriedTools,
     adopting: bool,
 ) -> Result<Option<String>, String> {
-    let (id, turn) = (thread.id(), thread.snapshot().turns.len() as u64);
+    let (id, turn) = (thread.id(), thread.turns().len() as u64);
     begun(shared, thread, id).await?;
     let bound = shared.store.arrive(id, turn, carried, adopting)?;
     shared.thread_sets.wake();
@@ -645,7 +645,7 @@ pub(super) fn forget(shared: &Shared, thread: &str) -> Result<(), String> {
     thread_sets::forget(&shared.store.db(), thread)
 }
 
-fn set_missing(turn: u64) -> ChatItem {
+pub(crate) fn set_missing(turn: u64) -> ChatItem {
     ChatItem {
         id: ItemId(u32::MAX.into()),
         turn: TurnId(turn),
@@ -660,7 +660,26 @@ fn set_missing(turn: u64) -> ChatItem {
         duration_ms: None,
         at_ms: None,
         attached: Default::default(),
+        place: None,
     }
+}
+
+pub(crate) fn tell_missing(items: &mut Vec<ChatItem>, reaches_start: bool, later: u64, turn: u64) {
+    if later <= turn {
+        return;
+    }
+    let last = items.iter().rposition(|item| item.turn.0 <= turn);
+    if let Some(at) = last.map(|at| at + 1).or(reaches_start.then_some(0)) {
+        items.insert(at, set_missing(turn));
+    }
+}
+
+pub(super) async fn page(shared: &Shared, thread: &Thread, cursor: &str) -> Result<Value, String> {
+    let (mut page, later) = thread.earlier(cursor).await?;
+    if let Some(turn) = thread_sets::notice(&shared.store.db(), thread.id())? {
+        tell_missing(&mut page.items, page.cursor.is_none(), later, turn);
+    }
+    to(page)
 }
 
 pub(super) async fn described(
@@ -671,11 +690,8 @@ pub(super) async fn described(
     let (offered, bound) = shared.store.offered_to(thread.id())?;
     snapshot.tools = offered.shown(bound.as_ref(), &thread.tools());
     if let Some(turn) = thread_sets::notice(&shared.store.db(), thread.id())? {
-        let before = |item: &ChatItem| item.turn.0 <= turn;
-        let at = snapshot.transcript.iter().rposition(before);
-        snapshot
-            .transcript
-            .insert(at.map_or(0, |at| at + 1), set_missing(turn));
+        let reaches_start = snapshot.earlier.is_none();
+        tell_missing(&mut snapshot.transcript, reaches_start, u64::MAX, turn);
     }
     let found = instructions(shared, thread, thread.id()).await?;
     snapshot.instructions =

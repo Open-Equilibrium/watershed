@@ -144,6 +144,32 @@ fn agent_hosts_pair_connect_reach_and_are_forgotten_here_only() {
 }
 
 #[test]
+fn a_host_of_another_version_says_which_side_is_older() {
+    use std::io::{BufRead, BufReader, Write};
+    for (speaks, reach) in [
+        ("1", BridgeReach::HostOlder),
+        ("4000000000", BridgeReach::HostNewer),
+    ] {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("ws://{}", listener.local_addr().unwrap());
+        let peer = std::thread::spawn(move || {
+            let (mut socket, _) = listener.accept().unwrap();
+            let asked = BufReader::new(socket.try_clone().unwrap()).lines();
+            assert!(asked.map_while(Result::ok).any(|line| line.is_empty()));
+            write!(
+                socket,
+                "HTTP/1.1 426 Upgrade Required\r\nmeta-harness-api: {speaks}\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"
+            )
+            .unwrap();
+        });
+        let tokens = Memory::default();
+        tokens.write(&url, "token").unwrap();
+        assert_eq!(reach_remote_with(&tokens, &url), Ok(reach));
+        peer.join().unwrap();
+    }
+}
+
+#[test]
 fn a_device_pairs_under_liquid_the_computer_name_and_its_own_tag() {
     let name = |computer: &str| client_name(computer, "3f2a");
     let long = "a".repeat(100);

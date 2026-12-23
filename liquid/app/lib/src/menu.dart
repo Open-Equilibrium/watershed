@@ -636,7 +636,7 @@ class _MenuRoute<T>({
   ) => Material(
     type: .transparency,
     child: CustomSingleChildLayout(
-      delegate: _MenuPlacement(at),
+      delegate: MenuPlacement(at),
       child: CallbackShortcuts(
         bindings: {
           const Keys(.escape).activator: () => Navigator.of(context).pop(),
@@ -653,7 +653,7 @@ class _MenuRoute<T>({
   );
 }
 
-class _MenuPlacement(final Offset at, {final double margin = 0})
+class MenuPlacement(final Offset at, {final double margin = 0})
     extends SingleChildLayoutDelegate {
   @override
   BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
@@ -666,7 +666,7 @@ class _MenuPlacement(final Offset at, {final double margin = 0})
   );
 
   @override
-  bool shouldRelayout(_MenuPlacement old) =>
+  bool shouldRelayout(MenuPlacement old) =>
       old.at != at || old.margin != margin;
 }
 
@@ -853,7 +853,7 @@ class _AnchoredMenuState() extends State<AnchoredMenu> {
           final right = anchor.right + gap + width <= window.width;
           return Positioned.fill(
             child: CustomSingleChildLayout(
-              delegate: _MenuPlacement(
+              delegate: MenuPlacement(
                 Offset(
                   right
                       ? anchor.right + gap

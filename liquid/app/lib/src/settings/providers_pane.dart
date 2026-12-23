@@ -10,6 +10,7 @@ import '../controls.dart';
 import '../entry_switch.dart';
 import '../rust/api/session.dart';
 import '../session/backend.dart';
+import '../session/host_notices.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -26,7 +27,9 @@ import 'tool_approvals_section.dart';
 class const ProvidersPane({
   super.key,
   required super.host,
-  final Listenable? updates,
+  final HostNotices? notices,
+  final String? address,
+  final Widget? top,
   final ValueChanged<String>? onAccess,
   final VoidCallback? onChanged,
   final String place = 'this agent host',
@@ -44,6 +47,7 @@ class _ProvidersPaneState() extends HostPaneState<ProvidersPane> {
   final _textGeneration = GlobalKey<_TextGenerationRowState>();
   final _revealed = GlobalKey();
   late var _reveal = widget.reveal != null;
+  late var _notices = widget.notices ?? HostNotices();
   String? _problem;
   int _reads = 0;
 
@@ -57,20 +61,21 @@ class _ProvidersPaneState() extends HostPaneState<ProvidersPane> {
   @override
   void initState() {
     super.initState();
-    widget.updates?.addListener(_updatesChanged);
+    _notices.updates.addListener(_updatesChanged);
   }
 
   @override
   void didUpdateWidget(ProvidersPane oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (identical(oldWidget.updates, widget.updates)) return;
-    oldWidget.updates?.removeListener(_updatesChanged);
-    widget.updates?.addListener(_updatesChanged);
+    final next = widget.notices ?? _notices;
+    if (identical(next, _notices)) return;
+    _notices.updates.removeListener(_updatesChanged);
+    _notices = next..updates.addListener(_updatesChanged);
   }
 
   @override
   void dispose() {
-    widget.updates?.removeListener(_updatesChanged);
+    _notices.updates.removeListener(_updatesChanged);
     super.dispose();
   }
 
@@ -241,12 +246,15 @@ class _ProvidersPaneState() extends HostPaneState<ProvidersPane> {
     title: 'Providers',
     spacing: WsMetrics.space5,
     children: [
+      ?widget.top,
       for (final status in _statuses ?? const <BridgeProviderStatus>[])
         _ProviderStatusRow(
           key: status.instance == widget.reveal
               ? _revealed
               : ValueKey(status.instance),
           host: widget.host,
+          notices: _notices,
+          address: widget.address,
           status: status,
           place: widget.place,
           problem: _refused[status.instance],
@@ -359,6 +367,8 @@ class _TextGenerationRowState() extends HostModelRowState<_TextGenerationRow> {
 
 class const _ProviderStatusRow({
   super.key,
+  required final HostNotices notices,
+  required final String? address,
   required final HostBackend host,
   required final BridgeProviderStatus status,
   required final bool access,
@@ -425,7 +435,13 @@ class const _ProviderStatusRow({
           ],
         ),
         if (status.update case final update?)
-          ProviderUpdateLine(host: host, update: update, onDone: onUpdated),
+          ProviderUpdateLine(
+            notices: notices,
+            address: address,
+            host: host,
+            update: update,
+            onDone: onUpdated,
+          ),
         if (reset.isNotEmpty)
           Semantics(
             liveRegion: true,

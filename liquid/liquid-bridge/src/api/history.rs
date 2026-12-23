@@ -238,12 +238,6 @@ impl LiquidWorkspace {
             .map(Mirror::mirror)
     }
 
-    pub fn versions(&self, page: String) -> Result<Vec<BridgeVersion>, String> {
-        let page = given(&page, "page")?;
-        self.ask(|workspace| workspace.versions(&page))
-            .map(Mirror::mirror)
-    }
-
     pub fn restore(&self, page: String, to: String) -> Result<(), String> {
         let (page, to) = version_at(&page, &to)?;
         self.change_maybe(|workspace, owner| workspace.restore(owner, &page, &to).map(Some))

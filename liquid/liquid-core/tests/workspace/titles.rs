@@ -92,6 +92,7 @@ fn each_change_is_recorded_under_a_title_naming_what_it_changed() {
             place: Place::First,
             group: None,
             from: None,
+            sub: None,
         },
         "Moved a row of “Spend”",
     );

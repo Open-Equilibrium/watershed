@@ -12,7 +12,7 @@ use liquid_channel::{
     CLIENT_WAIT, Failure, MAX_CLIENTS, MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES, Request, Response,
     off_path,
 };
-use liquid_core::{Actor, Lister};
+use liquid_core::{Actor, CheckRun, Lister, PageSearch};
 use rustix::event::{PollFd, PollFlags, poll};
 use serde_json::Value;
 
@@ -23,6 +23,7 @@ use crate::state::{Door, Inner, State, locked};
 use crate::threads;
 
 const FAILED_WAIT: Duration = Duration::from_millis(20);
+const BETWEEN_ROUNDS: Duration = Duration::from_millis(1);
 pub(crate) const SIGN_OF_LIFE: Duration = Duration::from_secs(3);
 
 pub(crate) fn link_liq(link: &Path, bundled: &Path) -> Option<String> {
@@ -105,6 +106,7 @@ pub(crate) fn runs_on(mut stopped: &UnixStream, wait: impl Fn() -> rustix::io::R
 
 fn accept_loop(listener: UnixListener, door: Door, stopped: UnixStream, folder: PathBuf) {
     let clients = Arc::new(AtomicUsize::new(0));
+    let life = Life::new();
     let mut serving: Vec<(UnixStream, JoinHandle<()>)> = Vec::new();
     while runs_on(&stopped, || until_ready(&listener, &stopped)) {
         match listener.accept() {
@@ -128,8 +130,9 @@ fn accept_loop(listener: UnixListener, door: Door, stopped: UnixStream, folder: 
                 let door = door.clone();
                 let clients = Arc::clone(&clients);
                 let folder = folder.clone();
+                let life = life.clone();
                 let thread = std::thread::spawn(move || {
-                    serve(&stream, &door, &folder);
+                    serve(&stream, &door, &folder, &life);
                     clients.fetch_sub(1, Ordering::SeqCst);
                 });
                 serving.retain(|(_, thread)| !thread.is_finished());
@@ -139,13 +142,14 @@ fn accept_loop(listener: UnixListener, door: Door, stopped: UnixStream, folder: 
             Err(_) => std::thread::sleep(FAILED_WAIT),
         }
     }
+    life.end();
     for (handle, thread) in serving {
         let _ = handle.shutdown(std::net::Shutdown::Both);
         let _ = thread.join();
     }
 }
 
-fn serve(stream: &UnixStream, door: &Door, folder: &Path) {
+fn serve(stream: &UnixStream, door: &Door, folder: &Path, life: &Life) {
     let _ = stream.set_nonblocking(false);
     let _ = stream.set_read_timeout(Some(CLIENT_WAIT));
     if !owner_only(stream) {
@@ -162,7 +166,7 @@ fn serve(stream: &UnixStream, door: &Door, folder: &Path) {
             &mut BufReader::new(stream),
             &out,
             door,
-            &Caller::Here(folder),
+            &Caller::Here { folder, life },
         )
     });
 }
@@ -236,7 +240,10 @@ fn peer_uid(stream: &UnixStream) -> Option<u32> {
 }
 
 pub(crate) enum Caller<'a> {
-    Here(&'a Path),
+    Here {
+        folder: &'a Path,
+        life: &'a Life,
+    },
     Linked {
         link: &'a Link,
         thread: &'a str,
@@ -249,9 +256,23 @@ pub(crate) fn stopped() -> Failure {
 }
 
 impl Caller<'_> {
-    pub(crate) fn actor(&self, inner: &mut Inner, thread: &str) -> Result<Actor, Failure> {
+    fn life(&self) -> &Life {
         match self {
-            Self::Here(folder) => {
+            Self::Here { life, .. } | Self::Linked { life, .. } => life,
+        }
+    }
+
+    pub(crate) fn actor(&self, inner: &mut Inner, thread: &str) -> Result<Actor, Failure> {
+        let actor = self.known(inner, thread)?;
+        match self.life().over() {
+            true => Err(stopped()),
+            false => Ok(actor),
+        }
+    }
+
+    fn known(&self, inner: &mut Inner, thread: &str) -> Result<Actor, Failure> {
+        match self {
+            Self::Here { folder, .. } => {
                 let host = threads::host().ok_or_else(|| {
                     Failure::new(
                         "busy",
@@ -271,19 +292,13 @@ impl Caller<'_> {
                 inner.notify(&announced);
                 actor
             }
-            Self::Linked { link, thread, life } => {
+            Self::Linked { link, thread, .. } => {
                 inner.know_this_computer()?;
                 let listed = locked(&link.listed).clone();
                 if let Some(listing) = listed {
                     inner.end_unlisted(&listing, Lister::Over(&link.held.link))?;
                 }
-                let actor = inner
-                    .workspace
-                    .linked_agent_actor(&link.held.link, thread)?;
-                match life.over() {
-                    true => Err(stopped()),
-                    false => Ok(actor),
-                }
+                inner.workspace.linked_agent_actor(&link.held.link, thread)
             }
         }
     }
@@ -313,20 +328,80 @@ pub(crate) fn call<W: Write>(
             format!("The request is no JSON object: {error}."),
         )
     })?;
-    let actor = |inner: &mut Inner| caller.actor(inner, &request.thread);
-    if request.command == "page import" {
-        let mut out = Lines(out, Vec::new());
-        return door.import_for(&actor, &request.args, reader, &mut out);
+    let who = |inner: &mut Inner| caller.actor(inner, &request.thread);
+    let (command, args) = (request.command.as_str(), &request.args);
+    match command {
+        "page import" => {
+            let mut out = Lines(out, Vec::new());
+            return door.import_for(&who, args, reader, &mut out);
+        }
+        "app render" => return door.render_for(&who, args, reader, caller.life()),
+        "chart read" => return door.chart_for(&who, args),
+        _ => {}
     }
-    let workspace = opened(door)?;
-    let mut inner = state(&workspace)?;
-    let actor = actor(&mut inner)?;
-    let done = inner.workspace.cli(actor, &request.command, request.args);
-    done.map(|(value, changed)| {
+    let begun = door.step(&who, |inner, actor| {
+        if let Some(check) = inner
+            .workspace
+            .start_check(&actor, command, &request.args)?
+        {
+            return Ok(Begun::Check(check));
+        }
+        if command == "pages"
+            && let Some(search) = inner.workspace.page_search(&actor, &request.args)?
+        {
+            return Ok(Begun::Search(Box::new(search)));
+        }
+        let done = inner.workspace.cli(actor, command, request.args);
+        let (value, changed) = done?;
         inner.notify(&changed);
+        Ok(Begun::Done(value))
+    })?;
+    match begun {
+        Begun::Done(value) => Ok(value),
+        Begun::Check(check) => {
+            let done = check.run();
+            door.step(&who, |inner, _| inner.workspace.end_check(done))
+        }
+        Begun::Search(mut search) => loop {
+            let found = door.step(&who, |inner, _| inner.workspace.search_on(&mut search))?;
+            if let Some(found) = found {
+                return Ok(found);
+            }
+            std::thread::sleep(BETWEEN_ROUNDS);
+        },
+    }
+}
+
+enum Begun {
+    Done(Value),
+    Check(CheckRun),
+    Search(Box<PageSearch>),
+}
+
+pub(crate) type Who<'a> = dyn Fn(&mut Inner) -> Result<Actor, Failure> + 'a;
+
+impl Door {
+    pub(crate) fn step<T>(
+        &self,
+        who: &Who<'_>,
+        work: impl FnOnce(&mut Inner, Actor) -> Result<T, Failure>,
+    ) -> Result<T, Failure> {
+        let workspace = opened(self)?;
+        let mut inner = state(&workspace)?;
+        let actor = who(&mut inner)?;
+        let done = work(&mut inner, actor);
         inner.release_unfollowed();
-        value
-    })
+        done
+    }
+
+    fn chart_for(&self, who: &Who<'_>, args: &Value) -> Result<Value, Failure> {
+        let read = opened(self)?.drawn(|inner| {
+            let actor = who(inner)?;
+            inner.workspace.asked_chart(&actor, args).map(Some)
+        });
+        let answer = read?.map(|(named, chart)| named.answer(&chart));
+        self.step(who, |_, _| Ok(answer.unwrap_or_default()))
+    }
 }
 
 pub(crate) fn opened(door: &Door) -> Result<LiquidWorkspace, Failure> {

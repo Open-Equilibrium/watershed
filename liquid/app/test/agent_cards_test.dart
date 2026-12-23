@@ -54,7 +54,10 @@ extension on CoreWorkspace {
     allowScribe(thread, host: host);
     agent(
       'row rm',
-      {'table': table, 'row': rowsOf(table).first.id},
+      {
+        'table': table,
+        'rows': [rowsOf(table).first.id],
+      },
       thread: thread,
       host: host,
       profile: 'agent-scribe',

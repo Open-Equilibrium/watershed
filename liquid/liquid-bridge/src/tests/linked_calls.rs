@@ -2,14 +2,16 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
+use liquid_app_runtime::Confinement;
 use liquid_channel::{Failure, Response};
-use liquid_core::HeldLink;
+use liquid_core::{AppRuntime, HeldLink};
 use meta_harness_core::DeviceCall;
 use serde_json::{Value, json};
 use tokio::sync::mpsc::{
     UnboundedReceiver as Receiver, UnboundedSender as Sender, unbounded_channel as line,
 };
 
+use super::app::held_app;
 use super::automation::{new_thread, step, when};
 use super::hosts::Memory;
 use super::opening::Memory as KeyMemory;
@@ -694,6 +696,41 @@ fn a_call_ends_with_its_thread_its_listener_and_its_workspace() {
     }];
     let known = desk.open().with_core(|core| core.held_links()).unwrap();
     assert_eq!(known, Ok(held.to_vec()));
+}
+
+#[test]
+fn a_long_call_answers_only_with_the_access_it_has_at_its_end() {
+    let mut desk = Desk::new("long-call");
+    let pair = Pairing::new(&desk.tokens, "wss://a", "a long token");
+    let (app, held) = held_app(desk.open(), &desk.area, &desk.folder.0);
+    let begun = |desk: &Desk| {
+        let access = pair.answered(desk.open(), &desk.tokens, IDS[0]);
+        assert_eq!(access, Ok(BridgeHostAccess::Ready));
+        desk.started(0, pair.link(), "t1");
+        let liq = pair.fake.call("t1").unwrap();
+        held.holds();
+        liq.sends("app check", &json!({"app": app}));
+        held.started();
+        liq
+    };
+    let mut closed = begun(&desk);
+    desk.reopen();
+    held.goes_on();
+    assert!(closed.answer().is_err());
+    let runtime = AppRuntime {
+        program: desk.folder.0.join("worker"),
+        confinement: Confinement::UnconfinedForTests,
+    };
+    desk.open()
+        .with_core(|core| core.set_app_runtime(runtime))
+        .unwrap();
+    let mut revoked = begun(&desk);
+    let content = desk.content();
+    let revoke = desk.open().revoke_agent_grant(IDS[0].into(), "t1".into());
+    revoke.unwrap();
+    held.goes_on();
+    assert_eq!(revoked.answer().unwrap_err().code, "no_access");
+    assert_eq!(desk.content(), content);
 }
 
 #[test]

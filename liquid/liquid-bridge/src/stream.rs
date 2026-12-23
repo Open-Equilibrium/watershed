@@ -1,9 +1,9 @@
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use meta_harness_core::remote::{connection_lost, may_pass};
-use meta_harness_core::{AgentEvent, StreamPoint, ThreadEvent, Watch};
+use meta_harness_core::{AgentEvent, Reach, StreamPoint, ThreadEvent, Watch};
 use tokio::sync::{Notify, mpsc, watch};
 
 use crate::api::events::{BridgeEvent, BridgeEventKind};
@@ -11,12 +11,12 @@ use crate::api::thread::BridgeSnapshot;
 use crate::frb_generated::{SseEncode, StreamSink};
 use crate::state::locked;
 
-pub(crate) fn push(batch: &mut Vec<BridgeEvent>, event: BridgeEvent, merge_point: Option<i64>) {
+pub(crate) fn push(batch: &mut Vec<BridgeEvent>, event: BridgeEvent, credit: &Credit) {
     if let Some(last) = batch.last_mut()
-        && merge_point.is_some_and(|point| last.sequence > point || event.sequence <= point)
         && last.kind == event.kind
         && event.kind == BridgeEventKind::ContentDelta
         && last.item.as_ref().map(|item| item.id) == event.item.as_ref().map(|item| item.id)
+        && credit.may_merge(last.sequence, event.sequence)
         && let (Some(text), Some(more)) = (last.text.as_mut(), event.text.as_deref())
     {
         text.push_str(more);
@@ -34,20 +34,26 @@ const WINDOW_BYTES: usize = 8 * 1024 * 1024;
 
 pub(crate) const PENDING_LIMIT: usize = 256;
 
+pub(crate) const MOST_ANSWERED: usize = 64;
+
 pub(crate) struct Credit {
     applied: AtomicU64,
-    snapshots_taken: AtomicU64,
-    snapshot_sequence: AtomicI64,
+    pub(crate) reads: Mutex<Reads>,
     closed: watch::Sender<bool>,
     notify: Notify,
+}
+
+#[derive(Default)]
+pub(crate) struct Reads {
+    running: u64,
+    pub(crate) answered: Vec<(i64, i64)>,
 }
 
 impl Default for Credit {
     fn default() -> Self {
         Self {
             applied: AtomicU64::default(),
-            snapshots_taken: AtomicU64::default(),
-            snapshot_sequence: AtomicI64::default(),
+            reads: Mutex::default(),
             closed: watch::channel(false).0,
             notify: Notify::default(),
         }
@@ -68,23 +74,30 @@ impl Credit {
         self.applied.load(Ordering::Acquire)
     }
 
-    pub(crate) fn begin_snapshot(&self) {
-        self.snapshots_taken.fetch_add(1, Ordering::AcqRel);
+    pub(crate) fn read<T>(
+        &self,
+        read: impl FnOnce() -> Result<T, String>,
+        sequence: impl Fn(&T) -> i64,
+    ) -> Result<T, String> {
+        locked(&self.reads).running += 1;
+        let answer = read();
+        let reads = &mut *locked(&self.reads);
+        reads.running -= 1;
+        if let Some(sequence) = answer.as_ref().ok().map(sequence) {
+            reads.answered.push((sequence, sequence));
+        }
+        if reads.answered.len() > MOST_ANSWERED {
+            let (first, last) = reads.answered.remove(0);
+            let next = &mut reads.answered[0];
+            *next = (next.0.min(first), next.1.max(last));
+        }
+        answer
     }
 
-    pub(crate) fn end_snapshot(&self, sequence: Option<i64>) {
-        if let Some(sequence) = sequence {
-            self.snapshot_sequence.fetch_max(sequence, Ordering::AcqRel);
-        }
-        self.snapshots_taken.fetch_sub(1, Ordering::AcqRel);
-    }
-
-    fn merge_point(&self) -> Option<i64> {
-        if self.snapshots_taken.load(Ordering::Acquire) > 0 {
-            None
-        } else {
-            Some(self.snapshot_sequence.load(Ordering::Acquire))
-        }
+    fn may_merge(&self, last: i64, next: i64) -> bool {
+        let reads = &mut *locked(&self.reads);
+        reads.answered.retain(|(_, latest)| *latest >= last);
+        reads.running == 0 && reads.answered.iter().all(|(first, _)| *first >= next)
     }
 
     fn is_closed(&self) -> bool {
@@ -117,7 +130,7 @@ impl Outbox {
         if self.unconfirmed(credit) >= WINDOW as u64 {
             self.pending.push(event);
         } else {
-            push(&mut self.pending, event, credit.merge_point());
+            push(&mut self.pending, event, credit);
         }
         if self.pending.len() > PENDING_LIMIT {
             let waiting = self.pending.len();
@@ -377,6 +390,34 @@ pub(crate) async fn follow_watch<S, T: Clone, Fut: Future<Output = Result<Watch<
                 }
             }
         }
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct Loaded {
+    pub(crate) reach: Reach,
+    pub(crate) drops: u64,
+}
+
+impl Loaded {
+    pub(crate) fn drop_earlier(&mut self) {
+        self.reach = Reach::Window;
+        self.drops += 1;
+    }
+}
+
+pub(crate) async fn through<T, Read: Future<Output = Result<T, String>>>(
+    loaded: &Mutex<Loaded>,
+    read: impl Fn(Reach) -> Read,
+) -> Result<T, String> {
+    let reach = locked(loaded).reach.clone();
+    let is_window = reach == Reach::Window;
+    match read(reach).await {
+        Err(error) if !is_window && !connection_lost(&error) => {
+            locked(loaded).drop_earlier();
+            read(Reach::Window).await
+        }
+        answer => answer,
     }
 }
 

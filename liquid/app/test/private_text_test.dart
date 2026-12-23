@@ -12,6 +12,8 @@ import 'package:liquid/src/session/session_state.dart' show ThreadKey;
 import 'fake_private_text.dart';
 import 'review_drafts_test.dart' show pendingOf, placeOf;
 
+import 'focus_kit.dart';
+
 const _comments = 'pull-request-comments';
 const _searches = 'recent-searches';
 
@@ -369,11 +371,8 @@ void main() {
     });
     tearDown(() => folder.deleteSync(recursive: true));
 
-    Future<void> moved() async {
-      while (plain.existsSync()) {
-        await Future<void>.delayed(const Duration(milliseconds: 5));
-      }
-    }
+    Future<void> moved() =>
+        answerOutside('The move', () => !plain.existsSync());
 
     test('moves over once and is deleted only after that', () async {
       final leftover = File('${plain.path}.41.0.pending')

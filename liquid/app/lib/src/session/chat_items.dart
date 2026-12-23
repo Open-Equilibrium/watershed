@@ -10,6 +10,7 @@ class ItemView({
   required final int id,
   required final BridgeItemKind kind,
   required final int turn,
+  final int? place,
   final BridgeTurn? turnEnd,
   final String? routine,
   var String? requestId,
@@ -19,6 +20,7 @@ class ItemView({
   final bool freshSession = false,
 }) {
   BridgeMcpSignIn? mcpSignIn;
+  var readAt = 0;
   final ValueNotifier<String> text = ValueNotifier('');
 
   final ValueNotifier<ItemFacts> facts = ValueNotifier(noFacts);

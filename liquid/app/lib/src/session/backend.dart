@@ -703,6 +703,9 @@ class SessionBackend._(final Live<AgentSession> _live, final String id)
   Future<void> confirmApplied(int applied) =>
       _session.confirmApplied(applied: applied);
   Future<BridgeSnapshot> snapshot() => _session.snapshot();
+  Future<BridgeEarlierItems> earlier(String cursor) =>
+      _session.earlier(cursor: cursor);
+  void dropEarlier() => _session.dropEarlier();
   Future<void> send(
     String text, {
     required bool steer,

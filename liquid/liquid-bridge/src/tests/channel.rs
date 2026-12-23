@@ -3,16 +3,23 @@ use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use liquid_channel::{Failure, MAX_CLIENTS, MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES, Response};
-use liquid_core::{LIQUID_AI, OTHER_AGENTS, Template};
+use liquid_channel::{
+    Failure, HITS_PER_ROUND, MAX_CLIENTS, MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES, Response,
+};
+use liquid_core::{
+    Actor, Created, LIQUID_AI, MarkdownFile, Mutation, OTHER_AGENTS, Origin, Request, Template,
+};
 use serde_json::{Value, json};
 
+use super::app::held_app;
 use super::opening::Memory;
-use super::space::{all_of, query};
+use super::space::{all_of, mutation, query};
 use super::workspace::Folder;
+use crate::api::chart::{BridgeChartKind, BridgeChartSetup, BridgeChartValue};
 use crate::api::replica::LiquidWorkspace;
 use crate::api::workspace::{BridgeAgentGrant, BridgeGrantState, BridgeResourceKind};
 use crate::channel::{answer, link_liq, runs_on, stop_signal};
+use crate::state::state_of;
 use crate::threads;
 
 const DESK: &str = "desk";
@@ -56,7 +63,11 @@ impl Served {
     }
 
     fn status(&self, thread: &str) -> Result<Value, Failure> {
-        let line = json!({"thread": thread, "command": "status", "args": null});
+        self.ask(thread, "status", Value::Null)
+    }
+
+    fn ask(&self, thread: &str, command: &str, args: Value) -> Result<Value, Failure> {
+        let line = json!({"thread": thread, "command": command, "args": args});
         let answer = self.send(line.to_string().as_bytes());
         match answer.error {
             Some(error) => Err(error),
@@ -164,6 +175,106 @@ fn a_thread_asks_once_and_acts_under_its_registered_profile_once_allowed() {
 }
 
 #[test]
+fn a_chart_is_read_over_the_channel_with_the_rights_of_the_thread() {
+    let _listing = listing();
+    let served = Served::new("chart");
+    let workspace = &served.workspace;
+    let area = workspace.make(mutation!(CreateArea, text = "Sprints"));
+    let area = area.area.unwrap();
+    let page = workspace.make(mutation!(CreatePage, area = &area, text = "Sprint 12"));
+    let page = page.page.unwrap();
+    let table = workspace.make(mutation!(CreateTable, area = &area, text = "Tickets"));
+    let table = table.block.unwrap();
+    workspace.row(&table);
+    let chart = workspace.make(mutation!(AddChartBlock, page = &page));
+    let chart = chart.block.unwrap();
+    let setup = BridgeChartSetup {
+        kind: BridgeChartKind::Line,
+        table: Some(table),
+        page: None,
+        block: None,
+        source: None,
+        group: None,
+        value: BridgeChartValue::Count,
+        field: None,
+        filters: Vec::new(),
+        unit: None,
+        from: None,
+        to: None,
+        over_time: true,
+        even: false,
+    };
+    let set = mutation!(SetChart, page = &page, block = &chart, chart = setup);
+    workspace.make(set);
+    let read = |thread: &str| {
+        let args = json!({"page": "Sprint 12", "chart": chart});
+        served.ask(thread, "chart read", args)
+    };
+    assert_eq!(read("thread-1").unwrap_err().code, "no_grant");
+    served.remember("thread-1", "scribe");
+    served.allow("thread-1", "scribe", None);
+    let answer = read("thread-1").unwrap();
+    assert_eq!(
+        (
+            &answer["source"],
+            &answer["over_time"],
+            &answer["points"][0]["value"]
+        ),
+        (&json!("Tickets"), &json!(true), &json!(1.0))
+    );
+    let unknown = json!({"page": "Sprint 12", "chart": "Burndown"});
+    let unknown = served.ask("thread-1", "chart read", unknown);
+    assert_eq!(unknown.unwrap_err().code, "not_found");
+}
+
+#[test]
+fn a_search_of_more_hits_than_one_round_answers_with_the_page_asked_for() {
+    let served = Served::new("search");
+    let files = (0..HITS_PER_ROUND + 20).map(|at| MarkdownFile {
+        path: format!("Notes/{at}.md"),
+        text: "The budget.".into(),
+    });
+    {
+        let mut inner = state_of(&served.workspace.inner).unwrap();
+        let workspace = &mut inner.workspace;
+        let actor = Actor::Person(workspace.owner().clone());
+        let mut made = |mutation| {
+            let request = Request {
+                actor: actor.clone(),
+                origin: Origin::Ui,
+                mutation,
+            };
+            workspace.apply(request).unwrap().created
+        };
+        let area = Mutation::CreateArea {
+            id: None,
+            name: "Notes".into(),
+        };
+        let Some(Created::Area(area)) = made(area) else {
+            panic!("an Area")
+        };
+        made(Mutation::ImportMarkdown {
+            area,
+            parent: None,
+            files: files.collect(),
+            images: Vec::new(),
+        });
+    }
+    let expires = Some(threads::now_ms() + 3_600_000);
+    served.allow("finds", OTHER_AGENTS, expires);
+    let ask = |start: usize| {
+        let args = json!({"search": "budget", "limit": 15, "cursor": start.to_string()});
+        served.ask("finds", "pages", args).unwrap()
+    };
+    let last = ask(HITS_PER_ROUND + 10);
+    assert_eq!(last["pages"].as_array().unwrap().len(), 10, "{last}");
+    assert_eq!(last.get("cursor"), None);
+    let first = ask(0);
+    assert_eq!(first["pages"].as_array().unwrap().len(), 15);
+    assert_eq!(first["cursor"], "15");
+}
+
+#[test]
 fn a_thread_with_the_same_id_on_another_host_has_its_own_profile_and_grant() {
     let served = Served::new("two-hosts");
     let expires = Some(threads::now_ms() + 3_600_000);
@@ -238,6 +349,35 @@ fn a_grant_ends_and_is_announced_when_a_later_host_listing_lacks_its_thread() {
 }
 
 #[test]
+fn liquid_answers_while_a_check_runs_and_a_grant_decision_ends_it() {
+    let served = Served::new("checking");
+    let area = served
+        .workspace
+        .make(mutation!(CreateArea, text = "Private"));
+    let (app, held) = held_app(&served.workspace, &area.area.unwrap(), &served.folder.0);
+    let expires = Some(threads::now_ms() + 3_600_000);
+    served.remember("maker", "scribe");
+    served.allow("maker", "scribe", expires);
+    let check = json!({"thread": "maker", "command": "app check", "args": {"app": app}});
+    std::thread::scope(|scope| {
+        let check = &check;
+        let served = &served;
+        let checking = scope.spawn(move || served.send(check.to_string().as_bytes()));
+        held.started();
+        assert_eq!(served.status("maker").unwrap()["agent"], "scribe");
+        let second =
+            json!({"thread": "maker", "command": "app check", "args": {"app": app, "done": true}});
+        let second = served.send(second.to_string().as_bytes());
+        assert_eq!(second.error.unwrap().code, "busy");
+        served.allow("maker", "scribe", expires);
+        assert!(!checking.is_finished());
+        drop(held);
+        let ended = checking.join().unwrap().error.unwrap();
+        assert_eq!(ended.code, "no_check");
+    });
+}
+
+#[test]
 fn a_channel_whose_wait_keeps_failing_still_ends_once_it_is_closed() {
     let (stop, stopped) = stop_signal().unwrap();
     let failing = || Err(rustix::io::Errno::NOMEM);
@@ -251,6 +391,14 @@ fn closing_the_channel_ends_its_accept_thread_even_when_the_socket_path_is_gone(
     let mut served = Served::new("teardown");
     std::fs::remove_file(&served.path).unwrap();
     let inner = Arc::clone(&served.workspace.inner);
+    let tidying = {
+        let mut inner = crate::state::locked(&inner);
+        inner.tidy = None;
+        std::mem::take(&mut inner.threads)
+    };
+    for thread in tidying {
+        thread.join().unwrap();
+    }
     served.workspace.channel = None;
     assert_eq!(Arc::weak_count(&inner), 0);
 }

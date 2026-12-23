@@ -4,8 +4,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::thread::JoinHandle;
 
 use liquid_core::{
-    Actor, AppCall, Applied, BlockId, Changed, Error, Lister, Mutation, Origin, Permission, Ran,
-    Request, Workspace,
+    Actor, AppCall, Applied, BlockId, Changed, Error, Lister, Mutation, Origin, PageId, Permission,
+    Ran, Request, Workspace,
 };
 
 use crate::api::replica::LiquidWorkspace;
@@ -18,11 +18,17 @@ use crate::opening::SessionLock;
 use crate::replica_store::Replica;
 use crate::subscriptions::Subscriptions;
 use crate::threads::{self, Listing};
+use crate::tidy::Waker;
 
 pub(crate) const STOPPED: &str =
     "the Workspace stopped after an internal error; quit and reopen Liquid";
 
 pub(crate) const READ_ONLY: &str = "a version is read-only";
+
+pub(crate) struct Charted {
+    pub(crate) page: PageId,
+    pub(crate) tables: Vec<BlockId>,
+}
 
 pub(crate) struct Inner {
     pub(crate) workspace: Workspace<Replica>,
@@ -32,6 +38,8 @@ pub(crate) struct Inner {
     pub(crate) threads: Vec<JoinHandle<()>>,
     pub(crate) view_owner: HashMap<i64, BlockId>,
     pub(crate) answering: HashMap<String, Arc<Answering>>,
+    pub(crate) charted: HashMap<BlockId, Charted>,
+    pub(crate) tidy: Option<Waker>,
     lock: Option<SessionLock>,
 }
 
@@ -45,6 +53,8 @@ impl Inner {
             threads: Vec::new(),
             view_owner: HashMap::new(),
             answering: HashMap::new(),
+            charted: HashMap::new(),
+            tidy: None,
             lock,
         }
     }
@@ -298,7 +308,11 @@ impl Drop for LiquidWorkspace {
             answering.end();
         }
         self.channel = None;
-        let views = locked(&self.inner).take_views();
+        let views = {
+            let mut inner = locked(&self.inner);
+            inner.tidy = None;
+            inner.take_views()
+        };
         for view in &views {
             let _ = view.sender.send(ViewMsg::Shutdown);
         }

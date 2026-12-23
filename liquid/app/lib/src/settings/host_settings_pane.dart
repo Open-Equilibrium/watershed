@@ -446,8 +446,13 @@ class _CommitTextFieldState() extends State<CommitTextField> {
   );
 }
 
-class const AdvancedFold({super.key, required final List<Widget> children})
-    extends StatelessWidget {
+class const SettingsFold({
+  super.key,
+  required final String title,
+  required final List<Widget> children,
+  final TextStyle? titleStyle,
+  final bool open = false,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -456,9 +461,12 @@ class const AdvancedFold({super.key, required final List<Widget> children})
       data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
       child: ExpansionTile(
         initiallyExpanded:
+            open ||
             focus != null &&
-            children.any((child) => child is SettingRow && child.text == focus),
-        title: Text('Advanced', style: TextStyle(color: ws.textMuted)),
+                children.any(
+                  (child) => child is SettingRow && child.text == focus,
+                ),
+        title: Text(title, style: titleStyle ?? TextStyle(color: ws.textMuted)),
         iconColor: ws.textMuted,
         collapsedIconColor: ws.textMuted,
         shape: const Border(),

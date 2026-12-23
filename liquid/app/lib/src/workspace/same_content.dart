@@ -1,4 +1,5 @@
 import '../rust/api/automation.dart';
+import '../rust/api/chart.dart';
 import '../rust/api/database.dart';
 import '../rust/api/markdown.dart' show BridgePasted;
 import '../rust/api/section.dart' show BridgeParagraph, BridgeRun;
@@ -40,8 +41,18 @@ List<Object?>? _parts(Object? of) => switch (of) {
     of.cards,
     of.sorts,
     of.filters,
-    if (of.group != null) of.folded,
+    if (of.group != null || of.layout == .board) of.folded,
+    of.subGroup,
+    if (of.subGroup != null) of.subFolded,
+    of.limits,
   ],
+  BridgeChartSetup() => [
+    (of.kind, of.table, of.page, of.block, of.source),
+    (of.group, of.value, of.field, of.unit),
+    (of.from, of.to, of.overTime, of.even),
+    of.filters,
+  ],
+  BridgeGroupLimit() => [of.field, of.value, of.rows],
   BridgeFilter() => [of.field, of.matches, of.value, of.until],
   BridgeCell() => [
     (of.kind, of.text, of.number, of.checked, of.worker),
@@ -49,7 +60,10 @@ List<Object?>? _parts(Object? of) => switch (of) {
     of.links,
     of.options,
   ],
-  BridgePasted() => [(of.kind, of.language, of.text, of.source), of.paragraph],
+  BridgePasted() => [
+    (of.kind, of.language, of.text, of.source, of.closed),
+    of.paragraph,
+  ],
   BridgeParagraph() => [(of.id, of.style, of.indent), of.runs],
   BridgeRun() => [of.text, of.marks],
   _ => null,

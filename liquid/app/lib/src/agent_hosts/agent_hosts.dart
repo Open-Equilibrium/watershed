@@ -61,6 +61,8 @@ class const SavedAgentHost({
   };
 }
 
+typedef UpdateScope = ({String? address});
+
 List<String?> pinnedFirst(Iterable<String?> addresses, Set<String?> pinned) => [
   ...addresses.where(pinned.contains),
   ...addresses.where((address) => !pinned.contains(address)),

@@ -33,7 +33,9 @@ fn prompts(view: &LinkedThreadView) -> usize {
 async fn view_ended(thread: &remote::Thread, environment: &str, subagent: &str) {
     settle("the open view has ended", async || {
         let asked = thread.linked_thread_earlier(environment, subagent).await;
-        asked.is_err().then_some(())
+        asked
+            .is_err_and(|error| error.contains("not open"))
+            .then_some(())
     })
     .await;
 }

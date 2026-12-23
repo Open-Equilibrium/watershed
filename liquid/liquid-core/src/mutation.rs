@@ -154,6 +154,14 @@ pub struct ValueChange {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Regroup {
+    pub field: FieldId,
+    pub value: Cell,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<Cell>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Place<T> {
     First,
     After(T),
@@ -194,6 +202,8 @@ impl<T> Place<T> {
         }
     }
 }
+
+pub(crate) type Cells = Vec<(FieldId, Cell)>;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Mutation {
@@ -416,6 +426,26 @@ pub enum Mutation {
         view: ViewId,
         tab: TabId,
         folded: Vec<Cell>,
+    },
+    SetTabSubGroup {
+        page: PageId,
+        view: ViewId,
+        tab: TabId,
+        group: Option<FieldId>,
+    },
+    SetTabSubFolded {
+        page: PageId,
+        view: ViewId,
+        tab: TabId,
+        folded: Vec<Cell>,
+    },
+    SetTabLimit {
+        page: PageId,
+        view: ViewId,
+        tab: TabId,
+        field: FieldId,
+        value: Cell,
+        rows: Option<u32>,
     },
     MoveTab {
         page: PageId,
@@ -761,6 +791,8 @@ pub enum Mutation {
         group: Option<(FieldId, Cell)>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         from: Option<Cell>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        sub: Option<Box<Regroup>>,
     },
     DeleteTable {
         block: BlockId,
@@ -855,9 +887,17 @@ pub enum Mutation {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         cells: Vec<(FieldId, Cell)>,
     },
+    AddRows {
+        block: BlockId,
+        rows: Vec<Vec<(FieldId, Cell)>>,
+    },
     RemoveRow {
         block: BlockId,
         row: RowId,
+    },
+    RemoveRows {
+        block: BlockId,
+        rows: Vec<RowId>,
     },
     MoveRow {
         block: BlockId,
@@ -867,6 +907,8 @@ pub enum Mutation {
         group: Option<(FieldId, Cell)>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         from: Option<Cell>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        sub: Option<Box<Regroup>>,
     },
     SetCell {
         block: BlockId,
@@ -885,6 +927,10 @@ pub enum Mutation {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         cells: Vec<(FieldId, Cell)>,
         values: Vec<ValueChange>,
+    },
+    SetRows {
+        block: BlockId,
+        sets: Vec<(Vec<RowId>, Cells)>,
     },
     SetFirstCell {
         block: BlockId,
@@ -1150,6 +1196,9 @@ impl Mutation {
             | Self::SetTabFilter { page, .. }
             | Self::SetTabTotal { page, .. }
             | Self::SetTabFolded { page, .. }
+            | Self::SetTabSubGroup { page, .. }
+            | Self::SetTabSubFolded { page, .. }
+            | Self::SetTabLimit { page, .. }
             | Self::MoveTab { page, .. }
             | Self::RemoveTab { page, .. }
             | Self::TurnIntoCode { page, .. }
@@ -1211,6 +1260,24 @@ impl Mutation {
         }
     }
 
+    pub(crate) fn regrouped(&self) -> Vec<(&FieldId, Option<&Cell>, &Cell)> {
+        match self {
+            Self::MoveRow {
+                group, from, sub, ..
+            }
+            | Self::MoveViewRow {
+                group, from, sub, ..
+            } => {
+                let group = group.iter().map(|(field, to)| (field, from.as_ref(), to));
+                let sub = sub
+                    .iter()
+                    .map(|sub| (&sub.field, sub.from.as_ref(), &sub.value));
+                group.chain(sub).collect()
+            }
+            _ => Vec::new(),
+        }
+    }
+
     pub(crate) fn writes_through_view(&self) -> &[BlockId] {
         match self {
             Self::AddColumn { tables, .. } => tables,
@@ -1221,7 +1288,7 @@ impl Mutation {
         }
     }
 
-    pub(crate) fn row(&self) -> Option<(&BlockId, &RowId)> {
+    pub(crate) fn rows(&self) -> Option<(&BlockId, Vec<&RowId>)> {
         match self {
             Self::SetCell { block, row, .. }
             | Self::SetCells { block, row, .. }
@@ -1229,7 +1296,11 @@ impl Mutation {
             | Self::SetFirstCell { block, row, .. }
             | Self::MoveRow { block, row, .. }
             | Self::MoveViewRow { block, row, .. }
-            | Self::RemoveRow { block, row } => Some((block, row)),
+            | Self::RemoveRow { block, row } => Some((block, vec![row])),
+            Self::SetRows { block, sets } => {
+                Some((block, sets.iter().flat_map(|(rows, _)| rows).collect()))
+            }
+            Self::RemoveRows { block, rows } => Some((block, rows.iter().collect())),
             _ => None,
         }
     }
@@ -1335,6 +1406,7 @@ pub enum Created {
     Table(BlockId),
     Field(FieldId),
     Row(RowId),
+    Rows(Vec<RowId>),
     Option(OptionId),
     Tab(TabId),
     Elements(Vec<crate::ElementId>),

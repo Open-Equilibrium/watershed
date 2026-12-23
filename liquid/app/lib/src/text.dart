@@ -60,3 +60,5 @@ String messageOf(Object error) {
   };
   return text.endsWith('.') ? text : '$text.';
 }
+
+String countOf(int count, String one) => '$count $one${count == 1 ? '' : 's'}';

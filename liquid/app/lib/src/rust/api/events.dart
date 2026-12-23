@@ -157,6 +157,7 @@ class BridgeEvent {
   final BridgeEventKind kind;
   final PlatformInt64 sequence;
   final PlatformInt64? turn;
+  final PlatformInt64? place;
   final BridgeItem? item;
   final String? text;
   final BridgeUsage? usage;
@@ -171,6 +172,7 @@ class BridgeEvent {
     required this.kind,
     required this.sequence,
     this.turn,
+    this.place,
     this.item,
     this.text,
     this.usage,
@@ -187,6 +189,7 @@ class BridgeEvent {
       kind.hashCode ^
       sequence.hashCode ^
       turn.hashCode ^
+      place.hashCode ^
       item.hashCode ^
       text.hashCode ^
       usage.hashCode ^
@@ -205,6 +208,7 @@ class BridgeEvent {
           kind == other.kind &&
           sequence == other.sequence &&
           turn == other.turn &&
+          place == other.place &&
           item == other.item &&
           text == other.text &&
           usage == other.usage &&

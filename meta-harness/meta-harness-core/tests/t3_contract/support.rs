@@ -335,6 +335,29 @@ pub(crate) async fn overrides(thread: &remote::Thread) -> serde_json::Value {
     json!(servers.cloned().unwrap_or_default())
 }
 
+fn t3_session(home: &Path) -> (String, String) {
+    let runtime = json_file(&home.join("t3/userdata/server-runtime.json"));
+    let origin = runtime["origin"].as_str().unwrap().to_owned();
+    let issued = Command::new(t3())
+        .args(["auth", "session", "issue", "--ttl", "5m", "--token-only"])
+        .env("T3CODE_HOME", home.join("t3"))
+        .env("T3CODE_TELEMETRY_ENABLED", "false")
+        .output()
+        .unwrap();
+    let token = String::from_utf8(issued.stdout).unwrap();
+    (origin, token.trim().to_owned())
+}
+
+pub(crate) async fn t3_get(home: &Path, path: &str) -> serde_json::Value {
+    let (origin, token) = t3_session(home);
+    let request = reqwest::Client::new().get(format!("{origin}{path}"));
+    let request = request.header("x-t3-orchestration-protocol", "2");
+    let answer = request.bearer_auth(token).send().await.unwrap();
+    let (status, text) = (answer.status(), answer.text().await.unwrap());
+    assert!(status.is_success(), "{path}: {status} {text}");
+    serde_json::from_str(&text).unwrap()
+}
+
 pub(crate) async fn t3_call(
     home: &Path,
     tag: &str,
@@ -350,20 +373,12 @@ pub(crate) async fn t3_calls(
 ) -> Vec<serde_json::Value> {
     use futures_util::{SinkExt, StreamExt};
     use tokio_tungstenite::tungstenite::Message;
-    let runtime = json_file(&home.join("t3/userdata/server-runtime.json"));
-    let origin = runtime["origin"].as_str().unwrap();
-    let issued = Command::new(t3())
-        .args(["auth", "session", "issue", "--ttl", "5m", "--token-only"])
-        .env("T3CODE_HOME", home.join("t3"))
-        .env("T3CODE_TELEMETRY_ENABLED", "false")
-        .output()
-        .unwrap();
-    let token = String::from_utf8(issued.stdout).unwrap();
+    let (origin, token) = t3_session(home);
     let url = format!(
         "{}/ws?orchestrationProtocol=2",
         origin.replacen("http", "ws", 1)
     );
-    let request = upgrade(&url, token.trim(), &[]);
+    let request = upgrade(&url, &token, &[]);
     let (mut socket, _) = tokio_tungstenite::connect_async(request).await.unwrap();
     let mut answers = Vec::new();
     for (number, payload) in payloads.into_iter().enumerate() {

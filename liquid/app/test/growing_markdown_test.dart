@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/diagram_page.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
 import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/workspace/chat_code.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 
 import 'fake_backend.dart';
@@ -140,6 +142,17 @@ void main() {
     expectNone(find.text('plain'));
   });
 
+  testWidgets('the fence that closes with the last piece of a reply makes its '
+      'code a diagram', (tester) async {
+    const open = '```mermaid\nflowchart LR';
+    await show(tester, open);
+    await show(tester, '$open\n  A --> B');
+    expectNone(find.byType(ChatDiagram));
+    await show(tester, '$open\n  A --> B\n```', ended: true);
+    expectOne(find.byType(ChatDiagram));
+    DiagramPage.shared.close();
+  });
+
   testWidgets('a selection reaches over every part of a long reply', (
     tester,
   ) async {
@@ -163,7 +176,7 @@ void main() {
     await tester.pump();
     tester
         .state<SelectableRegionState>(find.byType(SelectableRegion))
-        .selectAll(SelectionChangedCause.keyboard);
+        .selectAll(.keyboard);
     await tester.pumpAndSettle();
     await tap(tester, find.text('Cite'));
     expect(selected, [for (var n = 0; n < 80; n++) 'Line $n'].join());

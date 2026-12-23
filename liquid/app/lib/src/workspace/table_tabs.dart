@@ -46,6 +46,9 @@ BridgeTab copiedTab(
   List<BridgeSort>? sorts,
   List<BridgeFilter>? filters,
   List<BridgeCell>? folded,
+  (String?,)? subGroup,
+  List<BridgeCell>? subFolded,
+  List<BridgeGroupLimit>? limits,
 }) => BridgeTab(
   id: tab.id,
   name: name ?? tab.name,
@@ -59,10 +62,10 @@ BridgeTab copiedTab(
   filters: filters ?? tab.filters,
   folded: folded ?? tab.folded,
   totals: tab.totals,
+  subGroup: subGroup == null ? tab.subGroup : subGroup.$1,
+  subFolded: subFolded ?? tab.subFolded,
+  limits: limits ?? tab.limits,
 );
-
-bool sameGroup(BridgeCell a, BridgeCell b) =>
-    a.kind == b.kind && a.text == b.text && a.checked == b.checked;
 
 bool sameSetup(BridgeTab a, BridgeTab b) => sameContent(
   copiedTab(a, name: '', cards: (null,)),
