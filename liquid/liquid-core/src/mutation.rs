@@ -152,6 +152,14 @@ pub struct ValueChange {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Regroup {
+    pub field: FieldId,
+    pub value: Cell,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<Cell>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Place<T> {
     First,
     After(T),
@@ -416,6 +424,26 @@ pub enum Mutation {
         view: ViewId,
         tab: TabId,
         folded: Vec<Cell>,
+    },
+    SetTabSubGroup {
+        page: PageId,
+        view: ViewId,
+        tab: TabId,
+        group: Option<FieldId>,
+    },
+    SetTabSubFolded {
+        page: PageId,
+        view: ViewId,
+        tab: TabId,
+        folded: Vec<Cell>,
+    },
+    SetTabLimit {
+        page: PageId,
+        view: ViewId,
+        tab: TabId,
+        field: FieldId,
+        value: Cell,
+        rows: Option<u32>,
     },
     MoveTab {
         page: PageId,
@@ -761,6 +789,8 @@ pub enum Mutation {
         group: Option<(FieldId, Cell)>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         from: Option<Cell>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        sub: Option<Box<Regroup>>,
     },
     DeleteTable {
         block: BlockId,
@@ -875,6 +905,8 @@ pub enum Mutation {
         group: Option<(FieldId, Cell)>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         from: Option<Cell>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        sub: Option<Box<Regroup>>,
     },
     SetCell {
         block: BlockId,
@@ -1158,6 +1190,9 @@ impl Mutation {
             | Self::SetTabFilter { page, .. }
             | Self::SetTabTotal { page, .. }
             | Self::SetTabFolded { page, .. }
+            | Self::SetTabSubGroup { page, .. }
+            | Self::SetTabSubFolded { page, .. }
+            | Self::SetTabLimit { page, .. }
             | Self::MoveTab { page, .. }
             | Self::RemoveTab { page, .. }
             | Self::TurnIntoCode { page, .. }
@@ -1216,6 +1251,24 @@ impl Mutation {
             | Self::ProtectPage { page, .. }
             | Self::UnprotectPage { page } => Some(page),
             _ => None,
+        }
+    }
+
+    pub(crate) fn regrouped(&self) -> Vec<(&FieldId, Option<&Cell>, &Cell)> {
+        match self {
+            Self::MoveRow {
+                group, from, sub, ..
+            }
+            | Self::MoveViewRow {
+                group, from, sub, ..
+            } => {
+                let group = group.iter().map(|(field, to)| (field, from.as_ref(), to));
+                let sub = sub
+                    .iter()
+                    .map(|sub| (&sub.field, sub.from.as_ref(), &sub.value));
+                group.chain(sub).collect()
+            }
+            _ => Vec::new(),
         }
     }
 

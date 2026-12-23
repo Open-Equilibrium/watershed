@@ -41,6 +41,7 @@ mod database_query;
 mod drawing;
 mod entry_map;
 mod formula;
+mod grouping;
 mod history;
 mod id;
 mod inverse;
@@ -109,6 +110,7 @@ pub use workspace_commit::MAX_PAGE_BYTES;
 mod workspace_index;
 mod workspace_joined;
 mod workspace_joining;
+mod workspace_linked;
 mod workspace_markdown;
 mod workspace_page;
 mod workspace_page_tree;
@@ -161,9 +163,7 @@ pub use database::{
     Conversion, Database, Field, LinkedRow, MAX_FIELDS, MAX_FILES, MAX_OPTIONS, NumberFormat,
     NumberStyle, Row, SelectOption, Surplus,
 };
-pub use database_query::{
-    Filter, Group, GroupUnit, Groups, MAX_FILTER_TEXT, Match, RowQuery, Rows, Sort,
-};
+pub use database_query::{Filter, GroupUnit, MAX_FILTER_TEXT, Match, RowQuery, Rows, Sort};
 pub use drawing::{
     Anchor, Binding, Content, Drawing, DrawingStyle, Element, ElementChange, Frame, InkColor,
     MAX_BOARD_POINTS, MAX_DOC_PAGES, MAX_DRAWING_ELEMENTS, MAX_DRAWING_POINTS, MAX_ELEMENT_TEXT,
@@ -173,6 +173,7 @@ pub use formula::{
     Failure, Formula, MAX_FORMULA, MAX_NESTING, MAX_TEXT, Operand, Reference, Resolve, Syntax,
     Value,
 };
+pub use grouping::{Group, Groups, SubCell, SubGroup, SubGrouping, SubGroups};
 pub use history::{Action, CopiedRun, Document, Operation, Permission, Purge, RevertKind};
 pub use id::{
     ActionId, AgentProfileId, AreaId, AutomationId, BlockId, CliId, ElementId, FieldId, FolderId,
@@ -183,7 +184,7 @@ pub use joined::{
     ColumnMember, Joined, JoinedColumn, JoinedTable, JoinedTables, MAX_VIEW_TABLES, ValueMember,
     ViewRow,
 };
-pub use joined_query::{JoinedGroup, JoinedGroups, JoinedRow, JoinedRows};
+pub use joined_query::{JoinedRow, JoinedRows};
 pub use markdown::{
     Item as MarkdownItem, Line as MarkdownLine, chat_blocks, chat_task_markers,
     copy as markdown_of, images as markdown_images, parse as parse_markdown,
@@ -195,7 +196,7 @@ pub use model::{
 };
 pub use mutation::{
     Actor, Applied, Cell, Changed, Created, Error, FieldKind, Left, Limit, Mutation, Origin, Place,
-    Request, TextStyle, ValueChange,
+    Regroup, Request, TextStyle, ValueChange,
 };
 pub use numbering::IdOffer;
 pub use private_text::{MAX_PRIVATE_TEXT, PrivateText, PrivateTextStore};
@@ -232,7 +233,7 @@ pub use store::{
     Commit, KeptKind, LOOSE_CHUNKS, MAX_ARMED, MAX_KEPT_ROWS, MAX_LOOSE_BYTES, MemoryStore, Store,
     Write, check_kept,
 };
-pub use tab::{Layout, MAX_TABS, Tab, TabSetup};
+pub use tab::{GroupLimit, Layout, MAX_TABS, Tab, TabSetup};
 pub use template::{Copied, CopiedPart};
 pub use tidy::{LooseDocument, PackedDocument};
 pub use total::{FieldTotal, Total};

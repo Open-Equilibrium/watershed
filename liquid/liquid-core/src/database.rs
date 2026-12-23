@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use automerge::iter::{DocItem, DocObjItem, MapRangeItem};
@@ -151,6 +152,7 @@ pub struct Row {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LinkedRow {
+    pub table: BlockId,
     pub id: RowId,
     pub name: String,
     pub shown_id: Option<String>,
@@ -195,8 +197,16 @@ pub(crate) struct Index {
     pub(crate) rows: Vec<Indexed>,
     pub(crate) positions: HashMap<RowId, usize>,
     pub(crate) stamp: u64,
+    pub(crate) links: u64,
+    pub(crate) members: u64,
+    pub(crate) unlinked: HashMap<FieldId, Unlinked>,
     ids: Vec<(FieldId, String)>,
     unnumbered: bool,
+}
+
+pub(crate) struct Unlinked {
+    pub(crate) read: (u64, Option<u64>),
+    pub(crate) rows: Arc<HashSet<RowId>>,
 }
 
 fn stamp() -> u64 {
@@ -222,6 +232,9 @@ impl Index {
             rows: Walk::rows(doc, &rows_map, &shapes, &number_key),
             positions: HashMap::new(),
             stamp: stamp(),
+            links: stamp(),
+            members: stamp(),
+            unlinked: HashMap::new(),
             ids: Vec::new(),
             unnumbered: false,
         };
@@ -278,6 +291,8 @@ impl Index {
                 .sort_by(|one, other| (&one.sort, &one.id).cmp(&(&other.sort, &other.id)));
         }
         self.reposition(from);
+        self.links = self.stamp;
+        self.members = self.stamp;
         if renumbered {
             self.fill_ids();
         }
@@ -375,6 +390,7 @@ impl Index {
         let index = self.spot(&placed.sort, &placed.id);
         self.rows.insert(index, placed);
         self.reposition(index);
+        self.members = self.stamp;
     }
 
     fn spot(&self, sort: &str, id: &RowId) -> usize {
@@ -408,6 +424,7 @@ impl Index {
         if let Some(index) = self.positions.remove(row) {
             let gone = self.rows.remove(index);
             self.reposition(index);
+            self.members = self.stamp;
             if gone.shares_id() {
                 self.fill_ids();
             }
@@ -417,6 +434,9 @@ impl Index {
     fn set(&mut self, row: &RowId, field: &FieldId, cell: &Cell) {
         self.stamp = stamp();
         if let Some(&index) = self.positions.get(row) {
+            if matches!(cell, Cell::Links(_)) {
+                self.links = self.stamp;
+            }
             self.rows[index].set(field, cell.clone());
         }
     }

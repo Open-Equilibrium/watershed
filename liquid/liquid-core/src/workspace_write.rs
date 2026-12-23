@@ -464,12 +464,8 @@ impl<S: Store> Workspace<S> {
                 block,
                 row,
                 place,
-                group,
-                from,
-            } => {
-                let group = group.as_ref().map(|group| (group, from.as_ref()));
-                self.write_move_view_row(page, view, (block, row), place, group)
-            }
+                ..
+            } => self.write_move_view_row(page, view, (block, row), place, mutation.regrouped()),
             Mutation::DeleteTable { block } => self.write_delete_table(block),
             Mutation::RenameDatabase { block, name } => self.write_table_field(block, NAME, name),
             Mutation::SetTableIcon { block, icon } => {
@@ -637,14 +633,10 @@ impl<S: Store> Workspace<S> {
                 Ok(written)
             }
             Mutation::MoveRow {
-                block,
-                row,
-                place,
-                group,
-                from,
+                block, row, place, ..
             } => {
-                if let Some((field, value)) = group {
-                    self.write_drag(block, row, field, from.as_ref(), value)?;
+                for (field, from, to) in mutation.regrouped() {
+                    self.write_drag(block, row, field, from, to)?;
                 }
                 let (doc, index) = self.table_index(block)?;
                 database::move_row(doc, index, block, row, place.as_ref())?;
@@ -701,7 +693,7 @@ impl<S: Store> Workspace<S> {
                 view,
                 tab,
                 group,
-            } => self.write_tab(page, view, tab, |setup| setup.group.clone_from(group)),
+            } => self.write_tab(page, view, tab, |setup| setup.set_group(group.as_ref())),
             Mutation::SetTabCards {
                 page,
                 view,
@@ -759,6 +751,28 @@ impl<S: Store> Workspace<S> {
                 tab,
                 folded,
             } => self.write_tab(page, view, tab, |setup| setup.folded.clone_from(folded)),
+            Mutation::SetTabSubGroup {
+                page,
+                view,
+                tab,
+                group,
+            } => self.write_tab(page, view, tab, |setup| setup.sub_group.clone_from(group)),
+            Mutation::SetTabSubFolded {
+                page,
+                view,
+                tab,
+                folded,
+            } => self.write_tab(page, view, tab, |setup| setup.sub_folded.clone_from(folded)),
+            Mutation::SetTabLimit {
+                page,
+                view,
+                tab,
+                field,
+                value,
+                rows,
+            } => self.write_tab(page, view, tab, |setup| {
+                setup.set_limit(field, value, *rows)
+            }),
             Mutation::MoveTab {
                 page,
                 view,

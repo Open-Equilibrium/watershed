@@ -647,22 +647,16 @@ impl<S: Store> Workspace<S> {
                 }
                 | Mutation::SetFirstCell {
                     block, row, field, ..
-                }
-                | Mutation::MoveRow {
-                    block,
-                    row,
-                    group: Some((field, _)),
-                    ..
-                }
-                | Mutation::MoveViewRow {
-                    block,
-                    row,
-                    group: Some((field, _)),
-                    ..
                 },
                 _,
             ) => cells.push((block.clone(), row.clone(), field.clone())),
-            (Mutation::MoveRow { .. } | Mutation::MoveViewRow { .. }, _) => {}
+            (
+                Mutation::MoveRow { block, row, .. } | Mutation::MoveViewRow { block, row, .. },
+                _,
+            ) => {
+                let fields = mutation.regrouped().into_iter();
+                cells.extend(fields.map(|(field, ..)| (block.clone(), row.clone(), field.clone())));
+            }
             (Mutation::RemoveRow { block, row }, _) => {
                 rows.push((block.clone(), row.clone()));
                 named.push((block.clone(), row.clone()));

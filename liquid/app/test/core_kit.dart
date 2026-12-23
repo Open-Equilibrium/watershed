@@ -152,7 +152,7 @@ class CoreKit({super.statusBar}) extends PageKit {
   }
 
   void _fill(String table, TablePart part) {
-    final ids = _setFields(table, part.fields);
+    final ids = {..._ids, ..._setFields(table, part.fields)};
     addRows(table, part.rows, ids);
     ids.forEach((name, id) => _ids.putIfAbsent(name, () => id));
   }

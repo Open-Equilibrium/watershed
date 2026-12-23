@@ -140,6 +140,7 @@ impl Tickets {
             place: Place::Last,
             group: Some((self.labels.clone(), to)),
             from: Some(from),
+            sub: None,
         };
         apply(&mut self.w, drag).map(|_| ())
     }
@@ -647,7 +648,8 @@ fn many_rows_take_ids_lists_and_links_by_title_in_one_command() {
         shown(&mut t),
         ["APP-1", "APP-2", "APP-3"].map(|id| json!({"ID": id}))
     );
-    t.w.undo(&owner()).unwrap().unwrap();
+    let emptied = t.w.history(None, 1).unwrap().remove(0).id;
+    t.w.revert(&owner(), &[emptied]).unwrap();
     assert_eq!(shown(&mut t), filled);
 
     let added = [
@@ -849,6 +851,7 @@ impl Both {
             place: Place::First,
             group: Some((self.topic.clone(), to)),
             from: Some(from),
+            sub: None,
         };
         apply(&mut self.t.w, moved).unwrap();
     }
@@ -1245,6 +1248,8 @@ impl Device {
             expected.sort_unstable();
         }
         assert_eq!(self.shown(), expected, "{told}");
+        let empty = self.t.found(Match::Empty).len();
+        assert_eq!(empty, usize::from(expected.is_empty()), "{told}");
     }
 
     fn undo(&mut self, before: Model, touched: HashSet<usize>) {
@@ -1714,7 +1719,15 @@ fn a_link_cell_whose_rows_are_all_gone_counts_as_empty_until_one_returns() {
     let [login, export] = [(); 2].map(|()| row(&mut t.w, &epics));
     t.labels = linked(&mut t, "Epic", &epics);
     let rows = t.rows.clone();
-    t.set(&rows[0], Links(vec![login.clone(), export])).unwrap();
+    t.set(&rows[0], Links(vec![login.clone(), export.clone()]))
+        .unwrap();
+    let set = Mutation::SetCell {
+        block: table.clone(),
+        row: rows[1].clone(),
+        field: t.labels.clone(),
+        value: Links(vec![export]),
+    };
+    let exported = apply(&mut t.w, set).unwrap().action;
     t.set(&rows[1], Links(vec![login.clone()])).unwrap();
     let view = t.w.views(&page, 0, 9).unwrap();
     let view = view.iter().find(|view| view.block == table).unwrap();
@@ -1746,6 +1759,63 @@ fn a_link_cell_whose_rows_are_all_gone_counts_as_empty_until_one_returns() {
     };
     let gone = apply(&mut t.w, gone).unwrap().action;
     agrees(&mut t, &[1, 2]);
-    t.w.revert(&owner(), &[gone]).unwrap();
+    t.w.revert(&owner(), std::slice::from_ref(&gone)).unwrap();
     agrees(&mut t, &[2]);
+    t.w.undo(&owner()).unwrap().unwrap();
+    agrees(&mut t, &[1, 2]);
+    let linking = t.w.row_page(&table, &rows[1]).unwrap();
+    t.w.restore_fields(&owner(), &linking, &exported).unwrap();
+    agrees(&mut t, &[2]);
+}
+
+#[test]
+fn a_view_over_several_tables_counts_a_link_cell_whose_rows_are_all_gone_as_empty() {
+    let mut b = both();
+    let home = area(&mut b.t.w, "Epics");
+    let epics = table_in_area(&mut b.t.w, &home, "Epics");
+    let login = row(&mut b.t.w, &epics);
+    let ticket_epic = linked(&mut b.t, "Epic", &epics);
+    b.t.table = b.requests.clone();
+    let request_epic = linked(&mut b.t, "Epic", &epics);
+    let (tickets, requests) = (b.t.rows.clone(), b.requests.clone());
+    let own = b.t.w.view(&b.page, &b.view).unwrap().unwrap().block;
+    for (table, row, field) in [
+        (&own, &tickets[0], &ticket_epic),
+        (&requests, &b.row, &request_epic),
+    ] {
+        set_cell(&mut b.t.w, table, row, field, Links(vec![login.clone()]));
+    }
+    let shown =
+        b.t.w
+            .joined_tables(&Permission::Owner, &b.page, &b.view)
+            .unwrap();
+    let epic = shown.columns.iter().find(|c| c.field.name == "Epic");
+    let epic = epic.unwrap().field.id.clone();
+    let found = |t: &mut Tickets, matches: Match| {
+        let mut query = all();
+        query.filters = vec![Filter {
+            field: epic.clone(),
+            matches,
+        }];
+        let shown =
+            t.w.joined_rows(&Permission::Owner, &b.page, &b.view, &query);
+        let shown = shown.unwrap();
+        assert_eq!(shown.count, shown.rows.len());
+        let rows = shown.rows.into_iter().map(|row| row.row.id);
+        rows.collect::<Vec<_>>()
+    };
+    let linking = vec![tickets[0].clone(), b.row.clone()];
+    let every = vec![tickets[0].clone(), tickets[1].clone(), b.row.clone()];
+    for _ in 0..2 {
+        assert_eq!(found(&mut b.t, Match::NotEmpty), linking);
+        assert_eq!(found(&mut b.t, Match::Empty), every[1..2]);
+        let gone = Mutation::RemoveRow {
+            block: epics.clone(),
+            row: login.clone(),
+        };
+        let gone = apply(&mut b.t.w, gone).unwrap().action;
+        assert_eq!(found(&mut b.t, Match::NotEmpty), []);
+        assert_eq!(found(&mut b.t, Match::Empty), every);
+        b.t.w.revert(&owner(), &[gone]).unwrap();
+    }
 }

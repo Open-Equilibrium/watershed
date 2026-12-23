@@ -10,7 +10,7 @@ use liquid_core::{
     MAX_AUTOMATION_TEXT, MAX_CONDITIONS,
     Match::*,
     Mutation::{self, *},
-    Operation, OptionId, Permission, Place, RowId, SectionEdit, Sensitive,
+    Operation, OptionId, Permission, Place, Regroup, RowId, SectionEdit, Sensitive,
     Step::{self, Notify, Set},
     Target, Template,
     Trigger::{self, *},
@@ -132,15 +132,34 @@ fn moving_into_a_group_fires_change_and_test_uses_only_the_last_row() {
     assert_eq!(rows[1].cell(&b.category), Some(&Select(b.review.clone())));
     let trigger = b.changed(&b.category);
     create(&mut b.w, rule(trigger, vec![], vec![notify("Changed")])).unwrap();
-    let moved = b.edit(MoveRow {
+    let drop = |place, group, sub| MoveRow {
         block: b.t.clone(),
-        row: first,
-        place: Place::After(last),
-        group: Some((b.category.clone(), Select(b.review.clone()))),
+        row: first.clone(),
+        place,
+        group,
         from: None,
-    });
-    assert_eq!(moved.ran.len(), 1);
-    assert_eq!(moved.ran[0].notices, ["Changed"]);
+        sub,
+    };
+    let across = drop(
+        Place::Last,
+        None,
+        Some(Box::new(Regroup {
+            field: b.category.clone(),
+            value: Select(b.review.clone()),
+            from: None,
+        })),
+    );
+    let back = drop(Place::First, Some((b.category.clone(), Cell::Empty)), None);
+    let down = drop(
+        Place::After(last),
+        Some((b.category.clone(), Select(b.review.clone()))),
+        None,
+    );
+    for change in [across, back, down] {
+        let moved = b.edit(change);
+        assert_eq!(moved.ran.len(), 1);
+        assert_eq!(moved.ran[0].notices, ["Changed"]);
+    }
     assert_eq!(
         b.w.rows(&b.t, &all()).unwrap().rows[1].cell(&b.category),
         Some(&Select(b.review))

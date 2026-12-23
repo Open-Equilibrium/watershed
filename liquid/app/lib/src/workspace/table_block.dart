@@ -552,9 +552,14 @@ class _TableBlockState()
                     data: data!,
                     tab: _tab,
                     group: _groupOf(database),
+                    subGroup: _subGroupOf(database),
                     search: _search.isEmpty ? null : _search,
                     revision: _revision,
                     onAddGroup: () => unawaited(_addGroupField()),
+                    onHide: _toggleFold,
+                    onFold: _toggleSubFold,
+                    onLimit: (group, rows) =>
+                        _setLimit(_groupOf(database)!.id, group, rows),
                     inputs: _state.pendingPlacementsDropped,
                     height: _fixedHeight,
                   )
