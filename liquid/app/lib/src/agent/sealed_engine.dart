@@ -106,7 +106,11 @@ class _WebKitEngine implements SealedEngine {
               inner: !request.isMainFrame,
             );
           },
-          onPageFinished: (_) => _loaded = true,
+          onPageFinished: (_) {
+            _loaded = true;
+            _early.forEach(_run);
+            _early.clear();
+          },
           onWebResourceError: (error) {
             if (!_closed &&
                 error.errorType ==
@@ -120,6 +124,7 @@ class _WebKitEngine implements SealedEngine {
   }
 
   final _controller = openPage();
+  final _early = <String>[];
   var _loaded = false;
   var _closed = false;
 
@@ -127,8 +132,11 @@ class _WebKitEngine implements SealedEngine {
   void call(String name, List<Object?> arguments) {
     if (_closed) return;
     final given = arguments.map(_literal).join(',');
-    unawaited(_controller.runJavaScript('engine.$name($given);undefined'));
+    final script = 'engine.$name($given);undefined';
+    _loaded ? _run(script) : _early.add(script);
   }
+
+  void _run(String script) => unawaited(_controller.runJavaScript(script));
 
   @override
   Widget view(String label) => Semantics(
@@ -140,6 +148,7 @@ class _WebKitEngine implements SealedEngine {
   void close() {
     _closed = true;
     _loaded = false;
+    _early.clear();
     unawaited(endPage(_controller));
   }
 }
