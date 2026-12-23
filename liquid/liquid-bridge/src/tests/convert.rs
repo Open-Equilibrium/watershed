@@ -3,12 +3,12 @@ use meta_harness_core::{
     BranchPullRequest, ChangedFile, ChatEvent, ChatEventKind, CompactFirst, Context, DiffFile,
     DiffSection, FileAsset, FileChange, FileOperation, GitStatus, GuideAttention, GuideExcerpt,
     GuideFile, GuideNote, GuideRun, GuideStop, HandoffRequest, HtmlRender, ItemDetail, ItemId,
-    ItemKind, ItemStatus, LineCount, ModelChoice, ModelUsage, OptionValue, PendingRequest,
-    PromptSuggestion, PullRequestArtifact, PullRequestCheck, PullRequestDetail, PullRequestFile,
-    PullRequestLabel, PullRequestSummary, Question, Reaction, Request, RequestId, ReviewGuide,
-    ReviewGuideState, ReviewPosition, ReviewThread, SecretField, SecretRequest, SetupPhase,
-    SetupScript, SetupStage, SetupStageKind, SetupStatus, Statistics, StepStatus, TaskStep,
-    ThreadActivity, ThreadComment, ThreadEvent, ThreadFailure, TimelineEvent, ToolAction,
+    ItemKind, ItemStatus, LineCount, McpSignIn, ModelChoice, ModelUsage, OptionValue,
+    PendingRequest, PromptSuggestion, PullRequestArtifact, PullRequestCheck, PullRequestDetail,
+    PullRequestFile, PullRequestLabel, PullRequestSummary, Question, Reaction, Request, RequestId,
+    ReviewGuide, ReviewGuideState, ReviewPosition, ReviewThread, SecretField, SecretRequest,
+    SetupPhase, SetupScript, SetupStage, SetupStageKind, SetupStatus, Statistics, StepStatus,
+    TaskStep, ThreadActivity, ThreadComment, ThreadEvent, ThreadFailure, TimelineEvent, ToolAction,
     ToolCalls, ToolUse, TurnDiff, TurnId, TurnStatistics, Usage, WorktreeSetup,
 };
 
@@ -952,9 +952,23 @@ fn a_started_item_crosses_with_the_request_warning_or_message_id_it_names() {
     );
     assert_eq!(approval.kind, BridgeItemKind::ApprovalRequest);
     assert_eq!(approval.request_id.as_deref(), Some("req-5"));
-    let notice = started(ItemKind::SystemNotice, ItemDetail::Notice { warning: true });
+    let notice = started(
+        ItemKind::SystemNotice,
+        ItemDetail::Notice {
+            warning: true,
+            sign_in: Some(McpSignIn {
+                server: "lin\u{202E}ear".to_owned(),
+                requested: true,
+                at_ms: Some(7),
+            }),
+        },
+    );
     assert_eq!(notice.kind, BridgeItemKind::SystemNotice);
     assert!(notice.warning);
+    let sign_in = notice.mcp_sign_in.expect("a sign-in");
+    assert_eq!(sign_in.server, "lin<U+202E>ear");
+    assert!(sign_in.requested);
+    assert_eq!(sign_in.at_ms, Some(7));
     let message = started(
         ItemKind::AssistantMessage,
         ItemDetail::Message {

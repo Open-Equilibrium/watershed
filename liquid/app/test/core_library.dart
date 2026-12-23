@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_io.dart';
 import 'package:flutter_rust_bridge/src/generalized_frb_rust_binding/generalized_frb_rust_binding.dart';
 import 'package:flutter_rust_bridge/src/main_components/port_manager.dart';
+import 'package:liquid/src/rust/api/media.dart';
 import 'package:liquid/src/rust/api/reader.dart';
 import 'package:liquid/src/rust/api/replica.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
@@ -72,6 +73,8 @@ abstract interface class CoreCalls() {
     Map<String, dynamic> args,
     T Function() run,
   );
+
+  Completer<void>? get uploadGate;
 }
 
 class CoreLibrary._() {
@@ -108,7 +111,7 @@ class CoreLibrary._() {
       api: _Api(
         this,
         handler: handler,
-        wire: RustLibWire.fromExternalLibrary(library),
+        wire: .fromExternalLibrary(library),
         generalizedFrbRustBinding: binding,
         portManager: PortManager(binding, handler),
       ),
@@ -242,6 +245,29 @@ class CoreLibrary._() {
   }
 }
 
+extension on CoreLibrary {
+  Stream<BridgeUpload> _upload(
+    LiquidWorkspace workspace,
+    SseCodec<BridgeUpload, AnyhowException> codec,
+    Stream<BridgeUpload> Function() start,
+  ) async* {
+    start();
+    final port = int.parse(_sink!.setupAndSerialize(codec: codec));
+    _sink = null;
+    final sent = <Uint8List>[];
+    do {
+      sent.add(_receive(port, _answerWithin)!);
+    } while (sent.last.first != _streamClosed);
+    for (final bytes in sent.take(sent.length - 1)) {
+      final upload = codec.decodeObject(bytes);
+      if (upload.written == upload.size) {
+        await _calls[workspace]?.uploadGate?.future;
+      }
+      yield upload;
+    }
+  }
+}
+
 class _Handler(final CoreLibrary _core) extends BaseHandler {
   @override
   Future<S> executeNormal<S, E extends Object>(NormalTask<S, E> task) =>
@@ -307,6 +333,16 @@ class _Api(
   }) => _core._reader(
     that,
     super.crateApiReplicaLiquidWorkspacePendingReader(that: that),
+  );
+
+  @override
+  Stream<BridgeUpload> crateApiReplicaLiquidWorkspaceAddFile({
+    required LiquidWorkspace that,
+    required String path,
+  }) => _core._upload(
+    that,
+    _codec(sse_decode_bridge_upload),
+    () => super.crateApiReplicaLiquidWorkspaceAddFile(that: that, path: path),
   );
 
   @override

@@ -45,14 +45,14 @@ pub use config::{
     Action, ApplyReport, Block, BlockKind, BlockReport, BlockState, Blocks, CapabilitySet, Change,
     Current, Diagnostic, Difference, Direction, Follows, HostSets, LogEntry, McpServer, Proposal,
     Proposed, Sent, SentBlock, ServerTool, ServerTools, ServerVersion, SetChoice, Sets,
-    SyntaxCheck, TakenBlock, ToolChanges, ToolChoice, ValueKeys, ValueKind, Versions, diff_blocks,
-    fixed_version,
+    SyntaxCheck, TakenBlock, ToolChanges, ToolChoice, UnusedHome, ValueKeys, ValueKind, Versions,
+    diff_blocks, fixed_version,
 };
 pub use context::Context;
 pub use diff::{DiffFile, DiffFiles, DiffSection, DiffSource, FileChange, FilePatch, TurnDiff};
 pub use event::{
     AgentEvent, ApprovalOption, Attached, ChatEvent, ChatEventKind, ChatEventState, FileOperation,
-    HandoffRequest, HtmlRender, ItemDetail, ItemId, ItemKind, ItemStatus, MediaSize,
+    HandoffRequest, HtmlRender, ItemDetail, ItemId, ItemKind, ItemStatus, McpSignIn, MediaSize,
     PendingRequest, Question, Request, RequestId, Secret, SecretField, SecretRequest, StepStatus,
     TaskStep, ToolAction, ToolUse, TurnId, Usage,
 };
@@ -92,8 +92,15 @@ pub use host::project_settings::{
     ProjectFile, ProjectFileStatus, ProjectScriptConfig, ProjectSettings, ProjectSettingsPatch,
 };
 pub use host::projects::HostProject;
+pub use host::provider_instances::{InstanceChange, NewInstance};
 pub use host::provider_labels::{ModelLabel, ProviderLabel};
-pub use host::provider_status::{ProviderProblem, ProviderStatus, ProviderStatusKey};
+pub use host::provider_setup::{
+    InstallPhase, PastedBack, ProviderInstall, ProviderSetup, ProviderSignIn, SetupClient,
+    SignInCode, SignInMethod, SignInPhase, SignInStep,
+};
+pub use host::provider_status::{
+    ProviderProblem, ProviderStatus, ProviderStatusKey, SetupNeed, SetupOffer,
+};
 pub use host::provider_update::{ProviderUpdate, UpdateState};
 pub use host::scheduled_tasks::{
     FilterTest, NewTask, ScheduledTask, SignatureEdit, TaskChange, TaskDestination, TaskEdit,
@@ -132,19 +139,20 @@ pub use t3::{Watch, t3_version};
 pub(crate) use thread::Thread;
 pub(crate) use thread::files;
 pub use thread::files::{
-    ContentMatch, ContentQuery, ContentSearch, FileAsset, FileContents, Listing, Media, Span,
+    AssetPart, ContentMatch, ContentQuery, ContentSearch, FileAsset, FileContents, Listing, Media,
+    Span,
 };
 pub use thread::{
     Automation, BackgroundKind, BackgroundTask, BrowserAdjust, BrowserDownload, BrowserFile,
     BrowserLook, BrowserViewItem, BrowserViewport, ChatItem, CommandOutputFrame, CommandOutputKind,
     CompactFirst, Delivery, EarlierTurns, FileShell, Group, HostResources, LimitPause, Lineage,
     LineageRow, LinkedThreadFailure, LinkedThreadFrame, LinkedThreadProblem, LinkedThreadView,
-    LocalServer, MAX_BROWSER_FILE_BYTES, MAX_BROWSER_FILES, Pace, ProjectScript, PromptSuggestion,
-    QueuedMessage, QueuedSource, Relation, RemoteOpenTarget, Repository, Resumed, RunPhase,
-    RunStatus, Schedule, ScheduleKind, ServerBrowserTab, ServerBrowserTabState, SetupPhase,
-    SetupScript, SetupStage, SetupStageKind, SetupStatus, Snapshot, StreamPoint, SubagentAsk,
-    SubagentRow, SubagentState, TerminalEvent, ThreadActivity, ThreadEvent, ThreadFailure, Turn,
-    TurnFile, TurnStatus, UsageLimits, UsageWindow, WorktreeSetup,
+    LocalServer, MAX_BROWSER_FILE_BYTES, MAX_BROWSER_FILES, McpSignInPage, Pace, ProjectScript,
+    PromptSuggestion, QueuedMessage, QueuedSource, Relation, RemoteOpenTarget, Repository, Resumed,
+    RunPhase, RunStatus, Schedule, ScheduleKind, ServerBrowserTab, ServerBrowserTabState,
+    SetupPhase, SetupScript, SetupStage, SetupStageKind, SetupStatus, Snapshot, StreamPoint,
+    SubagentAsk, SubagentRow, SubagentState, TerminalEvent, ThreadActivity, ThreadEvent,
+    ThreadFailure, Turn, TurnFile, TurnStatus, UsageLimits, UsageWindow, WorktreeSetup,
 };
 pub use thread_placement::Placement;
 pub use thread_reference::ThreadReference;

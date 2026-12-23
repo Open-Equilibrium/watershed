@@ -25,6 +25,8 @@ class FileFind() extends ChangeNotifier {
 
   int? get active => _matches.isEmpty ? null : _at;
 
+  bool get hasText => _texts.isNotEmpty;
+
   FileMatch? get match => _matches.isEmpty ? null : _matches[_at];
 
   ({List<TextRange> ranges, int active}) inText(int text) {
@@ -66,6 +68,8 @@ class FileFind() extends ChangeNotifier {
     _matches = const [];
     notifyListeners();
   }
+
+  void clear() => read(const []);
 
   void read(List<String> texts) {
     _texts = texts;

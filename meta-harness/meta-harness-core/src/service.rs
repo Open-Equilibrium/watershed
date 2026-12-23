@@ -32,7 +32,7 @@ use crate::api::{
     self, Call, Checkout, HostCall, HostsCall, ProjectCall, Reply, Stream, ThreadCall,
 };
 use crate::backlog::{self, MOST_BYTES};
-use crate::config::{Homes, provider_instances};
+use crate::config::{Homes, Person, provider_instances, sign_out_codex};
 use crate::hosts::{self, Access, Links};
 use crate::store::{Store, now_ms};
 use crate::thread::{Leaving, Resumed, Watching};
@@ -94,7 +94,6 @@ struct Shared {
     store: Store,
     homes: Homes,
     tools: config::Tools,
-    person_codex: PathBuf,
     token: String,
     stopping: tokio::sync::watch::Receiver<bool>,
     _lock: std::fs::File,
@@ -125,11 +124,9 @@ impl Service {
         let lock = take_lock(&config.home)?;
         let store = Store::open(&config.home.join("meta-harness.sqlite"))?;
         let homes = Homes::under(&config.home);
-        let person_codex = std::env::var_os("CODEX_HOME")
-            .map(PathBuf::from)
-            .or_else(|| std::env::home_dir().map(|h| h.join(".codex")))
-            .ok_or("The home folder is unknown.")?;
-        let written = homes.write(&store.current()?.blocks, &person_codex);
+        let person = Arc::new(Person::of_this_process()?);
+        homes.load(&store)?;
+        let written = homes.write(&store.current()?.blocks, &person.codex);
         if let Err(error) = &written {
             eprintln!("meta: {error}");
         }
@@ -149,16 +146,17 @@ impl Service {
         let tools = config::Tools::new(crate::relay::Relay {
             program: config.relay,
             home: config.home.clone(),
-        });
+        })
+        .for_person(person.clone());
         let pushed = tools.push(&store, &homes, &host.client).await;
-        for error in pushed.failure.iter().chain(pushed.refused.values()) {
+        let failures = pushed.failure.iter().chain(&pushed.homes);
+        for error in failures.chain(pushed.refused.values()) {
             eprintln!("meta: {error}");
         }
-        let claude_dir = std::env::var("CLAUDE_CONFIG_DIR").ok();
         let instances = provider_instances(
             &host.provider_instances().await?,
             &homes,
-            claude_dir.as_deref(),
+            person.claude.as_deref(),
         )?;
         host.set_provider_instances(instances).await?;
 
@@ -183,7 +181,6 @@ impl Service {
             store,
             homes,
             tools,
-            person_codex,
             token: token.clone(),
             stopping: stopped,
             _lock: lock,
@@ -221,7 +218,7 @@ impl Service {
         let retry = tokio::spawn(async move {
             tokio::join!(
                 listener::retry(retrying.clone()),
-                retrying.retry_tools(),
+                retrying.keep_tools(),
                 retrying.check_versions(),
             );
         });
@@ -599,6 +596,73 @@ impl Session {
         &self.shared.host
     }
 
+    async fn sign_out(&self, host: &Host, instance: &str) -> Result<(), String> {
+        let client = self.setup_client();
+        let signed_out = host.sign_out(instance, &client);
+        let person = &self.shared.tools.person().codex;
+        let Some((home, login)) = self.shared.homes.codex_login(instance, person) else {
+            return signed_out.await;
+        };
+        if host.provider_instances().await?[instance]["config"]["setupMode"] == "managed" {
+            return signed_out.await;
+        }
+        sign_out_codex(&home, &login, signed_out).await
+    }
+
+    async fn change_provider(
+        &self,
+        host: &Host,
+        instance: &str,
+        change: &crate::InstanceChange,
+    ) -> Result<(), String> {
+        let Shared {
+            store,
+            homes,
+            tools,
+            ..
+        } = &*self.shared;
+        if *change == crate::InstanceChange::UnusedHomeRead {
+            let _edits = host.provider_edits().await;
+            return homes.told(store, instance);
+        }
+        let prepare = |entry: &mut Value| homes.prepare(store, tools.person(), instance, entry);
+        let changed = host.change_provider(instance, change, prepare).await;
+        if matches!(
+            change,
+            crate::InstanceChange::Add(_) | crate::InstanceChange::Remove
+        ) {
+            let pushed = self.shared.push_tools().await;
+            if let Some(error) = pushed.homes {
+                eprintln!("meta: {error}");
+            }
+        }
+        changed?;
+        if *change != crate::InstanceChange::Remove {
+            return Ok(());
+        }
+        homes.left_by(instance).map_or(Ok(()), |left| {
+            Err(format!("The provider {instance} is removed, but {left}"))
+        })
+    }
+
+    async fn provider_statuses(&self, host: &Host) -> Result<Vec<crate::ProviderStatus>, String> {
+        let Shared { homes, tools, .. } = &*self.shared;
+        let own_login = |instance: &str| homes.own_login(instance, tools.person());
+        let mut statuses = host.provider_statuses(own_login).await?;
+        tools.look_soon();
+        for status in &mut statuses {
+            status.unused_home = homes.unused(&status.instance);
+        }
+        Ok(statuses)
+    }
+
+    fn setup_client(&self) -> crate::SetupClient {
+        crate::SetupClient {
+            name: self.client.clone(),
+            same_machine: self.caller == Caller::Local,
+        }
+    }
+
     async fn project(&self, root: &str) -> Result<Project, String> {
         let mut projects = self.projects.lock().await;
         if let Some(project) = projects.get(root) {
@@ -773,7 +837,7 @@ impl Session {
                 pid: std::process::id(),
                 revision: self.shared.store.current()?.revision,
                 reconciled: self.shared.store.reconciled()
-                    && self.shared.tools.outcome().failure.is_none(),
+                    && self.shared.tools.outcome().landed_everywhere(),
             }),
             HostCall::Providers => to(host.providers().await?),
             HostCall::EnvironmentName => to(host.environment_name().await?),
@@ -840,8 +904,33 @@ impl Session {
             HostCall::UpdateProjectSettings { root, patch } => {
                 to(host.update_project_settings(&root, &patch).await?)
             }
-            HostCall::ProviderStatuses => to(host.provider_statuses().await?),
+            HostCall::ProviderStatuses => to(self.provider_statuses(host).await?),
             HostCall::UpdateProvider(instance) => to(host.update_provider(&instance).await?),
+            HostCall::ChangeProvider { instance, change } => {
+                to(self.change_provider(host, &instance, &change).await?)
+            }
+            HostCall::InstallProvider(instance) => to(host.install_provider(&instance).await?),
+            HostCall::CancelInstall {
+                instance,
+                operation,
+            } => to(host.cancel_install(&instance, &operation).await?),
+            HostCall::StartSignIn { instance, method } => to(host
+                .start_sign_in(&instance, method.as_deref(), &self.setup_client())
+                .await?),
+            HostCall::AcceptSignIn {
+                instance,
+                flow,
+                step,
+            } => to(host
+                .accept_sign_in(&instance, &flow, &step, &self.setup_client())
+                .await?),
+            HostCall::FinishSignIn { instance, code } => to(host
+                .finish_sign_in(&instance, &code, &self.setup_client())
+                .await?),
+            HostCall::CancelSignIn { instance, flow } => to(host
+                .cancel_sign_in(&instance, &flow, &self.setup_client())
+                .await?),
+            HostCall::SignOut(instance) => to(self.sign_out(host, &instance).await?),
             HostCall::ForceStop(thread) => to(host.force_stop(&thread).await?),
             HostCall::ChangeTask { id, change } => {
                 agents::change_task(&self.shared, &id, change).await
@@ -1079,6 +1168,11 @@ impl Session {
             }
             Stream::HostNotices => {
                 let watch = self.host().notices().await?;
+                answer(out, id, to(watch.current())?, watch_items(watch)).await;
+            }
+            Stream::ProviderSetup(instance) => {
+                let client = self.setup_client();
+                let watch = self.host().provider_setup(&instance, &client).await?;
                 answer(out, id, to(watch.current())?, watch_items(watch)).await;
             }
             Stream::ScheduledTasks => {

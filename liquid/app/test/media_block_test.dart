@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -7,10 +8,10 @@ import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/media_block.dart';
 
 import 'focus_kit.dart';
-import 'page_kit.dart';
+import 'core_kit.dart';
 
 void main() {
-  final kit = PageKit(statusBar: true);
+  final kit = CoreKit(statusBar: true);
   final picked = <MediaSource>[];
   String? saveTo;
 
@@ -19,16 +20,12 @@ void main() {
     saveTo = null;
     MediaPlatform.pickFiles = () async => [...picked];
     MediaPlatform.saveLocation = (_) async => saveTo;
-    MediaPlatform.fileSize = (path) async => kit.fake.files[path]!.length;
+    MediaPlatform.fileSize = (path) async => File(path).lengthSync();
   });
 
-  List<BridgeBlockKind> kinds() => [
-    for (final view in kit.fake.views[kit.page]!) view.kind,
-  ];
-  MediaSource file(String path, int size) {
-    kit.fake.files[path] = Uint8List(size);
-    return .file(path.split('/').last, path, size);
-  }
+  List<BridgeBlockKind> kinds() => [for (final view in kit.views) view.kind];
+  MediaSource file(String name, int size) =>
+      .file(name, kit.core.file(name, Uint8List(size)), size);
 
   Future<void> slash(WidgetTester tester, int index, String typed) async {
     await tester.tap(section(index));
@@ -48,8 +45,8 @@ void main() {
     tester,
   ) async {
     await kit.show(tester, [const TextPart('Intro'), const TextPart('')]);
-    kit.fake.uploadGate = Completer<void>();
-    picked.add(file('/Users/me/Tram ride.mov', 3 << 20));
+    final gate = kit.core.uploadGate = Completer<void>();
+    picked.add(file('Tram ride.mov', 3 << 20));
     await slash(tester, 1, '/media');
     await key(tester, .enter);
     await tester.pump();
@@ -58,7 +55,7 @@ void main() {
     expectOne(find.text('2.1 MB of 3.1 MB'));
     expectOne(find.byType(LinearProgressIndicator));
 
-    kit.fake.uploadGate!.complete();
+    gate.complete();
     await tester.pumpAndSettle();
     expectNone(find.byType(LinearProgressIndicator));
     expectOne(find.text('3.1 MB · MOV'));
@@ -73,13 +70,14 @@ void main() {
         const TextPart('After'),
       ]);
       await hover(tester, find.text('Lisbon trip budget.pdf'));
-      saveTo = '/Users/me/Desktop/budget.pdf';
+      final copy = saveTo = kit.core.file('budget.pdf');
       await tap(tester, find.byKey(const Key('media save')));
-      expect(kit.fake.saved['/Users/me/Desktop/budget.pdf'], [1, 2, 3]);
+      expect(File(copy).readAsBytesSync(), [1, 2, 3]);
 
       await tap(tester, find.byKey(const Key('media more')));
       await tap(tester, find.byKey(const ValueKey('media Delete')));
-      expect(kinds(), [BridgeBlockKind.section, BridgeBlockKind.section]);
+      expect(kinds(), [BridgeBlockKind.section]);
+      expect(kit.texts, ['Intro', 'After']);
     },
   );
 }

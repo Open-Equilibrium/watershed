@@ -17,6 +17,7 @@ import 'explorer.dart' show untitled;
 import 'formula_field.dart';
 import 'formula_references.dart';
 import 'formula_text.dart';
+import 'history_dialog.dart' show LiveFocusNode;
 import 'kept_read.dart';
 import 'media_block.dart';
 import 'page_block.dart';
@@ -51,7 +52,7 @@ class SectionBlockState()
   late final model = SectionModel(const [], send: _send);
   var _onFirstLine = false;
   final _editor = GlobalKey<SectionEditorState>();
-  final _focus = FocusNode(debugLabel: 'Section');
+  final _focus = LiveFocusNode(debugLabel: 'Section');
 
   String? _block;
   Caret? _wanted;
@@ -87,6 +88,7 @@ class SectionBlockState()
     _adopt(widget.view);
     model.addListener(_offer);
     model.addListener(_edited);
+    _state.finishing.add(model.settle);
     widget.views.caret.addListener(_takeCaret);
     widget.views.state.pendingPlacementsDropped.addListener(_forgetPending);
     widget.views.ready.addListener(_readied);
@@ -128,6 +130,7 @@ class SectionBlockState()
     _loads.dispose();
     model.removeListener(_offer);
     model.removeListener(_edited);
+    _state.finishing.remove(model.settle);
     _focus.dispose();
     super.dispose();
   }
@@ -157,8 +160,7 @@ class SectionBlockState()
   bool get _idle =>
       _queue.isEmpty &&
       _writing == null &&
-      (_block == null || widget.views.pending(_block!) == 0) &&
-      editor?.composing == null;
+      (_block == null || widget.views.pending(_block!) == 0);
 
   bool _skipped(String block) {
     if (_writing == null) return false;
@@ -184,7 +186,7 @@ class SectionBlockState()
     if (sent != widget.views.sent(block)) return;
     if (stored.isEmpty) return;
     _chain = EditChain();
-    model.adopt(stored);
+    model.load(stored);
     if (!_loaded) setState(() => _loaded = true);
     _loads.value++;
   }
@@ -197,6 +199,7 @@ class SectionBlockState()
   }
 
   void _then(_Write write) {
+    model.endComposition();
     _queue.add(write);
     unawaited(_pump());
   }
@@ -312,7 +315,7 @@ class SectionBlockState()
 
   int get _length => model.flat(model.end(model.paras.length - 1)) - 1;
 
-  void _leave(int by, double? x) {
+  void _leave(int by) {
     final neighbour = widget.views.caretFrom(widget.index + by, by);
     if (neighbour == null) return;
     widget.views.moveCaret(
@@ -656,7 +659,7 @@ class SectionBlockState()
 
   Future<void> _paste() async {
     final views = widget.views;
-    final at = this.editor?.selection.value;
+    final at = this.editor?.selection;
     final Pasted pasted;
     try {
       pasted = await readClipboard();
@@ -803,7 +806,7 @@ class SectionBlockState()
     final at = run == null ? shown.at : (para: run.para, offset: run.start);
     if (formula.isEmpty) {
       if (run != null) {
-        model.send([
+        model.write([
           edit(
             .splice,
             at: model.flat((para: run.para, offset: run.start)),
@@ -813,7 +816,7 @@ class SectionBlockState()
       }
       return;
     }
-    model.send([
+    model.write([
       if (run != null)
         edit(
           .splice,

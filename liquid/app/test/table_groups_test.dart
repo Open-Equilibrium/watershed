@@ -4,18 +4,16 @@ import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/cell_values.dart';
 import 'package:liquid/src/workspace/table_groups.dart';
-import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'focus_kit.dart';
-import 'page_kit.dart';
+import 'core_kit.dart';
 
 void main() {
-  final kit = PageKit();
+  final kit = CoreKit();
 
   final rows = [...expenseRows, namedRow(4)];
 
-  BridgeView view() =>
-      kit.fake.views[kit.page]!.firstWhere((view) => view.kind == .database);
+  BridgeView view() => kit.views.firstWhere((view) => view.kind == .database);
 
   Future<void> groupBy(WidgetTester tester, String field) async {
     await kit.workspace.apply(
@@ -24,7 +22,7 @@ void main() {
         page: kit.page,
         view: view().id,
         tab: view().tabs.first.id,
-        field: field,
+        field: kit.id(field),
       ),
     );
     await tester.pumpAndSettle();
@@ -57,7 +55,7 @@ void main() {
         page: kit.page,
         view: view().id,
         tab: view().tabs.first.id,
-        field: 'amount',
+        field: kit.id('amount'),
         total: .sum,
       ),
     );
@@ -78,8 +76,9 @@ void main() {
 
   final grip = find.byKey(const Key('row menu button'));
 
-  Finder cell(String row) =>
-      kit.inTable(find.byKey(ValueKey('cell $row name')));
+  Finder cell(String row) => kit.inTable(
+    find.byKey(ValueKey('cell ${kit.id(row)} ${kit.id('name')}')),
+  );
 
   late TestGesture mouse;
 
@@ -111,8 +110,11 @@ void main() {
     await dragRowOnto(tester, 'r3', cell('r1'));
     expect(applied(.setCell), isEmpty);
     final moved = applied(.moveRow).single;
-    expect((moved.row, moved.after), ('r3', null));
-    expect((moved.field, moved.cell?.text), ('category', 'food'));
+    expect((kit.nameOf(moved.row), kit.nameOf(moved.after)), ('r3', null));
+    expect(
+      (kit.nameOf(moved.field), kit.nameOf(moved.cell?.text)),
+      ('category', 'food'),
+    );
   });
 
   testWidgets('a row dropped on a group header takes its value only', (
@@ -126,7 +128,10 @@ void main() {
       inside(find.byKey(const Key('group header')).last, find.text('Home')),
     );
     final set = applied(.setCell).single;
-    expect((set.row, set.field, set.cell?.text), ('r1', 'category', 'home'));
+    expect(
+      (kit.nameOf(set.row), kit.nameOf(set.field), kit.nameOf(set.cell?.text)),
+      ('r1', 'category', 'home'),
+    );
     expect(applied(.moveRow), isEmpty);
   });
 }

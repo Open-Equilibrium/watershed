@@ -493,7 +493,7 @@ void main() {
     'a stylus stroke on a blank Page starts a Whiteboard that keeps it',
     (tester) async {
       await kit.show(tester, const []);
-      final start = tester.getCenter(find.text('Type to write.'));
+      final start = tester.getCenter(sectionText('Type to write.'));
       final pen = await tester.startGesture(start, kind: .stylus);
       for (var step = 1; step <= 10; step++) {
         await pen.moveTo(start + Offset(step * 10.0, step * 3.0));
@@ -516,7 +516,7 @@ void main() {
     await kit.show(tester, const []);
     kit.fake.gate = Completer<void>();
     kit.fake.gatedKinds = {.addWhiteboardBlock};
-    final start = tester.getCenter(find.text('Type to write.'));
+    final start = tester.getCenter(sectionText('Type to write.'));
     final pen = await tester.startGesture(start, kind: .stylus);
     for (var step = 1; step <= 10; step++) {
       await pen.moveTo(start + Offset(step * 10.0, step * 3.0));

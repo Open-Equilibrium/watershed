@@ -9,19 +9,19 @@ use serde_json::Value;
 use super::{Host, Stream};
 use crate::api::{self, Call, Checkout, GitCall, ProjectCall, ThreadCall};
 use crate::{
-    ArtifactPage, Automation, BranchCommits, BranchPullRequests, BrowserAdjust, BrowserFile,
-    BrowserLook, BrowserViewItem, BrowserViewport, CommandOutputFrame, ContentQuery, ContentSearch,
-    Context, DiffFile, DiffFiles, DiffSource, FileAsset, FileContents, FileEntry, FilePatch,
-    FileShell, FileViewed, GitActionRequest, GitProgress, GitStatus, Handoff, HandoffOption,
-    HostResources, IssueCandidates, IssueComment, IssueDetail, IssueEdit, IssueListing, IssueQuery,
-    IssueRef, IssueScope, IssueThread, ItemId, LabelCandidate, LineComment, LineCount, Lineage,
-    LineageChanges, LinkedThreadFrame, Listing, LocalServer, Media, ModelChoice, Outgoing,
-    PendingRequest, Permissions, ProjectScript, ProviderLimits, PullRequestAction,
-    PullRequestActivity, PullRequestArtifacts, PullRequestAt, PullRequestDetail, PullRequestDiff,
-    PullRequestEdit, PullRequestListing, PullRequestQuery, PullRequestStack, Refs, RemoteBranches,
-    Repository, RequestId, ResolvedPullRequest, Resumed, ReviewGuideState, ReviewThread,
-    ReviewVerdict, ReviewerCandidate, ServerBrowserTab, SetChoice, Snapshot, StartThread,
-    Statistics, StreamPoint, TerminalEvent, ThreadChange, ThreadComment, ThreadEvent,
+    ArtifactPage, AssetPart, Automation, BranchCommits, BranchPullRequests, BrowserAdjust,
+    BrowserFile, BrowserLook, BrowserViewItem, BrowserViewport, CommandOutputFrame, ContentQuery,
+    ContentSearch, Context, DiffFile, DiffFiles, DiffSource, FileAsset, FileContents, FileEntry,
+    FilePatch, FileShell, FileViewed, GitActionRequest, GitProgress, GitStatus, Handoff,
+    HandoffOption, HostResources, IssueCandidates, IssueComment, IssueDetail, IssueEdit,
+    IssueListing, IssueQuery, IssueRef, IssueScope, IssueThread, ItemId, LabelCandidate,
+    LineComment, LineCount, Lineage, LineageChanges, LinkedThreadFrame, Listing, LocalServer,
+    Media, ModelChoice, Outgoing, PendingRequest, Permissions, ProjectScript, ProviderLimits,
+    PullRequestAction, PullRequestActivity, PullRequestArtifacts, PullRequestAt, PullRequestDetail,
+    PullRequestDiff, PullRequestEdit, PullRequestListing, PullRequestQuery, PullRequestStack, Refs,
+    RemoteBranches, Repository, RequestId, ResolvedPullRequest, Resumed, ReviewGuideState,
+    ReviewThread, ReviewVerdict, ReviewerCandidate, ServerBrowserTab, SetChoice, Snapshot,
+    StartThread, Statistics, StreamPoint, TerminalEvent, ThreadChange, ThreadComment, ThreadEvent,
     ThreadSummary, ToolChanges, Turn, TurnDiff, TurnFile, UsageLimits, Watch,
 };
 
@@ -206,6 +206,12 @@ impl Thread {
             ThreadCall::Answer { request: request.0.clone(), answers: answers.to_vec() };
         answer_secret(request: &RequestId, values: Vec<(String, crate::Secret)>) -> () =>
             ThreadCall::AnswerSecret { request: request.0.clone(), values };
+        start_mcp_sign_in(server: &str) -> crate::McpSignInPage =>
+            ThreadCall::StartMcpSignIn(server.to_owned());
+        finish_mcp_sign_in(server: &str, provider_thread: &str, address: crate::Secret) -> u64 =>
+            ThreadCall::FinishMcpSignIn {
+                server: server.to_owned(), provider_thread: provider_thread.to_owned(), address
+            };
         set_branch(branch: &str, worktree: Option<&Path>) -> () =>
             ThreadCall::SetBranch { branch: branch.to_owned(), worktree: worktree.map(text_path).transpose()? };
         preview_write(connection: &str, data: &[u8]) -> () =>
@@ -309,6 +315,8 @@ impl Thread {
         open_path(path: &str, editor: &str, reveal: bool) -> () =>
             ThreadCall::OpenPath { path: path.to_owned(), editor: editor.to_owned(), reveal };
         read_asset(path: &str) -> FileAsset => ThreadCall::ReadAsset(path.to_owned());
+        read_asset_part(path: &str, offset: u64, length: u32) -> AssetPart =>
+            ThreadCall::ReadAssetPart { path: path.to_owned(), offset, length };
         read_media(media: Media) -> FileAsset => ThreadCall::ReadMedia(media);
         recover_from_limit(resume: Option<bool>, snooze: Option<bool>) -> () =>
             ThreadCall::RecoverFromLimit { resume, snooze };
