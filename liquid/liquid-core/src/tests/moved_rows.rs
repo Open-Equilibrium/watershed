@@ -25,6 +25,18 @@ struct Held {
     row: Option<(BlockId, RowId)>,
 }
 
+struct Went {
+    stays: Vec<Held>,
+    all: Vec<Held>,
+    known: Vec<(RowId, Vec<FieldId>)>,
+}
+
+struct Standing {
+    page: PageId,
+    at: (BlockId, RowId),
+    id: Option<String>,
+}
+
 struct World {
     w: Workspace<Flaky>,
     chance: Chance,
@@ -36,6 +48,7 @@ struct World {
     ids: BTreeMap<PageId, String>,
     said: Vec<(ActionId, PageId, String)>,
     purged: HashSet<PageId>,
+    standing: Vec<Standing>,
 }
 
 fn gives_ids(operation: &Operation) -> bool {
@@ -109,6 +122,7 @@ impl World {
             ids: BTreeMap::new(),
             said: Vec::new(),
             purged: HashSet::new(),
+            standing: Vec::new(),
         };
         for (at, name) in TABLES.iter().enumerate() {
             let on = if at < 2 { &page } else { &other };
@@ -121,6 +135,7 @@ impl World {
                 world.add_row(at);
             }
         }
+        world.look();
         world
     }
 
@@ -293,23 +308,50 @@ impl World {
         held
     }
 
-    fn check_arrived(&mut self, held: Vec<Held>, (table, row): (&BlockId, &RowId), step: &str) {
-        let fields = self.w.database(table).unwrap().unwrap().fields;
+    fn same(&mut self, one: &Held, other: &Held) -> bool {
+        match (&one.row, &other.row) {
+            (Some((table, row)), Some((there, now))) => {
+                self.w.living(table, row).unwrap() == self.w.living(there, now).unwrap()
+            }
+            _ => one.name == other.name,
+        }
+    }
+
+    fn check_arrived(&mut self, went: &Went, (table, row): (&BlockId, &RowId), step: &str) {
+        let mut fields = self.w.database(table).unwrap().unwrap().fields;
         let there = self.held(table, row, &fields);
         let page = self.w.row_page(table, row).unwrap();
         let written = format!("{:?}", self.w.page_text(&page).unwrap());
-        for value in held {
-            let place = value.row.map(|(table, row)| self.w.living(&table, &row));
-            let place = place.transpose().unwrap();
-            let stands = there.iter().any(|held| match (&place, &held.row) {
-                (Some(place), Some((table, row))) => self.w.living(table, row).unwrap() == *place,
-                _ => value.name == held.name,
-            });
-            assert!(
-                stands || written.contains(&value.name),
-                "{step} lost {}",
-                value.name
-            );
+        for value in &went.stays {
+            let stands = there.iter().any(|held| self.same(value, held));
+            let name = &value.name;
+            assert!(stands || written.contains(name), "{step} lost {name}");
+        }
+        if let Some((_, taken)) = went.known.iter().find(|(known, _)| known == row) {
+            let title = fields[0].id.clone();
+            fields.retain(|field| field.id == title || taken.contains(&field.id));
+        }
+        for value in self.held(table, row, &fields) {
+            let known = went.all.iter().any(|held| self.same(&value, held));
+            assert!(known, "{step} brought {} back", value.name);
+        }
+    }
+
+    fn going(&mut self, from: &BlockId, row: &RowId, stays: &[Field], to: &BlockId) -> Went {
+        let fields = self.w.database(from).unwrap().unwrap().fields;
+        let doc = self.w.doc(&Document::Table(from.clone())).unwrap();
+        let earlier = row_move::kept(doc, from, row).map_or_else(Vec::new, |kept| kept.from);
+        let mut known = Vec::new();
+        for (_, place) in earlier.into_iter().filter(|(table, _)| table == to) {
+            let doc = self.w.doc(&Document::Table(to.clone())).unwrap();
+            let went = row_move::moved(doc, to, &place).unwrap().fields.into_iter();
+            let taken = went.filter(|(_, how)| matches!(how, FieldMove::Into { .. }));
+            known.push((place, taken.map(|(field, _)| field).collect()));
+        }
+        Went {
+            stays: self.held(from, row, stays),
+            all: self.held(from, row, &fields),
+            known,
         }
     }
 
@@ -324,7 +366,7 @@ impl World {
         });
         let held: Vec<_> = rows
             .iter()
-            .map(|row| self.held(from, row, &stays))
+            .map(|row| self.going(from, row, &stays, to))
             .collect();
         let moving = Mutation::MoveRows {
             from: from.clone(),
@@ -339,13 +381,33 @@ impl World {
         };
         assert_eq!(made.len(), rows.len(), "{step}");
         let left = self.rows(from);
-        for ((row, made), held) in rows.iter().zip(&made).zip(held) {
+        for ((row, made), held) in rows.iter().zip(&made).zip(&held) {
             assert!(!left.contains(row), "{step}");
             let at = (to.clone(), made.clone());
             assert_eq!(self.w.living(from, row).unwrap(), at, "{step}");
             self.check_arrived(held, (to, made), &step);
         }
         made
+    }
+
+    fn change_there_and_return(&mut self) -> Option<&'static str> {
+        let (_, (table, row)) = self.some_row()?;
+        let there = self.other_table(&table)?;
+        let now = self.move_over(&table, vec![row], &there).remove(0);
+        let title = self.w.database(&there).unwrap().unwrap().fields.remove(0);
+        let value = match self.chance.below(3) {
+            0 => Cell::Empty,
+            _ => self.some_value(&title),
+        };
+        let change = Mutation::SetCell {
+            block: there.clone(),
+            row: now.clone(),
+            field: title.id,
+            value,
+        };
+        apply(&mut self.w, change).ok();
+        self.move_over(&there, vec![now], &table);
+        Some("changed there and returned")
     }
 
     fn other_table(&mut self, table: &BlockId) -> Option<BlockId> {
@@ -416,33 +478,42 @@ impl World {
         }
     }
 
-    fn live(&mut self) -> BTreeMap<PageId, (BlockId, RowId)> {
-        let mut live = BTreeMap::new();
+    fn look(&mut self) {
+        let mut standing = Vec::new();
+        let mut pages = HashSet::new();
         for table in self.tables.clone() {
-            if self.w.table_name(&table).unwrap().is_none() {
-                continue;
-            }
-            for row in self.rows(&table) {
-                let page = self.w.row_page(&table, &row).unwrap();
-                let at = (table.clone(), row);
-                assert!(live.insert(page, at).is_none(), "a Page with two rows");
+            let rows = match self.w.rows(&table, &every_row()) {
+                Ok(window) => window.rows,
+                Err(Error::NotFound) => continue,
+                Err(error) => panic!("{error:?}"),
+            };
+            for row in rows {
+                let page = self.w.row_page(&table, &row.id).unwrap();
+                assert!(pages.insert(page.clone()), "a Page with two rows");
+                let id = row.cells.iter().find_map(|(_, cell)| match cell {
+                    Cell::Id(id) => Some(id.to_string()),
+                    _ => None,
+                });
+                let at = (table.clone(), row.id);
+                standing.push(Standing { page, at, id });
             }
         }
-        live
+        self.standing = standing;
+    }
+
+    fn pages_standing(&self) -> BTreeSet<PageId> {
+        let pages = self.standing.iter().map(|standing| standing.page.clone());
+        pages.collect()
+    }
+
+    fn stands(&self, at: &(BlockId, RowId)) -> bool {
+        self.standing.iter().any(|standing| standing.at == *at)
     }
 
     fn some_row(&mut self) -> Option<(PageId, (BlockId, RowId))> {
-        let tables = self.tables.clone().into_iter();
-        let live: Vec<_> = tables
-            .flat_map(|table| {
-                let rows = self.rows(&table).into_iter();
-                rows.map(move |row| (table.clone(), row))
-                    .collect::<Vec<_>>()
-            })
-            .collect();
-        let (table, row) = live.get(self.chance.below(live.len().max(1)))?.clone();
-        let page = self.w.row_page(&table, &row).unwrap();
-        Some((page, (table, row)))
+        let chosen = self.chance.below(self.standing.len().max(1));
+        let standing = self.standing.get(chosen)?;
+        Some((standing.page.clone(), standing.at.clone()))
     }
 
     fn matching(&mut self, from: &BlockId, to: &BlockId) -> Vec<(FieldId, FieldMove)> {
@@ -498,9 +569,9 @@ impl World {
     }
 
     fn step(&mut self) -> String {
-        let before: BTreeSet<PageId> = self.live().into_keys().collect();
+        let before = self.pages_standing();
         let mut moved = None;
-        let done = match self.chance.below(23) {
+        let done = match self.chance.below(25) {
             0..=2 => {
                 let table = self.chance.below(3);
                 self.add_row(table);
@@ -643,7 +714,14 @@ impl World {
                     None => return "nothing".into(),
                 }
             }
-            21 => {
+            21 | 22 => {
+                moved = Some(true);
+                match self.change_there_and_return() {
+                    Some(done) => done,
+                    None => return "nothing".into(),
+                }
+            }
+            23 => {
                 let (table, field) = (self.chance.below(3), self.chance.below(9));
                 self.change_kind(table, field);
                 "change kind"
@@ -657,8 +735,9 @@ impl World {
                 "restore"
             }
         };
+        self.look();
         if let Some(apart) = moved {
-            let after: BTreeSet<PageId> = self.live().into_keys().collect();
+            let after = self.pages_standing();
             assert!(after.len() >= before.len(), "{done} lost a row");
             assert!(apart || after.is_superset(&before), "{done} lost a Page");
             let mut tables = self.tables.clone().into_iter();
@@ -690,14 +769,15 @@ impl World {
 
     fn check(&mut self, step: &str) {
         agrees(&mut self.w, step);
-        let live = self.live();
         let made = self.comments_made();
-        let ids = self.shown_ids();
         let mut shown = HashSet::new();
-        for (page, (table, row)) in &live {
-            let at = Some((table.clone(), row.clone()));
-            assert_eq!(self.w.row_of(page).unwrap(), at, "{step}");
+        let standing = std::mem::take(&mut self.standing);
+        for Standing { page, at, id } in &standing {
+            let (table, row) = at;
+            assert_eq!(self.w.row_of(page).unwrap().as_ref(), Some(at), "{step}");
             let place = self.w.place_of_row(table, row).unwrap().unwrap();
+            let holds = self.w.holds_content(page).unwrap();
+            assert_eq!(place.written, holds, "{step} marks {page}");
             assert_eq!((&place.page, &place.row), (page, row), "{step}");
             let comments = self.w.comments(page).unwrap().into_iter();
             let comments: BTreeSet<String> = comments.map(|comment| comment.text).collect();
@@ -707,15 +787,16 @@ impl World {
                 "{step}"
             );
             assert!(!self.purged.contains(page), "{step} brought {page} back");
-            let Some(id) = ids.get(&(table.clone(), row.clone())).cloned() else {
+            let Some(id) = id else {
                 continue;
             };
             assert!(shown.insert(id.clone()), "{step} gave {id} to two rows");
-            let found = self.w.rows_with_id(&id).unwrap();
-            assert_eq!(found, [(table.clone(), row.clone())], "{step} {id}");
+            let found = self.w.rows_with_id(id).unwrap();
+            assert_eq!(found, std::slice::from_ref(at), "{step} {id}");
             let known = self.ids.entry(page.clone()).or_insert_with(|| id.clone());
-            assert_eq!(*known, id, "{step} changed an ID");
+            assert_eq!(known, id, "{step} changed an ID");
         }
+        self.standing = standing;
         for table in self.tables.clone() {
             let Ok(doc) = self.w.doc(&Document::Table(table.clone())) else {
                 continue;
@@ -731,7 +812,7 @@ impl World {
                 }
                 assert_eq!(self.w.living(&table, &row).unwrap(), to, "{step}");
                 assert_eq!(self.w.living(&to.0, &to.1).unwrap(), to, "{step}");
-                assert!(!self.rows(&table).contains(&row), "{step}");
+                assert!(!self.stands(&(table.clone(), row)), "{step}");
             }
         }
     }
@@ -743,9 +824,9 @@ impl World {
         made: Option<&BTreeSet<String>>,
         step: &str,
     ) {
-        let (there, now) = self.w.living(table, row).unwrap();
+        let now = self.w.living(table, row).unwrap();
         let stands = self.w.table_name(table).unwrap().is_some();
-        if !stands || !self.rows(&there).contains(&now) {
+        if !stands || !self.stands(&now) {
             assert!(self.w.comments(page).is_err(), "{step} still shows {page}");
             return;
         }
@@ -915,37 +996,38 @@ impl World {
         self.w = before;
         true
     }
+}
 
-    fn shown_ids(&mut self) -> BTreeMap<(BlockId, RowId), String> {
-        let mut shown = BTreeMap::new();
-        for table in self.tables.clone() {
-            let rows = self.w.rows(&table, &every_row());
-            for row in rows.map_or_else(|_| Vec::new(), |window| window.rows) {
-                let mut cells = row.cells.iter();
-                let id = cells.find_map(|(_, cell)| match cell {
-                    Cell::Id(id) => Some(id.to_string()),
-                    _ => None,
-                });
-                shown.extend(id.map(|id| ((table.clone(), row.id.clone()), id)));
-            }
+fn walk(seed: u64) {
+    let mut asked = 0;
+    let mut world = World::new(seed);
+    for at in 0..STEPS {
+        let done = world.step();
+        let step = format!("seed {seed} step {at} {done}");
+        world.check(&step);
+        if at % 5 == 0 {
+            asked += usize::from(world.check_reader(&step));
         }
-        shown
     }
+    assert!(asked > 3, "the reader was asked {asked} times");
 }
 
 #[test]
-fn every_id_leads_to_one_living_row_or_none_whatever_is_moved_undone_and_purged() {
-    let mut asked = 0;
-    for seed in 0..4 {
-        let mut world = World::new(seed);
-        for at in 0..STEPS {
-            let done = world.step();
-            let step = format!("seed {seed} step {at} {done}");
-            world.check(&step);
-            if at % 5 == 0 {
-                asked += usize::from(world.check_reader(&step));
-            }
-        }
-    }
-    assert!(asked > 10, "the reader was asked {asked} times");
+fn every_row_stays_whole_and_one_on_the_first_walk() {
+    walk(0);
+}
+
+#[test]
+fn every_row_stays_whole_and_one_on_the_second_walk() {
+    walk(4);
+}
+
+#[test]
+fn every_row_stays_whole_and_one_on_the_third_walk() {
+    walk(5);
+}
+
+#[test]
+fn every_row_stays_whole_and_one_on_the_fourth_walk() {
+    walk(10);
 }

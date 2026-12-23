@@ -170,6 +170,49 @@ fn a_title_with_no_place_there_is_offered_as_such() {
 }
 
 #[test]
+fn a_title_that_no_longer_fits_empties_the_old_one_on_the_way_back() {
+    let mut s = support();
+    let number = first_field(&mut s.w, &s.tickets, "Size", FieldKind::Number);
+    let name = title(&mut s.w, &s.requests);
+    let rows = [5.0, 6.0].map(|size| {
+        let row = row(&mut s.w, &s.tickets);
+        set_cell(&mut s.w, &s.tickets, &row, &number, Cell::Number(size));
+        row
+    });
+    let there = move_rows(&mut s.w, &s.tickets, &rows, &s.requests, Vec::new());
+    let seven = Cell::Text("seven".into());
+    set_cell(&mut s.w, &s.requests, &there[0], &name, seven);
+    set_cell(&mut s.w, &s.requests, &there[1], &name, Cell::Empty);
+
+    let back = move_rows(&mut s.w, &s.requests, &there, &s.tickets, Vec::new());
+    assert_eq!(back, rows);
+    for (row, left) in back.iter().zip([Some("Name: seven"), None]) {
+        assert_eq!(cell(&mut s.w, &s.tickets, row, &number), None);
+        let page = s.w.row_page(&s.tickets, row).unwrap();
+        let written = texts(&mut s.w, &page).concat();
+        assert_eq!(written.first().map(String::as_str), left);
+    }
+}
+
+#[test]
+fn a_value_kept_from_its_field_on_the_way_back_empties_the_old_one() {
+    let mut s = support();
+    let points = field(&mut s.w, &s.tickets, "Points", FieldKind::Number);
+    let weight = field(&mut s.w, &s.requests, "Weight", FieldKind::Number);
+    for how in [FieldMove::LeaveOut, FieldMove::Page] {
+        let row = named(&mut s.w, &s.tickets, "Exports");
+        set_cell(&mut s.w, &s.tickets, &row, &points, Cell::Number(5.0));
+        let fields = vec![(points.clone(), into(&weight))];
+        let there = move_rows(&mut s.w, &s.tickets, from_ref(&row), &s.requests, fields);
+        set_cell(&mut s.w, &s.requests, &there[0], &weight, Cell::Number(8.0));
+        let fields = vec![(weight.clone(), how)];
+        let back = move_rows(&mut s.w, &s.requests, &there, &s.tickets, fields);
+        assert_eq!(back, [row]);
+        assert_eq!(cell(&mut s.w, &s.tickets, &back[0], &points), None);
+    }
+}
+
+#[test]
 fn the_way_back_from_a_return_names_each_row_once() {
     let mut s = support();
     let names = ["First", "Second"];

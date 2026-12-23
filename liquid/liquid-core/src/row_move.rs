@@ -237,8 +237,8 @@ fn take_in(
     )?;
     let from = serde_json::to_string(&kept.from).map_err(|_| Error::WrongKind)?;
     set_or_clear(doc, &entry, CAME_FROM, Some(from))?;
-    if written {
-        doc.put(&entry, model::WRITTEN, true)?;
+    if written || doc.get(&entry, model::WRITTEN)?.is_some() {
+        doc.put(&entry, model::WRITTEN, written)?;
     }
     if kept.id.is_none()
         && index.shows_ids()
@@ -649,6 +649,27 @@ impl<S: Store> Workspace<S> {
         self.stay_in_template(from, to)
     }
 
+    fn taken_along(
+        &mut self,
+        table: &BlockId,
+        row: &RowId,
+        database: &Database,
+    ) -> Result<Vec<FieldId>, Error> {
+        let went = moved(self.table_doc(table)?, table, row);
+        let fields = went.into_iter().flat_map(|moved| moved.fields);
+        let taken = fields.filter(|(_, how)| matches!(how, FieldMove::Into { .. }));
+        let title = database.title().map(|title| title.id.clone());
+        let mut taken: Vec<FieldId> = title
+            .into_iter()
+            .chain(taken.map(|(field, _)| field))
+            .collect();
+        taken.retain(|field| {
+            let field = database.field(field);
+            field.is_ok_and(|field| !leaves_nothing(field.kind))
+        });
+        Ok(taken)
+    }
+
     pub(crate) fn write_move_rows(
         &mut self,
         (from, rows): (&BlockId, &[RowId]),
@@ -803,6 +824,10 @@ impl<S: Store> Workspace<S> {
         let own = known
             .as_ref()
             .map(|known| crate::row_page::id_of(to, known));
+        let emptied = match &known {
+            Some(known) => self.taken_along(to, known, target)?,
+            None => Vec::new(),
+        };
         let id = match shown_id {
             Some(id) if !self.numbers_itself(to, known.as_ref(), &id)? => Some(id),
             _ => None,
@@ -839,6 +864,11 @@ impl<S: Store> Workspace<S> {
             };
             point(doc, table, row, &moved)?;
             pointed.entry(table.clone()).or_default().push(row.clone());
+        }
+        for field in emptied {
+            if !cells.iter().any(|(known, _)| *known == field) {
+                cells.push((field, Cell::Empty));
+            }
         }
         for (field, cell) in cells {
             let (doc, index) = self.table_index(to)?;

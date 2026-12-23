@@ -453,7 +453,7 @@ impl<S: Store> Workspace<S> {
         Ok(())
     }
 
-    fn holds_content(&mut self, page: &PageId) -> Result<bool, Error> {
+    pub(crate) fn holds_content(&mut self, page: &PageId) -> Result<bool, Error> {
         let (doc, order) = self.page(page)?;
         Ok(order.placed_views().any(|view| {
             view.kind != BlockKind::Section
