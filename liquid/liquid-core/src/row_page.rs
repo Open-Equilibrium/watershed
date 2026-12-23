@@ -343,20 +343,28 @@ impl<S: Store> Workspace<S> {
 
     fn row_named(&mut self, page: &PageId) -> Result<Option<(BlockId, RowId)>, Error> {
         let mut unread = None;
+        let mut closed = None;
         for table in self.every_table()? {
             let found = self.visiting(Document::Table(table.id.clone()), |w| {
-                let (_, index) = w.table_index(&table.id)?;
+                let (doc, index) = w.table_index(&table.id)?;
                 let mut rows = index.rows.iter();
                 let named = rows.find(|row| row.page_in(&table.id) == *page);
-                Ok(named.map(|row| row.id.clone()))
+                Ok(match named {
+                    Some(row) => (Some(row.id.clone()), None),
+                    None => (None, row_move::closed_as(doc, &table.id, page)),
+                })
             });
             match found {
-                Ok(Some(row)) => return Ok(Some((table.id, row))),
-                Ok(None) | Err(Error::NotFound) => {}
+                Ok((Some(row), _)) => return Ok(Some((table.id, row))),
+                Ok((None, row)) => closed = closed.or(row.map(|row| (table.id, row))),
+                Err(Error::NotFound) => {}
                 Err(error) => unread = Some(error),
             }
         }
-        unread.map_or(Ok(None), Err)
+        match closed {
+            Some(at) => Ok(Some(at)),
+            None => unread.map_or(Ok(None), Err),
+        }
     }
 
     pub(crate) fn live_row_page(&mut self, page: &PageId) -> Result<Option<BlockId>, Error> {

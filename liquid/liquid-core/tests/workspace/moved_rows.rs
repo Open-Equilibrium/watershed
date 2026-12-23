@@ -798,6 +798,40 @@ fn the_closed_page_goes_for_good_with_its_table_and_with_its_row() {
 }
 
 #[test]
+fn a_closed_page_outlives_the_table_its_row_began_in() {
+    let (mut s, _, plans) = product();
+    let row = named(&mut s.w, &s.tickets, "CSV export breaks");
+    let old = s.w.row_page(&s.tickets, &row).unwrap();
+    section(&mut s.w, &old, None, "Steps");
+    comment(&mut s.w, &old, "Internal words").unwrap();
+    let there = move_rows(&mut s.w, &s.tickets, &[row], &s.requests, Vec::new());
+    let moved = move_apart(&mut s.w, &s.requests, &there[0], &plans);
+    let new = s.w.row_page(&plans, &moved).unwrap();
+    let for_good = |w: &mut Workspace, table: &BlockId| {
+        let block = table.clone();
+        apply(w, Mutation::DeleteTable { block }).unwrap();
+        let table = liquid_core::Purge::Table(table.clone());
+        w.purge(&owner(), &table).unwrap();
+    };
+
+    for_good(&mut s.w, &s.tickets);
+    for _ in 0..2 {
+        let place = (s.requests.clone(), there[0].clone());
+        assert_eq!(s.w.row_of(&old).unwrap(), Some(place));
+        assert_eq!(texts(&mut s.w, &old), [["Steps"]]);
+        assert_eq!(s.w.comments(&old).unwrap().len(), 1);
+        let earlier = s.w.earlier_page(&new).unwrap().unwrap();
+        assert_eq!(earlier.page, old);
+        s.w = Workspace::open(s.w.into_store()).unwrap();
+    }
+
+    for_good(&mut s.w, &s.requests);
+    assert_eq!(s.w.row_of(&old).unwrap(), None);
+    assert!(s.w.comments(&old).is_err());
+    assert_eq!(titles(&mut s.w, &plans), ["CSV export breaks"]);
+}
+
+#[test]
 fn a_move_offers_what_fits_and_the_way_back_what_it_was() {
     let mut s = support();
     let status = field(&mut s.w, &s.tickets, "Status", FieldKind::Select);

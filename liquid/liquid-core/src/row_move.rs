@@ -103,6 +103,11 @@ pub(crate) fn all_moved(doc: &AutoCommit, table: &BlockId) -> Vec<(RowId, RowAt)
         .collect()
 }
 
+pub(crate) fn closed_as(doc: &AutoCommit, table: &BlockId, page: &PageId) -> Option<RowId> {
+    let mut rows = all_moved(doc, table).into_iter().map(|(row, _)| row);
+    rows.find(|row| moved(doc, table, row).is_some_and(|moved| moved.closed.as_ref() == Some(page)))
+}
+
 pub(crate) fn kept(doc: &AutoCommit, table: &BlockId, row: &RowId) -> Option<Box<Kept>> {
     let read = |entry: &automerge::ObjId, key| model::string(doc, entry, key);
     let entry = database::any_row(doc, table, row)?;
