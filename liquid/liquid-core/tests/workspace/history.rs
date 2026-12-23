@@ -121,6 +121,8 @@ fn revert_undo_redo_and_restore_each_record_a_new_action() {
         Operation::Revert {
             reverted: vec![first.clone()],
             kind: RevertKind::Revert,
+            copied: Vec::new(),
+            passed: Vec::new(),
         }
     );
     assert!(
@@ -222,10 +224,13 @@ fn a_long_section_edit_shows_as_a_change_and_a_refused_revert_names_the_later_ch
     let later = rename(0, "Plan");
     let (id, _) = budget
         .workspace
-        .later_change(&[first, second])
+        .later_change(&[first.clone(), second.clone()])
         .unwrap()
         .expect("the later change");
     assert_eq!(id, later);
+    budget.workspace.undo(&owner()).unwrap().unwrap();
+    let later = budget.workspace.later_change(&[first, second]).unwrap();
+    assert_eq!(later, None, "a change taken back stands in nothing's way");
 }
 
 #[test]

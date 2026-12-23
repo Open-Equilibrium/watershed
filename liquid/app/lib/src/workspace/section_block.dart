@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -28,6 +29,8 @@ import 'slash_commands.dart';
 import 'app_picker.dart';
 import 'table_pickers.dart';
 import 'workspace_state.dart';
+
+const readBackPause = Duration(milliseconds: 400);
 
 typedef _Write = Future<void> Function(String block, String view);
 
@@ -61,6 +64,9 @@ class SectionBlockState()
   var _chain = EditChain();
   final _loads = ValueNotifier<int>(0);
   int _reads = 0;
+  int _announced = 0;
+  int? _shown;
+  Timer? _pause;
 
   BlockWatch? _changes;
 
@@ -108,12 +114,36 @@ class SectionBlockState()
   void _follow(String block) {
     _block = block;
     _changes?.dispose();
-    _changes = BlockWatch(widget.views, block, _read, _report);
+    _announced = 0;
+    _shown = null;
+    _changes = BlockWatch(
+      widget.views,
+      block,
+      _written,
+      _report,
+      changed: _changed,
+    );
     unawaited(_read());
   }
 
+  void _changed(BridgeChange change) {
+    _announced = change.seq;
+    if (!_current) unawaited(_read());
+  }
+
+  Future<void> _written() async {
+    if (_current && (_pause?.isActive ?? false)) return;
+    await _read();
+  }
+
+  bool get _current => switch (_shown) {
+    final shown? => _announced <= shown,
+    null => false,
+  };
+
   @override
   void dispose() {
+    _pause?.cancel();
     _changes?.dispose();
     widget.views.caret.removeListener(_takeCaret);
     widget.views.state.pendingPlacementsDropped.removeListener(_forgetPending);
@@ -157,7 +187,9 @@ class SectionBlockState()
   Future<void> _read() async {
     final block = _block;
     if (block == null || _writing != null) return;
+    _pause?.cancel();
     final read = ++_reads;
+    final announced = _announced;
     final sent = widget.views.sent(block);
     final BridgeAnswer answer;
     try {
@@ -170,6 +202,7 @@ class SectionBlockState()
     if (sent != widget.views.sent(block)) return;
     if (answer.section.isEmpty) return;
     _chain = EditChain();
+    _shown = math.max(_shown ?? 0, announced);
     model.adopt(answer.section);
     if (!_loaded) setState(() => _loaded = true);
     _loads.value++;
@@ -198,6 +231,8 @@ class SectionBlockState()
 
   Future<void> _pump() async {
     if (_writing != null) return;
+    _pause?.cancel();
+    var typed = true;
     final writing = _writing = Completer<void>();
     _state.track(writing.future);
     final views = widget.views;
@@ -205,6 +240,7 @@ class SectionBlockState()
     try {
       while (_queue.isNotEmpty) {
         if (_block == null) {
+          typed = false;
           final added = await views.write(
             mutation(.addSection, page: _page, text: ''),
             const [],
@@ -221,6 +257,7 @@ class SectionBlockState()
         final (block, view) = (_block!, _view!);
         final next = _queue.removeAt(0);
         if (next is _Write) {
+          typed = false;
           await next(block, view);
           continue;
         }
@@ -233,13 +270,20 @@ class SectionBlockState()
           [block],
           chain: _chain,
         );
+        typed &= edits.every((edit) => edit.kind != .value);
+        if (_shown case final shown?) _shown = shown + 1;
       }
     } on Object {
+      typed = false;
       _queue.clear();
     } finally {
       _writing = null;
       writing.complete();
-      if (_block case final block?) views.reread(block);
+      if (typed && mounted && _current) {
+        _pause = Timer(readBackPause, () => unawaited(_read()));
+      } else if (_block case final block?) {
+        views.reread(block);
+      }
     }
   }
 

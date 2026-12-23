@@ -376,13 +376,15 @@ impl<S: Store> Workspace<S> {
             let Some(change) = doc.get_change_by_hash(hash) else {
                 continue;
             };
-            let keys = crate::patch::touched(&crate::patch::of_change(doc, &change, false));
+            let keys = crate::patch::touched(&crate::patch::of_change(doc, &change));
             undoes.entry(document.clone()).or_default().extend(keys);
         }
-        for action in recent[..oldest].iter().rev() {
-            if ids.contains(&action.id) {
-                continue;
-            }
+        let later = || {
+            let later = recent[..oldest].iter().rev();
+            later.filter(|action| !ids.contains(&action.id))
+        };
+        let standing = crate::revision_undo::left_standing(later());
+        for action in later().filter(|action| standing.contains(&action.id)) {
             for (document, hash) in &action.changes {
                 let Some(keys) = undoes.get(document) else {
                     continue;
@@ -391,7 +393,7 @@ impl<S: Store> Workspace<S> {
                 let Some(change) = doc.get_change_by_hash(hash) else {
                     continue;
                 };
-                if crate::patch::touched(&crate::patch::of_change(doc, &change, false))
+                if crate::patch::touched(&crate::patch::of_change(doc, &change))
                     .iter()
                     .any(|key| keys.contains(key))
                 {
@@ -485,7 +487,7 @@ impl<S: Store> Workspace<S> {
                     name.map_or("an Automation".into(), |name| quoted(&name))
                 )
             }
-            Operation::Revert { reverted, kind } => {
+            Operation::Revert { reverted, kind, .. } => {
                 let mut title = String::new();
                 let mut next = (reverted.clone(), *kind);
                 for _ in 0..REVERTS_NAMED {
@@ -501,13 +503,14 @@ impl<S: Store> Workspace<S> {
                         Some(Operation::Revert {
                             kind: RevertKind::Undo,
                             reverted: undone,
+                            ..
                         }),
                     ) = (kind, &first)
                     {
                         first = self.reverted(undone, known);
                     }
                     match first {
-                        Some(Operation::Revert { reverted, kind }) => next = (reverted, kind),
+                        Some(Operation::Revert { reverted, kind, .. }) => next = (reverted, kind),
                         Some(first) => return title + &self.title(&first, titles, known),
                         None => break,
                     }
@@ -1238,13 +1241,10 @@ impl<S: Store> Workspace<S> {
                         .into_iter()
                         .map(|block| Changed::Block(page.clone(), block)),
                 );
-                if self.area_of(page).is_ok() {
-                    for block in &texts {
-                        index.extend(self.block_entries(page, block)?);
-                    }
-                    if !matches!(part, Some(Part::Texts(_))) {
-                        index.push(self.view_entry(page)?);
-                    }
+                let texts = texts.into_iter().map(|block| (page.clone(), block));
+                index.extend(self.block_entries(texts)?);
+                if !matches!(part, Some(Part::Texts(_))) && self.page_lives(page)? {
+                    index.push(self.view_entry(page)?);
                 }
             }
             Document::App(app) => changed.push(Changed::App(app.clone())),

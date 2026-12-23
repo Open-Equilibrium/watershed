@@ -72,7 +72,7 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     _span();
-    unawaited(_load());
+    unawaited(load());
   }
 
   @override
@@ -83,7 +83,7 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
         old.month != widget.month ||
         old.date?.id != widget.date?.id ||
         !sameSetup(old.tab, widget.tab)) {
-      unawaited(_load());
+      unawaited(load());
     }
   }
 
@@ -104,7 +104,8 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
   DateTime _dayAt(int index) =>
       DateTime(_first!.year, _first!.month, _first!.day + index);
 
-  Future<void> _load() async {
+  @override
+  Future<void> load() async {
     final date = widget.date;
     final read = ++_reads;
     if (date == null || _first == null) return;
@@ -139,6 +140,7 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
         ),
       );
       if (!mounted || read != _reads) return;
+      follow([dated, undated]);
       final days = <String, List<BridgeRow>>{};
       for (final row in dated.rows) {
         final day = data.valueIn(row, date)?.text;
@@ -178,7 +180,7 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
 
   void _openList(String? day) {
     setState(() => _listed = day);
-    if (day == '') unawaited(_load());
+    if (day == '') unawaited(load());
   }
 
   String _chipText(BridgeRow row) {

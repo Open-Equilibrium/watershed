@@ -114,6 +114,12 @@ pub struct Group {
     pub totals: Vec<(FieldId, crate::Value)>,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct Groups {
+    pub groups: Vec<Group>,
+    pub uses: Vec<crate::Used>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Rows {
     pub count: usize,

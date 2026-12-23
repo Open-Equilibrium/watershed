@@ -86,7 +86,10 @@ fn rows_sort_filter_group_and_total_by_a_formula_like_by_a_stored_field() {
         [(cost.clone(), Value::Number(600.0))]
     );
     for grouped_by in [&double, &name] {
-        let groups = workspace.groups(&table, &stored, grouped_by).unwrap();
+        let groups = workspace
+            .groups(&table, &stored, grouped_by)
+            .unwrap()
+            .groups;
         assert_eq!(groups.len(), 3);
         let mut totals: Vec<_> = groups
             .iter()

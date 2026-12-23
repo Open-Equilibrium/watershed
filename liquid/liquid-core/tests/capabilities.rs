@@ -587,6 +587,43 @@ fn take_overs_round_trip_as_one_history_entry_each_that_undo_brings_back() {
 }
 
 #[test]
+fn undoing_replacements_of_one_text_step_by_step_brings_back_each_text() {
+    let (mut w, _) = capabilities();
+    let texts = [
+        "{\n  \"command\": \"mail-mcp\",\n  \"args\": []\n}",
+        "{\n  \"command\": \"other-mcp\",\n  \"args\": [\"stdio\"]\n}",
+        "{\n  \"url\": \"https://example.org\"\n}",
+        "{\n  \"command\": \"mail\",\n  \"args\": []\n}",
+    ];
+    let mut held = Vec::new();
+    for text in texts {
+        let taken = take_over("Laptop", &[], &[], &[("github", Some(text))]);
+        apply(&mut w, taken).unwrap();
+        let code = tree(&mut w).mcp_servers[0].code.clone();
+        let shown = w.code_text(&code).unwrap();
+        let parsed = |text: &str| serde_json::from_str::<serde_json::Value>(text).unwrap();
+        assert_eq!(parsed(&shown), parsed(text));
+        held.push((code, shown));
+    }
+    let reads = |w: &mut Workspace, step: usize| {
+        let (code, text) = &held[step];
+        assert_eq!(w.code_text(code).unwrap(), *text, "at {step}");
+    };
+    for step in [2, 1, 0] {
+        w.undo(&owner()).unwrap().unwrap();
+        reads(&mut w, step);
+    }
+    for step in [1, 2, 3] {
+        w.redo(&owner()).unwrap().unwrap();
+        reads(&mut w, step);
+    }
+    for step in [2, 1] {
+        w.undo(&owner()).unwrap().unwrap();
+        reads(&mut w, step);
+    }
+}
+
+#[test]
 fn a_take_over_announces_each_kind_in_turn_and_a_new_server_once() {
     let (mut w, _) = capabilities();
     let server = [("github", Some("{\"command\": \"gh\"}"))];

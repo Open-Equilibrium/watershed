@@ -30,12 +30,15 @@ mod cli_table;
 mod cli_view;
 mod connection;
 mod conversation;
+mod copies;
 mod database;
 mod database_query;
 mod drawing;
 mod formula;
 mod history;
 mod id;
+mod inverse;
+mod inverse_sequence;
 mod joined;
 mod joined_query;
 mod link_index;
@@ -131,7 +134,9 @@ pub use database::{
     Conversion, Database, Field, LinkedRow, MAX_FIELDS, MAX_FILES, MAX_OPTIONS, NumberFormat,
     NumberStyle, Row, SelectOption,
 };
-pub use database_query::{Filter, Group, GroupUnit, MAX_FILTER_TEXT, Match, RowQuery, Rows, Sort};
+pub use database_query::{
+    Filter, Group, GroupUnit, Groups, MAX_FILTER_TEXT, Match, RowQuery, Rows, Sort,
+};
 pub use drawing::{
     Anchor, Binding, Content, Drawing, DrawingStyle, Element, ElementChange, Frame, InkColor,
     MAX_BOARD_POINTS, MAX_DOC_PAGES, MAX_DRAWING_ELEMENTS, MAX_DRAWING_POINTS, MAX_ELEMENT_TEXT,
@@ -141,7 +146,7 @@ pub use formula::{
     Failure, Formula, MAX_FORMULA, MAX_NESTING, MAX_TEXT, Operand, Reference, Resolve, Syntax,
     Value,
 };
-pub use history::{Action, Document, Operation, Permission, Purge, RevertKind};
+pub use history::{Action, Copied, Document, Operation, Permission, Purge, RevertKind};
 pub use id::{
     ActionId, AgentProfileId, AreaId, AutomationId, BlockId, CliId, ElementId, FieldId, FolderId,
     LineId, OptionId, PageId, ParagraphId, PersonId, ProposalId, RoleId, RowId, SetId, SourceId,
@@ -151,7 +156,7 @@ pub use joined::{
     ColumnMember, Joined, JoinedColumn, JoinedTable, JoinedTables, MAX_VIEW_TABLES, ValueMember,
     ViewRow,
 };
-pub use joined_query::{JoinedGroup, JoinedRow, JoinedRows};
+pub use joined_query::{JoinedGroup, JoinedGroups, JoinedRow, JoinedRows};
 pub use markdown::{
     Item as MarkdownItem, Line as MarkdownLine, chat_blocks, chat_task_markers,
     copy as markdown_of, images as markdown_images, parse as parse_markdown,
@@ -161,7 +166,7 @@ pub use model::{
     Area, BlockKind, Code, GRID_COLUMNS, MAX_TILE_ROWS, PageEntry, TableEntry, Tile, View,
 };
 pub use mutation::{
-    Actor, Applied, Cell, Changed, Created, Error, FieldKind, Limit, Mutation, Origin, Place,
+    Actor, Applied, Cell, Changed, Created, Error, FieldKind, Left, Limit, Mutation, Origin, Place,
     Request, TextStyle,
 };
 pub use numbering::IdOffer;

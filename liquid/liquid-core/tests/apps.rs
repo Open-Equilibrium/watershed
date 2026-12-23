@@ -315,6 +315,37 @@ fn draft_file(w: &mut Workspace, page: &PageId, app: &BlockId, path: &str, text:
     .unwrap();
 }
 
+#[test]
+fn an_old_draft_step_is_not_reverted_over_a_newer_draft() {
+    let (mut w, _, page) = app_workspace();
+    let (app, _) = create_app(&mut w, &page, HABITS);
+    let files = |w: &mut Workspace| {
+        let draft = w.app_summary(&page, &app).unwrap().draft;
+        draft.map(|draft| draft.files["notes.ts"].clone())
+    };
+    draft_file(&mut w, &page, &app, "notes.ts", "old");
+    let old = w.history(None, 1).unwrap().remove(0).id;
+    let discard = Mutation::DiscardAppDraft {
+        page: page.clone(),
+        block: app.clone(),
+    };
+    apply(&mut w, discard.clone()).unwrap();
+    w.undo(&owner()).unwrap().unwrap();
+    w.redo(&owner()).unwrap().unwrap();
+    draft_file(&mut w, &page, &app, "notes.ts", "new");
+    assert_eq!(
+        w.revert(&owner(), std::slice::from_ref(&old)),
+        Err(Error::Conflict)
+    );
+    assert_eq!(files(&mut w).as_deref(), Some("new"));
+    w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(files(&mut w), None);
+    w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(files(&mut w).as_deref(), Some("old"));
+    w.revert(&owner(), &[old]).unwrap();
+    assert_eq!(files(&mut w), None);
+}
+
 fn apply_draft(
     w: &mut Workspace,
     page: &PageId,

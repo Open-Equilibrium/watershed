@@ -239,6 +239,7 @@ impl Desk {
         self.w
             .joined_groups(reader, &self.page, &self.view, query, field)
             .unwrap()
+            .groups
             .into_iter()
             .map(|group| Group {
                 names: titles(self, &group),

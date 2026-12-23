@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 use automerge::ROOT;
@@ -267,8 +267,9 @@ impl<S: Store> Workspace<S> {
         let mut rows = database_query::rows(index, &database, query)?;
         rows.uses = self.fill_rows(table, &mut rows.rows)?;
         if !query.totals.is_empty() {
-            let all = self.all_rows(table, &database, query, true)?.rows;
-            rows.totals = crate::total::compute(&all, &database.fields, &query.totals);
+            let all = self.all_rows(table, &database, query, true)?;
+            rows.totals = crate::total::compute(&all.rows, &database.fields, &query.totals);
+            rows.uses = all.uses;
         }
         Ok(rows)
     }
@@ -292,24 +293,30 @@ impl<S: Store> Workspace<S> {
         table: &BlockId,
         query: &database_query::RowQuery,
         field: &FieldId,
-    ) -> Result<Vec<database_query::Group>, Error> {
+    ) -> Result<database_query::Groups, Error> {
         let database = self.database(table)?.ok_or(Error::NotFound)?;
-        if database_query::by_formula(&database, query)
-            || database_query::is_formula(&database, field)
-        {
-            let (rows, _) = self.formula_rows(table, &database, query)?;
-            return database_query::groups(&database, query, field, rows);
-        }
-        if !query.totals.is_empty() {
-            let all = self.all_rows(table, &database, query, query.limit > 0)?;
-            return database_query::groups(&database, query, field, all.rows);
+        let computed = database_query::by_formula(&database, query)
+            || database_query::is_formula(&database, field);
+        if computed || !query.totals.is_empty() {
+            let (rows, uses) = if computed {
+                self.formula_rows(table, &database, query)?
+            } else {
+                let all = self.all_rows(table, &database, query, query.limit > 0)?;
+                (all.rows, all.uses)
+            };
+            let groups = database_query::groups(&database, query, field, rows)?;
+            return Ok(database_query::Groups { groups, uses });
         }
         let (_, index) = self.table_index(table)?;
         let mut groups = database_query::indexed_groups(index, &database, query, field)?;
+        let mut uses = BTreeSet::new();
         for group in &mut groups {
-            self.fill_rows(table, &mut group.rows)?;
+            uses.extend(self.fill_rows(table, &mut group.rows)?);
         }
-        Ok(groups)
+        Ok(database_query::Groups {
+            groups,
+            uses: uses.into_iter().collect(),
+        })
     }
 
     fn table_fields(&mut self, table: &BlockId) -> Result<Vec<Field>, Error> {

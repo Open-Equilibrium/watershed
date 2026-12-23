@@ -558,7 +558,8 @@ fn main() {
     let start = Instant::now();
     let groups = workspace
         .groups(&block, &first_cards, &fields[3])
-        .expect("the Database groups its rows");
+        .expect("the Database groups its rows")
+        .groups;
     println!(
         "{} groups with their first {} rows each, sorted by amount: {:.2} ms",
         groups.len(),

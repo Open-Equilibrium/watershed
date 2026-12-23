@@ -169,6 +169,7 @@ class FakeWorkspace() implements LiquidWorkspace {
   Set<BridgeMutationKind> refuseKinds = {};
   Completer<void>? gate;
   Completer<void>? ackGate;
+  final formulaTables = <String, List<BridgeResource>>{};
   Set<BridgeMutationKind>? gatedKinds;
   Duration Function()? delay;
   final asked = <BridgeQuery>[];

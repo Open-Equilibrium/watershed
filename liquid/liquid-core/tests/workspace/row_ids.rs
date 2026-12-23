@@ -261,6 +261,32 @@ fn a_row_that_comes_back_from_before_the_field_gets_the_next_number() {
 }
 
 #[test]
+fn a_deleted_row_whose_id_was_given_out_again_comes_back_under_the_next_one() {
+    let mut t = requests(&["One", "Two"]);
+    give_ids(&mut t.w, &t.table, "APP");
+    let given = entries(&mut t.w)[0].actions.clone();
+    let two = t.w.rows(&t.table, &all()).unwrap().rows[1].id.clone();
+    remove(&mut t.w, &t.table, &two);
+    let gone = entries(&mut t.w)[0].actions.clone();
+    t.w.revert(&owner(), &given).unwrap();
+    give_ids(&mut t.w, &t.table, "APP");
+    add(&mut t.w, &t.table, &t.name, "Three");
+    assert_eq!(listed(&mut t.w, &t.table), ["APP-1", "APP-2"]);
+
+    t.w.revert(&owner(), &gone).unwrap();
+    let back = ["APP-1", "APP-3", "APP-2"];
+    assert_eq!(listed(&mut t.w, &t.table), back);
+    assert_eq!(hits(&mut t.w, "APP-2"), ["Three"]);
+    assert_eq!(hits(&mut t.w, "APP-3"), ["Two"]);
+    t.w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(listed(&mut t.w, &t.table), ["APP-1", "APP-2"]);
+    t.w.redo(&owner()).unwrap().unwrap();
+    assert_eq!(listed(&mut t.w, &t.table), back);
+    add(&mut t.w, &t.table, &t.name, "Four");
+    assert_eq!(listed(&mut t.w, &t.table)[3], "APP-4");
+}
+
+#[test]
 fn a_version_whose_prefix_another_table_took_comes_back_under_a_free_one() {
     let mut t = requests(&["One"]);
     let field = give_ids(&mut t.w, &t.table, "APP");

@@ -285,20 +285,22 @@ impl<'a> Asked<'a> {
                 let field: FieldId = given(&self.query.field, "field")?;
                 if let Some(view) = self.view()? {
                     let (page, query) = (self.page()?, self.asked_rows()?);
-                    let groups = workspace.joined_groups(
+                    let found = workspace.joined_groups(
                         &Permission::Owner,
                         &page,
                         &view,
                         &query,
                         &field,
                     )?;
-                    answer.groups = groups.mirror();
+                    answer.groups = found.groups.mirror();
+                    answer.follows = found.uses.mirror();
                     return Ok(answer);
                 }
                 let table = self.block()?;
                 let query = self.rows(workspace, &table)?;
-                let groups = workspace.groups(&table, &query, &field)?;
-                answer.groups = groups.mirror();
+                let found = workspace.groups(&table, &query, &field)?;
+                answer.groups = found.groups.mirror();
+                answer.follows = found.uses.mirror();
             }
             Kind::Tables => (answer.count, answer.tables) = self.part(workspace.tables()?),
             Kind::Automations => {

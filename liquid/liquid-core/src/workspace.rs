@@ -416,6 +416,14 @@ impl<S: Store> Workspace<S> {
         }
     }
 
+    pub(crate) fn page_lives(&mut self, page: &PageId) -> Result<bool, Error> {
+        match self.area_of(page) {
+            Ok(_) => Ok(true),
+            Err(Error::NotFound) => Ok(false),
+            Err(unreadable) => Err(unreadable),
+        }
+    }
+
     fn area_of_row_page(&mut self, page: &PageId) -> Result<AreaId, Error> {
         let table = self.table_of_row_page(page)?.ok_or(Error::NotFound)?;
         self.live_table_area(&table)

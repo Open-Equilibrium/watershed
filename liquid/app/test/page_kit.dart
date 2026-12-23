@@ -434,7 +434,7 @@ Future<void> place(WidgetTester tester, int index, Pos at) async {
   await tester.pump();
 }
 
-Future<void> typeIn(WidgetTester tester, String typed) async {
+void strike(WidgetTester tester, String typed) {
   final value = tester.testTextInput.editingState!;
   final text = value['text']! as String;
   final at = value['selectionBase']! as int;
@@ -444,6 +444,10 @@ Future<void> typeIn(WidgetTester tester, String typed) async {
       selection: .collapsed(offset: at + typed.length),
     ),
   );
+}
+
+Future<void> typeIn(WidgetTester tester, String typed) async {
+  strike(tester, typed);
   await tester.pumpAndSettle();
 }
 

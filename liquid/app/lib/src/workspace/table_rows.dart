@@ -61,7 +61,10 @@ class TableRows({
 
   Future<void> reread() => _window.reread();
 
-  Future<void> readTotals(List<BridgeFilter> filters, String? search) async {
+  Future<List<BridgeResource>> readTotals(
+    List<BridgeFilter> filters,
+    String? search,
+  ) async {
     final totals = setup().tab.totals;
     final answer = totals.isEmpty
         ? null
@@ -80,6 +83,7 @@ class TableRows({
     _totals = {
       for (final total in answer?.totals ?? const []) total.field: total,
     };
+    return answer?.follows ?? const [];
   }
 
   Future<(int, void, List<BridgeRow>)> _read(int start, int limit) async {
@@ -103,8 +107,8 @@ class TableRows({
     );
     if (start == 0) {
       _incomplete = answer.incomplete;
-      _followed.sync(answer.follows);
-      await readTotals(current.filters, current.search);
+      final totals = await readTotals(current.filters, current.search);
+      _followed.sync([...answer.follows, ...totals]);
       _allRows = current.filters.isEmpty && current.search == null
           ? answer.count
           : (await state.read(
@@ -121,8 +125,9 @@ class TableRows({
     RowsSetup current,
   ) async {
     var lines = _lines;
+    final follows = <BridgeResource>[];
     if (start == 0 || lines == null) {
-      final groups = (await state.read(
+      final groups = await state.read(
         query(
           .groups,
           block: block,
@@ -135,11 +140,12 @@ class TableRows({
           groupUnit: groupUnitOf(current.tab),
           totals: setup().tab.totals,
         ),
-      )).groups;
+      );
       final tab = setup().tab;
-      await readTotals(current.filters, current.search);
+      final totals = await readTotals(current.filters, current.search);
+      follows.addAll([...groups.follows, ...totals]);
       lines = _lines = GroupLines(
-        groups,
+        groups.groups,
         (value) => folds(tab, value),
         subtotals: tab.totals.isNotEmpty,
       );
@@ -150,7 +156,6 @@ class TableRows({
             )).count;
     }
     final rows = <BridgeRow>[];
-    final follows = <BridgeResource>[];
     for (final part in lines.within(start, limit)) {
       final answer = await state.read(
         query(

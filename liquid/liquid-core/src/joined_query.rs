@@ -37,6 +37,12 @@ pub struct JoinedGroup {
     pub totals: Vec<(FieldId, crate::Value)>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct JoinedGroups {
+    pub groups: Vec<JoinedGroup>,
+    pub uses: Vec<crate::Used>,
+}
+
 #[derive(PartialEq, Eq)]
 pub(crate) struct Sources {
     pub(crate) title: String,
