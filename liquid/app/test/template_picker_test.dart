@@ -86,22 +86,31 @@ void main() {
     }
   }
 
-  void automate(String name, String on, {String? adds}) => kit.change(
-    mutation(
-      .createAutomation,
-      automationSetup: BridgeAutomationSetup(
-        name: name,
-        trigger: BridgeTrigger(kind: .rowAdded, table: on),
-        conditions: const [],
-        steps: [
-          if (adds == null)
-            const BridgeStep(kind: .notify, cells: [], message: 'New')
-          else
-            BridgeStep(kind: .addRow, table: adds, cells: const []),
-        ],
-      ),
-    ),
-  );
+  void automate(String name, String on, {String? adds, String? makes}) =>
+      kit.change(
+        mutation(
+          .createAutomation,
+          automationSetup: BridgeAutomationSetup(
+            name: name,
+            trigger: BridgeTrigger(kind: .rowAdded, table: on),
+            conditions: const [],
+            steps: [
+              if (makes != null)
+                BridgeStep(
+                  kind: .createPage,
+                  template: makes,
+                  area: area(),
+                  row: true,
+                  cells: const [],
+                )
+              else if (adds == null)
+                const BridgeStep(kind: .notify, cells: [], message: 'New')
+              else
+                BridgeStep(kind: .addRow, table: adds, cells: const []),
+            ],
+          ),
+        ),
+      );
 
   Future<void> show(
     WidgetTester tester, {
@@ -348,6 +357,63 @@ void main() {
     final changed = kit.applied(.setTemplateTables).single;
     expect(changed.page, own);
     expect(changed.copied!.parts.single.id, customers);
+  });
+
+  testWidgets('a template of an Automation comes along and is found only in '
+      'its template', (tester) async {
+    await show(tester, title: 'Board', parts: [_table('Tickets')]);
+    final tickets = kit.blockAt(0);
+    addPage('Report', showing: tickets);
+    await tester.pumpAndSettle();
+    await kit.workspace.templates.save(named('Report'), nothingCopied);
+    kit.change(mutation(.deletePage, page: named('Report')));
+    final report = named('Report', template: true);
+    automate('Begin the report', tickets, makes: report);
+    await tester.pumpAndSettle();
+    await rowMenu(tester, 'Board', 'Save as template');
+    expectOne(
+      find.text(
+        '1 template comes along: Report. The Pages made from it show the '
+        'copied Tables.',
+        findRichText: true,
+      ),
+    );
+    await tap(tester, find.byKey(const Key('keep template')));
+    final template = named('Board', template: true);
+    final own = kit.core
+        .pagesOf(area())
+        .singleWhere((page) => page.parent == template);
+    final templates = kit.workspace.templates;
+    List<String> ids(List<BridgeTemplateEntry> entries) => [
+      for (final entry in entries) entry.id,
+    ];
+    expect((own.title, own.template), ('Report', true));
+    expect(ids(templates.listed), isNot(contains(own.id)));
+    expect(ids(templates.usableIn(template)), contains(own.id));
+    final copy = kit.core.viewsOf(template).single.block;
+    final offered = templates.offered(kit.workspace.tables.value, page: own.id);
+    expect(offered.map((table) => table.id), contains(copy));
+
+    await tap(tester, inSidebar('Report').first);
+    expectOne(
+      find.text('This template belongs to “Board” and comes along with it.'),
+    );
+    expectNone(find.byKey(const Key('use template')));
+
+    await tap(tester, inSidebar('Ticket board'));
+    await tap(tester, find.byKey(ValueKey('pick $template')));
+    expectOne(
+      find.text(
+        '1 template  Report, for the Pages its Automations make.',
+        findRichText: true,
+      ),
+    );
+    await tap(tester, find.byKey(const Key('make from template')));
+    expect(templates.own.map((entry) => entry.title), [
+      'Board',
+      'Report',
+      'Report 2',
+    ]);
   });
 
   testWidgets('what belongs to a template is found only in it', (tester) async {

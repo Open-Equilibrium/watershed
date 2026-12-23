@@ -361,6 +361,7 @@ class _TemplateDialogState() extends State<TemplateDialog> {
       for (final known in _automations)
         if (known.staysFor == null) titled(known.name),
     ];
+    final brings = {for (final known in _automations) ...known.brings};
     final staying = [
       for (final known in _automations)
         if (known.staysFor != null) known,
@@ -389,6 +390,19 @@ class _TemplateDialogState() extends State<TemplateDialog> {
                     'switched off: ',
                   ),
                   plain(coming.join(', ')),
+                ],
+              ),
+            ),
+          if (brings.isNotEmpty)
+            Text.rich(
+              TextSpan(
+                children: [
+                  strong(
+                    '${plural(brings.length, 'template')} '
+                    '${brings.length == 1 ? 'comes' : 'come'} along: ',
+                  ),
+                  plain('${brings.map(titled).join(', ')}. '),
+                  muted('The Pages made from it show the copied Tables.'),
                 ],
               ),
             ),

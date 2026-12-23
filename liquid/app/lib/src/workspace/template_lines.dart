@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../rust/api/automation.dart';
+import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -47,8 +48,14 @@ class _PageLinesState() extends State<PageLines> {
     super.dispose();
   }
 
-  bool get _isTemplate =>
-      _state.pages(widget.area).value.byId(_page)?.template ?? false;
+  BridgePage? get _entry => _state.pages(widget.area).value.byId(_page);
+
+  bool get _isTemplate => _entry?.template ?? false;
+
+  String? get _around {
+    final parent = _entry?.parent;
+    return parent == null ? null : _state.titleOf(parent);
+  }
 
   Future<void> _read() async {
     if (!_isTemplate) return;
@@ -95,25 +102,29 @@ class _PageLinesState() extends State<PageLines> {
   Widget _template(BuildContext context) => _PageLine(
     key: const Key('template line'),
     icon: LucideIcons.layoutGrid,
-    text: _shared.isEmpty
+    text: _around != null
+        ? 'This template belongs to “${titled(_around!)}” and comes along '
+              'with it.'
+        : _shared.isEmpty
         ? 'This is a template. What you change here is in every new Page made '
               'from it.'
         : 'This is a template. Pages made from it show the same '
               '${_shared.length == 1 ? 'Table' : 'Tables'}: '
               '${_shared.join(', ')}.',
     actions: [
-      if (_shared.isNotEmpty)
+      if (_around == null && _shared.isNotEmpty)
         SecondaryButton(
           key: const Key('change template'),
           label: 'Change…',
           onPressed: () =>
               unawaited(changeTemplateTables(context, _state, _page)),
         ),
-      SecondaryButton(
-        key: const Key('use template'),
-        label: 'New Page from template',
-        onPressed: _use,
-      ),
+      if (_around == null)
+        SecondaryButton(
+          key: const Key('use template'),
+          label: 'New Page from template',
+          onPressed: _use,
+        ),
     ],
   );
 

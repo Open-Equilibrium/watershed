@@ -216,7 +216,7 @@ class const _Templates({required final WorkspaceState state})
       final opened = state.open.value;
       final holding = opened == null || opened.area.isEmpty
           ? null
-          : state.templates.holding(opened.area, opened.page);
+          : state.templates.around(opened.area, opened.page).lastOrNull;
       final rows = [
         for (final template in templates) ...[
           _template(context, template, opened?.page),
@@ -312,6 +312,7 @@ class const _Templates({required final WorkspaceState state})
             key: ValueKey(page.id),
             icon: page.icon,
             title: page.title,
+            fallback: page.template ? LucideIcons.filePlus : LucideIcons.file,
             depth: depths[page.id] = (depths[page.parent] ?? 0) + 1,
             selected: opened == page.id,
             onOpen: () => state.open.value = OpenPage(area, page.id),
