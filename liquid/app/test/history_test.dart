@@ -32,6 +32,7 @@ BridgeEntry entry(
   String? stopped,
 }) => BridgeEntry(
   actions: [id],
+  cursor: id,
   at: DateTime.now().millisecondsSinceEpoch,
   actor: actor,
   approver: approver,

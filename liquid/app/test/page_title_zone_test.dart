@@ -32,6 +32,7 @@ void main() {
     kit.fake.entries.add(
       BridgeEntry(
         actions: const ['e1'],
+        cursor: 'e1',
         at: at.millisecondsSinceEpoch,
         actor: liquidAi(kit),
         origin: BridgeOrigin.app,

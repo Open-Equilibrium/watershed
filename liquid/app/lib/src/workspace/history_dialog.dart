@@ -144,7 +144,7 @@ class _HistoryDialogState extends State<HistoryDialog> {
           block: _block?.block,
           agents: _agents,
           toReview: _toReview,
-          before: fresh ? null : _entries.lastOrNull?.actions.last,
+          before: fresh ? null : _entries.lastOrNull?.cursor,
           limit: _limit,
         ),
       );
