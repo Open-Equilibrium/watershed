@@ -4,71 +4,12 @@ import 'package:liquid/src/capabilities/check.dart';
 import 'package:liquid/src/capabilities/code_editor.dart';
 import 'package:liquid/src/capabilities/tide_fix.dart';
 import 'package:liquid/src/rust/api/capabilities.dart';
-import 'package:liquid/src/rust/api/capabilities_area.dart';
-import 'package:liquid/src/rust/api/history.dart';
-import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
-import 'fake_workspace.dart';
+import 'capabilities_kit.dart';
+import 'core_workspace.dart';
 import 'focus_kit.dart';
-
-class CodeWorkspace() extends FakeWorkspace {
-  final codes = <String, String>{};
-  final unkept = <(BridgeCodeReview, String)>[];
-
-  @override
-  Future<String> capabilitiesCodeText({required String code}) async =>
-      codes[code]!;
-
-  @override
-  Future<void> capabilitiesSetCodeText({
-    required String code,
-    required String text,
-  }) async {
-    codes[code] = text;
-  }
-
-  @override
-  Future<List<BridgeCodeReview>> capabilitiesCodeReviews() async => [
-    for (final (review, _) in unkept) review,
-  ];
-
-  void changeByTide(String code, String text, int line) {
-    unkept.add((
-      BridgeCodeReview(code: code, action: 'a1', line: line),
-      codes[code]!,
-    ));
-    codes[code] = text;
-    pending.add(
-      BridgePending(
-        action: 'a1',
-        at: DateTime(2026, 12, 19, 11, 26).millisecondsSinceEpoch,
-        actor: BridgeActor(kind: .agent, id: builtInAgent()),
-        title: 'Changed budget_check.py',
-        pages: const [],
-      ),
-    );
-    announce(const BridgeResource(kind: .reviews));
-  }
-
-  @override
-  Future<void> keep({required List<String> actions}) {
-    unkept.removeWhere((held) => actions.contains(held.$1.action));
-    return super.keep(actions: actions);
-  }
-
-  @override
-  Future<BridgeReverted> revert({required List<String> actions}) async {
-    for (final (review, before) in unkept) {
-      if (actions.contains(review.action)) codes[review.code] = before;
-    }
-    unkept.removeWhere((held) => actions.contains(held.$1.action));
-    pending.removeWhere((item) => actions.contains(item.action));
-    announce(const BridgeResource(kind: .reviews));
-    return super.revert(actions: actions);
-  }
-}
 
 const broken =
     'import sys\n'
@@ -110,7 +51,8 @@ void main() {
     return marked.toString();
   }
 
-  late CodeWorkspace fake;
+  late CoreWorkspace core;
+  late String file;
   late WorkspaceState state;
   late UnkeptCode unkept;
   late CodeChecks checks;
@@ -118,8 +60,10 @@ void main() {
   late List<String> asked;
 
   Future<void> show(WidgetTester tester, {BridgeCheck answer = error}) async {
-    fake = CodeWorkspace()..codes['f1'] = broken;
-    state = WorkspaceState(fake);
+    core = CoreWorkspace()..seed();
+    core.setCode('scripts/budget_check.py', broken);
+    file = core.idOf('scripts/budget_check.py');
+    state = WorkspaceState(core.bridge);
     await state.start(show: false);
     unkept = UnkeptCode(state);
     checked = [];
@@ -142,12 +86,12 @@ void main() {
       Scaffold(
         body: Column(
           children: [
-            CheckSlot(checks: checks, item: 'f1'),
+            CheckSlot(checks: checks, item: file),
             Expanded(
               child: CodeEditor(
-                documents: WorkspaceCodeDocuments(fake),
+                documents: WorkspaceCodeDocuments(core.bridge),
                 checks: checks,
-                code: 'f1',
+                code: file,
                 fileName: 'budget_check.py',
                 workspace: state,
                 askTide: (request) async => asked.add(request),
@@ -160,6 +104,10 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  void changeByTide() => core
+    ..allowAgent()
+    ..agent('code set', {'code': file, 'text': fixed});
+
   testWidgets('Fix with Tide sends the error, the file and its text at once', (
     tester,
   ) async {
@@ -171,7 +119,7 @@ void main() {
     await tester.sendKeyEvent(.enter);
     await tester.pumpAndSettle();
     expect(asked, [
-      "[budget_check.py](liquid://code/f1) line 3: expected ':'\n\n```\n$broken\n```",
+      "[budget_check.py](liquid://code/$file) line 3: expected ':'\n\n```\n$broken\n```",
     ]);
     expect(find.byKey(const Key('error popup')), findsNothing);
   });
@@ -180,14 +128,14 @@ void main() {
     tester,
   ) async {
     await show(tester);
-    expect(checks.holdReason('f1'), 'Not sent until the error is fixed');
+    expect(checks.holdReason(file), 'Not sent until the error is fixed');
 
-    fake.changeByTide('f1', fixed, 3);
+    changeByTide();
     await tester.pumpAndSettle();
     expect(shown(tester), fixed);
     expect(markedForTide(tester), 'def main():');
-    expect(checks.isHeldBack('f1'), isTrue);
-    expect(checks.holdReason('f1'), 'Not sent until kept');
+    expect(checks.isHeldBack(file), isTrue);
+    expect(checks.holdReason(file), 'Not sent until kept');
     expect(
       find.bySemanticsLabel('Review Tide’s change 1 of 1'),
       findsOneWidget,
@@ -204,13 +152,11 @@ void main() {
     final before = checked.length;
     await tester.sendKeyEvent(.enter);
     await tester.pumpAndSettle();
-    expect(fake.kept, [
-      ['a1'],
-    ]);
+    expect(core.called('keep'), hasLength(1));
     expect(checked.length, greaterThan(before));
     expect(checked.last, fixed);
-    expect(checks.isHeldBack('f1'), isFalse);
-    expect(checks.holdReason('f1'), isNull);
+    expect(checks.isHeldBack(file), isFalse);
+    expect(checks.holdReason(file), isNull);
     expect(find.byKey(const Key('code review')), findsNothing);
     expect(markedForTide(tester), isEmpty);
     expect(tester.takeAnnouncements().map((said) => said.message), [
@@ -220,17 +166,16 @@ void main() {
 
   testWidgets('⌫ reverts Tide’s change and restores the text', (tester) async {
     await show(tester);
-    fake.changeByTide('f1', fixed, 3);
+    changeByTide();
     await tester.pumpAndSettle();
     expect(shown(tester), fixed);
 
     await tester.sendKeyEvent(.backspace);
     await tester.pumpAndSettle();
-    expect(fake.reverted, [
-      ['a1'],
-    ]);
+    expect(core.called('revert'), hasLength(1));
+    expect(core.codeOf('scripts/budget_check.py'), broken);
     expect(shown(tester), broken);
-    expect(checks.holdReason('f1'), 'Not sent until the error is fixed');
+    expect(checks.holdReason(file), 'Not sent until the error is fixed');
     expect(find.byKey(const Key('code review')), findsNothing);
     expect(tester.takeAnnouncements(), isEmpty);
   });

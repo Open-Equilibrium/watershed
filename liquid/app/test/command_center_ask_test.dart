@@ -45,9 +45,7 @@ void main() {
       session: session,
       before: () {
         final area = kit.change(mutation(.createArea, text: 'Home')).area;
-        kit.change(
-          mutation(.createPage, area: area, text: title, id: habits),
-        );
+        kit.change(mutation(.createPage, area: area, text: title, id: habits));
       },
     );
     return (kit, session, host);
