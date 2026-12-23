@@ -4,7 +4,10 @@ mod common;
 
 use common::*;
 use liquid_channel::Failure;
-use liquid_core::{Actor, Allows, BlockId, Grant, Mutation, PageId, Sensitive, Target, Template};
+use liquid_core::{
+    Actor, Allows, BlockId, Changed, Created, Error, Grant, Mutation, PageId, Sensitive, Target,
+    Template,
+};
 use serde_json::{Value, json};
 
 struct Session {
@@ -83,6 +86,36 @@ fn failed_checks_cannot_be_recorded_or_resumed_after_revocation() {
     .unwrap();
     allow_grant(&mut s.w, "t", Template::CanManage, None, None);
     assert_eq!(s.run("app press", button).unwrap_err().code, "no_check");
+}
+
+#[test]
+fn a_refused_draft_connection_leaves_running_checks_alone() {
+    let mut s = Session::new();
+    s.write("app.ts",r#"import {action, app, connection} from "liquid:app";
+        export default app({connections:{tasks:connection()},queries:{},actions:{hello:action({description:"Say hi",args:{}},()=>"hi")}});"#).unwrap();
+    s.write("ui.tsx",r#"import {Button, useAction} from "liquid:app";
+        export default function UI(){const hello=useAction("hello");return <Button label="Hello" onPress={()=>hello({})}/>;}"#).unwrap();
+    let button = s.button();
+    let area = s.w.areas().unwrap()[0].id.clone();
+    let notes = page(&mut s.w, &area, "Notes");
+    let save = Mutation::DuplicatePage {
+        page: notes,
+        template: true,
+        with: Default::default(),
+        id: None,
+    };
+    let Created::Page(template) = created(&mut s.w, save) else {
+        panic!("a template")
+    };
+    let (own, _) = table(&mut s.w, &template, "Own");
+    let bind = Mutation::SetAppDraftConnection {
+        page: s.page.clone(),
+        block: s.app.clone(),
+        alias: "tasks".into(),
+        table: own,
+    };
+    assert_eq!(apply(&mut s.w, bind).unwrap_err(), Error::NotAllowed);
+    s.run("app press", button).unwrap();
 }
 
 #[test]
@@ -190,10 +223,10 @@ fn checking_a_draft_refreshes_its_view_without_writing_to_the_live_table() {
     )
     .unwrap();
     assert_eq!(state(&mut s), "none");
-    let result = s
-        .run("app run", json!({"action":"add","args":{"name":"Walk"}}))
-        .unwrap();
+    let add = json!({"app":"Habits","action":"add","args":{"name":"Walk"}});
+    let (result, changed) = s.w.cli(s.actor.clone(), "app run", add).unwrap();
     assert!(result["action"].is_string());
+    assert!(changed.contains(&Changed::Reviews));
     assert_eq!(s.w.rows(&items, &all()).unwrap().count, 1);
 }
 

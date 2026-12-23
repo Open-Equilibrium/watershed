@@ -59,6 +59,35 @@ impl Home {
 }
 
 #[test]
+fn an_agent_has_no_command_that_installs_or_signs_in_a_provider() {
+    let home = Home::new();
+    for args in [
+        "provider install codex",
+        "provider sign-in codex",
+        "provider sign-out codex",
+        "install codex",
+        "login codex",
+        "logout codex",
+        "auth login codex",
+        "auth connect codex",
+    ] {
+        let refused = home.call(args, "", false);
+        let named = refused["error"].as_str().unwrap();
+        assert!(named.starts_with(&format!("no command {args}")), "{named}");
+    }
+    let setup = [
+        "provider", "install", "sign-in", "sign-out", "login", "logout", "auth",
+    ];
+    for command in COMMANDS {
+        let named = command
+            .usage
+            .split_ascii_whitespace()
+            .any(|word| setup.contains(&word));
+        assert!(!named, "{}", command.usage);
+    }
+}
+
+#[test]
 fn refusals_and_limits() -> std::io::Result<()> {
     let home = Home::new();
     let err = |args: &str| home.call(args, "", false);
@@ -215,8 +244,9 @@ fn command_payloads_and_import_boundaries() -> std::io::Result<()> {
         "status": ["", {}],
         "pages": ["", {}],
         "page read": ["P", {"page":"P"}],
-        "page new": ["Trip", {"title":"Trip","under":null}],
+        "page new": ["Trip --template T", {"title":"Trip","template":"T","under":null}],
         "page import": ["trip --under P", {"under":"P"}],
+        "templates": ["", {}],
         "code read": ["C", {"code":"C"}],
         "code set": ["C", {"code":"C","text":"stdin"}],
         "tables": ["", {}],

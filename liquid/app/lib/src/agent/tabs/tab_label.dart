@@ -102,6 +102,9 @@ class const TabLabel(
         sourceIcon(source.name, folder: source.kind == .folder),
       );
     }
+    if (workspace.unsaved.holds(open.page)) {
+      return TabLabel('New Page', fallback.glyph);
+    }
     if (open.rowOf != null) {
       final place = workspace.rowPages[open.page];
       return place == null

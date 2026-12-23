@@ -3,20 +3,21 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/database.dart';
 
 import 'focus_kit.dart';
-import 'page_kit.dart';
+import 'core_kit.dart';
 
 void main() {
-  final kit = PageKit(statusBar: true);
+  final kit = CoreKit(statusBar: true);
 
   Finder cellOf(String row, String field) =>
-      kit.inTable(find.byKey(ValueKey('cell $row $field')));
+      kit.inTable(find.byKey(ValueKey('cell ${kit.id(row)} ${kit.id(field)}')));
 
   Finder editor() => kit.inTable(
     inside(find.byKey(const Key('cell editor')), find.byType(TextField)),
   );
 
   List<(String, String, BridgeCell)> written() => [
-    for (final set in kit.applied(.setCell)) (set.row!, set.field!, set.cell!),
+    for (final set in kit.applied(.setCell))
+      (kit.nameOf(set.row)!, kit.nameOf(set.field)!, set.cell!),
   ];
 
   BridgeCell text(String text) => cell(.text, text: text);
@@ -68,11 +69,10 @@ void main() {
     await kit.show(tester, [
       TablePart([...expenses, namedRow(3)]),
     ]);
-    final table = kit.fake.views[kit.page]!.single.block;
+    final table = kit.views.single.block;
     await startEdit(tester, 'r2', 'name');
     await tester.enterText(editor(), 'Power');
-    final rows = kit.fake.rows[table]!;
-    kit.fake.putRows(kit.page, table, [rows[0], rows[2]]);
+    kit.change(mutation(.removeRow, block: table, row: kit.id('r2')));
     await tester.pumpAndSettle();
     expectNone(editor());
     expectOne(kit.inTable(find.text('Row 3')));
@@ -84,7 +84,7 @@ void main() {
     await kit.show(tester, [TablePart(expenses)]);
     await startEdit(tester, 'r1', 'amount');
     await tester.enterText(editor(), '12x');
-    await kit.workspace.newPage(kit.workspace.open.value!.area);
+    kit.workspace.newPage(kit.workspace.open.value!.area);
     await tester.pumpAndSettle();
     expect(written(), isEmpty);
     expectOne(find.textContaining('“12x” is no number'));
@@ -104,7 +104,10 @@ void main() {
 
     List<(String, String?)> written() => [
       for (final set in kit.applied(.setCell))
-        (set.row!, set.cell!.kind == .date ? set.cell!.text : null),
+        (
+          kit.nameOf(set.row)!,
+          set.cell!.kind == .date ? kit.nameOf(set.cell!.text) : null,
+        ),
     ];
 
     Future<void> open(WidgetTester tester, String row) async {
@@ -125,7 +128,7 @@ void main() {
       expectNone(picker);
       final set = kit.applied(.setCell).single;
       expect(
-        (set.row, set.field, set.cell!.kind),
+        (kit.nameOf(set.row), kit.nameOf(set.field), set.cell!.kind),
         ('r1', 'date', BridgeCellKind.empty),
       );
 

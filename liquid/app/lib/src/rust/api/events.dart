@@ -10,7 +10,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'timeline.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeApproval {
   final String kind;
@@ -266,6 +266,7 @@ class BridgeItem {
   final String? sent;
   final BridgeSteer? steer;
   final bool warning;
+  final BridgeMcpSignIn? mcpSignIn;
 
   const BridgeItem({
     required this.id,
@@ -292,6 +293,7 @@ class BridgeItem {
     this.sent,
     this.steer,
     required this.warning,
+    this.mcpSignIn,
   });
 
   @override
@@ -319,7 +321,8 @@ class BridgeItem {
       render.hashCode ^
       sent.hashCode ^
       steer.hashCode ^
-      warning.hashCode;
+      warning.hashCode ^
+      mcpSignIn.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -349,7 +352,8 @@ class BridgeItem {
           render == other.render &&
           sent == other.sent &&
           steer == other.steer &&
-          warning == other.warning;
+          warning == other.warning &&
+          mcpSignIn == other.mcpSignIn;
 }
 
 enum BridgeItemKind {
@@ -365,6 +369,30 @@ enum BridgeItemKind {
   approvalRequest,
   systemNotice,
   event,
+}
+
+class BridgeMcpSignIn {
+  final String server;
+  final bool requested;
+  final PlatformInt64? atMs;
+
+  const BridgeMcpSignIn({
+    required this.server,
+    required this.requested,
+    this.atMs,
+  });
+
+  @override
+  int get hashCode => server.hashCode ^ requested.hashCode ^ atMs.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeMcpSignIn &&
+          runtimeType == other.runtimeType &&
+          server == other.server &&
+          requested == other.requested &&
+          atMs == other.atMs;
 }
 
 enum BridgeOpening { none, start, handoff }

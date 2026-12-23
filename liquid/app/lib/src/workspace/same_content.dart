@@ -19,10 +19,11 @@ List<Object?>? _parts(Object? of) => switch (of) {
     of.remove,
     of.cells,
     of.assign,
+    of.onlyIf,
   ],
   BridgeAssign() => [(of.host, of.hostName, of.agent, of.task), of.thread],
   BridgeNewThread() => [
-    (of.root, of.project, of.permissions, of.role, of.area),
+    (of.root, of.project, of.permissions, of.role, of.area, of.askAccess),
     of.model,
   ],
   BridgeModelChoice() => [
@@ -31,7 +32,7 @@ List<Object?>? _parts(Object? of) => switch (of) {
     of.values,
     of.toggleIds,
   ],
-  BridgeStepCell() => [of.field, of.value, of.from],
+  BridgeStepCell() => [of.field, of.value, of.from, of.fromRow],
   BridgeTab() => [
     (of.id, of.name, of.layout, of.group, of.groupUnit, of.date, of.week),
     of.cards,

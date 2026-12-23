@@ -7,7 +7,7 @@ use automerge::{AutoCommit, Change, ChangeHash, ObjId, Prop, ROOT, ReadDoc};
 use crate::copies::{Copies, Heads, Held, Made, Open, Units, alike, pair_copies, places};
 use crate::inverse_sequence::{Aligned, Rewrite, put};
 use crate::patch::{self, object};
-use crate::{BlockId, Copied, Document, Error, FieldId, database, model, section_value, values};
+use crate::{BlockId, CopiedRun, Document, Error, FieldId, database, model, section_value, values};
 
 const MARK: &str = "ai.";
 
@@ -172,7 +172,7 @@ fn runs(changes: &[Change]) -> Vec<&[Change]> {
 
 #[derive(Default)]
 pub(crate) struct Taken {
-    pub(crate) copied: Vec<Copied>,
+    pub(crate) copied: Vec<CopiedRun>,
     pub(crate) changed: bool,
     pub(crate) left: usize,
 }
@@ -204,7 +204,7 @@ pub(crate) fn take_back(
             Inverse::of(doc, run, heads, copies, &mut left)?
         } else {
             let mut copies = copies.clone();
-            taken.copied.iter().for_each(|run| copies.follow(run));
+            taken.copied.iter().for_each(|run| copies.follow_newer(run));
             Inverse::of(doc, run, heads, &copies, &mut left)?
         };
         let inverse = match inverse {
@@ -252,7 +252,7 @@ pub(crate) fn restore(
     doc: &mut AutoCommit,
     document: &Document,
     then: Vec<ChangeHash>,
-) -> Result<Vec<Copied>, Error> {
+) -> Result<Vec<CopiedRun>, Error> {
     let since = doc.get_changes(&then);
     let heads = (then, doc.get_heads());
     let inverse = Inverse::of(doc, &since, heads, &Copies::none(), &mut Left::new())?;

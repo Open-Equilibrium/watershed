@@ -18,6 +18,7 @@ class ItemView({
   final BridgeOpening opening = .none,
   final bool freshSession = false,
 }) {
+  BridgeMcpSignIn? mcpSignIn;
   final ValueNotifier<String> text = ValueNotifier('');
 
   final ValueNotifier<ItemFacts> facts = ValueNotifier(noFacts);
@@ -38,6 +39,7 @@ class ItemView({
     render.value = item.render;
     sent.value = item.sent;
     requestId = item.requestId;
+    mcpSignIn = item.mcpSignIn;
     facts.value = (
       tool: item.tool,
       target: item.target,

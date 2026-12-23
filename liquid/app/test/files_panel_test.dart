@@ -16,7 +16,6 @@ import 'package:liquid/src/agent/file_tree.dart';
 import 'package:liquid/src/agent/files_panel.dart';
 import 'package:liquid/src/agent/media_page.dart';
 import 'package:liquid/src/agent/sealed_page.dart';
-import 'package:liquid/src/agent/session_menus.dart' show runOpener;
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/diff/review_comment_views.dart';
 import 'package:liquid/src/editing/lines.dart';
@@ -25,6 +24,7 @@ import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/files.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/session/backend.dart';
+import 'package:liquid/src/system_open.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
@@ -652,21 +652,6 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('file editor')), findsNothing, reason: path);
     }
-  });
-
-  testWidgets('an Office file says it has no preview yet and can be saved', (
-    tester,
-  ) async {
-    final session = FakeSession()..files['report.docx'] = 'PK';
-    final files = FilesController();
-    await _pump(tester, session, files);
-    files.open('report.docx');
-    await tester.pumpAndSettle();
-    expect(session.calls, isNot(contains('read file report.docx')));
-    expectOne(find.text('No preview for this file'));
-    expectOne(find.text('Save it to open in an app that supports docx files.'));
-    await tap(tester, find.text('Save file'));
-    expect(session.calls, contains('save file report.docx'));
   });
 
   testWidgets('a PDF file is drawn page by page', (tester) async {

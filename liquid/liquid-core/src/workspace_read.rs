@@ -115,6 +115,12 @@ impl<S: Store> Workspace<S> {
     }
 
     pub fn tables(&mut self) -> Result<Vec<TableEntry>, Error> {
+        let mut tables = self.every_table()?;
+        tables.retain(|table| table.template.is_none());
+        Ok(tables)
+    }
+
+    pub fn every_table(&mut self) -> Result<Vec<TableEntry>, Error> {
         Ok(model::tables(self.doc(&Document::Workspace)?))
     }
 

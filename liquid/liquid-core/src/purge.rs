@@ -55,6 +55,9 @@ impl Marks<'_> {
                 .iter()
                 .map(String::as_str)
                 .any(|target| self.anywhere.contains(&target) || self.pages.contains(target)),
+            Operation::Run { skipped, .. } => skipped
+                .iter()
+                .any(|skip| self.anywhere.contains(&skip.table.as_str())),
             _ => false,
         }
     }
@@ -76,6 +79,9 @@ fn redacted(
     action
         .heads
         .retain(|(document, _)| !gone.contains(document));
+    if let Operation::Run { skipped, .. } = &mut action.operation {
+        skipped.clear();
+    }
     if matches!(action.operation, Operation::Mutation(_)) {
         action
             .changes
@@ -229,6 +235,7 @@ impl<S: Store> Workspace<S> {
                 Mutation::CreatePage { .. }
                     | Mutation::DuplicatePage { .. }
                     | Mutation::CreatePageFrom { .. }
+                    | Mutation::EditTemplate { .. }
             )
         ) {
             return Ok(false);

@@ -8,7 +8,7 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `version_at`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeActor {
   final BridgeActorKind kind;
@@ -50,6 +50,8 @@ class BridgeEntry {
   final String? deletedSource;
   final bool toReview;
   final BridgeActor? keptBy;
+  final List<BridgeSkippedStep> skipped;
+  final String? stopped;
 
   const BridgeEntry({
     required this.actions,
@@ -69,6 +71,8 @@ class BridgeEntry {
     this.deletedSource,
     required this.toReview,
     this.keptBy,
+    this.skipped = const [],
+    this.stopped,
   });
 
   @override
@@ -89,7 +93,9 @@ class BridgeEntry {
       deletedPage.hashCode ^
       deletedSource.hashCode ^
       toReview.hashCode ^
-      keptBy.hashCode;
+      keptBy.hashCode ^
+      skipped.hashCode ^
+      stopped.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -112,7 +118,9 @@ class BridgeEntry {
           deletedPage == other.deletedPage &&
           deletedSource == other.deletedSource &&
           toReview == other.toReview &&
-          keptBy == other.keptBy;
+          keptBy == other.keptBy &&
+          skipped == other.skipped &&
+          stopped == other.stopped;
 }
 
 class BridgeEntryQuery {
@@ -255,6 +263,7 @@ class BridgeReverted {
   final bool purged;
   final String? laterAction;
   final String? laterTitle;
+  final String? page;
 
   const BridgeReverted({
     this.action,
@@ -262,6 +271,7 @@ class BridgeReverted {
     required this.purged,
     this.laterAction,
     this.laterTitle,
+    this.page,
   });
 
   @override
@@ -270,7 +280,8 @@ class BridgeReverted {
       conflict.hashCode ^
       purged.hashCode ^
       laterAction.hashCode ^
-      laterTitle.hashCode;
+      laterTitle.hashCode ^
+      page.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -281,7 +292,8 @@ class BridgeReverted {
           conflict == other.conflict &&
           purged == other.purged &&
           laterAction == other.laterAction &&
-          laterTitle == other.laterTitle;
+          laterTitle == other.laterTitle &&
+          page == other.page;
 }
 
 class BridgeReviewMark {
@@ -355,6 +367,30 @@ class BridgeRowVersion {
           runtimeType == other.runtimeType &&
           text == other.text &&
           fields == other.fields;
+}
+
+class BridgeSkippedStep {
+  final PlatformInt64 step;
+  final String what;
+  final String reason;
+
+  const BridgeSkippedStep({
+    required this.step,
+    required this.what,
+    required this.reason,
+  });
+
+  @override
+  int get hashCode => step.hashCode ^ what.hashCode ^ reason.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeSkippedStep &&
+          runtimeType == other.runtimeType &&
+          step == other.step &&
+          what == other.what &&
+          reason == other.reason;
 }
 
 class BridgeVersion {

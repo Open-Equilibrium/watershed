@@ -54,6 +54,7 @@ pub(crate) struct Aligned {
     now: Units,
     kept: Vec<Option<usize>>,
     was: Vec<Was>,
+    stands: Vec<(ObjId, ObjId)>,
     before_now: Vec<Option<usize>>,
     after_now: Vec<Option<usize>>,
 }
@@ -96,8 +97,16 @@ impl Aligned {
             }
             shown
         };
+        let stands = was.iter().zip(&now.items).filter_map(|(was, unit)| {
+            let older = &before.items[was.before?].id;
+            let twin = *older != after.items[was.after?].id;
+            let known = !twin || copies.stands_for(&unit.id, older);
+            (!known).then(|| (older.clone(), unit.id.clone()))
+        });
+        let stands = stands.collect();
         Self {
             here,
+            stands,
             open: unpaired.or(open),
             kept,
             before_now: shown(before.items.len(), &|was| was.before),
@@ -225,6 +234,7 @@ impl Aligned {
             marks: self.painted(&spots),
             returned,
             opening,
+            stands: self.stands.clone(),
         }
     }
 
@@ -401,6 +411,7 @@ pub(crate) struct Rewrite {
     marks: Vec<Paint>,
     returned: Vec<(usize, usize)>,
     opening: Option<usize>,
+    stands: Vec<(ObjId, ObjId)>,
 }
 
 impl Rewrite {
@@ -415,6 +426,7 @@ impl Rewrite {
             marks: marks.collect(),
             returned: Vec::new(),
             opening: None,
+            stands: Vec::new(),
             splices: vec![Splice {
                 at: 0,
                 delete: 0,
@@ -435,6 +447,7 @@ impl Rewrite {
         copies: &mut Made,
     ) -> Result<(), Error> {
         let text = doc.object_type(sequence)? == ObjType::Text;
+        copies.0.extend(self.stands);
         for splice in self.splices {
             if text {
                 let delete = isize::try_from(splice.delete).map_err(|_| Error::OutOfRange)?;

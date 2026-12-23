@@ -343,7 +343,7 @@ fn rows_read_in_sorted_filtered_grouped_windows_with_their_totals() {
             &["groceries", "Rent"],
         ),
         (
-            query!(Rows, block = &table, within = between),
+            query!(Rows, block = &table, within = vec![between]),
             &["Rent", "groceries"],
         ),
     ] {

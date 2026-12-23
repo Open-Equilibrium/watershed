@@ -11,11 +11,11 @@ use crate::model::{self, BLOCKS, KIND};
 use crate::store::Store;
 use crate::workspace::Written;
 use crate::{
-    BlockId, BlockKind, Cell, Document, Error, Failure, FieldId, FieldKind, Formula, LineStyle,
-    PageId, RowQuery, SourceId, SourceTable, Used, Value, Workspace,
+    BlockId, BlockKind, Cell, Changed, Document, Error, Failure, FieldId, FieldKind, Formula,
+    LineStyle, PageId, RowQuery, SourceId, SourceTable, Used, Value, Workspace,
 };
 
-const SETUP: &str = "chart";
+pub(crate) const SETUP: &str = "chart";
 
 pub const MAX_CHART_POINTS: usize = 100;
 
@@ -80,6 +80,15 @@ pub(crate) fn create(doc: &mut AutoCommit, block: &BlockId) -> Result<(), Error>
 
 fn encode(setup: &ChartSetup) -> Result<String, Error> {
     serde_json::to_string(setup).map_err(|_| Error::WrongKind)
+}
+
+pub(crate) fn store(
+    doc: &mut AutoCommit,
+    block: &BlockId,
+    setup: &ChartSetup,
+) -> Result<(), Error> {
+    let entry = model::of_kind(doc, block.as_str(), BlockKind::Chart).ok_or(Error::NotFound)?;
+    Ok(doc.put(&entry, SETUP, encode(setup)?)?)
 }
 
 pub(crate) fn stored(doc: &AutoCommit, block: &BlockId) -> Option<ChartSetup> {
@@ -149,8 +158,7 @@ pub(crate) fn set<S: Store>(
     }
     let doc = workspace.doc(&Document::Page(page.clone()))?;
     let before = stored(doc, block).ok_or(Error::NotFound)?.source;
-    let entry = model::of_kind(doc, block.as_str(), BlockKind::Chart).ok_or(Error::NotFound)?;
-    doc.put(&entry, SETUP, encode(setup)?)?;
+    store(doc, block, setup)?;
     if let Some(ChartSource::Source(source)) = before
         && setup.source != Some(ChartSource::Source(source.clone()))
         && let Ok(written) = workspace.use_source(&source, page, block, false)
@@ -278,9 +286,10 @@ pub(crate) fn readers<S: Store>(
     reader: &Used,
     formulas: &[String],
     add: bool,
-) -> Result<Vec<Document>, Error> {
+) -> Result<(Vec<Document>, Vec<Changed>), Error> {
     let key = reader_key(reader);
     let mut touched = Vec::new();
+    let mut changed = Vec::new();
     for (page, chart) in formulas
         .iter()
         .flat_map(|formula| chart_references(formula))
@@ -298,9 +307,21 @@ pub(crate) fn readers<S: Store>(
         } else {
             continue;
         }
-        touched.push(Document::Page(page));
+        touched.push(Document::Page(page.clone()));
+        changed.push(Changed::Block(page, chart));
     }
-    Ok(touched)
+    Ok((touched, changed))
+}
+
+pub(crate) fn read_by<S: Store>(
+    workspace: &mut Workspace<S>,
+    reader: &Used,
+    formula: &String,
+    mut written: Written,
+) -> Result<Written, Error> {
+    let (touched, changed) = readers(workspace, reader, std::slice::from_ref(formula), true)?;
+    written.changed.extend(changed);
+    Ok(written.also(touched))
 }
 
 pub(crate) fn users<S: Store>(

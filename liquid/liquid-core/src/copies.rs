@@ -1,11 +1,12 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::ops::Range;
 
 use automerge::marks::Mark;
 use automerge::{
     ActorId, AutoCommit, ChangeHash, ObjId, ObjType, ReadDoc, ScalarValue, ScalarValueRef, ValueRef,
 };
 
-use crate::{Copied, Document, Error};
+use crate::{CopiedRun, Document, Error};
 
 pub(crate) type Heads<'a> = Option<&'a [ChangeHash]>;
 
@@ -162,9 +163,55 @@ struct Copy {
     from: u64,
 }
 
+impl Copy {
+    fn of(run: &CopiedRun) -> Option<(ActorId, u64, Self)> {
+        let by = ActorId::try_from(run.from.1.as_str()).ok()?;
+        let made = ActorId::try_from(run.made.1.as_str()).ok()?;
+        let copy = Self {
+            count: run.count,
+            by,
+            from: run.from.0,
+        };
+        Some((made, run.made.0, copy))
+    }
+
+    fn part(&self, from: u64, until: u64) -> Self {
+        Self {
+            count: until - from,
+            by: self.by.clone(),
+            from: self.from + from,
+        }
+    }
+}
+
+type Runs = BTreeMap<u64, Copy>;
+
+fn overlapping(runs: &Runs, made: Range<u64>) -> Vec<(u64, Copy)> {
+    let before = runs.range(..made.start).next_back();
+    before
+        .into_iter()
+        .chain(runs.range(made.clone()))
+        .filter(|(start, copy)| *start + copy.count > made.start)
+        .map(|(start, copy)| (*start, copy.clone()))
+        .collect()
+}
+
+fn fill(runs: &mut Runs, first: u64, copy: &Copy) {
+    let end = first + copy.count;
+    let mut at = first;
+    let known = overlapping(runs, first..end).into_iter();
+    let known = known.map(|(start, copy)| (start, start + copy.count));
+    for (start, next) in known.chain([(end, end)]) {
+        if at < start {
+            runs.insert(at, copy.part(at - first, start - first));
+        }
+        at = at.max(next);
+    }
+}
+
 #[derive(Clone, Default)]
 pub(crate) struct Copies {
-    made: HashMap<ActorId, BTreeMap<u64, Copy>>,
+    made: HashMap<ActorId, Runs>,
     read: HashSet<ChangeHash>,
     whole: bool,
 }
@@ -201,19 +248,25 @@ impl Copies {
         unread
     }
 
-    pub(crate) fn follow(&mut self, run: &Copied) {
-        let (Ok(from), Ok(made)) = (
-            ActorId::try_from(run.from.1.as_str()),
-            ActorId::try_from(run.made.1.as_str()),
-        ) else {
+    pub(crate) fn follow(&mut self, run: &CopiedRun) {
+        if let Some((made, first, copy)) = Copy::of(run) {
+            fill(self.made.entry(made).or_default(), first, &copy);
+        }
+    }
+
+    pub(crate) fn follow_newer(&mut self, run: &CopiedRun) {
+        let Some((made, first, copy)) = Copy::of(run) else {
             return;
         };
-        let copy = Copy {
-            count: run.count,
-            by: from,
-            from: run.from.0,
-        };
-        self.made.entry(made).or_default().insert(run.made.0, copy);
+        let runs = self.made.entry(made).or_default();
+        let older = overlapping(runs, first..first + copy.count);
+        for (start, _) in &older {
+            runs.remove(start);
+        }
+        runs.insert(first, copy);
+        for (start, copy) in &older {
+            fill(runs, *start, copy);
+        }
     }
 
     fn from(&self, id: &ObjId) -> Option<ObjId> {
@@ -227,6 +280,10 @@ impl Copies {
 
     fn line(&self, id: ObjId) -> impl Iterator<Item = ObjId> {
         std::iter::successors(Some(id), |id| self.from(id))
+    }
+
+    pub(crate) fn stands_for(&self, id: &ObjId, older: &ObjId) -> bool {
+        self.line(id.clone()).any(|id| id == *older)
     }
 
     fn origin(&self, id: &ObjId) -> ObjId {
@@ -279,8 +336,8 @@ impl Open {
 pub(crate) struct Made(pub(crate) Vec<(ObjId, ObjId)>);
 
 impl Made {
-    pub(crate) fn noted(self, document: &Document) -> Vec<Copied> {
-        let mut runs: Vec<Copied> = Vec::new();
+    pub(crate) fn noted(self, document: &Document) -> Vec<CopiedRun> {
+        let mut runs: Vec<CopiedRun> = Vec::new();
         let mut last: Option<(ActorId, ActorId)> = None;
         for (from, made) in self.0 {
             let (ObjId::Id(from, by, _), ObjId::Id(made, now_by, _)) = (from, made) else {
@@ -295,7 +352,7 @@ impl Made {
                 {
                     run.count += 1;
                 }
-                _ => runs.push(Copied {
+                _ => runs.push(CopiedRun {
                     document: document.clone(),
                     from: (from, by.to_hex_string()),
                     made: (made, now_by.to_hex_string()),

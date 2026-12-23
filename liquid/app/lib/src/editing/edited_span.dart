@@ -2,6 +2,8 @@ import 'dart:math';
 
 import 'package:flutter/services.dart';
 
+import 'text_change.dart';
+
 ({int from, int oldEnd}) editedSpan(
   TextEditingValue before,
   TextEditingValue next,
@@ -38,18 +40,6 @@ TextRange insertedRange(TextEditingValue before, TextEditingValue next) {
 }
 
 ({int from, int oldEnd}) _diffed(String old, String text) {
-  var from = 0;
-  final shared = min(old.length, text.length);
-  while (from < shared && old.codeUnitAt(from) == text.codeUnitAt(from)) {
-    from++;
-  }
-  var oldEnd = old.length;
-  var newEnd = text.length;
-  while (oldEnd > from &&
-      newEnd > from &&
-      old.codeUnitAt(oldEnd - 1) == text.codeUnitAt(newEnd - 1)) {
-    oldEnd--;
-    newEnd--;
-  }
-  return (from: from, oldEnd: oldEnd);
+  final (:start, :removed, inserted: _) = changeBetween(old, text);
+  return (from: start, oldEnd: start + removed.length);
 }

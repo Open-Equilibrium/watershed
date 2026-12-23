@@ -9,7 +9,7 @@ import 'package:liquid/src/session/thread_folders.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_backend.dart';
-import 'fake_workspace.dart';
+import 'core_workspace.dart';
 
 class _Folders() extends ThreadFolders {
   this : super('/threads');
@@ -19,7 +19,7 @@ class _Folders() extends ThreadFolders {
 }
 
 void main() {
-  late FakeWorkspace fake;
+  late CoreWorkspace core;
   late WorkspaceState workspace;
   late FakeAgentHost host;
   late SessionState session;
@@ -29,12 +29,15 @@ void main() {
   Future<void> start(
     WidgetTester tester, {
     Map<String, String> device = const {},
-    FakeWorkspace? again,
+    CoreWorkspace? again,
     bool connected = true,
   }) async {
-    fake = again ?? FakeWorkspace()
-      ..device.addAll(device);
-    workspace = WorkspaceState(fake);
+    core = again ?? CoreWorkspace();
+    if (again != null) core.reopen();
+    for (final MapEntry(:key, :value) in device.entries) {
+      core.now((bridge) => bridge.remember(key: key, value: value));
+    }
+    workspace = WorkspaceState(core.bridge);
     workspace.open.value = await workspace.start();
     host = FakeAgentHost()
       ..threadList = [
@@ -56,6 +59,16 @@ void main() {
     await tester.pump();
     addTearDown(session.dispose);
   }
+
+  Future<void> quit(WidgetTester tester) async {
+    tabs.dispose();
+    workspace.dispose().ignore();
+    await tester.runAsync(() => Future<void>.delayed(.zero));
+    await tester.pump();
+  }
+
+  BridgeApplied change(BridgeMutation mutation) =>
+      core.now((bridge) => bridge.apply(mutation: mutation));
 
   Future<String> page(WidgetTester tester, String title) async {
     final id = newId();
@@ -178,12 +191,73 @@ void main() {
     await start(tester);
     final plan = await page(tester, 'Plan');
     await open(tester, plan);
-    await workspace.newPage(area);
+    workspace.newPage(area);
     await tester.pump();
-    expect(bar(), 'Plan, [Untitled]');
+    expect(bar(), 'Plan, [New Page]');
+    await workspace.rename(workspace.open.value!.page, 'L');
+    await tester.pump();
+    expect(bar(), 'Plan, [L]');
     await workspace.duplicatePage(plan);
     await tester.pump();
     expect(tabs.all, hasLength(3));
+  });
+
+  testWidgets('an unsaved Page gives its tab to what opens there, and leaves '
+      'nothing behind when it is left or closed', (tester) async {
+    await start(tester);
+    final plan = await page(tester, 'Plan');
+    final notes = await page(tester, 'Notes');
+    await open(tester, plan);
+    Future<void> add() async {
+      workspace.newPage(area);
+      await tester.pump();
+      expect(bar(), 'Plan, [New Page]');
+    }
+
+    await add();
+    await workspace.duplicatePage(plan);
+    await tester.pump();
+    expect(bar(), 'Plan, [Plan copy]');
+    expect(tabs.canGo(-1), isFalse);
+    tabs.close(tabs.selected);
+    await tester.pump();
+
+    await add();
+    final unsaved = workspace.open.value!.page;
+    tabs.select(tabs.all.first);
+    await tester.pump();
+    expect(bar(), '[Plan], New Page');
+    workspace.newPage(area);
+    await tester.pump();
+    expect(bar(), 'Plan, [New Page]');
+    expect(workspace.open.value!.page, unsaved);
+    expect(workspace.open.value!.fresh, isTrue);
+    await open(tester, notes);
+    expect(bar(), 'Plan, [Notes]');
+    tabs.close(tabs.selected);
+    await tester.pump();
+
+    await add();
+    tabs.close(tabs.selected);
+    await tester.pump();
+    expect(bar(), '[Plan]');
+    tabs.reopen();
+    await tester.pump();
+    expect(bar(), 'Plan, [Notes]');
+    expect(core.pagesOf(area), hasLength(4));
+  });
+
+  testWidgets('an unsaved Page returns as a New tab after a restart', (
+    tester,
+  ) async {
+    await start(tester);
+    await open(tester, await page(tester, 'Plan'));
+    workspace.newPage(area);
+    await tester.pump();
+    await tester.pump();
+    await quit(tester);
+    await start(tester, again: core);
+    expect(bar(), 'Plan, [New tab]');
   });
 
   testWidgets('a thread opened from a Conversation stands beside the Page, and '
@@ -380,35 +454,27 @@ void main() {
     expect(session.thread.key.thread, id);
   });
 
-  for (final (what, open, gone) in [
-    (
-      'Table',
-      const OpenPage.table('table-1'),
-      (FakeWorkspace fake) => fake.tables.clear(),
-    ),
-    (
-      'App',
-      const OpenPage.app('page-1', 'app-1', 'Habits'),
-      (FakeWorkspace fake) => fake.apps.clear(),
-    ),
-  ]) {
+  for (final what in ['Table', 'App']) {
     testWidgets('the tab of the last $what goes with it, also when it went '
         'before a restart', (tester) async {
-      final again = FakeWorkspace()
-        ..tables.add(
-          const BridgeTable(
-            id: 'table-1',
-            area: 'area-1',
-            name: 'Costs',
-            icon: '',
-            protected: false,
-          ),
-        )
-        ..apps.add(
-          const BridgeAppEntry(id: 'app-1', page: 'page-1', name: 'Habits'),
-        );
-      await start(tester, again: again);
+      await start(tester);
       final plan = await page(tester, 'Plan');
+      final (open, gone) = switch (what) {
+        'Table' => () {
+          final table = change(
+            mutation(.createTable, area: area, text: 'Costs'),
+          ).block!;
+          return (OpenPage.table(table), mutation(.deleteTable, block: table));
+        }(),
+        _ => () {
+          final view = core.addApp(plan, 'Habits');
+          return (
+            OpenPage.app(plan, core.apps.single.id, 'Habits'),
+            mutation(.removeView, page: plan, view: view),
+          );
+        }(),
+      };
+      await tester.pump();
       workspace.open.value = OpenPage(area, plan);
       await tester.pump();
       tabs.aside(() => workspace.open.value = open);
@@ -416,17 +482,18 @@ void main() {
       tabs.select(tabs.all.first);
       await tester.pump();
       expect(tabs.all, hasLength(2));
-      final device = {...fake.device};
+      final device = {
+        for (final key in ['tabs', 'tab/0', 'tab/1'])
+          key: core.remembered(key)!,
+      };
 
-      gone(fake);
-      fake
-        ..announce(const BridgeResource(kind: .tables))
-        ..announce(const BridgeResource(kind: .apps));
+      change(gone);
       await tester.pump();
       await tester.pump();
       expect(bar(), '[Plan]');
+      await quit(tester);
 
-      await start(tester, again: fake, device: device);
+      await start(tester, again: core, device: device);
       await tester.pump();
       expect(bar(), '[Plan]');
     });
@@ -460,9 +527,9 @@ void main() {
     tabs.aside(() => showThread(session, listed('thread-1'), workspace, tabs));
     await tester.pump();
     await tester.pump();
-    tabs.dispose();
+    await quit(tester);
 
-    await start(tester, again: fake, connected: false);
+    await start(tester, again: core, connected: false);
     expect(bar(), 'Plan, [Fix login]');
     expect(tabs.all.first.label.icon, '🌱');
     expect((tabs.waiting, workspace.open.value), (true, null));
@@ -477,8 +544,8 @@ void main() {
     tabs.select(tabs.all.first);
     await tester.pump();
     await tester.pump();
-    tabs.dispose();
-    await start(tester, again: fake);
+    await quit(tester);
+    await start(tester, again: core);
     expect((shown(), workspace.open.value?.page), ('Plan', plan));
   });
 

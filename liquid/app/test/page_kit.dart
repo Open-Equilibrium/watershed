@@ -1,8 +1,10 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/layout_settings.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/app.dart';
+import 'package:liquid/src/editing/line_field.dart';
 import 'package:liquid/src/launch.dart';
 import 'package:liquid/src/media_type.dart';
 import 'package:liquid/src/rust/api/automation.dart';
@@ -19,6 +21,7 @@ import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/shortcuts/shortcut_store.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/whiteboard/board_controller.dart';
+import 'package:liquid/src/workspace/area_heading.dart';
 import 'package:liquid/src/workspace/page_views.dart';
 import 'package:liquid/src/workspace/pdf_pages.dart';
 import 'package:liquid/src/workspace/table_block.dart';
@@ -29,6 +32,7 @@ import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'focus_kit.dart';
 import 'fake_workspace.dart';
+import 'mac_input.dart';
 
 export 'focus_kit.dart' show key;
 
@@ -42,6 +46,8 @@ class const TextPart(
 class const TablePart(
   final List<BridgeRow> rows, {
   final List<BridgeField> fields = expenseFields,
+  final String name = 'Expenses',
+  final String? hidden,
 }) extends Part;
 
 class const CodePart(final String code) extends Part;
@@ -423,6 +429,11 @@ class PageKit({final bool statusBar = false}) {
   String blockAt(int index) => fake.views[page]![index].block;
 }
 
+Future<void> areaMenu(WidgetTester tester) async {
+  await tester.tap(find.byType(AreaHeading).first, buttons: kSecondaryButton);
+  await tester.pumpAndSettle();
+}
+
 Finder section(int index) => find.byType(SectionEditor).at(index);
 
 Finder sectionText(String text) => find.byWidgetPredicate(
@@ -433,6 +444,10 @@ Finder sectionText(String text) => find.byWidgetPredicate(
 SectionEditorState editorOf(WidgetTester tester, int index) =>
     tester.state<SectionEditorState>(section(index));
 
+LineFieldState fieldOf(WidgetTester tester, int index) => tester.state(
+  find.descendant(of: section(index), matching: find.byType(LineField)),
+);
+
 Future<void> place(WidgetTester tester, int index, Pos at) async {
   final editor = editorOf(tester, index);
   editor.place(at);
@@ -441,15 +456,7 @@ Future<void> place(WidgetTester tester, int index, Pos at) async {
 }
 
 void strike(WidgetTester tester, String typed) {
-  final value = tester.testTextInput.editingState!;
-  final text = value['text']! as String;
-  final at = value['selectionBase']! as int;
-  tester.testTextInput.updateEditingValue(
-    TextEditingValue(
-      text: text.replaceRange(at, value['selectionExtent']! as int, typed),
-      selection: .collapsed(offset: at + typed.length),
-    ),
-  );
+  (macOf(tester)..hear()).type(typed);
 }
 
 Future<void> typeIn(WidgetTester tester, String typed) async {

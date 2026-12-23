@@ -2,7 +2,7 @@ typedef TextChange = ({int start, String removed, String inserted});
 
 typedef LineSplice = ({int line, int removed, int added});
 
-class Lines(var String _text) {
+class Lines(var String _text, {final bool prose = false}) {
   this : _starts = [0, ..._startsIn(_text, 0)];
 
   static final _breaks = RegExp('[\r\x0b\x0c\x85\u2028\u2029]');
@@ -45,7 +45,7 @@ class Lines(var String _text) {
   static String drawn(String text) =>
       text.contains(_breaks) ? text.replaceAll(_breaks, ' ') : text;
 
-  String shown(int line) => drawn(raw(line));
+  String shown(int line) => prose ? raw(line) : drawn(raw(line));
 
   String raw(int line) {
     final start = _starts[line];

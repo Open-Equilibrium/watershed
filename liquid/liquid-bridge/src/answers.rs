@@ -343,9 +343,18 @@ impl<'a> Asked<'a> {
                 answer.groups = found.groups.mirror();
                 answer.follows = found.uses.mirror();
             }
-            Kind::Tables => (answer.count, answer.tables) = self.part(workspace.tables()?),
+            Kind::Tables => (answer.count, answer.tables) = self.part(workspace.every_table()?),
             Kind::Automations => {
-                (answer.count, answer.automations) = self.part(workspace.automations()?);
+                let automations = workspace.automations()?;
+                answer.count = automations.len().mirror();
+                for automation in self.within(automations) {
+                    let stopped = workspace.stop_reason(&automation)?;
+                    let mut shown = automation.mirror();
+                    if let Some(last) = &mut shown.last {
+                        last.stopped = stopped;
+                    }
+                    answer.automations.push(shown);
+                }
             }
             Kind::Apps => answer.apps = workspace.apps()?.mirror(),
             Kind::App => {
@@ -353,7 +362,16 @@ impl<'a> Asked<'a> {
                 answer.app = Some(summary.mirror());
             }
             Kind::Roles => (answer.count, answer.roles) = self.part(workspace.roles()?),
-            Kind::Proposals => answer.proposals = workspace.proposals()?.mirror(),
+            Kind::Proposals => {
+                for proposal in workspace.proposals()? {
+                    let under = workspace.proposed_under(&proposal)?;
+                    let mut shown: crate::api::workspace::BridgeProposal = proposal.mirror();
+                    if let Some(under) = under {
+                        (shown.under, shown.joins) = (Some(under.title), under.template);
+                    }
+                    answer.proposals.push(shown);
+                }
+            }
             Kind::AgentGrants => {
                 let mut grants = workspace.agent_grants()?;
                 for grant in &mut grants {

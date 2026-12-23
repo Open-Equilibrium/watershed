@@ -6,20 +6,16 @@ import 'package:liquid/src/workspace/math_block.dart';
 import 'package:liquid/src/workspace/page_views.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
 import 'package:liquid/src/workspace/text_edit.dart';
-import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'focus_kit.dart';
-import 'page_kit.dart';
+import 'core_kit.dart';
 
 void main() {
-  final kit = PageKit();
+  final kit = CoreKit();
   final source = find.byKey(const Key('math source'));
 
-  List<BridgeBlockKind> kinds() => [
-    for (final view in kit.fake.views[kit.page]!) view.kind,
-  ];
-  String latexOf(int index) =>
-      kit.fake.texts[kit.fake.views[kit.page]![index].block]!;
+  List<BridgeBlockKind> kinds() => [for (final view in kit.views) view.kind];
+  String latexOf(int index) => kit.mathText(kit.views[index].block);
 
   Future<void> type(WidgetTester tester, String text) async {
     tester.testTextInput.updateEditingValue(
@@ -33,11 +29,7 @@ void main() {
 
   Future<void> turnIntoMath(WidgetTester tester, int view) async {
     await kit.workspace.apply(
-      mutation(
-        .turnIntoMath,
-        page: kit.page,
-        view: kit.fake.views[kit.page]![view].id,
-      ),
+      mutation(.turnIntoMath, page: kit.page, view: kit.views[view].id),
     );
     await tester.pumpAndSettle();
   }
@@ -126,7 +118,7 @@ void main() {
       ),
     );
     await kit.workspace.apply(
-      textEdit(kit.page, kit.fake.views[kit.page]![1].block, 'x', 'ax'),
+      textEdit(kit.page, kit.views[1].block, 'x', 'ax'),
     );
     await tester.pumpAndSettle();
     expect(tester.widget<TextField>(source).controller?.text, 'ax+1');
@@ -134,8 +126,8 @@ void main() {
       const TextEditingValue(text: 'ax+1', selection: .collapsed(offset: 4)),
     );
     await tester.pumpAndSettle();
-    final block = kit.fake.views[kit.page]![1].block;
-    expect(kit.fake.texts[block], 'ax+1');
+    final block = kit.views[1].block;
+    expect(kit.mathText(block), 'ax+1');
   });
 
   testWidgets(
@@ -147,7 +139,7 @@ void main() {
       ]);
       await turnIntoMath(tester, 1);
       final views = kit.workspace.currentPage.value!;
-      views.moveCaret(Caret(kit.fake.views[kit.page]![1].id, 0, kind: .math));
+      views.moveCaret(Caret(kit.views[1].id, 0, kind: .math));
       await tester.tap(find.byKey(const Key('page-title')));
       kit.workspace.dropPendingPlacements();
       await tester.pumpAndSettle();
@@ -159,13 +151,13 @@ void main() {
     'a caret at either end of a Math source taller than the viewport stays in view',
     (tester) async {
       await math(tester, r'\frac{a}{b}');
-      final block = kit.fake.views[kit.page]![0].block;
+      final block = kit.views[0].block;
       await kit.workspace.apply(
         mutation(
           .editText,
           page: kit.page,
           block: block,
-          delete: kit.fake.texts[block]!.length,
+          delete: kit.mathText(block).length,
           text: [for (var line = 0; line < 60; line++) 'x_{$line}'].join('\n'),
         ),
       );

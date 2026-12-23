@@ -1,16 +1,16 @@
 use liquid_core::{
-    Access, Assign, AssignedRow, Assignee, Attention, Automation, AutomationSetup, CellInput,
-    FieldId, LastRun, ModelPick, NamedAgent, NewThread, Order, Ran, Start, StartState, Step,
-    ThreadPermissions, Trigger, Worker,
+    Access, Assign, AssignedRow, Assignee, Attention, Automation, AutomationSetup, AutomationStep,
+    CellInput, FieldId, LastRun, ModelPick, NamedAgent, NewThread, Order, PlannedStep, Ran, Start,
+    StartState, Step, TestPlan, ThreadPermissions, Trigger, Worker,
 };
 
 use super::database::filters;
 use super::{Mirror, mirrors, same_fields, same_kinds};
 use crate::api::automation::{
     BridgeAssign, BridgeAssignedRow, BridgeAttention, BridgeAttentionKind, BridgeAutomationSetup,
-    BridgeLastRun, BridgeNamedAgent, BridgeNewThread, BridgeOrder, BridgeRan, BridgeStart,
-    BridgeStartState, BridgeStep, BridgeStepCell, BridgeStepKind, BridgeTrigger, BridgeTriggerKind,
-    BridgeWorker, BridgeWorkspaceAutomation,
+    BridgeLastRun, BridgeNamedAgent, BridgeNewThread, BridgeOrder, BridgePlannedStep, BridgeRan,
+    BridgeStart, BridgeStartState, BridgeStep, BridgeStepCell, BridgeStepKind, BridgeTestPlan,
+    BridgeTrigger, BridgeTriggerKind, BridgeWorker, BridgeWorkspaceAutomation,
 };
 use crate::api::session::{BridgeModelChoice, BridgePermissions};
 use crate::given::{each, given, needed};
@@ -18,10 +18,15 @@ use crate::message::message;
 
 mirrors! {
     (automation: Automation) -> BridgeWorkspaceAutomation {
-        id, setup, on, attention, last, owner, role,
+        missing: automation.setup.missing().mirror(),
+        id, setup, on, attention, last, owner, role, template, came_with,
     }
     (setup: AutomationSetup) -> BridgeAutomationSetup { name, trigger, conditions, steps }
-    (last: LastRun) -> BridgeLastRun { at, set, added, pages, notified, kept, assigned }
+    (last: LastRun) -> BridgeLastRun {
+        at, set, added, pages, notified, kept, assigned, skipped, stopped: None,
+    }
+    (step: PlannedStep) -> BridgePlannedStep { what, skipped }
+    (plan: TestPlan) -> BridgeTestPlan { title, steps, failure: plan.failure.map(message) }
     (ran: Ran) -> BridgeRan {
         automation,
         name,
@@ -107,6 +112,7 @@ impl Mirror<BridgeNewThread> for NewThread {
             permissions: self.permissions.mirror(),
             role,
             area,
+            ask_access: self.ask_access,
         }
     }
 }
@@ -154,6 +160,7 @@ impl BridgeNewThread {
                 toggles: model.toggle_ids,
             },
             permissions: self.permissions.mirror(),
+            ask_access: self.ask_access && access.is_none(),
             access,
         })
     }
@@ -190,14 +197,17 @@ impl BridgeTrigger {
 
 impl Mirror<BridgeStepCell> for (FieldId, CellInput) {
     fn mirror(self) -> BridgeStepCell {
+        let from_row = self.1 == CellInput::TriggerRow;
         let (value, from) = match self.1 {
             CellInput::Value(value) => (Some(value.mirror()), None),
             CellInput::Trigger(from) => (None, Some(from.mirror())),
+            CellInput::TriggerRow => (None, None),
         };
         BridgeStepCell {
             field: self.0.mirror(),
             value,
             from,
+            from_row,
         }
     }
 }
@@ -206,6 +216,7 @@ impl BridgeStepCell {
     fn to_core(&self) -> Result<(FieldId, CellInput), String> {
         let input = match given(&self.from, "from")? {
             Some(from) => CellInput::Trigger(from),
+            None if self.from_row => CellInput::TriggerRow,
             None => CellInput::Value(needed(&self.value, "value")?.to_core()?),
         };
         Ok((given(&self.field, "field")?, input))
@@ -227,6 +238,7 @@ impl Mirror<BridgeStep> for Step {
             parent: None,
             row: false,
             assign: None,
+            only_if: Vec::new(),
         };
         match self {
             Self::Set { field, value } => BridgeStep {
@@ -271,8 +283,24 @@ impl Mirror<BridgeStep> for Step {
     }
 }
 
+impl Mirror<BridgeStep> for AutomationStep {
+    fn mirror(self) -> BridgeStep {
+        BridgeStep {
+            only_if: self.only_if.mirror(),
+            ..self.act.mirror()
+        }
+    }
+}
+
 impl BridgeStep {
-    fn to_core(&self) -> Result<Step, String> {
+    fn to_core(&self) -> Result<AutomationStep, String> {
+        Ok(AutomationStep {
+            act: self.act()?,
+            only_if: filters(&self.only_if)?,
+        })
+    }
+
+    fn act(&self) -> Result<Step, String> {
         Ok(match self.kind {
             BridgeStepKind::Set => Step::Set {
                 field: given(&self.field, "field")?,

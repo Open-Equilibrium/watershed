@@ -4,18 +4,18 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/sidebar.dart';
 
 import 'focus_kit.dart';
-import 'page_kit.dart';
+import 'core_kit.dart';
 
 void main() {
-  final kit = PageKit(statusBar: true);
+  final kit = CoreKit(statusBar: true);
 
   Future<void> show(WidgetTester tester) =>
       kit.show(tester, const [], fresh: true);
 
-  String area() => kit.fake.areas.single.id;
+  String area() => kit.core.areas.single.id;
 
   List<String> titles() => [
-    for (final page in kit.fake.pages[area()]!) page.title,
+    for (final page in kit.core.pagesOf(area())) page.title,
   ];
 
   Finder inSidebar(String text) =>
@@ -39,8 +39,11 @@ void main() {
       'the tree', (tester) async {
     await show(tester);
     await named(tester, 'Trip');
-    await kit.workspace.newPage(area(), parent: kit.page, show: false);
-    await kit.workspace.newPage(area(), parent: kit.page, show: false);
+    for (var at = 0; at < 2; at++) {
+      await kit.workspace.apply(
+        mutation(.createPage, area: area(), parent: kit.page, text: ''),
+      );
+    }
     await tester.pumpAndSettle();
 
     await rowMenu(tester, 'Trip', 'Delete');

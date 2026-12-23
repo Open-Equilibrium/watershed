@@ -35,7 +35,7 @@ impl<S: Store> Workspace<S> {
         tables: &[BlockId],
     ) -> Result<JoinedTables, Error> {
         let shown = self.readable_view(reader, page, view)?;
-        let stored = self.chosen(&shown, tables)?;
+        let stored = self.choosing(&shown, tables)?;
         let (members, incomplete) = self.members(reader, tables)?;
         Ok(match members.as_slice() {
             [table] if !incomplete => joined::single(table),

@@ -17,7 +17,7 @@ import 'package:liquid/src/workspace/workspace_state.dart';
 import 'chat_kit.dart';
 import 'fake_backend.dart' hide agentOf;
 import 'focus_kit.dart' hide key;
-import 'page_kit.dart';
+import 'core_kit.dart';
 import 'repository_kit.dart';
 import 'subagents_panel_test.dart' show agentOf;
 
@@ -204,7 +204,7 @@ void main() {
 
   testWidgets('F6 in a repository list goes to its open pull request and back '
       'before it moves through the areas', (tester) async {
-    final kit = PageKit();
+    final kit = CoreKit();
     final git = FakeGit()..listed = [prOf(212, 'Fix login timeout')];
     final mac = FakeAgentHost(git: git)
       ..gitProjectList = [
@@ -218,13 +218,12 @@ void main() {
     addTearDown(session.dispose);
     await kit.show(tester, const [], fresh: true, session: session);
     await tester.binding.setSurfaceSize(const Size(1600, 900));
-    final [source] = await kit.fake.addRepositories(
-      area: kit.fake.areas.single.id,
-      repositories: const [watershedRepository],
+    kit.core.now(
+      (bridge) => bridge.addRepositories(
+        area: kit.core.areas.single.id,
+        repositories: const [watershedRepository],
+      ),
     );
-    kit.fake.sourceTabList[source] = [
-      sourceTabOf('open', .pullRequests, 'Open'),
-    ];
     await tester.pumpAndSettle();
     Finder inSidebar(String text) =>
         inside(find.byType(Sidebar), find.text(text));
@@ -259,7 +258,7 @@ void main() {
   });
 
   group('the Command Center', () {
-    final kit = PageKit();
+    final kit = CoreKit();
     late FakeAgentHost host;
     late SessionState state;
 

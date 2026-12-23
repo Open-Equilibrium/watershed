@@ -270,12 +270,18 @@ fn north() -> Follows {
 }
 
 fn apply(store: &Store, sets: &Sets) {
+    let next = managed(sets);
+    let mut either = crate::config::tools::load(&store.db()).unwrap();
+    either.servers.extend(next.servers.clone());
+    either.skills.extend(next.skills.clone());
+    either.relayed.extend(next.relayed.clone());
+    store.hold(&either).unwrap();
     store
         .apply(&north(), &Blocks::default(), Some(sets), [&[], &[]], |_| {
             Ok(())
         })
         .unwrap();
-    store.hold(&managed(sets)).unwrap();
+    store.hold(&next).unwrap();
 }
 
 fn opened() -> (Dir, Store) {

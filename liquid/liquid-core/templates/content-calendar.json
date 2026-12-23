@@ -1,0 +1,89 @@
+{
+  "title": "Content calendar",
+  "about": "Plan what appears when, write it in time and let an agent draft a post with one click.",
+  "tables": [
+    {
+      "id": "posts",
+      "name": "Posts",
+      "fields": [
+        { "id": "title", "name": "Title", "kind": "Text" },
+        {
+          "id": "state",
+          "name": "State",
+          "kind": "Select",
+          "options": [
+            { "id": "idea", "name": "Idea", "color": 0 },
+            { "id": "writing", "name": "Writing", "color": 4 },
+            { "id": "ready", "name": "Ready", "color": 6 },
+            { "id": "published", "name": "Published", "color": 5 }
+          ]
+        },
+        { "id": "publish", "name": "Publish on", "kind": "Date" },
+        { "id": "campaign", "name": "Campaign", "kind": "Link", "table": "campaigns" },
+        {
+          "id": "channel",
+          "name": "Channel",
+          "kind": "Select",
+          "options": [
+            { "id": "blog", "name": "Blog", "color": 6 },
+            { "id": "newsletter", "name": "Newsletter", "color": 7 },
+            { "id": "social", "name": "Social media", "color": 4 }
+          ]
+        },
+        { "id": "text", "name": "Text", "kind": "Text" },
+        { "id": "agent", "name": "Agent", "kind": "Agent" },
+        { "id": "assign", "name": "Assign", "kind": "Button" }
+      ],
+      "rows": [
+        { "title": "Your first post", "state": "idea", "channel": "blog" },
+        { "title": "Give me a day to publish", "state": "writing", "channel": "newsletter" }
+      ]
+    },
+    {
+      "id": "campaigns",
+      "name": "Campaigns",
+      "fields": [
+        { "id": "name", "name": "Name", "kind": "Text" },
+        { "id": "goal", "name": "Goal", "kind": "Text" },
+        { "id": "start", "name": "Start", "kind": "Date" },
+        { "id": "end", "name": "End", "kind": "Date" }
+      ]
+    }
+  ],
+  "views": [
+    {
+      "table": "posts",
+      "tabs": [
+        { "layout": "Calendar", "date": "@posts.publish" },
+        {
+          "layout": "Board",
+          "group": "@posts.state",
+          "cards": ["@posts.channel", "@posts.publish", "@posts.campaign", "@posts.agent", "@posts.assign"]
+        },
+        { "layout": "Table" }
+      ]
+    },
+    { "table": "campaigns" }
+  ],
+  "automations": [
+    {
+      "name": "Assign a post",
+      "trigger": { "Clicked": ["@posts", "@posts.assign"] },
+      "conditions": [],
+      "steps": [
+        {
+          "Assign": "Write a first draft of {@posts.title} for {@posts.channel} into {@posts.text}. When it is done, set {@posts.state} to Ready."
+        },
+        { "Set": { "field": "@posts.state", "value": { "Select": "@posts.state.writing" } } }
+      ]
+    },
+    {
+      "name": "Tell me when a post is ready",
+      "trigger": { "FieldChanged": ["@posts", "@posts.state"] },
+      "conditions": [
+        { "field": "@posts.state", "matches": { "Is": { "Select": "@posts.state.ready" } } }
+      ],
+      "steps": [{ "Notify": { "message": "{@posts.title} is ready to publish." } }]
+    }
+  ]
+}

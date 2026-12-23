@@ -281,15 +281,9 @@ extension _FakeQueries on FakeWorkspace {
           count: shown.length,
           rows: [for (final row in window(shown)) _withPage(row)],
           totals: [for (final total in query.totals) _total(shown, total)],
-          follows: window(shown).isEmpty && query.totals.isEmpty
-              ? const []
-              : formulaTables[query.block] ?? const [],
         );
       }(),
-      .groups => answer(
-        groups: _groups(query),
-        follows: formulaTables[query.block] ?? const [],
-      ),
+      .groups => answer(groups: _groups(query)),
       .search => answer(hits: _search(query)),
       .idAtEnd => () {
         final id = _idAtEnd.firstMatch(query.search!)?[0];

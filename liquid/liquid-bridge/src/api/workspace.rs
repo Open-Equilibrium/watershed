@@ -17,6 +17,7 @@ use super::role::{
     BridgeAgentRole, BridgeRole, BridgeRoleAllows, BridgeRoleSetup, BridgeSensitive,
 };
 use super::section::{BridgeParagraph, BridgeSectionEdit};
+use super::templates::BridgeCopied;
 
 pub const MAX_WINDOW: i64 = 500;
 
@@ -131,6 +132,10 @@ pub enum BridgeMutationKind {
     DuplicatePage,
     CreatePageFrom,
     InsertTemplate,
+    EditTemplate,
+    SetTemplateTables,
+    SetTemplateRemoved,
+    LeaveAutomationsOff,
     DeletePage,
     MovePage,
     CopyBlock,
@@ -215,6 +220,7 @@ pub struct BridgeMutation {
     pub role_setup: Option<BridgeRoleSetup>,
     pub roles: Vec<String>,
     pub template: Option<String>,
+    pub copied: Option<BridgeCopied>,
     pub source: Option<String>,
     pub table: Option<String>,
     pub agent: Option<String>,
@@ -353,6 +359,11 @@ pub struct BridgeProposal {
     pub sensitive: Option<BridgeSensitive>,
     pub at: i64,
     pub description: String,
+    pub template: Option<String>,
+    pub title: Option<String>,
+    pub area: Option<String>,
+    pub under: Option<String>,
+    pub joins: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -381,6 +392,7 @@ pub struct BridgeTable {
     pub name: String,
     pub icon: String,
     pub protected: bool,
+    pub template: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -612,6 +624,7 @@ pub enum BridgeResourceKind {
     Starts,
     Roles,
     Proposals,
+    Templates,
     Reviews,
     Capabilities,
 }

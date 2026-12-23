@@ -499,7 +499,7 @@ fn a_draft_leaves_the_agent_field_of_an_assigning_automation() {
         name: "Hand over".into(),
         trigger: Some(Trigger::RowAdded(habits.clone())),
         conditions: Vec::new(),
-        steps: vec![Step::Assign(Box::new(assign))],
+        steps: vec![Step::Assign(Box::new(assign)).into()],
     });
     let Created::Automation(automation) = created(&mut w, Mutation::CreateAutomation { setup })
     else {
@@ -1030,9 +1030,12 @@ fn an_app_action_starts_an_automation_only_for_a_person() {
         name: "Greet".into(),
         trigger: Some(Trigger::RowAdded(table_id(&mut w, "Habits"))),
         conditions: vec![],
-        steps: vec![Step::Notify {
-            message: "Hi".into(),
-        }],
+        steps: vec![
+            Step::Notify {
+                message: "Hi".into(),
+            }
+            .into(),
+        ],
     };
     let setup = Box::new(setup);
     apply(&mut w, Mutation::CreateAutomation { setup }).unwrap();
