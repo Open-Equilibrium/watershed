@@ -3,6 +3,7 @@ use super::handoff::{
     move_lost_once, moved_once, point_at, refused_then_stopped, routine_copy, store, titles,
 };
 use super::*;
+use tokio::io::copy_bidirectional;
 
 async fn replaced(host: &remote::Host, before: &Agent) -> Agent {
     settle("the agent goes on in a new thread", async || {
@@ -486,9 +487,12 @@ async fn a_retried_move_still_takes_the_agent_once_its_departed_thread_is_delete
     assert_eq!(a.agents().await.unwrap()[0].thread, leaving.thread);
 
     tokio::spawn(async move {
-        let address = address.trim_start_matches("ws://");
-        let mut there = tokio::net::TcpStream::connect(address).await.unwrap();
-        let _ = tokio::io::copy_bidirectional(&mut held, &mut there).await;
+        loop {
+            let there = tokio::net::TcpStream::connect(address.trim_start_matches("ws://"));
+            let mut there = there.await.unwrap();
+            tokio::spawn(async move { copy_bidirectional(&mut held, &mut there).await });
+            (held, _) = gate.accept().await.unwrap();
+        }
     });
     settle("the agent leaves the source", async || {
         a.agents().await.ok().filter(Vec::is_empty)
