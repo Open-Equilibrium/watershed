@@ -5,6 +5,7 @@ use automerge::legacy::{Key, ObjectId, OpId, OpType};
 use automerge::{AutoCommit, ChangeHash, ObjType, Prop, ROOT, ReadDoc, Value};
 
 use crate::model::{self, AREAS, BLOCKS, KIND, NAME, PAGES, TABLES, TITLE};
+use crate::patch::Above;
 use crate::store::Store;
 use crate::workspace::Workspace;
 use crate::{
@@ -93,15 +94,13 @@ pub(crate) fn written_paths(doc: &mut AutoCommit, hash: &ChangeHash) -> HashSet<
     let Some(change) = doc.get_change_by_hash(hash) else {
         return HashSet::new();
     };
-    let mut above: HashMap<ObjectId, Vec<String>> = HashMap::new();
+    let mut paths: HashMap<ObjectId, Vec<String>> = HashMap::new();
+    let mut above = Above::new(doc, std::slice::from_ref(&change), |_, prop, _| key(&prop));
     let mut found = HashSet::new();
     for (id, operation) in (change.start_op().get()..).zip(change.decode().operations) {
-        let path = above.entry(operation.obj).or_insert_with_key(|object| {
-            let parents = doc.parents_at(patch::object(object), change.deps());
-            let mut path: Vec<_> = parents.into_iter().flatten().collect();
-            path.reverse();
-            path.iter().map(|parent| key(&parent.prop)).collect()
-        });
+        let path = paths
+            .entry(operation.obj)
+            .or_insert_with_key(|object| above.path(doc, &patch::object(object), change.deps()));
         let mut path = path.clone();
         if let Key::Map(last) = &operation.key {
             path.push(last.to_string());
@@ -111,7 +110,7 @@ pub(crate) fn written_paths(doc: &mut AutoCommit, hash: &ChangeHash) -> HashSet<
             if matches!(operation.key, Key::Seq(_)) {
                 path.push(String::new());
             }
-            above.insert(ObjectId::Id(OpId(id, change.actor_id().clone())), path);
+            paths.insert(ObjectId::Id(OpId(id, change.actor_id().clone())), path);
         }
     }
     found

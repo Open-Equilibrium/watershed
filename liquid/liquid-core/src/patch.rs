@@ -1,13 +1,18 @@
+use std::collections::{HashMap, HashSet};
+
 use automerge::legacy::{ObjectId, OpId};
 use automerge::transaction::Transactable;
 use automerge::{
-    AutoCommit, Change, ObjId, ObjType, Patch, PatchAction, ROOT, ReadDoc, ScalarValue, Value,
+    AutoCommit, Change, ChangeHash, ObjId, ObjType, Patch, PatchAction, Prop, ROOT, ReadDoc,
+    ScalarValue, Value, ValueRef,
 };
 
 use crate::Error;
 use crate::model::WRITTEN;
 use crate::numbering;
 use crate::template::Names;
+
+const WALKED: usize = 200;
 
 fn key(patch: &Patch) -> Option<&str> {
     match &patch.action {
@@ -45,6 +50,64 @@ pub(crate) fn object(id: &ObjectId) -> ObjId {
     match id {
         ObjectId::Root => ROOT,
         ObjectId::Id(OpId(counter, actor)) => ObjId::Id(*counter, actor.clone(), 0),
+    }
+}
+
+pub(crate) struct Above<T> {
+    known: HashMap<ObjId, Vec<T>>,
+    step: fn(&ObjId, Prop, &ObjId) -> T,
+}
+
+impl<T: Clone> Above<T> {
+    pub(crate) fn new(
+        doc: &AutoCommit,
+        changes: &[Change],
+        step: fn(&ObjId, Prop, &ObjId) -> T,
+    ) -> Self {
+        let mut above = Self {
+            known: HashMap::new(),
+            step,
+        };
+        let operations = changes.iter().flat_map(|change| change.decode().operations);
+        let containers: HashSet<ObjectId> = operations.map(|operation| operation.obj).collect();
+        if containers.len() > WALKED {
+            above.walk(doc, &ROOT, &mut Vec::new());
+        }
+        above
+    }
+
+    fn walk(&mut self, doc: &AutoCommit, map: &ObjId, path: &mut Vec<T>) {
+        self.known.insert(map.clone(), path.clone());
+        for item in doc.map_range(map, ..) {
+            if matches!(item.value, ValueRef::Object(ObjType::Map)) {
+                let child = item.id();
+                path.push((self.step)(map, Prop::Map(item.key.to_string()), &child));
+                self.walk(doc, &child, path);
+                path.pop();
+            }
+        }
+    }
+
+    pub(crate) fn path(&mut self, doc: &AutoCommit, object: &ObjId, deps: &[ChangeHash]) -> Vec<T> {
+        let mut climbed = Vec::new();
+        let mut child = object.clone();
+        let mut parents = doc.parents_at(object, deps).into_iter().flatten();
+        let mut path = loop {
+            if let Some(path) = self.known.get(&child) {
+                break path.clone();
+            }
+            let Some(parent) = parents.next() else {
+                break Vec::new();
+            };
+            let step = (self.step)(&parent.obj, parent.prop, &child);
+            climbed.push((child, step));
+            child = parent.obj;
+        };
+        for (object, step) in climbed.into_iter().rev() {
+            path.push(step);
+            self.known.insert(object, path.clone());
+        }
+        path
     }
 }
 
