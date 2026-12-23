@@ -1,10 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/agents.dart';
-import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
@@ -65,7 +63,7 @@ void main() {
   Future<void> ask(WidgetTester tester, PageKit kit, String typed) async {
     kit.workspace.openPageById('p1');
     await tester.pumpAndSettle();
-    await chord(tester, LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.keyK);
+    await chord(tester, .metaLeft, .keyK);
     await typeInto(tester, inside(bar(), find.byType(TextField)), typed);
   }
 
@@ -77,7 +75,7 @@ void main() {
     expectOne(inBar('Ask Tide'));
     expectOne(inBar('Ask Muse'));
     expect(inBar('“what is overdue” · about Habits'), findsNWidgets(2));
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
     await tap(tester, find.byKey(const Key('project no project')));
 
     expect(session.thread.builtIn, isTrue);
@@ -92,7 +90,7 @@ void main() {
 
     expectNone(inBar('Ask Tide'));
     expectOne(inBar('about Habits'));
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
 
     expect(host.calls.last, 'open thread-muse');
     expect(composerText(tester), '[Habits](liquid://page/p1) ');
@@ -108,7 +106,7 @@ void main() {
     await state.addHost(null, other);
     await tester.pumpAndSettle();
     expectOne(inBar('Ask Muse'));
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
     listing.complete();
     await tester.pumpAndSettle();
     expect(other.calls, isNot(contains('open thread-muse')));
@@ -119,7 +117,7 @@ void main() {
     final (kit, session, host) = await show(tester);
     host.hold = Completer<void>();
     await ask(tester, kit, '>ask mu');
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
 
     expectNone(bar());
     expect(session.open.value.thread, 'thread-muse');
@@ -137,7 +135,7 @@ void main() {
     (tester) async {
       final (kit, _, _) = await show(tester);
       await ask(tester, kit, '>ask mu');
-      await key(tester, LogicalKeyboardKey.enter);
+      await key(tester, .enter);
 
       expectNone(bar());
       expect(
@@ -167,7 +165,7 @@ void main() {
       await typeInto(tester, find.byKey(const Key('composer')), 'Plan notes.');
 
       await ask(tester, kit, '>ask mu');
-      await key(tester, LogicalKeyboardKey.enter);
+      await key(tester, .enter);
 
       expect(
         composerText(tester),
@@ -220,7 +218,7 @@ void main() {
     final (kit, session, host) = await show(tester);
     host.openError = 'the host is busy';
     await ask(tester, kit, '>ask mu');
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
 
     host.openError = null;
     await session.openThread('thread-muse', root: acmeRoot);
@@ -235,7 +233,7 @@ void main() {
       final (kit, session, host) = await show(tester);
       host.openError = 'the host is busy';
       await ask(tester, kit, '>ask mu');
-      await key(tester, LogicalKeyboardKey.enter);
+      await key(tester, .enter);
 
       expectNone(bar());
       expect(session.open.value.thread, 'thread-muse');
@@ -250,7 +248,7 @@ void main() {
       final (kit, session, host) = await show(tester);
       session.failHost(null, 'the host is offline');
       await ask(tester, kit, '>ask mu');
-      await key(tester, LogicalKeyboardKey.enter);
+      await key(tester, .enter);
 
       expectNone(bar());
       expect(session.open.value.thread, 'thread-1');
@@ -269,7 +267,7 @@ void main() {
       final (kit, session, host) = await show(tester);
       host.openError = 'the host is busy';
       await ask(tester, kit, '>ask mu');
-      await key(tester, LogicalKeyboardKey.enter);
+      await key(tester, .enter);
 
       await session.addHost(null, FakeAgentHost()..environment = 'env-other');
       await session.openThread('thread-muse', root: acmeRoot);
@@ -305,7 +303,7 @@ void main() {
     expectOne(inBar('Muse'));
     expectNone(inBar('Tide'));
     expectNone(inBar('Plan'));
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
 
     expectNone(bar());
     expect(host.calls.last, 'open thread-muse');
@@ -335,7 +333,7 @@ void main() {
       'Page linked and the draft unsent', (tester) async {
     final (kit, session, _) = await show(tester);
     await ask(tester, kit, '/app');
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
     await tap(tester, find.byKey(const Key('new app')));
     await tap(tester, find.byKey(const Key('project no project')));
 
@@ -352,7 +350,7 @@ void main() {
     (tester) async {
       final (kit, _, _) = await show(tester, title: '[]');
       await ask(tester, kit, '/app');
-      await key(tester, LogicalKeyboardKey.enter);
+      await key(tester, .enter);
       await tap(tester, find.byKey(const Key('new app')));
       await tap(tester, find.byKey(const Key('project no project')));
 
@@ -370,26 +368,21 @@ void main() {
       BridgeAppEntry(id: 'app-notes', page: 'p1', name: 'Notes'),
       BridgeAppEntry(id: 'app-notebook', page: 'p1', name: 'Notebook'),
     ]);
-    kit.fake.announce(const BridgeResource(kind: BridgeResourceKind.apps));
+    kit.fake.announce(const BridgeResource(kind: .apps));
     await ask(tester, kit, '/app');
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
     await typeInto(tester, find.byKey(const Key('app search')), 'note');
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
 
     expect(session.thread.builtIn, isFalse);
-    expect(
-      kit.applied(BridgeMutationKind.addAppView).single.block,
-      'app-notes',
-    );
+    expect(kit.applied(.addAppView).single.block, 'app-notes');
   });
 
   testWidgets('words written in a thread find it under In messages and open it '
       'at them', (tester) async {
     final (kit, session, host) = await show(
       tester,
-      transcript: [
-        chatItem(item(1, BridgeItemKind.userMessage), 1, 'the retry waits'),
-      ],
+      transcript: [chatItem(item(1, .userMessage), 1, 'the retry waits')],
     );
     host
       ..threadList = [

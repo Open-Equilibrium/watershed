@@ -3,29 +3,28 @@ import 'package:flutter/material.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
-class DialogField extends StatelessWidget {
-  const DialogField(this.label, {super.key, this.notes = const [], this.child});
-
-  final String label;
-  final Widget? child;
-  final List<String> notes;
-
+class const DialogField(
+  final String label, {
+  super.key,
+  final List<String> notes = const [],
+  final Widget? child,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final muted = compactStyle(context.ws.textMuted);
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         SizedBox(
           width: 84,
           child: Padding(
-            padding: const EdgeInsets.only(top: WsMetrics.space2),
+            padding: const .only(top: WsMetrics.space2),
             child: Text(label, style: muted),
           ),
         ),
         Expanded(
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: .start,
             spacing: WsMetrics.space2,
             children: [
               ?child,

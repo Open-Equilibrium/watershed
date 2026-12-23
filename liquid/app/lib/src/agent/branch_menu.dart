@@ -20,23 +20,20 @@ import 'failures.dart';
 import 'session_card_rows.dart';
 import 'pull_request_lookup.dart';
 
-class BranchRow extends StatefulWidget {
-  const BranchRow({super.key, required this.state});
-
-  final SessionState state;
-
+class const BranchRow({super.key, required final SessionState state})
+    extends StatefulWidget {
   @override
   State<BranchRow> createState() => _BranchRowState();
 }
 
-class _BranchRowState extends State<BranchRow> {
+class _BranchRowState() extends State<BranchRow> {
   bool _hovered = false;
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<GitState>(
     valueListenable: widget.state.thread.git,
     builder: (context, git, _) => ListenableBuilder(
-      listenable: Listenable.merge([git.status, git.problem]),
+      listenable: .merge([git.status, git.problem]),
       builder: (context, _) {
         final ws = context.ws;
         if (git.problem.value case final problem?) {
@@ -85,7 +82,7 @@ class _BranchRowState extends State<BranchRow> {
                         child: Text(
                           name,
                           maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                          overflow: .ellipsis,
                           style: TextStyle(fontWeight: WsMetrics.fwRegular),
                         ),
                       ),
@@ -102,7 +99,7 @@ class _BranchRowState extends State<BranchRow> {
                   key: const Key('branch-chevron'),
                   canRequestFocus: false,
                   hoverColor: ws.hover,
-                  borderRadius: BorderRadius.circular(WsMetrics.radius),
+                  borderRadius: .circular(WsMetrics.radius),
                   onTap: open,
                   child: Icon(
                     LucideIcons.chevronDown,
@@ -136,29 +133,17 @@ Future<void> _copyName(
 Future<void> _copy(SessionState state, String name) async {
   await state.reported('Failed to copy branch name', () async {
     await Clipboard.setData(ClipboardData(text: name));
-    state.notify(NoticeLevel.info, 'Branch name copied: $name');
+    state.notify(.info, 'Branch name copied: $name');
   });
 }
 
-sealed class _Pick {}
+sealed class _Pick();
 
-final class _Switch extends _Pick {
-  _Switch(this.ref);
+final class _Switch(final BridgeRef ref) extends _Pick;
 
-  final BridgeRef ref;
-}
+final class _Create(final String name) extends _Pick;
 
-final class _Create extends _Pick {
-  _Create(this.name);
-
-  final String name;
-}
-
-final class _Checkout extends _Pick {
-  _Checkout(this.reference);
-
-  final String reference;
-}
+final class _Checkout(final String reference) extends _Pick;
 
 Future<void> showBranchMenu(BuildContext context, SessionState state) async {
   final thread = state.thread;
@@ -242,24 +227,17 @@ Future<bool> _carryChanges(
   );
 }
 
-class _BranchPicker extends StatefulWidget {
-  const _BranchPicker({
-    required this.state,
-    required this.thread,
-    required this.git,
-    required this.status,
-  });
-
-  final SessionState state;
-  final ThreadSession thread;
-  final GitBackend git;
-  final BridgeGitStatus status;
-
+class const _BranchPicker({
+  required final SessionState state,
+  required final ThreadSession thread,
+  required final GitBackend git,
+  required final BridgeGitStatus status,
+}) extends StatefulWidget {
   @override
   State<_BranchPicker> createState() => _BranchPickerState();
 }
 
-class _BranchPickerState extends State<_BranchPicker> {
+class _BranchPickerState() extends State<_BranchPicker> {
   final _query = TextEditingController();
   BridgeRefs? _refs;
   String? _refsQuery;
@@ -294,7 +272,7 @@ class _BranchPickerState extends State<_BranchPicker> {
       }
     } on Object catch (error) {
       if (!mounted || attempt != _attempt) return;
-      widget.state.notify(NoticeLevel.error, 'Could not list the refs: $error');
+      widget.state.notify(.error, 'Could not list the refs: $error');
       Navigator.of(context).pop();
     }
   }
@@ -339,19 +317,17 @@ class _BranchPickerState extends State<_BranchPicker> {
           width: 360,
           child: FloatingPanel(
             child: Material(
-              type: MaterialType.transparency,
+              type: .transparency,
               child: CallbackShortcuts(
-                bindings: {
-                  const Keys(LogicalKeyboardKey.enter).activator: _submit,
-                },
+                bindings: {const Keys(.enter).activator: _submit},
                 child: Padding(
-                  padding: const EdgeInsets.all(WsMetrics.space2),
+                  padding: const .all(WsMetrics.space2),
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxHeight: 420),
                     child: ValueListenableBuilder<RunStatus>(
                       valueListenable: widget.thread.status,
                       builder: (context, status, _) {
-                        final running = status != RunStatus.idle;
+                        final running = status != .idle;
                         return ListView(
                           shrinkWrap: true,
                           children: [
@@ -454,29 +430,22 @@ class _BranchPickerState extends State<_BranchPicker> {
   }
 }
 
-class _MenuRow extends StatelessWidget {
-  const _MenuRow({
-    required this.leading,
-    required this.name,
-    this.detail,
-    this.onTap,
-  });
-
-  final Widget leading;
-  final Widget name;
-  final String? detail;
-  final VoidCallback? onTap;
-
+class const _MenuRow({
+  required final Widget leading,
+  required final Widget name,
+  final String? detail,
+  final VoidCallback? onTap,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return InkWell(
-      borderRadius: BorderRadius.circular(WsMetrics.radius),
+      borderRadius: .circular(WsMetrics.radius),
       onTap: onTap,
       child: SizedBox(
         height: 28,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+          padding: const .symmetric(horizontal: WsMetrics.space3),
           child: Row(
             spacing: WsMetrics.space3,
             children: [
@@ -488,7 +457,7 @@ class _MenuRow extends StatelessWidget {
                     color: onTap == null ? ws.textFaint : ws.text,
                   ),
                   maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  overflow: .ellipsis,
                   child: name,
                 ),
               ),
@@ -498,7 +467,7 @@ class _MenuRow extends StatelessWidget {
                     detail,
                     style: smallStyle(ws.textFaint),
                     maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                    overflow: .ellipsis,
                   ),
                 ),
             ],
@@ -509,14 +478,10 @@ class _MenuRow extends StatelessWidget {
   }
 }
 
-class _Foot extends StatelessWidget {
-  const _Foot(this.text);
-
-  final String text;
-
+class const _Foot(final String text) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(
+    padding: const .fromLTRB(
       WsMetrics.space3,
       WsMetrics.space1,
       WsMetrics.space3,

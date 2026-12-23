@@ -9,16 +9,16 @@ import 'file_clipboard.dart';
 import 'focus_kit.dart';
 
 BridgeItem _asked({
-  BridgeChatEventState state = BridgeChatEventState.waiting,
+  BridgeChatEventState state = .waiting,
   String source = 'pending',
   String? to,
   String? note,
   String? link,
 }) => item(
   20,
-  BridgeItemKind.event,
+  .event,
   event: BridgeChatEvent(
-    kind: BridgeChatEventKind.linkRequest,
+    kind: .linkRequest,
     state: state,
     from: const [],
     to: to,
@@ -75,7 +75,7 @@ void main() {
     expectOne(find.text('Link an agent host · Dismissed', findRichText: true));
     expect(answers(), isEmpty);
 
-    await chat.emit(BridgeEventKind.itemUpdated, item: _asked(link: 'ask-2'));
+    await chat.emit(.itemUpdated, item: _asked(link: 'ask-2'));
     await tap(tester, find.text('Decline'));
     expect(answers(), ['link decline thread-1 ask-2']);
   });
@@ -90,19 +90,11 @@ void main() {
         (_asked(state: stopped, source: 'declined'), 'Declined'),
         (_asked(state: stopped, source: 'cancelled'), 'Closed'),
         (
-          _asked(
-            state: BridgeChatEventState.completed,
-            source: 'linked',
-            to: 'Desk',
-          ),
+          _asked(state: .completed, source: 'linked', to: 'Desk'),
           'Linked Desk',
         ),
         (
-          _asked(
-            state: BridgeChatEventState.failed,
-            source: 'failed',
-            note: 'It refused',
-          ),
+          _asked(state: .failed, source: 'failed', note: 'It refused'),
           'Could not link  It refused',
         ),
       ]) {

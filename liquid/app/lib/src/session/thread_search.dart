@@ -113,11 +113,7 @@ List<HostThread> threadsNamed(
 
 typedef MessageMatch = ({HostThread listed, BridgeThreadMatch match});
 
-class MessageSearch extends ChangeNotifier {
-  MessageSearch(this._state);
-
-  final SessionState _state;
-
+class MessageSearch(final SessionState _state) extends ChangeNotifier {
   Timer? _timer;
   Object? _asked;
   var _open = 0;

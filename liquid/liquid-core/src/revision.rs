@@ -21,6 +21,23 @@ pub(crate) const HISTORY_BATCH: usize = 1_000;
 
 const FIRST_BATCH: usize = 64;
 
+const REVERTS_NAMED: usize = 32;
+
+#[derive(Default)]
+pub(crate) struct Known<'a> {
+    actions: Option<&'a HashMap<ActionId, Action>>,
+    older: HashMap<ActionId, Option<Operation>>,
+}
+
+impl<'a> Known<'a> {
+    pub(crate) fn of(actions: &'a HashMap<ActionId, Action>) -> Self {
+        Self {
+            actions: Some(actions),
+            older: HashMap::new(),
+        }
+    }
+}
+
 pub(crate) fn batch_after(read: usize) -> usize {
     read.clamp(FIRST_BATCH, HISTORY_BATCH)
 }
@@ -246,6 +263,7 @@ impl<S: Store> Workspace<S> {
             }
         }
         let titles = self.page_titles()?;
+        let mut named = Known::of(&known);
         let mut entries: Vec<Entry> = Vec::new();
         let mut more = false;
         let mut last: Option<Action> = None;
@@ -308,7 +326,7 @@ impl<S: Store> Workspace<S> {
                 quiet: action.quiet,
                 origin: action.origin.clone(),
                 permission: action.permission.clone(),
-                title: self.title(&action.operation, &titles, &known),
+                title: self.title(&action.operation, &titles, &mut named),
                 page: page_of(&action),
                 undone: undone.contains(&action.id),
                 revertable: revertable(&action)
@@ -371,7 +389,7 @@ impl<S: Store> Workspace<S> {
                         .iter()
                         .map(|action| (action.id.clone(), action.clone()))
                         .collect();
-                    let title = self.title(&action.operation, &titles, &known);
+                    let title = self.title(&action.operation, &titles, &mut Known::of(&known));
                     return Ok(Some((action.id.clone(), title)));
                 }
             }
@@ -379,11 +397,23 @@ impl<S: Store> Workspace<S> {
         Ok(None)
     }
 
+    fn reverted(&mut self, ids: &[ActionId], known: &mut Known) -> Option<Operation> {
+        let id = ids.first()?;
+        if let Some(action) = known.actions.and_then(|actions| actions.get(id)) {
+            return Some(action.operation.clone());
+        }
+        let load = || {
+            let action = self.store.action(id).ok().flatten()?;
+            Some(action.operation)
+        };
+        known.older.entry(id.clone()).or_insert_with(load).clone()
+    }
+
     pub(crate) fn title(
         &mut self,
         operation: &Operation,
         titles: &HashMap<PageId, String>,
-        known: &HashMap<ActionId, Action>,
+        known: &mut Known,
     ) -> String {
         let own = match operation {
             Operation::Mutation(mutation) => mutation.page(),
@@ -445,35 +475,33 @@ impl<S: Store> Workspace<S> {
                 )
             }
             Operation::Revert { reverted, kind } => {
-                let mut find = |ids: &[ActionId]| {
-                    let id = ids.first()?;
-                    let found = known.get(id).cloned();
-                    found.or_else(|| self.store.action(id).ok().flatten())
-                };
-                let mut first = find(reverted);
-                if let (
-                    RevertKind::Redo,
-                    Some(Action {
-                        operation:
-                            Operation::Revert {
-                                kind: RevertKind::Undo,
-                                reverted: undone,
-                            },
-                        ..
-                    }),
-                ) = (kind, &first)
-                {
-                    first = find(undone);
+                let mut title = String::new();
+                let mut next = (reverted.clone(), *kind);
+                for _ in 0..REVERTS_NAMED {
+                    let (reverted, kind) = &next;
+                    title.push_str(match kind {
+                        RevertKind::Revert => "Reverted: ",
+                        RevertKind::Undo => "Undo: ",
+                        RevertKind::Redo => "Redo: ",
+                    });
+                    let mut first = self.reverted(reverted, known);
+                    if let (
+                        RevertKind::Redo,
+                        Some(Operation::Revert {
+                            kind: RevertKind::Undo,
+                            reverted: undone,
+                        }),
+                    ) = (kind, &first)
+                    {
+                        first = self.reverted(undone, known);
+                    }
+                    match first {
+                        Some(Operation::Revert { reverted, kind }) => next = (reverted, kind),
+                        Some(first) => return title + &self.title(&first, titles, known),
+                        None => break,
+                    }
                 }
-                let what = first.map_or_else(
-                    || "a change".into(),
-                    |first| self.title(&first.operation, titles, known),
-                );
-                match kind {
-                    RevertKind::Revert => format!("Reverted: {what}"),
-                    RevertKind::Undo => format!("Undo: {what}"),
-                    RevertKind::Redo => format!("Redo: {what}"),
-                }
+                title + "a change"
             }
             Operation::Mutation(mutation) => match mutation {
                 Mutation::CreateArea { name, .. } => format!("Created the area {}", quoted(name)),

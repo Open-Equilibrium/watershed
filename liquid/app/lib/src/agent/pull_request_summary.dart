@@ -17,35 +17,25 @@ import 'pull_request_people.dart';
 import 'pull_request_review.dart';
 import 'reactions.dart';
 
-class PullRequestSummary extends StatelessWidget {
-  const PullRequestSummary({
-    super.key,
-    required this.state,
-    required this.git,
-    required this.detail,
-    required this.edit,
-    required this.activity,
-    required this.onChanged,
-    required this.onReacted,
-  });
-
-  final SessionState state;
-  final GitBackend git;
-  final BridgePullRequestDetail detail;
-  final PullRequestEdit edit;
-  final BridgePullRequestActivity? activity;
-  final Future<void> Function() onChanged;
-  final Future<void> Function() onReacted;
-
+class const PullRequestSummary({
+  super.key,
+  required final SessionState state,
+  required final GitBackend git,
+  required final BridgePullRequestDetail detail,
+  required final PullRequestEdit edit,
+  required final BridgePullRequestActivity? activity,
+  required final Future<void> Function() onChanged,
+  required final Future<void> Function() onReacted,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     final muted = smallStyle(ws.textMuted);
     final may = detail.may;
     return SingleChildScrollView(
-      padding: const EdgeInsets.only(bottom: WsMetrics.space4),
+      padding: const .only(bottom: WsMetrics.space4),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         spacing: WsMetrics.space3,
         children: [
           PullRequestPeople(
@@ -71,7 +61,7 @@ class PullRequestSummary extends StatelessWidget {
             shown: detail.body.trim().isEmpty
                 ? Text(
                     'No description provided.',
-                    style: muted.copyWith(fontStyle: FontStyle.italic),
+                    style: muted.copyWith(fontStyle: .italic),
                   )
                 : MarkdownView(text: detail.body, chat: true),
           ),
@@ -99,7 +89,7 @@ class PullRequestSummary extends StatelessWidget {
               may.workflowApprovals > 0 &&
               detail.actions.contains('approve-workflows'))
             Align(
-              alignment: Alignment.centerLeft,
+              alignment: .centerLeft,
               child: ActionButton(
                 key: const Key('approve workflows'),
                 icon: LucideIcons.play,

@@ -7,12 +7,11 @@ import '../theme/tokens.g.dart';
 import 'lookup.dart';
 import 'page_views.dart';
 
-class ArrangeBar extends StatelessWidget {
-  const ArrangeBar({super.key, required this.views, required this.title});
-
-  final PageViews views;
-  final String title;
-
+class const ArrangeBar({
+  super.key,
+  required final PageViews views,
+  required final String title,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -25,12 +24,12 @@ class ArrangeBar extends StatelessWidget {
           selected: on,
           child: GestureDetector(
             key: Key('preview $label'),
-            behavior: HitTestBehavior.opaque,
+            behavior: .opaque,
             onTap: () => views.narrowPreview.value = narrow,
             child: Container(
               height: 26,
-              padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
-              alignment: Alignment.center,
+              padding: const .symmetric(horizontal: WsMetrics.space3),
+              alignment: .center,
               decoration: roundedBox(on ? ws.surface : null),
               child: Text(
                 label,
@@ -45,7 +44,7 @@ class ArrangeBar extends StatelessWidget {
       key: const Key('arrange bar'),
       height: WsMetrics.rowHeader,
       color: ws.accentSubtle,
-      padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space4),
+      padding: const .symmetric(horizontal: WsMetrics.space4),
       child: Row(
         children: [
           Icon(LucideIcons.layoutGrid, size: 16, color: ws.accent),
@@ -54,7 +53,7 @@ class ArrangeBar extends StatelessWidget {
             child: Text(
               'Arranging ${titled(title)}',
               maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+              overflow: .ellipsis,
               style: TextStyle(
                 color: ws.accent,
                 fontWeight: WsMetrics.fwSemibold,
@@ -65,10 +64,10 @@ class ArrangeBar extends StatelessWidget {
           const Flexible(flex: 2, child: _Hint()),
           const SizedBox(width: WsMetrics.space3),
           Container(
-            padding: const EdgeInsets.all(2),
+            padding: const .all(2),
             decoration: roundedBox(ws.subtle),
             child: Row(
-              mainAxisSize: MainAxisSize.min,
+              mainAxisSize: .min,
               children: [segment('Desktop', false), segment('Narrow', true)],
             ),
           ),
@@ -85,9 +84,7 @@ class ArrangeBar extends StatelessWidget {
   }
 }
 
-class _Hint extends StatelessWidget {
-  const _Hint();
-
+class const _Hint() extends StatelessWidget {
   static const _text = 'Drag the top handle to move, the right edge to resize';
 
   @override

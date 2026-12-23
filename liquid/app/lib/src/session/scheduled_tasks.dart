@@ -9,11 +9,7 @@ import '../rust/api/scheduled_tasks.dart';
 import 'backend.dart';
 import 'session_state.dart';
 
-class HostTasks {
-  HostTasks(this.address, this.host);
-
-  final String? address;
-  final HostBackend host;
+class HostTasks(final String? address, final HostBackend host) {
   List<BridgeScheduledTask>? tasks;
   String? problem;
   StreamSubscription<Object?>? _heard;
@@ -36,18 +32,17 @@ class HostTasks {
   void _leave() => unawaited(_heard?.cancel());
 }
 
-class ScheduledTasks extends ChangeNotifier {
-  ScheduledTasks(this._state) {
+class ScheduledTasks(final SessionState _state) extends ChangeNotifier {
+  this {
     _hosts.addListener(_update);
     _update();
   }
 
-  final SessionState _state;
   final _followed = <HostTasks>[];
 
   late final _hosts = Listenable.merge([_state.recent, _state.hostProblems]);
 
-  List<HostTasks> get hosts => List.unmodifiable(_followed);
+  List<HostTasks> get hosts => .unmodifiable(_followed);
 
   List<String?> get unconnected => [
     for (final address in _state.hostAddresses)
@@ -106,7 +101,7 @@ class ScheduledTasks extends ChangeNotifier {
         title: task.title!,
         prompt: task.prompt!,
         schedule: task.schedule!,
-        delivery: task.delivery ?? BridgeDelivery.queue,
+        delivery: task.delivery ?? .queue,
         filters: task.filters ?? const [],
         signature: task.signature,
         setup: BridgeTaskSetup(

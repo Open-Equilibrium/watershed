@@ -1,28 +1,21 @@
 import 'dart:math' show atan2, cos, max, min, pi, sin, sqrt;
 import 'dart:ui' show Offset;
 
-enum SnapKind { line, rectangle, ellipse, triangle }
-
-class SnappedShape {
-  const SnappedShape({
-    required this.kind,
-    this.points = const [],
-    this.center = Offset.zero,
-    this.width = 0,
-    this.height = 0,
-    this.rotation = 0,
-  });
-
-  final SnapKind kind;
-
-  final List<Offset> points;
-
-  final Offset center;
-  final double width;
-  final double height;
-
-  final double rotation;
+enum SnapKind() {
+  line,
+  rectangle,
+  ellipse,
+  triangle,
 }
+
+class const SnappedShape({
+  required final SnapKind kind,
+  final List<Offset> points = const [],
+  final Offset center = .zero,
+  final double width = 0,
+  final double height = 0,
+  final double rotation = 0,
+});
 
 const _minLength = 12.0;
 
@@ -50,7 +43,7 @@ SnappedShape? snapShape(List<Offset> points) {
   final gap = (points.last - points.first).distance;
   if (gap < _openShare * diagonal) return _closed(points, diagonal);
   if (gap < _straightShare * length) return null;
-  return SnappedShape(kind: SnapKind.line, points: [points.first, points.last]);
+  return SnappedShape(kind: .line, points: [points.first, points.last]);
 }
 
 SnappedShape? _closed(List<Offset> points, double diagonal) {
@@ -59,11 +52,11 @@ SnappedShape? _closed(List<Offset> points, double diagonal) {
   if (hull.length < 3 || _area(points) < _solidShare * hullArea) return null;
   final corners = _simplifyRing(hull, _simplifyShare * diagonal);
   if (corners.length == 3 && _area(corners) >= _fillShare * hullArea) {
-    return SnappedShape(kind: SnapKind.triangle, points: corners);
+    return SnappedShape(kind: .triangle, points: corners);
   }
   final box = _minAreaBox(hull);
   if (hullArea >= _fillShare * box.width * box.height) {
-    return _boxShape(SnapKind.rectangle, box);
+    return _boxShape(.rectangle, box);
   }
   return _ellipse(points);
 }
@@ -92,7 +85,7 @@ SnappedShape? _ellipse(List<Offset> points) {
     error += (sqrt(u * u + v * v) - 1).abs();
   }
   if (error / points.length > _ellipseError) return null;
-  return _boxShape(SnapKind.ellipse, box);
+  return _boxShape(.ellipse, box);
 }
 
 SnappedShape _boxShape(SnapKind kind, _Box box) {

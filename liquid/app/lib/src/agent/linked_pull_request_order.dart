@@ -3,14 +3,11 @@ import 'package:flutter/foundation.dart';
 import '../rust/api/git.dart';
 import 'pull_request_order.dart';
 
-enum LinkedSort {
+enum LinkedSort(final String label) {
   ready('Merge readiness'),
   blocked('Blocked on me'),
   updated('Recently updated'),
-  number('Number');
-
-  const LinkedSort(this.label);
-  final String label;
+  number('Number'),
 }
 
 typedef LinkedLine = ({BridgeLinkedPullRequest link, int depth, int stack});
@@ -67,19 +64,17 @@ List<LinkedChain> linkedChains(List<BridgeLinkedPullRequest> links) {
 }
 
 List<LinkedLine> sortLinkedChains(List<LinkedChain> chains, LinkedSort sort) {
-  if (sort == LinkedSort.updated) return [for (final chain in chains) ...chain];
+  if (sort == .updated) return [for (final chain in chains) ...chain];
   int rankOf(LinkedLine line) => switch (sort) {
-    LinkedSort.number => line.link.key.number,
-    LinkedSort.blocked => authorPriority(line.link.pullRequest),
+    .number => line.link.key.number,
+    .blocked => authorPriority(line.link.pullRequest),
     _ => mergeReadiness(line.link.pullRequest),
   };
   final ranked = [
     for (final chain in chains)
       (
         chain: chain,
-        repository: sort == LinkedSort.number
-            ? repositoryKey(chain.first.link.key)
-            : '',
+        repository: sort == .number ? repositoryKey(chain.first.link.key) : '',
         rank: chain.map(rankOf).reduce((a, b) => a < b ? a : b),
       ),
   ];

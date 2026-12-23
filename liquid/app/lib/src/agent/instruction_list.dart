@@ -9,22 +9,14 @@ import 'set_rules.dart';
 
 typedef SourceOpener = VoidCallback? Function(BridgeInstructionSource source);
 
-class InstructionList extends StatelessWidget {
-  const InstructionList({
-    super.key = const Key('instruction list'),
-    required this.thread,
-    required this.divided,
-    this.openerOf,
-    this.agentRow,
-    this.agentText,
-  });
-
-  final ThreadSession thread;
-  final bool divided;
-  final SourceOpener? openerOf;
-  final Widget? agentRow;
-  final Widget? agentText;
-
+class const InstructionList({
+  super.key = const Key('instruction list'),
+  required final ThreadSession thread,
+  required final bool divided,
+  final SourceOpener? openerOf,
+  final Widget? agentRow,
+  final Widget? agentText,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final sources = thread.tools.instructions;
@@ -42,7 +34,7 @@ class InstructionList extends StatelessWidget {
       ];
     }
 
-    final every = group(BridgeInstructionOrigin.everyAgent, 'Every agent');
+    final every = group(.everyAgent, 'Every agent');
     return CardSection(
       divided: divided,
       children: [
@@ -52,14 +44,10 @@ class InstructionList extends StatelessWidget {
             instance != null &&
             !sharesHome(thread.providers.value, instance))
           const _Note('Claude Code and Codex only'),
-        ...group(BridgeInstructionOrigin.project, 'This project'),
+        ...group(.project, 'This project'),
         ?agentRow,
         if (agentRow != null &&
-            sources.any(
-              (source) =>
-                  source.origin == BridgeInstructionOrigin.agent &&
-                  source.changed,
-            ))
+            sources.any((source) => source.origin == .agent && source.changed))
           const _Changed(),
         ?agentText,
       ],
@@ -84,8 +72,8 @@ class InstructionList extends StatelessWidget {
           child: Text(
             source.name,
             maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.end,
+            overflow: .ellipsis,
+            textAlign: .end,
             style: smallStyle(
               open == null ? context.ws.textFaint : context.ws.accent,
             ),
@@ -96,20 +84,16 @@ class InstructionList extends StatelessWidget {
   }
 }
 
-class _Changed extends _Note {
-  const _Changed() : super('Changed since this thread started');
+class const _Changed() extends _Note {
+  this : super('Changed since this thread started');
 }
 
-class _Note extends StatelessWidget {
-  const _Note(this.text);
-
-  final String text;
-
+class const _Note(final String text) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Transform.translate(
     offset: const Offset(0, -WsMetrics.space1),
     child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 10),
+      padding: const .symmetric(horizontal: 10),
       child: Text(text, style: smallStyle(context.ws.textMuted)),
     ),
   );

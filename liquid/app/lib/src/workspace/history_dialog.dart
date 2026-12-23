@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 import '../after_build.dart';
@@ -32,26 +31,26 @@ String dayOf(DateTime at, DateTime now) {
 
 String whenOf(int at) {
   final time = DateTime.fromMillisecondsSinceEpoch(at);
-  return '${dayOf(time, DateTime.now())} ${formatClock(time)}';
+  return '${dayOf(time, .now())} ${formatClock(time)}';
 }
 
 DateTime timeOf(BridgeEntry entry) =>
-    DateTime.fromMillisecondsSinceEpoch(entry.at.toInt());
+    .fromMillisecondsSinceEpoch(entry.at.toInt());
 
 String actorName(
   WorkspaceState state,
   BridgeActor actor,
   List<HostAgent> agents,
 ) => switch (actor.kind) {
-  BridgeActorKind.person => 'You',
-  BridgeActorKind.automation =>
+  .person => 'You',
+  .automation =>
     state.automations.value
             .where((automation) => automation.id == actor.id)
             .firstOrNull
             ?.setup
             .name ??
         'An Automation',
-  BridgeActorKind.agent => '${agentName(state, actor, agents)} for you',
+  .agent => '${agentName(state, actor, agents)} for you',
 };
 
 String agentName(
@@ -74,31 +73,24 @@ String _lowerFirst(String text) =>
     text.isEmpty ? text : '${text[0].toLowerCase()}${text.substring(1)}';
 
 String originName(BridgeOrigin origin) => switch (origin) {
-  BridgeOrigin.app => 'App',
-  BridgeOrigin.api => 'API',
-  BridgeOrigin.automation => 'Automation',
-  BridgeOrigin.cli => 'CLI',
+  .app => 'App',
+  .api => 'API',
+  .automation => 'Automation',
+  .cli => 'CLI',
 };
 
-class HistoryDialog extends StatefulWidget {
-  const HistoryDialog({
-    super.key,
-    required this.state,
-    required this.agents,
-    required this.onClose,
-    this.block,
-  });
-
-  final WorkspaceState state;
-  final List<HostAgent> agents;
-  final VoidCallback onClose;
-  final HistoryShown? block;
-
+class const HistoryDialog({
+  super.key,
+  required final WorkspaceState state,
+  required final List<HostAgent> agents,
+  required final VoidCallback onClose,
+  final HistoryShown? block,
+}) extends StatefulWidget {
   @override
   State<HistoryDialog> createState() => _HistoryDialogState();
 }
 
-class _HistoryDialogState extends State<HistoryDialog> {
+class _HistoryDialogState() extends State<HistoryDialog> {
   final _entries = <BridgeEntry>[];
   BridgeEntry? _chosen;
   List<BridgeObjectChange> _changes = const [];
@@ -255,11 +247,11 @@ class _HistoryDialogState extends State<HistoryDialog> {
         child: FloatingPanel(
           key: const Key('history'),
           width: historyWidth,
-          constraints: const BoxConstraints.tightFor(height: 640),
+          constraints: const .tightFor(height: 640),
           child: Material(
-            type: MaterialType.transparency,
+            type: .transparency,
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+              crossAxisAlignment: .stretch,
               children: [
                 DialogHeader(
                   title: const Text('History'),
@@ -268,7 +260,7 @@ class _HistoryDialogState extends State<HistoryDialog> {
                 ),
                 Expanded(
                   child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    crossAxisAlignment: .stretch,
                     children: [
                       SizedBox(width: 430, child: _list(context)),
                       VerticalDivider(width: 1, color: ws.border),
@@ -304,12 +296,12 @@ class _HistoryDialogState extends State<HistoryDialog> {
           MenuRow.custom(child: child, onTap: () => pick(choose)),
       ],
       child: Padding(
-        padding: const EdgeInsets.symmetric(
+        padding: const .symmetric(
           horizontal: WsMetrics.space2,
           vertical: WsMetrics.space1,
         ),
         child: Row(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisSize: .min,
           spacing: WsMetrics.space1,
           children: [
             Text(label, style: const TextStyle(fontSize: WsMetrics.fsCompact)),
@@ -419,7 +411,7 @@ class _HistoryDialogState extends State<HistoryDialog> {
         day = shown;
         rows.add(
           Padding(
-            padding: const EdgeInsets.fromLTRB(
+            padding: const .fromLTRB(
               WsMetrics.space4,
               WsMetrics.space4,
               WsMetrics.space4,
@@ -443,10 +435,10 @@ class _HistoryDialogState extends State<HistoryDialog> {
       );
     }
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.all(WsMetrics.space3),
+          padding: const .all(WsMetrics.space3),
           child: _filters(context),
         ),
         Divider(height: 1, color: ws.border),
@@ -497,13 +489,13 @@ class _HistoryDialogState extends State<HistoryDialog> {
       (
         'By',
         '${byLine(_state, entry, widget.agents)}, ${switch (entry.origin) {
-          BridgeOrigin.app => 'in the app',
-          BridgeOrigin.api => 'through the API',
-          BridgeOrigin.automation => 'as an Automation',
-          BridgeOrigin.cli => 'from the CLI',
+          .app => 'in the app',
+          .api => 'through the API',
+          .automation => 'as an Automation',
+          .cli => 'from the CLI',
         }}',
       ),
-      ('When', '${dayOf(at, DateTime.now())} ${formatClock(at)}'),
+      ('When', '${dayOf(at, .now())} ${formatClock(at)}'),
       ('Allowed by', entry.allowedBy),
       if (pageTitle != null) ('On', titled(pageTitle)),
       if (entry.quiet)
@@ -515,10 +507,10 @@ class _HistoryDialogState extends State<HistoryDialog> {
     ];
     return ListView(
       key: const Key('history detail'),
-      padding: const EdgeInsets.all(WsMetrics.space6),
+      padding: const .all(WsMetrics.space6),
       children: [
         Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: .start,
           spacing: WsMetrics.space3,
           children: [
             Expanded(
@@ -557,7 +549,7 @@ class _HistoryDialogState extends State<HistoryDialog> {
         const SizedBox(height: WsMetrics.space5),
         for (final (label, value) in facts)
           Padding(
-            padding: const EdgeInsets.only(bottom: WsMetrics.space2),
+            padding: const .only(bottom: WsMetrics.space2),
             child: Row(
               children: [
                 SizedBox(
@@ -574,7 +566,7 @@ class _HistoryDialogState extends State<HistoryDialog> {
         ],
         if (entry.purged || (!entry.revertable && !entry.undone))
           Padding(
-            padding: const EdgeInsets.only(top: WsMetrics.space4),
+            padding: const .only(top: WsMetrics.space4),
             child: Text(
               entry.purged
                   ? 'Its content was deleted for good, so it cannot be reverted.'
@@ -584,7 +576,7 @@ class _HistoryDialogState extends State<HistoryDialog> {
           ),
         if (entry.undone)
           Padding(
-            padding: const EdgeInsets.only(top: WsMetrics.space4),
+            padding: const .only(top: WsMetrics.space4),
             child: Text(
               'Undone by a later entry.',
               style: smallStyle(ws.textFaint),
@@ -595,21 +587,13 @@ class _HistoryDialogState extends State<HistoryDialog> {
   }
 }
 
-class _EntryRow extends StatelessWidget {
-  const _EntryRow({
-    required this.entry,
-    required this.chosen,
-    required this.by,
-    required this.review,
-    required this.onTap,
-  });
-
-  final BridgeEntry entry;
-  final bool chosen;
-  final String by;
-  final String? review;
-  final VoidCallback onTap;
-
+class const _EntryRow({
+  required final BridgeEntry entry,
+  required final bool chosen,
+  required final String by,
+  required final String? review,
+  required final VoidCallback onTap,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -617,7 +601,7 @@ class _EntryRow extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.fromLTRB(
+        padding: const .fromLTRB(
           WsMetrics.space4,
           WsMetrics.space2,
           WsMetrics.space3,
@@ -625,7 +609,7 @@ class _EntryRow extends StatelessWidget {
         ),
         decoration: ruledBox(ws, chosen ? ws.selected : null),
         child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: .start,
           children: [
             SizedBox(
               width: 48,
@@ -633,13 +617,13 @@ class _EntryRow extends StatelessWidget {
             ),
             Expanded(
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: .start,
                 spacing: 2,
                 children: [
                   Text(
                     entry.title,
                     maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
+                    overflow: .ellipsis,
                     style: TextStyle(
                       color: entry.purged || entry.undone
                           ? ws.textFaint
@@ -653,14 +637,14 @@ class _EntryRow extends StatelessWidget {
                         child: Text(
                           '$by · ${originName(entry.origin)}',
                           maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                          overflow: .ellipsis,
                           style: faint,
                         ),
                       ),
                       if (entry.undone) Text('Undone', style: faint),
                       if (review case final review?)
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          padding: const .symmetric(horizontal: 6),
                           decoration: roundedBox(
                             entry.toReview ? ws.accentSubtle : ws.subtle,
                           ),
@@ -683,13 +667,9 @@ class _EntryRow extends StatelessWidget {
   }
 }
 
-class UndoIntent extends Intent {
-  const UndoIntent();
-}
+class const UndoIntent() extends Intent;
 
-class RedoIntent extends Intent {
-  const RedoIntent();
-}
+class const RedoIntent() extends Intent;
 
 Widget changeRow(
   BuildContext context,
@@ -699,9 +679,9 @@ Widget changeRow(
   final ws = context.ws;
   final before = change.before;
   return Padding(
-    padding: const EdgeInsets.only(bottom: WsMetrics.space2),
+    padding: const .only(bottom: WsMetrics.space2),
     child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         Text(change.kind, style: smallStyle(ws.textMuted)),
         if (!back) Text(change.after ?? 'Deleted'),
@@ -720,24 +700,17 @@ Widget changeRow(
 
 typedef _Reverting = ({String action, String? later});
 
-class _RevertDialog extends StatefulWidget {
-  const _RevertDialog({
-    required this.state,
-    required this.entry,
-    required this.changes,
-    required this.onDone,
-  });
-
-  final WorkspaceState state;
-  final BridgeEntry entry;
-  final List<BridgeObjectChange> changes;
-  final VoidCallback onDone;
-
+class const _RevertDialog({
+  required final WorkspaceState state,
+  required final BridgeEntry entry,
+  required final List<BridgeObjectChange> changes,
+  required final VoidCallback onDone,
+}) extends StatefulWidget {
   @override
   State<_RevertDialog> createState() => _RevertDialogState();
 }
 
-class _RevertDialogState extends State<_RevertDialog> {
+class _RevertDialogState() extends State<_RevertDialog> {
   Future<BridgeReverted?>? _reverting;
 
   void _revert() {
@@ -832,16 +805,12 @@ class _RevertDialogState extends State<_RevertDialog> {
   }
 }
 
-class LiveFocusNode extends FocusNode {
-  LiveFocusNode({super.debugLabel, super.onKeyEvent});
-}
+class LiveFocusNode({super.debugLabel, super.onKeyEvent}) extends FocusNode;
 
-class _HistoryAction<T extends Intent> extends Action<T> {
-  _HistoryAction(this.run, this.active);
-
-  final Future<void> Function() run;
-  final bool Function() active;
-
+class _HistoryAction<T extends Intent>(
+  final Future<void> Function() run,
+  final bool Function() active,
+) extends Action<T> {
   @override
   bool isEnabled(T intent) {
     if (!active()) return false;
@@ -858,18 +827,12 @@ class _HistoryAction<T extends Intent> extends Action<T> {
   }
 }
 
-class UndoScope extends StatelessWidget {
-  const UndoScope({
-    super.key,
-    required this.state,
-    required this.active,
-    required this.child,
-  });
-
-  final WorkspaceState? state;
-  final bool Function() active;
-  final Widget child;
-
+class const UndoScope({
+  super.key,
+  required final WorkspaceState? state,
+  required final bool Function() active,
+  required final Widget child,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = this.state;
@@ -877,9 +840,8 @@ class UndoScope extends StatelessWidget {
     bool paged() => active() && state.open.value != null;
     return Shortcuts(
       shortcuts: const {
-        SingleActivator(LogicalKeyboardKey.keyZ, meta: true): UndoIntent(),
-        SingleActivator(LogicalKeyboardKey.keyZ, meta: true, shift: true):
-            RedoIntent(),
+        SingleActivator(.keyZ, meta: true): UndoIntent(),
+        SingleActivator(.keyZ, meta: true, shift: true): RedoIntent(),
       },
       child: Actions(
         actions: {

@@ -31,11 +31,11 @@ CopyReference? copyReference(SessionState state, RightPanels? panels) {
       if (address.isNotEmpty) return known('browser URL', address);
     case FilePanelTab(path: final file):
       return path('file path', file);
-    case SinglePanelTab(kind: PanelKind.files):
+    case SinglePanelTab(kind: .files):
       return path('folder path', null);
-    case SinglePanelTab(kind: PanelKind.pullRequest):
+    case SinglePanelTab(kind: .pullRequest):
       return pullRequest == null ? null : known('PR link', pullRequest);
-    case SinglePanelTab(kind: PanelKind.diff):
+    case SinglePanelTab(kind: .diff):
       if (thread.diff.scope.value case OneCommit(:final sha)) {
         return known('commit SHA', sha);
       }
@@ -62,11 +62,8 @@ Future<void> copyAndTell(SessionState state, CopyReference reference) async {
   try {
     await Clipboard.setData(ClipboardData(text: await text()));
   } on Object {
-    state.notify(NoticeLevel.error, 'Failed to copy $name');
+    state.notify(.error, 'Failed to copy $name');
     return;
   }
-  state.notify(
-    NoticeLevel.info,
-    '${name[0].toUpperCase()}${name.substring(1)} copied',
-  );
+  state.notify(.info, '${name[0].toUpperCase()}${name.substring(1)} copied');
 }

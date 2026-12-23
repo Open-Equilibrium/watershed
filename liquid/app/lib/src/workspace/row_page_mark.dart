@@ -4,11 +4,8 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
-class RowPageMark extends StatelessWidget {
-  const RowPageMark({super.key, this.size = 14});
-
-  final double size;
-
+class const RowPageMark({super.key, final double size = 14})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Tooltip(
     message: 'Has a Page',
@@ -16,18 +13,12 @@ class RowPageMark extends StatelessWidget {
   );
 }
 
-class RowTitle extends StatelessWidget {
-  const RowTitle({
-    super.key,
-    required this.page,
-    required this.child,
-    this.onOpen,
-  });
-
-  final bool page;
-  final Widget child;
-  final VoidCallback? onOpen;
-
+class const RowTitle({
+  super.key,
+  required final bool page,
+  required final Widget child,
+  final VoidCallback? onOpen,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => page || onOpen != null
       ? Row(
@@ -46,11 +37,7 @@ class RowTitle extends StatelessWidget {
       : child;
 }
 
-class _OpenRow extends StatelessWidget {
-  const _OpenRow(this.onOpen);
-
-  final VoidCallback onOpen;
-
+class const _OpenRow(final VoidCallback onOpen) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -58,14 +45,14 @@ class _OpenRow extends StatelessWidget {
       button: true,
       child: GestureDetector(
         key: const Key('open row'),
-        behavior: HitTestBehavior.opaque,
+        behavior: .opaque,
         onTap: onOpen,
         child: Container(
           height: 22,
-          padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
+          padding: const .symmetric(horizontal: WsMetrics.space2),
           decoration: roundedBox(ws.surface, border: ws.borderStrong),
           child: Row(
-            mainAxisSize: MainAxisSize.min,
+            mainAxisSize: .min,
             children: [
               Icon(LucideIcons.maximize2, size: 12, color: ws.text),
               const SizedBox(width: WsMetrics.space1),

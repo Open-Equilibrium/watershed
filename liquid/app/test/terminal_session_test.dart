@@ -14,7 +14,7 @@ BridgeTerminalEvent _event(BridgeTerminalKind kind, [String text = '']) =>
       hasRunningSubprocess: false,
     );
 
-class _SizedSession extends FakeSession {
+class _SizedSession() extends FakeSession {
   @override
   Stream<BridgeTerminalEvent> terminalEvents(
     String terminal, {
@@ -41,10 +41,7 @@ void main() {
     addTearDown(terminal.close);
     await terminal.attach();
 
-    session.emitTerminal(
-      'term-1',
-      _event(BridgeTerminalKind.error, 'the shell exited early'),
-    );
+    session.emitTerminal('term-1', _event(.error, 'the shell exited early'));
     await pumpEventQueue();
     expect(reported, hasLength(1));
     expect(reported.single, contains('Terminal 1'));

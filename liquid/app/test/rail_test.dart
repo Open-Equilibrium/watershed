@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/command_center_entry.dart';
 import 'package:liquid/src/agent/layout_settings.dart';
@@ -19,8 +18,8 @@ import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'page_kit.dart';
 
-class _Disk extends SettingsFile {
-  _Disk() : super(File('unused'));
+class _Disk() extends SettingsFile {
+  this : super(File('unused'));
 
   final saves = <Map<String, Object?>>[];
 
@@ -40,7 +39,7 @@ Future<List<String>> _tabRegions(WidgetTester tester) async {
   };
   final visited = <String>[];
   for (var press = 0; press < 80 && visited.lastOrNull != 'content'; press++) {
-    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyEvent(.tab);
     await tester.pumpAndSettle();
     final focus = FocusManager.instance.primaryFocus?.context;
     final region = regions.entries
@@ -225,7 +224,7 @@ void main() {
       tester.renderObject(pool.first),
       paints
         ..circle()
-        ..path(style: PaintingStyle.stroke, color: WsPalette.light.focus),
+        ..path(style: .stroke, color: WsPalette.light.focus),
     );
   });
 }

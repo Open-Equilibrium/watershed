@@ -1,5 +1,4 @@
 import 'package:flutter/gestures.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/command_output.dart';
@@ -68,13 +67,13 @@ void main() {
     Focus.of(tester.element(inside(_handle, find.byType(GestureDetector))))
         .requestFocus();
     await tester.pumpAndSettle();
-    await key(tester, LogicalKeyboardKey.arrowDown);
+    await key(tester, .arrowDown);
     expect(tester.getSize(_box).height, 336);
-    await key(tester, LogicalKeyboardKey.home);
+    await key(tester, .home);
     expect(tester.getSize(_box).height, 16);
-    await key(tester, LogicalKeyboardKey.end);
+    await key(tester, .end);
     expect(tester.getSize(_box).height, 640);
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
     expect(tester.getSize(_box).height, 320);
     expect(
       tester.getSemantics(find.bySemanticsLabel('Resize command output')),

@@ -9,45 +9,33 @@ import '../theme/tumbled.dart';
 
 const double railWidth = 68;
 
-enum RailItem {
-  library('Library', TumbledGlyph.library),
-  messages('Messages', TumbledGlyph.messages),
-  capabilities('Capabilities', TumbledGlyph.capabilities);
-
-  const RailItem(this.label, this.glyph);
-
-  final String label;
-  final TumbledGlyph glyph;
+enum RailItem(final String label, final TumbledGlyph glyph) {
+  library('Library', .library),
+  messages('Messages', .messages),
+  capabilities('Capabilities', .capabilities),
 }
 
-class Rail extends StatelessWidget {
-  const Rail({
-    super.key,
-    required this.items,
-    required this.selected,
-    required this.onSelect,
-    required this.onSettings,
-  });
-
-  final List<RailItem> items;
-  final RailItem selected;
-  final ValueChanged<RailItem> onSelect;
-  final VoidCallback onSettings;
-
+class const Rail({
+  super.key,
+  required final List<RailItem> items,
+  required final RailItem selected,
+  required final ValueChanged<RailItem> onSelect,
+  required final VoidCallback onSettings,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SizedBox(
     width: railWidth,
     child: Padding(
-      padding: const EdgeInsets.only(top: 50, bottom: 10),
+      padding: const .only(top: 50, bottom: 10),
       child: Column(
         spacing: 2,
         children: [
           const Padding(
-            padding: EdgeInsets.only(bottom: 14),
+            padding: .only(bottom: 14),
             child: LiquidMark(size: 26),
           ),
           for (final item in items)
-            if (item != RailItem.capabilities)
+            if (item != .capabilities)
               _RailButton(
                 glyph: item.glyph,
                 label: item.label,
@@ -57,17 +45,17 @@ class Rail extends StatelessWidget {
           const Spacer(),
           if (items.contains(RailItem.capabilities))
             _RailButton(
-              glyph: TumbledGlyph.capabilities,
+              glyph: .capabilities,
               label: RailItem.capabilities.label,
               shown: false,
-              selected: selected == RailItem.capabilities,
-              onPressed: () => onSelect(RailItem.capabilities),
+              selected: selected == .capabilities,
+              onPressed: () => onSelect(.capabilities),
             ),
           _RailButton(
-            glyph: TumbledGlyph.settings,
+            glyph: .settings,
             label: 'Settings',
             shown: false,
-            hint: Keymap.of(context).label(Command.settings),
+            hint: Keymap.of(context).label(.settings),
             onPressed: onSettings,
           ),
         ],
@@ -76,23 +64,14 @@ class Rail extends StatelessWidget {
   );
 }
 
-class _RailButton extends StatelessWidget {
-  const _RailButton({
-    required this.glyph,
-    required this.label,
-    required this.onPressed,
-    this.selected = false,
-    this.shown = true,
-    this.hint,
-  });
-
-  final TumbledGlyph glyph;
-  final String label;
-  final bool selected;
-  final bool shown;
-  final String? hint;
-  final VoidCallback onPressed;
-
+class const _RailButton({
+  required final TumbledGlyph glyph,
+  required final String label,
+  required final VoidCallback onPressed,
+  final bool selected = false,
+  final bool shown = true,
+  final String? hint,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -107,13 +86,13 @@ class _RailButton extends StatelessWidget {
         child: SizedBox(
           width: 58,
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: WsMetrics.space1),
+            padding: const .symmetric(vertical: WsMetrics.space1),
             child: Column(
-              mainAxisSize: MainAxisSize.min,
+              mainAxisSize: .min,
               spacing: 2,
               children: [
                 Stack(
-                  clipBehavior: Clip.none,
+                  clipBehavior: .none,
                   children: [
                     _icon(context, hovered, focused),
                     if (hint case final hint?)
@@ -161,10 +140,10 @@ class _RailButton extends StatelessWidget {
       child: Container(
         width: 42,
         height: 30,
-        alignment: Alignment.center,
+        alignment: .center,
         decoration: BoxDecoration(
           color: hovered ? ws.hover : null,
-          borderRadius: BorderRadius.circular(15),
+          borderRadius: .circular(15),
         ),
         child: Tumbled(
           glyph,
@@ -178,24 +157,20 @@ class _RailButton extends StatelessWidget {
   }
 }
 
-class _PoolPainter extends CustomPainter {
-  const _PoolPainter(this.color);
-
-  final Color color;
-
+class const _PoolPainter(final Color color) extends CustomPainter {
   static const _width = 84.0;
   static const _height = 66.0;
 
   @override
   void paint(Canvas canvas, Size size) {
     const radius = _height / 2;
-    final circle = Rect.fromCircle(center: Offset.zero, radius: radius);
+    final circle = Rect.fromCircle(center: .zero, radius: radius);
     canvas
       ..save()
       ..translate(size.width / 2, size.height / 2)
       ..scale(_width / _height, 1)
       ..drawCircle(
-        Offset.zero,
+        .zero,
         radius,
         Paint()
           ..shader = RadialGradient(colors: [color, color.withValues(alpha: 0)])
@@ -208,12 +183,11 @@ class _PoolPainter extends CustomPainter {
   bool shouldRepaint(_PoolPainter old) => old.color != color;
 }
 
-class SidebarToggle extends StatelessWidget {
-  const SidebarToggle({super.key, required this.shown, required this.onToggle});
-
-  final bool shown;
-  final VoidCallback onToggle;
-
+class const SidebarToggle({
+  super.key,
+  required final bool shown,
+  required final VoidCallback onToggle,
+}) extends StatelessWidget {
   static const _size = 28.0;
 
   @override
@@ -231,12 +205,12 @@ class SidebarToggle extends StatelessWidget {
         child: Container(
           width: _size,
           height: _size,
-          alignment: Alignment.center,
+          alignment: .center,
           decoration: BoxDecoration(
             color: hovered ? ws.hover : null,
-            shape: BoxShape.circle,
+            shape: .circle,
           ),
-          child: Tumbled(TumbledGlyph.sidebar, color: ws.textMuted),
+          child: Tumbled(.sidebar, color: ws.textMuted),
         ),
       ),
     );

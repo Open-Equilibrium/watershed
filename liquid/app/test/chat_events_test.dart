@@ -10,7 +10,7 @@ import 'focus_kit.dart';
 
 BridgeChatEvent _event(
   BridgeChatEventKind kind, {
-  BridgeChatEventState state = BridgeChatEventState.completed,
+  BridgeChatEventState state = .completed,
   String? title,
   String? note,
   String? thread,
@@ -31,7 +31,7 @@ BridgeChatEvent _event(
 );
 
 BridgeTranscriptItem _row(int id, BridgeChatEvent event) =>
-    chatItem(item(id, BridgeItemKind.event, ended: true, event: event), 1, '');
+    chatItem(item(id, .event, ended: true, event: event), 1, '');
 
 void main() {
   setUp(readPlainMarkdown);
@@ -53,18 +53,15 @@ void main() {
         'Context compaction failed  No room',
       ),
       (
-        _event(BridgeChatEventKind.interrupted, note: 'Host restarted'),
+        _event(.interrupted, note: 'Host restarted'),
         'Run interrupted  Host restarted',
       ),
       (
-        _event(BridgeChatEventKind.handoff, from: ['opus'], to: 'sonnet'),
+        _event(.handoff, from: ['opus'], to: 'sonnet'),
         'Context handoff  opus → sonnet',
       ),
-      (
-        _event(BridgeChatEventKind.questions, note: 'Yes'),
-        'Answered questions  Yes',
-      ),
-      (_event(BridgeChatEventKind.other, title: 'new kind'), 'new kind'),
+      (_event(.questions, note: 'Yes'), 'Answered questions  Yes'),
+      (_event(.other, title: 'new kind'), 'new kind'),
     ]) {
       await showChat(
         tester,
@@ -109,25 +106,22 @@ void main() {
       'the done ones but keeps a failed one and a fork', (tester) async {
     BridgeItem agent(int id, String title, BridgeChatEventState state) => item(
       id,
-      BridgeItemKind.event,
-      event: _event(BridgeChatEventKind.subagent, title: title, state: state),
+      .event,
+      event: _event(.subagent, title: title, state: state),
     );
     final chat = await showChat(
       tester,
       transcript: [
         userMessage(1, 'Go'),
-        chatItem(agent(20, 'Docs', BridgeChatEventState.running), 1, ''),
-        chatItem(agent(21, 'Lint', BridgeChatEventState.failed), 1, ''),
-        _row(22, _event(BridgeChatEventKind.fork, thread: 'thread-9')),
+        chatItem(agent(20, 'Docs', .running), 1, ''),
+        chatItem(agent(21, 'Lint', .failed), 1, ''),
+        _row(22, _event(.fork, thread: 'thread-9')),
         reply(1, 'Done'),
       ],
       turns: [runningTurn(1)],
     );
     expectOne(find.text('Running'));
-    await chat.emit(
-      BridgeEventKind.itemUpdated,
-      item: agent(20, 'Docs', BridgeChatEventState.completed),
-    );
+    await chat.emit(.itemUpdated, item: agent(20, 'Docs', .completed));
     expectOne(find.text('Completed'));
     await chat.setTurns([turnOf(1, startedMs: 1000, endedMs: 13000)]);
     expectNone(find.text('Completed'));
@@ -143,14 +137,14 @@ void main() {
       tester,
       transcript: [
         userMessage(1, 'Go'),
-        chatItem(item(20, BridgeItemKind.event, event: event), 1, ''),
+        chatItem(item(20, .event, event: event), 1, ''),
       ],
       turns: [runningTurn(1)],
     );
     const running = BridgeChatEventState.running;
-    await show(_event(BridgeChatEventKind.subagent, state: running));
+    await show(_event(.subagent, state: running));
     expectOne(find.text('Waiting on a subagent'));
-    await show(_event(BridgeChatEventKind.compaction, state: running));
+    await show(_event(.compaction, state: running));
     expectOne(find.text('Compacting context', findRichText: true));
     expectNone(find.text('Thinking'));
   });
@@ -160,7 +154,7 @@ void main() {
       tester,
       transcript: [
         userMessage(1, 'Go'),
-        chatItem(item(13, BridgeItemKind.assistantMessage, ended: true), 1, ''),
+        chatItem(item(13, .assistantMessage, ended: true), 1, ''),
         reply(1, 'Done'),
       ],
     );

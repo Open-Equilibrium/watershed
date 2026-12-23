@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../agent_hosts/agent_hosts.dart';
 import '../controls.dart';
@@ -14,7 +13,11 @@ import '../theme/tokens.g.dart';
 import 'differs.dart';
 import 'sync.dart';
 
-enum HostPartKind { failed, differs, waiting }
+enum HostPartKind() {
+  failed,
+  differs,
+  waiting,
+}
 
 typedef HostPartLabel = ({HostPartKind kind, String text});
 
@@ -22,18 +25,15 @@ HostPartLabel? hostLabel(HostResult result) {
   String who(List<HostState> states) =>
       states.length == 1 ? states.single.name : '${states.length} hosts';
   if (result.failed.isNotEmpty) {
-    return (kind: HostPartKind.failed, text: 'Failed on ${who(result.failed)}');
+    return (kind: .failed, text: 'Failed on ${who(result.failed)}');
   }
   if (result.differs.isNotEmpty) {
-    return (
-      kind: HostPartKind.differs,
-      text: 'Differs on ${who(result.differs)}',
-    );
+    return (kind: .differs, text: 'Differs on ${who(result.differs)}');
   }
   final waiting = result.waiting;
   if (waiting.isEmpty) return null;
   return (
-    kind: HostPartKind.waiting,
+    kind: .waiting,
     text: waiting.length == result.following && waiting.length > 1
         ? 'Waiting for all agent hosts'
         : 'Waiting for ${who(waiting)}',
@@ -75,23 +75,17 @@ String _waitingSpoken(List<HostState> waiting) => [
     if (_why(host) case (:final head, :final tail)) '$head; $tail',
 ].join(' ');
 
-class HostPart extends StatefulWidget {
-  const HostPart({
-    super.key,
-    required this.sync,
-    required this.itemId,
-    this.openAgentHosts,
-  });
-
-  final CapabilitiesSync sync;
-  final String itemId;
-  final VoidCallback? openAgentHosts;
-
+class const HostPart({
+  super.key,
+  required final CapabilitiesSync sync,
+  required final String itemId,
+  final VoidCallback? openAgentHosts,
+}) extends StatefulWidget {
   @override
   State<HostPart> createState() => _HostPartState();
 }
 
-class _HostPartState extends State<HostPart> {
+class _HostPartState() extends State<HostPart> {
   final _popup = OverlayPortalController();
   final _first = FocusNode(debugLabel: 'Host part popup');
   final _tip = GlobalKey<TooltipState>();
@@ -145,7 +139,7 @@ class _HostPartState extends State<HostPart> {
       };
       _started = true;
       _shown = next;
-      if (next == null || next.kind == HostPartKind.waiting) _close();
+      if (next == null || next.kind == .waiting) _close();
     }
     setState(() {});
   }
@@ -225,27 +219,27 @@ class _HostPartState extends State<HostPart> {
     if (block == null || result == null || label == null) return live;
     final ws = context.ws;
     final color = switch (label.kind) {
-      HostPartKind.failed => ws.danger,
-      HostPartKind.differs => ws.warning,
-      HostPartKind.waiting => ws.textMuted,
+      .failed => ws.danger,
+      .differs => ws.warning,
+      .waiting => ws.textMuted,
     };
     final icon = switch (label.kind) {
-      HostPartKind.failed => LucideIcons.circleX,
-      HostPartKind.differs => LucideIcons.arrowLeftRight,
-      HostPartKind.waiting => LucideIcons.clock,
+      .failed => LucideIcons.circleX,
+      .differs => LucideIcons.arrowLeftRight,
+      .waiting => LucideIcons.clock,
     };
     Widget face(bool hovered, bool focused) => FocusRing(
       shown: focused,
       shape: const StadiumBorder(),
       child: Container(
         height: 24,
-        padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
+        padding: const .symmetric(horizontal: WsMetrics.space2),
         decoration: ShapeDecoration(
           shape: const StadiumBorder(),
           color: hovered || _popup.isShowing ? ws.hoverCard : null,
         ),
         child: Row(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisSize: .min,
           spacing: WsMetrics.space1,
           children: [
             Icon(icon, size: WsMetrics.iconMd, color: color),
@@ -262,7 +256,7 @@ class _HostPartState extends State<HostPart> {
       ),
     );
     final Widget part;
-    if (label.kind == HostPartKind.waiting) {
+    if (label.kind == .waiting) {
       part = _Waiting(
         tipKey: _tip,
         tip: waitingTip(result.waiting),
@@ -275,7 +269,7 @@ class _HostPartState extends State<HostPart> {
         width: 520,
         onTapOutside: (_) => _close(),
         menu: (context) => CallbackShortcuts(
-          bindings: {const Keys(LogicalKeyboardKey.escape).activator: _close},
+          bindings: {const Keys(.escape).activator: _close},
           child: FocusScope(
             child: Semantics(
               scopesRoute: true,
@@ -285,7 +279,7 @@ class _HostPartState extends State<HostPart> {
                   '${widget.sync.displayName(widget.itemId)} ${label.text[0].toLowerCase()}${label.text.substring(1)}',
               child: FloatingPanel(
                 width: 520,
-                padding: const EdgeInsets.fromLTRB(
+                padding: const .fromLTRB(
                   WsMetrics.space4,
                   WsMetrics.space3,
                   WsMetrics.space3,
@@ -305,11 +299,11 @@ class _HostPartState extends State<HostPart> {
       );
     }
     return Row(
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: .min,
       children: [
         ExcludeSemantics(
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space1),
+            padding: const .symmetric(horizontal: WsMetrics.space1),
             child: Text(
               '·',
               style: TextStyle(
@@ -367,19 +361,12 @@ class _HostPartState extends State<HostPart> {
   }
 }
 
-class _Waiting extends StatelessWidget {
-  const _Waiting({
-    required this.tipKey,
-    required this.tip,
-    required this.spoken,
-    required this.face,
-  });
-
-  final GlobalKey<TooltipState> tipKey;
-  final String tip;
-  final String spoken;
-  final Widget Function(bool hovered, bool focused) face;
-
+class const _Waiting({
+  required final GlobalKey<TooltipState> tipKey,
+  required final String tip,
+  required final String spoken,
+  required final Widget Function(bool hovered, bool focused) face,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Tooltip(
     key: tipKey,
@@ -397,17 +384,15 @@ class _Waiting extends StatelessWidget {
   );
 }
 
-class _FocusShows extends StatefulWidget {
-  const _FocusShows({required this.onFocus, required this.builder});
-
-  final VoidCallback onFocus;
-  final Widget Function(bool hovered, bool focused) builder;
-
+class const _FocusShows({
+  required final VoidCallback onFocus,
+  required final Widget Function(bool hovered, bool focused) builder,
+}) extends StatefulWidget {
   @override
   State<_FocusShows> createState() => _FocusShowsState();
 }
 
-class _FocusShowsState extends State<_FocusShows> {
+class _FocusShowsState() extends State<_FocusShows> {
   var _focused = false;
   var _hovered = false;
 

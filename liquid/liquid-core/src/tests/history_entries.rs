@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use super::wander::Wander;
 use super::*;
+use crate::revision::Known;
 use crate::revision::together;
 use crate::{EntryQuery, Operation, ReviewState};
 
@@ -43,7 +44,7 @@ fn computed(w: &mut Workspace<Flaky>, listed: &[ActionId]) -> Vec<Told> {
         let review = waits.or_else(|| kept.get(id).map(|by| ReviewState::Kept((*by).clone())));
         told.push((
             vec![id.clone()],
-            w.title(&action.operation, &titles, &known),
+            w.title(&action.operation, &titles, &mut Known::of(&known)),
             undone.contains(id),
             review,
         ));

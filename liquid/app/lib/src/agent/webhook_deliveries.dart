@@ -36,24 +36,18 @@ Color _color(WsPalette ws, BridgeWebhookDelivery delivery) =>
       _ => ws.textMuted,
     };
 
-class WebhookDeliveriesDialog extends StatefulWidget {
-  const WebhookDeliveriesDialog({
-    super.key,
-    required this.host,
-    required this.task,
-    required this.title,
-  });
-
-  final HostBackend host;
-  final String task;
-  final String title;
-
+class const WebhookDeliveriesDialog({
+  super.key,
+  required final HostBackend host,
+  required final String task,
+  required final String title,
+}) extends StatefulWidget {
   @override
   State<WebhookDeliveriesDialog> createState() =>
       _WebhookDeliveriesDialogState();
 }
 
-class _WebhookDeliveriesDialogState extends State<WebhookDeliveriesDialog> {
+class _WebhookDeliveriesDialogState() extends State<WebhookDeliveriesDialog> {
   late var _listed = widget.host.taskDeliveries(widget.task);
   Future<BridgeWebhookRequest>? _opened;
 
@@ -99,7 +93,7 @@ class _WebhookDeliveriesDialogState extends State<WebhookDeliveriesDialog> {
     Widget Function(T read) build,
   ) => FutureBuilder<T>(
     future: read,
-    builder: (context, read) => read.connectionState != ConnectionState.done
+    builder: (context, read) => read.connectionState != .done
         ? Text(loading, style: _muted)
         : read.hasError
         ? WarningNotice(messageOf(read.error!), danger: true)
@@ -111,16 +105,14 @@ class _WebhookDeliveriesDialogState extends State<WebhookDeliveriesDialog> {
   Widget _list(List<BridgeWebhookDelivery> deliveries) => deliveries.isEmpty
       ? Text('No requests yet.', style: _muted)
       : Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: .stretch,
           children: [
             for (final delivery in deliveries)
               InkWell(
                 key: ValueKey(delivery.id),
                 onTap: () => _open(delivery),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    vertical: WsMetrics.space2,
-                  ),
+                  padding: const .symmetric(vertical: WsMetrics.space2),
                   child: _summary(delivery, [
                     if (delivery.outcome == 'filtered') ?delivery.error,
                     if (delivery.missing.length case final count when count > 0)
@@ -140,7 +132,7 @@ class _WebhookDeliveriesDialogState extends State<WebhookDeliveriesDialog> {
       ),
       Text(delivery.method, style: compactStyle(context.ws.text)),
       if (delivery.receivedMs case final at?)
-        Text(formatAgo(at, DateTime.now()), style: _muted),
+        Text(formatAgo(at, .now()), style: _muted),
       for (final text in more) Text(text, style: _muted),
     ],
   );
@@ -148,7 +140,7 @@ class _WebhookDeliveriesDialogState extends State<WebhookDeliveriesDialog> {
   Widget _request(BridgeWebhookRequest request) {
     final delivery = request.delivery;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       spacing: WsMetrics.space4,
       children: [
         _summary(delivery, [
@@ -192,7 +184,7 @@ class _WebhookDeliveriesDialogState extends State<WebhookDeliveriesDialog> {
   }
 
   Widget _block(String title, String text) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
+    crossAxisAlignment: .stretch,
     spacing: WsMetrics.space1,
     children: [
       Text(title, style: _muted),

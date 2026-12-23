@@ -24,13 +24,11 @@ const _habits = BridgeAppEntry(
 
 const _here = fakeEnvironment;
 
-class _Chat {
-  _Chat(this.kit, this.host, this.state);
-
-  final PageKit kit;
-  final FakeAgentHost host;
-  final SessionState state;
-}
+class _Chat(
+  final PageKit kit,
+  final FakeAgentHost host,
+  final SessionState state,
+);
 
 BridgeAgentGrant _grant(
   String thread,
@@ -60,7 +58,7 @@ BridgeProposal _proposal(
   host: host,
   id: id,
   actor: const BridgeActor(
-    kind: BridgeActorKind.agent,
+    kind: .agent,
     id: 'agent-scribe',
     person: 'Benedikt',
   ),
@@ -81,7 +79,7 @@ BridgeApp _checkedDraft(
     host: host,
     files: const [],
     check: 'built, 3 actions and 5 clicks passed on test data',
-    author: BridgeActor(kind: BridgeActorKind.person, id: 'benedikt'),
+    author: BridgeActor(kind: .person, id: 'benedikt'),
     thread: thread,
     changes: const [],
     connections: connections,
@@ -91,7 +89,7 @@ BridgeApp _checkedDraft(
       number: 1,
       action: 'first',
       at: 0,
-      author: BridgeActor(kind: BridgeActorKind.person, id: 'benedikt'),
+      author: BridgeActor(kind: .person, id: 'benedikt'),
       summary: 'First version',
       inUse: true,
     ),
@@ -153,8 +151,8 @@ void main() {
       final chat = await _chat(
         tester,
         grants: [
-          _grant('thread-scribe', BridgeGrantState.requested),
-          _grant('thread-other', BridgeGrantState.requested),
+          _grant('thread-scribe', .requested),
+          _grant('thread-other', .requested),
         ],
       );
 
@@ -188,7 +186,7 @@ void main() {
     (tester) async {
       final chat = await _chat(
         tester,
-        grants: [_grant('thread-scribe', BridgeGrantState.requested)],
+        grants: [_grant('thread-scribe', .requested)],
       );
 
       await tap(tester, find.text('Deny'));
@@ -204,9 +202,7 @@ void main() {
     (tester) async {
       final chat = await _chat(
         tester,
-        grants: [
-          _grant('thread-scribe', BridgeGrantState.allowed, role: canEdit),
-        ],
+        grants: [_grant('thread-scribe', .allowed, role: canEdit)],
       );
       expectOne(find.text('Allowed as Can edit · while this thread runs'));
 
@@ -230,13 +226,13 @@ void main() {
             'proposal-1',
             'thread-scribe',
             'Delete the Page “Lisbon”',
-            sensitive: BridgeSensitive.deletion,
+            sensitive: .deletion,
           ),
           _proposal(
             'proposal-2',
             'thread-other',
             'Delete the Page “Porto”',
-            sensitive: BridgeSensitive.deletion,
+            sensitive: .deletion,
           ),
         ],
       );
@@ -303,8 +299,8 @@ void main() {
       final chat = await _chat(
         tester,
         grants: [
-          _grant('thread-scribe', BridgeGrantState.requested, host: 'laptop'),
-          _grant('thread-scribe', BridgeGrantState.requested, host: ''),
+          _grant('thread-scribe', .requested, host: 'laptop'),
+          _grant('thread-scribe', .requested, host: ''),
         ],
         proposals: [
           _proposal(
@@ -328,8 +324,8 @@ void main() {
       expectNone(find.text('Discard'));
 
       chat.kit.fake
-        ..agentGrants = [_grant('thread-scribe', BridgeGrantState.requested)]
-        ..announce(const BridgeResource(kind: BridgeResourceKind.workspace));
+        ..agentGrants = [_grant('thread-scribe', .requested)]
+        ..announce(const BridgeResource(kind: .workspace));
       await tester.pumpAndSettle();
       expectOne(find.text('scribe wants to work in your Workspace'));
     },
@@ -340,10 +336,8 @@ void main() {
     (tester) async {
       final chat = await _chat(tester);
       chat.kit.fake
-        ..agentGrants = [
-          _grant('thread-scribe', BridgeGrantState.requested, host: 'laptop'),
-        ]
-        ..announce(const BridgeResource(kind: BridgeResourceKind.workspace));
+        ..agentGrants = [_grant('thread-scribe', .requested, host: 'laptop')]
+        ..announce(const BridgeResource(kind: .workspace));
       await tester.pumpAndSettle();
 
       final notice = chat.state.notices.value.single;

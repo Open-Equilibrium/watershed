@@ -4,6 +4,7 @@ use std::sync::Arc;
 use automerge::{AutoCommit, ChangeHash, ROOT, ReadDoc};
 
 use crate::model::{self, BLOCKS, DELETED, PAGES, TEXT};
+use crate::revision::Known;
 use crate::revision_changes::{object, paths};
 
 const ROWS: &str = "rows";
@@ -227,7 +228,7 @@ impl<S: Store> Workspace<S> {
 
     pub fn to_review(&mut self) -> Result<Vec<Pending>, Error> {
         let titles = self.page_titles()?;
-        let known = HashMap::new();
+        let mut known = Known::default();
         let mut pending = Vec::new();
         let mut showing: HashMap<BlockId, Vec<PageId>> = HashMap::new();
         for action in self.pending()? {
@@ -264,7 +265,7 @@ impl<S: Store> Workspace<S> {
                 }
             }
             pending.push(Pending {
-                title: self.title(&action.operation, &titles, &known),
+                title: self.title(&action.operation, &titles, &mut known),
                 action: action.id.clone(),
                 at: action.at,
                 actor: action.actor.clone(),

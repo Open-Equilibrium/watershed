@@ -22,9 +22,9 @@ void main() {
     await tester.tap(section(index));
     await tester.pump();
     await place(tester, index, (para: 0, offset: offset));
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-    await key(tester, LogicalKeyboardKey.keyV);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyDownEvent(.metaLeft);
+    await key(tester, .keyV);
+    await tester.sendKeyUpEvent(.metaLeft);
     await tester.pumpAndSettle();
   }
 
@@ -101,7 +101,7 @@ void main() {
       const TextPart('The castle:'),
       const TextPart('After'),
     ]);
-    clipboard = Pasted(image: Uint8List.fromList([1, 2, 3]));
+    clipboard = Pasted(image: .fromList([1, 2, 3]));
     await paste(tester, 0, 11);
     expect(kinds(), [
       BridgeBlockKind.section,
@@ -133,9 +133,9 @@ void main() {
     await tester.tap(section(0));
     await tester.pump();
     await place(tester, 0, (para: 0, offset: 13));
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-    await key(tester, LogicalKeyboardKey.keyV);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyDownEvent(.metaLeft);
+    await key(tester, .keyV);
+    await tester.sendKeyUpEvent(.metaLeft);
     await tester.tap(find.byKey(const Key('page-title')));
     await tester.pump();
     read.complete(const Pasted(code: 'share()'));

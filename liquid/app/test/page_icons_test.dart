@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/agent/sidebar.dart';
 
 import 'focus_kit.dart';
@@ -15,7 +14,7 @@ void main() {
     await kit.show(tester, const [TextPart('October')]);
     List<String?> icons() => [
       for (final mutation in kit.fake.applied)
-        if (mutation.kind == BridgeMutationKind.setPageIcon) mutation.text,
+        if (mutation.kind == .setPageIcon) mutation.text,
     ];
 
     await tap(tester, find.byKey(const Key('add page icon')));

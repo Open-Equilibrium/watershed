@@ -130,7 +130,7 @@ fn a_table_reads_in_one_walk_what_its_rows_read_one_by_one() {
         .map(|row| RowId::stored(&format!("row {row}")))
         .collect();
     let mut filled = 0;
-    for seed in 0..10 {
+    for seed in 0..30 {
         let mut dice = Dice(seed);
         let mut here = table();
         let mut there = crate::model::load(&here.save(), &ActorId::random()).unwrap();

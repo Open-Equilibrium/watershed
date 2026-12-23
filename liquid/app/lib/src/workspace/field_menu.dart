@@ -15,7 +15,11 @@ import 'field_panel.dart';
 import 'formula_field.dart';
 import 'formula_text.dart';
 
-enum _Open { kind, format, options }
+enum _Open() {
+  kind,
+  format,
+  options,
+}
 
 const _typeChoices = [
   BridgeFieldKind.text,
@@ -27,38 +31,24 @@ const _typeChoices = [
 
 const _currencies = ['USD', 'EUR', 'GBP'];
 
-class FieldMenu extends StatefulWidget {
-  const FieldMenu({
-    super.key,
-    required this.field,
-    required this.name,
-    required this.onClose,
-    required this.onDelete,
-    required this.onOption,
-    required this.onRemoveOption,
-    required this.onKind,
-    required this.onFormat,
-    this.formula,
-  });
-
-  final BridgeField field;
-
-  final FieldFormula? formula;
-
-  final TextEditingController name;
-
-  final void Function({bool drop}) onClose;
-  final VoidCallback onDelete;
-  final void Function(BridgeOption option, String name, int color) onOption;
-  final void Function(BridgeOption option) onRemoveOption;
-  final ValueChanged<BridgeFieldKind> onKind;
-  final ValueChanged<BridgeNumberFormat> onFormat;
-
+class const FieldMenu({
+  super.key,
+  required final BridgeField field,
+  required final TextEditingController name,
+  required final void Function({bool drop}) onClose,
+  required final VoidCallback onDelete,
+  required final void Function(BridgeOption option, String name, int color)
+  onOption,
+  required final void Function(BridgeOption option) onRemoveOption,
+  required final ValueChanged<BridgeFieldKind> onKind,
+  required final ValueChanged<BridgeNumberFormat> onFormat,
+  final FieldFormula? formula,
+}) extends StatefulWidget {
   @override
   State<FieldMenu> createState() => _FieldMenuState();
 }
 
-class _FieldMenuState extends State<FieldMenu> {
+class _FieldMenuState() extends State<FieldMenu> {
   late final _focus = FocusNode(debugLabel: 'Field menu', onKeyEvent: _key);
 
   var _deleting = false;
@@ -126,7 +116,7 @@ class _FieldMenuState extends State<FieldMenu> {
     final format =
         widget.field.format ??
         const BridgeNumberFormat(
-          style: BridgeNumberStyle.plain,
+          style: .plain,
           currency: '',
           decimals: null,
           thousands: true,
@@ -145,9 +135,9 @@ class _FieldMenuState extends State<FieldMenu> {
       thousands: thousands ?? format.thousands,
     );
     String styleLabel() => switch (style) {
-      BridgeNumberStyle.plain => 'Number',
-      BridgeNumberStyle.percent => 'Percent',
-      BridgeNumberStyle.currency => format.currency,
+      .plain => 'Number',
+      .percent => 'Percent',
+      .currency => format.currency,
     };
     final decimals = format.decimals;
     return [
@@ -156,31 +146,29 @@ class _FieldMenuState extends State<FieldMenu> {
         icon: LucideIcons.hash,
         label: 'Format',
         detail: styleLabel(),
-        checked: _open == _Open.format,
-        onTap: () => _toggle(_Open.format),
+        checked: _open == .format,
+        onTap: () => _toggle(.format),
       ),
-      if (_open == _Open.format) ...[
+      if (_open == .format) ...[
         MenuRow(
           key: const Key('format number'),
           label: 'Number',
-          checked: style == BridgeNumberStyle.plain,
-          onTap: () => widget.onFormat(with_(style: BridgeNumberStyle.plain)),
+          checked: style == .plain,
+          onTap: () => widget.onFormat(with_(style: .plain)),
         ),
         MenuRow(
           key: const Key('format percent'),
           label: 'Percent',
-          checked: style == BridgeNumberStyle.percent,
-          onTap: () => widget.onFormat(with_(style: BridgeNumberStyle.percent)),
+          checked: style == .percent,
+          onTap: () => widget.onFormat(with_(style: .percent)),
         ),
         for (final code in _currencies)
           MenuRow(
             key: Key('format $code'),
             label: code,
-            checked:
-                style == BridgeNumberStyle.currency && format.currency == code,
-            onTap: () => widget.onFormat(
-              with_(style: BridgeNumberStyle.currency, currency: code),
-            ),
+            checked: style == .currency && format.currency == code,
+            onTap: () =>
+                widget.onFormat(with_(style: .currency, currency: code)),
           ),
         MenuRow(
           key: const Key('format decimals'),
@@ -205,15 +193,15 @@ class _FieldMenuState extends State<FieldMenu> {
   Widget _optionEditor(BuildContext context, BridgeOption option) {
     final ws = context.ws;
     return Padding(
-      padding: const EdgeInsets.all(WsMetrics.space1),
+      padding: const .all(WsMetrics.space1),
       child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: .min,
+        crossAxisAlignment: .stretch,
         children: [
           Container(
             height: WsMetrics.rowMenu,
-            padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
-            alignment: Alignment.centerLeft,
+            padding: const .symmetric(horizontal: WsMetrics.space3),
+            alignment: .centerLeft,
             decoration: roundedBox(
               ws.card,
               border: ws.focus,
@@ -224,7 +212,7 @@ class _FieldMenuState extends State<FieldMenu> {
               controller: _optionName,
               selectAllOnFocus: false,
               style: uiStyle(ws.text),
-              decoration: const InputDecoration.collapsed(hintText: null),
+              decoration: const .collapsed(hintText: null),
               onSubmitted: (name) => widget.onOption(
                 option,
                 name.trim().isEmpty ? option.name : name.trim(),
@@ -233,7 +221,7 @@ class _FieldMenuState extends State<FieldMenu> {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: WsMetrics.space1),
+            padding: const .symmetric(vertical: WsMetrics.space1),
             child: Wrap(
               spacing: WsMetrics.space2,
               runSpacing: WsMetrics.space2,
@@ -241,7 +229,7 @@ class _FieldMenuState extends State<FieldMenu> {
                 for (final (at, tone) in _tones(ws).indexed)
                   GestureDetector(
                     key: Key('option color $at'),
-                    behavior: HitTestBehavior.opaque,
+                    behavior: .opaque,
                     onTap: () => widget.onOption(
                       option,
                       _optionName.text.trim().isEmpty
@@ -254,9 +242,9 @@ class _FieldMenuState extends State<FieldMenu> {
                       height: WsMetrics.iconMd,
                       decoration: BoxDecoration(
                         color: tone,
-                        shape: BoxShape.circle,
+                        shape: .circle,
                         border: at == option.color
-                            ? Border.all(color: ws.text, width: 2)
+                            ? .all(color: ws.text, width: 2)
                             : null,
                       ),
                     ),
@@ -271,20 +259,20 @@ class _FieldMenuState extends State<FieldMenu> {
 
   KeyEventResult _key(FocusNode _, KeyEvent event) {
     if (event is KeyUpEvent || !widget.name.value.composing.isCollapsed) {
-      return KeyEventResult.ignored;
+      return .ignored;
     }
     switch (event.logicalKey) {
-      case LogicalKeyboardKey.arrowDown || LogicalKeyboardKey.arrowUp:
+      case .arrowDown || .arrowUp:
         setState(() => _deleting = !_deleting);
-      case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
+      case .enter || .numpadEnter:
         if (event is KeyRepeatEvent) break;
         _deleting ? widget.onDelete() : widget.onClose();
-      case LogicalKeyboardKey.escape:
+      case .escape:
         widget.onClose(drop: true);
       default:
-        return KeyEventResult.ignored;
+        return .ignored;
     }
-    return KeyEventResult.handled;
+    return .handled;
   }
 
   @override
@@ -295,9 +283,9 @@ class _FieldMenuState extends State<FieldMenu> {
       MenuWidget(
         Container(
           height: WsMetrics.rowMenu,
-          margin: const EdgeInsets.all(WsMetrics.space1),
-          padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
-          alignment: Alignment.centerLeft,
+          margin: const .all(WsMetrics.space1),
+          padding: const .symmetric(horizontal: WsMetrics.space3),
+          alignment: .centerLeft,
           decoration: roundedBox(
             ws.card,
             border: ws.focus,
@@ -308,19 +296,19 @@ class _FieldMenuState extends State<FieldMenu> {
             focusNode: _focus,
             selectAllOnFocus: false,
             style: uiStyle(ws.text),
-            decoration: const InputDecoration.collapsed(hintText: null),
+            decoration: const .collapsed(hintText: null),
           ),
         ),
       ),
       MenuWidget(
         GestureDetector(
           key: const Key('field kind'),
-          behavior: HitTestBehavior.opaque,
-          onTap: _typeChoices.contains(kind) ? () => _toggle(_Open.kind) : null,
+          behavior: .opaque,
+          onTap: _typeChoices.contains(kind) ? () => _toggle(.kind) : null,
           child: _kindRow(context, kind),
         ),
       ),
-      if (_open == _Open.kind)
+      if (_open == .kind)
         for (final choice in _typeChoices)
           MenuRow(
             key: Key('kind ${choice.name}'),
@@ -332,11 +320,10 @@ class _FieldMenuState extends State<FieldMenu> {
               widget.onKind(choice);
             },
           ),
-      if (widget.formula case final formula?
-          when kind == BridgeFieldKind.formula)
+      if (widget.formula case final formula? when kind == .formula)
         MenuWidget(
           Padding(
-            padding: const EdgeInsets.all(WsMetrics.space1),
+            padding: const .all(WsMetrics.space1),
             child: FormulaField(
               key: ValueKey(widget.field.formula),
               formula: widget.field.formula,
@@ -350,19 +337,18 @@ class _FieldMenuState extends State<FieldMenu> {
             ),
           ),
         ),
-      if (kind == BridgeFieldKind.number) ..._formatRows(context),
-      if (kind == BridgeFieldKind.select) ...[
+      if (kind == .number) ..._formatRows(context),
+      if (kind == .select) ...[
         MenuRow(
           key: const Key('field options'),
           icon: LucideIcons.list,
           label: 'Options',
           detail: '${widget.field.options.length}',
-          checked: _open == _Open.options,
-          onTap: () => setState(
-            () => _open = _open == _Open.options ? null : _Open.options,
-          ),
+          checked: _open == .options,
+          onTap: () =>
+              setState(() => _open = _open == .options ? null : .options),
         ),
-        if (_open == _Open.options)
+        if (_open == .options)
           for (final option in widget.field.options) ...[
             _optionRow(context, option),
             if (_editing == option.id) ...[
@@ -398,7 +384,7 @@ class _FieldMenuState extends State<FieldMenu> {
     final ws = context.ws;
     return Container(
       height: WsMetrics.rowMenu,
-      padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+      padding: const .symmetric(horizontal: WsMetrics.space3),
       child: Row(
         spacing: WsMetrics.space3,
         children: [
@@ -442,61 +428,34 @@ Future<bool> confirmDeleteField(
   },
 );
 
-class FieldFormula {
-  const FieldFormula({
-    required this.names,
-    required this.known,
-    required this.linked,
-    required this.write,
-  });
+class const FieldFormula({
+  required final List<String?> names,
+  required final List<Suggestion> Function() known,
+  required final List<Suggestion> Function(String field) linked,
+  required final Future<void> Function(String formula) write,
+});
 
-  final List<String?> names;
-  final List<Suggestion> Function() known;
-  final List<Suggestion> Function(String field) linked;
-  final Future<void> Function(String formula) write;
-}
-
-class FieldMenus extends ChangeNotifier {
-  FieldMenus({
-    required this.fieldOf,
-    required this.fields,
-    required this.table,
-    required this.formula,
-    required this.linked,
-    required this.rename,
-    required this.option,
-    required this.removeOption,
-    required this.kind,
-    required this.format,
-    required this.remove,
-    required this.confirm,
-  });
-
-  final BridgeField? Function(String? id) fieldOf;
-
-  final List<BridgeField> Function() fields;
-
-  final (String, String) Function() table;
-
-  final Future<void> Function(String field, String formula) formula;
-
-  final List<Suggestion> Function(String field) linked;
-
-  final void Function(String field, String name) rename;
-
-  final void Function(String field, String option, String name, int color)
-  option;
-
-  final Future<void> Function(String field, BridgeOption option) removeOption;
-
-  final void Function(String field, BridgeFieldKind kind) kind;
-
-  final void Function(String field, BridgeNumberFormat format) format;
-
-  final Future<void> Function(String field) remove;
-
-  final Future<bool> Function(BridgeField field) confirm;
-
+class FieldMenus({
+  required final BridgeField? Function(String? id) fieldOf,
+  required final List<BridgeField> Function() fields,
+  required final (String, String) Function() table,
+  required final Future<void> Function(String field, String formula) formula,
+  required final List<Suggestion> Function(String field) linked,
+  required final void Function(String field, String name) rename,
+  required final void Function(
+    String field,
+    String option,
+    String name,
+    int color,
+  )
+  option,
+  required final Future<void> Function(String field, BridgeOption option)
+  removeOption,
+  required final void Function(String field, BridgeFieldKind kind) kind,
+  required final void Function(String field, BridgeNumberFormat format) format,
+  required final Future<void> Function(String field) remove,
+  required final Future<bool> Function(BridgeField field) confirm,
+}) extends ChangeNotifier {
   String? open;
 
   final name = TextEditingController();
@@ -512,7 +471,7 @@ class FieldMenus extends ChangeNotifier {
     if (wasOpen) return;
     name.value = TextEditingValue(
       text: field.name,
-      selection: TextSelection.collapsed(offset: field.name.length),
+      selection: .collapsed(offset: field.name.length),
     );
     _opened = field.name;
     open = field.id;

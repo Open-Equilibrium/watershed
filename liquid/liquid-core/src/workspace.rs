@@ -167,6 +167,13 @@ pub(crate) fn header(action: &Action) -> String {
     serde_json::to_string(&Header::of(action)).expect("a serializable header")
 }
 
+fn table_of(document: &Document) -> Option<&BlockId> {
+    match document {
+        Document::Table(table) => Some(table),
+        _ => None,
+    }
+}
+
 impl<S: Store> Workspace<S> {
     pub fn create(owner: PersonId, mut store: S) -> Result<Self, Error> {
         if !store.chunks(&Document::Workspace)?.is_empty() {
@@ -344,26 +351,22 @@ impl<S: Store> Workspace<S> {
             self.docs.keys().partition(|document| {
                 matches!(document, Document::Workspace | Document::Area(_)) || keep(document)
             });
-        if let Some(workspace) = self.docs.get(&Document::Workspace) {
-            let kept: HashSet<&BlockId> = kept
-                .into_iter()
-                .filter_map(|document| match document {
-                    Document::Table(table) => Some(table),
-                    _ => None,
-                })
-                .collect();
+        let kept: HashSet<&BlockId> = kept.into_iter().filter_map(table_of).collect();
+        if !kept.is_empty()
+            && others.iter().any(|document| table_of(document).is_some())
+            && let Some(workspace) = self.docs.get(&Document::Workspace)
+        {
             let linking: HashSet<BlockId> = kept
                 .iter()
                 .flat_map(|table| link_index::linkers(&workspace.doc, table))
                 .collect();
-            others.retain(|document| match document {
-                Document::Table(table) => {
+            others.retain(|document| {
+                table_of(document).is_none_or(|table| {
                     !linking.contains(table)
                         && !link_index::linkers(&workspace.doc, table)
                             .iter()
                             .any(|linker| kept.contains(linker))
-                }
-                _ => true,
+                })
             });
         }
         others.into_iter().cloned().collect()

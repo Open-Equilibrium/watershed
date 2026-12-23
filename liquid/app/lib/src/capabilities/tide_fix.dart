@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../rust/api/capabilities.dart';
 import '../rust/api/capabilities_area.dart';
@@ -22,13 +21,13 @@ String fixRequest(
 
 String sentNotice(String fileName) => '$fileName: sent to agent hosts';
 
-class UnkeptCode extends ValueNotifier<List<BridgeCodeReview>> {
-  UnkeptCode(this.state) : super(const []) {
+class UnkeptCode(final WorkspaceState state)
+    extends ValueNotifier<List<BridgeCodeReview>> {
+  this : super(const []) {
     state.reviews.addListener(_changed);
     unawaited(_read());
   }
 
-  final WorkspaceState state;
   late final _read = Reread(_readUnkept);
   bool _disposed = false;
 
@@ -51,8 +50,8 @@ class UnkeptCode extends ValueNotifier<List<BridgeCodeReview>> {
   }
 }
 
-class CodeReview extends PageReview {
-  CodeReview(WorkspaceState state, String code) : super(state, code, const []);
+class CodeReview(WorkspaceState state, String code) extends PageReview {
+  this : super(state, code, const []);
 
   Map<String, int> _lines = const {};
 
@@ -75,30 +74,19 @@ class CodeReview extends PageReview {
       created: null,
       marks: [
         for (final action in _lines.keys)
-          BridgeReviewMark(
-            kind: BridgeReviewMarkKind.block,
-            action: action,
-            block: page,
-          ),
+          BridgeReviewMark(kind: .block, action: action, block: page),
       ],
     );
   }
 }
 
-class CodeReviewBar extends StatelessWidget {
-  const CodeReviewBar({
-    super.key,
-    required this.review,
-    required this.keepFocus,
-    required this.keep,
-    required this.revert,
-  });
-
-  final CodeReview review;
-  final FocusNode keepFocus;
-  final Future<void> Function(String action) keep;
-  final Future<void> Function(String action) revert;
-
+class const CodeReviewBar({
+  super.key,
+  required final CodeReview review,
+  required final FocusNode keepFocus,
+  required final Future<void> Function(String action) keep,
+  required final Future<void> Function(String action) revert,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final shown = review.shown;
@@ -112,7 +100,7 @@ class CodeReviewBar extends StatelessWidget {
           'of ${review.steps.length}',
       child: CallbackShortcuts(
         bindings: {
-          const SingleActivator(LogicalKeyboardKey.backspace): () =>
+          const SingleActivator(.backspace): () =>
               unawaited(revert(shown.action)),
         },
         child: ReviewBar(

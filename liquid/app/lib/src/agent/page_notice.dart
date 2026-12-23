@@ -3,16 +3,12 @@ import 'package:flutter/material.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
-class PageNotice extends StatelessWidget {
-  const PageNotice(this.text, {super.key, this.align});
-
-  final String text;
-  final TextAlign? align;
-
+class const PageNotice(final String text, {super.key, final TextAlign? align})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Center(
     child: Padding(
-      padding: const EdgeInsets.all(WsMetrics.space4),
+      padding: const .all(WsMetrics.space4),
       child: Text(
         text,
         textAlign: align,
@@ -22,26 +18,20 @@ class PageNotice extends StatelessWidget {
   );
 }
 
-class TitledNotice extends StatelessWidget {
-  const TitledNotice({
-    super.key,
-    required this.title,
-    required this.detail,
-    this.icon,
-  });
-
-  final String title;
-  final String detail;
-  final IconData? icon;
-
+class const TitledNotice({
+  super.key,
+  required final String title,
+  required final String detail,
+  final IconData? icon,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(WsMetrics.space4),
+        padding: const .all(WsMetrics.space4),
         child: Column(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisSize: .min,
           spacing: WsMetrics.space2,
           children: [
             if (icon case final icon?)
@@ -59,7 +49,7 @@ class TitledNotice extends StatelessWidget {
               constraints: const BoxConstraints(maxWidth: 360),
               child: Text(
                 detail,
-                textAlign: TextAlign.center,
+                textAlign: .center,
                 style: TextStyle(color: ws.textMuted),
               ),
             ),
