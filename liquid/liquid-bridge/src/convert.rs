@@ -60,6 +60,7 @@ pub(crate) fn event(kind: BridgeEventKind, sequence: i64) -> BridgeEvent {
         activity: None,
         turns: Vec::new(),
         turn_order: None,
+        snapshot: None,
     }
 }
 

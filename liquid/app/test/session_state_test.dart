@@ -22,9 +22,13 @@ final _opus = choiceOf('claude-opus-5-5');
 
 class _DelayedReads extends FakeSession {
   Completer<BridgeSnapshot>? snapshotGate;
+  int snapshots = 0;
 
   @override
-  Future<BridgeSnapshot> snapshot() => snapshotGate?.future ?? super.snapshot();
+  Future<BridgeSnapshot> snapshot() {
+    snapshots++;
+    return snapshotGate?.future ?? super.snapshot();
+  }
 }
 
 class _UnreadableEvents extends FakeSession {
@@ -514,6 +518,32 @@ void main() {
       expect(state.thread.items.value.single.text.value, 'newer');
       expect(state.thread.request.value?.id, 'a1');
       expect(state.agents.list.value.single.agent.title, 'Avalon');
+    });
+
+    test('that come with a snapshot start the Chat over from it, without '
+        'another read', () async {
+      final delayed = _DelayedReads()..snapshotGate = Completer();
+      await switchTo(delayed);
+      await emit(replyStarted(1));
+      await emit(event(BridgeEventKind.fellBehind, 1));
+      await emit(textDelta(2, 'lost'));
+      await emit(
+        BridgeEvent(
+          kind: .fellBehind,
+          sequence: 0,
+          turns: const [],
+          snapshot: snapshotOf(sequence: 5, requests: [approvalOf('a1')]),
+        ),
+      );
+      expect(state.thread.request.value?.id, 'a1');
+      expect(state.thread.items.value, isEmpty);
+      await emit(replyStarted(6));
+      await emit(textDelta(7, 'next'));
+      delayed.snapshotGate!.complete(snapshotOf(sequence: 1));
+      await pumpEventQueue();
+      expect(state.thread.items.value.single.text.value, 'next');
+      expect(state.thread.request.value?.id, 'a1');
+      expect(delayed.snapshots, 1, reason: 'only the first gap asked for one');
     });
 
     test('missed in a stream gap are read after it: a rename and the pending '

@@ -17,10 +17,10 @@ use crate::{
     LineageChanges, Listing, LocalServer, Media, ModelChoice, Outgoing, Permissions, ProjectScript,
     PullRequestAction, PullRequestActivity, PullRequestArtifacts, PullRequestAt, PullRequestDetail,
     PullRequestDiff, PullRequestEdit, PullRequestListing, PullRequestQuery, PullRequestStack, Refs,
-    RemoteBranches, Repository, RequestId, ResolvedPullRequest, ReviewGuideState, ReviewThread,
-    ReviewVerdict, ReviewerCandidate, ServerBrowserTab, SetChoice, Snapshot, StartThread,
-    Statistics, TerminalEvent, ThreadChange, ThreadComment, ThreadEvent, ThreadSummary,
-    ToolChanges, Turn, TurnDiff, TurnFile, UsageLimits, Watch,
+    RemoteBranches, Repository, RequestId, ResolvedPullRequest, Resumed, ReviewGuideState,
+    ReviewThread, ReviewVerdict, ReviewerCandidate, ServerBrowserTab, SetChoice, Snapshot,
+    StartThread, Statistics, StreamPoint, TerminalEvent, ThreadChange, ThreadComment, ThreadEvent,
+    ThreadSummary, ToolChanges, Turn, TurnDiff, TurnFile, UsageLimits, Watch,
 };
 
 fn text_path(path: &Path) -> Result<String, String> {
@@ -170,6 +170,8 @@ impl Thread {
 
     streams! {
         subscribe() -> (Snapshot, Stream<ThreadEvent>) => stream Subscribe {};
+        resume(since: &StreamPoint) -> (Resumed, Stream<ThreadEvent>) =>
+            stream Resume { since: since.clone() };
         servers() -> Watch<Vec<LocalServer>> => watch Servers {};
         automations() -> Watch<Vec<Automation>> => watch Automations {};
         lineage_changes() -> LineageChanges => changes LineageChanges {};

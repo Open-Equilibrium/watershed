@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::time::Instant;
 
 use serde_json::Value;
 
@@ -9,6 +10,7 @@ use super::record::{
 };
 use super::requests::pending;
 use super::setup::stopped_setup;
+use super::told::Told;
 use super::{ChatItem, Snapshot, State, ThreadActivity, ThreadEvent, Turn};
 use crate::event::{AgentEvent, ItemDetail, ItemId, RequestId, TurnId};
 use crate::t3::{Change, Projection};
@@ -24,7 +26,7 @@ pub(super) fn restore(state: &mut State, snapshot: &mut Value) {
     state.projection = Projection::from_snapshot(snapshot["projection"].take());
     state.sequence = snapshot["snapshotSequence"].as_u64().unwrap_or_default();
     state.subscribers.clear();
-    state.told_turns = None;
+    state.told = None;
     state.metadata += 1;
     state.around.return_compaction();
     state.around.weigh(&state.projection);
@@ -93,16 +95,15 @@ fn changed(state: &mut State, change: Change) {
     if recheck {
         events.extend(reconsider(state));
     }
-    tell(state, &events);
+    tell(state, events);
 }
 
 fn changed_turns(state: &mut State, always: bool) -> Option<AgentEvent> {
-    if state.subscribers.is_empty() {
-        state.told_turns = None;
+    if !followed(state) {
         return None;
     }
     let now = turns(&state.projection);
-    let told = state.told_turns.take().unwrap_or_default();
+    let told = &mut state.told.as_mut()?.turns;
     let known: HashMap<u64, &Turn> = told.iter().map(|turn| (turn.number, turn)).collect();
     let changed: Vec<_> = now
         .iter()
@@ -120,23 +121,39 @@ fn changed_turns(state: &mut State, always: bool) -> Option<AgentEvent> {
         .eq(now.iter().map(|turn| turn.number)))
     .then(|| now.iter().map(|turn| turn.number).collect());
     let tells = always || order.is_some() || !changed.is_empty();
-    state.told_turns = Some(now);
+    *told = now;
     tells.then_some(AgentEvent::TurnsChanged {
         turns: changed,
         order,
     })
 }
 
+fn followed(state: &mut State) -> bool {
+    state
+        .subscribers
+        .retain(|subscriber| !subscriber.is_closed());
+    let watched = !state.subscribers.is_empty();
+    let needed = |told: &mut Told| told.needed(watched, Instant::now());
+    if !state.told.as_mut().is_some_and(needed) {
+        state.told = None;
+    }
+    state.told.is_some()
+}
+
 pub(super) fn refresh(state: &mut State) {
-    let events: Vec<AgentEvent> = reconsider(state).into_iter().collect();
-    tell(state, &events);
+    let events = reconsider(state).into_iter().collect();
+    tell(state, events);
 }
 
 fn reconsider(state: &mut State) -> Option<AgentEvent> {
     state.around.weigh(&state.projection);
-    if state.subscribers.is_empty() {
+    if !followed(state) {
         return None;
     }
+    activity_news(state)
+}
+
+fn activity_news(state: &mut State) -> Option<AgentEvent> {
     update_activity(state).then(|| AgentEvent::ActivityChanged {
         activity: Box::new(state.activity.clone()),
     })
@@ -164,18 +181,17 @@ fn update_activity(state: &mut State) -> bool {
     changed
 }
 
-fn tell(state: &mut State, events: &[AgentEvent]) {
+fn tell(state: &mut State, events: Vec<AgentEvent>) {
     let sequence = state.sequence;
-    state.subscribers.retain(|subscriber| {
-        events.iter().all(|event| {
-            subscriber
-                .try_send(ThreadEvent {
-                    sequence,
-                    event: event.clone(),
-                })
-                .is_ok()
-        })
-    });
+    for event in events {
+        let event = ThreadEvent { sequence, event };
+        state
+            .subscribers
+            .retain(|subscriber| subscriber.try_send(event.clone()).is_ok());
+        if let Some(told) = &mut state.told {
+            told.record(&event);
+        }
+    }
 }
 
 fn translate(state: &mut State, change: Change) -> Vec<AgentEvent> {
@@ -346,7 +362,8 @@ fn translate(state: &mut State, change: Change) -> Vec<AgentEvent> {
 
 pub(super) fn snapshot(state: &mut State) -> Snapshot {
     let sequence = state.sequence;
-    update_activity(state);
+    let news = activity_news(state).into_iter().collect();
+    tell(state, news);
     let State {
         projection, items, ..
     } = state;
@@ -387,5 +404,6 @@ pub(super) fn snapshot(state: &mut State) -> Snapshot {
         tools: None,
         instructions: Vec::new(),
         activity: state.activity.clone(),
+        point: None,
     }
 }

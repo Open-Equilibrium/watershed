@@ -1,7 +1,7 @@
 use super::*;
 use meta_harness_core::{
-    AgentEvent, IssueRef, ItemKind, Outgoing, ProjectScriptConfig, ProjectSettingsPatch,
-    SetupPhase, SetupStageKind, SetupStatus, StepStatus, TaskStep, Undoable,
+    AgentEvent, IssueRef, ItemKind, Outgoing, ProjectScriptConfig, ProjectSettingsPatch, Resumed,
+    SetupPhase, SetupStageKind, SetupStatus, StepStatus, TaskStep, ThreadEvent, Undoable,
 };
 
 pub(super) async fn streamed_reply(host: &remote::Host) {
@@ -582,4 +582,89 @@ pub(super) async fn tools(host: &remote::Host) {
     let copy = project.open(&copy).await.unwrap();
     assert_eq!(overrides(&copy).await, json!({"beta": true}));
     hold(false).await;
+}
+
+struct Way {
+    url: String,
+    open: tokio::sync::watch::Sender<bool>,
+}
+
+impl Way {
+    async fn to(address: &str) -> Self {
+        let address = address.trim_start_matches("ws://").to_owned();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("ws://{}", listener.local_addr().unwrap());
+        let (open, state) = tokio::sync::watch::channel(true);
+        tokio::spawn(async move {
+            while let Ok((mut near, _)) = listener.accept().await {
+                let (address, mut state) = (address.clone(), state.clone());
+                tokio::spawn(async move {
+                    if !*state.borrow() {
+                        return;
+                    }
+                    let mut far = tokio::net::TcpStream::connect(address).await.unwrap();
+                    tokio::select! {
+                        _ = tokio::io::copy_bidirectional(&mut near, &mut far) => {}
+                        _ = state.wait_for(|open| !open) => {}
+                    }
+                });
+            }
+        });
+        Self { url, open }
+    }
+}
+
+fn said(events: &[ThreadEvent], text: &str) -> bool {
+    events.iter().any(|told| {
+        matches!(&told.event, AgentEvent::ItemCompleted { kind: ItemKind::AssistantMessage, text: said, .. }
+            if said.contains(text))
+    })
+}
+
+pub(super) async fn reconnect(host: &remote::Host, service: &Service) {
+    let (_dir, repo, _) = fixture();
+    let way = Way::to(&service.url).await;
+    let away = remote::Host::connect_to(&way.url, &service.token, "traveller")
+        .await
+        .unwrap();
+    let project = away.project(&repo).await.unwrap();
+    let first = start("append first", Workspace::Checkout, Permissions::FullAccess);
+    let thread = project.start(first).await.unwrap();
+    wait(&thread, completed(1)).await;
+    let (snapshot, mut events) = thread.subscribe().await.unwrap();
+    let mut point = snapshot.point.unwrap();
+    let mut count = async |events: &mut remote::Stream<ThreadEvent>| {
+        let mut seen = Vec::new();
+        while let Ok(Some(told)) = events.recv().await {
+            point.count += u64::from(told.event != AgentEvent::AgentChanged);
+            seen.push(told);
+        }
+        (seen, point.clone())
+    };
+    way.open.send_replace(false);
+    let (_, left) = count(&mut events).await;
+
+    let here = host.project(&repo).await.unwrap();
+    let here = here.open(thread.id()).await.unwrap();
+    tell(&here, "paragraphs 2").await;
+    wait(&here, completed(2)).await;
+    way.open.send_replace(true);
+    let (resumed, mut events) =
+        settle("reconnected", async || thread.resume(&left).await.ok()).await;
+    let Resumed::Missed {
+        events: missed,
+        point: now,
+    } = resumed
+    else {
+        panic!("the whole thread instead of the missed events");
+    };
+    assert!(said(&missed, "Paragraph 2"), "{missed:?}");
+    assert!(!said(&missed, "Appended."), "{missed:?}");
+    assert_eq!(now.count, left.count + missed.len() as u64);
+
+    tell(&here, "paragraphs 3").await;
+    wait(&here, completed(3)).await;
+    way.open.send_replace(false);
+    let (live, _) = count(&mut events).await;
+    assert!(said(&live, "Paragraph 3"), "{live:?}");
 }

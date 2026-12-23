@@ -744,6 +744,11 @@ pub(crate) enum Stream {
         root: String,
         id: String,
     },
+    Resume {
+        root: String,
+        id: String,
+        since: crate::StreamPoint,
+    },
     AgentAnnouncements,
     ThreadChanges,
     HostNotices,

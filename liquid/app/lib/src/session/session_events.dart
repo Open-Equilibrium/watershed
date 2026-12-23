@@ -137,7 +137,12 @@ extension ThreadEvents on ThreadSession {
     }
     if (event.kind == BridgeEventKind.fellBehind ||
         event.kind == BridgeEventKind.rolledBack) {
-      unawaited(_reload());
+      if (event.snapshot case final snapshot?) {
+        _reloads++;
+        _startOver(snapshot);
+      } else {
+        unawaited(_reload());
+      }
       return;
     }
     if (event.sequence <= _sequence && !_newerActivity(event)) return;
@@ -248,6 +253,16 @@ extension ThreadEvents on ThreadSession {
     }
   }
 
+  void _startOver(BridgeSnapshot snapshot) {
+    final held = _held ?? const <BridgeEvent>[];
+    _restore(snapshot);
+    _replay(held, snapshot.sequence);
+    unawaited(_readTitle());
+    unawaited(_state.agents.load());
+    _refreshChanges();
+    unawaited(readUsage());
+  }
+
   Future<void> _reload() async {
     final session = _session;
     if (session == null) return;
@@ -256,13 +271,7 @@ extension ThreadEvents on ThreadSession {
     try {
       final snapshot = await session.snapshot();
       if (_left || reload != _reloads) return;
-      final held = _held ?? const <BridgeEvent>[];
-      _restore(snapshot);
-      _replay(held, snapshot.sequence);
-      unawaited(_readTitle());
-      unawaited(_state.agents.load());
-      _refreshChanges();
-      unawaited(readUsage());
+      _startOver(snapshot);
     } on Object catch (error) {
       if (!_left && reload == _reloads) {
         _replay(_held ?? const [], _sequence);
