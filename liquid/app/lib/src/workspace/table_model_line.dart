@@ -12,6 +12,7 @@ import '../theme/tokens.g.dart';
 import 'ai_value.dart' show computerNamed;
 import 'fill_dialogs.dart';
 import 'local_model.dart';
+import 'local_model_status.dart';
 import 'lookup.dart';
 import 'model_offer.dart';
 import 'workspace_state.dart';
@@ -169,43 +170,19 @@ class _TableModelLineState() extends State<TableModelLine> {
         progress == null && !_filling.any((automation) => automation.on_)) {
       return null;
     }
-    if (_local.keepsStopping) {
-      return (
-        text: 'The local model keeps stopping',
-        action: 'Try again',
-        run: _local.tryAgain,
-      );
+    final status = modelStatus(_local, model);
+    final next = status.next;
+    if (status.line case final line?) {
+      return (text: line, action: next?.label, run: next?.run);
     }
-    return switch (model.stage) {
-      .loading => (
-        text: 'Local model, ${loadedOf(model)}, then it starts',
-        action: 'Pause',
-        run: () => unawaited(_local.pause()),
-      ),
-      .paused => (
-        text: 'Local model paused, ${loadedOf(model)}',
-        action: 'Resume',
-        run: () => unawaited(_local.load()),
-      ),
-      .interrupted => (
-        text: 'Download of the local model stopped',
-        action: 'Try again',
-        run: () => unawaited(_local.load()),
-      ),
-      .checking => (
-        text: 'Checking the local model, then it starts',
-        action: null,
-        run: null,
-      ),
-      .ready when progress != null && progress.total > 1 => (
-        text:
-            'AI fills in ${_fieldsOf(progress.automation)}, '
-            '${progress.done} of ${progress.total}',
-        action: 'Stop',
-        run: () => unawaited(_local.stop(progress.automation)),
-      ),
-      _ => null,
-    };
+    if (progress == null || progress.total < 2) return null;
+    return (
+      text:
+          'AI fills in ${_fieldsOf(progress.automation)}, '
+          '${progress.done} of ${progress.total}',
+      action: 'Stop',
+      run: () => unawaited(_local.stop(progress.automation)),
+    );
   }
 
   String _fieldsOf(String automation) => namesOf(
