@@ -57,6 +57,13 @@ class CellSelection({
     VoidCallback done,
   )
   linkMenu,
+  required final Widget Function(
+    BridgeField field,
+    BridgeRow row,
+    CellSelection cells,
+  )
+  valuesMenu,
+  final String? Function(int row)? keyAt,
   final BridgeField? Function(BridgeRow row, BridgeField column) fieldIn =
       _same,
   final bool Function(BridgeRow row, BridgeField column)? absent,
@@ -66,6 +73,11 @@ class CellSelection({
       if (!editFocus.hasFocus && editing) commit(stay: false);
     });
   }
+
+  String? _keyAt(int row) => switch (rowAt(row)) {
+    final shown? => keyAt?.call(row) ?? rowKey(shown),
+    null => null,
+  };
 
   static BridgeField? _same(BridgeRow row, BridgeField column) => column;
 
@@ -443,8 +455,7 @@ class CellSelection({
   void _place(int row, int field) {
     selected = (row, field);
     explaining = false;
-    final shown = rowAt(row);
-    _rowId = shown == null ? null : rowKey(shown);
+    _rowId = _keyAt(row);
     final all = fields();
     _fieldId = field < all.length ? all[field].id : null;
   }
@@ -463,7 +474,7 @@ class CellSelection({
   var _relocating = false;
 
   void _relocate(int row, int? Function(String row) rowIndex) {
-    if (rowAt(row) case final shown?) _rowId ??= rowKey(shown);
+    _rowId ??= _keyAt(row);
     final (rowId, fieldId) = (_rowId, _fieldId);
     if (rowId == null || fieldId == null) return;
     final at = fields().indexWhere((shown) => shown.id == fieldId);
@@ -472,7 +483,7 @@ class CellSelection({
       if ((found, at) == selected) return;
       selected = (found, at);
       explaining = false;
-      if (picking) {
+      if (picking && !(picked?.several ?? false)) {
         picking = false;
         error = null;
         cellsFocus.requestFocus();
@@ -674,7 +685,7 @@ class CellSelection({
     final picks = field != null && _picks(field.kind);
     final keys = HardwareKeyboard.instance;
     if (pressed(event, .insertRowBelow)) {
-      if (event is! KeyRepeatEvent) insertBelow(rowKey(row));
+      if (event is! KeyRepeatEvent) insertBelow(_keyAt(selected!.$1)!);
       return .handled;
     }
     final column = fields().elementAtOrNull(selected!.$2);
@@ -690,7 +701,7 @@ class CellSelection({
       return .handled;
     }
     if (pressed(event, .deleteRow)) {
-      if (event is! KeyRepeatEvent) removeRow(rowKey(row));
+      if (event is! KeyRepeatEvent) removeRow(_keyAt(selected!.$1)!);
       return .handled;
     }
     switch (event.logicalKey) {
@@ -857,7 +868,10 @@ class _PickedCellState() extends State<PickedCell> {
     return AnchoredMenu(
       height: date
           ? DatePicker.height
-          : SelectPicker.heightFor(field.options.length),
+          : SelectPicker.heightFor(
+              field.options.length,
+              several: field.several,
+            ),
       onTapOutside: (_) => cells.leavePick(),
       menu: (context) => date
           ? DatePicker(
@@ -870,6 +884,8 @@ class _PickedCellState() extends State<PickedCell> {
               onTab: cells.tabFromPick,
               onKeys: (keys) => cells.pickKeys = keys,
             )
+          : field.several
+          ? cells.valuesMenu(field, cells.pickedRow!, cells)
           : SelectPicker(
               field: field,
               text: cells.pickText,

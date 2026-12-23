@@ -119,7 +119,7 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
       limit: limit,
       sorts: tab.sorts,
       filters: tab.filters,
-      within: range,
+      within: [range],
     );
     try {
       final dated = await data.read(
@@ -172,7 +172,9 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
     final date = widget.date!;
     if (widget.data.valueIn(row, date)?.text == day) return;
     if (joined case final joined?) {
-      joined.regroup(row, date, _dayValue(day)).ignore();
+      joined.regroup(row, [
+        (field: date, value: _dayValue(day), from: null),
+      ]).ignore();
       return;
     }
     widget.data.setCell(row.id, date.id, _dayValue(day)).ignore();
@@ -366,7 +368,9 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
                           child: GestureDetector(
                             key: Key('add on $key'),
                             onTap: () => joined == null
-                                ? unawaited(addRow(_dayValue(key)))
+                                ? unawaited(
+                                    addRow({widget.date!.id: _dayValue(key)}),
+                                  )
                                 : setState(() => _entering = key),
                             child: Icon(
                               LucideIcons.plus,
@@ -394,7 +398,7 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
     if (data == null || _entering != day) return child;
     final offered = data.offered({
       ...JoinedData.wanted(widget.tab.filters),
-      widget.date!.id: _dayValue(day),
+      widget.date!.id: [_dayValue(day)],
     });
     void close() => setState(() => _entering = null);
     return AnchoredMenu(

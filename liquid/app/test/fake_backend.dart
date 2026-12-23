@@ -3394,6 +3394,7 @@ BridgeTurn turnOf(
   int added = 0,
   int removed = 0,
   bool checkpoint = true,
+  BridgeRevertible? revertible = .files,
   bool repositoriesChanged = false,
   bool retryable = false,
   BridgeQueuedMessage? queued,
@@ -3409,6 +3410,7 @@ BridgeTurn turnOf(
   added: added,
   removed: removed,
   checkpoint: checkpoint,
+  revertible: revertible,
   repositoriesChanged: repositoriesChanged,
   retryable: retryable,
   queued: queued,
@@ -3715,6 +3717,24 @@ List<BridgePasted> plainMarkdown(String text, bool ours) {
     table.clear();
   }
 
+  void flushCode({required bool closed}) {
+    pasted.add(
+      BridgePasted(
+        kind: .code,
+        paragraph: BridgeParagraph(
+          indent: 0,
+          id: '',
+          style: .paragraph,
+          runs: const [],
+        ),
+        language: language,
+        text: code.join('\n'),
+        closed: closed,
+      ),
+    );
+    code.clear();
+  }
+
   BridgePasted line(String text, BridgeTextStyle style) => BridgePasted(
     kind: .paragraph,
     paragraph: BridgeParagraph(
@@ -3740,22 +3760,7 @@ List<BridgePasted> plainMarkdown(String text, bool ours) {
     }
     flushTable();
     if (text.startsWith('```')) {
-      if (fenced) {
-        pasted.add(
-          BridgePasted(
-            kind: .code,
-            paragraph: BridgeParagraph(
-              indent: 0,
-              id: '',
-              style: .paragraph,
-              runs: const [],
-            ),
-            language: language,
-            text: code.join('\n'),
-          ),
-        );
-        code.clear();
-      }
+      if (fenced) flushCode(closed: true);
       if (!fenced) language = text.substring(3).trim();
       fenced = !fenced;
     } else if (fenced) {
@@ -3788,6 +3793,7 @@ List<BridgePasted> plainMarkdown(String text, bool ours) {
       pasted.add(line(text, .paragraph));
     }
   }
+  if (fenced) flushCode(closed: false);
   flushTable();
   return pasted;
 }

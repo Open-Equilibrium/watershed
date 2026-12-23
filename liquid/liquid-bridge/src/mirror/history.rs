@@ -1,13 +1,13 @@
 use liquid_core::{
     ActionId, Actor, BlockId, Entry, EntryQuery, ObjectChange, Origin, Pending, Permission,
-    ReviewMarks, ReviewState, Role, RoleId, RowVersion, Version, VersionMarks,
+    ReviewMarks, ReviewState, Role, RoleId, RowVersion, SkippedStep, Version, VersionMarks,
 };
 
 use super::{Mirror, mirrors};
 use crate::api::history::{
     BridgeActor, BridgeActorKind, BridgeEntry, BridgeEntryQuery, BridgeObjectChange, BridgeOrigin,
     BridgePending, BridgeReviewMark, BridgeReviewMarkKind, BridgeReviewMarks, BridgeRowVersion,
-    BridgeVersion, BridgeVersionMarks,
+    BridgeSkippedStep, BridgeVersion, BridgeVersionMarks,
 };
 use crate::given::given;
 
@@ -15,6 +15,7 @@ mirrors! {
     (change: ObjectChange) -> BridgeObjectChange { kind, name, before, after }
     (pending: Pending) -> BridgePending { action, at, actor, title, pages, tables }
     (version: RowVersion) -> BridgeRowVersion { text, fields }
+    (step: SkippedStep) -> BridgeSkippedStep { step, what, reason }
     (version: Version) -> BridgeVersion { after, at, actor, save_point }
     (marks: VersionMarks) -> BridgeVersionMarks { returning, changing, leaving }
     (found: ReviewMarks) -> BridgeReviewMarks {
@@ -152,6 +153,8 @@ impl BridgeEntry {
                 Some(ReviewState::Kept(actor)) => Some(actor.mirror()),
                 _ => None,
             },
+            skipped: entry.skipped.mirror(),
+            stopped: entry.stopped,
         }
     }
 }

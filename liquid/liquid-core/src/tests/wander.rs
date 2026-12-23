@@ -46,12 +46,41 @@ fn person() -> Actor {
     Actor::Person(PersonId::new("benni"))
 }
 
+fn labels(workspace: &mut Workspace<Flaky>, table: &BlockId) {
+    let add = Mutation::AddField {
+        block: table.clone(),
+        place: Place::Last,
+        name: "Labels".into(),
+        kind: FieldKind::Select,
+    };
+    let Created::Field(field) = created(workspace, add) else {
+        panic!("a field")
+    };
+    for name in ["Home", "Work", "Food"] {
+        let add = Mutation::AddOption {
+            block: table.clone(),
+            field: field.clone(),
+            name: name.into(),
+            color: 0,
+        };
+        apply(workspace, add).unwrap();
+    }
+    let several = Mutation::SetFieldSeveral {
+        block: table.clone(),
+        field,
+        several: true,
+        rest: None,
+    };
+    apply(workspace, several).unwrap();
+}
+
 impl Wander {
     pub(super) fn new(seed: u64) -> Self {
         let mut here = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
         let (area, page) = new_page(&mut here);
         let other = commands::page_in(&mut here, &area, "Porto");
         let table = commands::table_on(&mut here, &page, "Costs");
+        labels(&mut here, &table);
         let scribe = commands::agent(&mut here, Template::CanManage.id());
         Self {
             here,
@@ -199,7 +228,7 @@ fn change(workspace: &mut Workspace<Flaky>, dice: &mut Dice, known: &Known) -> O
         sorts: Vec::new(),
         filters: Vec::new(),
         unit: crate::GroupUnit::default(),
-        within: None,
+        within: Vec::new(),
         start: 0,
         limit: 50,
         search: None,
@@ -239,12 +268,22 @@ fn change(workspace: &mut Workspace<Flaky>, dice: &mut Dice, known: &Known) -> O
             place: Place::Last,
             cells: vec![(fields[0].id.clone(), Cell::Text("Rent".into()))],
         },
-        9 | 10 => Mutation::SetCell {
-            block: table,
-            row: dice.one_of(&rows)?.clone(),
-            field: dice.one_of(&fields)?.id.clone(),
-            value: Cell::Text(format!("{}", dice.below(9))),
-        },
+        9 | 10 => {
+            let row = dice.one_of(&rows)?.clone();
+            let field = dice.one_of(&fields)?;
+            let options = field.options.iter().map(|option| option.id.clone());
+            let held: Vec<_> = options.filter(|_| dice.below(2) == 0).collect();
+            Mutation::SetCell {
+                block: table,
+                row,
+                field: field.id.clone(),
+                value: match field.kind {
+                    FieldKind::Select if held.is_empty() => Cell::Empty,
+                    FieldKind::Select => Cell::Options(held),
+                    _ => Cell::Text(format!("{}", dice.below(9))),
+                },
+            }
+        }
         11 => Mutation::RemoveRow {
             block: table,
             row: dice.one_of(&rows)?.clone(),
@@ -257,6 +296,7 @@ fn change(workspace: &mut Workspace<Flaky>, dice: &mut Dice, known: &Known) -> O
             layout: Layout::Table,
         },
         13 if known.pages.len() < 5 => Mutation::CreatePage {
+            table: None,
             id: None,
             area: known.area.clone(),
             parent: None,

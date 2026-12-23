@@ -13,7 +13,7 @@ use crate::{ModelChoice, Permissions};
 
 pub(super) const SUBSCRIBE: &str = "orchestration.subscribeThread";
 pub(super) const RECORDS: &str = "orchestration.getThreadProjection";
-const COMMAND: &str = "orchestration.dispatchCommand";
+pub(super) const COMMAND: &str = "orchestration.dispatchCommand";
 
 pub(super) fn projection(records: Value) -> Value {
     let mut projection = json!({

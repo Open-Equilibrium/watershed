@@ -85,6 +85,7 @@ pub struct TableEntry {
     pub name: String,
     pub icon: String,
     pub protected: bool,
+    pub template: Option<PageId>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -189,13 +190,6 @@ pub(crate) fn has_all(doc: &AutoCommit, heads: &[automerge::ChangeHash]) -> bool
         .all(|hash| doc.get_change_by_hash(hash).is_some())
 }
 
-pub(crate) fn create_maps(doc: &mut AutoCommit, keys: &[&str]) -> Result<(), Error> {
-    for key in keys {
-        doc.put_object(ROOT, *key, ObjType::Map)?;
-    }
-    Ok(())
-}
-
 pub(crate) fn insert(
     doc: &mut AutoCommit,
     map: &str,
@@ -220,13 +214,6 @@ pub(crate) fn insert_in(
     Ok(entry)
 }
 
-pub(crate) fn ensure_map(doc: &mut AutoCommit, key: &str) -> Result<ObjId, Error> {
-    match child(doc, &ROOT, key) {
-        Some(map) => Ok(map),
-        None => Ok(doc.put_object(ROOT, key, ObjType::Map)?),
-    }
-}
-
 pub(crate) fn top(doc: &AutoCommit, map: &str) -> Result<ObjId, Error> {
     child(doc, &ROOT, map).ok_or_else(|| Error::Document(format!("no top-level map {map}")))
 }
@@ -246,6 +233,13 @@ pub(crate) fn string(doc: &AutoCommit, obj: &ObjId, key: &str) -> Option<String>
         },
         _ => None,
     }
+}
+
+pub(crate) fn flag(doc: &AutoCommit, obj: &ObjId, key: &str) -> bool {
+    matches!(
+        doc.get(obj, key),
+        Ok(Some((Value::Scalar(value), _))) if value.as_ref() == &ScalarValue::Boolean(true)
+    )
 }
 
 pub(crate) fn deleted(doc: &AutoCommit, obj: &ObjId) -> bool {
@@ -306,6 +300,11 @@ impl Entry {
             .map(|(_, value)| value.as_str())
     }
 
+    pub(crate) fn fields(&self) -> impl Iterator<Item = (&str, &str)> {
+        let fields = self.fields.iter();
+        fields.map(|(field, value)| (field.as_str(), value.as_str()))
+    }
+
     pub(crate) fn sort(&self) -> Option<&str> {
         crate::sort_key::usable(self.get(SORT))
     }
@@ -329,6 +328,10 @@ pub(crate) fn entry_of(doc: &AutoCommit, id: &str, obj: &ObjId) -> Option<Entry>
         entry.take(&field.key, &field.value);
     }
     entry.live.then_some(entry)
+}
+
+pub(crate) fn entry_in(doc: &AutoCommit, map: &ObjId, id: &str) -> Option<Entry> {
+    entry_of(doc, id, &child(doc, map, id)?)
 }
 
 pub(crate) fn sorted_in(doc: &AutoCommit, map: &ObjId) -> Vec<Entry> {
@@ -486,6 +489,7 @@ pub(crate) fn tables(doc: &AutoCommit) -> Vec<TableEntry> {
             name: entry.get(NAME).unwrap_or_default().to_string(),
             icon: entry.get(ICON).unwrap_or_default().to_string(),
             protected: entry.get(crate::role::PROTECTED) == Some("true"),
+            template: entry.get(TEMPLATE).map(PageId::stored),
         })
         .collect()
 }

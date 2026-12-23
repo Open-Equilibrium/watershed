@@ -81,8 +81,10 @@ async fn large_diff(git: &remote::Git, repo: &Path) {
     assert!(!picture.await.unwrap().cut);
 }
 
-pub(super) async fn project_operations(host: &remote::Host) {
-    let (dir, repo, _) = fixture();
+#[tokio::test(flavor = "multi_thread")]
+async fn a_project_commits_pushes_clones_and_compares_its_branches() {
+    let (dir, repo, home) = fixture();
+    let (_, host) = &start_service(&home).await;
     let origin = dir.path().join("origin.git");
     let origin_url = origin.to_string_lossy().into_owned();
     git(
@@ -168,7 +170,10 @@ pub(super) async fn project_operations(host: &remote::Host) {
     large_diff(&checkout, &repo).await;
 }
 
-pub(super) async fn initial_branches(host: &remote::Host) {
+#[tokio::test(flavor = "multi_thread")]
+async fn a_folder_without_git_takes_its_branch_once_it_has_one() {
+    let dir = tempdir::Dir::new();
+    let (_, host) = &start_service(dir.path()).await;
     tokio::join!(
         Box::pin(initial_branch(host, false)),
         Box::pin(initial_branch(host, true))

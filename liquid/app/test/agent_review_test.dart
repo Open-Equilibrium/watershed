@@ -100,15 +100,15 @@ void main() {
   ) async {
     final (kit, _) = await reviewedPage(tester);
     final held = kit.fake.holdReviewMarks = Completer();
-    kit.fake.reviewMarksRead = 0;
+    kit.fake.marksAsked.clear();
     for (var at = 0; at < 6; at++) {
       kit.fake.pending.add(pendingOf(kit, 'b$at', 'Added a row'));
       await announce(tester, kit);
     }
-    expect(kit.fake.reviewMarksRead, 1);
+    expect(kit.fake.marksAsked, hasLength(1));
     held.complete();
     await tester.pumpAndSettle();
-    expect(kit.fake.reviewMarksRead, 2);
+    expect(kit.fake.marksAsked, hasLength(2));
   });
 
   testWidgets('an agent’s changes are marked on the Page, stepped through on '

@@ -3,11 +3,13 @@ use automerge::{ActorId, AutoCommit, ObjId, ObjType, ReadDoc};
 
 use super::wander::Dice;
 use super::*;
-use crate::database::{Index, MAX_LINKS, ROWS_SOUGHT};
+use crate::database::{Index, ROWS_SOUGHT};
+use crate::values::MAX_VALUES;
 use crate::{Cell, RowId};
 
-const KINDS: [&str; 9] = [
-    "text", "number", "date", "checkbox", "select", "agent", "link", "file", "formula",
+const KINDS: [&str; 11] = [
+    "text", "number", "date", "checkbox", "select", "selects", "agent", "link", "links", "file",
+    "formula",
 ];
 
 fn table() -> AutoCommit {
@@ -21,8 +23,15 @@ fn table() -> AutoCommit {
     let fields = doc.put_object(&table, "fields", ObjType::Map).unwrap();
     for kind in KINDS {
         let field = doc.put_object(&fields, kind, ObjType::Map).unwrap();
-        doc.put(&field, "kind", kind).unwrap();
+        let one = kind.trim_end_matches('s');
+        doc.put(&field, "kind", one).unwrap();
+        doc.put(&field, "several", kind != one).unwrap();
         doc.put(&field, "deleted", kind == "formula").unwrap();
+        let options = doc.put_object(&field, "options", ObjType::Map).unwrap();
+        for id in ["a5", "row 1", "row 3"] {
+            let option = doc.put_object(&options, id, ObjType::Map).unwrap();
+            doc.put(&option, "deleted", id == "row 3").unwrap();
+        }
     }
     doc.put_object(&table, "rows", ObjType::Map).unwrap();
     doc
@@ -44,7 +53,7 @@ fn put_anything(doc: &mut AutoCommit, dice: &mut Dice, object: &ObjId, key: &str
         5 => doc.put(object, key, "").unwrap(),
         6 => {
             let list = doc.put_object(object, key, ObjType::List).unwrap();
-            for at in 0..dice.below(2 * MAX_LINKS) {
+            for at in 0..dice.below(2 * MAX_VALUES) {
                 if dice.below(9) == 0 {
                     doc.insert(&list, at, false).unwrap();
                 } else {
@@ -103,7 +112,12 @@ fn change(doc: &mut AutoCommit, dice: &mut Dice) {
                 && doc.object_type(&cells) == Ok(ObjType::Map)
             {
                 let kind = KINDS[dice.below(KINDS.len())];
-                put_anything(doc, dice, &cells, kind);
+                let one = ["a5", "row 1", "row 2", "row 3"].get(dice.below(8));
+                let key = one.map_or(kind.to_string(), |id| format!("{kind}/{id}"));
+                match (one, dice.below(4)) {
+                    (None, _) | (_, 0) => put_anything(doc, dice, &cells, &key),
+                    (_, rank) => doc.put(&cells, key, rank as i64).unwrap(),
+                }
             }
         }
     }
@@ -132,6 +146,7 @@ fn a_table_reads_in_one_walk_what_its_rows_read_one_by_one() {
         .map(|row| RowId::stored(&format!("row {row}")))
         .collect();
     let mut filled = 0;
+    let mut several = 0;
     for seed in 0..30 {
         let mut dice = Dice(seed);
         let mut here = table();
@@ -150,11 +165,15 @@ fn a_table_reads_in_one_walk_what_its_rows_read_one_by_one() {
             index.reread(&here, &block, &rows).unwrap();
             assert_eq!(walked, entries(&index), "seed {seed}");
             assert_eq!(walked, entries(&Index::read(&there, &block).unwrap()));
+            let cells = walked.iter().flat_map(|(_, cells, _)| cells);
+            several += cells
+                .filter(|(_, cell)| crate::values::ids(cell).len() > 1)
+                .count();
             filled += walked
                 .iter()
                 .map(|(_, cells, _)| cells.len())
                 .sum::<usize>();
         }
     }
-    assert!(filled > 1_000, "{filled}");
+    assert!(filled > 1_000 && several > 100, "{filled} {several}");
 }

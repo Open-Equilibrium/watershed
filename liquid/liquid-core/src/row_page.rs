@@ -1,13 +1,12 @@
 use std::collections::{HashMap, HashSet};
 
 use automerge::legacy::{Key, ObjectId, OpId, OpType};
-use automerge::transaction::{CommitOptions, Transactable};
 use automerge::{ActorId, AutoCommit, ROOT};
-use sha2::{Digest, Sha256};
 
 use crate::model::{self, BLOCKS, TABLE, TABLES, VIEWS, WRITTEN};
 use crate::numbering;
 use crate::revision::{Part, Parts};
+use crate::root_map;
 use crate::store::Store;
 use crate::workspace::{Loaded, Workspace, Written};
 use crate::{
@@ -20,8 +19,7 @@ const EXCERPT: usize = 200;
 pub(crate) const FIXED: &str = "This Page belongs to a row: it is named by the row's first field and moves, is protected and is deleted with it.";
 
 fn digest(table: &BlockId, row: &RowId) -> [u8; 16] {
-    let hash = Sha256::digest(format!("row-page/{table}/{row}"));
-    std::array::from_fn(|at| hash[at])
+    root_map::seed(&format!("row-page/{table}/{row}"))
 }
 
 pub(crate) fn id_of(table: &BlockId, row: &RowId) -> PageId {
@@ -33,19 +31,9 @@ pub(crate) fn id_of(table: &BlockId, row: &RowId) -> PageId {
 }
 
 fn begin(device: &ActorId, table: &BlockId, row: &RowId) -> Result<Loaded, Error> {
-    let mut doc = model::document(&ActorId::from(&digest(table, row)[..]));
-    doc.put(ROOT, TABLE, table.as_str())?;
-    doc.put(ROOT, ROW, row.as_str())?;
-    model::create_maps(&mut doc, &[BLOCKS, VIEWS])?;
-    let options = CommitOptions::default().with_time(0);
-    let begun = doc
-        .commit_with(options)
-        .and_then(|hash| Some(doc.get_change_by_hash(&hash)?.bytes().into_owned()))
-        .ok_or(Error::NoChange)?;
-    Ok(Loaded {
-        begun: Some(begun),
-        ..Loaded::new(model::written_by(device, doc)?, 0)
-    })
+    let fields = [(TABLE, table.as_str()), (ROW, row.as_str())];
+    let doc = root_map::begin(digest(table, row), &fields, &[BLOCKS, VIEWS])?;
+    Ok(Loaded::new(model::written_by(device, doc)?, 0))
 }
 
 fn ever_written(doc: &mut AutoCommit) -> HashSet<RowId> {
@@ -73,7 +61,7 @@ fn ever_written(doc: &mut AutoCommit) -> HashSet<RowId> {
         .collect()
 }
 
-fn holder(doc: &AutoCommit, page: &PageId) -> Option<(BlockId, RowId)> {
+pub(crate) fn holder(doc: &AutoCommit, page: &PageId) -> Option<(BlockId, RowId)> {
     let table = BlockId::stored(&model::string(doc, &ROOT, TABLE)?);
     let row = RowId::stored(&model::string(doc, &ROOT, ROW)?);
     (id_of(&table, &row) == *page).then_some((table, row))
@@ -210,7 +198,7 @@ impl<S: Store> Workspace<S> {
 
     fn row_named(&mut self, page: &PageId) -> Result<Option<(BlockId, RowId)>, Error> {
         let mut unread = None;
-        for table in self.tables()? {
+        for table in self.every_table()? {
             let found = self.visiting(Document::Table(table.id.clone()), |w| {
                 let (_, index) = w.table_index(&table.id)?;
                 let mut rows = index.entries().map(|(row, _)| row);
@@ -492,24 +480,6 @@ impl<S: Store> Workspace<S> {
             }
         }
         Ok(kept)
-    }
-
-    pub(crate) fn copy_row_pages(
-        &mut self,
-        from: &BlockId,
-        to: &BlockId,
-        written: &mut Written,
-    ) -> Result<(), Error> {
-        let rows: Vec<RowId> = self.table_index(from)?.1.written_rows().cloned().collect();
-        for (document, doc) in written.new.drain(..) {
-            self.docs.insert(document, Loaded::new(doc, 0));
-        }
-        for row in rows {
-            let source = self.row_page(from, &row)?;
-            let target = self.row_page(to, &row)?;
-            self.copy_views(&source, &target, None, written)?;
-        }
-        Ok(())
     }
 
     pub(crate) fn live_table_area(&mut self, table: &BlockId) -> Result<AreaId, Error> {

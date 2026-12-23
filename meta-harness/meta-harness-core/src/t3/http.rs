@@ -337,7 +337,8 @@ async fn open_socket(
             .parse()
             .map_err(|_| "The T3 token is no header value.".to_owned())?,
     );
-    match tokio::time::timeout(TIMEOUT, tokio_tungstenite::connect_async(request)).await {
+    let opening = tokio_tungstenite::connect_async_with_config(request, None, true);
+    match tokio::time::timeout(TIMEOUT, opening).await {
         Err(_) => Err("T3 did not open the WebSocket in time.".to_owned()),
         Ok(Ok((socket, _))) => Ok(Ok(socket)),
         Ok(Err(tokio_tungstenite::tungstenite::Error::Http(response))) => Ok(Err(response)),

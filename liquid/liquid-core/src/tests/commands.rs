@@ -45,6 +45,7 @@ fn role(workspace: &mut Workspace<Flaky>, targets: Vec<Target>) -> RoleId {
 
 pub(super) fn page_in(workspace: &mut Workspace<Flaky>, area: &AreaId, title: &str) -> PageId {
     let create = Mutation::CreatePage {
+        table: None,
         id: None,
         area: area.clone(),
         parent: None,

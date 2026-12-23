@@ -23,12 +23,16 @@ pub enum Operation {
     Run {
         automation: AutomationId,
         cause: Option<ActionId>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        skipped: Vec<crate::Skipped>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        stopped: Option<crate::Broken>,
     },
     Revert {
         reverted: Vec<ActionId>,
         kind: RevertKind,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        copied: Vec<Copied>,
+        copied: Vec<CopiedRun>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         passed: Vec<ActionId>,
     },
@@ -36,7 +40,7 @@ pub enum Operation {
         page: PageId,
         to: ActionId,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        copied: Vec<Copied>,
+        copied: Vec<CopiedRun>,
     },
     Purge {
         target: Purge,
@@ -66,7 +70,7 @@ pub enum Operation {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Copied {
+pub struct CopiedRun {
     pub(crate) document: Document,
     pub(crate) from: (u64, String),
     pub(crate) made: (u64, String),
@@ -109,6 +113,21 @@ impl Document {
             Self::App(app) => format!("app/{app}"),
             Self::Source(source) => format!("source/{source}"),
             Self::Code(code) => format!("code/{code}"),
+        }
+    }
+
+    pub fn parse(key: &str) -> Option<Self> {
+        let Some((kind, id)) = key.split_once('/') else {
+            return (key == "workspace").then_some(Self::Workspace);
+        };
+        match kind {
+            "area" => AreaId::parse(id).map(Self::Area),
+            "page" => PageId::parse(id).map(Self::Page),
+            "table" => BlockId::parse(id).map(Self::Table),
+            "app" => BlockId::parse(id).map(Self::App),
+            "source" => SourceId::parse(id).map(Self::Source),
+            "code" => BlockId::parse(id).map(Self::Code),
+            _ => None,
         }
     }
 }

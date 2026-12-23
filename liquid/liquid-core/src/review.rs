@@ -10,6 +10,7 @@ use crate::revision_changes::{object, paths};
 const ROWS: &str = "rows";
 const CELLS: &str = "cells";
 use crate::store::Store;
+use crate::values::field_of;
 use crate::workspace::Workspace;
 use crate::{
     Action, ActionId, Actor, BlockId, Document, Error, FieldId, Operation, Origin, PageId, RowId,
@@ -67,7 +68,10 @@ impl Touch {
                 match rest {
                     [] => Some(Self::Row(table, row)),
                     [DELETED] => Some(Self::Deleted(table, row)),
-                    [CELLS, field, ..] => Some(Self::Cell(table, row, FieldId::stored(field))),
+                    [CELLS, field, ..] => {
+                        let field = FieldId::stored(field_of(field));
+                        Some(Self::Cell(table, row, field))
+                    }
                     _ => None,
                 }
             }
@@ -242,11 +246,7 @@ impl<S: Store> Workspace<S> {
                     Document::Page(page) => std::slice::from_ref(page),
                     Document::Table(table) => {
                         if !showing.contains_key(table) {
-                            let views = match self.table_views(table) {
-                                Err(Error::NotFound) => Vec::new(),
-                                views => views?,
-                            };
-                            let pages = views.into_iter().map(|(page, _)| page).collect();
+                            let pages = self.pages_showing(table)?;
                             showing.insert(table.clone(), pages);
                         }
                         &showing[table]
@@ -279,8 +279,25 @@ impl<S: Store> Workspace<S> {
         Ok(pending)
     }
 
+    fn pages_showing(&mut self, table: &BlockId) -> Result<Vec<PageId>, Error> {
+        let mut views = match self.table_views(table) {
+            Err(Error::NotFound) => return Ok(Vec::new()),
+            views => views?,
+        };
+        views.extend(self.joined_views(table)?);
+        Ok(views.into_iter().map(|(page, _)| page).collect())
+    }
+
     pub fn review_marks(&mut self, page: &PageId) -> Result<ReviewMarks, Error> {
         let mut documents = self.page_documents(page)?;
+        for view in self.views(page, 0, usize::MAX)? {
+            for table in view.joined.iter().flat_map(|joined| &joined.tables) {
+                let table = Document::Table(table.clone());
+                if !documents.contains(&table) {
+                    documents.push(table);
+                }
+            }
+        }
         documents.push(Document::Area(self.area_of(page)?));
         let own = self
             .row_of(page)?

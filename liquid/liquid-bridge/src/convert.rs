@@ -4,11 +4,11 @@ use meta_harness_core::{
     ItemDetail, ItemKind, ItemStatus, Lineage, LineageRow, LocalServer, ModelChoice, OptionValue,
     Pace, PendingRequest, Placement, ProjectScript, Provider, PullRequestCheck, PullRequestDetail,
     PullRequestFile, PullRequestState, PullRequestSummary, Question, QueuedMessage, QueuedSource,
-    Relation, Repository, Request, ReviewGuideState, ReviewThread, RunStatus, ScheduleKind,
-    Signals, Snapshot, Statistics, StepStatus, SubagentAsk, SubagentRow, SubagentState,
-    ThreadChange, ThreadComment, ThreadEvent, ThreadPullRequest, ThreadState, ThreadSummary,
-    TimelineEvent, Turn, TurnDiff, TurnStatus, Undoable, Usage, UsageLimits, visible,
-    visible_lines, visible_name,
+    Relation, Repository, Request, Revertible, ReviewGuideState, ReviewThread, RunStatus,
+    ScheduleKind, Signals, Snapshot, Statistics, StepStatus, SubagentAsk, SubagentRow,
+    SubagentState, ThreadChange, ThreadComment, ThreadEvent, ThreadPullRequest, ThreadState,
+    ThreadSummary, TimelineEvent, Turn, TurnDiff, TurnStatus, Undoable, Usage, UsageLimits,
+    visible, visible_lines, visible_name,
 };
 
 use crate::api::details::{
@@ -38,8 +38,8 @@ use crate::api::session::{
 };
 use crate::api::thread::{
     BridgeContext, BridgeEarlierItems, BridgeModelUsage, BridgeQueuedMessage, BridgeQueuedSource,
-    BridgeSnapshot, BridgeStatistics, BridgeToolCalls, BridgeTranscriptItem, BridgeTurn,
-    BridgeTurnStatistics, BridgeTurnStatus,
+    BridgeRevertible, BridgeSnapshot, BridgeStatistics, BridgeToolCalls, BridgeTranscriptItem,
+    BridgeTurn, BridgeTurnStatistics, BridgeTurnStatus,
 };
 use crate::mirror::Mirror;
 
@@ -482,6 +482,12 @@ pub(crate) fn turn(turn: Turn) -> BridgeTurn {
         added: int(turn.added),
         removed: int(turn.removed),
         checkpoint: turn.checkpoint,
+        revertible: turn.revertible.map(|kept| match kept {
+            Revertible::No => BridgeRevertible::No,
+            Revertible::Chat => BridgeRevertible::Chat,
+            Revertible::SharedFolder => BridgeRevertible::SharedFolder,
+            Revertible::Files => BridgeRevertible::Files,
+        }),
         repositories_changed: turn.repositories_changed,
         retryable: turn.retryable,
         queued: turn.queued.map(queued),

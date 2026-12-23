@@ -188,7 +188,11 @@ async fn only_a_server_some_set_limits_starts_through_the_relay() {
         home: "/data".into(),
     };
     let t3 = T3::empty().await;
-    let (client, homes, tools) = (t3.fake.client().await, homes(&fixture), Tools::new(relay));
+    let (client, homes, tools) = (
+        t3.fake.client().await,
+        homes(&fixture),
+        Tools::new(relay, Default::default()),
+    );
     let set = |limited: &[&str]| {
         let limit = |name: &&str| ((*name).to_owned(), ToolChoice::ReadOnly);
         let hiring = CapabilitySet {

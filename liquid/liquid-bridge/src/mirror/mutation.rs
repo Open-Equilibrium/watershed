@@ -1,8 +1,11 @@
-use liquid_core::{Cell, FieldId, FieldKind, Mutation, Place, RowId, TabSetup, ViewRow};
+use liquid_core::{
+    Cell, Copied, FieldId, FieldKind, Mutation, Place, Regroup, RowId, TabSetup, ValueChange,
+    ViewRow,
+};
 
 use super::Mirror;
-use super::database::{filters, optional_fields, sorts};
-use crate::api::database::BridgeTab;
+use super::database::{filters, limited, optional_fields, sorts};
+use crate::api::database::{BridgeCell, BridgeRegroup, BridgeTab};
 use crate::api::section::BridgeSectionEdit;
 use crate::api::workspace::{BridgeMutation, BridgeMutationKind};
 use crate::given::{after_or, each, each_given, given, needed, place, units};
@@ -20,6 +23,24 @@ macro_rules! mutations {
             BridgeMutationKind::LinkRow => return Err("a link is written with its stored cell".into()),
         }
     };
+}
+
+impl BridgeRegroup {
+    fn to_core(&self) -> Result<Regroup, String> {
+        Ok(Regroup {
+            field: given(&self.field, "sub-group")?,
+            value: self.value.to_core()?,
+            from: self.from.as_ref().map(BridgeCell::to_core).transpose()?,
+        })
+    }
+}
+
+fn changed(change: Regroup) -> ValueChange {
+    ValueChange {
+        field: change.field,
+        add: change.value,
+        remove: change.from.unwrap_or(Cell::Empty),
+    }
 }
 
 impl BridgeMutation {
@@ -40,13 +61,26 @@ impl BridgeMutation {
             Ok(needed(&self.field_kind, "field kind")?.mirror())
         };
         let cell = || -> Result<Cell, String> { needed(&self.cell, "cell")?.to_core() };
+        let from = || -> Result<Option<Cell>, String> {
+            self.from.as_ref().map(BridgeCell::to_core).transpose()
+        };
         let line = || needed(&self.line_setup, "line_setup").map(|setup| setup.clone().mirror());
         let automation = || needed(&self.automation_setup, "automation_setup")?.to_core();
+        let copied = || match &self.copied {
+            Some(copied) => copied.to_core(),
+            None => Ok(Copied::default()),
+        };
         let role = || needed(&self.role_setup, "role_setup")?.to_core();
         let group = || -> Result<Option<(FieldId, Cell)>, String> {
             let cell = self.cell.as_ref();
             cell.map(|cell| Ok((given(&self.field, "field")?, cell.to_core()?)))
                 .transpose()
+        };
+        let sub = || self.sub.as_ref().map(BridgeRegroup::to_core).transpose();
+        let cells = || {
+            each(&self.cells, |cell| {
+                Ok((given(&cell.field, "field")?, cell.value.to_core()?))
+            })
         };
         let view_place = || -> Result<Place<ViewRow>, String> {
             Ok(match place::<RowId>(self.last, &self.after)? {
@@ -63,11 +97,15 @@ impl BridgeMutation {
             SetWorkspaceIcon { icon = text }
             CreateArea { name = text, id }
             RenameArea { area, name = text }
-            CreatePage { area, parent, title = text, id }
-            DuplicatePage { page, template: self.on, id }
+            CreatePage { area, parent, title = text, id, table = view }
+            DuplicatePage { page, template: self.on, with: copied()?, id }
             DeletePage { page }
+            EditTemplate { template, area, id }
+            SetTemplateTables { page, with: copied()? }
+            SetTemplateRemoved { template, removed: self.on }
+            LeaveAutomationsOff { page }
             MovePage { page, parent, place: after_or(Place::Last, &self.after, "after")? }
-            CreatePageFrom { area, parent, template, id }
+            CreatePageFrom { area, parent, template, title: None, id }
             InsertTemplate { page, after, template }
             RenamePage { page, title = text }
             SetPageIcon { page, icon = text }
@@ -102,6 +140,12 @@ impl BridgeMutation {
                 total: self.total.map(|total| total.to_core(self.text.as_deref()))
             }
             SetTabFolded { page, view, tab, folded: tab()?.folded }
+            SetTabSubGroup { page, view, tab, group = field }
+            SetTabSubFolded { page, view, tab, folded: tab()?.sub_folded }
+            SetTabLimit {
+                page, view, tab, field, value: cell()?,
+                rows: self.limit.map(limited).transpose()?
+            }
             MoveTab { page, view, tab, after }
             RemoveTab { page, view, tab }
             TurnIntoCode { page, view, at: at()?, id }
@@ -138,8 +182,8 @@ impl BridgeMutation {
             AddTableView { page, after, table = block, title = text, tabs: tabs()? }
             SetViewTable { page, view, table = block }
             SetViewTables { page, view, tables: each_given(&self.tables, "table")? }
-            JoinField { page, view, table, field, column }
-            JoinValue { page, view, table, option, value }
+            JoinField { page, view, table = block, field, column }
+            JoinValue { page, view, table = block, option, value }
             NameColumn { page, view, column, name = text }
             ShowColumn { page, view, column, shown: self.on }
             OrderValues { page, view, column, values: each_given(&self.values, "value")? }
@@ -149,12 +193,11 @@ impl BridgeMutation {
             }
             AddViewRow {
                 page, view, block, place: view_place()?,
-                cells: each(&self.cells, |cell| {
-                    Ok((given(&cell.field, "field")?, cell.value.to_core()?))
-                })?
+                cells: cells()?
             }
             MoveViewRow {
-                page, view, block, row, place: view_place()?, group: group()?
+                page, view, block, row, place: view_place()?, group: group()?, from: from()?,
+                sub: sub()?.map(Box::new)
             }
             DeleteTable { block }
             RenameDatabase { block, name = text }
@@ -167,7 +210,8 @@ impl BridgeMutation {
             }
             SetPrefix { block, field, prefix }
             RenameField { block, field, name = text }
-            SetFieldKind { block, field, kind: kind()? }
+            SetFieldKind { block, field, kind: kind()?, several: self.on }
+            SetFieldSeveral { block, field, several: self.on, rest: self.text.clone() }
             SetFieldFormat {
                 block, field, format: needed(&self.format, "the number format")?.clone().mirror()
             }
@@ -181,9 +225,17 @@ impl BridgeMutation {
             RemoveRow { block, row }
             MoveRow {
                 block, row, place: place(self.last, &self.after)?,
-                group: group()?
+                group: group()?, from: from()?, sub: sub()?.map(Box::new)
             }
             SetCell { block, row, field, value: cell()? }
+            ChangeValues {
+                block, row, cells: cells()?, values: group()?
+                    .map(|(field, value)| Ok(Regroup { field, value, from: from()? }))
+                    .into_iter()
+                    .chain(sub()?.map(Ok))
+                    .map(|change: Result<Regroup, String>| change.map(changed))
+                    .collect::<Result<_, _>>()?
+            }
             SetFirstCell { block, row, field, kind: kind()?, value: cell()? }
             CreateAutomation { setup: Box::new(automation()?) }
             SetAutomation { automation, setup: Box::new(automation()?) }

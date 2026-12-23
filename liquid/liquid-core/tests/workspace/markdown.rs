@@ -42,6 +42,7 @@ fn imported_pages_follow_the_ones_under_the_same_parent_in_the_order_of_their_pa
     let home = area(&mut workspace, "Private");
     let trips = page(&mut workspace, &home, "Trips");
     let old = Mutation::CreatePage {
+        table: None,
         id: None,
         area: home.clone(),
         parent: Some(trips.clone()),
@@ -292,6 +293,32 @@ fn a_chat_list_item_has_one_marker_whatever_it_holds() {
             .filter(|(style, ..)| matches!(style, TextStyle::Todo { .. }))
             .count();
         assert_eq!(chat_task_markers(text).len(), boxes, "{text}");
+    }
+}
+
+#[test]
+fn a_code_block_says_whether_its_fence_closed() {
+    for (text, expected) in [
+        ("```mermaid\nA\n```", true),
+        ("```mermaid\nA\n```\n\nafter", true),
+        ("~~~~mermaid\n~~~\n~~~~", true),
+        ("> ```mermaid\n> A\n> ```", true),
+        ("```mermaid\n```", true),
+        ("    indented", true),
+        ("```mermaid", false),
+        ("```mermaid\nA", false),
+        ("```mermaid\nA\n``", false),
+        ("````mermaid\nA\n```", false),
+        ("```mermaid\nA\n~~~", false),
+        ("```mermaid\nA\n> ```", false),
+        ("> ```mermaid\n> A\n\nafter", false),
+        ("- ```mermaid\n  A\n\nafter", false),
+    ] {
+        let found = chat_blocks(text).into_iter().find_map(|item| match item {
+            MarkdownItem::Code { closed, .. } => Some(closed),
+            _ => None,
+        });
+        assert_eq!(found, Some(expected), "{text}");
     }
 }
 

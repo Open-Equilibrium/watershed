@@ -1,5 +1,5 @@
 use automerge::transaction::{CommitOptions, Transactable};
-use automerge::{AutoCommit, ReadDoc};
+use automerge::{AutoCommit, ChangeHash, ReadDoc};
 
 use crate::agent::Gate;
 use crate::clock;
@@ -39,46 +39,88 @@ pub(crate) fn trigger(
             })
             .collect::<Vec<_>>()
     };
+    let added = |block: &BlockId, row: &RowId, cells: &[(FieldId, Cell)]| {
+        let mut fired = vec![(crate::Trigger::RowAdded(block.clone()), row.clone())];
+        fired.extend(changed(block, row, cells));
+        fired
+    };
     match (mutation, created) {
         (
             Mutation::AddRow { block, cells, .. } | Mutation::AddViewRow { block, cells, .. },
             Some(Created::Row(row)),
+        ) => added(block, row, cells),
+        (Mutation::AddRows { block, rows }, Some(Created::Rows(made))) => made
+            .iter()
+            .zip(rows)
+            .flat_map(|(row, cells)| added(block, row, cells))
+            .collect(),
+        (Mutation::SetRows { block, sets }, _) => sets
+            .iter()
+            .flat_map(|(rows, cells)| rows.iter().flat_map(|row| changed(block, row, cells)))
+            .collect(),
+        (Mutation::SetCells { block, row, cells }, _) => changed(block, row, cells),
+        (
+            Mutation::ChangeValues {
+                block,
+                row,
+                cells,
+                values,
+            },
+            _,
         ) => {
-            let mut fired = vec![(crate::Trigger::RowAdded(block.clone()), row.clone())];
-            fired.extend(changed(block, row, cells));
+            let mut fired = changed(block, row, cells);
+            fired.extend(values.iter().map(|change| {
+                let field = change.field.clone();
+                let fired = crate::Trigger::FieldChanged(block.clone(), field);
+                (fired, row.clone())
+            }));
             fired
         }
-        (Mutation::SetCells { block, row, cells }, _) => changed(block, row, cells),
         (
             Mutation::SetCell {
                 block, row, field, ..
             }
             | Mutation::SetFirstCell {
                 block, row, field, ..
-            }
-            | Mutation::MoveRow {
-                block,
-                row,
-                group: Some((field, _)),
-                ..
-            }
-            | Mutation::MoveViewRow {
-                block,
-                row,
-                group: Some((field, _)),
-                ..
             },
             _,
         ) => vec![(
             crate::Trigger::FieldChanged(block.clone(), field.clone()),
             row.clone(),
         )],
+        (Mutation::MoveRow { block, row, .. } | Mutation::MoveViewRow { block, row, .. }, _) => {
+            let fields = mutation.regrouped().into_iter();
+            fields
+                .map(|(field, ..)| {
+                    let changed = crate::Trigger::FieldChanged(block.clone(), field.clone());
+                    (changed, row.clone())
+                })
+                .collect()
+        }
         _ => Vec::new(),
     }
 }
 
 fn is_oversized(document: &Document, loaded: &Loaded, cap: usize) -> bool {
     matches!(document, Document::Page(_)) && loaded.bytes > cap
+}
+
+fn append_unwritten(
+    loaded: &mut Loaded,
+    document: &Document,
+    made: ChangeHash,
+    writes: &mut Vec<Write>,
+) {
+    let chunk = loaded.unwritten(made);
+    if chunk.is_empty() {
+        return;
+    }
+    loaded.bytes += chunk.len();
+    loaded.chunks += 1;
+    writes.push(Write::Append {
+        document: document.clone(),
+        chunk,
+    });
 }
 
 impl<S: Store> Workspace<S> {
@@ -249,6 +291,7 @@ impl<S: Store> Workspace<S> {
         index: Vec<IndexWrite>,
         recorded: Recorded,
     ) -> Result<(), Error> {
+        self.changes += 1;
         let elapsed = clock::since_epoch();
         action.at = elapsed.as_millis() as i64;
         for (document, doc) in new {
@@ -265,6 +308,7 @@ impl<S: Store> Workspace<S> {
         for (document, hash, chunk) in recorded.merged {
             action.changes.push((document.clone(), hash));
             if let Some(loaded) = self.docs.get_mut(&document) {
+                append_unwritten(loaded, &document, hash, &mut writes);
                 loaded.chunks += 1;
                 loaded.bytes += chunk.len();
                 if let Some(change) = loaded.doc.get_change_by_hash(&hash) {
@@ -275,26 +319,29 @@ impl<S: Store> Workspace<S> {
             merged.push(document.clone());
             writes.push(Write::Append { document, chunk });
         }
+        #[cfg(debug_assertions)]
+        let returns = !matches!(action.operation, Operation::Mutation(_));
         for document in touched {
             let Some(loaded) = self.docs.get_mut(document) else {
                 continue;
             };
-            let options = CommitOptions::default()
-                .with_message(message.clone())
-                .with_time(time);
-            let Some(hash) = loaded.doc.commit_with(options) else {
-                continue;
+            let options = || {
+                CommitOptions::default()
+                    .with_message(message.clone())
+                    .with_time(time)
             };
+            let is_new = loaded.chunks == 0
+                && !matches!(document, Document::Page(page) if self.row_pages.contains_key(page));
+            let hash = match loaded.doc.commit_with(options()) {
+                Some(hash) => hash,
+                None if is_new => loaded.doc.empty_change(options()),
+                None => continue,
+            };
+            #[cfg(debug_assertions)]
+            crate::root_map::check(document, &mut loaded.doc, &hash, returns);
             action.changes.push((document.clone(), hash));
             let document = document.clone();
-            if let Some(chunk) = loaded.begun.take() {
-                loaded.bytes += chunk.len();
-                loaded.chunks += 1;
-                writes.push(Write::Append {
-                    document: document.clone(),
-                    chunk,
-                });
-            }
+            append_unwritten(loaded, &document, hash, &mut writes);
             let change = loaded.doc.get_change_by_hash(&hash);
             if let Some(change) = &change {
                 loaded.grew(change);

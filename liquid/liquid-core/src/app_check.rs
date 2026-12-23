@@ -80,7 +80,7 @@ impl AppCheck {
         let area = self.fork.app_area(&self.block)?;
         let written = self
             .fork
-            .reconcile_app(&self.block, &area, &declared, true)?;
+            .reconcile_app(&self.block, &area, &declared, true, None)?;
         for (document, doc) in written.new {
             self.fork.docs.insert(document, Loaded::new(doc, 0));
         }

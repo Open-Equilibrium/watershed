@@ -9,9 +9,10 @@ use crate::capability::CapabilityRef;
 use crate::history::Header;
 use crate::id::{random_bytes, taken};
 use crate::link_index;
-use crate::model::{self, AREAS, NAME, OWNER, PAGES, TABLES};
+use crate::model::{self, NAME, OWNER, PAGES, TABLES};
 use crate::order::Order;
 use crate::review::Reviewed;
+use crate::root_map;
 use crate::store::{Store, Write};
 use crate::{
     Action, ActionId, Actor, AreaId, BlockId, Changed, Created, Document, Error, INDEX_VERSION,
@@ -55,6 +56,7 @@ pub struct Workspace<S: Store> {
     resting_bytes: usize,
     pub(crate) uses: u64,
     pub(crate) joined: Vec<crate::joined_query::Held>,
+    pub(crate) changes: u64,
 }
 
 pub(crate) struct Loaded {
@@ -66,7 +68,7 @@ pub(crate) struct Loaded {
     pub(crate) order: Option<Order>,
     pub(crate) databases: HashMap<BlockId, database::Index>,
     pub(crate) fields: Option<(Vec<ChangeHash>, Arc<database::Database>)>,
-    pub(crate) begun: Option<Vec<u8>>,
+    pub(crate) added: Vec<&'static str>,
 }
 
 impl Loaded {
@@ -80,12 +82,12 @@ impl Loaded {
             order: None,
             databases: HashMap::new(),
             fields: None,
-            begun: None,
+            added: Vec::new(),
         }
     }
 
     fn rests(&self) -> bool {
-        self.chunks > 0 && self.begun.is_none() && self.doc.pending_ops() == 0
+        self.chunks > 0 && self.doc.pending_ops() == 0
     }
 
     pub(crate) fn grew(&mut self, change: &automerge::Change) {
@@ -103,6 +105,16 @@ impl Loaded {
             + held.num_ops as usize * operation
             + held.num_changes as usize * BYTES_PER_CHANGE
             + self.uncompressed * copies
+    }
+
+    pub(crate) fn unwritten(&mut self, made: ChangeHash) -> Vec<u8> {
+        if self.chunks > 0 {
+            return root_map::chunk(&std::mem::take(&mut self.added));
+        }
+        let mut changes = self.doc.get_changes(&[]);
+        changes.retain(|change| change.hash() != made);
+        let chunks = changes.iter().map(automerge::Change::raw_bytes);
+        chunks.collect::<Vec<_>>().concat()
     }
 }
 
@@ -201,9 +213,8 @@ impl<S: Store> Workspace<S> {
             return Err(Error::Storage("the store already holds a Workspace".into()));
         }
         let mut this = Self::with(store, owner.clone())?;
-        let mut doc = model::document(&this.device);
+        let mut doc = root_map::document(root_map::WORKSPACE, &this.device);
         doc.put(ROOT, OWNER, owner.as_str())?;
-        model::create_maps(&mut doc, &[AREAS, TABLES])?;
         let action = Action {
             id: ActionId::new()?,
             actor: Actor::Person(owner),
@@ -248,6 +259,7 @@ impl<S: Store> Workspace<S> {
             resting_bytes: RESTING_BYTES,
             uses: 0,
             joined: Vec::new(),
+            changes: 0,
         })
     }
 
@@ -256,12 +268,7 @@ impl<S: Store> Workspace<S> {
         let owner = model::string(this.doc(&Document::Workspace)?, &ROOT, OWNER)
             .ok_or_else(|| Error::Document("the Workspace document names no owner".into()))?;
         this.owner = PersonId::new(owner);
-        this.scanning(|w| {
-            w.migrate_links().ok();
-            w.migrate_sets().ok();
-            w.ensure_index()
-        })
-        .ok();
+        this.scanning(Self::ensure_index).ok();
         this.drop_hostless_agent_grants().ok();
         this.deny_hostless_proposals().ok();
         Ok(this)
@@ -456,7 +463,7 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn doc(&mut self, document: &Document) -> Result<&mut AutoCommit, Error> {
         if !self.docs.contains_key(document) {
             let chunks = self.store.chunks(document)?;
-            let loaded = match document {
+            let mut loaded = match document {
                 _ if !chunks.is_empty() => {
                     let mut doc = model::load(&chunks.concat(), &self.device)?;
                     Loaded {
@@ -468,6 +475,7 @@ impl<S: Store> Workspace<S> {
                 Document::Page(page) => self.unwritten_row_page(page)?,
                 _ => return Err(Error::NotFound),
             };
+            loaded.added = root_map::complete(&mut loaded.doc, root_map::names(document))?;
             self.docs.insert(document.clone(), loaded);
         }
         self.uses += 1;

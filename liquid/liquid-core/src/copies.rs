@@ -6,7 +6,7 @@ use automerge::{
     ActorId, AutoCommit, ChangeHash, ObjId, ObjType, ReadDoc, ScalarValue, ScalarValueRef, ValueRef,
 };
 
-use crate::{Copied, Document, Error};
+use crate::{CopiedRun, Document, Error};
 
 pub(crate) type Heads<'a> = Option<&'a [ChangeHash]>;
 
@@ -164,7 +164,7 @@ struct Copy {
 }
 
 impl Copy {
-    fn of(run: &Copied) -> Option<(ActorId, u64, Self)> {
+    fn of(run: &CopiedRun) -> Option<(ActorId, u64, Self)> {
         let by = ActorId::try_from(run.from.1.as_str()).ok()?;
         let made = ActorId::try_from(run.made.1.as_str()).ok()?;
         let copy = Self {
@@ -248,13 +248,13 @@ impl Copies {
         unread
     }
 
-    pub(crate) fn follow(&mut self, run: &Copied) {
+    pub(crate) fn follow(&mut self, run: &CopiedRun) {
         if let Some((made, first, copy)) = Copy::of(run) {
             fill(self.made.entry(made).or_default(), first, &copy);
         }
     }
 
-    pub(crate) fn follow_newer(&mut self, run: &Copied) {
+    pub(crate) fn follow_newer(&mut self, run: &CopiedRun) {
         let Some((made, first, copy)) = Copy::of(run) else {
             return;
         };
@@ -336,8 +336,8 @@ impl Open {
 pub(crate) struct Made(pub(crate) Vec<(ObjId, ObjId)>);
 
 impl Made {
-    pub(crate) fn noted(self, document: &Document) -> Vec<Copied> {
-        let mut runs: Vec<Copied> = Vec::new();
+    pub(crate) fn noted(self, document: &Document) -> Vec<CopiedRun> {
+        let mut runs: Vec<CopiedRun> = Vec::new();
         let mut last: Option<(ActorId, ActorId)> = None;
         for (from, made) in self.0 {
             let (ObjId::Id(from, by, _), ObjId::Id(made, now_by, _)) = (from, made) else {
@@ -352,7 +352,7 @@ impl Made {
                 {
                     run.count += 1;
                 }
-                _ => runs.push(Copied {
+                _ => runs.push(CopiedRun {
                     document: document.clone(),
                     from: (from, by.to_hex_string()),
                     made: (made, now_by.to_hex_string()),

@@ -1,15 +1,30 @@
-use liquid_channel::{CODE_LINK, Failure};
+use std::collections::{HashMap, HashSet};
+
+use liquid_channel::{CODE_LINK, Failure, PAGES_DEFAULT, PAGES_MAX};
 use serde_json::{Value, json};
 
 use crate::cli::{Answer, Call, answer, pick};
+use crate::model::{PAGES, live};
 use crate::role::Scope;
 use crate::store::Store;
 use crate::{
     AreaId, BlockId, CapabilityRef, Created, Document, Error, Mutation, PageEntry, PageId,
-    Repository, RowId, SourceKind, Workspace, github_view, source_link,
+    Repository, RowId, SourceKind, TemplateEntry, Workspace, github_view, source_link,
 };
 
 const PRIVATE_AREA: &str = "Private";
+
+pub(crate) fn page_json(area: &AreaId, page: &PageEntry) -> Value {
+    let mut entry = json!({
+        "id": page.id.to_string(),
+        "title": page.title,
+        "area": area.to_string(),
+    });
+    if let Some(parent) = &page.parent {
+        entry["parent"] = json!(parent.to_string());
+    }
+    entry
+}
 
 impl<S: Store> Workspace<S> {
     pub(crate) fn readable_pages(
@@ -39,16 +54,74 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn pages_listed(&mut self, call: &Call) -> Answer {
-        let pages = self.readable_pages(call, |_| true)?.into_iter();
-        let listed = pages.map(|(area, page)| {
-            json!({
-                "id": page.id.to_string(),
-                "title": page.title,
-                "parent": page.parent.map(|parent| parent.to_string()),
-                "area": area.to_string(),
-            })
+        if let Some(mut search) = self.page_search(call.actor, call.args)? {
+            loop {
+                if let Some(answer) = self.search_on(&mut search)? {
+                    return Ok(answer);
+                }
+            }
+        }
+        let holds = format!("pages lists at most {PAGES_MAX} Pages.");
+        let window = call.window("pages", holds, PAGES_MAX, PAGES_DEFAULT)?;
+        let below = self.below(call)?;
+        let wanted = |page: &PageEntry| below.as_ref().is_none_or(|below| below.contains(&page.id));
+        let pages = self.readable_pages(call, wanted)?;
+        let shown = pages.iter().skip(window.start).take(window.limit);
+        let mut listed = json!({
+            "pages": shown.map(|(area, page)| page_json(area, page)).collect::<Vec<_>>(),
+            "count": pages.len(),
         });
-        Ok(listed.collect())
+        window.mark(&mut listed, window.end() < pages.len());
+        Ok(listed)
+    }
+
+    pub(crate) fn below(&mut self, call: &Call) -> Result<Option<HashSet<PageId>>, Failure> {
+        let Some(under) = call.text("under")? else {
+            return Ok(None);
+        };
+        let under = self.page_id(call, under)?;
+        self.pages_below(&under).map(Some)
+    }
+
+    pub(crate) fn listed_area(&mut self, page: &PageId) -> Result<Option<AreaId>, Failure> {
+        for area in self.areas()? {
+            let doc = self.doc(&Document::Area(area.id.clone()))?;
+            if live(doc, PAGES, page.as_str()).is_some() {
+                return Ok(Some(area.id));
+            }
+        }
+        Ok(None)
+    }
+
+    fn pages_below(&mut self, page: &PageId) -> Result<HashSet<PageId>, Failure> {
+        let area = self.area_of(page)?;
+        let mut children: HashMap<PageId, Vec<PageId>> = HashMap::new();
+        for page in self.pages(&area)? {
+            if let Some(parent) = page.parent {
+                children.entry(parent).or_default().push(page.id);
+            }
+        }
+        let mut below = HashSet::new();
+        let mut open = vec![page.clone()];
+        while let Some(page) = open.pop() {
+            for child in children.remove(&page).unwrap_or_default() {
+                below.insert(child.clone());
+                open.push(child);
+            }
+        }
+        Ok(below)
+    }
+
+    pub(crate) fn row_page_json(&mut self, page: &PageId) -> Result<Option<Value>, Failure> {
+        let Some(table) = self.live_row_page(page)? else {
+            return Ok(None);
+        };
+        let title = self.row_page_title(page)?.unwrap_or_default();
+        Ok(Some(json!({
+            "id": page.to_string(),
+            "title": title,
+            "table": table.to_string(),
+        })))
     }
 
     pub(crate) fn page_id(&mut self, call: &Call, given: &str) -> Result<PageId, Failure> {
@@ -114,12 +187,26 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn page_new(&mut self, call: &mut Call) -> Answer {
         let title = call.required("title")?.to_owned();
+        let template = match call.text("template")? {
+            Some(given) => Some(self.template_id(call, given)?),
+            None => None,
+        };
         let (area, parent) = self.placement(call)?;
-        let create = Mutation::CreatePage {
-            id: None,
-            area,
-            parent,
-            title,
+        let create = match template {
+            Some(template) => Mutation::CreatePageFrom {
+                area,
+                parent,
+                template,
+                title: Some(title),
+                id: None,
+            },
+            None => Mutation::CreatePage {
+                table: None,
+                id: None,
+                area,
+                parent,
+                title,
+            },
         };
         let applied = self.write_as(call, create)?;
         let mut made = answer(&applied);
@@ -129,11 +216,49 @@ impl<S: Store> Workspace<S> {
         Ok(made)
     }
 
+    fn usable_templates(&mut self, call: &Call) -> Result<Vec<TemplateEntry>, Failure> {
+        let mut usable = Vec::new();
+        for entry in self.templates()?.into_iter().filter(|entry| !entry.removed) {
+            let copying = self.copies_of(&entry.id)?;
+            match self.check_copied(call.permission, copying) {
+                Ok(_) => usable.push(entry),
+                Err(Error::Denied { .. }) => {}
+                Err(error) => return Err(error.into()),
+            }
+        }
+        Ok(usable)
+    }
+
+    fn template_id(&mut self, call: &Call, given: &str) -> Result<PageId, Failure> {
+        let usable = self.usable_templates(call)?.into_iter();
+        let found = usable.map(|entry| (entry.id, entry.title)).collect();
+        pick(given, "template", found)
+    }
+
+    pub(crate) fn templates_listed(&mut self, call: &Call) -> Answer {
+        let mut listed = Vec::new();
+        for entry in self.usable_templates(call)? {
+            let makes = self.template_preview(&entry.id)?;
+            let tables = makes.tables.into_iter().map(|table| table.name);
+            let automations = makes.automations.into_iter().map(|(name, _)| name);
+            listed.push(json!({
+                "id": entry.id.to_string(),
+                "title": entry.title,
+                "about": makes.about,
+                "area": entry.area.map(|area| area.to_string()),
+                "tables": tables.collect::<Vec<_>>(),
+                "shares": makes.shared,
+                "automations": automations.collect::<Vec<_>>(),
+            }));
+        }
+        Ok(Value::Array(listed))
+    }
+
     pub(crate) fn placement(
         &mut self,
         call: &mut Call,
     ) -> Result<(AreaId, Option<PageId>), Failure> {
-        if let Some(given) = call.text("under") {
+        if let Some(given) = call.text("under")? {
             let page = self.page_id(call, given)?;
             return Ok((self.area_of(&page)?, Some(page)));
         }

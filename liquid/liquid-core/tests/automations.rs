@@ -10,7 +10,7 @@ use liquid_core::{
     MAX_AUTOMATION_TEXT, MAX_CONDITIONS,
     Match::*,
     Mutation::{self, *},
-    Operation, OptionId, Permission, Place, RowId, SectionEdit, Sensitive,
+    Operation, OptionId, Permission, Place, Regroup, RowId, SectionEdit, Sensitive,
     Step::{self, Notify, Set},
     Target, Template,
     Trigger::{self, *},
@@ -34,7 +34,7 @@ fn rule(trigger: Trigger, conditions: Vec<Filter>, steps: Vec<Step>) -> Automati
         name: "Budget".into(),
         trigger: Some(trigger),
         conditions,
-        steps,
+        steps: steps.into_iter().map(Into::into).collect(),
     }
 }
 fn create(w: &mut Workspace, setup: AutomationSetup) -> Result<AutomationId, Error> {
@@ -132,14 +132,34 @@ fn moving_into_a_group_fires_change_and_test_uses_only_the_last_row() {
     assert_eq!(rows[1].cell(&b.category), Some(&Select(b.review.clone())));
     let trigger = b.changed(&b.category);
     create(&mut b.w, rule(trigger, vec![], vec![notify("Changed")])).unwrap();
-    let moved = b.edit(MoveRow {
+    let drop = |place, group, sub| MoveRow {
         block: b.t.clone(),
-        row: first,
-        place: Place::After(last),
-        group: Some((b.category.clone(), Select(b.review.clone()))),
-    });
-    assert_eq!(moved.ran.len(), 1);
-    assert_eq!(moved.ran[0].notices, ["Changed"]);
+        row: first.clone(),
+        place,
+        group,
+        from: None,
+        sub,
+    };
+    let across = drop(
+        Place::Last,
+        None,
+        Some(Box::new(Regroup {
+            field: b.category.clone(),
+            value: Select(b.review.clone()),
+            from: None,
+        })),
+    );
+    let back = drop(Place::First, Some((b.category.clone(), Cell::Empty)), None);
+    let down = drop(
+        Place::After(last),
+        Some((b.category.clone(), Select(b.review.clone()))),
+        None,
+    );
+    for change in [across, back, down] {
+        let moved = b.edit(change);
+        assert_eq!(moved.ran.len(), 1);
+        assert_eq!(moved.ran[0].notices, ["Changed"]);
+    }
     assert_eq!(
         b.w.rows(&b.t, &all()).unwrap().rows[1].cell(&b.category),
         Some(&Select(b.review))
@@ -166,7 +186,7 @@ fn invalid_triggers_conditions_and_values_are_refused() {
     let mut reject = |setup, error| assert_eq!(create(&mut b.w, setup), Err(error));
     reject(
         AutomationSetup {
-            steps: vec![notify(&format!("Clicked {{{button}}}"))],
+            steps: vec![notify(&format!("Clicked {{{button}}}")).into()],
             ..base.clone()
         },
         Error::NotFound,
@@ -194,7 +214,7 @@ fn invalid_triggers_conditions_and_values_are_refused() {
     ] {
         reject(
             AutomationSetup {
-                steps: vec![Set { field, value }],
+                steps: vec![Set { field, value }.into()],
                 ..base.clone()
             },
             error,
@@ -300,7 +320,7 @@ fn removed_fields_and_options_disable_only_dependent_steps_and_allow_repair() {
             .find(|a| a.id == id)
             .unwrap();
     assert!(!broken.on && broken.setup.conditions.is_empty());
-    assert_eq!(broken.setup.steps, [notify("{Amount} spent")]);
+    assert_eq!(broken.setup.steps, [notify("{Amount} spent").into()]);
     assert_eq!(apply(&mut b.w, on.clone()), Err(Error::NotAllowed));
     broken.setup.trigger = Some(b.changed(&b.name));
     b.edit(SetAutomation {
@@ -417,8 +437,94 @@ fn copy_steps_require_matching_types_and_lose_removed_fields() {
         [Step::AddRow {
             table: to,
             cells: vec![(spent, CellInput::Trigger(b.amount))]
-        }]
+        }
+        .into()]
     );
+}
+
+#[test]
+fn an_added_row_links_to_the_row_that_started_it() {
+    let mut b = Budget::new();
+    let (to, name) = sheet(&mut b.w, &b.private, "Receipts");
+    let link = field(&mut b.w, &to, "Expense", Kind::Link);
+    let points_at = |table: &BlockId| SetFieldLink {
+        block: to.clone(),
+        field: link.clone(),
+        table: Some(table.clone()),
+    };
+    let add = |table: &BlockId, field: &FieldId| {
+        rule(
+            b.changed(&b.amount),
+            vec![],
+            vec![Step::AddRow {
+                table: table.clone(),
+                cells: vec![(field.clone(), CellInput::TriggerRow)],
+            }],
+        )
+    };
+    let (setup, wrong) = (add(&to, &link), [add(&to, &name), add(&b.t, &b.category)]);
+    for wrong in wrong {
+        assert_eq!(create(&mut b.w, wrong), Err(Error::WrongKind));
+    }
+    assert_eq!(create(&mut b.w, setup.clone()), Err(Error::WrongKind));
+    b.edit(points_at(&to));
+    assert_eq!(create(&mut b.w, setup.clone()), Err(Error::WrongKind));
+    b.edit(points_at(&b.t));
+    create(&mut b.w, setup).unwrap();
+
+    let [_, r, _] = [(); 3].map(|()| b.row());
+    assert!(
+        b.set(&r, &b.amount.clone(), Number(5.)).ran[0]
+            .outcome
+            .is_ok()
+    );
+    let rows = b.w.rows(&to, &all()).unwrap().rows;
+    let linked: Vec<_> = rows.iter().map(|row| row.cell(&link)).collect();
+    assert_eq!(linked, [Some(&Links(vec![r.clone()]))]);
+
+    b.edit(points_at(&to));
+    let failed = b.set(&r, &b.amount.clone(), Number(6.));
+    let reason = "step 1 uses a field whose type was changed";
+    assert_eq!(failed.ran[0].outcome, Err(Error::Refused(reason.into())));
+    assert_eq!(b.w.rows(&to, &all()).unwrap().rows.len(), 1);
+}
+
+#[test]
+fn a_run_that_would_copy_too_much_text_changes_nothing_and_says_so() {
+    let mut b = Budget::new();
+    let (to, _) = sheet(&mut b.w, &b.private, "Copies");
+    let targets: Vec<FieldId> = (0..4)
+        .map(|n| field(&mut b.w, &to, &format!("Copy {n}"), Kind::Text))
+        .collect();
+    let copies = |count: usize| {
+        let from = CellInput::Trigger(b.name.clone());
+        let cells = targets.iter().take(count).cloned();
+        Step::AddRow {
+            table: to.clone(),
+            cells: cells.map(|to| (to, from.clone())).collect(),
+        }
+    };
+    let told = |times: usize| notify(&format!("{{{}}}", b.name).repeat(times));
+    let trigger = b.changed(&b.name);
+    let ways = [
+        (vec![copies(3)], true),
+        (vec![copies(4)], false),
+        (vec![copies(2), copies(2)], false),
+        (vec![told(4)], false),
+    ];
+    let r = b.row();
+    let name = b.name.clone();
+    let text = "x".repeat(300 * 1024);
+    for (steps, runs) in ways {
+        let rule = create(&mut b.w, rule(trigger.clone(), vec![], steps)).unwrap();
+        let rows = b.w.rows(&to, &all()).unwrap().count;
+        let ran = b.set(&r, &name, Text(text.clone())).ran.remove(0);
+        assert_eq!(ran.outcome.is_ok(), runs, "{:?}", ran.outcome.err());
+        let added = b.w.rows(&to, &all()).unwrap().count - rows;
+        assert_eq!((added, ran.notices.len()), (usize::from(runs), 0));
+        b.set(&r, &name, Text("short".into()));
+        b.edit(RemoveAutomation { automation: rule });
+    }
 }
 
 #[test]
@@ -774,7 +880,7 @@ fn only_a_persons_change_starts_an_automation() {
     let add = json!({"table": "Expenses", "set": ["Amount=1"]});
     let added = b.w.cli(scribe.clone(), "row add", add).unwrap().0;
     only_amount(&mut b.w, 1.);
-    let set = json!({"table": "Expenses", "row": added["row"], "set": ["Amount=2"]});
+    let set = json!({"table": "Expenses", "rows": [added["row"]], "set": ["Amount=2"]});
     b.w.cli(scribe.clone(), "row set", set).unwrap();
     only_amount(&mut b.w, 2.);
     assert_eq!(runs(&mut b.w), 0);
@@ -786,7 +892,7 @@ fn only_a_persons_change_starts_an_automation() {
     };
     let suggest = role(&mut b.w, vec![suggest], vec![]);
     set_agent_role(&mut b.w, suggest);
-    let set = json!({"table": "Expenses", "row": added["row"], "set": ["Amount=3"]});
+    let set = json!({"table": "Expenses", "rows": [added["row"]], "set": ["Amount=3"]});
     b.w.cli(scribe, "row set", set).unwrap();
     let held = b.w.proposals().unwrap().remove(0).id;
     let approved = b.w.approve(&owner(), &Permission::Owner, &held).unwrap();

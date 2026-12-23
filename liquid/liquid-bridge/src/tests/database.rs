@@ -1,9 +1,9 @@
 use super::space::{Space, cell, mutation, number, query, written};
 use crate::api::calculation::BridgeValueKind;
 use crate::api::database::{
-    BridgeCell, BridgeCellKind, BridgeFieldKind, BridgeFieldTotal, BridgeFilter, BridgeGroupUnit,
-    BridgeLayout, BridgeLinkedRow, BridgeMatch, BridgeNumberFormat, BridgeNumberStyle, BridgeSort,
-    BridgeTab, BridgeTotal,
+    BridgeCell, BridgeCellKind, BridgeFieldKind, BridgeFieldTotal, BridgeFilter, BridgeGroupLimit,
+    BridgeGroupUnit, BridgeLayout, BridgeLinkedRow, BridgeMatch, BridgeNumberFormat,
+    BridgeNumberStyle, BridgeSort, BridgeTab, BridgeTotal,
 };
 use crate::api::media::BridgeMedia;
 use crate::api::workspace::{BridgeQuery, BridgeResourceKind, BridgeView};
@@ -97,6 +97,7 @@ fn every_kind_of_cell_comes_back_as_it_was_set() {
             name: name.into(),
             page: false,
             shown_id: None,
+            table: None,
         }],
         ..cell(BridgeCellKind::Links)
     };
@@ -244,8 +245,9 @@ fn a_cell_that_links_removed_or_foreign_rows_still_changes() {
     assert_eq!(links(&changed), [&*porto]);
     assert_eq!(links(&left), [&*porto]);
     assert!(!space.revert(vec![removed.action]).unwrap().conflict);
-    assert_eq!(links(&changed), [&*porto]);
-    assert_eq!(links(&left), [&*lisbon, &*porto]);
+    for row in [&changed, &left] {
+        assert_eq!(links(row), [&*lisbon, &*porto]);
+    }
 
     point_at(&hotels);
     link(&changed, &ritz, true);
@@ -341,7 +343,7 @@ fn rows_read_in_sorted_filtered_grouped_windows_with_their_totals() {
             &["groceries", "Rent"],
         ),
         (
-            query!(Rows, block = &table, within = between),
+            query!(Rows, block = &table, within = vec![between]),
             &["Rent", "groceries"],
         ),
     ] {
@@ -496,8 +498,13 @@ fn a_view_s_tabs_keep_their_layout_groups_filters_and_totals() {
         }]
     ));
     let tab = tab.tab.unwrap();
+    let day = BridgeCell {
+        text: Some("2026-12-01".into()),
+        ..cell(BridgeCellKind::Date)
+    };
     let folding = BridgeTab {
         folded: folded.clone(),
+        sub_folded: vec![day.clone()],
         ..first.clone()
     };
     for write in [
@@ -512,7 +519,15 @@ fn a_view_s_tabs_keep_their_layout_groups_filters_and_totals() {
         mutation!(SetTabSort, sorts = sorts.clone()),
         mutation!(SetTabFilter, filters = filters.clone()),
         mutation!(SetTabTotal, field = &name, total = BridgeTotal::Filled),
-        mutation!(SetTabFolded, tabs = vec![folding]),
+        mutation!(SetTabFolded, tabs = vec![folding.clone()]),
+        mutation!(SetTabSubGroup, field = &due),
+        mutation!(SetTabSubFolded, tabs = vec![folding]),
+        mutation!(
+            SetTabLimit,
+            field = &paid,
+            cell = folded[0].clone(),
+            limit = 3
+        ),
         mutation!(MoveTab),
     ] {
         space.make(crate::api::workspace::BridgeMutation {
@@ -524,6 +539,11 @@ fn a_view_s_tabs_keep_their_layout_groups_filters_and_totals() {
     }
     let tabs = shown(&space, &table).tabs;
     assert_eq!(tabs.len(), 2);
+    let limits = vec![BridgeGroupLimit {
+        field: paid.clone(),
+        value: folded[0].clone(),
+        rows: 3,
+    }];
     let expected = BridgeTab {
         id: tab.clone(),
         name: "Open".into(),
@@ -531,6 +551,9 @@ fn a_view_s_tabs_keep_their_layout_groups_filters_and_totals() {
         group: Some(paid),
         group_unit: tabs[0].group_unit,
         cards: Some(vec![due.clone()]),
+        sub_group: Some(due.clone()),
+        sub_folded: vec![day],
+        limits,
         date: Some(due),
         week: true,
         sorts,

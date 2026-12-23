@@ -49,6 +49,17 @@ pub(crate) fn fields(totals: &[FieldTotal]) -> Vec<FieldId> {
     fields
 }
 
+pub(crate) fn links<'a>(
+    database: &'a Database,
+    totals: &'a [FieldTotal],
+) -> impl Iterator<Item = &'a Field> {
+    totals
+        .iter()
+        .filter(|asked| matches!(asked.total, Total::Empty | Total::Filled))
+        .filter_map(|asked| database.field(&asked.field).ok())
+        .filter(|field| field.kind == FieldKind::Link)
+}
+
 pub(crate) fn over_formula(database: &Database, totals: &[FieldTotal]) -> bool {
     fields(totals)
         .iter()

@@ -15,6 +15,7 @@ import 'field_panel.dart';
 import 'formula_field.dart';
 import 'formula_text.dart';
 import 'row_id.dart';
+import 'several_values.dart';
 
 enum _Open() {
   kind,
@@ -44,6 +45,7 @@ class const FieldMenu({
   required final ValueChanged<BridgeFieldKind> onKind,
   required final ValueChanged<BridgeNumberFormat> onFormat,
   required final Future<void> Function(String prefix) onPrefix,
+  required final ValueChanged<bool> onSeveral,
   final FieldFormula? formula,
 }) extends StatefulWidget {
   @override
@@ -352,6 +354,10 @@ class _FieldMenuState() extends State<FieldMenu> {
           ),
         ),
       if (kind == .number) ..._formatRows(context),
+      if (kind == .select || kind == .link)
+        MenuWidget(
+          HoldsChoice(field: widget.field, onSeveral: widget.onSeveral),
+        ),
       if (kind == .select) ...[
         MenuRow(
           key: const Key('field options'),
@@ -470,6 +476,7 @@ class FieldMenus({
   required final void Function(String field, BridgeFieldKind kind) kind,
   required final void Function(String field, BridgeNumberFormat format) format,
   required final Future<void> Function(String field, String prefix) prefix,
+  required final void Function(BridgeField field, bool several) several,
   required final Future<void> Function(String field) remove,
   required final Future<bool> Function(BridgeField field) confirm,
   final Widget Function(BridgeField field)? custom,
@@ -552,6 +559,7 @@ class FieldMenus({
       onKind: (kind) => this.kind(field.id, kind),
       onFormat: (format) => this.format(field.id, format),
       onPrefix: (prefix) => this.prefix(field.id, prefix),
+      onSeveral: (several) => this.several(field, several),
       formula: FieldFormula(
         names: tokenNames(field.formula, (ids, link) {
           final (id, name) = table();

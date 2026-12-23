@@ -48,6 +48,7 @@ flutter:
     - assets/fonts/LICENSE-liquid-serif
     - assets/licenses/LICENSE-roughjs
     - assets/licenses/LICENSE-ghostty
+    - assets/licenses/LICENSE-pele
     - assets/previews/
     - assets/office/engine/
     - assets/office/fonts/

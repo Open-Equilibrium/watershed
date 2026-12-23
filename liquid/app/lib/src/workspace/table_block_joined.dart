@@ -1,8 +1,7 @@
 part of 'table_block.dart';
 
 extension _TableBlockJoined on _TableBlockState {
-  int? _indexOf(String row) =>
-      _rows.indexWhere((shown) => rowKey(shown) == row);
+  int? _indexOf(String row) => _rows.indexOf(row);
 
   JoinedData? get _joinedNow => switch (_joined) {
     final joined? => _joinedOf(joined, _cells.numbers, _cells.days),
@@ -125,48 +124,57 @@ extension _TableBlockJoined on _TableBlockState {
     },
   );
 
-  String? _groupRefusal(String row, BridgeCell value) {
-    final (data, grouped, dragged) = (_joinedNow, _grouping, _rowNamed(row));
-    return data == null || grouped == null || dragged == null
-        ? null
-        : data.refusal(dragged, grouped, value);
+  TableData get _dataNow => _data(_database!, _cells.numbers, _cells.days);
+
+  String? _groupRefusal(String line, RowGroup onto) =>
+      switch (_rowNamed(line)) {
+        final dragged? => _dataNow.refusalOf(
+          dragged,
+          _regroupings(line, dragged, onto, inside: true),
+        ),
+        null => null,
+      };
+
+  String? _rowRefusal(String line, int index) => switch (_groupsAt(index)) {
+    final onto? => _groupRefusal(line, onto),
+    null => null,
+  };
+
+  RowGroup? _groupsAt(int index) {
+    final (row, group) = (_rows.at(index), _rows.groupAt(index));
+    if (row == null || group == null) return null;
+    final sub = group.sub;
+    return (
+      group: _heldBy(row, _grouping, group.group),
+      sub: sub == null ? null : _heldBy(row, _splitting, sub),
+    );
   }
 
-  String? _rowRefusal(String row, BridgeRow target) {
-    final (data, grouped) = (_joinedNow, _grouping);
-    return data == null || grouped == null
-        ? null
-        : _groupRefusal(row, data.groupIn(target, grouped) ?? emptyValue);
-  }
+  BridgeCell _heldBy(BridgeRow row, BridgeField? field, BridgeCell shown) =>
+      field == null || field.several
+      ? shown
+      : _dataNow.groupIn(row, field) ?? emptyValue;
 
-  Future<void> _movedInView(
-    JoinedData data,
+  List<Regrouping> _regroupings(
+    String line,
     BridgeRow dragged,
-    BridgeRow target,
-    int rowIndex,
-  ) async {
-    final grouped = _grouping;
-    final value = grouped == null
-        ? null
-        : data.groupIn(target, grouped) ?? emptyValue;
-    final regroups =
-        value != null &&
-        !sameGroup(data.groupIn(dragged, grouped!) ?? emptyValue, value);
-    if (regroups && data.refusal(dragged, grouped, value) != null) return;
-    try {
-      final after = rowIndex == 0 ? null : await _rows.load(rowIndex - 1);
-      final stays = after != null && rowKey(after) == rowKey(dragged);
-      if (_liveSorts.isNotEmpty || stays) {
-        if (regroups) await data.regroup(dragged, grouped, value);
-        return;
-      }
-      await data.move(
-        dragged,
-        after: after,
-        column: regroups ? grouped : null,
-        group: regroups ? value : null,
-      );
-    } on Object catch (_) {}
+    RowGroup onto, {
+    bool inside = false,
+  }) {
+    final shown = switch (_indexOf(line)) {
+      final index? => _rows.groupAt(index),
+      null => null,
+    };
+    return [
+      for (final (field, from, value) in [
+        (_grouping, shown?.group, onto.group),
+        (_splitting, shown?.sub, onto.sub),
+      ])
+        if (field != null && from != null && value != null)
+          if (!(inside && sameGroup(from, value)) &&
+              !sameGroup(_heldBy(dragged, field, from), value))
+            (field: field, value: value, from: field.several ? from : null),
+    ];
   }
 
   Future<void> _insertInto(JoinedData data, String? after) async {

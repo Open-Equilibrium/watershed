@@ -6,6 +6,7 @@ use crate::database::{CELLS, ROWS};
 use crate::model::{BLOCKS, DELETED, PAGES};
 use crate::review::CHANGES_COMPARED;
 use crate::revision_changes::{object, paths};
+use crate::values::field_of;
 use crate::{FieldId, ReviewMarks, RowId};
 
 fn reviews(w: &mut Workspace<Flaky>) -> Result<Vec<Action>, Error> {
@@ -84,12 +85,12 @@ fn computed(w: &mut Workspace<Flaky>, page: &PageId) -> Result<ReviewMarks, Erro
                             }
                             [CELLS, field, ..]
                                 if !added.contains(&(*table, *row))
-                                    && seen.insert(key("cell", field)) =>
+                                    && seen.insert(key("cell", field_of(field))) =>
                             {
                                 marks.cells.push((
                                     BlockId::stored(table),
                                     RowId::stored(row),
-                                    FieldId::stored(field),
+                                    FieldId::stored(field_of(field)),
                                     id.clone(),
                                 ));
                             }

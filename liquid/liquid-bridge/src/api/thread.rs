@@ -44,10 +44,19 @@ pub struct BridgeTurn {
     pub added: i64,
     pub removed: i64,
     pub checkpoint: bool,
+    pub revertible: Option<BridgeRevertible>,
     #[frb(default = false)]
     pub repositories_changed: bool,
     pub retryable: bool,
     pub queued: Option<BridgeQueuedMessage>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeRevertible {
+    No,
+    Chat,
+    SharedFolder,
+    Files,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

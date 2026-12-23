@@ -364,6 +364,7 @@ fn deleting_for_good_drops_what_only_earlier_versions_held() {
 
     let area = budget.workspace.areas().unwrap()[0].id.clone();
     let child = Mutation::CreatePage {
+        table: None,
         id: None,
         area: area.clone(),
         parent: Some(page.clone()),
@@ -580,6 +581,7 @@ fn removed_source(workspace: &mut Workspace, area: &AreaId, parent: &PageId) -> 
 fn deleting_a_page_for_good_keeps_the_sources_of_a_subpage_brought_back_from_it() {
     let (mut workspace, area, trip) = private_page("Trip");
     let create = Mutation::CreatePage {
+        table: None,
         id: None,
         area: area.clone(),
         parent: Some(trip.clone()),
@@ -802,6 +804,7 @@ fn a_changed_field_reads_with_its_kind_and_options() {
         block: table,
         field: category,
         kind: FieldKind::Text,
+        several: false,
     };
     apply(&mut budget.workspace, to_text).unwrap();
     assert_eq!(
@@ -830,7 +833,7 @@ fn an_agent_does_not_learn_the_title_of_a_linked_row_its_role_hides() {
     let table = json!({"table": tickets.to_string()});
     let rows = read("table rows", table.clone()).unwrap();
     let row = &rows["rows"][0]["id"];
-    let set = json!({"table": tickets.to_string(), "row": row, "set": ["Name=Fix it"]});
+    let set = json!({"table": tickets.to_string(), "rows": [row], "set": ["Name=Fix it"]});
     read("row set", set).unwrap();
     let own = read("history", json!({"mine": true})).unwrap();
     assert_eq!(own.as_array().unwrap().len(), 1);

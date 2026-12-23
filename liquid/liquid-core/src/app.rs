@@ -7,9 +7,10 @@ use liquid_app_runtime::{AppError, AppWorker, Confinement};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::app_draft::{AppDraft, AppVersion};
+use crate::app_draft::{AppDraft, AppVersion, connect};
 use crate::model::{self, APP, APPS, AREA, NAME, PAGE, SORT, TABLES, TITLE, VIEWS};
 use crate::order::Order;
+use crate::root_map;
 use crate::store::Store;
 use crate::workspace::{Loaded, Workspace, Written};
 use crate::{
@@ -20,7 +21,7 @@ use crate::{
 pub use liquid_channel::MAX_APP_BYTES;
 
 pub(crate) const ENTRY: &str = "entry";
-const FILES: &str = "files";
+pub(crate) const FILES: &str = "files";
 pub(crate) const CONNECTIONS: &str = "connections";
 pub(crate) const OWNING_APP: &str = "app";
 
@@ -142,6 +143,8 @@ pub(crate) struct DeclaredField {
     pub kind: String,
     #[serde(default)]
     pub options: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub several: Option<bool>,
     #[serde(default)]
     pub formula: String,
     #[serde(default)]
@@ -279,9 +282,16 @@ pub(crate) fn validate_args(declared: &[DeclaredField], value: &Value) -> Result
             "text" | "date" => given.is_string(),
             "number" => given.is_number(),
             "checkbox" => given.is_boolean(),
-            "select" => given
-                .as_str()
-                .is_some_and(|option| arg.options.iter().any(|known| known == option)),
+            "select" => {
+                let known = |option: &Value| {
+                    let option = option.as_str();
+                    option.is_some_and(|option| arg.options.iter().any(|known| known == option))
+                };
+                match given {
+                    Value::Array(chosen) if arg.several == Some(true) => chosen.iter().all(known),
+                    given => arg.several != Some(true) && known(given),
+                }
+            }
             _ => false,
         };
         if !fits {
@@ -340,15 +350,21 @@ pub(crate) fn put_connections(
     doc: &mut AutoCommit,
     parent: &ObjId,
     bindings: &BTreeMap<String, BlockId>,
-) -> Result<ObjId, Error> {
-    if model::child(doc, parent, CONNECTIONS).is_some() {
-        doc.delete(parent, CONNECTIONS)?;
+) -> Result<(), Error> {
+    let map = match model::child(doc, parent, CONNECTIONS) {
+        Some(map) => map,
+        None => doc.put_object(parent, CONNECTIONS, ObjType::Map)?,
+    };
+    let held = read_connections(doc, parent);
+    for alias in held.keys().filter(|alias| !bindings.contains_key(*alias)) {
+        doc.delete(&map, alias)?;
     }
-    let map = doc.put_object(parent, CONNECTIONS, ObjType::Map)?;
     for (alias, table) in bindings {
-        doc.put(&map, alias, table.as_str())?;
+        if held.get(alias) != Some(table) {
+            doc.put(&map, alias, table.as_str())?;
+        }
     }
-    Ok(map)
+    Ok(())
 }
 
 pub(crate) fn read_connections(doc: &AutoCommit, app: &ObjId) -> BTreeMap<String, BlockId> {
@@ -501,7 +517,7 @@ impl<S: Store> Workspace<S> {
         name: &str,
     ) -> Result<Written, Error> {
         let doc = self.doc(&Document::Workspace)?;
-        let map = model::ensure_map(doc, APPS)?;
+        let map = model::top(doc, APPS)?;
         if model::live_in(doc, &map, app.as_str()).is_some() {
             return Ok(Written::default());
         }
@@ -634,14 +650,11 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn new_app_document(
         &self,
-        area: &AreaId,
         entry: &str,
         files: &BTreeMap<String, String>,
     ) -> Result<AutoCommit, Error> {
-        let mut doc = model::document(&self.device);
-        model::create_maps(&mut doc, &[VIEWS])?;
+        let mut doc = root_map::document(root_map::APP, &self.device);
         doc.put(ROOT, ENTRY, entry)?;
-        doc.put(ROOT, AREA, area.as_str())?;
         put_files(&mut doc, &ROOT, files)?;
         Ok(doc)
     }
@@ -674,11 +687,13 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Written, Error> {
         check_files(entry, files)?;
         let area = self.area_of(page)?;
+        let template = self.template_of(page)?;
         let declaration = self.open_app(entry, files.clone())?;
         let app = BlockId::new()?;
-        let doc = self.new_app_document(&area, entry, files)?;
+        let mut doc = self.new_app_document(entry, files)?;
+        doc.put(ROOT, AREA, area.as_str())?;
         let mut written = self.place_new_app(page, after, &app, name, doc, Written::default())?;
-        written.absorb(self.reconcile_app(&app, &area, &declaration, false)?);
+        written.absorb(self.reconcile_app(&app, &area, &declaration, false, template.as_ref())?);
         written.absorb(self.register_app(&app, page, name)?);
         Ok(written)
     }
@@ -690,6 +705,10 @@ impl<S: Store> Workspace<S> {
         app: &BlockId,
         title: &str,
     ) -> Result<Written, Error> {
+        let template = self.template_of(page)?;
+        for table in self.app_uses(app)? {
+            self.stays_in_template(&table, template.as_ref())?;
+        }
         let view = ViewId::new()?;
         let doc = self.app_doc(app)?;
         model::insert(doc, VIEWS, view.as_str(), &[(PAGE, page.as_str())])?;
@@ -709,14 +728,16 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Written, Error> {
         self.table_doc(table)?;
         let app = self.app(page, block)?;
+        let template = self.app_template(block)?;
+        self.stays_in_template(table, template.as_ref())?;
         self.hosting(block, &app, |_, hosted| {
             hosted.declaration.require_connection(alias)
         })?;
         self.end_checks(block);
         let doc = self.app_doc(block)?;
-        crate::app_draft::mirror_connection(doc, alias, Some(table))?;
-        let map = model::ensure_map(doc, CONNECTIONS)?;
-        doc.put(&map, alias, table.as_str())?;
+        let mut connections = read_connections(doc, &ROOT);
+        connections.insert(alias.to_owned(), table.clone());
+        connect(doc, &connections)?;
         Ok(Written::app(block))
     }
 
@@ -728,14 +749,13 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Written, Error> {
         self.app_on(page, block)?;
         let doc = self.app_doc(block)?;
-        let map = model::child(doc, &ROOT, CONNECTIONS).ok_or(Error::NoChange)?;
-        if model::string(doc, &map, alias).is_none() {
+        let mut connections = read_connections(doc, &ROOT);
+        if connections.remove(alias).is_none() {
             return Err(Error::NoChange);
         }
         self.end_checks(block);
         let doc = self.app_doc(block)?;
-        crate::app_draft::mirror_connection(doc, alias, None)?;
-        doc.delete(&map, alias)?;
+        connect(doc, &connections)?;
         Ok(Written::app(block))
     }
 

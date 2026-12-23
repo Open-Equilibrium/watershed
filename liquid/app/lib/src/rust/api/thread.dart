@@ -13,7 +13,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'thread_tools.dart';
 import 'timeline.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeContext {
   final PlatformInt64? tokens;
@@ -128,6 +128,8 @@ class BridgeQueuedMessage {
 }
 
 enum BridgeQueuedSource { user, routine, agent, host, completion }
+
+enum BridgeRevertible { no, chat, sharedFolder, files }
 
 class BridgeSnapshot {
   final PlatformInt64 sequence;
@@ -288,6 +290,7 @@ class BridgeTurn {
   final PlatformInt64 added;
   final PlatformInt64 removed;
   final bool checkpoint;
+  final BridgeRevertible? revertible;
   final bool repositoriesChanged;
   final bool retryable;
   final BridgeQueuedMessage? queued;
@@ -302,6 +305,7 @@ class BridgeTurn {
     required this.added,
     required this.removed,
     required this.checkpoint,
+    this.revertible,
     this.repositoriesChanged = false,
     required this.retryable,
     this.queued,
@@ -318,6 +322,7 @@ class BridgeTurn {
       added.hashCode ^
       removed.hashCode ^
       checkpoint.hashCode ^
+      revertible.hashCode ^
       repositoriesChanged.hashCode ^
       retryable.hashCode ^
       queued.hashCode;
@@ -336,6 +341,7 @@ class BridgeTurn {
           added == other.added &&
           removed == other.removed &&
           checkpoint == other.checkpoint &&
+          revertible == other.revertible &&
           repositoriesChanged == other.repositoriesChanged &&
           retryable == other.retryable &&
           queued == other.queued;

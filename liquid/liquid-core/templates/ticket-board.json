@@ -1,0 +1,89 @@
+{
+  "title": "Ticket board",
+  "about": "Plan work on a board and give a ticket to an agent with one click.",
+  "tables": [
+    {
+      "id": "tickets",
+      "name": "Tickets",
+      "fields": [
+        { "id": "title", "name": "Title", "kind": "Text" },
+        {
+          "id": "status",
+          "name": "Status",
+          "kind": "Select",
+          "options": [
+            { "id": "backlog", "name": "Backlog", "color": 0 },
+            { "id": "ready", "name": "Ready", "color": 6 },
+            { "id": "in_progress", "name": "In progress", "color": 4 },
+            { "id": "in_review", "name": "In review", "color": 7 },
+            { "id": "done", "name": "Done", "color": 5 }
+          ]
+        },
+        {
+          "id": "priority",
+          "name": "Priority",
+          "kind": "Select",
+          "options": [
+            { "id": "high", "name": "High", "color": 9 },
+            { "id": "medium", "name": "Medium", "color": 4 },
+            { "id": "low", "name": "Low", "color": 0 }
+          ]
+        },
+        { "id": "epic", "name": "Epic", "kind": "Link", "table": "epics" },
+        { "id": "due", "name": "Due", "kind": "Date" },
+        { "id": "agent", "name": "Agent", "kind": "Agent" },
+        { "id": "assign", "name": "Assign", "kind": "Button" }
+      ],
+      "rows": [
+        { "title": "Your first ticket", "status": "ready", "priority": "medium" },
+        { "title": "Drag me to In progress", "status": "ready", "priority": "low" }
+      ]
+    },
+    {
+      "id": "epics",
+      "name": "Epics",
+      "fields": [
+        { "id": "name", "name": "Name", "kind": "Text" },
+        {
+          "id": "status",
+          "name": "Status",
+          "kind": "Select",
+          "options": [
+            { "id": "planned", "name": "Planned", "color": 0 },
+            { "id": "in_progress", "name": "In progress", "color": 4 },
+            { "id": "done", "name": "Done", "color": 5 }
+          ]
+        },
+        { "id": "due", "name": "Due", "kind": "Date" },
+        { "id": "goal", "name": "Goal", "kind": "Text" }
+      ]
+    }
+  ],
+  "views": [
+    {
+      "table": "tickets",
+      "tabs": [
+        {
+          "layout": "Board",
+          "group": "@tickets.status",
+          "cards": ["@tickets.priority", "@tickets.epic", "@tickets.agent", "@tickets.assign"]
+        },
+        { "layout": "Table" },
+        { "layout": "Calendar", "date": "@tickets.due" }
+      ]
+    }
+  ],
+  "automations": [
+    {
+      "name": "Assign a ticket",
+      "trigger": { "Clicked": ["@tickets", "@tickets.assign"] },
+      "conditions": [],
+      "steps": [
+        {
+          "Assign": "Work on {@tickets.title}. When it is done, set {@tickets.status} to In review."
+        },
+        { "Set": { "field": "@tickets.status", "value": { "Select": "@tickets.status.in_progress" } } }
+      ]
+    }
+  ]
+}

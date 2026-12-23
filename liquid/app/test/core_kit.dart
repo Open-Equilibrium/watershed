@@ -152,7 +152,7 @@ class CoreKit({super.statusBar}) extends PageKit {
   }
 
   void _fill(String table, TablePart part) {
-    final ids = _setFields(table, part.fields);
+    final ids = {..._ids, ..._setFields(table, part.fields)};
     addRows(table, part.rows, ids);
     ids.forEach((name, id) => _ids.putIfAbsent(name, () => id));
   }
@@ -261,6 +261,9 @@ class CoreKit({super.statusBar}) extends PageKit {
         .text => {'Text': cell.text},
         .number => {'Number': cell.number},
         .select => {'Select': ids[cell.text]},
+        .options => {
+          'Options': [for (final option in cell.options) ids[option]],
+        },
         .date => {'Date': cell.text},
         .checkbox => {'Checkbox': cell.checked},
         .links => {
@@ -315,6 +318,16 @@ class CoreKit({super.statusBar}) extends PageKit {
             block: table,
             field: made,
             link: _known(link),
+          ),
+        );
+      }
+      if (field.several ? field.kind == .select : field.kind == .link) {
+        change(
+          mutation(
+            .setFieldSeveral,
+            block: table,
+            field: made,
+            on: field.several,
           ),
         );
       }

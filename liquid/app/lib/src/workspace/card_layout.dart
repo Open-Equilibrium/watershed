@@ -13,9 +13,13 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'follow.dart';
 import 'joined_data.dart';
+import 'lookup.dart';
 import 'row_popover.dart';
 import 'table_data.dart';
 import 'table_groups.dart';
+
+String? spokenTitle(BridgeRow row, String shown) =>
+    row.page ? '$shown, has a Page' : null;
 
 abstract class const CardLayout({
   super.key,
@@ -26,6 +30,7 @@ abstract class const CardLayout({
   final double? height,
 }) extends StatefulWidget {
   BridgeField? get field;
+  Set<String> get split => {?field?.id};
 }
 
 abstract class CardLayoutState<T extends CardLayout>() extends State<T> {
@@ -42,7 +47,7 @@ abstract class CardLayoutState<T extends CardLayout>() extends State<T> {
   late List<BridgeField> cardFields = _cardFields;
 
   List<BridgeField> get _cardFields =>
-      cardFieldsOf(widget.tab, widget.data.cardable, widget.field?.id);
+      cardFieldsOf(widget.tab, widget.data.cardable, widget.split);
 
   @override
   void didUpdateWidget(T oldWidget) {
@@ -89,26 +94,30 @@ abstract class CardLayoutState<T extends CardLayout>() extends State<T> {
     widget.data.block,
   );
 
+  String? cardOf(String row) => row;
+
   void showAdded() {
     if (_returning case final row? when shows(row)) {
       _returning = null;
-      afterBuild(() => _cards[row]?.requestFocus());
+      final card = cardOf(row);
+      afterBuild(() => _cards[card]?.requestFocus());
     }
     final added = _added;
     if (added == null || !shows(added)) return;
     _added = null;
-    openRow = added;
+    openRow = cardOf(added);
   }
 
-  Future<void> addRow(BridgeCell? value) async {
-    final id = widget.field!.id;
+  Future<void> addRow(Map<String, BridgeCell?> values) async {
     final cells = {
-      id: ?value,
+      for (final MapEntry(:key, :value) in values.entries) key: ?value,
       for (final filter in widget.tab.filters)
-        if (filter
-            case BridgeFilter(:final field, value: final shown?, matches: .is_)
-            when field != id)
-          field: shown,
+        if (!values.containsKey(filter.field) &&
+            widget.data.database.fields.byId(filter.field)?.kind != .id)
+          if (filter.matches == .is_)
+            filter.field: ?filter.value
+          else if (filter.matches != .contains)
+            filter.field: ?filledBy(filter).firstOrNull,
     };
     final adding = _adding = Object();
     try {
@@ -135,7 +144,7 @@ abstract class CardLayoutState<T extends CardLayout>() extends State<T> {
     });
   }
 
-  KeyEventResult _cardKey(BridgeRow row, KeyEvent event) {
+  KeyEventResult _cardKey(BridgeRow row, String card, KeyEvent event) {
     if (event is! KeyDownEvent) return .ignored;
     if (Keymap.of(context).pressed(event, .openRowInNewTab)) {
       unawaited(widget.data.open(row));
@@ -143,22 +152,32 @@ abstract class CardLayoutState<T extends CardLayout>() extends State<T> {
     }
     if (event.logicalKey == .enter &&
         !HardwareKeyboard.instance.isMetaPressed) {
-      showRow(rowKey(row));
+      showRow(card);
       return .handled;
     }
     return .ignored;
   }
 
-  Widget focusable(BridgeRow row, Widget child, {bool listed = false}) {
+  Widget focusable(
+    BridgeRow row,
+    Widget child, {
+    bool listed = false,
+    String? card,
+    String? note,
+    bool echoed = false,
+    ValueChanged<bool>? onFocus,
+  }) {
     final ws = context.ws;
+    final key = card ?? rowKey(row);
     return Focus(
       focusNode: listed
           ? null
           : _cards.putIfAbsent(
-              rowKey(row),
+              key,
               () => FocusNode(debugLabel: 'Card ${row.id}'),
             ),
-      onKeyEvent: (_, event) => _cardKey(row, event),
+      onKeyEvent: (_, event) => _cardKey(row, key, event),
+      onFocusChange: onFocus,
       child: Builder(
         builder: (context) => Semantics(
           container: true,
@@ -169,17 +188,22 @@ abstract class CardLayoutState<T extends CardLayout>() extends State<T> {
               borderRadius: .circular(WsMetrics.radius),
               border: Focus.of(context).hasPrimaryFocus
                   ? .all(color: ws.accent, width: 2)
+                  : echoed
+                  ? .all(color: ws.borderStrong, width: 2)
                   : null,
             ),
-            child: child,
+            child: note == null
+                ? child
+                : _Noted(
+                    note: note,
+                    shown: Focus.of(context).hasPrimaryFocus,
+                    child: child,
+                  ),
           ),
         ),
       ),
     );
   }
-
-  String? spokenTitle(BridgeRow row, String shown) =>
-      row.page ? '$shown, has a Page' : null;
 
   Widget withPopover(BridgeRow open, Widget child, {Key? key}) {
     return AnchoredMenu(
@@ -214,4 +238,32 @@ abstract class CardLayoutState<T extends CardLayout>() extends State<T> {
       ),
     );
   }
+}
+
+class const _Noted({
+  required final String note,
+  required final bool shown,
+  required final Widget child,
+}) extends StatefulWidget {
+  @override
+  State<_Noted> createState() => _NotedState();
+}
+
+class _NotedState() extends State<_Noted> {
+  final _tip = GlobalKey<TooltipState>();
+
+  @override
+  void didUpdateWidget(_Noted old) {
+    super.didUpdateWidget(old);
+    if (old.shown == widget.shown) return;
+    if (widget.shown) {
+      afterBuild(() => _tip.currentState?.ensureTooltipVisible());
+    } else {
+      afterBuild(Tooltip.dismissAllToolTips);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      Tooltip(key: _tip, message: widget.note, child: widget.child);
 }

@@ -162,7 +162,7 @@ fn window(start: usize, sorts: Vec<Sort>) -> RowQuery {
         sorts,
         filters: Vec::new(),
         unit: liquid_core::GroupUnit::default(),
-        within: None,
+        within: Vec::new(),
         start,
         limit: 100,
         search: None,
@@ -250,6 +250,7 @@ fn workspace() -> (Workspace<MemoryStore>, PageId) {
         panic!("an Area")
     };
     let page = Mutation::CreatePage {
+        table: None,
         id: None,
         area,
         parent: None,
