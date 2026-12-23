@@ -86,7 +86,9 @@ final class Scene extends ChangeNotifier {
       if (box.isField) widgetBoxes.add(box);
       if (box.contains) containers.add(box);
       if (box.tag == 'svg') drawings.add(box);
-      _follows |= const {'fixed', 'sticky'}.contains(box.base.position);
+      _follows |=
+          const {'fixed', 'sticky'}.contains(box.base.position) ||
+          box.base.list('background-attachment').contains('fixed');
     }
     arrange(next);
     if (old == null || _layout == null || !keepLayout(old, next)) {

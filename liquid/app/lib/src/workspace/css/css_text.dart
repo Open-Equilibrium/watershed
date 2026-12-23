@@ -289,7 +289,7 @@ final class TextInk {
     final from = part.rect.left + part.before - shaped.lead;
     final (reach, y) = (style.fontSize * 2, part.baseline);
     final found = <Rect>[];
-    for (final (:left, :right, :upright) in shaped.glyphs(words)) {
+    for (final (:left, :right, :upright, sign: _) in shaped.glyphs(words)) {
       final by = upright ? Offset(thrown.dy, -thrown.dx) : thrown;
       final place = Rect.fromLTRB(left, y - reach, right, y + reach);
       found.add(place.translate(from + by.dx, by.dy));
@@ -454,41 +454,95 @@ final class TextInk {
         !_reaches.hasMatch(words)) {
       return draw();
     }
-    final reach = math.min(thick, 13.0).floorToDouble();
-    final layer = band.inflate(thick * 2);
-    canvas.saveLayer(layer, Paint());
+    final reach = math.min(thick, 13.0);
+    final rest = reach - reach.floorToDouble();
+    final fine = (16 / band.height).clamp(1.0, 8.0);
+    final tall = band.height * fine;
+    final traced = Rect.fromLTRB(
+      band.left - thick * 2,
+      band.top - tall - 1,
+      band.right + thick * 2,
+      band.top + tall * 2 + 1,
+    );
+    canvas.saveLayer(traced, Paint());
     draw();
     canvas
       ..saveLayer(
-        layer,
+        traced,
         Paint()
           ..blendMode = BlendMode.dstOut
           ..colorFilter = _hard,
       )
       ..saveLayer(
-        layer,
+        traced,
         Paint()
           ..imageFilter = ui.ImageFilter.dilate(
-            radiusX: reach,
-            radiusY: band.height.ceilToDouble(),
+            radiusX: reach.floorToDouble(),
+            radiusY: tall.ceilToDouble(),
           ),
       )
+      ..translate(0, band.top)
+      ..scale(1, fine)
+      ..translate(0, -band.top)
       ..clipRect(band);
     final pieces = text.pieces!;
     final host = part.ellipsis ? text.parent! : pieces[part.piece].host;
-    _words(canvas, at, part, pieces, host.style, const Color(0xff000000));
+    if (_solid.hasMatch(words)) {
+      canvas.clipPath(
+        _open(at, part, words, host.style, band),
+        doAntiAlias: false,
+      );
+    }
+    for (final aside in [-rest, if (rest > 0) rest]) {
+      final place = at.translate(aside, 0);
+      _words(canvas, place, part, pieces, host.style, const Color(0xff000000));
+    }
     canvas
       ..restore()
       ..restore()
       ..restore();
   }
 
+  Path _open(
+    Offset at,
+    TextPart part,
+    String words,
+    CssStyle style,
+    Rect band,
+  ) {
+    final shaped = shaper.shape(
+      words,
+      style,
+      spread: part.spread,
+      rtl: part.rtl,
+    );
+    final from = at.dx + part.rect.left - shaped.lead;
+    final slack = style.fontSize / 20;
+    final (open, shut) = (Path(), Path());
+    for (final (:left, :right, upright: _, :sign) in shaped.glyphs(words)) {
+      final solid = _solid.hasMatch(sign);
+      final cell = Rect.fromLTRB(
+        from + left,
+        band.top,
+        from + right,
+        band.bottom,
+      ).inflate(solid ? slack : 0);
+      (solid ? shut : open).addRect(cell);
+    }
+    return Path.combine(PathOperation.difference, open, shut);
+  }
+
   static const _hard = ColorFilter.matrix([
     ...[1, 0, 0, 0, 0],
     ...[0, 1, 0, 0, 0],
     ...[0, 0, 1, 0, 0],
-    ...[0, 0, 0, 255, -127],
+    ...[0, 0, 0, 255, -127.5 * 255],
   ]);
+
+  static const _solidLetters =
+      r'[/\\_\p{Ideographic}\p{Emoji_Presentation}\u1100-\u11ff\u2e80-\u33ff'
+      r'\ua960-\ua97f\uac00-\ud7ff\uf900-\ufaff\uff00-\uffef]';
+  static final _solid = RegExp(_solidLetters, unicode: true);
 
   static final _reaches = RegExp(
     r'[^\sa-fh-ik-or-xzA-IK-PR-Z0-9.:!?*+\-=<>#%&~]',

@@ -6,6 +6,7 @@ import 'package:vector_math/vector_math_64.dart' show Matrix4;
 
 import 'css_border.dart';
 import 'css_box.dart';
+import 'css_geometry.dart';
 import 'css_gradient.dart';
 import 'css_ink.dart';
 import 'css_inner.dart';
@@ -52,9 +53,12 @@ void paintBackground(
       under: inside ?? under,
       style.cycled('background-clip', index),
     );
+    final still = style.cycled('background-attachment', index) == 'fixed'
+        ? windowOver(box, rect.topLeft)
+        : null;
     _layer(
       canvas,
-      _origin(box, rect, style.cycled('background-origin', index)),
+      still ?? _origin(box, rect, style.cycled('background-origin', index)),
       area,
       layer,
       _placing(style, 'background', index),

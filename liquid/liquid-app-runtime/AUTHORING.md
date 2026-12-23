@@ -27,6 +27,8 @@ Write TSX and CSS as for a web page. Liquid draws them itself, with the look of 
 ## Drawn differently
 
 - Inside `columns` a table, flex or grid box is never split, and one taller than its column comes out wrong. Use blocks there, or give small cards `break-inside: avoid`.
+- Scroll bars lie over the content and take no room.
+- `contentEditable` holds plain text only: read `event.currentTarget.textContent` in `onInput` or `onBlur`.
 
 ## Drawing
 

@@ -3,6 +3,7 @@ import 'dart:ui';
 
 import 'package:vector_math/vector_math_64.dart';
 
+import 'css_turns.dart';
 import 'css_value.dart';
 
 Matrix4 matrixOf(List<Object?> functions, Size size) {
@@ -34,6 +35,12 @@ Matrix4 matrixOf(List<Object?> functions, Size size) {
         );
       case 'perspective':
         matrix.multiply(Matrix4.identity()..setEntry(3, 2, -1 / at(1)));
+      case 'between':
+        final (from, to) = (
+          matrixOf(part[1]! as List<Object?>, size),
+          matrixOf(part[2]! as List<Object?>, size),
+        );
+        matrix.multiply(between(from, to, at(3)));
       case 'matrix':
         matrix.multiply(Matrix4.fromList([for (var i = 1; i < 17; i++) at(i)]));
     }

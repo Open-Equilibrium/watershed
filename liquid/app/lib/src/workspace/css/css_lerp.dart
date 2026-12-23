@@ -4,12 +4,6 @@ import 'dart:ui';
 import 'css_path.dart';
 import 'css_value.dart';
 
-const _identities = <String, List<Object?>>{
-  'translate': [0, 0, 0],
-  'scale': [1, 1, 1],
-  'skew': [0, 0],
-};
-
 const _amounts = <String, num>{
   'blur': 0,
   'brightness': 1,
@@ -24,9 +18,7 @@ const _amounts = <String, num>{
 
 List<Object?>? _neutral(List<Object?> part) {
   final name = part.first;
-  if (name == 'rotate') return ['rotate', part[1], part[2], part[3], 0];
   if (name == 'drop-shadow') return [name, 0, 0, 0, '#00000000'];
-  if (_identities[name] case final values?) return [name, ...values];
   if (_amounts[name] case final amount?) return [name, amount];
   return null;
 }
@@ -66,8 +58,25 @@ bool _functions(Object? value) =>
     value is List &&
     value.every((part) => part is List && part.first is String);
 
+const _lines = {
+  'border-left-width',
+  'border-top-width',
+  'border-right-width',
+  'border-bottom-width',
+  'outline-width',
+  'column-rule-width',
+};
+
+Object? _whole(Object? width) =>
+    width is num && width > 0 ? math.max(1, width.floorToDouble()) : width;
+
+bool _pictured(String name) =>
+    name.endsWith('-image') || name.endsWith('-image-source');
+
 bool glides(String name, Object? a, Object? b) =>
-    name == 'visibility' ||
+    name == 'visibility' || !_pictured(name) && _glides(name, a, b);
+
+bool _glides(String name, Object? a, Object? b) =>
     name == 'd' && _alike(pathTokens('$a'), pathTokens('$b')) ||
     a is! String ||
     b is! String ||
@@ -77,6 +86,13 @@ Object? lerpNamed(String name, Object? a, Object? b, double t) {
   if (name == 'd' && a is String && b is String) return _bent(a, b, t);
   if (name.endsWith('-shadow') && a is List && b is List) {
     return _lerpShadows(a, b, t);
+  }
+  if (name == 'display' && t > 0 && t < 1 && b == 'none') return a;
+  if (name == 'display' && t > 0 && a == 'none') return b;
+  if (_lines.contains(name)) return _whole(lerpValue(a, b, t));
+  if (_pictured(name)) return t < 0.5 ? a : b;
+  if (name == 'aspect-ratio' && a is num && b is num) {
+    return a * math.pow(b / a, t);
   }
   if (name != 'visibility' || a == b) return lerpValue(a, b, t);
   return t <= 0

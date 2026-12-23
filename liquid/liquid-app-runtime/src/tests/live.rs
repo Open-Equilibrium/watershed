@@ -357,7 +357,7 @@ fn a_failure_names_its_line_and_stays_the_one_that_is_shown() {
         (
             "onClick={() => {\n  document.title = \"x\"; }}",
             "ui.tsx:5:",
-            "Apps have no document",
+            "Apps set no title",
         ),
         (
             "onClick={() => {\n  setInterval(() => {}, 16); }}",

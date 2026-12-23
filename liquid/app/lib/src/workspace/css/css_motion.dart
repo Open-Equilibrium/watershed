@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'css_lerp.dart';
 import 'css_style.dart';
+import 'css_turns.dart';
 import 'css_value.dart';
 
 double eased(Object? curve, double t) {
@@ -59,6 +60,13 @@ const _starts = <String, Object?>{
   'stroke-opacity': 1,
 };
 
+const _turns = {'transform', 'translate', 'rotate', 'scale'};
+
+Object? _mixed(String name, Object? a, Object? b, double t) =>
+    _turns.contains(name) && a is List<Object?> && b is List<Object?>
+    ? lerpTurns(a, b, t)
+    : lerpNamed(name, a, b, t);
+
 Object? _startOf(CssStyle style, String name) {
   if (_starts.containsKey(name)) return _starts[name];
   if (name.startsWith('border-') && name.endsWith('-color')) {
@@ -94,7 +102,7 @@ final class _Transition {
 
   Object? at(double now) => now <= start
       ? from
-      : lerpNamed(name, from, to, eased(curve, (now - start) / length));
+      : _mixed(name, from, to, eased(curve, (now - start) / length));
 }
 
 typedef Milestone = ({String on, String name, double time});
@@ -272,7 +280,7 @@ final class Motion {
       }
       final span = to - from;
       final share = span <= 0 ? 1.0 : (at - from) / span;
-      over[name] = lerpNamed(name, before, after, eased(own ?? curve, share));
+      over[name] = _mixed(name, before, after, eased(own ?? curve, share));
     }
   }
 }

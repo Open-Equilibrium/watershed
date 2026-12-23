@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjId, ObjType, ROOT, ReadDoc, ValueRef};
-use liquid_app_runtime::{AppError, AppWorker, Confinement};
+use liquid_app_runtime::{AppError, AppWorker, Confinement, LoadReport};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -72,10 +72,10 @@ impl AppRuntime {
         &self,
         entry: &str,
         files: BTreeMap<String, String>,
-    ) -> Result<(AppWorker, Value), Error> {
+    ) -> Result<(AppWorker, LoadReport), Error> {
         let mut worker = AppWorker::spawn(&self.program, self.confinement).map_err(app_error)?;
         let report = worker.load(entry, files).map_err(app_error)?;
-        Ok((worker, report.declaration))
+        Ok((worker, report))
     }
 }
 
@@ -90,20 +90,20 @@ impl Hosted {
         runtime: impl FnOnce() -> Result<AppRuntime, Error>,
         app: &AppBlock,
     ) -> Result<Self, Error> {
-        let (worker, raw) = match cached {
+        let (worker, report) = match cached {
             Some(hosted) if hosted.worker.loads(&app.entry, &app.files) => return Ok(hosted),
             Some(mut hosted) => {
                 let report = hosted
                     .worker
                     .load(&app.entry, app.files.clone())
                     .map_err(app_error)?;
-                (hosted.worker, report.declaration)
+                (hosted.worker, report)
             }
             None => runtime()?.load(&app.entry, app.files.clone())?,
         };
         Ok(Self {
             worker,
-            declaration: Declaration::read(raw)?,
+            declaration: Declaration::read(report.declaration)?,
         })
     }
 }
@@ -555,8 +555,8 @@ impl<S: Store> Workspace<S> {
         entry: &str,
         files: BTreeMap<String, String>,
     ) -> Result<Declaration, Error> {
-        let (_, raw) = self.app_runtime()?.load(entry, files)?;
-        Declaration::read(raw)
+        let (_, report) = self.app_runtime()?.load(entry, files)?;
+        Declaration::read(report.declaration)
     }
 
     pub(crate) fn app_readable(

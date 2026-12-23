@@ -14,6 +14,28 @@ const START = {
   lineCap: "butt", lineJoin: "miter", shadowBlur: 0, shadowColor: "rgba(0, 0, 0, 0)", globalCompositeOperation: "source-over",
 };
 
+const PACK = globalThis.__liquid_pixels;
+const MOST_POINTS = 1048576;
+const CHUNK = 8192;
+
+function packed(data) {
+  const parts = [];
+  for (let at = 0; at < data.length; at += CHUNK) parts.push(String.fromCharCode.apply(null, data.subarray(at, at + CHUNK)));
+  return PACK(parts.join(""));
+}
+
+globalThis.ImageData = class ImageData {
+  constructor(...given) {
+    const ready = given[0] instanceof Uint8ClampedArray;
+    const [width, height = ready ? given[0].length / 4 / width : undefined] = ready ? given.slice(1) : given;
+    if (![width, height].every((side) => Number.isInteger(side) && side > 0)) throw new Error("ImageData takes a whole width and height above 0");
+    if (width * height > MOST_POINTS) throw new Error("ImageData has at most 1,048,576 pixels; make it smaller and scale the canvas with CSS");
+    const data = ready ? given[0] : new Uint8ClampedArray(width * height * 4);
+    if (data.length !== width * height * 4) throw new Error("ImageData takes four values for each pixel");
+    for (const [name, value] of Object.entries({ width, height, data })) Object.defineProperty(this, name, { value, enumerable: true });
+  }
+};
+
 class Drawing2D {
   constructor(width, height, canvas = null) {
     Object.assign(this, { width, height, canvas, out: [], held: { ...START }, saved: [] });
@@ -28,8 +50,16 @@ class Drawing2D {
   createConicGradient() { throw new Error("createConicGradient is not supported; use createRadialGradient"); }
   measureText() { throw new Error("measureText is not supported; place text with textAlign and textBaseline"); }
   getImageData() { throw new Error("getImageData is not supported; Apps cannot read pixels"); }
-  createImageData() { throw new Error("createImageData is not supported; draw each pixel with fillRect or show an image file"); }
-  putImageData() { throw new Error("putImageData is not supported; use fillRect"); }
+  createImageData(width, height) {
+    if (width instanceof ImageData) return new ImageData(width.width, width.height);
+    return new ImageData(Math.abs(Math.trunc(width)), Math.abs(Math.trunc(height)));
+  }
+  putImageData(image, x, y, ...part) {
+    if (!(image instanceof ImageData)) throw new Error("putImageData takes what createImageData gives");
+    if (part.length > 0) throw new Error("putImageData takes image, x and y; make a smaller image for a part of it");
+    const { width, height, data } = image;
+    this.out.push(51, Math.trunc(exact(Number(x))), Math.trunc(exact(Number(y))), width, height, packed(data));
+  }
 }
 const SETTERS = Object.keys(START);
 const MISSING = {

@@ -38,8 +38,8 @@ impl AppRender {
     pub fn open(self) -> Result<OpenRender, Failure> {
         let mut copy = self.source.open()?;
         let (runtime, app) = copy.runtime_and_app()?;
-        let (mut worker, declaration) = runtime.load(&app.entry, app.files.clone())?;
-        copy.reconcile(declaration)?;
+        let (mut worker, report) = runtime.load(&app.entry, app.files.clone())?;
+        copy.reconcile(report.declaration)?;
         let tree = worker.open_view(VIEW, &mut copy);
         let tree = tree.map_err(|error| refused(&error))?;
         Ok(OpenRender {

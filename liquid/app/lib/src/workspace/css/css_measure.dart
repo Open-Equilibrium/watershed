@@ -270,6 +270,11 @@ double? baselineOf(
     final lines = box.lines;
     return last ? lines?.last : lines?.first;
   }
+  if (isEditable(box)) {
+    final line = shaper.lineHeight(box.style);
+    final top = last ? box.size.height - line : 0;
+    return top + textBaseline(line, shaper.strut(box.style));
+  }
   final control = controlOf(box);
   const inner = {Control.push, Control.moment, Control.file};
   if (control != null && !inner.contains(control)) {

@@ -11,10 +11,10 @@ import { ranked, report, summary } from "./css-pages/report.mjs";
 
 const { values: asked, positionals } = parseArgs({
   allowPositionals: true,
-  options: { out: { type: "string" }, side: { type: "string", default: "5" }, only: { type: "string" }, unseen: { type: "boolean", default: false }, again: { type: "boolean", default: false } },
+  options: { out: { type: "string" }, side: { type: "string", default: "5" }, only: { type: "string" }, unseen: { type: "boolean", default: false }, again: { type: "boolean", default: false }, record: { type: "boolean", default: false } },
 });
 if (positionals.length === 0 || !asked.out) {
-  console.error("usage: css-pages.mjs <folder of Apps>... --out <folder> [--side 5] [--only a001,a002] [--unseen] [--again]");
+  console.error("usage: css-pages.mjs <folder of Apps>... --out <folder> [--side 5] [--only a001,a002] [--unseen] [--again] [--record]");
   process.exit(2);
 }
 const out = resolve(asked.out);
@@ -109,10 +109,11 @@ async function judged({ page, folder }, stages, liquid) {
   const own = marked(files(folder).filter(path => !path.endsWith(".md")));
   const at = (from, part = "") => join(out, from, `${page}${part}`);
   const held = at("results", ".json"), chromiumKey = `${own} ${tools.chromium}`, key = `${chromiumKey} ${tools.liquid}`;
-  const done = kept(held, key);
+  const done = !asked.record && kept(held, key);
   if (done) return done;
   copied(folder, at("work"));
   const faults = await recorded(stages.reference, at("work"), at("chromium"), chromiumKey);
+  if (asked.record) return null;
   if (faults) return { key, page, state: "page fault", fault: faults.join("; ") };
   if (await checked(at("work")) === null) {
     const shots = await compared(at("work"), at("chromium"), at("liquid"), stages, liquid);
@@ -130,6 +131,7 @@ async function judged({ page, folder }, stages, liquid) {
 mkdirSync(join(out, "results"), { recursive: true });
 const start = Date.now();
 const browsers = Object.fromEntries(await Promise.all(["reference", "gpu", "flat"].map(async engine => [engine, await browserOf(engine)])));
+tools.chromium += ` ${browsers.reference.browser.version()} ${Intl.DateTimeFormat().resolvedOptions().timeZone}`;
 const left = [...chosen];
 const results = [];
 let fresh = 0;
@@ -140,6 +142,7 @@ await Promise.all(Array.from({ length: Math.min(Number(asked.side), left.length)
     const next = left.shift();
     const before = Date.now();
     const result = await judged(next, stages, liquid);
+    if (asked.record) continue;
     if (!result.took) {
       fresh++;
       result.took = Date.now() - before;
@@ -150,6 +153,10 @@ await Promise.all(Array.from({ length: Math.min(Number(asked.side), left.length)
   liquid.stop();
 }));
 await Promise.all(Object.values(browsers).map(({ browser }) => browser.close()));
+if (asked.record) {
+  console.log(`${chosen.length} pages recorded with Chromium ${tools.chromium.split(" ")[1]}`);
+  process.exit(0);
+}
 results.sort((a, b) => a.page < b.page ? -1 : 1);
 const seconds = (Date.now() - start) / 1000;
 const took = `${fresh} pages in ${seconds.toFixed(1)} s, ${asked.side} side by side${fresh ? `; 1,000 pages: ${Math.round(seconds / fresh * 1000 / 60)} minutes` : ""}`;

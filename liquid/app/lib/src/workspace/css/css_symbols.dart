@@ -88,6 +88,27 @@ final _typeds = {
 final _plains = _sorted(_plain);
 final _serifs = _sorted(_footed);
 
+const missing = '\u0001';
+const joiner = '\u200d';
+
+final _mark = RegExp(r'\p{M}', unicode: true);
+
+bool isMark(int code) => _mark.hasMatch(String.fromCharCode(code));
+
+bool isCommon(int code) =>
+    code >= 0x5d0 && code <= 0x5ea ||
+    code >= 0x610 && code < 0x700 ||
+    code >= 0x900 && code < 0xe00 ||
+    code >= 0x2010 && code < 0x2040 ||
+    code >= 0x3000 && code < 0xa000 ||
+    code >= 0xac00 && code < 0xd7a4;
+
+typedef Drift = (double, double Function(String letter));
+
+const Drift undrifted = (0, _still);
+
+double _still(String letter) => 0;
+
 const indian = 'SF India';
 
 String? tracksOf(int code) => switch (code) {
@@ -122,6 +143,10 @@ final _joinsReph = RegExp(
   '[\u093f\u0940\u0947\u0948\u094b\u094c\u09bf'
   '\u0abf\u0ac0\u0ac7\u0ac8\u0acb\u0acc\u0b3f\u0b48]',
 );
+
+final _signed = RegExp('^.[\u093e-\u094c\u09be-\u09cc\u0abe-\u0acc]');
+
+bool isSigned(String letter) => _signed.hasMatch(letter);
 
 bool isReph(String letter) => _reph.hasMatch(letter);
 

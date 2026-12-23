@@ -89,7 +89,7 @@ struct Layer {
     colour: Option<String>,
 }
 
-fn is_image(name: &str) -> bool {
+pub fn is_image(name: &str) -> bool {
     name.ends_with("gradient") || matches!(name, "image-set" | "-webkit-image-set" | "image")
 }
 
@@ -255,7 +255,7 @@ fn pictured(value: &[Token], mask: bool, context: &Context) -> Outcome<Json> {
     }
 }
 
-fn image(value: &[Token], context: &Context) -> Outcome<Json> {
+pub fn image(value: &[Token], context: &Context) -> Outcome<Json> {
     match value {
         [Token::Ident(none)] if none == "none" => Ok(Json::Null),
         [Token::Url(url)] => Ok(json!({"url": assets::locate(url, &context.folder)?})),

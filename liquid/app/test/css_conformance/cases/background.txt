@@ -259,3 +259,15 @@ main { position: relative; height: 80px; overflow: hidden; background: #fff; } i
 main { width: 101px; height: 60px; background: radial-gradient(circle at 4px 0, #fff 3px, #000 3.3px) bottom / 8px 15.1px repeat-x; }
 ---
 <main />
+
+=== backgrounds-that-stay paint=2 widths=300
+.a { width: 120px; height: 60px; overflow: hidden; background: linear-gradient(90deg, #ff0000, #0000ff) fixed; margin: 10px 60px; }
+.b { width: 100px; height: 40px; margin: 10px; background: repeating-linear-gradient(90deg, #000 0 20px, #fc0 20px 40px) fixed; }
+---
+<div className="page"><div className="a" /><div className="b" /></div>
+
+=== backgrounds-of-the-border paint=2 widths=300
+.page > div { width: 120px; height: 50px; margin: 10px; box-sizing: border-box; border: 10px solid transparent; }
+.b { background: linear-gradient(#fff, #fff) padding-box, linear-gradient(90deg, #00aa00, #0000ff) border-box; border-radius: 12px; }
+---
+<div className="page"><div className="b" /></div>

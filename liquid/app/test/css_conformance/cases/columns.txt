@@ -186,3 +186,14 @@ li { margin: 0 0 24px; }
 main { columns: 2; column-gap: 20px; } p { margin: 0; height: 40.5px; break-inside: avoid; } b { display: block; height: 10px; background: #1d4ed8; }
 ---
 <main><p><b></b></p><p><b></b></p></main>
+
+=== rules-reach-the-end-of-a-tall-box paint=2 widths=300
+.page { display: flex; } .page > div { columns: 2; column-gap: 20px; column-rule: 4px solid #00aa00; font: 10px Ahem; width: 100px; margin: 5px; }
+.a { height: 80px; } .b { padding: 6px; } h4 { column-span: all; margin: 0; font-size: 12px; }
+---
+<div className="page"><div className="a">XX XX XX XX</div><div className="b"><h4>X</h4>XX XX XX XX</div></div>
+
+=== rules-of-each-row paint=2 widths=300
+.page > div { columns: 2; column-gap: 20px; column-rule: 4px solid #00aa00; font: 10px Ahem; width: 100px; height: 120px; } h4 { column-span: all; margin: 0; }
+---
+<div className="page"><div>XX XX XX XX<h4>X</h4>XX XX</div></div>

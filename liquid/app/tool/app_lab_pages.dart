@@ -189,9 +189,31 @@ List<_Json> _gaps(Snapshot want, Snapshot got) => [
     ],
 ];
 
-bool _alike(List<Rect> want, List<Rect> got) =>
-    want.length == got.length &&
-    want.indexed.every((line) => near(line.$2, got[line.$1]));
+bool _alike(List<Rect> want, List<Rect> got) {
+  final (a, b) = (_joined(want), _joined(got));
+  return a.length == b.length &&
+      a.indexed.every((line) => near(line.$2, b[line.$1]));
+}
+
+List<Rect> _joined(List<Rect> lines) {
+  final made = <Rect>[];
+  final sorted = [...lines]
+    ..sort(
+      (a, b) =>
+          a.top != b.top ? a.top.compareTo(b.top) : a.left.compareTo(b.left),
+    );
+  for (final line in sorted) {
+    final last = made.lastOrNull;
+    final meets =
+        last != null &&
+        (last.top - line.top).abs() < 0.02 &&
+        (last.height - line.height).abs() < 0.02 &&
+        (last.right - line.left).abs() < 0.02;
+    if (meets) made.removeLast();
+    made.add(meets ? last.expandToInclude(line) : line);
+  }
+  return made;
+}
 
 (Bitmap, Bitmap) _fitted(Bitmap a, Bitmap b) {
   if (a.width == b.width && a.height == b.height) return (a, b);

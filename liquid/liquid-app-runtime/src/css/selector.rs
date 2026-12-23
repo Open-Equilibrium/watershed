@@ -166,10 +166,14 @@ impl Selector {
             if ended {
                 if let Some(Token::Ident(name)) = tokens.get(index)
                     && *token == Token::Colon
-                    && matches!(name.as_str(), "hover" | "active")
                     && selector.generated.is_none()
+                    && (matches!(name.as_str(), "hover" | "active")
+                        || (parts::bars_only(name) && selector.scroller().is_some()))
                 {
-                    let test = pseudo_class(&tokens[index], within)?;
+                    let test = match parts::bars_only(name) {
+                        true => (Test::Anchor, 100),
+                        false => pseudo_class(&tokens[index], within)?,
+                    };
                     index += 1;
                     selector.specificity += test.1;
                     if let Some((_, tests)) = selector.parts.last_mut() {
@@ -236,15 +240,18 @@ impl Selector {
         self.parts.last().into_iter().flat_map(|(_, tests)| tests)
     }
 
-    pub fn scroller(&self) -> Option<Self> {
-        let bar = matches!(self.parts.last()?, (Combinator::Host, tests)
-            if tests.iter().any(|test| matches!(test, Test::Part(tag) if parts::is_scrollbar(tag))));
-        bar.then(|| {
-            let mut host = self.clone();
-            host.parts.pop();
-            host.specificity -= 1;
-            host
-        })
+    pub fn scroller(&self) -> Option<(Self, Option<&str>)> {
+        let (Combinator::Host, tests) = self.parts.last()? else {
+            return None;
+        };
+        let [Test::Part(tag), states @ ..] = tests.as_slice() else {
+            return None;
+        };
+        let part = parts::scrollbar(tag)?;
+        let mut host = self.clone();
+        host.parts.pop();
+        host.specificity -= 1;
+        Some((host, states.is_empty().then_some(part)))
     }
 
     pub fn class(&self) -> Option<&str> {

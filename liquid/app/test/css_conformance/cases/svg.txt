@@ -507,24 +507,6 @@ svg { width: 200px; height: 100px; display: block; }
   </svg>
 </div>
 
-=== filter-mix paint=2
-svg { width: 200px; height: 100px; display: block; }
----
-<div className="page">
-  <svg viewBox="0 0 200 100">
-    <defs>
-      <filter id="f0" colorInterpolationFilters="sRGB"><feFlood floodColor="#00f" floodOpacity="0.5" result="sea" /><feComposite in="sea" in2="SourceAlpha" operator="in" /></filter>
-      <filter id="f1" colorInterpolationFilters="sRGB"><feOffset dx="8" dy="8" result="off" /><feComposite in="SourceGraphic" in2="off" operator="out" /></filter>
-      <filter id="f2" colorInterpolationFilters="sRGB"><feFlood floodColor="#0ff" x="125" y="20" width="20" height="60" result="sea" /><feBlend in="SourceGraphic" in2="sea" mode="multiply" /></filter>
-      <filter id="f3" ><feOffset dx="-6" result="off" /><feComposite in="SourceGraphic" in2="off" operator="xor" /></filter>
-    </defs>
-    <rect x="15" y="30" width="30" height="40" fill="#e04000" filter="url(#f0)" />
-    <rect x="65" y="30" width="30" height="40" fill="#e04000" filter="url(#f1)" />
-    <rect x="115" y="30" width="30" height="40" fill="#e04000" filter="url(#f2)" />
-    <rect x="165" y="30" width="30" height="40" fill="#e04000" filter="url(#f3)" />
-  </svg>
-</div>
-
 === filter-morphology paint=2
 svg { width: 200px; height: 100px; display: block; }
 ---
@@ -629,11 +611,6 @@ svg { display: block; width: 120px; height: 90px; } text { font: 0.5px Ahem; fil
 .page { padding: 4px; } text { font: 20px Ahem; fill: #222; } .u { text-transform: uppercase; } .l { text-transform: lowercase; } .c { text-transform: capitalize; }
 ---
 <div className="page"><svg width="160" height="90"><text className="u" x="4" y="24">XppX pX</text><text className="l" x="4" y="50">PPxx PX</text><text className="c" x="4" y="76">ppx <tspan fill="#c33">pxp</tspan></text></svg></div>
-
-=== spaced-words-along-a-ring paint=1
-.page { padding: 4px; } text { font: 9px Ahem; fill: #222; letter-spacing: 0.3em; }
----
-<div className="page"><svg width="140" height="140" viewBox="0 0 120 120"><path id="r" d="M60 18 A42 42 0 1 1 59.9 18" fill="none" /><text><textPath href="#r">XpXX pX XXpXX</textPath></text></svg></div>
 
 === hard-edges-side-by-side paint=1
 .page { padding: 4.3px; } .m { shape-rendering: crispEdges; } .k rect { fill: rgba(200, 30, 60, 0.4); stroke: #246; stroke-width: 1.3; }

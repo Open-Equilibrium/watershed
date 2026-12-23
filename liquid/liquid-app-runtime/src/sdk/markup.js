@@ -14,7 +14,7 @@ const HINTS = {
   feTile: "use <pattern>", feDisplacementMap: "draw the bent shape as a <path>",
   feDiffuseLighting: "use a gradient or <feDropShadow>", feSpecularLighting: "use a gradient or <feDropShadow>", feConvolveMatrix: "use <feGaussianBlur> or <feMorphology>",
 };
-const COMMON = words("ref className style id title role tabIndex key hidden autoFocus lang dir translate spellCheck autoCapitalize autoCorrect inputMode enterKeyHint suppressHydrationWarning");
+const COMMON = words("ref className style id title role tabIndex key hidden autoFocus lang dir translate spellCheck autoCapitalize autoCorrect inputMode enterKeyHint suppressHydrationWarning contentEditable suppressContentEditableWarning");
 const EVENTS = words("onClick onDoubleClick onPointerDown onPointerMove onPointerUp onPointerCancel onPointerEnter onPointerLeave onKeyDown onKeyUp onChange onInput onFocus onBlur onWheel onSubmit onMouseDown onMouseMove onMouseUp onMouseEnter onMouseLeave onScroll onTransitionEnd onAnimationStart onAnimationIteration onAnimationEnd onReset onInvalid onToggle onClose onCancel");
 const SENDS = "type name value disabled form formAction formNoValidate";
 const PROPS = {
@@ -49,7 +49,7 @@ const PROP_HINTS = {
   onTouchStart: "use onPointerDown", onPress: "use onClick",
   onMouseOver: "use onPointerEnter or :hover", onMouseOut: "use onPointerLeave or :hover", onTouchMove: "use onPointerMove", onTouchEnd: "use onPointerUp",
   onKeyPress: "use onKeyDown", onBeforeInput: "use onChange and leave out what you refuse", defaultValue: "use value",
-  selected: "use value or defaultValue on the <select>", contentEditable: "use <textarea>",
+  selected: "use value or defaultValue on the <select>",
   target: "a form of an App sends nothing; use onSubmit", encType: "a form of an App sends nothing; use onSubmit", capture: "the field opens the file dialog of the Mac", webkitdirectory: "use multiple; an App gets files, not folders",
   popover: "use <dialog> with show() or showModal(), or draw it from state", popoverTarget: "open a <dialog> with show() in onClick",
   closedby: "in onClick of the <dialog>, call close() when event.target is event.currentTarget",
@@ -65,19 +65,22 @@ const KEPT = words("checked open");
 const UNITLESS = words("opacity zIndex flex flexGrow flexShrink order fontWeight lineHeight lineClamp WebkitLineClamp gridRow gridColumn gridRowStart gridRowEnd gridColumnStart gridColumnEnd gridArea aspectRatio scale strokeWidth fillOpacity strokeOpacity stopOpacity floodOpacity animationIterationCount strokeDashoffset strokeDasharray");
 const PAINT = words("fill stroke strokeWidth strokeLinecap strokeLinejoin strokeDasharray strokeDashoffset fillOpacity strokeOpacity fillRule opacity textAnchor fontSize fontWeight fontFamily stopColor stopOpacity markerStart markerMid markerEnd floodColor floodOpacity strokeMiterlimit clipRule vectorEffect dominantBaseline letterSpacing paintOrder shapeRendering filter clipPath mask");
 const checked = new Map();
+const [skips, MOST_SKIPS] = [[], 20];
 
 const kebab = (name) => name.startsWith("--") ? name
   : name.replace(/[A-Z]/g, (letter) => "-" + letter.toLowerCase()).replace(/^(webkit|moz|ms)-/, "-$1-");
+
+const brief = (text) => /url\(|["']/.test(text) ? text : text.replace(/(\d\.\d{6})\d+/g, "$1");
 
 function inline(tag, style) {
   if (style === null || typeof style !== "object") throw new Error(`<${tag}> style is an object, for example style={{ color: "red" }}`);
   const made = {};
   for (const [name, value] of Object.entries(style)) {
     if (value === null || value === undefined || value === false) continue;
-    const text = typeof value === "number" && value !== 0 && !UNITLESS.has(name) && !name.startsWith("--") ? `${value}px` : `${value}`;
+    const unit = typeof value === "number" && value !== 0 && !UNITLESS.has(name) && !name.startsWith("--") ? "px" : "";
+    const text = brief(`${value}${unit}`);
     const key = kebab(name);
-    verify(tag, key, text);
-    made[key] = text;
+    if (verify(tag, key, text)) made[key] = text;
   }
   return made;
 }
@@ -87,15 +90,17 @@ function verify(tag, key, text) {
   if (!checked.has(known)) {
     if (checked.size > 5000) checked.clear();
     checked.set(known, css(key, text));
+    const [skipped, note] = checked.get(known) ?? [];
+    if (skipped && skips.length < MOST_SKIPS) skips.push(`<${tag}> ${note}`);
   }
-  const problem = checked.get(known);
-  if (problem) throw new Error(`<${tag}> ${problem}`);
+  const [skipped, problem] = checked.get(known) ?? [];
+  if (problem && !skipped) throw new Error(`<${tag}> ${problem}`);
+  return !skipped;
 }
 
 function painted(type, name, value) {
-  const text = (name === "fontSize" || name === "letterSpacing") && !Number.isNaN(Number(value)) ? `${value}px` : `${value}`;
-  verify(type, kebab(name), text);
-  return text;
+  const text = (name === "fontSize" || name === "letterSpacing") && !Number.isNaN(Number(value)) ? `${value}px` : brief(`${value}`);
+  return verify(type, kebab(name), text) ? text : undefined;
 }
 
 function drawn(type, name, value) {
@@ -107,7 +112,7 @@ function drawn(type, name, value) {
     const hint = value === "arithmetic" ? 'for an inner shadow use operator="out"; ' : "";
     throw new Error(`<${type}> ${name}="${value}" is not supported; ${hint}use ${choices.replaceAll(" ", ", ")}`);
   }
-  return value;
+  return typeof value === "string" ? brief(value) : value;
 }
 
 function takes(type, name) {
@@ -141,7 +146,10 @@ function element(type, props) {
     if (name === "ref") made.ref = referring(type, value);
     else if (name === "style") made.style = inline(type, value);
     else if (name === "className") made.className = Array.isArray(value) ? value.filter(Boolean).join(" ") : value === false ? "" : `${value}`;
-    else if (shape && value !== false && !WORDY.test(name) && !EVENTS.has(name)) made[name] = drawn(type, name, value);
+    else if (shape && value !== false && !WORDY.test(name) && !EVENTS.has(name)) {
+      const kept = drawn(type, name, value);
+      if (kept !== undefined) made[name] = kept;
+    }
     else if (value !== false || KEPT.has(name) || WORDY.test(name)) made[name] = value;
   }
   return made;
@@ -159,5 +167,6 @@ export function h(type, props, ...children) {
     return { type, props: { ...props, children: inner }, children: [] };
   }
   if (typeof type !== "string") return { type, props: props ?? {}, children };
-  return { type, props: element(type, props), children };
+  const made = element(type, props);
+  return { type, props: made, children: EDITS.has(made.contentEditable) ? editable(type, made, children) : children };
 }

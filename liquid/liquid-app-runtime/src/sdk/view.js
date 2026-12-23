@@ -8,7 +8,7 @@ class Node {
   constructor(type, parent) {
     Object.assign(this, {
       type, parent, props: null, kids: null, seen: 0, turn: 0, order: -1, cells: null, at: 0,
-      ids: null, id: 0, key: "", ref: null, element: null, box: null, held: null, given: null,
+      ids: null, id: 0, heard: null, key: "", ref: null, element: null, box: null, held: null, given: null,
       host: null, form: null, pick: null, options: [], legend: null, out: null, inner: [], own: null, pen: null, shown: "",
     });
   }
@@ -90,6 +90,7 @@ function hosted(child, node, key) {
     else if (name === "draw") props.draw = { canvas: view.canvases.length };
     else props[name] = { handler: listen(node, name) };
   }
+  for (const [on, held] of node.heard ?? []) if (held.length > 0) props[on] ??= { handler: listen(node, on) };
   if (type === "canvas") view.canvases.push(node);
   if ((child.props.ref || child.props.onScroll) && node.id === 0) follow(node);
   if (node.id !== 0) props.ref = node.id;
@@ -281,6 +282,7 @@ globalThis.__liquid_view = {
     return {
       tree, moved: tree !== null && moved, turn, wait: pending.length > 0, asks: view.asks.splice(0), animate: view.frames.size > 0, read: wantedRead(), window: [...view.window].filter(([, held]) => held.length > 0).map(([on]) => on),
       timers: [...timers].map(([id, { ms, again }]) => again ? [id, ms] : [id, ms, 1]),
+      ...skips.length > 0 ? { notes: skips.splice(0) } : {},
     };
   },
   dispatch(id, value) {

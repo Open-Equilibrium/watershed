@@ -1,5 +1,7 @@
 import 'css_value.dart';
 
+const maxBorderTiles = 65536;
+const maxDrawnPixels = 1048576;
 const maxNodes = 2000;
 const maxParts = maxNodes * 3;
 const maxDepth = 58;
@@ -173,6 +175,7 @@ void _timers(List<Object?> timers) {
 
 const _layered = {
   'mask-image',
+  'border-image-source',
   'background-image',
   'filter',
   'backdrop-filter',
@@ -191,6 +194,7 @@ bool _checked(Json style) {
   }
   for (final layer in [
     ...?style['mask-image'] as List?,
+    ...?style['border-image-source'] as List?,
     ...?style['background-image'] as List?,
   ]) {
     if (layer case {'s': final List<Object?> stops}

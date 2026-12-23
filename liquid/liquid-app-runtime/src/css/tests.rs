@@ -107,22 +107,22 @@ fn media_queries_follow_the_apps_width_the_theme_and_reduced_motion() {
 fn anything_unsupported_names_its_line_the_value_and_an_alternative() {
     for case in [
         "a.css:2:3|offset-path|@keyframes|.a {\n  offset-path: circle(9px);\n}",
-        "a.css:1:6|colr|did you mean color|.a { colr: red; }",
         "a.css:1:6|ruby|inline-table|.a { display: ruby; }",
-        "a.css:1:6|12 needs a unit|12px|.a { width: 12; }",
         "a.css:1:1|@import|import|@import \"b.css\";",
         "a.css:1:1|@scope|@scope|@scope (.a) { p { top: 0 } }",
         "a.css:1:8|--nope|not defined|       .a { color: var(--nope); }",
         "a.css:1:6|internet|App's own files|.a { background: url(https://example.com/x.png); }",
         "a.css:1:6|internet|App's own files|.a { background-image: url(data:image/png;base64,AAAA); }",
         "a.css:1:14|internet|App's own files|@font-face { font-family: x; src: url(//example.com/x.ttf); }",
+        "a.css:1:14|content|background-image|.a::before { content: url(./x.png); }",
         "a.css:1:6|@keyframes|named spin|.a { animation: spin 1s; }",
+        "a.css:1:16|cannot change zoom|scale|@keyframes x { to { zoom: 2 } } .a { animation: x 1s; }",
+        "a.css:1:16|cannot change color-scheme|background|@keyframes x { to { color-scheme: dark } } .a { animation: x 1s; }",
+        "a.css:1:16|cannot change --turn|rotate|@keyframes x { to { --turn: 1deg } } .a { animation: x 1s; }",
         "a.css:1:6|blur|200|.a { filter: blur(5000px); }",
         "a.css:1:6|grid|500|.a { grid-template-columns: repeat(100000, 1fr); }",
         "a.css:1:6|border-spacing|negative|.a { border-spacing: -1px; }",
-        "a.css:1:6|text-align|justify|.a { text-align: -liquid-heading; }",
         "a.css:1:6|unicode-bidi|plaintext|.a { unicode-bidi: bidi-override; }",
-        "a.css:1:6|caption-side|top|.a { caption-side: left; }",
         "a.css:1:6|touch-action|pan-x pan-y|.a { touch-action: pan-x pan-left; }",
         "a.css:1:6|touch-action|pan-x pan-y|.a { touch-action: none pan-y; }",
         "a.css:1:6|list-style-image|li::before|.a { list-style-image: url(./a.png); }",
@@ -297,6 +297,116 @@ fn an_app_view_spends_bounded_work_on_effects_variables_and_styles() {
 }
 
 #[test]
+fn what_no_browser_reads_is_left_out_and_named() {
+    let left = "colr: red|width: 12|caption-side: left|text-align: -liquid-heading|color: #0|background: linear-gradient(#0, red)|\
+        color: nope|color: red blue|color: 3px|padding: auto|padding-top: -1px|border: 1 solid red|border-top-width: 5%|\
+        font-size: 14|margin: 0 4|height: 10xp|display: nope|display: 3|z-index: 1.5|order: 5px|opacity: full|flex-grow: -1|\
+        orphans: 0|font-variant-numeric: lining-nums oldstyle-nums|color: red !ie|*color: red|color red|color:|src: url(a.ttf)|_height: 1px";
+    for one in left.split('|') {
+        let css = format!(".a {{\n  color: green; {one}; top: 3px }}");
+        let styles = Styles::new(&[("a.css", &css)]).expect(one);
+        let [note] = styles.notes.as_slice() else {
+            panic!("{one}: {:?}", styles.notes);
+        };
+        assert!(note.starts_with("a.css:2:17: "), "{one}: {note}");
+        let made = styled(&css, &node("div", "a", json!([])), &Surroundings::default()).unwrap();
+        let held = at(&made, &[]);
+        assert_eq!(
+            (&held["color"], &held["top"]),
+            (&json!("#008000ff"), &json!(3.0)),
+            "{one}"
+        );
+    }
+    let kept = "display: ruby|visibility: collapse|corner-top-shape: bevel|width: -webkit-min-content|\
+        appearance: button|rule-color: red|text-transform: math-auto|empty-cells: hide";
+    for one in kept.split('|') {
+        let css = format!(".a {{ {one} }}");
+        let view = node("div", "a", json!([]));
+        let error = styled(&css, &view, &Surroundings::default()).expect_err(one);
+        assert!(error.contains("a.css:1:6"), "{one}: {error}");
+    }
+    for fine in [
+        "width: 0",
+        "color: var(--x, red)",
+        "color: InHerit",
+        "margin: 0",
+        "opacity: 5%",
+        "color: -webkit-link",
+        "fill: none",
+    ] {
+        let css = format!(".a {{ {fine} }}");
+        assert!(
+            Styles::new(&[("a.css", &css)]).unwrap().notes.is_empty(),
+            "{fine}"
+        );
+    }
+    let button = node("button", "a", json!([]));
+    let css = "div, html { color: red } .a { font: inherit; color: inherit; }";
+    let made = styled(css, &button, &Surroundings::default()).unwrap();
+    assert_eq!(at(&made, &[])["color"], "#ff0000ff");
+    let css = "div { background-color: red }\n.a { --s: 2; background: linear-gradient(red, blue) 0 0 / var(--s), var(--s) }";
+    let made = styled(css, &node("div", "a", json!([])), &Surroundings::default()).unwrap();
+    assert!(at(&made, &[]).get("background-color").is_none());
+    assert!(
+        made["css"]["notes"][0]
+            .as_str()
+            .unwrap()
+            .starts_with("a.css:2:")
+    );
+    let rules = format!(".a {{ {} }}", "colr: red; ".repeat(50));
+    assert_eq!(
+        Styles::new(&[("a.css", &rules)]).unwrap().notes.len(),
+        crate::MAX_CSS_NOTES
+    );
+}
+
+#[test]
+fn scrollbar_parts_colour_the_thumb_and_say_what_does_not_show() {
+    for (css, colours, notes) in [
+        (
+            ".a::-webkit-scrollbar-thumb { background: #112233; border-radius: 3px }",
+            json!(["#112233ff", "#00000000"]),
+            1,
+        ),
+        (
+            ".a::-webkit-scrollbar-thumb { background: red; background-color: var(--x, blue) }",
+            json!(["#0000ffff", "#00000000"]),
+            1,
+        ),
+        (
+            ".a::-webkit-scrollbar-thumb { background: linear-gradient(red, blue) }",
+            Value::Null,
+            1,
+        ),
+        (
+            ".a::-webkit-scrollbar-thumb:hover { background: red }",
+            Value::Null,
+            1,
+        ),
+        (
+            ".a::-webkit-scrollbar-track { background: red }",
+            Value::Null,
+            1,
+        ),
+        (
+            ".a::-webkit-scrollbar-thumb:vertical { background: red }",
+            Value::Null,
+            1,
+        ),
+        (".a::-webkit-scrollbar { width: 6px }", Value::Null, 1),
+        (".a::-webkit-scrollbar { width: 0 }", Value::Null, 0),
+    ] {
+        let made = styled(css, &node("div", "a", json!([])), &Surroundings::default()).unwrap();
+        assert_eq!(at(&made, &[])["scrollbar-color"], colours, "{css}");
+        assert_eq!(
+            Styles::new(&[("a.css", css)]).unwrap().notes.len(),
+            notes,
+            "{css}"
+        );
+    }
+}
+
+#[test]
 fn hostile_files_are_refused() {
     let png = |width: u32, height: u32| {
         let mut bytes = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec();
@@ -385,8 +495,8 @@ fn colours_inline_styles_and_files_are_checked() {
     assert!(inline("color", "red").is_ok());
     assert!(
         inline("widht", "1px")
-            .unwrap_err()
-            .contains("did you mean width")
+            .unwrap()
+            .is_some_and(|note| note.contains("did you mean width"))
     );
     assert!(
         check_asset("x.png", "bm90IGEgcG5n")
@@ -751,7 +861,10 @@ fn a_field_part_is_styled_through_its_field_and_counts_as_no_child() {
     );
     for (css, hint) in [
         ("input::-webkit-slider-tick { color: red }", "slider-thumb"),
-        ("div::-webkit-scrollbar { width: 6px }", "scrollbar-width"),
+        (
+            "div, p::-webkit-scrollbar { width: 6px }",
+            "a rule of its own",
+        ),
         (
             "input::-webkit-color-swatch p { color: red }",
             "nothing can follow",

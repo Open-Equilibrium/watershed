@@ -74,7 +74,11 @@ const SHORTHANDS: &[(&str, &str)] = &[
     ),
     (
         "border",
-        "border-top-width border-right-width border-bottom-width border-left-width border-top-style border-right-style border-bottom-style border-left-style border-top-color border-right-color border-bottom-color border-left-color",
+        "border-top-width border-right-width border-bottom-width border-left-width border-top-style border-right-style border-bottom-style border-left-style border-top-color border-right-color border-bottom-color border-left-color border-image-source border-image-slice border-image-width border-image-outset border-image-repeat",
+    ),
+    (
+        "border-image",
+        "border-image-source border-image-slice border-image-width border-image-outset border-image-repeat",
     ),
     (
         "border-width",

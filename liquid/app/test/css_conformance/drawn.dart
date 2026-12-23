@@ -1,7 +1,9 @@
 import 'dart:math' as math;
 import 'dart:ui';
 
+import 'package:flutter/painting.dart' show TextPainter;
 import 'package:liquid/src/workspace/css/css_box.dart';
+import 'package:liquid/src/workspace/css/css_control.dart';
 import 'package:liquid/src/workspace/css/css_crossed.dart';
 import 'package:liquid/src/workspace/css/css_geometry.dart';
 import 'package:liquid/src/workspace/css/css_lines.dart';
@@ -33,6 +35,7 @@ List<Shown> shownOf(Scene scene, Map<String, Object?> tree) {
     final tag = node['type']! as String;
     made.add((tag: tag, box: boxes[node['id']]));
     if (const {'svg', 'select', 'img'}.contains(tag)) return;
+    if (_writes(node['props'])) return;
     final inside = [
       for (final child in (node['children'] as List? ?? const []))
         if (child case {'id': int(), 'type': final String type}
@@ -47,6 +50,45 @@ List<Shown> shownOf(Scene scene, Map<String, Object?> tree) {
   return made;
 }
 
+bool _writes(Object? props) =>
+    props is Map && !const [null, 'false'].contains(props['contentEditable']);
+
+List<Rect> _written(Scene scene, Box host) {
+  final field = host.all.firstWhere((box) => box.tag == 'textarea');
+  final (shaper, style) = (scene.measure.shaper, field.style);
+  final line = shaper.lineHeight(style);
+  final letters = shaper.strut(style);
+  final painter = TextPainter(
+    text: shaper.written(
+      '${field.props['value'] ?? ''}',
+      style,
+      style.text(shaper.ink.fonts, height: line / style.fontSize),
+    ),
+    textDirection: style.rtl ? TextDirection.rtl : TextDirection.ltr,
+    textAlign: switch (style.leaning) {
+      0.5 => TextAlign.center,
+      1 => TextAlign.right,
+      _ => TextAlign.left,
+    },
+  )..layout(minWidth: field.size.width, maxWidth: field.size.width);
+  final lines = [
+    for (final (index, own) in painter.computeLineMetrics().indexed)
+      if (own.width > 0)
+        boundsOf(
+          scene,
+          field,
+          Rect.fromLTWH(
+            own.left,
+            index * line + textBaseline(line, letters) - letters.ascent,
+            own.width,
+            letters.tall,
+          ),
+        ),
+  ];
+  painter.dispose();
+  return lines;
+}
+
 List<Drawn> drawnOf(Scene scene, Map<String, Object?> tree) {
   final root = scene.root!;
   final words = _Words((box, [inner]) => boundsOf(scene, box, inner));
@@ -58,7 +100,9 @@ List<Drawn> drawnOf(Scene scene, Map<String, Object?> tree) {
       (
         name: tag,
         box: box == null ? null : boundsOf(scene, box),
-        lines: words.lines[box] ?? const [],
+        lines: box != null && _writes(box.props)
+            ? _written(scene, box)
+            : words.lines[box] ?? const [],
       ),
   ];
 }

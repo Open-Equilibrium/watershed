@@ -96,7 +96,7 @@ fn peer(name: &str, replies: &[&str]) -> Peer {
     )
 }
 
-const LOADED: &str = r#"{"status":"loaded","declaration":null}"#;
+const LOADED: &str = r#"{"status":"loaded","declaration":null,"notes":[]}"#;
 const ASK: &str = r#"{"status":"ask","request":{"op":"list"}}"#;
 const VALUE: &str = r#"{"status":"value","value":1}"#;
 

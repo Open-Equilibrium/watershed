@@ -1,7 +1,7 @@
 use crate::{
     AppError, MEMORY_LIMIT_BYTES, STACK_LIMIT_BYTES,
     bridge::Channel,
-    css,
+    canvas, css,
     error::{build, worker},
     fault::Faults,
     transform::{Modules, SDK_MODULE, resolve, sdk_for},
@@ -11,7 +11,7 @@ use rquickjs::{
     Runtime, Value,
     loader::{ImportAttributes, Loader, Resolver},
     module::Declared,
-    prelude::Rest,
+    prelude::{List, Rest},
 };
 use serde_json::Value as Json;
 use std::{borrow::Cow, cell::RefCell, rc::Rc};
@@ -19,6 +19,7 @@ use std::{borrow::Cow, cell::RefCell, rc::Rc};
 const HOST_GLOBAL: &str = "__liquid_host";
 const CSS_GLOBAL: &str = "__liquid_css";
 const COLOUR_GLOBAL: &str = "__liquid_colour";
+const PIXELS_GLOBAL: &str = "__liquid_pixels";
 const FILE_GLOBAL: &str = "__liquid_file";
 
 #[derive(Clone)]
@@ -89,14 +90,23 @@ impl Engine {
                     channel.borrow_mut().reply(&request)
                 })?;
                 ctx.globals().set(HOST_GLOBAL, host)?;
-                let check = Function::new(ctx.clone(), |name: String, value: String| {
-                    css::inline(&name, &value).err()
-                })?;
+                let check =
+                    Function::new(
+                        ctx.clone(),
+                        |name: String, value: String| match css::inline(&name, &value) {
+                            Ok(skipped) => skipped.map(|note| List((true, note))),
+                            Err(problem) => Some(List((false, problem))),
+                        },
+                    )?;
                 ctx.globals().set(CSS_GLOBAL, check)?;
                 let named = Function::new(ctx.clone(), |text: String| {
                     css::colour(&text, false).map(|argb| format!("#{:06x}", argb & 0xff_ffff))
                 })?;
                 ctx.globals().set(COLOUR_GLOBAL, named)?;
+                let pixels = Function::new(ctx.clone(), |pixels: String| {
+                    canvas::packed(&pixels.chars().map(|part| part as u8).collect::<Vec<_>>())
+                })?;
+                ctx.globals().set(PIXELS_GLOBAL, pixels)?;
                 let file = Function::new(ctx.clone(), handing(hand))?;
                 ctx.globals().set(FILE_GLOBAL, file)?;
                 let (module, promise) =
@@ -106,6 +116,7 @@ impl Engine {
                 ctx.globals().remove(HOST_GLOBAL)?;
                 ctx.globals().remove(CSS_GLOBAL)?;
                 ctx.globals().remove(COLOUR_GLOBAL)?;
+                ctx.globals().remove(PIXELS_GLOBAL)?;
                 ctx.globals().remove(FILE_GLOBAL)?;
                 let declaration = default_export(&namespace)?.get::<_, Value>("declaration")?;
                 Ok((

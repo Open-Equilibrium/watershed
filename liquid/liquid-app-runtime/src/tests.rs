@@ -363,6 +363,21 @@ fn free_markup_is_styled_restyled_without_app_code_and_drawn_frame_by_frame() {
 }
 
 #[test]
+fn numbers_an_app_reckoned_are_sent_short_and_its_texts_whole() {
+    let source = "const third = 100 / 3;\nexport default () => <main style={{ width: `${third}%`, fontFamily: '\"A 1.23456789\"' }}><svg><path d={`M${third} 0L1 1`} /></svg><p>{third}</p></main>;\nimport \"./look.css\";";
+    let files = [("app.ts", BARE), ("ui.tsx", source), ("look.css", LOOK)];
+    let all = exchange(&[
+        load("app.ts", &files),
+        json!({"op": "open_view", "view": 1}),
+    ])
+    .join("\n");
+    for part in ["M33.333333 0L1 1", "33.333333333333336", "A 1.23456789"] {
+        assert!(all.contains(part), "{part}\n{all}");
+    }
+    assert!(!all.contains("33.333333333333336%"), "{all}");
+}
+
+#[test]
 fn free_markup_that_cannot_work_fails_at_its_line() {
     let forgot = "export default () => <main />;";
     for (source, line, part) in [
@@ -385,6 +400,16 @@ fn free_markup_that_cannot_work_fails_at_its_line() {
             "export default () => <main><img src=\"https://example.com/x.png\" /></main>;",
             "",
             "no internet",
+        ),
+        (
+            "export default () => <main>\n  <div contentEditable><b>x</b></div></main>;",
+            ":2:",
+            "holds only text",
+        ),
+        (
+            "export default () => <main>\n  <input contentEditable /></main>;",
+            ":2:",
+            "takes no contentEditable",
         ),
         (
             "export default () => <main />;\nimport look from \"./look.css\";",
@@ -453,7 +478,28 @@ fn a_view_with_drawings_and_a_canvas_stays_within_its_bounds() {
             true,
             "1000 lengths",
         ),
-        (canvas("c.createImageData(2, 2);"), true, "fillRect"),
+        (canvas("c.createImageData(2, 0);"), true, "above 0"),
+        (canvas("c.createImageData(2048, 1024);"), true, "1,048,576"),
+        (canvas("c.putImageData({}, 0, 0);"), true, "createImageData"),
+        (
+            canvas("c.putImageData(new ImageData(2, 2), 0, 0, 0, 0, 1, 1);"),
+            true,
+            "smaller image",
+        ),
+        (
+            canvas(
+                "const i = c.createImageData(1024, 1024); c.putImageData(i, 0, 0); c.putImageData(i, 1, 0);",
+            ),
+            true,
+            "1048576 pixels",
+        ),
+        (
+            canvas(
+                "const i = c.createImageData(512, 512); let n = 1; for (let k = 0; k < i.data.length; k++) i.data[k] = (n = n * 48271 % 2147483647) >> 8 & 255; c.putImageData(i, 0, 0);",
+            ),
+            true,
+            "packed bytes",
+        ),
         (canvas("c.setLineDash([\"x\"]);"), true, "finite number"),
         (canvas("c.font = {};"), true, "is text"),
         (canvas("c.moveTo(NaN, 1);"), true, "finite number"),

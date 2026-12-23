@@ -443,7 +443,7 @@ final class CssStyle {
     bool strange = false,
     bool small = false,
     bool wide = false,
-    (double, double) drift = (0, 0),
+    Drift drift = undrifted,
   }) {
     final (:families, :face, :wish, :scale) = fonts.pick(
       faces,
@@ -470,7 +470,7 @@ final class CssStyle {
     final track = switch (tracks) {
       null => 0.0,
       '' => fonts.track(families.first, size) + drift.$1,
-      indian => fonts.track(indian, size) + drift.$2,
+      indian => fonts.track(indian, size),
       _ => fonts.track(tracks, size),
     };
     return TextStyle(
@@ -489,7 +489,7 @@ final class CssStyle {
       fontFamilyFallback: families.sublist(1),
       fontWeight:
           FontWeight.values[CssFonts.hundreds(
-                    families.first,
+                    fonts.lacks(families.first, code) ? '' : families.first,
                     thick.toDouble(),
                   ) ~/
                   100 -
@@ -513,7 +513,7 @@ final class CssStyle {
           ),
       ],
       fontVariations: [
-        if (strange && families.first == CssFonts.system) ...[
+        if (tracks != '' && families.first == CssFonts.system) ...[
           FontVariation('wght', cutOf(code, weight)),
           FontVariation('opsz', size.clamp(17, isCursive(code) ? 80 : 27.99)),
         ] else ...[
@@ -542,7 +542,7 @@ final class CssStyle {
     double spread = 0,
     bool stroked = false,
     Paint? brush,
-    (double, double) drift = (0, 0),
+    Drift drift = undrifted,
     Set<int> strangers = const {},
   }) {
     final made = _spans(
@@ -628,7 +628,7 @@ final class CssStyle {
     required double spread,
     required bool stroked,
     required Paint? brush,
-    required (double, double) drift,
+    required Drift drift,
     required Set<int> strangers,
   }) sync* {
     final cursive = strangers.any(isCursive);
@@ -660,13 +660,18 @@ final class CssStyle {
           : plain;
       if (strangers.contains(code) && tracksOf(code) == indian) {
         final rest = style.copyWith(letterSpacing: 0);
+        double drifted(String letter) => tracksOf(letter.runes.first) == indian
+            ? drift.$2(letter) * style.fontSize!
+            : 0;
         if (bare && isDanda(code)) {
           final size = CssFonts.opticalSize(fontSize / zoom);
           yield (
             run,
             style.copyWith(
               letterSpacing:
-                  style.letterSpacing! - dandaGap(size) * style.fontSize!,
+                  style.letterSpacing! +
+                  drifted(run) -
+                  dandaGap(size) * style.fontSize!,
             ),
           );
           return;
@@ -676,16 +681,21 @@ final class CssStyle {
           if (word.runes.any(isLeading) ||
               letters.any((it) => isReph(it) || it.runes.length > 2) ||
               word.runes.first >= 0xc00) {
-            final share = tracksIn(letters) / fonts.gaps(word);
-            yield (
-              word,
-              style.copyWith(letterSpacing: style.letterSpacing! * share),
-            );
+            final gaps = fonts.gaps(word);
+            final whole =
+                style.letterSpacing! * tracksIn(letters) +
+                letters.fold(0.0, (sum, letter) => sum + drifted(letter));
+            yield (word, style.copyWith(letterSpacing: whole / gaps));
             continue;
           }
           for (final letter in letters) {
             final first = String.fromCharCode(letter.runes.first);
-            yield (first, style);
+            yield (
+              first,
+              style.copyWith(
+                letterSpacing: style.letterSpacing! + drifted(letter),
+              ),
+            );
             if (letter.length > first.length) {
               yield (letter.substring(first.length), rest);
             }
@@ -734,6 +744,22 @@ final class CssStyle {
     for (final (index, code) in codes.indexed) {
       final emoji = index + 1 < codes.length && codes[index + 1] == 0xfe0f;
       final pick = fonts.pick(faces, code, emoji: emoji);
+      if (fonts.misses(pick.families, code)) {
+        if (run.isNotEmpty) {
+          yield* cased('$run', first, emoji: shown, half: half);
+        }
+        run.clear();
+        held = null;
+        final box = at(0x20, false);
+        final mark = isMark(code);
+        if (!mark) yield (missing, box);
+        if (mark || code > 0xffff) {
+          final rest = joiner * (mark && code > 0xffff ? 2 : 1);
+          yield (rest, box.copyWith(letterSpacing: 0));
+        }
+        offset += code > 0xffff ? 2 : 1;
+        continue;
+      }
       final joins =
           held == null ||
           same(held.families, pick.families) &&
@@ -752,7 +778,7 @@ final class CssStyle {
       run.writeCharCode(code);
       offset += code > 0xffff ? 2 : 1;
     }
-    yield* cased('$run', first, emoji: shown, half: half);
+    if (run.isNotEmpty) yield* cased('$run', first, emoji: shown, half: half);
   }
 
   static final _accented = RegExp(r'[\u1e00-\u1fff]|[^\u1e00-\u1fff]+');
@@ -786,14 +812,18 @@ final class CssStyle {
       null => usual,
       final given => box.topLeft + positionOf(given, size),
     };
+    final near = switch (map['transform-origin']) {
+      [_, _, final Object depth] => resolve(depth, 0),
+      _ => 0.0,
+    };
     final turned = matrixOf(list('translate'), size)
       ..multiply(matrixOf(list('rotate'), size))
       ..multiply(matrixOf(list('scale'), size))
       ..multiply(matrixOf(list('transform'), size));
     evened(turned);
-    return Matrix4.translationValues(origin.dx, origin.dy, 0)
+    return Matrix4.translationValues(origin.dx, origin.dy, near)
       ..multiply(turned)
-      ..translateByDouble(-origin.dx, -origin.dy, 0, 1);
+      ..translateByDouble(-origin.dx, -origin.dy, -near, 1);
   }
 }
 

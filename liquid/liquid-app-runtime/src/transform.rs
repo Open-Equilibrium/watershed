@@ -19,6 +19,7 @@ pub const SDK_MODULE: &str = "liquid:app";
 const SDK_SOURCE: &str = concat!(
     include_str!("sdk/markup.js"),
     include_str!("sdk/data.js"),
+    include_str!("sdk/editable.js"),
     include_str!("sdk/view.js"),
     include_str!("sdk/hooks.js"),
     include_str!("sdk/timers.js"),

@@ -1,5 +1,4 @@
 use super::{Outcome, Props, bounded};
-use crate::css::assets;
 use crate::css::tokens::{Token, split, trimmed, words};
 use crate::css::value::{Context, Quantity, evaluate};
 use serde_json::{Value as Json, json};
@@ -8,7 +7,7 @@ pub const STYLES: &str = "none disc circle square disclosure-open disclosure-clo
 
 pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut Props) -> Outcome {
     let json = match name {
-        "content" => content(value, context)?,
+        "content" => content(value)?,
         "quotes" => quotes(value)?,
         "counter-increment" => counts(value, 1.0, context)?,
         _ => counts(value, 0.0, context)?,
@@ -72,7 +71,7 @@ fn counter(args: &[Token], nested: bool) -> Outcome<Json> {
     Ok(json!({"count": name, "between": between, "style": style}))
 }
 
-fn content(value: &[Token], context: &Context) -> Outcome<Json> {
+fn content(value: &[Token]) -> Outcome<Json> {
     let mut parts = Vec::new();
     for word in words(split(value, &Token::Delim('/'))[0]) {
         parts.push(match word {
@@ -86,12 +85,14 @@ fn content(value: &[Token], context: &Context) -> Outcome<Json> {
             {
                 json!({"quote": quote})
             }
-            Token::Url(url) => json!({"url": assets::locate(url, &context.folder)?}),
+            Token::Url(_) => {
+                return Err("a picture in content is not drawn; use content: \"\", display: inline-block, a size and a background-image".into());
+            }
             Token::Function(name, args) if name == "counter" => counter(trimmed(args), false)?,
             Token::Function(name, args) if name == "counters" => counter(trimmed(args), true)?,
             _ => {
                 return Err(
-                    "it takes quoted text, attr(name), counter(name), open-quote or url(\"./file.png\")"
+                    "it takes quoted text, attr(name), counter(name) or open-quote"
                         .into(),
                 );
             }

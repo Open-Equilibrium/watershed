@@ -1,4 +1,4 @@
-const ANY: &str = "-webkit-font-smoothing -webkit-tap-highlight-color -webkit-overflow-scrolling -webkit-locale -webkit-rtl-ordering -webkit-user-drag -webkit-user-modify -webkit-app-region app-region text-size-adjust print-color-adjust color-rendering buffered-rendering page page-orientation page-margin-safety speak dynamic-range-limit forced-color-adjust view-transition-name view-transition-class view-transition-group view-transition-scope overlay math-depth math-shift math-style interest-delay interest-delay-start interest-delay-end scroll-target-group scroll-initial-target scroll-axis-lock reading-flow reading-order hyphenate-limit-chars anchor-name anchor-scope position-anchor position-visibility position-try position-try-order position-try-fallbacks timeline-scope trigger-scope scroll-timeline scroll-timeline-name scroll-timeline-axis view-timeline view-timeline-name view-timeline-axis view-timeline-inset pointer-timeline scrollbar-gutter overflow-anchor overscroll-behavior overscroll-behavior-x overscroll-behavior-y overscroll-behavior-inline overscroll-behavior-block window-drag lighting-color frame-sizing ruby-align ruby-overhang ruby-position shape-margin shape-image-threshold border-image-slice border-image-width border-image-outset border-image-repeat offset-distance offset-rotate offset-anchor offset-position text-emphasis-color text-emphasis-position animation-range animation-range-start animation-range-end animation-trigger text-box-edge -webkit-backdrop-filter";
+const ANY: &str = "-webkit-font-smoothing -webkit-tap-highlight-color -webkit-overflow-scrolling -webkit-locale -webkit-rtl-ordering -webkit-user-drag -webkit-user-modify -webkit-app-region app-region text-size-adjust print-color-adjust color-rendering buffered-rendering page page-orientation page-margin-safety speak dynamic-range-limit forced-color-adjust view-transition-name view-transition-class view-transition-group view-transition-scope overlay math-depth math-shift math-style interest-delay interest-delay-start interest-delay-end scroll-target-group scroll-initial-target scroll-axis-lock reading-flow reading-order hyphenate-limit-chars anchor-name anchor-scope position-anchor position-visibility position-try position-try-order position-try-fallbacks timeline-scope trigger-scope scroll-timeline scroll-timeline-name scroll-timeline-axis view-timeline view-timeline-name view-timeline-axis view-timeline-inset pointer-timeline scrollbar-gutter overflow-anchor overscroll-behavior overscroll-behavior-x overscroll-behavior-y overscroll-behavior-inline overscroll-behavior-block window-drag lighting-color frame-sizing ruby-align ruby-overhang ruby-position shape-margin shape-image-threshold offset-distance offset-rotate offset-anchor offset-position text-emphasis-color text-emphasis-position animation-range animation-range-start animation-range-end animation-trigger text-box-edge -webkit-backdrop-filter";
 
 const ONLY: &[(&str, &str, &str)] = &[
     (
@@ -20,16 +20,6 @@ const ONLY: &[(&str, &str, &str)] = &[
     ("rule-style", "none", "use borders on the elements"),
     ("border-shape", "none", "use border-radius or clip-path"),
     ("text-fit", "none", "set font-size"),
-    (
-        "border-image",
-        "none",
-        "put a gradient background behind an element with padding",
-    ),
-    (
-        "border-image-source",
-        "none",
-        "put a gradient background behind an element with padding",
-    ),
     ("shape-outside", "none", "place the text in its own box"),
     (
         "object-view-box",

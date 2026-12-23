@@ -44,10 +44,17 @@ pub enum Request {
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum Response {
-    Loaded { declaration: Value },
-    Value { value: Value },
+    Loaded {
+        declaration: Value,
+        notes: Vec<String>,
+    },
+    Value {
+        value: Value,
+    },
     Error(AppError),
-    Ask { request: Value },
+    Ask {
+        request: Value,
+    },
 }
 
 pub fn frame(message: &impl Serialize, max: usize) -> Result<Vec<u8>, AppError> {

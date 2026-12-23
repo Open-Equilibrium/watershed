@@ -7,6 +7,7 @@ use crate::app_copy::{AppCopy, ON_COPY, error_text};
 const VIEW: u64 = 1;
 const REHEARSAL: u64 = 2;
 const MAX_LAYOUTS: usize = 8;
+const MAX_NOTES: usize = 40;
 
 pub(crate) struct AppCheck {
     copy: AppCopy,
@@ -43,11 +44,12 @@ impl AppCheck {
 
     fn start(&mut self) -> Result<(), String> {
         let (runtime, app) = self.copy.runtime_and_app().map_err(error_text)?;
-        let (mut worker, raw) = runtime
+        let (mut worker, report) = runtime
             .load(&app.entry, app.files.clone())
             .map_err(error_text)?;
         self.built = true;
-        self.declaration = raw;
+        self.declaration = report.declaration;
+        self.notes = report.notes;
         self.copy
             .reconcile(self.declaration.clone())
             .map_err(error_text)?;
@@ -56,7 +58,8 @@ impl AppCheck {
         self.tree = tree.map_err(|error| error.message().to_owned())?;
         let fonts = runtime.font_report(&app, &self.tree["css"]["fonts"]);
         self.errors.extend(fonts.errors);
-        self.notes = fonts.notes;
+        self.notes.extend(fonts.notes);
+        self.note(&self.tree["css"].clone());
         self.exercise();
         self.rehearse();
         self.review();
@@ -225,7 +228,17 @@ impl AppCheck {
         }
     }
 
+    fn note(&mut self, css: &Value) {
+        let notes = css["notes"].as_array().into_iter().flatten();
+        for note in notes.filter_map(Value::as_str) {
+            if self.notes.len() < MAX_NOTES && !self.notes.iter().any(|held| held == note) {
+                self.notes.push(note.to_owned());
+            }
+        }
+    }
+
     fn hear(&mut self, css: &Value) {
+        self.note(css);
         for ask in css["asks"].as_array().into_iter().flatten() {
             let turn = ask[0].as_u64().unwrap_or(0);
             if turn > self.heard {

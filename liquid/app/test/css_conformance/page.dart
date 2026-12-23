@@ -44,12 +44,13 @@ Map<String, String> filesOf(Case item) {
         'import { app } from "liquid:app";\n'
         'export default app({ tables: {}, queries: {}, actions: {} });',
     'ui.tsx':
-        'import { useEffect, useRef } from "liquid:app";\n'
+        'import { useEffect, useRef, useState } from "liquid:app";\n'
         'import "./styles.css";\n'
         'export default function View() {\n'
         '  const modal = useRef(null);\n'
         '  useEffect(() => modal.current?.showModal(), []);\n'
         '  const drawing = useRef(null);\n'
+        '  const [said, say] = useState("");\n'
         '  useEffect(() => {\n'
         '    const canvas = drawing.current;\n${item.script}\n'
         '  }, []);\n'

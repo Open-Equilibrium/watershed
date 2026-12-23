@@ -1,4 +1,5 @@
 use super::arrangement::four;
+use super::border_image;
 use super::names::{SIDES, known};
 use super::{
     Outcome, Props, declare_known, expression, keywords, length, paint_colour, whole_dots,
@@ -123,6 +124,9 @@ fn line(name: &'static str, value: &[Token], context: &Context, out: &mut Props)
                 )
             })?;
         }
+    }
+    if name == "border" {
+        out.extend(border_image::PARTS.map(|part| (part, json!([]))));
     }
     let sides: Vec<&str> = match name {
         "border" => SIDES

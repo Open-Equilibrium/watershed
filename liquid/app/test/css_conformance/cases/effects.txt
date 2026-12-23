@@ -283,3 +283,10 @@ main { position: relative; height: 380px; background: #fff; } i { position: abso
 main { width: 101px; height: 60px; background: #000; mask: linear-gradient(#000 0 0) top / 100% calc(100% - 15.1px) no-repeat, radial-gradient(circle at 4px 0, #0000 3px, #000 3.3px) bottom / 8px 15.1px repeat-x; }
 ---
 <main />
+
+=== darker-and-lighter paint=2 widths=300
+.page { background: #ffffff; } .page > div { display: inline-block; width: 60px; height: 60px; background: #8899cc; }
+.a > i { mix-blend-mode: plus-darker; } .b > i { mix-blend-mode: plus-lighter; }
+i { display: block; width: 40px; height: 40px; background: #cc8844; }
+---
+<div className="page"><div className="a"><i /></div><div className="b"><i /></div></div>

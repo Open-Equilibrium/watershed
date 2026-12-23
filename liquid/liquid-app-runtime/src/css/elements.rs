@@ -131,7 +131,15 @@ impl Element for At<'_, '_> {
 
     fn states(self) -> u8 {
         let (id, around) = (self.1 as u32, self.0.around);
-        let focused = around.focus == Some(id);
+        let editing = |focus: u32| {
+            let field = self.0.nodes.get(focus as usize);
+            field.is_some_and(|field| {
+                field.parent == Some(self.1) && field.classes.contains(&"-liquid-editable")
+            })
+        };
+        let focused = around
+            .focus
+            .is_some_and(|focus| focus == id || editing(focus));
         let bits = [
             around.hover.contains(&id),
             around.active.contains(&id),

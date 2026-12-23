@@ -39,6 +39,24 @@ Rect? _windowed(Box box) {
   };
 }
 
+Rect? windowOver(Box box, Offset at) {
+  var root = box;
+  for (Box? up = box; up != null; up = up.parent) {
+    if (up.style.transformed || up.style.list('filter').isNotEmpty) return null;
+    root = up;
+  }
+  final window = root.window;
+  if (window == null) return null;
+  final shown = MatrixUtils.getAsTranslation(placeOf(root, box));
+  if (shown == null) return null;
+  return Rect.fromLTWH(
+    0,
+    window.from,
+    root.size.width,
+    window.view,
+  ).shift(at - shown);
+}
+
 const _grouping = {
   'table-row',
   'table-row-group',

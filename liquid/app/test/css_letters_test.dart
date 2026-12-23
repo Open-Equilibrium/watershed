@@ -92,4 +92,46 @@ void main() {
     expect(joined('(12) مخبز'), '(12) مخبز');
     expect(joined('ab 12'), '');
   });
+
+  test('a letter no font has takes the empty box of its first font', () {
+    const fonts = CssFonts();
+    final style = CssStyle(const {
+      'font-size': 40,
+      'font-family': ['Palatino'],
+      'letter-spacing': 4,
+    });
+    final spans = [...style.spans('a\u{10fffd}b\u0378', fonts)];
+    expect(
+      [for (final (part, _) in spans) part],
+      ['a', missing, joiner, 'b', missing],
+    );
+    expect(
+      [for (final (_, look) in spans) look.letterSpacing],
+      [4, 4, 0, 4, 4],
+    );
+  });
+
+  test('a sign from a later font keeps the weight the App asks for', () {
+    final shaper = TextShaper(
+      AppInk(fonts: const CssFonts(), images: (_) => null),
+    );
+    double wide(List<String> families, String text, num weight) => shaper
+        .shape(
+          text,
+          CssStyle({
+            'font-size': 12,
+            'font-family': families,
+            'font-weight': weight,
+          }),
+        )
+        .width;
+    expect(
+      wide(['Avenir Next', 'system-ui'], '✓', 800),
+      closeTo(wide(['system-ui'], '✓', 800), .01),
+    );
+    expect(
+      wide(['Hiragino Sans'], '✎', 400),
+      closeTo(wide(['Avenir Next'], '✎', 400), .01),
+    );
+  });
 }

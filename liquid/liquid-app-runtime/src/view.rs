@@ -1,5 +1,5 @@
 use crate::{
-    AppError, AppErrorKind, MAX_FILE_BYTES, MAX_VIEW_ASKS, MAX_VIEW_NODES,
+    AppError, AppErrorKind, MAX_CSS_NOTES, MAX_FILE_BYTES, MAX_VIEW_ASKS, MAX_VIEW_NODES,
     canvas::Canvas,
     contrast,
     css::parts::is_part,
@@ -41,6 +41,7 @@ pub struct View {
     rendered: u64,
     wait: bool,
     timers: Value,
+    notes: Vec<Value>,
     asks: VecDeque<Value>,
     asked: u64,
     themes: Value,
@@ -84,6 +85,7 @@ impl View {
             rendered: 0,
             wait: false,
             timers: json!([]),
+            notes: Vec::new(),
             asks: VecDeque::new(),
             asked: 0,
             themes: json!([]),
@@ -196,6 +198,7 @@ impl View {
         self.moved |= news["moved"] == true;
         self.news |= news["timers"] != self.timers;
         self.timers = news["timers"].take();
+        self.note(news["notes"].take());
         for (held, name) in [(&mut self.animate, "animate"), (&mut self.window, "window")] {
             self.news |= news[name] != *held;
             *held = news[name].take();
@@ -242,7 +245,7 @@ impl View {
         json!({
             "timers": self.timers, "asks": self.asks, "heard": self.heard, "held": self.held,
             "render": self.rendered, "wait": self.wait, "animate": self.animate, "window": self.window, "beat": self.beat,
-            "read": self.read,
+            "read": self.read, "notes": self.notes,
         })
     }
 
@@ -324,8 +327,17 @@ impl View {
         Ok(around)
     }
 
+    fn note(&mut self, mut notes: Value) {
+        for note in notes.as_array_mut().into_iter().flatten() {
+            if self.notes.len() < MAX_CSS_NOTES && !self.notes.contains(note) {
+                self.notes.push(note.take());
+            }
+        }
+    }
+
     fn styled(&mut self) -> Result<Value, AppError> {
         let mut tree = self.look.styled(&self.raw, &self.around)?;
+        self.note(tree["css"]["notes"].take());
         let themes = tree["css"]["canvases"].take();
         if themes != self.themes {
             self.engine.ask("themed", &json!([themes]))?;

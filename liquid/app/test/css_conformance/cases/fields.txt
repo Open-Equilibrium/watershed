@@ -445,3 +445,30 @@ body { background: #888; } textarea { display: block; width: 40px; height: 30px;
 textarea { display: block; box-sizing: border-box; width: 200px; height: 120px; margin: 0; padding: 4px; border: 0; font: 14px/1.6 Ahem; resize: none; }
 ---
 <textarea defaultValue="XX&#10;&#10;XXX&#10;" />
+
+=== date-fields-from-the-right paint=2 widths=300
+input { display: block; box-sizing: border-box; width: 200px; margin: 6px; padding: 6px; border: 1px solid #ccc; font: 10px Ahem; }
+.wide { width: 260px; }
+---
+<div className="page" dir="rtl"><input type="date" /><input type="time" defaultValue="10:24" /><input type="datetime-local" className="wide" /><input type="number" defaultValue="4" /></div>
+
+=== textarea-unwrapped paint=2 widths=300
+textarea { display: block; width: 100px; height: 40px; font: 10px Ahem; margin: 6px; resize: none; }
+.a { white-space: pre; }
+.b { white-space: nowrap; }
+---
+<div className="page"><textarea className="a" defaultValue="one two three four" /><textarea wrap="off" defaultValue="one two three four" /><textarea className="a" placeholder="one two three four" /><textarea className="b" defaultValue="one two three four" /></div>
+
+=== placeholder-cut paint=2 widths=300
+input { display: block; width: 90px; box-sizing: border-box; margin: 6px; font: 10px Ahem; }
+.a { text-overflow: ellipsis; }
+---
+<div className="page"><input placeholder="1234 1234 1234 1234" /><input className="a" placeholder="1234 1234 1234 1234" /></div>
+
+=== text-that-is-editable paint=2 widths=300
+.a { font: 10px/16px Ahem; width: 74px; margin: 4px; padding: 5px; border: 1px solid #0000ff; }
+.b { font: 10px Ahem; display: inline-block; min-width: 40px; padding: 2px 4px; background: #ffee00; color: #cc0000; }
+.c { font: 10px Ahem; text-align: center; min-height: 30px; margin: 4px; background: #eeeeee; }
+.d { font: 10px Ahem; padding: 3px; margin: 4px; background: #ddffdd; }
+---
+<div className="page"><p className="a" contentEditable={true}>one two three four</p><span className="b" contentEditable={true}>5</span><div className="c" contentEditable="plaintext-only">XX XXX</div><div className="d" contentEditable={true} /></div>

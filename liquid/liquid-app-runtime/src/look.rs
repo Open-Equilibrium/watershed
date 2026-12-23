@@ -22,8 +22,14 @@ fn count(node: &Value) -> usize {
 
 fn urls(tree: &Value) -> impl Iterator<Item = &str> {
     let styles = tree["css"]["styles"].as_array().into_iter().flatten();
-    let layers = styles.flat_map(|style| {
-        let lists = ["background-image", "mask-image"].map(|name| style[name].as_array());
+    let looks = styles.flat_map(|style| {
+        let moves = style["animation-frames"].as_array().into_iter().flatten();
+        let steps = moves.filter_map(Value::as_array).flatten();
+        std::iter::once(style).chain(steps.map(|step| &step[1]))
+    });
+    let layers = looks.flat_map(|style| {
+        let lists = ["background-image", "mask-image", "border-image-source"]
+            .map(|name| style[name].as_array());
         lists.into_iter().flatten().flatten()
     });
     layers.filter_map(|layer| layer["url"].as_str())
@@ -69,6 +75,10 @@ impl Look {
             pictures,
             images,
         })
+    }
+
+    pub fn notes(&self) -> &[String] {
+        &self.styles.notes
     }
 
     pub fn styled(&self, tree: &Value, around: &Surroundings) -> Result<Value, AppError> {

@@ -8,6 +8,8 @@ void main() {
   testWidgets('glass blurs what lies under it up to its own edge', (
     tester,
   ) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetDevicePixelRatio);
     final kit = CssKit(tester);
     Map<String, Object?> bar(int left) => {
       'display': 'block',

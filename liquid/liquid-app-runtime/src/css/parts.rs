@@ -1,6 +1,6 @@
 use super::tokens::Token;
 
-const NAMES: [&str; 33] = [
+const NAMES: [&str; 38] = [
     "-webkit-datetime-edit",
     "-webkit-datetime-edit-fields-wrapper",
     "-webkit-datetime-edit-text",
@@ -34,12 +34,34 @@ const NAMES: [&str; 33] = [
     "file-selector-button",
     "-webkit-search-decoration",
     "-webkit-scrollbar",
+    "-webkit-scrollbar-thumb",
+    "-webkit-scrollbar-track",
+    "-webkit-scrollbar-track-piece",
+    "-webkit-scrollbar-button",
+    "-webkit-scrollbar-corner",
 ];
 
 const SCROLLBAR: &str = "::-webkit-scrollbar";
 
-pub fn is_scrollbar(tag: &str) -> bool {
-    tag == SCROLLBAR
+pub fn scrollbar(tag: &str) -> Option<&str> {
+    tag.strip_prefix(SCROLLBAR)
+}
+
+pub fn bars_only(name: &str) -> bool {
+    matches!(
+        name,
+        "horizontal"
+            | "vertical"
+            | "start"
+            | "end"
+            | "increment"
+            | "decrement"
+            | "single-button"
+            | "double-button"
+            | "no-button"
+            | "corner-present"
+            | "window-inactive"
+    )
 }
 
 pub fn is_part(tag: &str) -> bool {

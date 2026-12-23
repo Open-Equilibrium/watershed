@@ -221,6 +221,47 @@ void main() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
     expect(chosen('m'), [true, true, false, true]);
   });
+  testWidgets('lines of a textarea stay whole where the App asks', (
+    tester,
+  ) async {
+    const words = 'one two three four five six seven eight nine ten&#10;b';
+    final app = await apps.open(
+      tester,
+      '<div><textarea className="a" defaultValue="$words" />'
+      '<textarea className="b" defaultValue="$words" wrap="off" /></div>',
+      css:
+          'textarea { width: 100px; height: 60px; font: 10px Ahem; } '
+          '.a { white-space: pre; }',
+    );
+    for (final field in tester.widgetList<EditableText>(
+      find.byType(EditableText),
+    )) {
+      final state = tester.state<EditableTextState>(find.byWidget(field));
+      expect(state.renderEditable.size.width, greaterThan(480));
+    }
+    expect(app.box('a').size.width, app.box('b').size.width);
+  });
+  testWidgets('text an App makes editable is written in its place', (
+    tester,
+  ) async {
+    final app = await apps.open(
+      tester,
+      '<div><p className="b">{said}</p>'
+      '<p className="a" contentEditable suppressContentEditableWarning '
+      'onBlur={(event) => say(event.currentTarget.textContent)}>one two</p>'
+      '<input /></div>',
+      css:
+          '.a { font: 20px/30px Ahem; width: 80px; margin: 0; padding: 5px; } '
+          '.a:focus { color: #ff0000; }',
+    );
+    expect(app.box('a').size, const Size(90, 70));
+    await app.press('a');
+    expect(app.box('a').style.colour, const Color(0xffff0000));
+    await tester.enterText(find.byType(EditableText).first, 'one twox');
+    await app.keys([_tab]);
+    expect(app.text('b'), 'one twox');
+    expect(app.box('a').style.colour, isNot(const Color(0xffff0000)));
+  });
   testWidgets('a corner resizes a textarea', variant: mac, (tester) async {
     final app = await apps.open(
       tester,

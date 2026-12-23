@@ -168,3 +168,8 @@ html { font-size: 20px; } body { font-size: 12px; }
 .page { width: 380px; } i, b { display: block; box-sizing: border-box; width: 20ch; height: 3ex; border-top: 1cap solid #369; } .a { font: 16px "Kohinoor Devanagari"; } .b { font: italic 17px "Iowan Old Style"; } .c { font: 700 16px "Hiragino Sans"; } .d { font: 16px "Apple SD Gothic Neo"; } .e { font: 350 18px "Gill Sans"; } .f { font: 700 18px "Georgia"; } .g { font: italic 700 18px "Charter"; } .h { font: 16px "Geeza Pro"; } .j { font: 500 16px "PingFang SC"; } .k { font: 16px "No Such Font", Thonburi; }
 ---
 <div className="page"><i className="a" /><i className="b" /><i className="c" /><i className="d" /><i className="e" /><b className="f" /><b className="g" /><i className="h" /><i className="j" /><i className="k" /></div>
+
+=== sizes-by-what-is-inside paint=2 widths=300
+.page { font: 10px/1.7 Ahem; } .page > div { margin-bottom: 4px; background: #dde; } .a { max-width: fit-content; } .b { min-width: max-content; width: 10px; } .c { max-width: min-content; } .e { height: 3lh; } .f { width: stretch; margin: 0 20px; } .g { height: 60px; } .g > i { display: block; width: 30px; height: stretch; background: #a00; } .h { font: 20px system-ui; } .h > i { display: block; width: 2lh; height: 1lh; background: #00a; } .j { min-height: 2lh; line-height: 13px; }
+---
+<div className="page"><div className="a">XX XXX XX</div><div className="b">XX XXX</div><div className="c">XX XXX</div><div className="e">X</div><div className="f">X</div><div className="g"><i /></div><div className="h"><i /></div><div className="j">X</div></div>

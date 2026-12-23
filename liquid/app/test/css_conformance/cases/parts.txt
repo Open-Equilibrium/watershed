@@ -113,3 +113,15 @@ input::-ms-thumb { color: #ff0000; }
   <div className="f j e"><i /><i /><i /><i /><i /></div>
   <div className="f j o"><i /><i /><i /><i /><i /></div>
 </div>
+
+=== scrollbars-an-app-draws paint=2 widths=300
+.page > div { width: 120px; height: 60px; margin: 6px; overflow-y: auto; }
+.page p { height: 200px; margin: 0; background: linear-gradient(#fff, #ccc); }
+.a::-webkit-scrollbar { width: 12px; }
+.a::-webkit-scrollbar-track { background: #ddeeff; }
+.a::-webkit-scrollbar-thumb { background: #3366cc; }
+.b::-webkit-scrollbar { width: 20px; background: #ffeecc; }
+.b::-webkit-scrollbar-thumb { background: #cc3300; border: 4px solid #ffeecc; }
+.c::-webkit-scrollbar { display: none; }
+---
+<div className="page"><div className="a"><p /></div><div className="b"><p /></div><div className="c"><p /></div></div>

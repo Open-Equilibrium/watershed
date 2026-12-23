@@ -3381,3 +3381,33 @@ main 0 0 300 132
 1x b2b2b2*20 - fff -*18 fff - b2b2b2*20 a6a6a6 b2b2b2*20 -
 1x b2b2b2*20 - fff - 000*16 - fff - b2b2b2*20 a6a6a6 b2b2b2*20 -
 1x -*21 fff -*18 fff -*43
+=== underlines-run-under-slashes 917b3a0c
+# 300
+main 0 0 300 40
+ p 0 0 300 40 | 0 5 210 30
+:
+4x fff
+2x -*31 fff*28 -*32 fff*28 -*32 fff*28 -*32
+14x b2b2b2*29 -*2 fff*28 -*2 b2b2b2*28 -*2 fff*28 -*2 b2b2b2*28 -*2 fff*28 -*2 b2b2b2*28 -*2
+2x b2b2b2*29 -*2 fff -*146 fff -*2 b2b2b2*28 -*2
+1x b2b2b2*29 -*2 fff -*2 000*142 -*2 fff -*2 b2b2b2*28 -*2
+2x b2b2b2*29 -*2 fff -*146 fff -*2 b2b2b2*28 -*2
+2x b2b2b2*29 -*2 fff*28 -*2 b2b2b2*28 -*2 fff*28 -*2 b2b2b2*28 -*2 fff*28 -*2 b2b2b2*28 -*2
+1x b2b2b2*29 -*3 fff*26 -*3 b2b2b2*28 -*3 fff*26 -*3 b2b2b2*28 -*3 fff*26 -*3 b2b2b2*28 -*2
+2x b2b2b2*29 -*32 b2b2b2*28 -*32 b2b2b2*28 -*32 b2b2b2*28 -*2
+4x b2b2b2*29 aaa*2 b2b2b2*28 aaa*2 b2b2b2*28 aaa*2 b2b2b2*28 aaa*2 b2b2b2*28 aaa*2 b2b2b2*28 aaa*2 b2b2b2*28 -*2
+2x -*211
+# 300 2x
+main 0 0 300 40
+ p 0 0 300 40 | 0 5 210 30
+:
+4x fff
+1x -*30 fff*29 -*31 fff*29 -*31 fff*29 -*31
+15x b2b2b2*29 - fff*29 - b2b2b2*29 - fff*29 - b2b2b2*29 - fff*29 - b2b2b2*29 -
+1x b2b2b2*29 - fff*2 -*145 fff*2 - b2b2b2*29 -
+2x b2b2b2*29 - fff*2 - 000*143 - fff*2 - b2b2b2*29 -
+1x b2b2b2*29 - fff*2 -*145 fff*2 - b2b2b2*29 -
+4x b2b2b2*29 - fff*29 - b2b2b2*29 - fff*29 - b2b2b2*29 - fff*29 - b2b2b2*29 -
+1x b2b2b2*29 -*31 b2b2b2*29 -*31 b2b2b2*29 -*31 b2b2b2*29 -
+5x b2b2b2*29 a4a4a4 b2b2b2*29 a4a4a4 b2b2b2*29 a4a4a4 b2b2b2*29 a4a4a4 b2b2b2*29 a4a4a4 b2b2b2*29 a4a4a4 b2b2b2*29 -
+1x -*210
