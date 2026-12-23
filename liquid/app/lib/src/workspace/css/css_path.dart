@@ -20,15 +20,11 @@ const _needs = {
   'Z': 0,
 };
 
-final class Joint {
-  Joint(this.at, [this.arrives]);
-
-  final Offset at;
-  Offset? arrives;
+final class Joint(final Offset at, [var Offset? arrives]) {
   Offset? leaves;
 }
 
-final class Joints {
+final class Joints() {
   final found = <Joint>[];
   Joint? _opening;
 
@@ -48,7 +44,7 @@ final class Joints {
     final all = [from, ...points];
     final to = all.last;
     Offset first(Iterable<Offset> steps) =>
-        steps.where((step) => step != Offset.zero).firstOrNull ?? Offset.zero;
+        steps.where((step) => step != .zero).firstOrNull ?? .zero;
     found.last.leaves ??= first(all.map((point) => point - from));
     found.add(Joint(to, first(all.reversed.map((point) => to - point))));
   }
@@ -169,7 +165,7 @@ Path svgPath(String d, {Joints? joints, Reach? reach}) {
         (x, y) = (ox + next(), oy + next());
         void arc(Path path) => path.arcToPoint(
           Offset(x, y),
-          radius: Radius.elliptical(rx.abs(), ry.abs()),
+          radius: .elliptical(rx.abs(), ry.abs()),
           rotation: turn,
           largeArc: large,
           clockwise: sweep,

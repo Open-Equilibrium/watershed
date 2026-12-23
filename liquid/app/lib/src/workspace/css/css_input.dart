@@ -24,7 +24,7 @@ const _hover = 1;
 const _active = 2;
 const _focus = 4 | 8 | 16;
 
-abstract interface class CssTextControl {
+abstract interface class CssTextControl() {
   bool get offering;
   bool get composing;
   Json get marks;
@@ -34,25 +34,19 @@ abstract interface class CssTextControl {
   bool scrolls(double by);
 }
 
-final class CssInput {
-  CssInput({
-    required this.scene,
-    required this.events,
-    required this.scrolls,
-    required this.restyle,
-    required this.visit,
-    required this.pressed,
-  }) {
+final class CssInput({
+  required final Scene scene,
+  required final CssEvents events,
+  required final CssScroll scrolls,
+  required final void Function() restyle,
+  required final void Function(String href) visit,
+  required final void Function(Box box) pressed,
+}) {
+  this {
     FocusManager.instance.addListener(_refocused);
     GestureBinding.instance.pointerRouter.addGlobalRoute(_touched);
   }
 
-  final Scene scene;
-  final CssEvents events;
-  final CssScroll scrolls;
-  final void Function() restyle;
-  final void Function(String href) visit;
-  final void Function(Box box) pressed;
   final texts = <Object, CssTextControl>{};
   final openers = <Object, VoidCallback?>{};
   final note = ValueNotifier<Note?>(null);
@@ -71,7 +65,7 @@ final class CssInput {
   var _used = false;
   VoidCallback? _move;
   var _moving = false;
-  MouseCursor cursor = MouseCursor.defer;
+  MouseCursor cursor = .defer;
 
   Json get states => {
     'hover': [for (final box in _hovered) ?box.id],
@@ -168,8 +162,8 @@ final class CssInput {
     ..._client(event.localPosition),
     'pointerId': event.pointer,
     'pointerType': switch (event.kind) {
-      PointerDeviceKind.touch => 'touch',
-      PointerDeviceKind.stylus || PointerDeviceKind.invertedStylus => 'pen',
+      .touch => 'touch',
+      .stylus || .invertedStylus => 'pen',
       _ => 'mouse',
     },
     'button': ?button,
@@ -210,7 +204,7 @@ final class CssInput {
         hit?.handle?.contains(scene.toLocal(hit, event.localPosition)) ?? false;
     cursor = pulls
         ? SystemMouseCursors.resizeUpLeftDownRight
-        : _cursors[hit?.style.str('cursor')] ?? MouseCursor.defer;
+        : _cursors[hit?.style.str('cursor')] ?? .defer;
     final next = _chain(hit).toList();
     if (next.length == _hovered.length &&
         (next.isEmpty || identical(next.first, _hovered.first))) {
@@ -256,10 +250,10 @@ final class CssInput {
     _keyboard = false;
     final hit = scene.hit(event.localPosition);
     _pressed = hit;
-    _captured = event.kind == PointerDeviceKind.mouse ? null : hit;
+    _captured = event.kind == .mouse ? null : hit;
     final target = _chain(hit).where(focusable).firstOrNull;
-    final touched = event.kind != PointerDeviceKind.mouse;
-    if (event.kind == PointerDeviceKind.touch) {
+    final touched = event.kind != .mouse;
+    if (event.kind == .touch) {
       touch.down(event, hit);
       hover(event);
     }
@@ -308,7 +302,7 @@ final class CssInput {
   void move(PointerEvent event) {
     if (touch.pans(event)) return touch.pan(event);
     if (inner.move(event)) return;
-    if (event.kind != PointerDeviceKind.touch) hover(event);
+    if (event.kind != .touch) hover(event);
     _moves(event);
     touch.moved(event);
   }
@@ -337,7 +331,7 @@ final class CssInput {
     move?.call();
   }
 
-  (DateTime, Offset) _clicked = (DateTime(0), Offset.zero);
+  (DateTime, Offset) _clicked = (DateTime(0), .zero);
 
   void up(PointerUpEvent event) {
     if (touch.pans(event)) return touch.end(event);
@@ -349,7 +343,7 @@ final class CssInput {
     _pressed = null;
     _captured = null;
     _changed(_chain(pressed), const [], _active);
-    if (event.kind == PointerDeviceKind.touch) {
+    if (event.kind == .touch) {
       hover(event, left: true);
       final far = touch.far;
       touch.stop();
@@ -375,7 +369,7 @@ final class CssInput {
     if (event is PointerCancelEvent) touch.stop();
     final pressed = _pressed;
     if (pressed != null) _emit('onPointerCancel', _captured ?? pressed, event);
-    if (event.kind == PointerDeviceKind.touch) hover(event, left: true);
+    if (event.kind == .touch) hover(event, left: true);
     _pressed = null;
     _captured = null;
     _changed(_chain(pressed), const [], _active);
@@ -422,7 +416,7 @@ final class CssInput {
 
   void press(Box given) {
     final box = now(given);
-    final middle = box.global + box.size.center(Offset.zero);
+    final middle = box.global + box.size.center(.zero);
     events.send([CssStep('onClick', box, at: middle, value: heldKeys())]);
   }
 

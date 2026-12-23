@@ -87,7 +87,7 @@ extension BoxKinds on Box {
           (thumb.parent!.global - global) + thumb.parent!.contentRect.topLeft;
       final track = at & thumb.parent!.contentRect.size;
       final tall = (thumb.global - global) & thumb.size;
-      return Rect.fromLTRB(
+      return .fromLTRB(
         track.left,
         math.min(own.top, tall.top),
         track.right,

@@ -65,10 +65,10 @@ BridgeThreadTools toolsOf({
   bool pending = false,
 }) => BridgeThreadTools(
   kind: custom
-      ? BridgeThreadSetKind.custom
+      ? .custom
       : set == null
-      ? BridgeThreadSetKind.noSet
-      : BridgeThreadSetKind.oneSet,
+      ? .noSet
+      : .oneSet,
   setId: set,
   changes: changes,
   pending: pending,
@@ -81,8 +81,8 @@ BridgeAgent scoutOf({String? set = 'set-hiring'}) => agentOf(
   set: set,
 );
 
-class SetsHost extends FakeAgentHost {
-  SetsHost({BridgeHostSets? sets, super.session}) {
+class SetsHost({BridgeHostSets? sets, super.session}) extends FakeAgentHost {
+  this {
     hostSets = sets ?? hostSetsOf();
   }
 
@@ -95,9 +95,7 @@ class SetsHost extends FakeAgentHost {
     BridgeSetChoice choice = defaultSet,
     BridgeToolChanges changes = noToolChanges,
   }) async {
-    final id = choice.kind == BridgeSetChoiceKind.defaultSet
-        ? hostSets?.defaultSet
-        : choice.id;
+    final id = choice.kind == .defaultSet ? hostSets?.defaultSet : choice.id;
     final on = {
       ...?hostSets?.sets.where((set) => set.id == id).firstOrNull?.skills,
     };
@@ -176,4 +174,4 @@ Future<void> typeInComposer(WidgetTester tester, String text) async {
   await tester.pumpAndSettle();
 }
 
-BridgeTurn runningTurn() => turnOf(1, status: BridgeTurnStatus.running);
+BridgeTurn runningTurn() => turnOf(1, status: .running);

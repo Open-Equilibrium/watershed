@@ -5,16 +5,13 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'app_view.dart';
 
-class AppErrorView extends StatelessWidget {
-  const AppErrorView({super.key, required this.message});
-
-  final String message;
-
+class const AppErrorView({super.key, required final String message})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       spacing: WsMetrics.space2,
       children: [
         Row(

@@ -15,11 +15,7 @@ import 'css_table_words.dart';
 import 'css_value.dart';
 import 'css_words.dart';
 
-final class SceneParts {
-  SceneParts(this.scene, this.input);
-
-  final Scene scene;
-  final CssInput input;
+final class SceneParts(final Scene scene, final CssInput input) {
   final _order = Map<Box, int>.identity();
 
   List<Widget> build() {
@@ -176,10 +172,7 @@ final class SceneParts {
               value: CssPicker.fits(box) ? '${box.props['value'] ?? ''}' : null,
               onTap: region
                   ? null
-                  : () => input.click(
-                      box,
-                      box.global + box.size.center(Offset.zero),
-                    ),
+                  : () => input.click(box, box.global + box.size.center(.zero)),
               child: CssPicker.fits(box)
                   ? CssNote(
                       box: box,

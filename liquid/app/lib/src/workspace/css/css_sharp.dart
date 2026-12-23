@@ -12,7 +12,7 @@ bool fillSharp(
   Rect rect,
   Paint paint, {
   Rect? hole,
-  Offset away = Offset.zero,
+  Offset away = .zero,
 }) {
   final m = canvas.getTransform();
   if (paint.maskFilter != null) return false;
@@ -37,7 +37,7 @@ bool fillSharp(
           : edge;
     }
 
-    return Rect.fromLTRB(
+    return .fromLTRB(
       near(placed.left),
       near(placed.top),
       near(placed.right),
@@ -68,7 +68,7 @@ bool fillSharp(
       if (share <= 0) continue;
       part.color = paint.color.withValues(alpha: paint.color.a * share);
       canvas.drawRect(
-        Rect.fromLTRB(
+        .fromLTRB(
           (cell.left - m[12]) / m[0],
           (cell.top - m[13]) / m[5],
           (cell.right - m[12]) / m[0],
@@ -92,7 +92,7 @@ double _share(Rect? shape, Rect cell) {
 }
 
 ({Rect outer, Rect inner})? straightFrame(Path path, Paint paint) {
-  if (paint.strokeJoin != StrokeJoin.miter || !framed(path)) return null;
+  if (paint.strokeJoin != .miter || !framed(path)) return null;
   final bounds = path.getBounds();
   final half = paint.strokeWidth / 2;
   return (outer: bounds.inflate(half), inner: bounds.deflate(half));
@@ -108,9 +108,9 @@ bool framed(Path path) {
 }
 
 List<Rect>? straightLines(Path path, Paint paint) {
-  if (paint.strokeCap == StrokeCap.round) return null;
+  if (paint.strokeCap == .round) return null;
   final half = paint.strokeWidth / 2;
-  final more = paint.strokeCap == StrokeCap.square ? half : 0.0;
+  final more = paint.strokeCap == .square ? half : 0.0;
   final bands = <Rect>[];
   for (final metric in path.computeMetrics()) {
     final line = _lineOf(metric);
@@ -120,7 +120,7 @@ List<Rect>? straightLines(Path path, Paint paint) {
     if (!flat && band.width > 0 || band.longestSide <= 0) return null;
     if (bands.length == _bands) return null;
     bands.add(
-      Rect.fromLTRB(
+      .fromLTRB(
         band.left - (flat ? more : half),
         band.top - (flat ? half : more),
         band.right + (flat ? more : half),
@@ -128,7 +128,7 @@ List<Rect>? straightLines(Path path, Paint paint) {
       ),
     );
   }
-  final clear = paint.color.a < 1 || paint.blendMode != BlendMode.srcOver;
+  final clear = paint.color.a < 1 || paint.blendMode != .srcOver;
   if (bands.isEmpty || bands.length > 1 && clear) return null;
   return bands;
 }
@@ -179,9 +179,9 @@ bool lineOnly(Path path) {
 }
 
 Path? leaningLines(Path path, Paint paint, {bool hair = false}) {
-  if (paint.strokeCap == StrokeCap.round) return null;
+  if (paint.strokeCap == .round) return null;
   final half = paint.strokeWidth / 2;
-  final more = paint.strokeCap == StrokeCap.square ? half : 0.0;
+  final more = paint.strokeCap == .square ? half : 0.0;
   final lines = Path();
   var count = 0;
   for (final metric in path.computeMetrics()) {
@@ -204,6 +204,6 @@ Path? leaningLines(Path path, Paint paint, {bool hair = false}) {
 }
 
 Path ringOf(Rect oval, double width) => Path()
-  ..fillType = PathFillType.evenOdd
+  ..fillType = .evenOdd
   ..addOval(oval.inflate(width / 2))
   ..addOval(oval.deflate(math.min(width / 2, oval.shortestSide / 2)));

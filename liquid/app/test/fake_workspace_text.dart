@@ -10,7 +10,7 @@ extension FakeSections on FakeWorkspace {
     final marks = [...?textMarks[block]]..sort((a, b) => a.$1.compareTo(b.$1));
     final shown = [
       for (final (_, _, mark) in marks)
-        if (mark.kind == BridgeMarkKind.value) mark.shown ?? '',
+        if (mark.kind == .value) mark.shown ?? '',
     ];
     var next = 0;
     return [
@@ -21,6 +21,7 @@ extension FakeSections on FakeWorkspace {
 
   List<BridgeParagraph> _section(String block) {
     final paragraphs = <BridgeParagraph>[];
+    final indents = _indentsOf(block);
     var start = 1;
     for (final (index, text) in paragraphsOf(block).indexed) {
       List<BridgeMark> at(int offset) => [
@@ -42,13 +43,22 @@ extension FakeSections on FakeWorkspace {
         BridgeParagraph(
           id: '$block/$index',
           style: paraStyles[block]![index],
-          indent: 0,
+          indent: indents[index],
           runs: runs,
         ),
       );
       start += text.length + 1;
     }
     return paragraphs;
+  }
+
+  List<int> _indentsOf(String block) {
+    final count = paragraphsOf(block).length;
+    final kept = paraIndents[block] ?? const [];
+    return paraIndents[block] = [
+      for (var index = 0; index < count; index++)
+        index < kept.length ? kept[index] : 0,
+    ];
   }
 
   void _shiftMarks(String block, int at, int removed, int added) {
@@ -67,7 +77,7 @@ extension FakeSections on FakeWorkspace {
   }
 
   void _markText(String block, BridgeSectionEdit edit) {
-    final kinds = edit.kind == BridgeSectionEditKind.clear
+    final kinds = edit.kind == .clear
         ? BridgeMarkKind.values.toSet()
         : {for (final mark in edit.marks) mark.kind};
     final marks = <(int, int, BridgeMark)>[
@@ -79,7 +89,7 @@ extension FakeSections on FakeWorkspace {
           if (from < edit.at) (from, edit.at, mark),
           if (to > edit.end) (edit.end, to, mark),
         ],
-      if (edit.kind == BridgeSectionEditKind.mark)
+      if (edit.kind == .mark)
         for (final mark in edit.marks) (edit.at, edit.end, mark),
     ];
     textMarks[block] = marks;
@@ -100,10 +110,9 @@ extension FakeSections on FakeWorkspace {
     List<BridgeTextStyle>? styles,
     String? id,
   ]) {
-    final view = _newView(BridgeBlockKind.section, id: id);
+    final view = _newView(.section, id: id);
     texts[view.block] = marker + lines.join(marker);
-    paraStyles[view.block] =
-        styles ?? [for (final _ in lines) BridgeTextStyle.paragraph];
+    paraStyles[view.block] = styles ?? [for (final _ in lines) .paragraph];
     views[page]!.insert(at, view);
     _viewsChanged(page);
     return view.id;
@@ -112,19 +121,21 @@ extension FakeSections on FakeWorkspace {
   void _edit(String block, BridgeSectionEdit edit) {
     final text = texts[block]!;
     final styles = paraStyles[block]!;
+    final indents = _indentsOf(block);
     switch (edit.kind) {
-      case BridgeSectionEditKind.splice:
+      case .splice:
         if (edit.at < 1 || edit.end > text.length) throw 'out of range';
         final removed = marker.allMatches(text.substring(edit.at, edit.end));
         final first = marker.allMatches(text.substring(0, edit.at)).length;
         styles.removeRange(first, first + removed.length);
+        indents.removeRange(first, first + removed.length);
         texts[block] = text.replaceRange(edit.at, edit.end, edit.text);
         _shiftMarks(block, edit.at, edit.end - edit.at, edit.text.length);
         if (edit.marks.isNotEmpty) {
           _markText(
             block,
             BridgeSectionEdit(
-              kind: BridgeSectionEditKind.mark,
+              kind: .mark,
               at: edit.at,
               end: edit.at + edit.text.length,
               text: '',
@@ -134,7 +145,7 @@ extension FakeSections on FakeWorkspace {
             ),
           );
         }
-      case BridgeSectionEditKind.insert:
+      case .insert:
         if (edit.at < 1 || edit.at > text.length) throw 'out of range';
         texts[block] = text.replaceRange(edit.at, edit.at, edit.text);
         _shiftMarks(block, edit.at, 0, edit.text.length);
@@ -142,7 +153,7 @@ extension FakeSections on FakeWorkspace {
           _markText(
             block,
             BridgeSectionEdit(
-              kind: BridgeSectionEditKind.mark,
+              kind: .mark,
               at: edit.at,
               end: edit.at + edit.text.length,
               text: '',
@@ -152,26 +163,26 @@ extension FakeSections on FakeWorkspace {
             ),
           );
         }
-      case BridgeSectionEditKind.split:
+      case .split:
         final above = text[edit.at - 1] == marker;
         final at = above ? edit.at - 1 : edit.at;
         final index = _paragraphAt(block, edit.at - 1) + (above ? 0 : 1);
         texts[block] = text.replaceRange(at, at, marker);
         _shiftMarks(block, at, 0, 1);
         styles.insert(index, edit.style);
-      case BridgeSectionEditKind.indent:
-        break;
-      case BridgeSectionEditKind.append:
+        indents.insert(index, indents[_paragraphAt(block, edit.at - 1)]);
+      case .indent:
+        if (text[edit.at] != marker) throw 'out of range';
+        indents[_paragraphAt(block, edit.at)] = edit.level;
+      case .append:
         texts[block] = text + marker;
         styles.add(edit.style);
-      case BridgeSectionEditKind.style:
+      case .style:
         if (text[edit.at] != marker) throw 'out of range';
         styles[_paragraphAt(block, edit.at)] = edit.style;
-      case BridgeSectionEditKind.mark ||
-          BridgeSectionEditKind.unmark ||
-          BridgeSectionEditKind.clear:
+      case .mark || .unmark || .clear:
         _markText(block, edit);
-      case BridgeSectionEditKind.value:
+      case .value:
         final shown = computed[edit.text] ?? '';
         if (edit.at < 1 || edit.at > text.length) throw 'out of range';
         texts[block] = text.replaceRange(edit.at, edit.at, '\u{fffc}');
@@ -179,18 +190,12 @@ extension FakeSections on FakeWorkspace {
         _markText(
           block,
           BridgeSectionEdit(
-            kind: BridgeSectionEditKind.mark,
+            kind: .mark,
             at: edit.at,
             end: edit.at + 1,
             text: '',
             style: edit.style,
-            marks: [
-              BridgeMark(
-                kind: BridgeMarkKind.value,
-                formula: edit.text,
-                shown: shown,
-              ),
-            ],
+            marks: [BridgeMark(kind: .value, formula: edit.text, shown: shown)],
             level: 0,
           ),
         );
@@ -210,32 +215,28 @@ extension FakeSections on FakeWorkspace {
     paraStyles[above]!.addAll(paraStyles.remove(below)!);
     shown.removeAt(upper + 1);
     _viewsChanged(page);
-    _changed(
-      BridgeResource(kind: BridgeResourceKind.block, page: page, block: above),
-    );
+    _changed(BridgeResource(kind: .block, page: page, block: above));
   }
 
   bool _joinable(String page, int upper) {
     final shown = views[page]!;
     return upper >= 0 &&
         upper + 1 < shown.length &&
-        shown[upper].kind == BridgeBlockKind.section &&
-        shown[upper + 1].kind == BridgeBlockKind.section;
+        shown[upper].kind == .section &&
+        shown[upper + 1].kind == .section;
   }
 
   BridgeApplied? _textMutation(BridgeMutation mutation) {
     final page = mutation.page;
     switch (mutation.kind) {
-      case BridgeMutationKind.addSection:
-        final view = _newView(BridgeBlockKind.section, id: mutation.id);
+      case .addSection:
+        final view = _newView(.section, id: mutation.id);
         final lines = mutation.text!.split('\n');
         texts[view.block] = marker + lines.join(marker);
-        paraStyles[view.block] = [
-          for (final _ in lines) BridgeTextStyle.paragraph,
-        ];
+        paraStyles[view.block] = [for (final _ in lines) .paragraph];
         return _placeView(mutation, view);
-      case BridgeMutationKind.editSection:
-        if (_kindOf(page!, mutation.block!) != BridgeBlockKind.section) {
+      case .editSection:
+        if (_kindOf(page!, mutation.block!) != .section) {
           throw 'not found';
         }
         for (final edit in mutation.edits) {
@@ -243,7 +244,7 @@ extension FakeSections on FakeWorkspace {
         }
         _changed(_blockResource(mutation));
         return _done();
-      case BridgeMutationKind.breakSection:
+      case .breakSection:
         final at = _viewAt(page!, mutation.view!);
         final block = views[page]![at].block;
         final text = texts[block]!;
@@ -258,7 +259,7 @@ extension FakeSections on FakeWorkspace {
             styles.removeAt(0);
           } else {
             texts[block] = marker;
-            styles[0] = BridgeTextStyle.paragraph;
+            styles[0] = .paragraph;
           }
         } else {
           final rest = end < text.length
@@ -271,18 +272,12 @@ extension FakeSections on FakeWorkspace {
           styles.removeRange(index, styles.length);
           made = _newSection(page, at + 1, rest, moved, mutation.id);
         }
-        _changed(
-          BridgeResource(
-            kind: BridgeResourceKind.block,
-            page: page,
-            block: block,
-          ),
-        );
+        _changed(BridgeResource(kind: .block, page: page, block: block));
         return _done(
           block: made == null ? null : views[page]![at + 1].block,
           view: made,
         );
-      case BridgeMutationKind.pasteMarkdown:
+      case .pasteMarkdown:
         var at = _viewAt(page!, mutation.view!);
         final block = views[page]![at].block;
         final text = texts[block]!;
@@ -300,24 +295,18 @@ extension FakeSections on FakeWorkspace {
           paraStyles[block]!.removeRange(index, paraStyles[block]!.length);
           at++;
         }
-        final code = _newView(BridgeBlockKind.code, id: mutation.id);
+        final code = _newView(.code, id: mutation.id);
         texts[code.block] = mutation.text!;
         views[page]!.insert(at, code);
         _viewsChanged(page);
-        _changed(
-          BridgeResource(
-            kind: BridgeResourceKind.block,
-            page: page,
-            block: block,
-          ),
-        );
+        _changed(BridgeResource(kind: .block, page: page, block: block));
         return _done(view: tail);
-      case BridgeMutationKind.joinSection:
+      case .joinSection:
         final at = _viewAt(page!, mutation.view!);
         if (!_joinable(page, at - 1)) throw 'a Section starts here';
         _join(page, at - 1);
         return _done();
-      case BridgeMutationKind.turnIntoCode || BridgeMutationKind.turnIntoMath:
+      case .turnIntoCode || .turnIntoMath:
         final at = _viewAt(page!, mutation.view!);
         final block = views[page]![at].block;
         final text = texts[block]!;
@@ -325,9 +314,7 @@ extension FakeSections on FakeWorkspace {
         final index = _paragraphAt(block, mutation.at);
         final end = _endOf(text, mutation.at);
         final view = _newView(
-          mutation.kind == BridgeMutationKind.turnIntoCode
-              ? BridgeBlockKind.code
-              : BridgeBlockKind.math,
+          mutation.kind == .turnIntoCode ? .code : .math,
           id: mutation.id,
         );
         texts[view.block] = text.substring(mutation.at + 1, end);
@@ -347,36 +334,28 @@ extension FakeSections on FakeWorkspace {
         } else {
           texts[block] = text.substring(0, mutation.at);
           paraStyles[block]!.removeRange(index, paraStyles[block]!.length);
-          _changed(
-            BridgeResource(
-              kind: BridgeResourceKind.block,
-              page: page,
-              block: block,
-            ),
-          );
+          _changed(BridgeResource(kind: .block, page: page, block: block));
         }
         _viewsChanged(page);
         return _done(block: view.block, view: view.id);
-      case BridgeMutationKind.turnIntoText:
+      case .turnIntoText:
         final kind = _kindOf(page!, mutation.block!);
-        if (kind != BridgeBlockKind.code && kind != BridgeBlockKind.math) {
+        if (kind != .code && kind != .math) {
           throw 'not found';
         }
         final shown = views[page]!;
         var at = shown.indexWhere((view) => view.block == mutation.block);
         final lines = texts[mutation.block]!.split('\n');
         texts[mutation.block!] = marker + lines.join(marker);
-        paraStyles[mutation.block!] = [
-          for (final _ in lines) BridgeTextStyle.paragraph,
-        ];
-        shown[at] = _withView(shown[at], kind: BridgeBlockKind.section);
+        paraStyles[mutation.block!] = [for (final _ in lines) .paragraph];
+        shown[at] = _withView(shown[at], kind: .section);
         languages.remove(mutation.block);
         if (_joinable(page, at - 1)) _join(page, --at);
         if (_joinable(page, at)) _join(page, at);
         _viewsChanged(page);
         _changed(_blockResource(mutation));
         return _done(block: shown[at].block, view: shown[at].id);
-      case BridgeMutationKind.editText:
+      case .editText:
         final text = texts[mutation.block]!;
         texts[mutation.block!] = text.replaceRange(
           mutation.at,
@@ -385,8 +364,8 @@ extension FakeSections on FakeWorkspace {
         );
         _changed(_blockResource(mutation));
         return _done();
-      case BridgeMutationKind.setCodeLanguage:
-        if (_kindOf(page!, mutation.block!) != BridgeBlockKind.code) {
+      case .setCodeLanguage:
+        if (_kindOf(page!, mutation.block!) != .code) {
           throw 'not found';
         }
         if (mutation.text!.isEmpty) {

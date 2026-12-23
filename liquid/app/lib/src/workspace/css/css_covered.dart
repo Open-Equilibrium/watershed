@@ -44,8 +44,8 @@ bool _plain(Box box) {
 bool _opaque(Box box) {
   final style = box.style;
   if (style.clipsText) return false;
-  final edged = box.border.collapsedSize != Size.zero;
-  final padded = box.padding.collapsedSize != Size.zero;
+  final edged = box.border.collapsedSize != .zero;
+  final padded = box.padding.collapsedSize != .zero;
   final layers = style.list('background-image');
   for (var at = 0; at < 1 || at < layers.length; at++) {
     final clip = style.cycled('background-clip', at);

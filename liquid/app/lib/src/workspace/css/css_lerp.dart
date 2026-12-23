@@ -165,7 +165,7 @@ Color mixed(Color a, Color b, double t) {
   if (alpha <= 0) return const Color(0x00000000);
   double part(double x, double y) =>
       ((x * a.a + (y * b.a - x * a.a) * t) / alpha).clamp(0, 1);
-  return Color.from(
+  return .from(
     alpha: alpha.clamp(0, 1),
     red: part(a.r, b.r),
     green: part(a.g, b.g),

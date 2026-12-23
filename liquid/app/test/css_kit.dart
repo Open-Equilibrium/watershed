@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -11,7 +10,7 @@ import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/app_view.dart';
 import 'package:liquid/src/workspace/css/css_view.dart';
 
-final class CssWorkspace implements LiquidWorkspace {
+final class CssWorkspace() implements LiquidWorkspace {
   final files = <String, String>{};
   final sent = <(int, Object?)>[];
   Future<void> Function(int handler, Object? value)? answer;
@@ -80,10 +79,7 @@ Map<String, Object?> el(
   if (states != 0) 'd': states,
 };
 
-final class CssKit {
-  CssKit(this.tester);
-
-  final WidgetTester tester;
+final class CssKit(final WidgetTester tester) {
   final workspace = CssWorkspace();
   final reported = <String>[];
   late final app = AppView(
@@ -151,9 +147,8 @@ final class CssKit {
         value as Map<String, Object?>,
   ];
 
-  void arrive(String text) => workspace.views.add(
-    BridgeAppView(kind: BridgeAppViewKind.tree, text: text),
-  );
+  void arrive(String text) =>
+      workspace.views.add(BridgeAppView(kind: .tree, text: text));
 
   Future<void> place(Brightness brightness) => tester.pumpWidget(
     MaterialApp(
@@ -162,7 +157,7 @@ final class CssKit {
         body: RepaintBoundary(
           key: const Key('page'),
           child: Align(
-            alignment: Alignment.topLeft,
+            alignment: .topLeft,
             child: SizedBox(
               width: 200,
               child: Column(
@@ -196,7 +191,7 @@ final class CssKit {
     List<Object?> fonts = const [],
     Map<String, Object?> state = const {},
   }) async {
-    await place(Brightness.light);
+    await place(.light);
     await tester.pump();
     answer(tree, styles, fonts: fonts, state: state);
     await tester.pump();
@@ -209,9 +204,7 @@ final class CssKit {
     );
     return (await tester.runAsync(() async {
       final image = await boundary.toImage();
-      final bytes = (await image.toByteData(
-        format: ui.ImageByteFormat.rawRgba,
-      ))!;
+      final bytes = (await image.toByteData(format: .rawRgba))!;
       final at = (y * image.width + x) * 4;
       return Color.fromARGB(
         bytes.getUint8(at + 3),

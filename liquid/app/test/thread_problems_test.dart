@@ -16,9 +16,7 @@ BridgeProviderStatus _status(BridgeProviderProblem? problem) =>
       driver: 'claudeAgent',
       name: 'Claude',
       enabled: true,
-      status: problem == null
-          ? BridgeProviderStatusKey.ready
-          : BridgeProviderStatusKey.error,
+      status: problem == null ? .ready : .error,
       headline: '',
       problem: problem,
     );
@@ -85,7 +83,7 @@ void main() {
             name: 'Claude',
             driver: 'claudeAgent',
             canUpdate: false,
-            state: BridgeUpdateState.succeeded,
+            state: .succeeded,
           ),
         ],
       ),

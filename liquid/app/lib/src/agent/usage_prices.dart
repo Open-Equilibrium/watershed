@@ -1,15 +1,10 @@
 import '../rust/api/usage.dart';
 
-enum PriceField {
+enum PriceField(final String label, final bool optional) {
   input('Input', false),
   output('Output', false),
   cacheRead('Cache read', true),
   cacheWrite('Cache write', true);
-
-  const PriceField(this.label, this.optional);
-
-  final String label;
-  final bool optional;
 
   double? of(BridgeModelPrice price) => switch (this) {
     input => price.input,
@@ -19,39 +14,22 @@ enum PriceField {
   };
 }
 
-class PriceTarget {
-  PriceTarget({
-    required this.host,
-    required this.label,
-    required this.prices,
-    required this.aliases,
-    this.unavailable,
-  });
+class PriceTarget({
+  required final String? host,
+  required final String label,
+  required final Map<String, BridgeModelPrice>? prices,
+  required final Map<String, String>? aliases,
+  final String? unavailable,
+});
 
-  final String? host;
-  final String label;
-  final Map<String, BridgeModelPrice>? prices;
-  final Map<String, String>? aliases;
-  final String? unavailable;
-}
-
-class PriceDraft {
-  const PriceDraft({
-    required this.id,
-    required this.model,
-    required this.isNew,
-    this.values = const {},
-    this.alias,
-    this.removed = false,
-  });
-
-  final String id;
-  final String model;
-  final bool isNew;
-  final Map<PriceField, String> values;
-  final String? alias;
-  final bool removed;
-
+class const PriceDraft({
+  required final String id,
+  required final String model,
+  required final bool isNew,
+  final Map<PriceField, String> values = const {},
+  final String? alias,
+  final bool removed = false,
+}) {
   bool get blankValues => values.values.every((value) => value.trim().isEmpty);
 
   bool get empty =>

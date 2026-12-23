@@ -29,8 +29,7 @@ double number(Object? value, [double fallback = 0]) {
 }
 
 List<double> numbers(String text) => [
-  for (final part in text.trim().split(RegExp(r'[\s,]+')))
-    number(part, double.nan),
+  for (final part in text.trim().split(RegExp(r'[\s,]+'))) number(part, .nan),
 ];
 
 double resolve(Object? value, double basis, [double fallback = 0]) {
@@ -42,11 +41,11 @@ double resolve(Object? value, double basis, [double fallback = 0]) {
     case {'min': final List<Object?> parts}:
       return parts
           .map((part) => resolve(part, basis))
-          .fold(double.infinity, math.min);
+          .fold(.infinity, math.min);
     case {'max': final List<Object?> parts}:
       return parts
           .map((part) => resolve(part, basis))
-          .fold(double.negativeInfinity, math.max);
+          .fold(.negativeInfinity, math.max);
     case {'sum': final List<Object?> parts}:
       return parts.fold(0, (sum, part) => sum + resolve(part, basis));
     default:
@@ -73,8 +72,8 @@ String hexOf(Color colour) {
   return '#${two(colour.r)}${two(colour.g)}${two(colour.b)}${two(colour.a)}';
 }
 
-Offset positionOf(Object? value, Size space, [Size item = Size.zero]) {
-  if (value is! List) return Offset.zero;
+Offset positionOf(Object? value, Size space, [Size item = .zero]) {
+  if (value is! List) return .zero;
   return Offset(
     resolve(value[0], space.width - item.width),
     resolve(value[1], space.height - item.height),

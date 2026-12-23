@@ -14,7 +14,7 @@ bool isBlank(int char) => char == _space || char == 0x09;
 
 bool widens(int char) => isBlank(char) || char == 0xa0;
 
-bool _hangs(int char) => _marks.hasMatch(String.fromCharCode(char));
+bool _hangs(int char) => _marks.hasMatch(.fromCharCode(char));
 
 final _marks = RegExp(r'[\p{Mn}\p{Mc}]', unicode: true);
 
@@ -22,7 +22,7 @@ bool _tag(int char) => char >= 0x1f1e6 && char <= 0x1f1ff;
 
 final _spoken = RegExp(r'[\p{L}\p{N}\p{M}]', unicode: true);
 
-bool _letters(int char) => _spoken.hasMatch(String.fromCharCode(char));
+bool _letters(int char) => _spoken.hasMatch(.fromCharCode(char));
 
 typedef Breaks = ({bool all, bool keep, bool strict, bool chinese});
 
@@ -46,21 +46,21 @@ bool breaksBetween(
   }
   final (old, young) = (_kind(before, by, led: true), _kind(after, by));
   final char = String.fromCharCode(before);
-  if (_both(before, after, Break.complex)) return by.all || word;
-  if (young == Break.mark || _hangs(after)) return false;
+  if (_both(before, after, .complex)) return by.all || word;
+  if (young == .mark || _hangs(after)) return false;
   if (by.keep &&
-      old != Break.complex &&
-      young != Break.complex &&
+      old != .complex &&
+      young != .complex &&
       _letters(before) &&
       _letters(after)) {
     return false;
   }
   if (by.all) {
-    if (after == 0x201c && _letters(before) && kindOf(before) != Break.wide) {
+    if (after == 0x201c && _letters(before) && kindOf(before) != .wide) {
       return false;
     }
     if (after == 0x2d || after == 0x7c) return _splits(before);
-    if (before == 0x2b && kindOf(after) != Break.wide && _letters(after)) {
+    if (before == 0x2b && kindOf(after) != .wide && _letters(after)) {
       return true;
     }
   }
@@ -68,43 +68,37 @@ bool breaksBetween(
   Break? near(int? code) => code == null ? null : _kind(code, by);
   bool far(int? code) => code != null && code >= 0x2e80;
   return switch ((old, young)) {
-    (_, Break.close || Break.bracket || Break.infix || Break.slash) => false,
-    (Break.glue || Break.open || Break.before, _) => false,
-    (Break.after || Break.dash || Break.hyphen, Break.glue) => true,
-    (_, Break.glue) => false,
-    (_, Break.quote) when far(before) && far(next) => _enters.hasMatch(
-      String.fromCharCode(after),
+    (_, .close || .bracket || .infix || .slash) => false,
+    (.glue || .open || .before, _) => false,
+    (.after || .dash || .hyphen, .glue) => true,
+    (_, .glue) => false,
+    (_, .quote) when far(before) && far(next) => _enters.hasMatch(
+      .fromCharCode(after),
     ),
-    (Break.quote, _) when far(after) && far(earlier) => _leaves.hasMatch(char),
-    (Break.quote, _) || (_, Break.quote) => false,
-    (Break.pair, Break.pair) => false,
-    (Break.dash || Break.hyphen, _)
-        when start && after > 0x7f && _worded(after) =>
+    (.quote, _) when far(after) && far(earlier) => _leaves.hasMatch(char),
+    (.quote, _) || (_, .quote) => false,
+    (.pair, .pair) => false,
+    (.dash || .hyphen, _) when start && after > 0x7f && _worded(after) => false,
+    (_, .after || .dash || .hyphen) => false,
+    (.dash || .hyphen, final kind)
+        when near(earlier) == .hebrew && kind != .hebrew =>
       false,
-    (_, Break.after || Break.dash || Break.hyphen) => false,
-    (Break.dash || Break.hyphen, final kind)
-        when near(earlier) == Break.hebrew && kind != Break.hebrew =>
-      false,
-    (Break.pair, _) || (_, Break.pair) => true,
-    (Break.slash, Break.hebrew) => false,
-    (Break.slash, Break.number) => near(earlier) != Break.number,
-    (Break.close || Break.bracket, Break.prefix || Break.postfix) =>
-      near(earlier) != Break.number || !_ends.hasMatch(char),
-    (Break.hyphen || Break.infix, Break.number) => false,
+    (.pair, _) || (_, .pair) => true,
+    (.slash, .hebrew) => false,
+    (.slash, .number) => near(earlier) != .number,
+    (.close || .bracket, .prefix || .postfix) =>
+      near(earlier) != .number || !_ends.hasMatch(char),
+    (.hyphen || .infix, .number) => false,
     (
-      Break.infix || Break.bracket || Break.prefix || Break.postfix,
-      Break.letter || Break.hebrew || Break.complex,
+      .infix || .bracket || .prefix || .postfix,
+      .letter || .hebrew || .complex,
     ) =>
       false,
-    (Break.bracket || Break.prefix || Break.postfix, Break.number) => false,
-    (Break.prefix || Break.postfix, Break.open) =>
-      next == null || kindOf(next) != Break.number,
-    (Break.prefix, Break.wide) || (Break.wide, Break.postfix) => false,
-    (
-      Break.letter || Break.hebrew || Break.complex || Break.number,
-      final kind,
-    ) =>
-      kind == Break.wide || kind == Break.before || _broad(after),
+    (.bracket || .prefix || .postfix, .number) => false,
+    (.prefix || .postfix, .open) => next == null || kindOf(next) != .number,
+    (.prefix, .wide) || (.wide, .postfix) => false,
+    (.letter || .hebrew || .complex || .number, final kind) =>
+      kind == .wide || kind == .before || _broad(after),
     _ => true,
   };
 }
@@ -113,10 +107,10 @@ final _enters = RegExp(r'\p{Pi}', unicode: true);
 final _ends = RegExp(r'[\p{Pe}、。，．]', unicode: true);
 final _leaves = RegExp(r'\p{Pf}', unicode: true);
 
-bool _broad(int char) => char >= 0x2e80 && kindOf(char) == Break.open;
+bool _broad(int char) => char >= 0x2e80 && kindOf(char) == .open;
 
 bool _worded(int code) => switch (kindOf(code)) {
-  Break.letter || Break.hebrew || Break.complex => true,
+  .letter || .hebrew || .complex => true,
   _ => false,
 };
 
@@ -124,37 +118,37 @@ bool _both(int one, int other, Break kind) =>
     kindOf(one) == kind && kindOf(other) == kind;
 
 bool _splits(int before) => switch (kindOf(before)) {
-  Break.letter ||
-  Break.hebrew ||
-  Break.number ||
-  Break.complex ||
-  Break.bracket ||
-  Break.infix ||
-  Break.slash ||
-  Break.hyphen ||
-  Break.after ||
-  Break.postfix => true,
-  Break.prefix => before < 0x7f,
-  Break.close => _ends.hasMatch(String.fromCharCode(before)) || before < 0x7f,
+  .letter ||
+  .hebrew ||
+  .number ||
+  .complex ||
+  .bracket ||
+  .infix ||
+  .slash ||
+  .hyphen ||
+  .after ||
+  .postfix => true,
+  .prefix => before < 0x7f,
+  .close => _ends.hasMatch(.fromCharCode(before)) || before < 0x7f,
   _ => false,
 };
 
 Break _kind(int code, Breaks by, {bool led = false}) {
   if (by.chinese && !by.strict) {
-    if (code == 0x201c) return Break.open;
-    if (code == 0x201d) return Break.close;
+    if (code == 0x201c) return .open;
+    if (code == 0x201d) return .close;
     if (code == 0x301c || code == 0x30a0) {
-      return led ? Break.close : Break.wide;
+      return led ? .close : .wide;
     }
   }
-  if (by.strict && _small.contains(code)) return Break.close;
+  if (by.strict && _small.contains(code)) return .close;
   final kind = kindOf(code);
   final spoken = switch (kind) {
-    Break.letter || Break.hebrew || Break.number => true,
-    Break.complex => led,
+    .letter || .hebrew || .number => true,
+    .complex => led,
     _ => false,
   };
-  return by.all && spoken ? Break.wide : kind;
+  return by.all && spoken ? .wide : kind;
 }
 
 const _linkers = {0x094d, 0x09cd, 0x0acd, 0x0b4d, 0x0c4d, 0x0d4d};
@@ -167,9 +161,7 @@ bool breaksAt(
 }) {
   if (by.all && _linkers.contains(codes[at - 1])) return false;
   var last = at - 1;
-  while (last > 0 &&
-      kindOf(codes[last]) == Break.mark &&
-      codes[last] != 0x200d) {
+  while (last > 0 && kindOf(codes[last]) == .mark && codes[last] != 0x200d) {
     last--;
   }
   if (isBlank(codes[last]) && last < at - 1) last = at - 1;
@@ -184,15 +176,15 @@ bool breaksAt(
 }
 
 Set<int> wordsIn(List<int> codes) {
-  if (!codes.any((code) => kindOf(code) == Break.complex)) return const {};
+  if (!codes.any((code) => kindOf(code) == .complex)) return const {};
   final builder = ui.ParagraphBuilder(ui.ParagraphStyle())
-    ..addText(String.fromCharCodes(codes));
+    ..addText(.fromCharCodes(codes));
   final paragraph = builder.build()
-    ..layout(const ui.ParagraphConstraints(width: double.infinity));
+    ..layout(const ui.ParagraphConstraints(width: .infinity));
   final starts = <int>{};
   var at = 0;
   for (final (index, code) in codes.indexed) {
-    if (kindOf(code) == Break.complex &&
+    if (kindOf(code) == .complex &&
         paragraph.getWordBoundary(ui.TextPosition(offset: at)).start == at) {
       starts.add(index);
     }

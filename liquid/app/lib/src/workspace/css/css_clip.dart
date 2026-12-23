@@ -18,16 +18,14 @@ Path? clipPath(Box box, Rect whole) {
       edges[index] == null ? usual : number(edges[index]);
   final cut = Path()
     ..addRect(
-      Rect.fromLTRB(
+      .fromLTRB(
         edge(3, 0),
         edge(0, 0),
         math.max(edge(3, 0), edge(1, whole.width)),
         math.max(edge(0, 0), edge(2, whole.height)),
       ).shift(whole.topLeft),
     );
-  return shape == null
-      ? cut
-      : Path.combine(PathOperation.intersect, shape, cut);
+  return shape == null ? cut : Path.combine(.intersect, shape, cut);
 }
 
 SvgOutline? namedClip(Box box, Rect whole) {
@@ -97,7 +95,7 @@ Path? shapedClip(Box box, Rect Function(Object? name) area) {
           ? (x == 'farthest-side' ? math.max : math.min)(across, down)
           : across;
       return Path()..addOval(
-        Rect.fromCenter(
+        .fromCenter(
           center: rect.topLeft + at,
           width: least * 2,
           height: (round ? least : down) * 2,
@@ -113,15 +111,12 @@ Path? shapedClip(Box box, Rect Function(Object? name) area) {
     ]:
       Radius corner(int index) {
         final [x, y] = corners[index]! as List<Object?>;
-        return Radius.elliptical(
-          resolve(x, size.width),
-          resolve(y, size.height),
-        );
+        return .elliptical(resolve(x, size.width), resolve(y, size.height));
       }
 
       return Path()..addRRect(
-        RRect.fromRectAndCorners(
-          Rect.fromLTRB(
+        .fromRectAndCorners(
+          .fromLTRB(
             rect.left + resolve(left, size.width),
             rect.top + resolve(top, size.height),
             rect.right - resolve(right, size.width),
@@ -152,16 +147,10 @@ Path? shapedClip(Box box, Rect Function(Object? name) area) {
   }
 }
 
-PathFillType _fillOf(Object? rule) =>
-    rule == 'evenodd' ? PathFillType.evenOdd : PathFillType.nonZero;
+PathFillType _fillOf(Object? rule) => rule == 'evenodd' ? .evenOdd : .nonZero;
 
 EdgeInsets _margins(Box box) {
   final wide = box.parent?.contentRect.width ?? 0;
   double side(String name) => resolve(box.style.layout['margin-$name'], wide);
-  return EdgeInsets.fromLTRB(
-    side('left'),
-    side('top'),
-    side('right'),
-    side('bottom'),
-  );
+  return .fromLTRB(side('left'), side('top'), side('right'), side('bottom'));
 }

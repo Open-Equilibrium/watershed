@@ -24,15 +24,13 @@ bool spansColumns(CssStyle style) =>
 
 bool _set(CssStyle style, String name) => style.map[name] is num;
 
-final class ColumnStrip {
-  ColumnStrip(this.width, this.gap, this.height, this.used, {this.turned});
-
-  final double width;
-  final double gap;
-  final double height;
-  final int used;
-  final double? turned;
-
+final class ColumnStrip(
+  final double width,
+  final double gap,
+  final double height,
+  final int used, {
+  final double? turned,
+}) {
   int _at(double y) =>
       height > 0 ? ((y + 0.01) / height).floor().clamp(0, used - 1) : 0;
 
@@ -45,7 +43,7 @@ final class ColumnStrip {
 
   Offset shift(double y) => offset(_at(y));
 
-  Offset moved = Offset.zero;
+  Offset moved = .zero;
 
   final records = <int, Record>{};
 
@@ -156,7 +154,7 @@ Size layColumns(Box columns, LayoutHost host, double room, double? tall) {
   final fill = columns.parent!.style.str('column-fill') == 'auto';
   final Fragments cut;
   if (tall != null && tall > 0 && (fill || natural <= 0)) {
-    cut = Fragments.of(strip, tall);
+    cut = .of(strip, tall);
   } else {
     cut = balanced(strip, natural, count, tall);
   }
@@ -169,7 +167,7 @@ Size layColumns(Box columns, LayoutHost host, double room, double? tall) {
   }
   strip
     ..anchor = columns
-    ..pos = Offset.zero
+    ..pos = .zero
     ..columns = ColumnStrip(
       width,
       gap,
@@ -208,6 +206,6 @@ void paintRules(Canvas canvas, AppInk ink, Offset at, Box strip) {
         : strips.left(column - 1) - strips.gap / 2;
     final middle = edge - wide / 2;
     final rect = at + Offset(middle, 0) & Size(wide, tall);
-    drawBorders(canvas, ink, rule, RRect.fromRectAndRadius(rect, Radius.zero));
+    drawBorders(canvas, ink, rule, .fromRectAndRadius(rect, .zero));
   }
 }

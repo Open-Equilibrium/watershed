@@ -22,7 +22,7 @@ Write TSX and CSS as for a web page. Liquid draws them itself, with the look of 
 - It has no internet, storage, clipboard, sound, video or printing. What must last goes into a table; state ends when the App closes.
 - Code cannot open an address. Only a press on `<a href="https://…">` asks the person, then opens the browser. `<a href="#id">` scrolls.
 - Only a person's press on `<input type="file">` or its `<label>` opens the file dialog. Read with `await file.text()`, `.bytes()` or `.arrayBuffer()`; a chosen picture cannot be shown.
-- `Date` and `Intl` know no time zone but UTC: near midnight `new Date()` can name another day than the person's.
+- `Date` and `Intl` use the time zone of the person's computer. The only other one is `timeZone: "UTC"`.
 
 ## Drawn differently
 

@@ -10,10 +10,11 @@ use crate::event::{
     AgentEvent, Attached, ItemDetail, ItemId, ItemKind, ItemStatus, PendingRequest, TurnId,
 };
 use crate::handoff::Handoff;
-use crate::t3::{Client, Projection, fresh_id};
+use crate::t3::{Client, Projection, Subscription, fresh_id};
 use crate::{Attachment, Outgoing};
 
 mod activity;
+mod browser_files;
 mod command_output;
 pub(crate) mod details;
 pub(crate) mod files;
@@ -32,6 +33,8 @@ mod timeline_event;
 mod tool_use;
 
 pub use activity::{BackgroundKind, BackgroundTask, LimitPause, RunPhase, ThreadActivity};
+pub(crate) use browser_files::Form;
+pub use browser_files::{BrowserDownload, BrowserFile, MAX_BROWSER_FILE_BYTES, MAX_BROWSER_FILES};
 pub use command_output::{CommandOutputFrame, CommandOutputKind};
 pub use details::{
     Automation, Delivery, FileShell, HostResources, LocalServer, Pace, RemoteOpenTarget, RunStatus,
@@ -46,7 +49,7 @@ pub use preview::{
 pub use queue::{QueuedMessage, QueuedSource};
 use record::{active, checkpoints, predecessor, run_id, turns};
 pub(crate) use record::{describe, duration, failed, usage_of};
-pub use repositories::{ProjectScript, Repository};
+pub use repositories::{ProjectScript, Repository, RepositoryDiff, TurnDiff};
 pub use setup::{SetupPhase, SetupScript, SetupStage, SetupStageKind, SetupStatus, WorktreeSetup};
 use stream::{apply, restore, snapshot};
 pub use subagents::{SubagentAsk, SubagentRow, SubagentState};
@@ -92,6 +95,8 @@ pub struct Turn {
     pub added: u32,
     pub removed: u32,
     pub checkpoint: bool,
+    #[serde(default)]
+    pub repositories_changed: bool,
     #[serde(default)]
     pub retryable: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -170,14 +175,16 @@ pub struct Thread {
     _follower: Arc<Follower>,
 }
 
+async fn subscribe(client: &Client, thread: &str, deltas: bool) -> Result<Subscription, String> {
+    let asked = json!({
+        "threadId": thread, "requestCompletionMarker": true, "acceptTextDeltas": deltas,
+    });
+    client.stream("orchestration.subscribeThread", asked).await
+}
+
 impl Thread {
     pub(crate) async fn follow(client: Client, id: String, root: String) -> Result<Self, String> {
-        let mut stream = client
-            .stream(
-                "orchestration.subscribeThread",
-                json!({"threadId": id, "requestCompletionMarker": true}),
-            )
-            .await?;
+        let mut stream = subscribe(&client, &id, true).await?;
         let mut first = loop {
             let message = stream.recv().await.ok_or("T3 ended the thread's stream")?;
             if message["kind"] == "snapshot" {
@@ -197,14 +204,18 @@ impl Thread {
         }));
         let around = notices::attend(client.clone(), id.clone(), state.clone());
         let applied = state.clone();
+        let (again, thread) = (client.clone(), id.clone());
         let follower = tokio::spawn(async move {
             while let Some(mut message) = stream.recv().await {
-                let mut state = crate::util::lock(&applied);
                 if message["kind"] == "snapshot" {
+                    let mut state = crate::util::lock(&applied);
                     restore(&mut state, &mut message);
                     state.lineage.send_replace(());
-                } else {
-                    apply(&mut state, &mut message);
+                } else if !apply(&mut crate::util::lock(&applied), &mut message) {
+                    match subscribe(&again, &thread, false).await {
+                        Ok(whole) => stream = whole,
+                        Err(_) => break,
+                    }
                 }
             }
             let mut state = crate::util::lock(&applied);
@@ -298,6 +309,12 @@ impl Thread {
         (snapshot(&mut state), receiver)
     }
 
+    pub(crate) fn watched(&self) -> bool {
+        let state = self.state();
+        state.lineage.receiver_count() > 0
+            || state.subscribers.iter().any(|sender| !sender.is_closed())
+    }
+
     pub fn ended(&self) -> bool {
         self.state().ended
     }
@@ -308,6 +325,16 @@ impl Thread {
 
     pub fn turns(&self) -> Vec<Turn> {
         turns(&self.state().projection)
+    }
+
+    pub(crate) fn idle(&self) -> bool {
+        self.state().projection.runs.iter().all(|run| {
+            run["status"] == "rolled_back"
+                || !matches!(
+                    record::turn_status(run),
+                    TurnStatus::Queued | TurnStatus::Running
+                )
+        })
     }
 
     pub async fn handoff_start(
@@ -487,11 +514,15 @@ impl Thread {
         from: u64,
         to: u64,
         ignore_whitespace: bool,
-    ) -> Result<String, String> {
+    ) -> Result<TurnDiff, String> {
         let from = {
             let state = self.state();
             let projection = &state.projection;
-            predecessor(projection, &checkpoints(projection), from)
+            let mut ended = checkpoints(projection, &["ready"]);
+            if !ended.contains_key(&to) {
+                ended = checkpoints(projection, &["ready", "missing"]);
+            }
+            predecessor(projection, &ended, from)
         };
         let result = self
             .client
@@ -505,7 +536,7 @@ impl Thread {
                 }),
             )
             .await?;
-        Ok(result["diff"].as_str().unwrap_or_default().to_owned())
+        Ok(repositories::turn_diff(&result))
     }
 
     pub async fn revert(&self, turn: u64, restore_files: bool) -> Result<String, String> {
@@ -513,7 +544,7 @@ impl Thread {
             let state = self.state();
             let projection = &state.projection;
             let run = record::run_at(projection, turn)?;
-            let ready = checkpoints(projection);
+            let ready = checkpoints(projection, &["ready"]);
             let checkpoint = ready
                 .get(&predecessor(projection, &ready, turn))
                 .ok_or_else(|| format!("Turn {turn} has no checkpoint to revert to."))?;

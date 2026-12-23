@@ -11,8 +11,8 @@ typedef Snapshot = ({
   List<List<int?>>? paint,
 });
 
-final class Case {
-  Case(this.topic, String block) {
+final class Case(final String topic, String block) {
+  this {
     final lines = block.split('\n');
     final words = lines.first.split(' ');
     final parts = lines.skip(1).join('\n').split(_line);
@@ -26,7 +26,6 @@ final class Case {
     };
   }
 
-  final String topic;
   late final String name;
   late final String css;
   late final String view;
@@ -113,7 +112,7 @@ Drawn _element(String line) {
 
 Rect _rect(String text) {
   final [x, y, w, h] = [for (final part in text.split(' ')) double.parse(part)];
-  return Rect.fromLTWH(x, y, w, h);
+  return .fromLTWH(x, y, w, h);
 }
 
 List<List<int?>> _rows(String line) {
@@ -127,7 +126,7 @@ List<List<int?>> _rows(String line) {
       )
         _colour(run.split('*').first),
   ];
-  return List.filled(int.parse(line.substring(0, at)), row);
+  return .filled(int.parse(line.substring(0, at)), row);
 }
 
 int? _colour(String text) {

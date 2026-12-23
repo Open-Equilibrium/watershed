@@ -14,8 +14,12 @@ import 'css_replaced.dart';
 import 'css_spots.dart';
 import 'css_value.dart';
 
-final class BoxLayout {
-  BoxLayout(this.root, this.host, {this.standing = false}) {
+final class BoxLayout(
+  final Box root,
+  final LayoutHost host, {
+  final bool standing = false,
+}) {
+  this {
     _visit(root);
     _encoded = [for (final box in boxes) _style(box)];
     _tree = LayoutTree([
@@ -25,14 +29,11 @@ final class BoxLayout {
           'c': [for (final child in _inside(box)) child.node],
           'm': _measured(box),
           if (box.pieces case final pieces?)
-            'f': pieces.where((piece) => piece.kind == PieceKind.float).length,
+            'f': pieces.where((piece) => piece.kind == .float).length,
         },
     ]);
   }
 
-  final Box root;
-  final LayoutHost host;
-  final bool standing;
   final boxes = <Box>[];
   late List<Json> _encoded;
   late final LayoutTree _tree;
@@ -81,7 +82,7 @@ final class BoxLayout {
     if (box.crosses) return aroundCrossed(box, box.style.layout);
     if (box.tag == standingTag) {
       final style = box.style.layout;
-      final button = controlOf(box.parent!) == Control.push;
+      final button = controlOf(box.parent!) == .push;
       return button && box.style.display == 'block'
           ? {...style, 'centers': true}
           : style;
@@ -167,14 +168,13 @@ final class BoxLayout {
           ? Size(f(field + 1), f(field))
           : Size(f(field), f(field + 1));
       EdgeInsets edged(EdgeInsets edges) => standing ? stood(edges) : edges;
-      EdgeInsets edges(int field) => edged(
-        EdgeInsets.fromLTRB(f(field), f(field + 1), f(field + 2), f(field + 3)),
-      );
+      EdgeInsets edges(int field) =>
+          edged(.fromLTRB(f(field), f(field + 1), f(field + 2), f(field + 3)));
       box
         ..size = sized(3)
         ..content = sized(5)
         ..border = edges(7)
-        ..inset = edged(EdgeInsets.only(top: f(15), bottom: f(16)))
+        ..inset = edged(.only(top: f(15), bottom: f(16)))
         ..padding = edges(11);
       if (!box.crosses) {
         box.scroll = box.bounded(box.scroll);
@@ -190,7 +190,7 @@ final class BoxLayout {
   }
 }
 
-abstract interface class LayoutHost {
+abstract interface class LayoutHost() {
   double get view;
 
   Measured measure(

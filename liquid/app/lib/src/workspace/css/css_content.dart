@@ -21,11 +21,7 @@ import 'css_table_border.dart';
 import 'css_text.dart';
 import 'css_value.dart';
 
-final class ContentPainter {
-  ContentPainter(this.measure);
-
-  final BoxMeasure measure;
-
+final class ContentPainter(final BoxMeasure measure) {
   late final _words = TextInk(measure.shaper);
 
   AppInk get ink => measure.ink;
@@ -151,16 +147,11 @@ final class ContentPainter {
     final room = look ? space.width - 16 * zoom : space.width;
     final spare = math.max(0.0, room - text.width);
     final left = spare * box.style.leaning;
-    final base = controlBaseline(box, Control.menu, measure.shaper)!;
+    final base = controlBaseline(box, .menu, measure.shaper)!;
     canvas
       ..save()
       ..clipRect(
-        Rect.fromLTRB(
-          start,
-          space.top,
-          start + math.max(0, room),
-          space.bottom,
-        ),
+        .fromLTRB(start, space.top, start + math.max(0, room), space.bottom),
       );
     text.paint(
       canvas,
@@ -186,7 +177,7 @@ final class ContentPainter {
           box.style.str('object-fit', 'fill'),
           box,
         ),
-        Paint()..filterQuality = FilterQuality.medium,
+        Paint()..filterQuality = .medium,
       )
       ..restore();
   }
@@ -216,7 +207,7 @@ final class ContentPainter {
     for (final text in box.all.where((child) => child.isText)) {
       _words.stencil(canvas, at + text.global - start, text);
     }
-    canvas.saveLayer(null, Paint()..blendMode = BlendMode.srcIn);
+    canvas.saveLayer(null, Paint()..blendMode = .srcIn);
     final rect = at & box.size;
     paintBackground(canvas, rect, box.style.shape(rect), box, ink);
     canvas
@@ -247,17 +238,15 @@ final class ContentPainter {
     final colour = own ?? style.colour.withValues(alpha: 0.5);
     final paint = Paint()..color = colour.withValues(alpha: colour.a * box.bar);
     final zoom = style.zoom;
-    void bar(Rect thumb) => canvas.drawRRect(
-      RRect.fromRectAndRadius(thumb, Radius.circular(3 * zoom)),
-      paint,
-    );
+    void bar(Rect thumb) =>
+        canvas.drawRRect(.fromRectAndRadius(thumb, .circular(3 * zoom)), paint);
     if (style.scrollsY && range.height > 0.5) {
       final share = inner.height / (inner.height + range.height);
       final length = math.max(20.0 * zoom, inner.height * share - 4 * zoom);
       final room = inner.height - 4 * zoom - length;
       final top = inner.top + 2 * zoom + room * box.scroll.dy / range.height;
       final side = style.rtl ? inner.left + 2 * zoom : inner.right - 7 * zoom;
-      bar(Rect.fromLTWH(side, top, 5 * zoom, length));
+      bar(.fromLTWH(side, top, 5 * zoom, length));
     }
     if (style.scrollsX && range.width > 0.5) {
       final share = inner.width / (inner.width + range.width);
@@ -265,7 +254,7 @@ final class ContentPainter {
       final room = inner.width - 4 * zoom - length;
       final along = (box.scroll.dx - box.leftmost) / range.width;
       final left = inner.left + 2 * zoom + room * along;
-      bar(Rect.fromLTWH(left, inner.bottom - 7 * zoom, length, 5 * zoom));
+      bar(.fromLTWH(left, inner.bottom - 7 * zoom, length, 5 * zoom));
     }
   }
 }

@@ -93,7 +93,7 @@ const joiner = '\u200d';
 
 final _mark = RegExp(r'\p{M}', unicode: true);
 
-bool isMark(int code) => _mark.hasMatch(String.fromCharCode(code));
+bool isMark(int code) => _mark.hasMatch(.fromCharCode(code));
 
 bool isCommon(int code) =>
     code >= 0x5d0 && code <= 0x5ea ||

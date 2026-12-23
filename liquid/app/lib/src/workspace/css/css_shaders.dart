@@ -3,13 +3,15 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
 
-enum Ramp { linear, radial, sweep }
+enum Ramp() {
+  linear,
+  radial,
+  sweep,
+}
 
 const _stops = 128;
 
-final class CssShaders {
-  const CssShaders._();
-
+final class const CssShaders._() {
   static ui.FragmentProgram? _gradient;
   static ui.FragmentShader? _shadow;
   static ui.FragmentShader? _mirror;
@@ -125,7 +127,7 @@ final class CssShaders {
       place.storage[13],
       reach,
     ]);
-    return shader == null ? null : ui.ImageFilter.shader(shader);
+    return shader == null ? null : .shader(shader);
   }
 
   static ui.FragmentShader? _filled(

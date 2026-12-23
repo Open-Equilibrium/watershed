@@ -3,28 +3,27 @@ part of 'fake_workspace.dart';
 extension _FakePages on FakeWorkspace {
   BridgeApplied? _pagesMutation(BridgeMutation mutation) {
     switch (mutation.kind) {
-      case BridgeMutationKind.renameWorkspace ||
-          BridgeMutationKind.setWorkspaceIcon:
-        if (mutation.kind == BridgeMutationKind.renameWorkspace) {
+      case .renameWorkspace || .setWorkspaceIcon:
+        if (mutation.kind == .renameWorkspace) {
           name = mutation.text!;
         } else {
           icon = mutation.text!;
         }
-        _changed(const BridgeResource(kind: BridgeResourceKind.workspace));
+        _changed(const BridgeResource(kind: .workspace));
         return _done();
-      case BridgeMutationKind.createArea:
+      case .createArea:
         final area = BridgeArea(id: _idOr(mutation.id), name: mutation.text!);
         areas.add(area);
         pages[area.id] = [];
-        _changed(const BridgeResource(kind: BridgeResourceKind.areas));
+        _changed(const BridgeResource(kind: .areas));
         return _done(area: area.id);
-      case BridgeMutationKind.renameArea:
+      case .renameArea:
         final at = areas.indexWhere((area) => area.id == mutation.area);
         if (at < 0) throw 'not found';
         areas[at] = BridgeArea(id: mutation.area!, name: mutation.text!);
-        _changed(const BridgeResource(kind: BridgeResourceKind.areas));
+        _changed(const BridgeResource(kind: .areas));
         return _done();
-      case BridgeMutationKind.createPage:
+      case .createPage:
         final tree = pages[mutation.area]!;
         final page = BridgePage(
           id: _idOr(mutation.id),
@@ -42,12 +41,10 @@ extension _FakePages on FakeWorkspace {
           }
         }
         tree.insert(at, page);
-        _changed(
-          BridgeResource(kind: BridgeResourceKind.pages, area: mutation.area),
-        );
+        _changed(BridgeResource(kind: .pages, area: mutation.area));
         return _done(page: page.id);
-      case BridgeMutationKind.renamePage || BridgeMutationKind.setPageIcon:
-        final icon = mutation.kind == BridgeMutationKind.setPageIcon;
+      case .renamePage || .setPageIcon:
+        final icon = mutation.kind == .setPageIcon;
         for (final MapEntry(key: area, value: tree) in pages.entries) {
           final at = tree.indexWhere((page) => page.id == mutation.page);
           if (at < 0) continue;
@@ -62,16 +59,15 @@ extension _FakePages on FakeWorkspace {
           );
           _changed(
             BridgeResource(
-              kind: BridgeResourceKind.pages,
+              kind: .pages,
               area: area,
               page: icon ? null : page.id,
             ),
           );
         }
         return _done();
-      case BridgeMutationKind.duplicatePage ||
-          BridgeMutationKind.createPageFrom:
-        final from = mutation.kind == BridgeMutationKind.duplicatePage
+      case .duplicatePage || .createPageFrom:
+        final from = mutation.kind == .duplicatePage
             ? mutation.page!
             : mutation.template!;
         final (area, source) = [
@@ -79,13 +75,12 @@ extension _FakePages on FakeWorkspace {
             for (final page in tree)
               if (page.id == from) (area, page),
         ].single;
-        final template =
-            mutation.kind == BridgeMutationKind.duplicatePage && mutation.on_;
+        final template = mutation.kind == .duplicatePage && mutation.on_;
         final into = mutation.area ?? area;
         final page = BridgePage(
           id: _idOr(mutation.id),
           parent: template ? null : mutation.parent,
-          title: mutation.kind == BridgeMutationKind.duplicatePage && !template
+          title: mutation.kind == .duplicatePage && !template
               ? '${source.title} copy'
               : source.title,
           icon: source.icon,
@@ -94,9 +89,9 @@ extension _FakePages on FakeWorkspace {
         );
         pages[into]!.add(page);
         views[page.id] = [];
-        _changed(BridgeResource(kind: BridgeResourceKind.pages, area: into));
+        _changed(BridgeResource(kind: .pages, area: into));
         return _done(page: page.id);
-      case BridgeMutationKind.deletePage:
+      case .deletePage:
         final area = _areaOf(mutation.page!);
         final tree = pages[area]!;
         final gone = {mutation.page!};
@@ -111,10 +106,10 @@ extension _FakePages on FakeWorkspace {
           for (final source in sourceList[area] ?? const <BridgeSource>[])
             if (!gone.contains(source.parent)) source,
         ];
-        _changed(BridgeResource(kind: BridgeResourceKind.pages, area: area));
+        _changed(BridgeResource(kind: .pages, area: area));
         _sourcesChanged(area);
         return _done();
-      case BridgeMutationKind.movePage:
+      case .movePage:
         final area = _areaOf(mutation.page!);
         final tree = pages[area]!;
         final from = tree.indexWhere((page) => page.id == mutation.page);
@@ -158,13 +153,13 @@ extension _FakePages on FakeWorkspace {
           protected: root.protected,
         );
         tree.insertAll(at, moved);
-        _changed(BridgeResource(kind: BridgeResourceKind.pages, area: area));
+        _changed(BridgeResource(kind: .pages, area: area));
         return _done();
-      case BridgeMutationKind.insertTemplate:
+      case .insertTemplate:
         inserted.add((mutation.page!, mutation.after, mutation.template!));
         _viewsChanged(mutation.page);
         return _done();
-      case BridgeMutationKind.setViewTable:
+      case .setViewTable:
         final page = views[mutation.page]!;
         final at = page.indexWhere((view) => view.id == mutation.view);
         if (at < 0 || !tables.any((table) => table.id == mutation.block)) {
@@ -173,14 +168,14 @@ extension _FakePages on FakeWorkspace {
         page[at] = _withView(page[at], block: mutation.block);
         _viewsChanged(mutation.page);
         return _done();
-      case BridgeMutationKind.setTile:
+      case .setTile:
         final page = views[mutation.page]!;
         final at = page.indexWhere((view) => view.id == mutation.view);
         if (at < 0) throw 'not found';
         page[at] = _withView(page[at], tile: (mutation.tile,));
         _viewsChanged(mutation.page);
         return _done();
-      case BridgeMutationKind.moveViews:
+      case .moveViews:
         final page = views[mutation.page]!;
         final from = page.indexWhere((view) => view.id == mutation.view);
         final to = page.indexWhere((view) => view.id == mutation.lastView);
@@ -198,11 +193,11 @@ extension _FakePages on FakeWorkspace {
         );
         _viewsChanged(mutation.page);
         return _done();
-      case BridgeMutationKind.removeView:
+      case .removeView:
         views[mutation.page]!.removeWhere((view) => view.id == mutation.view);
         _viewsChanged(mutation.page);
         return _done();
-      case BridgeMutationKind.removeViews:
+      case .removeViews:
         final page = views[mutation.page]!;
         final from = page.indexWhere((view) => view.id == mutation.view);
         final to = page.indexWhere((view) => view.id == mutation.lastView);
@@ -210,13 +205,13 @@ extension _FakePages on FakeWorkspace {
         page.removeRange(from, to + 1);
         _viewsChanged(mutation.page);
         return _done();
-      case BridgeMutationKind.renameView:
+      case .renameView:
         final page = views[mutation.page]!;
         final at = page.indexWhere((view) => view.id == mutation.view);
         final shown = page[at];
         page[at] = _withView(shown, title: mutation.text!);
         _viewsChanged(mutation.page);
-        if (shown.kind == BridgeBlockKind.database &&
+        if (shown.kind == .database &&
             tables.any(
               (table) => table.id == shown.block && table.name.isEmpty,
             )) {
@@ -273,23 +268,27 @@ extension _FakePages on FakeWorkspace {
     return _done(block: view.block, view: view.id);
   }
 
-  void _viewsChanged(String? page) =>
-      _changed(BridgeResource(kind: BridgeResourceKind.views, page: page));
+  void _viewsChanged(String? page) {
+    _changed(BridgeResource(kind: .views, page: page));
+    if (page != null && _tableOfRowPage(page) != null) {
+      _changed(_tableResource(_tableOfRowPage(page)));
+    }
+  }
+
+  String? _tableOfRowPage(String page) => rows.entries
+      .where((entry) => entry.value.any((row) => rowPageOf(row.id) == page))
+      .firstOrNull
+      ?.key;
 
   BridgeBlockKind? _kindOf(String page, String block) =>
       views[page]?.where((view) => view.block == block).firstOrNull?.kind;
 
   bool _isCode(String? block) => views.values.any(
-    (page) => page.any(
-      (view) => view.block == block && view.kind == BridgeBlockKind.code,
-    ),
+    (page) => page.any((view) => view.block == block && view.kind == .code),
   );
 
-  BridgeResource _blockResource(BridgeMutation mutation) => BridgeResource(
-    kind: BridgeResourceKind.block,
-    page: mutation.page,
-    block: mutation.block,
-  );
+  BridgeResource _blockResource(BridgeMutation mutation) =>
+      BridgeResource(kind: .block, page: mutation.page, block: mutation.block);
 
   bool _below(List<BridgePage> tree, BridgePage page, String parent) {
     for (var at = page.parent; at != null;) {

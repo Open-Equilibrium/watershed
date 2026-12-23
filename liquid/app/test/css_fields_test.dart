@@ -1,5 +1,3 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -20,7 +18,7 @@ const _delete = LogicalKeyboardKey.backspace;
 
 void main() {
   final apps = LiveApps()..start();
-  final mac = TargetPlatformVariant.only(TargetPlatform.macOS);
+  final mac = TargetPlatformVariant.only(.macOS);
 
   testWidgets('a date is typed field by field', variant: mac, (tester) async {
     final app = await apps.open(
@@ -66,7 +64,7 @@ void main() {
     expect(app.rect(thumb()), const Rect.fromLTWH(140, 22, 40, 40));
     expect(thumb().style.opacity, 1);
     final edge = app.rect(thumb()).topCenter + const Offset(0, 4);
-    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    final mouse = await tester.createGesture(kind: .mouse);
     await mouse.addPointer(location: edge);
     await mouse.moveTo(edge + const Offset(1, 0));
     await app.rest();
@@ -167,7 +165,7 @@ void main() {
     expect(app.value('b'), '01:30');
     await app.press('c');
     await tester.enterText(find.byType(TextField).last, 'ff8800');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.testTextInput.receiveAction(.done);
     await app.rest();
     expect(app.value('c'), '#ff8800');
   });
@@ -183,7 +181,7 @@ void main() {
     expect(app.value('a'), '2');
     final held = await tester.startGesture(
       spin.center - const Offset(0, 4),
-      kind: PointerDeviceKind.mouse,
+      kind: .mouse,
     );
     await tester.pump(const Duration(milliseconds: 510));
     await tester.pump(const Duration(milliseconds: 400));
@@ -210,15 +208,15 @@ void main() {
     await app.keys([_down]);
     expect(chosen('o'), [false, false, false, true]);
     expect(app.value('one'), 'd');
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyDownEvent(.metaLeft);
     await app.press('md');
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyUpEvent(.metaLeft);
     expect(chosen('m'), [false, true, false, true]);
     await app.press('ma');
     expect(chosen('m'), [true, false, false, false]);
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyDownEvent(.shiftLeft);
     await app.press('md');
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyUpEvent(.shiftLeft);
     expect(chosen('m'), [true, true, false, true]);
   });
   testWidgets('lines of a textarea stay whole where the App asks', (
@@ -276,7 +274,7 @@ void main() {
       await tester.dragFrom(
         before.bottomRight - const Offset(4, 4),
         const Offset(30, 20),
-        kind: PointerDeviceKind.mouse,
+        kind: .mouse,
       );
       await app.rest();
       final after = app.rect(app.box(name));

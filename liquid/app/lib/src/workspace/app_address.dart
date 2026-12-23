@@ -14,23 +14,13 @@ const openDelay = Duration(milliseconds: 500);
 
 Duration pressLife = const Duration(seconds: 5);
 
-sealed class AppAddress {
-  const AppAddress();
-}
+sealed class const AppAddress();
 
-final class WebAddress extends AppAddress {
-  const WebAddress(this.parts);
-
-  final List<String> parts;
-
+final class const WebAddress(final List<String> parts) extends AppAddress {
   String get text => parts.join();
 }
 
-final class BadAddress extends AppAddress {
-  const BadAddress(this.message);
-
-  final String message;
-}
+final class const BadAddress(final String message) extends AppAddress;
 
 const _unreadable = BadAddress(
   'This link holds no address a browser can open.',
@@ -109,7 +99,7 @@ const _damp = 700;
 
 String _punycode(List<int> runes) {
   String digit(int value) =>
-      String.fromCharCode(value < 26 ? 97 + value : 22 + value);
+      .fromCharCode(value < 26 ? 97 + value : 22 + value);
   final made = StringBuffer();
   final plain = runes.where((rune) => rune < 0x80);
   made.write(String.fromCharCodes(plain));
@@ -148,7 +138,7 @@ String _punycode(List<int> runes) {
   return '$made';
 }
 
-abstract final class AppLinks {
+abstract final class AppLinks() {
   static var _asking = false;
 
   static bool get asking => _asking;
@@ -179,16 +169,12 @@ abstract final class AppLinks {
   }
 }
 
-class _Question extends StatefulWidget {
-  const _Question(this.address);
-
-  final WebAddress address;
-
+class const _Question(final WebAddress address) extends StatefulWidget {
   @override
   State<_Question> createState() => _QuestionState();
 }
 
-class _QuestionState extends State<_Question> {
+class _QuestionState() extends State<_Question> {
   final _cancel = FocusNode(debugLabel: 'Cancel opening an address');
   late final Timer _wait;
   var _ready = false;
@@ -241,7 +227,7 @@ class _QuestionState extends State<_Question> {
               TextSpan(text: after),
             ],
           ),
-          textDirection: TextDirection.ltr,
+          textDirection: .ltr,
         ),
         Text('The address can contain data from this App.', style: muted),
       ],

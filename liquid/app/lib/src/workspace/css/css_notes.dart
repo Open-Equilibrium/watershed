@@ -10,23 +10,17 @@ import 'css_box.dart';
 
 typedef Note = ({Object token, String text});
 
-class CssNote extends StatefulWidget {
-  const CssNote({
-    super.key,
-    required this.box,
-    required this.note,
-    required this.child,
-  });
-
-  final Box box;
-  final ValueNotifier<Note?> note;
-  final Widget child;
-
+class const CssNote({
+  super.key,
+  required final Box box,
+  required final ValueNotifier<Note?> note,
+  required final Widget child,
+}) extends StatefulWidget {
   @override
   State<CssNote> createState() => _CssNoteState();
 }
 
-class _CssNoteState extends State<CssNote> {
+class _CssNoteState() extends State<CssNote> {
   final _shown = OverlayPortalController();
   Timer? _over;
   var _text = '';
@@ -63,7 +57,7 @@ class _CssNoteState extends State<CssNote> {
     menu: (context) => IgnorePointer(
       child: FloatingPanel(
         constraints: const BoxConstraints(maxWidth: 300),
-        padding: const EdgeInsets.all(WsMetrics.space2),
+        padding: const .all(WsMetrics.space2),
         child: Semantics(
           liveRegion: true,
           child: Text(

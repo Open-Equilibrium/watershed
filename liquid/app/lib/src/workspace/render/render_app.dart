@@ -46,7 +46,7 @@ Future<Map<String, Object?>> _drawn(
     reduced: options['reduced'] == true,
     width: (options['width']! as num).toDouble(),
   );
-  runApp(stage);
+  runApp(stage.widget);
   final view = await shownView(app);
   final acts = RenderActs(view, stage.scroll, given: link.given);
   fileDialog = (types, {required many}) async {

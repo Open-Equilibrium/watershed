@@ -3,10 +3,7 @@ import 'dart:math' as math;
 
 import 'css_value.dart';
 
-final class CssTimers {
-  CssTimers(this.fire);
-
-  final void Function(int id) fire;
+final class CssTimers(final void Function(int id) fire) {
   final _held = <int, _Timer>{};
   final _ended = <int>{};
   var _paused = false;
@@ -41,9 +38,9 @@ final class CssTimers {
 
   void _start(int id, _Timer timer) {
     if (_paused) return;
-    final left = timer.due.difference(DateTime.now()).inMilliseconds;
+    final left = timer.due.difference(.now()).inMilliseconds;
     timer.clock = Timer(Duration(milliseconds: math.max(0, left)), () {
-      timer.due = DateTime.now().add(Duration(milliseconds: timer.ms));
+      timer.due = .now().add(Duration(milliseconds: timer.ms));
       if (timer.once) {
         _held.remove(id);
         _ended.add(id);
@@ -63,11 +60,7 @@ final class CssTimers {
   }
 }
 
-final class _Timer {
-  _Timer(this.ms, {required this.once});
-
-  final int ms;
-  final bool once;
-  late DateTime due = DateTime.now().add(Duration(milliseconds: ms));
+final class _Timer(final int ms, {required final bool once}) {
+  late DateTime due = .now().add(Duration(milliseconds: ms));
   Timer? clock;
 }

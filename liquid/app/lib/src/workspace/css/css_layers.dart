@@ -17,7 +17,7 @@ final _room = CssStyle(const {
   'z-index': 0,
 });
 
-final class TopLayer {
+final class TopLayer() {
   final _held = <(num, Box?, Box)>[];
 
   void add(num order, Box dialog, CssStyle? backdrop) => _held.add((

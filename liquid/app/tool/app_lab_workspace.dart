@@ -4,14 +4,13 @@ import 'dart:io';
 
 import 'package:liquid/src/workspace/render/render_link.dart';
 
-final class LabWorkspace extends RenderLink {
-  LabWorkspace._(this._server)
+final class LabWorkspace._(final Process _server) extends RenderLink {
+  this
     : super(
         _server.stdout.transform(utf8.decoder).transform(const LineSplitter()),
         _server.stdin.writeln,
       );
 
-  final Process _server;
   final frames = <int>[];
   final active = Stopwatch()..start();
   Map<String, Object?> style = const {};
@@ -21,7 +20,7 @@ final class LabWorkspace extends RenderLink {
     final program = Platform.environment['APP_LAB']!;
     final server = await Process.start(program, ['serve', folder]);
     server.stderr.transform(utf8.decoder).listen(stderr.write);
-    return LabWorkspace._(server);
+    return ._(server);
   }
 
   void stop() => _server.kill();

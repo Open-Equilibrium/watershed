@@ -13,16 +13,12 @@ import '../theme/theme.dart';
 import 'chat_code.dart' show ChatCodeScope;
 import 'paste.dart' show writeClipboard, writeRichClipboard;
 
-enum TableCopy {
+enum TableCopy(final String label) {
   markdown('Copy as Markdown'),
   csv('Copy as CSV'),
   html('Copy as HTML'),
   chat('Copy for chat apps'),
-  png('Copy as PNG');
-
-  const TableCopy(this.label);
-
-  final String label;
+  png('Copy as PNG'),
 }
 
 String tableAsMarkdown(List<List<String>> rows) {
@@ -145,36 +141,34 @@ List<List<String>> _even(List<List<String>> rows) {
   ];
 }
 
-String _escaped(String text) =>
-    const HtmlEscape(HtmlEscapeMode.attribute).convert(text);
+String _escaped(String text) => const HtmlEscape(.attribute).convert(text);
 
-class ChatTable extends StatefulWidget {
-  const ChatTable({super.key, required this.rows, required this.table});
-
-  final List<List<String>> rows;
-  final Widget table;
-
+class const ChatTable({
+  super.key,
+  required final List<List<String>> rows,
+  required final Widget table,
+}) extends StatefulWidget {
   @override
   State<ChatTable> createState() => _ChatTableState();
 }
 
-class _ChatTableState extends State<ChatTable> with Copied {
+class _ChatTableState() extends State<ChatTable> with Copied {
   final _drawn = GlobalKey();
 
   Future<void> _copy(TableCopy format) {
     final rows = widget.rows;
     switch (format) {
-      case TableCopy.markdown:
+      case .markdown:
         return writeClipboard(tableAsMarkdown(rows));
-      case TableCopy.csv:
+      case .csv:
         return writeClipboard(tableAsCsv(rows));
-      case TableCopy.html:
+      case .html:
         final html = tableAsHtml(rows);
         return writeRichClipboard(text: html, html: '$_charset$html');
-      case TableCopy.chat:
+      case .chat:
         final (:text, :html) = tableForChat(rows);
         return writeRichClipboard(text: text, html: html);
-      case TableCopy.png:
+      case .png:
         return _copyPicture();
     }
   }
@@ -188,27 +182,27 @@ class _ChatTableState extends State<ChatTable> with Copied {
     );
     final recorder = ui.PictureRecorder();
     Canvas(recorder)
-      ..drawColor(paper, BlendMode.src)
-      ..drawImage(table, Offset.zero, Paint());
+      ..drawColor(paper, .src)
+      ..drawImage(table, .zero, Paint());
     final picture = recorder.endRecording();
     final image = await picture.toImage(table.width, table.height);
     picture.dispose();
     table.dispose();
-    final png = await image.toByteData(format: ui.ImageByteFormat.png);
+    final png = await image.toByteData(format: .png);
     image.dispose();
     await writeRichClipboard(image: png!.buffer.asUint8List());
   }
 
   @override
   Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
+    crossAxisAlignment: .stretch,
     children: [
       SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
+        scrollDirection: .horizontal,
         child: RepaintBoundary(key: _drawn, child: widget.table),
       ),
       Align(
-        alignment: Alignment.centerRight,
+        alignment: .centerRight,
         child: MenuButton<TableCopy>(
           icon: copied ? LucideIcons.check : LucideIcons.copy,
           tooltip: copied ? 'Copied' : 'Copy table',

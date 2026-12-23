@@ -124,7 +124,7 @@ Matrix4 between(Matrix4 from, Matrix4 to, double t) {
   final matrix = Matrix4.identity()
     ..setRow(3, a.depth + (b.depth - a.depth) * t)
     ..translateByVector3(place)
-    ..multiply(Matrix4.compose(Vector3.zero(), turn, Vector3.all(1)));
+    ..multiply(Matrix4.compose(.zero(), turn, .all(1)));
   void lean(int row, int column, double by) =>
       matrix.multiply(Matrix4.identity()..setEntry(row, column, by));
   lean(1, 2, skew.z);

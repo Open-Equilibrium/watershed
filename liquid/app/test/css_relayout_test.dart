@@ -1,4 +1,3 @@
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/workspace/css/css_lines.dart';
@@ -78,7 +77,7 @@ void main() {
           _view,
           css: '$_css .page:hover $part { $declaration; }',
         );
-        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        final mouse = await tester.createGesture(kind: .mouse);
         await mouse.addPointer(location: const Offset(590, 590));
         await mouse.moveTo(moved.rect(moved.box('item')).center);
         await moved.rest();

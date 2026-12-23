@@ -2,7 +2,6 @@ import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/workspace/css/css_box.dart';
-import 'package:liquid/src/workspace/css/css_control.dart';
 import 'package:liquid/src/workspace/css/css_native.dart';
 import 'package:liquid/src/workspace/css/css_sharp.dart';
 import 'package:liquid/src/workspace/css/css_style.dart';
@@ -22,7 +21,7 @@ void main() {
     final seen = await _alphas((canvas) {
       canvas.scale(2);
       expect(
-        fillSharp(canvas, const Rect.fromLTRB(0.625, 0, 2.2, 2), ink()),
+        fillSharp(canvas, const .fromLTRB(0.625, 0, 2.2, 2), ink()),
         isTrue,
       );
     }, 6);
@@ -77,7 +76,7 @@ void main() {
 
   test('a frame between dots shares them between its sides', () async {
     final line = ink()..strokeWidth = 1;
-    final path = Path()..addRect(const Rect.fromLTRB(1.25, -4, 3.75, 4));
+    final path = Path()..addRect(const .fromLTRB(1.25, -4, 3.75, 4));
     final seen = await _alphas((canvas) {
       final frame = straightFrame(path, line)!;
       expect(fillSharp(canvas, frame.outer, line, hole: frame.inner), isTrue);
@@ -88,22 +87,16 @@ void main() {
   test('a shape without soft edges covers a dot by its middle', () async {
     final hard = ink()..isAntiAlias = false;
     final seen = await _alphas((canvas) {
-      expect(
-        fillSharp(canvas, const Rect.fromLTRB(1.4, 0, 3.4, 1), hard),
-        isTrue,
-      );
+      expect(fillSharp(canvas, const .fromLTRB(1.4, 0, 3.4, 1), hard), isTrue);
     }, 5);
     expect(seen, [0, 255, 255, 0, 0]);
   });
 
   test('turned, shaded and whole shapes are left to the canvas', () {
     final canvas = Canvas(PictureRecorder());
-    expect(fillSharp(canvas, const Rect.fromLTRB(1, 1, 3, 3), ink()), isFalse);
+    expect(fillSharp(canvas, const .fromLTRB(1, 1, 3, 3), ink()), isFalse);
     canvas.rotate(1);
-    expect(
-      fillSharp(canvas, const Rect.fromLTRB(1.5, 1, 3, 3), ink()),
-      isFalse,
-    );
+    expect(fillSharp(canvas, const .fromLTRB(1.5, 1, 3, 3), ink()), isFalse);
     final bent = Path()
       ..moveTo(0, 0)
       ..lineTo(4, 0)
@@ -121,8 +114,8 @@ void main() {
       NativePainter(
         Canvas(recorder),
         box,
-        const Rect.fromLTWH(0, 0, 32, 32),
-      ).paint(Control.tick);
+        const .fromLTWH(0, 0, 32, 32),
+      ).paint(.tick);
       final image = await recorder.endRecording().toImage(32, 32);
       final data = (await image.toByteData())!;
       return {
@@ -170,7 +163,7 @@ void main() {
 
   test('a shallow bow is no line', () {
     final bow = Path()
-      ..addArc(Rect.fromCircle(center: Offset.zero, radius: 36), 0.1, 0.3);
+      ..addArc(.fromCircle(center: .zero, radius: 36), 0.1, 0.3);
     expect(lineOnly(bow), isFalse);
     expect(leaningLines(bow, ink()..strokeWidth = 12), isNull);
   });

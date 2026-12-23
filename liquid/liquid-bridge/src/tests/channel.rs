@@ -16,7 +16,7 @@ use super::space::{all_of, query};
 use super::workspace::Folder;
 use crate::api::replica::LiquidWorkspace;
 use crate::api::workspace::{BridgeAgentGrant, BridgeGrantState, BridgeResourceKind};
-use crate::channel::{answer, link_liq};
+use crate::channel::{answer, link_liq, runs_on, stop_signal};
 use crate::threads;
 
 const DESK: &str = "desk";
@@ -293,6 +293,15 @@ fn liquid_answers_while_a_check_runs_and_a_grant_decision_ends_it() {
         let ended = checking.join().unwrap().error.unwrap();
         assert_eq!(ended.code, "no_check");
     });
+}
+
+#[test]
+fn a_channel_whose_wait_keeps_failing_still_ends_once_it_is_closed() {
+    let (stop, stopped) = stop_signal().unwrap();
+    let failing = || Err(rustix::io::Errno::NOMEM);
+    assert!(runs_on(&stopped, failing));
+    drop(stop);
+    assert!(!runs_on(&stopped, failing));
 }
 
 #[test]

@@ -1,5 +1,3 @@
-import 'dart:ui' as ui;
-
 import 'package:flutter/painting.dart';
 
 import 'css_background.dart';
@@ -75,7 +73,7 @@ void paintDecor(
   if (gap == null) return drawBorders(canvas, ink, style, shape);
   canvas
     ..save()
-    ..clipRect(gap, clipOp: ui.ClipOp.difference);
+    ..clipRect(gap, clipOp: .difference);
   drawBorders(canvas, ink, style, shape);
   canvas.restore();
 }
@@ -90,7 +88,7 @@ EdgeInsets? _hiddenEdge(CssStyle style) {
     if (line == 'double' && width < 5 * style.zoom) return null;
     insets.add(width * (line == 'double' ? 1 / 6 : 1 / 2));
   }
-  return EdgeInsets.fromLTRB(insets[0], insets[1], insets[2], insets[3]);
+  return .fromLTRB(insets[0], insets[1], insets[2], insets[3]);
 }
 
 void paintOutline(Canvas canvas, AppInk ink, Rect rect, Box box) {

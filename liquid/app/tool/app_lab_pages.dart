@@ -74,7 +74,7 @@ Future<_Json> _judged(_Json job) async {
         final width,
         final height,
       ])
-        Rect.fromLTWH(x, y, width, height),
+        .fromLTWH(x, y, width, height),
   ];
   final lines = [
     for (final element in want.page.elements) ...element.lines,
@@ -275,11 +275,11 @@ Future<void> _write(String path, _Shot shot) async {
       strip.bytes,
       strip.width,
       strip.height,
-      ui.PixelFormat.rgba8888,
+      .rgba8888,
       done.complete,
     );
     final image = await done.future;
-    final png = await image.toByteData(format: ui.ImageByteFormat.png);
+    final png = await image.toByteData(format: .png);
     image.dispose();
     File('$path.$index.png').writeAsBytesSync(png!.buffer.asUint8List());
   }
@@ -359,20 +359,19 @@ Future<List<Bitmap>> _strips(GlobalKey key, double width, double height) async {
     for (var top = 0.0; top < high; top += _strip)
       await _bitmap(
         await frame.held.taken(
-          Rect.fromLTWH(0, top, width, math.min(_strip.toDouble(), high - top)),
+          .fromLTWH(0, top, width, math.min(_strip.toDouble(), high - top)),
         ),
       ),
   ];
 }
 
-class _Frame extends SingleChildRenderObjectWidget {
-  const _Frame({super.key, super.child});
-
+class const _Frame({super.key, super.child})
+    extends SingleChildRenderObjectWidget {
   @override
   RenderObject createRenderObject(BuildContext context) => _RenderFrame();
 }
 
-final class _RenderFrame extends RenderRepaintBoundary {
+final class _RenderFrame() extends RenderRepaintBoundary {
   _FrameLayer get held => layer! as _FrameLayer;
 
   @override
@@ -380,7 +379,7 @@ final class _RenderFrame extends RenderRepaintBoundary {
       oldLayer ?? _FrameLayer();
 }
 
-final class _FrameLayer extends OffsetLayer {
+final class _FrameLayer() extends OffsetLayer {
   Rect? _area;
 
   Future<ui.Image> taken(Rect area) async {
@@ -403,25 +402,18 @@ final class _FrameLayer extends OffsetLayer {
   }
 }
 
-class _Page extends StatelessWidget {
-  const _Page({
-    super.key,
-    required this.frame,
-    required this.app,
-    required this.width,
-    required this.dark,
-  });
-
-  final GlobalKey frame;
-  final AppView app;
-  final double width;
-  final bool dark;
-
+class const _Page({
+  super.key,
+  required final GlobalKey frame,
+  required final AppView app,
+  required final double width,
+  required final bool dark,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MaterialApp(
     debugShowCheckedModeBanner: false,
-    theme: liquidTheme(dark ? Brightness.dark : Brightness.light),
-    themeAnimationDuration: Duration.zero,
+    theme: liquidTheme(dark ? .dark : .light),
+    themeAnimationDuration: .zero,
     builder: (context, child) => MediaQuery(
       data: MediaQuery.of(context).copyWith(
         size: Size(width, _screen),
@@ -433,7 +425,7 @@ class _Page extends StatelessWidget {
     home: TickerMode(
       enabled: false,
       child: OverflowBox(
-        alignment: Alignment.topLeft,
+        alignment: .topLeft,
         minWidth: width,
         maxWidth: width,
         minHeight: _screen,

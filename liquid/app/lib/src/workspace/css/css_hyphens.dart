@@ -9,13 +9,13 @@ const _languages = 100;
 const _edge = 2;
 const _kept = 4000;
 
-abstract interface class Hyphens {
+abstract interface class Hyphens() {
   static final Hyphens system = Platform.isMacOS ? _AppleHyphens() : _None();
 
   List<int> of(String word, String language);
 }
 
-final class _None implements Hyphens {
+final class _None() implements Hyphens {
   @override
   List<int> of(String word, String language) => const [];
 }
@@ -32,7 +32,7 @@ typedef _NativeKnows = Uint8 Function(Pointer<Void>);
 typedef _Free = void Function(Pointer<Void>);
 typedef _NativeFree = Void Function(Pointer<Void>);
 
-final class _Range extends Struct {
+final class _Range() extends Struct {
   @Long()
   external int from;
   @Long()
@@ -56,7 +56,7 @@ typedef _NativeBefore = Long Function(
   Pointer<Uint32>,
 );
 
-final class _AppleHyphens implements Hyphens {
+final class _AppleHyphens() implements Hyphens {
   final _system = DynamicLibrary.process();
   final _locales = <String, Pointer<Void>>{};
   final _known = <(String, String), List<int>>{};

@@ -9,6 +9,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../media_type.dart';
 import '../menu.dart';
 import '../rust/api/media.dart';
 import '../rust/api/workspace.dart';
@@ -37,10 +38,10 @@ class MediaSource {
   final int size;
 }
 
-abstract final class MediaPlatform {
+abstract final class MediaPlatform() {
   static Future<List<MediaSource>> Function() pickFiles = () async => [
     for (final file in await openFiles())
-      MediaSource.file(file.name, file.path, await fileSize(file.path)),
+      .file(file.name, file.path, await fileSize(file.path)),
   ];
 
   static Future<int> Function(String path) fileSize = (path) =>
@@ -50,25 +51,6 @@ abstract final class MediaPlatform {
       (await getSaveLocation(suggestedName: name))?.path;
 }
 
-const _mediaTypes = {
-  'png': 'image/png',
-  'jpg': 'image/jpeg',
-  'jpeg': 'image/jpeg',
-  'gif': 'image/gif',
-  'webp': 'image/webp',
-  'bmp': 'image/bmp',
-  'heic': 'image/heic',
-  'pdf': 'application/pdf',
-  'txt': 'text/plain',
-  'csv': 'text/csv',
-  'md': 'text/markdown',
-  'eml': 'message/rfc822',
-  'zip': 'application/zip',
-  'mov': 'video/quicktime',
-  'mp4': 'video/mp4',
-  'mp3': 'audio/mpeg',
-};
-
 const _shownImages = {
   'image/png',
   'image/jpeg',
@@ -76,13 +58,6 @@ const _shownImages = {
   'image/webp',
   'image/bmp',
 };
-
-String _extension(String name) {
-  final dot = name.lastIndexOf('.');
-  return dot <= 0 ? '' : name.substring(dot + 1).toLowerCase();
-}
-
-String mediaTypeOf(String name) => _mediaTypes[_extension(name)] ?? '';
 
 String sizeLabel(int bytes) {
   const units = ['bytes', 'KB', 'MB', 'GB', 'TB'];
@@ -98,19 +73,12 @@ String sizeLabel(int bytes) {
 }
 
 String kindLabel(String name, String mediaType) {
-  final extension = _extension(name).toUpperCase();
+  final extension = fileExtension(name).toUpperCase();
   if (extension.isEmpty) return 'File';
   return mediaType.startsWith('image/') ? '$extension image' : extension;
 }
 
-class PendingUpload {
-  PendingUpload(this.name, this.size, this.after);
-
-  final String name;
-  final int size;
-
-  final String? after;
-
+class PendingUpload(final String name, final int size, final String? after) {
   final written = ValueNotifier<int>(0);
 }
 
@@ -127,7 +95,7 @@ Future<List<MediaSource>> sourcesOfPaths(
   for (final path in paths) {
     try {
       sources.add(
-        MediaSource.file(
+        .file(
           path.split(Platform.pathSeparator).last,
           path,
           await MediaPlatform.fileSize(path),
@@ -226,7 +194,7 @@ Future<String?> addMedia(
       );
       final added = await views.write(
         mutation(
-          BridgeMutationKind.addMediaBlock,
+          .addMediaBlock,
           page: views.page,
           after: follows,
           text: source.name,
@@ -247,12 +215,11 @@ Future<String?> addMedia(
   return first;
 }
 
-class UploadBar extends StatelessWidget {
-  const UploadBar(this.upload, {super.key, required this.width});
-
-  final PendingUpload upload;
-  final double width;
-
+class const UploadBar(
+  final PendingUpload upload, {
+  super.key,
+  required final double width,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -265,25 +232,22 @@ class UploadBar extends StatelessWidget {
           minHeight: 4,
           color: ws.accent,
           backgroundColor: ws.border,
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
+          borderRadius: .circular(WsMetrics.radius),
         ),
       ),
     );
   }
 }
 
-class UploadRow extends StatelessWidget {
-  const UploadRow(this.upload, {super.key});
-
-  final PendingUpload upload;
-
+class const UploadRow(final PendingUpload upload, {super.key})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return _FileLine(
       name: upload.name,
       trailing: Row(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: .min,
         children: [
           ValueListenableBuilder(
             valueListenable: upload.written,
@@ -300,18 +264,16 @@ class UploadRow extends StatelessWidget {
   }
 }
 
-class _FileLine extends StatelessWidget {
-  const _FileLine({required this.name, required this.trailing});
-
-  final String name;
-  final Widget trailing;
-
+class const _FileLine({
+  required final String name,
+  required final Widget trailing,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Container(
-      margin: const EdgeInsets.symmetric(vertical: WsMetrics.space1),
-      padding: const EdgeInsets.fromLTRB(
+      margin: const .symmetric(vertical: WsMetrics.space1),
+      padding: const .fromLTRB(
         WsMetrics.space2,
         WsMetrics.space2,
         WsMetrics.space3,
@@ -323,7 +285,7 @@ class _FileLine extends StatelessWidget {
           Container(
             width: 24,
             height: 24,
-            alignment: Alignment.center,
+            alignment: .center,
             decoration: roundedBox(ws.subtle),
             child: Icon(LucideIcons.file, size: 14, color: ws.textMuted),
           ),
@@ -332,7 +294,7 @@ class _FileLine extends StatelessWidget {
             child: Text(
               name,
               maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+              overflow: .ellipsis,
               style: uiStyle(ws.text),
             ),
           ),
@@ -344,21 +306,17 @@ class _FileLine extends StatelessWidget {
   }
 }
 
-class MediaBlock extends PageBlock {
-  const MediaBlock({
-    super.key,
-    required super.views,
-    required super.view,
-    this.readsFiles = true,
-  });
-
-  final bool readsFiles;
-
+class const MediaBlock({
+  super.key,
+  required super.views,
+  required super.view,
+  final bool readsFiles = true,
+}) extends PageBlock {
   @override
   State<MediaBlock> createState() => _MediaBlockState();
 }
 
-class _MediaBlockState extends State<MediaBlock> {
+class _MediaBlockState() extends State<MediaBlock> {
   BridgeMedia? _media;
 
   (Uint8List, Size)? _image;
@@ -400,11 +358,7 @@ class _MediaBlockState extends State<MediaBlock> {
     final BridgeMedia? media;
     try {
       media = (await _state.read(
-        query(
-          BridgeQueryKind.media,
-          page: widget.views.page,
-          block: widget.view.block,
-        ),
+        query(.media, page: widget.views.page, block: widget.view.block),
       )).media;
     } on Object catch (error) {
       _report(error);
@@ -489,19 +443,19 @@ class _MediaBlockState extends State<MediaBlock> {
           final width = math.min(pixels.width, constraints.maxWidth);
           final ratio = MediaQuery.devicePixelRatioOf(context);
           return Align(
-            alignment: Alignment.centerLeft,
+            alignment: .centerLeft,
             child: Stack(
-              clipBehavior: Clip.none,
+              clipBehavior: .none,
               children: [
                 ClipRRect(
-                  borderRadius: BorderRadius.circular(WsMetrics.radius),
+                  borderRadius: .circular(WsMetrics.radius),
                   child: Image.memory(
                     bytes,
                     key: const Key('media image'),
                     width: width,
                     height: width * pixels.height / pixels.width,
                     cacheWidth: (width * ratio).round(),
-                    fit: BoxFit.contain,
+                    fit: .contain,
                     gaplessPlayback: true,
                   ),
                 ),
@@ -531,7 +485,7 @@ class _MediaBlockState extends State<MediaBlock> {
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: WsMetrics.space1),
+        padding: const .symmetric(vertical: WsMetrics.space1),
         child: Stack(
           children: [
             shown,
@@ -560,25 +514,18 @@ class _MediaBlockState extends State<MediaBlock> {
   }
 }
 
-class MediaDropZone extends StatefulWidget {
-  const MediaDropZone({
-    super.key,
-    required this.views,
-    required this.view,
-    required this.index,
-    required this.child,
-  });
-
-  final PageViews views;
-  final BridgeView view;
-  final int index;
-  final Widget child;
-
+class const MediaDropZone({
+  super.key,
+  required final PageViews views,
+  required final BridgeView view,
+  required final int index,
+  required final Widget child,
+}) extends StatefulWidget {
   @override
   State<MediaDropZone> createState() => _MediaDropZoneState();
 }
 
-class _MediaDropZoneState extends State<MediaDropZone> {
+class _MediaDropZoneState() extends State<MediaDropZone> {
   bool? _above;
 
   bool _isAbove(Offset at) => at.dy < (context.size?.height ?? 0) / 2;
@@ -643,7 +590,7 @@ class _MediaDropZoneState extends State<MediaDropZone> {
       onDragExited: (_) => _leave(),
       onDragDone: (details) => unawaited(_drop(details)),
       child: Stack(
-        clipBehavior: Clip.none,
+        clipBehavior: .none,
         children: [
           widget.child,
           if (above != null)

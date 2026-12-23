@@ -24,7 +24,7 @@ void paintFiltered(
     'filterUnits',
     space.bounds,
     space.view,
-    const Rect.fromLTWH(-0.1, -0.1, 1.2, 1.2),
+    const .fromLTWH(-0.1, -0.1, 1.2, 1.2),
   );
   if (region.isEmpty || !region.isFinite) return;
   _SvgFilter(canvas, ink, region, space.view, source).paint(filter);
@@ -32,14 +32,13 @@ void paintFiltered(
 
 typedef _Result = ({VoidCallback draw, bool? linear});
 
-final class _SvgFilter {
-  _SvgFilter(this.canvas, this.ink, this.region, this.view, this.source);
-
-  final Canvas canvas;
-  final AppInk ink;
-  final Rect region;
-  final Rect view;
-  final VoidCallback source;
+final class _SvgFilter(
+  final Canvas canvas,
+  final AppInk ink,
+  final Rect region,
+  final Rect view,
+  final VoidCallback source,
+) {
   final _named = <String, _Result>{};
   _Result? _last;
 
@@ -49,11 +48,7 @@ final class _SvgFilter {
   );
   late final _Result _alpha = (
     draw: () => _layer(
-      Paint()
-        ..colorFilter = const ColorFilter.mode(
-          Color(0xff000000),
-          BlendMode.srcIn,
-        ),
+      Paint()..colorFilter = const .mode(Color(0xff000000), .srcIn),
       source,
     ),
     linear: null,
@@ -82,7 +77,7 @@ final class _SvgFilter {
     if (_last case final last?) _in(last, false)();
   }
 
-  Rect _areaOf(Box step) => Rect.fromLTWH(
+  Rect _areaOf(Box step) => .fromLTWH(
     lengthOf(step.props['x'] ?? region.left, view.width),
     lengthOf(step.props['y'] ?? region.top, view.height),
     lengthOf(step.props['width'] ?? region.width, view.width),
@@ -102,8 +97,8 @@ final class _SvgFilter {
       : () => _layer(
           Paint()
             ..colorFilter = linear
-                ? const ColorFilter.srgbToLinearGamma()
-                : const ColorFilter.linearToSrgbGamma(),
+                ? const .srgbToLinearGamma()
+                : const .linearToSrgbGamma(),
           result.draw,
         );
 
@@ -122,7 +117,7 @@ final class _SvgFilter {
       case 'feOffset':
         return () => _moved(step, input);
       case 'feDropShadow':
-        final colour = ColorFilter.mode(_flood(step, linear), BlendMode.srcIn);
+        final colour = ColorFilter.mode(_flood(step, linear), .srcIn);
         return () {
           _blurred(
             step,
@@ -217,7 +212,7 @@ Color _flood(Box step, bool linear) {
       : part <= 0.04045
       ? part / 12.92
       : math.pow((part + 0.055) / 1.055, 2.4).toDouble();
-  return Color.from(
+  return .from(
     alpha: colour.a * step.style.n('flood-opacity', 1),
     red: light(colour.r),
     green: light(colour.g),
@@ -235,13 +230,13 @@ ColorFilter? _matrix(Box step) {
     case 'hueRotate':
       return colourFilter('hue-rotate', values.firstOrNull ?? 0);
     case 'luminanceToAlpha':
-      return ColorFilter.matrix([
+      return .matrix([
         for (var i = 0; i < 15; i++) 0,
         ...[0.2125, 0.7154, 0.0721, 0, 0],
       ]);
   }
   if (values.length != 20) return null;
-  return ColorFilter.matrix([
+  return .matrix([
     for (final (at, value) in values.indexed) at % 5 == 4 ? value * 255 : value,
   ]);
 }

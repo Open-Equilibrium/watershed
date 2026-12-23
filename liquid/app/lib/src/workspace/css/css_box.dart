@@ -17,7 +17,14 @@ import 'css_style.dart';
 import 'css_table.dart';
 import 'css_value.dart';
 
-enum PieceKind { text, atomic, float, open, close, spot }
+enum PieceKind() {
+  text,
+  atomic,
+  float,
+  open,
+  close,
+  spot,
+}
 
 final class Piece {
   const Piece(this.kind, this.host, {this.text = '', this.edge = true})
@@ -31,19 +38,19 @@ final class Piece {
       edge = true;
 
   const Piece.atomic(this.host)
-    : kind = PieceKind.atomic,
+    : kind = .atomic,
       text = '\ufffc',
       joints = const [],
       edge = true;
 
   const Piece.float(this.host)
-    : kind = PieceKind.float,
+    : kind = .float,
       text = '',
       joints = const [],
       edge = true;
 
   const Piece.spot(this.host)
-    : kind = PieceKind.spot,
+    : kind = .spot,
       text = '',
       joints = const [],
       edge = false;
@@ -54,14 +61,14 @@ final class Piece {
   final List<int> joints;
   final bool edge;
 
-  bool get atomic => kind == PieceKind.atomic;
+  bool get atomic => kind == .atomic;
 
-  bool get holds => atomic || kind == PieceKind.float;
+  bool get holds => atomic || kind == .float;
 
   bool get leans =>
-      kind == PieceKind.spot &&
+      kind == .spot &&
       (host.base.display.startsWith('inline') || host.parent!.flat);
-  bool get fills => atomic || kind == PieceKind.text;
+  bool get fills => atomic || kind == .text;
 
   CssStyle get style => atomic ? host.parent!.style : host.style;
 }
@@ -70,14 +77,15 @@ typedef Window = ({double from, double view, double tall});
 
 typedef CrossedRoom = ({double? along, double? across, EdgeInsets padding});
 
-final class Box {
-  Box(this.tag, this.props, this.base, {this.id, this.pieces}) : style = base;
+final class Box(
+  final String tag,
+  final Json props,
+  var CssStyle base, {
+  final int? id,
+  final List<Piece>? pieces,
+}) {
+  this : style = base;
 
-  final String tag;
-  final Json props;
-  final int? id;
-  final List<Piece>? pieces;
-  CssStyle base;
   CssStyle style;
   CssStyle? placeholder;
   int sensitive = 0;
@@ -100,13 +108,13 @@ final class Box {
 
   int node = -1;
   Box? anchor;
-  Offset pos = Offset.zero;
-  Size size = Size.zero;
-  Size content = Size.zero;
-  EdgeInsets border = EdgeInsets.zero;
-  EdgeInsets padding = EdgeInsets.zero;
-  EdgeInsets inset = EdgeInsets.zero;
-  Offset scroll = Offset.zero;
+  Offset pos = .zero;
+  Size size = .zero;
+  Size content = .zero;
+  EdgeInsets border = .zero;
+  EdgeInsets padding = .zero;
+  EdgeInsets inset = .zero;
+  Offset scroll = .zero;
   double bar = 0;
   BoxLayout? layout;
 
@@ -114,7 +122,7 @@ final class Box {
   InlineLines? lines;
   Motion? motion;
   RenderBox? child;
-  Offset childPlace = Offset.zero;
+  Offset childPlace = .zero;
   (ui.Picture, bool)? drawing;
   CanvasBitmap? bitmap;
   Object? shapeCache;
@@ -147,7 +155,7 @@ final class Box {
       'min-height',
     ].any((name) => !const [null, 'auto', 0].contains(style.map[name]));
     final last = flow.last;
-    return EdgeInsets.only(
+    return .only(
       top: edge.top > 0 ? 0 : math.max(0, flow.first.pos.dy),
       bottom: edge.bottom > 0 || sized
           ? 0
@@ -160,7 +168,7 @@ final class Box {
   Rect get contentRect => padding.deflateRect(inner);
 
   Size get scrollRange => replaced
-      ? Size.zero
+      ? .zero
       : Size(
           math.max(0, content.width - inner.width),
           math.max(0, content.height - inner.height),

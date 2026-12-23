@@ -28,7 +28,7 @@ Rect portOf(Box scroller, [Size? view]) {
   final (style, size) = (scroller.style, view ?? scroller.inner.size);
   double pad(String side, double whole) =>
       math.max(0, resolve(style.map['scroll-padding-$side'], whole));
-  return Rect.fromLTRB(
+  return .fromLTRB(
     pad('left', size.width),
     pad('top', size.height),
     size.width - pad('right', size.width),
@@ -38,7 +38,7 @@ Rect portOf(Box scroller, [Size? view]) {
 
 Rect _spread(Box box, Rect rect) {
   double by(String side) => box.style.n('scroll-margin-$side');
-  return Rect.fromLTRB(
+  return .fromLTRB(
     rect.left - by('left'),
     rect.top - by('top'),
     rect.right + by('right'),
@@ -48,7 +48,7 @@ Rect _spread(Box box, Rect rect) {
 
 Rect pagedArea(Box box, Rect place, Box root, Size view) {
   final (area, port) = (_spread(box, place), portOf(root, view));
-  return Rect.fromLTRB(
+  return .fromLTRB(
     area.left - port.left,
     area.top - port.top,
     area.right + view.width - port.right,
@@ -91,8 +91,8 @@ double? _aligned(String how, _Line line, double wanted) {
   return at.toDouble().clamp(line.least, line.most);
 }
 
-final class _Areas {
-  _Areas(this.scroller) {
+final class _Areas(final Box scroller) {
+  this {
     void visit(Box box) {
       for (final child in box.children) {
         if (child.isText) continue;
@@ -110,7 +110,6 @@ final class _Areas {
     visit(scroller);
   }
 
-  final Box scroller;
   final all = <(Box, Rect)>[];
   late final Rect port = portOf(scroller);
 

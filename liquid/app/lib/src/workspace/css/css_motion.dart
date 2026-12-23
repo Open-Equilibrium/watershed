@@ -81,23 +81,14 @@ Object? _startOf(CssStyle style, String name) {
   return null;
 }
 
-final class _Transition {
-  _Transition(
-    this.name,
-    this.from,
-    this.to,
-    this.start,
-    this.length,
-    this.curve,
-  );
-
-  final String name;
-  final Object? from;
-  final Object? to;
-  final double start;
-  final double length;
-  final Object? curve;
-
+final class _Transition(
+  final String name,
+  final Object? from,
+  final Object? to,
+  final double start,
+  final double length,
+  final Object? curve,
+) {
   bool over(double now) => now >= start + length;
 
   Object? at(double now) => now <= start
@@ -107,7 +98,7 @@ final class _Transition {
 
 typedef Milestone = ({String on, String name, double time});
 
-final class Motion {
+final class Motion() {
   final _transitions = <String, _Transition>{};
   final _started = <String, double>{};
   final _turns = <String, int>{};
@@ -184,7 +175,7 @@ final class Motion {
         continue;
       }
       final passed = now - (_started[name] ??= now);
-      _animate(base, index, still ? double.maxFinite : passed, over);
+      _animate(base, index, still ? .maxFinite : passed, over);
     }
     _last = now;
     touched = over.keys.toSet();

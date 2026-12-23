@@ -39,6 +39,7 @@ impl BridgeResource {
             | Kind::Tables
             | Kind::Apps
             | Kind::Automations
+            | Kind::Starts
             | Kind::Roles
             | Kind::Proposals
             | Kind::Reviews
@@ -60,6 +61,7 @@ impl BridgeResource {
             Changed::Apps => (Kind::Apps, None, None, None),
             Changed::App(app) => (Kind::App, None, None, Some(app)),
             Changed::Automations => (Kind::Automations, None, None, None),
+            Changed::Starts => (Kind::Starts, None, None, None),
             Changed::Roles => (Kind::Roles, None, None, None),
             Changed::Proposals => (Kind::Proposals, None, None, None),
             Changed::Reviews => (Kind::Reviews, None, None, None),

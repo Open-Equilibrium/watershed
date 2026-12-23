@@ -1,14 +1,14 @@
 import 'dart:math' as math;
 import 'dart:ui';
 
-final class Reach {
-  double _left = double.infinity;
-  double _top = double.infinity;
-  double _right = double.negativeInfinity;
-  double _bottom = double.negativeInfinity;
+final class Reach() {
+  double _left = .infinity;
+  double _top = .infinity;
+  double _right = .negativeInfinity;
+  double _bottom = .negativeInfinity;
 
   Rect get box =>
-      _left <= _right ? Rect.fromLTRB(_left, _top, _right, _bottom) : Rect.zero;
+      _left <= _right ? .fromLTRB(_left, _top, _right, _bottom) : .zero;
 
   void _take(double x, double y) {
     _left = math.min(_left, x);

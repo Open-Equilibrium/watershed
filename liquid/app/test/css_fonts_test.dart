@@ -215,7 +215,7 @@ void main() {
           text: 'mill',
           style: TextStyle(fontFamily: family, fontSize: 20),
         ),
-        textDirection: TextDirection.ltr,
+        textDirection: .ltr,
       )..layout();
       return painter.width;
     }

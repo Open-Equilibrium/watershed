@@ -29,7 +29,7 @@ Box? _hit(List<Box> shapes, Offset at, Rect view) {
       local = MatrixUtils.transformPoint(inverse, at);
     }
     if (box.style.clip.isNotEmpty) {
-      final bounds = boundsOf(box, view) ?? Rect.zero;
+      final bounds = boundsOf(box, view) ?? .zero;
       final cut = drawnClip(box, bounds, view);
       if (cut != null && !cut.worded && !cut.path.contains(local)) continue;
     }

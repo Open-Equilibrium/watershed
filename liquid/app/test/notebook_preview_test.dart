@@ -228,7 +228,7 @@ void main() {
     addTearDown(() => NotebookPreview.htmlView = (_, _) => const SizedBox());
     Future<void> show(String text, int size) => tester.pumpWidget(
       MaterialApp(
-        theme: liquidTheme(Brightness.light),
+        theme: liquidTheme(.light),
         home: Scaffold(
           body: NotebookPreview(key: ValueKey(size), text: text, size: size),
         ),

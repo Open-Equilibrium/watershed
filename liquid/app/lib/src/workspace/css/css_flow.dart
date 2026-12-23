@@ -16,13 +16,12 @@ import 'css_wrap.dart';
 
 typedef HostAt = InlineHost Function(double width);
 
-final class TextFlow {
-  TextFlow(this.box, this.shaper, this.hostAt, this.basis);
-
-  final Box box;
-  final TextShaper shaper;
-  final HostAt hostAt;
-  final double basis;
+final class TextFlow(
+  final Box box,
+  final TextShaper shaper,
+  final HostAt hostAt,
+  final double basis,
+) {
   late final _units = unitsOf(box.pieces!, shaper, _base);
   final _placed = <double, InlineLines>{};
   List<Band>? around;
@@ -30,13 +29,13 @@ final class TextFlow {
 
   late final _floats = [
     for (final piece in box.pieces!)
-      if (piece.kind == PieceKind.float) piece.host,
+      if (piece.kind == .float) piece.host,
   ];
 
   CssStyle get _base => box.parent!.style;
 
   late final double widest = _floats.fold(
-    _wide(double.infinity),
+    _wide(.infinity),
     (sum, box) => sum + hostAt(maxContent).atomic(box).size.width,
   );
 
@@ -96,7 +95,7 @@ final class TextFlow {
       if (!piece.edge) return 0;
       final (:margin, :border, :padding) = host.sides(piece.host);
       final all = margin + border + padding;
-      final starts = piece.kind == PieceKind.open;
+      final starts = piece.kind == .open;
       return starts != piece.style.rtl ? all.left : all.right;
     },
     _units,
@@ -145,14 +144,14 @@ final class TextFlow {
   }
 }
 
-final class _Wrapped {
-  _Wrapped(this.flow, this.width, List<Band> bands, this.heights)
-    : beside = Beside(width, bands),
-      host = flow.hostAt(width);
+final class _Wrapped(
+  final TextFlow flow,
+  final double width,
+  List<Band> bands,
+  final List<double> heights,
+) {
+  this : beside = Beside(width, bands), host = flow.hostAt(width);
 
-  final TextFlow flow;
-  final double width;
-  final List<double> heights;
   final InlineHost host;
   late final indent = resolve(flow._base.map['text-indent'], width);
   Beside beside;
@@ -203,7 +202,7 @@ final class _Wrapped {
           waiting.add(piece);
           return room;
         }
-        undo.add((at, Beside.of(beside)));
+        undo.add((at, .of(beside)));
         _place(piece, top);
         return _room(top, tall);
       });
@@ -225,13 +224,13 @@ final class _Wrapped {
     final base = flow._base;
     final pretty = base.str('text-wrap-style') == 'pretty';
     if (!pretty || base.nowrap || !beside.plain(top)) return null;
-    final narrow = beside.narrow(top, double.maxFinite);
+    final narrow = beside.narrow(top, .maxFinite);
     for (final unit in breaker.after(start)) {
       final piece = flow.box.pieces![unit.piece];
       final aligned = piece.style.map['vertical-align'] ?? 'baseline';
-      final lifted = piece.kind == PieceKind.open && aligned != 'baseline';
+      final lifted = piece.kind == .open && aligned != 'baseline';
       if (narrow && (piece.atomic || lifted)) return null;
-      if (piece.kind == PieceKind.float && !_done(unit.piece)) return null;
+      if (piece.kind == .float && !_done(unit.piece)) return null;
     }
     final tall = flow.shaper.lineHeight(base);
     double room(int line) => narrow ? _room(top + line * tall, tall) : width;

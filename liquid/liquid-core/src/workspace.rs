@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use automerge::transaction::Transactable;
 use automerge::{ActorId, AutoCommit, ROOT};
@@ -6,12 +6,13 @@ use automerge::{ActorId, AutoCommit, ROOT};
 use crate::app::{AppRuntime, AppRuntimeSource, Hosted};
 use crate::history::Header;
 use crate::id::{random_bytes, taken};
+use crate::link_index;
 use crate::model::{self, AREAS, NAME, OWNER, PAGES, TABLES};
 use crate::order::Order;
 use crate::store::{Store, Write};
 use crate::{
     Action, ActionId, Actor, AreaId, BlockId, Changed, Created, Document, Error, INDEX_VERSION,
-    IndexWrite, Operation, Origin, PageId, Permission, PersonId, SourceId, database,
+    IndexWrite, Operation, Origin, PageId, Permission, PersonId, RowId, SourceId, database,
 };
 
 pub const MAX_DEVICE_KEY: usize = 256;
@@ -33,6 +34,8 @@ pub struct Workspace<S: Store> {
     pub(crate) host_epoch: u64,
     pub(crate) checks: crate::app_checks::Checks,
     pub(crate) page_bytes: usize,
+    pub(crate) row_pages: HashMap<PageId, (BlockId, RowId)>,
+    pub(crate) pending: Vec<Write>,
 }
 
 pub(crate) struct Loaded {
@@ -41,6 +44,7 @@ pub(crate) struct Loaded {
     pub(crate) bytes: usize,
     pub(crate) order: Option<Order>,
     pub(crate) databases: HashMap<BlockId, database::Index>,
+    pub(crate) begun: Option<Vec<u8>>,
 }
 
 impl Loaded {
@@ -51,6 +55,7 @@ impl Loaded {
             bytes: 0,
             order: None,
             databases: HashMap::new(),
+            begun: None,
         }
     }
 }
@@ -149,6 +154,7 @@ impl<S: Store> Workspace<S> {
             heads: Vec::new(),
             at: 0,
             approver: None,
+            quiet: false,
         };
         this.record(
             action,
@@ -174,6 +180,8 @@ impl<S: Store> Workspace<S> {
             host_epoch: 0,
             checks: crate::app_checks::Checks::default(),
             page_bytes: crate::MAX_PAGE_BYTES,
+            row_pages: HashMap::new(),
+            pending: Vec::new(),
         })
     }
 
@@ -182,9 +190,12 @@ impl<S: Store> Workspace<S> {
         let owner = model::string(this.doc(&Document::Workspace)?, &ROOT, OWNER)
             .ok_or_else(|| Error::Document("the Workspace document names no owner".into()))?;
         this.owner = PersonId::new(owner);
-        this.migrate_links().ok();
-        this.migrate_sets().ok();
-        this.ensure_index().ok();
+        this.scanning(|w| {
+            w.migrate_links().ok();
+            w.migrate_sets().ok();
+            w.ensure_index()
+        })
+        .ok();
         this.drop_hostless_agent_grants().ok();
         this.deny_hostless_proposals().ok();
         Ok(this)
@@ -255,9 +266,62 @@ impl<S: Store> Workspace<S> {
     }
 
     pub fn retain_loaded(&mut self, mut keep: impl FnMut(&Document) -> bool) {
+        let mut kept: HashSet<BlockId> = HashSet::new();
+        let mut others: Vec<BlockId> = Vec::new();
         self.docs.retain(|document, _| {
-            matches!(document, Document::Workspace | Document::Area(_)) || keep(document)
+            let keeps =
+                matches!(document, Document::Workspace | Document::Area(_)) || keep(document);
+            match document {
+                Document::Table(table) if keeps => kept.insert(table.clone()),
+                Document::Table(table) => {
+                    others.push(table.clone());
+                    return true;
+                }
+                _ => false,
+            };
+            keeps
         });
+        if !kept.is_empty()
+            && !others.is_empty()
+            && let Some(workspace) = self.docs.get(&Document::Workspace)
+        {
+            let linking: HashSet<BlockId> = kept
+                .iter()
+                .flat_map(|table| link_index::linkers(&workspace.doc, table))
+                .collect();
+            others.retain(|table| {
+                !linking.contains(table)
+                    && !link_index::linkers(&workspace.doc, table)
+                        .iter()
+                        .any(|linker| kept.contains(linker))
+            });
+        }
+        for table in others {
+            self.docs.remove(&Document::Table(table));
+        }
+    }
+
+    pub(crate) fn visiting<T, E>(
+        &mut self,
+        document: Document,
+        read: impl FnOnce(&mut Self) -> Result<T, E>,
+    ) -> Result<T, E> {
+        let loaded = self.docs.contains_key(&document);
+        let found = read(self);
+        if !loaded {
+            self.docs.remove(&document);
+        }
+        found
+    }
+
+    pub(crate) fn scanning<T, E>(
+        &mut self,
+        read: impl FnOnce(&mut Self) -> Result<T, E>,
+    ) -> Result<T, E> {
+        let loaded: HashSet<Document> = self.docs.keys().cloned().collect();
+        let found = read(self);
+        self.retain_loaded(|document| loaded.contains(document));
+        found
     }
 
     pub(crate) fn page(&mut self, page: &PageId) -> Result<(&mut AutoCommit, &mut Order), Error> {
@@ -286,18 +350,15 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn doc(&mut self, document: &Document) -> Result<&mut AutoCommit, Error> {
         if !self.docs.contains_key(document) {
             let chunks = self.store.chunks(document)?;
-            if chunks.is_empty() {
-                return Err(Error::NotFound);
-            }
-            let bytes = chunks.iter().map(Vec::len).sum();
-            let doc = model::load(&chunks.concat(), &self.device)?;
-            self.docs.insert(
-                document.clone(),
-                Loaded {
-                    bytes,
-                    ..Loaded::new(doc, chunks.len())
+            let loaded = match document {
+                _ if !chunks.is_empty() => Loaded {
+                    bytes: chunks.iter().map(Vec::len).sum(),
+                    ..Loaded::new(model::load(&chunks.concat(), &self.device)?, chunks.len())
                 },
-            );
+                Document::Page(page) => self.unwritten_row_page(page)?,
+                _ => return Err(Error::NotFound),
+            };
+            self.docs.insert(document.clone(), loaded);
         }
         Ok(&mut self.docs.get_mut(document).expect("loaded above").doc)
     }
@@ -318,7 +379,9 @@ impl<S: Store> Workspace<S> {
         let Some(id) = requested else {
             return new();
         };
-        if self.store.chunks(&document(id.clone()))?.is_empty() {
+        let document = document(id.clone());
+        let held = matches!(&document, Document::Page(page) if self.row_pages.contains_key(page));
+        if !held && self.store.chunks(&document)?.is_empty() {
             Ok(id.clone())
         } else {
             Err(taken())
@@ -326,15 +389,26 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn area_of(&mut self, page: &PageId) -> Result<AreaId, Error> {
+        if self.row_pages.contains_key(page) {
+            return self.area_of_row_page(page);
+        }
+        let mut unread = None;
         for area in model::areas(self.doc(&Document::Workspace)?) {
-            let Ok(area_doc) = self.doc(&Document::Area(area.id.clone())) else {
-                continue;
-            };
-            if model::live(area_doc, PAGES, page.as_str()).is_some() {
-                return Ok(area.id);
+            match self.doc(&Document::Area(area.id.clone())) {
+                Ok(doc) if model::live(doc, PAGES, page.as_str()).is_some() => return Ok(area.id),
+                Ok(_) | Err(Error::NotFound) => {}
+                Err(error) => unread = Some(error),
             }
         }
-        Err(Error::NotFound)
+        match (self.area_of_row_page(page), unread) {
+            (Err(Error::NotFound), Some(error)) => Err(error),
+            (found, _) => found,
+        }
+    }
+
+    fn area_of_row_page(&mut self, page: &PageId) -> Result<AreaId, Error> {
+        let table = self.table_of_row_page(page)?.ok_or(Error::NotFound)?;
+        self.live_table_area(&table)
     }
 
     pub(crate) fn table_doc(&mut self, table: &BlockId) -> Result<&mut AutoCommit, Error> {

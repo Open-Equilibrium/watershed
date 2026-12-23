@@ -129,10 +129,10 @@ Map<String, Object?>? keyMessage(KeyEvent event, {required int modifiers}) {
 const _clickTime = Duration(milliseconds: 500);
 const _clickSlop = 4.0;
 
-class ClickCounter {
+class ClickCounter() {
   String? _button;
-  Offset _at = Offset.zero;
-  Duration _time = Duration.zero;
+  Offset _at = .zero;
+  Duration _time = .zero;
   var _count = 0;
 
   int press(String button, Offset at, Duration time) {
@@ -156,7 +156,7 @@ String _button(int bits) => bits & kPrimaryButton != 0
     ? 'middle'
     : 'none';
 
-class MouseState {
+class MouseState() {
   final _clicks = ClickCounter();
   var _buttons = 0;
   var _count = 0;

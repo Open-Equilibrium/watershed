@@ -14,21 +14,20 @@ bool splitsDots(Box box, TextShaper shaper) {
 
 typedef AreaText = ({TextStyle style, TextStyle? hint, TextAlign side});
 
-final class AreaLines extends CustomPainter {
-  AreaLines(this.box, this.shaper, this.text, this.scroll, this.look)
-    : super(repaint: Listenable.merge([text, scroll]));
-
-  final Box box;
-  final TextShaper shaper;
-  final TextEditingController text;
-  final ScrollController scroll;
-  final AreaText look;
+final class AreaLines(
+  final Box box,
+  final TextShaper shaper,
+  final TextEditingController text,
+  final ScrollController scroll,
+  final AreaText look,
+) extends CustomPainter {
+  this : super(repaint: .merge([text, scroll]));
 
   TextPainter _set(String words, TextStyle style, CssStyle own) => TextPainter(
     text: shaper.written(words, own, style),
-    textDirection: box.style.rtl ? TextDirection.rtl : TextDirection.ltr,
+    textDirection: box.style.rtl ? .rtl : .ltr,
     textAlign: look.side,
-    strutStyle: StrutStyle.fromTextStyle(style, forceStrutHeight: true),
+    strutStyle: .fromTextStyle(style, forceStrutHeight: true),
   );
 
   @override
@@ -67,7 +66,7 @@ final class AreaLines extends CustomPainter {
             (seat + down).roundToDouble() -
                 seat -
                 here -
-                own.computeDistanceToActualBaseline(TextBaseline.alphabetic),
+                own.computeDistanceToActualBaseline(.alphabetic),
           ),
         )
         ..dispose();

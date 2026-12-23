@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/workspace/app_address.dart';
 import 'package:liquid/src/workspace/css/css_view.dart';
@@ -95,9 +94,9 @@ void main() {
     tester,
   ) async {
     final kit = await shown(tester);
-    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyEvent(.tab);
     await tester.pump();
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyDownEvent(.enter);
     if (kit.events('onClick').isEmpty) {
       final seq = (kit.events('onKeyDown').last['sent']! as Map)['seq'];
       kit.tell({'heard': seq});
@@ -105,11 +104,11 @@ void main() {
     await answered(kit);
     expect(find.text(_question), findsOne);
     await tester.pump(openDelay);
-    await tester.sendKeyRepeatEvent(LogicalKeyboardKey.enter);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyRepeatEvent(.enter);
+    await tester.sendKeyUpEvent(.enter);
     await tester.pumpAndSettle();
     expect(opened, isEmpty);
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(.enter);
     await tester.pumpAndSettle();
     expect((find.text(_question).evaluate().length, opened.length), (0, 0));
   });
@@ -151,8 +150,8 @@ void main() {
   ) async {
     var kit = await shown(tester);
     await tester.tapAt(link(tester));
-    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
-    pressLife = Duration.zero;
+    await tester.runAsync(() => Future<void>.delayed(.zero));
+    pressLife = .zero;
     addTearDown(() => pressLife = const Duration(seconds: 5));
     await answered(kit);
     expect(find.text(_question), findsNothing);

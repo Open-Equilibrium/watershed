@@ -16,14 +16,15 @@ const _fade = 0.25;
 const _pause = Duration(milliseconds: 100);
 const _landing = Duration(milliseconds: 500);
 
-final class CssScroll {
-  CssScroll(this.scene, {required this.moved, required this.scrolled}) {
+final class CssScroll(
+  final Scene scene, {
+  required final void Function() moved,
+  required final void Function(Box box) scrolled,
+}) {
+  this {
     scene.drifting = drifts;
   }
 
-  final Scene scene;
-  final void Function() moved;
-  final void Function(Box box) scrolled;
   final _gliding = <Object, Ticker>{};
   final _bars = <Object, Ticker>{};
   final _settling = <Object, Timer>{};

@@ -44,7 +44,7 @@ Size? fittedSize(Box box, TextShaper shaper, double known, double room) {
       text: words,
       style: style.text(shaper.ink.fonts, height: tall / style.fontSize),
     ),
-    textDirection: TextDirection.ltr,
+    textDirection: .ltr,
   )..layout(maxWidth: width + 0.01);
   final lines = math.max(1, painter.computeLineMetrics().length);
   painter.dispose();

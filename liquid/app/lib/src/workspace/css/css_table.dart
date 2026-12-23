@@ -8,7 +8,7 @@ import 'css_style.dart';
 import 'css_table_border.dart';
 import 'css_value.dart';
 
-abstract interface class BoxMaker {
+abstract interface class BoxMaker() {
   CssStyle styleOf(Json node);
   Box bare(Json node);
   Box whole(Json node);
@@ -38,16 +38,14 @@ int _count(Object? value, int most, [int least = 1]) => number(
   1,
 ).clamp(least, most).toInt();
 
-final class GridCell {
-  GridCell(this.box, this.grid, this.row, this.column, this.across, this.down);
-
-  final Box box;
-  final TableGrid grid;
-  final int row;
-  int column;
-  final int across;
-  final int down;
-
+final class GridCell(
+  final Box box,
+  final TableGrid grid,
+  final int row,
+  var int column,
+  final int across,
+  final int down,
+) {
   Iterable<Box> get behind sync* {
     if (grid.columns.elementAtOrNull(column) case final col?) {
       if (col.parent case final group? when !identical(group, grid.table)) {
@@ -61,10 +59,7 @@ final class GridCell {
   }
 }
 
-final class TableGrid {
-  TableGrid(this.table);
-
-  final Box table;
+final class TableGrid(final Box table) {
   var columns = <Box?>[];
   final rows = <Box>[];
   final cells = <GridCell>[];
@@ -150,11 +145,7 @@ final class TableGrid {
   );
 }
 
-final class TableMaker {
-  TableMaker(this.maker);
-
-  final BoxMaker maker;
-
+final class TableMaker(final BoxMaker maker) {
   Box anonymous(Box parent, List<Object?> children) {
     final table = _plain(parent.base, 'table');
     make(table, children);

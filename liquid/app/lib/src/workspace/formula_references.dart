@@ -1,6 +1,4 @@
-import '../rust/api/calculation.dart';
 import '../rust/api/database.dart';
-import '../rust/api/workspace.dart';
 import 'formula_text.dart';
 import 'link_cells.dart';
 import 'lookup.dart';
@@ -16,13 +14,12 @@ Future<FormulaReferences> loadFormulaReferences(
   WorkspaceState state, {
   String? except,
 }) async {
-  final tables = (await state.read(query(BridgeQueryKind.tables))).tables;
+  final tables = (await state.read(query(.tables))).tables;
   final found = <Suggestion>[];
   final linkTargets = <String, List<Suggestion>>{};
   for (final table in tables.take(50)) {
-    final database = (await state.read(
-      query(BridgeQueryKind.database, block: table.id),
-    )).database;
+    final database = (await state.read(query(.database, block: table.id)))
+        .database;
     for (final field in database?.fields ?? const []) {
       final name = '${table.name}.${field.name}';
       found.add(
@@ -34,9 +31,8 @@ Future<FormulaReferences> loadFormulaReferences(
       );
       final target = field.link;
       if (field.kind != BridgeFieldKind.link || target == null) continue;
-      final shown = (await state.read(
-        query(BridgeQueryKind.database, block: target),
-      )).database;
+      final shown = (await state.read(query(.database, block: target)))
+          .database;
       if (shown != null) {
         linkTargets['{${table.id}.${field.id}}'] = linkedSuggestions(shown);
       }
@@ -67,7 +63,7 @@ Future<FormulaReferences> loadFormulaReferences(
   }
   for (final (page, view) in await state.viewsOfPages()) {
     final title = titled(view.title);
-    if (view.kind == BridgeBlockKind.chart) {
+    if (view.kind == .chart) {
       found.add(
         Suggestion(
           title,
@@ -75,13 +71,12 @@ Future<FormulaReferences> loadFormulaReferences(
           reference: Reference('{$page.${view.block}}', title),
         ),
       );
-    } else if (view.kind == BridgeBlockKind.calculation &&
-        view.block != except) {
+    } else if (view.kind == .calculation && view.block != except) {
       final lines = (await state.read(
-        query(BridgeQueryKind.calculation, page: page, block: view.block),
+        query(.calculation, page: page, block: view.block),
       )).lines;
       for (final line in lines) {
-        if (line.label.isEmpty || line.style == BridgeLineStyle.heading) {
+        if (line.label.isEmpty || line.style == .heading) {
           continue;
         }
         final name = '$title.${line.label}';

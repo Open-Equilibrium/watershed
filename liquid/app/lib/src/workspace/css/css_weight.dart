@@ -4,8 +4,7 @@ import 'dart:ui';
 import 'package:flutter/foundation.dart';
 
 final _splits =
-    defaultTargetPlatform == TargetPlatform.macOS &&
-    ImageFilter.isShaderFilterSupported;
+    defaultTargetPlatform == .macOS && ImageFilter.isShaderFilterSupported;
 
 double _lightOf(double r, double g, double b) =>
     0.2126 * r + 0.7152 * g + 0.0722 * b;
@@ -44,7 +43,7 @@ void drawCoat(Canvas canvas, Paint? over, Rect area, VoidCallback draw) {
   canvas.saveLayer(
     area,
     Paint()
-      ..color = Color.fromRGBO(0, 0, 0, over.color.a)
+      ..color = .fromRGBO(0, 0, 0, over.color.a)
       ..blendMode = over.blendMode,
   );
   draw();
@@ -74,7 +73,7 @@ List<Paint> inksOf(Color colour, {bool? splits}) {
     blue: dark(colour.b),
   );
   final thin = (light - _light(under)) / 0.48;
-  Color rest(double alpha) => Color.from(
+  Color rest(double alpha) => .from(
     alpha: alpha * thin,
     red: (colour.r - under.r) / thin,
     green: (colour.g - under.g) / thin,
@@ -83,7 +82,7 @@ List<Paint> inksOf(Color colour, {bool? splits}) {
   return [
     for (final alpha in alphas) ...[
       plain(under.withValues(alpha: alpha)),
-      plain(rest(alpha))..blendMode = BlendMode.plus,
+      plain(rest(alpha))..blendMode = .plus,
     ],
   ];
 }

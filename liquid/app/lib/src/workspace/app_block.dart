@@ -18,23 +18,17 @@ import 'page_views.dart';
 import 'follow.dart';
 import 'workspace_state.dart';
 
-class AppBlock extends StatefulWidget {
-  const AppBlock({
-    super.key,
-    required this.views,
-    required this.view,
-    this.agents = const [],
-  });
-
-  final PageViews views;
-  final BridgeView view;
-  final List<HostAgent> agents;
-
+class const AppBlock({
+  super.key,
+  required final PageViews views,
+  required final BridgeView view,
+  final List<HostAgent> agents = const [],
+}) extends StatefulWidget {
   @override
   State<AppBlock> createState() => _AppBlockState();
 }
 
-class _AppBlockState extends State<AppBlock> {
+class _AppBlockState() extends State<AppBlock> {
   late final AppView _app;
   late final StreamSubscription<BridgeChange> _changes;
   BridgeApp? _summary;
@@ -57,7 +51,7 @@ class _AppBlockState extends State<AppBlock> {
     )..open();
     _changes = follow(
       widget.views.state.workspace,
-      BridgeResource(kind: BridgeResourceKind.app, block: widget.view.block),
+      BridgeResource(kind: .app, block: widget.view.block),
     ).skip(1).listen((_) => unawaited(_load(fresh: true)));
     unawaited(_load());
   }
@@ -102,7 +96,7 @@ class _AppBlockState extends State<AppBlock> {
       key: const Key('app open page'),
       icon: LucideIcons.fileText,
       label: 'Open as page',
-      onTap: () => widget.views.state.open.value = OpenPage.app(
+      onTap: () => widget.views.state.open.value = .app(
         widget.views.page,
         widget.view.block,
         widget.view.title,
@@ -117,7 +111,7 @@ class _AppBlockState extends State<AppBlock> {
         widget.views
             .write(
               mutation(
-                BridgeMutationKind.removeView,
+                .removeView,
                 page: widget.views.page,
                 view: widget.view.id,
               ),
@@ -138,7 +132,7 @@ class _AppBlockState extends State<AppBlock> {
     final inUse = versions.where((version) => version.inUse).firstOrNull;
     final next = nextAppVersion(versions);
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         Row(
           children: [
@@ -152,12 +146,12 @@ class _AppBlockState extends State<AppBlock> {
               child: Text(
                 title.isEmpty ? 'App' : title,
                 maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                overflow: .ellipsis,
               ),
             ),
             if (inUse case final version?)
               Padding(
-                padding: const EdgeInsets.only(left: WsMetrics.space2),
+                padding: const .only(left: WsMetrics.space2),
                 child: Text(
                   'v${version.number}',
                   style: TextStyle(color: ws.textMuted),
@@ -175,7 +169,7 @@ class _AppBlockState extends State<AppBlock> {
         ),
         if (draft != null)
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: WsMetrics.space2),
+            padding: const .symmetric(vertical: WsMetrics.space2),
             child: AppDraftRow(
               state: widget.views.state,
               agents: widget.agents,
@@ -183,7 +177,7 @@ class _AppBlockState extends State<AppBlock> {
               block: widget.view.block,
               draft: draft,
               next: next,
-              onReview: () => widget.views.state.open.value = OpenPage.app(
+              onReview: () => widget.views.state.open.value = .app(
                 widget.views.page,
                 widget.view.block,
                 widget.view.title,

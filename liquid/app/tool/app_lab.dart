@@ -45,7 +45,7 @@ Future<void> _run(List<String> args) async {
     reduced: options.contains('--reduced'),
     width: double.parse(option('width', '760')),
   );
-  runApp(stage);
+  runApp(stage.widget);
   final view = await shownView(app);
   if (mode == 'measure') {
     stdout.writeln(
@@ -84,14 +84,12 @@ List<String> _spoken() {
       if (flags.isHeader) 'heading',
       if (flags.isImage) 'image',
       if (flags.isTextField) 'text field',
-      if (data.hasAction(SemanticsAction.tap)) 'can be pressed',
+      if (data.hasAction(.tap)) 'can be pressed',
     ].join(', ');
     if (data.label.isNotEmpty || roles.isNotEmpty) {
       lines.add('said: ${data.label} ${data.hint} ${data.value} [$roles]');
     }
-    node
-        .debugListChildrenInOrder(DebugSemanticsDumpOrder.traversalOrder)
-        .forEach(visit);
+    node.debugListChildrenInOrder(.traversalOrder).forEach(visit);
   }
 
   for (final view in RendererBinding.instance.renderViews) {

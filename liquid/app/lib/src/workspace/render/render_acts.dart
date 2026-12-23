@@ -31,21 +31,16 @@ Future<void> pauseForReal(Duration time) async {
   await WidgetsBinding.instance.endOfFrame;
 }
 
-final class RenderActs {
-  RenderActs(
-    this.view,
-    this.page, {
-    this.pause = pauseForReal,
-    Queue<Uint8List>? given,
-  }) : _files = given ?? Queue(),
-       _app = view.widget.app;
+final class RenderActs(
+  final CssViewState view,
+  final ScrollController page, {
+  final Pause pause = pauseForReal,
+  Queue<Uint8List>? given,
+}) {
+  this : _files = given ?? Queue(), _app = view.widget.app;
 
   final AppView _app;
   final Queue<Uint8List> _files;
-  final CssViewState view;
-  final ScrollController page;
-  final Pause pause;
-
   Future<void> _rest(int ms) => pause(Duration(milliseconds: ms));
 
   Future<void> act(String step) async {
@@ -212,8 +207,8 @@ Map<Box, String> _inlineWords(Iterable<Box> texts) {
   for (final text in texts) {
     final open = <Box>{};
     for (final piece in text.pieces!) {
-      if (piece.kind == PieceKind.open) open.add(piece.host);
-      if (piece.kind == PieceKind.close) open.remove(piece.host);
+      if (piece.kind == .open) open.add(piece.host);
+      if (piece.kind == .close) open.remove(piece.host);
       final said = piece.holds ? wordsOf(piece.host) : piece.text;
       for (final box in open) {
         words[box] = '${words[box] ?? ''}$said';

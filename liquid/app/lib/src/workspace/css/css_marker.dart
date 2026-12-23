@@ -183,7 +183,7 @@ void paintSymbol(
     case 'square':
       canvas.drawRect(rect, paint);
     case 'circle':
-      canvas.drawOval(rect, paint..style = PaintingStyle.stroke);
+      canvas.drawOval(rect, paint..style = .stroke);
     default:
       canvas.drawOval(rect, paint);
   }

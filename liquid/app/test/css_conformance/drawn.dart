@@ -19,7 +19,7 @@ Rect boundsOf(Scene scene, Box box, [Rect? inner]) {
     inner ?? Offset.zero & box.size,
   );
   final by = scene.scale;
-  return Rect.fromLTRB(left / by, top / by, right / by, bottom / by);
+  return .fromLTRB(left / by, top / by, right / by, bottom / by);
 }
 
 typedef Shown = ({String tag, Box? box});
@@ -64,11 +64,11 @@ List<Rect> _written(Scene scene, Box host) {
       style,
       style.text(shaper.ink.fonts, height: line / style.fontSize),
     ),
-    textDirection: style.rtl ? TextDirection.rtl : TextDirection.ltr,
+    textDirection: style.rtl ? .rtl : .ltr,
     textAlign: switch (style.leaning) {
-      0.5 => TextAlign.center,
-      1 => TextAlign.right,
-      _ => TextAlign.left,
+      0.5 => .center,
+      1 => .right,
+      _ => .left,
     },
   )..layout(minWidth: field.size.width, maxWidth: field.size.width);
   final lines = [
@@ -77,7 +77,7 @@ List<Rect> _written(Scene scene, Box host) {
         boundsOf(
           scene,
           field,
-          Rect.fromLTWH(
+          .fromLTWH(
             own.left,
             index * line + textBaseline(line, letters) - letters.ascent,
             own.width,
@@ -107,10 +107,7 @@ List<Drawn> drawnOf(Scene scene, Map<String, Object?> tree) {
   ];
 }
 
-final class _Words {
-  _Words(this.bounds);
-
-  final Rect Function(Box box, [Rect? inner]) bounds;
+final class _Words(final Rect Function(Box box, [Rect? inner]) bounds) {
   final lines = Map<Box, List<Rect>>.identity();
 
   void read(Box text, TextShaper shaper) {
@@ -153,7 +150,7 @@ final class _Words {
     if (last != null &&
         (last.top - rect.top).abs() < 1 &&
         rect.left >= last.left) {
-      held.last = Rect.fromLTRB(last.left, last.top, rect.right, last.bottom);
+      held.last = .fromLTRB(last.left, last.top, rect.right, last.bottom);
     } else {
       held.add(rect);
     }

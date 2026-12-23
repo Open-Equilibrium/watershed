@@ -1,11 +1,8 @@
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
-class Zoomed extends SingleChildRenderObjectWidget {
-  const Zoomed({super.key, required this.by, required super.child});
-
-  final double by;
-
+class const Zoomed({super.key, required final double by, required super.child})
+    extends SingleChildRenderObjectWidget {
   @override
   RenderZoomed createRenderObject(BuildContext context) => RenderZoomed(by);
 
@@ -14,10 +11,7 @@ class Zoomed extends SingleChildRenderObjectWidget {
       renderObject.by = by;
 }
 
-class RenderZoomed extends RenderProxyBox {
-  RenderZoomed(this._by);
-
-  double _by;
+class RenderZoomed(var double _by) extends RenderProxyBox {
   final _layer = LayerHandle<TransformLayer>();
 
   set by(double value) {
@@ -26,7 +20,7 @@ class RenderZoomed extends RenderProxyBox {
     markNeedsLayout();
   }
 
-  Matrix4 get _matrix => Matrix4.diagonal3Values(_by, _by, 1);
+  Matrix4 get _matrix => .diagonal3Values(_by, _by, 1);
 
   @override
   void performLayout() {

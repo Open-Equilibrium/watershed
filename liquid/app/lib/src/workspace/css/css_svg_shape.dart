@@ -13,7 +13,7 @@ import 'css_value.dart';
 Rect? viewBoxOf(Box svg) {
   final parts = numbers('${svg.props['viewBox'] ?? ''}');
   if (parts.length != 4 || parts.any((part) => part.isNaN)) return null;
-  return Rect.fromLTWH(parts[0], parts[1], parts[2], parts[3]);
+  return .fromLTWH(parts[0], parts[1], parts[2], parts[3]);
 }
 
 Rect viewOf(Box svg) =>
@@ -54,7 +54,7 @@ Matrix4 svgMatrix(Box svg, Rect rect) {
 Rect _portOf(Box box, Size view) {
   double at(String name, double basis, double usual) =>
       givenLength(box, name, view) ?? usual * basis;
-  return Rect.fromLTWH(
+  return .fromLTWH(
     at('x', view.width, 0),
     at('y', view.height, 0),
     math.max(0, at('width', view.width, 1)),
@@ -120,7 +120,7 @@ Rect unitRect(Box box, String units, Rect bounds, Rect view, Rect fallback) {
     at('height', fallback.height, view.height),
   );
   if (user) return area;
-  return Rect.fromLTWH(
+  return .fromLTWH(
     bounds.left + area.left * bounds.width,
     bounds.top + area.top * bounds.height,
     area.width * bounds.width,
@@ -156,8 +156,8 @@ ShapePath shapeOf(Box box, Size view) {
       ? held
       : _shapeOf(box, view);
   shape.path.fillType = box.style.str('fill-rule') == 'evenodd'
-      ? PathFillType.evenOdd
-      : PathFillType.nonZero;
+      ? .evenOdd
+      : .nonZero;
   box.shapeCache = shape;
   return shape;
 }
@@ -220,8 +220,8 @@ double? givenLength(Box box, String name, Size view) {
 
 bool sharpBox(Box box) =>
     box.tag == 'rect' &&
-    (givenLength(box, 'rx', Size.zero) ?? 0) <= 0 &&
-    (givenLength(box, 'ry', Size.zero) ?? 0) <= 0;
+    (givenLength(box, 'rx', .zero) ?? 0) <= 0 &&
+    (givenLength(box, 'ry', .zero) ?? 0) <= 0;
 
 Path _pathOf(Box box, Size view, Reach? reach) {
   double? given(String name) => givenLength(box, name, view);
@@ -237,8 +237,8 @@ Path _pathOf(Box box, Size view, Reach? reach) {
       if (width <= 0 || height <= 0) return Path();
       final (rx, ry) = (given('rx'), given('ry'));
       final shape = RRect.fromRectAndRadius(
-        Rect.fromLTWH(at('x'), at('y'), width, height),
-        Radius.elliptical(
+        .fromLTWH(at('x'), at('y'), width, height),
+        .elliptical(
           math.min(math.max(0, rx ?? ry ?? 0), width / 2),
           math.min(math.max(0, ry ?? rx ?? 0), height / 2),
         ),
@@ -248,11 +248,11 @@ Path _pathOf(Box box, Size view, Reach? reach) {
           : roundPath(shape);
     case 'circle':
       return Path()..addOval(
-        Rect.fromCircle(center: Offset(at('cx'), at('cy')), radius: at('r')),
+        .fromCircle(center: Offset(at('cx'), at('cy')), radius: at('r')),
       );
     case 'ellipse':
       return Path()..addOval(
-        Rect.fromCenter(
+        .fromCenter(
           center: Offset(at('cx'), at('cy')),
           width: at('rx') * 2,
           height: at('ry') * 2,

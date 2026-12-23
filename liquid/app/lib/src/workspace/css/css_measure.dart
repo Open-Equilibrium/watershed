@@ -19,10 +19,7 @@ import 'css_shape.dart';
 import 'css_spots.dart';
 import 'css_value.dart';
 
-final class BoxMeasure implements LayoutHost {
-  BoxMeasure(this.ink);
-
-  final AppInk ink;
+final class BoxMeasure(final AppInk ink) implements LayoutHost {
   @override
   double view = 0;
   late final shaper = TextShaper(ink);
@@ -192,24 +189,17 @@ final class BoxMeasure implements LayoutHost {
   }
 }
 
-final class _Around implements InlineHost {
-  _Around(this.measure, this.width, this.height, {required this.standing});
-
-  final BoxMeasure measure;
-  final double width;
-  final double height;
-  final bool standing;
-
+final class _Around(
+  final BoxMeasure measure,
+  final double width,
+  final double height, {
+  required final bool standing,
+}) implements InlineHost {
   double get _basis => math.max(0, width);
 
   EdgeInsets _edges(Box box, String prefix) {
     double side(String name) => resolve(box.style.map['$prefix-$name'], _basis);
-    return EdgeInsets.fromLTRB(
-      side('left'),
-      side('top'),
-      side('right'),
-      side('bottom'),
-    );
+    return .fromLTRB(side('left'), side('top'), side('right'), side('bottom'));
   }
 
   @override
@@ -224,7 +214,7 @@ final class _Around implements InlineHost {
     final [left, top, right, bottom] = box.style.borderWidths;
     return (
       margin: _edges(box, 'margin'),
-      border: EdgeInsets.fromLTRB(left, top, right, bottom),
+      border: .fromLTRB(left, top, right, bottom),
       padding: _edges(box, 'padding'),
     );
   }
@@ -263,7 +253,7 @@ double? baselineOf(
       : child.pos.dy;
   double tall(Box child) => standing ? child.size.width : child.size.height;
   if (box.crosses) {
-    return controlOf(box) == Control.push ? box.contentRect.bottom : null;
+    return controlOf(box) == .push ? box.contentRect.bottom : null;
   }
   if (box.style.map['baseline'] == 'none') return null;
   if (box.isText) {

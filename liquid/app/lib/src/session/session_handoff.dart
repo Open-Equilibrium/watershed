@@ -30,7 +30,7 @@ extension SessionHandoff on SessionState {
       final root = listed.firstOrNull?.root;
       if (root == null) {
         notify(
-          NoticeLevel.error,
+          .error,
           'The thread is not listed on ${move.label} yet; try again in a moment.',
         );
         return;
@@ -39,7 +39,7 @@ extension SessionHandoff on SessionState {
       await session.attach(await host.open(root, threadId));
     } on Object catch (error) {
       if (!session._left) {
-        notify(NoticeLevel.error, '$openFailure: $error');
+        notify(.error, '$openFailure: $error');
       }
     }
   }

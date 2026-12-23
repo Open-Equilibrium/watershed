@@ -16,12 +16,12 @@ final class Upright {
     final area = a * d - b * c;
     if (b.abs() + c.abs() < 1e-6 || area.abs() < 1e-9) {
       final most = math.sqrt(math.max(a * a + b * b, c * c + d * d));
-      return Upright.plain(outer * most);
+      return .plain(outer * most);
     }
     final (undo, redo) = (Matrix4.identity(), Matrix4.identity());
     redo.setValues(a, b, 0, 0, c, d, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
     undo.copyInverse(redo);
-    return Upright._(outer, math.sqrt(area.abs()), undo, redo);
+    return ._(outer, math.sqrt(area.abs()), undo, redo);
   }
 
   final double scale;
@@ -57,7 +57,7 @@ final class Upright {
     double stepped(double length) => (length / _blurStep).ceil() * _blurStep;
     final right = left + stepped(place.right * across + m[12] - left);
     final bottom = top + stepped(place.bottom * down + m[13] - top);
-    Rect at(double x, double y, double width, double height) => Rect.fromLTWH(
+    Rect at(double x, double y, double width, double height) => .fromLTWH(
       (x - m[12]) / across,
       (y - m[13]) / down,
       width / across,

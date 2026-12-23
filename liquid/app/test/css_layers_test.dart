@@ -43,9 +43,9 @@ void main() {
     expect(focused('two'), isTrue);
     await app.keys([_tab]);
     expect(focused('one'), isTrue);
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyDownEvent(.shiftLeft);
     await app.keys([_tab]);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyUpEvent(.shiftLeft);
     expect(focused('two'), isTrue);
     expect(input.focusable(app.box('out')), isFalse);
     final hit = input.scene.hit(app.rect(app.box('out')).center);

@@ -40,7 +40,7 @@ int gapsIn(String text) {
 bool _blank(Unit unit) => unit.width == 0;
 
 List<Unit> stretched(List<Piece> pieces, List<Unit> units, TextShaper shaper) {
-  String textOf(Unit unit) => pieces[unit.piece].kind == PieceKind.text
+  String textOf(Unit unit) => pieces[unit.piece].kind == .text
       ? pieces[unit.piece].text.substring(unit.from, unit.to)
       : '';
   if (!units.any((unit) => textOf(unit).contains(_stretching))) return units;
@@ -48,8 +48,8 @@ List<Unit> stretched(List<Piece> pieces, List<Unit> units, TextShaper shaper) {
   var after = true;
   for (final unit in units) {
     final piece = pieces[unit.piece];
-    if (piece.kind != PieceKind.text || unit.tab || unit.forced) {
-      if (piece.kind == PieceKind.atomic) after = false;
+    if (piece.kind != .text || unit.tab || unit.forced) {
+      if (piece.kind == .atomic) after = false;
       made.add(unit);
       continue;
     }

@@ -28,7 +28,7 @@ Image pixelsOf(String packed, int width, int height) {
       pixels[part] = (pixels[part] * alpha + 127) ~/ 255;
     }
   }
-  return decodeImageFromPixelsSync(pixels, width, height, PixelFormat.rgba8888);
+  return decodeImageFromPixelsSync(pixels, width, height, .rgba8888);
 }
 
 Image _painted(Uint8List pixels, int width, int height) {
@@ -52,11 +52,11 @@ Image _painted(Uint8List pixels, int width, int height) {
     }
     if (shades.isEmpty) continue;
     final row = Vertices.raw(
-      VertexMode.triangles,
-      Float32List.fromList(places),
-      colors: Int32List.fromList(shades),
+      .triangles,
+      .fromList(places),
+      colors: .fromList(shades),
     );
-    canvas.drawVertices(row, BlendMode.dst, Paint());
+    canvas.drawVertices(row, .dst, Paint());
     row.dispose();
   }
   final picture = recorder.endRecording();
@@ -65,10 +65,7 @@ Image _painted(Uint8List pixels, int width, int height) {
   return image;
 }
 
-final class _Filled implements Sink<List<int>> {
-  _Filled(this._pixels);
-
-  final Uint8List _pixels;
+final class _Filled(final Uint8List _pixels) implements Sink<List<int>> {
   int at = 0;
 
   @override

@@ -10,10 +10,7 @@ import 'css_kinds.dart';
 const _firstPause = Duration(milliseconds: 500);
 const _nextPause = Duration(milliseconds: 75);
 
-final class CssPresses {
-  CssPresses(this.input);
-
-  final CssInput input;
+final class CssPresses(final CssInput input) {
   final _active = <Object, int>{};
   Timer? _held;
   (Box, Offset, Size)? _pulled;

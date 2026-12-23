@@ -67,14 +67,11 @@ double _shrunk(double sigma) {
 
 ui.ImageFilter blurred(num radius, Upright space, [num? down]) {
   final (x, y) = (_passes(radius, space), _passes(down ?? radius, space));
-  ui.ImageFilter blur(double across, double down) => ui.ImageFilter.blur(
-    sigmaX: across,
-    sigmaY: down,
-    tileMode: TileMode.decal,
-  );
+  ui.ImageFilter blur(double across, double down) =>
+      .blur(sigmaX: across, sigmaY: down, tileMode: .decal);
   final first = blur(x.$1, y.$1);
   if (x.$2 == 0 && y.$2 == 0) return first;
-  return ui.ImageFilter.compose(outer: blur(x.$2, y.$2), inner: first);
+  return .compose(outer: blur(x.$2, y.$2), inner: first);
 }
 
 (double, double) _passes(num radius, Upright space) {
@@ -175,13 +172,13 @@ ColorFilter? _colourFilter(String name, double amount) {
   ];
   switch (name) {
     case 'brightness':
-      return ColorFilter.matrix(scaled(amount, 0));
+      return .matrix(scaled(amount, 0));
     case 'contrast':
-      return ColorFilter.matrix(scaled(amount, 127.5 * (1 - amount)));
+      return .matrix(scaled(amount, 127.5 * (1 - amount)));
     case 'invert':
-      return ColorFilter.matrix(scaled(1 - 2 * amount, 255 * amount));
+      return .matrix(scaled(1 - 2 * amount, 255 * amount));
     case 'opacity':
-      return ColorFilter.matrix([
+      return .matrix([
         1,
         0,
         0,
@@ -204,13 +201,13 @@ ColorFilter? _colourFilter(String name, double amount) {
         0,
       ]);
     case 'saturate':
-      return ColorFilter.matrix(mix(0.213, 0.715, 0.072));
+      return .matrix(mix(0.213, 0.715, 0.072));
     case 'grayscale':
       amount = 1 - math.min(1, amount);
-      return ColorFilter.matrix(mix(0.2126, 0.7152, 0.0722));
+      return .matrix(mix(0.2126, 0.7152, 0.0722));
     case 'sepia':
       final rest = 1 - math.min(1, amount);
-      return ColorFilter.matrix([
+      return .matrix([
         0.393 + 0.607 * rest,
         0.769 - 0.769 * rest,
         0.189 - 0.189 * rest,
@@ -235,7 +232,7 @@ ColorFilter? _colourFilter(String name, double amount) {
     case 'hue-rotate':
       final turn = amount * math.pi / 180;
       final (c, s) = (math.cos(turn), math.sin(turn));
-      return ColorFilter.matrix([
+      return .matrix([
         0.213 + c * 0.787 - s * 0.213,
         0.715 - c * 0.715 - s * 0.715,
         0.072 - c * 0.072 + s * 0.928,
@@ -279,7 +276,7 @@ List<ColorFilter>? tints(List<Object?> filters) {
 bool namesFilter(Object? filter) => filter is List && filter.first == 'url';
 
 bool changes(List<Object?> filters) =>
-    imageFilter(filters, const Upright.plain()) != null;
+    imageFilter(filters, const .plain()) != null;
 
 ui.ImageFilter? imageFilter(
   List<Object?> filters,
@@ -297,12 +294,10 @@ ui.ImageFilter? imageFilter(
         ? blurred(amount, space)
         : _colourFilter(name, amount);
     if (next == null) continue;
-    made = made == null
-        ? next
-        : ui.ImageFilter.compose(outer: next, inner: made);
+    made = made == null ? next : .compose(outer: next, inner: made);
   }
   if (made == null || first == null) return made;
-  return ui.ImageFilter.compose(outer: made, inner: first);
+  return .compose(outer: made, inner: first);
 }
 
 ColorFilter? colourFilter(String name, double amount) =>

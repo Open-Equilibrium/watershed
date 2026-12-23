@@ -14,8 +14,8 @@ typedef SvgPart = ({
   double dy,
 });
 
-final class SvgWords {
-  SvgWords(this.box, this.view) {
+final class SvgWords(final Box box, final Size view) {
+  this {
     _visit(box, null);
     if (_text.isNotEmpty && _text.last == ' ' && !_keeps(_owners.last)) {
       _text.removeLast();
@@ -24,8 +24,6 @@ final class SvgWords {
     }
   }
 
-  final Box box;
-  final Size view;
   final _text = <String>[];
   final _owners = <Box>[];
   final _paths = <Box?>[];
@@ -66,7 +64,7 @@ final class SvgWords {
       final space =
           rune == 0x20 || rune == 0x0a || rune == 0x09 || rune == 0x0d;
       if (space && !keeps && (_text.isEmpty || _text.last == ' ')) continue;
-      _text.add(space ? ' ' : String.fromCharCode(rune));
+      _text.add(space ? ' ' : .fromCharCode(rune));
       _owners.add(owner);
       _paths.add(path);
     }

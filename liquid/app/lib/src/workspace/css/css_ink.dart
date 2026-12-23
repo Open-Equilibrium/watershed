@@ -11,7 +11,7 @@ import 'css_upright.dart';
 
 typedef ImageSource = ui.Image? Function(String name);
 
-abstract interface class Drawing {
+abstract interface class Drawing() {
   Size? natural(Size room, double zoom);
 
   void paint(Canvas canvas, Rect rect, double zoom);
@@ -20,7 +20,7 @@ abstract interface class Drawing {
 void cutBy(ui.Canvas canvas, void Function() shape, void Function() source) {
   canvas.saveLayer(null, ui.Paint());
   shape();
-  canvas.saveLayer(null, ui.Paint()..blendMode = ui.BlendMode.srcIn);
+  canvas.saveLayer(null, ui.Paint()..blendMode = .srcIn);
   source();
   canvas
     ..restore()
@@ -31,7 +31,7 @@ double level(double place) => (place + 1 / 1024).roundToDouble() - place;
 
 Rect snapped(Rect rect, Offset away) {
   final place = rect.shift(away);
-  return Rect.fromLTRB(
+  return .fromLTRB(
     place.left.roundToDouble(),
     place.top.roundToDouble(),
     place.right.roundToDouble(),
@@ -41,12 +41,11 @@ Rect snapped(Rect rect, Offset away) {
 
 const _tail = 0.25;
 
-final class AppInk {
-  AppInk({required this.fonts, required this.images, this.settled = _always});
-
-  CssFonts fonts;
-  final ImageSource images;
-  final bool Function(String name) settled;
+final class AppInk({
+  required var CssFonts fonts,
+  required final ImageSource images,
+  final bool Function(String name) settled = _always,
+}) {
   double ratio = 1;
   Map<String, Drawing> drawings = const {};
   double scale = 1;
@@ -72,16 +71,16 @@ final class AppInk {
     final under = this.under;
     if (under == null) return Upright(matrix, scale);
     _space ??= Upright(under.storage, scale);
-    final whole = under.multiplied(Matrix4.fromFloat64List(matrix));
+    final whole = under.multiplied(.fromFloat64List(matrix));
     return Upright(whole.storage, scale);
   }
 
   Offset eased(Float64List matrix) {
-    if (!ui.ImageFilter.isShaderFilterSupported) return Offset.zero;
+    if (!ui.ImageFilter.isShaderFilterSupported) return .zero;
     final space = upright(matrix);
     final turn = space.redo?.storage;
     if (turn == null || turn[0].abs() < 1e-6 || turn[1].abs() < 1e-6) {
-      return Offset.zero;
+      return .zero;
     }
     return const Offset(-0.55, 0.12) / (space.scale * space.grow);
   }
@@ -132,7 +131,7 @@ final class AppInk {
         final end = at + math.max(length, 0.01);
         final shown = math.min(end, metric.length) - math.max(0, at);
         if (index.isEven && shown > (length <= _tail ? 0 : _tail)) {
-          made.addPath(metric.extractPath(math.max(0, at), end), Offset.zero);
+          made.addPath(metric.extractPath(math.max(0, at), end), .zero);
         }
         at += length;
         index++;

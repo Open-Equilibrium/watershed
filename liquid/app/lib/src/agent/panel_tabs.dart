@@ -7,7 +7,7 @@ import '../random_hex.dart';
 import '../terminal/thread_terminal.dart' show terminalNumber;
 import '../theme/icons.dart';
 
-enum PanelKind {
+enum PanelKind(final String label, final IconData icon, final String letter) {
   browser('Browser', LucideIcons.globe, 'B'),
   terminal('Terminal', LucideIcons.squareTerminal, 'T'),
   files('Files', LucideIcons.files, 'F'),
@@ -17,105 +17,73 @@ enum PanelKind {
   subagents('Subagents', LucideIcons.bot, 'A'),
   sideChat('Side chat', LucideIcons.messagesSquare, 'S');
 
-  const PanelKind(this.label, this.icon, this.letter);
-
-  final String label;
-  final IconData icon;
-  final String letter;
-
   bool get needsGit => this == diff || this == pullRequest;
 }
 
 @immutable
-sealed class PanelTab {
-  const PanelTab();
-
+sealed class const PanelTab() {
   String get id;
   PanelKind get kind;
 }
 
-final class SinglePanelTab extends PanelTab {
-  const SinglePanelTab(this.kind);
-
-  @override
-  final PanelKind kind;
-
+final class const SinglePanelTab(@override final PanelKind kind)
+    extends PanelTab {
   @override
   String get id => kind.name;
 }
 
-final class BrowserPanelTab extends PanelTab {
-  const BrowserPanelTab(this.page);
-
-  final String page;
-
+final class const BrowserPanelTab(final String page) extends PanelTab {
   @override
-  PanelKind get kind => PanelKind.browser;
+  PanelKind get kind => .browser;
 
   @override
   String get id => 'browser/$page';
 }
 
-final class ServerPanelTab extends PanelTab {
-  const ServerPanelTab(this.tab);
-
-  final String tab;
-
+final class const ServerPanelTab(final String tab) extends PanelTab {
   @override
-  PanelKind get kind => PanelKind.browser;
+  PanelKind get kind => .browser;
 
   @override
   String get id => 'server/$tab';
 }
 
-final class FilePanelTab extends PanelTab {
-  const FilePanelTab(this.path, {this.kept = true});
-
-  final String path;
-  final bool kept;
-
+final class const FilePanelTab(final String path, {final bool kept = true})
+    extends PanelTab {
   String get name => path.substring(path.lastIndexOf('/') + 1);
 
   @override
-  PanelKind get kind => PanelKind.files;
+  PanelKind get kind => .files;
 
   @override
   String get id => 'file/$path';
 }
 
-final class ThreadPanelTab extends PanelTab {
-  const ThreadPanelTab(this.thread);
-
-  final String thread;
-
+final class const ThreadPanelTab(
+  final String thread, {
+  final bool subagent = false,
+}) extends PanelTab {
   @override
-  PanelKind get kind => PanelKind.sideChat;
+  PanelKind get kind => .sideChat;
 
   @override
   String get id => 'thread/$thread';
 }
 
-final class TerminalPanelTab extends PanelTab {
-  const TerminalPanelTab(
-    this.first,
-    this.terminals,
-    this.active, {
-    this.split = Axis.horizontal,
-  });
-
+final class const TerminalPanelTab(
+  final String first,
+  final List<String> terminals,
+  final String active, {
+  final Axis split = .horizontal,
+}) extends PanelTab {
   TerminalPanelTab.of(String terminal) : this(terminal, [terminal], terminal);
 
   static const max = 4;
 
-  final String first;
-  final List<String> terminals;
-  final String active;
-  final Axis split;
-
   bool get full => terminals.length >= max;
 
   @override
-  PanelKind get kind => PanelKind.terminal;
+  PanelKind get kind => .terminal;
 
   @override
   String get id => 'terminal/$first';
@@ -139,7 +107,7 @@ final class TerminalPanelTab extends PanelTab {
   }
 }
 
-class PanelTabs extends ChangeNotifier {
+class PanelTabs() extends ChangeNotifier {
   var _all = const <PanelTab>[];
   String? _active;
   var _shown = false;
@@ -153,11 +121,21 @@ class PanelTabs extends ChangeNotifier {
   PanelTab? of(String? id) => _all.where((tab) => tab.id == id).firstOrNull;
 
   void _set({List<PanelTab>? all, String? active, bool shown = true}) {
-    _all = List.unmodifiable(all ?? _all);
+    _all = .unmodifiable(all ?? _all);
     _active = active;
     _shown = shown;
     if (!shown) _maximized = false;
     notifyListeners();
+  }
+
+  void restore(
+    List<PanelTab> all, {
+    required String active,
+    required bool shown,
+    required bool maximized,
+  }) {
+    _maximized = maximized;
+    _set(all: all, active: active, shown: shown);
   }
 
   void open(PanelTab tab) =>
@@ -231,15 +209,25 @@ class PanelTabs extends ChangeNotifier {
     _set(all: rest, active: active, shown: _shown && rest.isNotEmpty);
   }
 
-  void move(String id, int to) {
+  void move(String id, int to, [Set<String> picked = const {}]) {
     final from = _all.indexWhere((tab) => tab.id == id);
     if (from < 0 || from == to) return;
-    final all = [..._all];
-    all.insert(to, all.removeAt(from));
+    final moving = [
+      for (final tab in _all)
+        if (picked.contains(id) ? picked.contains(tab.id) : tab.id == id)
+          tab is FilePanelTab ? FilePanelTab(tab.path) : tab,
+    ];
+    final ids = {for (final tab in moving) tab.id};
+    final all = [
+      for (final tab in _all)
+        if (!ids.contains(tab.id)) tab,
+    ];
+    final before = moving.indexWhere((tab) => tab.id == id);
+    all.insertAll((to - before).clamp(0, all.length), moving);
     _set(all: all, active: _active, shown: _shown);
   }
 
-  void listServers(Iterable<String> tabs) {
+  void listServers(Iterable<String> tabs, {String? opener}) {
     final listed = {for (final tab in tabs) ServerPanelTab(tab).id: tab};
     final gone = [
       for (final tab in _all)
@@ -259,7 +247,11 @@ class PanelTabs extends ChangeNotifier {
       return _set(all: all, active: _active, shown: _shown);
     }
     final next =
-        all.where((tab) => tab.kind == PanelKind.browser).firstOrNull ??
+        all
+            .whereType<ServerPanelTab>()
+            .where((tab) => tab.tab == opener)
+            .firstOrNull ??
+        all.where((tab) => tab.kind == .browser).firstOrNull ??
         all.firstOrNull;
     _set(all: all, active: next?.id, shown: _shown && next != null);
   }

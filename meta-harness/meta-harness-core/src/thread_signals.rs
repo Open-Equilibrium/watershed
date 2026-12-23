@@ -12,6 +12,7 @@ use crate::thread_state::{self, Asks};
 pub struct Signals {
     pub child: bool,
     pub side_chat_of: Option<String>,
+    pub provider_subagent: bool,
     pub subagents: u32,
     pub terminals: u32,
     pub request: Option<String>,
@@ -53,6 +54,9 @@ pub(crate) fn of(thread: &Value) -> Signals {
                     .map(str::to_owned)
             })
             .flatten(),
+        provider_subagent: thread["lineage"]["relationshipToParent"] == "subagent"
+            && thread["lineage"]["sideChat"] != true
+            && thread["creationSource"] == "provider",
         subagents: thread["runningSubagentCount"]
             .as_u64()
             .map_or_else(
@@ -233,6 +237,19 @@ mod tests {
             let thread = json!({"id": "one", "lineage":
                 {"parentThreadId": "root", "relationshipToParent": "fork", "sideChat": side}});
             assert_eq!(of(&thread).side_chat_of.as_deref(), expected);
+        }
+    }
+
+    #[test]
+    fn only_a_providers_own_subagent_takes_no_messages() {
+        for (side, source, expected) in [
+            (false, "provider", true),
+            (false, "mcp", false),
+            (true, "provider", false),
+        ] {
+            let thread = json!({"id": "one", "creationSource": source, "lineage":
+                {"parentThreadId": "root", "relationshipToParent": "subagent", "sideChat": side}});
+            assert_eq!(of(&thread).provider_subagent, expected);
         }
     }
 

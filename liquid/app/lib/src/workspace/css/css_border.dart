@@ -59,7 +59,7 @@ void _drawFrame(
     canvas
       ..save()
       ..clipRRect(shape.inflate(over));
-    final plain = RRect.fromRectAndRadius(shape.outerRect, Radius.zero);
+    final plain = RRect.fromRectAndRadius(shape.outerRect, .zero);
     _drawFrame(canvas, ink, plain, widths, colours, lines);
     canvas.restore();
     return;
@@ -115,8 +115,8 @@ void _drawFrame(
           rounded &&
           (whole != null ||
               line == 'double' ||
-              radii[edges[side].$1] != Radius.zero ||
-              radii[edges[side].$2] != Radius.zero);
+              radii[edges[side].$1] != .zero ||
+              radii[edges[side].$2] != .zero);
       bool covered(int corner) =>
           !arced &&
           edges.indexed.any(
@@ -256,16 +256,13 @@ void _drawDeep(
   final rest = [for (final (side, width) in widths.indexed) width - half[side]];
   final whole = (
     shape,
-    insetShape(
-      shape,
-      EdgeInsets.fromLTRB(widths[0], widths[1], widths[2], widths[3]),
-    ),
+    insetShape(shape, .fromLTRB(widths[0], widths[1], widths[2], widths[3])),
   );
   final above = shaded(outer: true);
   _drawFrame(canvas, ink, shape, half, above, flat, whole: whole);
   final inner = insetShape(
     shape,
-    EdgeInsets.fromLTRB(half[0], half[1], half[2], half[3]),
+    .fromLTRB(half[0], half[1], half[2], half[3]),
   );
   final below = shaded(outer: false);
   _drawFrame(canvas, ink, inner, rest, below, flat, whole: whole);
@@ -295,7 +292,7 @@ void _stroked(
       ..save()
       ..clipPath(
         Path()
-          ..fillType = PathFillType.evenOdd
+          ..fillType = .evenOdd
           ..addRRect(shape.inflate(over))
           ..addRRect(insetShape(shape, insets)),
       );
@@ -337,10 +334,10 @@ void _double(Canvas canvas, RRect shape, EdgeInsets insets, Color colour) {
 }
 
 bool _square(RRect shape) =>
-    shape.tlRadius == Radius.zero &&
-    shape.trRadius == Radius.zero &&
-    shape.brRadius == Radius.zero &&
-    shape.blRadius == Radius.zero;
+    shape.tlRadius == .zero &&
+    shape.trRadius == .zero &&
+    shape.brRadius == .zero &&
+    shape.blRadius == .zero;
 
 Path roundPath(RRect shape) => Path()
   ..moveTo(shape.left + shape.tlRadiusX, shape.top)
@@ -368,8 +365,8 @@ Path roundPath(RRect shape) => Path()
 
 RRect insetShape(RRect shape, EdgeInsets by) {
   Radius less(Radius radius, double x, double y) =>
-      Radius.elliptical(math.max(0, radius.x - x), math.max(0, radius.y - y));
-  return RRect.fromRectAndCorners(
+      .elliptical(math.max(0, radius.x - x), math.max(0, radius.y - y));
+  return .fromRectAndCorners(
     by.deflateRect(shape.outerRect),
     topLeft: less(shape.tlRadius, by.left, by.top),
     topRight: less(shape.trRadius, by.right, by.top),
@@ -386,8 +383,8 @@ RRect innerShape(Box box, Offset at) {
     !shared
         ? box.border
         : style.rounded
-        ? EdgeInsets.fromLTRB(left, top, right, bottom)
-        : EdgeInsets.zero,
+        ? .fromLTRB(left, top, right, bottom)
+        : .zero,
   );
 }
 
@@ -397,14 +394,14 @@ RRect clipShape(Box box, Offset at) {
   if (style.clipsX && style.clipsY) return shape;
   final inner = shape.outerRect;
   const far = 1e5;
-  return RRect.fromRectAndRadius(
-    Rect.fromLTRB(
+  return .fromRectAndRadius(
+    .fromLTRB(
       style.clipsX ? inner.left : at.dx - far,
       style.clipsY ? inner.top : at.dy - far,
       style.clipsX ? inner.right : at.dx + far,
       style.clipsY ? inner.bottom : at.dy + far,
     ),
-    Radius.zero,
+    .zero,
   );
 }
 
@@ -417,14 +414,11 @@ RRect outsetShape(RRect shape, double by) {
     }
 
     return by <= 0
-        ? Radius.elliptical(
-            math.max(0, radius.x + by),
-            math.max(0, radius.y + by),
-          )
-        : Radius.elliptical(grown(radius.x), grown(radius.y));
+        ? .elliptical(math.max(0, radius.x + by), math.max(0, radius.y + by))
+        : .elliptical(grown(radius.x), grown(radius.y));
   }
 
-  return RRect.fromRectAndCorners(
+  return .fromRectAndCorners(
     shape.outerRect.inflate(by),
     topLeft: more(shape.tlRadius),
     topRight: more(shape.trRadius),
@@ -436,23 +430,23 @@ RRect outsetShape(RRect shape, double by) {
 void _drawRing(Canvas canvas, Box box, Rect rect, Color colour) {
   final style = box.style;
   final control = controlOf(box);
-  final native = isNative(style) && control != Control.range;
+  final native = isNative(style) && control != .range;
   final zoom = style.zoom;
   final by = style.n('outline-offset') + (style.bordered ? 0 : zoom);
   final outer = switch (box.props['type']) {
     'radio' when native => RRect.fromRectAndRadius(
       rect.inflate(by),
-      Radius.circular(rect.shortestSide),
+      .circular(rect.shortestSide),
     ).scaleRadii(),
     _ when style.rounded => outsetShape(style.shape(rect), by),
     _ => RRect.fromRectAndRadius(
       rect.inflate(by),
-      Radius.circular((native && control != Control.menu ? 3 : 4) * zoom),
+      .circular((native && control != .menu ? 3 : 4) * zoom),
     ),
   };
   canvas.drawDRRect(
     outer,
-    insetShape(outer, EdgeInsets.all(2 * zoom)),
+    insetShape(outer, .all(2 * zoom)),
     Paint()..color = colour,
   );
 }
@@ -469,8 +463,8 @@ void drawOutline(Canvas canvas, AppInk ink, Box box, Rect rect) {
     canvas,
     ink,
     grown,
-    List.filled(4, width),
-    List.filled(4, colour),
-    List.filled(4, kind),
+    .filled(4, width),
+    .filled(4, colour),
+    .filled(4, kind),
   );
 }

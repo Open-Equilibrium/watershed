@@ -22,7 +22,11 @@ extension PullRequestReviews on BridgePullRequestDetail {
   BridgePullRequestAbilities get may => can ?? _unknownAbilities;
 }
 
-enum ReviewOutcome { approved, changesRequested, dismissed }
+enum ReviewOutcome() {
+  approved,
+  changesRequested,
+  dismissed,
+}
 
 typedef ReviewerOutcome = ({
   String key,
@@ -32,15 +36,13 @@ typedef ReviewerOutcome = ({
   bool stale,
 });
 
-ReviewOutcome? reviewOutcome(String? state) => switch (state
-    ?.trim()
-    .toLowerCase()
-    .replaceAll('_', '-')) {
-  'approved' || 'approve' => ReviewOutcome.approved,
-  'changes-requested' || 'request-changes' => ReviewOutcome.changesRequested,
-  'dismissed' => ReviewOutcome.dismissed,
-  _ => null,
-};
+ReviewOutcome? reviewOutcome(String? state) =>
+    switch (state?.trim().toLowerCase().replaceAll('_', '-')) {
+      'approved' || 'approve' => .approved,
+      'changes-requested' || 'request-changes' => .changesRequested,
+      'dismissed' => .dismissed,
+      _ => null,
+    };
 
 DateTime? _instant(String at) => DateTime.tryParse(at);
 
@@ -72,11 +74,14 @@ List<ReviewerOutcome> latestReviewOutcomes(List<BridgeTimelineEvent> events) {
   }
   return [
     for (final entry in latest.values)
-      if (entry.outcome != ReviewOutcome.dismissed) entry,
+      if (entry.outcome != .dismissed) entry,
   ];
 }
 
-enum ViewerReview { approve, approved }
+enum ViewerReview() {
+  approve,
+  approved,
+}
 
 ViewerReview? viewerReview(
   BridgePullRequestDetail detail,
@@ -95,7 +100,5 @@ ViewerReview? viewerReview(
   final own = latestReviewOutcomes(activity.events)
       .where((entry) => entry.login?.toLowerCase() == viewer)
       .firstOrNull;
-  return own?.outcome == ReviewOutcome.approved && !own!.stale
-      ? ViewerReview.approved
-      : ViewerReview.approve;
+  return own?.outcome == .approved && !own!.stale ? .approved : .approve;
 }

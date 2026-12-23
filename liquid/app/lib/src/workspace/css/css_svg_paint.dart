@@ -12,11 +12,7 @@ import 'css_value.dart';
 
 typedef DrawShape = void Function(Canvas canvas, Box shape);
 
-final class SvgServers {
-  SvgServers(this.ink, this.draw);
-
-  final AppInk ink;
-  final DrawShape draw;
+final class SvgServers(final AppInk ink, final DrawShape draw) {
   final _open = <Box>{};
 
   ui.Shader? shader(Box server, Rect bounds, Rect view, double density) =>
@@ -88,7 +84,7 @@ final class SvgServers {
   }
 
   ui.Shader? _pattern(Box box, Rect bounds, Rect view, double density) {
-    final tile = unitRect(box, 'patternUnits', bounds, view, Rect.zero);
+    final tile = unitRect(box, 'patternUnits', bounds, view, .zero);
     if (tile.isEmpty || !tile.isFinite) return null;
     if (!ink.spendMarks(box.all.length) || !_open.add(box)) return null;
     final scale = ink.tileScale(tile.size, density);
@@ -120,10 +116,10 @@ final class SvgServers {
       ..scaleByDouble(tile.width / width, tile.height / height, 1, 1);
     return ui.ImageShader(
       image,
-      TileMode.repeated,
-      TileMode.repeated,
+      .repeated,
+      .repeated,
       matrix.storage,
-      filterQuality: FilterQuality.low,
+      filterQuality: .low,
     );
   }
 }

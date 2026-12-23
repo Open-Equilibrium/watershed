@@ -41,6 +41,10 @@ pub struct SubagentRow {
     pub phase: Option<String>,
     pub cached: bool,
     pub place: Option<String>,
+    #[serde(default)]
+    pub place_environment: Option<String>,
+    #[serde(default)]
+    pub place_thread: Option<String>,
     pub model: Option<String>,
     pub branch: Option<String>,
     pub detail: Option<String>,
@@ -271,6 +275,8 @@ impl<'a> Tree<'a> {
             phase: None,
             cached: false,
             place: str_of(&record["remoteChild"]["label"]),
+            place_environment: str_of(&record["remoteChild"]["environmentId"]),
+            place_thread: str_of(&record["remoteChild"]["threadId"]),
             model: model_of(record, shell),
             branch: self.branch_of(shell),
             detail: match &later {
@@ -320,6 +326,8 @@ impl<'a> Tree<'a> {
             phase: None,
             cached: false,
             place: None,
+            place_environment: None,
+            place_thread: None,
             model: str_of(&shell["modelSelection"]["model"]),
             branch: self.branch_of(Some(shell)),
             detail: spoken(shell),
@@ -402,6 +410,8 @@ impl<'a> Tree<'a> {
                         .map(|index| phase_title(record, agent, index)),
                     cached: agent["cached"] == true,
                     place: None,
+                    place_environment: None,
+                    place_thread: None,
                     model: str_of(&agent["model"]),
                     branch: None,
                     detail: brief(if active {

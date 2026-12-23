@@ -54,13 +54,13 @@ void strokePath(
 }) {
   final paint = Paint()
     ..color = colour
-    ..style = PaintingStyle.stroke
+    ..style = .stroke
     ..strokeWidth = drawn ?? width;
   if (line != 'dotted' && line != 'dashed') {
     canvas.drawPath(path, paint);
     return;
   }
-  if (line == 'dotted' && width > 3) paint.strokeCap = StrokeCap.round;
+  if (line == 'dotted' && width > 3) paint.strokeCap = .round;
   for (final metric in path.computeMetrics()) {
     final pattern = _pattern(
       metric.length.truncateToDouble(),

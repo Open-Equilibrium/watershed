@@ -3,9 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-class TitleBar extends StatelessWidget {
-  const TitleBar({super.key});
-
+class const TitleBar({super.key}) extends StatelessWidget {
   static const _window = MethodChannel('liquid/window');
 
   static void _call(String method) =>
@@ -15,7 +13,7 @@ class TitleBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => GestureDetector(
-    behavior: HitTestBehavior.translucent,
+    behavior: .translucent,
     onPanStart: (_) => _call('drag'),
     onDoubleTap: () => _call('doubleClick'),
   );

@@ -17,11 +17,10 @@ List<Suggestion> suggestionsOf(Box box, String typed) {
   ];
 }
 
-final class Suggestions {
-  Suggestions({required this.offered, required this.onTake});
-
-  final List<Suggestion> Function() offered;
-  final ValueChanged<String> onTake;
+final class Suggestions({
+  required final List<Suggestion> Function() offered,
+  required final ValueChanged<String> onTake,
+}) {
   final shown = OverlayPortalController();
   final chosen = ValueNotifier(-1);
 

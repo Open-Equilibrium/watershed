@@ -79,8 +79,8 @@ void placeHeld(Box text, LayoutHost host) {
     final from = inline.border.topLeft + own.first.topLeft;
     final to = own.last.bottomRight + inline.border.bottomRight;
     final size = Size(
-      (to.dx - from.dx).clamp(0, double.infinity),
-      (to.dy - from.dy).clamp(0, double.infinity),
+      (to.dx - from.dx).clamp(0, .infinity),
+      (to.dy - from.dy).clamp(0, .infinity),
     );
     final layout = held.layout ??= BoxLayout(held, host);
     if (held.pulled != size) {

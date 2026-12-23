@@ -4,8 +4,10 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/session/panel_memory.dart';
 import 'package:liquid/src/session/private_text.dart';
 import 'package:liquid/src/session/prompt_stash.dart';
+import 'package:liquid/src/session/session_state.dart' show ThreadKey;
 
 import 'fake_private_text.dart';
 import 'review_drafts_test.dart' show pendingOf, placeOf;
@@ -36,9 +38,9 @@ StashedPrompt _prompt(String prompt, int stashedMs) => StashedPrompt(
   stashedMs: stashedMs,
   prompt: prompt,
   files: [
-    (name: 'ä.png', image: true, bytes: Uint8List.fromList([1, 2])),
+    (name: 'ä.png', image: true, bytes: .fromList([1, 2])),
     (name: 'empty.txt', image: false, bytes: Uint8List(0)),
-    (name: 'b.txt', image: false, bytes: Uint8List.fromList([3])),
+    (name: 'b.txt', image: false, bytes: .fromList([3])),
   ],
 );
 
@@ -130,8 +132,8 @@ void main() {
     Object? reason = 'the keychain is locked';
     final (:texts, :notices) = await _open(store, locked: () => reason);
     expect(notices, [
-      'Could not read the stashed prompts, unsent line comments and recent '
-          'searches: the keychain is locked',
+      'Could not read the stashed prompts, unsent line comments, recent '
+          'searches and open panel tabs: the keychain is locked',
     ]);
     notices.clear();
     await expectLater(texts.stash.ready(), throwsA(reason));
@@ -277,10 +279,7 @@ void main() {
     await pumpEventQueue();
     final saved = store.files[_comments];
 
-    final large = pendingOf(
-      'Drop it',
-      diff: 'x' * PrivateText.mostCommentBytes,
-    );
+    final large = pendingOf('Drop it', diff: 'x' * PrivateText.mostBytes);
     texts.comments.set(placeOf(8), [large]);
     await pumpEventQueue();
     expect(store.files[_comments], saved);
@@ -297,6 +296,34 @@ void main() {
     expect(notices, hasLength(1));
   });
 
+  test('panel tabs over 4 MB together lose those of the threads changed '
+      'longest ago', () async {
+    final store = FakePrivateText();
+    final (:texts, :notices) = await _open(store);
+    ThreadKey key(String thread) => (environment: 'env', thread: thread);
+    SavedPanel panel(String path) => {
+      'tabs': [
+        {'kind': 'files', 'path': path},
+      ],
+    };
+    final long = 'ä' * (PrivateText.mostBytes ~/ 5);
+    for (final thread in ['one', 'two']) {
+      texts.panels.keep(key(thread), panel('$thread$long'));
+    }
+    texts.panels.keep(key('one'), panel('again$long'));
+    texts.panels.keep(key('three'), panel('three$long'));
+    await pumpEventQueue();
+    expect(
+      store.files['panel-tabs'],
+      hasLength(lessThanOrEqualTo(PrivateText.mostBytes)),
+    );
+    final (texts: again, notices: _) = await _open(store);
+    expect(again.panels.of(key('two')), isNull);
+    expect(again.panels.of(key('one')), panel('again$long'));
+    expect(again.panels.of(key('three')), panel('three$long'));
+    expect(notices, isEmpty);
+  });
+
   test('a comment that goes away while all are over 4 MB does not come back '
       'after a restart', () async {
     final store = FakePrivateText();
@@ -309,7 +336,7 @@ void main() {
     await pumpEventQueue();
 
     final (texts: later, notices: _) = await _open(store);
-    final large = pendingOf('Large', diff: 'x' * PrivateText.mostCommentBytes);
+    final large = pendingOf('Large', diff: 'x' * PrivateText.mostBytes);
     later.comments
       ..set(placeOf(9), [large])
       ..set(placeOf(7), [rename, large]);
@@ -334,7 +361,7 @@ void main() {
     late File plain;
 
     setUp(() {
-      folder = Directory.systemTemp.createTempSync('private');
+      folder = .systemTemp.createTempSync('private');
       plain = File('${folder.path}/pull_request_drafts.json');
       final texts = PrivateText(() async => FakePrivateText());
       texts.comments.set(placeOf(7), [pendingOf('Rename it')]);

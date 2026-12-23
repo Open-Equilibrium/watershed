@@ -1,13 +1,9 @@
 import 'dart:async';
-import 'dart:typed_data';
 
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/agents.dart';
-import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/session.dart';
-import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/session/session_state.dart';
 
 import 'fake_backend.dart';
@@ -33,7 +29,7 @@ void main() {
     state = SessionState(host);
     await tester.pump();
     await state.loadStart();
-    beside = SessionState.beside(state);
+    beside = .beside(state);
     addTearDown(state.dispose);
   }
 
@@ -63,8 +59,8 @@ void main() {
   ) async {
     await start(tester);
     await placeBoth();
-    tests.turnList = [turnOf(1, status: BridgeTurnStatus.running)];
-    tests.emit(event(BridgeEventKind.turnStarted, 1, turn: 1));
+    tests.turnList = [turnOf(1, status: .running)];
+    tests.emit(event(.turnStarted, 1, turn: 1));
     await tester.pump();
     expect(beside.thread.sessionTitle.value, 'Add tests');
     expect(beside.thread.status.value, RunStatus.running);
@@ -129,7 +125,7 @@ void main() {
 
     beside.composerDrafts.composer.value = const TextEditingValue(
       text: 'First, then',
-      selection: TextSelection.collapsed(offset: 5),
+      selection: .collapsed(offset: 5),
     );
     expect(state.composerDrafts.composer.text, 'First, then');
     expect(beside.composerDrafts.composer.selection.baseOffset, 5);
@@ -152,7 +148,7 @@ void main() {
     state.chooseStartRoot(acmeRoot);
     await state.loadStart();
     await state.openListed(listed('thread-1'));
-    beside = SessionState.beside(state);
+    beside = .beside(state);
     expect(beside.startRoot.value, acmeRoot);
     await beside.loadStart();
     expect(await beside.thread.send('Ship it'), isTrue);
@@ -181,9 +177,9 @@ void main() {
       tester,
     ) async {
       await start(tester);
-      login.mode = BridgePermissions.fullAccess;
+      login.mode = .fullAccess;
       await placeTwice();
-      await beside.thread.setPermissions(BridgePermissions.supervised);
+      await beside.thread.setPermissions(.supervised);
       expect(shownIn(state), BridgePermissions.supervised);
       expect(await beside.thread.send('Careful'), isTrue);
       expect(await state.thread.send('Go on'), isTrue);
@@ -197,9 +193,9 @@ void main() {
     testWidgets('permissions turned down but not sent yet survive the view '
         'they were chosen in', (tester) async {
       await start(tester);
-      login.mode = BridgePermissions.fullAccess;
+      login.mode = .fullAccess;
       await beside.place(listed('thread-1'));
-      await beside.thread.setPermissions(BridgePermissions.supervised);
+      await beside.thread.setPermissions(.supervised);
       await beside.dispose();
       await state.openListed(listed('thread-1'));
       expect(await state.thread.send('Go on'), isTrue);
@@ -209,9 +205,9 @@ void main() {
     testWidgets('only the view where more permissions were chosen turns them '
         'up', (tester) async {
       await start(tester);
-      login.mode = BridgePermissions.supervised;
+      login.mode = .supervised;
       await state.openListed(listed('thread-1'));
-      await state.thread.setPermissions(BridgePermissions.fullAccess);
+      await state.thread.setPermissions(.fullAccess);
       await beside.place(listed('thread-1'));
       expect(shownIn(beside), BridgePermissions.supervised);
       expect(await beside.thread.send('From the Page'), isTrue);
@@ -230,13 +226,13 @@ void main() {
       'up hold for the message on its way',
       (tester) async {
         await start(tester);
-        login.mode = BridgePermissions.supervised;
+        login.mode = .supervised;
         await placeTwice();
-        await state.thread.setPermissions(BridgePermissions.fullAccess);
+        await state.thread.setPermissions(.fullAccess);
         final raising = login.gates['setPermissions'] = Completer();
         final sent = state.thread.send('Go on');
         await tester.pump();
-        await beside.thread.setPermissions(BridgePermissions.supervised);
+        await beside.thread.setPermissions(.supervised);
         raising.complete();
         expect(await sent, isTrue);
         expect(writes(), [
@@ -254,7 +250,7 @@ void main() {
     testWidgets('permissions turned down while a picture uploads hold for its '
         'message', (tester) async {
       await start(tester);
-      login.mode = BridgePermissions.fullAccess;
+      login.mode = .fullAccess;
       await placeTwice();
       const annotation = BridgePreviewAnnotation(
         pageUrl: 'https://example.com',
@@ -268,7 +264,7 @@ void main() {
       state.thread.annotate(
         annotation,
         send: false,
-        screenshot: Uint8List.fromList([1]),
+        screenshot: .fromList([1]),
       );
       final uploading = host.gates['upload page.png'] = Completer();
       final sent = state.thread.send(
@@ -276,7 +272,7 @@ void main() {
         previewAnnotations: const [annotation],
       );
       await tester.pump();
-      await beside.thread.setPermissions(BridgePermissions.supervised);
+      await beside.thread.setPermissions(.supervised);
       uploading.complete();
       expect(await sent, isTrue);
       expect(writes().first, 'permissions supervised');
@@ -286,9 +282,9 @@ void main() {
       'permissions turned down elsewhere are taken over, not undone',
       (tester) async {
         await start(tester);
-        login.mode = BridgePermissions.fullAccess;
+        login.mode = .fullAccess;
         await placeTwice();
-        login.mode = BridgePermissions.supervised;
+        login.mode = .supervised;
         expect(await beside.thread.send('Go on'), isTrue);
         expect(writes(), ['send Go on']);
         expect(shownIn(beside), BridgePermissions.supervised);
@@ -301,14 +297,10 @@ void main() {
     ) async {
       await start(tester);
       host.agentList = [
-        agentOf(
-          'news-bot',
-          thread: 'thread-1',
-          permissions: BridgePermissions.fullAccess,
-        ),
+        agentOf('news-bot', thread: 'thread-1', permissions: .fullAccess),
       ];
       await state.agents.load();
-      login.mode = BridgePermissions.supervised;
+      login.mode = .supervised;
       await beside.place(listed('thread-1'));
       expect(await beside.thread.send('Go on'), isTrue);
       expect(writes(), ['send Go on']);
@@ -391,7 +383,7 @@ void main() {
     state.showThread = () => shown++;
     await beside.openHandoffTarget(
       const BridgeHandoff(
-        state: BridgeHandoffState.departed,
+        state: .departed,
         handoffId: 'handoff-1',
         environmentId: fakeEnvironment,
         label: 'Studio',
@@ -446,11 +438,11 @@ void main() {
   });
 }
 
-class _Sides implements SideChats {
+class _Sides() implements SideChats {
   final opened = <(String?, String)>[];
 
   @override
-  void openSideChat(ThreadKey of, String thread) =>
+  void openSideChat(ThreadKey of, String thread, {bool subagent = false}) =>
       opened.add((of.thread, thread));
 
   @override

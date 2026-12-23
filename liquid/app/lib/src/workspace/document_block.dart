@@ -21,25 +21,18 @@ import 'pdf_pages.dart';
 import 'whiteboard_block.dart';
 import 'workspace_state.dart';
 
-class DocumentBlock extends StatefulWidget {
-  const DocumentBlock({
-    super.key,
-    required this.views,
-    required this.view,
-    required this.media,
-    required this.onUnreadable,
-  });
-
-  final PageViews views;
-  final BridgeView view;
-  final BridgeMedia media;
-  final VoidCallback onUnreadable;
-
+class const DocumentBlock({
+  super.key,
+  required final PageViews views,
+  required final BridgeView view,
+  required final BridgeMedia media,
+  required final VoidCallback onUnreadable,
+}) extends StatefulWidget {
   @override
   State<DocumentBlock> createState() => _DocumentBlockState();
 }
 
-class _DocumentBlockState extends State<DocumentBlock> {
+class _DocumentBlockState() extends State<DocumentBlock> {
   late final BoardController _board = widget.views.boardFor(widget.view);
   PdfPages? _pdf;
   var _placed = false;
@@ -81,7 +74,7 @@ class _DocumentBlockState extends State<DocumentBlock> {
       _pdf = pdf;
       _board
         ..title = widget.media.name
-        ..pages = DocumentPages.pdf(pdf, onDrawn: _board.notifyListeners);
+        ..pages = .pdf(pdf, onDrawn: _board.notifyListeners);
       setState(() {});
     } on PdfUnreadable {
       if (mounted) widget.onUnreadable();
@@ -105,7 +98,7 @@ class _DocumentBlockState extends State<DocumentBlock> {
         for (var index = 0; index < pdf.sizes.length; index++)
           ...?(await state.read(
             query(
-              BridgeQueryKind.drawing,
+              .drawing,
               page: widget.views.page,
               block: widget.view.block,
               start: index,
@@ -223,7 +216,7 @@ class _DocumentBlockState extends State<DocumentBlock> {
       return Container(
         key: const Key('document loading'),
         height: documentHeight,
-        margin: const EdgeInsets.symmetric(vertical: WsMetrics.space1),
+        margin: const .symmetric(vertical: WsMetrics.space1),
         decoration: roundedBox(context.ws.subtle),
       );
     }
@@ -275,26 +268,18 @@ class _DocumentBlockState extends State<DocumentBlock> {
   }
 }
 
-class ImageInk extends StatefulWidget {
-  const ImageInk({
-    super.key,
-    required this.views,
-    required this.view,
-    required this.pixels,
-    required this.width,
-  });
-
-  final PageViews views;
-  final BridgeView view;
-
-  final Size pixels;
-  final double width;
-
+class const ImageInk({
+  super.key,
+  required final PageViews views,
+  required final BridgeView view,
+  required final Size pixels,
+  required final double width,
+}) extends StatefulWidget {
   @override
   State<ImageInk> createState() => _ImageInkState();
 }
 
-class _ImageInkState extends State<ImageInk> {
+class _ImageInkState() extends State<ImageInk> {
   late final BoardController _board = widget.views.boardFor(widget.view);
 
   @override
@@ -309,9 +294,9 @@ class _ImageInkState extends State<ImageInk> {
     _board
       ..title = 'Image'
       ..fixed = true
-      ..sheets = [Rect.fromLTWH(0, 0, pixels.width, pixels.height)]
+      ..sheets = [.fromLTWH(0, 0, pixels.width, pixels.height)]
       ..zoom = widget.width / pixels.width
-      ..origin = Offset.zero;
+      ..origin = .zero;
     return DrawingFrame(
       views: widget.views,
       view: widget.view,

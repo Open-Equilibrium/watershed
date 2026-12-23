@@ -15,12 +15,11 @@ import 'css_value.dart';
 
 typedef SvgSpace = ({Rect bounds, Rect view, Matrix4? place});
 
-final class SvgEffects {
-  SvgEffects(this.ink, this.draw, this.solid);
-
-  final AppInk ink;
-  final DrawShape draw;
-  final DrawShape solid;
+final class SvgEffects(
+  final AppInk ink,
+  final DrawShape draw,
+  final DrawShape solid,
+) {
   final _open = <Box>{};
 
   static bool on(Box box) =>
@@ -142,7 +141,7 @@ final class SvgEffects {
       'maskUnits',
       space.bounds,
       space.view,
-      const Rect.fromLTWH(-0.1, -0.1, 1.2, 1.2),
+      const .fromLTWH(-0.1, -0.1, 1.2, 1.2),
     );
     final alpha = switch (mode) {
       'alpha' => true,
@@ -196,9 +195,9 @@ final class SvgEffects {
           canvas,
           Paint()
             ..imageFilter = blurred(blur, turned)
-            ..colorFilter = ColorFilter.mode(
+            ..colorFilter = .mode(
               colourOf(colour) ?? const Color(0x00000000),
-              BlendMode.srcIn,
+              .srcIn,
             ),
           before,
         );

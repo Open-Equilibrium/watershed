@@ -81,12 +81,8 @@ List<(int, int, bool)> standingRuns(String text, {required bool upright}) {
   return runs;
 }
 
-final class Standing implements Shaped {
-  Standing(this.whole, this.runs);
-
-  final Shaped whole;
-  final List<StandingRun> runs;
-
+final class Standing(final Shaped whole, final List<StandingRun> runs)
+    implements Shaped {
   @override
   String get text => whole.text;
 
@@ -145,11 +141,7 @@ final class Standing implements Shaped {
   double get tall => whole.tall;
 
   @override
-  void paint(
-    ui.Canvas canvas,
-    ui.Offset start, [
-    ui.Offset thrown = ui.Offset.zero,
-  ]) {
+  void paint(ui.Canvas canvas, ui.Offset start, [ui.Offset thrown = .zero]) {
     final flat = start.dy - ascent + whole.ascent;
     final middle = start.dy + (descent - ascent) / 2;
     for (final run in runs) {

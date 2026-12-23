@@ -20,7 +20,7 @@ typedef _Look = ({
 });
 
 const _Look _page = (
-  text: Offset.zero,
+  text: .zero,
   stem: 3,
   ink: Color(0xFF223344),
   fill: Color(0xFF88AACC),
@@ -31,7 +31,7 @@ const _Look _page = (
 );
 
 _Look _with({
-  Offset text = Offset.zero,
+  Offset text = .zero,
   double stem = 3,
   Color? ink,
   Color? fill,
@@ -53,10 +53,10 @@ _Look _with({
 Future<Bitmap> _paint(_Look look) async {
   final recorder = PictureRecorder();
   final canvas = Canvas(recorder)..scale(2);
-  canvas.drawColor(const Color(0xFFF8F8F4), BlendMode.src);
+  canvas.drawColor(const Color(0xFFF8F8F4), .src);
   final ink = Paint()
     ..color = look.ink
-    ..style = PaintingStyle.stroke
+    ..style = .stroke
     ..strokeWidth = look.stem;
   for (var letter = 0; letter < 4; letter++) {
     final from = _line.topLeft + look.text + Offset(4.0 + letter * 14, 3);
@@ -64,13 +64,13 @@ Future<Bitmap> _paint(_Look look) async {
       ..drawLine(from, from + const Offset(0, 14), ink)
       ..drawLine(from + const Offset(0, 1.5), from + const Offset(9, 1.5), ink);
   }
-  final shape = RRect.fromRectAndRadius(_box, Radius.circular(look.curve));
+  final shape = RRect.fromRectAndRadius(_box, .circular(look.curve));
   if (look.shadow) {
     canvas.drawRRect(
       shape.shift(const Offset(0, 3)),
       Paint()
         ..color = const Color(0x40000000)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+        ..maskFilter = const .blur(.normal, 4),
     );
   }
   canvas
@@ -79,11 +79,11 @@ Future<Bitmap> _paint(_Look look) async {
       shape.deflate(0.5),
       Paint()
         ..color = look.ring
-        ..style = PaintingStyle.stroke,
+        ..style = .stroke,
     );
   if (look.rule) {
     canvas.drawRect(
-      const Rect.fromLTWH(5, 94, 80, 0.5),
+      const .fromLTWH(5, 94, 80, 0.5),
       Paint()..color = const Color(0xFF999999),
     );
   }

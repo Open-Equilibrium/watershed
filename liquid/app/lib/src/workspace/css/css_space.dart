@@ -20,12 +20,12 @@ Matrix4? _own(Box box) {
   final matrix = box.style.transform(held, usual: held.center);
   if (deep > 0) {
     final origin = parent!.style.map['perspective-origin'] == null
-        ? parent.size.center(Offset.zero)
+        ? parent.size.center(.zero)
         : positionOf(parent.style.map['perspective-origin'], parent.size);
     final at = origin - box.pos;
     matrix.leftMultiply(
-      Matrix4.translationValues(at.dx, at.dy, 0)
-        ..multiply(Matrix4.identity()..setEntry(3, 2, -1 / deep))
+      .translationValues(at.dx, at.dy, 0)
+        ..multiply(.identity()..setEntry(3, 2, -1 / deep))
         ..translateByDouble(-at.dx, -at.dy, 0, 1),
     );
   }
@@ -53,13 +53,13 @@ Offset seatOf(Box box) {
     if (identical(up, up.owner) && _turn(up) != null) {
       return box.global + moved - up.global;
     }
-    moved += up.columns?.moved ?? Offset.zero;
+    moved += up.columns?.moved ?? .zero;
   }
   return box.global + moved;
 }
 
 Offset seated(Box box) {
-  if (_turn(box) == null) return Offset.zero;
+  if (_turn(box) == null) return .zero;
   final outer = box.anchor == null ? box.global : box.global - _origin(box);
   return Offset(level(outer.dx), level(outer.dy));
 }
@@ -74,7 +74,7 @@ bool inSpace(Box box) => box.parent?.style.deepens ?? false;
 Box spaceOf(Box box) => inSpace(box) ? spaceOf(box.parent!) : box;
 
 Matrix4 _placed(Box box) {
-  final own = _own(box) ?? Matrix4.identity();
+  final own = _own(box) ?? .identity();
   if (!inSpace(box)) return own;
   final parent = box.parent!;
   final by = box.global - parent.global;
@@ -95,9 +95,13 @@ bool turnedAway(Box box) {
   return u.dx * v.dy - u.dy * v.dx < 0;
 }
 
-final class Plane {
-  Plane(this.box, this.matrix, this._corners, this._points, {this.cut = false});
-
+final class Plane(
+  final Box box,
+  final Matrix4 matrix,
+  final List<Offset> _corners,
+  final List<Vector4> _points, {
+  final bool cut = false,
+}) {
   factory Plane.of(Box box) {
     final matrix = _placed(box);
     final rect = box.rect;
@@ -111,12 +115,6 @@ final class Plane {
       for (final corner in corners) _deepPoint(matrix, corner),
     ]);
   }
-
-  final Box box;
-  final Matrix4 matrix;
-  final List<Offset> _corners;
-  final List<Vector4> _points;
-  final bool cut;
 
   Path? shape(Offset at) =>
       cut ? (Path()..addPolygon(_corners, true)).shift(at) : null;
@@ -159,7 +157,7 @@ Vector4 _deepPoint(Matrix4 matrix, Offset at) {
 List<Plane> planesOf(Box root) {
   final found = <Plane>[];
   void visit(Box box) {
-    if (box.style.deepens || !turnedAway(box)) found.add(Plane.of(box));
+    if (box.style.deepens || !turnedAway(box)) found.add(.of(box));
     if (!box.style.deepens) return;
     box.layers.where((layer) => identical(layer.parent, box)).forEach(visit);
   }

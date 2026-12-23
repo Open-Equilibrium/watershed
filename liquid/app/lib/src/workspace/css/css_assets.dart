@@ -10,12 +10,10 @@ import 'css_fonts.dart';
 import 'css_limits.dart';
 import 'css_value.dart';
 
-final class CssAssets {
-  CssAssets(this._app, this._changed);
-
-  final AppView _app;
-  final void Function(CssFonts fonts) _changed;
-
+final class CssAssets(
+  final AppView _app,
+  final void Function(CssFonts fonts) _changed,
+) {
   final _images = <String, ui.Image>{};
   final _asked = <String>{};
   final _settled = <String>{};
@@ -153,7 +151,7 @@ final class CssAssets {
     final name = '${CssFonts.own}$key';
     final loader = FontLoader(name);
     for (final font in fonts) {
-      loader.addFont(Future.value(ByteData.sublistView(font)));
+      loader.addFont(Future.value(.sublistView(font)));
     }
     await loader.load();
     _loaded[key] = name;

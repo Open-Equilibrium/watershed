@@ -32,5 +32,5 @@ TerminalTheme liquidTerminalTheme(WsPalette ws, Look look) => TerminalTheme(
   ),
   fontFamily: look.terminalFonts.first,
   fontFamilyFallback: look.terminalFonts,
-  fontSize: look.used(LookFont.terminal).size,
+  fontSize: look.used(.terminal).size,
 );

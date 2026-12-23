@@ -28,12 +28,11 @@ void main() {
     final shortcut = <String>[];
     await tester.pumpWidget(
       MaterialApp(
-        theme: liquidTheme(Brightness.light),
+        theme: liquidTheme(.light),
         home: Scaffold(
           body: CallbackShortcuts(
             bindings: {
-              const SingleActivator(LogicalKeyboardKey.keyK, meta: true): () =>
-                  shortcut.add('k'),
+              const SingleActivator(.keyK, meta: true): () => shortcut.add('k'),
             },
             child: Column(
               children: [
@@ -82,9 +81,9 @@ void main() {
     expect(await heard('secret', keys), isEmpty);
     expect(await heard('other', keys), isEmpty);
     expect(await heard('listening', keys), ['a', 'ArrowUp']);
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyDownEvent(.metaLeft);
+    await tester.sendKeyEvent(.keyK);
+    await tester.sendKeyUpEvent(.metaLeft);
     expect(shortcut, ['k']);
     expect(await heard('secret', keys), isEmpty);
     expect(other.events('onKeyDown'), isEmpty);
@@ -117,7 +116,7 @@ void main() {
     addTearDown(scroll.dispose);
     await tester.pumpWidget(
       MaterialApp(
-        theme: liquidTheme(Brightness.light),
+        theme: liquidTheme(.light),
         home: Material(
           child: SingleChildScrollView(
             controller: scroll,
@@ -167,7 +166,7 @@ void main() {
     );
     final at = tester.getTopLeft(find.byType(CssView)) + const Offset(20, 20);
     Future<bool> pressed({required bool refused}) async {
-      await tester.tapAt(at, kind: PointerDeviceKind.mouse);
+      await tester.tapAt(at, kind: .mouse);
       await tester.pump();
       final sent = kit.events('onPointerDown').last['sent']! as Map;
       kit.tell({
@@ -339,7 +338,7 @@ void main() {
         packed([1, 2, 3]),
       ],
     ),
-    ('too many bytes', [51, 0, 0, 1, 1, packed(List.filled(100000, 0))]),
+    ('too many bytes', [51, 0, 0, 1, 1, packed(.filled(100000, 0))]),
     ('broken bytes', [51, 0, 0, 1, 1, 'AAAA']),
     ('no base64', [51, 0, 0, 1, 1, '%']),
   ]) {

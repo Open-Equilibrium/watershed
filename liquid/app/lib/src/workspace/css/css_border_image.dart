@@ -113,14 +113,14 @@ bool paintBorderImage(Canvas canvas, AppInk ink, CssStyle style, Rect rect) {
       final by = image.width / size.width;
       canvas.drawImageRect(
         image,
-        Rect.fromLTRB(
+        .fromLTRB(
           source.left * by,
           source.top * by,
           source.right * by,
           source.bottom * by,
         ),
         target,
-        Paint()..filterQuality = FilterQuality.medium,
+        Paint()..filterQuality = .medium,
       );
       return;
     }
@@ -197,7 +197,7 @@ bool paintBorderImage(Canvas canvas, AppInk ink, CssStyle style, Rect rect) {
         for (var j = 0; j < v.count; j++) {
           draw(
             source,
-            Rect.fromLTWH(
+            .fromLTWH(
               target.left + h.start + i * h.step,
               target.top + v.start + j * v.step,
               h.size,

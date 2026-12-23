@@ -19,13 +19,7 @@ const _small = 160000;
 
 typedef Spot = ({String kind, Rect where, double by, int size});
 
-final class Bitmap {
-  Bitmap(this.width, this.height, this.bytes);
-
-  final int width;
-  final int height;
-  final Uint8List bytes;
-
+final class Bitmap(final int width, final int height, final Uint8List bytes) {
   Bitmap halved() {
     final (w, h) = (width ~/ 2, height ~/ 2);
     final made = Uint8List(w * h * 4);
@@ -45,7 +39,7 @@ final class Bitmap {
   }
 }
 
-final class PixelStats {
+final class PixelStats() {
   final plain = List.filled(256, 0);
   final smooth = List.filled(256, 0);
   final edge = List.filled(101, 0);
@@ -67,19 +61,19 @@ final class PixelStats {
   };
 }
 
-final class _Mark {
+final class _Mark() {
   double by = 0;
   int size = 0;
 }
 
-final class PixelJudge {
-  PixelJudge(
-    this.want,
-    this.got,
-    this.lines, {
-    this.boxes = const [],
-    this.scale = 2,
-  }) : _text = Uint8List(want.width * want.height) {
+final class PixelJudge(
+  final Bitmap want,
+  final Bitmap got,
+  final List<Rect> lines, {
+  final List<Rect> boxes = const [],
+  final double scale = 2,
+}) {
+  this : _text = Uint8List(want.width * want.height) {
     for (final line in lines) {
       final rect = _pixels(line, 1);
       for (var y = rect.top.toInt(); y < rect.bottom; y++) {
@@ -89,11 +83,6 @@ final class PixelJudge {
     }
   }
 
-  final Bitmap want;
-  final Bitmap got;
-  final List<Rect> lines;
-  final List<Rect> boxes;
-  final double scale;
   final Uint8List _text;
   final stats = PixelStats();
   final _marks = <String, Map<int, _Mark>>{};
@@ -139,7 +128,7 @@ final class PixelJudge {
     return false;
   }
 
-  Rect _pixels(Rect rect, double more) => Rect.fromLTRB(
+  Rect _pixels(Rect rect, double more) => .fromLTRB(
     ((rect.left - more) * scale).floorToDouble().clamp(0, want.width * 1.0),
     ((rect.top - more) * scale).floorToDouble().clamp(0, want.height * 1.0),
     ((rect.right + more) * scale).ceilToDouble().clamp(0, want.width * 1.0),

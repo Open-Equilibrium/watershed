@@ -20,11 +20,7 @@ import 'css_svg.dart';
 import 'css_svg_effects.dart';
 import 'css_value.dart';
 
-final class ScenePainter {
-  ScenePainter(this.content);
-
-  final ContentPainter content;
-
+final class ScenePainter(final ContentPainter content) {
   Slice? _inColumn;
 
   bool _shown(Box box) => _inColumn?.starts(box) ?? true;
@@ -72,11 +68,11 @@ final class ScenePainter {
         if (plane.shape(at) case final shape?) {
           context.pushClipPath(
             box.heavy,
-            Offset.zero,
+            .zero,
             shape.getBounds(),
             shape,
             (context, _) => paint(context, at),
-            clipBehavior: Clip.hardEdge,
+            clipBehavior: .hardEdge,
           );
         } else {
           paint(context, at);
@@ -102,7 +98,7 @@ final class ScenePainter {
       if (path == null) return _filtered(context, at, box);
       context.pushClipPath(
         box.heavy,
-        Offset.zero,
+        .zero,
         path.getBounds(),
         path,
         (context, _) => _filtered(context, at, box),
@@ -148,8 +144,8 @@ final class ScenePainter {
     context.canvas.saveLayer(
       null,
       Paint()
-        ..color = Color.fromRGBO(0, 0, 0, _veil(style))
-        ..blendMode = style.blend ?? BlendMode.srcOver,
+        ..color = .fromRGBO(0, 0, 0, _veil(style))
+        ..blendMode = style.blend ?? .srcOver,
     );
     masked(context, at);
     context.canvas.restore();
@@ -218,7 +214,7 @@ final class ScenePainter {
         void Function(PaintingContext context) paint,
       ) => by == null
           ? paint(context)
-          : context.pushTransform(true, Offset.zero, by, (c, _) => paint(c));
+          : context.pushTransform(true, .zero, by, (c, _) => paint(c));
       return turned(context, space.undo, (context) {
         context.pushLayer(
           ImageFilterLayer(imageFilter: filter),
@@ -238,9 +234,9 @@ final class ScenePainter {
           canvas,
           Paint()
             ..imageFilter = blurred(blur, space)
-            ..colorFilter = ColorFilter.mode(
+            ..colorFilter = .mode(
               colourOf(colour) ?? const Color(0x00000000),
-              BlendMode.srcIn,
+              .srcIn,
             ),
           () => _content(context, at, box),
         );
@@ -272,7 +268,7 @@ final class ScenePainter {
   ) {
     if (colours.isEmpty) return _backed(context, at, box);
     context.pushColorFilter(
-      Offset.zero,
+      .zero,
       colours.last,
       (context, _) =>
           _tinted(context, at, box, colours.sublist(0, colours.length - 1)),
@@ -286,15 +282,8 @@ final class ScenePainter {
       return _group(context, at, box, grouped);
     }
     final shape = box.style.shape(at & box.size);
-    context.pushClipRRect(true, Offset.zero, shape.outerRect, shape, (
-      context,
-      _,
-    ) {
-      context.pushLayer(
-        GlassLayer(filters, at & box.size),
-        (_, _) {},
-        Offset.zero,
-      );
+    context.pushClipRRect(true, .zero, shape.outerRect, shape, (context, _) {
+      context.pushLayer(GlassLayer(filters, at & box.size), (_, _) {}, .zero);
     });
     _content(context, at, box);
   }
@@ -376,7 +365,7 @@ final class ScenePainter {
     final shape = clipShape(box, at + place);
     context.pushClipRRect(
       heavy,
-      Offset.zero,
+      .zero,
       shape.outerRect,
       shape,
       (context, _) => _clipped(context, at, clips.sublist(1), heavy, paint),
@@ -394,11 +383,11 @@ final class ScenePainter {
     }
     if (_inColumn case final slice? when identical(slice.strip, owner)) {
       switch (slice.of(layer)) {
-        case Part.none:
+        case .none:
           return;
-        case Part.some:
+        case .some:
           clips.insert(0, slice.band);
-        case Part.all:
+        case .all:
       }
     }
     final place = layer.global - start + stuck(layer);
@@ -428,7 +417,7 @@ final class ScenePainter {
       columns.moved = columns.offset(column);
       _content(context, at + columns.moved, strip);
     }
-    columns.moved = Offset.zero;
+    columns.moved = .zero;
     _inColumn = outside;
   }
 
@@ -444,10 +433,10 @@ final class ScenePainter {
       if (!box.writes) return paint(context, at);
       final shape = box.tag == 'textarea'
           ? clipShape(box, at)
-          : RRect.fromRectAndRadius(box.fieldRect.shift(at), Radius.zero);
+          : RRect.fromRectAndRadius(box.fieldRect.shift(at), .zero);
       context.pushClipRRect(
         child.needsCompositing,
-        Offset.zero,
+        .zero,
         shape.outerRect,
         shape,
         (context, _) => paint(context, at),

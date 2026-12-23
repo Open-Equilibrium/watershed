@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../menu.dart';
-import '../rust/api/capabilities_area.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -12,16 +11,14 @@ import 'entry_menus.dart';
 
 List<String> crumbsOf(CapabilityItem item) => [
   'Capabilities',
-  if (item.liquid case final liquid?
-      when item.kind != BridgeCapabilityKind.skill)
+  if (item.liquid case final liquid? when item.kind != .skill)
     liquid.name
-  else if (item.skill case final skill?
-      when item.kind != BridgeCapabilityKind.skill)
+  else if (item.skill case final skill? when item.kind != .skill)
     skill.name
   else
     switch (item.kind) {
-      BridgeCapabilityKind.instruction => 'Instructions',
-      BridgeCapabilityKind.mcpServer => 'MCP servers',
+      .instruction => 'Instructions',
+      .mcpServer => 'MCP servers',
       _ => 'Skills',
     },
   item.title,
@@ -29,16 +26,14 @@ List<String> crumbsOf(CapabilityItem item) => [
 
 const _everyCrumb = 280.0;
 
-class AreaHeader extends StatelessWidget {
-  const AreaHeader({
-    super.key,
-    required this.caps,
-    required this.crumbs,
-    this.ask,
-    this.menu,
-    this.slot,
-  });
-
+class const AreaHeader({
+  super.key,
+  required final CapabilitiesState caps,
+  required final List<String> crumbs,
+  final String? ask,
+  final EntryMenu? menu,
+  final Widget? slot,
+}) extends StatelessWidget {
   factory AreaHeader.item(
     BuildContext context,
     CapabilitiesState caps,
@@ -54,12 +49,6 @@ class AreaHeader extends StatelessWidget {
     menu: itemMenu(context, caps, item),
     slot: item.page || !item.ours ? null : caps.seams.checkSlot(item.id),
   );
-
-  final CapabilitiesState caps;
-  final List<String> crumbs;
-  final String? ask;
-  final EntryMenu? menu;
-  final Widget? slot;
 
   @override
   Widget build(BuildContext context) {
@@ -119,7 +108,7 @@ class AreaHeader extends StatelessWidget {
             child: Text(
               crumb,
               maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+              overflow: .ellipsis,
               style: TextStyle(color: ws.text, fontWeight: WsMetrics.fwMedium),
             ),
           )

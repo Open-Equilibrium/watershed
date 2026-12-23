@@ -7,12 +7,8 @@ import 'css_shaders.dart';
 import 'css_upright.dart';
 import 'css_value.dart';
 
-final class GlassLayer extends ContainerLayer {
-  GlassLayer(this.filters, this.bounds);
-
-  final List<Object?> filters;
-  final Rect bounds;
-
+final class GlassLayer(final List<Object?> filters, final Rect bounds)
+    extends ContainerLayer {
   @override
   bool get alwaysNeedsAddToScene => true;
 

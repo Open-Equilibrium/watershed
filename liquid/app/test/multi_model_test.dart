@@ -6,7 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/permissions_menu.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/session/session_state.dart';
-import 'package:liquid/src/workspace/media_block.dart' show MediaSource;
 
 import 'chat_kit.dart';
 import 'fake_backend.dart';
@@ -83,9 +82,9 @@ void main() {
       find.ancestor(of: find.text(label), matching: find.byType(StartChip));
 
   Future<void> shiftTap(WidgetTester tester, Key row) async {
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyDownEvent(.shiftLeft);
     await tap(tester, find.byKey(row));
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyUpEvent(.shiftLeft);
     await tester.pumpAndSettle();
   }
 
@@ -95,13 +94,13 @@ void main() {
       if (row == _codex) await tap(tester, find.byTooltip('Codex'));
       await shiftTap(tester, row);
     }
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.sendKeyEvent(.escape);
     await tester.pumpAndSettle();
   }
 
   Future<void> attach(WidgetTester tester, ChatBench chat) async {
     await chat.state.composerDrafts.attachments.add(
-      Future.value([MediaSource.bytes('log.txt', Uint8List(3))]),
+      Future.value([.bytes('log.txt', Uint8List(3))]),
       chat.state.composerEnvironment,
     );
     await tester.pumpAndSettle();
@@ -120,7 +119,7 @@ void main() {
     await shiftTap(tester, _sonnet);
     expectOne(chip('Claude Opus 5.5, Claude Sonnet 5.5'));
     await tap(tester, find.byTooltip('Codex'));
-    await chord(tester, LogicalKeyboardKey.shiftLeft, LogicalKeyboardKey.enter);
+    await chord(tester, .shiftLeft, .enter);
     expectOne(chip('Claude Opus 5.5, Claude Sonnet 5.5, 1 more'));
     expectOne(find.byTooltip('Claude Opus 5.5, Claude Sonnet 5.5, GPT-6'));
     await tap(tester, find.byTooltip('Claude'));
@@ -169,7 +168,7 @@ void main() {
   testWidgets('one prompt with its files starts a thread per model with the '
       'permissions shown, and the models stay chosen', (tester) async {
     final chat = await show(tester);
-    await chat.state.thread.setPermissions(BridgePermissions.supervised);
+    await chat.state.thread.setPermissions(.supervised);
     await choose(tester, [_sonnet, _codex]);
     await attach(tester, chat);
     await chat.submit('Fix login');
@@ -202,7 +201,7 @@ void main() {
     expectOne(find.byTooltip(_ownWorktrees));
 
     host.calls.clear();
-    await chat.press(LogicalKeyboardKey.enter);
+    await chat.press(.enter);
     expect(starts(), hasLength(1));
     expect(starts().single, contains('claude-opus-5-5 base=main'));
     expect(chat.draft.text, isEmpty);
@@ -215,7 +214,7 @@ void main() {
     host.session.turnList = [turnOf(1)];
     final lost = host.gates['start'] = Completer<void>();
     await chat.type('Fix login');
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(.enter);
     await tester.pump();
     host.threadList = [threadOf(host.startThreads.first)];
     host.failures['start'] = 'connection lost';
@@ -238,7 +237,7 @@ void main() {
     final unknown = host.startThreads.first;
 
     host.threadList = [threadOf(unknown)];
-    await chat.press(LogicalKeyboardKey.enter);
+    await chat.press(.enter);
     expect(starts(), hasLength(2));
     expect(chat.draft.text, isEmpty);
   });
@@ -271,7 +270,7 @@ void main() {
     ('base branch', (chat) async => chat.state.thread.base.value = 'develop'),
     (
       'permission mode',
-      (chat) => chat.state.thread.setPermissions(BridgePermissions.supervised),
+      (chat) => chat.state.thread.setPermissions(.supervised),
     ),
     ('model option', (chat) => chat.state.thread.setModel(opusAt('high'))),
     ('tool set', (chat) => chat.state.thread.tools.pick(null)),
@@ -310,7 +309,7 @@ void main() {
       await tester.pumpAndSettle();
       final text = chat.draft.text;
       final before = chat.state.notices.value.length;
-      await chat.press(LogicalKeyboardKey.enter);
+      await chat.press(.enter);
       expectOne(again);
       expect(chat.state.notices.value, hasLength(before + 1));
       expect(starts(), hasLength(2));
@@ -331,7 +330,7 @@ void main() {
       ..session.turnList = [turnOf(1)];
     await chat.submit('Fix the logout');
     expect(starts(), hasLength(2));
-    await chat.press(LogicalKeyboardKey.enter);
+    await chat.press(.enter);
     expect(starts().last, startOf('Fix the logout', 'claude-opus-5-5'));
     expect(host.startThreads.last, isNot(earlier));
     expect(chat.draft.text, isEmpty);
@@ -346,7 +345,7 @@ void main() {
       ..session.turnList = [turnOf(1)];
     chat.state.thread.chooseModels(null);
     await tester.pumpAndSettle();
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(.enter);
     await tester.pumpAndSettle();
     expect(starts(), hasLength(2));
     expect(chat.state.open.value.thread, earlier);
@@ -363,7 +362,7 @@ void main() {
     final chat = await show(tester);
     final earlier = await loseOpus(tester, chat);
     host.threadList = [threadOf(earlier)];
-    await chat.press(LogicalKeyboardKey.enter);
+    await chat.press(.enter);
     expect(host.startThreads, hasLength(3));
     expect(host.startThreads.last, earlier);
     expect(chat.draft.text, isEmpty);
@@ -374,9 +373,9 @@ void main() {
     final chat = await show(tester);
     final earlier = await loseOpus(tester, chat);
     host.threadList = [threadOf(earlier)];
-    await chat.state.thread.setPermissions(BridgePermissions.supervised);
+    await chat.state.thread.setPermissions(.supervised);
     final retry = host.gates['start'] = Completer<void>();
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(.enter);
     await tester.pump();
     host
       ..session.turnList = [turnOf(1)]
@@ -414,7 +413,7 @@ void main() {
       await choose(tester, [_sonnet]);
       final opus = host.gates['start'] = Completer<void>();
       await chat.type('Fix login');
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyEvent(.enter);
       await tester.pump();
       final thread = chat.state.thread;
       expect(thread.starting.value, isTrue);
@@ -476,9 +475,9 @@ void main() {
     final state = chat.state;
     final thread = state.thread;
     Future<void> stash() async {
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-      await tester.sendKeyEvent(LogicalKeyboardKey.keyS);
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+      await tester.sendKeyDownEvent(.metaLeft);
+      await tester.sendKeyEvent(.keyS);
+      await tester.sendKeyUpEvent(.metaLeft);
       await tester.pumpAndSettle();
     }
 
@@ -508,7 +507,7 @@ void main() {
     expectContext(1);
 
     host.failures['start'] = 'the host is busy';
-    await chat.press(LogicalKeyboardKey.enter);
+    await chat.press(.enter);
     expectStarted(2);
     expectContext(1);
     expect(chat.draft.text, 'Fix login');
@@ -517,7 +516,7 @@ void main() {
     expectContext(0);
     await stash();
     expectContext(1);
-    await chat.press(LogicalKeyboardKey.enter);
+    await chat.press(.enter);
     expectStarted(3);
     expect(starts().last, contains('Fix login claude-opus-5-5'));
     expectContext(0);
@@ -635,7 +634,7 @@ void main() {
       expectOne(chip('Claude Sonnet 5.5'));
       await shiftTap(tester, _opus);
       expectOne(chip('Claude Opus 5.5'));
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.sendKeyEvent(.escape);
       await tester.pumpAndSettle();
     }
   });

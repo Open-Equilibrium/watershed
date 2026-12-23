@@ -245,7 +245,7 @@ void main() {
   });
 
   for (final (name, commands) in <(String, List<Object?>)>[
-    ('draws too often', List.filled(maxDrawCommands + 1, 20)),
+    ('draws too often', .filled(maxDrawCommands + 1, 20)),
     ('ends inside a command', [25, 1, 2]),
     ('sends a command nobody knows', [99]),
   ]) {
@@ -372,9 +372,9 @@ void main() {
       tree = Box('g', const {}, CssStyle(look))..children.add(tree);
     }
     var measured = 0;
-    final bounds = boundsOf(tree, const Rect.fromLTWH(0, 0, 9, 9), (_) {
+    final bounds = boundsOf(tree, const .fromLTWH(0, 0, 9, 9), (_) {
       measured++;
-      return const Rect.fromLTWH(0, 0, 4, 2);
+      return const .fromLTWH(0, 0, 4, 2);
     });
     expect(bounds, isNotNull);
     expect(measured, 1);

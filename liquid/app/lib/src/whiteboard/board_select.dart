@@ -60,7 +60,7 @@ extension _BoardSelect on BoardSurfaceState {
       final center = Offset.lerp(corners[0], corners[2], 0.5)!;
       final anchor = _rotateAround(fixed, center, -rotation);
       final drag = _rotateAround(to, center, -rotation) - anchor;
-      final next = element.kind == BridgeElementKind.image
+      final next = element.kind == .image
           ? _ratioRect(anchor, drag, element.w.abs(), element.h.abs())
           : Rect.fromPoints(anchor, anchor + drag);
       final middle = _rotateAround(next.center, center, rotation);
@@ -69,7 +69,7 @@ extension _BoardSelect on BoardSurfaceState {
       _show({
         element.id!: _with(
           element,
-          Rect.fromLTWH(middle.dx - w / 2, middle.dy - h / 2, w, h),
+          .fromLTWH(middle.dx - w / 2, middle.dy - h / 2, w, h),
           element.rotation,
         ),
       });
@@ -81,10 +81,10 @@ extension _BoardSelect on BoardSurfaceState {
     final sx = scale(to.dx, dragged.dx, fixed.dx);
     final sy = scale(to.dy, dragged.dy, fixed.dy);
     _transform((element) {
-      final picture = element.kind == BridgeElementKind.image;
+      final picture = element.kind == .image;
       return _with(
         element,
-        Rect.fromLTWH(
+        .fromLTWH(
           fixed.dx + (element.x - fixed.dx) * sx,
           fixed.dy + (element.y - fixed.dy) * sy,
           element.w * (picture ? math.max(sx, sy) : sx),
@@ -97,7 +97,7 @@ extension _BoardSelect on BoardSurfaceState {
 
   static Rect _ratioRect(Offset anchor, Offset drag, double w, double h) {
     final scale = math.max(drag.dx.abs() / w, drag.dy.abs() / h);
-    return Rect.fromPoints(
+    return .fromPoints(
       anchor,
       anchor +
           Offset(

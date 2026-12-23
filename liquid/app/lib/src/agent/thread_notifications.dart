@@ -9,14 +9,14 @@ import '../rust/api/session.dart';
 import '../session/session_state.dart';
 import 'thread_list.dart';
 
-class ThreadNotifications {
-  ThreadNotifications(
-    this._state,
-    this._settings, {
-    required this.shown,
-    required this.isShown,
-    required this.onOpen,
-  }) {
+class ThreadNotifications(
+  final SessionState _state,
+  final NotificationSettingsController _settings, {
+  required final Listenable shown,
+  required final bool Function(HostThread listed) isShown,
+  required final void Function(HostThread listed) onOpen,
+}) {
+  this {
     _mode = _settings.value.mode;
     _lifecycle = AppLifecycleListener(onResume: _withdrawAll);
     _system.onOpen = _openNotified;
@@ -27,12 +27,6 @@ class ThreadNotifications {
     _settings.addListener(_settingsChanged);
     _observe();
   }
-
-  final SessionState _state;
-  final NotificationSettingsController _settings;
-  final Listenable shown;
-  final bool Function(HostThread listed) isShown;
-  final void Function(HostThread listed) onOpen;
 
   late final AppLifecycleListener _lifecycle;
   late NotificationMode _mode;
@@ -118,7 +112,7 @@ class ThreadNotifications {
     final signals = thread.signals;
     final need = _need(thread);
     final failed = switch (need) {
-      BridgeThreadState.limited || BridgeThreadState.failed => true,
+      .limited || .failed => true,
       _ => false,
     };
     final failure = 'failed:${signals.run}';
@@ -139,12 +133,12 @@ class ThreadNotifications {
 
   static BridgeThreadState? _need(BridgeThreadSummary thread) =>
       switch (thread.state) {
-        BridgeThreadState.pendingApproval ||
-        BridgeThreadState.awaitingInput ||
-        BridgeThreadState.needsYou ||
-        BridgeThreadState.limited ||
-        BridgeThreadState.failed => thread.state,
-        null when thread.signals.failedRun => BridgeThreadState.failed,
+        .pendingApproval ||
+        .awaitingInput ||
+        .needsYou ||
+        .limited ||
+        .failed => thread.state,
+        null when thread.signals.failedRun => .failed,
         _ => null,
       };
 
@@ -154,7 +148,7 @@ class ThreadNotifications {
     final finished = thread.signals.finishedMs;
     return finished != null &&
         finished >= (placement.snoozedMs ?? 0) &&
-        isSnoozed(placement, DateTime.fromMillisecondsSinceEpoch(finished));
+        isSnoozed(placement, .fromMillisecondsSinceEpoch(finished));
   }
 
   bool _inScope(HostThread listed) =>
@@ -177,14 +171,12 @@ class ThreadNotifications {
       mode: _settings.value.mode,
       inApp: _settings.value.inApp,
     );
-    final need = kind == NotificationKind.completion
-        ? null
-        : _need(listed.thread);
+    final need = kind == .completion ? null : _need(listed.thread);
     final title = switch (need) {
       null => 'Thread completed',
-      BridgeThreadState.pendingApproval => 'Approval needed',
-      BridgeThreadState.limited => 'Usage limit reached',
-      BridgeThreadState.failed => 'Thread failed',
+      .pendingApproval => 'Approval needed',
+      .limited => 'Usage limit reached',
+      .failed => 'Thread failed',
       _ => 'Input needed',
     };
     if (mode.heard) _system.play(kind);
@@ -192,9 +184,9 @@ class ThreadNotifications {
       if (inApp && !isShown(listed)) {
         _notices[thread] = _state.notify(
           switch (need) {
-            null => NoticeLevel.info,
-            BridgeThreadState.failed => NoticeLevel.error,
-            _ => NoticeLevel.warning,
+            null => .info,
+            .failed => .error,
+            _ => .warning,
           },
           '$title: ${listed.thread.title}',
           open: () => _open(thread),
@@ -219,7 +211,7 @@ class ThreadNotifications {
       if (_refused) return;
       _refused = true;
       _state.notify(
-        NoticeLevel.warning,
+        .warning,
         'macOS did not show a thread notification. Allow notifications for '
         'Liquid in your system settings.',
       );

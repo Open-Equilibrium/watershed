@@ -45,11 +45,7 @@ const maxFileBytes = 10 * 1024 * 1024;
 const filePart = 1024 * 1024;
 const maxFontBytes = 64 * 1024 * 1024;
 
-final class AppRefused implements Exception {
-  const AppRefused(this.message);
-
-  final String message;
-
+final class const AppRefused(final String message) implements Exception {
   @override
   String toString() => message;
 }

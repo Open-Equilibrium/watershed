@@ -15,11 +15,11 @@ String? clipNamed(Box box) => switch (box.style.clip) {
 
 Matrix4 shareMatrix(Box box, String units, Rect bounds) =>
     box.props[units] == 'objectBoundingBox'
-    ? (Matrix4.translationValues(bounds.left, bounds.top, 0)
+    ? (.translationValues(bounds.left, bounds.top, 0)
         ..scaleByDouble(bounds.width, bounds.height, 1, 1))
-    : Matrix4.identity();
+    : .identity();
 
-final class ClipBudget {
+final class ClipBudget() {
   int left = maxClipParts;
 }
 
@@ -51,13 +51,13 @@ SvgOutline _outline(Box clip, Rect bounds, Rect view, ClipBudget budget) {
     final part = _part(child, view, budget);
     if (part == null) continue;
     worded = worded || part.worded;
-    path = Path.combine(PathOperation.union, path, part.path);
+    path = Path.combine(.union, path, part.path);
   }
-  final place = shapeMatrix(clip, view) ?? Matrix4.identity()
+  final place = shapeMatrix(clip, view) ?? .identity()
     ..multiply(shareMatrix(clip, 'clipPathUnits', bounds));
   path = path.transform(place.storage);
   if (clipOutline(clip, bounds, view, budget) case final outer?) {
-    path = Path.combine(PathOperation.intersect, path, outer.path);
+    path = Path.combine(.intersect, path, outer.path);
     worded = worded || outer.worded;
   }
   return (path: path, worded: worded);
@@ -83,10 +83,10 @@ SvgOutline? _part(Box child, Rect view, ClipBudget budget) {
     made = (path: path, worded: false);
   }
   if (made == null) return null;
-  final bounds = boundsOf(child, view) ?? Rect.zero;
+  final bounds = boundsOf(child, view) ?? .zero;
   if (clipOutline(child, bounds, view, budget) case final own?) {
     made = (
-      path: Path.combine(PathOperation.intersect, made.path, own.path),
+      path: Path.combine(.intersect, made.path, own.path),
       worded: made.worded || own.worded,
     );
   }

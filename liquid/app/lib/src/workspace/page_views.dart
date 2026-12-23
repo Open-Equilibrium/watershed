@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
@@ -19,28 +20,24 @@ const caretEnd = 1 << 30;
 typedef BlockRange = ({String anchor, String extent});
 
 @immutable
-class Caret {
-  const Caret(this.view, this.offset, {this.kind = BridgeBlockKind.section});
+class const Caret(
+  final String view,
+  final int offset, {
+  final BridgeBlockKind kind = .section,
+});
 
-  final String view;
-
-  final BridgeBlockKind kind;
-
-  final int offset;
-}
-
-abstract interface class CaretRect {
+abstract interface class CaretRect() {
   Rect? caretRect();
 }
 
-abstract interface class ParagraphTail {
+abstract interface class ParagraphTail() {
   bool tailParagraph();
 }
 
 Rect? editableCaretRect(GlobalKey field, TextEditingController text) {
   if (_laidOutEditable(field) case final editable?) {
     final local = _localCaret(editable, text);
-    return Rect.fromPoints(
+    return .fromPoints(
       editable.localToGlobal(local.topLeft),
       editable.localToGlobal(local.bottomRight),
     );
@@ -77,23 +74,21 @@ RenderEditable? _renderEditable(RenderObject? node) {
 
 const keptViewWindows = 10;
 
-class PageViews extends ChangeNotifier {
-  PageViews(this.state, this.page) {
+class PageViews(final WorkspaceState state, final String page)
+    extends ChangeNotifier {
+  this {
     _views.addListener(_viewsChanged);
     _seek.addListener(_landSeek);
     state.reveal.addListener(_offerReveal);
     _offerReveal();
   }
 
-  final WorkspaceState state;
-  final String page;
-
   late final _views = WindowedList<BridgeView, bool>(
     (start, limit) async {
       final answer = await state.read(
-        query(BridgeQueryKind.views, page: page, start: start, limit: limit),
+        query(.views, page: page, start: start, limit: limit),
       );
-      if (!answer.arranged) await _readFloors(answer.views);
+      if (!answer.arranged) await _readFloors(start, answer.views);
       return (answer.count, answer.arranged, answer.views);
     },
     _report,
@@ -120,18 +115,30 @@ class PageViews extends ChangeNotifier {
     return heights.fold<double>(0, (top, height) => top + (height ?? average));
   }
 
-  Future<void> _readFloors(List<BridgeView> views) async {
+  final _floorsRead = <int>{};
+
+  String _floorsKey(int start) => 'flow heights/$page/$start';
+
+  static String _short(String view) =>
+      view.substring(math.max(0, view.length - 8));
+
+  Future<void> _readFloors(int start, List<BridgeView> views) async {
+    if (!_floorsRead.add(start)) return;
+    final String? kept;
+    try {
+      kept = await state.workspace.remembered(key: _floorsKey(start));
+    } on Object {
+      return;
+    }
+    final heights = {
+      for (final one in (kept ?? '').split(' '))
+        if (one.split(':') case [final view, final height])
+          view: ?double.tryParse(height),
+    };
     for (final view in views) {
-      if (_floors.containsKey(view.id)) continue;
-      try {
-        final kept = double.tryParse(
-          await state.workspace.remembered(key: 'flow height/${view.id}') ?? '',
-        );
-        if (kept == null) continue;
-        _floors.putIfAbsent(view.id, () => kept);
-        _floorsKept.putIfAbsent(view.id, () => kept);
-      } on Object {
-        return;
+      if (heights[_short(view.id)] case final height?) {
+        _floors.putIfAbsent(view.id, () => height);
+        _floorsKept.putIfAbsent(view.id, () => height);
       }
     }
   }
@@ -147,11 +154,21 @@ class PageViews extends ChangeNotifier {
 
   void _keep() {
     if (_disposed) return;
+    final starts = <int>{};
     for (final MapEntry(key: view, :value) in _floors.entries) {
       if (_floorsKept[view] == value) continue;
       _floorsKept[view] = value;
+      if (indexOf(view) case final at?) starts.add(at - at % windowItems);
+    }
+    for (final start in starts) {
+      final heights = [
+        for (var at = start; at < start + windowItems; at++)
+          if (peek(at) case final view?)
+            if (floorOf(view.id) case final height?)
+              '${_short(view.id)}:${height.round()}',
+      ];
       state.workspace
-          .remember(key: 'flow height/$view', value: value.round().toString())
+          .remember(key: _floorsKey(start), value: heights.join(' '))
           .ignore();
     }
   }
@@ -183,7 +200,7 @@ class PageViews extends ChangeNotifier {
     for (final MapEntry(key: view, value: box) in _blockBoxes.entries) {
       if (box.attached &&
           box.hasSize &&
-          (box.localToGlobal(Offset.zero) & box.size).contains(global)) {
+          (box.localToGlobal(.zero) & box.size).contains(global)) {
         return view;
       }
     }
@@ -233,13 +250,7 @@ class PageViews extends ChangeNotifier {
   }
 
   Future<void> moveBlock(String view, String? after) => write(
-    mutation(
-      BridgeMutationKind.moveViews,
-      page: page,
-      view: view,
-      lastView: view,
-      after: after,
-    ),
+    mutation(.moveViews, page: page, view: view, lastView: view, after: after),
     const [],
   ).then((_) {}, onError: (Object _) {});
 
@@ -319,7 +330,7 @@ class PageViews extends ChangeNotifier {
     }
     _followed = follow(
       state.workspace,
-      BridgeResource(kind: BridgeResourceKind.views, page: page),
+      BridgeResource(kind: .views, page: page),
     ).listen((_) => unawaited(_views.reread()), onError: _report);
   }
 
@@ -332,7 +343,7 @@ class PageViews extends ChangeNotifier {
   BridgeView? textFrom(int index, int by) {
     for (var at = index; ; at += by) {
       final view = _views.at(at);
-      if (view == null || view.kind == BridgeBlockKind.section) return view;
+      if (view == null || view.kind == .section) return view;
     }
   }
 
@@ -344,9 +355,7 @@ class PageViews extends ChangeNotifier {
   }
 
   static bool _takesCaret(BridgeView view) =>
-      view.kind == BridgeBlockKind.section ||
-      view.kind == BridgeBlockKind.code ||
-      view.kind == BridgeBlockKind.math;
+      view.kind == .section || view.kind == .code || view.kind == .math;
 
   bool stepCaret(
     int index,
@@ -460,10 +469,7 @@ class PageViews extends ChangeNotifier {
       return;
     }
     if (after.sectionFirst) {
-      final section = _firstBelow(
-        after.index,
-        (view) => view.kind == BridgeBlockKind.section,
-      );
+      final section = _firstBelow(after.index, (view) => view.kind == .section);
       if (section.loading) return;
       if (section.view case final view?) {
         _after = null;
@@ -483,18 +489,12 @@ class PageViews extends ChangeNotifier {
     final last = _views.at(count - 1);
     if (last == null) return;
     _after = null;
-    if (last.kind != BridgeBlockKind.section) {
+    if (last.kind != .section) {
       final id = newId();
       seekTo(Caret(id, 0));
       _adding = true;
       write(
-        mutation(
-          BridgeMutationKind.addSection,
-          page: page,
-          after: last.id,
-          id: id,
-          text: '',
-        ),
+        mutation(.addSection, page: page, after: last.id, id: id, text: ''),
         const [],
       ).whenComplete(() => _adding = false).then((_) => viewAt(count)).ignore();
       return;
@@ -510,18 +510,13 @@ class PageViews extends ChangeNotifier {
   Future<void> _tail(String block) async {
     await settle(block);
     final paragraphs = (await state.read(
-      query(BridgeQueryKind.section, page: page, block: block),
+      query(.section, page: page, block: block),
     )).section;
     final edits = <BridgeSectionEdit>[];
     SectionModel(paragraphs, send: edits.addAll).tail();
     if (edits.isNotEmpty) {
       await write(
-        mutation(
-          BridgeMutationKind.editSection,
-          page: page,
-          block: block,
-          edits: edits,
-        ),
+        mutation(.editSection, page: page, block: block, edits: edits),
         [block],
       );
     }
@@ -565,13 +560,13 @@ class PageViews extends ChangeNotifier {
   }
 
   Future<void> removeBlock(BridgeView view) => write(
-    mutation(BridgeMutationKind.removeView, page: page, view: view.id),
+    mutation(.removeView, page: page, view: view.id),
     [view.block],
   ).then((_) {}, onError: (Object _) {});
 
   Future<void> duplicateBlock(BridgeView view) => write(
     mutation(
-      BridgeMutationKind.copyBlock,
+      .copyBlock,
       page: page,
       after: view.id,
       source: page,
@@ -584,7 +579,7 @@ class PageViews extends ChangeNotifier {
     state.copiedView = null;
     try {
       final answer = await state.read(
-        query(BridgeQueryKind.blockMarkdown, page: page, block: view.block),
+        query(.blockMarkdown, page: page, block: view.block),
       );
       final text = answer.text ?? '';
       await writeClipboard(text);
@@ -604,7 +599,7 @@ class PageViews extends ChangeNotifier {
     try {
       await write(
         mutation(
-          BridgeMutationKind.copyBlock,
+          .copyBlock,
           page: page,
           after: after,
           source: copied.page,
@@ -622,7 +617,7 @@ class PageViews extends ChangeNotifier {
     try {
       final added = await write(
         mutation(
-          BridgeMutationKind.duplicateTable,
+          .duplicateTable,
           page: page,
           after: after,
           block: copied.table,
@@ -676,9 +671,7 @@ class PageViews extends ChangeNotifier {
   void adoptKey(String view, GlobalKey key) => _keys[view] = key;
 
   Future<int> sectionLength(String block) async {
-    final answer = await state.read(
-      query(BridgeQueryKind.section, page: page, block: block),
-    );
+    final answer = await state.read(query(.section, page: page, block: block));
     var length = -1;
     for (final paragraph in answer.section) {
       length += 1;
@@ -691,14 +684,11 @@ class PageViews extends ChangeNotifier {
 
   Future<void> turnIntoSection(BridgeView view, int index) async {
     final above = index > 0 ? peek(index - 1) : null;
-    final joins = above != null && above.kind == BridgeBlockKind.section
-        ? above
-        : null;
+    final joins = above != null && above.kind == .section ? above : null;
     final offset = joins == null ? 0 : await sectionLength(joins.block) + 1;
-    await write(
-      mutation(BridgeMutationKind.turnIntoText, page: page, block: view.block),
-      [view.block],
-    );
+    await write(mutation(.turnIntoText, page: page, block: view.block), [
+      view.block,
+    ]);
     seekTo(Caret((joins ?? view).id, offset));
   }
 
@@ -752,7 +742,7 @@ class PageViews extends ChangeNotifier {
   }
 }
 
-abstract interface class CellDrop {
+abstract interface class CellDrop() {
   bool hover(Offset global);
   void leave();
   Future<void> drop(List<MediaSource> sources, Offset global);

@@ -24,10 +24,7 @@ import 'css_svg.dart';
 import 'css_tree.dart';
 import 'css_value.dart';
 
-final class Scene extends ChangeNotifier {
-  Scene(this.ink);
-
-  final AppInk ink;
+final class Scene(final AppInk ink) extends ChangeNotifier {
   late final measure = BoxMeasure(ink);
   late final _painter = ScenePainter(ContentPainter(measure));
 

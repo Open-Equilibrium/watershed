@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import '../browser/browser_address.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../owned_subtree.dart';
@@ -73,25 +74,18 @@ List<MenuEntry> menuEntries(
       ),
 ];
 
-class RowMenu extends StatefulWidget {
-  const RowMenu({
-    super.key,
-    required this.actions,
-    this.tools = const [],
-    required this.builder,
-  });
-
-  final List<RowAction?> actions;
-
-  final List<Widget> tools;
-
-  final Widget Function(BuildContext context, Widget menu, bool shown) builder;
-
+class const RowMenu({
+  super.key,
+  required final List<RowAction?> actions,
+  final List<Widget> tools = const [],
+  required final Widget Function(BuildContext context, Widget menu, bool shown)
+  builder,
+}) extends StatefulWidget {
   @override
   State<RowMenu> createState() => _RowMenuState();
 }
 
-class _RowMenuState extends State<RowMenu> {
+class _RowMenuState() extends State<RowMenu> {
   bool _hovered = false;
   bool _focused = false;
 
@@ -123,7 +117,7 @@ class _RowMenuState extends State<RowMenu> {
       canRequestFocus: false,
       onFocusChange: (focused) => setState(() => _focused = focused),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: .min,
         children: [
           ...widget.tools,
           MenuButton<RowAction>(
@@ -182,17 +176,15 @@ Future<void> confirmDeleteSession(
   await state.delete(listed, worktree: deleteWorktree);
 }
 
-class _DeleteThreadDialog extends StatefulWidget {
-  const _DeleteThreadDialog({required this.state, required this.listed});
-
-  final SessionState state;
-  final HostThread listed;
-
+class const _DeleteThreadDialog({
+  required final SessionState state,
+  required final HostThread listed,
+}) extends StatefulWidget {
   @override
   State<_DeleteThreadDialog> createState() => _DeleteThreadDialogState();
 }
 
-class _DeleteThreadDialogState extends State<_DeleteThreadDialog> {
+class _DeleteThreadDialogState() extends State<_DeleteThreadDialog> {
   late bool? _onlyInWorktree = widget.listed.thread.worktree == null
       ? false
       : null;
@@ -211,10 +203,7 @@ class _DeleteThreadDialogState extends State<_DeleteThreadDialog> {
       if (mounted) setState(() => _onlyInWorktree = only);
     } on Object catch (error) {
       if (!mounted) return;
-      widget.state.notify(
-        NoticeLevel.error,
-        'Could not delete the thread: $error',
-      );
+      widget.state.notify(.error, 'Could not delete the thread: $error');
       Navigator.of(context).pop();
     }
   }
@@ -242,8 +231,8 @@ class _DeleteThreadDialogState extends State<_DeleteThreadDialog> {
         if (only == null) const LoadingRow(),
         if (only ?? false)
           CheckboxListTile(
-            contentPadding: EdgeInsets.zero,
-            controlAffinity: ListTileControlAffinity.leading,
+            contentPadding: .zero,
+            controlAffinity: .leading,
             value: _deleteWorktree,
             onChanged: (value) =>
                 setState(() => _deleteWorktree = value ?? false),
@@ -265,7 +254,7 @@ Future<void> exportSessionRecord(
 ) async {
   final folder = await thread.exportRecord(
     host: Platform.localHostname,
-    day: _localDay(DateTime.now()),
+    day: _localDay(.now()),
   );
   if (folder != null) await openInFileManager(state, folder);
 }
@@ -287,10 +276,18 @@ bool canOpenInBrowser(String url) =>
 
 Future<void> openInBrowser(SessionState state, String url) async {
   if (!canOpenInBrowser(url)) {
-    state.notify(NoticeLevel.error, 'Could not open $url: not an HTTPS page.');
+    state.notify(.error, 'Could not open $url: not an HTTPS page.');
     return;
   }
   await _openWithSystem(state, url);
+}
+
+VoidCallback? openerOf(SessionState state, Uri url) {
+  final address = '$url';
+  final elsewhere = state.thread.address != null && browserIsLoopback(url);
+  return elsewhere || !canOpenInBrowser(address)
+      ? null
+      : () => unawaited(openInBrowser(state, address));
 }
 
 Future<void> openLink(SessionState state, String url) async {
@@ -311,12 +308,9 @@ Future<void> _openWithSystem(SessionState state, String target) async {
   try {
     final result = await systemOpen(target);
     if (result.exitCode != 0) {
-      state.notify(
-        NoticeLevel.error,
-        'Could not open $target: ${result.stderr}',
-      );
+      state.notify(.error, 'Could not open $target: ${result.stderr}');
     }
   } on ProcessException catch (error) {
-    state.notify(NoticeLevel.error, 'Could not open $target: ${error.message}');
+    state.notify(.error, 'Could not open $target: ${error.message}');
   }
 }

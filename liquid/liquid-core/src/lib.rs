@@ -11,6 +11,7 @@ mod app_font;
 mod app_render;
 mod app_run;
 mod app_tables;
+mod assign;
 mod attachment;
 mod automation;
 mod calculation;
@@ -56,6 +57,7 @@ mod revision_restore;
 mod revision_undo;
 mod role;
 mod row_json;
+mod row_page;
 mod search;
 mod section;
 mod section_value;
@@ -65,6 +67,7 @@ mod source;
 mod source_file;
 mod source_repository;
 mod source_tab;
+mod start;
 mod store;
 mod tab;
 mod text_diff;
@@ -95,6 +98,9 @@ pub use app_draft::{
 pub use app_font::AppFontFamily;
 pub use app_render::{AppRender, OpenRender};
 pub use app_run::{APP_PAGE_ROWS, ActionRun, MAX_APP_PAGE_ROWS, QueryLease, QueryRun};
+pub use assign::{
+    Access, Assign, Assignee, MAX_TASK, ModelPick, NamedAgent, NewThread, ThreadPermissions, Worker,
+};
 pub use attachment::{Attachment, AttachmentId, MAX_ATTACHMENT, Media, PART, Upload};
 pub use automation::{
     Attention, Automation, AutomationSetup, CellInput, LastRun, MAX_AUTOMATION_TEXT,
@@ -160,10 +166,12 @@ pub use review::{
 };
 pub use revision::{Entry, EntryQuery, SAVE_POINT_GAP_MS, TYPING_PAUSE_MS, Version};
 pub use revision_changes::{ObjectChange, VersionMarks};
+pub use revision_restore::RowVersion;
 pub use role::{
     Allows, Capability, Grant, MAX_GRANTS, MAX_ROLE_NAME, MAX_ROLES, Role, RoleSetup, Sensitive,
     Target, Template,
 };
+pub use row_page::RowPlace;
 pub use search::{
     Found, Hit, INDEX_VERSION, IndexEntry, IndexWrite, block_of, is_chunk_of, search_words,
 };
@@ -174,6 +182,7 @@ pub use source_file::{
 };
 pub use source_repository::Repository;
 pub use source_tab::{SourceFilter, SourceList, SourceTab, SourceTabSetup};
+pub use start::{AssignedRow, Order, Start, StartState};
 pub use store::{Commit, MemoryStore, Store, Write};
 pub use tab::{Layout, MAX_TABS, Tab, TabSetup};
 pub use total::{FieldTotal, Total};

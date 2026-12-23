@@ -6,7 +6,6 @@ import 'package:liquid/src/agent/session_card_rows.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/diff/diff_model.dart';
 import 'package:liquid/src/rust/api/agents.dart';
-import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/theme/icons.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
@@ -45,11 +44,7 @@ void main() {
     open: open,
     transcript: [
       if (mentions.isNotEmpty)
-        chatItem(
-          item(1, BridgeItemKind.userMessage, ended: true),
-          1,
-          'Fix the move dialog.',
-        ),
+        chatItem(item(1, .userMessage, ended: true), 1, 'Fix the move dialog.'),
     ],
     turns: [if (mentions.isNotEmpty) turnOf(1, startedMs: 1000)],
     prepare: (host) => host

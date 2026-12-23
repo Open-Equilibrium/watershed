@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-import 'css_box.dart';
 import 'css_inline.dart';
 import 'css_style.dart';
 
@@ -16,14 +15,12 @@ typedef _Break = ({
 });
 typedef _Score = ({double score, int from, int line});
 
-final class Wrapping {
-  Wrapping(this.breaker, this.base, this.room, [this.rooms]);
-
-  final LineBreaker breaker;
-  final CssStyle base;
-  final double room;
-  final double Function(int line)? rooms;
-
+final class Wrapping(
+  final LineBreaker breaker,
+  final CssStyle base,
+  final double room, [
+  final double Function(int line)? rooms,
+]) {
   double _room(int line) => rooms?.call(line) ?? room;
 
   static const balancedLines = 6;
@@ -108,7 +105,7 @@ final class Wrapping {
       final unit = breaker.unit(at);
       final piece = breaker.pieces[unit.piece];
       if (unit.forced) continue;
-      if (piece.kind == PieceKind.text) {
+      if (piece.kind == .text) {
         if (unit.width > 0) stops = onward + breaker.closing(unit).width;
         onward += unit.width + unit.space;
       } else {
@@ -118,7 +115,7 @@ final class Wrapping {
       if (!unit.ends) continue;
       var next = at + 1;
       while (next < end &&
-          breaker.pieces[breaker.unit(next).piece].kind == PieceKind.close) {
+          breaker.pieces[breaker.unit(next).piece].kind == .close) {
         onward = whole(onward) + breaker.wide(breaker.unit(next), onward);
         next++;
       }

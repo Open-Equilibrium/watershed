@@ -44,8 +44,8 @@ const _together = {
 
 final _combined = RegExp('^((?:(?:${_together.keys.join('|')})\\+)*)(.+)\$');
 
-final class HeldKey {
-  HeldKey(String wanted) {
+final class HeldKey(String wanted) {
+  this {
     final parts = _combined.firstMatch(wanted);
     name = parts?[2] ?? '';
     modifiers = [...?parts?[1]?.split('+').where((key) => key.isNotEmpty)];
@@ -142,7 +142,7 @@ EditableTextState? _fieldOf(FocusNode? focused) =>
 
 void _edit(EditableTextState? field, String key, String? character) {
   if (field == null) return;
-  if (key == 'Enter') return field.performAction(TextInputAction.done);
+  if (key == 'Enter') return field.performAction(.done);
   final TextEditingValue(:text, :selection) = field.textEditingValue;
   if (!selection.isValid) return;
   final TextSelection(:start, :end) = selection;
@@ -162,15 +162,15 @@ void _write(EditableTextState field, String text, int caret) =>
     field.userUpdateTextEditingValue(
       TextEditingValue(
         text: text,
-        selection: TextSelection.collapsed(offset: caret),
+        selection: .collapsed(offset: caret),
       ),
-      SelectionChangedCause.keyboard,
+      .keyboard,
     );
 
 bool _heard(FocusNode? focused, KeyEvent event) {
   for (var node = focused; node != null; node = node.parent) {
     final result = node.onKeyEvent?.call(node, event);
-    if (result != null && result != KeyEventResult.ignored) return true;
+    if (result != null && result != .ignored) return true;
   }
   return false;
 }

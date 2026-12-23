@@ -21,20 +21,16 @@ TextStyle appType(
   fontFeatures: features,
 );
 
-class AppView extends ChangeNotifier {
-  AppView(
-    this._workspace, {
-    required this.page,
-    required this.block,
-    required this.refused,
-  }) : view = _opened++;
+class AppView(
+  final LiquidWorkspace _workspace, {
+  required final String page,
+  required final String block,
+  required final void Function(String message) refused,
+}) extends ChangeNotifier {
+  this : view = _opened++;
 
   static int _opened = 0;
 
-  final LiquidWorkspace _workspace;
-  final String page;
-  final String block;
-  final void Function(String message) refused;
   final int view;
 
   Map<String, Object?>? tree;
@@ -78,7 +74,7 @@ class AppView extends ChangeNotifier {
     _received++;
     unawaited(_workspace.confirmAppView(view: view, applied: _received));
     switch (event.kind) {
-      case BridgeAppViewKind.tree:
+      case .tree:
         final sent = jsonDecode(event.text) as Map<String, Object?>;
         final framed = sent['type'] == 'frame';
         if (framed ? sent['tree'] : sent case final Map<String, Object?> next) {
@@ -88,9 +84,9 @@ class AppView extends ChangeNotifier {
           notifyListeners();
         }
         if (framed) onFrame?.call(sent);
-      case BridgeAppViewKind.refused when tree != null:
+      case .refused when tree != null:
         refused(event.text);
-      case BridgeAppViewKind.refused || BridgeAppViewKind.crashed:
+      case .refused || .crashed:
         fail(event.text);
     }
   }

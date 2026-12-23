@@ -35,7 +35,7 @@ ui.Shader gradient(Json layer, Rect rect, [double alpha = 1]) {
       final turned = Matrix4.translationValues(start.dx, start.dy, 0)
         ..rotateZ(math.atan2(y, x))
         ..scaleByDouble(length, length, 1, 1);
-      final even = _ramp(Ramp.linear, turned, colours, places, mode);
+      final even = _ramp(.linear, turned, colours, places, mode);
       if (even != null) return even;
       final (made, at) = _premixed(colours, places);
       return ui.Gradient.linear(
@@ -51,7 +51,7 @@ ui.Shader gradient(Json layer, Rect rect, [double alpha = 1]) {
       final (first, last) = _span(places, mode);
       final turned = Matrix4.translationValues(centre.dx, centre.dy, 0)
         ..rotateZ((number(layer['a']) - 90) * math.pi / 180);
-      final even = _ramp(Ramp.sweep, turned, colours, places, mode);
+      final even = _ramp(.sweep, turned, colours, places, mode);
       if (even != null) return even;
       final (made, at) = _premixed(colours, places);
       return ui.Gradient.sweep(
@@ -71,7 +71,7 @@ ui.Shader gradient(Json layer, Rect rect, [double alpha = 1]) {
       final (first, last) = _span(places, mode);
       final placed = Matrix4.translationValues(centre.dx, centre.dy, 0);
       final even = _ramp(
-        Ramp.radial,
+        .radial,
         placed.clone()..scaleByDouble(radii.width, radii.height, 1, 1),
         colours,
         places,
@@ -105,7 +105,7 @@ ui.Shader? _ramp(
   place,
   colours,
   places,
-  span: mode == TileMode.repeated ? (places.first, places.last) : null,
+  span: mode == .repeated ? (places.first, places.last) : null,
 );
 
 (List<Color>, List<double>) _stopsOf(
@@ -229,7 +229,7 @@ const _mixes = 24;
 
 (double, double) _span(List<double> places, TileMode mode) {
   final (first, last) = (places.first, places.last);
-  if (mode == TileMode.repeated && last > first) return (first, last);
+  if (mode == .repeated && last > first) return (first, last);
   return (math.min(0, first), math.max(1, last));
 }
 
@@ -251,8 +251,8 @@ Size _radii(Json layer, Size size, Offset at) {
   final (x, y) = (pick(left, right), pick(top, bottom));
   if ('$given'.endsWith('side')) {
     final one = pick(x, y);
-    return circle ? Size.square(one) : Size(x, y);
+    return circle ? .square(one) : Size(x, y);
   }
-  if (circle) return Size.square(math.sqrt(x * x + y * y));
+  if (circle) return .square(math.sqrt(x * x + y * y));
   return Size(x * math.sqrt2, y * math.sqrt2);
 }

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 import '../../controls.dart';
@@ -16,25 +15,19 @@ import 'css_kinds.dart';
 import 'css_moments.dart';
 import 'css_value.dart';
 
-class CssPicker extends StatefulWidget {
-  const CssPicker({
-    super.key,
-    required this.box,
-    required this.input,
-    required this.child,
-  });
-
-  final Box box;
-  final CssInput input;
-  final Widget child;
-
+class const CssPicker({
+  super.key,
+  required final Box box,
+  required final CssInput input,
+  required final Widget child,
+}) extends StatefulWidget {
   static bool fits(Box box) => box.isMoment || box.kind == 'color';
 
   @override
   State<CssPicker> createState() => _CssPickerState();
 }
 
-class _CssPickerState extends State<CssPicker> {
+class _CssPickerState() extends State<CssPicker> {
   final _shown = OverlayPortalController();
   final _typed = TextEditingController();
 
@@ -138,7 +131,7 @@ class _CssPickerState extends State<CssPicker> {
   }
 
   Iterable<DateTime> _months() {
-    final year = (dayOf('month', _value) ?? DateTime.now()).year;
+    final year = (dayOf('month', _value) ?? .now()).year;
     return [for (var month = 1; month <= 12; month++) DateTime(year, month)];
   }
 
@@ -159,24 +152,18 @@ class _CssPickerState extends State<CssPicker> {
     height: _height,
     onTapOutside: (_) => _shown.hide(),
     menu: (context) => CallbackShortcuts(
-      bindings: {const Keys(LogicalKeyboardKey.escape).activator: _close},
+      bindings: {const Keys(.escape).activator: _close},
       child: _menu(context),
     ),
     child: widget.child,
   );
 }
 
-class _Colours extends StatelessWidget {
-  const _Colours({
-    required this.text,
-    required this.value,
-    required this.onColour,
-  });
-
-  final TextEditingController text;
-  final String value;
-  final ValueChanged<String> onColour;
-
+class const _Colours({
+  required final TextEditingController text,
+  required final String value,
+  required final ValueChanged<String> onColour,
+}) extends StatelessWidget {
   static const _side = 22.0;
   static const _across = 9;
   static const height = 5 * (_side + 4) + 30 + 3 * WsMetrics.space2;
@@ -206,9 +193,9 @@ class _Colours extends StatelessWidget {
     final ws = context.ws;
     return FloatingPanel(
       width: _across * (_side + 4) + 2 * WsMetrics.space2,
-      padding: const EdgeInsets.all(WsMetrics.space2),
+      padding: const .all(WsMetrics.space2),
       child: Column(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: .min,
         spacing: WsMetrics.space2,
         children: [
           Wrap(
@@ -223,11 +210,11 @@ class _Colours extends StatelessWidget {
                     child: Container(
                       width: _side,
                       height: _side,
-                      margin: const EdgeInsets.all(2),
+                      margin: const .all(2),
                       decoration: BoxDecoration(
                         color: colour,
-                        borderRadius: BorderRadius.circular(WsMetrics.radius),
-                        border: Border.all(
+                        borderRadius: .circular(WsMetrics.radius),
+                        border: .all(
                           color: _hex(colour) == value ? ws.text : ws.border,
                           width: _hex(colour) == value ? 2 : 1,
                         ),

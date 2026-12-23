@@ -10,26 +10,16 @@ import 'lookup.dart';
 import 'page_icon.dart';
 import 'workspace_state.dart';
 
-class SourceTable extends StatelessWidget {
-  const SourceTable({
-    super.key,
-    required this.state,
-    required this.file,
-    required this.head,
-    required this.users,
-    required this.root,
-    required this.onPage,
-    required this.onOpenPage,
-  });
-
-  final WorkspaceState state;
-  final BridgeSourceFile file;
-  final List<Widget> head;
-  final List<(String, String, String)> users;
-  final bool root;
-  final ValueChanged<String> onPage;
-  final ValueChanged<String> onOpenPage;
-
+class const SourceTable({
+  super.key,
+  required final WorkspaceState state,
+  required final BridgeSourceFile file,
+  required final List<Widget> head,
+  required final List<(String, String, String)> users,
+  required final bool root,
+  required final ValueChanged<String> onPage,
+  required final ValueChanged<String> onOpenPage,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -43,16 +33,12 @@ class SourceTable extends StatelessWidget {
           for (final (at, cell) in cells.indexed)
             Expanded(
               child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: WsMetrics.space3,
-                ),
+                padding: const .symmetric(horizontal: WsMetrics.space3),
                 child: Text(
                   cell,
                   maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: file.columns[at].number
-                      ? TextAlign.right
-                      : TextAlign.left,
+                  overflow: .ellipsis,
+                  textAlign: file.columns[at].number ? .right : .left,
                   style: header ? faint : null,
                 ),
               ),
@@ -71,7 +57,7 @@ class SourceTable extends StatelessWidget {
               child: Text(
                 'Liquid reads this file and never writes it.',
                 maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                overflow: .ellipsis,
                 style: caption,
               ),
             ),
@@ -105,7 +91,7 @@ class SourceTable extends StatelessWidget {
     return CustomScrollView(
       slivers: [
         SliverPadding(
-          padding: const EdgeInsets.fromLTRB(
+          padding: const .fromLTRB(
             WsMetrics.space7,
             28,
             WsMetrics.space7,
@@ -130,34 +116,27 @@ class SourceTable extends StatelessWidget {
   }
 }
 
-class SliverCrossAxisConstrained extends StatelessWidget {
-  const SliverCrossAxisConstrained({
-    super.key,
-    required this.maxCrossAxisExtent,
-    required this.child,
-  });
-
-  final double maxCrossAxisExtent;
-  final Widget child;
-
+class const SliverCrossAxisConstrained({
+  super.key,
+  required final double maxCrossAxisExtent,
+  required final Widget child,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SliverLayoutBuilder(
     builder: (context, constraints) {
       final extra = constraints.crossAxisExtent - maxCrossAxisExtent;
       return SliverPadding(
-        padding: EdgeInsets.symmetric(horizontal: extra > 0 ? extra / 2 : 0),
+        padding: .symmetric(horizontal: extra > 0 ? extra / 2 : 0),
         sliver: child,
       );
     },
   );
 }
 
-class _PagePicker extends StatelessWidget {
-  const _PagePicker({required this.state, required this.onPage});
-
-  final WorkspaceState state;
-  final ValueChanged<String> onPage;
-
+class const _PagePicker({
+  required final WorkspaceState state,
+  required final ValueChanged<String> onPage,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MenuButton<String>(
     onSelected: onPage,

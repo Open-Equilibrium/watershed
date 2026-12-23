@@ -19,13 +19,14 @@ import 'css_value.dart';
 const _black = Color(0xff000000);
 const _crisp = {'crispedges', 'optimizespeed'};
 
-final class SvgPainter {
-  SvgPainter(this.svg, this.shaper, {Rect? view, this.away = Offset.zero})
-    : view = view ?? viewOf(svg);
+final class SvgPainter(
+  final Box svg,
+  final TextShaper shaper, {
+  Rect? view,
+  final Offset away = .zero,
+}) {
+  this : view = view ?? viewOf(svg);
 
-  final Box svg;
-  final TextShaper shaper;
-  final Offset away;
   Rect view;
   var _solid = false;
   var _grown = 1.0;
@@ -44,7 +45,7 @@ final class SvgPainter {
     } else if (clipped) {
       canvas.clipRect(rect);
     }
-    _root = Matrix4.fromFloat64List(canvas.getTransform());
+    _root = .fromFloat64List(canvas.getTransform());
     canvas.transform(svgMatrix(svg, rect).storage);
     for (final child in svg.children) {
       _shape(canvas, child);
@@ -80,7 +81,7 @@ final class SvgPainter {
     void whole() {
       final alpha = grouped || _solid ? 1.0 : style.opacity;
       if (!dressed) return _drawn(canvas, box, alpha);
-      final bounds = _bounds(box) ?? Rect.zero;
+      final bounds = _bounds(box) ?? .zero;
       effects.dress(canvas, box, (
         bounds: bounds,
         view: view,
@@ -90,8 +91,8 @@ final class SvgPainter {
 
     if (grouped) {
       final paint = Paint()
-        ..color = Color.fromRGBO(0, 0, 0, style.opacity)
-        ..blendMode = style.blend ?? BlendMode.srcOver;
+        ..color = .fromRGBO(0, 0, 0, style.opacity)
+        ..blendMode = style.blend ?? .srcOver;
       canvas.saveLayer(null, paint);
       whole();
       canvas.restore();
@@ -143,7 +144,7 @@ final class SvgPainter {
     _context = (
       shape: shape,
       bounds: shapeOf(shape, view.size).bounds,
-      at: Matrix4.fromFloat64List(canvas.getTransform()),
+      at: .fromFloat64List(canvas.getTransform()),
     );
     for (final (id, joint, side) in markersOn(shape)) {
       final marker = shapeNamed(shape, id, 'marker');
@@ -197,7 +198,7 @@ final class SvgPainter {
       if (shader == null) return null;
       return Paint()
         ..shader = shader
-        ..color = Color.fromRGBO(0, 0, 0, alpha);
+        ..color = .fromRGBO(0, 0, 0, alpha);
     }
     final colour = colourOf(source) ?? fallback;
     if (colour == null) return null;
@@ -232,18 +233,18 @@ final class SvgPainter {
       alpha * style.n('stroke-opacity', 1),
     );
     return stroke
-      ?..style = PaintingStyle.stroke
+      ?..style = .stroke
       ..strokeWidth = width
       ..strokeMiterLimit = style.n('stroke-miterlimit', 4)
       ..strokeCap = switch (style.str('stroke-linecap')) {
-        'round' => StrokeCap.round,
-        'square' => StrokeCap.square,
-        _ => StrokeCap.butt,
+        'round' => .round,
+        'square' => .square,
+        _ => .butt,
       }
       ..strokeJoin = switch (style.str('stroke-linejoin')) {
-        'round' => StrokeJoin.round,
-        'bevel' => StrokeJoin.bevel,
-        _ => StrokeJoin.miter,
+        'round' => .round,
+        'bevel' => .bevel,
+        _ => .miter,
       };
   }
 
@@ -356,12 +357,12 @@ final class SvgPainter {
     if (hair && box.tag == 'circle' && pattern.isEmpty) {
       canvas.drawPath(
         ringOf(line.getBounds(), stroke.strokeWidth),
-        stroke..style = PaintingStyle.fill,
+        stroke..style = .fill,
       );
       return;
     }
     if (leaningLines(line, stroke, hair: hair) case final lines?) {
-      canvas.drawPath(lines, stroke..style = PaintingStyle.fill);
+      canvas.drawPath(lines, stroke..style = .fill);
       return;
     }
     canvas.drawPath(line, stroke);
@@ -395,11 +396,7 @@ final class SvgPainter {
   }
 }
 
-final class SvgDrawing implements Drawing {
-  SvgDrawing(this._svg, this._ink);
-
-  final Box _svg;
-  final AppInk _ink;
+final class SvgDrawing(final Box _svg, final AppInk _ink) implements Drawing {
   late final _painter = SvgPainter(_svg, TextShaper(_ink));
   late final _own = naturalOf(_svg, _ink.images)!;
 

@@ -27,7 +27,7 @@ void drawOuterShadows(Canvas canvas, CssStyle style, RRect shape) {
       ..save()
       ..clipPath(
         Path()
-          ..fillType = PathFillType.evenOdd
+          ..fillType = .evenOdd
           ..addRect(reach.inflate(1))
           ..addRRect(shape),
       );
@@ -76,9 +76,9 @@ void drawInsetShadows(Canvas canvas, Box box, RRect shape) {
         canvas.drawRect(inner.outerRect, Paint()..shader = shader);
       } else {
         canvas.drawDRRect(
-          RRect.fromRectAndRadius(
+          .fromRectAndRadius(
             inner.outerRect.expandToInclude(hole.outerRect).inflate(1),
-            Radius.zero,
+            .zero,
           ),
           hole,
           paint,
@@ -90,13 +90,10 @@ void drawInsetShadows(Canvas canvas, Box box, RRect shape) {
 }
 
 RRect _spread(RRect shape, double by) {
-  Radius grown(Radius radius) => radius == Radius.zero
+  Radius grown(Radius radius) => radius == .zero
       ? radius
-      : Radius.elliptical(
-          math.max(0, radius.x + by),
-          math.max(0, radius.y + by),
-        );
-  return RRect.fromRectAndCorners(
+      : .elliptical(math.max(0, radius.x + by), math.max(0, radius.y + by));
+  return .fromRectAndCorners(
     shape.outerRect.inflate(by),
     topLeft: grown(shape.tlRadius),
     topRight: grown(shape.trRadius),

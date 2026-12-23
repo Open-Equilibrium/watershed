@@ -7,6 +7,9 @@ import 'package:flutter/services.dart';
 
 import '../browser/browser_defaults.dart';
 import '../browser/browser_engine.dart';
+import '../browser/browser_failure.dart';
+import '../browser/browser_files.dart';
+import '../browser/select_menu_keys.dart';
 import '../browser/server_input.dart';
 import '../browser/server_tabs.dart';
 import '../browser/server_view.dart';
@@ -14,49 +17,58 @@ import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/browser.dart';
 import '../session/backend.dart';
+import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'browser_device_frame.dart';
 import 'browser_device_toolbar.dart';
+import 'browser_page_cards.dart';
+import 'browser_tab.dart' show FocusBrowserAddressIntent;
 import 'browser_toolbar.dart';
+import 'browser_unreachable.dart';
 import 'browser_zoom.dart';
 
 const serverTakeControl = 'Take control to use the page.';
 const openOnThisComputer = 'Open on this computer';
 
-class ServerBrowserTab extends StatefulWidget {
-  const ServerBrowserTab({
-    super.key,
-    required this.session,
-    required this.tab,
-    required this.onMoveHere,
-    required this.onError,
-    this.onFloat,
-    this.decode = decodeFrame,
-    this.defaults = const BrowserDefaults(),
-  });
+typedef PageOpener = VoidCallback? Function(Uri url);
 
-  final BrowserDefaults defaults;
-  final SessionBackend session;
-  final BridgeServerBrowserTab tab;
-  final VoidCallback onMoveHere;
-  final ValueChanged<String> onError;
-  final VoidCallback? onFloat;
-  final FrameDecoder decode;
+const filesNotSent =
+    'The files were not sent: you no longer control the page, or it no longer '
+    'asks for them.';
 
+const signInNotOffered = 'This page needs a sign-in Liquid does not offer.';
+
+class const ServerBrowserTab({
+  super.key,
+  required final SessionBackend session,
+  required final BridgeServerBrowserTab tab,
+  required final VoidCallback onMoveHere,
+  required final ValueChanged<String> onError,
+  required final ValueChanged<String> onInfo,
+  required final ValueChanged<String> onPopup,
+  required final PageOpener opener,
+  final VoidCallback? onFloat,
+  final FrameDecoder decode = decodeFrame,
+  final BrowserDefaults defaults = const BrowserDefaults(),
+}) extends StatefulWidget {
   @override
   State<ServerBrowserTab> createState() => _ServerBrowserTabState();
 }
 
-class _ServerBrowserTabState extends State<ServerBrowserTab> {
+class _ServerBrowserTabState() extends State<ServerBrowserTab> {
   late ServerView _view = _open();
   final _address = TextEditingController();
   final _focus = FocusNode(debugLabel: 'server browser address');
+  final _pageFocus = FocusNode(debugLabel: 'server browser page');
 
-  ServerView _open() =>
-      ServerView(widget.session, widget.tab.tab, decode: widget.decode)
-        ..fillsBox = deviceViewport(widget.tab.viewport) == null;
+  ServerView _open() => ServerView(
+    widget.session,
+    widget.tab.tab,
+    decode: widget.decode,
+    onPopup: (tab) => widget.onPopup(tab),
+  )..fillsBox = deviceViewport(widget.tab.viewport) == null;
 
   @override
   void initState() {
@@ -81,12 +93,37 @@ class _ServerBrowserTabState extends State<ServerBrowserTab> {
     _view.dispose();
     _address.dispose();
     _focus.dispose();
+    _pageFocus.dispose();
     super.dispose();
   }
 
   void _showAddress() {
     if (!_focus.hasFocus) _address.text = widget.tab.url ?? '';
   }
+
+  void _focusAddress() {
+    if (!_view.inControl) return;
+    _focus.requestFocus();
+    _address.selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: _address.text.length,
+    );
+  }
+
+  KeyEventResult _leaveAddress(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent || event.logicalKey != .escape) {
+      return .ignored;
+    }
+    _pageFocus.requestFocus();
+    return .handled;
+  }
+
+  void _zoom(int by) =>
+      _adjust(zoomFactor: zoomStep(widget.tab.zoomFactor ?? 1.0, by));
+
+  void _reload() => _view.inControl
+      ? _view.send({'type': 'reload'})
+      : _adjust(hardReload: true);
 
   void _adjust({
     String? colorScheme,
@@ -132,7 +169,7 @@ class _ServerBrowserTabState extends State<ServerBrowserTab> {
   Widget build(BuildContext context) {
     final tab = widget.tab;
     final viewport = deviceViewport(tab.viewport);
-    final loading = tab.state == BridgeServerBrowserTabState.loading;
+    final loading = tab.state == .loading;
     final zoom = tab.zoomFactor ?? 1.0;
     final appearance = BrowserAppearance.values.asNameMap()[tab.colorScheme];
     return ListenableBuilder(
@@ -140,76 +177,107 @@ class _ServerBrowserTabState extends State<ServerBrowserTab> {
       builder: (context, _) {
         final control = _view.inControl;
         void send(Map<String, Object?> message) => _view.send(message);
-        return LayoutBuilder(
-          builder: (context, box) => Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              browserToolbar(
-                context,
-                prefix: 'server browser',
-                loading: loading,
-                locked: control ? null : serverTakeControl,
-                back: tab.canGoBack
-                    ? () => send({'type': 'history', 'delta': -1})
-                    : null,
-                forward: tab.canGoForward
-                    ? () => send({'type': 'history', 'delta': 1})
-                    : null,
-                refresh: () =>
-                    send({'type': loading ? 'stopLoading' : 'reload'}),
-                address: _address,
-                focus: _focus,
-                onError: widget.onError,
-                search: widget.defaults.searchTemplate,
-                navigate: (url) =>
-                    _view.send({'type': 'navigate', 'url': url.toString()}),
-                actions: [
-                  if (widget.onFloat case final float?)
-                    LiquidIconButton(
-                      key: const Key('server browser float'),
-                      icon: LucideIcons.pictureInPicture2,
-                      tooltip: 'Float preview over chat',
-                      onPressed: float,
-                    ),
-                ],
-                entries: (choose) => [
-                  MenuRow(
-                    label: 'Hard reload',
-                    onTap: () => choose(() => _adjust(hardReload: true)),
+        return Actions(
+          actions: {
+            FocusBrowserAddressIntent:
+                CallbackAction<FocusBrowserAddressIntent>(
+                  onInvoke: (_) => _focusAddress(),
+                ),
+          },
+          child: CallbackShortcuts(
+            bindings: {
+              ...Fixed.browserZoomIn.bind([() => _zoom(1), () => _zoom(1)]),
+              ...Fixed.browserZoomOut.bind([() => _zoom(-1)]),
+              ...Fixed.browserResetZoom.bind([() => _zoom(0)]),
+              if (tab.url != null) ...Fixed.browserReload.bind([_reload]),
+            },
+            child: LayoutBuilder(
+              builder: (context, box) => Column(
+                crossAxisAlignment: .stretch,
+                children: [
+                  browserToolbar(
+                    context,
+                    prefix: 'server browser',
+                    loading: loading,
+                    locked: control ? null : serverTakeControl,
+                    back: tab.canGoBack
+                        ? () => send({'type': 'history', 'delta': -1})
+                        : null,
+                    forward: tab.canGoForward
+                        ? () => send({'type': 'history', 'delta': 1})
+                        : null,
+                    refresh: () =>
+                        send({'type': loading ? 'stopLoading' : 'reload'}),
+                    address: _address,
+                    focus: _focus,
+                    onError: widget.onError,
+                    search: widget.defaults.searchTemplate,
+                    onKeyEvent: _leaveAddress,
+                    navigate: (url) {
+                      _view.send({'type': 'navigate', 'url': url.toString()});
+                      _pageFocus.requestFocus();
+                    },
+                    actions: [
+                      if (widget.onFloat case final float?)
+                        LiquidIconButton(
+                          key: const Key('server browser float'),
+                          icon: LucideIcons.pictureInPicture2,
+                          tooltip: 'Float preview over chat',
+                          onPressed: float,
+                        ),
+                    ],
+                    entries: (choose) => [
+                      MenuRow(
+                        label: 'Hard reload',
+                        onTap: () => choose(() => _adjust(hardReload: true)),
+                      ),
+                      MenuRow(
+                        key: const Key('server browser move here'),
+                        label: openOnThisComputer,
+                        disabledReason: openPageFirst,
+                        onTap: tab.url == null
+                            ? null
+                            : () => choose(widget.onMoveHere),
+                      ),
+                      ...browserDisplayMenu(
+                        choose,
+                        showDevice: viewport != null,
+                        toggleDevice: () => _toggleDeviceToolbar(box.biggest),
+                        appearance: appearance ?? .system,
+                        onAppearance: (choice) =>
+                            _adjust(colorScheme: choice.name),
+                        zoom: ZoomRow(
+                          zoom: zoom,
+                          enabled: true,
+                          onZoom: (by) =>
+                              _adjust(zoomFactor: zoomStep(zoom, by)),
+                        ),
+                        clearCookies: () => _adjust(clear: 'cookies'),
+                        clearCache: () => _adjust(clear: 'cache'),
+                      ),
+                    ],
                   ),
-                  MenuRow(
-                    key: const Key('server browser move here'),
-                    label: openOnThisComputer,
-                    disabledReason: openPageFirst,
-                    onTap: tab.url == null
-                        ? null
-                        : () => choose(widget.onMoveHere),
-                  ),
-                  ...browserDisplayMenu(
-                    choose,
-                    showDevice: viewport != null,
-                    toggleDevice: () => _toggleDeviceToolbar(box.biggest),
-                    appearance: appearance ?? BrowserAppearance.system,
-                    onAppearance: (choice) => _adjust(colorScheme: choice.name),
-                    zoom: ZoomRow(
-                      zoom: zoom,
-                      enabled: true,
-                      onZoom: (by) => _adjust(zoomFactor: zoomStep(zoom, by)),
+                  ServerControlStrip(view: _view),
+                  if (viewport != null)
+                    BrowserDeviceToolbar(
+                      key: ValueKey(tab.tab),
+                      viewport: viewport,
+                      onChanged: (next) => _resize(serverViewport(next)),
                     ),
-                    clearCookies: () => _adjust(clear: 'cookies'),
-                    clearCache: () => _adjust(clear: 'cache'),
+                  Expanded(
+                    child: ServerPageView(
+                      view: _view,
+                      tab: tab,
+                      focus: _pageFocus,
+                      onReload: _reload,
+                      onError: widget.onError,
+                      onInfo: widget.onInfo,
+                      opener: widget.opener,
+                    ),
                   ),
                 ],
               ),
-              ServerControlStrip(view: _view),
-              if (viewport != null)
-                BrowserDeviceToolbar(
-                  key: ValueKey(tab.tab),
-                  viewport: viewport,
-                  onChanged: (next) => _resize(serverViewport(next)),
-                ),
-              Expanded(child: ServerPageView(view: _view)),
-            ],
+            ),
           ),
         );
       },
@@ -217,28 +285,42 @@ class _ServerBrowserTabState extends State<ServerBrowserTab> {
   }
 }
 
-class ServerFloatingView extends StatefulWidget {
-  const ServerFloatingView({
-    super.key,
-    required this.session,
-    required this.tab,
-    this.decode = decodeFrame,
-  });
-
-  final SessionBackend session;
-  final String tab;
-  final FrameDecoder decode;
-
+class const ServerFloatingView({
+  super.key,
+  required final SessionBackend session,
+  required final BridgeServerBrowserTab tab,
+  required final ValueChanged<String> onError,
+  required final ValueChanged<String> onInfo,
+  required final ValueChanged<String> onPopup,
+  required final PageOpener opener,
+  final FrameDecoder decode = decodeFrame,
+}) extends StatefulWidget {
   @override
   State<ServerFloatingView> createState() => _ServerFloatingViewState();
 }
 
-class _ServerFloatingViewState extends State<ServerFloatingView> {
+class _ServerFloatingViewState() extends State<ServerFloatingView> {
   late final _view = ServerView(
     widget.session,
-    widget.tab,
+    widget.tab.tab,
     decode: widget.decode,
+    onPopup: (tab) => widget.onPopup(tab),
   )..fillsBox = false;
+
+  void _reload() {
+    if (_view.inControl) {
+      _view.send({'type': 'reload'});
+      return;
+    }
+    unawaited(
+      widget.session
+          .browserAdjust(widget.tab.tab, hardReload: true)
+          .catchError(
+            (Object error) =>
+                widget.onError('Unable to change the browser tab: $error'),
+          ),
+    );
+  }
 
   @override
   void dispose() {
@@ -250,25 +332,29 @@ class _ServerFloatingViewState extends State<ServerFloatingView> {
   Widget build(BuildContext context) => ColoredBox(
     color: context.ws.card,
     child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
-        Expanded(child: ServerPageView(view: _view)),
+        Expanded(
+          child: ServerPageView(
+            view: _view,
+            tab: widget.tab,
+            onReload: _reload,
+            onError: widget.onError,
+            onInfo: widget.onInfo,
+            opener: widget.opener,
+          ),
+        ),
         ServerControlStrip(view: _view, bottom: true),
       ],
     ),
   );
 }
 
-class ServerControlStrip extends StatelessWidget {
-  const ServerControlStrip({
-    super.key,
-    required this.view,
-    this.bottom = false,
-  });
-
-  final ServerView view;
-  final bool bottom;
-
+class const ServerControlStrip({
+  super.key,
+  required final ServerView view,
+  final bool bottom = false,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -279,7 +365,7 @@ class ServerControlStrip extends StatelessWidget {
         final control = view.control;
         return Container(
           height: 32,
-          padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+          padding: const .symmetric(horizontal: WsMetrics.space3),
           decoration: BoxDecoration(
             border: bottom ? Border(top: side) : Border(bottom: side),
           ),
@@ -291,7 +377,7 @@ class ServerControlStrip extends StatelessWidget {
                   child: Text(
                     view.status,
                     key: const Key('server browser status'),
-                    overflow: TextOverflow.ellipsis,
+                    overflow: .ellipsis,
                     style: smallStyle(ws.textMuted),
                   ),
                 ),
@@ -301,8 +387,7 @@ class ServerControlStrip extends StatelessWidget {
                   key: const Key('server browser control'),
                   label: view.inControl ? 'Release control' : 'Take control',
                   disabledReason: 'Another viewer has control.',
-                  onPressed:
-                      control?.controller == ServerController.anotherViewer
+                  onPressed: control?.controller == .anotherViewer
                       ? null
                       : view.toggleControl,
                 ),
@@ -314,27 +399,36 @@ class ServerControlStrip extends StatelessWidget {
   }
 }
 
-class ServerPageView extends StatefulWidget {
-  const ServerPageView({super.key, required this.view});
-
-  final ServerView view;
-
+class const ServerPageView({
+  super.key,
+  required final ServerView view,
+  required final BridgeServerBrowserTab tab,
+  final FocusNode? focus,
+  required final VoidCallback onReload,
+  required final ValueChanged<String> onError,
+  required final ValueChanged<String> onInfo,
+  required final PageOpener opener,
+}) extends StatefulWidget {
   @override
   State<ServerPageView> createState() => _ServerPageViewState();
 }
 
-class _ServerPageViewState extends State<ServerPageView> {
-  final _focus = FocusNode(debugLabel: 'server browser page');
+class _ServerPageViewState() extends State<ServerPageView> {
+  late final _own = widget.focus == null
+      ? FocusNode(debugLabel: 'server browser page')
+      : null;
+  final _menu = SelectMenuKeys();
   final _mouse = MouseState();
   final _dialogText = TextEditingController();
   ServerDialog? _shownDialog;
-  Size _box = Size.zero;
+  Size _box = .zero;
 
   ServerView get _view => widget.view;
+  FocusNode get _focus => widget.focus ?? _own!;
 
   @override
   void dispose() {
-    _focus.dispose();
+    _own?.dispose();
     _dialogText.dispose();
     super.dispose();
   }
@@ -365,22 +459,83 @@ class _ServerPageViewState extends State<ServerPageView> {
   }
 
   KeyEventResult _key(FocusNode node, KeyEvent event) {
-    if (!_view.inControl) return KeyEventResult.ignored;
+    if (!_view.inControl) return .ignored;
+    if (_menu.handles(event, _view)) {
+      setState(() {});
+      return .handled;
+    }
     final modifiers = pressedModifiers();
     if (event is KeyDownEvent &&
-        event.logicalKey == LogicalKeyboardKey.escape &&
+        event.logicalKey == .escape &&
         modifiers & 8 != 0) {
       _focus.unfocus();
-      return KeyEventResult.handled;
+      return .handled;
     }
     final command = modifiers & 6 != 0;
-    if (command && event.logicalKey == LogicalKeyboardKey.keyV) {
+    if (command && event.logicalKey == .keyV) {
       if (event is KeyDownEvent) unawaited(_paste());
-      return KeyEventResult.handled;
+      return .handled;
+    }
+    if (command && _panelKeys.contains(event.logicalKey)) {
+      return .ignored;
     }
     final message = keyMessage(event, modifiers: modifiers);
     if (message != null) _view.send(message);
-    return command ? KeyEventResult.ignored : KeyEventResult.handled;
+    return command ? .ignored : .handled;
+  }
+
+  Future<void> _save(ServerDownload download) async {
+    try {
+      final path = await _view.save(download);
+      if (path != null) widget.onInfo('Saved to $path');
+    } on Object catch (error) {
+      widget.onError('Could not save ${download.name}: $error');
+    }
+  }
+
+  Future<void> _choose(ServerFileChooser asked) async {
+    try {
+      final paths = await BrowserFiles.pick(
+        multiple: asked.multiple,
+        accept: asked.accept,
+      );
+      if (paths.isEmpty || await _view.answerChooser(asked, paths)) return;
+      widget.onError(filesNotSent);
+    } on Object catch (error) {
+      widget.onError('Could not send the files to the page: $error');
+    }
+  }
+
+  Future<void> _refuse(ServerFileChooser asked) async {
+    try {
+      await _view.answerChooser(asked, const []);
+    } on Object catch (error) {
+      widget.onError('Could not answer the page: $error');
+    }
+  }
+
+  Widget? _failure() {
+    final tab = widget.tab;
+    final url = Uri.tryParse(tab.url ?? '');
+    if (tab.state != .failed || url == null) {
+      return null;
+    }
+    if (tab.download case final file?) {
+      final download = (id: file.id, name: file.name);
+      return BrowserFileNotShown(
+        url: url,
+        name: file.name,
+        onOpen: widget.opener(url),
+        onDownload: _view.saving(download)
+            ? null
+            : () => unawaited(_save(download)),
+      );
+    }
+    return BrowserUnreachable(
+      url: url,
+      failure: serverFailureOf(tab.failureCode ?? 0, tab.failure ?? ''),
+      onReload: widget.onReload,
+    );
   }
 
   Future<void> _paste() async {
@@ -407,11 +562,16 @@ class _ServerPageViewState extends State<ServerPageView> {
           final cursorAt = pointer == null
               ? null
               : _view.boxOffset(pointer.at, size);
-          final problem = _view.problem;
+          final failure = _failure();
+          final problem = switch (_view.problem) {
+            ServerNotDrawing() when failure != null => null,
+            final problem => problem,
+          };
+          final chooser = _view.inControl ? _view.chooser : null;
           final dialog = _view.control?.dialog;
           final menu = _view.selectMenu;
           return Stack(
-            clipBehavior: Clip.hardEdge,
+            clipBehavior: .hardEdge,
             children: [
               Positioned.fill(
                 child: Focus(
@@ -430,20 +590,20 @@ class _ServerPageViewState extends State<ServerPageView> {
                       child: RawImage(
                         key: const Key('server browser frame'),
                         image: _view.frame,
-                        fit: BoxFit.contain,
+                        fit: .contain,
                       ),
                     ),
                   ),
                 ),
               ),
-              if (cursorAt != null &&
-                  _view.control?.controller != ServerController.you)
+              if (cursorAt != null && _view.control?.controller != .you)
                 AgentCursor(
                   key: const Key('agent cursor'),
                   at: cursorAt,
                   sequence: pointer!.sequence,
                   click: pointer.click,
                 ),
+              if (failure != null) Positioned.fill(child: failure),
               if (problem != null && problem is! ServerGone)
                 Positioned.fill(
                   child: ColoredBox(
@@ -454,6 +614,38 @@ class _ServerPageViewState extends State<ServerPageView> {
                         child: _problem(context, problem),
                       ),
                     ),
+                  ),
+                ),
+              if (_view.inControl && _view.downloads.isNotEmpty)
+                Positioned(
+                  left: WsMetrics.space2,
+                  right: WsMetrics.space2,
+                  bottom: WsMetrics.space2,
+                  child: Column(
+                    crossAxisAlignment: .stretch,
+                    spacing: WsMetrics.space2,
+                    children: [
+                      for (final download in _view.downloads)
+                        DownloadCard(
+                          key: ValueKey(download.id),
+                          text: 'Downloaded ${download.name}',
+                          saving: _view.saving(download),
+                          onSave: () => unawaited(_save(download)),
+                          onClose: () => _view.dropDownload(download),
+                        ),
+                    ],
+                  ),
+                ),
+              if (chooser != null)
+                Positioned(
+                  left: WsMetrics.space2,
+                  right: WsMetrics.space2,
+                  top: WsMetrics.space2,
+                  child: FileChooserCard(
+                    chooser: chooser,
+                    busy: _view.uploading,
+                    onCancel: () => unawaited(_refuse(chooser)),
+                    onChoose: () => unawaited(_choose(chooser)),
                   ),
                 ),
               if (dialog != null)
@@ -476,20 +668,20 @@ class _ServerPageViewState extends State<ServerPageView> {
     final ws = context.ws;
     final muted = TextStyle(color: ws.textMuted);
     return Padding(
-      padding: const EdgeInsets.all(WsMetrics.space4),
+      padding: const .all(WsMetrics.space4),
       child: Column(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: .min,
         spacing: WsMetrics.space2,
         children: switch (problem) {
           ServerNotDrawing() => [
-            Text(serverNotDrawing, textAlign: TextAlign.center, style: muted),
+            Text(serverNotDrawing, textAlign: .center, style: muted),
           ],
           ServerRefused() => [
             Text('Browser connection was refused.', style: muted),
             SecondaryButton(label: 'Reconnect', onPressed: _view.retry),
           ],
           ServerHostSetup(:final text, :final command) => [
-            Text(text, textAlign: TextAlign.center, style: muted),
+            Text(text, textAlign: .center, style: muted),
             SelectableText(
               command,
               style: TextStyle(fontFamily: 'monospace', color: ws.text),
@@ -508,53 +700,46 @@ class _ServerPageViewState extends State<ServerPageView> {
       _shownDialog = dialog;
       _dialogText.text = dialog.type == 'prompt' ? dialog.defaultValue : '';
     }
-    return Semantics(
+    final url = Uri.tryParse(widget.tab.url ?? '');
+    final signIn = dialog.type == 'auth';
+    final open = signIn && url != null ? widget.opener(url) : null;
+    return PageCard(
       label: 'Browser dialog',
-      child: Container(
-        padding: const EdgeInsets.all(WsMetrics.space3),
-        decoration: _floatingBox(ws),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: WsMetrics.space2,
-          children: [
-            Text(dialog.message, style: TextStyle(color: ws.text)),
-            if (!_view.inControl)
-              Text('Take control to respond.', style: smallStyle(ws.textMuted))
-            else ...[
-              if (dialog.type == 'prompt')
-                TextField(
-                  key: const Key('server browser dialog response'),
-                  controller: _dialogText,
-                  decoration: const InputDecoration(
-                    hintText: 'Dialog response',
-                  ),
-                ),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                spacing: WsMetrics.space2,
-                children: [
-                  SecondaryButton(
-                    label: 'Dismiss',
-                    onPressed: () => _view.answer(accept: false),
-                  ),
-                  if (dialog.type != 'auth')
-                    PrimaryButton(
-                      label: 'Accept',
-                      onPressed: () =>
-                          _view.answer(accept: true, text: _dialogText.text),
-                    ),
-                ],
-              ),
-            ],
-          ],
-        ),
-      ),
+      text: dialog.message,
+      body: [
+        if (!_view.inControl)
+          Text('Take control to respond.', style: smallStyle(ws.textMuted))
+        else if (signIn && open == null)
+          Text(signInNotOffered, style: smallStyle(ws.textMuted))
+        else if (dialog.type == 'prompt')
+          TextField(
+            key: const Key('server browser dialog response'),
+            controller: _dialogText,
+            decoration: const InputDecoration(hintText: 'Dialog response'),
+          ),
+      ],
+      actions: [
+        if (_view.inControl) ...[
+          SecondaryButton(
+            label: 'Dismiss',
+            onPressed: () => _view.answer(accept: false),
+          ),
+          if (open != null)
+            PrimaryButton(label: 'Open in browser', onPressed: open),
+          if (!signIn)
+            PrimaryButton(
+              label: 'Accept',
+              onPressed: () =>
+                  _view.answer(accept: true, text: _dialogText.text),
+            ),
+        ],
+      ],
     );
   }
 
   Widget _selectMenu(BuildContext context, ServerSelectMenu menu, Size size) {
     final ws = context.ws;
-    final anchor = _view.boxOffset(menu.rect.bottomLeft, size) ?? Offset.zero;
+    final anchor = _view.boxOffset(menu.rect.bottomLeft, size) ?? .zero;
     final left = math.min(anchor.dx, math.max(0.0, size.width - 220));
     return Positioned(
       left: left,
@@ -568,30 +753,13 @@ class _ServerPageViewState extends State<ServerPageView> {
             constraints: BoxConstraints(
               maxHeight: math.max(80, size.height - anchor.dy),
             ),
-            decoration: _floatingBox(ws),
+            decoration: floatingBox(ws),
             child: ListView(
               shrinkWrap: true,
-              padding: const EdgeInsets.symmetric(vertical: WsMetrics.space1),
+              padding: const .symmetric(vertical: WsMetrics.space1),
               children: [
                 for (final (index, option) in menu.options.indexed)
-                  InkWell(
-                    onTap: option.disabled ? null : () => _view.choose(index),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: WsMetrics.space3,
-                        vertical: WsMetrics.space1,
-                      ),
-                      child: Text(
-                        option.label,
-                        style: TextStyle(
-                          color: option.disabled ? ws.textMuted : ws.text,
-                          fontWeight: index == menu.selected
-                              ? WsMetrics.fwSemibold
-                              : null,
-                        ),
-                      ),
-                    ),
-                  ),
+                  _option(ws, option, index, menu),
               ],
             ),
           ),
@@ -599,31 +767,83 @@ class _ServerPageViewState extends State<ServerPageView> {
       ),
     );
   }
+
+  Widget _option(
+    WsPalette ws,
+    ServerOption option,
+    int index,
+    ServerSelectMenu menu,
+  ) {
+    final marked = index == _menu.markedIn(menu);
+    final row = InkWell(
+      canRequestFocus: false,
+      onTap: option.disabled ? null : () => _view.choose(index),
+      child: Container(
+        color: marked ? ws.surface : null,
+        padding: const .symmetric(
+          horizontal: WsMetrics.space3,
+          vertical: WsMetrics.space1,
+        ),
+        child: Text(
+          option.label,
+          style: TextStyle(
+            color: option.disabled ? ws.textMuted : ws.text,
+            fontWeight: index == menu.selected ? WsMetrics.fwSemibold : null,
+          ),
+        ),
+      ),
+    );
+    return Semantics(
+      selected: marked,
+      child: marked
+          ? _InView(key: ValueKey((menu.id, index)), child: row)
+          : row,
+    );
+  }
 }
 
-BoxDecoration _floatingBox(WsPalette ws) =>
-    roundedBox(ws.card, border: ws.border).copyWith(boxShadow: ws.shadow);
+class const _InView({super.key, required final Widget child})
+    extends StatefulWidget {
+  @override
+  State<_InView> createState() => _InViewState();
+}
+
+class _InViewState() extends State<_InView> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(Scrollable.ensureVisible(context));
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+final _panelKeys = {
+  LogicalKeyboardKey.keyL,
+  LogicalKeyboardKey.keyR,
+  LogicalKeyboardKey.equal,
+  LogicalKeyboardKey.add,
+  LogicalKeyboardKey.minus,
+  LogicalKeyboardKey.digit0,
+};
 
 const _cursorSize = 20.0;
 const _recent = Duration(milliseconds: 700);
 
-class AgentCursor extends StatefulWidget {
-  const AgentCursor({
-    super.key,
-    required this.at,
-    required this.sequence,
-    required this.click,
-  });
-
-  final Offset at;
-  final int sequence;
-  final bool click;
-
+class const AgentCursor({
+  super.key,
+  required final Offset at,
+  required final int sequence,
+  required final bool click,
+}) extends StatefulWidget {
   @override
   State<AgentCursor> createState() => _AgentCursorState();
 }
 
-class _AgentCursorState extends State<AgentCursor> {
+class _AgentCursorState() extends State<AgentCursor> {
   Timer? _settle;
   var _recentMove = true;
 
@@ -669,7 +889,7 @@ class _AgentCursorState extends State<AgentCursor> {
           child: SizedBox.square(
             dimension: _cursorSize,
             child: Stack(
-              clipBehavior: Clip.none,
+              clipBehavior: .none,
               children: [
                 if (widget.click && !still)
                   Positioned(
@@ -678,7 +898,7 @@ class _AgentCursorState extends State<AgentCursor> {
                     child: _Ping(key: ValueKey(widget.sequence)),
                   ),
                 CustomPaint(
-                  size: const Size.square(_cursorSize),
+                  size: const .square(_cursorSize),
                   painter: _CursorPainter(ws.card, ws.accent),
                 ),
               ],
@@ -690,9 +910,7 @@ class _AgentCursorState extends State<AgentCursor> {
   }
 }
 
-class _Ping extends StatelessWidget {
-  const _Ping({super.key});
-
+class const _Ping({super.key}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => TweenAnimationBuilder<double>(
     tween: Tween(begin: 0, end: 1),
@@ -705,7 +923,7 @@ class _Ping extends StatelessWidget {
           width: 16,
           height: 16,
           decoration: BoxDecoration(
-            shape: BoxShape.circle,
+            shape: .circle,
             color: context.ws.accent.withValues(alpha: 0.25),
           ),
         ),
@@ -714,12 +932,8 @@ class _Ping extends StatelessWidget {
   );
 }
 
-class _CursorPainter extends CustomPainter {
-  const _CursorPainter(this.fill, this.stroke);
-
-  final Color fill;
-  final Color stroke;
-
+class const _CursorPainter(final Color fill, final Color stroke)
+    extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final scale = size.width / 24;
@@ -739,9 +953,9 @@ class _CursorPainter extends CustomPainter {
       path,
       Paint()
         ..color = stroke
-        ..style = PaintingStyle.stroke
+        ..style = .stroke
         ..strokeWidth = 2
-        ..strokeJoin = StrokeJoin.round,
+        ..strokeJoin = .round,
     );
     canvas.restore();
   }

@@ -23,20 +23,16 @@ FileDialog fileDialog = (types, {required many}) async => many
     ? openFiles(acceptedTypeGroups: types)
     : [?await openFile(acceptedTypeGroups: types)];
 
-final class GivenFile extends XFile {
-  GivenFile(super.path, this.bytes);
-
-  final Uint8List bytes;
+final class GivenFile(super.path, final Uint8List bytes) extends XFile {
   final given = DateTime.now();
 }
 
 typedef _Held = ({XFile file, int size, DateTime changed});
 
-final class CssFiles {
-  CssFiles({required this.app, required this.events});
-
-  final AppView app;
-  final CssEvents events;
+final class CssFiles({
+  required final AppView app,
+  required final CssEvents events,
+}) {
   final _held = <int, _Held>{};
   final _sources = <String, int>{};
   static var _asking = false;
@@ -49,9 +45,7 @@ final class CssFiles {
 
   void pressed(Box box) {
     final opens = box.chain.any((up) => up.isFile || up.tag == 'label');
-    _pressed = opens && !box.chain.any((up) => up.inert)
-        ? DateTime.now()
-        : null;
+    _pressed = opens && !box.chain.any((up) => up.inert) ? .now() : null;
   }
 
   void release() {
@@ -142,7 +136,7 @@ final class CssFiles {
       return (file: file, size: bytes.length, changed: given);
     }
     final stat = await FileStat.stat(file.path);
-    if (stat.type != FileSystemEntityType.file) return null;
+    if (stat.type != .file) return null;
     return (file: file, size: stat.size, changed: stat.modified);
   }
 

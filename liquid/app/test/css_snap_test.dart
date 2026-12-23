@@ -1,5 +1,3 @@
-import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'css_conformance/live.dart';
@@ -16,7 +14,7 @@ String _look(String how, {double wide = 100, String more = ''}) =>
 
 void main() {
   final apps = LiveApps()..start();
-  final mac = TargetPlatformVariant.only(TargetPlatform.macOS);
+  final mac = TargetPlatformVariant.only(.macOS);
 
   Future<void> settled(WidgetTester tester, LiveApp app) async {
     for (var beat = 0; beat < 12; beat++) {
@@ -42,8 +40,7 @@ void main() {
               ? _look('mandatory').replaceAll('x mandatory', 'none')
               : _look(how, wide: wide, more: more),
         );
-        final mouse = TestPointer(1, PointerDeviceKind.mouse)
-          ..hover(const Offset(20, 20));
+        final mouse = TestPointer(1, .mouse)..hover(const Offset(20, 20));
         await tester.sendEventToBinding(mouse.scroll(Offset(by.toDouble(), 0)));
         await settled(tester, app);
         expect(app.box('t').scroll.dx, end, reason: '$by');
@@ -64,7 +61,7 @@ void main() {
         const Offset(150, 20),
         const Offset(-40, 0),
         speed,
-        deviceKind: PointerDeviceKind.touch,
+        deviceKind: .touch,
       );
       await settled(tester, app);
       return app.box('t').scroll.dx;
@@ -87,8 +84,7 @@ void main() {
         more: 'details[open] + .t .b0 { flex-basis: 170px; }',
       ),
     );
-    final mouse = TestPointer(1, PointerDeviceKind.mouse)
-      ..hover(app.rect(app.box('b0')).center);
+    final mouse = TestPointer(1, .mouse)..hover(app.rect(app.box('b0')).center);
     await tester.sendEventToBinding(mouse.scroll(const Offset(290, 0)));
     await settled(tester, app);
     expect(app.box('t').scroll.dx, 300);

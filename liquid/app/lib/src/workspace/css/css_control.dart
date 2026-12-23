@@ -11,7 +11,7 @@ import 'css_space.dart';
 import 'css_style.dart';
 import 'css_value.dart';
 
-enum Control {
+enum Control() {
   push,
   text,
   area,
@@ -31,23 +31,23 @@ enum Control {
 }
 
 Control? controlOf(Box box) => switch (box.tag) {
-  chooserTag => Control.push,
-  _ when box.presses && box.tag != 'summary' => Control.push,
-  'textarea' => Control.area,
-  'select' => box.lists ? Control.list : Control.menu,
-  'progress' || 'meter' => Control.bar,
-  sizeTag => Control.size,
-  editorTag => Control.editor,
-  spinTag => Control.spin,
-  thumbTag => Control.thumb,
-  cancelTag => Control.cancel,
-  'input' when box.isMoment => Control.moment,
-  'input' when box.kind == 'color' => Control.colour,
-  'input' when box.isFile => Control.file,
+  chooserTag => .push,
+  _ when box.presses && box.tag != 'summary' => .push,
+  'textarea' => .area,
+  'select' => box.lists ? .list : .menu,
+  'progress' || 'meter' => .bar,
+  sizeTag => .size,
+  editorTag => .editor,
+  spinTag => .spin,
+  thumbTag => .thumb,
+  cancelTag => .cancel,
+  'input' when box.isMoment => .moment,
+  'input' when box.kind == 'color' => .colour,
+  'input' when box.isFile => .file,
   'input' when box.isField => switch (box.kind) {
-    'checkbox' || 'radio' => Control.tick,
-    'range' => Control.range,
-    _ => Control.text,
+    'checkbox' || 'radio' => .tick,
+    'range' => .range,
+    _ => .text,
   },
   _ => null,
 };
@@ -67,14 +67,13 @@ const _aside = {'flex', 'inline-flex', 'grid', 'inline-grid'};
 
 Json controlStyle(Box box, Control control) => {
   ...box.style.layout,
-  if (control == Control.list && box.style.map['height'] == null)
+  if (control == .list && box.style.map['height'] == null)
     'height': _listHeight(box),
-  if (control != Control.bar && !box.isPart) 'shrinks': true,
-  if (control != Control.bar && control != Control.push && !box.isPart)
-    'squeezes': true,
+  if (control != .bar && !box.isPart) 'shrinks': true,
+  if (control != .bar && control != .push && !box.isPart) 'squeezes': true,
   if (switch (control) {
-    Control.push => !_aside.contains(box.style.display),
-    Control.text || Control.menu || Control.moment || Control.range => true,
+    .push => !_aside.contains(box.style.display),
+    .text || .menu || .moment || .range => true,
     _ => false,
   })
     'centers': true,
@@ -146,11 +145,11 @@ double textHeight(CssStyle style, TextShaper shaper) {
   final style = box.style;
   final strut = shaper.strut(style);
   switch (control) {
-    case Control.text:
+    case .text:
       final tall = textHeight(style, shaper);
       final wide = lettersWide(style, shaper, sizeOf(box));
       return (Size(wide, tall), _writtenBaseline(tall, strut));
-    case Control.area:
+    case .area:
       final bar = style.scrollsY ? 16.0 * style.zoom : 0.0;
       final cols = math.max(1.0, number(box.props['cols'], 20));
       final wide = lettersWide(style, shaper, cols, bar);
@@ -158,7 +157,7 @@ double textHeight(CssStyle style, TextShaper shaper) {
       final line = shaper.lineHeight(style);
       final baseline = isEditable(box) ? textBaseline(line, strut) : -1.0;
       return (Size(wide, line * rows), baseline);
-    case Control.menu:
+    case .menu:
       final more = hasLook(style)
           ? const Offset(16, 2) * style.zoom
           : Offset.zero;
@@ -175,26 +174,26 @@ double textHeight(CssStyle style, TextShaper shaper) {
           : shaper.lineHeight(style);
       final size = Size(wide.ceilToDouble(), tall) + more;
       return (size, more.dy / 2 + textBaseline(tall, strut));
-    case Control.tick:
-      return (hasLook(style) ? Size.square(13 * style.zoom) : Size.zero, -1);
-    case Control.size:
+    case .tick:
+      return (hasLook(style) ? .square(13 * style.zoom) : .zero, -1);
+    case .size:
       return (Size(style.upended ? 0 : innerWidth(box, shaper), 0), -1);
-    case Control.editor:
+    case .editor:
       final tall = textHeight(style, shaper);
       return (Size(0, tall), _writtenBaseline(tall, strut));
-    case Control.spin:
+    case .spin:
       return (Size(hasLook(style) ? 11 * style.zoom : 0, 0), -1);
-    case Control.cancel:
-      return (Size.square(hasLook(style) ? cancelSide(box) : 0), -1);
-    case Control.push ||
-        Control.range ||
-        Control.thumb ||
-        Control.bar ||
-        Control.moment ||
-        Control.colour ||
-        Control.file ||
-        Control.list:
-      return (Size.zero, -1);
+    case .cancel:
+      return (.square(hasLook(style) ? cancelSide(box) : 0), -1);
+    case .push ||
+        .range ||
+        .thumb ||
+        .bar ||
+        .moment ||
+        .colour ||
+        .file ||
+        .list:
+      return (.zero, -1);
   }
 }
 
@@ -214,19 +213,19 @@ double _enteredBaseline(Box box, Shaped strut, TextShaper shaper) {
 
 double? controlBaseline(Box box, Control control, TextShaper shaper) {
   switch (control) {
-    case Control.tick when !hasLook(box.style):
+    case .tick when !hasLook(box.style):
       return null;
-    case Control.tick || Control.range:
+    case .tick || .range:
       return box.size.height;
-    case Control.text || Control.menu || Control.editor:
+    case .text || .menu || .editor:
       final (size, baseline) = controlSize(box, control, shaper);
       final inner = box.contentRect;
       return inner.top + (inner.height - size.height) / 2 + baseline;
-    case Control.colour:
+    case .colour:
       final swatch = box.inside(swatchTag);
       if (swatch == null) return null;
       return (swatch.global - box.global).dy + swatch.size.height;
-    case Control.push:
+    case .push:
       return box.contentRect.bottom;
     case _:
       return null;
@@ -236,7 +235,7 @@ double? controlBaseline(Box box, Control control, TextShaper shaper) {
 Offset fieldPlace(Box box, RenderBox child, TextShaper shaper) {
   final place = box.fieldRect.topLeft;
   final own = box.writes
-      ? child.getDistanceToBaseline(TextBaseline.alphabetic, onlyReal: true)
+      ? child.getDistanceToBaseline(.alphabetic, onlyReal: true)
       : null;
   if (own == null) return place;
   final strut = shaper.strut(box.style);

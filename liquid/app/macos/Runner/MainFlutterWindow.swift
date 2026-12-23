@@ -1,6 +1,7 @@
 import Carbon.HIToolbox
 import Cocoa
 import FlutterMacOS
+import Network
 import PDFKit
 import ServiceManagement
 import Vision
@@ -9,6 +10,7 @@ import webview_flutter_wkwebview
 
 class MainFlutterWindow: NSWindow {
   private var notifications: ThreadNotifications?
+  private var networkMonitor: NWPathMonitor?
 
   override func awakeFromNib() {
     if drawsOneApp { return drawHidden() }
@@ -52,6 +54,9 @@ class MainFlutterWindow: NSWindow {
       FlutterMethodChannel(
         name: "liquid/accessibility",
         binaryMessenger: flutterViewController.engine.binaryMessenger))
+    networkMonitor = watchNetwork(
+      FlutterMethodChannel(
+        name: "liquid/network", binaryMessenger: flutterViewController.engine.binaryMessenger))
     FlutterMethodChannel(
       name: "liquid/window", binaryMessenger: flutterViewController.engine.binaryMessenger
     ).setMethodCallHandler { [weak self] call, result in
@@ -147,6 +152,21 @@ private func watchAccessibility(_ channel: FlutterMethodChannel) {
     channel.invokeMethod(
       "increaseContrast", arguments: workspace.accessibilityDisplayShouldIncreaseContrast)
   }
+}
+
+private func watchNetwork(_ channel: FlutterMethodChannel) -> NWPathMonitor {
+  NSWorkspace.shared.notificationCenter.addObserver(
+    forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
+  ) { _ in channel.invokeMethod("changed", arguments: nil) }
+  let monitor = NWPathMonitor()
+  var atStart = true
+  monitor.pathUpdateHandler = { path in
+    defer { atStart = false }
+    if atStart || path.status != .satisfied { return }
+    channel.invokeMethod("changed", arguments: nil)
+  }
+  monitor.start(queue: .main)
+  return monitor
 }
 
 private func logKeysIfAsked() {
@@ -663,6 +683,19 @@ private func browserCall(
     return result(FlutterError(code: "no-view", message: "The page has no view.", details: nil))
   }
   switch call.method {
+  case "guard":
+    guardBrowser(webView) { request in
+      browserChannel?.invokeMethod("request", arguments: request.arguments(id: id))
+    }
+    result(nil)
+  case "download":
+    if let address = args["url"] as? String, let url = URL(string: address) {
+      browserGuard(of: webView)?.start(url)
+    }
+    result(nil)
+  case "focus":
+    focusPage(webView)
+    result(nil)
   case "appearance":
     switch args["scheme"] as? String {
     case "light": webView.appearance = NSAppearance(named: .aqua)

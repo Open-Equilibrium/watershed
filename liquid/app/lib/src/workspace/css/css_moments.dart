@@ -32,17 +32,14 @@ const _months = [
 
 typedef MomentWords = Map<String, String?>;
 
-final class Moment {
+final class Moment() {
   int at = 0;
   String typed = '';
   MomentWords? held;
   int sent = 0;
 }
 
-final class CssMoments {
-  CssMoments(this.input);
-
-  final CssInput input;
+final class CssMoments(final CssInput input) {
   final _all = <Object, Moment>{};
 
   static List<Box> parts(Box box) => [

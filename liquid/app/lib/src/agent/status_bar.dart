@@ -16,18 +16,16 @@ import 'thread_card.dart';
 
 const noticeFade = Duration(seconds: 6);
 
-class StatusBar extends StatefulWidget {
-  const StatusBar({super.key, required this.state, required this.keys});
-
-  final SessionState state;
-
-  final String keys;
-
+class const StatusBar({
+  super.key,
+  required final SessionState state,
+  required final String keys,
+}) extends StatefulWidget {
   @override
   State<StatusBar> createState() => _StatusBarState();
 }
 
-class _StatusBarState extends State<StatusBar> with Listening<StatusBar> {
+class _StatusBarState() extends State<StatusBar> with Listening<StatusBar> {
   final _list = OverlayPortalController();
   final _anchor = LayerLink();
   final _listFocus = FocusNode(debugLabel: 'notifications');
@@ -58,7 +56,7 @@ class _StatusBarState extends State<StatusBar> with Listening<StatusBar> {
   void _noticed() {
     _fade?.cancel();
     final notice = widget.state.notice.value;
-    if (notice == null || notice.level == NoticeLevel.error) return;
+    if (notice == null || notice.level == .error) return;
     _fade = Timer(noticeFade, widget.state.dismissNotice);
   }
 
@@ -73,13 +71,13 @@ class _StatusBarState extends State<StatusBar> with Listening<StatusBar> {
     final text = TextStyle(
       color: ws.textMuted,
       fontSize: WsMetrics.fsSmall,
-      fontFeatures: const [FontFeature.tabularFigures()],
+      fontFeatures: const [.tabularFigures()],
     );
     return Container(
       height: 30,
-      padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space5),
+      padding: const .symmetric(horizontal: WsMetrics.space5),
       child: ListenableBuilder(
-        listenable: Listenable.merge([
+        listenable: .merge([
           state.thread.status,
           state.thread.totals,
           state.notice,
@@ -115,7 +113,7 @@ class _StatusBarState extends State<StatusBar> with Listening<StatusBar> {
                       child: InkWell(
                         onTap: _toggle,
                         child: Row(
-                          mainAxisSize: MainAxisSize.min,
+                          mainAxisSize: .min,
                           children: [
                             if (notice != null) ...[
                               Icon(
@@ -130,7 +128,7 @@ class _StatusBarState extends State<StatusBar> with Listening<StatusBar> {
                                 notice?.text ?? '● $label',
                                 key: const Key('status'),
                                 maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
+                                overflow: .ellipsis,
                                 style: text.copyWith(
                                   color: notice == null
                                       ? color
@@ -191,34 +189,27 @@ class _StatusBarState extends State<StatusBar> with Listening<StatusBar> {
 }
 
 IconData _mark(NoticeLevel level) => switch (level) {
-  NoticeLevel.info => LucideIcons.info,
-  NoticeLevel.warning || NoticeLevel.error => LucideIcons.triangleAlert,
+  .info => LucideIcons.info,
+  .warning || .error => LucideIcons.triangleAlert,
 };
 
 Color _tone(BuildContext context, NoticeLevel level) => switch (level) {
-  NoticeLevel.info => context.ws.textMuted,
-  NoticeLevel.warning => context.ws.warning,
-  NoticeLevel.error => context.ws.danger,
+  .info => context.ws.textMuted,
+  .warning => context.ws.warning,
+  .error => context.ws.danger,
 };
 
-class _NoticeList extends StatefulWidget {
-  const _NoticeList({
-    required this.state,
-    required this.link,
-    required this.focus,
-    required this.onClose,
-  });
-
-  final SessionState state;
-  final LayerLink link;
-  final FocusNode focus;
-  final VoidCallback onClose;
-
+class const _NoticeList({
+  required final SessionState state,
+  required final LayerLink link,
+  required final FocusNode focus,
+  required final VoidCallback onClose,
+}) extends StatefulWidget {
   @override
   State<_NoticeList> createState() => _NoticeListState();
 }
 
-class _NoticeListState extends State<_NoticeList> {
+class _NoticeListState() extends State<_NoticeList> {
   Notice? _open;
 
   @override
@@ -232,22 +223,22 @@ class _NoticeListState extends State<_NoticeList> {
         focusNode: widget.focus,
         child: CompositedTransformFollower(
           link: widget.link,
-          targetAnchor: Alignment.topLeft,
-          followerAnchor: Alignment.bottomLeft,
+          targetAnchor: .topLeft,
+          followerAnchor: .bottomLeft,
           offset: const Offset(-WsMetrics.space2, -WsMetrics.space3),
           child: Align(
-            alignment: Alignment.bottomLeft,
+            alignment: .bottomLeft,
             child: FloatingPanel(
               width: 320,
               constraints: const BoxConstraints(maxHeight: 320),
-              padding: const EdgeInsets.all(WsMetrics.space2),
+              padding: const .all(WsMetrics.space2),
               child: Material(
-                type: MaterialType.transparency,
+                type: .transparency,
                 child: ValueListenableBuilder(
                   valueListenable: state.notices,
                   builder: (context, notices, _) => Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: .min,
+                    crossAxisAlignment: .stretch,
                     children: [
                       SizedBox(
                         height: WsMetrics.rowNav,
@@ -279,16 +270,12 @@ class _NoticeListState extends State<_NoticeList> {
                                     () =>
                                         _open = _open == notice ? null : notice,
                                   ),
-                                  borderRadius: BorderRadius.circular(
-                                    WsMetrics.radius,
-                                  ),
+                                  borderRadius: .circular(WsMetrics.radius),
                                   child: Ink(
                                     height: WsMetrics.rowNav,
                                     decoration: BoxDecoration(
                                       color: _open == notice ? ws.hover : null,
-                                      borderRadius: BorderRadius.circular(
-                                        WsMetrics.radius,
-                                      ),
+                                      borderRadius: .circular(WsMetrics.radius),
                                     ),
                                     child: Row(
                                       children: [
@@ -303,7 +290,7 @@ class _NoticeListState extends State<_NoticeList> {
                                           child: Text(
                                             notice.text,
                                             maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
+                                            overflow: .ellipsis,
                                             style: const TextStyle(
                                               fontSize: WsMetrics.fsCompact,
                                             ),
@@ -321,25 +308,22 @@ class _NoticeListState extends State<_NoticeList> {
                               ),
                               if (_open == notice)
                                 Container(
-                                  margin: const EdgeInsets.fromLTRB(
+                                  margin: const .fromLTRB(
                                     WsMetrics.space7,
                                     WsMetrics.space1,
                                     WsMetrics.space2,
                                     WsMetrics.space2,
                                   ),
-                                  padding: const EdgeInsets.symmetric(
+                                  padding: const .symmetric(
                                     horizontal: WsMetrics.space3,
                                     vertical: WsMetrics.space2,
                                   ),
                                   decoration: BoxDecoration(
                                     color: ws.subtle,
-                                    borderRadius: BorderRadius.circular(
-                                      WsMetrics.radius,
-                                    ),
+                                    borderRadius: .circular(WsMetrics.radius),
                                   ),
                                   child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
+                                    crossAxisAlignment: .start,
                                     spacing: WsMetrics.space2,
                                     children: [
                                       SelectableText(

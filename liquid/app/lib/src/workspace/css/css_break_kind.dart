@@ -1,4 +1,4 @@
-enum Break {
+enum Break() {
   letter,
   hebrew,
   number,

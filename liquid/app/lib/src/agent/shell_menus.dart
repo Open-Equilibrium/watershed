@@ -3,21 +3,15 @@ import 'package:flutter/material.dart';
 
 import '../shortcuts/keymap.dart';
 
-class AppMenuBar extends StatelessWidget {
-  const AppMenuBar({
-    super.key,
-    required this.keys,
-    required this.actions,
-    required this.child,
-  });
-
-  final ShortcutSettings keys;
-  final Map<Command, VoidCallback> actions;
-  final Widget child;
-
+class const AppMenuBar({
+  super.key,
+  required final ShortcutSettings keys,
+  required final Map<Command, VoidCallback> actions,
+  required final Widget child,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    if (defaultTargetPlatform != TargetPlatform.macOS) return child;
+    if (defaultTargetPlatform != .macOS) return child;
     PlatformMenuItem item(Command command) => PlatformMenuItem(
       label: command.label,
       shortcut: keys.menu(command)?.menuShortcut,
@@ -30,59 +24,52 @@ class AppMenuBar extends StatelessWidget {
         PlatformMenu(
           label: 'Liquid',
           menus: [
-            PlatformMenuItemGroup(
-              members: [provided(PlatformProvidedMenuItemType.about)],
-            ),
-            PlatformMenuItemGroup(members: [item(Command.settings)]),
+            PlatformMenuItemGroup(members: [provided(.about)]),
+            PlatformMenuItemGroup(members: [item(.settings)]),
             PlatformMenuItemGroup(
               members: [
-                provided(PlatformProvidedMenuItemType.hide),
-                provided(PlatformProvidedMenuItemType.hideOtherApplications),
-                provided(PlatformProvidedMenuItemType.showAllApplications),
+                provided(.hide),
+                provided(.hideOtherApplications),
+                provided(.showAllApplications),
               ],
             ),
-            provided(PlatformProvidedMenuItemType.quit),
+            provided(.quit),
           ],
         ),
         PlatformMenu(
           label: 'Tab',
           menus: [
+            PlatformMenuItemGroup(members: [item(.newTab), item(.reopenTab)]),
             PlatformMenuItemGroup(
-              members: [item(Command.newTab), item(Command.reopenTab)],
+              members: [item(.nextTab), item(.previousTab)],
             ),
-            PlatformMenuItemGroup(
-              members: [item(Command.nextTab), item(Command.previousTab)],
-            ),
-            PlatformMenuItemGroup(members: [item(Command.closeTab)]),
+            PlatformMenuItemGroup(members: [item(.closeTab)]),
           ],
         ),
-        PlatformMenu(label: 'Page', menus: [item(Command.newPage)]),
+        PlatformMenu(label: 'Page', menus: [item(.newPage)]),
         PlatformMenu(
           label: 'Thread',
-          menus: [item(Command.newSession), item(Command.newBuiltInThread)],
+          menus: [item(.newSession), item(.newBuiltInThread)],
         ),
         PlatformMenu(
           label: 'View',
           menus: [
             PlatformMenuItemGroup(
               members: [
-                item(Command.toggleSidebar),
-                item(Command.diff),
-                item(Command.terminal),
-                item(Command.usage),
-                item(Command.sessionDetails),
+                item(.toggleSidebar),
+                item(.diff),
+                item(.terminal),
+                item(.usage),
+                item(.sessionDetails),
               ],
             ),
-            PlatformMenuItemGroup(members: [item(Command.focusInput)]),
-            provided(PlatformProvidedMenuItemType.toggleFullScreen),
+            PlatformMenuItemGroup(members: [item(.focusInput)]),
+            provided(.toggleFullScreen),
           ],
         ),
         PlatformMenu(
           label: 'Window',
-          menus: [
-            provided(PlatformProvidedMenuItemType.minimizeWindow),
-            provided(PlatformProvidedMenuItemType.zoomWindow),
-          ],
+          menus: [provided(.minimizeWindow), provided(.zoomWindow)],
         ),
       ],
       child: child,

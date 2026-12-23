@@ -1,4 +1,4 @@
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
@@ -12,11 +12,14 @@ use liquid_channel::{
     off_path,
 };
 use liquid_core::{Actor, Changed};
+use rustix::event::{PollFd, PollFlags, poll};
 use serde_json::Value;
 
 use crate::api::replica::LiquidWorkspace;
 use crate::state::{Inner, state_of};
 use crate::threads;
+
+const FAILED_WAIT: Duration = Duration::from_millis(20);
 
 pub(crate) fn link_liq(link: &Path, bundled: &Path) -> Option<String> {
     liquid_channel::point_liq_link(link, bundled)
@@ -26,7 +29,7 @@ pub(crate) fn link_liq(link: &Path, bundled: &Path) -> Option<String> {
 
 pub(crate) struct Channel {
     path: PathBuf,
-    stop: Arc<AtomicBool>,
+    stop: Option<UnixStream>,
     accept: Option<JoinHandle<()>>,
 }
 
@@ -45,21 +48,21 @@ impl Channel {
             }
             std::fs::remove_file(path).map_err(|error| error.to_string())?;
         }
+        let (stop, stopped) = stop_signal().map_err(|error| error.to_string())?;
         let listener = UnixListener::bind(path).map_err(|error| error.to_string())?;
-        listener
+        let private = std::fs::Permissions::from_mode(0o600);
+        let prepared = listener
             .set_nonblocking(true)
-            .map_err(|error| error.to_string())?;
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))
-            .map_err(|error| error.to_string())?;
-        let stop = Arc::new(AtomicBool::new(false));
+            .and_then(|()| std::fs::set_permissions(path, private));
+        if let Err(error) = prepared {
+            let _ = std::fs::remove_file(path);
+            return Err(error.to_string());
+        }
         let folder = folder.to_path_buf();
-        let accept = {
-            let stop = Arc::clone(&stop);
-            std::thread::spawn(move || accept_loop(listener, state, stop, folder))
-        };
+        let accept = std::thread::spawn(move || accept_loop(listener, state, stopped, folder));
         Ok(Self {
             path: path.to_path_buf(),
-            stop,
+            stop: Some(stop),
             accept: Some(accept),
         })
     }
@@ -67,7 +70,7 @@ impl Channel {
 
 impl Drop for Channel {
     fn drop(&mut self) {
-        self.stop.store(true, Ordering::SeqCst);
+        self.stop = None;
         if let Some(accept) = self.accept.take() {
             let _ = accept.join();
         }
@@ -75,20 +78,39 @@ impl Drop for Channel {
     }
 }
 
+pub(crate) fn stop_signal() -> std::io::Result<(UnixStream, UnixStream)> {
+    let (stop, stopped) = UnixStream::pair()?;
+    stopped.set_nonblocking(true)?;
+    Ok((stop, stopped))
+}
+
+fn until_ready(listener: &UnixListener, stopped: &UnixStream) -> rustix::io::Result<()> {
+    let mut ready = [
+        PollFd::new(listener, PollFlags::IN),
+        PollFd::new(stopped, PollFlags::IN),
+    ];
+    poll(&mut ready, None).map(|_| ())
+}
+
+pub(crate) fn runs_on(mut stopped: &UnixStream, wait: impl Fn() -> rustix::io::Result<()>) -> bool {
+    if !matches!(wait(), Ok(()) | Err(rustix::io::Errno::INTR)) {
+        std::thread::sleep(FAILED_WAIT);
+    }
+    !matches!(stopped.read(&mut [0]), Ok(0))
+}
+
 fn accept_loop(
     listener: UnixListener,
     state: Weak<Mutex<Inner>>,
-    stop: Arc<AtomicBool>,
+    stopped: UnixStream,
     folder: PathBuf,
 ) {
     let clients = Arc::new(AtomicUsize::new(0));
+    let stop = Arc::new(AtomicBool::new(false));
     let mut serving: Vec<(UnixStream, JoinHandle<()>)> = Vec::new();
-    while !stop.load(Ordering::SeqCst) {
+    while runs_on(&stopped, || until_ready(&listener, &stopped)) {
         match listener.accept() {
             Ok((stream, _)) => {
-                if stop.load(Ordering::SeqCst) {
-                    break;
-                }
                 let _ = stream.set_nonblocking(false);
                 if clients.fetch_add(1, Ordering::SeqCst) >= MAX_CLIENTS {
                     clients.fetch_sub(1, Ordering::SeqCst);
@@ -116,9 +138,11 @@ fn accept_loop(
                 serving.retain(|(_, thread)| !thread.is_finished());
                 serving.push((handle, thread));
             }
-            Err(_) => std::thread::sleep(Duration::from_millis(20)),
+            Err(error) if error.kind() == ErrorKind::WouldBlock => {}
+            Err(_) => std::thread::sleep(FAILED_WAIT),
         }
     }
+    stop.store(true, Ordering::SeqCst);
     for (handle, thread) in serving {
         let _ = handle.shutdown(std::net::Shutdown::Both);
         let _ = thread.join();

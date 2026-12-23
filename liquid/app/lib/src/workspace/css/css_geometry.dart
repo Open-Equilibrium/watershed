@@ -13,7 +13,7 @@ bool pinned(Box box) =>
     box.style.position == 'fixed' && box.anchor?.window != null;
 
 Offset _following(Box box) {
-  if (!pinned(box)) return Offset.zero;
+  if (!pinned(box)) return .zero;
   final (:from, view: _, :tall) = box.anchor!.window!;
   final own = box.global & box.size;
   bool auto(String side) => (box.style.map[side] ?? 'auto') == 'auto';
@@ -29,7 +29,7 @@ Rect? _windowed(Box box) {
     top = up;
   }
   return switch (top.window) {
-    (:final from, :final view, tall: _) => Rect.fromLTWH(
+    (:final from, :final view, tall: _) => .fromLTWH(
       0,
       follows ? 0 : from,
       top.size.width,
@@ -49,7 +49,7 @@ Rect? windowOver(Box box, Offset at) {
   if (window == null) return null;
   final shown = MatrixUtils.getAsTranslation(placeOf(root, box));
   if (shown == null) return null;
-  return Rect.fromLTWH(
+  return .fromLTWH(
     0,
     window.from,
     root.size.width,
@@ -81,7 +81,7 @@ Offset stuck(Box box) {
   final frame = up;
   final parent = _around(box);
   final view = frame?.contentRect.shift(frame.global) ?? _windowed(box);
-  if (view == null || parent == null) return Offset.zero;
+  if (view == null || parent == null) return .zero;
   final own = box.global & box.size;
   final held = frame != null && identical(parent, frame)
       ? frame.padding.deflateRect(
@@ -89,7 +89,7 @@ Offset stuck(Box box) {
                 frame.leftmost,
                 0,
               ) &
-              frame.inner.size + frame.scrollRange.bottomRight(Offset.zero),
+              frame.inner.size + frame.scrollRange.bottomRight(.zero),
         )
       : parent.contentRect.shift(parent.global);
   double margin(String side) =>
@@ -156,7 +156,7 @@ Matrix4 placeOf(Box root, Box box) {
   var within = root;
   Offset column(Box box) {
     final columns = identical(within, root) ? null : within.columns;
-    if (columns == null) return Offset.zero;
+    if (columns == null) return .zero;
     return columns.offset(columns.span(within, box).$1);
   }
 

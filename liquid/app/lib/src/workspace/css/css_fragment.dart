@@ -51,9 +51,7 @@ double _even(List<double> runs, int count) {
   return each(longest());
 }
 
-final class Fragments {
-  Fragments._(this.strip, this.height);
-
+final class Fragments._(final Box strip, final double height) {
   factory Fragments.of(Box strip, double height) {
     final cut = Fragments._(strip, height);
     if (height > 0) cut._walk(strip, 0);
@@ -63,10 +61,8 @@ final class Fragments {
     return cut;
   }
 
-  final Box strip;
-  final double height;
   late final double end;
-  double _short = double.infinity;
+  double _short = .infinity;
   double _ended = 0;
   bool _torn = false;
   final _moved = <Box, double>{};

@@ -1,14 +1,20 @@
 import 'package:flutter/widgets.dart';
 
-enum FocusArea { sidebar, content, input, details, panel }
+enum FocusArea() {
+  sidebar,
+  content,
+  input,
+  details,
+  panel,
+}
 
-class FocusAreas {
-  FocusAreas({required this.shared, required this.starts}) {
+class FocusAreas({
+  required final Map<FocusArea, FocusNode> shared,
+  required final Map<FocusArea, VoidCallback> starts,
+}) {
+  this {
     FocusManager.instance.addListener(_remember);
   }
-
-  final Map<FocusArea, FocusNode> shared;
-  final Map<FocusArea, VoidCallback> starts;
 
   late final _nodes = {
     for (final area in FocusArea.values)

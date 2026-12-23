@@ -7,7 +7,7 @@ List<double> _over(List<Paint> inks, double cover, List<double> behind) {
   var under = behind;
   for (final Paint(:color, :blendMode) in inks) {
     final alpha = color.a * cover;
-    final kept = blendMode == BlendMode.plus ? 1 : 1 - alpha;
+    final kept = blendMode == .plus ? 1 : 1 - alpha;
     under = [
       for (final (at, channel) in [color.r, color.g, color.b].indexed)
         channel * alpha + under[at] * kept,
@@ -58,13 +58,12 @@ void main() {
   test('letters that run into each other stay as light as they are', () async {
     const colour = Color(0xffff8e84);
     final recorder = PictureRecorder();
-    final canvas = Canvas(recorder)
-      ..drawColor(const Color(0xff201f18), BlendMode.src);
+    final canvas = Canvas(recorder)..drawColor(const Color(0xff201f18), .src);
     for (final (:ink, :over) in coatsOf('\u0645\u0635', colour, splits: true)) {
-      drawCoat(canvas, over, const Rect.fromLTWH(0, 0, 3, 1), () {
+      drawCoat(canvas, over, const .fromLTWH(0, 0, 3, 1), () {
         canvas
-          ..drawRect(const Rect.fromLTWH(0, 0, 2, 1), ink)
-          ..drawRect(const Rect.fromLTWH(1, 0, 2, 1), ink);
+          ..drawRect(const .fromLTWH(0, 0, 2, 1), ink)
+          ..drawRect(const .fromLTWH(1, 0, 2, 1), ink);
       });
     }
     final image = await recorder.endRecording().toImage(3, 1);

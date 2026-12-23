@@ -13,20 +13,13 @@ import '../workspace/css/css_view.dart';
 import '../workspace/follow.dart';
 import '../workspace/workspace_state.dart';
 
-class AppEmbed extends StatelessWidget {
-  const AppEmbed({
-    super.key,
-    required this.state,
-    required this.page,
-    required this.block,
-    required this.link,
-  });
-
-  final WorkspaceState state;
-  final String page;
-  final String block;
-  final Widget link;
-
+class const AppEmbed({
+  super.key,
+  required final WorkspaceState state,
+  required final String page,
+  required final String block,
+  required final Widget link,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
     valueListenable: state.apps,
@@ -36,24 +29,23 @@ class AppEmbed extends StatelessWidget {
           .firstOrNull;
       if (app == null) return link;
       return Padding(
-        padding: const EdgeInsets.symmetric(vertical: WsMetrics.space2),
+        padding: const .symmetric(vertical: WsMetrics.space2),
         child: _LiveApp(key: ValueKey(block), state: state, app: app),
       );
     },
   );
 }
 
-class _LiveApp extends StatefulWidget {
-  const _LiveApp({super.key, required this.state, required this.app});
-
-  final WorkspaceState state;
-  final BridgeAppEntry app;
-
+class const _LiveApp({
+  super.key,
+  required final WorkspaceState state,
+  required final BridgeAppEntry app,
+}) extends StatefulWidget {
   @override
   State<_LiveApp> createState() => _LiveAppState();
 }
 
-class _LiveAppState extends State<_LiveApp> {
+class _LiveAppState() extends State<_LiveApp> {
   late final _view = AppView(
     widget.state.workspace,
     page: widget.app.page,
@@ -68,7 +60,7 @@ class _LiveAppState extends State<_LiveApp> {
     super.initState();
     _changes = follow(
       widget.state.workspace,
-      BridgeResource(kind: BridgeResourceKind.app, block: widget.app.id),
+      BridgeResource(kind: .app, block: widget.app.id),
     ).listen((_) => unawaited(_read()));
   }
 
@@ -88,14 +80,9 @@ class _LiveAppState extends State<_LiveApp> {
     super.dispose();
   }
 
-  String? get _pageTitle {
-    for (final area in widget.state.areas.value) {
-      for (final page in widget.state.pages(area.id).value) {
-        if (page.id == widget.app.page) return page.title;
-      }
-    }
-    return null;
-  }
+  String? get _pageTitle => widget.state.areaOfPage(widget.app.page) == null
+      ? null
+      : widget.state.titleOf(widget.app.page);
 
   @override
   Widget build(BuildContext context) {
@@ -103,16 +90,16 @@ class _LiveAppState extends State<_LiveApp> {
     final app = widget.app;
     return Container(
       key: ValueKey('app embed ${app.id}'),
-      clipBehavior: Clip.antiAlias,
+      clipBehavior: .antiAlias,
       decoration: BoxDecoration(
-        border: Border.all(color: ws.border),
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
+        border: .all(color: ws.border),
+        borderRadius: .circular(WsMetrics.radius),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         children: [
           Container(
-            padding: const EdgeInsets.fromLTRB(
+            padding: const .fromLTRB(
               WsMetrics.space3,
               WsMetrics.space1,
               WsMetrics.space1,
@@ -129,8 +116,8 @@ class _LiveAppState extends State<_LiveApp> {
                   child: Text(
                     app.name,
                     maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
+                    overflow: .ellipsis,
+                    style: const TextStyle(fontWeight: .w600),
                   ),
                 ),
                 if (_pageTitle case final title?)
@@ -138,7 +125,7 @@ class _LiveAppState extends State<_LiveApp> {
                     child: Text(
                       '· $title',
                       maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      overflow: .ellipsis,
                       style: TextStyle(color: ws.textMuted),
                     ),
                   ),
@@ -152,7 +139,7 @@ class _LiveAppState extends State<_LiveApp> {
                 SecondaryButton(
                   key: ValueKey('app embed open ${app.id}'),
                   label: _draft ? 'Review' : 'Open',
-                  onPressed: () => widget.state.open.value = OpenPage.app(
+                  onPressed: () => widget.state.open.value = .app(
                     app.page,
                     app.id,
                     app.name,
@@ -167,7 +154,7 @@ class _LiveAppState extends State<_LiveApp> {
             child: ClipRect(
               child: SingleChildScrollView(
                 physics: const NeverScrollableScrollPhysics(),
-                padding: const EdgeInsets.all(WsMetrics.space4),
+                padding: const .all(WsMetrics.space4),
                 child: ExcludeFocus(
                   child: IgnorePointer(
                     child: ListenableBuilder(

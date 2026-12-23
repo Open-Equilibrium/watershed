@@ -15,18 +15,12 @@ import 'css_suggestions.dart';
 import 'css_value.dart';
 import 'css_zoomed.dart';
 
-class CssField extends StatelessWidget {
-  const CssField({
-    super.key,
-    required this.box,
-    required this.input,
-    required this.shaper,
-  });
-
-  final Box box;
-  final CssInput input;
-  final TextShaper shaper;
-
+class const CssField({
+  super.key,
+  required final Box box,
+  required final CssInput input,
+  required final TextShaper shaper,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Widget zoomed(Widget child) => Zoomed(by: box.style.zoom, child: child);
@@ -67,7 +61,7 @@ class CssField extends StatelessWidget {
             canRequestFocus: open != null,
             onFocusChange: (on) => input.focused(box, on: on),
             child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
+              behavior: .opaque,
               onTap: open,
               child: const SizedBox.expand(),
             ),
@@ -78,18 +72,16 @@ class CssField extends StatelessWidget {
   }
 }
 
-class _Text extends StatefulWidget {
-  const _Text({required this.box, required this.input, required this.shaper});
-
-  final Box box;
-  final CssInput input;
-  final TextShaper shaper;
-
+class const _Text({
+  required final Box box,
+  required final CssInput input,
+  required final TextShaper shaper,
+}) extends StatefulWidget {
   @override
   State<_Text> createState() => _TextState();
 }
 
-class _TextState extends State<_Text> implements CssTextControl {
+class _TextState() extends State<_Text> implements CssTextControl {
   late final _text = _Written(this, _value);
   late final _focus = widget.input.focusOf(widget.box);
   late final _offers = Suggestions(
@@ -97,7 +89,7 @@ class _TextState extends State<_Text> implements CssTextControl {
     onTake: (value) {
       _text.value = TextEditingValue(
         text: value,
-        selection: TextSelection.collapsed(offset: value.length),
+        selection: .collapsed(offset: value.length),
       );
       _changed(value);
     },
@@ -132,9 +124,7 @@ class _TextState extends State<_Text> implements CssTextControl {
     final after = _text.text.length - math.max<int>(0, _text.selection.end);
     _text.value = TextEditingValue(
       text: value,
-      selection: TextSelection.collapsed(
-        offset: math.max(0, value.length - after),
-      ),
+      selection: .collapsed(offset: math.max(0, value.length - after)),
     );
   }
 
@@ -192,7 +182,7 @@ class _TextState extends State<_Text> implements CssTextControl {
         final to = held.isValid ? held.end : from;
         _text.value = TextEditingValue(
           text: _text.text.replaceRange(from, to, '\n'),
-          selection: TextSelection.collapsed(offset: from + 1),
+          selection: .collapsed(offset: from + 1),
         );
         _changed(_text.text);
       case 'Enter':
@@ -242,12 +232,12 @@ class _TextState extends State<_Text> implements CssTextControl {
       focusNode: _focus,
       scrollController: _scroll,
       enabled: !box.disabled,
-      clipBehavior: Clip.none,
+      clipBehavior: .none,
       readOnly: box.props['readOnly'] == true,
       obscureText: box.kind == 'password',
       maxLines: long ? null : 1,
       expands: long && box.size.height > 0,
-      textAlignVertical: long ? TextAlignVertical.top : null,
+      textAlignVertical: long ? .top : null,
       textDirection: _way(box),
       textAlign: _side(box),
       style: split ? _unseenText(style) : style,
@@ -257,13 +247,11 @@ class _TextState extends State<_Text> implements CssTextControl {
         if (box.kind == 'number')
           FilteringTextInputFormatter.allow(RegExp('[-+0-9.eE]')),
         if (box.props['maxLength'] case final num most when most >= 0)
-          TextInputFormatter.withFunction(
-            (old, next) => _fit(old, next, most.toInt()),
-          ),
+          .withFunction((old, next) => _fit(old, next, most.toInt())),
       ],
       decoration: InputDecoration(
         isCollapsed: true,
-        border: InputBorder.none,
+        border: .none,
         hint: _hint(
           split && hint != null ? _unseenText(hint) : hint,
           long: long,
@@ -288,7 +276,7 @@ class _TextState extends State<_Text> implements CssTextControl {
           )
         : field;
     final placed = Align(
-      alignment: long ? Alignment.topLeft : Alignment.centerLeft,
+      alignment: long ? .topLeft : .centerLeft,
       child: _unwrapped(
         label != null ? Semantics(label: label, child: lined) : lined,
         style,
@@ -317,9 +305,9 @@ class _TextState extends State<_Text> implements CssTextControl {
     final box = widget.box;
     if (!long || !box.style.nowrap) return field;
     return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
+      scrollDirection: .horizontal,
       reverse: box.style.rtl,
-      clipBehavior: Clip.none,
+      clipBehavior: .none,
       child: ValueListenableBuilder(
         valueListenable: _text,
         builder: (context, value, child) {
@@ -348,7 +336,7 @@ class _TextState extends State<_Text> implements CssTextControl {
     final text = box.word('placeholder');
     if (text == null) return null;
     return Padding(
-      padding: EdgeInsets.only(right: caretGap + box.style.zoom),
+      padding: .only(right: caretGap + box.style.zoom),
       child: Text.rich(
         widget.shaper.written(text, box.placeholder!, style!),
         textDirection: _way(box),
@@ -356,8 +344,8 @@ class _TextState extends State<_Text> implements CssTextControl {
         maxLines: long ? null : 1,
         softWrap: long,
         overflow: box.style.str('text-overflow') == 'ellipsis'
-            ? TextOverflow.ellipsis
-            : TextOverflow.clip,
+            ? .ellipsis
+            : .clip,
       ),
     );
   }
@@ -376,10 +364,9 @@ class _TextState extends State<_Text> implements CssTextControl {
   }
 }
 
-final class _Written extends TextEditingController {
-  _Written(this.field, String text) : super(text: text);
-
-  final _TextState field;
+final class _Written(final _TextState field, String text)
+    extends TextEditingController {
+  this : super(text: text);
 
   @override
   TextSpan buildTextSpan({
@@ -403,15 +390,15 @@ TextStyle _unseenText(TextStyle style) => style.copyWith(
   shadows: const [],
 );
 
-final class _Edge extends CustomClipper<Rect> {
-  const _Edge(this.focus, this.lead, this.spare) : super(reclip: focus);
-
-  final FocusNode focus;
-  final double lead;
-  final double spare;
+final class const _Edge(
+  final FocusNode focus,
+  final double lead,
+  final double spare,
+) extends CustomClipper<Rect> {
+  this : super(reclip: focus);
 
   @override
-  Rect getClip(Size size) => Rect.fromLTRB(
+  Rect getClip(Size size) => .fromLTRB(
     lead,
     -size.height,
     size.width + lead - (focus.hasFocus ? 0 : spare),
@@ -430,25 +417,20 @@ TextEditingValue _fit(TextEditingValue old, TextEditingValue next, int most) {
   if (end < over) return old;
   return TextEditingValue(
     text: next.text.replaceRange(end - over, end, ''),
-    selection: TextSelection.collapsed(offset: end - over),
+    selection: .collapsed(offset: end - over),
   );
 }
 
-TextDirection _way(Box box) =>
-    box.style.rtl ? TextDirection.rtl : TextDirection.ltr;
+TextDirection _way(Box box) => box.style.rtl ? .rtl : .ltr;
 
 TextAlign _side(Box box) => switch (box.style.leaning) {
-  0.5 => TextAlign.center,
-  1 => TextAlign.right,
-  _ => TextAlign.left,
+  0.5 => .center,
+  1 => .right,
+  _ => .left,
 };
 
-class _Tick extends StatelessWidget {
-  const _Tick({required this.box, required this.input});
-
-  final Box box;
-  final CssInput input;
-
+class const _Tick({required final Box box, required final CssInput input})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final round = box.kind == 'radio';
@@ -469,16 +451,12 @@ class _Tick extends StatelessWidget {
 
 const _unseen = Color(0x00000000);
 
-class _UnseenThumb extends SliderComponentShape {
-  const _UnseenThumb(this.box);
-
-  final Box box;
-
+class const _UnseenThumb(final Box box) extends SliderComponentShape {
   @override
   Size getPreferredSize(bool isEnabled, bool isDiscrete) =>
       switch (box.inside(thumbTag)) {
-        final thumb? => Size.square(thumb.size.width / box.style.zoom),
-        null => const Size.square(16),
+        final thumb? => .square(thumb.size.width / box.style.zoom),
+        null => const .square(16),
       };
 
   @override
@@ -498,12 +476,8 @@ class _UnseenThumb extends SliderComponentShape {
   }) {}
 }
 
-class _Range extends StatelessWidget {
-  const _Range({required this.box, required this.input});
-
-  final Box box;
-  final CssInput input;
-
+class const _Range({required final Box box, required final CssInput input})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final least = number(box.props['min']);
@@ -518,7 +492,7 @@ class _Range extends StatelessWidget {
         inactiveTrackColor: _unseen,
         disabledActiveTrackColor: _unseen,
         disabledInactiveTrackColor: _unseen,
-        tickMarkShape: SliderTickMarkShape.noTickMark,
+        tickMarkShape: .noTickMark,
         thumbColor: _unseen,
         disabledThumbColor: _unseen,
         overlayShape: const RoundSliderOverlayShape(overlayRadius: 0),

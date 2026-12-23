@@ -5,12 +5,11 @@ import 'dart:typed_data';
 
 typedef Answer = Map<String, Object?>;
 
-final class AppWorker {
-  AppWorker._(this._process) {
+final class AppWorker._(final Process _process) {
+  this {
     _process.stdout.listen(_received);
   }
 
-  final Process _process;
   final _answers = <Completer<Answer>>[];
   final _held = BytesBuilder();
 
@@ -34,7 +33,7 @@ final class AppWorker {
         ...more,
       ]);
 
-  static Future<AppWorker> start() async => AppWorker._(await _spawn());
+  static Future<AppWorker> start() async => ._(await _spawn());
 
   static Future<Uint8List> font(String text) =>
       _fonts[text] ??= _rebuilt(base64Decode(text));
@@ -51,11 +50,11 @@ final class AppWorker {
     );
     final answer = held.takeBytes();
     final start = 4 + ByteData.sublistView(answer).getUint32(0) + 4;
-    return Uint8List.sublistView(answer, start);
+    return .sublistView(answer, start);
   }
 
   static Uint8List _size(int length) =>
-      Uint8List.sublistView(ByteData(4)..setUint32(0, length));
+      .sublistView(ByteData(4)..setUint32(0, length));
 
   bool get idle => _answers.isEmpty;
 

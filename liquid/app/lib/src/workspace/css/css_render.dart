@@ -16,22 +16,17 @@ import 'css_upright.dart';
 
 typedef Guard = bool Function(void Function() act);
 
-class _PartData extends ContainerBoxParentData<RenderBox> {
+class _PartData() extends ContainerBoxParentData<RenderBox> {
   Box? box;
   bool content = false;
 }
 
-class ScenePart extends ParentDataWidget<_PartData> {
-  const ScenePart({
-    super.key,
-    required this.box,
-    required super.child,
-    this.content = false,
-  });
-
-  final Box box;
-  final bool content;
-
+class const ScenePart({
+  super.key,
+  required final Box box,
+  required super.child,
+  final bool content = false,
+}) extends ParentDataWidget<_PartData> {
   @override
   void applyParentData(RenderObject renderObject) {
     final data = renderObject.parentData! as _PartData;
@@ -46,19 +41,13 @@ class ScenePart extends ParentDataWidget<_PartData> {
   Type get debugTypicalAncestorWidgetClass => SceneView;
 }
 
-class SceneView extends MultiChildRenderObjectWidget {
-  const SceneView({
-    super.key,
-    required this.scene,
-    required this.input,
-    required this.guard,
-    required super.children,
-  });
-
-  final Scene scene;
-  final CssInput input;
-  final Guard guard;
-
+class const SceneView({
+  super.key,
+  required final Scene scene,
+  required final CssInput input,
+  required final Guard guard,
+  required super.children,
+}) extends MultiChildRenderObjectWidget {
   @override
   RenderScene createRenderObject(BuildContext context) =>
       RenderScene(scene, input, guard);
@@ -69,22 +58,17 @@ class SceneView extends MultiChildRenderObjectWidget {
   }
 }
 
-class RenderScene extends RenderBox
+class RenderScene(final Scene scene, final CssInput input, final Guard guard)
+    extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, _PartData>,
         RenderBoxContainerDefaultsMixin<RenderBox, _PartData>
     implements MouseTrackerAnnotation {
-  RenderScene(this.scene, this.input, this.guard);
-
-  final Scene scene;
-  final CssInput input;
-  final Guard guard;
-  late final _pan =
-      PanGestureRecognizer(supportedDevices: {PointerDeviceKind.trackpad})
-        ..onUpdate = (details) {
-          _panned(-details.delta);
-        }
-        ..onEnd = (details) => _fling(-details.velocity.pixelsPerSecond);
+  late final _pan = PanGestureRecognizer(supportedDevices: {.trackpad})
+    ..onUpdate = (details) {
+      _panned(-details.delta);
+    }
+    ..onEnd = (details) => _fling(-details.velocity.pixelsPerSecond);
   PointerEvent? _wheeling;
   double _zoom = 1;
   late final _finger = FingerRecognizer(input.touch.wins);
@@ -151,7 +135,7 @@ class RenderScene extends RenderBox
     if (guard(_layout)) return;
     size = constraints.smallest;
     for (final child in getChildrenAsList()) {
-      child.layout(BoxConstraints.tight(Size.zero));
+      child.layout(BoxConstraints.tight(.zero));
     }
   }
 
@@ -180,7 +164,7 @@ class RenderScene extends RenderBox
       if (data.content) {
         box.childPlace = fieldPlace(box, child, scene.measure.shaper);
       }
-      data.offset = box.global + (data.content ? box.childPlace : Offset.zero);
+      data.offset = box.global + (data.content ? box.childPlace : .zero);
     }
   }
 

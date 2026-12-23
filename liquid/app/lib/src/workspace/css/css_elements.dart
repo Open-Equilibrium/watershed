@@ -9,14 +9,11 @@ import 'css_lines.dart';
 import 'css_scene.dart';
 import 'css_value.dart';
 
-final class CssElements {
-  CssElements(this.scene);
-
-  final Scene scene;
+final class CssElements(final Scene scene) {
   final _boxes = <int, Box>{};
   final _sent = <int, List<double>>{};
   Rect? window;
-  Rect _page = Rect.zero;
+  Rect _page = .zero;
 
   bool get watched => _boxes.isNotEmpty;
 
@@ -33,7 +30,7 @@ final class CssElements {
 
   void reset() {
     _sent.clear();
-    _page = Rect.zero;
+    _page = .zero;
   }
 
   List<Object> fresh() {
@@ -96,7 +93,7 @@ final class CssElements {
       if (lines.isEmpty) break;
       return (text, lines.reduce((a, b) => a.expandToInclude(b)));
     }
-    return (box, Rect.zero);
+    return (box, .zero);
   }
 
   Rect _global(Box box, Rect rect) => placed(scene.root!, box, rect);
@@ -117,7 +114,7 @@ final class CssElements {
       if (up.clips) seen = seen.intersect(_global(up, up.inner));
     }
     return seen.width < 0 || seen.height < 0
-        ? const Rect.fromLTWH(0, 0, -1, -1)
+        ? const .fromLTWH(0, 0, -1, -1)
         : seen;
   }
 

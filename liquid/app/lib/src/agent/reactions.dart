@@ -48,23 +48,17 @@ String reactionTooltip(BridgeReaction reaction) {
       '${_name(reaction.content)} emoji';
 }
 
-class ReactionBar extends StatefulWidget {
-  const ReactionBar({
-    super.key,
-    required this.reactions,
-    required this.canReact,
-    required this.onReact,
-  });
-
-  final List<BridgeReaction> reactions;
-  final bool canReact;
-  final Future<bool> Function(String content, bool reacted) onReact;
-
+class const ReactionBar({
+  super.key,
+  required final List<BridgeReaction> reactions,
+  required final bool canReact,
+  required final Future<bool> Function(String content, bool reacted) onReact,
+}) extends StatefulWidget {
   @override
   State<ReactionBar> createState() => _ReactionBarState();
 }
 
-class _ReactionBarState extends State<ReactionBar> {
+class _ReactionBarState() extends State<ReactionBar> {
   final _pending = <String, bool>{};
 
   @override
@@ -128,24 +122,20 @@ class _ReactionBarState extends State<ReactionBar> {
               label: '${_name(reaction.content)}, ${reaction.count}',
               excludeSemantics: true,
               child: InkWell(
-                borderRadius: BorderRadius.circular(WsMetrics.radiusRound),
+                borderRadius: .circular(WsMetrics.radiusRound),
                 onTap: widget.canReact
                     ? () => unawaited(_toggle(reaction.content, !reaction.mine))
                     : null,
                 child: Container(
                   height: 24,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: WsMetrics.space2,
-                  ),
+                  padding: const .symmetric(horizontal: WsMetrics.space2),
                   decoration: BoxDecoration(
                     color: reaction.mine ? ws.accentSubtle : ws.hover,
-                    border: Border.all(
-                      color: reaction.mine ? ws.accent : ws.border,
-                    ),
-                    borderRadius: BorderRadius.circular(WsMetrics.radiusRound),
+                    border: .all(color: reaction.mine ? ws.accent : ws.border),
+                    borderRadius: .circular(WsMetrics.radiusRound),
                   ),
                   child: Row(
-                    mainAxisSize: MainAxisSize.min,
+                    mainAxisSize: .min,
                     spacing: WsMetrics.space1,
                     children: [
                       Text(_emoji(reaction.content)),
@@ -174,7 +164,7 @@ class _ReactionBarState extends State<ReactionBar> {
             entries: (choose) => [
               MenuWidget(
                 Row(
-                  mainAxisSize: MainAxisSize.min,
+                  mainAxisSize: .min,
                   children: [
                     for (final (content, emoji, name) in reactionKinds)
                       Semantics(
@@ -185,7 +175,7 @@ class _ReactionBarState extends State<ReactionBar> {
                         child: InkWell(
                           onTap: () => choose(content),
                           child: Padding(
-                            padding: const EdgeInsets.all(WsMetrics.space1),
+                            padding: const .all(WsMetrics.space1),
                             child: Text(emoji),
                           ),
                         ),

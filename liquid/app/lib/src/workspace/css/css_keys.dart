@@ -65,8 +65,8 @@ const _codes = {
 
 String keyName(KeyEvent event) {
   final key = event.logicalKey;
-  if (key == LogicalKeyboardKey.space) return ' ';
-  if (key == LogicalKeyboardKey.numpadEnter) return 'Enter';
+  if (key == .space) return ' ';
+  if (key == .numpadEnter) return 'Enter';
   final label = key.keyLabel;
   if (label.length != 1) return _names[label] ?? label.replaceAll(' ', '');
   final typed = event.character;

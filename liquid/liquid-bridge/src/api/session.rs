@@ -9,7 +9,7 @@ use meta_harness_core::{
     Attachment, Automation, LineageChanges, LocalServer, ModelFavorite, Outgoing,
     PreviewAnnotation, PreviewElement, PreviewRect, PreviewStyleChange, ProviderStatusKey,
     ReviewComment, StartThread, ThreadChange, ThreadEvent, ThreadReference, ThreadSummary,
-    TurnStatus, Watch, Workspace, default_home, visible, visible_lines, visible_name,
+    TurnDiff, TurnStatus, Watch, Workspace, default_home, visible, visible_lines, visible_name,
 };
 use tokio::runtime::{Runtime, RuntimeFlavor};
 
@@ -19,7 +19,7 @@ use crate::api::details::{
     BridgeAutomation, BridgeDelivery, BridgeHostResources, BridgeLineage, BridgeLocalServer,
     BridgeProjectScript, BridgeRepository, BridgeUsageLimits,
 };
-use crate::api::events::{BridgeEvent, BridgeEventKind, BridgeFileChange};
+use crate::api::events::{BridgeDiffSection, BridgeEvent, BridgeEventKind};
 use crate::api::files::{
     BridgeContentSearch, BridgeFileAsset, BridgeFileContents, BridgeFileListing,
 };
@@ -302,6 +302,7 @@ pub struct BridgeHostThread {
     pub thread: BridgeThreadSummary,
 }
 
+#[flutter_rust_bridge::frb]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeThreadSummary {
     pub id: String,
@@ -319,12 +320,17 @@ pub struct BridgeThreadSummary {
     pub links: Option<Vec<crate::api::git::BridgeLinkedPullRequest>>,
     pub issues: Option<Vec<crate::api::git::BridgeLinkedIssue>>,
     pub signals: BridgeThreadSignals,
+    pub provider: Option<String>,
+    pub model: Option<String>,
+    #[frb(default = "const []")]
+    pub earlier_providers: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct BridgeThreadSignals {
     pub child: bool,
     pub side_chat_of: Option<String>,
+    pub provider_subagent: bool,
     pub subagents: u32,
     pub terminals: u32,
     pub request: Option<String>,
@@ -430,6 +436,7 @@ pub struct BridgeQuestionAnswer {
     pub typed: bool,
 }
 
+#[derive(Clone, PartialEq, Eq)]
 pub struct BridgeSecretValue {
     pub field: String,
     pub value: String,
@@ -1343,11 +1350,11 @@ impl AgentSession {
         from: i64,
         to: i64,
         hide_whitespace: bool,
-    ) -> Result<Vec<BridgeFileChange>, String> {
+    ) -> Result<Vec<BridgeDiffSection>, String> {
         let diff = self.range_diff(from, to, hide_whitespace)?;
-        Ok(convert::diff_files(&diff)
+        Ok(convert::diff_sections(diff)
             .into_iter()
-            .map(|(file, _)| file)
+            .map(|(section, _)| section)
             .collect())
     }
 
@@ -1359,14 +1366,15 @@ impl AgentSession {
         hide_whitespace: bool,
     ) -> Result<String, String> {
         let diff = self.range_diff(from, to, hide_whitespace)?;
-        Ok(convert::diff_files(&diff)
+        Ok(convert::diff_sections(diff)
             .into_iter()
+            .flat_map(|(section, patches)| section.files.into_iter().zip(patches))
             .find(|(file, _)| file.path == path)
             .map(|(_, patch)| patch)
             .unwrap_or_default())
     }
 
-    fn range_diff(&self, from: i64, to: i64, hide_whitespace: bool) -> Result<String, String> {
+    fn range_diff(&self, from: i64, to: i64, hide_whitespace: bool) -> Result<TurnDiff, String> {
         let from = u64::try_from(from)
             .ok()
             .filter(|turn| *turn > 0)
@@ -1714,6 +1722,10 @@ impl AgentSession {
 
     pub fn open_in_editor(&self, editor: String) -> Result<(), String> {
         run(self.thread.open_in_editor(&editor))
+    }
+
+    pub fn terminals(&self) -> Result<Vec<String>, String> {
+        run(self.thread.terminals())
     }
 
     pub fn terminal_open(&self, terminal: String, cols: i64, rows: i64) -> Result<(), String> {

@@ -1,4 +1,3 @@
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -111,8 +110,8 @@ void main() {
         tester.widget<TextField>(find.byType(TextField)).controller!;
     await tester.tap(find.byType(TextField));
     await tester.pump();
-    text().selection = const TextSelection.collapsed(offset: 1);
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    text().selection = const .collapsed(offset: 1);
+    await tester.sendKeyEvent(.enter);
     final asked = _sent(kit.events('onKeyDown').single);
     expect(asked['reply'], true);
     kit.tell({
@@ -121,7 +120,7 @@ void main() {
     });
     await tester.pump();
     expect(text().text, 'ab');
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(.enter);
     kit.tell({'heard': _sent(kit.events('onKeyDown').last)['seq']});
     expect(text().text, 'a\nb');
     final typed = kit.events('onInput').single;
@@ -147,7 +146,7 @@ void main() {
       ],
     );
     Future<void> click(double x, double y) =>
-        tester.tapAt(_at(tester, x, y), kind: PointerDeviceKind.mouse);
+        tester.tapAt(_at(tester, x, y), kind: .mouse);
     await click(5, 10);
     await tester.pump();
     final text = tester.widget<TextField>(find.byType(TextField));
@@ -160,7 +159,7 @@ void main() {
     expect(kit.events('onClick'), hasLength(2));
     await click(100, 50);
     expect(kit.events('onInput').single['value'], '50');
-  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+  }, variant: TargetPlatformVariant.only(.macOS));
 
   testWidgets('fields without a listener still tell the App what happened', (
     tester,
@@ -183,7 +182,7 @@ void main() {
       [_block, field],
     );
     Future<void> click(double y) =>
-        tester.tapAt(_at(tester, 5, y), kind: PointerDeviceKind.mouse);
+        tester.tapAt(_at(tester, 5, y), kind: .mouse);
     Future<void> press(LogicalKeyboardKey key) async {
       await tester.sendKeyEvent(key);
       for (final (_, value) in kit.workspace.sent.reversed.take(3)) {
@@ -201,14 +200,14 @@ void main() {
     ];
     await click(5);
     await tester.pump();
-    await press(LogicalKeyboardKey.arrowUp);
-    await press(LogicalKeyboardKey.arrowDown);
+    await press(.arrowUp);
+    await press(.arrowDown);
     expect(told('onStep'), [(2, 1), (2, -1)]);
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.testTextInput.receiveAction(.done);
     expect(told('onEnter'), [(2, null)]);
     await click(25);
     await tester.pump();
-    await press(LogicalKeyboardKey.arrowDown);
+    await press(.arrowDown);
     expect(told('onClick').skip(1), [(3, null), (5, null)]);
     await click(85);
     kit.tell({'heard': _sent(kit.events('onClick').last)['seq']});
@@ -217,7 +216,7 @@ void main() {
     expect(name.focusNode!.hasFocus, isTrue);
     await tester.enterText(find.byWidget(name), 'abcdef');
     expect(told('onInput').last, (7, 'abcd'));
-  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+  }, variant: TargetPlatformVariant.only(.macOS));
 
   testWidgets('a press between a new tree and its layout is not lost', (
     tester,
@@ -305,10 +304,7 @@ void main() {
       {..._block, 'height': 20},
     ];
     await kit.show(tree, styles);
-    final mouse = await tester.startGesture(
-      _at(tester, 5, 5),
-      kind: PointerDeviceKind.mouse,
-    );
+    final mouse = await tester.startGesture(_at(tester, 5, 5), kind: .mouse);
     await tester.pump();
     await mouse.moveTo(_at(tester, 5, 50));
     await tester.pump();
@@ -343,7 +339,7 @@ void main() {
       ],
     );
     final box = kit.state.scene.root!.children.single;
-    final mouse = TestPointer(1, PointerDeviceKind.mouse);
+    final mouse = TestPointer(1, .mouse);
     mouse.hover(_at(tester, 5, 5));
     Future<void> wheel({required bool refused}) async {
       await tester.sendEventToBinding(mouse.scroll(const Offset(0, 30)));
@@ -508,7 +504,7 @@ void main() {
     kit.draw(const []);
     await tester.pump();
     final frames = kit.asked('frame').length;
-    await kit.place(Brightness.dark);
+    await kit.place(.dark);
     await tester.pumpAndSettle();
     final around = kit.asked('style').last['around']! as Map;
     expect(around['dark'], true);

@@ -103,6 +103,7 @@ A change that waits for the person returns {\"proposal\": id}; the person allows
 
 const TABLES: &str = "\
 Rows are read with table rows (filters, sorts, a limit and a cursor) and changed with row add, row set and row rm.
+A row can have a Page of its own with more text: table rows then gives its id as \"page\", and page read takes that id or the row's id. A row Page belongs to its row: it has no title of its own and is not listed by pages.
 table rows returns a cursor while more rows remain: pass it back as --cursor to read the next page.
 A Table's fields are named by their name or id in --set field=value and --where field=value.
 table read <table> returns its fields (name, kind, the option names of a select, and the formula text where there is one) and the Views that show it.

@@ -15,31 +15,24 @@ const _edge = 16.0;
 const _tallest = 16000.0;
 const _heaviest = 5 << 20;
 
-final class AwakeBinding extends WidgetsFlutterBinding {
+final class AwakeBinding() extends WidgetsFlutterBinding {
   @override
   void handleAppLifecycleStateChanged(AppLifecycleState state) =>
-      super.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      super.handleAppLifecycleStateChanged(.resumed);
 }
 
-class RenderStage extends StatelessWidget {
-  RenderStage({
-    required this.app,
-    this.dark = false,
-    this.reduced = false,
-    this.width = 760,
-  }) : super(key: GlobalKey());
-
-  final AppView app;
-  final bool dark;
-  final bool reduced;
-  final double width;
+class RenderStage({
+  required final AppView app,
+  final bool dark = false,
+  final bool reduced = false,
+  final double width = 760,
+}) {
   final scroll = ScrollController();
   final _picture = GlobalKey();
 
-  @override
-  Widget build(BuildContext context) => MaterialApp(
+  Widget get widget => MaterialApp(
     debugShowCheckedModeBanner: false,
-    theme: liquidTheme(dark ? Brightness.dark : Brightness.light),
+    theme: liquidTheme(dark ? .dark : .light),
     builder: (context, child) => MediaQuery(
       data: MediaQuery.of(context).copyWith(disableAnimations: reduced),
       child: child!,
@@ -49,14 +42,14 @@ class RenderStage extends StatelessWidget {
         builder: (context, size) => SingleChildScrollView(
           controller: scroll,
           child: Align(
-            alignment: Alignment.topLeft,
+            alignment: .topLeft,
             child: RepaintBoundary(
               key: _picture,
               child: Builder(
                 builder: (context) => Container(
                   color: Theme.of(context).scaffoldBackgroundColor,
                   width: width + 2 * _edge,
-                  padding: const EdgeInsets.all(_edge),
+                  padding: const .all(_edge),
                   child: ListenableBuilder(
                     listenable: app,
                     builder: (_, _) => app.tree == null
@@ -78,7 +71,7 @@ class RenderStage extends StatelessWidget {
     var ratio = math.min(2.0, _tallest / boundary.size.height);
     while (true) {
       final image = await boundary.toImage(pixelRatio: ratio);
-      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      final data = await image.toByteData(format: .png);
       final bytes = data!.buffer.asUint8List();
       if (bytes.length <= _heaviest || ratio < 0.25) return (bytes, image);
       image.dispose();

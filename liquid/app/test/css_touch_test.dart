@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/theme/theme.dart';
@@ -19,10 +18,9 @@ const _heard = [
   'onClick',
 ];
 
-final class _Hand {
-  _Hand(this.tester) : kit = CssKit(tester);
+final class _Hand(final WidgetTester tester) {
+  this : kit = CssKit(tester);
 
-  final WidgetTester tester;
   final CssKit kit;
   final page = ScrollController(initialScrollOffset: 50);
 
@@ -38,9 +36,9 @@ final class _Hand {
     addTearDown(page.dispose);
     await tester.pumpWidget(
       MaterialApp(
-        theme: liquidTheme(Brightness.light),
+        theme: liquidTheme(.light),
         home: Align(
-          alignment: Alignment.topLeft,
+          alignment: .topLeft,
           child: SizedBox(
             width: 300,
             height: 300,
@@ -109,7 +107,7 @@ final class _Hand {
 }
 
 List<Offset> _steps(double dx, double dy, [int count = 4]) =>
-    List.filled(count, Offset(dx, dy));
+    .filled(count, Offset(dx, dy));
 
 const _scroller = {'overflow-x': 'auto', 'overflow-y': 'auto'};
 const _wide = {'width': 900, 'height': 900};
@@ -236,7 +234,7 @@ void main() {
       },
       inner: _wide,
     );
-    final pad = TestPointer(4, PointerDeviceKind.trackpad);
+    final pad = TestPointer(4, .trackpad);
     final at = tester.getCenter(find.byType(CssView));
     await tester.sendEventToBinding(pad.panZoomStart(at));
     await tester.sendEventToBinding(pad.panZoomUpdate(at, scale: 1.5));

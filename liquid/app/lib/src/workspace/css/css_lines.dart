@@ -18,19 +18,16 @@ typedef Edges = ({double first, double last, double wide});
 typedef Atomic = ({Size size, double rise, EdgeInsets margin});
 typedef Sides = ({EdgeInsets margin, EdgeInsets border, EdgeInsets padding});
 
-abstract interface class InlineHost {
+abstract interface class InlineHost() {
   Atomic atomic(Box box);
 
   Sides sides(Box box);
 }
 
-sealed class Part {
-  Part(this.piece);
-
-  final int piece;
-  Rect rect = Rect.zero;
+sealed class Part(final int piece) {
+  Rect rect = .zero;
   Rect? stood;
-  Offset _led = Offset.zero;
+  Offset _led = .zero;
 
   double get down => _led.dy;
 
@@ -47,10 +44,7 @@ sealed class Part {
   void lower(double by) => rect = rect.translate(0, by);
 }
 
-final class BoxPart extends Part {
-  BoxPart(super.piece, {required this.first});
-
-  final bool first;
+final class BoxPart(super.piece, {required final bool first}) extends Part {
   bool last = false;
   double baseline = 0;
 
@@ -61,22 +55,15 @@ final class BoxPart extends Part {
   }
 }
 
-final class AtomicPart extends Part {
-  AtomicPart(super.piece);
-}
+final class AtomicPart(super.piece) extends Part;
 
-final class SpotPart extends Part {
-  SpotPart(super.piece, {required this.fresh, required this.back});
+final class SpotPart(
+  super.piece, {
+  required final bool fresh,
+  required final bool back,
+}) extends Part;
 
-  final bool fresh;
-  final bool back;
-}
-
-final class TextPart extends Part {
-  TextPart(super.piece, this.from, this.to);
-
-  int from;
-  int to;
+final class TextPart(super.piece, var int from, var int to) extends Part {
   bool rtl = false;
   double baseline = 0;
   double around = 0;
@@ -97,25 +84,15 @@ final class TextPart extends Part {
       ellipsis ? '…' : '${pieces[piece].text.substring(from, to)}$sign';
 }
 
-final class InlineLines {
-  InlineLines(
-    this.parts,
-    this.height,
-    this.first,
-    this.last,
-    this.width,
-    this.rows, [
-    this.floats = const [],
-  ]);
-
-  final List<Part> parts;
-  final double height;
-  final double? first;
-  final double? last;
-  final double width;
-  final List<Row> rows;
-  final List<Floated> floats;
-
+final class InlineLines(
+  final List<Part> parts,
+  final double height,
+  final double? first,
+  final double? last,
+  final double width,
+  final List<Row> rows, [
+  final List<Floated> floats = const [],
+]) {
   int get flowing => parts.length - floats.length;
 
   double reach(double room, {required bool back}) => back
@@ -123,13 +100,10 @@ final class InlineLines {
       : width;
 }
 
-final class _Group {
-  _Group([this.edge]);
-
-  final String? edge;
+final class _Group([final String? edge]) {
   final parts = <Part>[];
-  double top = double.infinity;
-  double bottom = double.negativeInfinity;
+  double top = .infinity;
+  double bottom = .negativeInfinity;
 
   double get tall => bottom < top ? 0 : bottom - top;
 
@@ -139,26 +113,22 @@ final class _Group {
   }
 }
 
-final class _Open {
-  _Open(this.piece, this.style, this.strut, this.shift, this.group, this.part);
+final class _Open(
+  final int piece,
+  final CssStyle style,
+  final Shaped strut,
+  final double shift,
+  final _Group group,
+  final BoxPart? part,
+);
 
-  final int piece;
-  final CssStyle style;
-  final Shaped strut;
-  final double shift;
-  final _Group group;
-  final BoxPart? part;
-}
-
-final class LinePlacer {
-  LinePlacer(this.base, this.pieces, this.shaper, this.host, this.room);
-
-  final CssStyle base;
-  final List<Piece> pieces;
-  final TextShaper shaper;
-  final InlineHost host;
-  final double room;
-
+final class LinePlacer(
+  final CssStyle base,
+  final List<Piece> pieces,
+  final TextShaper shaper,
+  final InlineHost host,
+  final double room,
+) {
   final _parts = <Part>[];
   final _rows = <Row>[];
   final _held = <int>[];
@@ -265,9 +235,9 @@ final class LinePlacer {
   bool _fills(Line line) => line.units.any((unit) {
     final piece = pieces[unit.piece];
     return switch (piece.kind) {
-      PieceKind.text =>
+      .text =>
         unit.to > unit.from || unit.forced || piece.style.preserves(0x20),
-      PieceKind.atomic => true,
+      .atomic => true,
       _ => piece.edge && host.sides(piece.host).solid,
     };
   });
@@ -317,7 +287,7 @@ final class LinePlacer {
     _filled = filled;
     for (final spot in _spots) {
       _parts.add(
-        spot..rect = Rect.fromLTRB(spot.rect.left, top, spot.rect.left, _y),
+        spot..rect = .fromLTRB(spot.rect.left, top, spot.rect.left, _y),
       );
     }
     _spots.clear();
@@ -362,7 +332,7 @@ final class LinePlacer {
 
   int _spaces(Unit unit) {
     final Piece(:kind, :text) = pieces[unit.piece];
-    if (kind != PieceKind.text) return 0;
+    if (kind != .text) return 0;
     if (unit.gaps case final gaps?) return gaps;
     final own = text.substring(unit.from, unit.to);
     return (unit.hangs ? own.trimRight() : own).codeUnits.where(widens).length;
@@ -371,7 +341,7 @@ final class LinePlacer {
   double _settle(bool filled) {
     if (!filled) {
       for (final part in _groups.expand((group) => group.parts)) {
-        part.rect = Rect.fromLTRB(part.rect.left, _y, part.rect.right, _y);
+        part.rect = .fromLTRB(part.rect.left, _y, part.rect.right, _y);
       }
       return _y;
     }
@@ -447,7 +417,7 @@ final class LinePlacer {
     if (first) _x += sides.margin.left;
     final edge = sides.border + sides.padding;
     final part = BoxPart(piece, first: first)..baseline = shift;
-    part.rect = Rect.fromLTRB(
+    part.rect = .fromLTRB(
       _x,
       shift - strut.ascent - edge.top,
       _x,
@@ -463,12 +433,7 @@ final class LinePlacer {
     final sides = host.sides(pieces[state.piece].host);
     if (last) _x += sides.padding.right + sides.border.right;
     final part = state.part!..last = last;
-    part.rect = Rect.fromLTRB(
-      part.rect.left,
-      part.rect.top,
-      _x,
-      part.rect.bottom,
-    );
+    part.rect = .fromLTRB(part.rect.left, part.rect.top, _x, part.rect.bottom);
     if (last) _x += sides.margin.right;
     _open.remove(state);
   }
@@ -477,11 +442,11 @@ final class LinePlacer {
     final piece = pieces[unit.piece];
     _filled = _filled || piece.fills;
     switch (piece.kind) {
-      case PieceKind.open:
+      case .open:
         _enter(unit.piece, first: piece.edge);
-      case PieceKind.close:
+      case .close:
         _leave(_open.last, last: piece.edge);
-      case PieceKind.atomic:
+      case .atomic:
         final (:size, :rise, :margin) = host.atomic(piece.host);
         final (shift, group) = _shifted(
           piece.host.style,
@@ -493,14 +458,14 @@ final class LinePlacer {
         _keep(part, group);
         group.hold(shift - rise, shift - rise + size.height);
         _x += size.width;
-      case PieceKind.text:
+      case .text:
         _text(unit, piece, spread);
-      case PieceKind.float:
+      case .float:
         break;
-      case PieceKind.spot:
+      case .spot:
         _spots.add(
           SpotPart(unit.piece, fresh: !_filled, back: back)
-            ..rect = Rect.fromLTWH(_x, 0, 0, 0),
+            ..rect = .fromLTWH(_x, 0, 0, 0),
         );
     }
   }
@@ -530,7 +495,7 @@ final class LinePlacer {
         ..from = math.min(last.from, unit.from)
         ..to = math.max(last.to, unit.to)
         ..sign = unit.sign.isEmpty ? last.sign : unit.sign
-        ..rect = Rect.fromLTRB(
+        ..rect = .fromLTRB(
           last.rect.left,
           last.rect.top,
           _x = _begun + shaper.raised(_own, piece.style),
@@ -545,7 +510,7 @@ final class LinePlacer {
         ..rtl = unit.level.isOdd
         ..sign = unit.sign
         ..baseline = state.shift
-        ..rect = Rect.fromLTRB(
+        ..rect = .fromLTRB(
           _x,
           state.shift - state.strut.ascent,
           _x + shaper.raised(wide, piece.style),
@@ -596,7 +561,7 @@ final class LinePlacer {
       if (to > part.from) model = part;
       end = part.rect.left + placeIn(shaper, pieces, part, to);
       part.to = to;
-      part.rect = Rect.fromLTRB(
+      part.rect = .fromLTRB(
         part.rect.left,
         part.rect.top,
         end,
@@ -614,7 +579,7 @@ final class LinePlacer {
       TextPart(-1, 0, 1)
         ..baseline = model.around
         ..around = model.around
-        ..rect = Rect.fromLTWH(
+        ..rect = .fromLTWH(
           at,
           model.around - strut.ascent,
           wide,
@@ -651,7 +616,7 @@ final class LinePlacer {
         end = right - _along(shaper, pieces, part, part.to, whole: false);
       }
       if (part.to > part.from) model = part;
-      part.rect = Rect.fromLTRB(end, part.rect.top, right, part.rect.bottom);
+      part.rect = .fromLTRB(end, part.rect.top, right, part.rect.bottom);
       _parts.removeRange(start, at);
       break;
     }

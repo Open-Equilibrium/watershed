@@ -6,8 +6,13 @@ import 'css_limits.dart';
 import 'css_symbols.dart';
 import 'css_value.dart';
 
-final class CssFace {
-  CssFace(this.family, Json made, {this.weight, this.italic = false})
+final class CssFace(
+  final String family,
+  Json made, {
+  final int? weight,
+  final bool italic = false,
+}) {
+  this
     : ranges = [
         for (final pair in (made['ranges'] as List? ?? const []).take(
           maxRanges,
@@ -19,9 +24,6 @@ final class CssFace {
       descent = _share(made['descent']),
       gap = _share(made['gap']);
 
-  final String family;
-  final int? weight;
-  final bool italic;
   final List<(int, int)> ranges;
   final double adjust;
   final double? ascent;
@@ -51,11 +53,7 @@ typedef FontPick = ({
   double scale,
 });
 
-final class CssFonts {
-  const CssFonts([this._own = const {}]);
-
-  final Map<int, CssFace> _own;
-
+final class const CssFonts([final Map<int, CssFace> _own = const {}]) {
   static final _single = Float32List(1);
 
   static double _short(double value) => (_single..[0] = value)[0];
@@ -284,7 +282,7 @@ final class CssFonts {
       )
       ..addText(sample);
     return builder.build()
-      ..layout(const ui.ParagraphConstraints(width: double.infinity));
+      ..layout(const ui.ParagraphConstraints(width: .infinity));
   }
 
   static final _gaps = <(String, String), int>{};
@@ -335,7 +333,7 @@ final class CssFonts {
     if (_missed.length > maxShapes) _missed.clear();
     final first = families.first;
     return _missed[(first, code)] ??=
-        _boxed(first, String.fromCharCode(code)) == _boxed(first, '\uffff');
+        _boxed(first, .fromCharCode(code)) == _boxed(first, '\uffff');
   }
 
   String? tracksFor(int code) =>

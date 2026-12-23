@@ -1,7 +1,6 @@
 import 'dart:ui';
 
-import 'package:flutter/widgets.dart'
-    show StringCharacters, TextLeadingDistribution, TextStyle;
+import 'package:flutter/widgets.dart' show StringCharacters, TextStyle;
 import 'package:vector_math/vector_math_64.dart' show Matrix4;
 
 import 'css_caps.dart';
@@ -125,11 +124,7 @@ const _inherited = [
 
 final _spaces = RegExp(r'\s+|\S+');
 
-final class CssStyle {
-  CssStyle(this.map);
-
-  final Json map;
-
+final class CssStyle(final Json map) {
   String str(String name, [String fallback = '']) =>
       map[name] is String ? map[name]! as String : fallback;
 
@@ -163,7 +158,7 @@ final class CssStyle {
   late final double opacity = n('opacity', 1).clamp(0, 1);
   late final double fontSize = n('font-size', 16);
   late final Locale? locale = switch (map['font-locale']) {
-    final String tag when _tag.hasMatch(tag) => Locale.fromSubtags(
+    final String tag when _tag.hasMatch(tag) => .fromSubtags(
       languageCode: tag.split('-').first.toLowerCase(),
       scriptCode: tag
           .split('-')
@@ -376,17 +371,17 @@ final class CssStyle {
   ].any((name) => list(name).any((value) => !same(value, 0)));
 
   RRect shape(Rect rect) {
-    if (!rounded) return RRect.fromRectAndRadius(rect, Radius.zero);
+    if (!rounded) return .fromRectAndRadius(rect, .zero);
     Radius corner(String name) {
       final pair = list('border-$name-radius');
-      if (pair.isEmpty) return Radius.zero;
-      return Radius.elliptical(
+      if (pair.isEmpty) return .zero;
+      return .elliptical(
         resolve(pair[0], rect.width),
         resolve(pair[1], rect.height),
       );
     }
 
-    return RRect.fromRectAndCorners(
+    return .fromRectAndCorners(
       rect,
       topLeft: corner('top-left'),
       topRight: corner('top-right'),
@@ -460,7 +455,7 @@ final class CssStyle {
         face.weight ?? (wish.bold ? 700 : 400),
         face.italic || wish.leaning,
       ),
-      _ => (weight, slant == FontStyle.italic),
+      _ => (weight, slant == .italic),
     };
     final tracks = !strange
         ? ''
@@ -481,14 +476,14 @@ final class CssStyle {
           (stroked
               ? (Paint()
                   ..color = ink ?? strokeColour
-                  ..style = PaintingStyle.stroke
+                  ..style = .stroke
                   ..strokeWidth = strokeWidth)
               : null),
       fontSize: fontSize * (face?.adjust ?? scale),
       fontFamily: families.first,
       fontFamilyFallback: families.sublist(1),
       fontWeight:
-          FontWeight.values[CssFonts.hundreds(
+          .values[CssFonts.hundreds(
                     fonts.lacks(families.first, code) ? '' : families.first,
                     thick.toDouble(),
                   ) ~/
@@ -496,14 +491,14 @@ final class CssStyle {
               1],
       fontStyle:
           CssFonts.leans(families.first, thick.toDouble(), wanted: leaning)
-          ? FontStyle.italic
-          : FontStyle.normal,
+          ? .italic
+          : .normal,
       height: height,
-      leadingDistribution: TextLeadingDistribution.even,
+      leadingDistribution: .even,
       letterSpacing: tracking + track * fontSize + (wide ? spread : 0),
       wordSpacing:
           resolve(map['word-spacing'], this.fontSize) + (wide ? 0 : spread),
-      textBaseline: TextBaseline.alphabetic,
+      textBaseline: .alphabetic,
       locale: locale,
       fontFeatures: [
         for (final pair in list('font-features'))
@@ -531,9 +526,7 @@ final class CssStyle {
     );
   }
 
-  late final FontStyle slant = n('font-style') != 0
-      ? FontStyle.italic
-      : FontStyle.normal;
+  late final FontStyle slant = n('font-style') != 0 ? .italic : .normal;
 
   Iterable<(String, TextStyle)> spans(
     String text,
@@ -806,7 +799,7 @@ final class CssStyle {
       code == 0x20e3 ||
       code == 0x200d;
 
-  Matrix4 transform(Rect box, {Offset usual = Offset.zero}) {
+  Matrix4 transform(Rect box, {Offset usual = .zero}) {
     final size = box.size;
     final origin = switch (map['transform-origin']) {
       null => usual,
@@ -821,30 +814,30 @@ final class CssStyle {
       ..multiply(matrixOf(list('scale'), size))
       ..multiply(matrixOf(list('transform'), size));
     evened(turned);
-    return Matrix4.translationValues(origin.dx, origin.dy, near)
+    return .translationValues(origin.dx, origin.dy, near)
       ..multiply(turned)
       ..translateByDouble(-origin.dx, -origin.dy, -near, 1);
   }
 }
 
 BlendMode? _blend(String name) => switch (name) {
-  'multiply' => BlendMode.multiply,
-  'screen' => BlendMode.screen,
-  'overlay' => BlendMode.overlay,
-  'darken' => BlendMode.darken,
-  'lighten' => BlendMode.lighten,
-  'color-dodge' => BlendMode.colorDodge,
-  'color-burn' => BlendMode.colorBurn,
-  'hard-light' => BlendMode.hardLight,
-  'soft-light' => BlendMode.softLight,
-  'difference' => BlendMode.difference,
-  'exclusion' => BlendMode.exclusion,
-  'hue' => BlendMode.hue,
-  'saturation' => BlendMode.saturation,
-  'color' => BlendMode.color,
-  'luminosity' => BlendMode.luminosity,
-  'plus-lighter' => BlendMode.plus,
+  'multiply' => .multiply,
+  'screen' => .screen,
+  'overlay' => .overlay,
+  'darken' => .darken,
+  'lighten' => .lighten,
+  'color-dodge' => .colorDodge,
+  'color-burn' => .colorBurn,
+  'hard-light' => .hardLight,
+  'soft-light' => .softLight,
+  'difference' => .difference,
+  'exclusion' => .exclusion,
+  'hue' => .hue,
+  'saturation' => .saturation,
+  'color' => .color,
+  'luminosity' => .luminosity,
+  'plus-lighter' => .plus,
   _ => null,
 };
 
-BlendMode blendOf(Object? name) => _blend('$name') ?? BlendMode.srcOver;
+BlendMode blendOf(Object? name) => _blend('$name') ?? .srcOver;

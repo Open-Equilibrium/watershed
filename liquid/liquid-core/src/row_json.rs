@@ -44,6 +44,7 @@ fn cell_json(field: &Field, cell: &Cell) -> Value {
                 .map(|file| file.name.as_str())
                 .collect::<Vec<_>>()
         ),
+        Cell::Agent(worker) => json!(worker.label()),
         Cell::Links(rows) => json!(rows.iter().map(RowId::as_str).collect::<Vec<_>>()),
     }
 }

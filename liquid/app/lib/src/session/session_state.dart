@@ -32,6 +32,7 @@ import 'model_names.dart';
 import 'agents_state.dart';
 import 'projects.dart';
 import 'private_text.dart';
+import 'panel_memory.dart';
 import 'prompt_stash.dart';
 import 'thread_folders.dart';
 import 'thread_undo.dart';
@@ -61,9 +62,17 @@ part 'session_thread.dart';
 part 'session_tools.dart';
 part 'side_chats.dart';
 
-enum RunStatus { idle, running, waitingForYou }
+enum RunStatus() {
+  idle,
+  running,
+  waitingForYou,
+}
 
-enum NoticeLevel { info, warning, error }
+enum NoticeLevel() {
+  info,
+  warning,
+  error,
+}
 
 typedef ThreadKey = ({String? environment, String thread});
 
@@ -84,26 +93,17 @@ DraftKey draftOfThread(ThreadKey key) =>
 
 const openFailure = 'Could not open the thread';
 
-String _newThreadId() => 'thread-${randomHex(12)}';
+String newThreadId() => 'thread-${randomHex(12)}';
 
 @immutable
-class Notice {
-  const Notice(
-    this.level,
-    this.text,
-    this.at, {
-    this.undo,
-    this.open,
-    this.openLabel,
-  });
-
-  final NoticeLevel level;
-  final String text;
-  final DateTime at;
-  final VoidCallback? undo;
-  final VoidCallback? open;
-  final String? openLabel;
-}
+class const Notice(
+  final NoticeLevel level,
+  final String text,
+  final DateTime at, {
+  final VoidCallback? undo,
+  final VoidCallback? open,
+  final String? openLabel,
+});
 
 typedef UsageAccessChange = ({
   String? host,
@@ -112,39 +112,23 @@ typedef UsageAccessChange = ({
 });
 
 @immutable
-class ModelStandIn {
-  const ModelStandIn({
-    required this.wanted,
-    required this.provider,
-    this.resetsMs,
-  });
-
-  final BridgeModelChoice wanted;
-  final String provider;
-  final int? resetsMs;
-}
+class const ModelStandIn({
+  required final BridgeModelChoice wanted,
+  required final String provider,
+  final int? resetsMs,
+});
 
 const noticeLimit = 50;
 
 @immutable
-class HostThread {
-  const HostThread({
-    required this.host,
-    required this.address,
-    required this.environment,
-    required this.root,
-    required this.thread,
-    this.machine,
-  });
-
-  final HostBackend host;
-  final String? address;
-  final String environment;
-  final String root;
-  final BridgeThreadSummary thread;
-
-  final String? machine;
-}
+class const HostThread({
+  required final HostBackend host,
+  required final String? address,
+  required final String environment,
+  required final String root,
+  required final BridgeThreadSummary thread,
+  final String? machine,
+});
 
 class SessionState {
   SessionState(
@@ -160,6 +144,7 @@ class SessionState {
        reviewDrafts = privateText?.comments ?? ReviewDrafts(),
        stash = privateText?.stash ?? PromptStash(),
        recentSearches = privateText?.searches ?? RecentSearches(),
+       panelMemory = privateText?.panels ?? PanelMemory(),
        otherGitHosts = otherGitHosts ?? OtherGitHosts(),
        sidebar = sidebar ?? SidebarSettingsController(),
        main = null {
@@ -177,6 +162,7 @@ class SessionState {
       reviewDrafts = shown.reviewDrafts,
       stash = shown.stash,
       recentSearches = shown.recentSearches,
+      panelMemory = shown.panelMemory,
       chatSettings = shown.chatSettings,
       otherGitHosts = shown.otherGitHosts,
       sidebar = shown.sidebar,
@@ -297,9 +283,7 @@ class SessionState {
 
   BridgePermissions defaultPermissionsFor(String? root) =>
       chatSettings?.value.newThreadPermissions ??
-      (root == null
-          ? BridgePermissions.supervised
-          : BridgePermissions.fullAccess);
+      (root == null ? .supervised : .fullAccess);
 
   BridgeModelChoice? get defaultModel => chatSettings?.value.newThreadModel;
 
@@ -319,6 +303,9 @@ class SessionState {
         : null;
   }
 
+  BridgeModelChoice? startModel(List<BridgeProvider> offered) =>
+      _offeredDefault(offered) ?? _firstModel(offered);
+
   void _chatDefaultsChanged() {
     final setting = chatSettings?.value.newThreadPermissions;
     if (setting != _permissionSetting) {
@@ -333,10 +320,7 @@ class SessionState {
     if (choice != _modelSetting) {
       _modelSetting = choice;
       if (thread.draft) {
-        thread._startWith(
-          _offeredDefault(thread.providers.value) ??
-              _firstModel(thread.providers.value),
-        );
+        thread._startWith(startModel(thread.providers.value));
         if (thread.viewHost case final host?) {
           unawaited(_standIn(thread, host));
         }
@@ -418,6 +402,7 @@ class SessionState {
   late final ValueNotifier<List<HostThread>> recent =
       main?.recent ?? ValueNotifier(const []);
   final RecentSearches recentSearches;
+  final PanelMemory panelMemory;
   late final StreamController<ThreadMove> _moves =
       main?._moves ?? StreamController.broadcast(sync: true);
   Stream<ThreadMove> get threadMoves => _moves.stream;
@@ -443,7 +428,7 @@ class SessionState {
     final next = Notice(
       level,
       text,
-      DateTime.now(),
+      .now(),
       undo: undo,
       open: open,
       openLabel: openLabel,

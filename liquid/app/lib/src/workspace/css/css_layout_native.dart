@@ -43,7 +43,7 @@ typedef _MeasureNative = Void Function(
   Uint32,
 );
 
-final class _Handle extends Opaque {}
+final class _Handle() extends Opaque;
 
 @Native<Pointer<_Handle> Function(Pointer<Uint8>, Size)>(
   symbol: 'liquid_app_layout_new',
@@ -146,8 +146,8 @@ void _measure(
 
 final _callback = Pointer.fromFunction<_MeasureNative>(_measure);
 
-final class LayoutTree implements Finalizable {
-  LayoutTree(List<Object?> boxes) : _count = boxes.length {
+final class LayoutTree(List<Object?> boxes) implements Finalizable {
+  this : _count = boxes.length {
     _handle = _encoded(boxes, _new);
     if (_handle == nullptr) {
       throw StateError('the App nests or holds too many boxes to lay out');
@@ -209,7 +209,7 @@ final class LayoutTree implements Finalizable {
         Error.throwWithStackTrace(error, stack);
       }
       if (!done) throw StateError('the App takes too much work to lay out');
-      return Float32List.fromList(out.asTypedList(length));
+      return .fromList(out.asTypedList(length));
     } finally {
       _asked = outer;
       calloc.free(out);

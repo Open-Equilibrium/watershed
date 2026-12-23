@@ -17,7 +17,7 @@ import 'css_kit.dart';
 
 const _block = {'display': 'block', 'font-size': 10, 'line-height': 1};
 
-final class _Dialog {
+final class _Dialog() {
   var chosen = <String>[];
   Completer<void>? held;
   final asked = <(bool, XTypeGroup?)>[];
@@ -33,10 +33,9 @@ final class _Dialog {
   }
 }
 
-final class _Field {
-  _Field(this.tester) : kit = CssKit(tester);
+final class _Field(final WidgetTester tester) {
+  this : kit = CssKit(tester);
 
-  final WidgetTester tester;
   final CssKit kit;
   final dialog = _Dialog();
   late final folder = Directory.systemTemp.createTempSync('liquid-files');
@@ -161,7 +160,7 @@ void main() {
       await field.ask();
     }
     expect(field.dialog.asked, hasLength(2));
-    pressLife = Duration.zero;
+    pressLife = .zero;
     addTearDown(() => pressLife = const Duration(seconds: 5));
     await field.press(0);
     await field.ask();
@@ -207,12 +206,12 @@ void main() {
     await field.show();
     final small = field.file('a.txt', [1]);
     final large = '${field.folder.path}/large.bin';
-    File(large).openSync(mode: FileMode.write)
+    File(large).openSync(mode: .write)
       ..truncateSync(maxFileBytes + 1)
       ..closeSync();
     final folder = '${field.folder.path}/inner.app';
     Directory(folder).createSync();
-    await field.choose(List.filled(maxFiles + 1, small), many: true);
+    await field.choose(.filled(maxFiles + 1, small), many: true);
     await field.choose([small, large], many: true);
     await field.choose([folder]);
     expect(field.given, [isEmpty, isEmpty, isEmpty]);

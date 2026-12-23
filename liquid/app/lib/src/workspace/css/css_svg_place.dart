@@ -6,7 +6,7 @@ import 'css_transform.dart';
 
 typedef WordBounds = Rect? Function(Box text);
 
-abstract interface class Bounded {
+abstract interface class Bounded() {
   Rect? get bounds;
 }
 
@@ -20,7 +20,7 @@ Matrix4? shapeMatrix(Box box, Rect view, {WordBounds? worded, Rect? bounds}) {
   final x = givenLength(box, 'x', view.size) ?? 0;
   final y = givenLength(box, 'y', view.size) ?? 0;
   if (x == 0 && y == 0) return matrix;
-  return (matrix ?? Matrix4.identity())..translateByDouble(x, y, 0, 1);
+  return (matrix ?? .identity())..translateByDouble(x, y, 0, 1);
 }
 
 Matrix4? _turned(Box box, Rect view, Rect? Function() bounds) =>

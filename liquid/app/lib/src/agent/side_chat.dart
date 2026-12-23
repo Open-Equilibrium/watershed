@@ -17,16 +17,17 @@ import '../theme/tokens.g.dart';
 import 'agent_cards.dart';
 import 'beside_chat.dart';
 import 'chat_settings.dart';
+import 'subagent_pane.dart';
 import 'thread_beside.dart';
 
-class SideChat extends ThreadBeside {
-  SideChat(SessionState main, this.conversation, VoidCallback done)
-    : super(main, main.loadThreads, done) {
+class SideChat(
+  SessionState main,
+  @override final BridgeConversationThread conversation,
+  VoidCallback done,
+) extends ThreadBeside {
+  this : super(main, main.loadThreads, done) {
     main.startingSideChats.addListener(sync);
   }
-
-  @override
-  final BridgeConversationThread conversation;
 
   ThreadKey get key =>
       (environment: conversation.environment, thread: conversation.thread);
@@ -42,36 +43,39 @@ class SideChat extends ThreadBeside {
   }
 }
 
-String sideChatTitle(HostThread? listed) {
+String sideChatTitle(HostThread? listed, {bool subagent = false}) {
   final title = listed?.thread.title ?? '';
-  return title.isEmpty ? newSideChat : title;
+  return title.isNotEmpty
+      ? title
+      : subagent
+      ? newSubagent
+      : newSideChat;
 }
 
 String? sideChatStatus(HostThread? listed) => switch (listed?.thread.state) {
-  BridgeThreadState.pendingApproval => 'needs approval',
-  BridgeThreadState.awaitingInput ||
-  BridgeThreadState.needsYou => 'needs input',
+  .pendingApproval => 'needs approval',
+  .awaitingInput || .needsYou => 'needs input',
   _ => (listed?.thread.running ?? false) ? 'running' : null,
 };
 
-class SideChatIcon extends StatelessWidget {
-  const SideChatIcon(this.listed, {super.key, required this.color});
-
-  final HostThread? listed;
-  final Color color;
-
+class const SideChatIcon(
+  final HostThread? listed, {
+  super.key,
+  required final Color color,
+  final bool subagent = false,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     final status = sideChatStatus(listed);
     final icon = Icon(
-      LucideIcons.messagesSquare,
+      subagent ? LucideIcons.bot : LucideIcons.messagesSquare,
       size: WsMetrics.iconSm,
       color: color,
     );
     if (status == null) return icon;
     return Stack(
-      clipBehavior: Clip.none,
+      clipBehavior: .none,
       children: [
         icon,
         Positioned(
@@ -81,7 +85,7 @@ class SideChatIcon extends StatelessWidget {
             width: 6,
             height: 6,
             decoration: BoxDecoration(
-              shape: BoxShape.circle,
+              shape: .circle,
               color: status == 'running' ? ws.textMuted : ws.accent,
             ),
           ),
@@ -91,39 +95,27 @@ class SideChatIcon extends StatelessWidget {
   }
 }
 
-class SideChatPane extends StatefulWidget {
-  const SideChatPane({
-    super.key,
-    required this.side,
-    required this.composerFocus,
-    required this.takesFocus,
-    required this.diffSettings,
-    required this.onOpenDiff,
-    required this.onRun,
-    required this.onOpenTerminal,
-    required this.onClose,
-    this.cards,
-    this.chatSettings,
-    this.openCode,
-  });
-
-  final SideChat side;
-  final FocusNode composerFocus;
-  final ValueGetter<bool> takesFocus;
-  final DiffSettingsController diffSettings;
-  final ValueChanged<int> onOpenDiff;
-  final ValueChanged<String> onRun;
-  final ValueChanged<String> onOpenTerminal;
-  final VoidCallback onClose;
-  final AgentCards? cards;
-  final ChatSettingsController? chatSettings;
-  final ValueChanged<String>? openCode;
-
+class const SideChatPane({
+  super.key,
+  required final SideChat side,
+  required final FocusNode composerFocus,
+  required final ValueGetter<bool> takesFocus,
+  required final DiffSettingsController diffSettings,
+  required final ValueChanged<int> onOpenDiff,
+  required final ValueChanged<String> onRun,
+  required final ValueChanged<String> onOpenTerminal,
+  required final VoidCallback onClose,
+  final bool subagent = false,
+  final VoidCallback? onBack,
+  final AgentCards? cards,
+  final ChatSettingsController? chatSettings,
+  final ValueChanged<String>? openCode,
+}) extends StatefulWidget {
   @override
   State<SideChatPane> createState() => _SideChatPaneState();
 }
 
-class _SideChatPaneState extends State<SideChatPane> with Listening {
+class _SideChatPaneState() extends State<SideChatPane> with Listening {
   final _finding = ValueNotifier(false);
   final _focus = FocusNode(debugLabel: 'side chat', canRequestFocus: false);
 
@@ -149,9 +141,11 @@ class _SideChatPaneState extends State<SideChatPane> with Listening {
 
   void _rebuild() => setState(() {});
 
+  String get _what => widget.subagent ? 'subagent' : 'side chat';
+
   void _changed() {
     _rebuild();
-    if (_side.place != ConversationPlace.shown) return;
+    if (_side.place != .shown) return;
     afterBuild(() {
       if (widget.composerFocus.context == null || !widget.takesFocus()) return;
       widget.composerFocus.requestFocus();
@@ -215,12 +209,12 @@ class _SideChatPaneState extends State<SideChatPane> with Listening {
             child: Text(
               title,
               maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+              overflow: .ellipsis,
               style: compactStyle(ws.text),
             ),
           ),
           ListenableBuilder(
-            listenable: Listenable.merge([session?.thread.turns]),
+            listenable: .merge([session?.thread.turns]),
             builder: (context, _) {
               final asked = session?.thread.turns.value.isNotEmpty ?? false;
               return Tooltip(
@@ -250,14 +244,14 @@ class _SideChatPaneState extends State<SideChatPane> with Listening {
   Widget _state(String text, {String? action, VoidCallback? onAction}) =>
       Center(
         child: Padding(
-          padding: const EdgeInsets.all(WsMetrics.space6),
+          padding: const .all(WsMetrics.space6),
           child: Column(
-            mainAxisSize: MainAxisSize.min,
+            mainAxisSize: .min,
             spacing: WsMetrics.space3,
             children: [
               Text(
                 text,
-                textAlign: TextAlign.center,
+                textAlign: .center,
                 style: uiStyle(context.ws.textMuted),
               ),
               if (action != null && onAction != null)
@@ -268,9 +262,9 @@ class _SideChatPaneState extends State<SideChatPane> with Listening {
       );
 
   Widget _body(SessionState? session) => switch (_side.place) {
-    ConversationPlace.shown when session != null => CallbackShortcuts(
+    .shown when session != null => CallbackShortcuts(
       bindings: Keymap.of(context)
-          .bind({Command.findInThread: () => _finding.value = true}),
+          .bind({.findInThread: () => _finding.value = true}),
       child: BesideChat(
         session: session,
         composerFocus: widget.composerFocus,
@@ -285,17 +279,20 @@ class _SideChatPaneState extends State<SideChatPane> with Listening {
         openCode: widget.openCode,
       ),
     ),
-    ConversationPlace.shown ||
-    ConversationPlace.loading => const Center(child: LoadingRow()),
-    ConversationPlace.failed => _state(
+    .shown || .loading => const Center(child: LoadingRow()),
+    .failed => _state(
       'Could not load this thread',
       action: 'Try again',
       onAction: _side.retry,
     ),
-    ConversationPlace.archived => _state('This side chat is archived.'),
-    ConversationPlace.deleted => _state('This side chat was deleted.'),
-    ConversationPlace.offline || ConversationPlace.unlinked => _state(
-      'Liquid cannot reach the agent host of this side chat. '
+    .archived => _state('This $_what is archived.'),
+    .deleted => _state(
+      widget.subagent
+          ? 'This thread is no longer available.'
+          : 'This side chat was deleted.',
+    ),
+    .offline || .unlinked => _state(
+      'Liquid cannot reach the agent host of this $_what. '
               '${_side.hostProblem ?? ''}'
           .trim(),
     ),
@@ -307,9 +304,15 @@ class _SideChatPaneState extends State<SideChatPane> with Listening {
     return Focus(
       focusNode: _focus,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         children: [
-          _header(session),
+          widget.subagent
+              ? SubagentPaneHeader(
+                  side: _side,
+                  onBack: widget.onBack,
+                  onClose: widget.onClose,
+                )
+              : _header(session),
           Expanded(child: _body(session)),
         ],
       ),

@@ -16,21 +16,13 @@ final _place = RegExp(r'^[\w./-]+\.tsx?:\d+:\d+: ');
 
 const _taking = {'focus', 'blur', 'select', 'picker', 'report', 'choose'};
 
-final class CssAsks {
-  CssAsks({
-    required this.app,
-    required this.elements,
-    required this.input,
-    required this.scrolls,
-    required this.files,
-  });
-
-  final AppView app;
-  final CssElements elements;
-  final CssInput input;
-  final CssScroll scrolls;
-  final CssFiles files;
-
+final class CssAsks({
+  required final AppView app,
+  required final CssElements elements,
+  required final CssInput input,
+  required final CssScroll scrolls,
+  required final CssFiles files,
+}) {
   bool get told => _told == app.ran;
   int _told = 0;
 
@@ -100,7 +92,7 @@ final class CssAsks {
       ):
         scrolls.reveal(box, block, inline, smooth: smooth);
         if (input.used) {
-          final page = elements.window ?? Rect.zero;
+          final page = elements.window ?? .zero;
           final place = pagedArea(
             box,
             elements.place(box).shift(-page.topLeft),

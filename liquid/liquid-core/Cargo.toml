@@ -23,6 +23,7 @@ pulldown-cmark.workspace = true
 sha2.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+visible-text.workspace = true
 
 [dev-dependencies]
 liquid-app-runtime = { workspace = true, features = ["unconfined-for-tests"] }

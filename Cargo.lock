@@ -1816,6 +1816,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "visible-text",
 ]
 
 [[package]]
@@ -1923,6 +1924,7 @@ dependencies = [
  "sha2",
  "tokio",
  "tokio-tungstenite",
+ "visible-text",
  "windows-sys 0.101.0",
 ]
 
@@ -3678,6 +3680,10 @@ name = "version_check"
 version = "0.9.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
+
+[[package]]
+name = "visible-text"
+version = "0.0.0"
 
 [[package]]
 name = "vsimd"

@@ -34,7 +34,7 @@ bool _beats(_Edge? one, _Edge? other) {
 Box? _at(List<Box?> all, int index) =>
     index < 0 ? null : all.elementAtOrNull(index);
 
-final class _Winner {
+final class _Winner() {
   _Edge? edge;
   bool hidden = false;
 
@@ -54,11 +54,10 @@ final class _Winner {
   }
 }
 
-final class _Edges {
-  _Edges(this.grid, this.styleOf);
-
-  final TableGrid grid;
-  final CssStyle Function(Box box) styleOf;
+final class _Edges(
+  final TableGrid grid,
+  final CssStyle Function(Box box) styleOf,
+) {
   final _known = <(bool, int, int), _Edge?>{};
 
   int get _down => grid.rows.length;
@@ -171,13 +170,12 @@ void collapse(TableGrid grid) {
 void paintGrid(Canvas canvas, AppInk ink, Offset at, TableGrid grid) =>
     _GridPainter(canvas, ink, at, grid).paint();
 
-final class _GridPainter {
-  _GridPainter(this.canvas, this.ink, this.at, this.grid);
-
-  final Canvas canvas;
-  final AppInk ink;
-  final Offset at;
-  final TableGrid grid;
+final class _GridPainter(
+  final Canvas canvas,
+  final AppInk ink,
+  final Offset at,
+  final TableGrid grid,
+) {
   late final _edges = _Edges(grid, (box) => box.style);
   late final _across = [
     for (var line = 0; line <= grid.across; line++) grid.left(line),
@@ -258,8 +256,8 @@ final class _GridPainter {
     final (:width, line: kind, :colour) = edge;
     final start = _start(!level, line, width);
     Rect part(double after, double thick) => level
-        ? Rect.fromLTWH(from, start + after, to - from, thick).shift(at)
-        : Rect.fromLTWH(start + after, from, thick, to - from).shift(at);
+        ? .fromLTWH(from, start + after, to - from, thick).shift(at)
+        : .fromLTWH(start + after, from, thick, to - from).shift(at);
     void fill(Rect rect, Color colour) => canvas.drawRect(
       rect,
       Paint()

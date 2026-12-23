@@ -37,10 +37,10 @@ double cancelSide(Box box) =>
 final _icons = {
   'calendar': svgPath(
     'M20 3h-1V1h-2v2H7V1H5v2H4c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM20 21H4V8h16z',
-  )..fillType = PathFillType.evenOdd,
+  )..fillType = .evenOdd,
   'clock': svgPath(
     'M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20zM12 4a8 8 0 1 1 0 16a8 8 0 1 1 0-16zM12.5 7H11v6l5.25 3.15l.75-1.23l-4.5-2.67z',
-  )..fillType = PathFillType.evenOdd,
+  )..fillType = .evenOdd,
 };
 
 void paintIcon(Canvas canvas, String name, Color ink, Rect space) {
@@ -93,7 +93,7 @@ void paintCancel(Canvas canvas, Box box, Rect rect) {
   );
   final cross = square.deflate(side * 0.11);
   final paint = Paint()
-    ..style = PaintingStyle.stroke
+    ..style = .stroke
     ..strokeWidth = side * 0.224;
   if (isDark(box.style)) {
     paint.color = const Color(0xffffffff);

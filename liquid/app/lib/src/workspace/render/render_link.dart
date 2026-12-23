@@ -6,12 +6,14 @@ import 'dart:typed_data';
 import '../../rust/api/replica.dart';
 import '../../rust/api/workspace.dart';
 
-base class RenderLink implements LiquidWorkspace {
-  RenderLink(Stream<String> lines, this._ask) {
+base class RenderLink(
+  Stream<String> lines,
+  final void Function(String line) _ask,
+) implements LiquidWorkspace {
+  this {
     lines.listen(heard, onDone: _ended);
   }
 
-  final void Function(String line) _ask;
   final given = Queue<Uint8List>();
   final _files = Completer<String>();
   final _fonts = Queue<Completer<String>>();
@@ -30,9 +32,7 @@ base class RenderLink implements LiquidWorkspace {
   void _ended() {
     const gone = 'Liquid closed the App.';
     if (!_files.isCompleted) return _files.completeError(gone);
-    _views.add(
-      const BridgeAppView(kind: BridgeAppViewKind.crashed, text: gone),
-    );
+    _views.add(const BridgeAppView(kind: .crashed, text: gone));
   }
 
   @override

@@ -135,11 +135,11 @@ void main() {
     ) async {
       final chat = await show(tester);
       await chat.enter('/clear');
-      await chat.emit(BridgeEventKind.requestOpened, request: approvalOf('r1'));
+      await chat.emit(.requestOpened, request: approvalOf('r1'));
       expectNone(armed);
       await chat.enter('Not like this');
       expect(chat.actions.last, 'steer Not like this');
-      await chat.emit(BridgeEventKind.requestResolved, requestId: 'r1');
+      await chat.emit(.requestResolved, requestId: 'r1');
       expectOne(armed);
     });
 
@@ -151,12 +151,7 @@ void main() {
         transcript: [
           userMessage(1, 'Run the build'),
           chatItem(
-            item(
-              21,
-              BridgeItemKind.userMessage,
-              ended: true,
-              freshSession: true,
-            ),
+            item(21, .userMessage, ended: true, freshSession: true),
             2,
             'Start over',
           ),
@@ -271,8 +266,8 @@ void main() {
       final chat = await show(tester);
       await chat.setActivity(suggests('r1'));
       for (final use in <Future<void> Function()>[
-        () => key(tester, LogicalKeyboardKey.tab),
-        () => key(tester, LogicalKeyboardKey.arrowRight),
+        () => key(tester, .tab),
+        () => key(tester, .arrowRight),
         () => tap(tester, hint),
       ]) {
         await chat.type('');
@@ -290,7 +285,7 @@ void main() {
       final chat = await show(tester);
       await chat.setActivity(suggests('r1'));
       await chat.type('');
-      await key(tester, LogicalKeyboardKey.escape);
+      await key(tester, .escape);
       expectNone(find.text('Run the tests'));
       await chat.setActivity(suggests('r1'));
       expectNone(find.text('Run the tests'));
@@ -308,9 +303,9 @@ void main() {
       await tap(tester, find.byTooltip('Keep the current session'));
       expectOne(find.text('Run the tests'));
 
-      await chat.emit(BridgeEventKind.requestOpened, request: approvalOf('r1'));
+      await chat.emit(.requestOpened, request: approvalOf('r1'));
       expectNone(find.text('Run the tests'));
-      await chat.emit(BridgeEventKind.requestResolved, requestId: 'r1');
+      await chat.emit(.requestResolved, requestId: 'r1');
       expectOne(find.text('Run the tests'));
 
       await chat.setTurns([turnOf(1), runningTurn(2)]);

@@ -25,21 +25,13 @@ final _joined = RegExp(
   r'[\u0600-\u08ff\u0900-\u0dff\u1000-\u109f\u1780-\u17ff]',
 );
 
-final class SvgText implements Bounded {
-  SvgText(
-    this.shaper,
-    this.box,
-    this.view, {
-    this.scale = 1,
-    this.away = Offset.zero,
-  });
-
-  final TextShaper shaper;
-  final Box box;
-  final Size view;
-  final double scale;
-  final Offset away;
-
+final class SvgText(
+  final TextShaper shaper,
+  final Box box,
+  final Size view, {
+  final double scale = 1,
+  final Offset away = .zero,
+}) implements Bounded {
   late final SvgWords _words = SvgWords(box, view);
 
   String get words => _words.text;
@@ -174,10 +166,10 @@ final class SvgText implements Bounded {
           shaped: held ? whole : shaper.shape(letter, style),
           owner: part.owner,
           at: Offset(held ? -left - half : -half, down),
-          turn: Matrix4.translationValues(spot.position.dx, spot.position.dy, 0)
+          turn: .translationValues(spot.position.dx, spot.position.dy, 0)
             ..rotateZ(-spot.angle),
           part: held
-              ? Rect.fromLTRB(-half, -style.fontSize * 2, half, style.fontSize)
+              ? .fromLTRB(-half, -style.fontSize * 2, half, style.fontSize)
               : null,
         ));
       }
@@ -195,7 +187,7 @@ final class SvgText implements Bounded {
     final base = at.dy + _shift(owner.style, scale);
     final rect =
         part ??
-        Rect.fromLTRB(
+        .fromLTRB(
           at.dx,
           base - _whole(shaped.exactAscent, scale),
           at.dx + shaped.width,
@@ -210,7 +202,7 @@ final class SvgText implements Bounded {
         final rect = _rectOf(run);
         return all?.expandToInclude(rect) ?? rect;
       }) ??
-      Rect.zero;
+      .zero;
 
   Box? reached(Offset at) {
     for (final run in _runs.reversed) {
@@ -249,7 +241,7 @@ final class SvgText implements Bounded {
     for (final name in paintOrder(owner.style)) {
       final paint = brush(owner, name, bounds);
       if (paint == null) continue;
-      final plain = paint.shader == null && paint.style == PaintingStyle.fill;
+      final plain = paint.shader == null && paint.style == .fill;
       shaper
           .shape(
             shaped.text,

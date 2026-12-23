@@ -13,7 +13,7 @@ use crate::handoff::Handoff;
 use crate::host::scheduled_tasks::{self, Changed};
 use crate::thread::TurnStatus;
 use crate::{
-    AgentEvent, Permissions, SetChoice, StartThread, TaskChange, Thread, ThreadReference,
+    AgentEvent, NewTask, Permissions, SetChoice, StartThread, TaskChange, Thread, ThreadReference,
     Workspace, arrival, handoff, thread_reference, thread_sets,
 };
 
@@ -150,7 +150,7 @@ fn at_rest(shared: &Shared, agent: &str, thread: &str) -> Result<Option<Thread>,
         return Ok(None);
     };
     let noticed = agents::noticed(&shared.store.db(), agent, thread)?;
-    let rests = idle(&followed) && noticed.is_some_and(|noticed| last_turn(&followed) <= noticed);
+    let rests = followed.idle() && noticed.is_some_and(|noticed| last_turn(&followed) <= noticed);
     Ok(rests.then_some(followed))
 }
 
@@ -179,6 +179,36 @@ pub(super) async fn change_automation(
     Ok(answer)
 }
 
+fn woken(shared: &Shared, task: &Value) -> Result<Option<Agent>, String> {
+    match task["threadId"].as_str() {
+        Some(thread) => agents::of_thread(&shared.store.db(), &shared.home, thread),
+        None => Ok(None),
+    }
+}
+
+fn set_on_agent(agent: &Agent) -> String {
+    format!(
+        "This task wakes the persistent agent {}, whose project, model, permissions and \
+         workspace it uses. Change them on the agent.",
+        agent.name
+    )
+}
+
+async fn saved_earlier(shared: &Shared, id: Option<&str>) -> Result<Option<Value>, String> {
+    let Some(id) = id else { return Ok(None) };
+    Ok(scheduled_tasks::find(&shared.host.scheduled_tasks().await?, id).ok())
+}
+
+pub(super) async fn add_task(shared: &Shared, task: &NewTask) -> Result<Value, String> {
+    let _serial = shared.agents.serial.lock().await;
+    if let Some(earlier) = saved_earlier(shared, task.id.as_deref()).await?
+        && let Some(agent) = woken(shared, &earlier)?
+    {
+        return Err(set_on_agent(&agent));
+    }
+    to(shared.host.add_task(task).await?)
+}
+
 pub(super) async fn change_task(
     shared: &Shared,
     id: &str,
@@ -186,14 +216,14 @@ pub(super) async fn change_task(
 ) -> Result<Value, String> {
     let _serial = shared.agents.serial.lock().await;
     let task = scheduled_tasks::find(&shared.host.scheduled_tasks().await?, id)?;
-    let agent = match task["threadId"].as_str() {
-        Some(thread) => agents::of_thread(&shared.store.db(), &shared.home, thread)?,
-        None => None,
-    };
+    let agent = woken(shared, &task)?;
     if let Some(agent) = &agent {
+        if change.sets_up() {
+            return Err(set_on_agent(agent));
+        }
         staying(shared, &agent.id).await?;
     }
-    let (changed, webhook) = scheduled_tasks::change(&shared.host.client, &task, change).await?;
+    let (changed, webhook) = scheduled_tasks::change(&shared.host, &task, change).await?;
     if let Some(agent) = agent {
         absorb_task(shared, &agent, id, &changed)?;
         announce(shared);
@@ -202,16 +232,7 @@ pub(super) async fn change_task(
 }
 
 fn absorb_task(shared: &Shared, agent: &Agent, id: &str, changed: &Changed) -> Result<(), String> {
-    absorb_routines(shared, agent, |routines| match changed {
-        Changed::Fields(fields) => {
-            for routine in routines.iter_mut().filter(|routine| routine["id"] == id) {
-                for (key, value) in fields {
-                    routine[key] = value.clone();
-                }
-            }
-        }
-        Changed::Removed => routines.retain(|routine| routine["id"] != id),
-    })
+    absorb_routines(shared, agent, |routines| changed.absorb(id, routines))
 }
 
 pub(super) async fn call(shared: &Arc<Shared>, call: AgentsCall) -> Result<Value, String> {
@@ -271,13 +292,22 @@ pub(super) async fn call(shared: &Arc<Shared>, call: AgentsCall) -> Result<Value
         AgentsCall::AddRoutine { name, routine } => {
             let agent = staying(shared, &name).await?;
             let thread = current(shared, &agent).await?;
-            let added = thread.add_routine(&agent, &routine).await?;
+            if let Some(earlier) = saved_earlier(shared, routine.id.as_deref()).await?
+                && earlier["threadId"] != thread.id()
+            {
+                return Err("Another scheduled task has this id.".to_owned());
+            }
+            let saved = thread.add_routine(&agent, &routine).await?;
+            let added = shared.host.added_task(&saved).await?;
             let task = thread
                 .routine_tasks()
                 .await?
                 .into_iter()
                 .find(|task| task["id"] == added.id.as_str());
-            absorb_routines(shared, &agent, |routines| routines.extend(task.clone()))?;
+            absorb_routines(shared, &agent, |routines| {
+                routines.retain(|routine| routine["id"] != added.id.as_str());
+                routines.extend(task.clone());
+            })?;
             announce(shared);
             to(added)
         }
@@ -1202,7 +1232,7 @@ async fn follow(shared: &Shared, id: &str) -> Result<(), String> {
         };
         crate::util::lock(&shared.agents.followed).insert(id.to_owned(), thread.clone());
         let (_, mut events) = thread.subscribe();
-        if idle(&thread) {
+        if thread.idle() {
             let _serial = shared.agents.serial.lock().await;
             let agent = agents::get(&shared.store.db(), &shared.home, id)?;
             if let Some(agent) = agent.filter(|agent| agent.thread == thread.id()) {
@@ -1249,13 +1279,6 @@ async fn follow(shared: &Shared, id: &str) -> Result<(), String> {
     }
 }
 
-fn idle(thread: &Thread) -> bool {
-    thread
-        .turns()
-        .iter()
-        .all(|turn| !matches!(turn.status, TurnStatus::Queued | TurnStatus::Running))
-}
-
 fn last_turn(thread: &Thread) -> Option<u64> {
     thread
         .turns()
@@ -1266,7 +1289,7 @@ fn last_turn(thread: &Thread) -> Option<u64> {
 }
 
 fn filled(thread: &Thread) -> bool {
-    idle(thread) && agents::full(thread.context())
+    thread.idle() && agents::full(thread.context())
 }
 
 pub(super) async fn blocking<T: Send + 'static>(

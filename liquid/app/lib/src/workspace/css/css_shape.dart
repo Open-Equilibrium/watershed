@@ -26,24 +26,22 @@ typedef Metrics = ({double ascent, double descent, double gap, bool raised});
   return (above, up + down + gap - above);
 }
 
-class Shaped {
-  const Shaped._(
-    this.text,
-    this.paragraph, {
-    required this.lead,
-    required this.more,
-    required this.size,
-    required this.exactAscent,
-    required this.exactDescent,
-    required this.ascent,
-    required this.descent,
-    required this.gap,
-    required this.baseline,
-    required this.above,
-    required this.below,
-    required this.mixed,
-  });
-
+class const Shaped._(
+  final String text,
+  final ui.Paragraph paragraph, {
+  required final double lead,
+  required final Iterable<(ui.Paragraph, ui.Paint?)> more,
+  required final double size,
+  required final double exactAscent,
+  required final double exactDescent,
+  required final double ascent,
+  required final double descent,
+  required final double gap,
+  required final double baseline,
+  required final double above,
+  required final double below,
+  required final bool mixed,
+}) {
   factory Shaped(
     String text,
     ui.Paragraph paragraph,
@@ -64,7 +62,7 @@ class Shaped {
       most = math.max(most, up);
       least = math.max(least, down);
     }
-    return Shaped._(
+    return ._(
       text,
       paragraph,
       lead: lead,
@@ -82,32 +80,12 @@ class Shaped {
     );
   }
 
-  final String text;
-  final ui.Paragraph paragraph;
-  final double lead;
-  final double size;
-  final Iterable<(ui.Paragraph, ui.Paint?)> more;
-  final double exactAscent;
   double get letterAscent => ascent;
-  final double exactDescent;
-  final double ascent;
-  final double descent;
-  final double gap;
-
   double under(double size) => 0;
-
-  final double baseline;
-  final double above;
-  final double below;
-  final bool mixed;
 
   double get tall => ascent + descent + gap.roundToDouble();
 
-  void paint(
-    ui.Canvas canvas,
-    ui.Offset start, [
-    ui.Offset thrown = ui.Offset.zero,
-  ]) {
+  void paint(ui.Canvas canvas, ui.Offset start, [ui.Offset thrown = .zero]) {
     final at = start + thrown - ui.Offset(lead, baseline);
     canvas.drawParagraph(paragraph, at);
     for (final (words, over) in more) {
@@ -145,10 +123,7 @@ class Shaped {
   }
 }
 
-final class TextShaper {
-  TextShaper(this.ink);
-
-  final AppInk ink;
+final class TextShaper(final AppInk ink) {
   final _shapes = <(String, CssStyle, double, ui.Color?, bool, bool), Shaped>{};
 
   final _standing =
@@ -182,7 +157,7 @@ final class TextShaper {
   ui.Paragraph _set(Iterable<(String, TextStyle)> spans, {bool rtl = false}) {
     final way = rtl ? ui.TextDirection.rtl : ui.TextDirection.ltr;
     final builder = ui.ParagraphBuilder(
-      ui.ParagraphStyle(textAlign: ui.TextAlign.left, textDirection: way),
+      ui.ParagraphStyle(textAlign: .left, textDirection: way),
     );
     for (final (text, font) in spans) {
       builder
@@ -191,7 +166,7 @@ final class TextShaper {
         ..pop();
     }
     return builder.build()
-      ..layout(const ui.ParagraphConstraints(width: double.infinity));
+      ..layout(const ui.ParagraphConstraints(width: .infinity));
   }
 
   Metrics _measured(TextStyle font, [String sample = ' ']) =>
@@ -253,7 +228,7 @@ final class TextShaper {
     >= 0xac00 && < 0xd7a4 => '한',
     >= 0x3040 && < 0x3100 => 'か',
     >= 0x1f1e6 && < 0x1f200 => '🇦🇹',
-    _ => String.fromCharCode(code),
+    _ => .fromCharCode(code),
   };
 
   Map<int, (Metrics, double)> _strangers(String text, CssStyle style) {
@@ -464,7 +439,7 @@ final class TextShaper {
         sample: pick.face != null
             ? ' '
             : code < 0x300
-            ? String.fromCharCode(code)
+            ? .fromCharCode(code)
             : _sample(code),
       );
     }

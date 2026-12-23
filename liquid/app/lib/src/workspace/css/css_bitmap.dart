@@ -3,11 +3,11 @@ import 'dart:ui';
 import 'css_canvas.dart';
 import 'css_ink.dart';
 
-final class CanvasBitmap {
+final class CanvasBitmap() {
   final _waiting = <List<Object?>>[];
   Replay? _replay;
   Image? image;
-  Size _size = Size.zero;
+  Size _size = .zero;
 
   double get pixels => _size.width * _size.height;
 
@@ -38,7 +38,7 @@ final class CanvasBitmap {
     if (from > 0) clear();
     final recorder = PictureRecorder();
     final canvas = Canvas(recorder, Offset.zero & _size);
-    if (image case final held?) canvas.drawImage(held, Offset.zero, Paint());
+    if (image case final held?) canvas.drawImage(held, .zero, Paint());
     (_replay ??= Replay(ink)).run(commands.sublist(from), canvas, ink);
     final picture = recorder.endRecording();
     final next = picture.toImageSync(_size.width.toInt(), _size.height.toInt());

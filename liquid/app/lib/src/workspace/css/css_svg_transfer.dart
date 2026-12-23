@@ -45,7 +45,7 @@ VoidCallback transferred(Box step, DrawLayer layer, VoidCallback source) {
   final alpha = curves[3];
   return () => layer(Paint(), () {
     _bent(curves.sublist(0, 3), layer, _opaque(layer, source));
-    layer(Paint()..blendMode = BlendMode.dstIn, () {
+    layer(Paint()..blendMode = .dstIn, () {
       if (alpha.slope case final slope?) {
         final filter = ColorFilter.matrix([
           for (var i = 0; i < 18; i++) 0.0,
@@ -72,7 +72,7 @@ const _redAsAlpha = ColorFilter.matrix([
 VoidCallback _opaque(DrawLayer layer, VoidCallback source) =>
     () => layer(
       Paint()
-        ..colorFilter = const ColorFilter.matrix([
+        ..colorFilter = const .matrix([
           ...[1, 0, 0, 0, 0],
           ...[0, 1, 0, 0, 0],
           ...[0, 0, 1, 0, 0],
@@ -84,7 +84,7 @@ VoidCallback _opaque(DrawLayer layer, VoidCallback source) =>
 VoidCallback _alphaAsGrey(DrawLayer layer, VoidCallback source) =>
     () => layer(
       Paint()
-        ..colorFilter = const ColorFilter.matrix([
+        ..colorFilter = const .matrix([
           ...[0, 0, 0, 1, 0],
           ...[0, 0, 0, 1, 0],
           ...[0, 0, 0, 1, 0],
@@ -132,7 +132,7 @@ void _bent(List<_Curve> curves, DrawLayer layer, VoidCallback source) {
       layer(
         Paint()
           ..imageFilter = filter
-          ..blendMode = falls ? BlendMode.modulate : BlendMode.plus,
+          ..blendMode = falls ? .modulate : .plus,
         source,
       );
     }
@@ -140,7 +140,7 @@ void _bent(List<_Curve> curves, DrawLayer layer, VoidCallback source) {
 }
 
 ColorFilter _flat(List<_Curve> curves) =>
-    ColorFilter.matrix(_rows([for (final curve in curves) (0.0, curve.start)]));
+    .matrix(_rows([for (final curve in curves) (0.0, curve.start)]));
 
 List<double> _rows(List<(double, double)> channels) => [
   for (final (row, (by, add)) in channels.indexed) ...[

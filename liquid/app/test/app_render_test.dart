@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:collection';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -17,10 +16,7 @@ Map<String, Object?> _on(String name, int id) => {
   name: {'handler': id},
 };
 
-final class _Rendered {
-  _Rendered(this.tester);
-
-  final WidgetTester tester;
+final class _Rendered(final WidgetTester tester) {
   final asks = <String>[];
   final lines = StreamController<String>();
   final refused = <String>[];
@@ -47,7 +43,7 @@ final class _Rendered {
   }) => RenderActs(
     viewIn(WidgetsBinding.instance.rootElement!)!,
     stage.scroll,
-    given: Queue.of(texts.map(utf8.encode)),
+    given: .of(texts.map(utf8.encode)),
     pause: (time) async {
       tell(++_turn, many, accept);
       await tester.pump(time);
@@ -75,7 +71,7 @@ final class _Rendered {
   }
 
   Future<void> show({String cut = 'auto'}) async {
-    await tester.pumpWidget(stage);
+    await tester.pumpWidget(stage.widget);
     await tester.pump();
     final tree = el('html', 0, 0, [
       el('button', 1, 1, ['Save'], _on('onClick', 1)),

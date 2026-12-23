@@ -42,4 +42,4 @@ unwrap_used = "deny"
 
 [target.'cfg(unix)'.dependencies]
 libc.workspace = true
-rustix.workspace = true
+rustix = { workspace = true, features = ["event"] }

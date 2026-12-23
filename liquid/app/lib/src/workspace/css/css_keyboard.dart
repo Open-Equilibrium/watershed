@@ -43,7 +43,7 @@ KeyEventResult keyed(CssInput input, Box box, KeyEvent event) {
         if (!refused) act();
       },
     );
-    return KeyEventResult.handled;
+    return .handled;
   }
 
   if (layer != null) {
@@ -57,15 +57,15 @@ KeyEventResult keyed(CssInput input, Box box, KeyEvent event) {
   if (first &&
       (box.links && name == 'Enter' ||
           box.isFile && (name == 'Enter' || name == ' '))) {
-    final middle = box.global + box.size.center(Offset.zero);
+    final middle = box.global + box.size.center(.zero);
     return after(() => input.click(box, middle, heldKeys()));
   }
   final clicks = box.presses || !box.isField && events.hears(box, 'onClick');
   if (first &&
       (name == ' ' && (clicks || box.ticks) || name == 'Enter' && clicks)) {
-    final middle = box.global + box.size.center(Offset.zero);
+    final middle = box.global + box.size.center(.zero);
     events.send([step, CssStep('onClick', box, at: middle, value: heldKeys())]);
-    return KeyEventResult.handled;
+    return .handled;
   }
   if (!up && box.kind == 'radio' && _turns.containsKey(name)) {
     return after(() => _turn(input, box, _turns[name]!));
@@ -95,7 +95,7 @@ KeyEventResult keyed(CssInput input, Box box, KeyEvent event) {
   }
   if (box.kind == 'list' && !up && input.inner.walk(box, name)) {
     events.send([step]);
-    return KeyEventResult.handled;
+    return .handled;
   }
   final opens =
       first && (name == ' ' || name == 'Enter' || name == 'ArrowDown');
@@ -103,13 +103,13 @@ KeyEventResult keyed(CssInput input, Box box, KeyEvent event) {
     return after(() => input.openers[box.token]?.call());
   }
   events.send([step]);
-  if (box.isField) return KeyEventResult.ignored;
+  if (box.isField) return .ignored;
   final keyboard = HardwareKeyboard.instance;
   final typed =
       !keyboard.isMetaPressed &&
       !keyboard.isControlPressed &&
       (name.length == 1 || name.startsWith('Arrow'));
-  return heard && typed ? KeyEventResult.handled : KeyEventResult.ignored;
+  return heard && typed ? .handled : .ignored;
 }
 
 void _turn(CssInput input, Box given, int by) {
@@ -140,14 +140,14 @@ KeyEventResult _typed(
   final up = step.on == 'onKeyUp';
   final takes = !up && !text.composing && text.takes(name);
   final heard = input.events.hears(box, step.on);
-  if (!heard && !takes || text.composing) return KeyEventResult.ignored;
+  if (!heard && !takes || text.composing) return .ignored;
   final waits = const {'Enter', 'Tab', 'Escape', 'ArrowUp', 'ArrowDown'};
   final long = box.tag == 'textarea' && name.startsWith('Arrow');
   if (up || !takes && (long || !waits.contains(name))) {
     input.events.send([
       CssStep(step.on, box, value: {...step.value, 'fixed': !up}),
     ]);
-    return KeyEventResult.ignored;
+    return .ignored;
   }
   final shift = HardwareKeyboard.instance.isShiftPressed;
   input.events.send(
@@ -156,5 +156,5 @@ KeyEventResult _typed(
       if (!refused) text.act(name, shift: shift);
     },
   );
-  return KeyEventResult.handled;
+  return .handled;
 }

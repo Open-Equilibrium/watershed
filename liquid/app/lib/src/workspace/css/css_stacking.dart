@@ -35,8 +35,8 @@ void arrange(Box top) {
       }
     }
     for (final piece in box.pieces ?? const <Piece>[]) {
-      if (piece.kind != PieceKind.close && !seen.contains(piece.host)) {
-        if (piece.kind == PieceKind.text) continue;
+      if (piece.kind != .close && !seen.contains(piece.host)) {
+        if (piece.kind == .text) continue;
         heavy = visit(piece.host, box.owner, inner) || heavy;
       }
     }

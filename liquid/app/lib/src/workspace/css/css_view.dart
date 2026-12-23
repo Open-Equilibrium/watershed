@@ -32,17 +32,18 @@ import 'css_zoomed.dart';
 const _measureEvery = Duration(milliseconds: 100);
 const _mostPasses = 5;
 
-class CssView extends StatefulWidget {
-  const CssView({super.key, required this.app, this.height});
-
-  final AppView app;
-  final double? height;
-
+class const CssView({
+  super.key,
+  required final AppView app,
+  final double? height,
+}) extends StatefulWidget {
   @override
   State<CssView> createState() => CssViewState();
 }
 
-class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
+class CssViewState()
+    extends State<CssView>
+    with SingleTickerProviderStateMixin {
   late final _assets = CssAssets(widget.app, _loaded);
   late final scene = Scene(
     AppInk(fonts: CssFonts(), images: _assets.image, settled: _assets.settled),
@@ -139,7 +140,7 @@ class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
     _window = media.size.height;
     WidgetsBinding.instance.addPostFrameCallback((_) => _resized());
     _around = {
-      'dark': Theme.of(context).brightness == Brightness.dark,
+      'dark': Theme.of(context).brightness == .dark,
       'reduced': media.disableAnimations,
       'contrast': media.highContrast,
       'inverted': media.invertColors,

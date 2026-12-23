@@ -85,6 +85,8 @@ pub struct Agent {
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct NewRoutine {
+    #[serde(default)]
+    pub id: Option<String>,
     pub title: String,
     pub prompt: String,
     pub schedule: crate::thread::Schedule,
@@ -95,7 +97,7 @@ pub struct NewRoutine {
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct AddedRoutine {
     pub id: String,
-    pub webhook: Option<String>,
+    pub webhook: Option<crate::Secret>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]

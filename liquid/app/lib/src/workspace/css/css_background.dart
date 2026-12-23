@@ -82,7 +82,7 @@ void brightened(Canvas canvas, VoidCallback draw, {required bool alpha}) {
   if (alpha) return draw();
   canvas
     ..saveLayer(null, Paint()..colorFilter = _luminance)
-    ..drawColor(const Color(0xff000000), BlendMode.src);
+    ..drawColor(const Color(0xff000000), .src);
   draw();
   canvas.restore();
 }
@@ -95,18 +95,14 @@ void paintMask(Canvas canvas, Rect rect, Box box, AppInk ink, DrawMask named) {
     final layer = layers[index];
     final clip = style.cycled('mask-clip', index);
     final area = clip == 'no-clip'
-        ? RRect.fromRectAndRadius(
-            rect.inflate(maxTileSide.toDouble()),
-            Radius.zero,
-          )
+        ? RRect.fromRectAndRadius(rect.inflate(maxTileSide.toDouble()), .zero)
         : _area(box, rect, shape, clip);
     canvas.saveLayer(
       null,
       Paint()
         ..blendMode = index == layers.length - 1
-            ? BlendMode.srcOver
-            : _composites[style.cycled('mask-composite', index)] ??
-                  BlendMode.srcOver,
+            ? .srcOver
+            : _composites[style.cycled('mask-composite', index)] ?? .srcOver,
     );
     final mode = style.cycled('mask-mode', index);
     if (layer case {'id': final Object id}) {
@@ -125,7 +121,7 @@ void paintMask(Canvas canvas, Rect rect, Box box, AppInk ink, DrawMask named) {
           area,
           layer,
           _placing(style, 'mask', index),
-          BlendMode.srcOver,
+          .srcOver,
           ink,
           1,
         ),
@@ -228,8 +224,8 @@ void _layer(
   final start = origin.topLeft + Offset(x.start, y.start);
   final paint = Paint()
     ..blendMode = blend
-    ..color = Color.fromRGBO(0, 0, 0, alpha)
-    ..filterQuality = FilterQuality.medium;
+    ..color = .fromRGBO(0, 0, 0, alpha)
+    ..filterQuality = .medium;
   final whole = start & tile;
   final covers =
       whole.left <= area.left + 0.01 &&
@@ -280,7 +276,7 @@ void _layer(
         image,
         _wholeOf(image),
         whole,
-        Paint()..filterQuality = FilterQuality.medium,
+        Paint()..filterQuality = .medium,
       );
     } else if (drawing != null) {
       drawing.paint(drawn, whole, zoom * scale);
@@ -308,16 +304,16 @@ void _layer(
     );
   paint.shader = ui.ImageShader(
     pattern,
-    x.repeats ? TileMode.repeated : TileMode.decal,
-    y.repeats ? TileMode.repeated : TileMode.decal,
+    x.repeats ? .repeated : .decal,
+    y.repeats ? .repeated : .decal,
     matrix.storage,
-    filterQuality: FilterQuality.medium,
+    filterQuality: .medium,
   );
   canvas.drawRRect(area, paint);
 }
 
 Rect _wholeOf(ui.Image image) =>
-    Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble());
+    .fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble());
 
 Size _tileSize(
   Size space,

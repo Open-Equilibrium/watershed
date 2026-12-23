@@ -21,14 +21,10 @@ Box boxesOf(Json tree, List<CssStyle> styles) {
 
 const _mostCount = 0x7fffffff;
 
-final class _Builder implements BoxMaker {
-  _Builder(this.styles);
-
+final class _Builder(final List<CssStyle> styles) implements BoxMaker {
   late final _tables = TableMaker(this);
   final _top = TopLayer();
   var _standing = false;
-
-  final List<CssStyle> styles;
 
   CssStyle _style(Json node) => styles[node['s']! as int];
 
@@ -77,7 +73,7 @@ final class _Builder implements BoxMaker {
       if (tag == 'select') box.choosing = node;
       return box;
     }
-    if (controlOf(box) == Control.bar) {
+    if (controlOf(box) == .bar) {
       final drawn = tag == 'progress' && isNative(box.base);
       if (!drawn) fill(box, children.take(1).toList());
       return box;
@@ -325,11 +321,7 @@ final class _Builder implements BoxMaker {
   }
 }
 
-final class _Run {
-  _Run(this.builder, this.box);
-
-  final _Builder builder;
-  final Box box;
+final class _Run(final _Builder builder, final Box box) {
   var pieces = <Piece>[];
   var inlines = <Box>[];
   final open = <Box>[];
@@ -354,12 +346,12 @@ final class _Run {
     }
     final given = text;
     text = style.cased(text, before: last);
-    if (given.isNotEmpty) last = String.fromCharCode(given.runes.last);
+    if (given.isNotEmpty) last = .fromCharCode(given.runes.last);
     if (pieces.lastOrNull case final Piece piece
-        when piece.kind == PieceKind.text && identical(piece.host, host)) {
-      pieces.last = Piece.joined(piece, text);
+        when piece.kind == .text && identical(piece.host, host)) {
+      pieces.last = .joined(piece, text);
     } else {
-      pieces.add(Piece(PieceKind.text, host, text: text));
+      pieces.add(Piece(.text, host, text: text));
     }
   }
 
@@ -371,23 +363,23 @@ final class _Run {
       final shell = markerShell(box)?..parent = box;
       if (shell != null) {
         inlines.add(shell);
-        pieces.add(Piece(PieceKind.open, shell));
+        pieces.add(Piece(.open, shell));
         made.parent = shell;
       }
-      pieces.add(Piece.atomic(made));
-      if (shell != null) pieces.add(Piece(PieceKind.close, shell));
+      pieces.add(.atomic(made));
+      if (shell != null) pieces.add(Piece(.close, shell));
     } else {
       inlines.add(made);
       pieces
-        ..add(Piece(PieceKind.open, made))
-        ..add(Piece(PieceKind.text, made, text: markerText(box)))
-        ..add(Piece(PieceKind.close, made));
+        ..add(Piece(.open, made))
+        ..add(Piece(.text, made, text: markerText(box)))
+        ..add(Piece(.close, made));
     }
     spaced = true;
   }
 
   void blank() => pieces.add(
-    Piece.atomic(
+    .atomic(
       Box('span', const {}, _blank)
         ..atomic = true
         ..parent = box,
@@ -397,7 +389,7 @@ final class _Run {
   void element(Json node, CssStyle style, Box owner) {
     final tag = node['type']! as String;
     if (tag == 'br') {
-      pieces.add(Piece(PieceKind.text, owner, text: '\n'));
+      pieces.add(Piece(.text, owner, text: '\n'));
       spaced = true;
       return;
     }
@@ -406,7 +398,7 @@ final class _Run {
       final made = builder._element(node)
         ..atomic = true
         ..parent = owner;
-      pieces.add(Piece.atomic(made));
+      pieces.add(.atomic(made));
       spaced = false;
       return;
     }
@@ -417,7 +409,7 @@ final class _Run {
           ..parent = owner;
     inlines.add(made);
     open.add(made);
-    pieces.add(Piece(PieceKind.open, made));
+    pieces.add(Piece(.open, made));
     final children = (node['children'] as List?) ?? const [];
     for (final child in builder._flat(made, children)) {
       if (child is! Json) {
@@ -433,28 +425,28 @@ final class _Run {
       }
     }
     open.removeLast();
-    pieces.add(Piece(PieceKind.close, made));
+    pieces.add(Piece(.close, made));
   }
 
   bool float(Json node, Box owner) {
-    if (pieces.every((piece) => piece.kind == PieceKind.spot)) return false;
+    if (pieces.every((piece) => piece.kind == .spot)) return false;
     final made = builder._element(node)
       ..atomic = true
       ..parent = owner;
-    pieces.add(Piece.float(made));
+    pieces.add(.float(made));
     return true;
   }
 
   void block(Box made, Box owner) {
     if (made.base.loose) return loose(made, owner);
     for (final inline in open.reversed) {
-      pieces.add(Piece(PieceKind.close, inline, edge: false));
+      pieces.add(Piece(.close, inline, edge: false));
     }
     end();
     builder._adopt(box, made);
     made.parent = owner;
     for (final inline in open) {
-      pieces.add(Piece(PieceKind.open, inline, edge: false));
+      pieces.add(Piece(.open, inline, edge: false));
     }
   }
 
@@ -465,11 +457,11 @@ final class _Run {
     if (around == null) {
       builder._adopt(box, made);
     } else {
-      if (around.held == null) pieces.add(Piece.spot(holdIn(around)));
+      if (around.held == null) pieces.add(.spot(holdIn(around)));
       around.held!.children.add(made);
     }
     made.parent = owner;
-    pieces.add(Piece.spot(made));
+    pieces.add(.spot(made));
   }
 
   void end() {

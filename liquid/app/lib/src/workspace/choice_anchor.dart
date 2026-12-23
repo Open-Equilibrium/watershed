@@ -4,25 +4,18 @@ import '../menu.dart';
 
 typedef Choice = (String label, bool chosen, VoidCallback onTap);
 
-class QueryAnchor extends StatefulWidget {
-  const QueryAnchor({
-    super.key,
-    required this.anchor,
-    required this.menu,
-    this.height = 360,
-    this.group,
-  });
-
-  final Widget Function(VoidCallback toggle, bool open) anchor;
-  final Widget Function(VoidCallback close) menu;
-  final double? height;
-  final Object? group;
-
+class const QueryAnchor({
+  super.key,
+  required final Widget Function(VoidCallback toggle, bool open) anchor,
+  required final Widget Function(VoidCallback close) menu,
+  final double? height = 360,
+  final Object? group,
+}) extends StatefulWidget {
   @override
   State<QueryAnchor> createState() => _QueryAnchorState();
 }
 
-class _QueryAnchorState extends State<QueryAnchor> {
+class _QueryAnchorState() extends State<QueryAnchor> {
   final _menu = OverlayPortalController();
 
   void _close() {

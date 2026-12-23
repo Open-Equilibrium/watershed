@@ -10,21 +10,18 @@ import 'css_value.dart';
 
 typedef Settled = void Function({required bool refused});
 
-final class CssStep {
-  const CssStep(this.on, this.box, {this.at, this.value = const {}});
+final class const CssStep(
+  final String on,
+  final Box? box, {
+  final Offset? at,
+  final Json value = const {},
+});
 
-  final String on;
-  final Box? box;
-  final Offset? at;
-  final Json value;
-}
-
-final class CssEvents {
-  CssEvents({required this.scene, required this.app, required this.fresh});
-
-  final Scene scene;
-  final AppView app;
-  final List<Object> Function() fresh;
+final class CssEvents({
+  required final Scene scene,
+  required final AppView app,
+  required final List<Object> Function() fresh,
+}) {
   final _waiting = <int, Settled>{};
   final answered = ValueNotifier(0);
   int version = 0;

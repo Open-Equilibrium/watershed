@@ -19,23 +19,21 @@ List<HostThread> unscopedThreads(SessionState state) {
   ];
 }
 
-enum ThreadSection { pinned, working, active, snoozed, settled }
+enum ThreadSection() {
+  pinned,
+  working,
+  active,
+  snoozed,
+  settled,
+}
 
-class ThreadList {
-  const ThreadList({
-    required this.pinned,
-    required this.working,
-    required this.active,
-    required this.snoozed,
-    required this.settled,
-  });
-
-  final List<HostThread> pinned;
-  final List<HostThread> working;
-  final List<HostThread> active;
-  final List<HostThread> snoozed;
-  final List<HostThread> settled;
-
+class const ThreadList({
+  required final List<HostThread> pinned,
+  required final List<HostThread> working,
+  required final List<HostThread> active,
+  required final List<HostThread> snoozed,
+  required final List<HostThread> settled,
+}) {
   List<HostThread> get ordered => [
     ...pinned,
     ...active,

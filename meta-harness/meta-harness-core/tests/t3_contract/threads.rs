@@ -1,8 +1,37 @@
 use super::*;
 use meta_harness_core::{
-    IssueRef, ItemKind, Outgoing, ProjectScriptConfig, ProjectSettingsPatch, SetupPhase,
-    SetupStageKind, SetupStatus, StepStatus, TaskStep, Undoable,
+    AgentEvent, IssueRef, ItemKind, Outgoing, ProjectScriptConfig, ProjectSettingsPatch,
+    SetupPhase, SetupStageKind, SetupStatus, StepStatus, TaskStep, Undoable,
 };
+
+pub(super) async fn streamed_reply(host: &remote::Host) {
+    let (_dir, repo, _) = fixture();
+    let project = host.project(&repo).await.unwrap();
+    let first = start("hello", Workspace::Checkout, Permissions::FullAccess);
+    let thread = project.start(first).await.unwrap();
+    wait(&thread, completed(1)).await;
+    let (_, mut events) = thread.subscribe().await.unwrap();
+    tell(&thread, "paragraphs 6").await;
+    let (mut pieces, mut changes, mut whole) = (Vec::new(), 0, String::new());
+    loop {
+        match events.recv().await.unwrap().unwrap().event {
+            AgentEvent::ContentDelta { delta, .. } => pieces.push(delta),
+            AgentEvent::TurnsChanged => changes += 1,
+            AgentEvent::ItemCompleted {
+                kind: ItemKind::AssistantMessage,
+                text,
+                ..
+            } => whole = text,
+            AgentEvent::TurnCompleted { .. } => break,
+            _ => {}
+        }
+    }
+    let said: String = (1..=6).map(|n| format!("Paragraph {n} 👋\n\n")).collect();
+    assert_eq!(whole.trim_end(), said.trim_end());
+    assert!(pieces.concat().ends_with(&whole), "{pieces:?}");
+    assert!(pieces.len() > 3, "{pieces:?}");
+    assert!(changes < pieces.len(), "{changes} changes, {pieces:?}");
+}
 
 pub(super) async fn revert_worktree(host: &remote::Host) {
     let (_dir, repo, _) = fixture();
@@ -38,6 +67,7 @@ pub(super) async fn revert_worktree(host: &remote::Host) {
                 .diff(number, number, false)
                 .await
                 .unwrap()
+                .diff
                 .contains(&format!("+{word}"))
         );
         let changed = thread.git().status().await.unwrap().changes;
@@ -168,16 +198,11 @@ pub(super) async fn setup_and_fresh_session(host: &remote::Host) {
         .send_with("append three", false, compact)
         .await
         .unwrap();
-    let snapshot = wait(&thread, |s| s.turns.len() == 4).await;
-    let prompts: Vec<&str> = snapshot
-        .turns
-        .iter()
-        .map(|turn| turn.prompt.as_str())
-        .collect();
-    assert_eq!(
-        prompts,
-        ["append one", "append two", "/compact", "append three"]
-    );
+    wait(&thread, |s| {
+        let prompts = s.turns.iter().map(|turn| turn.prompt.as_str());
+        prompts.eq(["append one", "append two", "/compact", "append three"])
+    })
+    .await;
 
     let (_dir, repo, _) = fixture();
     let project = host.project(&repo).await.unwrap();

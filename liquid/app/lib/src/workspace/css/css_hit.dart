@@ -62,7 +62,7 @@ Box? _space(Box root, Box space, Offset at) {
   for (final plane in planesOf(space).reversed) {
     final local = unmapped(plane.matrix, at);
     if (local == null) continue;
-    if (!(plane.shape(Offset.zero)?.contains(local) ?? true)) continue;
+    if (!(plane.shape(.zero)?.contains(local) ?? true)) continue;
     if (_owned(root, plane.box, local) case final found?) return found;
   }
   return null;
@@ -105,7 +105,7 @@ Box? _inside(
   Box? Function(Box child, Offset at) visit,
 ) {
   if (box.tag == 'svg') return null;
-  if (box.clips && !clipShape(box, Offset.zero).contains(at)) return null;
+  if (box.clips && !clipShape(box, .zero).contains(at)) return null;
   final home = box.home;
   final inside = box.flat
       ? at + box.global - home.global + home.scroll

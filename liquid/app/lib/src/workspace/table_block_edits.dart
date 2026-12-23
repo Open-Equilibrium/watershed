@@ -20,9 +20,7 @@ extension _TableBlockEdits on _TableBlockState {
 
   Future<void> _insertRow(String? after) async {
     try {
-      final added = await _table.write(
-        _table.change(BridgeMutationKind.addRow, after: after),
-      );
+      final added = await _table.write(_table.change(.addRow, after: after));
       await _takeFilterValue(added.row!);
     } on Object catch (_) {}
   }
@@ -53,7 +51,7 @@ extension _TableBlockEdits on _TableBlockState {
       }
       await _write(
         _table.change(
-          BridgeMutationKind.moveRow,
+          .moveRow,
           row: row,
           after: after?.id,
           field: regroup ? grouped.id : null,
@@ -73,29 +71,30 @@ extension _TableBlockEdits on _TableBlockState {
     } on Object catch (_) {}
   }
 
-  Future<void> _removeRow(String row) =>
-      _write(_table.change(BridgeMutationKind.removeRow, row: row));
+  Future<void> _removeRow(String row) async {
+    if (_rowNamed(row) case final shown?) {
+      await deleteRow(context, _table, shown);
+    }
+  }
+
+  void _openRow(String row, {bool aside = false}) =>
+      unawaited(_table.openRow(row, aside: aside));
 
   Future<void> _takeFilterValue(String row) async {
     for (final filter in _liveFilters) {
       if (filter
           case BridgeFilter(:final field, :final matches, value: final value?)
-          when (matches == BridgeMatch.is_ ||
-                  matches == BridgeMatch.contains) &&
-              (value.kind != BridgeCellKind.checkbox || value.checked)) {
+          when (matches == .is_ || matches == .contains) &&
+              (value.kind != .checkbox || value.checked)) {
         await _table.setCell(row, field, value);
       }
     }
+    await _table.linkHere(row, _liveFilters);
   }
 
   Future<String> _addOption(BridgeField field, String name, int color) async {
     final added = await _table.write(
-      _table.change(
-        BridgeMutationKind.addOption,
-        field: field.id,
-        text: name,
-        color: color,
-      ),
+      _table.change(.addOption, field: field.id, text: name, color: color),
     );
     return added.option!;
   }
@@ -103,9 +102,7 @@ extension _TableBlockEdits on _TableBlockState {
   Future<void> _addRow() async {
     _rowsWriting++;
     try {
-      final added = await _table.write(
-        _table.change(BridgeMutationKind.addRow, last: true),
-      );
+      final added = await _table.write(_table.change(.addRow, last: true));
       _rowAdded = true;
       await _takeFilterValue(added.row!);
     } on Object catch (_) {
@@ -123,7 +120,7 @@ extension _TableBlockEdits on _TableBlockState {
     final box = _plusKey.currentContext?.findRenderObject();
     _update(
       () => _panelAt = box is RenderBox
-          ? box.localToGlobal(Offset.zero) & box.size
+          ? box.localToGlobal(.zero) & box.size
           : null,
     );
     _panel.show();

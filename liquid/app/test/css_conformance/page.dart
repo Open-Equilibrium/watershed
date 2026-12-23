@@ -1,12 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/theme/theme.dart';
@@ -74,23 +71,14 @@ String _view(Case item) {
   );
 }
 
-final class CasePage {
-  CasePage(
-    this.tester,
-    this.worker,
-    this.item,
-    this.width, {
-    required this.dark,
-    required this.scale,
-  });
-
-  final WidgetTester tester;
-  final AppWorker worker;
-  final Case item;
-  final double width;
-  final bool dark;
-  final double scale;
-
+final class CasePage(
+  final WidgetTester tester,
+  final AppWorker worker,
+  final Case item,
+  final double width, {
+  required final bool dark,
+  required final double scale,
+}) {
   final _workspace = CssWorkspace();
   String? refusal;
   TestGesture? _mouse;
@@ -137,7 +125,7 @@ final class CasePage {
     await tester.pumpWidget(
       MaterialApp(
         key: UniqueKey(),
-        theme: liquidTheme(dark ? Brightness.dark : Brightness.light),
+        theme: liquidTheme(dark ? .dark : .light),
         home: MediaQuery(
           data: MediaQueryData(
             size: Size(width, _screen),
@@ -150,7 +138,7 @@ final class CasePage {
               child: ColoredBox(
                 color: Colors.white,
                 child: Align(
-                  alignment: Alignment.topLeft,
+                  alignment: .topLeft,
                   child: SizedBox(
                     width: width,
                     child: CssView(app: _app),
@@ -185,9 +173,7 @@ final class CasePage {
     }
     final value = answer['value'] as Answer?;
     if (value == null || value['type'] == 'same') return;
-    _workspace.views.add(
-      BridgeAppView(kind: BridgeAppViewKind.tree, text: jsonEncode(value)),
-    );
+    _workspace.views.add(BridgeAppView(kind: .tree, text: jsonEncode(value)));
   }
 
   Future<void> rest() async {
@@ -247,9 +233,7 @@ final class CasePage {
       }
     }
     if (options['hover'] ?? options['active'] case final selector?) {
-      final mouse = _mouse = await tester.createGesture(
-        kind: PointerDeviceKind.mouse,
-      );
+      final mouse = _mouse = await tester.createGesture(kind: .mouse);
       await mouse.addPointer(location: Offset(width - 1, _tall - 1));
       await mouse.moveTo(bounds(pick(selector)).center);
       await rest();
@@ -259,7 +243,7 @@ final class CasePage {
       }
     }
     if (options['focus'] case final selector?) {
-      await tester.sendKeyEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(.shiftLeft);
       input.focusOf(pick(selector)).requestFocus();
       await tester.pump();
       await rest();
@@ -296,7 +280,7 @@ final class CasePage {
     final (bytes, wide) = (await tester.runAsync(() async {
       final image = await boundary.toImage(pixelRatio: scale);
       if (Platform.environment['CSS_PICTURES'] case final folder?) {
-        final png = await image.toByteData(format: ui.ImageByteFormat.png);
+        final png = await image.toByteData(format: .png);
         final look = '${dark ? '-dark' : ''}-${scale.toInt()}x';
         File('$folder/${item.topic}-${item.name}$look.png')
             .writeAsBytesSync(png!.buffer.asUint8List());

@@ -49,7 +49,7 @@ Matrix4 matrixOf(List<Object?> functions, Size size) {
 }
 
 Matrix4 _spun(Vector3 axis, double turn) =>
-    evened(Matrix4.identity()..rotate(axis, turn));
+    evened(.identity()..rotate(axis, turn));
 
 Matrix4 evened(Matrix4 matrix) {
   final values = matrix.storage;

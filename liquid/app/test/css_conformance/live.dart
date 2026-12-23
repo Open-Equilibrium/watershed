@@ -1,4 +1,3 @@
-import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/workspace/css/css_box.dart';
@@ -7,7 +6,7 @@ import 'cases.dart';
 import 'page.dart';
 import 'worker.dart';
 
-final class LiveApps {
+final class LiveApps() {
   late AppWorker _worker;
 
   void start() {
@@ -34,12 +33,7 @@ final class LiveApps {
   }
 }
 
-final class LiveApp {
-  const LiveApp(this.tester, this.page);
-
-  final WidgetTester tester;
-  final CasePage page;
-
+final class const LiveApp(final WidgetTester tester, final CasePage page) {
   Box box(String name) => page.pick('.$name');
 
   Object? prop(String name, String prop) => box(name).props[prop];
@@ -49,7 +43,7 @@ final class LiveApp {
   String text(String name) => [
     for (final box in box(name).all)
       for (final piece in box.pieces ?? const <Piece>[])
-        if (piece.kind == PieceKind.text) piece.text,
+        if (piece.kind == .text) piece.text,
   ].join();
 
   Iterable<Box> parts(String name, String part) =>
@@ -58,7 +52,7 @@ final class LiveApp {
   Rect rect(Box box) => page.bounds(box);
 
   Future<void> tapAt(Offset at) async {
-    await tester.tapAt(at, kind: PointerDeviceKind.mouse);
+    await tester.tapAt(at, kind: .mouse);
     await rest();
   }
 

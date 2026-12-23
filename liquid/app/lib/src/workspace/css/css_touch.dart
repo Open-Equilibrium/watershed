@@ -31,28 +31,24 @@ const _untouched = {
   'table-column-group',
 };
 
-final class CssTouch {
-  CssTouch(this.input);
-
-  final CssInput input;
-  var _speed = VelocityTracker.withKind(PointerDeviceKind.touch);
+final class CssTouch(final CssInput input) {
+  var _speed = VelocityTracker.withKind(.touch);
   int? _finger;
   Box? _hit;
-  Offset _from = Offset.zero;
-  Offset _at = Offset.zero;
+  Offset _from = .zero;
+  Offset _at = .zero;
   bool _far = false;
   bool _drives = false;
   bool _yields = false;
   Axis? _lock;
-  Offset _strayed = Offset.zero;
+  Offset _strayed = .zero;
   Set<String> _ways = _all;
   Box? _area;
   Drag? _page;
 
   bool get far => _far;
 
-  bool pans(PointerEvent event) =>
-      _drives && event.kind == PointerDeviceKind.touch;
+  bool pans(PointerEvent event) => _drives && event.kind == .touch;
 
   bool wins(int pointer) => _drives && !_yields && pointer == _finger;
 
@@ -61,7 +57,7 @@ final class CssTouch {
     _hit = hit;
     _from = _at = event.position;
     _far = false;
-    _speed = VelocityTracker.withKind(PointerDeviceKind.touch)
+    _speed = VelocityTracker.withKind(.touch)
       ..addPosition(event.timeStamp, event.position);
     input.scrolls.halt();
   }
@@ -92,11 +88,11 @@ final class CssTouch {
         : (by.dy > 0 ? 'up' : 'down');
     if (!_ways.contains(way)) return;
     _drives = true;
-    _strayed = Offset.zero;
+    _strayed = .zero;
     _lock = tall > wide * _steep
-        ? Axis.vertical
+        ? .vertical
         : wide > tall * _steep
-        ? Axis.horizontal
+        ? .horizontal
         : null;
     _at = event.position;
     input.cancel(event);
@@ -132,20 +128,20 @@ final class CssTouch {
     final lock = _lock;
     if (lock == null) return by;
     _strayed += by;
-    final (on, off) = lock == Axis.vertical
+    final (on, off) = lock == .vertical
         ? (_strayed.dy, _strayed.dx)
         : (_strayed.dx, _strayed.dy);
     if (off.abs() > _strays) {
       _lock = null;
     } else if (on.abs() > _strays) {
-      _strayed = Offset.zero;
+      _strayed = .zero;
     }
     return _on(lock, by);
   }
 
   static Offset _on(Axis? lock, Offset by) => switch (lock) {
-    Axis.vertical => Offset(0, by.dy),
-    Axis.horizontal => Offset(by.dx, 0),
+    .vertical => Offset(0, by.dy),
+    .horizontal => Offset(by.dx, 0),
     null => by,
   };
 
@@ -198,17 +194,15 @@ final class CssTouch {
   }
 }
 
-class FingerRecognizer extends OneSequenceGestureRecognizer {
-  FingerRecognizer(this.wins)
-    : super(supportedDevices: const {PointerDeviceKind.touch});
-
-  final bool Function(int pointer) wins;
+class FingerRecognizer(final bool Function(int pointer) wins)
+    extends OneSequenceGestureRecognizer {
+  this : super(supportedDevices: const {.touch});
 
   @override
   void handleEvent(PointerEvent event) {
-    if (wins(event.pointer)) resolve(GestureDisposition.accepted);
+    if (wins(event.pointer)) resolve(.accepted);
     if (event is PointerUpEvent || event is PointerCancelEvent) {
-      resolve(GestureDisposition.rejected);
+      resolve(.rejected);
       stopTrackingPointer(event.pointer);
     }
   }

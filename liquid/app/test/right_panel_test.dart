@@ -4,7 +4,6 @@ import 'dart:ui' show AppExitResponse;
 import 'package:flterm/flterm.dart' show TerminalView;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/chat_view.dart';
@@ -45,7 +44,7 @@ void main() {
     final chat = await showChat(tester);
     await chat.togglePanel();
     expectOne(_launcher);
-    await key(tester, LogicalKeyboardKey.keyF);
+    await key(tester, .keyF);
     expect(tabs(tester), ['[Files]']);
     expectOne(find.byType(FilesPanel));
 
@@ -58,9 +57,9 @@ void main() {
     await tap(tester, find.bySemanticsLabel('Close Files'));
     expectNone(_panel);
     await chat.togglePanel();
-    await key(tester, LogicalKeyboardKey.arrowDown);
-    await key(tester, LogicalKeyboardKey.arrowDown);
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .arrowDown);
+    await key(tester, .arrowDown);
+    await key(tester, .enter);
     expect(tabs(tester), ['[Terminal 1]']);
   });
 
@@ -91,11 +90,37 @@ void main() {
     for (final label in ['Browser', 'Diff', 'Files']) {
       await chat.openPanel(label);
     }
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyDownEvent(.shiftLeft);
     await tap(tester, chat.tab('Diff'));
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
-    await chat.press(LogicalKeyboardKey.keyW);
+    await tester.sendKeyUpEvent(.shiftLeft);
+    await chat.press(.keyW);
     expect(tabs(tester), ['[Browser]']);
+  });
+
+  testWidgets('dragging one of several picked tabs moves them all, and '
+      'dragging another one lets go of them', (tester) async {
+    final chat = await showChat(tester);
+    for (final label in ['Browser', 'Diff', 'Files', 'Linked items']) {
+      await chat.openPanel(label);
+    }
+    await tap(tester, chat.tab('Diff'));
+    await tester.sendKeyDownEvent(.shiftLeft);
+    await tap(tester, chat.tab('Browser'));
+    await tester.sendKeyUpEvent(.shiftLeft);
+
+    Future<void> drag(String tab, String onto) async {
+      final from = tester.getCenter(chat.tab(tab));
+      final by = tester.getCenter(chat.tab(onto)) - from;
+      await tester.timedDragFrom(from, by, const Duration(milliseconds: 200));
+      await tester.pumpAndSettle();
+    }
+
+    await drag('Diff', 'Linked items');
+    expect(tabs(tester), ['Files', 'Linked items', 'Browser', '[Diff]']);
+    await drag('Files', 'Linked items');
+    expect(tabs(tester), ['Linked items', '[Files]', 'Browser', 'Diff']);
+    await chat.press(.keyW);
+    expect(tabs(tester), hasLength(3));
   });
 
   testWidgets('⌘W in a terminal asks before it ends the shell, and with the '
@@ -106,18 +131,18 @@ void main() {
     final terminal = tester.widget<TerminalView>(find.byType(TerminalView));
     expect(terminal.focusNode!.hasFocus, isTrue);
 
-    await chat.press(LogicalKeyboardKey.keyW);
+    await chat.press(.keyW);
     expectOne(find.text('Close terminal "Terminal 1"?'));
     await tap(tester, find.text('Cancel'));
     expectOne(find.byType(TerminalView));
     expect(chat.session.calls, isNot(contains('terminal close term-1')));
 
-    await chat.press(LogicalKeyboardKey.keyW);
+    await chat.press(.keyW);
     await tap(tester, find.text('Close terminal'));
     expect(chat.session.calls, contains('terminal close term-1'));
     expect(tabs(tester), ['[Diff]']);
     await tap(tester, chat.composer);
-    await chat.press(LogicalKeyboardKey.keyW);
+    await chat.press(.keyW);
     expectNone(find.byType(ChatView));
   });
 
@@ -144,14 +169,14 @@ void main() {
     chat.session.emitTerminal(
       'term-1',
       const BridgeTerminalEvent(
-        kind: BridgeTerminalKind.output,
+        kind: .output,
         text: '\x1b[>1u',
         status: '',
         hasRunningSubprocess: true,
       ),
     );
     await tester.pumpAndSettle();
-    await chat.press(LogicalKeyboardKey.keyW);
+    await chat.press(.keyW);
     expectOne(find.text('Close terminal "Terminal 1"?'));
     expect(chat.session.calls, isNot(contains(startsWith('terminal write'))));
   });
@@ -305,7 +330,7 @@ void main() {
     chat.session.emitTerminal(
       'term-1',
       const BridgeTerminalEvent(
-        kind: BridgeTerminalKind.exited,
+        kind: .exited,
         text: '',
         status: '',
         hasRunningSubprocess: false,
@@ -318,12 +343,12 @@ void main() {
   testWidgets('⌘D shows Diff, brings it to the front and then hides the '
       'panel', (tester) async {
     final chat = await showChat(tester);
-    await chat.press(LogicalKeyboardKey.keyD);
+    await chat.press(.keyD);
     await chat.openPanel('Files');
     expectNone(find.byType(DiffView));
-    await chat.press(LogicalKeyboardKey.keyD);
+    await chat.press(.keyD);
     expect(tabs(tester), ['[Diff]', 'Files']);
-    await chat.press(LogicalKeyboardKey.keyD);
+    await chat.press(.keyD);
     expectNone(_panel);
   });
 
@@ -332,10 +357,10 @@ void main() {
     final chat = await showChat(tester);
     await chat.type('Half a thought');
     final whole = tester.getSize(chat.header).width;
-    await chat.press(LogicalKeyboardKey.keyE, option: true);
+    await chat.press(.keyE, option: true);
     expect(tester.getSize(_panel).width, whole);
     expectOne(_launcher);
-    await key(tester, LogicalKeyboardKey.keyF);
+    await key(tester, .keyF);
     expect(tester.getSize(_panel).width, whole);
     await tap(tester, find.byTooltip('Restore panel size'));
     expect(tester.getSize(_panel).width, lessThan(whole));
@@ -371,11 +396,11 @@ void main() {
     expectOne(find.byTooltip('Maximize panel'));
 
     await maximize('Files');
-    await chat.press(LogicalKeyboardKey.keyL);
+    await chat.press(.keyL);
     expect(chat.composerFocused, isTrue, reason: 'asked for');
 
     await maximize('Files');
-    await chat.press(LogicalKeyboardKey.keyW);
+    await chat.press(.keyW);
     expectNone(_panel);
     expect(chat.composerFocused, isTrue, reason: 'closed');
   });
@@ -388,18 +413,18 @@ void main() {
       for (final pane in find.byType(TerminalView).evaluate())
         tester.getRect(find.byWidget(pane.widget)),
     ];
-    await chat.press(LogicalKeyboardKey.keyD);
+    await chat.press(.keyD);
     expectOne(find.text('Side by side'));
     expect(panes(), hasLength(2));
     expect(panes().last.left, greaterThanOrEqualTo(panes().first.right));
     expect(tabs(tester), ['[Terminal 2]']);
 
-    await chat.press(LogicalKeyboardKey.keyD, shift: true);
+    await chat.press(.keyD, shift: true);
     expectOne(find.text('Stacked'));
     expect(panes().last.top, greaterThanOrEqualTo(panes().first.bottom));
 
-    await chat.press(LogicalKeyboardKey.keyD);
-    await chat.press(LogicalKeyboardKey.keyD);
+    await chat.press(.keyD);
+    await chat.press(.keyD);
     expect(panes(), hasLength(4));
     expect(
       find.byTooltip('Split Terminal Vertically (max 4 per group)'),
@@ -410,7 +435,7 @@ void main() {
     await tap(tester, find.text('Close terminal'));
     expect(panes(), hasLength(3));
 
-    await chat.press(LogicalKeyboardKey.keyN);
+    await chat.press(.keyN);
     expect(tabs(tester), ['Terminal 4', '[Terminal 2]']);
     expect(chat.session.calls, isNot(contains('terminal close term-1')));
   });
@@ -422,14 +447,14 @@ void main() {
     chat.session.emitTerminal(
       'term-1',
       const BridgeTerminalEvent(
-        kind: BridgeTerminalKind.output,
+        kind: .output,
         text: 'error one\r\nfine\r\nerror two\r\n',
         status: '',
         hasRunningSubprocess: false,
       ),
     );
     await tester.pumpAndSettle();
-    await chat.press(LogicalKeyboardKey.keyF);
+    await chat.press(.keyF);
     final field = find.byKey(const Key('document find field'));
     expect(
       tester.widget<TextField>(field).decoration!.hintText,

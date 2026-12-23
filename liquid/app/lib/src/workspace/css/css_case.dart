@@ -73,7 +73,7 @@ String _greek(String word) {
   final out = StringBuffer();
   var toned = false;
   for (final code in word.runes) {
-    final char = _upper(String.fromCharCode(code), 'el');
+    final char = _upper(.fromCharCode(code), 'el');
     final plain = _plain[char];
     out.write(toned ? _dotted[char] ?? plain ?? char : plain ?? char);
     toned = plain != null && plain.length == 1 && 'ΑΕΟΥ'.contains(plain);
@@ -84,7 +84,7 @@ String _greek(String word) {
 String inUpper(String text, String? language) {
   final speaks = _speaks(language);
   String each(String text) =>
-      [for (final code in text.runes) _upper(String.fromCharCode(code), speaks)]
+      [for (final code in text.runes) _upper(.fromCharCode(code), speaks)]
           .join();
   if (speaks != 'el') return each(text);
   return text.splitMapJoin(

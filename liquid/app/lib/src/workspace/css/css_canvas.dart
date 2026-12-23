@@ -49,32 +49,29 @@ final _plain = CssStyle(const {
   'font-family': ['sans-serif'],
 });
 
-final class _State {
-  _State(this.font);
-
-  CssStyle font;
+final class _State(var CssStyle font) {
   Paint fill = Paint()..color = const Color(0xff000000);
   Paint stroke = Paint()
     ..color = const Color(0xff000000)
-    ..style = PaintingStyle.stroke
+    ..style = .stroke
     ..strokeWidth = 1
     ..strokeMiterLimit = 10;
   double alpha = 1;
   double blur = 0;
   Color shadow = const Color(0x00000000);
-  BlendMode blend = BlendMode.srcOver;
+  BlendMode blend = .srcOver;
   String align = 'start';
   String baseline = 'alphabetic';
   List<double> dashes = const [];
 
-  Matrix4 matrix = Matrix4.identity();
+  Matrix4 matrix = .identity();
   List<Path> clips = const [];
 
   _State copy() => _State(font)
     ..matrix = matrix.clone()
     ..clips = clips
-    ..fill = Paint.from(fill)
-    ..stroke = Paint.from(stroke)
+    ..fill = .from(fill)
+    ..stroke = .from(stroke)
     ..alpha = alpha
     ..blur = blur
     ..shadow = shadow
@@ -84,10 +81,7 @@ final class _State {
     ..dashes = dashes;
 }
 
-final class Replay {
-  Replay(this._ink);
-
-  AppInk _ink;
+final class Replay(var AppInk _ink) {
   List<Object?> _list = const [];
   late Canvas _canvas;
   final _stack = <_State>[];
@@ -154,19 +148,16 @@ final class Replay {
 
   void _drawn(Paint source, void Function(Paint paint) draw) {
     _inked = true;
-    _isolated |= _state.blend != BlendMode.srcOver;
+    _isolated |= _state.blend != .srcOver;
     if (_state.blur > 0 && _state.shadow.a > 0) {
       draw(
-        Paint.from(source)
+        .from(source)
           ..shader = null
           ..color = _state.shadow.withValues(
             alpha: _state.shadow.a * _state.alpha,
           )
           ..blendMode = _state.blend
-          ..maskFilter = MaskFilter.blur(
-            BlurStyle.normal,
-            soft(_state.blur) / 2,
-          ),
+          ..maskFilter = .blur(.normal, soft(_state.blur) / 2),
       );
     }
     draw(_ready(source));
@@ -205,7 +196,7 @@ final class Replay {
                 (line[2] + (line[5] - line[2]) * place) /
                     math.max(line[5], 1e-3),
             ],
-            TileMode.clamp,
+            .clamp,
             null,
             Offset(line[0], line[1]),
             0,
@@ -247,7 +238,7 @@ final class Replay {
             TextSpan(text: text, style: _lettered(style, source)),
         ],
       ),
-      textDirection: TextDirection.ltr,
+      textDirection: .ltr,
     )..layout();
     final back = switch (_state.align) {
       'center' => painter.width / 2,
@@ -255,9 +246,7 @@ final class Replay {
       _ => 0.0,
     };
     final lead = (spans.firstOrNull?.$2.letterSpacing ?? 0) / 2;
-    final base = painter.computeDistanceToActualBaseline(
-      TextBaseline.alphabetic,
-    );
+    final base = painter.computeDistanceToActualBaseline(.alphabetic);
     painter
       ..paint(_canvas, Offset(x - back - lead, y - base + _down()))
       ..dispose();
@@ -292,11 +281,7 @@ final class Replay {
       sweep %= whole;
       if (back && sweep > 0) sweep -= whole;
     }
-    final oval = Rect.fromCenter(
-      center: Offset.zero,
-      width: rx * 2,
-      height: ry * 2,
-    );
+    final oval = Rect.fromCenter(center: .zero, width: rx * 2, height: ry * 2);
     final part = Path();
     if (sweep.abs() >= whole - 1e-6) {
       part
@@ -310,9 +295,9 @@ final class Replay {
     final path = _drawing();
     if (path.getBounds().isEmpty &&
         !path.computeMetrics().iterator.moveNext()) {
-      path.addPath(placed, Offset.zero);
+      path.addPath(placed, .zero);
     } else {
-      path.extendWithPath(placed, Offset.zero);
+      path.extendWithPath(placed, .zero);
     }
   }
 
@@ -320,13 +305,12 @@ final class Replay {
     _inked = _isolated = true;
     _canvas
       ..restoreToCount(2)
-      ..drawImage(image, at, Paint()..blendMode = BlendMode.src);
+      ..drawImage(image, at, Paint()..blendMode = .src);
     image.dispose();
     _placed();
   }
 
-  static PathFillType _winding(double rule) =>
-      rule == 1 ? PathFillType.evenOdd : PathFillType.nonZero;
+  static PathFillType _winding(double rule) => rule == 1 ? .evenOdd : .nonZero;
 
   void _run() {
     var drawn = 0;
@@ -353,15 +337,15 @@ final class Replay {
           _state.baseline = '${_list[_at++]}';
         case 8:
           _state.stroke.strokeCap = switch (_list[_at++]) {
-            'round' => StrokeCap.round,
-            'square' => StrokeCap.square,
-            _ => StrokeCap.butt,
+            'round' => .round,
+            'square' => .square,
+            _ => .butt,
           };
         case 9:
           _state.stroke.strokeJoin = switch (_list[_at++]) {
-            'round' => StrokeJoin.round,
-            'bevel' => StrokeJoin.bevel,
-            _ => StrokeJoin.miter,
+            'round' => .round,
+            'bevel' => .bevel,
+            _ => .miter,
           };
         case 10:
           _state.blur = _next();
@@ -369,10 +353,10 @@ final class Replay {
           _state.shadow = Color(_list[_at++]! as int);
         case 12:
           _state.blend = switch (_list[_at++]) {
-            'lighter' => BlendMode.plus,
-            'destination-out' => BlendMode.dstOut,
-            'destination-over' => BlendMode.dstOver,
-            'source-atop' => BlendMode.srcATop,
+            'lighter' => .plus,
+            'destination-out' => .dstOut,
+            'destination-over' => .dstOver,
+            'source-atop' => .srcATop,
             final name => blendOf(name),
           };
         case 20:
@@ -395,16 +379,16 @@ final class Replay {
           _drawn(_state.fill, (paint) => _canvas.drawRect(rect, paint));
         case 26:
           _stroked(
-            Path()..addRect(Rect.fromLTWH(_next(), _next(), _next(), _next())),
+            Path()..addRect(.fromLTWH(_next(), _next(), _next(), _next())),
           );
         case 27:
           final rect = Rect.fromLTWH(_next(), _next(), _next(), _next());
           if (_inked) {
             _isolated = true;
-            _canvas.drawRect(rect, Paint()..blendMode = BlendMode.clear);
+            _canvas.drawRect(rect, Paint()..blendMode = .clear);
           }
         case 28:
-          _drawing().addRect(Rect.fromLTWH(_next(), _next(), _next(), _next()));
+          _drawing().addRect(.fromLTWH(_next(), _next(), _next(), _next()));
         case 29:
           _drawing().moveTo(_next(), _next());
         case 30:
@@ -421,16 +405,16 @@ final class Replay {
             _next(),
           );
         case 33:
-          _turned(Matrix4.translationValues(_next(), _next(), 0));
+          _turned(.translationValues(_next(), _next(), 0));
         case 34:
-          _turned(Matrix4.rotationZ(_next()));
+          _turned(.rotationZ(_next()));
         case 35:
-          _turned(Matrix4.diagonal3Values(_next(), _next(), 1));
+          _turned(.diagonal3Values(_next(), _next(), 1));
         case 40:
           final path = _drawing()..fillType = _winding(_next());
           _drawn(_state.fill, (paint) => _canvas.drawPath(path, paint));
         case 41:
-          final path = _drawing()..fillType = PathFillType.nonZero;
+          final path = _drawing()..fillType = .nonZero;
           _canvas.clipPath(path);
           _state.clips = [
             ..._state.clips,
@@ -450,9 +434,7 @@ final class Replay {
           _arc(x, y, rx, ry, turn);
         case 44:
           final rect = Rect.fromLTWH(_next(), _next(), _next(), _next());
-          _drawing().addRRect(
-            RRect.fromRectAndRadius(rect, Radius.circular(_next())),
-          );
+          _drawing().addRRect(.fromRectAndRadius(rect, .circular(_next())));
         case 45:
           _text(true);
         case 46:
@@ -468,13 +450,13 @@ final class Replay {
             _canvas.drawImageRect(
               image,
               Offset.zero & natural,
-              Rect.fromLTWH(
+              .fromLTWH(
                 x,
                 y,
                 w > 0 ? w : natural.width,
                 h > 0 ? h : natural.height,
               ),
-              _ready(Paint()..filterQuality = FilterQuality.medium),
+              _ready(Paint()..filterQuality = .medium),
             );
           }
         case 51:
@@ -500,7 +482,7 @@ final class Replay {
             _next(),
             _next(),
           );
-          _state.matrix = Matrix4.fromList([
+          _state.matrix = .fromList([
             a,
             b,
             0,

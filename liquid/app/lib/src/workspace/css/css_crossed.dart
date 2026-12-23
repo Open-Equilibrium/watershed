@@ -53,13 +53,13 @@ Object? _shaped(Object? ratio) => switch (ratio) {
 };
 
 EdgeInsets laid(EdgeInsets edges) =>
-    EdgeInsets.fromLTRB(edges.top, edges.right, edges.bottom, edges.left);
+    .fromLTRB(edges.top, edges.right, edges.bottom, edges.left);
 
 EdgeInsets stood(EdgeInsets edges) =>
-    EdgeInsets.fromLTRB(edges.bottom, edges.left, edges.top, edges.right);
+    .fromLTRB(edges.bottom, edges.left, edges.top, edges.right);
 
 Rect stoodIn(double width, Rect rect) =>
-    Rect.fromLTWH(width - rect.bottom, rect.left, rect.height, rect.width);
+    .fromLTWH(width - rect.bottom, rect.left, rect.height, rect.width);
 
 const _inner = {
   'row-gap',
@@ -131,7 +131,7 @@ Measured measureCrossed(
   final size = _compute(box, host, (
     along: known ? along : null,
     across: knownWidth >= 0 ? knownWidth : null,
-    padding: EdgeInsets.zero,
+    padding: .zero,
   ), along);
   return (
     width: size.height,

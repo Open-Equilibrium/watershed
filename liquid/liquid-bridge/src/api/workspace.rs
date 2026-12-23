@@ -244,6 +244,7 @@ pub enum BridgeQueryKind {
     Formulas,
     BlockMarkdown,
     TableDependents,
+    RowPage,
     App,
     Apps,
     Proposals,
@@ -278,6 +279,7 @@ pub struct BridgeQuery {
     pub filters: Vec<BridgeFilter>,
     pub within: Option<BridgeFilter>,
     pub group_unit: Option<BridgeGroupUnit>,
+    pub row: Option<String>,
     pub search: Option<String>,
     pub totals: Vec<BridgeFieldTotal>,
 }
@@ -479,7 +481,18 @@ pub struct BridgeHit {
     pub found: BridgeFound,
     pub id: String,
     pub page: Option<String>,
+    pub row_page: Option<BridgeRowPage>,
     pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeRowPage {
+    pub page: String,
+    pub area: String,
+    pub table: String,
+    pub row: String,
+    pub title: String,
+    pub written: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -504,6 +517,7 @@ pub struct BridgeAnswer {
     pub drawing: Option<BridgeDrawing>,
     pub database: Option<BridgeDatabase>,
     pub rows: Vec<BridgeRow>,
+    pub row_page: Option<BridgeRowPage>,
     pub groups: Vec<BridgeGroup>,
     pub hits: Vec<BridgeHit>,
     pub tables: Vec<BridgeTable>,
@@ -537,6 +551,7 @@ pub enum BridgeResourceKind {
     Apps,
     App,
     Automations,
+    Starts,
     Roles,
     Proposals,
     Reviews,

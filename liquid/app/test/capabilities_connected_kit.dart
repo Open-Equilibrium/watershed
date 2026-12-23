@@ -17,12 +17,12 @@ import 'fake_workspace.dart';
 const mine = BridgeFollows(workspace: capsArea, name: 'Studio North');
 const githubJson = '{"command":"gh","env":{"GITHUB_TOKEN":null}}';
 
-class _Workspace extends FakeWorkspace {
+class _Workspace() extends FakeWorkspace {
   @override
   Future<List<BridgeCodeReview>> capabilitiesCodeReviews() async => const [];
 }
 
-class ConnectedKit {
+class ConnectedKit() {
   late FakeCapabilities api;
   late FakeHostLinks links;
   late ConnectedCapabilities connected;
@@ -33,7 +33,7 @@ class ConnectedKit {
     Map<CapabilityBlock, Object> macBlocks = const {},
     Map<CapabilityBlock, Object>? buildBlocks,
     Size size = const Size(1400, 900),
-    Brightness brightness = Brightness.light,
+    Brightness brightness = .light,
     void Function(ConnectedKit kit)? arrange,
   }) async {
     await tester.binding.setSurfaceSize(size);

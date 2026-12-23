@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:flutter/painting.dart';
 
@@ -17,11 +16,7 @@ import 'css_value.dart';
 
 typedef _Rule = ({Box box, bool inline, List<String> lines});
 
-final class TextInk {
-  TextInk(this.shaper);
-
-  final TextShaper shaper;
-
+final class TextInk(final TextShaper shaper) {
   AppInk get ink => shaper.ink;
 
   bool _within(Box text, Part part, Box owner) => identical(
@@ -75,7 +70,7 @@ final class TextInk {
       ..save()
       ..translate(at.dx + text.size.width, at.dy)
       ..rotate(math.pi / 2);
-    paint(Offset.zero);
+    paint(.zero);
     canvas.restore();
   }
 
@@ -154,35 +149,35 @@ final class TextInk {
       canvas
         ..save()
         ..clipRect(
-          Rect.fromLTRB(
+          .fromLTRB(
             rect.left - far,
             identical(part, all.first) ? rect.top - far : rect.top,
             rect.right + far,
             identical(part, all.last) ? rect.bottom + far : rect.bottom,
           ),
         );
-      paint(Rect.fromLTWH(rect.left, rect.top - before, rect.width, wide));
+      paint(.fromLTWH(rect.left, rect.top - before, rect.width, wide));
       canvas.restore();
       return;
     }
     canvas
       ..save()
       ..clipRect(
-        Rect.fromLTRB(
+        .fromLTRB(
           identical(part, all.first) ? rect.left - far : rect.left,
           rect.top - far,
           identical(part, all.last) ? rect.right + far : rect.right,
           rect.bottom + far,
         ),
       );
-    paint(Rect.fromLTWH(rect.left - before, rect.top, wide, rect.height));
+    paint(.fromLTWH(rect.left - before, rect.top, wide, rect.height));
     canvas.restore();
   }
 
   void _inked(Canvas canvas, Offset at, Box text, Box box, BoxPart part) {
     canvas.saveLayer(null, Paint());
     stencil(canvas, at, text, within: box);
-    canvas.saveLayer(null, Paint()..blendMode = BlendMode.srcIn);
+    canvas.saveLayer(null, Paint()..blendMode = .srcIn);
     final all = [
       for (final other in text.lines!.parts)
         if (other is BoxPart && identical(text.pieces![other.piece].host, box))
@@ -228,7 +223,7 @@ final class TextInk {
     List<Piece> pieces,
     CssStyle style, [
     Color? colour,
-    Offset thrown = Offset.zero,
+    Offset thrown = .zero,
   ]) {
     if (colour == null) {
       for (final (thrown, blur, shade) in style.textShadows.reversed) {
@@ -243,7 +238,7 @@ final class TextInk {
         final space = ink.upright(canvas.getTransform());
         final paint = Paint()
           ..imageFilter = shaded(blur, space)
-          ..colorFilter = ColorFilter.mode(shade, BlendMode.srcIn);
+          ..colorFilter = .mode(shade, .srcIn);
         for (final glyph in _glyphs(part, pieces, style, thrown)) {
           final place = glyph.shift(at);
           space.even(canvas, paint, place, () {
@@ -296,12 +291,8 @@ final class TextInk {
     }
     if (found.isEmpty) return const [];
     found.sort((a, b) => a.left.compareTo(b.left));
-    Rect wider(Rect rect, double left, double right) => Rect.fromLTRB(
-      rect.left - left,
-      rect.top,
-      rect.right + right,
-      rect.bottom,
-    );
+    Rect wider(Rect rect, double left, double right) =>
+        .fromLTRB(rect.left - left, rect.top, rect.right + right, rect.bottom);
     if (!ink.spendGlows(found.length)) {
       return [wider(found.first.expandToInclude(found.last), reach, reach)];
     }
@@ -436,12 +427,7 @@ final class TextInk {
         default:
           for (final y in [rect.top, if (step > 0) rect.top + step]) {
             canvas.drawRect(
-              Rect.fromLTWH(
-                rect.left,
-                whole(y),
-                rect.width,
-                thick.floorToDouble(),
-              ),
+              .fromLTWH(rect.left, whole(y), rect.width, thick.floorToDouble()),
               Paint()..color = colour,
             );
           }
@@ -470,13 +456,13 @@ final class TextInk {
       ..saveLayer(
         traced,
         Paint()
-          ..blendMode = BlendMode.dstOut
+          ..blendMode = .dstOut
           ..colorFilter = _hard,
       )
       ..saveLayer(
         traced,
         Paint()
-          ..imageFilter = ui.ImageFilter.dilate(
+          ..imageFilter = .dilate(
             radiusX: reach.floorToDouble(),
             radiusY: tall.ceilToDouble(),
           ),
@@ -529,7 +515,7 @@ final class TextInk {
       ).inflate(solid ? slack : 0);
       (solid ? shut : open).addRect(cell);
     }
-    return Path.combine(PathOperation.difference, open, shut);
+    return Path.combine(.difference, open, shut);
   }
 
   static const _hard = ColorFilter.matrix([
@@ -559,7 +545,7 @@ final class TextInk {
       path,
       Paint()
         ..color = colour
-        ..style = PaintingStyle.stroke
+        ..style = .stroke
         ..strokeWidth = thick,
     );
   }

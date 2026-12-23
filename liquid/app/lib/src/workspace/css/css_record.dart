@@ -11,44 +11,37 @@ import 'css_upright.dart';
 
 typedef BoxClip = (Box, Offset);
 
-sealed class Entry {}
+sealed class Entry();
 
-final class Drawn extends Entry {
-  Drawn(this.picture);
+final class Drawn(final ui.Picture picture) extends Entry;
 
-  final ui.Picture picture;
-}
-
-final class Live extends Entry {
-  Live(this.box, this.at, this.clips, {this.back = false, this.front = false});
-
-  final Box box;
-  final Offset at;
-  final List<BoxClip> clips;
-  final bool back;
-  final bool front;
-}
+final class Live(
+  final Box box,
+  final Offset at,
+  final List<BoxClip> clips, {
+  final bool back = false,
+  final bool front = false,
+}) extends Entry;
 
 typedef Record = ({List<Entry> self, List<Entry> flow, Upright? space});
 
-enum Part { none, some, all }
+enum Part() {
+  none,
+  some,
+  all,
+}
 
-final class Slice {
-  Slice(this.strip, this.column);
-
-  final Box strip;
-  final int column;
-
+final class Slice(final Box strip, final int column) {
   BoxClip get band => strip.columns!.band(column);
 
   bool starts(Box box) => strip.columns!.span(strip, box).$1 == column;
 
   Part of(Box box) {
-    if (identical(box, strip)) return Part.all;
+    if (identical(box, strip)) return .all;
     final (first, last) = strip.columns!.span(strip, box);
     return switch (first <= column && column <= last) {
-      false => Part.none,
-      true => first == last ? Part.all : Part.some,
+      false => .none,
+      true => first == last ? .all : .some,
     };
   }
 }
@@ -60,17 +53,16 @@ Record recordOf(
   Slice? slice,
 ]) {
   final ink = content.ink..under = place;
-  final self = _Recorder(content, box, slice).._back(Offset.zero, box);
-  final flow = _Recorder(content, box, slice).._whole(Offset.zero, box);
+  final self = _Recorder(content, box, slice).._back(.zero, box);
+  final flow = _Recorder(content, box, slice).._whole(.zero, box);
   return (self: self._ended(), flow: flow._ended(), space: ink.leave());
 }
 
-final class _Recorder {
-  _Recorder(this._content, this._owner, this._slice);
-
-  final ContentPainter _content;
-  final Box _owner;
-  final Slice? _slice;
+final class _Recorder(
+  final ContentPainter _content,
+  final Box _owner,
+  final Slice? _slice,
+) {
   final _entries = <Entry>[];
   final _clips = <BoxClip>[];
   final _outlined = <(Box, Offset, List<BoxClip>)>[];
@@ -98,14 +90,14 @@ final class _Recorder {
   void _sliced(Box box, void Function() paint) {
     final slice = _slice;
     switch (slice?.of(box)) {
-      case Part.none:
+      case .none:
         return;
-      case Part.some:
+      case .some:
         final (band, at) = slice!.band;
         _push(band, at);
         paint();
         _pop();
-      case Part.all || null:
+      case .all || null:
         paint();
     }
   }

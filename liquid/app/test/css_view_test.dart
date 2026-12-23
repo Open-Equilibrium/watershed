@@ -1,4 +1,3 @@
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/theme/theme.dart';
@@ -137,8 +136,8 @@ void main() {
     final (_, event) = kit.workspace.sent.firstWhere((entry) => entry.$1 == 7);
     expect((event! as Map)['x'], 10);
 
-    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-    await mouse.addPointer(location: Offset.zero);
+    final mouse = await tester.createGesture(kind: .mouse);
+    await mouse.addPointer(location: .zero);
     await mouse.moveTo(origin + const Offset(110, 60));
     await tester.pump();
     final (_, style) = kit.workspace.sent.lastWhere((entry) => entry.$1 == 0);
@@ -281,8 +280,8 @@ void main() {
     ];
     await kit.show(tree, styles);
     final at = tester.getTopLeft(find.byType(CssView)) + const Offset(20, 20);
-    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-    await mouse.addPointer(location: Offset.zero);
+    final mouse = await tester.createGesture(kind: .mouse);
+    await mouse.addPointer(location: .zero);
     final before = kit.asked('style').length;
     await mouse.moveTo(at);
     await tester.pump();
@@ -293,7 +292,7 @@ void main() {
     expect(kit.asked('frame').length, greaterThan(frames.length));
     kit.answer(tree, styles);
     await tester.pump();
-    await mouse.moveTo(Offset.zero);
+    await mouse.moveTo(.zero);
     await tester.pump();
     expect(kit.asked('style'), hasLength(before + 2));
   });
@@ -411,9 +410,9 @@ void main() {
     final kit = CssKit(tester);
     Future<void> page(double height) => tester.pumpWidget(
       MaterialApp(
-        theme: liquidTheme(Brightness.light),
+        theme: liquidTheme(.light),
         home: Align(
-          alignment: Alignment.topLeft,
+          alignment: .topLeft,
           child: SizedBox(
             width: 200,
             height: height,

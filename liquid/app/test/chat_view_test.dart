@@ -16,7 +16,6 @@ import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
 import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/rust/api/thread.dart';
-import 'package:liquid/src/rust/api/workspace.dart' show BridgeTextStyle;
 import 'package:liquid/src/theme/icons.dart';
 import 'package:liquid/src/theme/look.dart';
 import 'package:liquid/src/theme/theme.dart';
@@ -30,7 +29,7 @@ final _group = find.byKey(const Key('tool group'));
 
 BridgeItem _steer(int id, {bool waiting = false}) => item(
   id,
-  BridgeItemKind.userMessage,
+  .userMessage,
   ended: true,
   steer: BridgeSteer(waiting: waiting, promoted: false),
 );
@@ -38,19 +37,17 @@ BridgeItem _steer(int id, {bool waiting = false}) => item(
 List<BridgePasted> _boldMarkdown(String text) => [
   for (final paragraph in text.split('\n\n'))
     BridgePasted(
-      kind: BridgePastedKind.paragraph,
+      kind: .paragraph,
       paragraph: BridgeParagraph(
         id: '',
-        style: BridgeTextStyle.paragraph,
+        style: .paragraph,
         indent: 0,
         runs: [
           for (final (index, part) in paragraph.split('**').indexed)
             if (part.isNotEmpty)
               BridgeRun(
                 text: part,
-                marks: [
-                  if (index.isOdd) const BridgeMark(kind: BridgeMarkKind.bold),
-                ],
+                marks: [if (index.isOdd) const BridgeMark(kind: .bold)],
               ),
         ],
       ),
@@ -176,9 +173,9 @@ void main() {
       tester,
       clock: () => now,
       transcript: [
-        said(11, BridgeItemKind.userMessage, at(20, 9)),
-        said(12, BridgeItemKind.assistantMessage, at(21, 8)),
-        said(13, BridgeItemKind.assistantMessage, at(21, 10)),
+        said(11, .userMessage, at(20, 9)),
+        said(12, .assistantMessage, at(21, 8)),
+        said(13, .assistantMessage, at(21, 10)),
       ],
     );
     for (final time in ['yesterday at 09:00', '08:00', '10:00']) {
@@ -249,13 +246,13 @@ void main() {
       turns: [runningTurn(1)],
     );
     await chat.emit(
-      BridgeEventKind.itemStarted,
+      .itemStarted,
       turn: 1,
       item: commandItem(3, 'npm test', ended: false),
     );
     expectOne(find.byIcon(LucideIcons.loader));
     await chat.emit(
-      BridgeEventKind.itemCompleted,
+      .itemCompleted,
       turn: 1,
       item: commandItem(3, 'npm test', stopped: true),
     );
@@ -278,7 +275,7 @@ void main() {
       ],
     );
     expectOne(find.text('Steer · waiting to be read'));
-    await chat.emit(BridgeEventKind.itemUpdated, turn: 1, item: _steer(12));
+    await chat.emit(.itemUpdated, turn: 1, item: _steer(12));
     expectOne(find.text('Steer'));
     expectNone(find.text('Steer · waiting to be read'));
   });
@@ -293,7 +290,7 @@ void main() {
           userMessage(1, 'Run the checks'),
           command(11, 1, 'npm test', stopped: true),
           chatItem(
-            item(31, BridgeItemKind.systemNotice, ended: true, warning: true),
+            item(31, .systemNotice, ended: true, warning: true),
             1,
             'Rate limit reached',
           ),
@@ -449,11 +446,11 @@ void main() {
         chatItem(
           item(
             1,
-            BridgeItemKind.taskList,
+            .taskList,
             steps: [
-              step('Plan research', BridgeStepStatus.completed),
-              step('Explore', BridgeStepStatus.running),
-              step('Write report', BridgeStepStatus.pending),
+              step('Plan research', .completed),
+              step('Explore', .running),
+              step('Write report', .pending),
             ],
           ),
           1,
@@ -483,14 +480,14 @@ void main() {
     chat.session.renderPages['thread-1-abc-html'] = '<p>Sales</p>';
     BridgeItem tool({BridgeHtmlRender? render, String? sent}) => item(
       sent == null ? 7 : 8,
-      BridgeItemKind.dynamicToolCall,
+      .dynamicToolCall,
       render: render,
       sent: sent,
     );
-    await chat.emit(BridgeEventKind.itemStarted, turn: 1, item: tool());
+    await chat.emit(.itemStarted, turn: 1, item: tool());
     expectNone(find.text('<p>Sales</p>'));
     await chat.emit(
-      BridgeEventKind.itemUpdated,
+      .itemUpdated,
       item: tool(
         render: const BridgeHtmlRender(
           attachmentId: 'thread-1-abc-html',
@@ -504,7 +501,7 @@ void main() {
     expectOne(find.text('<p>Sales</p>'));
 
     await chat.emit(
-      BridgeEventKind.itemStarted,
+      .itemStarted,
       turn: 1,
       item: tool(sent: 'Here is the draft you asked for.'),
     );
@@ -521,15 +518,15 @@ void main() {
     final comfortable = composer();
     Future<void> widen(ChatWidth width) => tester.pumpWidget(
       MaterialApp(
-        theme: liquidTheme(Brightness.light, Look(chatWidth: width)),
+        theme: liquidTheme(.light, Look(chatWidth: width)),
         home: Scaffold(body: AgentShell(state: chat.state)),
       ),
     );
-    await widen(ChatWidth.wide);
+    await widen(.wide);
     await tester.pumpAndSettle();
     final wide = composer();
     expect(wide, greaterThan(comfortable));
-    await widen(ChatWidth.full);
+    await widen(.full);
     await tester.pumpAndSettle();
     expect(composer(), greaterThanOrEqualTo(wide));
     expect(tester.takeException(), isNull);
