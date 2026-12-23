@@ -322,7 +322,23 @@ class FakeWorkspace() with WholeReaders implements LiquidWorkspace {
     required String thread,
   }) async {
     startCalls.add('send $start');
-    return _setStart(start, {.ready, .sending}, .sending, thread: thread);
+    final other = _startOf(start)?.thread != thread;
+    return _setStart(
+      start,
+      {.ready, if (!other) .sending},
+      .sending,
+      thread: thread,
+    );
+  }
+
+  @override
+  Future<bool> unsendStart({
+    required String start,
+    required String thread,
+  }) async {
+    startCalls.add('unsend $start');
+    if (_startOf(start)?.thread != thread) return false;
+    return _setStart(start, {.sending}, .ready);
   }
 
   @override

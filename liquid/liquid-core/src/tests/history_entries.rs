@@ -85,7 +85,7 @@ fn the_history_tells_what_reading_all_of_it_tells() {
     let (mut undone, mut kept, mut cut, mut refused) = (0, 0, 0, 0);
     for seed in 100..110 {
         let mut wander = Wander::new(seed);
-        for step in 0..120 {
+        for step in 0..150 {
             wander.step();
             let all = wander.here.store.inner.history(None, usize::MAX).unwrap();
             let query = EntryQuery {

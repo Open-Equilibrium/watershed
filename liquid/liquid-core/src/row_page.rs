@@ -351,7 +351,10 @@ impl<S: Store> Workspace<S> {
             let Document::Table(table) = document else {
                 continue;
             };
-            let (_, index) = self.database_index(table)?;
+            let index = match self.database_index(table) {
+                Err(Error::NotFound) => continue,
+                found => found?.1,
+            };
             let found = match parts.get(document) {
                 Some(Part::Rows { rows, .. }) => {
                     let named = index.named(rows).into_iter();
