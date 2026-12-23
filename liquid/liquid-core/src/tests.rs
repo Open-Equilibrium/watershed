@@ -3544,6 +3544,7 @@ fn varied() -> Varied {
             place: Place::Last,
             group: None,
             from: None,
+            sub: None,
         },
         Mutation::AddRow {
             block: costs.clone(),

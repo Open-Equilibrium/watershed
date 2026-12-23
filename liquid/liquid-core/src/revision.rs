@@ -659,6 +659,9 @@ impl<S: Store> Workspace<S> {
                 | Mutation::SetTabFilter { page: on, .. }
                 | Mutation::SetTabTotal { page: on, .. }
                 | Mutation::SetTabFolded { page: on, .. }
+                | Mutation::SetTabSubGroup { page: on, .. }
+                | Mutation::SetTabSubFolded { page: on, .. }
+                | Mutation::SetTabLimit { page: on, .. }
                 | Mutation::MoveTab { page: on, .. }
                 | Mutation::RemoveTab { page: on, .. }
                 | Mutation::RenameView { page: on, .. }

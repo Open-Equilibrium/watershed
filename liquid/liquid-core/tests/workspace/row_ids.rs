@@ -1009,6 +1009,7 @@ fn every_way_back_to_the_field_finds_its_numbers_and_a_prefix_of_its_own() {
                 place: Place::First,
                 group: None,
                 from: None,
+                sub: None,
             };
             from_elsewhere(&mut t.w, moved);
             if taken {
@@ -1043,6 +1044,7 @@ fn numbers_start_over_only_when_the_field_was_undone() {
         place: Place::First,
         group: None,
         from: None,
+        sub: None,
     };
     apply(&mut t.w, moved.clone()).unwrap();
     give_ids(&mut t.w, &t.table, "APP");
@@ -1224,6 +1226,7 @@ impl Model {
                 place: Place::First,
                 group: None,
                 from: None,
+                sub: None,
             }),
             6 => row(dice).map(|row| Mutation::RemoveRow { block, row }),
             7 => id.map(|field| Mutation::RemoveField {

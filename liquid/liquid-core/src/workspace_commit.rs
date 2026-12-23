@@ -71,24 +71,21 @@ pub(crate) fn trigger(
             }
             | Mutation::SetFirstCell {
                 block, row, field, ..
-            }
-            | Mutation::MoveRow {
-                block,
-                row,
-                group: Some((field, _)),
-                ..
-            }
-            | Mutation::MoveViewRow {
-                block,
-                row,
-                group: Some((field, _)),
-                ..
             },
             _,
         ) => vec![(
             crate::Trigger::FieldChanged(block.clone(), field.clone()),
             row.clone(),
         )],
+        (Mutation::MoveRow { block, row, .. } | Mutation::MoveViewRow { block, row, .. }, _) => {
+            let fields = mutation.regrouped().into_iter();
+            fields
+                .map(|(field, ..)| {
+                    let changed = crate::Trigger::FieldChanged(block.clone(), field.clone());
+                    (changed, row.clone())
+                })
+                .collect()
+        }
         _ => Vec::new(),
     }
 }

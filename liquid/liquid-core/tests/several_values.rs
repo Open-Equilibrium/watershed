@@ -140,6 +140,7 @@ impl Tickets {
             place: Place::Last,
             group: Some((self.labels.clone(), to)),
             from: Some(from),
+            sub: None,
         };
         apply(&mut self.w, drag).map(|_| ())
     }
@@ -727,6 +728,7 @@ impl Both {
             place: Place::First,
             group: Some((self.topic.clone(), to)),
             from: Some(from),
+            sub: None,
         };
         apply(&mut self.t.w, moved).unwrap();
     }
