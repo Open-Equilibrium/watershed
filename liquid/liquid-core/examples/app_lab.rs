@@ -83,6 +83,7 @@ impl Bench {
             area,
             parent: None,
             title: "Draft".into(),
+            table: None,
         };
         let Some(Created::Page(page)) = Self::apply(&mut workspace, page)? else {
             return Err("no Page".into());

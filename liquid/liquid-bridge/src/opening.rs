@@ -101,7 +101,7 @@ fn sweep_staging(dir: &Path, keep: Option<&Path>) {
     }
 }
 
-fn installed_app_runtime() -> Result<AppRuntime, Error> {
+pub(crate) fn installed_app_runtime() -> Result<AppRuntime, Error> {
     let executable = std::env::current_exe().map_err(|error| Error::App(error.to_string()))?;
     app_runtime_beside(&executable)
 }
@@ -196,7 +196,9 @@ impl LiquidWorkspace {
         };
         let mut workspace = opened.map_err(message)?;
         workspace.set_app_runtime_source(runtime);
-        Ok(Self::around(Inner::new(workspace, Some(lock)), false))
+        let opened = Self::around(Inner::new(workspace, Some(lock)), false);
+        crate::tidy::start(&opened.inner).ok();
+        Ok(opened)
     }
 
     pub(crate) fn version(documents: Vec<(Document, Vec<u8>)>) -> Result<LiquidWorkspace, String> {

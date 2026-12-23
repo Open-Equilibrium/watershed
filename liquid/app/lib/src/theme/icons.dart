@@ -68,6 +68,7 @@ abstract final class LucideIcons() {
   static const filePlus = IconData(0xe0c9, fontFamily: _family);
   static const clipboardCopy = IconData(0xe225, fontFamily: _family);
   static const text = IconData(0xe185, fontFamily: _family);
+  static const barcode = IconData(0xe533, fontFamily: _family);
   static const hash = IconData(0xe0ef, fontFamily: _family);
   static const circleChevronDown = IconData(0xe4dd, fontFamily: _family);
   static const calendar = IconData(0xe063, fontFamily: _family);

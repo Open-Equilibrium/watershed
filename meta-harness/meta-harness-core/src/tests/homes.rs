@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use serde_json::json;
 
 use super::{Dir, put, read};
-use crate::config::{Blocks, Homes, McpServer, provider_instances};
+use crate::config::{Blocks, Homes, McpServer, provider_instances, sign_out_codex};
 
 fn blocks() -> Blocks {
     Blocks {
@@ -277,16 +277,21 @@ fn an_edit_writes_only_the_skill_it_changes_and_mends_what_was_changed_by_hand()
     let first = homes.codex.join("skills/first");
     put(first.join("notes/a.md"), "by hand");
     put(homes.claude.join("skills/first/extra.md"), "by hand");
+    let left = homes.claude.join("skills/second/scripts/old");
+    std::fs::create_dir_all(&left).unwrap();
     std::fs::remove_dir_all(homes.claude.join("skills/third")).unwrap();
     write(&homes, &wanted, &dir);
     assert_eq!(read(&first.join("notes/a.md")), "a");
     assert!(first.join("agents/openai.yaml").exists());
     assert!(!homes.claude.join("skills/first/extra.md").exists());
+    assert!(!left.exists(), "a folder the skill does not name goes");
     assert_eq!(read(&homes.claude.join("skills/third/notes/a.md")), "a");
 
     wanted.skills.remove("third");
     assert_eq!(rewritten(&wanted).len(), 2);
-    assert!(!homes.claude.join("skills/third").exists());
+    for home in [&homes.claude, &homes.codex] {
+        assert!(!home.join("skills/third").exists());
+    }
 }
 
 #[cfg(target_os = "linux")]
@@ -459,4 +464,46 @@ fn a_write_that_cannot_replace_its_file_leaves_no_temporary_file() {
         .filter(|name| name.to_string_lossy().ends_with(".meta-harness-tmp"))
         .collect();
     assert!(leftover.is_empty(), "{leftover:?}");
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_sign_out_of_codex_ends_the_login_it_shares_with_the_person() {
+    let dir = Dir::new();
+    let homes = Homes::under(&dir.join("meta"));
+    let person = dir.join("person");
+    let (own, linked) = (person.join("auth.json"), homes.codex.join("auth.json"));
+    put(&own, "login");
+    write(&homes, &Blocks::default(), &dir);
+    let codex_signs_out = |answer: Result<(), String>| {
+        let linked = linked.clone();
+        async move {
+            std::fs::remove_file(linked).unwrap();
+            answer
+        }
+    };
+
+    let failed = sign_out_codex(
+        &homes.codex,
+        &person,
+        codex_signs_out(Err("offline".to_owned())),
+    )
+    .await;
+    assert_eq!(failed, Err("offline".to_owned()));
+    assert_eq!(read(&linked), "login");
+
+    sign_out_codex(&homes.codex, &person, codex_signs_out(Ok(())))
+        .await
+        .unwrap();
+    assert!(!own.exists());
+    std::fs::write(&linked, "next login").unwrap();
+    assert_eq!(read(&own), "next login");
+
+    std::fs::remove_file(&linked).unwrap();
+    std::fs::write(&linked, "a login of its own").unwrap();
+    sign_out_codex(&homes.codex, &person, codex_signs_out(Ok(())))
+        .await
+        .unwrap();
+    assert_eq!(read(&own), "next login");
+    assert!(!linked.exists());
 }

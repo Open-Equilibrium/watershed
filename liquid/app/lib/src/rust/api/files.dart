@@ -9,7 +9,7 @@ import 'git.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `download_name`, `first_free`, `last_part`, `mark_from_outside`, `publish`, `save_contents`, `save_download`, `save_in`, `split_name`, `write_new`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeContentMatch {
   final String path;
@@ -126,6 +126,24 @@ class BridgeFileListing {
           runtimeType == other.runtimeType &&
           entries == other.entries &&
           truncated == other.truncated;
+}
+
+class BridgeFilePart {
+  final PlatformInt64 size;
+  final Uint8List bytes;
+
+  const BridgeFilePart({required this.size, required this.bytes});
+
+  @override
+  int get hashCode => size.hashCode ^ bytes.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeFilePart &&
+          runtimeType == other.runtimeType &&
+          size == other.size &&
+          bytes == other.bytes;
 }
 
 class BridgeFileShell {

@@ -55,6 +55,32 @@ extension _ValueEditing on _AutomationEditorState {
     _ => '',
   };
 
+  Token _values(
+    String key,
+    BridgeField field,
+    BridgeCell? value,
+    String none,
+    ValueChanged<BridgeCell> onSet,
+  ) {
+    final held = heldValues(value);
+    final names = [
+      for (final option in field.options)
+        if (held.contains(option.id)) option.name,
+    ];
+    return Token(
+      name: key,
+      label: names.isEmpty ? none : names.join(', '),
+      choices: [
+        for (final option in field.options)
+          (
+            option.name,
+            held.contains(option.id),
+            () => onSet(toggledValue(field, value, option.id)),
+          ),
+      ],
+    );
+  }
+
   Widget _value(
     String key,
     BridgeField? field,
@@ -64,6 +90,8 @@ extension _ValueEditing on _AutomationEditorState {
   }) {
     if (field == null) return const SizedBox.shrink();
     switch (field.kind) {
+      case .select when _holdsSeveral(field):
+        return _values(key, field, value, clear ? 'empty' : 'an option', onSet);
       case .select:
         return Token(
           name: key,

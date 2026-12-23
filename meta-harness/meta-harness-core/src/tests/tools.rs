@@ -188,7 +188,11 @@ async fn only_a_server_some_set_limits_starts_through_the_relay() {
         home: "/data".into(),
     };
     let t3 = T3::empty().await;
-    let (client, homes, tools) = (t3.fake.client().await, homes(&fixture), Tools::new(relay));
+    let (client, homes, tools) = (
+        t3.fake.client().await,
+        homes(&fixture),
+        Tools::new(relay, Default::default()),
+    );
     let set = |limited: &[&str]| {
         let limit = |name: &&str| ((*name).to_owned(), ToolChoice::ReadOnly);
         let hiring = CapabilitySet {
@@ -541,7 +545,7 @@ async fn a_push_t3_refuses_reports_failed_without_a_value_and_is_tried_again() {
 
     t3.refuse(false);
     tokio::select! {
-        () = tools.retry(Duration::from_millis(10), || tools.push(store, &homes, &client)) => {}
+        () = tools.keep(Duration::from_millis(10), || tools.look(store, &homes, &client)) => {}
         () = until("a retried push".to_owned(), || tools.outcome().failure.is_none()) => {}
     }
     assert_eq!(tools.outcome().mark(report.clone(), true), report);

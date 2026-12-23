@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../after_build.dart';
 import '../menu.dart';
+import '../rust/api/markdown.dart' show BridgePasted;
 import '../rust/api/section.dart';
 import '../rust/api/workspace.dart';
 import '../shortcuts/keymap.dart';
@@ -17,10 +19,13 @@ import 'explorer.dart' show untitled;
 import 'formula_field.dart';
 import 'formula_references.dart';
 import 'formula_text.dart';
+import 'history_dialog.dart' show LiveFocusNode;
+import 'kept_read.dart';
 import 'media_block.dart';
 import 'page_block.dart';
 import 'page_views.dart';
 import 'paste.dart';
+import 'row_offer.dart';
 import 'section/section_editor.dart';
 import 'section/section_links.dart';
 import 'section/section_model.dart';
@@ -28,6 +33,8 @@ import 'section/section_outline.dart';
 import 'slash_commands.dart';
 import 'table_pickers.dart';
 import 'workspace_state.dart';
+
+const readBackPause = Duration(milliseconds: 400);
 
 typedef _Write = Future<void> Function(String block, String view);
 
@@ -50,7 +57,7 @@ class SectionBlockState()
   late final model = SectionModel(const [], send: _send);
   var _onFirstLine = false;
   final _editor = GlobalKey<SectionEditorState>();
-  final _focus = FocusNode(debugLabel: 'Section');
+  final _focus = LiveFocusNode(debugLabel: 'Section');
 
   String? _block;
   Caret? _wanted;
@@ -61,10 +68,14 @@ class SectionBlockState()
   var _chain = EditChain();
   final _loads = ValueNotifier<int>(0);
   int _reads = 0;
-  bool _missed = false;
+  int _announced = 0;
+  int? _shown;
+  Timer? _pause;
 
   BlockWatch? _changes;
+  KeptRead<BridgeParagraph>? _kept;
 
+  final _rows = GlobalKey<RowOfferState>();
   final _menu = OverlayPortalController();
   final _formulaCard = OverlayPortalController();
   final _formulaShown = ValueNotifier<_FormulaEdit?>(null);
@@ -85,6 +96,7 @@ class SectionBlockState()
     _adopt(widget.view);
     model.addListener(_offer);
     model.addListener(_edited);
+    _state.finishing.add(model.settle);
     widget.views.caret.addListener(_takeCaret);
     widget.views.state.pendingPlacementsDropped.addListener(_forgetPending);
     widget.views.ready.addListener(_readied);
@@ -108,19 +120,49 @@ class SectionBlockState()
   void _follow(String block) {
     _block = block;
     _changes?.dispose();
-    _changes = BlockWatch(widget.views, block, _read, _report);
+    _kept = KeptRead(
+      _state.workspace.sectionReader(page: _page, block: block),
+      (part) => part.paragraphs,
+    );
+    _announced = 0;
+    _shown = null;
+    _changes = BlockWatch(
+      widget.views,
+      block,
+      _written,
+      _report,
+      changed: _changed,
+    );
     unawaited(_read());
   }
 
+  void _changed(BridgeChange change) {
+    _announced = change.seq;
+    if (!_current) unawaited(_read());
+  }
+
+  Future<void> _written() async {
+    if (_current && (_pause?.isActive ?? false)) return;
+    await _read();
+  }
+
+  bool get _current => switch (_shown) {
+    final shown? => _announced <= shown,
+    null => false,
+  };
+
   @override
   void dispose() {
+    _pause?.cancel();
     _changes?.dispose();
+    _kept?.dispose();
     widget.views.caret.removeListener(_takeCaret);
     widget.views.state.pendingPlacementsDropped.removeListener(_forgetPending);
     widget.views.ready.removeListener(_readied);
     _loads.dispose();
     model.removeListener(_offer);
     model.removeListener(_edited);
+    _state.finishing.remove(model.settle);
     _focus.dispose();
     super.dispose();
   }
@@ -143,6 +185,7 @@ class SectionBlockState()
       widget.views.lastFocused = _view;
     } else {
       _closeMenu();
+      _rows.currentState?.close();
       _wanted = null;
     }
   }
@@ -150,33 +193,29 @@ class SectionBlockState()
   bool get _idle =>
       _queue.isEmpty &&
       _writing == null &&
-      (_block == null || widget.views.pending(_block!) == 0) &&
-      editor?.composing == null;
-
-  bool _skipped(String block) {
-    if (_writing == null) return false;
-    if (widget.views.pending(block) == 0) _missed = true;
-    return true;
-  }
+      (_block == null || widget.views.pending(_block!) == 0);
 
   Future<void> _read() async {
     final block = _block;
-    if (block == null) return;
-    if (_skipped(block)) return;
+    if (block == null || _writing != null) return;
+    _pause?.cancel();
     final read = ++_reads;
+    final announced = _announced;
     final sent = widget.views.sent(block);
-    final BridgeAnswer answer;
+    final List<BridgeParagraph> stored;
     try {
-      answer = await _state.read(query(.section, page: _page, block: block));
+      stored = await _kept!();
+      _state.readSucceeded();
     } on Object catch (error) {
       _report(error);
       return;
     }
-    if (!mounted || _skipped(block) || read != _reads || !_idle) return;
+    if (!mounted || read != _reads || !_idle) return;
     if (sent != widget.views.sent(block)) return;
-    if (answer.section.isEmpty) return;
+    if (stored.isEmpty) return;
     _chain = EditChain();
-    model.adopt(answer.section);
+    _shown = math.max(_shown ?? 0, announced);
+    model.load(stored);
     if (!_loaded) setState(() => _loaded = true);
     _loads.value++;
   }
@@ -189,6 +228,7 @@ class SectionBlockState()
   }
 
   void _then(_Write write) {
+    model.endComposition();
     _queue.add(write);
     unawaited(_pump());
   }
@@ -204,6 +244,8 @@ class SectionBlockState()
 
   Future<void> _pump() async {
     if (_writing != null) return;
+    _pause?.cancel();
+    var typed = true;
     final writing = _writing = Completer<void>();
     _state.track(writing.future);
     final views = widget.views;
@@ -211,6 +253,7 @@ class SectionBlockState()
     try {
       while (_queue.isNotEmpty) {
         if (_block == null) {
+          typed = false;
           final added = await views.write(
             mutation(.addSection, page: _page, text: ''),
             const [],
@@ -227,6 +270,7 @@ class SectionBlockState()
         final (block, view) = (_block!, _view!);
         final next = _queue.removeAt(0);
         if (next is _Write) {
+          typed = false;
           await next(block, view);
           continue;
         }
@@ -239,17 +283,20 @@ class SectionBlockState()
           [block],
           chain: _chain,
         );
+        typed &= edits.every((edit) => edit.kind != .value);
+        if (_shown case final shown?) _shown = shown + 1;
       }
     } on Object {
+      typed = false;
       _queue.clear();
-      _missed = true;
     } finally {
       _writing = null;
       writing.complete();
-      if (_block case final block? when _missed || !mounted) {
+      if (typed && mounted && _current) {
+        _pause = Timer(readBackPause, () => unawaited(_read()));
+      } else if (_block case final block?) {
         views.reread(block);
       }
-      _missed = false;
     }
   }
 
@@ -291,7 +338,10 @@ class SectionBlockState()
     });
   }
 
-  void _moved() => _wanted = null;
+  void _moved() {
+    _wanted = null;
+    _rows.currentState?.moved();
+  }
 
   @override
   bool tailParagraph() {
@@ -304,7 +354,7 @@ class SectionBlockState()
 
   int get _length => model.flat(model.end(model.paras.length - 1)) - 1;
 
-  void _leave(int by, double? x) {
+  void _leave(int by) {
     final neighbour = widget.views.caretFrom(widget.index + by, by);
     if (neighbour == null) return;
     widget.views.moveCaret(
@@ -534,7 +584,7 @@ class SectionBlockState()
         ? slashCommandsFor(
             text.substring(1),
             templates: [
-              for (final (_, template) in _state.templates)
+              for (final template in _state.templates.listed)
                 if (template.id != _page) template,
             ],
             blank: _onFirstLine && (widget.views.count ?? 0) <= 1,
@@ -601,7 +651,7 @@ class SectionBlockState()
     }
     TableChoice? picked;
     if (choice.block == .database) {
-      picked = await pickTable(context, _state, choice.layout);
+      picked = await pickTable(context, _state, choice.layout, page: _page);
       if (picked == null || !mounted) return;
     }
     final id = newId();
@@ -633,6 +683,9 @@ class SectionBlockState()
       final handled = _rangeKey(event);
       if (handled != null) return handled;
     }
+    if (_rows.currentState?.key(event) == .handled) {
+      return .handled;
+    }
     if (!_menu.isShowing) return .ignored;
     if (event.logicalKey == .escape) {
       _closeMenu();
@@ -648,7 +701,7 @@ class SectionBlockState()
 
   Future<void> _paste() async {
     final views = widget.views;
-    final at = this.editor?.selection.value;
+    final at = this.editor?.selection;
     final Pasted pasted;
     try {
       pasted = await readClipboard();
@@ -706,7 +759,7 @@ class SectionBlockState()
       );
     }
     if (items.length > 1 && items.any((item) => item.kind != .paragraph)) {
-      return _pasteBlocks(editor, text);
+      return _pasteBlocks(editor, text, items);
     }
     final page = liquidReference(text.trim())?.page;
     editor.paste(
@@ -722,22 +775,42 @@ class SectionBlockState()
     );
   }
 
-  void _pasteBlocks(SectionEditorState editor, String text) {
-    if (!editor.collapsed) {
-      final (a, b) = editor.ordered;
-      editor.select(model.delete(a, b));
+  void _pasteBlocks(
+    SectionEditorState editor,
+    String text,
+    List<BridgePasted> items,
+  ) {
+    final (a, b) = editor.ordered;
+    final at = model.flat(a);
+    final delete = model.flat(b) - at;
+    final kind = switch (items.last.kind) {
+      .code => BridgeBlockKind.code,
+      .math => BridgeBlockKind.math,
+      _ => BridgeBlockKind.section,
+    };
+    var last = widget.index;
+    for (final (index, item) in items.indexed) {
+      if (item.kind != .paragraph ||
+          index > 0 && items[index - 1].kind != .paragraph) {
+        last++;
+      }
     }
-    var para = editor.caret.para;
-    if (editor.caret.offset > 0) para = model.split(editor.caret).para;
-    final at = model.marker(para);
-    if (at > 0) model.cut(para);
-    final window = widget.index + 1;
     _then((block, view) async {
       final applied = await widget.views.write(
-        mutation(.pasteMarkdown, page: _page, view: view, at: at, text: text),
+        mutation(
+          .pasteMarkdown,
+          page: _page,
+          view: view,
+          at: at,
+          delete: delete,
+          text: text,
+        ),
         [block],
       );
-      widget.views.seekTo(Caret(applied.view!, 0), window: window);
+      widget.views.seekTo(
+        Caret(applied.view!, applied.at!, kind: kind),
+        window: last,
+      );
     });
   }
 
@@ -763,7 +836,7 @@ class SectionBlockState()
 
   Future<void> _openFormula(_FormulaEdit shown) async {
     final opening = _formulaOpening = Object();
-    _formulaRefs ??= await loadFormulaReferences(_state);
+    _formulaRefs ??= await loadFormulaReferences(_state, page: _page);
     if (!mounted || _formulaOpening != opening) return;
     _formulaOpening = null;
     _formulaShown.value = shown;
@@ -795,7 +868,7 @@ class SectionBlockState()
     final at = run == null ? shown.at : (para: run.para, offset: run.start);
     if (formula.isEmpty) {
       if (run != null) {
-        model.send([
+        model.write([
           edit(
             .splice,
             at: model.flat((para: run.para, offset: run.start)),
@@ -805,7 +878,7 @@ class SectionBlockState()
       }
       return;
     }
-    model.send([
+    model.write([
       if (run != null)
         edit(
           .splice,
@@ -868,6 +941,7 @@ class SectionBlockState()
       onJoinAbove: _joinAbove,
       onBreak: _break,
       onSlash: _openMenu,
+      onTyped: () => _rows.currentState?.typed(),
       onTurnInto: _turnInto,
       onKey: _key,
       onLink: _openLink,
@@ -901,6 +975,13 @@ class SectionBlockState()
     );
     editor = CallbackShortcuts(
       bindings: Keymap.of(context).bind({.toggleToDo: _toggleToDo}),
+      child: editor,
+    );
+    editor = RowOffer(
+      key: _rows,
+      state: _state,
+      model: model,
+      editor: () => this.editor,
       child: editor,
     );
     return AnchoredMenu(

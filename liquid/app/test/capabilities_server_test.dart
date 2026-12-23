@@ -11,13 +11,14 @@ import 'package:liquid/src/rust/api/thread_tools.dart';
 
 import 'capabilities_connected_kit.dart';
 import 'capabilities_host_fake.dart';
-import 'capabilities_workspace_fake.dart';
+import 'capabilities_kit.dart';
 import 'focus_kit.dart' show codeIn, enterCode, expectNone, expectOne;
 
 const _id = 'github.json';
 const _pinned =
     '{\n  "command": "npx",\n  "args": ["-y", "@acme/github@1.4.2"],\n'
-    '  "timeout": 30,\n  "env": {"GITHUB_TOKEN": null}\n}';
+    '  "env": {"GITHUB_TOKEN": null}\n}';
+final _slower = _pinned.replaceFirst('"env"', '"timeout": 30,\n  "env"');
 
 final _target = find.byKey(const Key('server target'));
 final _code = find.byKey(const Key('capability code'));
@@ -59,7 +60,7 @@ void main() {
       tester,
       size: size,
       arrange: (kit) {
-        kit.api.code[kit.api.idOf(_id)] = text;
+        kit.core.setCode(_id, text);
         kit.links.versionsOn[null] = BridgeVersions(
           check: true,
           servers: found,
@@ -70,7 +71,7 @@ void main() {
     await _tap(tester, inSidebar('github'));
   }
 
-  String saved() => kit.api.code[kit.api.idOf(_id)]!;
+  String saved() => kit.core.codeOf(_id);
 
   Future<void> type(WidgetTester tester, String line) async {
     await tester.enterText(_target, line);
@@ -85,15 +86,10 @@ void main() {
 
   testWidgets('a server’s command is edited in a form that keeps every key it '
       'does not show, and only a finished line is saved', (tester) async {
-    await open(tester, text: _pinned);
+    await open(tester, text: _slower);
     expect(
       tester.widget<TextField>(_target).controller!.text,
       'npx -y @acme/github@1.4.2',
-    );
-    expectOne(
-      find.text(
-        'Fixed at 1.4.2. This does not fix the packages it depends on.',
-      ),
     );
     expectOne(find.text('Set on This Mac'));
     expect(
@@ -106,12 +102,12 @@ void main() {
 
     await tester.enterText(_target, 'npx -y @acme/github@1.4.2 --read');
     await settle(tester);
-    expect(saved(), _pinned);
+    expect(saved(), _slower);
     await tester.testTextInput.receiveAction(.done);
     await settle(tester);
     expect(
       saved(),
-      _pinned
+      _slower
           .replaceFirst('1.4.2"]', '1.4.2", "--read-only"]')
           .replaceFirst('--read-only', '--read'),
     );
@@ -185,13 +181,13 @@ void main() {
   testWidgets('a command that could not be saved stays typed, and ⏎ tries '
       'again', (tester) async {
     await open(tester);
-    kit.api.writeError = StateError('the Workspace is locked');
+    kit.core.failures['capabilities_set_code_text'] = 'the Workspace is locked';
     await type(tester, 'gh mcp');
     expect(saved(), githubJson);
     expect(tester.widget<TextField>(_target).controller!.text, 'gh mcp');
     expectOne(find.textContaining('Liquid did not save this MCP server'));
 
-    kit.api.writeError = null;
+    kit.core.failures.clear();
     await type(tester, 'gh mcp');
     expect(jsonDecode(saved()), containsPair('args', ['mcp']));
   });
@@ -246,7 +242,7 @@ void main() {
     ) async {
       await start(tester, () {
         kit.links.fixes.clear();
-        kit.links.following[build] = mine;
+        kit.links.following[build] = kit.mine;
       });
       expect(kit.connected.sync.followers, [null, build]);
       await type(tester, 'npx -y @acme/github');
@@ -305,7 +301,11 @@ void main() {
       await _tap(tester, find.text('Keep'));
       expect(saved(), _pinned.replaceFirst('1.4.2', '1.5.0'));
       expect(kit.links.hosts[null]!.blocks[github], saved());
-      expectOne(find.textContaining('Fixed at 1.5.0.'));
+      expectOne(
+        find.text(
+          'Fixed at 1.5.0. This does not fix the packages it depends on.',
+        ),
+      );
       expect(metaOf(tester), startsWith('MCP server · edited'));
     });
 
@@ -315,7 +315,7 @@ void main() {
       await open(tester, text: _pinned, found: [_found()]);
       expectOne(find.textContaining('1.4.2 → 1.5.0. Hosts stay'));
       await _tap(tester, find.text('Revert'));
-      expect(kit.api.calls.last, 'skip 1.5.0 of github.json');
+      expect(kit.core.tree.mcpServers.last.skippedVersion, '1.5.0');
       expect(saved(), _pinned);
       expectNone(find.text('Update'));
       expectOne(_target);

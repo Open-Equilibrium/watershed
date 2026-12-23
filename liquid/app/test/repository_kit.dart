@@ -6,31 +6,21 @@ import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/github.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/source.dart';
-import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/backend.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/repository_list.dart';
 import 'package:liquid/src/workspace/repository_reads.dart';
+import 'package:liquid/src/workspace/repository_rows.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_backend.dart';
-import 'fake_workspace.dart';
+import 'core_workspace.dart';
 
-const repositoryArea = 'area-1';
-const repositorySource = 'source-1';
 const watershedRepository = BridgeSourceRepository(
   owner: 'Open-Equilibrium',
   name: 'watershed',
 );
-const watershedSource = BridgeSource(
-  id: repositorySource,
-  name: 'watershed',
-  kind: .repository,
-  repository: watershedRepository,
-  protected: false,
-);
-
 BridgeIssueListing issuesOf(
   List<BridgeIssueSummary> issues, {
   BridgeReadProblem? reason,
@@ -45,12 +35,11 @@ BridgeIssueListing issuesOf(
 );
 
 BridgeSourceTab sourceTabOf(
-  String id,
   BridgeSourceList list,
   String name, [
   List<(String, String)> filters = const [],
 ]) => BridgeSourceTab(
-  id: id,
+  id: '',
   list: list,
   name: name,
   setup: BridgeSourceTabSetup(
@@ -83,33 +72,62 @@ BridgePullRequestSummary prOf(
   repository: repository,
 );
 
-FakeWorkspace repositoryWorkspace({
-  List<BridgeSourceTab>? tabs,
-  String? readThrough,
-}) {
-  final fake = FakeWorkspace()
-    ..areas.add(const BridgeArea(id: repositoryArea, name: 'Library'))
-    ..pages[repositoryArea] = []
-    ..sourceList[repositoryArea] = const [watershedSource]
-    ..sourceTabList[repositorySource] =
-        tabs ??
-        [
-          sourceTabOf('open', .pullRequests, 'Open', [('state', 'open')]),
-        ];
-  if (readThrough != null) fake.readThroughs[repositorySource] = readThrough;
-  return fake;
+class CoreRepository({List<BridgeSourceTab>? tabs, String? readThrough})
+    extends CoreWorkspace {
+  this {
+    now((bridge) => bridge.setReadThrough(sourceId: source, host: readThrough));
+    if (tabs != null) _show(tabs);
+  }
+
+  late final String area = now(
+    (bridge) => bridge.apply(mutation: mutation(.createArea, text: 'Library')),
+  ).area!;
+  late final String source = addRepository(area, watershedRepository);
+
+  void _show(List<BridgeSourceTab> tabs) {
+    for (final tab in tabsOf(tabs.first.list)) {
+      now((bridge) => bridge.removeSourceTab(sourceId: source, tabId: tab.id));
+    }
+    String? after;
+    for (final BridgeSourceTab(:list, :name, :setup) in tabs) {
+      after = now(
+        (bridge) => bridge.addSourceTab(
+          sourceId: source,
+          after: after,
+          list: list,
+          name: name,
+          tabSetup: setup,
+        ),
+      );
+    }
+    calls.clear();
+  }
+
+  List<BridgeSourceTab> tabsOf(BridgeSourceList list) => [
+    for (final tab in now((bridge) => bridge.sourceTabs(sourceId: source)))
+      if (tab.list == list) tab,
+  ];
+
+  String tab(String name, [BridgeSourceList list = .pullRequests]) =>
+      tabsOf(list).singleWhere((tab) => tab.name == name).id;
+
+  Iterable<BridgeSourceTabSetup> get savedSetups =>
+      called('update_source_tab')
+          .map((args) => args['tabSetup'] as BridgeSourceTabSetup);
+
+  OpenPage page({
+    BridgeSourceList list = .pullRequests,
+    String? tab,
+    RepositoryRow? peek,
+  }) => .repository(area, source, list, tab: tab, peek: peek);
 }
 
 Future<void> mountRepositoryList(
   WidgetTester tester,
-  WorkspaceState workspace, {
+  WorkspaceState workspace,
+  OpenPage open, {
   required SessionState session,
   RepositoryReads? reads,
-  OpenPage open = const .repository(
-    repositoryArea,
-    repositorySource,
-    .pullRequests,
-  ),
   VoidCallback? onChangeRepository,
   VoidCallback? onRemoveSource,
 }) async {

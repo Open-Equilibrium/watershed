@@ -55,6 +55,7 @@ pub enum FieldKind {
     Button,
     Link,
     Agent,
+    Id,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -63,14 +64,20 @@ pub enum Cell {
     Text(String),
     Number(f64),
     Select(OptionId),
+    Options(Vec<OptionId>),
     Date(String),
     Checkbox(bool),
     Files(Vec<crate::Media>),
     Links(Vec<crate::RowId>),
     Agent(Box<crate::Worker>),
+    Id(crate::NumberedId),
 }
 
 impl Cell {
+    pub(crate) fn shares_id(&self) -> bool {
+        matches!(self, Cell::Id(id) if id.shared)
+    }
+
     pub(crate) fn text(&self, field: &crate::Field) -> String {
         match self {
             Cell::Empty => String::new(),
@@ -82,6 +89,7 @@ impl Cell {
                 .find(|shown| &shown.id == option)
                 .map(|shown| shown.name.clone())
                 .unwrap_or_default(),
+            Cell::Options(options) => crate::values::join_names(field.names_of(options)),
             Cell::Checkbox(done) => {
                 if *done {
                     "x".into()
@@ -96,6 +104,7 @@ impl Cell {
                 .join(", "),
             Cell::Links(_) => String::new(),
             Cell::Agent(worker) => worker.label().to_owned(),
+            Cell::Id(id) => id.to_string(),
         }
     }
 
@@ -122,16 +131,33 @@ impl PartialEq for Cell {
             (Self::Text(a), Self::Text(b)) | (Self::Date(a), Self::Date(b)) => a == b,
             (Self::Number(a), Self::Number(b)) => a.to_bits() == b.to_bits(),
             (Self::Select(a), Self::Select(b)) => a == b,
+            (Self::Options(a), Self::Options(b)) => a == b,
             (Self::Checkbox(a), Self::Checkbox(b)) => a == b,
             (Self::Files(a), Self::Files(b)) => a == b,
             (Self::Links(a), Self::Links(b)) => a == b,
             (Self::Agent(a), Self::Agent(b)) => a == b,
+            (Self::Id(a), Self::Id(b)) => a == b,
             _ => false,
         }
     }
 }
 
 impl Eq for Cell {}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ValueChange {
+    pub field: FieldId,
+    pub add: Cell,
+    pub remove: Cell,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Regroup {
+    pub field: FieldId,
+    pub value: Cell,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<Cell>,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Place<T> {
@@ -175,6 +201,8 @@ impl<T> Place<T> {
     }
 }
 
+pub(crate) type Cells = Vec<(FieldId, Cell)>;
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Mutation {
     CreateArea {
@@ -198,6 +226,8 @@ pub enum Mutation {
         title: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         id: Option<PageId>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        table: Option<ViewId>,
     },
     RenamePage {
         page: PageId,
@@ -395,6 +425,26 @@ pub enum Mutation {
         tab: TabId,
         folded: Vec<Cell>,
     },
+    SetTabSubGroup {
+        page: PageId,
+        view: ViewId,
+        tab: TabId,
+        group: Option<FieldId>,
+    },
+    SetTabSubFolded {
+        page: PageId,
+        view: ViewId,
+        tab: TabId,
+        folded: Vec<Cell>,
+    },
+    SetTabLimit {
+        page: PageId,
+        view: ViewId,
+        tab: TabId,
+        field: FieldId,
+        value: Cell,
+        rows: Option<u32>,
+    },
     MoveTab {
         page: PageId,
         view: ViewId,
@@ -427,6 +477,8 @@ pub enum Mutation {
     DuplicatePage {
         page: PageId,
         template: bool,
+        #[serde(default)]
+        with: crate::Copied,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         id: Option<PageId>,
     },
@@ -442,6 +494,8 @@ pub enum Mutation {
         area: AreaId,
         parent: Option<PageId>,
         template: PageId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        title: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         id: Option<PageId>,
     },
@@ -460,9 +514,9 @@ pub enum Mutation {
         page: PageId,
         view: ViewId,
         at: usize,
+        #[serde(default)]
+        delete: usize,
         text: String,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        id: Option<ViewId>,
     },
     SetCodeLanguage {
         page: PageId,
@@ -671,6 +725,73 @@ pub enum Mutation {
         view: ViewId,
         table: BlockId,
     },
+    SetViewTables {
+        page: PageId,
+        view: ViewId,
+        tables: Vec<BlockId>,
+    },
+    JoinField {
+        page: PageId,
+        view: ViewId,
+        table: BlockId,
+        field: FieldId,
+        column: Option<FieldId>,
+    },
+    JoinValue {
+        page: PageId,
+        view: ViewId,
+        table: BlockId,
+        option: OptionId,
+        value: Option<OptionId>,
+    },
+    NameColumn {
+        page: PageId,
+        view: ViewId,
+        column: FieldId,
+        name: String,
+    },
+    ShowColumn {
+        page: PageId,
+        view: ViewId,
+        column: FieldId,
+        shown: bool,
+    },
+    OrderValues {
+        page: PageId,
+        view: ViewId,
+        column: FieldId,
+        values: Vec<OptionId>,
+    },
+    AddColumn {
+        page: PageId,
+        view: ViewId,
+        tables: Vec<BlockId>,
+        name: String,
+        kind: FieldKind,
+        #[serde(default)]
+        column: Option<FieldId>,
+    },
+    AddViewRow {
+        page: PageId,
+        view: ViewId,
+        block: BlockId,
+        place: Place<crate::ViewRow>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        cells: Vec<(FieldId, Cell)>,
+    },
+    MoveViewRow {
+        page: PageId,
+        view: ViewId,
+        block: BlockId,
+        row: RowId,
+        place: Place<crate::ViewRow>,
+        #[serde(default)]
+        group: Option<(FieldId, Cell)>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        from: Option<Cell>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        sub: Option<Box<Regroup>>,
+    },
     DeleteTable {
         block: BlockId,
     },
@@ -688,6 +809,18 @@ pub enum Mutation {
         place: Place<FieldId>,
         name: String,
         kind: FieldKind,
+    },
+    AddIdField {
+        block: BlockId,
+        place: Place<FieldId>,
+        name: String,
+        prefix: String,
+        numbers: Option<FieldId>,
+    },
+    SetPrefix {
+        block: BlockId,
+        field: FieldId,
+        prefix: String,
     },
     RenameField {
         block: BlockId,
@@ -730,6 +863,15 @@ pub enum Mutation {
         block: BlockId,
         field: FieldId,
         kind: FieldKind,
+        #[serde(default)]
+        several: bool,
+    },
+    SetFieldSeveral {
+        block: BlockId,
+        field: FieldId,
+        several: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        rest: Option<String>,
     },
     SetFieldFormat {
         block: BlockId,
@@ -743,9 +885,17 @@ pub enum Mutation {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         cells: Vec<(FieldId, Cell)>,
     },
+    AddRows {
+        block: BlockId,
+        rows: Vec<Vec<(FieldId, Cell)>>,
+    },
     RemoveRow {
         block: BlockId,
         row: RowId,
+    },
+    RemoveRows {
+        block: BlockId,
+        rows: Vec<RowId>,
     },
     MoveRow {
         block: BlockId,
@@ -753,6 +903,10 @@ pub enum Mutation {
         place: Place<RowId>,
         #[serde(default)]
         group: Option<(FieldId, Cell)>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        from: Option<Cell>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        sub: Option<Box<Regroup>>,
     },
     SetCell {
         block: BlockId,
@@ -764,6 +918,17 @@ pub enum Mutation {
         block: BlockId,
         row: RowId,
         cells: Vec<(FieldId, Cell)>,
+    },
+    ChangeValues {
+        block: BlockId,
+        row: RowId,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        cells: Vec<(FieldId, Cell)>,
+        values: Vec<ValueChange>,
+    },
+    SetRows {
+        block: BlockId,
+        sets: Vec<(Vec<RowId>, Cells)>,
     },
     SetFirstCell {
         block: BlockId,
@@ -785,6 +950,23 @@ pub enum Mutation {
     },
     RemoveAutomation {
         automation: AutomationId,
+    },
+    EditTemplate {
+        template: PageId,
+        area: AreaId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<PageId>,
+    },
+    SetTemplateTables {
+        page: PageId,
+        with: crate::Copied,
+    },
+    SetTemplateRemoved {
+        template: PageId,
+        removed: bool,
+    },
+    LeaveAutomationsOff {
+        page: PageId,
     },
     SetAutomationRole {
         automation: AutomationId,
@@ -1008,6 +1190,9 @@ impl Mutation {
             | Self::SetTabFilter { page, .. }
             | Self::SetTabTotal { page, .. }
             | Self::SetTabFolded { page, .. }
+            | Self::SetTabSubGroup { page, .. }
+            | Self::SetTabSubFolded { page, .. }
+            | Self::SetTabLimit { page, .. }
             | Self::MoveTab { page, .. }
             | Self::RemoveTab { page, .. }
             | Self::TurnIntoCode { page, .. }
@@ -1015,6 +1200,8 @@ impl Mutation {
             | Self::TurnIntoMath { page, .. }
             | Self::DuplicatePage { page, .. }
             | Self::DeletePage { page, .. }
+            | Self::LeaveAutomationsOff { page }
+            | Self::SetTemplateTables { page, .. }
             | Self::MovePage { page, .. }
             | Self::InsertTemplate { page, .. }
             | Self::CopyBlock { page, .. }
@@ -1039,6 +1226,15 @@ impl Mutation {
             | Self::AddTableView { page, .. }
             | Self::RenameView { page, .. }
             | Self::SetViewTable { page, .. }
+            | Self::SetViewTables { page, .. }
+            | Self::JoinField { page, .. }
+            | Self::JoinValue { page, .. }
+            | Self::NameColumn { page, .. }
+            | Self::ShowColumn { page, .. }
+            | Self::OrderValues { page, .. }
+            | Self::AddColumn { page, .. }
+            | Self::AddViewRow { page, .. }
+            | Self::MoveViewRow { page, .. }
             | Self::CreateApp { page, .. }
             | Self::AddAppView { page, .. }
             | Self::SetAppDraftFile { page, .. }
@@ -1058,13 +1254,47 @@ impl Mutation {
         }
     }
 
-    pub(crate) fn row(&self) -> Option<(&BlockId, &RowId)> {
+    pub(crate) fn regrouped(&self) -> Vec<(&FieldId, Option<&Cell>, &Cell)> {
+        match self {
+            Self::MoveRow {
+                group, from, sub, ..
+            }
+            | Self::MoveViewRow {
+                group, from, sub, ..
+            } => {
+                let group = group.iter().map(|(field, to)| (field, from.as_ref(), to));
+                let sub = sub
+                    .iter()
+                    .map(|sub| (&sub.field, sub.from.as_ref(), &sub.value));
+                group.chain(sub).collect()
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    pub(crate) fn writes_through_view(&self) -> &[BlockId] {
+        match self {
+            Self::AddColumn { tables, .. } => tables,
+            Self::AddViewRow { block, .. } | Self::MoveViewRow { block, .. } => {
+                std::slice::from_ref(block)
+            }
+            _ => &[],
+        }
+    }
+
+    pub(crate) fn rows(&self) -> Option<(&BlockId, Vec<&RowId>)> {
         match self {
             Self::SetCell { block, row, .. }
             | Self::SetCells { block, row, .. }
+            | Self::ChangeValues { block, row, .. }
             | Self::SetFirstCell { block, row, .. }
             | Self::MoveRow { block, row, .. }
-            | Self::RemoveRow { block, row } => Some((block, row)),
+            | Self::MoveViewRow { block, row, .. }
+            | Self::RemoveRow { block, row } => Some((block, vec![row])),
+            Self::SetRows { block, sets } => {
+                Some((block, sets.iter().flat_map(|(rows, _)| rows).collect()))
+            }
+            Self::RemoveRows { block, rows } => Some((block, rows.iter().collect())),
             _ => None,
         }
     }
@@ -1088,11 +1318,17 @@ impl Mutation {
                     .collect(),
                 images,
             },
-            Self::PasteMarkdown { page, view, at, .. } => Self::PasteMarkdown {
-                id: None,
+            Self::PasteMarkdown {
                 page,
                 view,
                 at,
+                delete,
+                ..
+            } => Self::PasteMarkdown {
+                page,
+                view,
+                at,
+                delete,
                 text: String::new(),
             },
             Self::CreateApp {
@@ -1152,10 +1388,19 @@ pub struct Request {
 pub enum Created {
     Area(AreaId),
     Page(PageId),
-    Block { block: BlockId, view: ViewId },
+    Block {
+        block: BlockId,
+        view: ViewId,
+    },
+    Caret {
+        block: BlockId,
+        view: ViewId,
+        at: usize,
+    },
     Table(BlockId),
     Field(FieldId),
     Row(RowId),
+    Rows(Vec<RowId>),
     Option(OptionId),
     Tab(TabId),
     Elements(Vec<crate::ElementId>),
@@ -1185,6 +1430,7 @@ pub enum Changed {
     Table(BlockId),
     App(BlockId),
     Automations,
+    Templates,
     Starts,
     Roles,
     Proposals,
@@ -1198,6 +1444,12 @@ pub struct Applied {
     pub created: Option<Created>,
     pub changed: Vec<Changed>,
     pub ran: Vec<crate::Ran>,
+    pub left: Left,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Left {
+    pub cells: usize,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

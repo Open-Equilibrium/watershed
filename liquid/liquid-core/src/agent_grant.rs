@@ -10,7 +10,7 @@ use crate::{
     Workspace,
 };
 
-const GRANTS: &str = "agent_grants";
+pub(crate) const GRANTS: &str = "agent_grants";
 const HOST: &str = "host";
 const THREAD: &str = "thread";
 const PROFILE: &str = "profile";
@@ -175,7 +175,7 @@ impl<S: Store> Workspace<S> {
         fields: &[(&str, &str)],
     ) -> Result<Written, Error> {
         let doc = self.doc(&Document::Workspace)?;
-        let map = model::ensure_map(doc, GRANTS)?;
+        let map = model::top(doc, GRANTS)?;
         let key = key(host, thread);
         match model::live_in(doc, &map, &key) {
             Some(entry) => {

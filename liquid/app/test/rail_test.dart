@@ -16,7 +16,7 @@ import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
-import 'page_kit.dart';
+import 'core_kit.dart';
 
 class _Disk() extends SettingsFile {
   this : super(File('unused'));
@@ -59,7 +59,7 @@ Future<List<String>> _tabRegions(WidgetTester tester) async {
 }
 
 void main() {
-  final kit = PageKit(statusBar: true);
+  final kit = CoreKit(statusBar: true);
 
   testWidgets('the rail names Library and Messages, marks the shown one and '
       'opens Settings from its gear', (tester) async {

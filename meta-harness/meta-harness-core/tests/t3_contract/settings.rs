@@ -6,16 +6,25 @@ use meta_harness_core::{
 };
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-pub(super) async fn round_trip(host: &remote::Host, home: &Path) {
-    let (_dir, repo, _) = fixture();
-    settings(host, home).await;
-    project_settings(host, home, &repo).await;
+#[tokio::test(flavor = "multi_thread")]
+async fn settings_and_accounts_come_back_as_they_were_saved() {
+    let (_dir, repo, home) = fixture();
+    let (_, host) = &start_service(&home).await;
+    let project = host.project(&repo).await.unwrap();
+    let hello = start("hello", Workspace::Checkout, Permissions::FullAccess);
+    let resting = project.start(hello).await.unwrap();
+    wait(&resting, completed(1)).await;
+    settings(host, &home).await;
+    project_settings(host, &home, &repo).await;
     workflows(host).await;
     github_accounts(host).await;
-    notices(host).await;
+    notices(host, resting.id()).await;
 }
 
-pub(super) async fn empty_usage(host: &remote::Host, home: &Path) {
+#[tokio::test(flavor = "multi_thread")]
+async fn a_host_without_usage_answers_empty_and_asks_before_it_reads() {
+    let dir = tempdir::Dir::new();
+    let (_, host) = &start_service(dir.path()).await;
     for days in [1, 30] {
         let period = current_period(days).unwrap();
         for how in [UsageRead::Provisional, UsageRead::Complete] {
@@ -25,7 +34,7 @@ pub(super) async fn empty_usage(host: &remote::Host, home: &Path) {
     }
     custom_prices(host).await;
     limit_sources(host).await;
-    usage_access(host, home).await;
+    usage_access(host, dir.path()).await;
     assert!(host.use_reset_credit("missing", None, None).await.is_err());
     for fresh in [false, true] {
         let limits = host.usage_limits(fresh).await.unwrap();
@@ -195,7 +204,7 @@ async fn github_accounts(host: &remote::Host) {
     assert!(hosts.iter().all(|known| known.overrides.is_empty()));
 }
 
-async fn notices(host: &remote::Host) {
+async fn notices(host: &remote::Host, resting: &str) {
     let notices = host.notices().await.unwrap().current();
     assert!(
         notices.updates.iter().all(|update| !update.name.is_empty()),
@@ -203,9 +212,7 @@ async fn notices(host: &remote::Host) {
     );
     assert!(host.update_provider("no-such-provider").await.is_err());
     assert!(host.force_stop("no-such-thread").await.is_err());
-    let resting = host.threads().await.unwrap();
-    let resting = resting.iter().find(|listed| !listed.thread.running);
-    let stopped = host.force_stop(&resting.unwrap().thread.id).await.unwrap();
+    let stopped = host.force_stop(resting).await.unwrap();
     assert_eq!(stopped.end, ForceStopEnd::Stopped);
 }
 

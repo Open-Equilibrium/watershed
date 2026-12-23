@@ -3,10 +3,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/rail.dart';
 import 'package:liquid/src/capabilities/area_state.dart';
 import 'package:liquid/src/capabilities/sidebar.dart';
-import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/history_dialog.dart';
 
-import 'capabilities_workspace_fake.dart';
+import 'capabilities_kit.dart';
 import 'focus_kit.dart';
 
 String _titleText(WidgetTester tester) => tester
@@ -129,7 +128,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       FocusManager.instance.primaryFocus?.debugLabel,
-      'Capability ${kit.api.idOf('budget-check')}',
+      'Capability ${kit.core.idOf('budget-check')}',
     );
 
     await tester.sendKeyEvent(.arrowRight);
@@ -180,8 +179,7 @@ void main() {
     );
     expect(
       metaOf(tester),
-      'Instruction · 1st of 3 in CLAUDE.md and AGENTS.md · '
-      'edited 11:20 by Mara',
+      editedByYou('Instruction · 1st of 3 in CLAUDE.md and AGENTS.md'),
     );
     expect(_titleText(tester), 'Code review');
 
@@ -195,6 +193,7 @@ void main() {
     await kit.show(tester);
     await tester.tap(inSidebar('General'));
     await tester.pumpAndSettle();
+    final general = kit.core.idOf('General');
     await tester.enterText(find.byKey(const Key('page-title')), 'Code review');
     await tester.pumpAndSettle();
     expect(_titleText(tester), 'Code review');
@@ -204,15 +203,14 @@ void main() {
     await tester.enterText(find.byKey(const Key('page-title')), 'Basics');
     await tester.pumpAndSettle();
     expect(find.text('Another instruction has that name.'), findsNothing);
-    expect(kit.api.calls.last, 'rename ${kit.api.idOf('Basics')} Basics');
+    expect(kit.core.idOf('Basics'), general);
     expect(inSidebar('Basics'), findsOneWidget);
   });
 
   testWidgets('the list reads again when the model announces a Capabilities '
       'change', (tester) async {
     await kit.show(tester);
-    kit.api.mcp['deploy'] = 'deploy.json';
-    kit.fake.announce(const BridgeResource(kind: .capabilities));
+    kit.core.addServer('deploy');
     await tester.pumpAndSettle();
     expect(inSidebar('deploy'), findsOneWidget);
   });
@@ -222,7 +220,7 @@ void main() {
     await kit.show(tester);
     await tester.tap(find.byTooltip('New instruction'));
     await tester.pumpAndSettle();
-    expect(kit.api.calls, ['new instruction']);
+    expect(kit.core.changes, ['capabilities_new_instruction']);
     expect(
       tester.getTopLeft(inSidebar('Untitled')).dy,
       greaterThan(tester.getTopLeft(inSidebar('General')).dy),
@@ -250,7 +248,7 @@ void main() {
     await kit.show(tester);
     await tester.tap(inSidebar('budget-check'));
     await tester.pumpAndSettle();
-    expect(metaOf(tester), 'Skill · SKILL.md · edited 11:20 by Mara');
+    expect(metaOf(tester), editedByYou('Skill · SKILL.md'));
     final description = find.byKey(const Key('skill description'));
     expect(
       tester.widget<TextField>(description).controller!.text,
@@ -259,7 +257,7 @@ void main() {
     await tester.enterText(description, 'Checks budgets.');
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
-    expect(kit.api.calls, ['describe budget-check: Checks budgets.']);
+    expect(kit.core.skillNamed('budget-check').description, 'Checks budgets.');
   });
 
   testWidgets('a script opens on its own surface with its path in the '
@@ -271,8 +269,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       metaOf(tester),
-      'scripts/budget_check.py in budget-check · Python · '
-      'edited 11:20 by Mara',
+      editedByYou('scripts/budget_check.py in budget-check · Python'),
     );
     for (final crumb in ['Capabilities', 'budget-check', 'budget_check.py']) {
       expect(
@@ -285,17 +282,14 @@ void main() {
     await enterCode(tester, editor, 'import os\n');
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
-    expect(
-      kit.api.code[kit.api.idOf('scripts/budget_check.py')],
-      'import os\n',
-    );
+    expect(kit.core.codeOf('scripts/budget_check.py'), 'import os\n');
   });
 
   testWidgets('an MCP server says where it goes', (tester) async {
     await kit.show(tester);
     await tester.tap(inSidebar('github'));
     await tester.pumpAndSettle();
-    expect(metaOf(tester), 'MCP server · edited 11:20 by Mara');
+    expect(metaOf(tester), editedByYou('MCP server'));
   });
 
   testWidgets('the first-open seam replaces the content and dims the + '
@@ -316,7 +310,7 @@ void main() {
       find.byTooltip('Take over a host’s configuration first').first,
     );
     await tester.pumpAndSettle();
-    expect(kit.api.calls, isEmpty);
+    expect(kit.core.changes, isEmpty);
   });
 
   testWidgets('History in More actions opens Workspace History for the '
@@ -331,6 +325,6 @@ void main() {
     await tester.tap(find.text('History'));
     await tester.pumpAndSettle();
     expect(find.byType(HistoryDialog), findsOneWidget);
-    expect(kit.workspace.history.value?.block, kit.api.idOf('github.json'));
+    expect(kit.workspace.history.value?.block, kit.core.idOf('github.json'));
   });
 }

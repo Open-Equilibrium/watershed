@@ -87,6 +87,35 @@ fn bounded(cmd: &mut Command, args: &str) -> Output {
 }
 
 #[test]
+fn an_agent_has_no_command_that_installs_or_signs_in_a_provider() {
+    let home = Home::new();
+    for args in [
+        "provider install codex",
+        "provider sign-in codex",
+        "provider sign-out codex",
+        "install codex",
+        "login codex",
+        "logout codex",
+        "auth login codex",
+        "auth connect codex",
+    ] {
+        let refused = home.call(args, "", false);
+        let named = refused["error"].as_str().unwrap();
+        assert!(named.starts_with(&format!("no command {args}")), "{named}");
+    }
+    let setup = [
+        "provider", "install", "sign-in", "sign-out", "login", "logout", "auth",
+    ];
+    for command in COMMANDS {
+        let named = command
+            .usage
+            .split_ascii_whitespace()
+            .any(|word| setup.contains(&word));
+        assert!(!named, "{}", command.usage);
+    }
+}
+
+#[test]
 fn refusals_and_limits() -> std::io::Result<()> {
     let home = Home::new();
     let err = |args: &str| home.call(args, "", false);
@@ -115,6 +144,9 @@ fn refusals_and_limits() -> std::io::Result<()> {
     for cmd in COMMANDS {
         assert!(help.contains(cmd.usage) && topics.contains(cmd.usage));
     }
+    let usage = COMMANDS.iter().find(|cmd| cmd.name == "view rows").unwrap();
+    let topic = |name| topic_reference(name).unwrap().contains(usage.usage);
+    assert!(topic("tables") && !topic("workspace"));
     assert!(help.contains(&liquid_channel::app_limits_table()));
     let failure: Value = serde_json::from_slice(&home.liq("status").output()?.stdout)?;
     assert_eq!(failure["error"]["code"], "no_thread");
@@ -123,7 +155,7 @@ fn refusals_and_limits() -> std::io::Result<()> {
         "help",
         "help unknown",
         "status now",
-        "row rm T id id",
+        "row rm",
         "row rm T id --set x=1",
         "history --limit x",
         "app run A add --args []",
@@ -199,7 +231,7 @@ fn command_payloads_and_import_boundaries() -> std::io::Result<()> {
     fs::create_dir_all(path.parent().unwrap())?;
     let listener = UnixListener::bind(path)?;
     let peer = std::thread::spawn(move || -> std::io::Result<()> {
-        for _ in COMMANDS {
+        for _ in 0..=COMMANDS.len() {
             let (mut stream, _) = listener.accept()?;
             let mut reader = BufReader::new(&stream);
             let request = read_json(&mut reader)?;
@@ -231,20 +263,25 @@ fn command_payloads_and_import_boundaries() -> std::io::Result<()> {
     });
     let cases = json!({
         "status": ["", {}],
-        "pages": ["", {}],
+        "pages": ["--search budget --under P --limit 3 --cursor 3",
+            {"search":"budget","under":"P","limit":3,"cursor":"3"}],
         "page read": ["P", {"page":"P"}],
-        "page new": ["Trip", {"title":"Trip","under":null}],
+        "page new": ["Trip --template T", {"title":"Trip","template":"T","under":null}],
         "page import": ["trip --under P", {"under":"P"}],
+        "templates": ["", {}],
         "code read": ["C", {"code":"C"}],
         "code set": ["C", {"code":"C","text":"stdin"}],
         "tables": ["", {}],
         "sources": ["", {}],
         "table read": ["T", {"table":"T"}],
-        "table rows": ["T --where x=1 --sort y:desc --limit 3 --cursor c",
-            {"table":"T","where":["x=1"],"sort":["y:desc"],"limit":3,"cursor":"c"}],
-        "row add": ["T --set x=1 --set y=2", {"table":"T","set":["x=1","y=2"]}],
-        "row set": ["T R --set x=1", {"table":"T","row":"R","set":["x=1"]}],
-        "row rm": ["T R", {"table":"T","row":"R"}],
+        "table rows": ["T --field x --field y --where x=1 --search z --sort y:desc --total x:sum --limit 3 --cursor c",
+            {"table":"T","field":["x","y"],"where":["x=1"],"search":"z","sort":["y:desc"],"total":["x:sum"],"limit":3,"cursor":"c"}],
+        "view rows": ["V --tab Board --where x=1 --sort y:desc --limit 3 --cursor c",
+            {"view":"V","tab":"Board","where":["x=1"],"sort":["y:desc"],"limit":3,"cursor":"c"}],
+        "row add": ["T --set x=1 --set y=2", {"table":"T","set":["x=1","y=2"],"text":null}],
+        "row set": ["T R S --set x=1 --add y=2 --add y=3 --remove z=4",
+            {"table":"T","rows":["R","S"],"set":["x=1"],"add":["y=2","y=3"],"remove":["z=4"],"text":null}],
+        "row rm": ["T R", {"table":"T","rows":["R"]}],
         "proposals": ["", {}],
         "history": ["--mine --limit 2", {"mine":true,"limit":2}],
         "apps": ["", {}],
@@ -273,6 +310,10 @@ fn command_payloads_and_import_boundaries() -> std::io::Result<()> {
         assert_eq!(home.call(&args, "stdin", true), expected);
     }
     assert_eq!(fs::read(home.0.join("shot.png"))?, b"png");
+    assert_eq!(
+        home.call("row set T R --set x=1", "", true)["args"],
+        json!({"table":"T","rows":["R"],"set":["x=1"],"add":[],"remove":[],"text":null})
+    );
     let error = home.call("status", "", false);
     assert_eq!(error["code"], "too_large");
     assert_eq!(error["limit"], MAX_RESPONSE_BYTES);

@@ -20,6 +20,11 @@ pub(crate) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+pub(crate) fn echoes(text: &str, secret: &str) -> bool {
+    let quoted = serde_json::Value::from(secret).to_string();
+    text.contains(secret) || text.contains(&quoted[1..quoted.len() - 1])
+}
+
 pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
@@ -131,6 +136,7 @@ where
         tokio::select! {
             accepted = listener.accept() => match accepted {
                 Ok((socket, _)) => {
+                    let _ = socket.set_nodelay(true);
                     connections.spawn(serve(socket));
                 }
                 Err(_) => tokio::time::sleep(Duration::from_millis(100)).await,

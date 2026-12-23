@@ -103,18 +103,22 @@ class _LineViewState()
     }
     super.build(context);
     final style = field._style.merge(look.style);
+    final scaler = MediaQuery.textScalerOf(context);
     Widget text = RepaintBoundary(
       child: LineText(
         id: id,
         owner: field,
         map: map,
         wrap: wrap,
+        letters: host.prose ? scaler.scale(style.fontSize!) : null,
         child: LineParagraph(
-          text: map.span(style),
+          text: map.span(style, field.hovered),
           textDirection: look.direction ?? Directionality.of(context),
-          textScaler: MediaQuery.textScalerOf(context),
+          textScaler: scaler,
           softWrap: wrap,
-          strutStyle: .fromTextStyle(style, forceStrutHeight: true),
+          strutStyle: host.prose
+              ? null
+              : .fromTextStyle(style, forceStrutHeight: true),
         ),
       ),
     );
@@ -449,10 +453,16 @@ class _RenderWhole(
 
   @override
   void performLayout() {
-    _layers = min(window(), _total);
-    child!.layout(
-      BoxConstraints.tightFor(width: constraints.maxWidth, height: _layers),
-    );
+    for (
+      var fits = false;
+      !fits;
+      fits = _layers >= min(window(), _total) - precisionErrorTolerance
+    ) {
+      _layers = min(window(), _total);
+      child!.layout(
+        BoxConstraints.tightFor(width: constraints.maxWidth, height: _layers),
+      );
+    }
     size = constraints.constrain(Size(constraints.maxWidth, _total));
     settle();
   }

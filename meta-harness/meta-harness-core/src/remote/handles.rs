@@ -9,19 +9,20 @@ use serde_json::Value;
 use super::{Host, Stream};
 use crate::api::{self, Call, Checkout, GitCall, ProjectCall, ThreadCall};
 use crate::{
-    ArtifactPage, Automation, BranchCommits, BranchPullRequests, BrowserAdjust, BrowserFile,
-    BrowserLook, BrowserViewItem, BrowserViewport, CommandOutputFrame, ContentQuery, ContentSearch,
-    Context, FileAsset, FileContents, FileEntry, FileShell, FileViewed, GitActionRequest,
-    GitProgress, GitStatus, Handoff, HandoffOption, HostResources, IssueCandidates, IssueComment,
-    IssueDetail, IssueEdit, IssueListing, IssueQuery, IssueRef, IssueScope, IssueThread, ItemId,
-    LabelCandidate, LineComment, LineCount, Lineage, LineageChanges, LinkedThreadFrame, Listing,
-    LocalServer, Media, ModelChoice, Outgoing, Permissions, ProjectScript, ProviderLimits,
+    ArtifactPage, AssetPart, Automation, BranchCommits, BranchPullRequests, BrowserAdjust,
+    BrowserFile, BrowserLook, BrowserViewItem, BrowserViewport, CommandOutputFrame, ContentQuery,
+    ContentSearch, Context, DiffFile, DiffFiles, DiffSource, FileAsset, FileContents, FileEntry,
+    FilePatch, FileShell, FileViewed, GitActionRequest, GitProgress, GitStatus, Handoff,
+    HandoffOption, HostResources, IssueCandidates, IssueComment, IssueDetail, IssueEdit,
+    IssueListing, IssueQuery, IssueRef, IssueScope, IssueThread, ItemId, LabelCandidate,
+    LineComment, LineCount, Lineage, LineageChanges, LinkedThreadFrame, Listing, LocalServer,
+    Media, ModelChoice, Outgoing, PendingRequest, Permissions, ProjectScript, ProviderLimits,
     PullRequestAction, PullRequestActivity, PullRequestArtifacts, PullRequestAt, PullRequestDetail,
     PullRequestDiff, PullRequestEdit, PullRequestListing, PullRequestQuery, PullRequestStack, Refs,
-    RemoteBranches, Repository, RequestId, ResolvedPullRequest, ReviewGuideState, ReviewThread,
-    ReviewVerdict, ReviewerCandidate, ServerBrowserTab, SetChoice, Snapshot, StartThread,
-    Statistics, TerminalEvent, ThreadChange, ThreadComment, ThreadEvent, ThreadSummary,
-    ToolChanges, Turn, TurnDiff, UsageLimits, Watch,
+    RemoteBranches, Repository, RequestId, ResolvedPullRequest, Resumed, ReviewGuideState,
+    ReviewThread, ReviewVerdict, ReviewerCandidate, ServerBrowserTab, SetChoice, Snapshot,
+    StartThread, Statistics, StreamPoint, TerminalEvent, ThreadChange, ThreadComment, ThreadEvent,
+    ThreadSummary, ToolChanges, Turn, TurnDiff, TurnFile, UsageLimits, Watch,
 };
 
 fn text_path(path: &Path) -> Result<String, String> {
@@ -171,6 +172,8 @@ impl Thread {
 
     streams! {
         subscribe() -> (Snapshot, Stream<ThreadEvent>) => stream Subscribe {};
+        resume(since: &StreamPoint) -> (Resumed, Stream<ThreadEvent>) =>
+            stream Resume { since: since.clone() };
         servers() -> Watch<Vec<LocalServer>> => watch Servers {};
         automations() -> Watch<Vec<Automation>> => watch Automations {};
         lineage_changes() -> LineageChanges => changes LineageChanges {};
@@ -203,6 +206,12 @@ impl Thread {
             ThreadCall::Answer { request: request.0.clone(), answers: answers.to_vec() };
         answer_secret(request: &RequestId, values: Vec<(String, crate::Secret)>) -> () =>
             ThreadCall::AnswerSecret { request: request.0.clone(), values };
+        start_mcp_sign_in(server: &str) -> crate::McpSignInPage =>
+            ThreadCall::StartMcpSignIn(server.to_owned());
+        finish_mcp_sign_in(server: &str, provider_thread: &str, address: crate::Secret) -> u64 =>
+            ThreadCall::FinishMcpSignIn {
+                server: server.to_owned(), provider_thread: provider_thread.to_owned(), address
+            };
         set_branch(branch: &str, worktree: Option<&Path>) -> () =>
             ThreadCall::SetBranch { branch: branch.to_owned(), worktree: worktree.map(text_path).transpose()? };
         preview_write(connection: &str, data: &[u8]) -> () =>
@@ -211,12 +220,14 @@ impl Thread {
         worktree() -> Option<PathBuf> => ThreadCall::Worktree;
         ended() -> bool => ThreadCall::Ended;
         snapshot() -> Snapshot => ThreadCall::Snapshot;
+        requests() -> Vec<PendingRequest> => ThreadCall::Requests;
         turns() -> Vec<Turn> => ThreadCall::Turns;
         statistics() -> Statistics => ThreadCall::Statistics;
         context() -> Option<Context> => ThreadCall::Context;
         model() -> Option<ModelChoice> => ThreadCall::Model;
         permissions() -> Option<Permissions> => ThreadCall::Permissions;
         record() -> Value => ThreadCall::Record;
+        turn_files() -> Vec<(u64, Vec<TurnFile>)> => ThreadCall::TurnFiles;
         stop() -> () => ThreadCall::Stop;
         usage_limits() -> Option<UsageLimits> => ThreadCall::UsageLimits;
         source_limits() -> Vec<ProviderLimits> => ThreadCall::SourceLimits;
@@ -245,6 +256,8 @@ impl Thread {
             ThreadCall::Send { text: text.to_owned(), steer, outgoing };
         diff(from: u64, to: u64, ignore_whitespace: bool) -> TurnDiff =>
             ThreadCall::Diff { from, to, ignore_whitespace };
+        file_patch(from: u64, to: u64, path: &str, ignore_whitespace: bool) -> FilePatch =>
+            ThreadCall::FilePatch { from, to, ignore_whitespace, path: path.to_owned() };
         revert(turn: u64, restore_files: bool) -> String =>
             ThreadCall::Revert { turn, restore_files };
         set_permissions(permissions: Permissions) -> () => ThreadCall::SetPermissions(permissions);
@@ -302,6 +315,8 @@ impl Thread {
         open_path(path: &str, editor: &str, reveal: bool) -> () =>
             ThreadCall::OpenPath { path: path.to_owned(), editor: editor.to_owned(), reveal };
         read_asset(path: &str) -> FileAsset => ThreadCall::ReadAsset(path.to_owned());
+        read_asset_part(path: &str, offset: u64, length: u32) -> AssetPart =>
+            ThreadCall::ReadAssetPart { path: path.to_owned(), offset, length };
         read_media(media: Media) -> FileAsset => ThreadCall::ReadMedia(media);
         recover_from_limit(resume: Option<bool>, snooze: Option<bool>) -> () =>
             ThreadCall::RecoverFromLimit { resume, snooze };
@@ -411,14 +426,12 @@ impl Git {
         create_branch(name: &str) -> () => GitCall::CreateBranch(name.to_owned());
         init() -> () => GitCall::Init;
         pull() -> (String, String) => GitCall::Pull;
-        branch_diff(ignore_whitespace: bool, base_ref: Option<&str>) -> String =>
-            GitCall::BranchDiff(ignore_whitespace, base_ref.map(str::to_owned));
-        uncommitted_diff(ignore_whitespace: bool) -> String =>
-            GitCall::UncommittedDiff(ignore_whitespace);
+        diff_files(source: &DiffSource, ignore_whitespace: bool) -> DiffFiles =>
+            GitCall::DiffFiles { source: source.clone(), ignore_whitespace };
+        file_patch(source: &DiffSource, file: &DiffFile, ignore_whitespace: bool) -> FilePatch =>
+            GitCall::FilePatch { source: source.clone(), file: file.clone(), ignore_whitespace };
         branch_commits(base_ref: Option<&str>) -> BranchCommits =>
             GitCall::BranchCommits(base_ref.map(str::to_owned));
-        commit_diff(ignore_whitespace: bool, commit: &str) -> String =>
-            GitCall::CommitDiff(ignore_whitespace, commit.to_owned());
         resolve_pull_request(reference: &str) -> ResolvedPullRequest =>
             GitCall::ResolvePullRequest(reference.to_owned());
         check_out_pull_request(reference: &str, worktree: bool) -> (String, Option<PathBuf>) =>

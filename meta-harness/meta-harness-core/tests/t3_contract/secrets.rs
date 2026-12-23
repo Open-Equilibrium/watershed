@@ -27,8 +27,10 @@ fn field(name: &str, label: &str, placeholder: Option<&str>, secret: bool) -> Se
     }
 }
 
-pub(super) async fn answer_and_decline(host: &remote::Host) {
-    let (_dir, repo, _) = fixture();
+#[tokio::test(flavor = "multi_thread")]
+async fn a_secret_an_agent_asks_for_is_answered_or_declined() {
+    let (_dir, repo, home) = fixture();
+    let (_, host) = &start_service(&home).await;
     let project = host.project(&repo).await.unwrap();
     let thread = project
         .start(start("secret", worktree(), Permissions::FullAccess))
@@ -100,7 +102,10 @@ pub(super) async fn answer_and_decline(host: &remote::Host) {
     assert_eq!(reply(&wait(&thread, completed(3)).await), "saved");
 }
 
-pub(super) async fn store_pasted_key(host: &remote::Host) {
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pasted_key_is_kept_in_a_file_of_its_own_for_its_owner_alone() {
+    let dir = tempdir::Dir::new();
+    let (_, host) = &start_service(dir.path()).await;
     let value = "fake-pasted-key";
     let store = async || {
         host.store_pasted_key("thread-not-started", Secret::from(format!("{value}\n")))

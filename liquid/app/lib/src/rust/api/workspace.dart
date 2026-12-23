@@ -11,6 +11,7 @@ import 'conversation.dart';
 import 'database.dart';
 import 'drawing.dart';
 import 'history.dart';
+import 'joined.dart';
 import 'media.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
@@ -19,8 +20,9 @@ import 'role.dart';
 import 'section.dart';
 import 'session.dart';
 import 'source.dart';
+import 'templates.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `hash`, `hash`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `hash`, `hash`
 
 class BridgeAgentGrant {
   final String host;
@@ -78,9 +80,13 @@ class BridgeAnswer {
   final BridgeMedia? media;
   final BridgeDrawing? drawing;
   final BridgeDatabase? database;
+  final BridgeJoinedTables? joined;
+  final BridgeConversion? conversion;
+  final bool incomplete;
   final List<BridgeRow> rows;
   final BridgeRowPage? rowPage;
   final List<BridgeGroup> groups;
+  final List<BridgeSubGroup> subs;
   final List<BridgeHit> hits;
   final List<BridgeTable> tables;
   final List<BridgeShown> shown;
@@ -99,6 +105,7 @@ class BridgeAnswer {
   final List<BridgeProposal> proposals;
   final List<BridgeAgentRole> agentRoles;
   final List<BridgeAgentGrant> agentGrants;
+  final BridgeIdOffer? idOffer;
 
   const BridgeAnswer({
     required this.formulas,
@@ -113,9 +120,13 @@ class BridgeAnswer {
     this.media,
     this.drawing,
     this.database,
+    this.joined,
+    this.conversion,
+    required this.incomplete,
     required this.rows,
     this.rowPage,
     required this.groups,
+    this.subs = const [],
     required this.hits,
     required this.tables,
     required this.shown,
@@ -134,6 +145,7 @@ class BridgeAnswer {
     required this.proposals,
     required this.agentRoles,
     required this.agentGrants,
+    this.idOffer,
   });
 
   @override
@@ -150,9 +162,13 @@ class BridgeAnswer {
       media.hashCode ^
       drawing.hashCode ^
       database.hashCode ^
+      joined.hashCode ^
+      conversion.hashCode ^
+      incomplete.hashCode ^
       rows.hashCode ^
       rowPage.hashCode ^
       groups.hashCode ^
+      subs.hashCode ^
       hits.hashCode ^
       tables.hashCode ^
       shown.hashCode ^
@@ -170,7 +186,8 @@ class BridgeAnswer {
       app.hashCode ^
       proposals.hashCode ^
       agentRoles.hashCode ^
-      agentGrants.hashCode;
+      agentGrants.hashCode ^
+      idOffer.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -189,9 +206,13 @@ class BridgeAnswer {
           media == other.media &&
           drawing == other.drawing &&
           database == other.database &&
+          joined == other.joined &&
+          conversion == other.conversion &&
+          incomplete == other.incomplete &&
           rows == other.rows &&
           rowPage == other.rowPage &&
           groups == other.groups &&
+          subs == other.subs &&
           hits == other.hits &&
           tables == other.tables &&
           shown == other.shown &&
@@ -209,7 +230,8 @@ class BridgeAnswer {
           app == other.app &&
           proposals == other.proposals &&
           agentRoles == other.agentRoles &&
-          agentGrants == other.agentGrants;
+          agentGrants == other.agentGrants &&
+          idOffer == other.idOffer;
 }
 
 class BridgeApp {
@@ -473,6 +495,7 @@ class BridgeApplied {
   final String? page;
   final String? block;
   final String? view;
+  final PlatformInt64? at;
   final String? field;
   final String? row;
   final String? option;
@@ -489,6 +512,7 @@ class BridgeApplied {
     this.page,
     this.block,
     this.view,
+    this.at,
     this.field,
     this.row,
     this.option,
@@ -507,6 +531,7 @@ class BridgeApplied {
       page.hashCode ^
       block.hashCode ^
       view.hashCode ^
+      at.hashCode ^
       field.hashCode ^
       row.hashCode ^
       option.hashCode ^
@@ -527,6 +552,7 @@ class BridgeApplied {
           page == other.page &&
           block == other.block &&
           view == other.view &&
+          at == other.at &&
           field == other.field &&
           row == other.row &&
           option == other.option &&
@@ -609,6 +635,7 @@ class BridgeDependent {
 enum BridgeDependentKind {
   chart,
   calculation,
+  view,
   ownAutomation,
   workspaceAutomation,
 }
@@ -641,6 +668,7 @@ class BridgeHit {
   final String? page;
   final BridgeRowPage? rowPage;
   final String text;
+  final String? shownId;
 
   const BridgeHit({
     required this.found,
@@ -648,6 +676,7 @@ class BridgeHit {
     this.page,
     this.rowPage,
     required this.text,
+    this.shownId,
   });
 
   @override
@@ -656,7 +685,8 @@ class BridgeHit {
       id.hashCode ^
       page.hashCode ^
       rowPage.hashCode ^
-      text.hashCode;
+      text.hashCode ^
+      shownId.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -667,7 +697,43 @@ class BridgeHit {
           id == other.id &&
           page == other.page &&
           rowPage == other.rowPage &&
-          text == other.text;
+          text == other.text &&
+          shownId == other.shownId;
+}
+
+class BridgeIdOffer {
+  final String prefix;
+  final bool numbered;
+  final String? column;
+  final PlatformInt64 fromColumn;
+  final PlatformInt64 newNumbers;
+
+  const BridgeIdOffer({
+    required this.prefix,
+    required this.numbered,
+    this.column,
+    required this.fromColumn,
+    required this.newNumbers,
+  });
+
+  @override
+  int get hashCode =>
+      prefix.hashCode ^
+      numbered.hashCode ^
+      column.hashCode ^
+      fromColumn.hashCode ^
+      newNumbers.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeIdOffer &&
+          runtimeType == other.runtimeType &&
+          prefix == other.prefix &&
+          numbered == other.numbered &&
+          column == other.column &&
+          fromColumn == other.fromColumn &&
+          newNumbers == other.newNumbers;
 }
 
 class BridgeMutation {
@@ -694,6 +760,7 @@ class BridgeMutation {
   final PlatformInt64 color;
   final String? option;
   final BridgeCell? cell;
+  final BridgeCell? from;
   final List<BridgeSort> sorts;
   final List<BridgeFilter> filters;
   final String? tab;
@@ -721,9 +788,19 @@ class BridgeMutation {
   final BridgeRoleSetup? roleSetup;
   final List<String> roles;
   final String? template;
+  final BridgeCopied? copied;
   final String? source;
   final String? table;
   final String? agent;
+  final List<String> tables;
+  final String? column;
+  final String? value;
+  final List<String> values;
+  final String? afterTable;
+  final List<BridgeFieldCell> cells;
+  final String? prefix;
+  final BridgeRegroup? sub;
+  final PlatformInt64? limit;
 
   const BridgeMutation({
     required this.kind,
@@ -749,6 +826,7 @@ class BridgeMutation {
     required this.color,
     this.option,
     this.cell,
+    this.from,
     required this.sorts,
     required this.filters,
     this.tab,
@@ -776,9 +854,19 @@ class BridgeMutation {
     this.roleSetup,
     required this.roles,
     this.template,
+    this.copied,
     this.source,
     this.table,
     this.agent,
+    required this.tables,
+    this.column,
+    this.value,
+    required this.values,
+    this.afterTable,
+    required this.cells,
+    this.prefix,
+    this.sub,
+    this.limit,
   });
 
   @override
@@ -806,6 +894,7 @@ class BridgeMutation {
       color.hashCode ^
       option.hashCode ^
       cell.hashCode ^
+      from.hashCode ^
       sorts.hashCode ^
       filters.hashCode ^
       tab.hashCode ^
@@ -833,9 +922,19 @@ class BridgeMutation {
       roleSetup.hashCode ^
       roles.hashCode ^
       template.hashCode ^
+      copied.hashCode ^
       source.hashCode ^
       table.hashCode ^
-      agent.hashCode;
+      agent.hashCode ^
+      tables.hashCode ^
+      column.hashCode ^
+      value.hashCode ^
+      values.hashCode ^
+      afterTable.hashCode ^
+      cells.hashCode ^
+      prefix.hashCode ^
+      sub.hashCode ^
+      limit.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -865,6 +964,7 @@ class BridgeMutation {
           color == other.color &&
           option == other.option &&
           cell == other.cell &&
+          from == other.from &&
           sorts == other.sorts &&
           filters == other.filters &&
           tab == other.tab &&
@@ -892,9 +992,19 @@ class BridgeMutation {
           roleSetup == other.roleSetup &&
           roles == other.roles &&
           template == other.template &&
+          copied == other.copied &&
           source == other.source &&
           table == other.table &&
-          agent == other.agent;
+          agent == other.agent &&
+          tables == other.tables &&
+          column == other.column &&
+          value == other.value &&
+          values == other.values &&
+          afterTable == other.afterTable &&
+          cells == other.cells &&
+          prefix == other.prefix &&
+          sub == other.sub &&
+          limit == other.limit;
 }
 
 enum BridgeMutationKind {
@@ -926,6 +1036,9 @@ enum BridgeMutationKind {
   setTabFilter,
   setTabTotal,
   setTabFolded,
+  setTabSubGroup,
+  setTabSubFolded,
+  setTabLimit,
   moveTab,
   removeTab,
   turnIntoCode,
@@ -953,13 +1066,25 @@ enum BridgeMutationKind {
   duplicateTable,
   renameView,
   setViewTable,
+  setViewTables,
+  joinField,
+  joinValue,
+  nameColumn,
+  showColumn,
+  orderValues,
+  addColumn,
+  addViewRow,
+  moveViewRow,
   deleteTable,
   renameDatabase,
   setTableIcon,
   addField,
+  addIdField,
+  setPrefix,
   renameField,
   setFieldFormula,
   setFieldKind,
+  setFieldSeveral,
   setFieldFormat,
   removeField,
   setFieldLink,
@@ -970,6 +1095,7 @@ enum BridgeMutationKind {
   removeRow,
   moveRow,
   setCell,
+  changeValues,
   linkRow,
   setFirstCell,
   createAutomation,
@@ -991,6 +1117,10 @@ enum BridgeMutationKind {
   duplicatePage,
   createPageFrom,
   insertTemplate,
+  editTemplate,
+  setTemplateTables,
+  setTemplateRemoved,
+  leaveAutomationsOff,
   deletePage,
   movePage,
   copyBlock,
@@ -1054,6 +1184,11 @@ class BridgeProposal {
   final BridgeSensitive? sensitive;
   final PlatformInt64 at;
   final String description;
+  final String? template;
+  final String? title;
+  final String? area;
+  final String? under;
+  final String? joins;
 
   const BridgeProposal({
     required this.id,
@@ -1063,6 +1198,11 @@ class BridgeProposal {
     this.sensitive,
     required this.at,
     required this.description,
+    this.template,
+    this.title,
+    this.area,
+    this.under,
+    this.joins,
   });
 
   @override
@@ -1073,7 +1213,12 @@ class BridgeProposal {
       thread.hashCode ^
       sensitive.hashCode ^
       at.hashCode ^
-      description.hashCode;
+      description.hashCode ^
+      template.hashCode ^
+      title.hashCode ^
+      area.hashCode ^
+      under.hashCode ^
+      joins.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1086,7 +1231,12 @@ class BridgeProposal {
           thread == other.thread &&
           sensitive == other.sensitive &&
           at == other.at &&
-          description == other.description;
+          description == other.description &&
+          template == other.template &&
+          title == other.title &&
+          area == other.area &&
+          under == other.under &&
+          joins == other.joins;
 }
 
 class BridgeQuery {
@@ -1099,11 +1249,16 @@ class BridgeQuery {
   final String? field;
   final List<BridgeSort> sorts;
   final List<BridgeFilter> filters;
-  final BridgeFilter? within;
+  final List<BridgeFilter> within;
   final BridgeGroupUnit? groupUnit;
   final String? row;
   final String? search;
   final List<BridgeFieldTotal> totals;
+  final String? view;
+  final List<String> tables;
+  final BridgeFieldKind? fieldKind;
+  final bool several;
+  final BridgeSubGrouping? sub;
 
   const BridgeQuery({
     required this.kind,
@@ -1115,11 +1270,16 @@ class BridgeQuery {
     this.field,
     required this.sorts,
     required this.filters,
-    this.within,
+    this.within = const [],
     this.groupUnit,
     this.row,
     this.search,
     required this.totals,
+    this.view,
+    this.tables = const [],
+    this.fieldKind,
+    this.several = false,
+    this.sub,
   });
 
   @override
@@ -1137,7 +1297,12 @@ class BridgeQuery {
       groupUnit.hashCode ^
       row.hashCode ^
       search.hashCode ^
-      totals.hashCode;
+      totals.hashCode ^
+      view.hashCode ^
+      tables.hashCode ^
+      fieldKind.hashCode ^
+      several.hashCode ^
+      sub.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1157,7 +1322,12 @@ class BridgeQuery {
           groupUnit == other.groupUnit &&
           row == other.row &&
           search == other.search &&
-          totals == other.totals;
+          totals == other.totals &&
+          view == other.view &&
+          tables == other.tables &&
+          fieldKind == other.fieldKind &&
+          several == other.several &&
+          sub == other.sub;
 }
 
 enum BridgeQueryKind {
@@ -1174,6 +1344,9 @@ enum BridgeQueryKind {
   chart,
   conversation,
   database,
+  joinedTables,
+  conversion,
+  surplus,
   rows,
   groups,
   search,
@@ -1191,6 +1364,9 @@ enum BridgeQueryKind {
   proposals,
   agentRoles,
   agentGrants,
+  appDraft,
+  idAtEnd,
+  idOffer,
 }
 
 class BridgeResource {
@@ -1230,6 +1406,7 @@ enum BridgeResourceKind {
   starts,
   roles,
   proposals,
+  templates,
   reviews,
   capabilities,
 }
@@ -1307,6 +1484,7 @@ class BridgeTable {
   final String name;
   final String icon;
   final bool protected;
+  final String? template;
 
   const BridgeTable({
     required this.id,
@@ -1314,6 +1492,7 @@ class BridgeTable {
     required this.name,
     required this.icon,
     required this.protected,
+    this.template,
   });
 
   @override
@@ -1322,7 +1501,8 @@ class BridgeTable {
       area.hashCode ^
       name.hashCode ^
       icon.hashCode ^
-      protected.hashCode;
+      protected.hashCode ^
+      template.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1333,7 +1513,8 @@ class BridgeTable {
           area == other.area &&
           name == other.name &&
           icon == other.icon &&
-          protected == other.protected;
+          protected == other.protected &&
+          template == other.template;
 }
 
 enum BridgeTextStyle {
@@ -1378,6 +1559,7 @@ class BridgeView {
   final String? kindName;
   final List<BridgeTab> tabs;
   final BridgeTile? tile;
+  final List<String> tables;
 
   const BridgeView({
     required this.id,
@@ -1387,6 +1569,7 @@ class BridgeView {
     this.kindName,
     required this.tabs,
     this.tile,
+    this.tables = const [],
   });
 
   @override
@@ -1397,7 +1580,8 @@ class BridgeView {
       kind.hashCode ^
       kindName.hashCode ^
       tabs.hashCode ^
-      tile.hashCode;
+      tile.hashCode ^
+      tables.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1410,5 +1594,6 @@ class BridgeView {
           kind == other.kind &&
           kindName == other.kindName &&
           tabs == other.tabs &&
-          tile == other.tile;
+          tile == other.tile &&
+          tables == other.tables;
 }

@@ -1,15 +1,20 @@
 #![allow(clippy::unwrap_used)]
+mod before;
 mod common;
+mod tidy;
 
 use common::{KEY, Replica, apply, create, edit, owner, page, section};
 use liquid_core::{
-    AgentProfileId, AttachmentId, BlockId, Created, Document, Error, Found, KeptKind,
-    MAX_KEPT_ROWS, MemoryStore, Mutation, Operation, Origin, PageId, Purge, Request, SourceId,
-    Store, Template, Write,
+    ActionId, Actor, AgentProfileId, AttachmentId, BlockId, Created, Document, EntryQuery, Error,
+    Found, IndexMatch, KeptKind, MAX_KEPT_ROWS, MarkdownFile, MemoryStore, Mutation, Operation,
+    Origin, PageId, Place, Purge, Request, ReviewState, SourceId, Store, Template, Write,
 };
 use liquid_storage::Sqlite;
 use rusqlite::Connection;
-use std::{fs, path::PathBuf};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
 fn path() -> PathBuf {
     let home = PathBuf::from(std::env::var_os("WATERSHED_TEST_USER_HOME").unwrap());
@@ -118,6 +123,85 @@ fn encrypted_replica_is_searchable_after_compaction() {
     );
 }
 
+fn copy_of_the_files(name: &str) -> Sqlite {
+    let copy = path().with_extension(name);
+    for end in ["", "-wal"] {
+        let named = |path: &Path| PathBuf::from(format!("{}{end}", path.display()));
+        fs::copy(named(&path()), named(&copy)).unwrap();
+    }
+    Sqlite::open(&copy, &KEY).unwrap()
+}
+
+#[test]
+fn a_very_large_change_is_saved_whole_and_loses_no_edit() {
+    let mut db = create(&path());
+    let p = page(&mut db);
+    let b = section(&mut db, &p);
+    let document = Document::Page(p.clone());
+    let small = "s".repeat(5_000);
+    let large = "L".repeat(10_000);
+    let shown = |db: &mut Replica| db.section(&p, &b).unwrap().unwrap()[0].text();
+    let saved = |sql: &mut Sqlite| sql.chunks(&document).unwrap().len();
+    apply(&mut db, edit(&p, &b, 1, 0, &small));
+    let mut sql = db.into_store();
+    let before = saved(&mut sql);
+    assert!(before > 1);
+
+    let mut other = Replica::open(copy_of_the_files("other")).unwrap();
+    apply(&mut other, edit(&p, &b, 1, 0, "elsewhere "));
+    let chunk = other.into_store().chunks(&document).unwrap().pop().unwrap();
+
+    drop(sql);
+    keyed()
+        .execute_batch(
+            "CREATE TRIGGER stop AFTER INSERT ON actions
+             BEGIN SELECT RAISE(ROLLBACK, 'stopped'); END",
+        )
+        .unwrap();
+    let mut db = reopen();
+    let paste = || Request {
+        actor: owner(),
+        origin: Origin::Ui,
+        mutation: edit(&p, &b, 5_001, 0, &large),
+    };
+    let refused = db.apply(paste());
+    assert!(matches!(refused, Err(Error::Storage(e)) if e.contains("stopped")));
+    assert_eq!(shown(&mut db), small);
+    let mut sql = db.into_store();
+    assert_eq!(saved(&mut sql), before);
+    drop(sql);
+    keyed().execute_batch("DROP TRIGGER stop").unwrap();
+    let mut db = reopen();
+    assert_eq!(shown(&mut db), small);
+
+    db.apply(paste()).unwrap();
+    let mut stopped = copy_of_the_files("stopped");
+    assert_eq!(saved(&mut stopped), 1);
+    let mut stopped = Replica::open(stopped).unwrap();
+    assert_eq!(shown(&mut stopped), format!("{small}{large}"));
+
+    apply(&mut db, edit(&p, &b, 15_001, 0, " end"));
+    let mut sql = db.into_store();
+    assert_eq!(saved(&mut sql), 2);
+    sql.migrate(&[Write::Append {
+        document: document.clone(),
+        chunk,
+    }])
+    .unwrap();
+    drop(sql);
+    let mut db = reopen();
+    assert_eq!(shown(&mut db), format!("elsewhere {small}{large} end"));
+    db.undo(&owner()).unwrap().unwrap();
+    let undone = shown(&mut db);
+    let whole_edits = [String::new(), small.clone(), format!("{small}{large}")];
+    let left = undone.strip_prefix("elsewhere ").unwrap();
+    assert!(whole_edits.iter().any(|kept| kept == left));
+    db.redo(&owner()).unwrap().unwrap();
+    let again = shown(&mut db);
+    assert!(again.contains("elsewhere "));
+    assert!(again.replace("elsewhere ", "") == format!("{small}{large} end"));
+}
+
 fn keep(kind: KeptKind, id: impl ToString, value: Option<&str>) -> Write {
     Write::Keep {
         kind,
@@ -206,6 +290,50 @@ fn upgrades_deduplicate_parts_and_reclaim_unfinished_uploads() {
         .query_row("SELECT count(*) FROM parts", [], |r| r.get(0))
         .unwrap();
     assert_eq!(count, 1);
+}
+
+#[test]
+fn an_index_without_the_tables_of_row_pages_is_built_again() {
+    let mut db = create(&path());
+    page(&mut db);
+    let area = db.areas().unwrap().remove(0).id;
+    let add = Mutation::CreateTable {
+        area,
+        name: "Costs".into(),
+        id: None,
+    };
+    let Some(Created::Table(table)) = apply(&mut db, add).created else {
+        panic!("a Table")
+    };
+    let add = Mutation::AddRow {
+        block: table.clone(),
+        place: Place::Last,
+        cells: Vec::new(),
+    };
+    let Some(Created::Row(row)) = apply(&mut db, add).created else {
+        panic!("a Row")
+    };
+    let note = db.row_page(&table, &row).unwrap();
+    let text = section(&mut db, &note);
+    apply(&mut db, edit(&note, &text, 1, 0, "budget"));
+    drop(db);
+    keyed()
+        .execute_batch(
+            "DROP TABLE search; DELETE FROM search_rows; UPDATE search_version SET version = 6;
+             CREATE VIRTUAL TABLE search USING fts5(found UNINDEXED, id UNINDEXED, page UNINDEXED,
+                 text, tokenize = 'unicode61 remove_diacritics 2');
+             INSERT INTO search (found, id, page, text) VALUES ('text', 'old#0', '', 'budget');
+             INSERT INTO search_rows (found, id, row) VALUES ('text', 'old#0', last_insert_rowid());",
+        )
+        .unwrap();
+    let mut store = reopen().into_store();
+    let hits = store.matched(&["budg".into()], Found::Text, 9).unwrap();
+    let expected = IndexMatch {
+        id: text.to_string(),
+        page: Some(note),
+        table: Some(table),
+    };
+    assert_eq!(hits, [expected]);
 }
 
 #[test]
@@ -312,10 +440,7 @@ fn upgrade_skips_unknown_actions_but_destructive_operations_refuse() {
     );
 }
 
-#[test]
-fn pending_reviews_survive_reopen_and_migration() {
-    let mut db = create(&path());
-    let p = page(&mut db);
+fn scribe(db: &mut Replica) -> Actor {
     let thread = "thread-scribe";
     let profile = AgentProfileId::new("scribe");
     let grant = Mutation::AllowAgentGrant {
@@ -326,10 +451,16 @@ fn pending_reviews_survive_reopen_and_migration() {
         area: None,
         expires: None,
     };
-    apply(&mut db, grant);
-    let actor = db
-        .agent_actor("desk", thread, Some(&profile), &mut Vec::new())
-        .unwrap();
+    apply(db, grant);
+    db.agent_actor("desk", thread, Some(&profile), &mut Vec::new())
+        .unwrap()
+}
+
+#[test]
+fn pending_reviews_survive_reopen_and_migration() {
+    let mut db = create(&path());
+    let p = page(&mut db);
+    let actor = scribe(&mut db);
     let [kept, left, reverted, restored] = ["A", "B", "C", "D"].map(|text| {
         let block = section(&mut db, &p);
         db.apply(Request {
@@ -360,6 +491,50 @@ fn pending_reviews_survive_reopen_and_migration() {
 }
 
 #[test]
+fn the_history_tells_what_was_undone_and_kept_after_a_reopen_and_an_upgrade() {
+    let mut db = create(&path());
+    let p = page(&mut db);
+    let b = section(&mut db, &p);
+    let [first, second] = ["A", "B"].map(|text| apply(&mut db, edit(&p, &b, 1, 0, text)).action);
+    db.revert(&owner(), std::slice::from_ref(&second)).unwrap();
+    db.revert(&owner(), std::slice::from_ref(&first)).unwrap();
+    db.undo(&owner()).unwrap().unwrap();
+    let scribe = scribe(&mut db);
+    let edited = Request {
+        actor: scribe,
+        origin: Origin::Cli,
+        mutation: edit(&p, &b, 1, 0, "C"),
+    };
+    let edited = db.apply(edited).unwrap().action;
+    db.keep(&owner(), std::slice::from_ref(&edited)).unwrap();
+    let query = EntryQuery {
+        page: Some(p),
+        actor: None,
+        origin: None,
+        before: None,
+        block: None,
+        agents: false,
+        to_review: false,
+        limit: 100,
+    };
+    let told = db.entries(&query).unwrap();
+    let entry = |id: &ActionId| {
+        let entry = told.entries.iter().find(|entry| entry.actions.contains(id));
+        entry.unwrap()
+    };
+    assert_eq!([&first, &second].map(|id| entry(id).undone), [false, true]);
+    assert_eq!(entry(&edited).review, Some(ReviewState::Kept(owner())));
+    drop(db);
+    let spaced = "UPDATE actions SET record = replace(replace(record,
+                      '\"Revert\":', '\"Revert\" :'), '\"Keep\":', '\"Keep\" :');";
+    let before = "DROP TABLE action_targets; PRAGMA user_version=5";
+    for upgrade in ["", before, &format!("{spaced} {before}")] {
+        keyed().execute_batch(upgrade).unwrap();
+        assert_eq!(reopen().entries(&query).unwrap(), told, "{upgrade}");
+    }
+}
+
+#[test]
 fn a_read_through_host_survives_a_reopen_until_it_is_cleared_or_its_source_is_removed() {
     let source = SourceId::parse(&"c".repeat(32)).unwrap();
     assert_eq!(store().read_through(&source).unwrap(), None);
@@ -383,6 +558,46 @@ fn a_read_through_host_survives_a_reopen_until_it_is_cleared_or_its_source_is_re
 }
 
 #[test]
+fn text_an_undo_or_a_restore_brought_back_is_still_known_after_a_reopen() {
+    let mut db = create(&path());
+    let p = page(&mut db);
+    let block = section(&mut db, &p);
+    let shown = |db: &mut Replica| -> String {
+        let paragraphs = db.section(&p, &block).unwrap().unwrap();
+        paragraphs
+            .iter()
+            .map(|paragraph| paragraph.text())
+            .collect()
+    };
+    let beside = |db: &mut Replica, at: usize, text: &str| {
+        db.apply(Request {
+            actor: owner(),
+            origin: Origin::Cli,
+            mutation: edit(&p, &block, at, 0, text),
+        })
+        .unwrap();
+    };
+    beside(&mut db, 1, "!");
+    let one = apply(&mut db, edit(&p, &block, 1, 0, "one ")).action;
+    beside(&mut db, 1, "?");
+    let two = apply(&mut db, edit(&p, &block, 6, 0, "two ")).action;
+    beside(&mut db, 11, ".");
+    apply(&mut db, edit(&p, &block, 1, 5, ""));
+    let whole = db.undo(&owner()).unwrap().unwrap().action;
+    assert_eq!(shown(&mut db), "?one two !.");
+    apply(&mut db, edit(&p, &block, 1, 11, ""));
+    db.restore(&owner(), &p, &whole).unwrap();
+    assert_eq!(shown(&mut db), "?one two !.");
+    drop(db);
+    let mut db = reopen();
+    beside(&mut db, 12, "…");
+    db.revert(&owner(), &[two]).unwrap();
+    assert_eq!(shown(&mut db), "?one !.…");
+    db.revert(&owner(), &[one]).unwrap();
+    assert_eq!(shown(&mut db), "?!.…");
+}
+
+#[test]
 fn the_history_of_more_documents_than_a_statement_takes_is_read() {
     let mut db = create(&path());
     let p = page(&mut db);
@@ -391,4 +606,114 @@ fn the_history_of_more_documents_than_a_statement_takes_is_read() {
     let gone = (0..40_000).map(|at| PageId::parse(&format!("{at:032x}")).unwrap());
     let documents: Vec<Document> = gone.chain([p]).map(Document::Page).collect();
     assert_eq!(sql.history_of(&documents, None, 10).unwrap().len(), 2);
+}
+
+#[test]
+fn first_entries_of_two_encrypted_replicas_both_stay() {
+    let start = fs::read("tests/fixtures/workspace-before-root-maps.automerge").unwrap();
+    let mut both = Vec::new();
+    for name in ["Reviewer", "Writer"] {
+        let path = path().with_extension(name);
+        let mut store = Sqlite::open(&path, &KEY).unwrap();
+        let held = Write::Replace {
+            document: Document::Workspace,
+            snapshot: start.clone(),
+        };
+        store.migrate(&[held]).unwrap();
+        let mut device = Replica::open(store).unwrap();
+        let setup = liquid_core::RoleSetup {
+            name: name.into(),
+            grants: Vec::new(),
+            sensitive: Vec::new(),
+        };
+        let actor = liquid_core::Actor::Person(device.owner().clone());
+        let request = Request {
+            actor,
+            origin: Origin::Ui,
+            mutation: Mutation::CreateRole { setup },
+        };
+        device.apply(request).unwrap();
+        drop(device);
+        let mut store = Sqlite::open(&path, &KEY).unwrap();
+        both.extend(store.chunks(&Document::Workspace).unwrap().concat());
+    }
+    let merged = MemoryStore::holding(vec![(Document::Workspace, both)]);
+    let mut merged = liquid_core::Workspace::open(merged).unwrap();
+    let names: Vec<String> = (merged.roles().unwrap().into_iter())
+        .map(|role| role.setup.name)
+        .collect();
+    for name in ["Reviewer", "Writer"] {
+        assert!(names.iter().any(|known| known == name), "{names:?}");
+    }
+}
+
+fn found_beside(hidden: &str) -> String {
+    let file = |path: &str, text: String| MarkdownFile {
+        path: path.into(),
+        text,
+    };
+    let long = format!("{}\n\n{}", "gold ".repeat(180), "silver ".repeat(130));
+    let shown = vec![
+        file("Mostly gold.md", "gold gold gold gold silver".into()),
+        file(
+            "Mostly silver.md",
+            "silver silver silver gold and more".into(),
+        ),
+        file("Short.md", "gold and silver".into()),
+        file("Long.md", long),
+    ];
+    let others = (0..60).map(|at| file(&format!("{at}.md"), hidden.repeat(1 + at)));
+    let mut db = create(&path().with_extension(hidden.trim()));
+    let areas = [("Shown", shown), ("Hidden", others.collect())].map(|(name, files)| {
+        let area = Mutation::CreateArea {
+            id: None,
+            name: name.into(),
+        };
+        let Some(Created::Area(area)) = apply(&mut db, area).created else {
+            panic!("an Area")
+        };
+        let import = Mutation::ImportMarkdown {
+            area: area.clone(),
+            parent: None,
+            files,
+            images: Vec::new(),
+        };
+        apply(&mut db, import);
+        area
+    });
+    let profile = AgentProfileId::new("scribe");
+    apply(
+        &mut db,
+        Mutation::SetAgentRole {
+            agent: profile.clone(),
+            role: Template::CanView.id(),
+        },
+    );
+    apply(
+        &mut db,
+        Mutation::AllowAgentGrant {
+            host: "desk".into(),
+            thread: "t".into(),
+            profile: profile.clone(),
+            role: Template::CanView.id(),
+            area: Some(areas[0].clone()),
+            expires: None,
+        },
+    );
+    let actor = db
+        .agent_actor("desk", "t", Some(&profile), &mut Vec::new())
+        .unwrap();
+    let args = serde_json::json!({"search": "gold silver"});
+    let (found, _) = db.cli(actor, "pages", args).unwrap();
+    let pages = found["pages"].as_array().unwrap();
+    assert_eq!(pages.len(), 4, "{found}");
+    let shown = pages.iter().map(|page| (&page["title"], &page["text"]));
+    format!("{:?}", shown.collect::<Vec<_>>())
+}
+
+#[test]
+fn what_an_agent_may_not_read_changes_neither_the_order_nor_the_text_of_its_hits() {
+    let beside_gold = found_beside("gold ");
+    assert_eq!(beside_gold, found_beside("silver "));
+    assert_eq!(beside_gold, found_beside("lead "));
 }

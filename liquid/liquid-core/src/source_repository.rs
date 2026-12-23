@@ -3,6 +3,7 @@ use automerge::transaction::Transactable;
 use serde::{Deserialize, Serialize};
 
 use crate::model::{self, KIND, NAME};
+use crate::root_map;
 use crate::source::{self, REPO_OWNER, REPOSITORY, SourceKind};
 use crate::source_tab;
 use crate::workspace::{Workspace, Written};
@@ -111,7 +112,7 @@ impl<S: Store> Workspace<S> {
         let mut written = Written::pages(area);
         let mut ids = Vec::new();
         for repository in repositories {
-            let mut content = model::document(&self.device);
+            let mut content = root_map::document(root_map::SOURCE, &self.device);
             content.put(ROOT, NAME, repository.name.as_str())?;
             content.put(ROOT, KIND, REPOSITORY)?;
             content.put(ROOT, REPO_OWNER, repository.owner.as_str())?;

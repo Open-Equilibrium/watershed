@@ -4,7 +4,7 @@ import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
-import 'page_kit.dart';
+import 'core_kit.dart';
 
 const _open = BridgeOption(id: 'open', name: 'Open', color: 0);
 const _done = BridgeOption(id: 'done', name: 'Done', color: 5);
@@ -14,91 +14,117 @@ BridgeField _field(
   String name,
   BridgeFieldKind kind, {
   List<BridgeOption> options = const [],
-  String? link,
+  String prefix = '',
 }) => BridgeField(
   id: id,
   name: name,
   kind: kind,
   options: options,
   formula: '',
-  link: link,
+  prefix: prefix,
+  several: kind == .link,
 );
 
-BridgeRow _row(String id, String title, {String? epic, String? due}) =>
-    BridgeRow(
-      id: id,
-      cells: [
-        BridgeFieldCell(
-          field: 'title',
-          value: cell(.text, text: title),
-        ),
-        BridgeFieldCell(
-          field: 'status',
-          value: cell(.select, text: 'open'),
-        ),
-        if (due != null)
-          BridgeFieldCell(
-            field: 'due',
-            value: cell(.date, text: due),
-          ),
-        if (epic != null)
-          BridgeFieldCell(
-            field: 'epic',
-            value: BridgeCell(
-              kind: .links,
-              number: 0,
-              checked: false,
-              files: const [],
-              links: [BridgeLinkedRow(id: epic, name: 'Reliable exports')],
-            ),
-          ),
-      ],
-      computed: const [],
-    );
+BridgeRow _row(String id, String title, {String? due}) => BridgeRow(
+  id: id,
+  cells: [
+    BridgeFieldCell(
+      field: 'title',
+      value: cell(.text, text: title),
+    ),
+    if (due != null) ...[
+      BridgeFieldCell(
+        field: 'status',
+        value: cell(.select, text: 'open'),
+      ),
+      BridgeFieldCell(
+        field: 'due',
+        value: cell(.date, text: due),
+      ),
+    ],
+  ],
+  computed: const [],
+);
 
-class TicketKit() extends PageKit {
+class TicketKit() extends CoreKit {
   this : super(statusBar: true);
 
   late String tickets;
   late String epics;
+  Map<String, String> _written = const {};
 
-  String pageOf(String row) => fake.rowPageOf(row);
+  BridgeRowPage placeOf(String row) => core
+      .now(
+        (bridge) => bridge.query(
+          query: query(
+            .rowPage,
+            block: row.startsWith('t') ? tickets : epics,
+            row: id(row),
+          ),
+        ),
+      )
+      .rowPage!;
+
+  String pageOf(String row) => placeOf(row).page;
+
+  @override
+  Future<void> add(List<Part> parts) async {
+    await super.add(parts);
+    tickets = blockAt(0);
+    epics = blockAt(1);
+    change(
+      mutation(.setFieldLink, block: tickets, field: id('epic'), link: epics),
+    );
+    change(
+      mutation(
+        .linkRow,
+        block: tickets,
+        row: id('t1'),
+        field: id('epic'),
+        link: id('e1'),
+        on: true,
+      ),
+    );
+    for (final MapEntry(key: row, value: text) in _written.entries) {
+      change(mutation(.addSection, page: pageOf(row), text: text));
+    }
+  }
 
   Future<void> showTickets(
     WidgetTester tester, {
     BridgeLayout layout = .table,
     Map<String, String> written = const {},
+    bool numbered = false,
   }) async {
+    _written = written;
     final due = DateTime.now().toIso8601String().substring(0, 10);
     await show(tester, [
-      TablePart([
-        _row('t1', 'CSV export breaks', epic: 'e1', due: due),
-        _row('t2', 'Quotes are lost', due: due),
-      ]),
-      TablePart([_row('e1', 'Reliable exports')]),
+      TablePart(
+        name: 'Tickets',
+        fields: [
+          if (numbered) _field('id', 'ID', .id, prefix: 'APP'),
+          _field('title', 'Title', .text),
+          _field('status', 'Status', .select, options: const [_open, _done]),
+          _field('due', 'Due', .date),
+          _field('epic', 'Epic', .link),
+        ],
+        [
+          _row('t1', 'CSV export breaks', due: due),
+          _row('t2', 'Quotes are lost', due: due),
+        ],
+      ),
+      TablePart(
+        name: 'Epics',
+        fields: [
+          _field('title', 'Title', .text),
+          _field('goal', 'Goal', .text),
+        ],
+        [_row('e1', 'Reliable exports')],
+      ),
     ]);
-    tickets = blockAt(0);
-    epics = blockAt(1);
-    _name(tickets, 'Tickets', [
-      _field('title', 'Title', .text),
-      _field('status', 'Status', .select, options: const [_open, _done]),
-      _field('due', 'Due', .date),
-      _field('epic', 'Epic', .link, link: epics),
-    ]);
-    _name(epics, 'Epics', [
-      _field('title', 'Title', .text),
-      _field('status', 'Status', .select, options: const [_open, _done]),
-    ]);
-    for (final MapEntry(key: row, value: text) in written.entries) {
-      fake.addSection(pageOf(row), text);
-    }
-    fake
-      ..announce(BridgeResource(kind: .table, block: tickets))
-      ..announce(BridgeResource(kind: .table, block: epics))
-      ..announce(const BridgeResource(kind: .tables));
     if (layout != .table) {
-      final view = fake.views[page]!.first;
-      await workspace.apply(
+      final view = views.first;
+      change(
         mutation(
           .setTabLayout,
           page: page,
@@ -107,24 +133,12 @@ class TicketKit() extends PageKit {
           layout: layout,
         ),
       );
+      await tester.pumpAndSettle();
     }
-    await tester.pumpAndSettle();
-  }
-
-  void _name(String table, String name, List<BridgeField> fields) {
-    fake.databases[table] = BridgeDatabase(name: name, fields: fields);
-    final at = fake.tables.indexWhere((known) => known.id == table);
-    fake.tables[at] = BridgeTable(
-      id: table,
-      area: fake.tables[at].area,
-      name: name,
-      icon: '',
-      protected: false,
-    );
   }
 
   Future<void> openRow(WidgetTester tester, String table, String row) async {
-    await workspace.openRow(table, row);
+    await workspace.openRow(table, id(row));
     await tester.pumpAndSettle();
   }
 
@@ -134,7 +148,7 @@ class TicketKit() extends PageKit {
       .text;
 
   Finder gridCell(String row, String field) =>
-      find.byKey(ValueKey('cell $row $field'));
+      find.byKey(ValueKey('cell ${id(row)} ${id(field)}'));
 }
 
 final rowPageMark = find.byTooltip('Has a Page');

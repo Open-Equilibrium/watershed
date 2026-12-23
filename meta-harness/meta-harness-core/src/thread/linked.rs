@@ -11,6 +11,7 @@ use tokio::time::Instant;
 use super::record::{ended, turns};
 use super::requests::pending;
 use super::stream::{apply, item_id, restore, snapshot};
+use super::told::Told;
 use super::{CommandOutputFrame, CommandOutputKind, Snapshot, State, Thread, ThreadEvent};
 use super::{Projection, Turn};
 use crate::backlog::{self, MOST_BYTES, backlog};
@@ -433,6 +434,8 @@ impl Reader {
                 earlier: self.earlier(),
                 oldest: self.oldest(),
             })));
+        } else if self.window.full {
+            frames.push(LinkedThreadFrame::Earlier(self.earlier()));
         }
         if self.failure.is_some() {
             frames.push(LinkedThreadFrame::Failure(self.failure.clone()));
@@ -542,7 +545,7 @@ impl Reader {
                 AgentEvent::TurnStarted { .. }
                 | AgentEvent::TurnCompleted { .. }
                 | AgentEvent::TurnAborted { .. }
-                | AgentEvent::TurnsChanged => turned = true,
+                | AgentEvent::TurnsChanged { .. } => turned = true,
                 AgentEvent::ThreadChanged => frames.push(LinkedThreadFrame::Title(self.title())),
                 _ => frames.push(LinkedThreadFrame::Event(change)),
             }
@@ -812,6 +815,7 @@ fn lowest<'a>(items: impl Iterator<Item = &'a Value>) -> Option<u64> {
 fn attended(state: &mut State) -> backlog::Receiver<ThreadEvent> {
     let (changes, receiver) = backlog(usize::MAX);
     state.subscribers = vec![changes];
+    state.told = Some(Told::new(turns(&state.projection), 0));
     receiver
 }
 

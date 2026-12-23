@@ -62,18 +62,27 @@ extension _TableBlockQuery on _TableBlockState {
     ),
   );
 
-  void _setGroup(String? field) =>
-      _edit(.setTabGroup, (now) => copiedTab(now, group: (field,)));
+  void _setGroup(String? field) => _edit(
+    .setTabGroup,
+    (now) => copiedTab(
+      now,
+      group: (field,),
+      subGroup: now.subGroup == field ? (null,) : null,
+    ),
+  );
+
+  void _setSubGroup(String? field) =>
+      _edit(.setTabSubGroup, (now) => copiedTab(now, subGroup: (field,)));
 
   void _setCard(
-    BridgeDatabase database,
-    String? excluded,
+    List<BridgeField> fields,
+    Set<String> excluded,
     String? field,
     bool on,
   ) => _edit(.setTabCards, (now) {
-    final shown = cardFieldsOf(now, database.fields, excluded);
+    final shown = cardFieldsOf(now, fields, excluded);
     final cards = [
-      for (final each in database.fields.skip(1))
+      for (final each in fields.besideTitle)
         if (each.id == field ? on : shown.contains(each)) each.id,
     ];
     return copiedTab(now, cards: (field == null ? null : cards,));
@@ -116,7 +125,7 @@ extension _TableBlockQuery on _TableBlockState {
     return QueryAnchor(
       anchor: (toggle, _) => SetupControl(
         key: Key(calendar ? 'table date' : 'table group'),
-        icon: calendar ? LucideIcons.calendar : LucideIcons.layoutList,
+        icon: calendar ? LucideIcons.calendar : LucideIcons.kanban,
         label: calendar ? 'Date' : 'Group',
         value: chosen?.name,
         onTap: toggle,
@@ -156,11 +165,44 @@ extension _TableBlockQuery on _TableBlockState {
     );
   }
 
+  Widget _subGroupControl(BridgeDatabase database, BridgeField group) {
+    final chosen = _subGroupOf(database);
+    return QueryAnchor(
+      anchor: (toggle, _) => SetupControl(
+        key: const Key('table sub-group'),
+        icon: LucideIcons.layoutList,
+        label: 'Sub-group',
+        value: chosen?.name,
+        onTap: toggle,
+      ),
+      menu: (close) => queryMenu([
+        const MenuHeading('Sub-group by'),
+        queryChoice(
+          close,
+          LucideIcons.x,
+          'None',
+          () => _setSubGroup(null),
+          checked: chosen == null,
+        ),
+        for (final field in database.fields)
+          if (field.id != group.id && groupable.contains(field.kind))
+            queryChoice(
+              close,
+              fieldKindIcon(field.kind),
+              field.name,
+              () => _setSubGroup(field.id),
+              checked: field.id == chosen?.id,
+            ),
+      ]),
+    );
+  }
+
   Widget _cardsControl(BridgeDatabase database) {
     final excluded = _tab.layout == .calendar
-        ? _dateOf(database)?.id
-        : _groupOf(database)?.id;
-    final shown = cardFieldsOf(_tab, database.fields, excluded);
+        ? {?_dateOf(database)?.id}
+        : {?_groupOf(database)?.id, ?_subGroupOf(database)?.id};
+    final fields = _data(database, _cells.numbers, _cells.days).cardable;
+    final shown = cardFieldsOf(_tab, fields, excluded);
     return QueryAnchor(
       anchor: (toggle, _) => SetupControl(
         key: const Key('table fields'),
@@ -170,10 +212,16 @@ extension _TableBlockQuery on _TableBlockState {
         onTap: toggle,
       ),
       menu: (close) => CardFieldsMenu(
-        fields: database.fields.skip(1).toList(),
+        fields: fields.besideTitle,
         shown: shown,
         custom: _tab.cards != null,
-        onSet: (field, {on = false}) => _setCard(database, excluded, field, on),
+        onSet: (field, {on = false}) => _setCard(fields, excluded, field, on),
+        onAll: _overTables
+            ? () {
+                close();
+                _openFields();
+              }
+            : null,
       ),
     );
   }
@@ -188,8 +236,11 @@ extension _TableBlockQuery on _TableBlockState {
     String? sortLabel(BridgeSort sort) {
       final field = database.fields.byId(sort.field);
       if (field == null) return null;
-      return '${field.name}, ${sort.descending ? 'descending' : 'ascending'}';
+      return '${field.name}, ${sortDirection(field, sort).toLowerCase()}';
     }
+
+    Widget room(bool set, Widget control) =>
+        Flexible(flex: set ? 2 : 1, child: control);
 
     final filterable = [
       for (final field in database.fields)
@@ -204,11 +255,23 @@ extension _TableBlockQuery on _TableBlockState {
             Expanded(
               child: Row(
                 children: [
-                  Flexible(child: _groupControl(database)),
+                  room(
+                    _tab.layout == .calendar || _groupOf(database) != null,
+                    _groupControl(database),
+                  ),
+                  if (_tab.layout != .calendar)
+                    if (_groupOf(database) case final group?) ...[
+                      const SizedBox(width: WsMetrics.space2),
+                      room(
+                        _subGroupOf(database) != null,
+                        _subGroupControl(database, group),
+                      ),
+                    ],
                   const SizedBox(width: WsMetrics.space2),
                   if (_tab.layout != .calendar)
-                    Flexible(
-                      child: QueryAnchor(
+                    room(
+                      sorts.isNotEmpty,
+                      QueryAnchor(
                         anchor: (toggle, _) => SetupControl(
                           key: const Key('table sort'),
                           icon: LucideIcons.arrowDownUp,
@@ -229,8 +292,9 @@ extension _TableBlockQuery on _TableBlockState {
                       ),
                     ),
                   const SizedBox(width: WsMetrics.space2),
-                  Flexible(
-                    child: QueryAnchor(
+                  room(
+                    filters.isNotEmpty,
+                    QueryAnchor(
                       anchor: (toggle, _) => SetupControl(
                         key: const Key('table filter'),
                         icon: LucideIcons.filter,
@@ -264,6 +328,17 @@ extension _TableBlockQuery on _TableBlockState {
                   if (_tab.layout != .table) ...[
                     const SizedBox(width: WsMetrics.space2),
                     Flexible(child: _cardsControl(database)),
+                  ] else if (_overTables) ...[
+                    const SizedBox(width: WsMetrics.space2),
+                    Flexible(
+                      child: SetupControl(
+                        key: const Key('table fields'),
+                        icon: LucideIcons.layoutList,
+                        label: 'Fields',
+                        value: null,
+                        onTap: _openFields,
+                      ),
+                    ),
                   ],
                 ],
               ),

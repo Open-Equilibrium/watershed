@@ -3,7 +3,7 @@ use std::slice::from_ref;
 use liquid_core::{
     Attention, AutomationSetup, Cell, ChartKind, ChartSetup, ChartSource, ChartValue, Code,
     Created, Dependent, Error, FieldKind, Found, Layout, MAX_ATTACHMENT, MAX_TABS, Media, Mutation,
-    PART, PersonId, SectionEdit, Step, TabSetup, TextStyle, Tile, Trigger,
+    PART, PageId, PersonId, SectionEdit, Step, TabSetup, TextStyle, Tile, Trigger, ViewId,
 };
 
 use super::{kinds, texts};
@@ -184,6 +184,29 @@ fn a_section_value_follows_the_table_a_chart_draws() {
 }
 
 #[test]
+fn a_split_takes_the_indent_of_its_own_paragraph_not_of_the_next() {
+    let (mut workspace, _, page) = private_page("Page");
+    let (block, _) = section(&mut workspace, &page, None, "one");
+    let style = TextStyle::Bullet;
+    let edits = vec![
+        SectionEdit::Append { style },
+        SectionEdit::Indent { at: 4, level: 2 },
+        SectionEdit::Split { at: 4, style },
+        SectionEdit::Split { at: 5, style },
+        SectionEdit::Split { at: 7, style },
+    ];
+    let edit = Mutation::EditSection {
+        page: page.clone(),
+        block: block.clone(),
+        edits,
+    };
+    apply(&mut workspace, edit).unwrap();
+    let stored = workspace.section(&page, &block).unwrap().unwrap();
+    let indents: Vec<_> = stored.iter().map(|paragraph| paragraph.indent).collect();
+    assert_eq!(indents, [0, 0, 0, 2, 2]);
+}
+
+#[test]
 fn a_table_outlives_its_last_view_and_its_deletion_takes_its_views_and_dependents_until_reverted() {
     let (mut workspace, area, page) = private_page("Budget");
     let review = crate::common::page(&mut workspace, &area, "Review");
@@ -259,10 +282,13 @@ fn a_table_outlives_its_last_view_and_its_deletion_takes_its_views_and_dependent
         automation("Flag", Trigger::RowAdded(expenses.clone()), Vec::new()),
     );
     let (months, _) = table(&mut workspace, &review, "Months");
-    let summary = vec![Step::AddRow {
-        table: expenses.clone(),
-        cells: Vec::new(),
-    }];
+    let summary = vec![
+        Step::AddRow {
+            table: expenses.clone(),
+            cells: Vec::new(),
+        }
+        .into(),
+    ];
     created(
         &mut workspace,
         automation("Summary", Trigger::RowAdded(months), summary),
@@ -360,11 +386,13 @@ fn a_template_makes_new_pages_and_inserts_its_blocks_into_one() {
             id: None,
             page: weekly,
             template: true,
+            with: Default::default(),
         },
     );
     let standup = created_page(
         &mut workspace,
         Mutation::CreatePage {
+            table: None,
             id: None,
             area: area.clone(),
             parent: Some(monday),
@@ -377,6 +405,7 @@ fn a_template_makes_new_pages_and_inserts_its_blocks_into_one() {
             id: None,
             page: standup,
             template: true,
+            with: Default::default(),
         },
     );
     let templates: Vec<_> = workspace
@@ -397,6 +426,7 @@ fn a_template_makes_new_pages_and_inserts_its_blocks_into_one() {
     let made = created_page(
         &mut workspace,
         Mutation::CreatePageFrom {
+            title: None,
             id: None,
             area: area.clone(),
             parent: None,
@@ -432,6 +462,39 @@ fn a_template_makes_new_pages_and_inserts_its_blocks_into_one() {
         texts(&mut workspace, &notes),
         [vec!["Monday"], vec!["Database"], vec!["Wins", "Worries"]]
     );
+}
+
+#[test]
+fn a_page_with_a_new_table_is_made_and_taken_back_as_one_action() {
+    let (mut workspace, area, trips) = private_page("Trips");
+    let (page, view) = (PageId::new().unwrap(), ViewId::new().unwrap());
+    let create = |title: &str| Mutation::CreatePage {
+        area: area.clone(),
+        parent: Some(trips.clone()),
+        title: title.into(),
+        id: Some(page.clone()),
+        table: Some(view.clone()),
+    };
+    let made = apply(&mut workspace, create("Budget")).unwrap();
+    assert_eq!(made.created, Some(Created::Page(page.clone())));
+    let views = workspace.views(&page, 0, 10).unwrap();
+    assert_eq!(
+        views.iter().map(|view| &view.id).collect::<Vec<_>>(),
+        [&view]
+    );
+    let tables = workspace.tables().unwrap();
+    assert_eq!((tables.len(), &tables[0].id), (1, &views[0].block));
+    assert_eq!(tables[0].area, area);
+    assert_eq!(
+        workspace.search("budget", Found::Page, 10).unwrap().len(),
+        1
+    );
+
+    workspace.revert(&owner(), from_ref(&made.action)).unwrap();
+    assert!(workspace.tables().unwrap().is_empty());
+    assert_eq!(workspace.pages(&area).unwrap().len(), 1);
+    assert!(apply(&mut workspace, create("Again")).is_err());
+    assert!(workspace.tables().unwrap().is_empty());
 }
 
 #[test]

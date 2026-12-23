@@ -2,14 +2,17 @@ use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjId, ObjType, ReadDoc};
 use serde::{Deserialize, Serialize};
 
+use crate::joined::table_column;
 use crate::model::{self, NAME, ROW_FILTER, ROW_SORT, SORT};
+use crate::template::Names;
 use crate::{
-    BlockId, Cell, Error, FieldId, FieldKind, Filter, GroupUnit, MAX_OPTIONS, Place, Sort, TabId,
+    Cell, Database, Error, Field, FieldId, FieldKind, Filter, GroupUnit, MAX_OPTIONS, Place, Sort,
+    TabId,
 };
 
 pub const MAX_TABS: usize = 50;
 
-const TABS: &str = "tabs";
+pub(crate) const TABS: &str = "tabs";
 const LAYOUT: &str = "layout";
 const GROUP: &str = "group";
 const DATE: &str = "date";
@@ -18,6 +21,10 @@ const CARDS: &str = "cards";
 const WEEK: &str = "week";
 const FOLDED: &str = "folded";
 const TOTALS: &str = "totals";
+const SUB_GROUP: &str = "sub-group";
+const SUB_FOLDED: &str = "sub-folded";
+const LIMIT: &str = "limit/";
+const MAX_LIMIT: u32 = 100_000;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Layout {
@@ -46,6 +53,13 @@ impl Layout {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GroupLimit {
+    pub field: FieldId,
+    pub value: Cell,
+    pub rows: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TabSetup {
     pub name: String,
     pub layout: Layout,
@@ -60,6 +74,12 @@ pub struct TabSetup {
     pub folded: Vec<Cell>,
     #[serde(default)]
     pub totals: Vec<crate::FieldTotal>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sub_group: Option<FieldId>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sub_folded: Vec<Cell>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub limits: Vec<GroupLimit>,
 }
 
 impl TabSetup {
@@ -81,8 +101,55 @@ impl TabSetup {
             filters: Vec::new(),
             folded: Vec::new(),
             totals: Vec::new(),
+            sub_group: None,
+            sub_folded: Vec::new(),
+            limits: Vec::new(),
         }
     }
+
+    pub(crate) fn set_group(&mut self, group: Option<&FieldId>) {
+        self.group = group.cloned();
+        if self.sub_group == self.group {
+            self.sub_group = None;
+        }
+    }
+
+    pub(crate) fn set_limit(&mut self, field: &FieldId, value: &Cell, rows: Option<u32>) {
+        self.limits
+            .retain(|known| known.field != *field || known.value != *value);
+        self.limits.extend(rows.map(|rows| GroupLimit {
+            field: field.clone(),
+            value: value.clone(),
+            rows,
+        }));
+    }
+
+    pub(crate) fn limit(&self, field: &FieldId, value: &Cell) -> Option<u32> {
+        let mut limits = self.limits.iter();
+        let known = limits.find(|known| known.field == *field && known.value == *value);
+        known.map(|known| known.rows)
+    }
+}
+
+fn limit_key(limit: &GroupLimit) -> Result<String, Error> {
+    Ok(format!("{LIMIT}{}/{}", limit.field, encode(&limit.value)?))
+}
+
+pub(crate) fn copied(key: String, names: &Names) -> String {
+    if key.starts_with(LIMIT) {
+        names.within(&key)
+    } else {
+        key
+    }
+}
+
+fn stored_limit((key, rows): (&str, &str)) -> Option<GroupLimit> {
+    let (field, value) = key.strip_prefix(LIMIT)?.split_once('/')?;
+    Some(GroupLimit {
+        field: FieldId::stored(field),
+        value: stored(Some(value))?,
+        rows: rows.parse().ok()?,
+    })
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -109,6 +176,9 @@ pub(crate) fn read(doc: &AutoCommit, view: &ObjId, id: &str) -> Vec<Tab> {
                     filters: stored_list(entry.get(ROW_FILTER)),
                     folded: stored(entry.get(FOLDED)).unwrap_or_default(),
                     totals: stored(entry.get(TOTALS)).unwrap_or_default(),
+                    sub_group: entry.get(SUB_GROUP).map(FieldId::stored),
+                    sub_folded: stored(entry.get(SUB_FOLDED)).unwrap_or_default(),
+                    limits: entry.fields().filter_map(stored_limit).collect(),
                 },
             })
             .collect()
@@ -132,7 +202,7 @@ fn stored_before_tabs(doc: &AutoCommit, view: &ObjId, id: &str) -> Tab {
     }
 }
 
-fn tabs_map(doc: &mut AutoCommit, view: &ObjId) -> Result<ObjId, Error> {
+pub(crate) fn begin(doc: &mut AutoCommit, view: &ObjId) -> Result<ObjId, Error> {
     match model::child(doc, view, TABS) {
         Some(tabs) => Ok(tabs),
         None => Ok(doc.put_object(view, TABS, ObjType::Map)?),
@@ -145,7 +215,7 @@ pub(crate) fn start(
     id: &str,
     setup: &TabSetup,
 ) -> Result<(), Error> {
-    let tabs = tabs_map(doc, view)?;
+    let tabs = begin(doc, view)?;
     let sort = model::sort_at(&[], Place::First)?;
     let entry = model::insert_in(doc, &tabs, id, &[(SORT, &sort)])?;
     write(doc, &entry, None, setup)
@@ -178,11 +248,21 @@ fn stored_list<T: serde::de::DeserializeOwned>(json: Option<&str>) -> Vec<T> {
         .unwrap_or_default()
 }
 
-pub(crate) fn live(doc: &AutoCommit, table: &BlockId, setup: &TabSetup) -> TabSetup {
+pub(crate) fn live(database: &Database, setup: &TabSetup) -> TabSetup {
     let gone =
         |checked: Result<(), Error>| matches!(checked, Err(Error::NotFound | Error::WrongKind));
-    let field = |field: &FieldId| crate::database::field_kind(doc, table, field).map(|_| ());
+    let field = |field: &FieldId| database.field(field).map(|_| ());
     let group = setup.group.clone().filter(|group| !gone(field(group)));
+    let sub_group = setup.sub_group.clone();
+    let sub_group = sub_group.filter(|sub| !gone(field(sub)) && Some(sub) != group.as_ref());
+    let stands = |limit: &&GroupLimit| {
+        database
+            .field(&limit.field)
+            .is_ok_and(|field| match &limit.value {
+                Cell::Select(value) => field.options.iter().any(|known| known.id == *value),
+                _ => true,
+            })
+    };
     TabSetup {
         folded: if group.is_some() {
             setup.folded.clone()
@@ -190,6 +270,13 @@ pub(crate) fn live(doc: &AutoCommit, table: &BlockId, setup: &TabSetup) -> TabSe
             Vec::new()
         },
         group,
+        sub_folded: if sub_group.is_some() {
+            setup.sub_folded.clone()
+        } else {
+            Vec::new()
+        },
+        sub_group,
+        limits: setup.limits.iter().filter(stands).cloned().collect(),
         date: setup.date.clone().filter(|date| !gone(field(date))),
         week: setup.week,
         cards: setup.cards.as_ref().map(|cards| {
@@ -202,14 +289,14 @@ pub(crate) fn live(doc: &AutoCommit, table: &BlockId, setup: &TabSetup) -> TabSe
         sorts: setup
             .sorts
             .iter()
-            .filter(|sort| !gone(crate::database_query::check_sort(doc, table, sort)))
+            .filter(|sort| !gone(crate::database_query::check_sort(database, sort)))
             .cloned()
             .collect(),
         filters: setup
             .filters
             .iter()
-            .filter(|filter| !gone(crate::database_query::check_filter(doc, table, filter)))
-            .cloned()
+            .map(|filter| crate::database_query::trimmed(database, filter))
+            .filter(|filter| !gone(crate::database_query::check_filter(database, filter)))
             .collect(),
         totals: setup
             .totals
@@ -221,24 +308,41 @@ pub(crate) fn live(doc: &AutoCommit, table: &BlockId, setup: &TabSetup) -> TabSe
     }
 }
 
+pub(crate) fn board_group<'a>(database: &'a Database, setup: &TabSetup) -> Option<&'a Field> {
+    let chosen = |field: &&Field| Some(&field.id) == setup.group.as_ref();
+    let first = |field: &&Field| field.kind == FieldKind::Select && field.id != table_column();
+    let mut fields = database.fields.iter();
+    let chosen = fields.find(chosen);
+    chosen.or_else(|| database.fields.iter().find(first))
+}
+
 pub(crate) fn check(
-    doc: &AutoCommit,
-    table: &BlockId,
+    database: &Database,
     before: Option<&TabSetup>,
     after: &TabSetup,
 ) -> Result<(), Error> {
     let kept = |same: fn(&TabSetup, &TabSetup) -> bool| before.is_some_and(|b| same(b, after));
-    let kind = |field| crate::database::field_kind(doc, table, field);
-    if let Some(group) = &after.group
-        && !kept(|a, b| a.group == b.group)
-        && !matches!(
+    let kind = |field: &FieldId| database.field(field).map(|field| field.kind);
+    let groups = |group: &FieldId| {
+        Ok::<_, Error>(matches!(
             kind(group)?,
             FieldKind::Select
                 | FieldKind::Checkbox
                 | FieldKind::Text
                 | FieldKind::Number
                 | FieldKind::Date
-        )
+                | FieldKind::Link
+        ))
+    };
+    if let Some(group) = &after.group
+        && !kept(|a, b| a.group == b.group)
+        && !groups(group)?
+    {
+        return Err(Error::WrongKind);
+    }
+    if let Some(sub) = &after.sub_group
+        && !kept(|a, b| (&a.sub_group, &a.group) == (&b.sub_group, &b.group))
+        && (after.group.as_ref() == Some(sub) || !groups(sub)?)
     {
         return Err(Error::WrongKind);
     }
@@ -253,7 +357,7 @@ pub(crate) fn check(
             return Err(Error::TooMany);
         }
         for sort in &after.sorts {
-            crate::database_query::check_sort(doc, table, sort)?;
+            crate::database_query::check_sort(database, sort)?;
         }
     }
     if !kept(|a, b| a.filters == b.filters) {
@@ -261,7 +365,7 @@ pub(crate) fn check(
             return Err(Error::TooMany);
         }
         for filter in &after.filters {
-            crate::database_query::check_filter(doc, table, filter)?;
+            crate::database_query::check_filter(database, filter)?;
         }
     }
     if let Some(cards) = &after.cards
@@ -289,12 +393,36 @@ pub(crate) fn check(
         }
     }
     if !kept(|a, b| a.folded == b.folded) {
-        if after.folded.len() > MAX_OPTIONS + 1 {
-            return Err(Error::TooMany);
+        check_values(after.folded.iter())?;
+    }
+    if !kept(|a, b| a.sub_folded == b.sub_folded) {
+        check_values(after.sub_folded.iter())?;
+    }
+    if !kept(|a, b| a.limits == b.limits) {
+        check_values(after.limits.iter().map(|limit| &limit.value))?;
+        for limit in &after.limits {
+            if !(1..=MAX_LIMIT).contains(&limit.rows) {
+                return Err(Error::OutOfRange);
+            }
         }
-        let group = |cell: &Cell| matches!(cell, Cell::Empty | Cell::Select(_) | Cell::Checkbox(_));
-        if !after.folded.iter().all(group) {
-            return Err(Error::WrongKind);
+    }
+    Ok(())
+}
+
+fn check_values<'a>(values: impl ExactSizeIterator<Item = &'a Cell>) -> Result<(), Error> {
+    if values.len() > MAX_OPTIONS + 1 {
+        return Err(Error::TooMany);
+    }
+    for value in values {
+        match value {
+            Cell::Empty
+            | Cell::Select(_)
+            | Cell::Checkbox(_)
+            | Cell::Text(_)
+            | Cell::Number(_)
+            | Cell::Date(_) => {}
+            Cell::Links(rows) if rows.len() == 1 => {}
+            _ => return Err(Error::WrongKind),
         }
     }
     Ok(())
@@ -306,7 +434,7 @@ pub(crate) fn add(
     place: Place<&TabId>,
     setup: &TabSetup,
 ) -> Result<TabId, Error> {
-    let tabs = tabs_map(doc, view)?;
+    let tabs = model::child(doc, view, TABS).ok_or(Error::NotFound)?;
     let siblings = model::sorted_in(doc, &tabs);
     if siblings.len() >= MAX_TABS {
         return Err(Error::TooMany);
@@ -374,10 +502,21 @@ fn write(
             None => {}
         }
     }
+    let was = before.map_or(&[][..], |before| &before.limits);
+    for limit in was.iter().chain(&after.limits) {
+        let known = |limits: &[GroupLimit]| limits.contains(limit);
+        match (known(was), known(&after.limits)) {
+            (false, _) => doc.put(entry, limit_key(limit)?, limit.rows.to_string())?,
+            (true, false) if after.limit(&limit.field, &limit.value).is_none() => {
+                doc.delete(entry, limit_key(limit)?)?;
+            }
+            _ => {}
+        }
+    }
     Ok(())
 }
 
-fn values(setup: &TabSetup) -> Result<[(&'static str, Option<String>); 11], Error> {
+fn values(setup: &TabSetup) -> Result<[(&'static str, Option<String>); 13], Error> {
     let id = |field: &Option<FieldId>| field.as_ref().map(|field| field.as_str().to_string());
     Ok([
         (NAME, Some(setup.name.clone())),
@@ -416,6 +555,13 @@ fn values(setup: &TabSetup) -> Result<[(&'static str, Option<String>); 11], Erro
                 .then(|| encode(&setup.totals))
                 .transpose()?,
         ),
+        (SUB_GROUP, id(&setup.sub_group)),
+        (
+            SUB_FOLDED,
+            (!setup.sub_folded.is_empty())
+                .then(|| encode(&setup.sub_folded))
+                .transpose()?,
+        ),
     ])
 }
 
@@ -433,8 +579,7 @@ mod tests {
 
     #[test]
     fn a_view_stored_before_tabs_reads_as_one_table_tab_and_keeps_it_on_write() {
-        let mut doc = model::document(&ActorId::random());
-        model::create_maps(&mut doc, &[VIEWS]).unwrap();
+        let mut doc = crate::root_map::document(crate::root_map::PAGE, &ActorId::random());
         let sort = Sort {
             field: FieldId::stored("f"),
             descending: true,

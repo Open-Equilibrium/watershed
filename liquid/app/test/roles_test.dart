@@ -1,13 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/role.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/explorer.dart' show untitled;
 import 'package:liquid/src/workspace/roles.dart' show otherAgents;
-import 'package:liquid/src/workspace/workspace_state.dart';
 
-import 'automations_test.dart' show buttonFields, flagLarge;
+import 'automations_test.dart' show addAutomation, buttonFields;
 import 'core_kit.dart';
 import 'core_workspace.dart' show canEdit, canView;
 import 'focus_kit.dart';
@@ -151,20 +149,7 @@ void main() {
     final kit = CoreKit();
     final table = await showBudget(tester, kit);
     kit.change(mutation(.protectTable, block: table, roles: [canEdit]));
-    final flagged = kit
-        .change(
-          mutation(
-            .createAutomation,
-            automationSetup: flagLarge(
-              table,
-              field: kit.id('amount'),
-              steps: const [
-                BridgeStep(kind: .notify, cells: [], message: 'Large expense'),
-              ],
-            ),
-          ),
-        )
-        .automation;
+    final flagged = addAutomation(kit, 'Flag large expenses');
     kit.change(
       mutation(.setAutomationRole, automation: flagged, role: canEdit),
     );

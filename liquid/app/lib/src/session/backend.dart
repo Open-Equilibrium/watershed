@@ -11,6 +11,7 @@ import '../rust/api/capabilities.dart';
 import '../rust/api/command_output.dart';
 import '../rust/api/details.dart';
 import '../rust/api/events.dart';
+import '../rust/api/file_database.dart';
 import '../rust/api/files.dart';
 import '../rust/api/git.dart';
 import '../rust/api/github.dart';
@@ -18,6 +19,7 @@ import '../rust/api/github_accounts.dart';
 import '../rust/api/handoff.dart' as handoff;
 import '../rust/api/host_notices.dart';
 import '../rust/api/project_settings.dart';
+import '../rust/api/provider_setup.dart';
 import '../rust/api/scheduled_tasks.dart';
 import '../rust/api/session.dart';
 import '../rust/api/terminal.dart';
@@ -297,6 +299,49 @@ class HostBackend(AgentHost host) {
 
   Future<void> updateProvider(String instance) =>
       _host.updateProvider(instance: instance);
+
+  Stream<BridgeProviderSetup> providerSetup(String instance) => stopOnCancel(
+    _host.providerSetup(instance: instance),
+    () => _host.providerSetupStop(instance: instance),
+  );
+
+  Future<void> installProvider(String instance) =>
+      _host.installProvider(instance: instance);
+
+  Future<void> cancelInstall(String instance, String operation) =>
+      _host.cancelInstall(instance: instance, operation: operation);
+
+  Future<void> startSignIn(String instance, String? method) =>
+      _host.startSignIn(instance: instance, method: method);
+
+  Future<void> acceptSignIn(String instance, String flow, String step) =>
+      _host.acceptSignIn(instance: instance, flow: flow, step: step);
+
+  Future<void> finishSignIn(String instance, BridgeSignInCode code) =>
+      _host.finishSignIn(instance: instance, code: code);
+
+  Future<void> cancelSignIn(String instance, String flow) =>
+      _host.cancelSignIn(instance: instance, flow: flow);
+
+  Future<void> signOut(String instance) => _host.signOut(instance: instance);
+
+  Future<void> addProvider(BridgeNewProvider provider) =>
+      _host.addProvider(provider: provider);
+
+  Future<void> removeProvider(String instance) =>
+      _host.removeProvider(instance: instance);
+
+  Future<void> setProviderEnabled(String instance, {required bool enabled}) =>
+      _host.setProviderEnabled(instance: instance, enabled: enabled);
+
+  Future<void> addProviderModel(String instance, String model) =>
+      _host.addProviderModel(instance: instance, model: model);
+
+  Future<void> removeProviderModel(String instance, String model) =>
+      _host.removeProviderModel(instance: instance, model: model);
+
+  Future<void> unusedHomeRead(String instance) =>
+      _host.unusedHomeRead(instance: instance);
 
   Future<BridgeForceStop> forceStop(String thread) =>
       _host.forceStop(thread: thread);
@@ -672,13 +717,12 @@ class SessionBackend._(final Live<AgentSession> _live, final String id)
   Future<void> retrySetup(int turn) => _session.retrySetup(turn: turn);
   Future<void> stop() => _session.stop();
   Future<List<BridgeTurn>> turns() => _session.turns();
-  Future<List<BridgeDiffSection>> turnChanges(
+  Future<BridgeTurnDiff> turnDiff(
     int from,
     int to, {
     required bool hideWhitespace,
-  }) =>
-      _session.turnChanges(from: from, to: to, hideWhitespace: hideWhitespace);
-  Future<String> turnPatch(
+  }) => _session.turnDiff(from: from, to: to, hideWhitespace: hideWhitespace);
+  Future<BridgeFilePatch> turnPatch(
     int from,
     int to,
     String path, {
@@ -703,6 +747,17 @@ class SessionBackend._(final Live<AgentSession> _live, final String id)
       _session.answerSecret(request: request, values: values);
   Future<void> declineSecret(String request) =>
       _session.declineSecret(request: request);
+  Future<BridgeMcpSignInPage> startMcpSignIn(String server) =>
+      _session.startMcpSignIn(server: server);
+  Future<int> finishMcpSignIn(
+    String server,
+    String providerThread,
+    String address,
+  ) => _session.finishMcpSignIn(
+    server: server,
+    providerThread: providerThread,
+    address: address,
+  );
   Future<BridgeStatistics> statistics() => _session.statistics();
   Future<BridgeContext?> context() => _session.context();
   Future<BridgeModelChoice?> model() => _session.model();
@@ -907,6 +962,10 @@ class SessionBackend._(final Live<AgentSession> _live, final String id)
       _session.filesRead(path: path);
   Future<BridgeFileAsset> readAsset(String path) =>
       _session.filesAsset(path: path);
+  Future<BridgeFilePart> readAssetPart(String path, int offset, int length) =>
+      _session.filesAssetPart(path: path, offset: offset, length: length);
+  Future<FileDatabase> openDatabase(String path) =>
+      _session.fileDatabase(path: path);
   Future<void> writeFile(String path, String contents) =>
       _session.filesWrite(path: path, contents: contents);
   Future<BridgeFileShell> fileShell() => _session.fileShell();
@@ -1002,14 +1061,20 @@ class GitBackend._(Future<GitCheckout> git, {Live<Object>? within}) {
       featureBranch: featureBranch,
     ),
   );
-  Future<List<BridgeFileChange>> uncommittedChanges({
-    required bool hideWhitespace,
-  }) async => (await _git).uncommittedChanges(hideWhitespace: hideWhitespace);
-  Future<String> uncommittedPatch(
-    String path, {
+  Future<BridgeDiffFiles> diffFiles(
+    BridgeDiffSource source, {
     required bool hideWhitespace,
   }) async =>
-      (await _git).uncommittedPatch(path: path, hideWhitespace: hideWhitespace);
+      (await _git).diffFiles(source: source, hideWhitespace: hideWhitespace);
+  Future<BridgeFilePatch> filePatch(
+    BridgeDiffSource source,
+    BridgeFileChange file, {
+    required bool hideWhitespace,
+  }) async => (await _git).filePatch(
+    source: source,
+    file: file,
+    hideWhitespace: hideWhitespace,
+  );
   Future<BridgeResolvedPullRequest> resolvePullRequest(
     String reference,
   ) async => (await _git).resolvePullRequest(reference: reference);
@@ -1029,38 +1094,8 @@ class GitBackend._(Future<GitCheckout> git, {Live<Object>? within}) {
     repository: repository,
     public: public,
   );
-  Future<List<BridgeFileChange>> branchChanges({
-    required bool hideWhitespace,
-    String? baseRef,
-  }) async => (await _git).branchFiles(
-    hideWhitespace: hideWhitespace,
-    baseRef: baseRef,
-  );
-  Future<String> branchPatch(
-    String path, {
-    required bool hideWhitespace,
-    String? baseRef,
-  }) async => (await _git).branchPatch(
-    path: path,
-    hideWhitespace: hideWhitespace,
-    baseRef: baseRef,
-  );
   Future<BridgeBranchCommits> branchCommits(String? baseRef) async =>
       (await _git).branchCommits(baseRef: baseRef);
-  Future<List<BridgeFileChange>> commitFiles(
-    String commit, {
-    required bool hideWhitespace,
-  }) async =>
-      (await _git).commitFiles(commit: commit, hideWhitespace: hideWhitespace);
-  Future<String> commitPatch(
-    String commit,
-    String path, {
-    required bool hideWhitespace,
-  }) async => (await _git).commitPatch(
-    commit: commit,
-    path: path,
-    hideWhitespace: hideWhitespace,
-  );
   Future<BridgePullRequestDetail> pullRequest(int number) async =>
       (await _git).pullRequest(number: number);
   Future<BridgePullRequestListing> pullRequests(

@@ -4,10 +4,11 @@ mod common;
 
 use common::*;
 use liquid_core::{
-    Actor, AgentProfileId, Allows, Applied, AreaId, BlockId, Capability, Cell, ChartSource,
-    ChartValue, Created, Error, FieldId, FieldKind, Grant, LIQUID_AI, LineSetup, LineStyle,
-    Mutation, OTHER_AGENTS, Operation, Origin, PageId, Permission, Place, Proposal, ProposalId,
-    Purge, Request, RoleSetup, Sensitive, Shown, Target, Template,
+    Actor, AgentProfileId, Allows, Applied, AreaId, AutomationSetup, AutomationStep, BlockId,
+    Capability, Cell, ChartSource, ChartValue, Created, Error, FieldId, FieldKind, Filter, Grant,
+    LIQUID_AI, LineSetup, LineStyle, Match, Mutation, OTHER_AGENTS, Operation, Origin, PAGE_LINK,
+    PageId, Permission, Place, Proposal, ProposalId, Purge, Request, RoleSetup, SectionEdit,
+    Sensitive, Shown, Step, Target, Template, TextMark, Trigger,
 };
 use serde_json::json;
 
@@ -277,6 +278,7 @@ fn copying_or_binding_requires_read_on_the_source() {
             template: source.clone(),
         },
         CreatePageFrom {
+            title: None,
             area: office.area.clone(),
             parent: None,
             template: source,
@@ -371,6 +373,108 @@ fn purging_a_page_or_table_for_good_takes_its_proposals_and_their_history_with_i
         )),
         "no purged proposal keeps its title in History"
     );
+}
+
+#[test]
+fn purging_a_table_takes_proposals_that_refer_to_it_and_none_whose_words_only_look_so() {
+    let mut office = Office::new();
+    office.assign(vec![Grant {
+        target: Target::Workspace,
+        allows: SUGGEST,
+    }]);
+    let scribe = scribe(&mut office.w, Template::CanManage);
+    let (page, kept) = (office.page.clone(), office.expenses.clone());
+    let name = office.w.database(&kept).unwrap().unwrap().fields[0]
+        .id
+        .clone();
+    let area = office.area.clone();
+    let gone = common::table_in_area(&mut office.w, &area, "Old");
+    let amount = field(&mut office.w, &gone, "Amount", FieldKind::Number);
+    let (words, _) = section(&mut office.w, &page, None, "See there");
+    let id = gone.to_string();
+    let edited = |edit| Mutation::EditSection {
+        page: page.clone(),
+        block: words.clone(),
+        edits: vec![edit],
+    };
+    let new_row = |block: &BlockId, text: &str| Mutation::AddRow {
+        block: block.clone(),
+        place: Place::Last,
+        cells: vec![(name.clone(), Cell::Text(text.into()))],
+    };
+    let named = |name: &str, block: &BlockId| Mutation::CreateAutomation {
+        setup: Box::new(AutomationSetup {
+            name: name.into(),
+            trigger: Some(Trigger::RowAdded(block.clone())),
+            conditions: Vec::new(),
+            steps: vec![
+                Step::Notify {
+                    message: id.clone(),
+                }
+                .into(),
+            ],
+        }),
+    };
+    let words_only = [
+        Mutation::RenamePage {
+            page: page.clone(),
+            title: id.clone(),
+        },
+        new_row(&kept, &id),
+        named(&id, &kept),
+        edited(SectionEdit::Insert {
+            at: 1,
+            text: format!("{{{id}.{amount}}} {PAGE_LINK}{id}"),
+            marks: Vec::new(),
+        }),
+    ];
+    let references = [
+        named("Old", &gone),
+        Mutation::AddTableView {
+            page: page.clone(),
+            after: None,
+            table: gone.clone(),
+            title: String::new(),
+            tabs: Vec::new(),
+        },
+        edited(SectionEdit::Insert {
+            at: 1,
+            text: "1".into(),
+            marks: vec![TextMark::Value {
+                formula: format!("SUM({{{id}.{amount}}})"),
+                shown: "1".into(),
+            }],
+        }),
+    ];
+    let adds = Mutation::CreateAutomation {
+        setup: Box::new(AutomationSetup {
+            name: "Copy".into(),
+            trigger: Some(Trigger::RowAdded(kept.clone())),
+            conditions: Vec::new(),
+            steps: vec![AutomationStep {
+                act: Step::AddRow {
+                    table: gone.clone(),
+                    cells: Vec::new(),
+                },
+                only_if: vec![Filter {
+                    field: name.clone(),
+                    matches: Match::NotEmpty,
+                }],
+            }],
+        }),
+    };
+    let unrelated = words_only.map(|step| office.proposed(&scribe, step));
+    for step in references.into_iter().chain([adds]) {
+        office.proposed(&scribe, step);
+    }
+    office
+        .edit(Mutation::DeleteTable {
+            block: gone.clone(),
+        })
+        .unwrap();
+    office.w.purge(&owner(), &Purge::Table(gone)).unwrap();
+    let listed: Vec<ProposalId> = office.proposals().into_iter().map(|kept| kept.id).collect();
+    assert_eq!(listed, unrelated);
 }
 
 fn unreadable() -> Error {
@@ -573,16 +677,16 @@ fn derived_fields_hide_every_unreadable_reference_from_writes_reads_sorts_and_fi
         .unwrap();
     assert_eq!(
         full["rows"][0]["cells"]["Payroll"],
-        json!([payroll.to_string()])
+        json!([{"id": payroll.to_string(), "name": ""}])
     );
     assert_eq!(full["rows"][0]["cells"]["Inner"], json!(42.0));
     let mut rows = |args| w.cli(actor.clone(), "table rows", args).map(|(v, _)| v);
     let listed = rows(json!({"table":"Expenses"})).unwrap();
     let row = &listed["rows"][0];
     assert_eq!(row["cells"]["Receipts"], json!(["tax.txt"]));
-    let hidden = row["hidden"].as_array().unwrap();
+    let hidden = listed["hidden"].as_array().unwrap();
     for name in ["Loop A", "Loop B", "Payroll", "Inner"] {
-        assert_eq!(row["cells"].get(name), Some(&serde_json::Value::Null));
+        assert_eq!(row["cells"].get(name), None);
         assert!(hidden.contains(&json!(name)));
     }
     assert!(!hidden.contains(&json!("Public")));
@@ -595,6 +699,8 @@ fn derived_fields_hide_every_unreadable_reference_from_writes_reads_sorts_and_fi
         for args in [
             json!({"table":"Expenses","sort":[name]}),
             json!({"table":"Expenses","where":[format!("{name}=1")]}),
+            json!({"table":"Expenses","field":[name]}),
+            json!({"table":"Expenses","total":[format!("{name}:sum")]}),
         ] {
             assert_eq!(rows(args).unwrap_err().code, "denied", "{text}");
         }
@@ -833,6 +939,7 @@ fn every_change_of_a_row_page_needs_the_rights_of_its_table() {
         "line": {"label": "L", "formula": "1", "style": "Plain"}, "style": "Clean", "add": [],
         "change": [], "remove": [], "entry": "app.ts", "files": {"app.ts": source},
         "path": "notes.ts", "summary": "S", "number": 1, "alias": "a", "app": app, "skill": page,
+        "with": {"tables": [{"part": other, "rows": true}]},
     });
     let setup = json!({
         "kind": "Bar", "source": null, "group": null, "value": "Count", "label": "L",
@@ -842,12 +949,20 @@ fn every_change_of_a_row_page_needs_the_rights_of_its_table() {
     let fields = given.as_object_mut().unwrap();
     fields.extend(more.as_object().unwrap().clone());
     fields.insert("setup".into(), setup);
+    let joined = json!({
+        "tables": [other], "column": any, "option": any, "value": null, "values": [any],
+        "shown": true, "kind": "Text", "row": bug,
+    });
+    fields.extend(joined.as_object().unwrap().clone());
     let mut changes = Vec::new();
     for name in mutations_that_take_a_page() {
         let mut given = given.clone();
         given["block"] = json!(if name.contains("App") { &app } else { &block });
         if name.ends_with("Line") && name != "AddLine" {
             given["line"] = json!(any);
+        }
+        if name == "SetTabLimit" {
+            given["value"] = json!("Empty");
         }
         if name == "DuplicatePage" {
             given["template"] = json!(false);

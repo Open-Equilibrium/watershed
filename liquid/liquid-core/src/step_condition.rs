@@ -1,0 +1,248 @@
+use serde::{Deserialize, Serialize};
+
+use crate::assign::plain;
+use crate::automation::{Run, tokens};
+use crate::calculation::value_of;
+use crate::skipped_step::{SkipReason, StepKind};
+use crate::store::Store;
+use crate::{
+    Automation, AutomationId, AutomationSetup, BlockId, Cell, CellInput, Error, Field, FieldId,
+    Filter, Match, Part, Row, RowId, Step, Value, Workspace, database_query, shown_id,
+};
+
+const LONGEST_VALUE: usize = 80;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AutomationStep {
+    #[serde(flatten)]
+    pub act: Step,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub only_if: Vec<Filter>,
+}
+
+impl From<Step> for AutomationStep {
+    fn from(act: Step) -> Self {
+        Self {
+            act,
+            only_if: Vec::new(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PlannedStep {
+    pub what: String,
+    pub skipped: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TestPlan {
+    pub title: String,
+    pub steps: Vec<PlannedStep>,
+    pub failure: Option<Error>,
+}
+
+impl AutomationSetup {
+    pub(crate) fn filters(&self) -> impl Iterator<Item = &Filter> {
+        self.conditions
+            .iter()
+            .chain(self.steps.iter().flat_map(|step| &step.only_if))
+    }
+
+    pub(crate) fn assign_step(&self) -> Option<(usize, &AutomationStep)> {
+        let assigning = |(_, step): &(usize, &AutomationStep)| matches!(step.act, Step::Assign(_));
+        self.steps.iter().enumerate().find(assigning)
+    }
+}
+
+pub(crate) fn holds(shown: &Row, condition: &Filter) -> bool {
+    match shown.computed(&condition.field) {
+        Some(Value::Error(_)) => false,
+        Some(value) => database_query::matches(
+            database_query::value_cell(value).as_ref(),
+            &condition.matches,
+        ),
+        None => database_query::matches(shown.cell(&condition.field), &condition.matches),
+    }
+}
+
+pub(crate) fn reads(act: &Step) -> Vec<FieldId> {
+    let named = |text: &str| tokens(text).map(FieldId::stored).collect();
+    match act {
+        Step::Set { .. } | Step::Change { .. } => Vec::new(),
+        Step::AddRow { cells, .. } => cells
+            .iter()
+            .filter_map(|(_, input)| match input {
+                CellInput::Trigger(from) => Some(from.clone()),
+                CellInput::Value(_) | CellInput::TriggerRow => None,
+            })
+            .collect(),
+        Step::CreatePage { title, .. } => title.iter().cloned().collect(),
+        Step::Notify { message } => named(message),
+        Step::Assign(assign) => {
+            let mut used: Vec<_> = named(&assign.task);
+            used.extend(assign.field.clone());
+            used
+        }
+    }
+}
+
+pub(crate) fn known<'a>(fields: &'a [Field], field: &FieldId) -> Option<&'a Field> {
+    fields.iter().find(|known| known.id == *field)
+}
+
+pub(crate) fn quoted(text: &str) -> String {
+    let more = match text.chars().count() > LONGEST_VALUE {
+        true => "…",
+        false => "",
+    };
+    format!("“{}{more}”", plain(text))
+}
+
+pub(crate) fn condition_text(fields: &[Field], condition: &Filter) -> String {
+    let Some(field) = known(fields, &condition.field) else {
+        return "a deleted field is met".into();
+    };
+    let shown = |value: &Cell| match value {
+        Cell::Number(number) if !field.prefix.is_empty() => {
+            quoted(&shown_id::written(&field.prefix, *number as u64))
+        }
+        Cell::Links(rows) if rows.len() == 1 => "the chosen row".into(),
+        Cell::Links(rows) => format!("the {} chosen rows", rows.len()),
+        _ => quoted(&value_of(Some(value), field).to_string()),
+    };
+    let checked = |yes: bool| if yes { "is checked" } else { "is not checked" }.to_owned();
+    let dated = |value: &Cell| matches!(value, Cell::Date(_));
+    let said = match &condition.matches {
+        Match::Empty | Match::Is(Cell::Empty) => "is empty".into(),
+        Match::NotEmpty | Match::IsNot(Cell::Empty) => "is not empty".into(),
+        Match::Is(Cell::Checkbox(yes)) => checked(*yes),
+        Match::IsNot(Cell::Checkbox(yes)) => checked(!yes),
+        Match::Is(value) => format!("is {}", shown(value)),
+        Match::IsNot(value) => format!("is not {}", shown(value)),
+        Match::ThisRow => "is this row".into(),
+        Match::AnyOf(values) => format!("contains any of {}", shown(values)),
+        Match::AllOf(values) => format!("contains all of {}", shown(values)),
+        Match::NoneOf(values) => format!("contains none of {}", shown(values)),
+        Match::Contains(text) => format!("contains {}", quoted(text)),
+        Match::Above(value) if dated(value) => format!("is after {}", shown(value)),
+        Match::Below(value) if dated(value) => format!("is before {}", shown(value)),
+        Match::Above(value) => format!("is more than {}", shown(value)),
+        Match::Below(value) => format!("is less than {}", shown(value)),
+        Match::Between(from, to) => format!("is between {} and {}", quoted(from), quoted(to)),
+    };
+    format!("{} {said}", quoted(&field.name))
+}
+
+fn only_if_text(fields: &[Field], conditions: &[Filter]) -> String {
+    let said: Vec<_> = conditions
+        .iter()
+        .map(|condition| condition_text(fields, condition))
+        .collect();
+    format!("only if {}", said.join(" and "))
+}
+
+impl<S: Store> Workspace<S> {
+    pub(crate) fn unmet(
+        &mut self,
+        table: &BlockId,
+        row: &RowId,
+        conditions: &[Filter],
+    ) -> Result<Option<SkipReason>, Error> {
+        if conditions.is_empty() {
+            return Ok(None);
+        }
+        let shown = self.calculated_row(table, row)?;
+        for condition in conditions {
+            if matches!(shown.computed(&condition.field), Some(Value::Error(_))) {
+                return Ok(Some(SkipReason::FormulaError(condition.field.clone())));
+            }
+            if !holds(&shown, condition) {
+                return Ok(Some(SkipReason::NotMet(condition.clone())));
+            }
+        }
+        Ok(None)
+    }
+
+    pub(crate) fn rehearse<T>(
+        &mut self,
+        automation: &Automation,
+        table: &BlockId,
+        row: &RowId,
+        until: usize,
+        look: impl FnOnce(&mut Self) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        let mut run = Run::new(automation, table.clone(), row, None);
+        let seen = self
+            .permitted(automation, table)
+            .and_then(|()| self.take_steps(&mut run, 0..until))
+            .and_then(|()| look(self));
+        self.rollback();
+        seen
+    }
+
+    pub(crate) fn starts_agent(
+        &mut self,
+        automation: &Automation,
+        row: &RowId,
+    ) -> Result<bool, Error> {
+        let trigger = automation.setup.trigger.as_ref();
+        let table = trigger.ok_or(Error::NotFound)?.table().clone();
+        match automation.setup.assign_step() {
+            None => Ok(false),
+            Some((_, step)) if step.only_if.is_empty() => Ok(true),
+            Some((at, step)) => self.rehearse(automation, &table, row, at, |this| {
+                Ok(this.unmet(&table, row, &step.only_if)?.is_none())
+            }),
+        }
+    }
+
+    pub(crate) fn assign_condition(&mut self, setup: &AutomationSetup) -> Result<String, Error> {
+        let (Some(trigger), Some((_, step))) = (&setup.trigger, setup.assign_step()) else {
+            return Ok(String::new());
+        };
+        if step.only_if.is_empty() {
+            return Ok(String::new());
+        }
+        let database = self.database(trigger.table())?.ok_or(Error::NotFound)?;
+        Ok(format!(
+            ", {}",
+            only_if_text(&database.fields, &step.only_if)
+        ))
+    }
+
+    pub fn test_plan(&mut self, automation: &AutomationId) -> Result<TestPlan, Error> {
+        let automation = self.automation(automation)?;
+        let (table, row) = self.test_row(&automation)?;
+        let fields = self.fields_of(&table)?;
+        let mut steps = Vec::new();
+        for step in &automation.setup.steps {
+            steps.push(PlannedStep {
+                what: self.step_text(&fields, &StepKind::of(&step.act))?,
+                skipped: None,
+            });
+        }
+        let broken = self.broken(&automation)?;
+        let until = match broken.as_ref().map(|broken| &broken.part) {
+            None => steps.len(),
+            Some(Part::Condition) => 0,
+            Some(Part::StepCondition(step) | Part::Step(step)) => step - 1,
+        };
+        let mut run = Run::new(&automation, table.clone(), &row, None);
+        let tried = self
+            .permitted(&automation, &table)
+            .and_then(|()| self.take_steps(&mut run, 0..until));
+        self.rollback();
+        for skip in run.skipped {
+            steps[skip.step - 1].skipped = Some(skip.reason.text(&fields));
+        }
+        Ok(TestPlan {
+            title: self.title_for(&automation.role, &table, &row)?,
+            steps,
+            failure: match broken {
+                Some(broken) => Some(Error::Refused(broken.text(&fields))),
+                None => tried.err(),
+            },
+        })
+    }
+}

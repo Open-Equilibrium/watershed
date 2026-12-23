@@ -11,7 +11,7 @@ use liquid_channel::{
     CLIENT_WAIT, Failure, MAX_CLIENTS, MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES, Request, Response,
     off_path,
 };
-use liquid_core::{Actor, Changed};
+use liquid_core::{Actor, Changed, PageSearch};
 use rustix::event::{PollFd, PollFlags, poll};
 use serde_json::Value;
 
@@ -20,6 +20,7 @@ use crate::state::{Inner, state_of};
 use crate::threads;
 
 const FAILED_WAIT: Duration = Duration::from_millis(20);
+const BETWEEN_ROUNDS: Duration = Duration::from_millis(1);
 
 pub(crate) fn link_liq(link: &Path, bundled: &Path) -> Option<String> {
     liquid_channel::point_liq_link(link, bundled)
@@ -259,10 +260,30 @@ fn call(
             state_of(&workspace.inner).map_err(|error| Failure::new("stopped", error))?;
         return inner.workspace.end_check(done);
     }
+    if request.command == "pages"
+        && let Some(search) = inner.workspace.page_search(&actor, &request.args)?
+    {
+        drop(inner);
+        return pages_found(&workspace, search);
+    }
     let (value, changed) = inner.workspace.cli(actor, &request.command, request.args)?;
     inner.notify(&changed);
     inner.release_unfollowed();
     Ok(value)
+}
+
+fn pages_found(workspace: &LiquidWorkspace, mut search: PageSearch) -> Result<Value, Failure> {
+    loop {
+        let mut inner =
+            state_of(&workspace.inner).map_err(|error| Failure::new("stopped", error))?;
+        let round = inner.workspace.search_on(&mut search);
+        inner.release_unfollowed();
+        drop(inner);
+        if let Some(found) = round? {
+            return Ok(found);
+        }
+        std::thread::sleep(BETWEEN_ROUNDS);
+    }
 }
 
 pub(crate) fn read_line(reader: &mut dyn BufRead) -> Result<Vec<u8>, Failure> {

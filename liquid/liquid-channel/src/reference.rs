@@ -20,38 +20,49 @@ pub struct Command {
     pub name: &'static str,
     pub usage: &'static str,
     pub fields: &'static [&'static str],
+    pub many: Option<&'static str>,
     pub valued: &'static [&'static str],
     pub switches: &'static [&'static str],
 }
 
 macro_rules! commands {
-    ($($name:literal => $usage:literal, $fields:expr, $valued:expr, $switches:expr;)*) => {
+    ($($name:literal => $usage:literal, [$($field:literal),*] $(+ $many:literal)?,
+        $valued:expr, $switches:expr;)*) => {
         pub const COMMANDS: &[Command] = &[$(Command {
             name: $name,
             usage: concat!("liq ", $name, $usage),
-            fields: &$fields,
+            fields: &[$($field),*],
+            many: commands!(@many $($many)?),
             valued: &$valued,
             switches: &$switches,
         }),*];
     };
+    (@many) => { None };
+    (@many $many:literal) => { Some($many) };
 }
 
 commands! {
     "status" => "", [], [], [];
-    "pages" => "", [], [], [];
+    "pages" => " [--search words] [--under <page>] [--limit n] [--cursor c]",
+        [], ["search", "under", "limit", "cursor"], [];
     "page read" => " <page>", ["page"], [], [];
-    "page new" => " <title> [--under <page>]", ["title"], ["under"], [];
+    "page new" => " <title> [--template <template>] [--under <page>]",
+        ["title"], ["template", "under"], [];
     "page import" => " <file-or-folder>... [--under <page>]", ["paths"], ["under"], [];
+    "templates" => "", [], [], [];
     "code read" => " <code>", ["code"], [], [];
     "code set" => " <code>", ["code"], [], [];
     "tables" => "", [], [], [];
     "sources" => "", [], [], [];
     "table read" => " <table>", ["table"], [], [];
-    "table rows" => " <table> [--where field=value] [--sort field[:desc]] [--limit n] [--cursor c]",
-        ["table"], ["where", "sort", "limit", "cursor"], [];
-    "row add" => " <table> [--set field=value]...", ["table"], ["set"], [];
-    "row set" => " <table> <row> [--set field=value]...", ["table", "row"], ["set"], [];
-    "row rm" => " <table> <row>", ["table", "row"], [], [];
+    "table rows" => " <table> [--field field]... [--where field=value]... [--search text] [--sort field[:desc]]... [--total field:total]... [--limit n] [--cursor c]",
+        ["table"], ["field", "where", "search", "sort", "total", "limit", "cursor"], [];
+    "view rows" => " <view> [--tab name] [--where column=value] [--sort column[:desc]] [--limit n] [--cursor c]",
+        ["view"], ["tab", "where", "sort", "limit", "cursor"], [];
+    "row add" => " <table> [--set field=value]... [--file <file>]", ["table"], ["set", "file"], [];
+    "row set" => " <table> <row>... [--set field=value]... [--add field=value]... [--remove field=value]... | <table> --file <file>",
+        ["table"] + "rows", ["set", "add", "remove", "file"], [];
+    "row rm" => " <table> <row>...", ["table"] + "rows", [], [];
     "proposals" => "", [], [], [];
     "history" => " [--mine] [--limit n]", [], ["limit"], ["mine"];
     "apps" => "", [], [], [];
@@ -99,14 +110,20 @@ bad_request: the channel could not read the request
 forbidden: only the account that runs Liquid may use the channel
 closed: the Workspace is closed
 stopped: Liquid stopped serving the Workspace
-A change that waits for the person returns {\"proposal\": id}; the person allows or denies it in Liquid. Deletions, permission, grant and automation changes wait when the Role marks them sensitive.\nPages and text are Markdown: page read returns a Page as Markdown, page import takes Markdown files or folders.\nA Code document (a skill's file or an MCP server's config) is read with code read; code set takes its full new text on stdin. An agent's change to one waits in Liquid: a review change the person keeps or reverts, or a proposal the person allows or denies.\nliq sources lists the GitHub repository Sources only: id, name, repository (owner/name) and View tabs with id, list, name, link, url (the tab on GitHub) and partly (true when a filter has no GitHub qualifier). It never lists rows; read them on GitHub, for example with gh.\n";
+A change that waits for the person returns {\"proposal\": id}; the person allows or denies it in Liquid. Deletions, permission, grant and automation changes wait when the Role marks them sensitive.\nliq pages lists the Pages you may read, and --search finds them by the words of their titles and text (the start of a word is enough); a hit in the text comes with the text around it. --under keeps to the Pages below one Page. It returns a cursor while more Pages remain: pass it back as --cursor with the same options. A search looks at 10000 matches at most; \"complete\": false says that it stopped there: use rarer words or --under.\nPages and text are Markdown: page read returns a Page as Markdown, page import takes Markdown files or folders. An import that waits for the person takes at most 1048576 bytes of text: split a larger one.\nliq templates lists the templates you may use: area is null for one that ships with Liquid, tables are new for each Page and shares are Tables that every Page shows. page new --template makes a Page from one, with its Tables and Automations. One with automations comes as a proposal; they arrive switched off, and only a person chooses their agent host, project and access and switches them on.\nA Code document (a skill's file or an MCP server's config) is read with code read; code set takes its full new text on stdin. An agent's change to one waits in Liquid: a review change the person keeps or reverts, or a proposal the person allows or denies.\nliq sources lists the GitHub repository Sources only: id, name, repository (owner/name) and View tabs with id, list, name, link, url (the tab on GitHub) and partly (true when a filter has no GitHub qualifier). It never lists rows; read them on GitHub, for example with gh.\n";
 
 const TABLES: &str = "\
 Rows are read with table rows (filters, sorts, a limit and a cursor) and changed with row add, row set and row rm.
 A row can have a Page of its own with more text: table rows then gives its id as \"page\", and page read takes that id or the row's id. A row Page belongs to its row: it has no title of its own and is not listed by pages.
+row set and row rm take several row ids. --file reads one JSON object per line: {\"cells\": {field: value}} for row add, {\"id\": row, \"cells\": {field: value}} for row set; a field with several values takes a list, and null empties a field. One command is one change in the History, all or nothing, and the person undoes it as one. It changes at most 200 rows and writes at most 1 MiB, a value counted once for every row it goes to.
+table rows shows the fields named with --field, or all of them; a field without a value is left out, and a linked row comes as its id and name. Name only the fields you need: a Table can be large. --search keeps the rows with that text in a text or select field. --total field:sum (or average, count, min, max, empty, filled) counts all rows that match, not only the ones shown. \"hidden\" names the fields the Role may not read.
 table rows returns a cursor while more rows remain: pass it back as --cursor to read the next page.
+A Table can give its rows IDs such as APP-142 (a field of the kind id, which cannot be set): use one wherever a command takes a row or a row's Page.
 A Table's fields are named by their name or id in --set field=value and --where field=value.
-table read <table> returns its fields (name, kind, the option names of a select, and the formula text where there is one) and the Views that show it.
+A select or link field holds one value or several; table read tells which (\"several\"). Set several as a list: --set 'Labels=[\"Export\",\"Safari\"]'; an empty list clears it. row set --add Labels=Export and --remove Labels=Export change one value of one row and leave the others. A link takes a row's id, or its title when only one row has it.
+--where Labels=Export finds the rows that have the value, also among others; a list finds those with any of its values.
+table read <table> returns its fields (name, kind, the prefix of an id, the option names of a select, the table a link leads to, and the formula text where there is one), the Views that show it, and its boards: for every Board its group, its subGroup and its groups with the rows each holds and its limit where a person set one. A limit is no lock: a group may hold more rows, so read it before you move a row there.
+A View can show the rows of several Tables. view rows <view> reads them as its tab does, also for a View of one Table: each row names its table and its cells by column. Change a row with row set in its own table. incomplete is true when the View has Tables you may not read: their rows, counts and names are left out.
 ";
 
 const WORKFLOW: &str = "\
@@ -148,7 +165,7 @@ pub fn usage_line() -> String {
 
 fn topic_of(name: &str) -> &'static str {
     match name.split(' ').next() {
-        Some("table" | "tables" | "row") => "tables",
+        Some("table" | "tables" | "row" | "view") => "tables",
         Some("app" | "apps") => "apps",
         _ => "workspace",
     }

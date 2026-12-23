@@ -1,3 +1,4 @@
+import '../rust/api/events.dart';
 import '../rust/api/thread.dart';
 
 sealed class const DiffScope();
@@ -28,6 +29,14 @@ class const OneCommit(final String sha, final String subject)
   @override
   int get hashCode => sha.hashCode;
 }
+
+BridgeDiffSource? diffSource(DiffScope scope, {String? baseRef}) =>
+    switch (scope) {
+      BranchChanges() => .new(kind: .branch, reference: baseRef),
+      UncommittedChanges() => const .new(kind: .workingTree),
+      OneCommit(:final sha) => .new(kind: .commit, reference: sha),
+      LatestTurn() || OneTurn() || AllTurns() => null,
+    };
 
 typedef Compared = ({BridgeTurn from, BridgeTurn to});
 
