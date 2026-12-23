@@ -29901,12 +29901,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeTranscriptItem dco_decode_bridge_transcript_item(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 3)
-      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
     return BridgeTranscriptItem(
       item: dco_decode_bridge_item(arr[0]),
       turn: dco_decode_i_64(arr[1]),
-      text: dco_decode_String(arr[2]),
+      place: dco_decode_opt_box_autoadd_i_64(arr[2]),
+      text: dco_decode_String(arr[3]),
     );
   }
 
@@ -43501,8 +43502,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_item = sse_decode_bridge_item(deserializer);
     var var_turn = sse_decode_i_64(deserializer);
+    var var_place = sse_decode_opt_box_autoadd_i_64(deserializer);
     var var_text = sse_decode_String(deserializer);
-    return BridgeTranscriptItem(item: var_item, turn: var_turn, text: var_text);
+    return BridgeTranscriptItem(
+      item: var_item,
+      turn: var_turn,
+      place: var_place,
+      text: var_text,
+    );
   }
 
   @protected
@@ -58067,6 +58074,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_bridge_item(self.item, serializer);
     sse_encode_i_64(self.turn, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.place, serializer);
     sse_encode_String(self.text, serializer);
   }
 

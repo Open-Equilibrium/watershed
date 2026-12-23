@@ -35325,10 +35325,12 @@ impl SseDecode for crate::api::thread::BridgeTranscriptItem {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_item = <crate::api::events::BridgeItem>::sse_decode(deserializer);
         let mut var_turn = <i64>::sse_decode(deserializer);
+        let mut var_place = <Option<i64>>::sse_decode(deserializer);
         let mut var_text = <String>::sse_decode(deserializer);
         return crate::api::thread::BridgeTranscriptItem {
             item: var_item,
             turn: var_turn,
+            place: var_place,
             text: var_text,
         };
     }
@@ -56768,6 +56770,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::thread::BridgeTranscriptItem 
         [
             self.item.into_into_dart().into_dart(),
             self.turn.into_into_dart().into_dart(),
+            self.place.into_into_dart().into_dart(),
             self.text.into_into_dart().into_dart(),
         ]
         .into_dart()
@@ -65424,6 +65427,7 @@ impl SseEncode for crate::api::thread::BridgeTranscriptItem {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <crate::api::events::BridgeItem>::sse_encode(self.item, serializer);
         <i64>::sse_encode(self.turn, serializer);
+        <Option<i64>>::sse_encode(self.place, serializer);
         <String>::sse_encode(self.text, serializer);
     }
 }

@@ -269,16 +269,19 @@ class BridgeToolCalls {
 class BridgeTranscriptItem {
   final BridgeItem item;
   final PlatformInt64 turn;
+  final PlatformInt64? place;
   final String text;
 
   const BridgeTranscriptItem({
     required this.item,
     required this.turn,
+    this.place,
     required this.text,
   });
 
   @override
-  int get hashCode => item.hashCode ^ turn.hashCode ^ text.hashCode;
+  int get hashCode =>
+      item.hashCode ^ turn.hashCode ^ place.hashCode ^ text.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -287,6 +290,7 @@ class BridgeTranscriptItem {
           runtimeType == other.runtimeType &&
           item == other.item &&
           turn == other.turn &&
+          place == other.place &&
           text == other.text;
 }
 
