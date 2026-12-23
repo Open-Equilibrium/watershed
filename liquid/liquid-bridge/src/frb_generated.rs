@@ -32186,7 +32186,8 @@ impl SseDecode for crate::api::thread::BridgeRevertible {
         return match inner {
             0 => crate::api::thread::BridgeRevertible::No,
             1 => crate::api::thread::BridgeRevertible::Chat,
-            2 => crate::api::thread::BridgeRevertible::Files,
+            2 => crate::api::thread::BridgeRevertible::SharedFolder,
+            3 => crate::api::thread::BridgeRevertible::Files,
             _ => unreachable!("Invalid variant for BridgeRevertible: {}", inner),
         };
     }
@@ -34606,7 +34607,8 @@ impl SseDecode for crate::api::thread::BridgeTurn {
         let mut var_added = <i64>::sse_decode(deserializer);
         let mut var_removed = <i64>::sse_decode(deserializer);
         let mut var_checkpoint = <bool>::sse_decode(deserializer);
-        let mut var_revertible = <crate::api::thread::BridgeRevertible>::sse_decode(deserializer);
+        let mut var_revertible =
+            <Option<crate::api::thread::BridgeRevertible>>::sse_decode(deserializer);
         let mut var_repositoriesChanged = <bool>::sse_decode(deserializer);
         let mut var_retryable = <bool>::sse_decode(deserializer);
         let mut var_queued =
@@ -39652,6 +39654,19 @@ impl SseDecode for Option<crate::api::host_settings::BridgeRetention> {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         if (<bool>::sse_decode(deserializer)) {
             return Some(<crate::api::host_settings::BridgeRetention>::sse_decode(
+                deserializer,
+            ));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<crate::api::thread::BridgeRevertible> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::thread::BridgeRevertible>::sse_decode(
                 deserializer,
             ));
         } else {
@@ -51978,7 +51993,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::thread::BridgeRevertible {
         match self {
             Self::No => 0.into_dart(),
             Self::Chat => 1.into_dart(),
-            Self::Files => 2.into_dart(),
+            Self::SharedFolder => 2.into_dart(),
+            Self::Files => 3.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -61770,7 +61786,8 @@ impl SseEncode for crate::api::thread::BridgeRevertible {
             match self {
                 crate::api::thread::BridgeRevertible::No => 0,
                 crate::api::thread::BridgeRevertible::Chat => 1,
-                crate::api::thread::BridgeRevertible::Files => 2,
+                crate::api::thread::BridgeRevertible::SharedFolder => 2,
+                crate::api::thread::BridgeRevertible::Files => 3,
                 _ => {
                     unimplemented!("");
                 }
@@ -63631,7 +63648,7 @@ impl SseEncode for crate::api::thread::BridgeTurn {
         <i64>::sse_encode(self.added, serializer);
         <i64>::sse_encode(self.removed, serializer);
         <bool>::sse_encode(self.checkpoint, serializer);
-        <crate::api::thread::BridgeRevertible>::sse_encode(self.revertible, serializer);
+        <Option<crate::api::thread::BridgeRevertible>>::sse_encode(self.revertible, serializer);
         <bool>::sse_encode(self.repositories_changed, serializer);
         <bool>::sse_encode(self.retryable, serializer);
         <Option<crate::api::thread::BridgeQueuedMessage>>::sse_encode(self.queued, serializer);
@@ -67357,6 +67374,16 @@ impl SseEncode for Option<crate::api::host_settings::BridgeRetention> {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <crate::api::host_settings::BridgeRetention>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::api::thread::BridgeRevertible> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::thread::BridgeRevertible>::sse_encode(value, serializer);
         }
     }
 }

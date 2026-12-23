@@ -746,6 +746,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeRetention dco_decode_box_autoadd_bridge_retention(dynamic raw);
 
   @protected
+  BridgeRevertible dco_decode_box_autoadd_bridge_revertible(dynamic raw);
+
+  @protected
   BridgeReviewPosition dco_decode_box_autoadd_bridge_review_position(
     dynamic raw,
   );
@@ -3694,6 +3697,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeRetention? dco_decode_opt_box_autoadd_bridge_retention(dynamic raw);
 
   @protected
+  BridgeRevertible? dco_decode_opt_box_autoadd_bridge_revertible(dynamic raw);
+
+  @protected
   BridgeReviewPosition? dco_decode_opt_box_autoadd_bridge_review_position(
     dynamic raw,
   );
@@ -4742,6 +4748,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeRetention sse_decode_box_autoadd_bridge_retention(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeRevertible sse_decode_box_autoadd_bridge_revertible(
     SseDeserializer deserializer,
   );
 
@@ -8712,6 +8723,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeRevertible? sse_decode_opt_box_autoadd_bridge_revertible(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeReviewPosition? sse_decode_opt_box_autoadd_bridge_review_position(
     SseDeserializer deserializer,
   );
@@ -9997,6 +10013,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_bridge_retention(
     BridgeRetention self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_bridge_revertible(
+    BridgeRevertible self,
     SseSerializer serializer,
   );
 
@@ -15166,6 +15188,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_bridge_retention(
     BridgeRetention? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_bridge_revertible(
+    BridgeRevertible? self,
     SseSerializer serializer,
   );
 

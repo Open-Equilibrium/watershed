@@ -22381,6 +22381,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeRevertible dco_decode_box_autoadd_bridge_revertible(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_bridge_revertible(raw);
+  }
+
+  @protected
   BridgeReviewPosition dco_decode_box_autoadd_bridge_review_position(
     dynamic raw,
   ) {
@@ -29317,7 +29323,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       added: dco_decode_i_64(arr[6]),
       removed: dco_decode_i_64(arr[7]),
       checkpoint: dco_decode_bool(arr[8]),
-      revertible: dco_decode_bridge_revertible(arr[9]),
+      revertible: dco_decode_opt_box_autoadd_bridge_revertible(arr[9]),
       repositoriesChanged: dco_decode_bool(arr[10]),
       retryable: dco_decode_bool(arr[11]),
       queued: dco_decode_opt_box_autoadd_bridge_queued_message(arr[12]),
@@ -32229,6 +32235,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeRevertible? dco_decode_opt_box_autoadd_bridge_revertible(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_bridge_revertible(raw);
+  }
+
+  @protected
   BridgeReviewPosition? dco_decode_opt_box_autoadd_bridge_review_position(
     dynamic raw,
   ) {
@@ -34106,6 +34118,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_bridge_retention(deserializer));
+  }
+
+  @protected
+  BridgeRevertible sse_decode_box_autoadd_bridge_revertible(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_bridge_revertible(deserializer));
   }
 
   @protected
@@ -42403,7 +42423,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_added = sse_decode_i_64(deserializer);
     var var_removed = sse_decode_i_64(deserializer);
     var var_checkpoint = sse_decode_bool(deserializer);
-    var var_revertible = sse_decode_bridge_revertible(deserializer);
+    var var_revertible = sse_decode_opt_box_autoadd_bridge_revertible(
+      deserializer,
+    );
     var var_repositoriesChanged = sse_decode_bool(deserializer);
     var var_retryable = sse_decode_bool(deserializer);
     var var_queued = sse_decode_opt_box_autoadd_bridge_queued_message(
@@ -47440,6 +47462,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeRevertible? sse_decode_opt_box_autoadd_bridge_revertible(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_bridge_revertible(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   BridgeReviewPosition? sse_decode_opt_box_autoadd_bridge_review_position(
     SseDeserializer deserializer,
   ) {
@@ -49950,6 +49985,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_bridge_retention(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_bridge_revertible(
+    BridgeRevertible self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_bridge_revertible(self, serializer);
   }
 
   @protected
@@ -56414,7 +56458,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_64(self.added, serializer);
     sse_encode_i_64(self.removed, serializer);
     sse_encode_bool(self.checkpoint, serializer);
-    sse_encode_bridge_revertible(self.revertible, serializer);
+    sse_encode_opt_box_autoadd_bridge_revertible(self.revertible, serializer);
     sse_encode_bool(self.repositoriesChanged, serializer);
     sse_encode_bool(self.retryable, serializer);
     sse_encode_opt_box_autoadd_bridge_queued_message(self.queued, serializer);
@@ -60849,6 +60893,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_box_autoadd_bridge_retention(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_bridge_revertible(
+    BridgeRevertible? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_bridge_revertible(self, serializer);
     }
   }
 

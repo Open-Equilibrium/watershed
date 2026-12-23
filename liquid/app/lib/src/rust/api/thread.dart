@@ -104,7 +104,7 @@ class BridgeQueuedMessage {
 
 enum BridgeQueuedSource { user, routine, agent, host, completion }
 
-enum BridgeRevertible { no, chat, files }
+enum BridgeRevertible { no, chat, sharedFolder, files }
 
 class BridgeSnapshot {
   final PlatformInt64 sequence;
@@ -261,7 +261,7 @@ class BridgeTurn {
   final PlatformInt64 added;
   final PlatformInt64 removed;
   final bool checkpoint;
-  final BridgeRevertible revertible;
+  final BridgeRevertible? revertible;
   final bool repositoriesChanged;
   final bool retryable;
   final BridgeQueuedMessage? queued;
@@ -276,7 +276,7 @@ class BridgeTurn {
     required this.added,
     required this.removed,
     required this.checkpoint,
-    required this.revertible,
+    this.revertible,
     this.repositoriesChanged = false,
     required this.retryable,
     this.queued,
