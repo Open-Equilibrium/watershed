@@ -19,6 +19,7 @@ class BridgeAiMark {
   final String automation;
   final BridgeMarkState state;
   final String? computer;
+  final bool here;
   final List<BridgeChance> chances;
   final int? unsure;
 
@@ -29,6 +30,7 @@ class BridgeAiMark {
     required this.automation,
     required this.state,
     this.computer,
+    this.here = false,
     required this.chances,
     this.unsure,
   });
@@ -41,6 +43,7 @@ class BridgeAiMark {
       automation.hashCode ^
       state.hashCode ^
       computer.hashCode ^
+      here.hashCode ^
       chances.hashCode ^
       unsure.hashCode;
 
@@ -55,6 +58,7 @@ class BridgeAiMark {
           automation == other.automation &&
           state == other.state &&
           computer == other.computer &&
+          here == other.here &&
           chances == other.chances &&
           unsure == other.unsure;
 }

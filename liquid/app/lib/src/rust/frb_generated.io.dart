@@ -1879,6 +1879,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeRowVersion dco_decode_bridge_row_version(dynamic raw);
 
   @protected
+  BridgeRowsWaiting dco_decode_bridge_rows_waiting(dynamic raw);
+
+  @protected
   BridgeRun dco_decode_bridge_run(dynamic raw);
 
   @protected
@@ -2866,6 +2869,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeRow> dco_decode_list_bridge_row(dynamic raw);
+
+  @protected
+  List<BridgeRowsWaiting> dco_decode_list_bridge_rows_waiting(dynamic raw);
 
   @protected
   List<BridgeRun> dco_decode_list_bridge_run(dynamic raw);
@@ -5982,6 +5988,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeRowVersion sse_decode_bridge_row_version(SseDeserializer deserializer);
 
   @protected
+  BridgeRowsWaiting sse_decode_bridge_rows_waiting(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeRun sse_decode_bridge_run(SseDeserializer deserializer);
 
   @protected
@@ -7335,6 +7346,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeRow> sse_decode_list_bridge_row(SseDeserializer deserializer);
+
+  @protected
+  List<BridgeRowsWaiting> sse_decode_list_bridge_rows_waiting(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<BridgeRun> sse_decode_list_bridge_run(SseDeserializer deserializer);
@@ -11386,6 +11402,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_bridge_rows_waiting(
+    BridgeRowsWaiting self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bridge_run(BridgeRun self, SseSerializer serializer);
 
   @protected
@@ -13152,6 +13174,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_row(
     List<BridgeRow> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_rows_waiting(
+    List<BridgeRowsWaiting> self,
     SseSerializer serializer,
   );
 

@@ -232,6 +232,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<void> closeAppView({required PlatformInt64 view});
 
+  Future<void> closeModel();
+
   Future<void> confirmAppQuery({
     required PlatformInt64 subscription,
     required PlatformInt64 applied,
@@ -401,6 +403,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   });
 
   Future<PlatformInt64> rowsToFill({required String automation});
+
+  Future<List<BridgeRowsWaiting>> rowsWaiting({required String table});
 
   Future<String> runAppAction({
     required String page,
