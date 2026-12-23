@@ -233,6 +233,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required BridgeSourceRepository repositoryTo,
   });
 
+  Future<List<BridgeThreadChanges>> changesToReview({required String page});
+
   Future<String?> channelNotice();
 
   Future<void> close({required PlatformInt64 subscription});
@@ -377,6 +379,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<BridgeReverted> revert({required List<String> actions});
 
+  Future<BridgeRevertedAll> revertAll({required List<String> actions});
+
   Future<BridgeReviewMarks> reviewMarks({required String page});
 
   Future<String> revokeAgentGrant({
@@ -490,4 +494,6 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   });
 
   Future<List<BridgeVersion>> versions({required String page});
+
+  Future<List<BridgeWork>> workRevertedWith({required List<String> actions});
 }
