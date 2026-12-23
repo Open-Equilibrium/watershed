@@ -1,7 +1,9 @@
 import Cocoa
 import FlutterMacOS
 import ImageIO
+import Network
 import UniformTypeIdentifiers
+import WebKit
 import XCTest
 
 @testable import Liquid
@@ -21,6 +23,12 @@ class RunnerTests: XCTestCase {
     let elsewhere = thread.merging(["environment": "env-2"]) { $1 }
     XCTAssertNotEqual(
       threadNotificationIdentifier(thread), threadNotificationIdentifier(elsewhere))
+  }
+
+  private func spin(until done: () -> Bool, line: UInt = #line) {
+    let end = Date().addingTimeInterval(20)
+    while !done() && Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+    XCTAssertTrue(done(), line: line)
   }
 
   private func sealedPage(_ scripts: [String], office: Bool = false, _ check: String) throws
