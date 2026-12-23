@@ -216,19 +216,20 @@ void main() {
     expect(find.text('20'), findsNWidgets(3));
   });
 
-  testWidgets('a formula refused after its Table closed is told with its text', (
-    tester,
-  ) async {
-    await show(tester);
-    await add(tester, 'Gross');
-    await tester.sendKeyEvent(.equal, character: '=');
-    await tester.pumpAndSettle();
-    await typeInto(tester, editor, '= Amount * (');
-    kit.workspace.open.value = .table(kit.core.tables.single.id);
-    await tester.pumpAndSettle();
-    expect(fields().last.kind, BridgeFieldKind.text);
-    expectOne(find.textContaining('Liquid did not write “= Amount * (”'));
-  });
+  testWidgets(
+    'a formula refused after its Table closed is told with its text',
+    (tester) async {
+      await show(tester);
+      await add(tester, 'Gross');
+      await tester.sendKeyEvent(.equal, character: '=');
+      await tester.pumpAndSettle();
+      await typeInto(tester, editor, '= Amount * (');
+      kit.workspace.open.value = .table(kit.core.tables.single.id);
+      await tester.pumpAndSettle();
+      expect(fields().last.kind, BridgeFieldKind.text);
+      expectOne(find.textContaining('Liquid did not write “= Amount * (”'));
+    },
+  );
 
   testWidgets('a found Formula turns into another kind and keeps what it '
       'shows', (tester) async {
