@@ -585,7 +585,12 @@ jobs:
       - name: Run the Liquid macOS app tests
         if: needs.scope.outputs.macos_app == 'true' || github.event_name == 'push'
         working-directory: liquid/app
-        run: xcodebuild test -workspace macos/Runner.xcworkspace -scheme Runner -destination 'platform=macOS'
+        run: xcodebuild test -workspace macos/Runner.xcworkspace -scheme Runner -destination 'platform=macOS' LIQUID_TEST_IDENTITY=.tests
+
+      # The app tests start no engine, so this shows that the built app comes up. It uses the runner's account, never yours.
+      - name: Start the Liquid macOS app
+        if: needs.scope.outputs.macos_app == 'true' || github.event_name == 'push'
+        run: sh liquid/app/macos/RunnerTests/start.sh liquid/app/build/macos/Build/Products/Debug/Liquid.app
 
       - *drop-sources-again
       - *save-native

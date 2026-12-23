@@ -93,7 +93,10 @@ GATES = {
     "Check that the app ships no test entry": ("macos-liquid", MAC_APP, "node scripts/run-python.mjs scripts/check_release_bundle.py "
                                                "liquid/app/build/macos/Build/Products/Debug/Liquid.app"),
     "Run the Liquid macOS app tests": ("macos-liquid", MAC_APP,
-                                       "xcodebuild test -workspace macos/Runner.xcworkspace -scheme Runner -destination 'platform=macOS'"),
+                                       "xcodebuild test -workspace macos/Runner.xcworkspace -scheme Runner -destination 'platform=macOS' "
+                                       "LIQUID_TEST_IDENTITY=.tests"),
+    "Start the Liquid macOS app": ("macos-liquid", MAC_APP, "sh liquid/app/macos/RunnerTests/start.sh "
+                                   "liquid/app/build/macos/Build/Products/Debug/Liquid.app"),
 }
 
 
@@ -168,7 +171,8 @@ class CiWorkflowContractTest(unittest.TestCase):
         self.assertIn("lychee --no-progress --offline --include-fragments -- @docs",
                       step_run(workflow, "Check documentation links", "checks"))
         app = list(steps["macos-liquid"])
-        for later in ("Check that the app ships no test entry", "Run the Liquid macOS app tests"):
+        for later in ("Check that the app ships no test entry", "Run the Liquid macOS app tests",
+                      "Start the Liquid macOS app"):
             self.assertLess(app.index("Build the Liquid macOS app"), app.index(later))
         self.assertIn(f"  COVERAGE_EXCLUSIONS: '{EXCLUSIONS}'\n", workflow)
 

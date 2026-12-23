@@ -8,7 +8,31 @@ import XCTest
 
 @testable import Liquid
 
+@objc(TestHost)
+final class TestHost: NSObject {
+  static let identity = "org.openequilibrium.liquid.tests"
+  private(set) static var checked = false
+
+  override init() {
+    guard Bundle.main.bundleIdentifier == Self.identity, MainFlutterWindow.hostsTests else {
+      fatalError(
+        "These tests would use the data of this account's Liquid. Run the scheme Runner with LIQUID_TEST_IDENTITY=.tests.")
+    }
+    Self.checked = true
+  }
+}
+
 class RunnerTests: XCTestCase {
+  func testTheTestHostStartsNoEngineAndLoadsNoWorkspace() throws {
+    XCTAssertTrue(TestHost.checked)
+    XCTAssertEqual(Bundle.main.bundleIdentifier, TestHost.identity)
+    let window = try XCTUnwrap((NSApp.delegate as? AppDelegate)?.mainFlutterWindow)
+    XCTAssertNil(window.contentViewController)
+    let loaded = (0..<_dyld_image_count()).compactMap { _dyld_get_image_name($0) }.map(String.init(cString:))
+    XCTAssertTrue(loaded.contains { $0.contains("FlutterMacOS.framework") })
+    XCTAssertEqual(loaded.filter { $0.contains("liquid_bridge") || $0.contains("/App.framework/") }, [])
+  }
+
   func testThreadNotificationTellsTheThreadAndStaysSilent() throws {
     let thread = [
       "environment": "env-1", "thread": "one", "title": "Thread completed", "body": "Fix login",
