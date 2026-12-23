@@ -30,6 +30,10 @@ export default app({
       db.table(items).insert({ title: args.title });
       return "added";
     }),
+    addTasks: action({ description: "Adds many tasks", args: { titles: text() } }, (db, args) => {
+      for (const title of JSON.parse(args.titles)) db.table(items).insert({ title });
+      return "added";
+    }),
   },
 });
 "#;
@@ -271,12 +275,32 @@ fn a_view_that_starts_too_many_actions_at_once_keeps_its_first_64_and_stays_open
     workspace
         .send_app_event(3, handler(&tree, "button", "onClick"), "null".into())
         .unwrap();
-    let limit = "App starts more than 64 actions in one call";
+    let limit = "App starts more than 64 actions in one call; \
+                 one action can change up to 500 rows";
     wait_for(&workspace, 3, &seen, |tree| {
         let told = tree["css"]["asks"].to_string();
         shows_text(tree, "64 rows") && told.contains(limit)
     });
     workspace.close_app_view(3);
+}
+
+#[test]
+fn a_view_that_adds_many_rows_in_one_action_adds_them_all_and_one_undo_takes_them_back() {
+    let at_once = EAGER_UI.replace("\"addTask\"", "\"addTasks\"").replace(
+        "for (let i = 0; i < 65; i++) await addTask({ title: \"More\" });",
+        "await addTask({ titles: JSON.stringify(Array(65).fill(\"More\")) });",
+    );
+    let (_folder, workspace, page, app) = app_with_ui("app-view-many", &at_once);
+    let seen = watch(&workspace, 4, &page, &app, None);
+    let tree = wait_for(&workspace, 4, &seen, |tree| shows_text(tree, "0 rows"));
+    workspace
+        .send_app_event(4, handler(&tree, "button", "onClick"), "null".into())
+        .unwrap();
+    let tree = wait_for(&workspace, 4, &seen, |tree| shows_text(tree, "65 rows"));
+    assert_eq!(tree["css"]["asks"], json!([]));
+    assert!(workspace.undo().unwrap());
+    wait_for(&workspace, 4, &seen, |tree| shows_text(tree, "0 rows"));
+    workspace.close_app_view(4);
 }
 
 #[test]

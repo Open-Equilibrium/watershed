@@ -32,6 +32,12 @@ impl Usage {
     }
 
     fn check(&self) -> Result<(), AppError> {
+        if self.actions > MAX_ACTIONS_PER_CALL {
+            return Err(limit(format!(
+                "App starts more than {MAX_ACTIONS_PER_CALL} actions in one call; \
+                 one action can change up to {MAX_WRITES_PER_CALL} rows"
+            )));
+        }
         let caps = [
             (self.rows, MAX_READ_ROWS_PER_CALL, "reads", "rows"),
             (self.read_bytes, MAX_READ_BYTES_PER_CALL, "reads", "bytes"),
@@ -42,7 +48,6 @@ impl Usage {
                 "writes",
                 "bytes",
             ),
-            (self.actions, MAX_ACTIONS_PER_CALL, "starts", "actions"),
         ];
         match caps.into_iter().find(|(used, cap, ..)| used > cap) {
             Some((_, cap, verb, unit)) => Err(limit(format!(

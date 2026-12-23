@@ -121,6 +121,51 @@ fn typed_actions_are_atomic_and_undoable() {
     assert_eq!(open(&mut w), json!([]));
 }
 
+const MANY: &str = r#"import { app, query, action, table, text, checkbox } from "liquid:app";
+
+const habits = table("Habits", { name: text(), done: checkbox() });
+
+export default app({
+  tables: { habits },
+  queries: {
+    open: query((db) => db.table(habits).list({ filter: { done: false }, limit: 500 }).length),
+    all: query((db) => db.table(habits).list({ limit: 500 }).length),
+  },
+  actions: {
+    add: action({ description: "Add rows", args: { rows: text() } }, (db, args) => {
+      for (const row of JSON.parse(args.rows)) db.table(habits).insert(row);
+    }),
+    finish: action({ description: "Mark all done", args: {} }, (db) => {
+      for (const row of db.table(habits).list({ filter: { done: false }, limit: 500 })) db.table(habits).update(row.id, { done: true });
+    }),
+  },
+});
+"#;
+
+#[test]
+fn one_action_changes_hundreds_of_rows_in_one_undo_step_or_none_when_one_is_refused() {
+    let (mut w, _, p) = app_workspace();
+    let (app, _) = create_app(&mut w, &p, MANY);
+    let row = |at: usize| json!({"name": format!("Habit {at}"), "done": false});
+    let mut rows: Vec<Value> = (0..200).map(row).collect();
+    let run =
+        |w: &mut Workspace, action: &str, args| w.run_action(&p, &app, &owner_call(), action, args);
+    let add = |rows: &[Value]| json!({"rows": json!(rows).to_string()});
+    let counts = |w: &mut Workspace| ["open", "all"].map(|name| query_value(w, &p, &app, name));
+    run(&mut w, "add", add(&rows)).unwrap();
+    assert_eq!(counts(&mut w), [json!(200), json!(200)]);
+    w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(counts(&mut w), [json!(0), json!(0)]);
+    run(&mut w, "add", add(&rows)).unwrap();
+    run(&mut w, "finish", json!({})).unwrap();
+    assert_eq!(counts(&mut w), [json!(0), json!(200)]);
+    w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(counts(&mut w), [json!(200), json!(200)]);
+    rows[199] = json!({"name": "Habit 199", "done": "no"});
+    app_error(run(&mut w, "add", add(&rows)));
+    assert_eq!(counts(&mut w), [json!(200), json!(200)]);
+}
+
 #[test]
 fn connections_need_both_app_and_table_access_and_denials_only_disclose_the_alias() {
     let (mut w, _, p) = app_workspace();

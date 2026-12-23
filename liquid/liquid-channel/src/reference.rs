@@ -213,7 +213,7 @@ pub fn app_limits_table() -> String {
         MAX_READ_BYTES_PER_CALL => "bytes one call may read",
         MAX_WRITES_PER_CALL => "writes one call may make",
         MAX_WRITE_BYTES_PER_CALL => "bytes one call may write",
-        MAX_ACTIONS_PER_CALL => "actions one event of a view may start",
+        MAX_ACTIONS_PER_CALL => "actions one event of a view may start; for many rows run one action, which is one Undo step",
         MAX_VIEW_NODES => "elements of one view",
         MAX_VIEW_BYTES => "bytes of one view",
         MAX_APP_FONTS => "@font-face rules of one App",
