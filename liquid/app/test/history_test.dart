@@ -6,7 +6,6 @@ import 'package:liquid/src/rust/api/role.dart';
 import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/settings_page.dart';
 import 'package:liquid/src/workspace/section/section_model.dart';
-import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'automations_test.dart' show flagLarge;
 import 'core_kit.dart';
@@ -181,6 +180,44 @@ void main() {
     expectOne(find.text('Show the later change'));
     await tap(tester, find.text('Restore version…'));
     expectNone(find.text('Show the later change'));
+    expect(kit.workspace.pageHistory.value, kit.page);
+  });
+
+  testWidgets('a refused revert of a cell offers the version of the Page that '
+      'shows its Table, one of a Page name offers none', (tester) async {
+    final kit = CoreKit();
+    await kit.show(tester, [TablePart(expenses)]);
+    final table = kit.core.tables.single.id;
+    for (final number in [600.0, 700.0]) {
+      kit.change(
+        mutation(
+          .setCell,
+          block: table,
+          row: kit.id(expenses.first.id),
+          field: kit.id('amount'),
+          cell: cell(.number, number: number),
+        ),
+      );
+      kit.later();
+    }
+    for (final title in ['Budget', 'Costs']) {
+      kit.change(mutation(.renamePage, page: kit.page, text: title));
+      kit.later();
+    }
+    final changes = kit.core.entries();
+    Future<void> refused(int at) async {
+      await tap(tester, inHistory(find.text(changes[at].title)).last);
+      await tap(tester, find.text('Revert…'));
+      await tap(tester, find.text('Revert'));
+      expectOne(find.textContaining('It cannot be reverted cleanly'));
+    }
+
+    await tap(tester, find.byKey(const Key('sidebar history')));
+    await refused(1);
+    expectNone(find.textContaining('Restore version'));
+    await tap(tester, find.text('Show the later change'));
+    await refused(3);
+    await tap(tester, find.text('Restore version…'));
     expect(kit.workspace.pageHistory.value, kit.page);
   });
 

@@ -359,6 +359,28 @@ impl<S: Store> Workspace<S> {
         Ok(Entries { entries, more })
     }
 
+    pub fn page_holding(&mut self, ids: &[ActionId]) -> Result<Option<PageId>, Error> {
+        let actions = self.actions(ids)?;
+        if let Some(page) = actions.iter().find_map(page_of) {
+            return Ok(Some(page));
+        }
+        let table = |(document, _): &(Document, automerge::ChangeHash)| {
+            matches!(document, Document::Table(_)).then(|| document.clone())
+        };
+        let mut changes = actions.iter().flat_map(|action| &action.changes);
+        let Some(table) = changes.find_map(table) else {
+            return Ok(None);
+        };
+        for area in self.all_areas()? {
+            for page in self.pages(&area.id)? {
+                if self.page_documents(&page.id)?.contains(&table) {
+                    return Ok(Some(page.id));
+                }
+            }
+        }
+        Ok(None)
+    }
+
     pub fn later_change(&mut self, ids: &[ActionId]) -> Result<Option<(ActionId, String)>, Error> {
         let recent = self.reaching(ids)?;
         let Some(oldest) = recent.iter().rposition(|action| ids.contains(&action.id)) else {

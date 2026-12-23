@@ -812,3 +812,27 @@ fn a_changed_link_reads_as_the_titles_of_the_rows_it_points_to() {
         )
     );
 }
+
+#[test]
+fn a_change_names_the_page_whose_version_brings_it_back() {
+    let mut budget = Budget::new();
+    let groceries = row(&mut budget.workspace, &budget.table.clone());
+    let cell = budget.set(&groceries, 84.2);
+    let page = budget.page.clone();
+    let rename = Mutation::RenamePage {
+        page: page.clone(),
+        title: "Costs".into(),
+    };
+    let renamed = apply(&mut budget.workspace, rename).unwrap().action;
+    let text = budget.typed(0, "Rent");
+    let mut holds = |action: &ActionId| {
+        let held = budget.workspace.page_holding(from_ref(action));
+        held.unwrap()
+    };
+    assert_eq!(holds(&text), Some(page.clone()));
+    assert_eq!(holds(&cell), Some(page.clone()));
+    assert_eq!(holds(&renamed), None);
+    budget.set(&groceries, 90.0);
+    budget.workspace.restore(&owner(), &page, &cell).unwrap();
+    assert_eq!(budget.amounts(), [Cell::Number(84.2)]);
+}
