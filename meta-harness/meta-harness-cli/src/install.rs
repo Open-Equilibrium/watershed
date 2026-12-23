@@ -8,6 +8,7 @@ use crate::{USAGE, ignore_missing};
 const PROGRAMS: [&str; 2] = ["liq", "meta"];
 const NOTICES: [&str; 3] = ["LICENSE", "LICENSE-t3code", "THIRD_PARTY_NOTICES.md"];
 const LIQ_COPY: &str = "liq";
+const NEXT_LIQ_COPY: &str = "liq.next";
 const MOVE_TRIES: u32 = 60;
 const MOVE_WAIT: std::time::Duration = std::time::Duration::from_millis(500);
 
@@ -81,12 +82,12 @@ pub fn install_files(
             t3_source,
             lib.join(t3_source.file_name().unwrap_or_default()),
         ),
-        (&new_liq, lib.join(LIQ_COPY)),
         (&new_liq, bin.join(executable("liq"))),
         (&new_meta, bin.join(executable("meta"))),
     ];
     let steps = steps.map(|(from, target)| Step::new(from, target, &lib));
-    for step in &steps {
+    let copies = [LIQ_COPY, NEXT_LIQ_COPY].map(|name| Step::new(&new_liq, lib.join(name), &lib));
+    for step in steps.iter().chain(&copies) {
         step.replaces_its_kind()?;
     }
     let share = prefix.join("share").join("meta-harness");
@@ -114,8 +115,11 @@ pub fn install_files(
         std::fs::copy(bundle.join(notice), share.join(notice))
             .map_err(|e| format!("Could not install {notice}: {e}"))?;
     }
-    let replaced = replace(&steps);
-    for step in &steps {
+    let replaced = note_liq(prefix)
+        .and_then(|()| note_next_liq(&copies[1]))
+        .and_then(|()| replace(&steps));
+    let _ = note_liq(prefix);
+    for step in steps.iter().chain(&copies) {
         let _ = remove(&step.staged);
     }
     replaced?;
@@ -151,10 +155,6 @@ struct Step {
 impl Step {
     fn new(from: &Path, target: PathBuf, lib: &Path) -> Self {
         let name = target.file_name().unwrap_or_default().to_string_lossy();
-        let name = match target.parent() {
-            Some(folder) if folder == lib && name == LIQ_COPY => "liq-copy".into(),
-            _ => name,
-        };
         Self {
             from: from.to_owned(),
             staged: lib.join(format!(".{name}.install")),
@@ -256,17 +256,43 @@ struct Placed {
     previous: Option<PathBuf>,
 }
 
-fn owns_liq(prefix: &Path) -> Result<bool, String> {
-    let read = |path: PathBuf| match path.symlink_metadata() {
+fn read_program(path: &Path) -> Result<Option<Vec<u8>>, String> {
+    match path.symlink_metadata() {
         Ok(there) if !there.is_file() => Ok(None),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        _ => std::fs::read(&path).map(Some).map_err(|e| {
+        _ => std::fs::read(path).map(Some).map_err(|e| {
             format!(
                 "Could not read {}: {e}. Nothing was changed.",
                 path.display()
             )
         }),
+    }
+}
+
+fn is_liq(prefix: &Path, copy: &str) -> Result<bool, String> {
+    let copy = read_program(&prefix.join("lib/meta-harness").join(copy))?;
+    let liq = read_program(&prefix.join("bin").join(executable("liq")))?;
+    Ok(liq.is_some() && liq == copy)
+}
+
+fn note_liq(prefix: &Path) -> Result<(), String> {
+    let lib = prefix.join("lib/meta-harness");
+    let next = lib.join(NEXT_LIQ_COPY);
+    let noted = if is_liq(prefix, NEXT_LIQ_COPY)? {
+        std::fs::rename(&next, lib.join(LIQ_COPY))
+    } else {
+        remove(&next)
     };
+    noted.map_err(|e| format!("Could not replace {}: {e}", next.display()))
+}
+
+fn note_next_liq(next: &Step) -> Result<(), String> {
+    next.stage()?;
+    std::fs::rename(&next.staged, &next.target)
+        .map_err(|e| format!("Could not install {}: {e}.", next.target.display()))
+}
+
+fn owns_liq(prefix: &Path) -> Result<bool, String> {
     let liq = prefix.join("bin").join(executable("liq"));
     if liq
         .symlink_metadata()
@@ -274,8 +300,7 @@ fn owns_liq(prefix: &Path) -> Result<bool, String> {
     {
         return Ok(true);
     }
-    let copy = read(prefix.join("lib/meta-harness").join(LIQ_COPY))?;
-    Ok(read(liq)?.is_some_and(|liq| copy == Some(liq)))
+    Ok(is_liq(prefix, LIQ_COPY)? || is_liq(prefix, NEXT_LIQ_COPY)?)
 }
 
 fn remove(path: &Path) -> std::io::Result<()> {
@@ -755,7 +780,7 @@ mod tests {
             }
             std::fs::create_dir_all(&bin).unwrap();
             std::fs::create_dir_all(&lib).unwrap();
-            let targets = [lib.join("t3"), lib.join("liq"), bin.join("liq")];
+            let targets = [lib.join("t3"), bin.join("liq")];
             let steps = targets.map(|target| {
                 let name = target.strip_prefix(&*root).unwrap();
                 let folder = name.ends_with("t3");
@@ -787,7 +812,7 @@ mod tests {
         for upgrade in [true, false] {
             let told = attempt(upgrade, false);
             assert!(told.ends_with("Nothing was replaced."), "{told}");
-            for path in [lib.join("t3/t3"), lib.join("liq"), bin.join("liq")] {
+            for path in [lib.join("t3/t3"), bin.join("liq")] {
                 assert_eq!(path.exists(), upgrade, "{}", path.display());
                 assert!(!upgrade || read(&path) == "old");
             }
@@ -800,7 +825,62 @@ mod tests {
         );
         assert!(told.contains(&where_it_is), "{told}");
         assert!(!told.contains("Nothing was replaced"), "{told}");
-        assert_eq!(read(lib.join("liq")), "old");
+    }
+
+    #[test]
+    fn an_install_that_ended_after_any_step_is_finished_by_the_next() {
+        let root = Dir::new();
+        let bundle = root.join("bundle");
+        let (meta, liq) = (executable("meta"), executable("liq"));
+        put(bundle.join("lib/meta-harness/t3-1-test-x64/t3"), "t3");
+        for file in NOTICES {
+            put(bundle.join(file), file);
+        }
+        put(bundle.join("bin").join(&meta), "meta");
+        put(bundle.join("bundle-info"), "1.0.0\ntest-x64\n");
+        let install = |prefix: &Path, version: &str| {
+            put(bundle.join("bin").join(&liq), version);
+            install_files(&bundle, prefix, "test-x64", &[])
+        };
+        for (before, done) in (0..10).map(|case| (case >= 5, case % 5)) {
+            let prefix = root.join(format!("{before}-{done}"));
+            let (lib, bin) = (prefix.join("lib/meta-harness"), prefix.join("bin"));
+            if before {
+                install(&prefix, "first").unwrap();
+            }
+            for folder in [&lib, &bin] {
+                std::fs::create_dir_all(folder).unwrap();
+            }
+            put(bundle.join("bin").join(&liq), "second");
+            let new = bundle.join("bin").join(&liq);
+            let next = Step::new(&new, lib.join(NEXT_LIQ_COPY), &lib);
+            let step = Step::new(&new, bin.join(&liq), &lib);
+            if done > 0 {
+                note_next_liq(&next).unwrap();
+                step.stage().unwrap();
+            }
+            if done > 1 && before {
+                step.move_aside().unwrap();
+            }
+            if done > 2 {
+                std::fs::rename(&step.staged, &step.target).unwrap();
+            }
+            if done > 3 {
+                note_liq(&prefix).unwrap();
+            }
+            let left = step.target.exists().then(|| read(step.target.clone()));
+            put(step.target.clone(), "someone's liq");
+            let refused = install(&prefix, "third").unwrap_err();
+            assert!(refused.contains("did not install"), "{refused}");
+            assert_eq!(read(step.target.clone()), "someone's liq");
+            match left {
+                Some(left) => put(step.target.clone(), &left),
+                None => std::fs::remove_file(&step.target).unwrap(),
+            }
+            install(&prefix, "third").unwrap();
+            assert_eq!([read(step.target), read(lib.join("liq"))], ["third"; 2]);
+            assert!(!next.target.exists(), "{before} {done}");
+        }
     }
 
     #[test]

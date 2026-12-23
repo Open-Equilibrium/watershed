@@ -171,3 +171,43 @@ class Distribution(unittest.TestCase):
         log.unlink()
         self.assertEqual(install("--no-service").returncode, 0)
         self.assertFalse(log.exists())
+
+    @unittest.skipUnless(HOST, "supported installer host")
+    def test_an_install_killed_after_any_move_is_finished_by_the_next(self):
+        bundle = self.unpack(HOST)
+        moves = self.root / "moves"
+        killer = self.root / "killer"
+        killer.mkdir()
+        (killer / "mv").write_text('#!/bin/sh\n/bin/mv "$@" || exit\necho >> "$HOME/moves"\n'
+                                   '[ "$(($(wc -l < "$HOME/moves")))" -ne "$KILL" ] || kill -9 "$PPID"\n')
+        (killer / "mv").chmod(0o755)
+        def install(prefix, version, kill=0):
+            (bundle / "bin/liq").write_bytes(version)
+            moves.unlink(missing_ok=True)
+            path = f"{killer}:{os.environ['PATH']}"
+            return subprocess.run(["sh", "install.sh", "--no-service", "--prefix", prefix], cwd=bundle, timeout=60, text=True,
+                                  capture_output=True, env=dict(HOME=str(self.root), PATH=path, KILL=str(kill)))
+        for before in [None, b"first"]:
+            for kill in range(1, 100):
+                prefix = self.root / f"{before}-{kill}"
+                if before:
+                    self.assertEqual(install(prefix, before).returncode, 0)
+                if install(prefix, b"second", kill).returncode == 0:
+                    break
+                liq = prefix / "bin/liq"
+                left = liq.read_bytes() if liq.exists() else None
+                liq.write_bytes(b"someone's liq")
+                found = snapshot(prefix)
+                refused = install(prefix, b"third")
+                self.assertIn("did not install", refused.stderr)
+                self.assertEqual(snapshot(prefix), found)
+                liq.unlink()
+                if left:
+                    liq.write_bytes(left)
+                    self.assertEqual(install(prefix, b"third", 1).returncode, -9)
+                finished = install(prefix, b"third")
+                self.assertEqual(finished.returncode, 0, f"{before} {kill}: {finished.stderr}")
+                lib = prefix / "lib/meta-harness"
+                self.assertEqual([liq.read_bytes(), (lib / "liq").read_bytes()], [b"third"] * 2)
+                self.assertEqual([p.name for p in lib.glob("liq*")], ["liq"])
+            self.assertGreater(kill, 4)
