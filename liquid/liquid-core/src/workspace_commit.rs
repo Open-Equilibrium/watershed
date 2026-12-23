@@ -83,9 +83,6 @@ pub(crate) fn trigger(
         (
             Mutation::SetCell {
                 block, row, field, ..
-            }
-            | Mutation::SetFirstCell {
-                block, row, field, ..
             },
             _,
         ) => vec![(

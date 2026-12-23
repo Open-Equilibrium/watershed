@@ -1,11 +1,13 @@
 import 'package:intl/intl.dart';
 
+import '../rust/api/cells.dart';
 import '../rust/api/database.dart';
 import '../rust/api/workspace.dart';
 import 'cell_values.dart';
 import 'lookup.dart';
 import 'page_views.dart';
 import 'pending_setup.dart';
+import 'region.dart';
 import 'workspace_state.dart';
 
 typedef Regrouping = ({BridgeField field, BridgeCell value, BridgeCell? from});
@@ -241,36 +243,19 @@ class TableData(
     row,
   );
 
-  Future<BridgeMutation> typedCell(
-    String row,
-    BridgeField field,
-    BridgeCell cell,
-  ) async {
-    final typed =
-        field.kind == .text &&
-            cell.kind == .text &&
-            (cell.text ?? '').isNotEmpty
-        ? firstValueKind(cell.text!, numbers, days)
-        : null;
-    final filled = typed == null
-        ? null
-        : await read(
-            query(
-              .rows,
-              block: block,
-              limit: 0,
-              filters: [BridgeFilter(field: field.id, matches: .notEmpty)],
-            ),
-          );
-    final first = filled?.count == 0;
-    return change(
-      first ? .setFirstCell : .setCell,
-      row: row,
-      field: field.id,
-      fieldKind: first ? typed!.kind : null,
-      cell: first ? typed!.cell : cell,
-    );
-  }
+  Future<BridgeTyped> typeFound(String row, String field, String text) =>
+      views.state.direct(
+        (workspace) => workspace.typeFound(
+          typed: BridgeTypedCell(
+            table: block,
+            row: row,
+            field: field,
+            text: text,
+          ),
+          region: regionOf(numbers, days),
+        ),
+        (typed) => typed.applied,
+      );
 }
 
 String rowKey(BridgeRow row) =>

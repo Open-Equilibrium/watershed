@@ -203,19 +203,11 @@ extension _FakeTables on FakeWorkspace {
         ]);
         _changed(_tableResource(mutation.block));
         return _done();
-      case .setCell || .setFirstCell:
+      case .setCell:
         final table = rows[mutation.block]!;
         final at = table.indexWhere((row) => row.id == mutation.row);
         if (at < 0) throw 'not found';
         final cell = mutation.cell!;
-        if (mutation.kind == .setFirstCell) {
-          _setFields(mutation.block, [
-            for (final known in databases[mutation.block]!.fields)
-              known.id == mutation.field
-                  ? changedField(known, kind: mutation.fieldKind)
-                  : known,
-          ]);
-        }
         final stored = table[at].cells
             .where((kept) => kept.field == mutation.field)
             .firstOrNull

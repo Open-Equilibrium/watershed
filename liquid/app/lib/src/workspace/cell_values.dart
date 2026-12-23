@@ -100,27 +100,6 @@ DateFormat shownDays(String locale) => .yMMMd(locale);
 
 final storedDays = DateFormat('yyyy-MM-dd', 'en_US');
 
-({BridgeFieldKind kind, BridgeCell cell})? firstValueKind(
-  String typed,
-  NumberFormat numbers,
-  String locale,
-) {
-  final text = typed.trim();
-  switch (text.toLowerCase()) {
-    case 'true' || 'yes':
-      return (kind: .checkbox, cell: checkedValue(true));
-    case 'false' || 'no':
-      return (kind: .checkbox, cell: checkedValue(false));
-  }
-  if (parseDay(text, locale) case final day?) {
-    return (kind: .date, cell: textValue(.date, storedDays.format(day)));
-  }
-  if (numbers.tryParse(text) case final number?) {
-    return (kind: .number, cell: numberValue(number));
-  }
-  return null;
-}
-
 DateTime? parseDay(String typed, String locale) {
   for (final format in [
     DateFormat.yMd(locale),

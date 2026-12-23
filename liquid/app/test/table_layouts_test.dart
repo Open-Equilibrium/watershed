@@ -205,8 +205,8 @@ void main() {
     expect(cellsSet(), isEmpty);
   });
 
-  testWidgets('the first value typed into an empty Text field of a card’s '
-      'row sets its kind', (tester) async {
+  testWidgets('the first value typed into a card’s row keeps a chosen Text '
+      'field and gives a new field its kind', (tester) async {
     const note = BridgeField(
       id: 'note',
       name: 'Note',
@@ -219,12 +219,24 @@ void main() {
     final popover = find.byKey(const Key('row popover'));
     await tester.enterText(inside(popover, find.byType(TextField)).last, '12');
     await key(tester, .escape);
-    final set = kit.applied(.setFirstCell).single;
-    expect(
-      (kit.nameOf(set.row), kit.nameOf(set.field), set.fieldKind),
-      ('r1', 'note', BridgeFieldKind.number),
+    BridgeField last() => kit.core.database(kit.blockAt(0)).fields.last;
+    BridgeCell value() => kit.core
+        .rowsOf(kit.blockAt(0))
+        .first
+        .cells
+        .firstWhere((cell) => cell.field == last().id)
+        .value;
+    expect((last().kind, value().text), (BridgeFieldKind.text, '12'));
+
+    await kit.workspace.direct(
+      (workspace) => workspace.addFoundField(table: kit.blockAt(0)),
+      (_) => null,
     );
-    expect(set.cell?.number, 12);
+    await tester.pumpAndSettle();
+    await tap(tester, card('Groceries'));
+    await tester.enterText(inside(popover, find.byType(TextField)).last, '5%');
+    await key(tester, .escape);
+    expect((last().kind, value().number), (BridgeFieldKind.number, 0.05));
   });
 
   testWidgets('a row’s fields change in its popover with the Table’s pickers, '

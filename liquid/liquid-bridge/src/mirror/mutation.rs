@@ -236,7 +236,6 @@ impl BridgeMutation {
                     .map(|change: Result<Regroup, String>| change.map(changed))
                     .collect::<Result<_, _>>()?
             }
-            SetFirstCell { block, row, field, kind: kind()?, value: cell()? }
             CreateAutomation { setup: Box::new(automation()?) }
             SetAutomation { automation, setup: Box::new(automation()?) }
             SetAutomationOn { automation, on: self.on }

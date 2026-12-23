@@ -40,6 +40,15 @@ String numberText(NumberFormat format, double number) {
       : text;
 }
 
+String typedText(BridgeField field, BridgeCell? cell, NumberFormat numbers) =>
+    switch (cell?.kind) {
+      .text => cell!.text ?? '',
+      .number when field.found && field.format?.style != .plain =>
+        fieldNumberText(field.format, numbers, cell!.number),
+      .number => numberText(numbers, cell!.number),
+      _ => '',
+    };
+
 String fieldNumberText(
   BridgeNumberFormat? format,
   NumberFormat numbers,

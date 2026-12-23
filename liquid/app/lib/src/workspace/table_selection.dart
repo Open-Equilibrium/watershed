@@ -206,7 +206,10 @@ class CellSelection({
     if (column.kind == .checkbox) {
       _toggle(read, column, cell);
     } else if (again && _edits(column.kind)) {
-      _startEdit(_unwritten[(rowKey(read), column.id)] ?? _shown(column, cell));
+      _startEdit(
+        _unwritten[(rowKey(read), column.id)] ??
+            typedText(column, cell, numbers),
+      );
     } else if (again && _picks(column.kind)) {
       _startPick('');
     }
@@ -548,14 +551,6 @@ class CellSelection({
 
   static bool _edits(BridgeFieldKind kind) => kind == .text || kind == .number;
 
-  String _shown(BridgeField field, BridgeCell? cell) => switch (cell?.kind) {
-    .text => cell!.text ?? '',
-    .number when field.found && field.format?.style != .plain =>
-      fieldNumberText(field.format, numbers, cell!.number),
-    .number => numberText(numbers, cell!.number),
-    _ => '',
-  };
-
   void _startEdit(String text) {
     _edited = target;
     if (_edited case (final row, final field, _)) {
@@ -584,7 +579,7 @@ class CellSelection({
     final (row, field, before) = target;
     final typed = edit.text;
     if (field.found) {
-      if (typed != _shown(field, before)) _type(row, field, typed);
+      if (typed != typedText(field, before, numbers)) _type(row, field, typed);
       _endEdit(stay: stay);
       return true;
     }
@@ -603,7 +598,7 @@ class CellSelection({
     } else {
       cell = textValue(.text, typed);
     }
-    if (typed != _shown(field, before)) _write(row, field, cell);
+    if (typed != typedText(field, before, numbers)) _write(row, field, cell);
     _endEdit(stay: stay);
     return true;
   }
@@ -763,7 +758,10 @@ class CellSelection({
       case .tab:
         _tab(back: keys.isShiftPressed);
       case .enter || .numpadEnter when edits:
-        _startEdit(_unwritten[(rowKey(row), field.id)] ?? _shown(field, cell));
+        _startEdit(
+          _unwritten[(rowKey(row), field.id)] ??
+              typedText(field, cell, numbers),
+        );
       case .enter || .numpadEnter when picks:
         _startPick('');
       case .enter || .numpadEnter when field?.kind == .agent:

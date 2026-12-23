@@ -1562,29 +1562,6 @@ pub(crate) fn add_again(
     values::put_again(doc, &cells, field_id.as_str(), added)
 }
 
-pub(crate) fn set_first_cell(
-    doc: &mut AutoCommit,
-    index: &mut Index,
-    block: &BlockId,
-    row_id: &RowId,
-    field_id: &FieldId,
-    kind: FieldKind,
-    value: &Cell,
-) -> Result<(), Error> {
-    let (_, from) = field(doc, block, field_id)?;
-    if from != FieldKind::Text
-        || kind == FieldKind::Text
-        || index
-            .rows
-            .iter()
-            .any(|row| row.cells.contains_key(field_id.as_str()))
-    {
-        return Err(Error::WrongKind);
-    }
-    set_kind(doc, index, block, field_id, (kind, false))?;
-    set_cell(doc, index, block, row_id, field_id, value, &[])
-}
-
 fn put_cell(doc: &mut AutoCommit, cells: &ObjId, field: &str, value: &Cell) -> Result<(), Error> {
     if matches!(value, Cell::Options(_) | Cell::Links(_)) {
         return values::put(doc, cells, field, value, &[]);

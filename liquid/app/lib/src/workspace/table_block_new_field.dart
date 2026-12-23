@@ -75,18 +75,10 @@ extension _TableBlockNewField on _TableBlockState {
   }
 
   Future<void> _typeFound(BridgeRow row, BridgeField field, String text) async {
-    final typed = await _state.direct(
-      (workspace) => workspace.typeFound(
-        typed: BridgeTypedCell(
-          table: row.table ?? _block,
-          row: row.id,
-          field: field.id,
-          text: text,
-        ),
-        region: _region,
-      ),
-      (typed) => typed.applied,
-    );
+    final database = _database;
+    if (database == null) return;
+    final data = _data(database, _cells.numbers, _cells.days).of(row);
+    final typed = await data.typeFound(row.id, field.id, text);
     if (!mounted || !typed.first && typed.turned == null) return;
     _update(
       () => _foundNote = (

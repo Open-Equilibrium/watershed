@@ -214,25 +214,34 @@ fn select_options_preserve_identity_across_rename_and_convert_back_by_name() {
 }
 
 #[test]
-fn only_the_first_value_can_infer_a_number_field_and_invalid_formats_leave_it_intact() {
+fn an_empty_text_field_keeps_its_kind_for_its_first_value() {
     let (mut w, t) = sheet();
-    let f = field(&mut w, &t, "Amount", Kind::Text);
+    let f = field(&mut w, &t, "Code", Kind::Text);
     let id = row(&mut w, &t);
-    let first = |kind, value| SetFirstCell {
+    let first = SetFirstCell {
         block: t.clone(),
         field: f.clone(),
         row: id.clone(),
-        kind,
-        value,
+        kind: Kind::Number,
+        value: Number(1010.),
     };
-    apply(&mut w, first(Kind::Number, Number(12.))).unwrap();
-    assert_eq!(
-        apply(&mut w, first(Kind::Date, Date("2026-11-01".into()))),
-        Err(Error::WrongKind)
-    );
-    assert_eq!(cells(&mut w, &t, &f, vec![]), [Number(12.)]);
+    assert_eq!(apply(&mut w, first), Err(Error::WrongKind));
+    let set = SetCell {
+        block: t.clone(),
+        row: id,
+        field: f.clone(),
+        value: Text("01010".into()),
+    };
+    apply(&mut w, set).unwrap();
+    assert_eq!(cells(&mut w, &t, &f, vec![]), [Text("01010".into())]);
+    assert_eq!(w.database(&t).unwrap().unwrap().fields[1].kind, Kind::Text);
+}
+
+#[test]
+fn an_invalid_number_format_leaves_the_field_intact() {
+    let (mut w, t) = sheet();
+    let f = field(&mut w, &t, "Amount", Kind::Number);
     let fields = w.database(&t).unwrap().unwrap().fields;
-    assert_eq!(fields[1].kind, Kind::Number);
     let currency = |code: &str, decimals| NumberFormat {
         style: NumberStyle::Currency(code.into()),
         decimals: Some(decimals),

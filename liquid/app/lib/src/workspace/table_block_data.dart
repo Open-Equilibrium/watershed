@@ -91,7 +91,7 @@ extension _TableBlockData on _TableBlockState {
   ) async {
     if (_database case final database?) {
       final data = _data(database, _cells.numbers, _cells.days).of(row);
-      await data.write(await data.typedCell(row.id, field, cell));
+      await data.setCell(row.id, field.id, cell);
     }
   }
 
