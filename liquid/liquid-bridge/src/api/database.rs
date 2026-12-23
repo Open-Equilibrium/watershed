@@ -1,3 +1,5 @@
+use flutter_rust_bridge::frb;
+
 use super::calculation::BridgeValueKind;
 use super::media::BridgeMedia;
 
@@ -26,10 +28,13 @@ pub enum BridgeCellKind {
     Links,
 }
 
+#[frb]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeLinkedRow {
     pub id: String,
     pub name: String,
+    #[frb(default = false)]
+    pub page: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -58,6 +63,7 @@ pub enum BridgeMatch {
     IsNot,
     Above,
     Below,
+    ThisRow,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -164,11 +170,14 @@ pub struct BridgeOption {
     pub color: i64,
 }
 
+#[frb]
 #[derive(Debug, Clone, PartialEq)]
 pub struct BridgeRow {
     pub id: String,
     pub cells: Vec<BridgeFieldCell>,
     pub computed: Vec<BridgeComputed>,
+    #[frb(default = false)]
+    pub page: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]

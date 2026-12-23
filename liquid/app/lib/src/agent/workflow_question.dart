@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../rust/api/workflows.dart';
 import '../theme/icons.dart';
@@ -10,25 +9,19 @@ import 'key_pastes.dart';
 String questionKey(BridgeWorkflowQuestion question) =>
     '${question.runId}\u0000${question.name}\u0000${question.asked}';
 
-class WorkflowQuestionCard extends StatefulWidget {
-  const WorkflowQuestionCard({
-    super.key,
-    required this.question,
-    required this.runTitle,
-    required this.answered,
-    required this.onAnswer,
-  });
-
-  final BridgeWorkflowQuestion question;
-  final String? runTitle;
-  final String? answered;
-  final Future<String?> Function(String choice, String? reason) onAnswer;
-
+class const WorkflowQuestionCard({
+  super.key,
+  required final BridgeWorkflowQuestion question,
+  required final String? runTitle,
+  required final String? answered,
+  required final Future<String?> Function(String choice, String? reason)
+  onAnswer,
+}) extends StatefulWidget {
   @override
   State<WorkflowQuestionCard> createState() => _WorkflowQuestionCardState();
 }
 
-class _WorkflowQuestionCardState extends State<WorkflowQuestionCard> {
+class _WorkflowQuestionCardState() extends State<WorkflowQuestionCard> {
   final _reason = TextEditingController();
   final _reasonFocus = FocusNode();
   BridgeWorkflowChoice? _armed;
@@ -93,11 +86,11 @@ class _WorkflowQuestionCardState extends State<WorkflowQuestionCard> {
     final question = widget.question;
     final small = smallStyle(ws.textMuted);
     return Container(
-      margin: const EdgeInsets.only(bottom: WsMetrics.space3),
-      padding: const EdgeInsets.all(WsMetrics.space3),
+      margin: const .only(bottom: WsMetrics.space3),
+      padding: const .all(WsMetrics.space3),
       decoration: roundedBox(ws.surface, border: ws.border),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         spacing: WsMetrics.space2,
         children: [
           if (widget.runTitle case final title?) Text(title, style: small),
@@ -134,10 +127,8 @@ class _WorkflowQuestionCardState extends State<WorkflowQuestionCard> {
             ),
             CallbackShortcuts(
               bindings: {
-                const SingleActivator(LogicalKeyboardKey.enter, meta: true):
-                    _confirm,
-                const SingleActivator(LogicalKeyboardKey.enter, control: true):
-                    _confirm,
+                const SingleActivator(.enter, meta: true): _confirm,
+                const SingleActivator(.enter, control: true): _confirm,
               },
               child: WithoutKeys(
                 builder: (keys) => TextField(
@@ -174,31 +165,24 @@ class _WorkflowQuestionCardState extends State<WorkflowQuestionCard> {
   }
 }
 
-class _Choice extends StatelessWidget {
-  const _Choice({
-    required this.choice,
-    required this.armed,
-    required this.enabled,
-    required this.onTap,
-  });
-
-  final BridgeWorkflowChoice choice;
-  final bool armed;
-  final bool enabled;
-  final VoidCallback onTap;
-
+class const _Choice({
+  required final BridgeWorkflowChoice choice,
+  required final bool armed,
+  required final bool enabled,
+  required final VoidCallback onTap,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Material(
-      type: MaterialType.transparency,
+      type: .transparency,
       child: InkWell(
         onTap: enabled ? onTap : null,
         hoverColor: ws.hover,
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
+        borderRadius: .circular(WsMetrics.radius),
         child: Container(
           constraints: const BoxConstraints(minWidth: 176),
-          padding: const EdgeInsets.symmetric(
+          padding: const .symmetric(
             horizontal: WsMetrics.space3,
             vertical: WsMetrics.space2,
           ),
@@ -207,8 +191,8 @@ class _Choice extends StatelessWidget {
             border: armed ? ws.accent : ws.border,
           ),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: .start,
+            mainAxisSize: .min,
             children: [
               Text(
                 choice.shown,
@@ -218,7 +202,7 @@ class _Choice extends StatelessWidget {
                 Text(
                   description,
                   maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
+                  overflow: .ellipsis,
                   style: smallStyle(ws.textMuted),
                 ),
             ],

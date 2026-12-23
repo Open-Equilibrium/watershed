@@ -6,7 +6,6 @@ import 'package:intl/intl.dart';
 import '../controls.dart';
 import '../text.dart';
 import '../rust/api/automation.dart';
-import '../rust/api/calculation.dart' show BridgeValueKind;
 import '../rust/api/database.dart';
 import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
@@ -30,25 +29,18 @@ part 'automation_sentence.dart';
 part 'automation_values.dart';
 part 'automation_widgets.dart';
 
-class AutomationEditor extends StatefulWidget {
-  const AutomationEditor({
-    super.key,
-    required this.state,
-    required this.automation,
-    required this.onBack,
-    required this.onClose,
-  });
-
-  final WorkspaceState state;
-  final String automation;
-  final VoidCallback onBack;
-  final VoidCallback onClose;
-
+class const AutomationEditor({
+  super.key,
+  required final WorkspaceState state,
+  required final String automation,
+  required final VoidCallback onBack,
+  required final VoidCallback onClose,
+}) extends StatefulWidget {
   @override
   State<AutomationEditor> createState() => _AutomationEditorState();
 }
 
-class _AutomationEditorState extends State<AutomationEditor> {
+class _AutomationEditorState() extends State<AutomationEditor> {
   final _databases = <String, BridgeDatabase>{};
   final _formulaLast = <String, Map<String, BridgeComputed>>{};
   final _reading = <String>{};
@@ -71,7 +63,7 @@ class _AutomationEditorState extends State<AutomationEditor> {
     final (state, id) = (_state, widget.automation);
     final setup = _automation?.setup ?? newAutomation;
     return PendingSetup(state, 'automation/$id', setup, setup, () async {
-      final read = await state.read(query(BridgeQueryKind.automations));
+      final read = await state.read(query(.automations));
       return read.automations.firstWhere((kept) => kept.id == id).setup;
     });
   }
@@ -156,7 +148,7 @@ class _AutomationEditorState extends State<AutomationEditor> {
       table,
       () => follow(
         _state.workspace,
-        BridgeResource(kind: BridgeResourceKind.table, block: table),
+        BridgeResource(kind: .table, block: table),
       ).listen((_) => _read(table), onError: _state.readFailed),
     );
     _read(table);
@@ -166,12 +158,8 @@ class _AutomationEditorState extends State<AutomationEditor> {
     if (!_reading.add(table)) return;
     unawaited(() async {
       try {
-        final answer = await _state.read(
-          query(BridgeQueryKind.database, block: table),
-        );
-        final formulas = await _state.read(
-          query(BridgeQueryKind.formulas, block: table),
-        );
+        final answer = await _state.read(query(.database, block: table));
+        final formulas = await _state.read(query(.formulas, block: table));
         if (!mounted) return;
         setState(() {
           _databases[table] =
@@ -199,7 +187,7 @@ class _AutomationEditorState extends State<AutomationEditor> {
           change,
           (next) => _state.apply(
             mutation(
-              BridgeMutationKind.setAutomation,
+              .setAutomation,
               automation: widget.automation,
               automationSetup: next,
             ),
@@ -241,8 +229,8 @@ class _AutomationEditorState extends State<AutomationEditor> {
     final attention = automation.attention;
     void addStep(BridgeStep step) => _editStep(setup.steps.length)((_) => step);
     return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: .min,
+      crossAxisAlignment: .stretch,
       children: [
         DialogHeader(
           onBack: widget.onBack,
@@ -266,7 +254,7 @@ class _AutomationEditorState extends State<AutomationEditor> {
                     key: const Key('automation name'),
                     controller: _name,
                     onSubmitted: _rename,
-                    decoration: InputDecoration.collapsed(
+                    decoration: .collapsed(
                       hintText: untitled,
                       hintStyle: TextStyle(color: ws.textFaint),
                     ),
@@ -297,7 +285,7 @@ class _AutomationEditorState extends State<AutomationEditor> {
                   value: automation.on_,
                   onChanged: (on) => _mutate(
                     mutation(
-                      BridgeMutationKind.setAutomationOn,
+                      .setAutomationOn,
                       automation: widget.automation,
                       on: on,
                     ),
@@ -312,10 +300,7 @@ class _AutomationEditorState extends State<AutomationEditor> {
                   LucideIcons.trash,
                   'Delete Automation',
                   () => _mutate(
-                    mutation(
-                      BridgeMutationKind.removeAutomation,
-                      automation: widget.automation,
-                    ),
+                    mutation(.removeAutomation, automation: widget.automation),
                   ),
                 ),
               ],
@@ -324,14 +309,14 @@ class _AutomationEditorState extends State<AutomationEditor> {
         ),
         Flexible(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(
+            padding: const .fromLTRB(
               WsMetrics.space7,
               WsMetrics.space6,
               WsMetrics.space7,
               WsMetrics.space7,
             ),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+              crossAxisAlignment: .stretch,
               spacing: WsMetrics.space4,
               children: [
                 if (attention != null) _Attention(attention: attention),
@@ -376,7 +361,7 @@ class _AutomationEditorState extends State<AutomationEditor> {
                               if (field == null) return;
                               addStep(
                                 BridgeStep(
-                                  kind: BridgeStepKind.set_,
+                                  kind: .set_,
                                   field: field.id,
                                   value: emptyValue,
                                   cells: const [],
@@ -389,7 +374,7 @@ class _AutomationEditorState extends State<AutomationEditor> {
                             false,
                             () => addStep(
                               BridgeStep(
-                                kind: BridgeStepKind.addRow,
+                                kind: .addRow,
                                 table: _table,
                                 cells: const [],
                               ),
@@ -402,9 +387,10 @@ class _AutomationEditorState extends State<AutomationEditor> {
                               false,
                               () => addStep(
                                 BridgeStep(
-                                  kind: BridgeStepKind.createPage,
+                                  kind: .createPage,
                                   template: template.id,
                                   area: area,
+                                  row: true,
                                   cells: const [],
                                 ),
                               ),
@@ -414,7 +400,7 @@ class _AutomationEditorState extends State<AutomationEditor> {
                             false,
                             () => addStep(
                               const BridgeStep(
-                                kind: BridgeStepKind.notify,
+                                kind: .notify,
                                 cells: [],
                                 message: '',
                               ),

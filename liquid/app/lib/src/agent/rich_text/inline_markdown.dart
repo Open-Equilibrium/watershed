@@ -1,6 +1,11 @@
 import '../../editing/lines.dart';
 
-enum InlineMark { bold, italic, strike, code }
+enum InlineMark() {
+  bold,
+  italic,
+  strike,
+  code,
+}
 
 typedef InlinePiece = ({int start, int end, Set<InlineMark> marks});
 
@@ -22,12 +27,7 @@ final _openTag = RegExp(
 );
 final _delimiters = RegExp(r'[*~`\\]');
 
-class _Frame {
-  _Frame(this.delimiter, this.mark, this.start);
-
-  final String delimiter;
-  final InlineMark mark;
-  final int start;
+class _Frame(final String delimiter, final InlineMark mark, final int start) {
   final pieces = <InlinePiece>[];
 }
 
@@ -108,7 +108,7 @@ List<InlinePiece> inlineMarkdown(
         push(index, open);
         index = open;
       } else if (length == 1) {
-        push(open, close, const {InlineMark.code});
+        push(open, close, const {.code});
         index = close + 1;
       } else {
         push(index, close + length);
@@ -151,26 +151,26 @@ List<InlinePiece> inlineMarkdown(
       final below = stack.length > 1 ? stack[stack.length - 2] : null;
       if (canClose &&
           end - index == 2 &&
-          top?.mark == InlineMark.italic &&
+          top?.mark == .italic &&
           top!.delimiter == char &&
-          below?.mark == InlineMark.bold &&
+          below?.mark == .bold &&
           text.startsWith(below!.delimiter, index) &&
           below.start + 2 == top.start) {
         stack
           ..length -= 2
-          ..add(_Frame(char, InlineMark.italic, below.start));
+          ..add(_Frame(char, .italic, below.start));
         for (final piece in top.pieces) {
-          push(piece.start, piece.end, {InlineMark.bold, ...piece.marks});
+          push(piece.start, piece.end, {.bold, ...piece.marks});
         }
         index += 2;
         continue;
       }
       final opensNestedBold =
-          top?.mark == InlineMark.italic &&
+          top?.mark == .italic &&
           end - index == 2 &&
           canOpen &&
           char == '*' &&
-          !stack.any((frame) => frame.mark == InlineMark.bold);
+          !stack.any((frame) => frame.mark == .bold);
       if (!opensNestedBold &&
           canClose &&
           top != null &&

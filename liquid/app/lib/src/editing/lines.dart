@@ -2,15 +2,11 @@ typedef TextChange = ({int start, String removed, String inserted});
 
 typedef LineSplice = ({int line, int removed, int added});
 
-class Lines {
-  Lines(String text, {this.prose = false})
-    : _text = text,
-      _starts = [0, ..._startsIn(text, 0)];
+class Lines(var String _text, {final bool prose = false}) {
+  this : _starts = [0, ..._startsIn(_text, 0)];
 
   static final _breaks = RegExp('[\r\x0b\x0c\x85\u2028\u2029]');
 
-  final bool prose;
-  String _text;
   final List<int> _starts;
   int? _longest;
 

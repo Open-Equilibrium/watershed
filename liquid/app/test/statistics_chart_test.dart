@@ -1,4 +1,3 @@
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/statistics_chart.dart';
@@ -14,7 +13,7 @@ void main() {
     tester,
   ) async {
     Widget chart(List<ChartColumn> columns) => MaterialApp(
-      theme: liquidTheme(Brightness.light),
+      theme: liquidTheme(.light),
       home: Scaffold(
         body: TurnChart(
           columns: columns,
@@ -24,7 +23,7 @@ void main() {
       ),
     );
     await tester.pumpWidget(chart([turn(1), turn(2), turn(3)]));
-    final mouse = TestPointer(1, PointerDeviceKind.mouse);
+    final mouse = TestPointer(1, .mouse);
     final chartAt = tester.getTopLeft(find.byType(TurnChart));
     await tester.sendEventToBinding(
       mouse.hover(chartAt + const Offset(780, 60)),

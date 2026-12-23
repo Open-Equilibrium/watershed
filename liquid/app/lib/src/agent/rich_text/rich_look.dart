@@ -33,11 +33,7 @@ typedef ChipBuilder = Widget Function(
   required bool leads,
 });
 
-class RichLook {
-  RichLook(this.draft, {required this.changed});
-
-  final RichDraft draft;
-  final VoidCallback changed;
+class RichLook(final RichDraft draft, {required final VoidCallback changed}) {
   late TextStyle _style;
   late WsPalette _ws;
   late Look _look;
@@ -92,33 +88,30 @@ class RichLook {
     final direction = _direction(line, lines);
     final padding = EdgeInsets.only(top: gap);
     switch (now.kind) {
-      case LineKind.opening || LineKind.code || LineKind.closing:
+      case .opening || .code || .closing:
         return _code(line, lines, padding);
-      case LineKind.rule:
+      case .rule:
         return LineLook(
           caret: false,
           padding: padding,
           frame: _frame('rule', (_) => const _Rule()),
         );
-      case LineKind.prose when kinds.separates(line, lines):
+      case .prose when kinds.separates(line, lines):
         return LineLook(
           caret: false,
           frame: _frame('separator', (_) => const SizedBox.shrink()),
         );
-      case LineKind.prose:
+      case .prose:
         return LineLook(
           pieces: _inline(line, lines, 0),
           padding: padding,
           direction: direction,
         );
-      case LineKind.heading:
+      case .heading:
         final level = now.level;
         final size = [20.0, 18.0, 16.0, 14.0, 14.0, 14.0][level - 1] * _unit;
         return LineLook(
-          pieces: [
-            LinePiece.hidden(now.lead),
-            ..._inline(line, lines, now.lead),
-          ],
+          pieces: [.hidden(now.lead), ..._inline(line, lines, now.lead)],
           lead: now.lead,
           padding: padding,
           direction: direction,
@@ -128,18 +121,15 @@ class RichLook {
             color: level == 6 ? _ws.textMuted : null,
           ),
         );
-      case LineKind.quote:
+      case .quote:
         return LineLook(
-          pieces: [
-            LinePiece.hidden(now.lead),
-            ..._inline(line, lines, now.lead),
-          ],
+          pieces: [.hidden(now.lead), ..._inline(line, lines, now.lead)],
           lead: now.lead,
           padding: padding,
           direction: direction,
           frame: _frame('quote', (text) => _Quote(child: text)),
         );
-      case LineKind.bullet || LineKind.ordered || LineKind.task:
+      case .bullet || .ordered || .task:
         final depth = _depth(line);
         final item = (
           kind: now.kind,
@@ -149,7 +139,7 @@ class RichLook {
         );
         return LineLook(
           pieces: [
-            if (now.lead > 0) LinePiece.hidden(min(now.lead, text.length)),
+            if (now.lead > 0) .hidden(min(now.lead, text.length)),
             ..._inline(line, lines, now.lead),
           ],
           lead: now.lead,
@@ -190,15 +180,15 @@ class RichLook {
     if (above < 0) return 0;
     final (now, before) = (kinds[line], kinds[above]);
     if (now.list && before.list ||
-        now.kind == LineKind.quote && before.kind == LineKind.quote ||
-        now.kind == LineKind.code ||
-        now.kind == LineKind.closing) {
+        now.kind == .quote && before.kind == .quote ||
+        now.kind == .code ||
+        now.kind == .closing) {
       return 0;
     }
     double margin(MarkdownLine line, {required bool top}) =>
         switch (line.kind) {
-          LineKind.prose => 0,
-          LineKind.heading => top ? 20 : 8,
+          .prose => 0,
+          .heading => top ? 20 : 8,
           _ => 10,
         };
     return max(margin(before, top: false), margin(now, top: true)) * _unit;
@@ -213,7 +203,7 @@ class RichLook {
     final kinds = draft.kinds;
     bool block(int a, int b) =>
         kinds[a].list && kinds[b].list ||
-        kinds[a].kind == LineKind.quote && kinds[b].kind == LineKind.quote;
+        kinds[a].kind == .quote && kinds[b].kind == .quote;
     for (var at = line; at >= 0; at--) {
       if (kinds[at].inCode) continue;
       var first = at;
@@ -251,7 +241,7 @@ class RichLook {
     if (block == null) return LineLook(style: _mono, padding: padding);
     final (:first, :last, :closed) = block;
     switch (now.kind) {
-      case LineKind.opening:
+      case .opening:
         final language =
             MarkdownLine.opening(lines.shown(line))?.info.trim() ?? '';
         return LineLook(
@@ -262,7 +252,7 @@ class RichLook {
             language,
           ), (_) => _CodeHeader(language: language, draft: draft)),
         );
-      case LineKind.closing:
+      case .closing:
         return LineLook(
           caret: false,
           frame: _frame('code end', (_) => const _CodeEnd()),
@@ -276,7 +266,7 @@ class RichLook {
             closed,
             lines,
           ).of(line - first - 1, lines.shown(line)),
-          direction: TextDirection.ltr,
+          direction: .ltr,
           style: _mono,
           frame: _frame((
             'code',
@@ -373,7 +363,7 @@ class RichLook {
         final source = text.substring(chip!.start, chip.end);
         final leads = _leads(lines, line, chip);
         looks.add(
-          LinePiece.chip(
+          .chip(
             chip.end - chip.start,
             _chips[(source, leads)] ??= _chip(chip, source, leads: leads),
           ),
@@ -406,9 +396,7 @@ class RichLook {
       void delimiter(int until) {
         if (until <= at) return;
         looks.add(
-          shown
-              ? LinePiece(until - at, _delimiter)
-              : LinePiece.hidden(until - at),
+          shown ? LinePiece(until - at, _delimiter) : .hidden(until - at),
         );
       }
 
@@ -440,10 +428,8 @@ class RichLook {
     final code = marks.contains(InlineMark.code);
     return TextStyle(
       fontWeight: marks.contains(InlineMark.bold) ? WsMetrics.fwSemibold : null,
-      fontStyle: marks.contains(InlineMark.italic) ? FontStyle.italic : null,
-      decoration: marks.contains(InlineMark.strike)
-          ? TextDecoration.lineThrough
-          : null,
+      fontStyle: marks.contains(InlineMark.italic) ? .italic : null,
+      decoration: marks.contains(InlineMark.strike) ? .lineThrough : null,
       fontFamily: code ? _look.codeFonts.first : null,
       fontFamilyFallback: code ? _look.codeFonts : null,
       fontSize: code ? (_style.fontSize ?? WsMetrics.fsUi) * 0.92 : null,
@@ -452,13 +438,11 @@ class RichLook {
   }
 }
 
-class _Colors {
-  _Colors(this.code, this.language, this.lines);
-
-  final String code;
-  final String language;
-  final List<List<LinePiece>> lines;
-
+class _Colors(
+  final String code,
+  final String language,
+  final List<List<LinePiece>> lines,
+) {
   int get length => code.length;
   late final _texts = code.split('\n');
 

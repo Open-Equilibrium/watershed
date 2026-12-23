@@ -16,7 +16,7 @@ import 'repository_kit.dart';
 BridgeSource _sourceOf(String id) => BridgeSource(
   id: id,
   name: id,
-  kind: BridgeSourceKind.repository,
+  kind: .repository,
   repository: BridgeSourceRepository(owner: 'Open-Equilibrium', name: id),
   protected: false,
 );
@@ -43,7 +43,7 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(1200, 800));
     await tester.pumpWidget(
       MaterialApp(
-        theme: liquidTheme(Brightness.light),
+        theme: liquidTheme(.light),
         home: Scaffold(
           body: CommandCenter(
             state: workspace,
@@ -110,9 +110,7 @@ void main() {
             environment: 'env-mac',
             onNotFound: () {},
           );
-    await list.refresh(
-      const RepositoryQuery(list: BridgeSourceList.pullRequests),
-    );
+    await list.refresh(const RepositoryQuery(list: .pullRequests));
     git.calls.clear();
     await mount(tester);
     await type(tester, 'rate limit');

@@ -11,7 +11,7 @@ import 'section_replay.dart';
 
 typedef Spot = ({int para, int offset});
 
-abstract class SectionStage {
+abstract class SectionStage() {
   StoredSection get stored;
   Iterable<BridgeParagraph> get shown;
   (Spot, Spot) get selection;
@@ -33,10 +33,10 @@ typedef Step = ({
 });
 
 const _marks = [
-  BridgeMark(kind: BridgeMarkKind.bold),
-  BridgeMark(kind: BridgeMarkKind.italic),
-  BridgeMark(kind: BridgeMarkKind.code),
-  BridgeMark(kind: BridgeMarkKind.link, url: 'https://example.org/a'),
+  BridgeMark(kind: .bold),
+  BridgeMark(kind: .italic),
+  BridgeMark(kind: .code),
+  BridgeMark(kind: .link, url: 'https://example.org/a'),
 ];
 
 const _words = [
@@ -62,13 +62,7 @@ List<BridgeParagraph> randomParagraphs(Random random) => [
           random.nextInt(8) == 0
               ? const BridgeRun(
                   text: '\u{fffc}',
-                  marks: [
-                    BridgeMark(
-                      kind: BridgeMarkKind.value,
-                      formula: '=1',
-                      shown: '1',
-                    ),
-                  ],
+                  marks: [BridgeMark(kind: .value, formula: '=1', shown: '1')],
                 )
               : BridgeRun(
                   text: _one(random, _words),
@@ -199,19 +193,15 @@ Step _outside(Random random) {
       );
       switch (how) {
         case 0:
-          stored.apply(edit(BridgeSectionEditKind.insert, here, here, 'new '));
+          stored.apply(edit(.insert, here, here, 'new '));
         case 1:
-          stored.apply(edit(BridgeSectionEditKind.splice, here, end));
+          stored.apply(edit(.splice, here, end));
         case 2:
-          stored.apply(
-            edit(BridgeSectionEditKind.style, start(para), start(para)),
-          );
+          stored.apply(edit(.style, start(para), start(para)));
         case 3:
-          stored.apply(edit(BridgeSectionEditKind.split, here, here));
+          stored.apply(edit(.split, here, here));
         case _ when para > 0:
-          stored.apply(
-            edit(BridgeSectionEditKind.splice, start(para), start(para) + 1),
-          );
+          stored.apply(edit(.splice, start(para), start(para) + 1));
       }
       stage.load(stored.paragraphs);
     },
@@ -227,18 +217,14 @@ Step randomStep(Random random) {
       final shift = random.nextInt(4) == 0;
       return (
         name: '${shift ? '⇧' : ''}${key.keyLabel}',
-        run: (tester, _, _) => _press(
-          tester,
-          key,
-          holding: shift ? LogicalKeyboardKey.shift : null,
-        ),
+        run: (tester, _, _) =>
+            _press(tester, key, holding: shift ? .shift : null),
       );
     case 5:
       final key = _one(random, _commands);
       return (
         name: '⌘${key.keyLabel}',
-        run: (tester, _, _) =>
-            _press(tester, key, holding: LogicalKeyboardKey.meta),
+        run: (tester, _, _) => _press(tester, key, holding: .meta),
       );
     case 6:
       final text = _one(random, _pasted);
@@ -253,9 +239,7 @@ Step randomStep(Random random) {
         run: (_, stage, _) async {
           final folds = [
             for (final (index, BridgeParagraph(:style)) in stage.shown.indexed)
-              if (style == BridgeTextStyle.toggle ||
-                  style == BridgeTextStyle.folded)
-                index,
+              if (style == .toggle || style == .folded) index,
           ];
           if (folds.isNotEmpty) stage.toggleFold(folds[para % folds.length]);
         },

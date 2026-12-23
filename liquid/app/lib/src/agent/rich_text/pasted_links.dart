@@ -38,11 +38,7 @@ typedef _Open = ({
   String? link,
 });
 
-class _Text {
-  _Text(this.link, this.item);
-
-  final String? link;
-  final Object? item;
+class _Text(final String? link, final Object? item) {
   final text = StringBuffer();
 }
 
@@ -185,5 +181,5 @@ String _decoded(String text) => text.replaceAllMapped(_entity, (match) {
   final code = int.tryParse(name.substring(hex ? 2 : 1), radix: hex ? 16 : 10);
   return code == null || code > 0x10FFFF || code == 0
       ? match[0]!
-      : String.fromCharCode(code);
+      : .fromCharCode(code);
 });

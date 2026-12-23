@@ -6,8 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 typedef _State = ({TextEditingValue value, Completer<void> heard});
 
-class MacInput {
-  MacInput(this.tester) {
+class MacInput(final WidgetTester tester) {
+  this {
     tester.testTextInput.log.forEach(_take);
     final messenger = tester.binding.defaultBinaryMessenger;
     messenger.allMessagesHandler = (channel, handler, message) {
@@ -22,7 +22,6 @@ class MacInput {
     addTearDown(() => messenger.allMessagesHandler = null);
   }
 
-  final WidgetTester tester;
   final _coming = Queue<_State>();
   var _client = -1;
 
@@ -30,7 +29,7 @@ class MacInput {
   int repeated = 0;
   int _base = 0;
   int _extent = 0;
-  TextRange _marked = TextRange.empty;
+  TextRange _marked = .empty;
 
   int get coming => _coming.length;
   bool get waiting => _coming.isNotEmpty;
@@ -64,7 +63,7 @@ class MacInput {
       if (text.startsWith('\uFEFF')) text = text.substring(1);
       _base = value.selection.isValid ? value.selection.baseOffset : 0;
       _extent = value.selection.isValid ? value.selection.extentOffset : 0;
-      _marked = value.composing.isCollapsed ? TextRange.empty : value.composing;
+      _marked = value.composing.isCollapsed ? .empty : value.composing;
       if (before == (text, selection, _marked)) repeated++;
       heard.complete();
     }
@@ -116,7 +115,7 @@ class MacInput {
     final range = composing ? _marked : TextRange(start: start, end: end);
     text = text.replaceRange(range.start, range.end, typed);
     _base = _extent = range.start + typed.length;
-    _marked = TextRange.empty;
+    _marked = .empty;
     return _say(old, range.start, range.end, typed);
   }
 
@@ -127,7 +126,7 @@ class MacInput {
   }) {
     final old = text;
     final chosen = TextRange(start: start, end: end);
-    if (!composing) _marked = TextRange.collapsed(start);
+    if (!composing) _marked = .collapsed(start);
     if (over != null) {
       _marked = over;
       _base = _extent = over.start;
@@ -143,7 +142,7 @@ class MacInput {
         start: before.start,
         end: before.start + composed.length,
       );
-      final inside = clause ?? TextSelection.collapsed(offset: composed.length);
+      final inside = clause ?? .collapsed(offset: composed.length);
       _base = before.start + inside.baseOffset;
       _extent = before.start + inside.extentOffset;
     }
@@ -152,7 +151,7 @@ class MacInput {
 
   Future<void> confirm() {
     if (composing && !_marked.isCollapsed) _base = _extent = _marked.end;
-    _marked = TextRange.empty;
+    _marked = .empty;
     return _say(text, -1, -1, '');
   }
 }

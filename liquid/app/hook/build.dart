@@ -33,6 +33,6 @@ void main(List<String> args) async {
   });
 }
 
-Logger buildLog(StringSink sink) => Logger.detached('liquid_bridge')
-  ..level = Level.INFO
+Logger buildLog(StringSink sink) => .detached('liquid_bridge')
+  ..level = .INFO
   ..onRecord.listen(sink.writeln);

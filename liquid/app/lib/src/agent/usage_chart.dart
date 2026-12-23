@@ -41,31 +41,21 @@ double slotX(int index, int count, double axis, double plot) =>
   );
 }
 
-class UsageChart extends StatefulWidget {
-  const UsageChart({
-    super.key,
-    required this.heading,
-    required this.periods,
-    required this.series,
-    required this.cost,
-    required this.hourly,
-    required this.slots,
-    required this.reference,
-  });
-
-  final String heading;
-  final List<PeriodUsage> periods;
-  final List<String> series;
-  final bool cost;
-  final bool hourly;
-  final List<String> slots;
-  final String? reference;
-
+class const UsageChart({
+  super.key,
+  required final String heading,
+  required final List<PeriodUsage> periods,
+  required final List<String> series,
+  required final bool cost,
+  required final bool hourly,
+  required final List<String> slots,
+  required final String? reference,
+}) extends StatefulWidget {
   @override
   State<UsageChart> createState() => _UsageChartState();
 }
 
-class _UsageChartState extends State<UsageChart> {
+class _UsageChartState() extends State<UsageChart> {
   int? _hover;
 
   String _keyOf(String slot) => widget.hourly
@@ -125,7 +115,7 @@ class _UsageChartState extends State<UsageChart> {
       label: '${widget.heading} by provider. $summary',
       child: ExcludeSemantics(
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: .stretch,
           spacing: WsMetrics.space2,
           children: [
             SizedBox(
@@ -148,7 +138,7 @@ class _UsageChartState extends State<UsageChart> {
                         setState(() => _hover = slotAt(event.localPosition.dx)),
                     onExit: (_) => setState(() => _hover = null),
                     child: Stack(
-                      clipBehavior: Clip.none,
+                      clipBehavior: .none,
                       children: [
                         Positioned.fill(
                           child: CustomPaint(
@@ -176,7 +166,7 @@ class _UsageChartState extends State<UsageChart> {
                                 : (_height - 8) * (1 - tick / scale.max),
                             child: Text(
                               _format(tick),
-                              textAlign: TextAlign.right,
+                              textAlign: .right,
                               style: muted,
                             ),
                           ),
@@ -205,7 +195,7 @@ class _UsageChartState extends State<UsageChart> {
             ),
             if (slots.isNotEmpty)
               Padding(
-                padding: const EdgeInsets.only(left: _axisWidth),
+                padding: const .only(left: _axisWidth),
                 child: Row(
                   children: [
                     Text(_label(slots.first), style: muted),
@@ -225,13 +215,11 @@ class _UsageChartState extends State<UsageChart> {
   }
 }
 
-class _Tip extends StatelessWidget {
-  const _Tip({required this.label, required this.rows, required this.format});
-
-  final String label;
-  final List<(UsageSeries, double)> rows;
-  final String Function(double value) format;
-
+class const _Tip({
+  required final String label,
+  required final List<(UsageSeries, double)> rows,
+  required final String Function(double value) format,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -239,10 +227,10 @@ class _Tip extends StatelessWidget {
     final total = rows.fold(0.0, (sum, row) => sum + row.$2);
     return Container(
       width: 170,
-      padding: const EdgeInsets.all(WsMetrics.space2),
+      padding: const .all(WsMetrics.space2),
       decoration: roundedBox(ws.surface, border: ws.border),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         spacing: WsMetrics.space1,
         children: [
           Text(label, style: small.copyWith(color: ws.textMuted)),
@@ -255,7 +243,7 @@ class _Tip extends StatelessWidget {
                   height: 8,
                   decoration: BoxDecoration(
                     color: series.color,
-                    shape: BoxShape.circle,
+                    shape: .circle,
                   ),
                 ),
                 Expanded(child: Text(series.name, style: small)),
@@ -275,27 +263,16 @@ class _Tip extends StatelessWidget {
   }
 }
 
-class _ChartPainter extends CustomPainter {
-  _ChartPainter({
-    required this.slots,
-    required this.series,
-    required this.max,
-    required this.ticks,
-    required this.grid,
-    required this.guide,
-    required this.hover,
-    required this.axis,
-  });
-
-  final int slots;
-  final List<(Color, List<double>)> series;
-  final double max;
-  final List<double> ticks;
-  final Color grid;
-  final Color guide;
-  final int? hover;
-  final double axis;
-
+class _ChartPainter({
+  required final int slots,
+  required final List<(Color, List<double>)> series,
+  required final double max,
+  required final List<double> ticks,
+  required final Color grid,
+  required final Color guide,
+  required final int? hover,
+  required final double axis,
+}) extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final plot = size.width - axis;
@@ -330,7 +307,7 @@ class _ChartPainter extends CustomPainter {
         line,
         Paint()
           ..color = color
-          ..style = PaintingStyle.stroke
+          ..style = .stroke
           ..strokeWidth = 2,
       );
     }

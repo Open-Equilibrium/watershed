@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/draft_rows.dart';
 import 'package:liquid/src/rust/api/events.dart';
@@ -16,7 +15,7 @@ import 'focus_kit.dart';
 import 'pasted_keys_kit.dart';
 
 final _answer = find.byKey(const Key('answer'));
-final _macOS = TargetPlatformVariant.only(TargetPlatform.macOS);
+final _macOS = TargetPlatformVariant.only(.macOS);
 
 String _saved(int stored, [String name = 'GITHUB_TOKEN']) =>
     securedKeyReference(name, keyFile(stored));
@@ -70,7 +69,7 @@ void main() {
     expectNone(keyChip('GITHUB_TOKEN'));
 
     expect(chat.composerFocused, isTrue);
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
     expect(chat.actions, ['send Push the branch ${_saved(1)}']);
   }, variant: _macOS);
 
@@ -116,7 +115,7 @@ void main() {
     await tester.pump(pause);
     await undo(tester);
     expect(chat.draft.text, isEmpty);
-    await chat.press(LogicalKeyboardKey.keyZ, shift: true);
+    await chat.press(.keyZ, shift: true);
     expect(chat.draft.text, fakeKey());
 
     await tester.pump(pause);
@@ -135,9 +134,9 @@ void main() {
     await chat.paste('or that:\n${fakeKey()}', plain: true);
     final prompt = chat.draft.text;
     expect(prompt, '- Use this:\n- or that:\n${fakeKey()}');
-    await chat.press(LogicalKeyboardKey.keyS);
+    await chat.press(.keyS);
     expect(chat.draft.text, isEmpty);
-    await chat.press(LogicalKeyboardKey.keyS);
+    await chat.press(.keyS);
     expect(chat.draft.text, prompt);
     await chat.open('thread-2');
     expect(chat.draft.text, isEmpty);
@@ -154,7 +153,7 @@ void main() {
     tester.testTextInput.updateEditingValue(
       TextEditingValue(
         text: 'use\n${fakeKey()}\nand go',
-        selection: const TextSelection.collapsed(offset: 0),
+        selection: const .collapsed(offset: 0),
       ),
     );
     await tester.pumpAndSettle();
@@ -166,14 +165,14 @@ void main() {
     final chat = await showChat(tester);
     await chat.type(fakeKey());
     await chat.type('Push');
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(.enter);
     await tester.pumpAndSettle();
     expectOne(find.text('Secure or remove pending keys before sending.'));
-    await chat.press(LogicalKeyboardKey.enter);
+    await chat.press(.enter);
     await chat.type('/side why?');
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(.enter);
     await tester.pumpAndSettle();
-    await chat.press(LogicalKeyboardKey.keyS);
+    await chat.press(.keyS);
     expectOne(find.text('Secure or remove pending keys before stashing.'));
 
     expect(chat.draft.text, '/side why?');
@@ -187,7 +186,7 @@ void main() {
     final chat = await showChat(tester);
     await chat.type('TOKEN=${fakeKey()}');
     await tap(tester, keyChip('TOKEN'));
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .escape);
     expectNone(find.text('Remove'));
     await tap(tester, keyChip('TOKEN'));
     expectOne(find.text('•••• •••• ${fakeKey().substring(36)}'));
@@ -195,7 +194,7 @@ void main() {
 
     final name = find.byKey(const Key('key name'));
     await typeInto(tester, name, 'not a name');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.testTextInput.receiveAction(.done);
     await tester.pumpAndSettle();
     expect(chat.keys.single.name, 'TOKEN');
     await typeInto(tester, name, 'DEPLOY_TOKEN');
@@ -233,7 +232,7 @@ void main() {
     final all = find.text('Secure all (2)');
     await tap(tester, all);
     expect(chat.host.keysStored, hasLength(1));
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(.enter);
     await tester.pumpAndSettle();
     expectOne(find.text('Resolve duplicate key names before sending.'));
 
@@ -241,11 +240,11 @@ void main() {
     expectOne(find.text('Duplicate key name'));
     await tap(tester, find.text('Replace existing'));
     expect(chat.draft.text, isNot(contains(keyFile(1))));
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .escape);
     await tap(tester, keyChip('GITHUB_TOKEN').last);
     await tap(tester, find.text('Replace existing'));
     expect(chat.keys.single.value, fakeKey('3'));
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .escape);
     await tap(tester, secure);
     expect(chat.draft.text.trim(), _saved(2));
   });
@@ -333,12 +332,12 @@ void main() {
     );
     await tap(tester, find.byTooltip('Edit in the composer'));
     await chat.paste(fakeKey());
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(.enter);
     await tester.pumpAndSettle();
     expect(chat.draft.text, 'Later');
     expect(chat.actions, isEmpty);
     await tap(tester, secure);
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(.enter);
     await tester.pumpAndSettle();
     expect(chat.actions, ['edit 2 Later ${_saved(1)}']);
   }, variant: _macOS);
@@ -398,7 +397,7 @@ void main() {
       tester,
       transcript: [
         chatItem(
-          item(1, BridgeItemKind.userMessage, ended: true),
+          item(1, .userMessage, ended: true),
           1,
           'Push with ${_saved(1)} now',
         ),
@@ -421,7 +420,7 @@ void main() {
     await chat.type(fakeKey());
     await tap(tester, secure);
     final prompt = chat.draft.text.trimRight();
-    await chat.press(LogicalKeyboardKey.keyS);
+    await chat.press(.keyS);
     final stashed = chat.state.stash.value.single;
     expect(
       StashedPrompt.decode(stashed.encode())!.environment,
@@ -430,11 +429,11 @@ void main() {
     chat.state.stash.value = [
       StashedPrompt(stashedMs: 1, prompt: prompt, environment: 'elsewhere'),
     ];
-    await chat.press(LogicalKeyboardKey.keyS);
+    await chat.press(.keyS);
     expect(chat.draft.text, isEmpty);
     expectOne(find.textContaining('saved on another agent host'));
     chat.state.stash.value = [stashed];
-    await chat.press(LogicalKeyboardKey.keyS);
+    await chat.press(.keyS);
     expect(chat.draft.text, prompt);
   });
 
@@ -447,22 +446,22 @@ void main() {
     await tap(tester, secure);
     final prompt = chat.draft.text.trimRight();
     chat.state.thread.startEnvironment = 'elsewhere';
-    await chat.press(LogicalKeyboardKey.keyS);
+    await chat.press(.keyS);
     expect(chat.state.stash.value.single.environment, home);
-    await chat.press(LogicalKeyboardKey.keyS);
+    await chat.press(.keyS);
     expect(chat.draft.text, isEmpty);
 
     chat.state.thread.startEnvironment = home;
-    await chat.press(LogicalKeyboardKey.keyS);
+    await chat.press(.keyS);
     expect(chat.draft.text, prompt);
     chat.state.stash.value = [
       StashedPrompt(stashedMs: 1, prompt: prompt, environment: 'elsewhere'),
     ];
     await chat.type('');
     chat.state.thread.startEnvironment = 'elsewhere';
-    await chat.press(LogicalKeyboardKey.keyS);
+    await chat.press(.keyS);
     expect(chat.draft.text, prompt);
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(.enter);
     await tester.pumpAndSettle();
     expectOne(elsewhere);
   });
@@ -475,10 +474,10 @@ void main() {
         runningTurn(1),
         turnOf(
           2,
-          status: BridgeTurnStatus.queued,
+          status: .queued,
           prompt: 'Later',
           queued: const BridgeQueuedMessage(
-            source: BridgeQueuedSource.user,
+            source: .user,
             files: [],
             hasContext: false,
           ),
@@ -492,18 +491,18 @@ void main() {
     );
     final both = '${_saved(8)} ${_saved(9)}';
     await chat.type(both);
-    await chat.press(LogicalKeyboardKey.keyS);
+    await chat.press(.keyS);
     expectOne(elsewhere);
     expect(chat.draft.text, both);
     await chat.type('');
 
     await tap(tester, find.byTooltip('Edit in the composer'));
     await chat.type(both);
-    await chat.press(LogicalKeyboardKey.keyS);
+    await chat.press(.keyS);
     expect(chat.state.stash.value, isEmpty);
     expect(chat.actions, isEmpty);
     await chat.type(_saved(8));
-    await chat.press(LogicalKeyboardKey.keyS);
+    await chat.press(.keyS);
     expect(chat.state.stash.value.single.environment, 'elsewhere');
   });
 
@@ -516,7 +515,7 @@ void main() {
     await tap(tester, secure);
     chat.state.thread.startEnvironment = 'elsewhere';
     await chat.type('${chat.draft.text}go');
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(.enter);
     await tester.pumpAndSettle();
     expectOne(elsewhere);
     expect(chat.host.calls, isNot(contains(startsWith('start'))));
@@ -541,15 +540,15 @@ void main() {
     await tap(tester, find.text('Submit answer'));
     expect(chat.actions, ['answer q1 token=This one ${_saved(1)}']);
 
-    await chat.emit(BridgeEventKind.requestResolved, requestId: 'q1');
+    await chat.emit(.requestResolved, requestId: 'q1');
     await chat.emit(
-      BridgeEventKind.requestOpened,
+      .requestOpened,
       request: questionsOf('q2', [questionOf('token', 'Which token?')]),
     );
     await tester.pump(const Duration(milliseconds: 500));
     await typeInto(tester, _answer, fakeKey('2'));
     await tap(tester, find.byTooltip('Close'));
-    await chat.emit(BridgeEventKind.requestResolved, requestId: 'q2');
+    await chat.emit(.requestResolved, requestId: 'q2');
     expect(chat.keys.single.value, fakeKey('2'));
     expectOne(keyChip('GITHUB_TOKEN'));
   });
@@ -580,7 +579,7 @@ void main() {
     );
     await tap(tester, keyChip('SECOND_TOKEN'));
     expect(tester.takeException(), isNull);
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .escape);
     await tester.ensureVisible(find.text('Secure all (2)'));
     await tap(tester, find.text('Secure all (2)'));
     expect(chat.keys, isEmpty);

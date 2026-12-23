@@ -1,6 +1,5 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/editing/line_field.dart';
 import 'package:liquid/src/editing/line_history.dart';
@@ -35,7 +34,7 @@ void main() {
           controller: kit.text,
           focusNode: kit.focus,
           style: lineStyle,
-          height: LineHeight.fill,
+          height: .fill,
           prose: true,
           look: look,
           history: history,
@@ -60,12 +59,12 @@ void main() {
         kit,
         look: _only([
           const LinePiece(2),
-          const LinePiece.drawn('**', _faint, passed: true),
+          const .drawn('**', _faint, passed: true),
           const LinePiece(4),
-          LinePiece.drawn('**', _faint, passed: passed),
+          .drawn('**', _faint, passed: passed),
         ]),
       );
-      kit.text.selection = TextSelection.collapsed(offset: offset);
+      kit.text.selection = .collapsed(offset: offset);
       await tester.pump();
       return field.caretRect!.left;
     }
@@ -83,10 +82,7 @@ void main() {
       return kit.text.selection.extent;
     }
 
-    expect(
-      await tap(82),
-      const TextPosition(offset: 6, affinity: TextAffinity.upstream),
-    );
+    expect(await tap(82), const TextPosition(offset: 6, affinity: .upstream));
     expect(await tap(97), const TextPosition(offset: 6));
     expect((await tap(73)).offset, 5);
     final system = MacInput(tester)..hear();
@@ -104,7 +100,7 @@ void main() {
       kit,
       look: _only(const [
         LinePiece(4),
-        LinePiece.chip(0, SizedBox.square(dimension: 10), tag: 'icon'),
+        .chip(0, SizedBox.square(dimension: 10), tag: 'icon'),
         LinePiece(4, _faint, 'link'),
       ]),
       onHover: (tag, over) => heard.add('$tag $over'),
@@ -112,8 +108,8 @@ void main() {
     );
     final rect = field.rectOf(const TextRange(start: 4, end: 8))!;
     expect(rect.width, greaterThanOrEqualTo(40));
-    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-    await mouse.addPointer(location: Offset.zero);
+    final mouse = await tester.createGesture(kind: .mouse);
+    await mouse.addPointer(location: .zero);
     await mouse.moveTo(rect.center);
     await mouse.moveTo(rect.centerRight + const Offset(20, 0));
     expect(heard, ['link true', 'link false']);
@@ -135,16 +131,16 @@ void main() {
     expect(at(4).left, at(0).left);
     expect(at(4).top, at(0).top + 20);
     expect(at(9).top, greaterThan(at(4).top + 20));
-    kit.text.selection = const TextSelection.collapsed(offset: 1);
-    await key(tester, LogicalKeyboardKey.arrowDown);
+    kit.text.selection = const .collapsed(offset: 1);
+    await key(tester, .arrowDown);
     expect(kit.text.selection.extentOffset, 5);
-    kit.text.selection = const TextSelection.collapsed(offset: 9);
-    await key(tester, LogicalKeyboardKey.backspace);
+    kit.text.selection = const .collapsed(offset: 9);
+    await key(tester, .backspace);
     expect(kit.text.text, 'one\u2028two\u2028three');
     final system = MacInput(tester)..hear();
     await system.type('x');
     expect(kit.text.text, 'one\u2028two\u2028xthree');
-  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+  }, variant: TargetPlatformVariant.only(.macOS));
 
   testWidgets('in prose the caret is as tall as the letters', (tester) async {
     final kit = LineKit('one');
@@ -167,12 +163,12 @@ void main() {
         if (change.inserted == '#') {
           kit.text.value = const TextEditingValue(
             text: 'title',
-            selection: TextSelection.collapsed(offset: 0),
+            selection: .collapsed(offset: 0),
           );
         }
       },
     );
-    kit.text.selection = const TextSelection.collapsed(offset: 1);
+    kit.text.selection = const .collapsed(offset: 1);
     await tester.pump();
     final system = MacInput(tester)..hear();
     await system.type('a');
@@ -182,7 +178,7 @@ void main() {
     expect(kit.text.text, 'title');
     expect(heard.map((heard) => heard.$3), ['aa#aa', 'title']);
     heard.clear();
-    kit.text.selection = const TextSelection.collapsed(offset: 3);
+    kit.text.selection = const .collapsed(offset: 3);
     await tester.pump();
     expect(heard, isEmpty);
   });
@@ -193,16 +189,16 @@ void main() {
     final kit = LineKit('one');
     final history = NoLineHistory();
     await show(tester, kit, history: history);
-    kit.text.selection = const TextSelection.collapsed(offset: 3);
+    kit.text.selection = const .collapsed(offset: 3);
     await tester.pump();
     final system = MacInput(tester)..hear();
     await system.type('x');
     await tester.pump(const Duration(seconds: 5));
     expect(kit.text.text, 'onex');
     expect(history.canUndo, isFalse);
-    await chord(tester, LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.keyZ);
+    await chord(tester, .metaLeft, .keyZ);
     expect(kit.text.text, 'onex');
-  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+  }, variant: TargetPlatformVariant.only(.macOS));
 
   testWidgets('a drag that leaves can be taken over', (tester) async {
     final kit = LineKit('one two three');
@@ -211,7 +207,7 @@ void main() {
     final top = tester.getTopLeft(find.byType(LineField));
     final mouse = await tester.startGesture(
       top + const Offset(1, 10),
-      kind: PointerDeviceKind.mouse,
+      kind: .mouse,
     );
     await mouse.moveBy(const Offset(30, 0));
     await tester.pump();
@@ -233,14 +229,10 @@ void main() {
     Offset? asked;
     await show(tester, kit, onMenu: (at) => asked = at);
     final at = tester.getTopLeft(find.byType(LineField)) + const Offset(55, 10);
-    await tester.tapAt(
-      at,
-      kind: PointerDeviceKind.mouse,
-      buttons: kSecondaryButton,
-    );
+    await tester.tapAt(at, kind: .mouse, buttons: kSecondaryButton);
     await tester.pump();
     expect(asked, at);
     expect(kit.text.selection.textInside(kit.text.text), 'two');
     expect(find.text('Copy'), findsNothing);
-  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+  }, variant: TargetPlatformVariant.only(.macOS));
 }

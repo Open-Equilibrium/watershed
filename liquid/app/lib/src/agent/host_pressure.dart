@@ -12,23 +12,17 @@ import '../workspace/confirm_danger.dart';
 import 'host_pressure_text.dart';
 import 'side_row.dart';
 
-class HostPressureRow extends StatefulWidget {
-  const HostPressureRow({
-    super.key,
-    required this.state,
-    required this.onShow,
-    this.onMove,
-  });
-
-  final SessionState state;
-  final VoidCallback onShow;
-  final ValueChanged<HostThread>? onMove;
-
+class const HostPressureRow({
+  super.key,
+  required final SessionState state,
+  required final VoidCallback onShow,
+  final ValueChanged<HostThread>? onMove,
+}) extends StatefulWidget {
   @override
   State<HostPressureRow> createState() => _HostPressureRowState();
 }
 
-class _HostPressureRowState extends State<HostPressureRow> {
+class _HostPressureRowState() extends State<HostPressureRow> {
   final _menu = OverlayPortalController();
   final _stopping = ValueNotifier<Set<String>>(const {});
   Timer? _due;
@@ -118,7 +112,7 @@ class _HostPressureRowState extends State<HostPressureRow> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([
+    listenable: .merge([
       widget.state.hostNotices.pressures,
       widget.state.sidebar,
     ]),
@@ -132,7 +126,7 @@ class _HostPressureRowState extends State<HostPressureRow> {
         above: true,
         controller: _menu,
         width: 340,
-        listenable: Listenable.merge([
+        listenable: .merge([
           widget.state.hostNotices.pressures,
           widget.state.recent,
           _stopping,
@@ -153,7 +147,7 @@ class _HostPressureRowState extends State<HostPressureRow> {
                 child: Text(
                   title,
                   maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  overflow: .ellipsis,
                   style: TextStyle(color: ws.warning),
                 ),
               ),
@@ -170,17 +164,17 @@ class _HostPressureRowState extends State<HostPressureRow> {
               MenuRow(
                 label: 'Until it clears',
                 icon: LucideIcons.checkCircle,
-                onTap: () => choose(PressureHideFor.untilClear),
+                onTap: () => choose(.untilClear),
               ),
             MenuRow(
               label: 'For 1 hour',
               icon: LucideIcons.clock,
-              onTap: () => choose(PressureHideFor.hour),
+              onTap: () => choose(.hour),
             ),
             MenuRow(
               label: 'Until tomorrow',
               icon: LucideIcons.calendarClock,
-              onTap: () => choose(PressureHideFor.tomorrow),
+              onTap: () => choose(.tomorrow),
             ),
           ];
         },
@@ -190,13 +184,13 @@ class _HostPressureRowState extends State<HostPressureRow> {
   );
 
   Widget _details(WsPalette ws, List<StrainedHost> strained) => Padding(
-    padding: const EdgeInsets.symmetric(
+    padding: const .symmetric(
       horizontal: WsMetrics.space3,
       vertical: WsMetrics.space2,
     ),
     child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: .start,
+      mainAxisSize: .min,
       spacing: WsMetrics.space3,
       children: strained.length == 1
           ? [
@@ -227,7 +221,7 @@ class _HostPressureRowState extends State<HostPressureRow> {
       for (final kind in kinds) _explained(ws, kind, null, null),
       for (final host in strained) ...[
         Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: .start,
           children: [
             Text(host.name, style: uiStyle(ws.text, WsMetrics.fwMedium)),
             if (kinds.length > 1)
@@ -238,9 +232,7 @@ class _HostPressureRowState extends State<HostPressureRow> {
                 ].join(' · '),
                 style: muted,
               ),
-            if (host.warnings.any(
-              (warning) => warning.kind == BridgePressureKind.memory,
-            ))
+            if (host.warnings.any((warning) => warning.kind == .memory))
               if (macMemoryText(host.pressure) case final text?)
                 Text(text, style: muted),
           ],
@@ -256,7 +248,7 @@ class _HostPressureRowState extends State<HostPressureRow> {
     String? name,
     BridgeHostPressure? pressure,
   ) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
+    crossAxisAlignment: .start,
     children: [
       Text(
         pressureTitle(kind, name),
@@ -319,7 +311,7 @@ class _HostPressureRowState extends State<HostPressureRow> {
     final text = Text(
       label,
       maxLines: 1,
-      overflow: TextOverflow.ellipsis,
+      overflow: .ellipsis,
       style: smallStyle(color),
     );
     return onTap == null ? text : InkWell(onTap: onTap, child: text);
@@ -331,16 +323,11 @@ String? threadPressure(SessionState state, HostThread listed) => culpritNote(
   listed.thread.id,
 );
 
-class HostPressureMark extends StatelessWidget {
-  const HostPressureMark({
-    super.key,
-    required this.state,
-    required this.listed,
-  });
-
-  final SessionState state;
-  final HostThread listed;
-
+class const HostPressureMark({
+  super.key,
+  required final SessionState state,
+  required final HostThread listed,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
     valueListenable: state.hostNotices.pressures,

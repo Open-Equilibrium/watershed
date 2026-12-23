@@ -7,7 +7,7 @@ extension on LineFieldState {
     Action<T> own<T extends Intent>(
       void Function(T intent) invoke, [
       bool Function()? enabled,
-    ]) => Action.overridable(
+    ]) => .overridable(
       defaultAction: _LineAction<T>(invoke, enabled),
       context: context,
     );
@@ -40,7 +40,7 @@ extension on LineFieldState {
         expand: expand,
         toExtent: toExtent,
       );
-      select(selection, SelectionChangedCause.keyboard);
+      select(selection, .keyboard);
       if (goal != null) _goal = (x: goal.x, at: to);
     }, selected);
 
@@ -56,7 +56,7 @@ extension on LineFieldState {
             end: _aroundCharacter(selection.end, true),
           ),
           '',
-          SelectionChangedCause.keyboard,
+          .keyboard,
         );
       }
       final from = selection.extentOffset;
@@ -64,16 +64,12 @@ extension on LineFieldState {
       if (from == to) {
         final start = _lines.startOf(_lines.lineAt(from));
         if (!characters || intent.forward || from == start) return;
-        return replace(
-          TextRange(start: start, end: from),
-          '',
-          SelectionChangedCause.keyboard,
-        );
+        return replace(TextRange(start: start, end: from), '', .keyboard);
       }
       replace(
         TextRange(start: min(from, to), end: max(from, to)),
         '',
-        SelectionChangedCause.keyboard,
+        .keyboard,
       );
     }, writable);
 
@@ -87,9 +83,9 @@ extension on LineFieldState {
         () => _menu.isShown,
       ),
       EditableTextTapOutsideIntent: own<EditableTextTapOutsideIntent>((intent) {
-        if (intent.pointerDownEvent.kind != PointerDeviceKind.touch ||
-            defaultTargetPlatform != TargetPlatform.iOS &&
-                defaultTargetPlatform != TargetPlatform.android) {
+        if (intent.pointerDownEvent.kind != .touch ||
+            defaultTargetPlatform != .iOS &&
+                defaultTargetPlatform != .android) {
           intent.focusNode.unfocus();
         }
       }),
@@ -152,7 +148,7 @@ extension on LineFieldState {
             toExtent: true,
           ),
       ScrollToDocumentBoundaryIntent: own<ScrollToDocumentBoundaryIntent>(
-        (intent) => reveal(TextRange.collapsed(_end(intent.forward))),
+        (intent) => reveal(.collapsed(_end(intent.forward))),
       ),
       SelectAllTextIntent: own<SelectAllTextIntent>(
         (intent) => select(
@@ -195,7 +191,7 @@ extension on LineFieldState {
       final to = TextPosition(
         offset: intent.forward ? selection.end : selection.start,
       );
-      return (TextSelection.fromPosition(to), to);
+      return (.fromPosition(to), to);
     }
     final base = selection.baseOffset;
     final fromBase =
@@ -212,9 +208,9 @@ extension on LineFieldState {
         (base - selection.extentOffset) * (base - to.offset) < 0;
     return (
       intent.collapseSelection
-          ? TextSelection.fromPosition(to)
+          ? .fromPosition(to)
           : reversed
-          ? TextSelection.fromPosition(selection.base)
+          ? .fromPosition(selection.base)
           : expand
           ? selection.expandTo(to, toExtent || selection.isCollapsed)
           : selection.extendTo(to),
@@ -234,17 +230,15 @@ extension on LineFieldState {
     replace(
       TextRange(start: start, end: end),
       text.substring(middle, end) + text.substring(start, middle),
-      SelectionChangedCause.keyboard,
+      .keyboard,
     );
   }
 }
 
-class _LineAction<T extends Intent> extends Action<T> {
-  _LineAction(this._invoke, this._enabled);
-
-  final void Function(T intent) _invoke;
-  final bool Function()? _enabled;
-
+class _LineAction<T extends Intent>(
+  final void Function(T intent) _invoke,
+  final bool Function()? _enabled,
+) extends Action<T> {
   @override
   bool get isActionEnabled => _enabled?.call() ?? true;
 
@@ -252,11 +246,7 @@ class _LineAction<T extends Intent> extends Action<T> {
   void invoke(T intent) => _invoke(intent);
 }
 
-class _LineSurface extends StatelessWidget {
-  const _LineSurface(this.field);
-
-  final LineFieldState field;
-
+class const _LineSurface(final LineFieldState field) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Actions(
     actions: field._actions,
@@ -266,7 +256,7 @@ class _LineSurface extends StatelessWidget {
       child: MouseRegion(
         cursor: SystemMouseCursors.text,
         child: TextSelectionGestureDetector(
-          behavior: HitTestBehavior.opaque,
+          behavior: .opaque,
           onTapTrackStart: () {},
           onTapTrackReset: () {},
           onTapDown: field._tapDown,
@@ -334,7 +324,7 @@ extension LineFieldEditing on LineFieldState {
 
     const cause = SelectionChangedCause.toolbar;
     return EditableText.getEditableButtonItems(
-      clipboardStatus: ClipboardStatus.pasteable,
+      clipboardStatus: .pasteable,
       onCut: writable && !empty
           ? () => run(const CopySelectionTextIntent.cut(cause))
           : null,
@@ -382,10 +372,7 @@ extension LineFieldEditing on LineFieldState {
       return;
     }
     final word = wordAt(at);
-    select(
-      TextSelection(baseOffset: word.start, extentOffset: word.end),
-      SelectionChangedCause.tap,
-    );
+    select(TextSelection(baseOffset: word.start, extentOffset: word.end), .tap);
   }
 
   void _tapDown(TapDragDownDetails details) {
@@ -399,8 +386,8 @@ extension LineFieldEditing on LineFieldState {
     select(
       HardwareKeyboard.instance.isShiftPressed && selection.isValid
           ? selection.extendTo(at)
-          : TextSelection.fromPosition(at),
-      SelectionChangedCause.tap,
+          : .fromPosition(at),
+      .tap,
     );
   }
 
@@ -430,7 +417,7 @@ extension LineFieldEditing on LineFieldState {
     final unit = _unitAt(at);
     select(
       TextSelection(baseOffset: unit.start, extentOffset: unit.end),
-      SelectionChangedCause.doubleTap,
+      .doubleTap,
     );
   }
 
@@ -439,13 +426,13 @@ extension LineFieldEditing on LineFieldState {
     if (_dragTaps < 2 && !HardwareKeyboard.instance.isShiftPressed) {
       final at = _positionAt(details.globalPosition);
       if (at != null) {
-        select(TextSelection.fromPosition(at), SelectionChangedCause.drag);
+        select(.fromPosition(at), .drag);
       }
     }
     _dragFrom = _value.selection;
     _edgeDown = _edgeOf(_scrollable.currentState);
     _edgeAcross = _edgeOf(_scrollableAcross.currentState);
-    _edgeAround = _edgeOf(Scrollable.maybeOf(context, axis: Axis.vertical));
+    _edgeAround = _edgeOf(Scrollable.maybeOf(context, axis: .vertical));
   }
 
   EdgeDraggingAutoScroller? _edgeOf(ScrollableState? scrollable) =>
@@ -474,11 +461,11 @@ extension LineFieldEditing on LineFieldState {
     final box = _box;
     if (to == null || box == null || !mounted) return;
     if (!(widget.onDrag?.call(to) ?? false)) _dragTo(to);
-    final around = box.localToGlobal(Offset.zero) & box.size;
+    final around = box.localToGlobal(.zero) & box.size;
     final beside = around.left + _textLeft - to.dx;
     void scroll(EdgeDraggingAutoScroller? edge, double x, double y) =>
         edge?.startAutoScrollIfNecessary(
-          Rect.fromCenter(center: Offset(x, y), width: 1, height: 1),
+          .fromCenter(center: Offset(x, y), width: 1, height: 1),
         );
     scroll(_edgeDown, to.dx, to.dy);
     scroll(_edgeAcross, beside > 0 ? around.left - beside : to.dx, to.dy);
@@ -497,7 +484,7 @@ extension LineFieldEditing on LineFieldState {
           extentOffset: at.offset,
           affinity: at.affinity,
         ),
-        SelectionChangedCause.drag,
+        .drag,
       );
     }
     final unit = _unitAt(at);
@@ -508,7 +495,7 @@ extension LineFieldEditing on LineFieldState {
               baseOffset: from.start,
               extentOffset: max(unit.end, from.end),
             ),
-      SelectionChangedCause.drag,
+      .drag,
     );
   }
 
@@ -519,11 +506,8 @@ extension LineFieldEditing on LineFieldState {
   }
 }
 
-class _LineSemantics extends LeafRenderObjectWidget {
-  const _LineSemantics(this.field);
-
-  final LineFieldState field;
-
+class const _LineSemantics(final LineFieldState field)
+    extends LeafRenderObjectWidget {
   @override
   RenderObject createRenderObject(BuildContext context) =>
       _RenderLineSemantics(field)..direction = Directionality.of(context);
@@ -537,11 +521,8 @@ class _LineSemantics extends LeafRenderObjectWidget {
     ..markNeedsSemanticsUpdate();
 }
 
-class _RenderLineSemantics extends RenderBox {
-  _RenderLineSemantics(this.field);
-
-  final LineFieldState field;
-  TextDirection direction = TextDirection.ltr;
+class _RenderLineSemantics(final LineFieldState field) extends RenderBox {
+  TextDirection direction = .ltr;
 
   @override
   bool get sizedByParent => true;
@@ -577,27 +558,24 @@ class _RenderLineSemantics extends RenderBox {
       config.onSetText = (text) => field.userUpdate(
         TextEditingValue(
           text: text,
-          selection: TextSelection.collapsed(offset: text.length),
+          selection: .collapsed(offset: text.length),
         ),
-        SelectionChangedCause.keyboard,
+        .keyboard,
       );
     }
     if (!selection.isValid) return;
     config
       ..textSelection = selection
-      ..onSetSelection = (selection) =>
-          field.select(selection, SelectionChangedCause.keyboard);
+      ..onSetSelection = (selection) => field.select(selection, .keyboard);
     if (!selection.isCollapsed) {
       config.onCopy = () => _invoke(CopySelectionTextIntent.copy);
       if (!host.readOnly) {
-        config.onCut = () => _invoke(
-          const CopySelectionTextIntent.cut(SelectionChangedCause.keyboard),
-        );
+        config.onCut = () =>
+            _invoke(const CopySelectionTextIntent.cut(.keyboard));
       }
     }
     if (!host.readOnly) {
-      config.onPaste = () =>
-          _invoke(const PasteTextIntent(SelectionChangedCause.keyboard));
+      config.onPaste = () => _invoke(const PasteTextIntent(.keyboard));
     }
     if (selection.extentOffset > 0) {
       config

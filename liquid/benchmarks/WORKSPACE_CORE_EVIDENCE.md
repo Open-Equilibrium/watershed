@@ -14,6 +14,7 @@ Observational evidence for `liquid-core`'s mutation pipeline, `liquid-storage`'s
 | Typing | `/usr/bin/time -l target/release/examples/pipeline_observe` after `cargo build --release -p liquid-core --example pipeline_observe` | 10,000 keystrokes appended to one Section, each its own request and Action, with the in-memory store | Durable commit, bridge and UI |
 | Long Page | the same run | 1,000 Sections, each added after the last; then one read of all the Page's Views in order; then its first Section given a tile and 1,000 more Sections added | the same |
 | Database | the same run | A Database Block of 5,000 rows with a text, number, date and checkbox field, each field and row added last (ADR-0247; at `6aa3f03` after the last one) and each cell set as its own request; then one window of 100 rows, filtered by the checkbox and sorted by the number, and a Board's read: the rows grouped by the checkbox, each group's first 50 sorted by the number | the same |
+| Opening a Table | `/usr/bin/time -l target/release/examples/pipeline_observe --table` | A Table of 10,000 rows with a text and a select field, opened 21 times in a newly opened Workspace with the in-memory store: its first 100 rows, the same window again, then its Board; then the same with 1,000 rows that have a Page, checking that none of the shown rows' Pages is loaded (ADR-0376) | Reading the encrypted replica, bridge and UI |
 | Markdown import | `/usr/bin/time -l target/release/examples/pipeline_observe --markdown` | 200 Markdown files of 527 KiB together, each with two headings, 40 to-dos with bold, italic and a link to the next file, a thematic break, a table and a code block, imported into one folder as one Action with the in-memory store; then the folder's Page exported again with its subpages | Reading files, attachments, bridge and UI |
 | Durable typing | `/usr/bin/time -l target/release/examples/replica_observe` after `cargo build --release -p liquid-storage --example replica_observe` | 2,000 keystrokes appended to one Section in an encrypted replica, each its own Action and durable commit; then 1,000 Sections on that Page | Bridge and UI |
 | Reopening a long Page | `/usr/bin/time -l target/release/examples/replica_observe <path>` with the path that run printed | A new process opens the replica, finds the Page through its area and reads all its 1,001 Views in order | the same |
@@ -51,6 +52,12 @@ Before the workload used Sections and held off App Nap, on 2026-11-23 at `0d373b
 | A filtered, sorted window of 100 of the 5,000 rows, with formula fields (2026-11-22, `f3e288d3`; `main` measured 1.27–1.70 ms in the same session, so compare only within it) | 1.91 ms | 1.01 ms | 2.03 ms |
 | Both groups with their first 50 rows each, sorted (`f3e288d3`; `main` 2.39–5.38 ms in the same session) | 2.90 ms | 2.19 ms | 3.35 ms |
 | Peak memory footprint of the pipeline process, with the Database and Sections (2026-11-30, `f5395bb4`) | 115.0 MB | 110.9 MB | 113.2 MB |
+| Opening a Table of 10,000 rows, before row Pages (2026-12-22, `0928a8f01`; load average 28–37 for these six rows, so compare only within them) | median 538 ms, p99 886 ms | median 839 ms, p99 1,017 ms | median 592 ms, p99 947 ms |
+| … with row Pages, none written (2026-12-22, `0530d01fa`) | median 749 ms, p99 1,176 ms | median 628 ms, p99 903 ms | median 657 ms, p99 971 ms |
+| … 1,000 rows with a Page | median 701 ms, p99 1,139 ms | median 711 ms, p99 895 ms | median 503 ms, p99 847 ms |
+| The same 100 rows again: before / none written / 1,000 written | median 99 / 104 / 110 µs | median 102 / 100 / 98 µs | median 103 / 103 / 115 µs |
+| Its Board, first 100 of each group: before / none written / 1,000 written | median 1.27 / 1.06 / 1.01 ms | median 1.28 / 1.17 / 1.13 ms | median 2.01 / 1.00 / 1.11 ms |
+| Peak memory footprint of that process: before / with the 1,000 Pages written in it | 151.5 / 190.3 MB | 171.5 / 192.3 MB | 169.1 / 190.2 MB |
 | Importing the 200 Markdown files as one Action (2026-11-30, `3d8ee53c`) | 1.56 s | 1.89 s | 1.75 s |
 | Exporting them again as 201 files, at `3d8ee53c` | 117 ms | 129 ms | 124 ms |
 | Peak memory footprint of the import process, at `3d8ee53c` | 146.3 MB | 146.3 MB | 147.0 MB |
@@ -70,6 +77,8 @@ Before the workload used Sections and held off App Nap, on 2026-11-23 at `0d373b
 | Peak memory footprint of the Whiteboard process | 130.9 MB | 130.9 MB | 131.7 MB |
 
 Each loaded Database Block keeps its rows with their cells as an index beside the Page's document, as the View order is kept, so adding a row does not read every row and a window is filtered and sorted from memory (client architecture rule 13). The maximum while adding rows is the snapshot written after every 1,000 chunks, which grows with the Database. With the Database, the pipeline process holds 25,000 more Actions with their changes in the in-memory store, which accounts for most of its larger footprint.
+
+Opening a Table loads none of its rows' Pages: a row's entry only says whether its Page is written. The cold times before and after row Pages overlap; the load on the machine moves them more than any difference between the two. The larger footprint includes writing the 1,000 Pages.
 
 Each loaded Page keeps its View order as an index, so adding a Section at the end reads no View's content, and readers take a window of the order rather than all of it. A Section also writes its first Paragraph's marker; with no tiles left to carry between Sections, an arranged Page adds about as fast as one that is not.
 

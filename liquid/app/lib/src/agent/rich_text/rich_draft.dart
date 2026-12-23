@@ -16,12 +16,11 @@ part 'rich_edits.dart';
 part 'rich_typing.dart';
 part 'whole_lines.dart';
 
-class RichDraft extends ChangeNotifier implements TextInputFormatter {
-  RichDraft({this.isSkill = _none});
-
+class RichDraft({var bool Function(String name) isSkill = _none})
+    extends ChangeNotifier
+    implements TextInputFormatter {
   static bool _none(String name) => false;
 
-  bool Function(String name) isSkill;
   final kinds = MarkdownLines();
   var _lines = Lines('');
   Map<int, LineHold?>? _holds;
@@ -83,7 +82,7 @@ class RichDraft extends ChangeNotifier implements TextInputFormatter {
   void _redrawn() => notifyListeners();
 
   bool _blank(int line) =>
-      kinds[line].kind == LineKind.prose && _lines.shown(line).isEmpty;
+      kinds[line].kind == .prose && _lines.shown(line).isEmpty;
 
   @override
   TextEditingValue formatEditUpdate(
@@ -110,8 +109,8 @@ class RichDraft extends ChangeNotifier implements TextInputFormatter {
     if (next.composing.isValid && !next.composing.isCollapsed) {
       _apart = apart ?? (_standsApart(line) ? line : null);
       if (!kinds.codeHolds(_lines, replaced.start) &&
-          kinds[line].kind == LineKind.prose) {
-        _holds = {line: kinds.holdOf(line) ?? LineHold.waiting};
+          kinds[line].kind == .prose) {
+        _holds = {line: kinds.holdOf(line) ?? .waiting};
       }
       return kinds.fenced(_lines, replaced, next);
     }
@@ -143,5 +142,5 @@ class RichDraft extends ChangeNotifier implements TextInputFormatter {
 
 TextEditingValue _applied(String text, LineEdit edit) => TextEditingValue(
   text: text.replaceRange(edit.start, edit.end, edit.text),
-  selection: TextSelection.collapsed(offset: edit.caret),
+  selection: .collapsed(offset: edit.caret),
 );

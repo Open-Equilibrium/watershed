@@ -24,25 +24,19 @@ List<List<ItemView>> _minimapMarks(List<ItemView> prompts, double height) {
   return marks;
 }
 
-class Minimap extends StatefulWidget {
-  const Minimap({
-    super.key,
-    required this.prompts,
-    required this.persistent,
-    required this.onJump,
-  });
-
+class const Minimap({
+  super.key,
+  required final List<ItemView> prompts,
+  required final bool persistent,
+  required final ValueChanged<ItemView> onJump,
+}) extends StatefulWidget {
   static const gutter = 48.0;
-
-  final List<ItemView> prompts;
-  final bool persistent;
-  final ValueChanged<ItemView> onJump;
 
   @override
   State<Minimap> createState() => _MinimapState();
 }
 
-class _MinimapState extends State<Minimap> {
+class _MinimapState() extends State<Minimap> {
   var _hovered = false;
 
   Future<void> _open(BuildContext mark, List<ItemView> group) async {
@@ -78,7 +72,7 @@ class _MinimapState extends State<Minimap> {
         child: Center(
           child: LayoutBuilder(
             builder: (context, box) => Column(
-              mainAxisSize: MainAxisSize.min,
+              mainAxisSize: .min,
               children: [
                 for (final group in _minimapMarks(
                   widget.prompts,

@@ -15,10 +15,8 @@ import 'package:liquid/src/diff/diff_view.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/agents.dart';
 import 'package:liquid/src/rust/api/conversation.dart';
-import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/session.dart';
-import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings_page.dart';
@@ -53,8 +51,7 @@ void main() {
   Finder tabs() => find.descendant(
     of: find.byType(TabStrip),
     matching: find.byWidgetPredicate(
-      (widget) =>
-          widget is Semantics && widget.properties.role == SemanticsRole.tab,
+      (widget) => widget is Semantics && widget.properties.role == .tab,
     ),
   );
 
@@ -75,7 +72,7 @@ void main() {
   Future<void> page(WidgetTester tester, String title) async {
     await kit.workspace.apply(
       mutation(
-        BridgeMutationKind.createPage,
+        .createPage,
         area: kit.workspace.areas.value.first.id,
         text: title,
         id: 'page-$title',
@@ -132,10 +129,10 @@ void main() {
   }
 
   Future<String> openSource(WidgetTester tester) async {
-    kit.workspace.open.value = const OpenPage.repository(
+    kit.workspace.open.value = const .repository(
       repositoryArea,
       repositorySource,
-      BridgeSourceList.issues,
+      .issues,
     );
     await tester.pumpAndSettle();
     return bar(tester).single.replaceAll(RegExp(r'[\[\]]'), '');
@@ -162,16 +159,16 @@ void main() {
   }
 
   Future<void> commandTap(WidgetTester tester, Finder at) async {
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyDownEvent(.metaLeft);
     await tester.tap(at);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyUpEvent(.metaLeft);
     await tester.pumpAndSettle();
   }
 
   Future<void> press(
     WidgetTester tester,
     LogicalKeyboardKey key, {
-    List<LogicalKeyboardKey> held = const [LogicalKeyboardKey.metaLeft],
+    List<LogicalKeyboardKey> held = const [.metaLeft],
   }) async {
     for (final key in held) {
       await tester.sendKeyDownEvent(key);
@@ -201,10 +198,10 @@ void main() {
           host: on,
           thread: thread,
           profile: 'agent-scribe',
-          state: BridgeGrantState.requested,
+          state: .requested,
         ),
       ]
-      ..announce(const BridgeResource(kind: BridgeResourceKind.workspace));
+      ..announce(const BridgeResource(kind: .workspace));
     await tester.pumpAndSettle();
     expect(
       session.notice.value?.text,
@@ -213,7 +210,7 @@ void main() {
   }
 
   bool library(WidgetTester tester) =>
-      tester.widget<Rail>(find.byType(Rail)).selected == RailItem.library;
+      tester.widget<Rail>(find.byType(Rail)).selected == .library;
 
   testWidgets('a plain click opens in the current tab; ⌘-click, a middle click '
       'and the menu open a tab of their own', (tester) async {
@@ -232,7 +229,7 @@ void main() {
     expect(bar(tester), ['Notes', 'Ideas', 'Plan', '[Later]']);
     await tap(tester, row('Notes'));
     expect(bar(tester), ['[Notes]', 'Ideas', 'Plan', 'Later']);
-  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+  }, variant: TargetPlatformVariant.only(.macOS));
 
   testWidgets('threads and drafts open in the current tab or one of their own, '
       'and ⇧-click, then ⌘-click, selects threads without a tab', (
@@ -244,22 +241,22 @@ void main() {
     expect(bar(tester), ['[Fix login]']);
     await tap(tester, row('Add tests'), buttons: kMiddleMouseButton);
     expect(bar(tester), ['Fix login', '[Add tests]']);
-    await press(tester, LogicalKeyboardKey.keyW);
+    await press(tester, .keyW);
 
     await tap(tester, row('Add tests'), buttons: kSecondaryButton);
     await tap(tester, find.text('Open in new tab'));
     expect(bar(tester), ['Fix login', '[Add tests]']);
-    await press(tester, LogicalKeyboardKey.keyW);
+    await press(tester, .keyW);
 
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyDownEvent(.shiftLeft);
     await tap(tester, row('Add tests'));
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyUpEvent(.shiftLeft);
     await commandTap(tester, row('Fix login'));
     await commandTap(tester, row('Fix login'));
     expect(bar(tester), ['[Fix login]']);
     await tap(tester, row('Add tests'), buttons: kSecondaryButton);
     expectOne(find.text('Settle (2)'));
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .escape);
     await tap(tester, row('Add tests'));
     expect(bar(tester), ['[Add tests]']);
 
@@ -274,16 +271,14 @@ void main() {
     await commandTap(tester, draft);
     expect(bar(tester), ['Fix login', '[New thread]']);
     expect(session.composerDrafts.composer.text, 'Write the notes');
-  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+  }, variant: TargetPlatformVariant.only(.macOS));
 
   testWidgets('a found message opens its thread from a Page and jumps to the '
       'text; ⌘F and ⌘Z act on the tab that shows', (tester) async {
     await show(tester, ['Plan']);
     for (final thread in host.sessions.values) {
       thread.current = snapshotOf(
-        transcript: [
-          chatItem(item(1, BridgeItemKind.userMessage), 1, 'wait and retry'),
-        ],
+        transcript: [chatItem(item(1, .userMessage), 1, 'wait and retry')],
       );
     }
     host.matches = {
@@ -296,20 +291,20 @@ void main() {
       ],
     };
     final found = find.byKey(const Key('document find field'));
-    await press(tester, LogicalKeyboardKey.keyF);
+    await press(tester, .keyF);
     expectNone(found);
 
     await tap(tester, find.bySemanticsLabel('Messages'));
     expect(bar(tester), ['[Plan]']);
     await tap(tester, row('Fix login'), buttons: kSecondaryButton);
     await tap(tester, find.text('Settle thread'));
-    await press(tester, LogicalKeyboardKey.keyZ);
+    await press(tester, .keyZ);
     expect(host.calls, contains('undo settle thread-1'));
     expect(kit.fake.undos, 0);
     await tap(tester, row('Fix login'), buttons: kSecondaryButton);
     await tap(tester, find.text('Settle thread'));
-    await key(tester, LogicalKeyboardKey.arrowDown);
-    await press(tester, LogicalKeyboardKey.keyZ);
+    await key(tester, .arrowDown);
+    await press(tester, .keyZ);
     expect(kit.fake.undos, 1);
 
     await tester.enterText(find.byKey(const Key('thread-search')), 'retry');
@@ -324,9 +319,9 @@ void main() {
     await tap(tester, row('Fix login'));
     expect(bar(tester), ['Plan', '[Fix login]']);
     expectNone(found);
-    await press(tester, LogicalKeyboardKey.keyF);
+    await press(tester, .keyF);
     expect(tester.widget<TextField>(found).controller?.text, isEmpty);
-  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+  }, variant: TargetPlatformVariant.only(.macOS));
 
   testWidgets('⌘Z takes back the newer of a thread action and a Page edit', (
     tester,
@@ -353,18 +348,18 @@ void main() {
       ),
     );
     await settle();
-    await edit(BridgeMutationKind.followConversationTitle);
-    await press(tester, LogicalKeyboardKey.keyZ);
+    await edit(.followConversationTitle);
+    await press(tester, .keyZ);
     expect(host.calls, contains('undo settle thread-1'));
     expect(kit.fake.undos, 0);
 
     host.calls.clear();
     await settle();
-    await edit(BridgeMutationKind.renamePage);
-    await press(tester, LogicalKeyboardKey.keyZ);
+    await edit(.renamePage);
+    await press(tester, .keyZ);
     expect(host.calls, isNot(contains('undo settle thread-1')));
     expect(kit.fake.undos, 1);
-  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+  }, variant: TargetPlatformVariant.only(.macOS));
 
   testWidgets('one list holds Pages and threads, and selecting a tab brings '
       'its sidebar and selection', (tester) async {
@@ -381,7 +376,7 @@ void main() {
     await tap(tester, tab('Fix login'));
     expect(library(tester), isFalse);
     expect(kit.workspace.open.value, isNull);
-  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+  }, variant: TargetPlatformVariant.only(.macOS));
 
   testWidgets('＋ and ⌘T open a New tab, and what is opened there stays there', (
     tester,
@@ -400,7 +395,7 @@ void main() {
     expect(bar(tester), ['Plan', '[Fix login]']);
     expectNone(find.byType(NewTabPage));
 
-    await press(tester, LogicalKeyboardKey.keyT);
+    await press(tester, .keyT);
     expect(bar(tester), ['Plan', 'Fix login', '[New tab]']);
     await tap(
       tester,
@@ -426,25 +421,21 @@ void main() {
     await commandTap(tester, row('Notes'));
     await commandTap(tester, row('Ideas'));
 
-    await press(tester, LogicalKeyboardKey.keyW);
+    await press(tester, .keyW);
     expect(bar(tester), ['Plan', '[Notes]']);
     await tap(tester, tab('Plan'), buttons: kMiddleMouseButton);
     expect(bar(tester), ['[Notes]']);
-    await press(
-      tester,
-      LogicalKeyboardKey.keyT,
-      held: [LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.shiftLeft],
-    );
+    await press(tester, .keyT, held: [.metaLeft, .shiftLeft]);
     expect(bar(tester), ['[Plan]', 'Notes']);
 
     await tap(tester, find.bySemanticsLabel('Close Plan'));
     expect(bar(tester), ['[Notes]']);
-    await press(tester, LogicalKeyboardKey.keyW);
+    await press(tester, .keyW);
     expect(bar(tester), ['[New tab]']);
     expect(calls, isEmpty);
-    await press(tester, LogicalKeyboardKey.keyW);
+    await press(tester, .keyW);
     expect(calls, ['close']);
-  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+  }, variant: TargetPlatformVariant.only(.macOS));
 
   testWidgets('⌘W first closes what lies over the tab or holds the '
       'focus beside it', (tester) async {
@@ -452,25 +443,25 @@ void main() {
     await tap(tester, find.bySemanticsLabel('Messages'));
     await commandTap(tester, row('Fix login'));
 
-    await press(tester, LogicalKeyboardKey.comma);
+    await press(tester, .comma);
     expectOne(find.byType(SettingsPage));
-    await press(tester, LogicalKeyboardKey.keyW);
+    await press(tester, .keyW);
     expectNone(find.byType(SettingsPage));
-    await press(tester, LogicalKeyboardKey.keyK);
+    await press(tester, .keyK);
     expectOne(find.byType(CommandCenter));
-    await press(tester, LogicalKeyboardKey.keyW);
+    await press(tester, .keyW);
     expectNone(find.byType(CommandCenter));
-    await press(tester, LogicalKeyboardKey.keyD);
+    await press(tester, .keyD);
     expectOne(find.byType(DiffView));
-    await press(tester, LogicalKeyboardKey.keyW);
+    await press(tester, .keyW);
     expectNone(find.byType(DiffView));
     expect(bar(tester), ['Plan', '[Fix login]']);
 
-    await press(tester, LogicalKeyboardKey.keyD);
+    await press(tester, .keyD);
     await tap(tester, find.byKey(const Key('composer')));
-    await press(tester, LogicalKeyboardKey.keyW);
+    await press(tester, .keyW);
     expect(bar(tester), ['[Plan]']);
-  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+  }, variant: TargetPlatformVariant.only(.macOS));
 
   testWidgets('⌘W from the menu bar leaves what is behind a dialog alone', (
     tester,
@@ -496,22 +487,22 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    await press(tester, LogicalKeyboardKey.keyD);
+    await press(tester, .keyD);
     await overDialog(DiffView);
-    await press(tester, LogicalKeyboardKey.comma);
+    await press(tester, .comma);
     await overDialog(SettingsPage);
     closeFromMenu();
     await tester.pumpAndSettle();
     expectNone(find.byType(SettingsPage));
     expectOne(find.byType(DiffView));
-  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+  }, variant: TargetPlatformVariant.only(.macOS));
 
   testWidgets('a request of a thread that is not shown is announced on a New '
       'tab, and Open shows the thread', (tester) async {
     await show(tester, ['Plan']);
     await tap(tester, find.bySemanticsLabel('Messages'));
     await commandTap(tester, row('Fix login'));
-    await press(tester, LogicalKeyboardKey.keyT);
+    await press(tester, .keyT);
     expect(bar(tester), ['Plan', 'Fix login', '[New tab]']);
 
     await ask(tester, 'thread-1');
@@ -520,7 +511,7 @@ void main() {
     expect(bar(tester), ['Plan', '[Fix login]']);
     expectOne(find.byType(ChatView));
 
-    await press(tester, LogicalKeyboardKey.keyT);
+    await press(tester, .keyT);
     await ask(tester, 'thread-2');
     session.notice.value!.open!();
     await tester.pumpAndSettle();
@@ -531,7 +522,7 @@ void main() {
     expect(session.notices.value, hasLength(told + 1));
     await ask(tester, 'thread-2');
     expect(session.notices.value, hasLength(told + 1));
-  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+  }, variant: TargetPlatformVariant.only(.macOS));
 
   testWidgets('Open on a notice finds the thread behind an unsent draft and on '
       'another agent host', (tester) async {
@@ -546,7 +537,7 @@ void main() {
       String thread, {
       String on = fakeEnvironment,
     }) async {
-      await press(tester, LogicalKeyboardKey.keyT);
+      await press(tester, .keyT);
       await ask(tester, thread, on: on);
       session.notice.value!.open!();
       await tester.pumpAndSettle();
@@ -563,7 +554,7 @@ void main() {
     await openFromNewTab('thread-2');
     expect(bar(tester), contains('[Add tests]'));
     expect(session.thread.session, isNotNull);
-  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+  }, variant: TargetPlatformVariant.only(.macOS));
 
   testWidgets(
     'Open on a notice whose thread cannot be found says so in the tab '
@@ -572,7 +563,7 @@ void main() {
       await show(tester);
       await tap(tester, find.bySemanticsLabel('Messages'));
       await tap(tester, row('Fix login'));
-      await press(tester, LogicalKeyboardKey.keyT);
+      await press(tester, .keyT);
       await ask(tester, 'thread-gone');
       session.notice.value!.open!();
       await tester.pumpAndSettle();
@@ -584,7 +575,7 @@ void main() {
       expect(bar(tester), hasLength(2));
       expect(bar(tester).first, 'Fix login');
     },
-    variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+    variant: TargetPlatformVariant.only(.macOS),
   );
 
   testWidgets('an agent opens in a new tab from its menu', (tester) async {
@@ -597,7 +588,7 @@ void main() {
     await tap(tester, row('Avalon'), buttons: kSecondaryButton);
     await tap(tester, find.text('Open in new tab'));
     expect(bar(tester), ['Plan', '[Avalon]']);
-  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+  }, variant: TargetPlatformVariant.only(.macOS));
 
   for (final (label, repositoryRow) in [
     ('Start thread from this issue', IssueRow(_issue)),
@@ -616,7 +607,7 @@ void main() {
       expect(bar(tester), [source, '[New thread]']);
       expect(library(tester), isFalse);
       expectOne(find.byType(ChatView));
-    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+    }, variant: TargetPlatformVariant.only(.macOS));
   }
 
   for (final label in ['Ask a question', 'Explain this PR', 'Fix findings']) {
@@ -633,7 +624,7 @@ void main() {
       expect(library(tester), isFalse);
       expectOne(find.byType(ChatView));
       expect(session.thread.diff.comments.value, isNotEmpty);
-    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+    }, variant: TargetPlatformVariant.only(.macOS));
   }
 
   const command = LogicalKeyboardKey.metaLeft;
@@ -645,16 +636,12 @@ void main() {
     await tap(tester, find.bySemanticsLabel('Messages'));
     await commandTap(tester, row('Fix login'));
     await type(tester, 'Run the build');
-    await press(
-      tester,
-      LogicalKeyboardKey.enter,
-      held: [command, LogicalKeyboardKey.altLeft],
-    );
+    await press(tester, .enter, held: [command, .altLeft]);
     expect(host.sessions['thread-1']!.calls, contains('send Run the build'));
     expect(bar(tester), ['Plan', '[New thread]']);
 
     await type(tester, 'Write the notes');
-    await press(tester, LogicalKeyboardKey.enter);
+    await press(tester, .enter);
     final started = host.startThreads.single;
     expect(bar(tester), ['Plan', '[New thread]']);
     expect(session.thread.draft, isTrue);
@@ -667,7 +654,7 @@ void main() {
     expect(session.thread.key.thread, started);
     expect(bar(tester), ['Plan', '[Session]', 'New thread']);
     expectOne(find.byType(ChatView));
-  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+  }, variant: TargetPlatformVariant.only(.macOS));
 
   testWidgets('a start in the background that fails shows its draft from any '
       'tab', (tester) async {
@@ -679,14 +666,14 @@ void main() {
     await tester.pumpAndSettle();
     host.openError = 'the host is busy';
     await type(tester, 'Write the notes');
-    await press(tester, LogicalKeyboardKey.enter);
+    await press(tester, .enter);
     final open = session.notice.value!.open!;
     await tap(tester, tab('Plan'));
     open();
     await tester.pumpAndSettle();
     expect(bar(tester), ['Plan', '[New thread]', 'New thread']);
     expect(session.composerDrafts.composer.text, 'Write the notes');
-  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+  }, variant: TargetPlatformVariant.only(.macOS));
 
   for (final (name, held) in [
     ('⌘⏎', [command]),
@@ -704,7 +691,7 @@ void main() {
       for (final key in held) {
         await tester.sendKeyDownEvent(key);
       }
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyEvent(.enter);
       for (final key in held.reversed) {
         await tester.sendKeyUpEvent(key);
       }
@@ -715,7 +702,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(session.thread.key.thread, 'thread-1');
       expect(bar(tester), ['[Plan]', 'Fix login']);
-    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+    }, variant: TargetPlatformVariant.only(.macOS));
   }
 
   testWidgets(
@@ -732,29 +719,25 @@ void main() {
       await tap(tester, tab('Fix login'));
       expect(session.composerDrafts.composer.text, 'Plan the release');
       await tap(tester, composer);
-      await press(tester, LogicalKeyboardKey.keyS);
+      await press(tester, .keyS);
       expect(session.composerDrafts.composer.text, isEmpty);
       await tap(tester, tab('Add tests'));
       expect(session.composerDrafts.composer.text, 'Cover the parser');
       await type(tester, '');
-      await press(tester, LogicalKeyboardKey.keyS);
+      await press(tester, .keyS);
       expect(session.composerDrafts.composer.text, 'Plan the release');
-      await press(tester, LogicalKeyboardKey.keyS);
+      await press(tester, .keyS);
       await tap(tester, tab('Fix login'));
       expect(session.composerDrafts.composer.text, isEmpty);
 
       final entry = find.byTooltip('Delete stashed prompt');
       await tap(tester, find.byKey(const Key('stash badge')));
       expectOne(entry);
-      await press(
-        tester,
-        LogicalKeyboardKey.tab,
-        held: [LogicalKeyboardKey.controlLeft, LogicalKeyboardKey.shiftLeft],
-      );
+      await press(tester, .tab, held: [.controlLeft, .shiftLeft]);
       expect(bar(tester).first, '[Plan]');
       expectNone(entry);
     },
-    variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+    variant: TargetPlatformVariant.only(.macOS),
   );
 
   testWidgets(
@@ -764,22 +747,14 @@ void main() {
       await tap(tester, find.bySemanticsLabel('Messages'));
       await commandTap(tester, row('Fix login'));
       await tap(tester, tab('Plan'));
-      await press(
-        tester,
-        LogicalKeyboardKey.keyM,
-        held: [command, LogicalKeyboardKey.shiftLeft],
-      );
+      await press(tester, .keyM, held: [command, .shiftLeft]);
       expect(bar(tester), ['Plan', '[Fix login]']);
       expectOne(find.byKey(const Key('model picker')));
-      await press(
-        tester,
-        LogicalKeyboardKey.tab,
-        held: [LogicalKeyboardKey.controlLeft],
-      );
+      await press(tester, .tab, held: [.controlLeft]);
       expect(bar(tester), ['[Plan]', 'Fix login']);
       expectNone(find.byKey(const Key('model picker')));
     },
-    variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+    variant: TargetPlatformVariant.only(.macOS),
   );
 
   testWidgets('Close others leaves the tab it was asked on', (tester) async {
@@ -790,48 +765,40 @@ void main() {
     await tap(tester, find.text('Close others'));
     expect(bar(tester), ['[Notes]']);
     expect(kit.workspace.open.value?.page, 'page-Notes');
-  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+  }, variant: TargetPlatformVariant.only(.macOS));
 
   testWidgets('⌃Tab and ⌥⌘→ step through the tabs, also in a thread, and ⌘⇧] '
       'steps through the threads', (tester) async {
     await show(tester, ['Plan', 'Notes']);
     await commandTap(tester, row('Notes'));
     const control = LogicalKeyboardKey.controlLeft;
-    await press(tester, LogicalKeyboardKey.tab, held: [control]);
+    await press(tester, .tab, held: [control]);
     expect(bar(tester), ['[Plan]', 'Notes']);
-    await press(
-      tester,
-      LogicalKeyboardKey.tab,
-      held: [control, LogicalKeyboardKey.shiftLeft],
-    );
+    await press(tester, .tab, held: [control, .shiftLeft]);
     expect(bar(tester), ['Plan', '[Notes]']);
 
     await tap(tester, find.bySemanticsLabel('Messages'));
     await commandTap(tester, row('Fix login'));
-    await press(tester, LogicalKeyboardKey.tab, held: [control]);
+    await press(tester, .tab, held: [control]);
     expect(bar(tester), ['[Plan]', 'Notes', 'Fix login']);
-    await press(
-      tester,
-      LogicalKeyboardKey.tab,
-      held: [control, LogicalKeyboardKey.shiftLeft],
-    );
+    await press(tester, .tab, held: [control, .shiftLeft]);
     expect(bar(tester), ['Plan', 'Notes', '[Fix login]']);
 
     const thread = [LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.shiftLeft];
-    await press(tester, LogicalKeyboardKey.bracketRight, held: thread);
+    await press(tester, .bracketRight, held: thread);
     expect(bar(tester), ['Plan', 'Notes', '[Add tests]']);
-    await press(tester, LogicalKeyboardKey.bracketRight, held: thread);
+    await press(tester, .bracketRight, held: thread);
     expect(bar(tester), ['Plan', 'Notes', '[Fix login]']);
-    await press(tester, LogicalKeyboardKey.bracketLeft, held: thread);
+    await press(tester, .bracketLeft, held: thread);
     expect(bar(tester), ['Plan', 'Notes', '[Add tests]']);
-    await press(tester, LogicalKeyboardKey.bracketLeft, held: thread);
+    await press(tester, .bracketLeft, held: thread);
 
     const step = [LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.altLeft];
-    await press(tester, LogicalKeyboardKey.arrowRight, held: step);
+    await press(tester, .arrowRight, held: step);
     expect(bar(tester), ['[Plan]', 'Notes', 'Fix login']);
-    await press(tester, LogicalKeyboardKey.arrowLeft, held: step);
+    await press(tester, .arrowLeft, held: step);
     expect(bar(tester), ['Plan', 'Notes', '[Fix login]']);
-  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+  }, variant: TargetPlatformVariant.only(.macOS));
 
   testWidgets('dragging a tab moves it', (tester) async {
     await show(tester, ['Plan', 'Notes', 'Ideas']);
@@ -839,7 +806,7 @@ void main() {
     await commandTap(tester, row('Ideas'));
     final drag = await tester.startGesture(
       tester.getCenter(tab('Plan')),
-      kind: PointerDeviceKind.mouse,
+      kind: .mouse,
     );
     for (var step = 0; step < 10; step++) {
       await drag.moveBy(const Offset(WsMetrics.widthTab / 5, 0));
@@ -852,7 +819,7 @@ void main() {
       for (final title in ['Notes', 'Ideas', 'Plan'])
         tester.getCenter(tab(title)).dx,
     ], isSorted);
-  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+  }, variant: TargetPlatformVariant.only(.macOS));
 
   testWidgets('the keyboard reaches the bar, moves through it, closes a tab '
       'and stays on the bar', (tester) async {
@@ -865,26 +832,22 @@ void main() {
       null => null,
     };
     for (var press = 0; press < 60 && focused() != 'Ideas'; press++) {
-      await key(tester, LogicalKeyboardKey.tab);
+      await key(tester, .tab);
     }
     expect(focused(), 'Ideas');
-    await key(tester, LogicalKeyboardKey.arrowLeft);
+    await key(tester, .arrowLeft);
     expect((focused(), bar(tester).last), ('Notes', '[Ideas]'));
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
     expect((focused(), bar(tester)[1]), ('Notes', '[Notes]'));
-    await key(tester, LogicalKeyboardKey.backspace);
+    await key(tester, .backspace);
     expect(bar(tester), ['Plan', '[Ideas]']);
     expect(focused(), 'Ideas');
-    await press(
-      tester,
-      LogicalKeyboardKey.arrowLeft,
-      held: [LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.shiftLeft],
-    );
+    await press(tester, .arrowLeft, held: [.metaLeft, .shiftLeft]);
     expect(
       tester.getCenter(tab('Ideas')).dx,
       lessThan(tester.getCenter(tab('Plan')).dx),
     );
-  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+  }, variant: TargetPlatformVariant.only(.macOS));
 
   testWidgets('a screen reader finds a tab bar with named tabs, the selected '
       'one marked, and a Close on each', (tester) async {
@@ -903,7 +866,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(bar(tester), ['[Plan]']);
     semantics.dispose();
-  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+  }, variant: TargetPlatformVariant.only(.macOS));
 
   testWidgets('many tabs shrink, then scroll, with the selected one in view', (
     tester,
@@ -920,11 +883,7 @@ void main() {
     final strip = tester.getRect(find.byType(TabStrip));
     Rect of(String title) => tester.getRect(tab(title));
     expect(strip.contains(of('Page 19').center), isTrue);
-    await press(
-      tester,
-      LogicalKeyboardKey.arrowRight,
-      held: [LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.altLeft],
-    );
+    await press(tester, .arrowRight, held: [.metaLeft, .altLeft]);
     expect(bar(tester).first, '[Page 0]');
     expect(strip.contains(of('Page 0').center), isTrue);
   });

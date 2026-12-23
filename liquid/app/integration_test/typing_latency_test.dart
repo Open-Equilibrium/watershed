@@ -1,16 +1,12 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
-import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_io.dart'
-    show ExternalLibrary;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:liquid/src/rust/api/replica.dart';
 import 'package:liquid/src/rust/api/section.dart';
-import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/rust/frb_generated.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/page_view.dart';
@@ -25,14 +21,14 @@ const _keystrokes = 300;
 
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
-  binding.framePolicy = LiveTestWidgetsFlutterBindingFramePolicy.fullyLive;
+  binding.framePolicy = .fullyLive;
 
   testWidgets('typing in a long Page and in a long Section', (tester) async {
     preventAppNap();
     tester.testTextInput.register();
     final stem = RustLib.kDefaultExternalLibraryLoaderConfig.stem;
     await RustLib.init(
-      externalLibrary: ExternalLibrary.open(
+      externalLibrary: .open(
         '@executable_path/../Frameworks/$stem.framework/$stem',
       ),
     );
@@ -72,17 +68,12 @@ Future<Map<String, Object>> _typed(
   String? after;
   for (var index = 0; index < sections; index++) {
     final added = await state.apply(
-      mutation(
-        BridgeMutationKind.addSection,
-        page: open.page,
-        after: after,
-        text: '',
-      ),
+      mutation(.addSection, page: open.page, after: after, text: ''),
     );
     after = added.view;
     await state.apply(
       mutation(
-        BridgeMutationKind.editSection,
+        .editSection,
         page: open.page,
         block: added.block,
         edits: _filled(paragraphs),
@@ -91,7 +82,7 @@ Future<Map<String, Object>> _typed(
   }
   await tester.pumpWidget(
     MaterialApp(
-      theme: liquidTheme(Brightness.light),
+      theme: liquidTheme(.light),
       home: Scaffold(
         body: WorkspacePage(state: state, open: open),
       ),

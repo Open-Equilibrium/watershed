@@ -12,23 +12,17 @@ import '../theme/tokens.g.dart';
 
 const _limit = 50;
 
-class FilePicker extends StatefulWidget {
-  const FilePicker({
-    super.key,
-    required this.git,
-    required this.onOpen,
-    required this.onClose,
-  });
-
-  final GitBackend git;
-  final ValueChanged<String> onOpen;
-  final VoidCallback onClose;
-
+class const FilePicker({
+  super.key,
+  required final GitBackend git,
+  required final ValueChanged<String> onOpen,
+  required final VoidCallback onClose,
+}) extends StatefulWidget {
   @override
   State<FilePicker> createState() => _FilePickerState();
 }
 
-class _FilePickerState extends State<FilePicker> {
+class _FilePickerState() extends State<FilePicker> {
   final _text = TextEditingController();
   List<BridgePathEntry> _found = const [];
   bool _searching = true;
@@ -92,9 +86,9 @@ class _FilePickerState extends State<FilePicker> {
     final ws = context.ws;
     return LargeDialog(
       onClose: widget.onClose,
-      alignment: Alignment.topCenter,
+      alignment: .topCenter,
       child: Padding(
-        padding: const EdgeInsets.only(top: 96),
+        padding: const .only(top: 96),
         child: Focus(
           onKeyEvent: (node, event) => _choices.key(event),
           child: FloatingPanel(
@@ -102,16 +96,14 @@ class _FilePickerState extends State<FilePicker> {
             width: 560,
             constraints: const BoxConstraints(maxHeight: 520),
             child: Material(
-              type: MaterialType.transparency,
+              type: .transparency,
               child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: .min,
+                crossAxisAlignment: .stretch,
                 children: [
                   Container(
                     height: 48,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: WsMetrics.space3,
-                    ),
+                    padding: const .symmetric(horizontal: WsMetrics.space3),
                     decoration: ruledBox(ws),
                     child: Row(
                       children: [
@@ -131,7 +123,7 @@ class _FilePickerState extends State<FilePicker> {
                               fontSize: WsMetrics.fsProse,
                               color: ws.text,
                             ),
-                            decoration: InputDecoration.collapsed(
+                            decoration: .collapsed(
                               hintText: 'Search files…',
                               hintStyle: TextStyle(color: ws.textFaint),
                             ),
@@ -142,10 +134,10 @@ class _FilePickerState extends State<FilePicker> {
                   ),
                   if (_found.isEmpty)
                     Padding(
-                      padding: const EdgeInsets.all(WsMetrics.space4),
+                      padding: const .all(WsMetrics.space4),
                       child: Text(
                         _message(),
-                        textAlign: TextAlign.center,
+                        textAlign: .center,
                         style: TextStyle(color: ws.textMuted),
                       ),
                     )
@@ -154,7 +146,7 @@ class _FilePickerState extends State<FilePicker> {
                       child: _choices.menu((index, take) {
                         final path = _found[index].path;
                         final slash = path.lastIndexOf('/');
-                        return MenuRow.custom(
+                        return .custom(
                           leading: Icon(
                             LucideIcons.file,
                             size: WsMetrics.iconMd,
@@ -163,7 +155,7 @@ class _FilePickerState extends State<FilePicker> {
                           child: Text(
                             path.substring(slash + 1),
                             maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                            overflow: .ellipsis,
                           ),
                           trailing: slash < 0
                               ? null
@@ -171,7 +163,7 @@ class _FilePickerState extends State<FilePicker> {
                                   child: Text(
                                     path.substring(0, slash),
                                     maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
+                                    overflow: .ellipsis,
                                     style: smallStyle(ws.textFaint),
                                   ),
                                 ),

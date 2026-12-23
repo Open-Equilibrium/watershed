@@ -2,8 +2,7 @@ part of 'rich_draft.dart';
 
 extension on RichDraft {
   bool _hidden(int line) =>
-      (kinds[line].kind == LineKind.opening ||
-          kinds[line].kind == LineKind.closing) &&
+      (kinds[line].kind == .opening || kinds[line].kind == .closing) &&
       kinds.blockAt(line) != null;
 
   TextRange? _aboveNext(TextSelection selection, String typed) {
@@ -65,7 +64,7 @@ extension on RichDraft {
         text: old.text.replaceRange(replaced.start, replaced.end, typed),
         selection: next.composing.isValid
             ? next.selection
-            : TextSelection.collapsed(offset: replaced.start + typed.length),
+            : .collapsed(offset: replaced.start + typed.length),
       ),
     );
   }

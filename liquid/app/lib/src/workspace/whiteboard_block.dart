@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -30,20 +29,19 @@ const documentHeight = 560.0;
 
 Size _sizeOf(GlobalKey key) => switch (key.currentContext?.findRenderObject()) {
   final RenderBox box when box.hasSize => box.size,
-  _ => Size.zero,
+  _ => .zero,
 };
 
-class BlankLineInk extends StatefulWidget {
-  const BlankLineInk({super.key, required this.views, required this.child});
-
-  final PageViews views;
-  final Widget child;
-
+class const BlankLineInk({
+  super.key,
+  required final PageViews views,
+  required final Widget child,
+}) extends StatefulWidget {
   @override
   State<BlankLineInk> createState() => _BlankLineInkState();
 }
 
-class _BlankLineInkState extends State<BlankLineInk> {
+class _BlankLineInkState() extends State<BlankLineInk> {
   final _ink = <InkPoint>[];
   int? _pointer;
 
@@ -54,7 +52,7 @@ class _BlankLineInkState extends State<BlankLineInk> {
   );
 
   void _down(PointerDownEvent event) {
-    if (event.kind != PointerDeviceKind.stylus || _pointer != null) return;
+    if (event.kind != .stylus || _pointer != null) return;
     _pointer = event.pointer;
     _ink
       ..clear()
@@ -80,25 +78,21 @@ class _BlankLineInkState extends State<BlankLineInk> {
     views.focusBlock.value = id;
     try {
       final added = await views.write(
-        mutation(
-          BridgeMutationKind.addWhiteboardBlock,
-          page: views.page,
-          id: id,
-        ),
+        mutation(.addWhiteboardBlock, page: views.page, id: id),
         const [],
       );
       final block = added.block;
       if (block == null) return;
       await views.write(
         mutation(
-          BridgeMutationKind.editDrawing,
+          .editDrawing,
           page: views.page,
           block: block,
           drawing: BridgeDrawingEdit(
             add: inkStrokes(
               ink,
-              color: boardTools.colorOf(BoardTool.pen),
-              width: boardTools.widthOf(BoardTool.pen),
+              color: boardTools.colorOf(.pen),
+              width: boardTools.widthOf(.pen),
               pen: boardTools.pen,
             ),
             change: const [],
@@ -122,12 +116,11 @@ class _BlankLineInkState extends State<BlankLineInk> {
   );
 }
 
-class WhiteboardBlock extends StatelessWidget {
-  const WhiteboardBlock({super.key, required this.views, required this.view});
-
-  final PageViews views;
-  final BridgeView view;
-
+class const WhiteboardBlock({
+  super.key,
+  required final PageViews views,
+  required final BridgeView view,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => DrawingFrame(
     views: views,
@@ -137,35 +130,21 @@ class WhiteboardBlock extends StatelessWidget {
   );
 }
 
-class DrawingFrame extends StatefulWidget {
-  const DrawingFrame({
-    super.key,
-    required this.views,
-    required this.view,
-    required this.name,
-    required this.height,
-    this.buttons = const [],
-    this.framed = true,
-    this.bar = true,
-  });
-
-  final PageViews views;
-  final BridgeView view;
-
-  final String name;
-  final double height;
-
-  final List<Widget> buttons;
-
-  final bool framed;
-
-  final bool bar;
-
+class const DrawingFrame({
+  super.key,
+  required final PageViews views,
+  required final BridgeView view,
+  required final String name,
+  required final double height,
+  final List<Widget> buttons = const [],
+  final bool framed = true,
+  final bool bar = true,
+}) extends StatefulWidget {
   @override
   State<DrawingFrame> createState() => _DrawingFrameState();
 }
 
-class _DrawingFrameState extends State<DrawingFrame> implements CellDrop {
+class _DrawingFrameState() extends State<DrawingFrame> implements CellDrop {
   late final BoardController _board = widget.views.boardFor(widget.view);
   final _focus = FocusNode(debugLabel: 'Drawing');
   final _surface = GlobalKey<BoardSurfaceState>();
@@ -198,7 +177,7 @@ class _DrawingFrameState extends State<DrawingFrame> implements CellDrop {
   void _takeFocus() {
     if (!mounted || widget.views.focusBlock.value != widget.view.id) return;
     widget.views.focusBlock.value = null;
-    boardTools.tool = BoardTool.pen;
+    boardTools.tool = .pen;
     _focus.requestFocus();
   }
 
@@ -216,7 +195,7 @@ class _DrawingFrameState extends State<DrawingFrame> implements CellDrop {
   bool hover(Offset global) {
     final box = _canvasBox;
     return box != null &&
-        (box.localToGlobal(Offset.zero) & box.size).contains(global);
+        (box.localToGlobal(.zero) & box.size).contains(global);
   }
 
   @override
@@ -260,8 +239,7 @@ class _DrawingFrameState extends State<DrawingFrame> implements CellDrop {
       },
       child: Focus(
         focusNode: _focus,
-        onKeyEvent: (_, event) =>
-            _surface.currentState?.key(event) ?? KeyEventResult.ignored,
+        onKeyEvent: (_, event) => _surface.currentState?.key(event) ?? .ignored,
         child: MouseRegion(
           onEnter: (_) => setState(() => _hovered = true),
           onExit: (_) => setState(() => _hovered = false),
@@ -269,7 +247,7 @@ class _DrawingFrameState extends State<DrawingFrame> implements CellDrop {
             key: _frame,
             height: widget.height,
             margin: widget.framed
-                ? const EdgeInsets.symmetric(vertical: WsMetrics.space1)
+                ? const .symmetric(vertical: WsMetrics.space1)
                 : null,
             decoration: widget.framed
                 ? roundedBox(
@@ -278,14 +256,12 @@ class _DrawingFrameState extends State<DrawingFrame> implements CellDrop {
                     width: focused ? 1.5 : 1,
                   )
                 : BoxDecoration(
-                    border: focused
-                        ? Border.all(color: ws.accent, width: 1.5)
-                        : null,
+                    border: focused ? .all(color: ws.accent, width: 1.5) : null,
                   ),
-            clipBehavior: widget.framed ? Clip.antiAlias : Clip.none,
+            clipBehavior: widget.framed ? .antiAlias : .none,
             child: Stack(
               key: Key(name),
-              clipBehavior: Clip.none,
+              clipBehavior: .none,
               children: [
                 Positioned.fill(
                   child: BoardSurface(
@@ -390,24 +366,22 @@ void followPages(BoardController board, Size size) {
   board.showPages(shown.first, shown.last + 3 - shown.first);
 }
 
-class PageCounter extends StatelessWidget {
-  const PageCounter({super.key, required this.board, required this.size});
-
-  final BoardController board;
-
-  final Size Function() size;
-
+class const PageCounter({
+  super.key,
+  required final BoardController board,
+  required final Size Function() size,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return ListenableBuilder(
       listenable: board,
       builder: (context, _) {
-        final middle = board.toBoard(size().center(Offset.zero));
+        final middle = board.toBoard(size().center(.zero));
         final page = board.pages?.pageNear(middle) ?? 0;
         return FloatingPanel(
           key: const Key('page counter'),
-          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+          padding: const .symmetric(horizontal: 9, vertical: 3),
           child: Text(
             '${page + 1} / ${board.sheets.length}',
             style: smallStyle(ws.textMuted),
@@ -418,17 +392,16 @@ class PageCounter extends StatelessWidget {
   }
 }
 
-class DrawingFullScreen extends StatefulWidget {
-  const DrawingFullScreen({super.key, required this.views, required this.view});
-
-  final PageViews views;
-  final BridgeView view;
-
+class const DrawingFullScreen({
+  super.key,
+  required final PageViews views,
+  required final BridgeView view,
+}) extends StatefulWidget {
   @override
   State<DrawingFullScreen> createState() => _DrawingFullScreenState();
 }
 
-class _DrawingFullScreenState extends State<DrawingFullScreen> {
+class _DrawingFullScreenState() extends State<DrawingFullScreen> {
   late final BoardController _board = widget.views.boardFor(widget.view);
   final _focus = FocusNode(debugLabel: 'Drawing full screen');
   final _surface = GlobalKey<BoardSurfaceState>();
@@ -491,15 +464,15 @@ class _DrawingFullScreenState extends State<DrawingFullScreen> {
   KeyEventResult _key(KeyEvent event) {
     if (_board.paged && event is! KeyUpEvent && !textFieldFocused) {
       switch (event.logicalKey) {
-        case LogicalKeyboardKey.arrowDown:
+        case .arrowDown:
           _show(_page() + 1);
-          return KeyEventResult.handled;
-        case LogicalKeyboardKey.arrowUp:
+          return .handled;
+        case .arrowUp:
           _show(_page() - 1);
-          return KeyEventResult.handled;
+          return .handled;
       }
     }
-    return _surface.currentState?.key(event) ?? KeyEventResult.ignored;
+    return _surface.currentState?.key(event) ?? .ignored;
   }
 
   @override
@@ -513,11 +486,11 @@ class _DrawingFullScreenState extends State<DrawingFullScreen> {
         key: const Key('whiteboard full'),
         color: paged ? ws.subtle : ws.card,
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: .stretch,
           children: [
             Container(
               height: WsMetrics.rowHeader,
-              padding: const EdgeInsets.only(
+              padding: const .only(
                 left: WsMetrics.space6,
                 right: WsMetrics.space4,
               ),
@@ -534,7 +507,7 @@ class _DrawingFullScreenState extends State<DrawingFullScreen> {
                     child: Text(
                       _board.title,
                       maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      overflow: .ellipsis,
                       style: compactStyle(ws.text, WsMetrics.fwMedium),
                     ),
                   ),

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/capabilities/area_page.dart';
 import 'package:liquid/src/capabilities/area_state.dart';
@@ -77,16 +76,16 @@ void main() {
       toggled(false),
     );
 
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
-    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.sendKeyEvent(.arrowDown);
+    await tester.sendKeyEvent(.arrowUp);
+    await tester.sendKeyEvent(.space);
     await tester.pumpAndSettle();
     expect(kit.api.calls.last, startsWith('on '));
     expect(
       tester.getSemantics(find.bySemanticsLabel('linear in Hiring')),
       toggled(true),
     );
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.sendKeyEvent(.escape);
     await tester.pumpAndSettle();
     expectNone(find.bySemanticsLabel('linear in Hiring'));
     expect(_focused(), 'Sets');
@@ -233,7 +232,7 @@ void main() {
   ) async {
     await tester.pumpWidget(
       MaterialApp(
-        theme: liquidTheme(Brightness.light),
+        theme: liquidTheme(.light),
         home: Align(
           child: SizedBox(
             width: 360,

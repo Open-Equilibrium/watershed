@@ -22,7 +22,7 @@ extension SessionPastedKeys on ThreadSession {
             .storePastedKey(key.thread, pasted.value);
         if (file == null) {
           _state.notify(
-            NoticeLevel.error,
+            .error,
             'This agent host cannot store keys. Update it, remove the key or '
             'paste it as is.',
           );
@@ -31,7 +31,7 @@ extension SessionPastedKeys on ThreadSession {
         files[pasted] = file;
       }
     } on Object catch (_) {
-      _state.notify(NoticeLevel.error, 'Could not secure all keys. Try again.');
+      _state.notify(.error, 'Could not secure all keys. Try again.');
     }
     keys.saving = false;
     if (this.environment != environment) return;

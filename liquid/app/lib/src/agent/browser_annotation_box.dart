@@ -15,33 +15,22 @@ import 'key_pastes.dart';
 const _boxWidth = 352.0;
 const browserAnnotationArmDelay = Duration(milliseconds: 300);
 
-class BrowserAnnotationBox extends StatefulWidget {
-  const BrowserAnnotationBox({
-    super.key,
-    required this.elements,
-    required this.targets,
-    this.capturing = false,
-    this.style = const {},
-    this.onStyle,
-    required this.onAttach,
-    required this.onSend,
-    required this.onCancel,
-  });
-
-  final List<BridgePreviewElement> elements;
-  final BrowserPickTargets targets;
-  final bool capturing;
-  final Map<String, String> style;
-  final BrowserStyleEdit? onStyle;
-  final ValueChanged<String> onAttach;
-  final ValueChanged<String> onSend;
-  final VoidCallback onCancel;
-
+class const BrowserAnnotationBox({
+  super.key,
+  required final List<BridgePreviewElement> elements,
+  required final BrowserPickTargets targets,
+  final bool capturing = false,
+  final Map<String, String> style = const {},
+  final BrowserStyleEdit? onStyle,
+  required final ValueChanged<String> onAttach,
+  required final ValueChanged<String> onSend,
+  required final VoidCallback onCancel,
+}) extends StatefulWidget {
   @override
   State<BrowserAnnotationBox> createState() => _BrowserAnnotationBoxState();
 }
 
-class _BrowserAnnotationBoxState extends State<BrowserAnnotationBox> {
+class _BrowserAnnotationBoxState() extends State<BrowserAnnotationBox> {
   final _comment = TextEditingController();
   final _commentFocus = FocusNode(debugLabel: 'browser annotation comment');
   Timer? _arming;
@@ -93,25 +82,25 @@ class _BrowserAnnotationBoxState extends State<BrowserAnnotationBox> {
     final ws = context.ws;
     return CallbackShortcuts(
       bindings: {
-        const SingleActivator(LogicalKeyboardKey.enter): _attach,
-        const SingleActivator(LogicalKeyboardKey.enter, meta: true): _send,
-        const SingleActivator(LogicalKeyboardKey.enter, control: true): _send,
-        const SingleActivator(LogicalKeyboardKey.escape): widget.onCancel,
+        const SingleActivator(.enter): _attach,
+        const SingleActivator(.enter, meta: true): _send,
+        const SingleActivator(.enter, control: true): _send,
+        const SingleActivator(.escape): widget.onCancel,
       },
       child: Container(
         key: const Key('browser annotation box'),
         width: _boxWidth,
-        padding: const EdgeInsets.all(WsMetrics.space3),
+        padding: const .all(WsMetrics.space3),
         decoration: roundedBox(ws.surface, border: ws.border),
         child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: .min,
+          crossAxisAlignment: .stretch,
           children: [
             ConstrainedBox(
               constraints: const BoxConstraints(maxHeight: 120),
               child: SingleChildScrollView(
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  crossAxisAlignment: .stretch,
                   children: [
                     for (final element in widget.elements)
                       _ElementRow(element: element),
@@ -129,7 +118,7 @@ class _BrowserAnnotationBoxState extends State<BrowserAnnotationBox> {
               ),
             ),
             Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: .start,
               children: [
                 LiquidIconButton(
                   icon: LucideIcons.slidersHorizontal,
@@ -158,7 +147,7 @@ class _BrowserAnnotationBoxState extends State<BrowserAnnotationBox> {
                     widget.onStyle?.call(property, value),
               ),
             Align(
-              alignment: Alignment.centerRight,
+              alignment: .centerRight,
               child: Tooltip(
                 message: 'Attach annotation and screenshot (Enter). Send with Cmd/Ctrl+Enter.',
                 child: PrimaryButton(
@@ -189,22 +178,19 @@ class _BrowserAnnotationBoxState extends State<BrowserAnnotationBox> {
       decoration: const InputDecoration(
         hintText: 'Describe the change…',
         isDense: true,
-        border: InputBorder.none,
+        border: .none,
       ),
     ),
   );
 }
 
-class _ElementRow extends StatelessWidget {
-  const _ElementRow({required this.element});
-
-  final BridgePreviewElement element;
-
+class const _ElementRow({required final BridgePreviewElement element})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Padding(
-      padding: const EdgeInsets.only(bottom: WsMetrics.space1),
+      padding: const .only(bottom: WsMetrics.space1),
       child: Row(
         children: [
           Text(element.tagName, style: monoStyle(context, color: ws.textMuted)),
@@ -213,7 +199,7 @@ class _ElementRow extends StatelessWidget {
             child: Text(
               browserExcerpt(element.htmlPreview),
               maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+              overflow: .ellipsis,
               style: TextStyle(color: ws.text),
             ),
           ),
@@ -223,21 +209,16 @@ class _ElementRow extends StatelessWidget {
   }
 }
 
-class BrowserAnnotationTools extends StatelessWidget {
-  const BrowserAnnotationTools({
-    super.key,
-    required this.tool,
-    required this.onTool,
-  });
-
-  final BrowserPickTool tool;
-  final ValueChanged<BrowserPickTool> onTool;
-
+class const BrowserAnnotationTools({
+  super.key,
+  required final BrowserPickTool tool,
+  required final ValueChanged<BrowserPickTool> onTool,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => FloatingPanel(
-    padding: const EdgeInsets.all(WsMetrics.space1),
+    padding: const .all(WsMetrics.space1),
     child: Row(
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: .min,
       children: [
         for (final candidate in BrowserPickTool.values)
           Tooltip(

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/settings/projects_pane.dart';
 import 'package:liquid/src/workspace/document_find.dart';
@@ -22,9 +21,7 @@ void main() {
     tester,
     root: root,
     size: const Size(1600, 1200),
-    transcript: [
-      chatItem(item(1, BridgeItemKind.userMessage), 1, 'the login fails'),
-    ],
+    transcript: [chatItem(item(1, .userMessage), 1, 'the login fails')],
     threads: [thread],
     prepare: (host) => host.threadRoots = {'thread-1': root},
   );

@@ -34,13 +34,13 @@ BridgeToolUse _use(
 );
 
 BridgeToolUse _edits(String path, [BridgeFileOperation? operation]) =>
-    _use(BridgeToolAction.edit, files: [path], operation: operation);
+    _use(.edit, files: [path], operation: operation);
 
 BridgeToolUse _t3(String tool, {String? act}) =>
-    _use(BridgeToolAction.other, tool: 'mcp__t3-code__$tool', act: act);
+    _use(.other, tool: 'mcp__t3-code__$tool', act: act);
 
 const _command = BridgeToolUse(
-  action: BridgeToolAction.command,
+  action: .command,
   files: [],
   program: 'npm',
   integration: false,
@@ -57,13 +57,13 @@ BridgeItem _step(
   bool declined = false,
 }) => item(
   id ?? _ids++,
-  used.action == BridgeToolAction.command
-      ? BridgeItemKind.commandExecution
-      : used.action == BridgeToolAction.edit
-      ? BridgeItemKind.fileChange
-      : BridgeItemKind.dynamicToolCall,
+  used.action == .command
+      ? .commandExecution
+      : used.action == .edit
+      ? .fileChange
+      : .dynamicToolCall,
   tool: used.tool,
-  target: used.action == BridgeToolAction.command ? 'npm test --all' : null,
+  target: used.action == .command ? 'npm test --all' : null,
   used: used,
   ended: ended,
   failed: failed,
@@ -101,22 +101,16 @@ void main() {
       (_step(_edits('a.dart', edit), failed: true), 'Failed to edit a.dart'),
       (_step(_edits('a.dart', edit), declined: true), 'Declined · a.dart'),
       (_step(_edits('a.dart')), 'Changed 1 file'),
+      (_step(_use(.read, files: ['$acmeRoot/a', 'b', 'c'])), 'Read a +2 more'),
+      (_step(_use(.read)), 'Read file'),
       (
-        _step(_use(BridgeToolAction.read, files: ['$acmeRoot/a', 'b', 'c'])),
-        'Read a +2 more',
-      ),
-      (_step(_use(BridgeToolAction.read)), 'Read file'),
-      (
-        _step(_use(BridgeToolAction.codeSearch, label: 'Searched x in lib')),
+        _step(_use(.codeSearch, label: 'Searched x in lib')),
         'Searched x in lib',
       ),
       (_step(_command), 'npm test --all'),
-      (_step(_use(BridgeToolAction.command, label: 'Run tests')), 'Run tests'),
+      (_step(_use(.command, label: 'Run tests')), 'Run tests'),
       (
-        _step(
-          _use(BridgeToolAction.command, label: 'Run tests'),
-          stopped: true,
-        ),
+        _step(_use(.command, label: 'Run tests'), stopped: true),
         'Stopped · Run tests',
       ),
       (_step(_t3('delegate_task')), 'Delegated a child task'),
@@ -124,25 +118,22 @@ void main() {
         _step(_t3('preview_act', act: 'click'), failed: true),
         'Failed to click in the preview browser',
       ),
-      (
-        _step(_use(BridgeToolAction.other, label: 'resize image completed')),
-        'Resize image',
-      ),
+      (_step(_use(.other, label: 'resize image completed')), 'Resize image'),
     ]) {
       await show(tester, [step]);
       expectOne(find.text(label));
     }
     await show(tester, [
-      item(7, BridgeItemKind.dynamicToolCall, tool: 'later kind', ended: true),
+      item(7, .dynamicToolCall, tool: 'later kind', ended: true),
     ]);
     expectOne(find.text('Later kind'));
   });
 
   testWidgets('a group sums up its steps: the two that matter most, then a '
       'count of the rest', (tester) async {
-    final read = _use(BridgeToolAction.read, files: ['a.dart']);
+    final read = _use(.read, files: ['a.dart']);
     final docs = _use(
-      BridgeToolAction.other,
+      .other,
       label: 'Find page',
       source: 'Notion',
       integration: true,
@@ -158,7 +149,7 @@ void main() {
           _step(read),
           _step(_command),
           _step(_edits('a.dart')),
-          _step(_use(BridgeToolAction.webSearch, label: 'x')),
+          _step(_use(.webSearch, label: 'x')),
         ],
         'Ran 1 command, changed 1 file, and performed 2 other actions',
         LucideIcons.hammer,
@@ -202,7 +193,7 @@ void main() {
     );
     expectOne(find.text('Planning the tests'));
     await chat.emit(
-      BridgeEventKind.itemStarted,
+      .itemStarted,
       turn: 1,
       item: _step(_command, id: 90, ended: false),
     );
@@ -215,7 +206,7 @@ void main() {
     await tap(tester, _group);
 
     await chat.emit(
-      BridgeEventKind.itemCompleted,
+      .itemCompleted,
       turn: 1,
       item: _step(_command, id: 90, failed: true),
     );
@@ -223,11 +214,7 @@ void main() {
     expectOne(find.text('Thinking'));
 
     await chat.setTurns([turnOf(1)]);
-    await chat.emit(
-      BridgeEventKind.itemStarted,
-      turn: 1,
-      item: item(95, BridgeItemKind.assistantMessage),
-    );
+    await chat.emit(.itemStarted, turn: 1, item: item(95, .assistantMessage));
     expectNone(find.text('Thinking'));
   });
 
@@ -235,11 +222,7 @@ void main() {
       'it waits for an answer or writes its reply', (tester) async {
     final chat = await show(tester, const [], running: true);
     expectOne(find.text('Thinking'));
-    await chat.emit(
-      BridgeEventKind.itemStarted,
-      turn: 1,
-      item: item(95, BridgeItemKind.assistantMessage),
-    );
+    await chat.emit(.itemStarted, turn: 1, item: item(95, .assistantMessage));
     expectNone(find.text('Thinking'));
     await show(tester, const [], running: true, requests: [approvalOf('a1')]);
     expectNone(find.text('Thinking'));

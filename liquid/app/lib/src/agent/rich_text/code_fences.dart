@@ -9,7 +9,7 @@ extension CodeFences on MarkdownLines {
     final block = codeAt(line);
     if (block == null) return null;
     final (:first, :last) = block;
-    final closed = this[last].kind == LineKind.closing;
+    final closed = this[last].kind == .closing;
     final code = last - first - (closed ? 1 : 0);
     return code == 0 ? null : (first: first, last: last, closed: closed);
   }

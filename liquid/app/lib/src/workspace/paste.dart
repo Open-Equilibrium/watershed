@@ -4,33 +4,16 @@ import 'package:flutter/services.dart';
 
 import 'language_picker.dart';
 
-class Pasted {
-  const Pasted({
-    this.files = const [],
-    this.image,
-    this.code,
-    this.language = '',
-    this.text,
-    this.linkTitle,
-    this.html,
-    this.change,
-  });
-
-  final List<String> files;
-
-  final Uint8List? image;
-
-  final String? code;
-  final String language;
-
-  final String? text;
-
-  final String? linkTitle;
-
-  final String? html;
-
-  final int? change;
-}
+class const Pasted({
+  final List<String> files = const [],
+  final Uint8List? image,
+  final String? code,
+  final String language = '',
+  final String? text,
+  final String? linkTitle,
+  final String? html,
+  final int? change,
+});
 
 Future<void> Function(String text) writeClipboard = (text) =>
     Clipboard.setData(ClipboardData(text: text));
@@ -61,7 +44,7 @@ bool isPlainPaste(KeyEvent event) => _pastes(event, shift: true);
 
 bool _pastes(KeyEvent event, {required bool shift}) {
   final keys = HardwareKeyboard.instance;
-  return event.logicalKey == LogicalKeyboardKey.keyV &&
+  return event.logicalKey == .keyV &&
       keys.isMetaPressed &&
       keys.isShiftPressed == shift &&
       !keys.isControlPressed &&

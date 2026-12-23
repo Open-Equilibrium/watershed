@@ -20,32 +20,20 @@ import 'reply_chip.dart';
 bool asksQuestions(BridgeRequest? request) =>
     request != null && request.approval == null;
 
-class ActionArea extends StatefulWidget {
-  const ActionArea({
-    super.key,
-    required this.state,
-    required this.composer,
-    this.composerFocus,
-    this.chatSettings,
-    this.shown,
-    this.openFile,
-  });
-
-  final SessionState state;
-  final TextEditingController composer;
-  final FocusNode? composerFocus;
-
-  final ChatSettingsController? chatSettings;
-
-  final bool Function()? shown;
-
-  final ValueChanged<String>? openFile;
-
+class const ActionArea({
+  super.key,
+  required final SessionState state,
+  required final TextEditingController composer,
+  final FocusNode? composerFocus,
+  final ChatSettingsController? chatSettings,
+  final bool Function()? shown,
+  final ValueChanged<String>? openFile,
+}) extends StatefulWidget {
   @override
   State<ActionArea> createState() => _ActionAreaState();
 }
 
-class _ActionAreaState extends State<ActionArea> with Listening {
+class _ActionAreaState() extends State<ActionArea> with Listening {
   bool _questioning = false;
 
   @override
@@ -67,8 +55,8 @@ class _ActionAreaState extends State<ActionArea> with Listening {
   Widget build(BuildContext context) {
     final state = widget.state;
     return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: .min,
+      crossAxisAlignment: .stretch,
       children: [
         _HostReconnecting(state: state),
         ModelStandInNotice(state: state),
@@ -79,7 +67,7 @@ class _ActionAreaState extends State<ActionArea> with Listening {
         ),
         Flexible(
           child: ListenableBuilder(
-            listenable: Listenable.merge([
+            listenable: .merge([
               state.thread.request,
               state.thread.handoff,
               (state.main ?? state).recent,
@@ -128,16 +116,13 @@ class _ActionAreaState extends State<ActionArea> with Listening {
 
 const reconnectWarningGrace = Duration(seconds: 2);
 
-class _HostReconnecting extends StatefulWidget {
-  const _HostReconnecting({required this.state});
-
-  final SessionState state;
-
+class const _HostReconnecting({required final SessionState state})
+    extends StatefulWidget {
   @override
   State<_HostReconnecting> createState() => _HostReconnectingState();
 }
 
-class _HostReconnectingState extends State<_HostReconnecting> with Listening {
+class _HostReconnectingState() extends State<_HostReconnecting> with Listening {
   Timer? _grace;
   bool _elapsed = false;
 
@@ -170,7 +155,7 @@ class _HostReconnectingState extends State<_HostReconnecting> with Listening {
   @override
   Widget build(BuildContext context) => _elapsed
       ? ListenableBuilder(
-          listenable: Listenable.merge([
+          listenable: .merge([
             widget.state.sessionProblem,
             widget.state.thread.hostName,
           ]),
@@ -180,7 +165,7 @@ class _HostReconnectingState extends State<_HostReconnecting> with Listening {
             final label =
                 widget.state.thread.hostName.value ?? 'The agent host';
             return Padding(
-              padding: const EdgeInsets.only(bottom: WsMetrics.space3),
+              padding: const .only(bottom: WsMetrics.space3),
               child: WarningNotice('$label is reconnecting. $problem'),
             );
           },

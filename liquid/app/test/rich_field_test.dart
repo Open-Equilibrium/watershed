@@ -33,10 +33,7 @@ const _marks = {
   'ⓔ': LogicalKeyboardKey.keyE,
 };
 
-class _Bench {
-  _Bench(this.tester);
-
-  final WidgetTester tester;
+class _Bench(final WidgetTester tester) {
   final focus = FocusNode();
   final field = GlobalKey<RichFieldState>();
   var history = LineHistory(together: const Duration(seconds: 1), byKind: true);
@@ -48,15 +45,15 @@ class _Bench {
   );
 
   Future<void> show(String marked) async {
-    text = CitationText.fromValue(_valueOf(marked), onOpen: (_) {});
+    text = .fromValue(_valueOf(marked), onOpen: (_) {});
     final shown = text;
     addTearDown(shown.dispose);
     await tester.pumpWidget(
       MaterialApp(
-        theme: liquidTheme(Brightness.light),
+        theme: liquidTheme(.light),
         home: Scaffold(
           body: Align(
-            alignment: Alignment.topLeft,
+            alignment: .topLeft,
             child: SizedBox(
               width: 500,
               height: 400,
@@ -64,8 +61,8 @@ class _Bench {
                 canRequestFocus: false,
                 onKeyEvent: (_, event) =>
                     field.currentState?.key(event) ?? false
-                    ? KeyEventResult.handled
-                    : KeyEventResult.ignored,
+                    ? .handled
+                    : .ignored,
                 child: RichField(
                   key: field,
                   controller: text,
@@ -97,19 +94,17 @@ class _Bench {
     return send(
       TextEditingValue(
         text: selection.textBefore(text) + typed + selection.textAfter(text),
-        selection: TextSelection.collapsed(
-          offset: selection.start + typed.length,
-        ),
+        selection: .collapsed(offset: selection.start + typed.length),
       ),
     );
   }
 
   Future<void> chord(LogicalKeyboardKey key, {bool shift = false}) async {
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-    if (shift) await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyDownEvent(.metaLeft);
+    if (shift) await tester.sendKeyDownEvent(.shiftLeft);
     await tester.sendKeyEvent(key);
-    if (shift) await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    if (shift) await tester.sendKeyUpEvent(.shiftLeft);
+    await tester.sendKeyUpEvent(.metaLeft);
     await tester.pump();
   }
 
@@ -120,9 +115,9 @@ class _Bench {
       } else if (_marks[char] case final key?) {
         await chord(key);
       } else if (char == '⇤') {
-        await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
-        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-        await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.sendKeyDownEvent(.shiftLeft);
+        await tester.sendKeyEvent(.tab);
+        await tester.sendKeyUpEvent(.shiftLeft);
       } else {
         await insert(char);
       }
@@ -134,10 +129,9 @@ class _Bench {
     final read = readClipboard;
     addTearDown(() => readClipboard = read);
     readClipboard = () async => Pasted(text: plain, html: html);
-    Future<void> invoke() async => await (Actions.invoke(
-      focus.context!,
-      const PasteTextIntent(SelectionChangedCause.keyboard),
-    ) as Future<void>?);
+    Future<void> invoke() async =>
+        await (Actions.invoke(focus.context!, const PasteTextIntent(.keyboard))
+            as Future<void>?);
     if (asPlain) {
       const held = [LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.shiftLeft];
       for (final key in held) {
@@ -145,9 +139,9 @@ class _Bench {
       }
       keys.pastesPlain(
         const KeyDownEvent(
-          physicalKey: PhysicalKeyboardKey.keyV,
-          logicalKey: LogicalKeyboardKey.keyV,
-          timeStamp: Duration.zero,
+          physicalKey: .keyV,
+          logicalKey: .keyV,
+          timeStamp: .zero,
         ),
       );
       for (final key in held) {
@@ -193,9 +187,7 @@ TextEditingValue _valueOf(String marked) {
   final caret = marked.indexOf('|');
   return TextEditingValue(
     text: marked.replaceFirst('|', ''),
-    selection: TextSelection.collapsed(
-      offset: caret < 0 ? marked.length : caret,
-    ),
+    selection: .collapsed(offset: caret < 0 ? marked.length : caret),
   );
 }
 
@@ -356,7 +348,7 @@ void main() {
           '"$start" + "$pasted"\n  want "$expected"\n  got  "${bench.marked}"',
         );
       }
-      await bench.chord(LogicalKeyboardKey.keyZ);
+      await bench.chord(.keyZ);
       expect(bench.text.text, start.replaceFirst('|', ''));
     }
     expect(wrong, isEmpty, reason: wrong.join('\n'));
@@ -370,7 +362,7 @@ void main() {
     await bench.show('- |');
     await bench.paste('- a\n- b', asPlain: true);
     expect(bench.text.text, '- - a\n- b');
-  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+  }, variant: TargetPlatformVariant.only(.macOS));
 
   testWidgets('an item is drawn further in than the one it belongs to', (
     tester,
@@ -398,7 +390,7 @@ void main() {
     await bench.show('**bold** and `code`\n# Title\n- one\n[a](https://b.c)|');
     expect(bench.shown, containsAllInOrder(['bold and code', 'Title', '•']));
     expect(bench.shown, contains('[a](https://b.c)'));
-    bench.text.selection = const TextSelection.collapsed(offset: 4);
+    bench.text.selection = const .collapsed(offset: 4);
     await tester.pump();
     expect(bench.shown, contains('**bold** and code'));
   });
@@ -410,27 +402,27 @@ void main() {
     await bench.show('');
     TextEditingValue composed(String text, int from) => TextEditingValue(
       text: text,
-      selection: TextSelection.collapsed(offset: text.length),
+      selection: .collapsed(offset: text.length),
       composing: TextRange(start: from, end: text.length),
     );
     await bench.send(composed('- に', 0));
     await bench.send(composed('- 日本', 0));
     expect(bench.shown, contains('- 日本'));
-    await bench.send(composed('- 日本', 0).copyWith(composing: TextRange.empty));
+    await bench.send(composed('- 日本', 0).copyWith(composing: .empty));
     expect((bench.shown.contains('日本'), bench.text.text), (true, '- 日本'));
 
     await bench.show('**bo|ld**');
     await bench.send(
       const TextEditingValue(
         text: '**bo¨ld**',
-        selection: TextSelection.collapsed(offset: 5),
+        selection: .collapsed(offset: 5),
         composing: TextRange(start: 4, end: 5),
       ),
     );
     await bench.send(
       const TextEditingValue(
         text: '**boöld**',
-        selection: TextSelection.collapsed(offset: 5),
+        selection: .collapsed(offset: 5),
       ),
     );
     expect(bench.marked, '**boö|ld**');
@@ -443,7 +435,7 @@ void main() {
     await bench.show('');
     await bench.type('* a⌫⌫');
     await bench.paste('one\ntwo');
-    Future<void> undo() => bench.chord(LogicalKeyboardKey.keyZ);
+    Future<void> undo() => bench.chord(.keyZ);
     final kept = bench.text.text;
     await undo();
     expect(bench.text.text, '');
@@ -456,13 +448,13 @@ void main() {
     expect(bench.text.text, 'other');
     bench.history = history;
     await bench.show(text);
-    await bench.chord(LogicalKeyboardKey.keyZ, shift: true);
-    await bench.chord(LogicalKeyboardKey.keyZ, shift: true);
+    await bench.chord(.keyZ, shift: true);
+    await bench.chord(.keyZ, shift: true);
     expect(bench.text.text, kept);
     await bench.show('changed elsewhere');
     await undo();
     expect(bench.text.text, 'changed elsewhere');
-  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+  }, variant: TargetPlatformVariant.only(.macOS));
 
   testWidgets('a key is taken out of what comes in before a list, a quote or '
       'code gets it, however it comes in', (tester) async {
@@ -481,9 +473,9 @@ void main() {
           TextEditingValue composed(String text, {required bool ended}) =>
               TextEditingValue(
                 text: before.text.replaceRange(at, at, text),
-                selection: TextSelection.collapsed(offset: at + text.length),
+                selection: .collapsed(offset: at + text.length),
                 composing: ended
-                    ? TextRange.empty
+                    ? .empty
                     : TextRange(start: at, end: at + text.length),
               );
           await bench.send(composed(text[0], ended: false));
@@ -530,7 +522,7 @@ void main() {
     await bench.paste('Use this:\n$key', asPlain: true);
     expect(bench.marked, '- Use this:\n$key|');
     expect(bench.found, isEmpty);
-  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+  }, variant: TargetPlatformVariant.only(.macOS));
 
   testWidgets('an edit keeps the characters a line does not draw', (
     tester,
@@ -569,7 +561,7 @@ void main() {
     await check('- $odd|', () => type('\n'), '- $odd\n- ');
     await check('- a\r\n- ⟦b⟧\r\nc', () => type('ⓑ'), '- a\r\n- **b**\r\nc');
     await check('⟦one⟧\r\nc', () => type('ⓑ'), '**one**\r\nc');
-  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+  }, variant: TargetPlatformVariant.only(.macOS));
 
   testWidgets('text, lines and steps back follow a plain string, with quotes '
       'and secured keys in prose and in code', (tester) async {
@@ -602,7 +594,7 @@ void main() {
         final change = random.nextInt(8);
         if (change < 2) {
           final back = change == 0;
-          await bench.chord(LogicalKeyboardKey.keyZ, shift: !back);
+          await bench.chord(.keyZ, shift: !back);
           at = (at + (back ? -1 : 1)).clamp(0, states.length - 1);
         } else {
           final tokens = promptTokensIn(text);
@@ -681,7 +673,7 @@ void main() {
       }
       await tester.pumpWidget(const SizedBox());
     }
-  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+  }, variant: TargetPlatformVariant.only(.macOS));
 
   testWidgets(
     'replacing or deleting whole visible lines leaves the Markdown of '

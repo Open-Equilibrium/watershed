@@ -10,8 +10,8 @@ typedef _Cell = ({
 
 const _start = -1;
 
-class StoredSection {
-  StoredSection(List<BridgeParagraph> paragraphs) {
+class StoredSection(List<BridgeParagraph> paragraphs) {
+  this {
     for (final BridgeParagraph(:style, :indent, :runs) in paragraphs) {
       _cells.add(_marker(style, indent));
       for (final BridgeRun(:text, :marks) in runs) {
@@ -29,7 +29,7 @@ class StoredSection {
     for (final unit in text.codeUnits)
       (
         unit: unit,
-        style: BridgeTextStyle.paragraph,
+        style: .paragraph,
         indent: 0,
         marks: {for (final mark in marks) mark.kind: mark},
       ),
@@ -45,33 +45,29 @@ class StoredSection {
     RangeError.checkValueInInterval(at, 0, _cells.length);
     RangeError.checkValueInInterval(end, at, _cells.length);
     switch (kind) {
-      case BridgeSectionEditKind.splice || BridgeSectionEditKind.insert:
+      case .splice || .insert:
         RangeError.checkNotNegative(at - 1);
         _cells.replaceRange(at, end, _units(text, marks));
-      case BridgeSectionEditKind.split:
+      case .split:
         final above = _cells[at - 1].unit == _start;
         final line = _cells.lastIndexWhere(
           (cell) => cell.unit == _start,
           at - 1,
         );
         _cells.insert(above ? at - 1 : at, _marker(style, _cells[line].indent));
-      case BridgeSectionEditKind.append:
+      case .append:
         _cells.add(_marker(style, 0));
-      case BridgeSectionEditKind.style:
+      case .style:
         _cells[at] = _marker(style, _line(at).indent);
-      case BridgeSectionEditKind.indent:
+      case .indent:
         _cells[at] = _marker(_line(at).style, level);
-      case BridgeSectionEditKind.mark:
+      case .mark:
         _remark(at, end, (old) => {...old, marks.single.kind: marks.single});
-      case BridgeSectionEditKind.unmark:
+      case .unmark:
         _remark(at, end, (old) => {...old}..remove(marks.single.kind));
-      case BridgeSectionEditKind.clear:
-        _remark(
-          at,
-          end,
-          (old) => {BridgeMarkKind.value: ?old[BridgeMarkKind.value]},
-        );
-      case BridgeSectionEditKind.value:
+      case .clear:
+        _remark(at, end, (old) => {.value: ?old[BridgeMarkKind.value]});
+      case .value:
         throw UnsupportedError('A value comes from the core.');
     }
   }
@@ -107,7 +103,7 @@ class StoredSection {
         );
       } else {
         shown.last.runs.add(
-          BridgeRun(text: String.fromCharCode(unit), marks: [...marks.values]),
+          BridgeRun(text: .fromCharCode(unit), marks: [...marks.values]),
         );
       }
     }

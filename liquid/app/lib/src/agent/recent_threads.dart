@@ -15,12 +15,12 @@ import 'threads_section.dart';
 const _limit = 10;
 const _hold = Duration(milliseconds: 200);
 
-class RecentThreads extends ChangeNotifier {
-  RecentThreads({
-    required this.state,
-    required this.showsThread,
-    required this.onOpen,
-  }) {
+class RecentThreads({
+  required final SessionState state,
+  required final bool Function() showsThread,
+  required final ValueChanged<HostThread> onOpen,
+}) extends ChangeNotifier {
+  this {
     state.open.addListener(visited);
     _moves = state.threadMoves.listen((move) {
       final to = move.to;
@@ -29,10 +29,6 @@ class RecentThreads extends ChangeNotifier {
       if (at >= 0) _visits[at] = to;
     });
   }
-
-  final SessionState state;
-  final bool Function() showsThread;
-  final ValueChanged<HostThread> onOpen;
 
   final _visits = <ThreadKey>[];
   late final StreamSubscription<ThreadMove> _moves;
@@ -138,12 +134,12 @@ class RecentThreads extends ChangeNotifier {
     }
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) return;
     final keyboard = HardwareKeyboard.instance;
-    if (event.logicalKey == LogicalKeyboardKey.escape) return cancel();
+    if (event.logicalKey == .escape) return cancel();
     if (!keyboard.isControlPressed) return commit();
-    if (event.logicalKey == LogicalKeyboardKey.tab) {
+    if (event.logicalKey == .tab) {
       return step(keyboard.isShiftPressed ? -1 : 1, held: true);
     }
-    if (event.logicalKey == LogicalKeyboardKey.enter) commit();
+    if (event.logicalKey == .enter) commit();
   }
 
   @override
@@ -155,13 +151,10 @@ class RecentThreads extends ChangeNotifier {
   }
 }
 
-class RecentThreadList extends StatelessWidget {
-  const RecentThreadList({super.key, required this.threads});
-
+class const RecentThreadList({super.key, required final RecentThreads threads})
+    extends StatelessWidget {
   static const _width = 560.0;
   static const _top = 64.0;
-
-  final RecentThreads threads;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -171,14 +164,14 @@ class RecentThreadList extends StatelessWidget {
             children: [
               Positioned.fill(
                 child: Listener(
-                  behavior: HitTestBehavior.opaque,
+                  behavior: .opaque,
                   onPointerDown: (_) => threads.cancel(),
                 ),
               ),
               Align(
-                alignment: Alignment.topCenter,
+                alignment: .topCenter,
                 child: Padding(
-                  padding: const EdgeInsets.only(top: _top),
+                  padding: const .only(top: _top),
                   child: _card(context),
                 ),
               ),
@@ -194,16 +187,16 @@ class RecentThreadList extends StatelessWidget {
       width: _width,
       constraints: const BoxConstraints(maxHeight: 520),
       child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: .min,
+        crossAxisAlignment: .stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.all(WsMetrics.space3),
+            padding: const .all(WsMetrics.space3),
             child: Text('Recent threads', style: smallStyle(ws.textFaint)),
           ),
           Flexible(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
+              padding: const .symmetric(horizontal: WsMetrics.space2),
               child: Column(
                 children: [
                   for (final (index, listed) in threads.order.indexed)
@@ -218,7 +211,7 @@ class RecentThreadList extends StatelessWidget {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.all(WsMetrics.space3),
+            padding: const .all(WsMetrics.space3),
             child: Row(
               spacing: WsMetrics.space4,
               children: [
@@ -233,18 +226,12 @@ class RecentThreadList extends StatelessWidget {
   }
 }
 
-class _Row extends StatelessWidget {
-  const _Row({
-    super.key,
-    required this.listed,
-    required this.threads,
-    required this.index,
-  });
-
-  final HostThread listed;
-  final RecentThreads threads;
-  final int index;
-
+class const _Row({
+  super.key,
+  required final HostThread listed,
+  required final RecentThreads threads,
+  required final int index,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -273,16 +260,16 @@ class _Row extends StatelessWidget {
       excludeSemantics: true,
       onTap: () => threads.choose(index),
       child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
+        behavior: .opaque,
         onTap: () => threads.choose(index),
         onSecondaryTap: () => threads.choose(index),
         child: _InView(
           active: chosen,
           child: Container(
             decoration: roundedBox(chosen ? ws.selected : Colors.transparent),
-            padding: const EdgeInsets.all(WsMetrics.space2),
+            padding: const .all(WsMetrics.space2),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+              crossAxisAlignment: .stretch,
               children: [
                 Row(
                   spacing: WsMetrics.space3,
@@ -291,7 +278,7 @@ class _Row extends StatelessWidget {
                       child: Text(
                         listed.thread.title,
                         maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                        overflow: .ellipsis,
                         style: uiStyle(ws.text),
                       ),
                     ),
@@ -301,7 +288,7 @@ class _Row extends StatelessWidget {
                 Text(
                   place,
                   maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  overflow: .ellipsis,
                   style: smallStyle(ws.textMuted),
                 ),
               ],
@@ -313,17 +300,13 @@ class _Row extends StatelessWidget {
   }
 }
 
-class _InView extends StatefulWidget {
-  const _InView({required this.active, required this.child});
-
-  final bool active;
-  final Widget child;
-
+class const _InView({required final bool active, required final Widget child})
+    extends StatefulWidget {
   @override
   State<_InView> createState() => _InViewState();
 }
 
-class _InViewState extends State<_InView> {
+class _InViewState() extends State<_InView> {
   @override
   void didUpdateWidget(_InView old) {
     super.didUpdateWidget(old);

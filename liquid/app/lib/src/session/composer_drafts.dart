@@ -29,7 +29,7 @@ typedef DraftContent = ({
   List<PastedKey> keys,
 });
 
-class _KeptDrafts {
+class _KeptDrafts() {
   final stored = <DraftKey, TextEditingValue>{};
   final files = <DraftKey, ComposerAttachments>{};
   final reviews = <DraftKey, ValueNotifier<List<BridgeReviewComment>>>{};
@@ -41,22 +41,18 @@ class _KeptDrafts {
   final live = <ComposerDrafts>{};
 }
 
-class ComposerDrafts extends ChangeNotifier {
-  ComposerDrafts({
-    required this.upload,
-    required this.discard,
-    this.resizeImages,
-    DraftKey start = const (environment: null, thread: null, newAgent: false),
-    ComposerDrafts? beside,
-  }) : _key = start,
-       _kept = beside?._kept ?? _KeptDrafts() {
+class ComposerDrafts({
+  required final AttachmentUpload upload,
+  required final AttachmentDiscard discard,
+  final ValueGetter<bool>? resizeImages,
+  DraftKey start = const (environment: null, thread: null, newAgent: false),
+  ComposerDrafts? beside,
+}) extends ChangeNotifier {
+  this : _key = start, _kept = beside?._kept ?? _KeptDrafts() {
     _kept.live.add(this);
     _composer.addListener(_mirror);
   }
 
-  final AttachmentUpload upload;
-  final AttachmentDiscard discard;
-  final ValueGetter<bool>? resizeImages;
   TextEditingController Function(TextEditingValue value) _create =
       TextEditingController.fromValue;
   var _composer = TextEditingController();
@@ -252,10 +248,10 @@ class ComposerDrafts extends ChangeNotifier {
       );
       _files = _newFiles();
       _arrived = null;
-      writeText(_composer, TextEditingValue.empty);
+      writeText(_composer, .empty);
     } else {
       taken = (
-        value: _stored.remove(key) ?? TextEditingValue.empty,
+        value: _stored.remove(key) ?? .empty,
         files: _storedFiles.remove(key) ?? _newFiles(),
         reviews: reviews.value,
         keys: keys.items,
@@ -296,7 +292,7 @@ class ComposerDrafts extends ChangeNotifier {
       listener: _mirror,
       create: (_) => _create(
         beside == null
-            ? _stored.remove(next) ?? TextEditingValue.empty
+            ? _stored.remove(next) ?? .empty
             : textAtEnd(beside._composer.text),
       ),
     );
@@ -357,7 +353,7 @@ class ComposerDrafts extends ChangeNotifier {
     if (live != null) {
       live._write(_merged(live._composer.value, draft));
     } else {
-      _keep(target, _merged(_stored[target] ?? TextEditingValue.empty, draft));
+      _keep(target, _merged(_stored[target] ?? .empty, draft));
     }
   }
 
@@ -372,7 +368,7 @@ class ComposerDrafts extends ChangeNotifier {
       reply: withReply ? reply : null,
     );
     if (taken.reply != null) replyTo(null);
-    _write(TextEditingValue.empty);
+    _write(.empty);
     return taken;
   }
 

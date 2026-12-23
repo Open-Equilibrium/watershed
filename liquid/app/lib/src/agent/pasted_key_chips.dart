@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../after_build.dart';
 import '../controls.dart';
@@ -13,18 +12,12 @@ import 'secured_key.dart';
 const _width = 320.0;
 const _chipWidth = 224.0;
 
-class SecureKeysButton extends StatelessWidget {
-  const SecureKeysButton({
-    super.key,
-    required this.keys,
-    required this.draft,
-    required this.onSecure,
-  });
-
-  final PastedKeys keys;
-  final String draft;
-  final VoidCallback onSecure;
-
+class const SecureKeysButton({
+  super.key,
+  required final PastedKeys keys,
+  required final String draft,
+  required final VoidCallback onSecure,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final count = keys.items.length;
@@ -38,31 +31,23 @@ class SecureKeysButton extends StatelessWidget {
   }
 }
 
-class PastedKeyChips extends StatelessWidget {
-  const PastedKeyChips({
-    super.key,
-    required this.keys,
-    required this.draft,
-    required this.onDraft,
-    this.field,
-    this.last,
-  });
-
-  final PastedKeys keys;
-  final String draft;
-  final ValueChanged<String> onDraft;
-  final FocusNode? field;
-  final Widget? last;
-
+class const PastedKeyChips({
+  super.key,
+  required final PastedKeys keys,
+  required final String draft,
+  required final ValueChanged<String> onDraft,
+  final FocusNode? field,
+  final Widget? last,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final duplicates = keys.duplicates(draft);
     return Align(
-      alignment: Alignment.centerLeft,
+      alignment: .centerLeft,
       child: Wrap(
         spacing: WsMetrics.space2,
         runSpacing: WsMetrics.space2,
-        crossAxisAlignment: WrapCrossAlignment.center,
+        crossAxisAlignment: .center,
         children: [
           for (final item in keys.items)
             _KeyChip(
@@ -81,29 +66,20 @@ class PastedKeyChips extends StatelessWidget {
   }
 }
 
-class _KeyChip extends StatefulWidget {
-  const _KeyChip({
-    super.key,
-    required this.keys,
-    required this.item,
-    required this.duplicate,
-    required this.draft,
-    required this.onDraft,
-    required this.onGone,
-  });
-
-  final PastedKeys keys;
-  final PastedKey item;
-  final bool duplicate;
-  final String draft;
-  final ValueChanged<String> onDraft;
-  final VoidCallback onGone;
-
+class const _KeyChip({
+  super.key,
+  required final PastedKeys keys,
+  required final PastedKey item,
+  required final bool duplicate,
+  required final String draft,
+  required final ValueChanged<String> onDraft,
+  required final VoidCallback onGone,
+}) extends StatefulWidget {
   @override
   State<_KeyChip> createState() => _KeyChipState();
 }
 
-class _KeyChipState extends State<_KeyChip> {
+class _KeyChipState() extends State<_KeyChip> {
   final _popover = OverlayPortalController();
   final _trigger = FocusNode(debugLabel: 'pasted key');
 
@@ -131,7 +107,7 @@ class _KeyChipState extends State<_KeyChip> {
       width: _width,
       onTapOutside: (_) => setState(_popover.hide),
       menu: (_) => CallbackShortcuts(
-        bindings: {const SingleActivator(LogicalKeyboardKey.escape): _close},
+        bindings: {const SingleActivator(.escape): _close},
         child: _KeyDetails(
           keys: keys,
           item: item,
@@ -151,18 +127,18 @@ class _KeyChipState extends State<_KeyChip> {
         child: ExcludeSemantics(
           child: InkWell(
             focusNode: _trigger,
-            borderRadius: BorderRadius.circular(WsMetrics.radius),
+            borderRadius: .circular(WsMetrics.radius),
             onTap: flip,
             child: Container(
               constraints: const BoxConstraints(maxWidth: _chipWidth),
               height: WsMetrics.heightChip,
-              padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+              padding: const .symmetric(horizontal: WsMetrics.space3),
               decoration: roundedBox(
                 duplicate ? ws.warningSubtle : null,
                 border: duplicate ? ws.warningBorder : ws.rimChip,
               ),
               child: Row(
-                mainAxisSize: MainAxisSize.min,
+                mainAxisSize: .min,
                 spacing: WsMetrics.space2,
                 children: [
                   Icon(
@@ -176,7 +152,7 @@ class _KeyChipState extends State<_KeyChip> {
                     child: Text(
                       item.name,
                       maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      overflow: .ellipsis,
                       style: compactStyle(ws.text),
                     ),
                   ),
@@ -195,28 +171,19 @@ class _KeyChipState extends State<_KeyChip> {
   }
 }
 
-class _KeyDetails extends StatefulWidget {
-  const _KeyDetails({
-    required this.keys,
-    required this.item,
-    required this.duplicate,
-    required this.draft,
-    required this.onDraft,
-    required this.onGone,
-  });
-
-  final PastedKeys keys;
-  final PastedKey item;
-  final bool duplicate;
-  final String draft;
-  final ValueChanged<String> onDraft;
-  final VoidCallback onGone;
-
+class const _KeyDetails({
+  required final PastedKeys keys,
+  required final PastedKey item,
+  required final bool duplicate,
+  required final String draft,
+  required final ValueChanged<String> onDraft,
+  required final VoidCallback onGone,
+}) extends StatefulWidget {
   @override
   State<_KeyDetails> createState() => _KeyDetailsState();
 }
 
-class _KeyDetailsState extends State<_KeyDetails> {
+class _KeyDetailsState() extends State<_KeyDetails> {
   late final _name = TextEditingController(text: widget.item.name);
   final _nameFocus = FocusNode(debugLabel: 'key name');
   var _shown = false;
@@ -262,11 +229,11 @@ class _KeyDetailsState extends State<_KeyDetails> {
   @override
   Widget build(BuildContext context) => FloatingPanel(
     width: _width,
-    padding: const EdgeInsets.all(WsMetrics.space4),
+    padding: const .all(WsMetrics.space4),
     child: SingleChildScrollView(
       child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: .min,
+        crossAxisAlignment: .stretch,
         spacing: WsMetrics.space3,
         children: _confirming ? _confirm(context) : _details(context),
       ),
@@ -279,7 +246,7 @@ class _KeyDetailsState extends State<_KeyDetails> {
       style: smallStyle(context.ws.text),
     ),
     Row(
-      mainAxisAlignment: MainAxisAlignment.end,
+      mainAxisAlignment: .end,
       spacing: WsMetrics.space2,
       children: [
         GhostButton(
@@ -299,9 +266,7 @@ class _KeyDetailsState extends State<_KeyDetails> {
         children: [
           Expanded(
             child: CallbackShortcuts(
-              bindings: {
-                const SingleActivator(LogicalKeyboardKey.enter): _rename,
-              },
+              bindings: {const SingleActivator(.enter): _rename},
               child: Semantics(
                 label: 'Key name',
                 child: TextField(
@@ -366,7 +331,7 @@ class _KeyDetailsState extends State<_KeyDetails> {
         ),
       Text(secretFileNote(many: false), style: smallStyle(ws.textMuted)),
       Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        mainAxisAlignment: .spaceBetween,
         children: [
           SecondaryButton(
             label: 'Remove',

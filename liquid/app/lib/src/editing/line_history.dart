@@ -10,16 +10,16 @@ typedef _Step = ({
   TextSelection after,
 });
 
-enum _Kind { insertion, deletion, replacement }
+enum _Kind() {
+  insertion,
+  deletion,
+  replacement,
+}
 
-class LineHistory {
-  LineHistory({
-    this.together = const Duration(milliseconds: 500),
-    this.byKind = false,
-  });
-
-  final Duration together;
-  final bool byKind;
+class LineHistory({
+  final Duration together = const Duration(milliseconds: 500),
+  final bool byKind = false,
+}) {
   final _done = <_Step>[];
   final _undone = <_Step>[];
   Timer? _open;
@@ -164,7 +164,7 @@ class LineHistory {
   void dispose() => seal();
 }
 
-class NoLineHistory extends LineHistory {
+class NoLineHistory() extends LineHistory {
   @override
   void record(
     TextChange change,

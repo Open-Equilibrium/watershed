@@ -25,36 +25,24 @@ const delimiters = {
 
 (double, double, double) paragraphMetrics(BridgeTextStyle style) =>
     switch (style) {
-      BridgeTextStyle.heading1 => (
-        WsMetrics.fsH1,
-        WsMetrics.lhH1,
-        WsMetrics.space5,
-      ),
-      BridgeTextStyle.heading2 => (
-        WsMetrics.fsH2,
-        WsMetrics.lhH2,
-        WsMetrics.space4,
-      ),
-      BridgeTextStyle.heading3 => (
-        WsMetrics.fsH3,
-        WsMetrics.lhH3,
-        WsMetrics.space3,
-      ),
+      .heading1 => (WsMetrics.fsH1, WsMetrics.lhH1, WsMetrics.space5),
+      .heading2 => (WsMetrics.fsH2, WsMetrics.lhH2, WsMetrics.space4),
+      .heading3 => (WsMetrics.fsH3, WsMetrics.lhH3, WsMetrics.space3),
       _ => (WsMetrics.fsProse, WsMetrics.lhProse, 0.0),
     };
 
 TextStyle paragraphStyle(BuildContext context, BridgeTextStyle style) {
   final type = Theme.of(context).textTheme;
   final ws = context.ws;
-  final done = style == BridgeTextStyle.done;
+  final done = style == .done;
   return (switch (style) {
-    BridgeTextStyle.heading1 => type.headlineSmall!,
-    BridgeTextStyle.heading2 => type.titleLarge!,
-    BridgeTextStyle.heading3 => type.titleMedium!,
+    .heading1 => type.headlineSmall!,
+    .heading2 => type.titleLarge!,
+    .heading3 => type.titleMedium!,
     _ => type.bodyLarge!,
   }).copyWith(
     color: done ? ws.textFaint : ws.text,
-    decoration: done ? TextDecoration.lineThrough : null,
+    decoration: done ? .lineThrough : null,
   );
 }
 
@@ -67,10 +55,10 @@ TextStyle markedStyle(
   fontWeight: marks.containsKey(BridgeMarkKind.bold)
       ? WsMetrics.fwSemibold
       : null,
-  fontStyle: marks.containsKey(BridgeMarkKind.italic) ? FontStyle.italic : null,
-  decoration: TextDecoration.combine([
+  fontStyle: marks.containsKey(BridgeMarkKind.italic) ? .italic : null,
+  decoration: .combine([
     if (base.decoration != null) base.decoration!,
-    if (marks.containsKey(BridgeMarkKind.strike)) TextDecoration.lineThrough,
+    if (marks.containsKey(BridgeMarkKind.strike)) .lineThrough,
   ]),
   color:
       marks.containsKey(BridgeMarkKind.link) ||
@@ -87,12 +75,11 @@ TextStyle markedStyle(
       : null,
 );
 
-class SectionLook {
-  SectionLook(this.model, {required this.onDone, required this.onFold});
-
-  final SectionModel model;
-  final ValueChanged<int> onDone;
-  final ValueChanged<int> onFold;
+class SectionLook(
+  final SectionModel model, {
+  required final ValueChanged<int> onDone,
+  required final ValueChanged<int> onFold,
+}) {
   late BuildContext _context;
   Pos? _caret;
   var _inside = true;
@@ -123,7 +110,7 @@ class SectionLook {
   TextStyle _base(BridgeTextStyle style) => _bases[style] ??= paragraphStyle(
     _context,
     style,
-  ).copyWith(leadingDistribution: TextLeadingDistribution.even);
+  ).copyWith(leadingDistribution: .even);
 
   LineLook of(int line, Lines lines) {
     if (line >= model.paras.length) return const LineLook();
@@ -134,7 +121,7 @@ class SectionLook {
       pieces: _pieces(line, para),
       style: _base(para.style),
       direction: proseDirection(para.text),
-      padding: EdgeInsets.only(
+      padding: .only(
         top: top,
         bottom: WsMetrics.space1,
         left: 24.0 * para.indent,
@@ -151,12 +138,12 @@ class SectionLook {
     final faint = base.copyWith(
       color: _context.ws.textFaint,
       fontWeight: WsMetrics.fwRegular,
-      decoration: TextDecoration.none,
+      decoration: .none,
     );
     if (text.isEmpty) {
       return [
         if (_placeholder case final hint? when model.paras.length == 1)
-          LinePiece.drawn(hint, faint),
+          .drawn(hint, faint),
       ];
     }
     final caret = _caret?.para == line ? _caret!.offset : null;
@@ -167,11 +154,8 @@ class SectionLook {
     for (final MapEntry(key: kind, value: mark) in delimiters.entries) {
       for (final (mark: _, :start, :end) in para.spansOf(kind)) {
         if (!touched(start, end)) continue;
-        (openers[start] ??= []).add(LinePiece.drawn(mark, faint));
-        (closers[end] ??= []).insert(
-          0,
-          LinePiece.drawn(mark, faint, passed: !_inside),
-        );
+        (openers[start] ??= []).add(.drawn(mark, faint));
+        (closers[end] ??= []).insert(0, .drawn(mark, faint, passed: !_inside));
       }
     }
     final links = {for (final link in model.linksOf(line)) link.start: link};
@@ -200,10 +184,10 @@ class SectionLook {
       edges(from);
       if (links[from] case final run?) {
         link = run;
-        pieces.add(LinePiece.chip(0, _linkIcon(run, base), tag: run));
+        pieces.add(.chip(0, _linkIcon(run, base), tag: run));
       }
       if (math[from] case final match?) {
-        pieces.add(LinePiece.chip(match.end - from, _formula(match, base)));
+        pieces.add(.chip(match.end - from, _formula(match, base)));
         from = match.end;
         continue;
       }
@@ -211,7 +195,7 @@ class SectionLook {
       if (marks[BridgeMarkKind.value] case final value?) {
         for (; from < cut; from++) {
           pieces.add(
-            LinePiece.chip(
+            .chip(
               1,
               _value(value, marks, base),
               tag: model.valueAt((para: line, offset: from)),
@@ -239,7 +223,7 @@ class SectionLook {
   Widget _linkIcon(LinkRun run, TextStyle base) {
     final page = run.url.startsWith(pageLink);
     return _chips[(page, base)] ??= Padding(
-      padding: const EdgeInsets.only(right: 2),
+      padding: const .only(right: 2),
       child: Icon(
         page ? LucideIcons.fileText : LucideIcons.link,
         size: base.fontSize! * 0.85,
@@ -251,7 +235,7 @@ class SectionLook {
   Widget _formula(RegExpMatch match, TextStyle base) =>
       _chips[(match[0], base)] ??= Math.tex(
         match[1]!,
-        mathStyle: MathStyle.text,
+        mathStyle: .text,
         textStyle: base,
         onErrorFallback: (_) => Text(match[0]!, style: base),
       );
@@ -266,16 +250,15 @@ class SectionLook {
 
   Widget Function(Widget text)? _frame(int line, BridgeTextStyle style) =>
       switch (style) {
-        BridgeTextStyle.bullet => _marked(style, '•'),
-        BridgeTextStyle.numbered => _marked(style, '${model.numbers[line]}.'),
-        BridgeTextStyle.toggle => _marked(style, '▾', onTap: onFold),
-        BridgeTextStyle.folded => _marked(style, '▸', onTap: onFold),
-        BridgeTextStyle.todo ||
-        BridgeTextStyle.done => _frames[style] ??= (text) => _Marked(
+        .bullet => _marked(style, '•'),
+        .numbered => _marked(style, '${model.numbers[line]}.'),
+        .toggle => _marked(style, '▾', onTap: onFold),
+        .folded => _marked(style, '▸', onTap: onFold),
+        .todo || .done => _frames[style] ??= (text) => _Marked(
           mark: _Tapped(onTap: onDone, child: _Box(style)),
           child: text,
         ),
-        BridgeTextStyle.quote => _quote,
+        .quote => _quote,
         _ => null,
       };
 
@@ -297,7 +280,7 @@ class SectionLook {
 
   static Widget _quote(Widget text) => Builder(
     builder: (context) => Container(
-      padding: const EdgeInsets.only(left: 14),
+      padding: const .only(left: 14),
       decoration: BoxDecoration(
         border: Border(left: BorderSide(color: context.ws.text, width: 3)),
       ),
@@ -306,32 +289,26 @@ class SectionLook {
   );
 }
 
-class _Marked extends StatelessWidget {
-  const _Marked({required this.mark, required this.child});
-
-  final Widget mark;
-  final Widget child;
-
+class const _Marked({required final Widget mark, required final Widget child})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(
-    crossAxisAlignment: CrossAxisAlignment.start,
+    crossAxisAlignment: .start,
     children: [
       SizedBox(
         width: 24,
         height: WsMetrics.lhProse,
-        child: Align(alignment: Alignment.centerLeft, child: mark),
+        child: Align(alignment: .centerLeft, child: mark),
       ),
       Expanded(child: child),
     ],
   );
 }
 
-class _Tapped extends StatelessWidget {
-  const _Tapped({required this.onTap, required this.child});
-
-  final ValueChanged<int> onTap;
-  final Widget child;
-
+class const _Tapped({
+  required final ValueChanged<int> onTap,
+  required final Widget child,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LineSolid(
     child: GestureDetector(
@@ -345,15 +322,11 @@ class _Tapped extends StatelessWidget {
   );
 }
 
-class _Box extends StatelessWidget {
-  const _Box(this.style);
-
-  final BridgeTextStyle style;
-
+class const _Box(final BridgeTextStyle style) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final done = style == BridgeTextStyle.done;
+    final done = style == .done;
     return Semantics(
       checked: done,
       label: 'Done',

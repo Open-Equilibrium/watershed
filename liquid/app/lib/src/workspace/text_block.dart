@@ -12,20 +12,16 @@ import 'page_views.dart';
 import 'text_edit.dart';
 import 'workspace_state.dart';
 
-abstract class TextBlockState<T extends PageBlock> extends State<T>
-    implements CaretRect {
-  TextBlockState(this._query, this._label);
-
-  final BridgeQueryKind _query;
-  final String _label;
+abstract class TextBlockState<T extends PageBlock>(
+  final BridgeQueryKind _query,
+  final String _label,
+) extends State<T> implements CaretRect {
   final fieldKey = GlobalKey();
   late final focus = LiveFocusNode(
     debugLabel: _label,
     onKeyEvent: (_, event) => onKey(event),
   );
-  late TextEditingController controller = createController(
-    TextEditingValue.empty,
-  );
+  late TextEditingController controller = createController(.empty);
   late final BlockWatch _watch;
   String? _stored;
   String? _acknowledged;
@@ -38,7 +34,7 @@ abstract class TextBlockState<T extends PageBlock> extends State<T>
   bool get composing => !controller.value.composing.isCollapsed;
 
   TextEditingController createController(TextEditingValue value) =>
-      TextEditingController.fromValue(value);
+      .fromValue(value);
   KeyEventResult onKey(KeyEvent event);
   void takeCaret();
   void received(BridgeAnswer answer) {}
@@ -103,7 +99,7 @@ abstract class TextBlockState<T extends PageBlock> extends State<T>
         showValue(
           TextEditingValue(
             text: text,
-            selection: TextSelection.collapsed(
+            selection: .collapsed(
               offset: controller.selection.baseOffset.clamp(0, text.length),
             ),
           ),
@@ -159,25 +155,24 @@ abstract class TextBlockState<T extends PageBlock> extends State<T>
   }) {
     final TextEditingValue(:selection, :text) = controller.value;
     if (index == null || !selection.isValid || !selection.isCollapsed) {
-      return KeyEventResult.ignored;
+      return .ignored;
     }
     final at = selection.baseOffset;
     final by = switch (key) {
-      LogicalKeyboardKey.arrowUp when !text.substring(0, at).contains('\n') =>
-        -1,
-      LogicalKeyboardKey.arrowLeft when at == 0 => -1,
-      LogicalKeyboardKey.arrowDown when !text.substring(at).contains('\n') => 1,
-      LogicalKeyboardKey.arrowRight when at == text.length => 1,
+      .arrowUp when !text.substring(0, at).contains('\n') => -1,
+      .arrowLeft when at == 0 => -1,
+      .arrowDown when !text.substring(at).contains('\n') => 1,
+      .arrowRight when at == text.length => 1,
       _ => 0,
     };
     return by != 0 &&
             widget.views.stepCaret(
               index,
               by,
-              below: key == LogicalKeyboardKey.arrowDown,
+              below: key == .arrowDown,
               beforeMove: beforeMove,
             )
-        ? KeyEventResult.handled
-        : KeyEventResult.ignored;
+        ? .handled
+        : .ignored;
   }
 }

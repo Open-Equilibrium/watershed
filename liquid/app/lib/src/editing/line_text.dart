@@ -1,5 +1,4 @@
 import 'dart:math';
-import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
@@ -7,68 +6,36 @@ import 'package:flutter/widgets.dart';
 import 'line_look.dart';
 
 @immutable
-class LineInk {
-  const LineInk({
-    this.from = 0,
-    this.to = 0,
-    this.through = false,
-    this.caret,
-    this.affinity = TextAffinity.downstream,
-    this.composing = TextRange.empty,
-    this.marks = const [],
-  });
+class const LineInk({
+  final int from = 0,
+  final int to = 0,
+  final bool through = false,
+  final int? caret,
+  final TextAffinity affinity = .downstream,
+  final TextRange composing = .empty,
+  final List<(TextRange, Color, bool wave)> marks = const [],
+});
 
-  final int from;
-  final int to;
-  final bool through;
-  final int? caret;
-  final TextAffinity affinity;
-  final TextRange composing;
-  final List<(TextRange, Color, bool wave)> marks;
-}
-
-abstract interface class LineOwner {
+abstract interface class LineOwner() {
   Listenable get ink;
   LineInk inkOf(int id);
   Color get selectionColor;
   Color get caretColor;
   ViewportOffset? get sideways;
-  void hovered(Object tag, bool over);
   void added(RenderLineText text);
   void laidOut(RenderLineText text);
   void removed(RenderLineText text);
 }
 
-class LineText extends SingleChildRenderObjectWidget {
-  LineText({
-    super.key,
-    required this.id,
-    required this.owner,
-    required this.map,
-    required this.wrap,
-    required TextStyle style,
-    required TextDirection direction,
-    required TextScaler scaler,
-    bool prose = false,
-  }) : letters = prose ? scaler.scale(style.fontSize!) : null,
-       super(
-         child: _Paragraph(
-           text: map.span(style, owner.hovered),
-           textDirection: direction,
-           textScaler: scaler,
-           softWrap: wrap,
-           strutStyle: prose
-               ? null
-               : StrutStyle.fromTextStyle(style, forceStrutHeight: true),
-         ),
-       );
-
-  final int id;
-  final LineOwner owner;
-  final LineMap map;
-  final bool wrap;
-  final double? letters;
-
+class const LineText({
+  super.key,
+  required final int id,
+  required final LineOwner owner,
+  required final LineMap map,
+  required final bool wrap,
+  final double? letters,
+  required LineParagraph super.child,
+}) extends SingleChildRenderObjectWidget {
   @override
   RenderLineText createRenderObject(BuildContext context) =>
       RenderLineText(id, owner, map, wrap, letters);
@@ -81,15 +48,14 @@ class LineText extends SingleChildRenderObjectWidget {
         ..wrap = wrap;
 }
 
-class _Paragraph extends RichText {
-  _Paragraph({
-    required super.text,
-    required super.textDirection,
-    required super.textScaler,
-    required super.softWrap,
-    required super.strutStyle,
-  });
-
+class LineParagraph({
+  super.key,
+  required super.text,
+  required super.textDirection,
+  required super.textScaler,
+  required super.softWrap,
+  required super.strutStyle,
+}) extends RichText {
   @override
   RenderParagraph createRenderObject(BuildContext context) => _RenderParagraph(
     text,
@@ -101,38 +67,35 @@ class _Paragraph extends RichText {
   );
 }
 
-class _RenderParagraph extends RenderParagraph {
-  _RenderParagraph(
-    super.text, {
-    required super.textDirection,
-    required super.textScaler,
-    required super.softWrap,
-    required super.strutStyle,
-    required super.locale,
-  });
-
+class _RenderParagraph(
+  super.text, {
+  required super.textDirection,
+  required super.textScaler,
+  required super.softWrap,
+  required super.strutStyle,
+  required super.locale,
+}) extends RenderParagraph {
   @override
   void describeSemanticsConfiguration(SemanticsConfiguration config) {}
 }
 
-class RenderLineText extends RenderProxyBox {
-  RenderLineText(this.id, this.host, this._map, this._wrap, this._letters);
-
+class RenderLineText(
+  final int id,
+  final LineOwner host,
+  var LineMap _map,
+  var bool _wrap,
+  var double? _letters,
+) extends RenderProxyBox {
   static const caretWidth = 2.0;
   static const _caretGap = 1.0;
   static const _breakWidth = 6.0;
 
-  final int id;
-  final LineOwner host;
-
   LineMap get map => _map;
-  LineMap _map;
   set map(LineMap value) {
     _map = value;
     markNeedsPaint();
   }
 
-  double? _letters;
   set letters(double? value) {
     if (_letters == value) return;
     _letters = value;
@@ -140,7 +103,6 @@ class RenderLineText extends RenderProxyBox {
   }
 
   bool get wrap => _wrap;
-  bool _wrap;
   set wrap(bool value) {
     if (value == _wrap) return;
     _wrap = value;
@@ -158,8 +120,7 @@ class RenderLineText extends RenderProxyBox {
     super.markNeedsLayout();
   }
 
-  Offset get shift =>
-      _wrap ? Offset.zero : Offset(-(host.sideways?.pixels ?? 0), 0);
+  Offset get shift => _wrap ? .zero : Offset(-(host.sideways?.pixels ?? 0), 0);
 
   @override
   void attach(PipelineOwner owner) {
@@ -212,10 +173,7 @@ class RenderLineText extends RenderProxyBox {
             paragraph.hitTest(result, position: position),
       );
 
-  Rect caretRect(
-    int column, [
-    TextAffinity affinity = TextAffinity.downstream,
-  ]) {
+  Rect caretRect(int column, [TextAffinity affinity = .downstream]) {
     final at = TextPosition(offset: map.toDrawn(column), affinity: affinity);
     final row = paragraph.getFullHeightForCaret(at);
     final height = _letters ?? row;
@@ -229,7 +187,7 @@ class RenderLineText extends RenderProxyBox {
 
   TextPosition positionAt(Offset local) {
     final end = caretRect(map.text.length);
-    final beyond = paragraph.textDirection == TextDirection.rtl
+    final beyond = paragraph.textDirection == .rtl
         ? local.dx < end.left
         : local.dx > end.right;
     if (beyond && local.dy >= end.top) {
@@ -258,9 +216,9 @@ class RenderLineText extends RenderProxyBox {
       TextPosition(
         offset: map.toDrawn(column),
         affinity: column == 0
-            ? TextAffinity.downstream
+            ? .downstream
             : column == map.text.length
-            ? TextAffinity.upstream
+            ? .upstream
             : affinity,
       ),
     );
@@ -278,7 +236,7 @@ class RenderLineText extends RenderProxyBox {
               baseOffset: map.toDrawn(from),
               extentOffset: map.toDrawn(to),
             ),
-            boxHeightStyle: ui.BoxHeightStyle.max,
+            boxHeightStyle: .max,
           ))
             box.toRect().shift(shift),
         ];
@@ -308,7 +266,7 @@ class RenderLineText extends RenderProxyBox {
     if (ink.through) {
       final end = caretRect(ink.to);
       fill([
-        Rect.fromLTWH(end.left, end.top, _breakWidth, end.height),
+        .fromLTWH(end.left, end.top, _breakWidth, end.height),
       ], host.selectionColor);
     }
     context.paintChild(paragraph, offset + shift);
@@ -321,7 +279,7 @@ class RenderLineText extends RenderProxyBox {
     if (ink.composing.isValid) {
       fill([
         for (final box in boxes(ink.composing.start, ink.composing.end))
-          Rect.fromLTWH(box.left, box.bottom - 2, box.width, 1),
+          .fromLTWH(box.left, box.bottom - 2, box.width, 1),
       ], host.caretColor);
     }
     if (ink.caret case final caret?) {
@@ -341,7 +299,7 @@ class RenderLineText extends RenderProxyBox {
       path,
       Paint()
         ..color = color
-        ..style = PaintingStyle.stroke,
+        ..style = .stroke,
     );
   }
 }

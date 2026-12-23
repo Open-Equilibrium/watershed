@@ -1,5 +1,4 @@
 import '../found_text.dart';
-import '../rust/api/events.dart';
 import '../session/assistant_citation.dart';
 import '../session/session_state.dart';
 import '../workspace/markdown_view.dart';
@@ -8,7 +7,7 @@ import 'sent_text.dart';
 
 typedef _Match = ({ItemView item, int nth});
 
-class ChatFind {
+class ChatFind() {
   final place = FoundPlace();
 
   RegExp? pattern;
@@ -53,7 +52,7 @@ class ChatFind {
     var at = -1;
     var index = 0;
     for (final item in items) {
-      final said = (item.kind == BridgeItemKind.userMessage) == near.fromPerson;
+      final said = (item.kind == .userMessage) == near.fromPerson;
       for (final block in _blocks(item)) {
         for (final match in pattern!.allMatches(block)) {
           if (said) {
@@ -134,11 +133,9 @@ class ChatFind {
     }
     final blocks = switch (item.kind) {
       _ when item.sent.value != null => chatMarkdownTexts(text),
-      BridgeItemKind.userMessage => [
-        sentPlainText(splitAssistantCitations(text).body),
-      ],
-      BridgeItemKind.assistantMessage => chatMarkdownTexts(text),
-      BridgeItemKind.proposedPlan => _planTexts(PlanText(text)),
+      .userMessage => [sentPlainText(splitAssistantCitations(text).body)],
+      .assistantMessage => chatMarkdownTexts(text),
+      .proposedPlan => _planTexts(PlanText(text)),
       _ => const <String>[],
     };
     _read[item.id] = (text: text, blocks: blocks);

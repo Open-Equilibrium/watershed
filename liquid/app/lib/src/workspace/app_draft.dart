@@ -88,7 +88,7 @@ Future<void> applyDraft(
   await _sent(
     state,
     mutation(
-      BridgeMutationKind.applyAppDraft,
+      .applyAppDraft,
       page: page,
       block: block,
       version: version,
@@ -117,10 +117,7 @@ Future<void> discardDraft(
     ),
   );
   if (discard != true) return;
-  await _sent(
-    state,
-    mutation(BridgeMutationKind.discardAppDraft, page: page, block: block),
-  );
+  await _sent(state, mutation(.discardAppDraft, page: page, block: block));
 }
 
 Future<void> restoreVersion(
@@ -145,7 +142,7 @@ Future<void> restoreVersion(
   await _sent(
     state,
     mutation(
-      BridgeMutationKind.restoreAppVersion,
+      .restoreAppVersion,
       page: page,
       block: block,
       version: version.number,
@@ -161,30 +158,18 @@ String connectionLine(BridgeDraftConnection connection) {
       : 'Connects ${connection.alias} → $table';
 }
 
-class AppDraftRow extends StatelessWidget {
-  const AppDraftRow({
-    super.key,
-    this.title,
-    required this.state,
-    required this.agents,
-    required this.page,
-    required this.block,
-    required this.draft,
-    required this.next,
-    required this.onReview,
-    this.onChanged,
-  });
-
-  final String? title;
-  final WorkspaceState state;
-  final List<HostAgent> agents;
-  final String page;
-  final String block;
-  final BridgeAppDraft draft;
-  final int next;
-  final VoidCallback onReview;
-  final VoidCallback? onChanged;
-
+class const AppDraftRow({
+  super.key,
+  final String? title,
+  required final WorkspaceState state,
+  required final List<HostAgent> agents,
+  required final String page,
+  required final String block,
+  required final BridgeAppDraft draft,
+  required final int next,
+  required final VoidCallback onReview,
+  final VoidCallback? onChanged,
+}) extends StatelessWidget {
   Future<void> _settle(Future<void> Function() change) async {
     await change();
     onChanged?.call();
@@ -197,20 +182,20 @@ class AppDraftRow extends StatelessWidget {
     final who = title ?? 'Draft by ${draftWriter(state, draft, agents)}';
     return Container(
       key: const Key('app draft'),
-      padding: const EdgeInsets.symmetric(
+      padding: const .symmetric(
         horizontal: WsMetrics.space4,
         vertical: WsMetrics.space3,
       ),
       decoration: BoxDecoration(
         color: ws.subtle,
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
+        borderRadius: .circular(WsMetrics.radius),
       ),
       child: Row(
         spacing: WsMetrics.space4,
         children: [
           Expanded(
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: .start,
               children: [
                 Row(
                   spacing: WsMetrics.space2,
@@ -231,7 +216,7 @@ class AppDraftRow extends StatelessWidget {
                 ),
                 if (check != null)
                   Padding(
-                    padding: const EdgeInsets.only(
+                    padding: const .only(
                       left: WsMetrics.iconMd + WsMetrics.space2,
                     ),
                     child: Text(
@@ -246,7 +231,7 @@ class AppDraftRow extends StatelessWidget {
                 for (final connection in draft.connections)
                   Padding(
                     key: Key('draft connection ${connection.alias}'),
-                    padding: const EdgeInsets.only(
+                    padding: const .only(
                       left: WsMetrics.iconMd + WsMetrics.space2,
                     ),
                     child: Text(
@@ -294,25 +279,18 @@ class AppDraftRow extends StatelessWidget {
   }
 }
 
-class AppVersionsView extends StatefulWidget {
-  const AppVersionsView({
-    required this.state,
-    required this.agents,
-    super.key,
-    required this.versions,
-    required this.onRestore,
-  });
-
-  final WorkspaceState state;
-  final List<HostAgent> agents;
-  final List<BridgeAppVersion> versions;
-  final ValueChanged<BridgeAppVersion> onRestore;
-
+class const AppVersionsView({
+  required final WorkspaceState state,
+  required final List<HostAgent> agents,
+  super.key,
+  required final List<BridgeAppVersion> versions,
+  required final ValueChanged<BridgeAppVersion> onRestore,
+}) extends StatefulWidget {
   @override
   State<AppVersionsView> createState() => _AppVersionsViewState();
 }
 
-class _AppVersionsViewState extends State<AppVersionsView> {
+class _AppVersionsViewState() extends State<AppVersionsView> {
   int? _hovered;
   int? _focused;
 
@@ -329,10 +307,10 @@ class _AppVersionsViewState extends State<AppVersionsView> {
       color: ws.textMuted,
     );
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.symmetric(vertical: WsMetrics.space2),
+          padding: const .symmetric(vertical: WsMetrics.space2),
           child: Row(
             children: [
               SizedBox(
@@ -395,24 +373,22 @@ class _AppVersionsViewState extends State<AppVersionsView> {
                                 widget.agents,
                               ),
                         maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                        overflow: .ellipsis,
                       ),
                     ),
                     Expanded(
                       child: Text(
                         version.summary,
                         maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                        overflow: .ellipsis,
                       ),
                     ),
                     if (version.inUse)
                       Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: WsMetrics.space2,
-                        ),
+                        padding: const .symmetric(horizontal: WsMetrics.space2),
                         decoration: BoxDecoration(
                           color: ws.accentSubtle,
-                          borderRadius: BorderRadius.circular(WsMetrics.radius),
+                          borderRadius: .circular(WsMetrics.radius),
                         ),
                         child: Text(
                           'In use',
@@ -430,7 +406,7 @@ class _AppVersionsViewState extends State<AppVersionsView> {
             ),
           ),
         Padding(
-          padding: const EdgeInsets.only(top: WsMetrics.space3),
+          padding: const .only(top: WsMetrics.space3),
           child: Text(
             'Restoring keeps the data. Liquid asks first if a version would drop any.',
             style: muted,

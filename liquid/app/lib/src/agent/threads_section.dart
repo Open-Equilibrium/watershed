@@ -24,25 +24,18 @@ List<HostThread> sidebarThreads(SessionState state) =>
 const _settledInitialCount = 10;
 const _settledPageCount = 25;
 
-class ThreadsSection extends StatefulWidget {
-  const ThreadsSection({
-    super.key,
-    required this.state,
-    required this.workspace,
-    required this.onShow,
-    this.onMove,
-  });
-
-  final SessionState state;
-  final WorkspaceState? workspace;
-  final VoidCallback? onShow;
-  final void Function(HostThread listed)? onMove;
-
+class const ThreadsSection({
+  super.key,
+  required final SessionState state,
+  required final WorkspaceState? workspace,
+  required final VoidCallback? onShow,
+  final void Function(HostThread listed)? onMove,
+}) extends StatefulWidget {
   @override
   State<ThreadsSection> createState() => _ThreadsSectionState();
 }
 
-class _ThreadsSectionState extends State<ThreadsSection> {
+class _ThreadsSectionState() extends State<ThreadsSection> {
   final _collapsed = {
     ThreadSection.working,
     ThreadSection.snoozed,
@@ -72,7 +65,7 @@ class _ThreadsSectionState extends State<ThreadsSection> {
   Widget build(BuildContext context) => Ticking(
     every: const Duration(minutes: 1),
     builder: (context) => ListenableBuilder(
-      listenable: Listenable.merge([
+      listenable: .merge([
         widget.state.recent,
         widget.state.thread.sessionTitle,
         widget.state.thread.sessionBuiltIn,
@@ -87,7 +80,7 @@ class _ThreadsSectionState extends State<ThreadsSection> {
       builder: (context, _) {
         final visible = visibleThreads(widget.state);
         return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: .stretch,
           children: [
             if (visible.isEmpty)
               _noThreads(any: false)
@@ -153,17 +146,13 @@ class _ThreadsSectionState extends State<ThreadsSection> {
       return [
         for (final (index, listed) in rows.indexed)
           if (index < shown || state.isOpenThread(listed))
-            section == ThreadSection.working
+            section == .working
                 ? card(listed)
                 : _dragSource(listed, card(listed)),
       ];
     }
 
-    final settled = shelf(
-      ThreadSection.settled,
-      list.settled,
-      limit: _settledShown,
-    );
+    final settled = shelf(.settled, list.settled, limit: _settledShown);
     final hidden = list.settled.length - settled.length;
     return [
       if (scopedNames(state).isNotEmpty &&
@@ -187,12 +176,11 @@ class _ThreadsSectionState extends State<ThreadsSection> {
       DragTarget<HostThread>(
         onWillAcceptWithDetails: (details) =>
             !details.data.thread.placement.settled,
-        onAcceptWithDetails: (details) => unawaited(
-          state.changeThread(details.data, BridgeThreadChange.settle),
-        ),
+        onAcceptWithDetails: (details) =>
+            unawaited(state.changeThread(details.data, .settle)),
         builder: (context, candidates, _) => _DropLine(
           shown: candidates.isNotEmpty,
-          child: header(ThreadSection.settled, 'Settled', list.settled.length),
+          child: header(.settled, 'Settled', list.settled.length),
         ),
       ),
       ...settled,
@@ -254,7 +242,7 @@ class _ThreadsSectionState extends State<ThreadsSection> {
       Draggable<HostThread>(
         key: ValueKey((listed.address, listed.thread.id)),
         data: listed,
-        affinity: Axis.vertical,
+        affinity: .vertical,
         feedback: Material(
           color: Colors.transparent,
           child: SizedBox(
@@ -287,18 +275,14 @@ class _ThreadsSectionState extends State<ThreadsSection> {
   );
 }
 
-class _NoThreads extends StatelessWidget {
-  const _NoThreads(this.text, {this.onShowAll});
-
-  final String text;
-  final VoidCallback? onShowAll;
-
+class const _NoThreads(final String text, {final VoidCallback? onShowAll})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
+    crossAxisAlignment: .stretch,
     children: [
       Padding(
-        padding: const EdgeInsets.symmetric(
+        padding: const .symmetric(
           horizontal: sideInset,
           vertical: WsMetrics.space2,
         ),
@@ -312,7 +296,7 @@ class _NoThreads extends StatelessWidget {
               child: Text(
                 'Show all projects',
                 maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                overflow: .ellipsis,
                 style: smallStyle(context.ws.textMuted),
               ),
             ),
@@ -322,12 +306,8 @@ class _NoThreads extends StatelessWidget {
   );
 }
 
-class _DropLine extends StatelessWidget {
-  const _DropLine({required this.shown, required this.child});
-
-  final bool shown;
-  final Widget child;
-
+class const _DropLine({required final bool shown, required final Widget child})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) => DecoratedBox(
     decoration: BoxDecoration(
@@ -342,20 +322,13 @@ class _DropLine extends StatelessWidget {
   );
 }
 
-class _ShelfHeader extends StatelessWidget {
-  const _ShelfHeader({
-    super.key,
-    required this.label,
-    required this.count,
-    required this.expanded,
-    required this.onTap,
-  });
-
-  final String label;
-  final int count;
-  final bool expanded;
-  final VoidCallback onTap;
-
+class const _ShelfHeader({
+  super.key,
+  required final String label,
+  required final int count,
+  required final bool expanded,
+  required final VoidCallback onTap,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;

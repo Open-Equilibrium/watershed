@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/agents_section.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
@@ -16,7 +15,7 @@ import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'pasted_keys_kit.dart';
 
-final _macOS = TargetPlatformVariant.only(TargetPlatform.macOS);
+final _macOS = TargetPlatformVariant.only(.macOS);
 final _rich = find.byType(LineField);
 
 void main() {
@@ -129,7 +128,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await chord(tester, LogicalKeyboardKey.shiftLeft, LogicalKeyboardKey.tab);
+    await chord(tester, .shiftLeft, .tab);
     expect(chat.composerFocused, isFalse);
     expect(
       find.descendant(
@@ -138,7 +137,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    await key(tester, LogicalKeyboardKey.tab);
+    await key(tester, .tab);
     expect(chat.composerFocused, isTrue);
     expect(chat.draft.selection.baseOffset, chat.draft.text.length);
   }, variant: _macOS);
@@ -156,7 +155,7 @@ void main() {
     );
     await tester.enterText(find.byType(TextField).last, 'rust');
     await tester.pumpAndSettle();
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
     expect(chat.draft.text, contains('```rust\nlet c\n```'));
     expect(chat.draft.selection.textBefore(chat.draft.text), endsWith('let c'));
     expect(chat.composerFocused, isTrue);
@@ -178,7 +177,7 @@ void main() {
     expect(chat.draft.text, isEmpty);
     await tap(tester, find.text('Feeds'));
     expect(chat.draft.text, 'one two');
-    chat.draft.selection = const TextSelection.collapsed(offset: 7);
+    chat.draft.selection = const .collapsed(offset: 7);
     await tap(tester, chat.composer);
     await undo(tester);
     expect(chat.draft.text, 'one');
@@ -197,7 +196,7 @@ void main() {
       expect(chat.draft.text, startsWith('- use **this**'));
       await undo(tester);
       await undo(tester);
-      await chat.press(LogicalKeyboardKey.keyZ, shift: true);
+      await chat.press(.keyZ, shift: true);
       expect(chat.draft.text, isNot(contains('ghp')));
       expect(
         tester.getSemantics(find.byType(MaterialApp)).toStringDeep(),

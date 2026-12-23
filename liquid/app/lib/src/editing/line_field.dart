@@ -21,18 +21,20 @@ import 'text_change.dart';
 part 'line_actions.dart';
 part 'line_view.dart';
 
-enum LineHeight { fill, fit, whole }
+enum LineHeight() {
+  fill,
+  fit,
+  whole,
+}
 
 typedef LineLooks = LineLook Function(int line, Lines lines);
 
 @immutable
-class LineMark {
-  const LineMark(this.range, this.color, {this.wave = false});
-
-  final TextRange range;
-  final Color color;
-  final bool wave;
-}
+class const LineMark(
+  final TextRange range,
+  final Color color, {
+  final bool wave = false,
+});
 
 bool inTextField(BuildContext? context) =>
     context?.findAncestorWidgetOfExactType<EditableText>() != null ||
@@ -41,77 +43,46 @@ bool inTextField(BuildContext? context) =>
 
 bool get textFieldFocused => inTextField(primaryFocus?.context);
 
-class LineField extends StatefulWidget {
-  const LineField({
-    super.key,
-    required this.controller,
-    required this.focusNode,
-    required this.style,
-    this.look,
-    this.onLines,
-    this.onChanged,
-    this.inputFormatters = const [],
-    this.readOnly = false,
-    this.wrap = true,
-    this.prose = false,
-    this.height = LineHeight.fit,
-    this.minLines = 1,
-    this.inputWindow = 4000,
-    this.gutter,
-    this.row,
-    this.marks = const [],
-    this.history,
-    this.onEdit,
-    this.onHover,
-    this.onTag,
-    this.onDrag,
-    this.onMenu,
-    this.hint,
-    this.label,
-    this.semanticHint,
-    this.validation = SemanticsValidationResult.none,
-    this.padding = EdgeInsets.zero,
-    this.scrollController,
-    this.sidewaysController,
-  });
-
-  final TextEditingController controller;
-  final FocusNode focusNode;
-  final TextStyle style;
-  final LineLooks? look;
-  final void Function(Lines lines, LineSplice? splice)? onLines;
-  final ValueChanged<String>? onChanged;
-  final List<TextInputFormatter> inputFormatters;
-  final bool readOnly;
-  final bool wrap;
-  final bool prose;
-  final LineHeight height;
-  final int minLines;
-  final int? inputWindow;
-  final Widget Function(BuildContext context, int line)? gutter;
-  final Widget? Function(BuildContext context, int line)? row;
-  final List<LineMark> marks;
-  final LineHistory? history;
-  final void Function(TextChange change, TextEditingValue before)? onEdit;
-  final void Function(Object tag, bool over)? onHover;
-  final ValueChanged<Object>? onTag;
-  final bool Function(Offset global)? onDrag;
-  final ValueChanged<Offset>? onMenu;
-  final String? hint;
-  final String? label;
-  final String? semanticHint;
-  final SemanticsValidationResult validation;
-  final EdgeInsets padding;
-  final ScrollController? scrollController;
-  final ScrollController? sidewaysController;
-
+class const LineField({
+  super.key,
+  required final TextEditingController controller,
+  required final FocusNode focusNode,
+  required final TextStyle style,
+  final LineLooks? look,
+  final void Function(Lines lines, LineSplice? splice)? onLines,
+  final ValueChanged<String>? onChanged,
+  final List<TextInputFormatter> inputFormatters = const [],
+  final bool readOnly = false,
+  final bool wrap = true,
+  final bool prose = false,
+  final LineHeight height = .fit,
+  final int minLines = 1,
+  final int? inputWindow = 4000,
+  final Widget Function(BuildContext context, int line)? gutter,
+  final Widget? Function(BuildContext context, int line)? row,
+  final List<LineMark> marks = const [],
+  final LineHistory? history,
+  final void Function(TextChange change, TextEditingValue before)? onEdit,
+  final void Function(Object tag, bool over)? onHover,
+  final ValueChanged<Object>? onTag,
+  final bool Function(Offset global)? onDrag,
+  final ValueChanged<Offset>? onMenu,
+  final String? hint,
+  final String? label,
+  final String? semanticHint,
+  final SemanticsValidationResult validation = .none,
+  final EdgeInsets padding = .zero,
+  final ScrollController? scrollController,
+  final ScrollController? sidewaysController,
+}) extends StatefulWidget {
   @override
   State<LineField> createState() => LineFieldState();
 }
 
 typedef _Goal = ({double x, TextPosition at});
 
-class LineFieldState extends State<LineField>
+class LineFieldState()
+    extends State<LineField>
     with AutomaticKeepAliveClientMixin
     implements LineOwner {
   static LineFieldState? of(BuildContext? context) =>
@@ -164,7 +135,7 @@ class LineFieldState extends State<LineField>
   Offset? _dragged;
   TextSelection? _dragFrom;
   var _dragTaps = 1;
-  Offset _menuAt = Offset.zero;
+  Offset _menuAt = .zero;
   var _placing = false;
   var linesLaidOut = 0;
 
@@ -193,7 +164,6 @@ class LineFieldState extends State<LineField>
   @override
   ViewportOffset? get sideways => _sideways;
 
-  @override
   void hovered(Object tag, bool over) => widget.onHover?.call(tag, over);
 
   @override
@@ -270,7 +240,7 @@ class LineFieldState extends State<LineField>
     _value = widget.controller.value;
     history.open(_value.text);
     _lines = Lines(_value.text, prose: widget.prose);
-    _ids = List.generate(_lines.count, (_) => _nextId++);
+    _ids = .generate(_lines.count, (_) => _nextId++);
     _indexes.clear();
     _built.clear();
     _heights.reset(_lines.count, _guess);
@@ -290,9 +260,9 @@ class LineFieldState extends State<LineField>
     _style = Theme.of(context).textTheme.bodyLarge!.merge(widget.style);
     final painter = TextPainter(
       text: TextSpan(text: '0', style: _style),
-      textDirection: TextDirection.ltr,
+      textDirection: .ltr,
       textScaler: MediaQuery.textScalerOf(context),
-      strutStyle: StrutStyle.fromTextStyle(_style, forceStrutHeight: true),
+      strutStyle: .fromTextStyle(_style, forceStrutHeight: true),
     )..layout();
     _lineHeight = painter.height;
     _charWidth = painter.width;
@@ -300,7 +270,7 @@ class LineFieldState extends State<LineField>
     _built.clear();
     if (_lineHeight != before.$2 ||
         _charWidth != before.$3 ||
-        _style.compareTo(before.$1) == RenderComparison.layout) {
+        _style.compareTo(before.$1) == .layout) {
       _resetHeights();
     }
   }
@@ -377,9 +347,7 @@ class LineFieldState extends State<LineField>
     updateKeepAlive();
     if (_focused) {
       if (!_value.selection.isValid) {
-        widget.controller.selection = TextSelection.collapsed(
-          offset: _value.text.length,
-        );
+        widget.controller.selection = .collapsed(offset: _value.text.length);
       }
       _input.attach(_configuration);
       _place();
@@ -396,8 +364,8 @@ class LineFieldState extends State<LineField>
 
   TextInputConfiguration get _configuration => TextInputConfiguration(
     viewId: View.of(context).viewId,
-    inputType: TextInputType.multiline,
-    inputAction: TextInputAction.newline,
+    inputType: .multiline,
+    inputAction: .newline,
     readOnly: widget.readOnly,
     keyboardAppearance: Theme.of(context).brightness,
   );
@@ -419,7 +387,7 @@ class LineFieldState extends State<LineField>
       if (change != null) return;
       next = _value.copyWith(selection: next.selection);
     }
-    _write(next, change, SelectionChangedCause.keyboard);
+    _write(next, change, .keyboard);
   }
 
   void _write(
@@ -444,7 +412,7 @@ class LineFieldState extends State<LineField>
       _known = null;
     }
     if (_value.text != before.text) widget.onChanged?.call(_value.text);
-    if (cause != SelectionChangedCause.drag) revealCaret();
+    if (cause != .drag) revealCaret();
   }
 
   void userUpdate(
@@ -464,9 +432,7 @@ class LineFieldState extends State<LineField>
     _write(
       TextEditingValue(
         text: text.replaceRange(range.start, range.end, inserted),
-        selection: TextSelection.collapsed(
-          offset: range.start + inserted.length,
-        ),
+        selection: .collapsed(offset: range.start + inserted.length),
       ),
       (
         start: range.start,
@@ -489,7 +455,7 @@ class LineFieldState extends State<LineField>
     return map != null && map.text == text ? map : LineMap(_lookOf(line), text);
   }
 
-  bool get _whole => widget.height == LineHeight.whole;
+  bool get _whole => widget.height == .whole;
 
   double _pixels() =>
       !_whole && _scroll.hasClients && _scroll.position.hasPixels
@@ -515,10 +481,7 @@ class LineFieldState extends State<LineField>
       final root = _states[id]?.root;
       if (root != null && root.hasSize && text.hasSize) {
         return widget.padding.left +
-            MatrixUtils.transformPoint(
-              text.getTransformTo(root),
-              Offset.zero,
-            ).dx;
+            MatrixUtils.transformPoint(text.getTransformTo(root), .zero).dx;
       }
     }
     return widget.padding.left;
@@ -537,7 +500,7 @@ class LineFieldState extends State<LineField>
       into,
       _texts[_ids[line]]!.caretRect(
         offset - _lines.startOf(line),
-        affinity ?? TextAffinity.downstream,
+        affinity ?? .downstream,
       ),
     ).shift(_corner(line));
   }
@@ -587,7 +550,7 @@ class LineFieldState extends State<LineField>
 
   Rect rectOfLines(int first, int last) {
     final top = _corner(first).dy;
-    return Rect.fromLTRB(
+    return .fromLTRB(
       0,
       top,
       _box?.size.width ?? 0,
@@ -616,7 +579,7 @@ class LineFieldState extends State<LineField>
       return TextPosition(offset: start + _columnAt(line, local.dx));
     }
     final at = MatrixUtils.transformPoint(
-      Matrix4.inverted(into),
+      .inverted(into),
       local - _corner(line),
     );
     final found = _texts[_ids[line]]!.positionAt(at);
@@ -625,16 +588,11 @@ class LineFieldState extends State<LineField>
 
   int _columnAt(int line, double x) {
     final map = _mapOf(line);
-    final painter =
-        TextPainter(
-          text: TextSpan(text: map.plain, style: _style),
-          textDirection: Directionality.of(context),
-          textScaler: MediaQuery.textScalerOf(context),
-        )..layout(
-          maxWidth: widget.wrap && _textWidth > 0
-              ? _textWidth
-              : double.infinity,
-        );
+    final painter = TextPainter(
+      text: TextSpan(text: map.plain, style: _style),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout(maxWidth: widget.wrap && _textWidth > 0 ? _textWidth : .infinity);
     final at = painter.getPositionForOffset(Offset(x - _textLeft, 0)).offset;
     painter.dispose();
     return map.toColumn(at);
@@ -678,7 +636,7 @@ class LineFieldState extends State<LineField>
     final start = _lines.startOf(line);
     final rect = text.caretRect(from.offset - start, from.affinity);
     final left =
-        widget.padding.left + MatrixUtils.transformPoint(into, Offset.zero).dx;
+        widget.padding.left + MatrixUtils.transformPoint(into, .zero).dx;
     final step = _lineHeight / 4 * (forward ? 1 : -1);
     for (
       var y = rect.center.dy + step;
@@ -698,7 +656,7 @@ class LineFieldState extends State<LineField>
       return TextPosition(offset: _lines.startOf(next) + _columnAt(next, x));
     }
     final target = _texts[_ids[next]]!;
-    final corner = MatrixUtils.transformPoint(landing, Offset.zero);
+    final corner = MatrixUtils.transformPoint(landing, .zero);
     final at = target.positionAt(
       Offset(
         x - widget.padding.left - corner.dx,
@@ -739,7 +697,7 @@ class LineFieldState extends State<LineField>
       );
     }
     final caret = text.caretRect(from.offset - start, from.affinity);
-    final end = forward == (text.paragraph.textDirection == TextDirection.ltr);
+    final end = forward == (text.paragraph.textDirection == .ltr);
     final width = text.paragraph.size.width;
     final at = text.positionAt(
       Offset(end ? width * 2 : -width, caret.center.dy),
@@ -834,14 +792,14 @@ class LineFieldState extends State<LineField>
     final line = _lines.lineAt(at.offset);
     final start = _lines.startOf(line);
     final text = _texts[_ids[line]];
-    if (text == null || !text.laid) return TextRange.collapsed(at.offset);
+    if (text == null || !text.laid) return .collapsed(at.offset);
     final word = text.wordAt(at.offset - start, at.affinity);
     return TextRange(start: start + word.start, end: start + word.end);
   }
 
   void revealCaret() {
     if (_value.selection.isValid) {
-      reveal(TextRange.collapsed(_value.selection.extentOffset));
+      reveal(.collapsed(_value.selection.extentOffset));
     }
   }
 
@@ -927,7 +885,7 @@ class LineFieldState extends State<LineField>
       final composing = _value.composing.isValid
           ? _localRect(_value.composing.start)
           : null;
-      final at = caret ?? Rect.fromLTWH(_textLeft, 0, 2, _lineHeight);
+      final at = caret ?? .fromLTWH(_textLeft, 0, 2, _lineHeight);
       _input.place(
         size: box.size,
         transform: box.getTransformTo(null),
@@ -974,7 +932,7 @@ class LineFieldState extends State<LineField>
               start: column(composing.start),
               end: column(composing.end),
             )
-          : TextRange.empty,
+          : .empty,
       marks: [
         for (final mark in _marksIn(start, end))
           (
@@ -1055,6 +1013,6 @@ class LineFieldState extends State<LineField>
   }
 }
 
-class _Tick extends ChangeNotifier {
+class _Tick() extends ChangeNotifier {
   void tick() => notifyListeners();
 }

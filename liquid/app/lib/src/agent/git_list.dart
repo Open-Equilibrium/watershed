@@ -18,7 +18,7 @@ String activityTime(String at) {
       : '${DateFormat('MMM d').format(time)}, ${formatClock(time)}';
 }
 
-abstract class GitListState<W extends StatefulWidget> extends State<W> {
+abstract class GitListState<W extends StatefulWidget>() extends State<W> {
   SessionState get session;
   late final pages = session.gitPages();
   Timer? _search;
@@ -51,7 +51,7 @@ abstract class GitListState<W extends StatefulWidget> extends State<W> {
           });
         },
         style: TextStyle(fontSize: WsMetrics.fsProse, color: ws.text),
-        decoration: InputDecoration.collapsed(
+        decoration: .collapsed(
           hintText: 'Search $items$suffix',
           hintStyle: TextStyle(color: ws.textFaint),
         ),
@@ -71,11 +71,11 @@ abstract class GitListState<W extends StatefulWidget> extends State<W> {
     return ColoredBox(
       color: ws.card,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         children: [
           Container(
             height: 38,
-            padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space4),
+            padding: const .symmetric(horizontal: WsMetrics.space4),
             decoration: ruledBox(ws),
             child: Row(
               spacing: WsMetrics.space2,
@@ -105,11 +105,11 @@ abstract class GitListState<W extends StatefulWidget> extends State<W> {
           ),
           if (filters != null)
             Padding(
-              padding: const EdgeInsets.all(WsMetrics.space4),
+              padding: const .all(WsMetrics.space4),
               child: Wrap(
                 spacing: WsMetrics.space2,
                 runSpacing: WsMetrics.space2,
-                crossAxisAlignment: WrapCrossAlignment.center,
+                crossAxisAlignment: .center,
                 children: filters,
               ),
             ),
@@ -126,7 +126,7 @@ abstract class GitListState<W extends StatefulWidget> extends State<W> {
   ) => FutureBuilder<T?>(
     future: future,
     builder: (context, snapshot) {
-      if (snapshot.connectionState != ConnectionState.done) {
+      if (snapshot.connectionState != .done) {
         return const PageNotice('Loading…');
       }
       final data = snapshot.data;
@@ -137,23 +137,15 @@ abstract class GitListState<W extends StatefulWidget> extends State<W> {
   );
 }
 
-class GitSummaryRow extends StatelessWidget {
-  const GitSummaryRow({
-    super.key,
-    required this.onTap,
-    required this.title,
-    required this.metadata,
-    required this.updated,
-    this.icon,
-    this.check,
-  });
-  final VoidCallback onTap;
-  final String title;
-  final List<String> metadata;
-  final String updated;
-  final Icon? icon;
-  final Widget? check;
-
+class const GitSummaryRow({
+  super.key,
+  required final VoidCallback onTap,
+  required final String title,
+  required final List<String> metadata,
+  required final String updated,
+  final Icon? icon,
+  final Widget? check,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -161,29 +153,28 @@ class GitSummaryRow extends StatelessWidget {
     final heading = Text(
       title,
       maxLines: 1,
-      overflow: TextOverflow.ellipsis,
+      overflow: .ellipsis,
       style: compactStyle(ws.text, WsMetrics.fwMedium),
     );
     final meta = Text(
       [
         ...metadata,
-        if (time != null)
-          formatAgo(time.millisecondsSinceEpoch, DateTime.now()),
+        if (time != null) formatAgo(time.millisecondsSinceEpoch, .now()),
       ].join(' · '),
       maxLines: 1,
-      overflow: TextOverflow.ellipsis,
+      overflow: .ellipsis,
       style: smallStyle(ws.textMuted),
     );
     return InkWell(
       onTap: onTap,
       hoverColor: ws.hover,
       child: Padding(
-        padding: const EdgeInsets.symmetric(
+        padding: const .symmetric(
           horizontal: WsMetrics.space4,
           vertical: WsMetrics.space2,
         ),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: .start,
           children: icon == null
               ? [heading, meta]
               : [
@@ -195,10 +186,7 @@ class GitSummaryRow extends StatelessWidget {
                       ?check,
                     ],
                   ),
-                  Padding(
-                    padding: const EdgeInsets.only(left: 24),
-                    child: meta,
-                  ),
+                  Padding(padding: const .only(left: 24), child: meta),
                 ],
         ),
       ),
@@ -206,14 +194,10 @@ class GitSummaryRow extends StatelessWidget {
   }
 }
 
-class GitProblem extends StatelessWidget {
-  const GitProblem(this.text, {super.key});
-
-  final String text;
-
+class const GitProblem(final String text, {super.key}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(
+    padding: const .symmetric(
       horizontal: WsMetrics.space4,
       vertical: WsMetrics.space2,
     ),

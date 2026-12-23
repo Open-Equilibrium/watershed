@@ -1,8 +1,6 @@
 import 'dart:math';
 
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/editing/line_field.dart';
@@ -29,9 +27,9 @@ Finder get _field => find.byType(LineField);
 LineFieldState _state(WidgetTester tester) => tester.state(_field);
 
 Widget _app(Widget child) => MaterialApp(
-  theme: liquidTheme(Brightness.light),
+  theme: liquidTheme(.light),
   home: Scaffold(
-    body: Align(alignment: Alignment.topLeft, child: child),
+    body: Align(alignment: .topLeft, child: child),
   ),
 );
 
@@ -43,7 +41,7 @@ void _hold(String text) {
 }
 
 LineField _lineField({
-  LineHeight height = LineHeight.fill,
+  LineHeight height = .fill,
   bool wrap = true,
   bool readOnly = false,
   int? window,
@@ -97,15 +95,15 @@ Future<void> _send(WidgetTester tester, TextEditingValue value) async {
 }
 
 TextEditingValue _remote(WidgetTester tester) =>
-    TextEditingValue.fromJSON(tester.testTextInput.editingState!);
+    .fromJSON(tester.testTextInput.editingState!);
 
 TextEditingValue _typedAt(String text, String typed) => TextEditingValue(
   text: '$text$typed',
-  selection: TextSelection.collapsed(offset: text.length + typed.length),
+  selection: .collapsed(offset: text.length + typed.length),
 );
 
-class _Settling extends TextEditingController {
-  _Settling(String text) : super(text: text);
+class _Settling(String text) extends TextEditingController {
+  this : super(text: text);
 
   @override
   set value(TextEditingValue next) {
@@ -114,7 +112,7 @@ class _Settling extends TextEditingController {
         ? next
         : TextEditingValue(
             text: text,
-            selection: TextSelection.collapsed(offset: text.length),
+            selection: .collapsed(offset: text.length),
           );
   }
 }
@@ -156,7 +154,7 @@ void main() {
         if (step % 50 == 0) {
           controller.value = TextEditingValue(
             text: start,
-            selection: TextSelection.collapsed(offset: random.nextInt(29)),
+            selection: .collapsed(offset: random.nextInt(29)),
           );
           await tester.pump();
         }
@@ -215,7 +213,7 @@ void main() {
       other,
       otherFocus,
     );
-    final found = await play(_lineField(height: LineHeight.fit), _text, _focus);
+    final found = await play(_lineField(height: .fit), _text, _focus);
     for (var step = 0; step < found.length; step++) {
       expect(
         found[step],
@@ -223,7 +221,7 @@ void main() {
         reason: 'step $step after ${step == 0 ? null : expected[step - 1]}',
       );
     }
-  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+  }, variant: TargetPlatformVariant.only(.macOS));
 
   testWidgets('the mouse places the caret and selects words, lines and more', (
     tester,
@@ -235,9 +233,9 @@ void main() {
     expect(_focus.hasFocus, isTrue);
     expect(_text.selection, const TextSelection.collapsed(offset: 5));
 
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyDownEvent(.shiftLeft);
     await tester.tapAt(_at(tester, 11));
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyUpEvent(.shiftLeft);
     await tester.pump(const Duration(seconds: 1));
     expect(
       _text.selection,
@@ -254,10 +252,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(_text.selection.textInside(_text.text), 'three four\n');
 
-    final mouse = await tester.startGesture(
-      _at(tester, 1),
-      kind: PointerDeviceKind.mouse,
-    );
+    final mouse = await tester.startGesture(_at(tester, 1), kind: .mouse);
     await tester.pump(const Duration(seconds: 1));
     await mouse.moveTo(_at(tester, 12));
     await tester.pump();
@@ -267,15 +262,12 @@ void main() {
       _text.selection,
       const TextSelection(baseOffset: 1, extentOffset: 12),
     );
-  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+  }, variant: TargetPlatformVariant.only(.macOS));
 
   testWidgets('dragging past the edge scrolls and selects on', (tester) async {
     _hold(_numbered(100));
     await _pump(tester, _lineField());
-    final mouse = await tester.startGesture(
-      _at(tester, 2),
-      kind: PointerDeviceKind.mouse,
-    );
+    final mouse = await tester.startGesture(_at(tester, 2), kind: .mouse);
     await tester.pump(const Duration(seconds: 1));
     await mouse.moveTo(const Offset(20, 130));
     for (var frame = 0; frame < 60; frame++) {
@@ -295,7 +287,7 @@ void main() {
     _hold('a👩‍👩‍👧b c');
     await _pump(tester, _lineField());
     _text.selection = const TextSelection(baseOffset: 4, extentOffset: 10);
-    await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+    await tester.sendKeyEvent(.backspace);
     expect(_text.text, 'a c');
   });
 
@@ -312,7 +304,7 @@ void main() {
           controller: text,
           focusNode: _focus,
           style: _style,
-          height: LineHeight.fit,
+          height: .fit,
           inputFormatters: [FilteringTextInputFormatter.deny('!')],
         ),
       ),
@@ -330,7 +322,7 @@ void main() {
     final state = _state(tester);
     expect(state.linesLaidOut, lessThan(60));
 
-    state.reveal(const TextRange.collapsed(400000));
+    state.reveal(const .collapsed(400000));
     await tester.pumpAndSettle();
     expect(state.rectAt(400000), isNotNull);
     await tester.tapAt(_at(tester, 400000));
@@ -375,7 +367,7 @@ void main() {
   group('the system', () {
     Future<void> start(WidgetTester tester, String text, int caret) async {
       _hold(text);
-      _text.selection = TextSelection.collapsed(offset: caret);
+      _text.selection = .collapsed(offset: caret);
       await _pump(tester, _lineField(window: 40));
       tester.testTextInput.log.clear();
     }
@@ -394,7 +386,7 @@ void main() {
         tester,
         TextEditingValue(
           text: seen.text.replaceRange(at, at, 'xy'),
-          selection: TextSelection.collapsed(offset: at + 2),
+          selection: .collapsed(offset: at + 2),
         ),
       );
       expect(_text.text, text.replaceRange(5000, 5000, 'xy'));
@@ -409,10 +401,7 @@ void main() {
       await start(tester, text, 5000);
       final seen = _remote(tester);
       final end = seen.text.length;
-      await _send(
-        tester,
-        seen.copyWith(selection: TextSelection.collapsed(offset: end)),
-      );
+      await _send(tester, seen.copyWith(selection: .collapsed(offset: end)));
       final shown = _remote(tester);
       final at = shown.selection.extentOffset;
       final place = _text.selection.extentOffset;
@@ -422,7 +411,7 @@ void main() {
           tester,
           TextEditingValue(
             text: shown.text.replaceRange(at, at, composed),
-            selection: TextSelection.collapsed(offset: at + composed.length),
+            selection: .collapsed(offset: at + composed.length),
             composing: TextRange(start: at, end: at + composed.length),
           ),
         );
@@ -437,7 +426,7 @@ void main() {
         tester,
         TextEditingValue(
           text: shown.text.replaceRange(at, at, '漢字'),
-          selection: TextSelection.collapsed(offset: at + 2),
+          selection: .collapsed(offset: at + 2),
         ),
       );
       expect(_text.text, text.replaceRange(place, place, '漢字'));
@@ -460,7 +449,7 @@ void main() {
         tester,
         TextEditingValue(
           text: seen.text.replaceRange(from, to, 'n'),
-          selection: TextSelection.collapsed(offset: from + 1),
+          selection: .collapsed(offset: from + 1),
           composing: TextRange(start: from, end: from + 1),
         ),
       );
@@ -479,7 +468,7 @@ void main() {
         tester,
         TextEditingValue(
           text: back.text.substring(0, back.selection.start),
-          selection: TextSelection.collapsed(offset: back.selection.start),
+          selection: .collapsed(offset: back.selection.start),
         ),
       );
       expect(_text.text, before.substring(0, 200));
@@ -489,7 +478,7 @@ void main() {
       tester,
     ) async {
       _hold(_numbered(1000));
-      _text.selection = const TextSelection.collapsed(offset: 5000);
+      _text.selection = const .collapsed(offset: 5000);
       await _pump(tester, _lineField());
       expect(_remote(tester).text, _text.text);
       await _send(
@@ -521,10 +510,10 @@ void main() {
             controller: _text,
             focusNode: _focus,
             style: _style,
-            height: LineHeight.fill,
+            height: .fill,
             inputWindow: 4,
             inputFormatters: [
-              TextInputFormatter.withFunction((before, now) {
+              .withFunction((before, now) {
                 seen.add(now.text);
                 return now.copyWith(text: now.text.replaceAll('x', 'y'));
               }),
@@ -541,7 +530,7 @@ void main() {
       tester,
       TextEditingValue(
         text: '${remote.text}x',
-        selection: TextSelection.collapsed(offset: remote.text.length + 1),
+        selection: .collapsed(offset: remote.text.length + 1),
       ),
     );
     expect(seen, ['one\ntwox']);
@@ -551,7 +540,7 @@ void main() {
     await undo(tester);
     expect(_text.text, 'one\ntwo');
     expect(_text.selection, const TextSelection.collapsed(offset: 7));
-  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+  }, variant: TargetPlatformVariant.only(.macOS));
 
   testWidgets('hidden parts and chips are crossed and deleted whole', (
     tester,
@@ -562,27 +551,27 @@ void main() {
         : const LineLook(
             lead: 2,
             pieces: [
-              LinePiece.hidden(2),
+              .hidden(2),
               LinePiece(2),
-              LinePiece.chip(5, SizedBox(width: 30, height: 10)),
+              .chip(5, SizedBox(width: 30, height: 10)),
               LinePiece(2, TextStyle(color: _found)),
             ],
           );
     await _pump(tester, _lineField(look: look));
-    _text.selection = const TextSelection.collapsed(offset: 4);
+    _text.selection = const .collapsed(offset: 4);
     await tester.pump();
     final caret = _state(tester).caretRect!.left;
-    await key(tester, LogicalKeyboardKey.arrowRight);
+    await key(tester, .arrowRight);
     expect(_text.selection.extentOffset, 9);
     expect(_state(tester).caretRect!.left, caret + 30);
-    await key(tester, LogicalKeyboardKey.backspace);
+    await key(tester, .backspace);
     expect(_text.text, '- a  b\nnext');
-    _text.selection = const TextSelection.collapsed(offset: 7);
-    await key(tester, LogicalKeyboardKey.arrowUp);
+    _text.selection = const .collapsed(offset: 7);
+    await key(tester, .arrowUp);
     expect(_text.selection.extentOffset, 2);
-    await key(tester, LogicalKeyboardKey.arrowLeft);
+    await key(tester, .arrowLeft);
     expect(_text.selection.extentOffset, 2);
-  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+  }, variant: TargetPlatformVariant.only(.macOS));
 
   testWidgets('lines without wrapping scroll sideways, numbers stay', (
     tester,
@@ -597,12 +586,8 @@ void main() {
     );
     final number = tester.getTopLeft(find.text('1'));
     expect(tester.getTopLeft(find.text('2')).dy, number.dy + 20);
-    await key(tester, LogicalKeyboardKey.arrowUp);
-    await chord(
-      tester,
-      LogicalKeyboardKey.metaLeft,
-      LogicalKeyboardKey.arrowRight,
-    );
+    await key(tester, .arrowUp);
+    await chord(tester, .metaLeft, .arrowRight);
     expect(_text.selection.extentOffset, 200);
     final caret = _state(tester).caretRect!;
     expect(caret.right, lessThanOrEqualTo(200));
@@ -611,7 +596,7 @@ void main() {
     await tester.tapAt(caret.center - const Offset(30, 0));
     await tester.pump(const Duration(seconds: 1));
     expect(_text.selection.extentOffset, 197);
-  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+  }, variant: TargetPlatformVariant.only(.macOS));
 
   testWidgets('a row between lines is on its own and keeps what is in it', (
     tester,
@@ -643,9 +628,9 @@ void main() {
 
     _focus.requestFocus();
     await tester.pump();
-    _state(tester).reveal(TextRange.collapsed(_text.text.length));
+    _state(tester).reveal(.collapsed(_text.text.length));
     await tester.pumpAndSettle();
-    _state(tester).replace(const TextRange.collapsed(0), 'new\n', null);
+    _state(tester).replace(const .collapsed(0), 'new\n', null);
     await tester.pumpAndSettle();
     expect(find.text('why?'), findsOneWidget);
     expect(
@@ -669,14 +654,14 @@ void main() {
       },
     );
     await _pump(tester, _lineField(readOnly: true));
-    await chord(tester, LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.keyA);
-    await chord(tester, LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.keyX);
-    await chord(tester, LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.keyC);
+    await chord(tester, .metaLeft, .keyA);
+    await chord(tester, .metaLeft, .keyX);
+    await chord(tester, .metaLeft, .keyC);
     expect(copied, 'one two\nthree');
-    await key(tester, LogicalKeyboardKey.backspace);
+    await key(tester, .backspace);
     await _send(tester, const TextEditingValue(text: 'typed'));
     expect(_text.text, 'one two\nthree');
-  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+  }, variant: TargetPlatformVariant.only(.macOS));
 
   testWidgets('shows what a search found over the colours of the text', (
     tester,
@@ -696,8 +681,8 @@ void main() {
     expect(
       _field,
       paints
-        ..rect(rect: const Rect.fromLTWH(50, 0, 20, 20), color: _found)
-        ..path(color: _found, style: PaintingStyle.stroke),
+        ..rect(rect: const .fromLTWH(50, 0, 20, 20), color: _found)
+        ..path(color: _found, style: .stroke),
     );
   });
 
@@ -725,11 +710,9 @@ void main() {
     expect(find.text('Write'), findsNothing);
     _focus.requestFocus();
     await tester.pump();
-    _state(tester).replace(
-      TextRange.collapsed(_text.text.length),
-      '\n${_numbered(20)}',
-      SelectionChangedCause.keyboard,
-    );
+    _state(
+      tester,
+    ).replace(.collapsed(_text.text.length), '\n${_numbered(20)}', .keyboard);
     await tester.pumpAndSettle();
     expect(tester.getSize(_field).height, 100);
     expect(_state(tester).caretRect!.bottom, lessThanOrEqualTo(100));
@@ -749,7 +732,7 @@ void main() {
             child: Column(
               children: [
                 const SizedBox(height: 500),
-                _lineField(height: LineHeight.whole),
+                _lineField(height: .whole),
                 const SizedBox(height: 500),
               ],
             ),
@@ -767,7 +750,7 @@ void main() {
     final rect = state.rectAt(state.lines.startOf(line))!;
     expect(rect.top, closeTo(150, 80));
 
-    state.reveal(TextRange.collapsed(_text.text.length));
+    state.reveal(.collapsed(_text.text.length));
     await tester.pumpAndSettle();
     expect(state.rectAt(_text.text.length)!.bottom, lessThanOrEqualTo(300));
     expect(state.rectAt(_text.text.length)!.top, greaterThanOrEqualTo(0));
@@ -788,14 +771,14 @@ void main() {
             controller: _text,
             focusNode: _focus,
             style: _style,
-            height: LineHeight.fill,
+            height: .fill,
             scrollController: scroll,
           ),
         ),
       ),
     );
     final state = _state(tester);
-    state.reveal(TextRange.collapsed(state.lines.startOf(300)), alignment: 0);
+    state.reveal(.collapsed(state.lines.startOf(300)), alignment: 0);
     await tester.pumpAndSettle();
     expect(state.rectAt(state.lines.startOf(300))!.top, closeTo(0, 1));
     for (var step = 0; step < 20; step++) {
@@ -822,7 +805,7 @@ void main() {
             ? const LineLook()
             : LineLook(
                 pieces: [
-                  LinePiece.chip(
+                  .chip(
                     3,
                     Semantics(
                       label: 'A chip',
@@ -856,7 +839,7 @@ void main() {
     expect(find.bySemanticsLabel('one'), findsNothing);
     tester.semantics.performAction(
       find.semantics.byLabel('Notes'),
-      SemanticsAction.setText,
+      .setText,
       args: 'spoken',
     );
     expect(_text.text, 'spoken');
@@ -880,7 +863,7 @@ void main() {
           style: _style,
           history: history,
           inputFormatters: [
-            TextInputFormatter.withFunction(
+            .withFunction(
               (_, next) => next.copyWith(text: next.text.replaceAll('b', 'c')),
             ),
           ],
@@ -902,11 +885,8 @@ void main() {
             final to = min(text.length, from + random.nextInt(6));
             final typed = ['', 'a', 'b', 'x', '\n', 'x\nb'][random.nextInt(6)];
             history.single(
-              () => _state(tester).replace(
-                TextRange(start: from, end: to),
-                typed,
-                SelectionChangedCause.keyboard,
-              ),
+              () => _state(tester)
+                  .replace(TextRange(start: from, end: to), typed, .keyboard),
             );
             final next = text
                 .replaceRange(from, to, typed)
@@ -944,7 +924,7 @@ void main() {
         ListView(
           controller: scroll,
           children: [
-            _lineField(height: LineHeight.whole),
+            _lineField(height: .whole),
             for (var i = 0; i < 50; i++) const SizedBox(height: 200),
           ],
         ),

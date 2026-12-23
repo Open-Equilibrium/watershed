@@ -48,9 +48,11 @@ InlinePiece? pieceAt(String text, int column, [Whole whole = const []]) {
   return (before, after);
 }
 
-class InlineSource {
-  InlineSource._(this.text, this.starts, this.ends);
-
+class InlineSource._(
+  final String text,
+  final List<int> starts,
+  final List<int> ends,
+) {
   factory InlineSource.of(List<InlineRun> runs) {
     final parts = _parts(runs);
     final out = StringBuffer();
@@ -75,7 +77,7 @@ class InlineSource {
         out.write(inlineDelimiters[mark]);
       }
       if (opening.contains(InlineMark.code)) {
-        open.add(InlineMark.code);
+        open.add(.code);
         out.write(inlineDelimiters[InlineMark.code]);
       }
       starts[run] ??= out.length;
@@ -86,14 +88,10 @@ class InlineSource {
     for (var run = 1; run < ends.length; run++) {
       ends[run] = max(ends[run], ends[run - 1]);
     }
-    return InlineSource._(out.toString(), [
+    return ._(out.toString(), [
       for (final (run, start) in starts.indexed) start ?? ends[run],
     ], ends);
   }
-
-  final String text;
-  final List<int> starts;
-  final List<int> ends;
 
   bool holds(List<InlineRun> runs) {
     String shown(Iterable<InlineRun> runs) =>

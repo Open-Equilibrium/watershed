@@ -10,25 +10,18 @@ import '../theme/icons.dart';
 import 'checkout_pull_request.dart';
 import 'pull_request_prompts.dart';
 
-class PullRequestCheckOut extends StatefulWidget {
-  const PullRequestCheckOut({
-    super.key,
-    required this.state,
-    required this.git,
-    required this.url,
-    required this.start,
-  });
-
-  final SessionState state;
-  final GitBackend git;
-  final String url;
-  final StartPlace start;
-
+class const PullRequestCheckOut({
+  super.key,
+  required final SessionState state,
+  required final GitBackend git,
+  required final String url,
+  required final StartPlace start,
+}) extends StatefulWidget {
   @override
   State<PullRequestCheckOut> createState() => _PullRequestCheckOutState();
 }
 
-class _PullRequestCheckOutState extends State<PullRequestCheckOut> {
+class _PullRequestCheckOutState() extends State<PullRequestCheckOut> {
   bool _busy = false;
 
   Future<void> _checkOut({required bool worktree}) async {

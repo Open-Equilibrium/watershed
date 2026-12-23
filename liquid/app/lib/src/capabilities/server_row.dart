@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../controls.dart';
 import '../entry_switch.dart';
@@ -23,25 +22,18 @@ const _modes = [
   (BridgeToolMode.selected, 'Selected'),
 ];
 
-class ServerRow extends StatefulWidget {
-  const ServerRow({
-    super.key,
-    required this.caps,
-    required this.set,
-    required this.server,
-    required this.indented,
-  });
-
-  final CapabilitiesState caps;
-  final BridgeCapabilitySet set;
-  final BridgeCapabilityEntry server;
-  final bool indented;
-
+class const ServerRow({
+  super.key,
+  required final CapabilitiesState caps,
+  required final BridgeCapabilitySet set,
+  required final BridgeCapabilityEntry server,
+  required final bool indented,
+}) extends StatefulWidget {
   @override
   State<ServerRow> createState() => _ServerRowState();
 }
 
-class _ServerRowState extends State<ServerRow> {
+class _ServerRowState() extends State<ServerRow> {
   final _find = TextEditingController();
   final _switch = FocusNode();
   var _open = false;
@@ -106,7 +98,7 @@ class _ServerRowState extends State<ServerRow> {
     }
     final choice = _choice;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         Row(
           children: [
@@ -138,8 +130,8 @@ class _ServerRowState extends State<ServerRow> {
     final ws = context.ws;
     return CallbackShortcuts(
       bindings: {
-        const SingleActivator(LogicalKeyboardKey.arrowRight): () => _show(true),
-        const SingleActivator(LogicalKeyboardKey.arrowLeft): () => _show(false),
+        const SingleActivator(.arrowRight): () => _show(true),
+        const SingleActivator(.arrowLeft): () => _show(false),
       },
       child: ChromeButton(
         label: 'Tools of $_name in ${widget.set.name}, ${choice.note}',
@@ -148,7 +140,7 @@ class _ServerRowState extends State<ServerRow> {
         builder: (context, _, focused) => FocusRing(
           shown: focused,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(WsMetrics.radius),
+            borderRadius: .circular(WsMetrics.radius),
           ),
           child: EntryLine(
             icon: LucideIcons.plug,
@@ -183,7 +175,7 @@ class _ServerRowState extends State<ServerRow> {
       explicitChildNodes: true,
       label: 'Tools of $_name in ${widget.set.name}',
       child: Container(
-        padding: const EdgeInsets.fromLTRB(
+        padding: const .fromLTRB(
           WsMetrics.space3,
           10,
           WsMetrics.space3,
@@ -191,13 +183,13 @@ class _ServerRowState extends State<ServerRow> {
         ),
         decoration: roundedBox(null, border: ws.border),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: .stretch,
           children: [
-            if (!signsIn || choice.mode != BridgeToolMode.all)
+            if (!signsIn || choice.mode != .all)
               Wrap(
                 spacing: WsMetrics.space3,
                 runSpacing: WsMetrics.space2,
-                crossAxisAlignment: WrapCrossAlignment.center,
+                crossAxisAlignment: .center,
                 children: [
                   _segments(choice, signsIn: signsIn),
                   if (choice.known != null) ...[
@@ -216,7 +208,7 @@ class _ServerRowState extends State<ServerRow> {
               ValueListenableBuilder(
                 valueListenable: _find,
                 builder: (context, typed, _) => Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  crossAxisAlignment: .stretch,
                   children: _groups(choice, known, typed.text),
                 ),
               )
@@ -224,12 +216,12 @@ class _ServerRowState extends State<ServerRow> {
               ..._unknown(ws, choice, signsIn: signsIn),
             if (_lists?.problemOf(_name) case final problem?)
               Padding(
-                padding: const EdgeInsets.only(top: WsMetrics.space2),
+                padding: const .only(top: WsMetrics.space2),
                 child: Text(problem, style: captionStyle(ws.danger)),
               ),
             if (choice.known != null)
               Padding(
-                padding: const EdgeInsets.only(top: WsMetrics.space2),
+                padding: const .only(top: WsMetrics.space2),
                 child: Text(
                   'Off: the agent doesn’t see the tool, and a call is '
                   'refused. An agent with a terminal can still reach the '
@@ -274,7 +266,7 @@ class _ServerRowState extends State<ServerRow> {
     final (lists, host) = (_lists, _lists?.host);
     final looks = lists?.looksUp(_name) ?? false;
     return [
-      if (choice.mode != BridgeToolMode.all || !signsIn)
+      if (choice.mode != .all || !signsIn)
         const SizedBox(height: WsMetrics.space2),
       Text(
         signsIn
@@ -287,7 +279,7 @@ class _ServerRowState extends State<ServerRow> {
       Text(
         [
           if (signsIn) ...[
-            if (choice.mode != BridgeToolMode.all)
+            if (choice.mode != .all)
               'Until you choose All tools, threads with ${widget.set.name} '
                   'don’t get it.',
             'With a token as a header, single tools can be chosen.',
@@ -299,10 +291,10 @@ class _ServerRowState extends State<ServerRow> {
       ),
       if (host != null)
         Padding(
-          padding: const EdgeInsets.only(top: WsMetrics.space2),
+          padding: const .only(top: WsMetrics.space2),
           child: Container(
-            alignment: AlignmentDirectional.centerStart,
-            transform: Matrix4.translationValues(-buttonPadding, 0, 0),
+            alignment: .centerStart,
+            transform: .translationValues(-buttonPadding, 0, 0),
             child: SecondaryButton(
               label: looks
                   ? 'Looking up…'
@@ -361,22 +353,14 @@ class _ServerRowState extends State<ServerRow> {
   }
 }
 
-class _ToolRow extends StatelessWidget {
-  const _ToolRow({
-    super.key,
-    required this.tool,
-    required this.set,
-    required this.on,
-    required this.fresh,
-    required this.onChanged,
-  });
-
-  final BridgeServerTool tool;
-  final String set;
-  final bool on;
-  final bool fresh;
-  final ValueChanged<bool> onChanged;
-
+class const _ToolRow({
+  super.key,
+  required final BridgeServerTool tool,
+  required final String set,
+  required final bool on,
+  required final bool fresh,
+  required final ValueChanged<bool> onChanged,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => EntrySwitch(
     name: tool.name,
@@ -393,7 +377,7 @@ class _ToolRow extends StatelessWidget {
             child: Text(
               tool.name,
               maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+              overflow: .ellipsis,
               style: monoStyle(context),
             ),
           ),
@@ -401,7 +385,7 @@ class _ToolRow extends StatelessWidget {
             child: Text(
               tool.description,
               maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+              overflow: .ellipsis,
               style: captionStyle(context.ws.textFaint),
             ),
           ),
@@ -411,20 +395,13 @@ class _ToolRow extends StatelessWidget {
   );
 }
 
-class _GroupHeading extends StatelessWidget {
-  const _GroupHeading(this.text, {this.note});
-
-  final String text;
-  final String? note;
-
+class const _GroupHeading(final String text, {final String? note})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Padding(
-      padding: const EdgeInsets.only(
-        top: WsMetrics.space2,
-        bottom: WsMetrics.space1,
-      ),
+      padding: const .only(top: WsMetrics.space2, bottom: WsMetrics.space1),
       child: Wrap(
         spacing: WsMetrics.space2,
         children: [
@@ -443,19 +420,16 @@ class _GroupHeading extends StatelessWidget {
   }
 }
 
-class _Find extends StatelessWidget {
-  const _Find({required this.controller});
-
-  final TextEditingController controller;
-
+class const _Find({required final TextEditingController controller})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Container(
       width: 200,
       height: 28,
-      padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
-      alignment: Alignment.centerLeft,
+      padding: const .symmetric(horizontal: WsMetrics.space2),
+      alignment: .centerLeft,
       decoration: roundedBox(null, border: ws.borderStrong),
       child: Row(
         spacing: WsMetrics.space2,
@@ -466,7 +440,7 @@ class _Find extends StatelessWidget {
               key: const Key('find a tool'),
               controller: controller,
               style: compactStyle(ws.text),
-              decoration: InputDecoration.collapsed(
+              decoration: .collapsed(
                 hintText: 'Find a tool',
                 hintStyle: TextStyle(color: ws.textFaint),
               ),

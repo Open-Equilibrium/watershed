@@ -17,7 +17,7 @@ import 'mac_input.dart';
 
 BridgeParagraph paragraph(
   String text, {
-  BridgeTextStyle style = BridgeTextStyle.paragraph,
+  BridgeTextStyle style = .paragraph,
   List<BridgeMark> marks = const [],
   int indent = 0,
 }) => BridgeParagraph(
@@ -28,12 +28,12 @@ BridgeParagraph paragraph(
 );
 
 Widget sectionApp(Widget? body) => MaterialApp(
-  theme: liquidTheme(Brightness.light),
+  theme: liquidTheme(.light),
   home: Scaffold(body: body),
 );
 
-class Section {
-  Section(List<BridgeParagraph> paragraphs) {
+class Section(List<BridgeParagraph> paragraphs) {
+  this {
     model = SectionModel(paragraphs, send: sent.addAll);
   }
 
@@ -83,9 +83,9 @@ void main() {
     tester,
   ) async {
     await Section([
-      paragraph('a', style: BridgeTextStyle.numbered),
-      paragraph('x', style: BridgeTextStyle.bullet, indent: 1),
-      paragraph('b', style: BridgeTextStyle.numbered),
+      paragraph('a', style: .numbered),
+      paragraph('x', style: .bullet, indent: 1),
+      paragraph('b', style: .numbered),
     ]).pump(tester);
     expectOne(find.text('2.'));
   });
@@ -100,7 +100,7 @@ void main() {
     ]);
     final editor = await section.pump(tester);
     editor.select((para: 2, offset: 3));
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await tester.sendKeyEvent(.arrowUp);
     await tester.pump();
     expect(editor.caret, (para: 1, offset: 0));
     await type(tester, 'x');
@@ -133,9 +133,9 @@ void main() {
     final editor = await section.pump(tester);
     editor.select((para: 0, offset: 1));
     for (var i = 0; i < 3; i++) {
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.shift);
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.shift);
+      await tester.sendKeyDownEvent(.shift);
+      await tester.sendKeyEvent(.arrowRight);
+      await tester.sendKeyUpEvent(.shift);
       final system = MacInput(tester)..hear();
       await system.confirm();
     }
@@ -153,21 +153,21 @@ void main() {
     await tester.pump();
     editor.select((para: 0, offset: 0), (para: 0, offset: 2));
     final selected = editor.selection;
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyDownEvent(.shiftLeft);
     for (final letter in [
       LogicalKeyboardKey.keyX,
       LogicalKeyboardKey.keyE,
       LogicalKeyboardKey.keyB,
       LogicalKeyboardKey.keyA,
     ]) {
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+      await tester.sendKeyDownEvent(.metaLeft);
       expect(await tester.sendKeyEvent(letter), isFalse, reason: '$letter');
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+      await tester.sendKeyUpEvent(.metaLeft);
       await tester.pumpAndSettle();
       expect(editor.selection, selected);
       expect(section.sent, isEmpty);
     }
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyUpEvent(.shiftLeft);
     expect(copied, isEmpty);
   });
 
@@ -200,10 +200,10 @@ void main() {
     final written = <String>[];
     writeClipboard = (text) async => written.add(text);
     editor.select((para: 0, offset: 0), (para: 0, offset: 4));
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.meta);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyB);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.meta);
+    await tester.sendKeyDownEvent(.meta);
+    await tester.sendKeyEvent(.keyB);
+    await tester.sendKeyEvent(.keyC);
+    await tester.sendKeyUpEvent(.meta);
     await tester.pump();
     expect(written, ['markdown']);
     final run = copied.single.single.runs.single;
@@ -248,7 +248,7 @@ void main() {
     final section = Section([paragraph('Read the plan')]);
     final editor = await section.pump(tester);
     editor.select((para: 0, offset: 9), (para: 0, offset: 13));
-    await chord(tester, LogicalKeyboardKey.meta, LogicalKeyboardKey.keyK);
+    await chord(tester, .meta, .keyK);
     expect(find.text('Add link'), findsWidgets);
     await tester.enterText(find.byKey(const Key('link address')), 'plan.dev');
     await tap(tester, find.text('Add link').last);
@@ -268,7 +268,7 @@ void main() {
     final section = Section([
       paragraph(
         'Docs',
-        marks: [BridgeMark(kind: BridgeMarkKind.link, url: 'https://a.dev')],
+        marks: [BridgeMark(kind: .link, url: 'https://a.dev')],
       ),
     ]);
     await section.pump(tester);
@@ -276,8 +276,8 @@ void main() {
     writeClipboard = (text) async => written.add(text);
     Offset linked() =>
         lineField(tester).rectOf(const TextRange(start: 0, end: 4))!.center;
-    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-    await mouse.addPointer(location: Offset.zero);
+    final mouse = await tester.createGesture(kind: .mouse);
+    await mouse.addPointer(location: .zero);
     await mouse.moveTo(linked());
     await tester.pumpAndSettle();
     expectOne(find.text('https://a.dev'));
@@ -307,7 +307,7 @@ void main() {
     tester,
   ) async {
     final section = Section([
-      paragraph('bold', marks: [BridgeMark(kind: BridgeMarkKind.bold)]),
+      paragraph('bold', marks: [BridgeMark(kind: .bold)]),
     ]);
     final editor = await section.pump(tester);
     editor.selectAll();
@@ -325,20 +325,18 @@ void main() {
     testWidgets(
       'Tab indents a list item up to six levels, ⇧Tab outdents it, and no tab is typed',
       (tester) async {
-        final section = Section([
-          paragraph('Plan', style: BridgeTextStyle.bullet),
-        ]);
+        final section = Section([paragraph('Plan', style: .bullet)]);
         final editor = await section.pump(tester);
         editor.select((para: 0, offset: 2));
         for (var i = 0; i < 7; i++) {
-          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.sendKeyEvent(.tab);
         }
         expect(section.model.paras[0].indent, 6, reason: 'six levels at most');
         expect(section.sent.last.kind, BridgeSectionEditKind.indent);
         expect(section.sent.last.level, 6);
-        await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
-        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-        await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.sendKeyDownEvent(.shiftLeft);
+        await tester.sendKeyEvent(.tab);
+        await tester.sendKeyUpEvent(.shiftLeft);
         expect(section.model.paras[0].indent, 5);
         expect(section.texts, ['Plan']);
       },
@@ -348,7 +346,7 @@ void main() {
       'a click on a toggle’s chevron folds it and a second click opens it',
       (tester) async {
         final section = Section([
-          paragraph('Days', style: BridgeTextStyle.toggle),
+          paragraph('Days', style: .toggle),
           paragraph('Monday', indent: 1),
         ]);
         await section.pump(tester);
@@ -369,7 +367,7 @@ void main() {
       'a tail click after a collapsed toggle with an empty hidden paragraph types into a visible top-level paragraph',
       (tester) async {
         final section = Section([
-          paragraph('Days', style: BridgeTextStyle.toggle),
+          paragraph('Days', style: .toggle),
           paragraph('', indent: 1),
         ]);
         final editor = await section.pump(tester);
@@ -394,7 +392,7 @@ void main() {
       'a tail click after a collapsed toggle with hidden text types into a visible top-level paragraph',
       (tester) async {
         final section = Section([
-          paragraph('Days', style: BridgeTextStyle.toggle),
+          paragraph('Days', style: .toggle),
           paragraph('Monday', indent: 1),
         ]);
         final editor = await section.pump(tester);
@@ -417,17 +415,13 @@ void main() {
         BridgeParagraph(
           indent: 0,
           id: 'budget',
-          style: BridgeTextStyle.paragraph,
+          style: .paragraph,
           runs: [
             const BridgeRun(text: 'Spent: ', marks: []),
             BridgeRun(
               text: '\u{fffc}',
               marks: [
-                BridgeMark(
-                  kind: BridgeMarkKind.value,
-                  formula: 'SUM(x)',
-                  shown: shown,
-                ),
+                BridgeMark(kind: .value, formula: 'SUM(x)', shown: shown),
               ],
             ),
             if (after.isNotEmpty) BridgeRun(text: after, marks: const []),
@@ -440,13 +434,13 @@ void main() {
       final section = Section([withValue(after: ' now')]);
       final editor = await section.pump(tester);
       editor.select((para: 0, offset: 7));
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.sendKeyEvent(.arrowRight);
       expect(editor.caret, (para: 0, offset: 8), reason: 'over the value');
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.sendKeyEvent(.arrowLeft);
       expect(editor.caret, (para: 0, offset: 7), reason: 'back over it');
 
       editor.select((para: 0, offset: 8));
-      await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+      await tester.sendKeyEvent(.backspace);
       expect(section.texts, ['Spent:  now']);
       expect(section.sent.single.kind, BridgeSectionEditKind.splice);
       expect(
@@ -461,7 +455,7 @@ void main() {
       final editor = await section.pump(tester);
       editor
         ..selectAll()
-        ..toggle(BridgeMarkKind.bold)
+        ..toggle(.bold)
         ..clearMarks();
       final para = section.model.paras.single;
       expect(

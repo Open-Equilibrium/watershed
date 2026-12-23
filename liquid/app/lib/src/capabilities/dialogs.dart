@@ -88,7 +88,7 @@ Future<void> newSkillAsked(BuildContext context, CapabilitiesState caps) async {
                   'decide.',
             ),
             Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+              crossAxisAlignment: .stretch,
               spacing: WsMetrics.space2,
               children: [
                 const DialogLabel('How it’s used'),
@@ -146,7 +146,7 @@ Future<void> newMcpServerAsked(
               problem: problem != null,
             ),
             Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: .start,
               spacing: WsMetrics.space2,
               children: [
                 const DialogLabel('Connects by'),
@@ -198,18 +198,14 @@ Future<void> renameAsked(
   CapabilitiesState caps,
   CapabilityItem item,
 ) async {
-  final file =
-      item.kind == BridgeCapabilityKind.skillCode ||
-      item.kind == BridgeCapabilityKind.skillPage;
-  final before = item.kind == BridgeCapabilityKind.mcpServer
-      ? serverName(item.name)
-      : item.name;
+  final file = item.kind == .skillCode || item.kind == .skillPage;
+  final before = item.kind == .mcpServer ? serverName(item.name) : item.name;
   final (rule, problem) = switch (item.kind) {
-    BridgeCapabilityKind.skill => (
+    .skill => (
       _skillRule,
       (String typed) => _skillProblem(caps, typed, item.id),
     ),
-    BridgeCapabilityKind.mcpServer => (
+    .mcpServer => (
       _serverRule,
       (String typed) => _serverProblem(caps, typed, item.id),
     ),
@@ -242,18 +238,15 @@ Future<void> deleteAsked(
       for (final set in tree.setsWith(item.id)) set.name,
   ];
   final (title, line) = switch (item.kind) {
-    BridgeCapabilityKind.instruction => (
+    .instruction => (
       'Delete the instruction “${item.name}”?',
       'It leaves CLAUDE.md and AGENTS.md on $on.',
     ),
-    BridgeCapabilityKind.skill => (
+    .skill => (
       'Delete the skill “${item.name}”?',
       'It and its files leave $on.',
     ),
-    BridgeCapabilityKind.mcpServer => (
-      'Delete the MCP server “${item.title}”?',
-      'It leaves $on.',
-    ),
+    .mcpServer => ('Delete the MCP server “${item.title}”?', 'It leaves $on.'),
     _ => ('Delete “${item.name}” from $skill?', 'It leaves $skill on $on.'),
   };
   final confirmed = await deletionConfirmed(

@@ -7,7 +7,6 @@ import 'package:liquid/src/links/thread_link.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
-import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/session/projects.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings_page.dart';
@@ -47,7 +46,7 @@ void main() {
     final chat = await showChat(
       tester,
       threads: threads,
-      shortcuts: _bound({Command.nextRecentThread: keys}),
+      shortcuts: _bound({.nextRecentThread: keys}),
     );
     await chat.open('thread-3');
     await chat.open('thread-1');
@@ -75,7 +74,7 @@ void main() {
     expectOne(list());
     expectOne(inside(list(), find.textContaining('Release to open')));
     expectOne(inside(list(), find.text('Current')));
-    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyEvent(.tab);
     await tester.sendKeyUpEvent(_control);
     await tester.pumpAndSettle();
     expectNone(list());
@@ -84,7 +83,7 @@ void main() {
     await tester.sendKeyDownEvent(_control);
     await tester.sendKeyEvent(_keyR);
     await tester.pump(const Duration(milliseconds: 250));
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.sendKeyEvent(.escape);
     await tester.sendKeyUpEvent(_control);
     await tester.pumpAndSettle();
     expectNone(list());
@@ -105,8 +104,8 @@ void main() {
 
   testWidgets('the turn keys step through the prompts and end at the newest '
       'text', (tester) async {
-    const up = Keys(LogicalKeyboardKey.arrowUp, control: true);
-    const down = Keys(LogicalKeyboardKey.arrowDown, control: true);
+    const up = Keys(.arrowUp, control: true);
+    const down = Keys(.arrowDown, control: true);
     await showChat(
       tester,
       transcript: [
@@ -116,7 +115,7 @@ void main() {
         ],
       ],
       turns: [for (var turn = 1; turn <= 12; turn++) turnOf(turn)],
-      shortcuts: _bound({Command.previousTurn: up, Command.nextTurn: down}),
+      shortcuts: _bound({.previousTurn: up, .nextTurn: down}),
     );
     final view = tester.getRect(find.byType(ChatView));
     void expectShown(String prompt) {
@@ -154,13 +153,13 @@ void main() {
           placement: placementOf(completedRun: true),
         ),
       ],
-      shortcuts: _bound({Command.toggleRead: keys}),
+      shortcuts: _bound({.toggleRead: keys}),
     );
     var chat = await show(null);
     await chord(tester, _control, _keyR);
     expect(chat.host.calls, contains('markUnread thread-1'));
 
-    chat = await show(BridgeThreadState.completed);
+    chat = await show(.completed);
     final visits = chat.session.visits;
     await chord(tester, _control, _keyR);
     expect(chat.session.visits, visits + 1);
@@ -177,12 +176,12 @@ void main() {
             .findAncestorWidgetOfExactType<T>() !=
         null;
     expect(within<TerminalPanel>(), isTrue);
-    await key(tester, LogicalKeyboardKey.f6);
+    await key(tester, .f6);
     expect(within<Sidebar>(), isTrue);
-    await chord(tester, LogicalKeyboardKey.shiftLeft, LogicalKeyboardKey.f6);
+    await chord(tester, .shiftLeft, .f6);
     expect(FocusManager.instance.primaryFocus, terminal);
     for (var press = 0; press < 5 && !chat.composerFocused; press++) {
-      await chord(tester, LogicalKeyboardKey.shiftLeft, LogicalKeyboardKey.f6);
+      await chord(tester, .shiftLeft, .f6);
     }
     expect(chat.composerFocused, isTrue);
   });
@@ -193,13 +192,13 @@ void main() {
     await chat.openPanel('Files');
     final panel = FocusManager.instance.primaryFocus!;
     expect(panel.debugLabel, 'right panel');
-    await key(tester, LogicalKeyboardKey.f6);
+    await key(tester, .f6);
     expect(
       FocusManager.instance.primaryFocus!.context!
           .findAncestorWidgetOfExactType<Sidebar>(),
       isNotNull,
     );
-    await chord(tester, LogicalKeyboardKey.shiftLeft, LogicalKeyboardKey.f6);
+    await chord(tester, .shiftLeft, .f6);
     expect(FocusManager.instance.primaryFocus, panel);
   });
 
@@ -224,7 +223,7 @@ void main() {
       repositories: const [watershedRepository],
     );
     kit.fake.sourceTabList[source] = [
-      sourceTabOf('open', BridgeSourceList.pullRequests, 'Open'),
+      sourceTabOf('open', .pullRequests, 'Open'),
     ];
     await tester.pumpAndSettle();
     Finder inSidebar(String text) =>
@@ -234,12 +233,12 @@ void main() {
     String? label() => FocusManager.instance.primaryFocus!.debugLabel;
 
     await tap(tester, find.text('Fix login timeout'));
-    await key(tester, LogicalKeyboardKey.f6);
+    await key(tester, .f6);
     expect(label(), 'repository peek');
-    await key(tester, LogicalKeyboardKey.f6);
+    await key(tester, .f6);
     expect(label(), 'repository grid');
-    await key(tester, LogicalKeyboardKey.escape);
-    await key(tester, LogicalKeyboardKey.f6);
+    await key(tester, .escape);
+    await key(tester, .f6);
     expect(label(), isNot(startsWith('repository')));
   });
 
@@ -249,13 +248,13 @@ void main() {
       tester,
       prepare: (host) => host.session.editorList = ['zed', 'cursor'],
     );
-    await chat.press(LogicalKeyboardKey.keyO);
+    await chat.press(.keyO);
     expect(chat.session.calls, contains('open in editor zed'));
     chat.session.files['lib/main.dart'] = 'main';
     await chat.openPanel('Files');
     await tap(tester, find.text('lib'));
     await tap(tester, find.text('main.dart'));
-    await chat.press(LogicalKeyboardKey.keyO);
+    await chat.press(.keyO);
     expect(chat.session.calls, contains('open path lib/main.dart zed'));
   });
 
@@ -282,7 +281,7 @@ void main() {
     }
 
     Future<void> run(WidgetTester tester, String action) async {
-      await chord(tester, LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.keyK);
+      await chord(tester, .metaLeft, .keyK);
       final center = find.byKey(const Key('command center'));
       await typeInto(
         tester,
@@ -342,7 +341,7 @@ void main() {
       await show(tester);
       await run(tester, 'Go to file');
       expectOne(find.byKey(const Key('file picker')));
-      await key(tester, LogicalKeyboardKey.escape);
+      await key(tester, .escape);
       await run(tester, 'Change theme');
       expectOne(find.byType(SettingsPage));
     });

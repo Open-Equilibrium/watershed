@@ -59,22 +59,19 @@ BridgeHostSettings applyHostSettingsPatch(
   suggestPrompts: patch.suggestPrompts ?? settings.suggestPrompts,
 );
 
-class LiveHost extends InheritedWidget {
-  const LiveHost({super.key, required this.find, required super.child});
-
-  final HostBackend Function() find;
-
+class const LiveHost({
+  super.key,
+  required final HostBackend Function() find,
+  required super.child,
+}) extends InheritedWidget {
   @override
   bool updateShouldNotify(LiveHost oldWidget) => false;
 }
 
-abstract class HostPane extends StatefulWidget {
-  const HostPane({super.key, required this.host});
+abstract class const HostPane({super.key, required final HostBackend host})
+    extends StatefulWidget;
 
-  final HostBackend host;
-}
-
-abstract class HostPaneState<W extends HostPane> extends State<W> {
+abstract class HostPaneState<W extends HostPane>() extends State<W> {
   Future<void> _saves = Future.value();
 
   Future<void> read();
@@ -101,29 +98,23 @@ abstract class HostPaneState<W extends HostPane> extends State<W> {
   }
 }
 
-class HostSettingsPane extends HostPane {
-  const HostSettingsPane({
-    super.key,
-    required super.host,
-    required this.title,
-    required this.builder,
-    this.onSaved,
-  });
-
-  final String title;
-  final VoidCallback? onSaved;
-  final Widget Function(
+class const HostSettingsPane({
+  super.key,
+  required super.host,
+  required final String title,
+  required final Widget Function(
     BuildContext context,
     BridgeHostSettings settings,
     ValueChanged<BridgeHostSettingsPatch> save,
   )
-  builder;
-
+  builder,
+  final VoidCallback? onSaved,
+}) extends HostPane {
   @override
   State<HostSettingsPane> createState() => _HostSettingsPaneState();
 }
 
-abstract class SettingsState<W extends HostPane, S extends Object>
+abstract class SettingsState<W extends HostPane, S extends Object>()
     extends HostPaneState<W> {
   S? settings;
   String? problem;
@@ -168,7 +159,7 @@ abstract class SettingsState<W extends HostPane, S extends Object>
   }
 }
 
-class _HostSettingsPaneState
+class _HostSettingsPaneState()
     extends SettingsState<HostSettingsPane, BridgeHostSettings> {
   @override
   String get description => '${widget.title} settings';
@@ -195,26 +186,20 @@ class _HostSettingsPaneState
   );
 }
 
-class SettingsPane extends StatelessWidget {
-  const SettingsPane({
-    super.key,
-    required this.title,
-    required this.children,
-    this.spacing = 0,
-  });
-
-  final String title;
-  final List<Widget> children;
-  final double spacing;
-
+class const SettingsPane({
+  super.key,
+  required final String title,
+  required final List<Widget> children,
+  final double spacing = 0,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SingleChildScrollView(
-    padding: const EdgeInsets.symmetric(
+    padding: const .symmetric(
       horizontal: WsMetrics.space6,
       vertical: WsMetrics.space5,
     ),
     child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       spacing: spacing,
       children: [
         Text(
@@ -229,14 +214,11 @@ class SettingsPane extends StatelessWidget {
   );
 }
 
-class SettingsSectionTitle extends StatelessWidget {
-  const SettingsSectionTitle(this.title, {super.key});
-
-  final String title;
-
+class const SettingsSectionTitle(final String title, {super.key})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: WsMetrics.space3),
+    padding: const .only(bottom: WsMetrics.space3),
     child: Text(
       title,
       style: smallStyle(context.ws.textMuted, WsMetrics.fwMedium),
@@ -244,18 +226,13 @@ class SettingsSectionTitle extends StatelessWidget {
   );
 }
 
-class SettingText {
-  const SettingText(this.title, this.description);
+class const SettingText(final String title, final String description);
 
-  final String title;
-  final String description;
-}
-
-class SettingsFocus extends InheritedWidget {
-  const SettingsFocus({super.key, required this.setting, required super.child});
-
-  final SettingText? setting;
-
+class const SettingsFocus({
+  super.key,
+  required final SettingText? setting,
+  required super.child,
+}) extends InheritedWidget {
   static SettingText? of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<SettingsFocus>()?.setting;
 
@@ -296,17 +273,17 @@ class SettingRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Padding(
-      padding: const EdgeInsets.only(bottom: WsMetrics.space5),
+      padding: const .only(bottom: WsMetrics.space5),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: .start,
         spacing: WsMetrics.space3,
         children: [
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: .start,
             children: [
               Expanded(
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: .start,
                   children: [
                     Text(
                       title,
@@ -333,16 +310,11 @@ class SettingRow extends StatelessWidget {
   }
 }
 
-class SettingResetIcon extends StatelessWidget {
-  const SettingResetIcon({
-    super.key,
-    required this.label,
-    required this.onPressed,
-  });
-
-  final String label;
-  final VoidCallback onPressed;
-
+class const SettingResetIcon({
+  super.key,
+  required final String label,
+  required final VoidCallback onPressed,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LiquidIconButton(
     icon: LucideIcons.undo2,
@@ -358,7 +330,7 @@ SettingRow switchSetting(
   required ValueChanged<bool>? onChanged,
   bool? defaultValue,
   String? resetLabel,
-}) => SettingRow.text(
+}) => .text(
   text,
   control: SettingSwitch(
     key: key,
@@ -393,11 +365,11 @@ SettingRow textSetting(
     maxLines: multiline ? 4 : 1,
     onCommit: onCommit,
   );
-  if (multiline) return SettingRow.text(text, control: reset, below: field);
-  return SettingRow.text(
+  if (multiline) return .text(text, control: reset, below: field);
+  return .text(
     text,
     control: Row(
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: .min,
       children: [
         SizedBox(width: 240, child: field),
         ?reset,
@@ -406,34 +378,22 @@ SettingRow textSetting(
   );
 }
 
-class CommitTextField extends StatefulWidget {
-  const CommitTextField({
-    super.key,
-    required this.value,
-    required this.onCommit,
-    this.hint,
-    this.validate,
-    this.minLines,
-    this.maxLines = 1,
-    this.dense = true,
-    this.keepsEntry = false,
-  });
-
-  final String value;
-  final ValueChanged<String> onCommit;
-  final String? hint;
-
-  final String? Function(String text)? validate;
-  final int? minLines;
-  final int maxLines;
-  final bool dense;
-  final bool keepsEntry;
-
+class const CommitTextField({
+  super.key,
+  required final String value,
+  required final ValueChanged<String> onCommit,
+  final String? hint,
+  final String? Function(String text)? validate,
+  final int? minLines,
+  final int maxLines = 1,
+  final bool dense = true,
+  final bool keepsEntry = false,
+}) extends StatefulWidget {
   @override
   State<CommitTextField> createState() => _CommitTextFieldState();
 }
 
-class _CommitTextFieldState extends State<CommitTextField> {
+class _CommitTextFieldState() extends State<CommitTextField> {
   late final _text = TextEditingController(text: widget.value);
   final _focus = FocusNode();
   String? _problem;
@@ -474,7 +434,7 @@ class _CommitTextFieldState extends State<CommitTextField> {
 
   @override
   Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.end,
+    crossAxisAlignment: .end,
     children: [
       WithoutKeys(
         builder: (keys) => TextField(
@@ -497,11 +457,8 @@ class _CommitTextFieldState extends State<CommitTextField> {
   );
 }
 
-class AdvancedFold extends StatelessWidget {
-  const AdvancedFold({super.key, required this.children});
-
-  final List<Widget> children;
-
+class const AdvancedFold({super.key, required final List<Widget> children})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -517,31 +474,24 @@ class AdvancedFold extends StatelessWidget {
         collapsedIconColor: ws.textMuted,
         shape: const Border(),
         collapsedShape: const Border(),
-        tilePadding: EdgeInsets.zero,
-        childrenPadding: EdgeInsets.zero,
+        tilePadding: .zero,
+        childrenPadding: .zero,
         children: children,
       ),
     );
   }
 }
 
-class SettingSwitch extends StatelessWidget {
-  const SettingSwitch({
-    super.key,
-    required this.value,
-    required this.onChanged,
-    this.resetLabel,
-    this.resetTo,
-  });
-
-  final bool value;
-  final ValueChanged<bool>? onChanged;
-  final String? resetLabel;
-  final bool? resetTo;
-
+class const SettingSwitch({
+  super.key,
+  required final bool value,
+  required final ValueChanged<bool>? onChanged,
+  final String? resetLabel,
+  final bool? resetTo,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(
-    mainAxisSize: MainAxisSize.min,
+    mainAxisSize: .min,
     children: [
       if (resetLabel != null && resetTo != null && onChanged != null) ...[
         SettingResetIcon(

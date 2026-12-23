@@ -1,6 +1,5 @@
 import 'dart:math';
 
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
 import 'package:liquid/src/rust/api/section.dart';
@@ -12,9 +11,8 @@ import 'section_editor_test.dart' show paragraph, sectionApp;
 import 'section_replay.dart';
 import 'section_script.dart';
 
-class _Stage extends SectionStage {
-  _Stage(List<BridgeParagraph> paragraphs)
-    : stored = StoredSection(paragraphs) {
+class _Stage(List<BridgeParagraph> paragraphs) extends SectionStage {
+  this : stored = StoredSection(paragraphs) {
     model = SectionModel(paragraphs, send: stored.applyAll);
   }
 
@@ -55,7 +53,7 @@ void main() {
     () => SectionMarkdown.read = (text, _) => [
       for (final line in text.split('\n'))
         BridgePasted(
-          kind: BridgePastedKind.paragraph,
+          kind: .paragraph,
           paragraph: paragraph(line),
           text: '',
           language: '',
@@ -86,7 +84,7 @@ void main() {
         );
       }
     }
-  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+  }, variant: TargetPlatformVariant.only(.macOS));
 
   testWidgets('a soft break is one Paragraph, stored as a line break however '
       'it comes in, and one already stored stays as it is', (tester) async {
@@ -96,9 +94,9 @@ void main() {
     stage.select((para: 0, offset: 7), (para: 0, offset: 7));
     final mac = MacInput(tester)..hear();
     await mac.type('!');
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.shift);
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.shift);
+    await tester.sendKeyDownEvent(.shift);
+    await tester.sendKeyEvent(.enter);
+    await tester.sendKeyUpEvent(.shift);
     stage.paste('four\u2028five');
     expect(stage.model.paras.single.text, 'one\u2028two!\nfour\nfive\nthree');
     expect(written(stage.stored.paragraphs), written(stage.shown));

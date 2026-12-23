@@ -9,26 +9,25 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'session_card_settings.dart';
 
-class CardRow extends StatelessWidget {
-  const CardRow({super.key, required this.children, this.onTap});
-
-  final List<Widget> children;
-  final VoidCallback? onTap;
-
+class const CardRow({
+  super.key,
+  required final List<Widget> children,
+  final VoidCallback? onTap,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Material(
-      type: MaterialType.transparency,
+      type: .transparency,
       child: InkWell(
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
+        borderRadius: .circular(WsMetrics.radius),
         hoverColor: ws.hover,
         highlightColor: Colors.transparent,
         splashColor: Colors.transparent,
         onTap: onTap,
         child: Container(
           height: 32,
-          padding: const EdgeInsets.symmetric(horizontal: 10),
+          padding: const .symmetric(horizontal: 10),
           child: DefaultTextStyle.merge(
             style: compactStyle(ws.text, WsMetrics.fwMedium),
             child: Row(spacing: 10, children: children),
@@ -39,12 +38,11 @@ class CardRow extends StatelessWidget {
   }
 }
 
-class CardSection extends StatelessWidget {
-  const CardSection({super.key, this.divided = false, required this.children});
-
-  final bool divided;
-  final List<Widget> children;
-
+class const CardSection({
+  super.key,
+  final bool divided = false,
+  required final List<Widget> children,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => DecoratedBox(
     decoration: BoxDecoration(
@@ -53,41 +51,32 @@ class CardSection extends StatelessWidget {
           : null,
     ),
     child: Padding(
-      padding: const EdgeInsets.fromLTRB(
+      padding: const .fromLTRB(
         WsMetrics.space3,
         WsMetrics.space3,
         WsMetrics.space3,
         10,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: children,
-      ),
+      child: Column(crossAxisAlignment: .stretch, children: children),
     ),
   );
 }
 
-class CardHeading extends StatelessWidget {
-  const CardHeading({super.key, required this.title, this.trailing});
-
-  final String title;
-  final Widget? trailing;
-
+class const CardHeading({
+  super.key,
+  required final String title,
+  final Widget? trailing,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(
-      10,
-      0,
-      WsMetrics.space1,
-      WsMetrics.space1,
-    ),
+    padding: const .fromLTRB(10, 0, WsMetrics.space1, WsMetrics.space1),
     child: Row(
       children: [
         Expanded(
           child: Text(
             title,
             maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+            overflow: .ellipsis,
             style: TextStyle(
               fontSize: WsMetrics.fsCaption,
               fontWeight: WsMetrics.fwMedium,
@@ -132,25 +121,18 @@ List<MenuEntry> threadDetailsEntries(
   ),
 ];
 
-class PagedRows extends StatefulWidget {
-  const PagedRows({
-    super.key,
-    required this.rows,
-    required this.initial,
-    this.page,
-    this.collapsible = false,
-  });
-
-  final List<Widget> rows;
-  final int initial;
-  final int? page;
-  final bool collapsible;
-
+class const PagedRows({
+  super.key,
+  required final List<Widget> rows,
+  required final int initial,
+  final int? page,
+  final bool collapsible = false,
+}) extends StatefulWidget {
   @override
   State<PagedRows> createState() => _PagedRowsState();
 }
 
-class _PagedRowsState extends State<PagedRows> {
+class _PagedRowsState() extends State<PagedRows> {
   late int _visible = widget.initial;
 
   @override
@@ -159,7 +141,7 @@ class _PagedRowsState extends State<PagedRows> {
     final hidden = widget.rows.length - _visible;
     final more = widget.page == null ? hidden : math.min(hidden, widget.page!);
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         ...widget.rows.take(_visible),
         if (hidden > 0)
@@ -183,20 +165,13 @@ class _PagedRowsState extends State<PagedRows> {
   }
 }
 
-class CardChoice<T> extends StatelessWidget {
-  const CardChoice({
-    super.key,
-    required this.label,
-    required this.value,
-    required this.options,
-    required this.onSelect,
-  });
-
-  final String label;
-  final String value;
-  final List<(T, String)> options;
-  final ValueChanged<T> onSelect;
-
+class const CardChoice<T>({
+  super.key,
+  required final String label,
+  required final String value,
+  required final List<(T, String)> options,
+  required final ValueChanged<T> onSelect,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -216,15 +191,15 @@ class CardChoice<T> extends StatelessWidget {
           Text(label),
           Expanded(
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.end,
+              mainAxisAlignment: .end,
               spacing: WsMetrics.space1,
               children: [
                 Flexible(
                   child: Text(
                     value,
                     maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.end,
+                    overflow: .ellipsis,
+                    textAlign: .end,
                     style: smallStyle(ws.textFaint),
                   ),
                 ),

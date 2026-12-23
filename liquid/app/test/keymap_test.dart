@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/shortcuts/keymap.dart';
 
@@ -22,12 +21,12 @@ void main() {
   });
 
   test('a command the App menu runs keeps every fixed key, in any area', () {
-    const commandF = Keys(LogicalKeyboardKey.keyF, meta: true);
-    const commandK = Keys(LogicalKeyboardKey.keyK, meta: true);
-    expect(reserved(Command.newSession, commandF), 'Find in the document');
-    expect(reserved(Command.diff, commandK), 'Add or edit a link');
+    const commandF = Keys(.keyF, meta: true);
+    const commandK = Keys(.keyK, meta: true);
+    expect(reserved(.newSession, commandF), 'Find in the document');
+    expect(reserved(.diff, commandK), 'Add or edit a link');
     expect(
-      reserved(Command.commandCenter, commandF),
+      reserved(.commandCenter, commandF),
       isNull,
       reason: 'Command Center is no menu item',
     );

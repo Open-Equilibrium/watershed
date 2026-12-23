@@ -7,7 +7,7 @@ extension RichEdits on RichDraft {
     if (_converted case (:final text, caret: final at, :final line)
         when at == caret && text == value.text) {
       _converted = null;
-      kinds.hold(line, LineHold.kept, _lines);
+      kinds.hold(line, .kept, _lines);
       _redrawn();
       return value;
     }
@@ -41,20 +41,20 @@ extension RichEdits on RichDraft {
     }
 
     switch (now.kind) {
-      case LineKind.heading:
+      case .heading:
         return bare();
-      case LineKind.quote:
-        return above?.kind == LineKind.quote ? null : bare();
-      case LineKind.bullet || LineKind.ordered || LineKind.task:
+      case .quote:
+        return above?.kind == .quote ? null : bare();
+      case .bullet || .ordered || .task:
         final edit = liftItem(value.text, caret);
         if (edit != null) return _applied(value.text, edit);
         final cut =
             line + 1 < _lines.count &&
-            kinds[line + 1].kind == LineKind.ordered &&
+            kinds[line + 1].kind == .ordered &&
             !kinds[line + 1].startsAtOne;
         final apart = above != null && above.list ? '\n' : '';
         return bare(before: apart, after: cut ? '\n' : '');
-      case LineKind.prose when above?.kind == LineKind.rule:
+      case .prose when above?.kind == .rule:
         final rule = _lines.startOf(line - 1);
         return _applied(value.text, (
           start: rule,
@@ -62,13 +62,10 @@ extension RichEdits on RichDraft {
           text: '',
           caret: rule,
         ));
-      case LineKind.prose
-          when above?.kind == LineKind.closing && codeLines(line - 1) != null:
+      case .prose when above?.kind == .closing && codeLines(line - 1) != null:
         final code = _lines.endOf(line - 2);
         if (_lines.shown(line).isNotEmpty) {
-          return value.copyWith(
-            selection: TextSelection.collapsed(offset: code),
-          );
+          return value.copyWith(selection: .collapsed(offset: code));
         }
         return _applied(value.text, (
           start: start - 1,
@@ -91,10 +88,10 @@ extension RichEdits on RichDraft {
     }
     if (line + 1 == _lines.count) return null;
     final below = kinds[line + 1];
-    if (below.kind == LineKind.opening && codeLines(line + 1) != null) {
+    if (below.kind == .opening && codeLines(line + 1) != null) {
       return value;
     }
-    if (below.kind != LineKind.rule) return null;
+    if (below.kind != .rule) return null;
     return _applied(value.text, (
       start: caret,
       end: _lines.endOf(line + 1),
@@ -316,7 +313,7 @@ extension RichEdits on RichDraft {
       written = _items(line, parts) ?? written;
     } else if (_standsApart(line) &&
         parts.first.trim().isNotEmpty &&
-        MarkdownLine.of(parts.first).kind == LineKind.prose) {
+        MarkdownLine.of(parts.first).kind == .prose) {
       written = '\n$written';
     }
     final glued =
@@ -338,16 +335,14 @@ extension RichEdits on RichDraft {
           for (final (at, part) in parts.indexed)
             part.isEmpty || markers[at] != null,
         ].every((listed) => listed);
-    final plain = parts.every(
-      (part) => MarkdownLine.of(part).kind == LineKind.prose,
-    );
+    final plain = parts.every((part) => MarkdownLine.of(part).kind == .prose);
     if (!same && !plain) return null;
     String marked(int at) {
       final part = parts[at];
       final marker = markers[at];
       if (marker == null) return '${item.next}$part';
       final indented = '${item.indent}$part';
-      if (marker.kind != ListKind.ordered || item.kind != ListKind.ordered) {
+      if (marker.kind != .ordered || item.kind != .ordered) {
         return indented;
       }
       final number = item.indent.length + marker.indent.length;
@@ -372,7 +367,7 @@ extension RichEdits on RichDraft {
     final caret = value.selection.extentOffset;
     final line = _lines.lineAt(caret);
     return next.copyWith(
-      selection: TextSelection.collapsed(
+      selection: .collapsed(
         offset: after.endOf(line) - (_lines.endOf(line) - caret),
       ),
     );
@@ -383,8 +378,8 @@ extension RichEdits on RichDraft {
     final last = kinds[_lines.count - 1].kind;
     final line = _lines.lineAt(value.selection.extentOffset);
     final leaves =
-        last == LineKind.rule && line < _lines.count - 1 ||
-        last == LineKind.closing && codeLines(line) != null;
+        last == .rule && line < _lines.count - 1 ||
+        last == .closing && codeLines(line) != null;
     if (!leaves) return null;
     return _applied(value.text, (
       start: value.text.length,

@@ -38,7 +38,7 @@ XTypeGroup? acceptedFiles(String accept) {
   );
 }
 
-abstract final class BrowserFiles {
+abstract final class BrowserFiles() {
   static Future<List<String>> Function({
     required bool multiple,
     required String accept,

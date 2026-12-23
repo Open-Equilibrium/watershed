@@ -38,23 +38,17 @@ String languageLabel(String language) =>
     codeLanguages.where((known) => known.$1 == language).firstOrNull?.$2 ??
     language;
 
-class LanguagePicker extends StatefulWidget {
-  const LanguagePicker({
-    super.key,
-    required this.language,
-    required this.onChosen,
-    required this.onClosed,
-  });
-
-  final String language;
-  final ValueChanged<String> onChosen;
-  final VoidCallback onClosed;
-
+class const LanguagePicker({
+  super.key,
+  required final String language,
+  required final ValueChanged<String> onChosen,
+  required final VoidCallback onClosed,
+}) extends StatefulWidget {
   @override
   State<LanguagePicker> createState() => _LanguagePickerState();
 }
 
-class _LanguagePickerState extends State<LanguagePicker> {
+class _LanguagePickerState() extends State<LanguagePicker> {
   final _picker = OverlayPortalController();
   final _search = TextEditingController();
   late final _searchFocus = FocusNode(
@@ -115,10 +109,10 @@ class _LanguagePickerState extends State<LanguagePicker> {
   }
 
   KeyEventResult _key(KeyEvent event) {
-    if (event is KeyUpEvent) return KeyEventResult.ignored;
-    if (event.logicalKey != LogicalKeyboardKey.escape) return _keys.key(event);
+    if (event is KeyUpEvent) return .ignored;
+    if (event.logicalKey != .escape) return _keys.key(event);
     _close();
-    return KeyEventResult.handled;
+    return .handled;
   }
 
   Widget _menu(BuildContext context) {
@@ -127,13 +121,13 @@ class _LanguagePickerState extends State<LanguagePicker> {
     return FloatingPanel(
       key: const Key('language picker'),
       width: 240,
-      padding: const EdgeInsets.all(WsMetrics.space1),
+      padding: const .all(WsMetrics.space1),
       child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: .min,
+        crossAxisAlignment: .stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.all(WsMetrics.space1),
+            padding: const .all(WsMetrics.space1),
             child: TextField(
               key: const Key('language search'),
               controller: _search,
@@ -149,19 +143,19 @@ class _LanguagePickerState extends State<LanguagePicker> {
                   size: WsMetrics.iconSm,
                   color: ws.textFaint,
                 ),
-                contentPadding: const EdgeInsets.symmetric(
+                contentPadding: const .symmetric(
                   horizontal: WsMetrics.space3,
                   vertical: WsMetrics.space2,
                 ),
                 border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(WsMetrics.radius),
+                  borderRadius: .circular(WsMetrics.radius),
                 ),
               ),
             ),
           ),
           if (choices.isEmpty)
             Padding(
-              padding: const EdgeInsets.all(WsMetrics.space3),
+              padding: const .all(WsMetrics.space3),
               child: Text(
                 'No matching languages.',
                 style: compactStyle(ws.textMuted),

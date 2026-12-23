@@ -8,10 +8,8 @@ import '../theme/tokens.g.dart';
 import 'dialog_field.dart';
 import 'secret_box.dart';
 
-class WebhookSignatureDraft extends ChangeNotifier {
-  WebhookSignatureDraft(this._saved);
-
-  final BridgeWebhookSignature? _saved;
+class WebhookSignatureDraft(final BridgeWebhookSignature? _saved)
+    extends ChangeNotifier {
   late var _on = _saved != null;
   late var _encoding = _saved?.encoding ?? 'hex';
   late final _header = TextEditingController(
@@ -64,16 +62,15 @@ class WebhookSignatureDraft extends ChangeNotifier {
   }
 }
 
-class WebhookSignatureFields extends StatelessWidget {
-  const WebhookSignatureFields(this.draft, {super.key});
-
-  final WebhookSignatureDraft draft;
-
+class const WebhookSignatureFields(
+  final WebhookSignatureDraft draft, {
+  super.key,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: draft,
     builder: (context, _) => Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       spacing: WsMetrics.space4,
       children: [
         DialogField(

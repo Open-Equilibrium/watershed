@@ -27,21 +27,18 @@ int compare(Pos a, Pos b) =>
     a.para != b.para ? a.para - b.para : a.offset - b.offset;
 
 BridgeTextStyle continued(BridgeTextStyle style) => switch (style) {
-  BridgeTextStyle.bullet || BridgeTextStyle.numbered => style,
-  BridgeTextStyle.todo || BridgeTextStyle.done => BridgeTextStyle.todo,
-  _ => BridgeTextStyle.paragraph,
+  .bullet || .numbered => style,
+  .todo || .done => .todo,
+  _ => .paragraph,
 };
 
 const maxIndent = 6;
 
 bool listed(BridgeTextStyle style) =>
-    style == BridgeTextStyle.bullet ||
-    style == BridgeTextStyle.numbered ||
-    style == BridgeTextStyle.todo ||
-    style == BridgeTextStyle.done;
+    style == .bullet || style == .numbered || style == .todo || style == .done;
 
 class Para {
-  Para([this.style = BridgeTextStyle.paragraph, this.indent = 0]);
+  Para([this.style = .paragraph, this.indent = 0]);
 
   Para.of(BridgeParagraph paragraph)
     : id = paragraph.id,
@@ -176,7 +173,7 @@ BridgeSectionEdit edit(
   required int at,
   int? end,
   String text = '',
-  BridgeTextStyle style = BridgeTextStyle.paragraph,
+  BridgeTextStyle style = .paragraph,
   Iterable<BridgeMark> marks = const [],
   int level = 0,
 }) => BridgeSectionEdit(
@@ -189,14 +186,16 @@ BridgeSectionEdit edit(
   level: level,
 );
 
-class SectionModel extends ChangeNotifier {
-  SectionModel(List<BridgeParagraph> paragraphs, {required this.send}) {
+class SectionModel(
+  List<BridgeParagraph> paragraphs, {
+  required final void Function(List<BridgeSectionEdit> edits) send,
+}) extends ChangeNotifier {
+  this {
     load(paragraphs);
   }
 
-  final void Function(List<BridgeSectionEdit> edits) send;
   final field = TextEditingController.fromValue(
-    const TextEditingValue(selection: TextSelection.collapsed(offset: 0)),
+    const TextEditingValue(selection: .collapsed(offset: 0)),
   );
   List<Para> paras = [];
   _Held? _held;
@@ -340,19 +339,9 @@ class SectionModel extends ChangeNotifier {
     final (:at, :gone, :came, :marks) = held;
     final text = _seen!.substring(at, at + came).replaceAll(softBreak, '\n');
     send([
-      if (gone.isNotEmpty)
-        edit(
-          BridgeSectionEditKind.splice,
-          at: at + 1,
-          end: at + 1 + gone.length,
-        ),
+      if (gone.isNotEmpty) edit(.splice, at: at + 1, end: at + 1 + gone.length),
       if (text.isNotEmpty)
-        edit(
-          BridgeSectionEditKind.insert,
-          at: at + 1,
-          text: text,
-          marks: marks.values,
-        ),
+        edit(.insert, at: at + 1, text: text, marks: marks.values),
     ]);
   }
 
@@ -395,9 +384,7 @@ class SectionModel extends ChangeNotifier {
   }
 
   List<LinkRun> linksOf(int para) => [
-    for (final (:mark, :start, :end) in paras[para].spansOf(
-      BridgeMarkKind.link,
-    ))
+    for (final (:mark, :start, :end) in paras[para].spansOf(.link))
       (para: para, start: start, end: end, url: mark.url!),
   ];
 
@@ -415,21 +402,14 @@ class SectionModel extends ChangeNotifier {
       ..cut(at.offset)
       ..write(text, wanted.values)
       ..join(rest);
-    _tell(
-      edit(
-        BridgeSectionEditKind.insert,
-        at: flat(at),
-        text: text,
-        marks: wanted.values,
-      ),
-    );
+    _tell(edit(.insert, at: flat(at), text: text, marks: wanted.values));
     return (para: at.para, offset: at.offset + text.length);
   });
 
   Pos delete(Pos a, Pos b) => change(() {
     if (compare(a, b) > 0) (a, b) = (b, a);
     if (compare(a, b) == 0) return a;
-    final gone = edit(BridgeSectionEditKind.splice, at: flat(a), end: flat(b));
+    final gone = edit(.splice, at: flat(a), end: flat(b));
     final tail = paras[b.para].tail(b.offset);
     paras[a.para]
       ..cut(a.offset)
@@ -447,7 +427,7 @@ class SectionModel extends ChangeNotifier {
     final next = at.offset == 0
         ? BridgeTextStyle.paragraph
         : style ?? continued(para.style);
-    final made = edit(BridgeSectionEditKind.split, at: flat(at), style: next);
+    final made = edit(.split, at: flat(at), style: next);
     if (at.offset == 0) {
       paras.insert(at.para, Para(next, para.indent));
     } else {
@@ -462,14 +442,14 @@ class SectionModel extends ChangeNotifier {
   Pos tail() => change(() {
     final last = paras.length - 1;
     if (hidden[last]) {
-      final made = edit(BridgeSectionEditKind.append, at: length);
+      final made = edit(.append, at: length);
       paras.add(Para());
       _restyled = true;
       _tell(made);
       return (para: last + 1, offset: 0);
     }
     final at = end(last);
-    return at.offset == 0 ? at : split(at, style: BridgeTextStyle.paragraph);
+    return at.offset == 0 ? at : split(at, style: .paragraph);
   });
 
   void cut(int para) => change(() {
@@ -487,7 +467,7 @@ class SectionModel extends ChangeNotifier {
     final para = paras[index];
     if (para.indent == level) return;
     para.indent = level;
-    _tell(edit(BridgeSectionEditKind.indent, at: marker(index), level: level));
+    _tell(edit(.indent, at: marker(index), level: level));
     _restyled = true;
   });
 
@@ -495,7 +475,7 @@ class SectionModel extends ChangeNotifier {
     final para = paras[index];
     if (para.style == style) return;
     para.style = style;
-    _tell(edit(BridgeSectionEditKind.style, at: marker(index), style: style));
+    _tell(edit(.style, at: marker(index), style: style));
     _restyled = true;
   });
 
@@ -510,10 +490,10 @@ class SectionModel extends ChangeNotifier {
     for (final Para(:style, :indent) in paras) {
       if (fold != null && indent <= fold) fold = null;
       hidden.add(fold != null);
-      if (fold == null && style == BridgeTextStyle.folded) fold = indent;
+      if (fold == null && style == .folded) fold = indent;
       counts
         ..fillRange(indent + 1, counts.length, 0)
-        ..[indent] = style == BridgeTextStyle.numbered ? counts[indent] + 1 : 0;
+        ..[indent] = style == .numbered ? counts[indent] + 1 : 0;
       numbers.add(counts[indent]);
     }
     return (hidden: hidden, numbers: numbers);
@@ -534,15 +514,10 @@ class SectionModel extends ChangeNotifier {
         .every((run) => run.marks.containsKey(kind)),
   );
 
-  void mark(Pos a, Pos b, BridgeMark mark, {required bool on}) => _mark(
-    a,
-    b,
-    on ? BridgeSectionEditKind.mark : BridgeSectionEditKind.unmark,
-    {mark.kind},
-    [mark],
-  );
+  void mark(Pos a, Pos b, BridgeMark mark, {required bool on}) =>
+      _mark(a, b, on ? .mark : .unmark, {mark.kind}, [mark]);
 
-  void clear(Pos a, Pos b) => _mark(a, b, BridgeSectionEditKind.clear, {
+  void clear(Pos a, Pos b) => _mark(a, b, .clear, {
     for (final kind in BridgeMarkKind.values)
       if (kind != BridgeMarkKind.value) kind,
   });
@@ -560,7 +535,7 @@ class SectionModel extends ChangeNotifier {
       for (final kind in kinds) {
         para.unmark(kind, from, to);
       }
-      if (how == BridgeSectionEditKind.mark) {
+      if (how == .mark) {
         para.marks.add((mark: marks.single, start: from, end: to));
       }
       final start = flat((para: index, offset: from));

@@ -1,27 +1,15 @@
 import 'dart:math' as math;
 import 'dart:ui' show Offset, Path, Rect;
 
-class RoughOptions {
-  const RoughOptions({
-    required this.seed,
-    this.roughness = 1,
-    this.bowing = 1,
-    this.maxRandomnessOffset = 2,
-    this.curveStepCount = 9,
-    this.curveFitting = 0.95,
-  }) : assert(seed > 0 && seed <= 0x7FFFFFFF, 'seed must be 1 to 2^31 - 1');
-
-  final int seed;
-
-  final double roughness;
-
-  final double bowing;
-
-  final double maxRandomnessOffset;
-
-  final int curveStepCount;
-
-  final double curveFitting;
+class const RoughOptions({
+  required final int seed,
+  final double roughness = 1,
+  final double bowing = 1,
+  final double maxRandomnessOffset = 2,
+  final int curveStepCount = 9,
+  final double curveFitting = 0.95,
+}) {
+  this : assert(seed > 0 && seed <= 0x7FFFFFFF, 'seed must be 1 to 2^31 - 1');
 }
 
 typedef _Ellipse = ({double increment, double rx, double ry});
@@ -48,10 +36,9 @@ double _lengthGain(double length) {
   return -0.0016668 * length + 1.233334;
 }
 
-final class _Sketch {
-  _Sketch(RoughOptions options) : _options = options, _state = options.seed;
+final class _Sketch(final RoughOptions _options) {
+  this : _state = _options.seed;
 
-  final RoughOptions _options;
   final Path path = Path();
 
   int _state;

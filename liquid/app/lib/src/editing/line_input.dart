@@ -9,22 +9,17 @@ import 'text_change.dart';
 typedef _Part = ({TextEditingValue value, int from, TextSelection chosen});
 typedef _Edit = ({int start, int end, String inserted});
 
-class _State {
-  _State(this.sending, this.part);
-
-  final int sending;
-  _Part part;
+class _State(final int sending, var _Part part) {
   var over = false;
 }
 
-class LineInput with TextInputClient, DeltaTextInputClient {
+class LineInput({
+  required final TextEditingValue Function() read,
+  required final void Function(TextEditingValue value, TextChange? change)
+  write,
+  required final VoidCallback closed,
+}) with TextInputClient, DeltaTextInputClient {
   static const _remembered = 8;
-
-  LineInput({required this.read, required this.write, required this.closed});
-
-  final TextEditingValue Function() read;
-  final void Function(TextEditingValue value, TextChange? change) write;
-  final VoidCallback closed;
 
   int? window;
   TextInputConnection? _connection;
@@ -138,7 +133,7 @@ class LineInput with TextInputClient, DeltaTextInputClient {
       _endComposition();
       final now = read();
       if (now.composing.isValid) {
-        _apply(now.copyWith(composing: TextRange.empty), null);
+        _apply(now.copyWith(composing: .empty), null);
       }
     }
     if (open) _send(_fresh(read()));
@@ -234,13 +229,13 @@ class LineInput with TextInputClient, DeltaTextInputClient {
                 start: composing.start - from,
                 end: composing.end - from,
               )
-            : TextRange.empty,
+            : .empty,
       ),
     );
   }
 
   static CharacterRange _around(String text, int at) =>
-      CharacterRange.at(text, at.clamp(0, text.length));
+      .at(text, at.clamp(0, text.length));
 
   static String _sendable(String text) =>
       text.replaceAll('\x00', '\uFFFD').replaceAll('\uFEFF', '\uFFFD');
@@ -431,7 +426,7 @@ class LineInput with TextInputClient, DeltaTextInputClient {
               start: value.composing.start + place,
               end: value.composing.end + place,
             )
-          : TextRange.empty,
+          : .empty,
     );
     _known.removeRange(0, first + 1);
     if (!_filled(value.composing)) _endComposition();

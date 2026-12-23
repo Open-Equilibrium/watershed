@@ -1,11 +1,11 @@
 import 'package:flutter/gestures.dart';
 
-class BoardClaim extends OneSequenceGestureRecognizer {
+class BoardClaim() extends OneSequenceGestureRecognizer {
   bool Function(PointerDownEvent event) claims = (_) => false;
   bool panZooms = true;
   void Function(Offset pan, double scale, Offset focal)? onPanZoom;
 
-  Offset _pan = Offset.zero;
+  Offset _pan = .zero;
   double _scale = 1;
 
   @override
@@ -14,7 +14,7 @@ class BoardClaim extends OneSequenceGestureRecognizer {
   @override
   void addAllowedPointer(PointerDownEvent event) {
     startTrackingPointer(event.pointer, event.transform);
-    resolve(GestureDisposition.accepted);
+    resolve(.accepted);
   }
 
   @override
@@ -23,8 +23,8 @@ class BoardClaim extends OneSequenceGestureRecognizer {
   @override
   void addAllowedPointerPanZoom(PointerPanZoomStartEvent event) {
     startTrackingPointer(event.pointer, event.transform);
-    resolve(GestureDisposition.accepted);
-    _pan = Offset.zero;
+    resolve(.accepted);
+    _pan = .zero;
     _scale = 1;
   }
 

@@ -7,9 +7,9 @@ use serde_json::Value;
 
 use super::McpServer;
 
-const KEYS_ONLY: &str = "env and headers are objects of names, each set to null: values stay on each agent host, set with meta config mcp set-env or set-header.";
+const KEYS_ONLY: &str = "env and headers are objects of names, each set to null. Values stay on each agent host; a person sets them there with meta config mcp set-env or set-header.";
 
-const VALUE_STAYS: &str = "A value under env or headers stays on each agent host: write null here and set it there with meta config mcp set-env or set-header.";
+const VALUE_STAYS: &str = "A value under env or headers stays on each agent host: write null here; a person sets it there with meta config mcp set-env or set-header.";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

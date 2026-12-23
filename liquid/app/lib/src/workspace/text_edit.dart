@@ -5,7 +5,7 @@ import 'workspace_state.dart';
 BridgeMutation textEdit(String page, String block, String from, String to) {
   final (:start, :removed, :inserted) = changeBetween(from, to);
   return mutation(
-    BridgeMutationKind.editText,
+    .editText,
     page: page,
     block: block,
     at: start,

@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui';
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -12,7 +11,6 @@ import 'package:liquid/src/browser/browser_engine.dart';
 import 'package:liquid/src/diff/diff_model.dart';
 import 'package:liquid/src/links/incoming_links.dart';
 import 'package:liquid/src/links/thread_link.dart';
-import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
@@ -27,12 +25,7 @@ String linkTo(String environment, String thread, [String? message]) =>
     threadLinkOf((environment: environment, thread: thread, message: message))!;
 
 BridgeTranscriptItem prompt(int turn, String text) => chatItem(
-  item(
-    turn * 10 + 1,
-    BridgeItemKind.userMessage,
-    ended: true,
-    messageId: 'prompt-$turn',
-  ),
+  item(turn * 10 + 1, .userMessage, ended: true, messageId: 'prompt-$turn'),
   turn,
   text,
 );
@@ -202,7 +195,7 @@ void main() {
       'something is typed',
       (tester) => writeIn(tester, composer, 'Write this down'),
     ),
-    ('a key is pressed', (tester) => key(tester, LogicalKeyboardKey.keyA)),
+    ('a key is pressed', (tester) => key(tester, .keyA)),
     (
       'another thread is selected',
       (tester) => tap(tester, find.text('Write docs').first),
@@ -250,7 +243,7 @@ void main() {
     expect(bench.state.thread.key.thread, 'two');
     expect(composerFocus(tester).hasFocus, isFalse);
     expect(tester.testTextInput.hasAnyClients, isFalse);
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
     expect(bench.state.composerDrafts.composer.text, isEmpty);
     expect(bench.actions, isEmpty);
     await ask(tester, linkTo(bench.host.environment, 'one'));
@@ -271,7 +264,7 @@ void main() {
     final looked = bench.host.gates['threads'] = Completer<void>();
     askedLink.value = linkTo(bench.host.environment, 'new');
     await tester.pump();
-    await key(tester, LogicalKeyboardKey.keyA);
+    await key(tester, .keyA);
     looked.complete();
     await tester.pumpAndSettle();
     expect(bench.state.thread.key.thread, 'one');
@@ -339,8 +332,8 @@ void main() {
       }),
       linkTo(environment, 'one'),
     );
-    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-    await mouse.addPointer(location: Offset.zero);
+    final mouse = await tester.createGesture(kind: .mouse);
+    await mouse.addPointer(location: .zero);
     addTearDown(mouse.removePointer);
     await mouse.moveTo(tester.getCenter(find.text('Fix it')));
     await tester.pumpAndSettle();
@@ -352,10 +345,7 @@ void main() {
       linkTo(environment, 'one', 'prompt-1'),
     );
     expect(
-      await copied(
-        tester,
-        () => bench.press(LogicalKeyboardKey.keyC, shift: true),
-      ),
+      await copied(tester, () => bench.press(.keyC, shift: true)),
       linkTo(environment, 'one'),
     );
     expect(bench.state.notice.value!.text, 'Thread copied');
@@ -373,10 +363,10 @@ void main() {
       ),
     );
     Future<String?> press() =>
-        copied(tester, () => bench.press(LogicalKeyboardKey.keyC, shift: true));
+        copied(tester, () => bench.press(.keyC, shift: true));
     expect(await press(), pullRequestOf().url);
     expect(bench.state.notice.value!.text, 'PR link copied');
-    await bench.press(LogicalKeyboardKey.keyJ, shift: true);
+    await bench.press(.keyJ, shift: true);
     bench.engines.last.report(
       BrowserStatus(url: Uri.parse('https://example.com/docs')),
     );
