@@ -1556,17 +1556,7 @@ impl Model {
                 }
             }
         }
-        for (key, held) in then.iter().filter(|(key, held)| on_page(key) && !held.gone) {
-            let lost = shown_block(&held.value).is_some_and(|shown| {
-                self.purged.contains(&shown)
-                    || (matches!(shown, Key::Table(_))
-                        && state.get(&shown).is_none_or(|held| held.gone))
-            });
-            if lost {
-                let held = state.get_mut(key).unwrap();
-                (held.gone, held.lost) = (true, true);
-            }
-        }
+        settle_lost(&mut state);
         state
     }
 
