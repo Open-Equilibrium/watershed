@@ -1325,6 +1325,7 @@ class FakeSession with CallHooks, HeldOpen implements SessionBackend {
   List<BridgeDiffSection> repositoryChanges = [];
   Map<String, String> patches = {};
   BridgeThreadTools? tools;
+  final turned = <Map<String, bool>>[];
   List<BridgeInstructionSource> instructionSources = const [];
   BridgeStatistics stats = statisticsOf();
   BridgeContext? contextWindow;
@@ -1586,7 +1587,9 @@ class FakeSession with CallHooks, HeldOpen implements SessionBackend {
   Future<void> setTools(
     BridgeSetChoice choice,
     BridgeToolChanges changes,
+    List<BridgeToolSwitch> turned,
   ) async {
+    this.turned.add({for (final tool in turned) tool.name: tool.enabled});
     await hook('setTools');
     calls.add('tools ${choice.id ?? choice.kind.name}');
     tools = BridgeThreadTools(

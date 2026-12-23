@@ -69,10 +69,42 @@ void main() {
     await _adjust(tester);
     await tap(tester, find.text('Reset to Hiring'));
     expect(_on(tester, 'github'), isFalse);
+    expect(host.session.turned, [
+      {'github': true},
+      isEmpty,
+      isEmpty,
+      isEmpty,
+    ]);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
     expectNone(_dialog);
     expectNone(inPicker('· 1 change'));
+  });
+
+  testWidgets('the host is told which servers a person turned, also by a '
+      'reset', (tester) async {
+    final host = SetsHost();
+    const servers = {'github': false, 'playwright': false};
+    await showThread(
+      tester,
+      host,
+      tools: toolsOf(
+        set: 'set-everyday',
+        changes: changesOf(servers: servers),
+      ),
+    );
+    await _adjust(tester);
+    final gate = host.session.gates['setTools'] = Completer<void>();
+    await tap(tester, toolSwitch('standup'));
+    await tap(tester, toolSwitch('github'));
+    gate.complete();
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Reset to Everyday'));
+    expect(host.session.turned, [
+      isEmpty,
+      {'github': true},
+      {'playwright': true},
+    ]);
   });
 
   testWidgets('a skill and an MCP server with one name are switched apart', (

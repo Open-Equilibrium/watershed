@@ -693,8 +693,11 @@ class SessionBackend with HeldOpen {
       _session.setModel(model: model);
   Future<void> setPermissions(BridgePermissions permissions) =>
       _session.setPermissions(permissions: permissions);
-  Future<void> setTools(BridgeSetChoice choice, BridgeToolChanges changes) =>
-      _session.setTools(choice: choice, changes: changes);
+  Future<void> setTools(
+    BridgeSetChoice choice,
+    BridgeToolChanges changes,
+    List<BridgeToolSwitch> turned,
+  ) => _session.setTools(choice: choice, changes: changes, turned: turned);
   Future<void> sendQueuedNow(int turn) => _session.sendQueuedNow(turn: turn);
   Future<void> editQueued(int turn, String text) =>
       _session.editQueued(turn: turn, text: text);

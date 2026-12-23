@@ -28,6 +28,7 @@ class ThreadTools extends ChangeNotifier {
   BridgeThreadTools? _reported;
   ToolsPick _picked = (choice: defaultSet, changes: noToolChanges);
   ToolsPick? _wanted;
+  Map<String, bool> _turned = {};
   Future<bool>? _changing;
   List<BridgeInstructionSource> _instructions = const [];
 
@@ -153,11 +154,17 @@ class ThreadTools extends ChangeNotifier {
   Future<bool> pick(String? set) =>
       _change((choice: choiceOfSet(set), changes: noToolChanges));
 
-  Future<bool> reset() => pick(shown?.setId);
+  Future<bool> reset() {
+    for (final tool in shown?.changes.servers ?? const <BridgeToolSwitch>[]) {
+      if (!tool.enabled) _turned[tool.name] = true;
+    }
+    return pick(shown?.setId);
+  }
 
   Future<bool> turn(String name, {required bool server, required bool on}) {
     final (sets, shown) = (this.sets, this.shown);
     if (sets == null || shown == null) return Future.value(false);
+    if (server) _turned[name] = on;
     final BridgeToolChanges(:skills, :servers) = shown.changes;
     List<BridgeToolSwitch> turned(List<BridgeToolSwitch> changes) => [
       for (final change in changes)
@@ -181,6 +188,7 @@ class ThreadTools extends ChangeNotifier {
   Future<bool> _change(ToolsPick next) {
     if (_thread.draft && !_thread._left && !_thread.starting.value) {
       _picked = next;
+      _turned = {};
       _changed();
       return Future.value(true);
     }
@@ -193,10 +201,15 @@ class ThreadTools extends ChangeNotifier {
     var sent = true;
     while (_wanted != null) {
       final next = _wanted!;
+      final turned = [
+        for (final MapEntry(:key, :value) in _turned.entries)
+          BridgeToolSwitch(name: key, enabled: value),
+      ];
+      _turned = {};
       sent = await _state.act(() async {
         final session = _thread._session;
         if (session == null) throw StateError(_notOpen);
-        await session.setTools(next.choice, next.changes);
+        await session.setTools(next.choice, next.changes, turned);
       }, 'change the capability set');
       final sets = _found?.sets;
       if (sent && sets != null) {
