@@ -191,8 +191,11 @@ async fn a_queued_message_is_listed_only_once_its_text_is_known_and_holds_the_th
         "scheduledTaskId": "task-1"});
     fake.push(SUBSCRIBE, vec![event(4, "message.updated", message)]);
     let told = until_sequence(&fake, &mut events, 5).await;
-    let changed = |event: &AgentEvent| matches!(event, AgentEvent::TurnsChanged { .. });
-    assert!(told.iter().any(changed), "{told:?}");
+    let shown = AgentEvent::TurnsChanged {
+        turns: vec![thread.turns().remove(1)],
+        order: None,
+    };
+    assert!(told.contains(&shown), "{told:?}");
     assert_eq!(order(&thread), [1, 2]);
     assert_eq!(thread.snapshot().turns[1].prompt, "next");
     let task = "task-1".to_owned();
