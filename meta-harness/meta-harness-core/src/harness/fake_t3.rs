@@ -2,15 +2,17 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
+use futures_util::future::BoxFuture;
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
-use tokio::net::TcpListener;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{Notify, mpsc};
+use tokio::task::AbortHandle;
 use tokio_tungstenite::accept_async;
 use tokio_tungstenite::tungstenite::Message;
 
 use super::until;
-use crate::t3::Client;
 
 pub fn frame(value: Value) -> Message {
     Message::Text(value.to_string().into())
@@ -49,9 +51,64 @@ pub struct Fake {
     hung_up: Arc<AtomicUsize>,
     out: mpsc::UnboundedSender<Out>,
     stop: Arc<Notify>,
+    listeners: Listeners,
+}
+
+struct Listeners(Vec<AbortHandle>);
+
+impl Drop for Listeners {
+    fn drop(&mut self) {
+        self.0.iter().for_each(AbortHandle::abort);
+    }
+}
+
+type Pages = dyn Fn(String) -> BoxFuture<'static, Value> + Send + Sync;
+
+async fn serve(mut connection: TcpStream, socket: String, page: &Pages) {
+    let mut head = Vec::new();
+    while !head.ends_with(b"\r\n\r\n") {
+        match connection.read_u8().await {
+            Ok(byte) => head.push(byte),
+            Err(_) => return,
+        }
+    }
+    let asked = String::from_utf8_lossy(&head);
+    let asked = asked.split(' ').nth(1).unwrap_or_default().to_owned();
+    if asked.starts_with("/ws") {
+        let mut behind = TcpStream::connect(socket).await.unwrap();
+        behind.write_all(&head).await.unwrap();
+        let _ = tokio::io::copy_bidirectional(&mut connection, &mut behind).await;
+        return;
+    }
+    let body = page(asked).await.to_string();
+    let answer = format!(
+        "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+        body.len()
+    );
+    let _ = connection.write_all(answer.as_bytes()).await;
+    let _ = connection.shutdown().await;
 }
 
 impl Fake {
+    pub async fn start_with_pages(
+        answer: impl Fn(&str, &Value, &str) -> Vec<Message> + Send + 'static,
+        page: impl Fn(String) -> BoxFuture<'static, Value> + Send + Sync + 'static,
+    ) -> Self {
+        let mut fake = Self::start(answer).await;
+        let front = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let behind = fake.origin.replace("http://", "");
+        fake.origin = format!("http://{}", front.local_addr().unwrap());
+        let page: Arc<Pages> = Arc::new(page);
+        let front = tokio::spawn(async move {
+            while let Ok((connection, _)) = front.accept().await {
+                let (behind, page) = (behind.clone(), page.clone());
+                tokio::spawn(async move { serve(connection, behind, &*page).await });
+            }
+        });
+        fake.listeners.0.push(front.abort_handle());
+        fake
+    }
+
     pub async fn start(
         answer: impl Fn(&str, &Value, &str) -> Vec<Message> + Send + 'static,
     ) -> Self {
@@ -64,7 +121,7 @@ impl Fake {
         let stop = Arc::new(Notify::new());
         let (shared, counter, stop_task) = (log.clone(), accepted.clone(), stop.clone());
         let hung_up_task = hung_up.clone();
-        tokio::spawn(async move {
+        let listening = tokio::spawn(async move {
             let mut handle_open = true;
             'connections: loop {
                 let connection = tokio::select! {
@@ -137,11 +194,13 @@ impl Fake {
             hung_up,
             out,
             stop,
+            listeners: Listeners(vec![listening.abort_handle()]),
         }
     }
 
-    pub async fn client(&self) -> Client {
-        Client::connect(&self.origin, || Box::pin(async { Ok("token".to_owned()) }))
+    #[cfg(test)]
+    pub(crate) async fn client(&self) -> crate::t3::Client {
+        crate::t3::Client::connect(&self.origin, || Box::pin(async { Ok("token".to_owned()) }))
             .await
             .unwrap()
     }

@@ -1044,7 +1044,8 @@ async fn open_agent(
     let handoff = match &agent.previous {
         Some(previous) if project.is_listed(previous).await? => {
             let old = project.open(previous).await?;
-            Some(handoff::render(&old.branch(), &old.snapshot().transcript))
+            let whole = old.snapshot_through(&crate::Reach::Start).await?;
+            Some(handoff::render(&old.branch(), &whole.transcript))
         }
         _ => None,
     };
@@ -1097,7 +1098,7 @@ async fn notice(
                 || now.routines.iter().any(|now| now["id"] == task["id"])
         });
     }
-    let routine = turn.is_none_or(|turn| started_by_routine(thread, turn));
+    let routine = turn.is_none_or(|turn| thread.started_by_routine(turn));
     let pending: Vec<_> = agents::changes(&shared.store.db(), &agent.id)?
         .into_iter()
         .filter(|change| change.held && !change.undone)
@@ -1197,14 +1198,6 @@ async fn snapshot(agent: &Agent, thread: &Thread) -> Result<Snapshot, String> {
         routines: thread.routine_tasks().await?,
         fresh: false,
     })
-}
-
-fn started_by_routine(thread: &Thread, turn: u64) -> bool {
-    thread
-        .snapshot()
-        .transcript
-        .iter()
-        .any(|item| item.turn.0 == turn && matches!(item.detail, crate::ItemDetail::Routine { .. }))
 }
 
 async fn watch(shared: Arc<Shared>, id: String) {

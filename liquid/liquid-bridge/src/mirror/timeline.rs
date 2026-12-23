@@ -60,7 +60,7 @@ mirrors! {
         items: limit.items.into_iter().map(|item| i64::try_from(item.0).unwrap_or(i64::MAX)).collect(),
     }
     (activity: ThreadActivity) -> BridgeThreadActivity {
-        phase, background, limit, suggestion, compact_first, setup, failure, revision,
+        phase, background, limit, suggestion, compact_first, setup, failure,
     }
     (suggestion: PromptSuggestion) -> BridgePromptSuggestion {
         run, text: suggestion.text.lines(),

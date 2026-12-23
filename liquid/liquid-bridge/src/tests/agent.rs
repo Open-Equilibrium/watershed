@@ -129,10 +129,6 @@ fn turn_ended(event: &BridgeEvent) -> bool {
 
 fn follows(snapshot: &BridgeSnapshot, event: &BridgeEvent) -> bool {
     event.sequence > snapshot.sequence
-        || event
-            .activity
-            .as_ref()
-            .is_some_and(|activity| activity.revision > snapshot.activity.revision)
 }
 
 fn follow_until(

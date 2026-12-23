@@ -1095,7 +1095,11 @@ impl Session {
                 .input(root, id, &connection)?
                 .send(&message)
                 .await?),
-            ThreadCall::Snapshot => sets::described(&self.shared, &thread, thread.snapshot()).await,
+            ThreadCall::Snapshot { reach } => {
+                let snapshot = thread.snapshot_through(&reach).await?;
+                sets::described(&self.shared, &thread, snapshot).await
+            }
+            ThreadCall::Earlier(cursor) => sets::page(&self.shared, &thread, &cursor).await,
             ThreadCall::Requests => to(thread.requests()),
             ThreadCall::Fork { turn, thread: id } => {
                 let id = thread.fork(turn, id).await?;
@@ -1134,9 +1138,13 @@ impl Session {
             return Err(REFUSED_CALL.to_owned());
         }
         match stream {
-            Stream::Subscribe { root, id: thread } => {
+            Stream::Subscribe {
+                root,
+                id: thread,
+                reach,
+            } => {
                 let (followed, _watching) = self.watch(&root, &thread, leaving).await?;
-                let (snapshot, events) = followed.subscribe();
+                let (snapshot, events) = followed.subscribe_through(&reach).await?;
                 let items = thread_items(events, self.shared.announced.subscribe());
                 let snapshot = sets::described(&self.shared, &followed, snapshot).await?;
                 drop(followed);
@@ -1146,14 +1154,16 @@ impl Session {
                 root,
                 id: thread,
                 since,
+                reach,
             } => {
                 let (followed, _watching) = self.watch(&root, &thread, leaving).await?;
-                let (resumed, events) = followed.resume(&since);
+                let (resumed, events) = followed.resume_through(&since, &reach).await?;
                 let items = thread_items(events, self.shared.announced.subscribe());
                 let resumed = match resumed {
                     Resumed::Missed { .. } => to(resumed)?,
                     Resumed::Snapshot(snapshot) => {
-                        json!({"snapshot": sets::described(&self.shared, &followed, *snapshot).await?})
+                        let snapshot = sets::described(&self.shared, &followed, *snapshot).await?;
+                        json!({"snapshot": snapshot})
                     }
                 };
                 drop(followed);
