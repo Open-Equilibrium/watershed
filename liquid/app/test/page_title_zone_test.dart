@@ -1,114 +1,112 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/rust/api/history.dart';
-import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/theme/icons.dart';
+import 'package:liquid/src/workspace/page_edited.dart';
 
-import 'agent_review_test.dart' show announce, liquidAi;
+import 'core_kit.dart';
 import 'focus_kit.dart';
-import 'fake_entries.dart';
-
-import 'page_kit.dart';
 
 void main() {
-  final kit = PageKit();
+  final kit = CoreKit();
 
   double fromHeader(WidgetTester tester, Finder finder) =>
       tester.getTopLeft(finder).dy -
       tester.getTopLeft(find.byKey(const Key('page-header'))).dy;
 
+  Finder edited(String by) =>
+      find.textContaining(RegExp('^Edited .* by $by\$'), findRichText: true);
+
+  Future<void> settle(WidgetTester tester) async {
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+  }
+
+  void agentEdits(double amount) => kit.core
+    ..allowAgent()
+    ..agent('row set', {
+      'table': kit.core.tables.single.id,
+      'row': kit.id(expenses.first.id),
+      'set': ['Amount=$amount'],
+    });
+
   testWidgets('under its title a Page says when and by whom it was last '
       'edited, and its first Block starts 148 px below the header top', (
     tester,
   ) async {
-    await kit.show(tester, const [TextPart('Groceries')]);
-    final first = find.byKey(ValueKey(kit.fake.views[kit.page]![0].id));
-    expectNone(find.textContaining('Edited'));
-    expect(fromHeader(tester, first), 128);
+    await kit.show(tester, [
+      const TextPart('Groceries'),
+      TablePart(expenses),
+    ], before: () => kit.core.holds['history'] = Completer<void>());
+    final first = find.byKey(ValueKey(kit.views.first.id));
+    expectNone(find.textContaining('Edited', findRichText: true));
+    expect(fromHeader(tester, first), 148);
 
-    final today = DateTime.now();
-    final at = DateTime(today.year, today.month, today.day, 9, 5);
-    kit.fake.entries.add(
-      BridgeEntry(
-        actions: const ['e1'],
-        at: at.millisecondsSinceEpoch,
-        actor: liquidAi(kit),
-        origin: .app,
-        allowedBy: 'Can manage',
-        title: 'Edited text',
-        page: kit.page,
-        undone: false,
-        revertable: true,
-        purged: false,
-        toReview: false,
-        quiet: false,
-      ),
-    );
-    await announce(tester, kit);
-    await tester.pump(const Duration(seconds: 1));
-
-    expectOne(find.text('Edited 09:05 by Tide', findRichText: true));
+    kit.core.holds.remove('history')!.complete();
+    await settle(tester);
+    expectOne(edited('you'));
     expect(tester.getSize(find.byKey(const Key('page-header'))).height, 44);
     expect(fromHeader(tester, find.byKey(const Key('page-title'))), 78);
     expect(fromHeader(tester, first), 148);
 
-    kit.fake.entries.insert(0, entry('e2', 'Edited text', page: kit.page));
-    await announce(tester, kit);
-    await tester.pump(const Duration(seconds: 1));
-    expectOne(find.textContaining('by you', findRichText: true));
+    agentEdits(90);
+    await settle(tester);
+
+    final at = kit.core.entries(page: kit.page).first.at.toInt();
+    expectOne(edited('Tide'));
+    expectOne(
+      find.text('Edited ${editedWhen(at)} by Tide', findRichText: true),
+    );
   });
 
   testWidgets('a Table cell edit updates the Edited line once the write '
       'settles', (tester) async {
     await kit.show(tester, [const TextPart('Groceries'), TablePart(expenses)]);
-    await tester.pump(const Duration(seconds: 2));
-    expectNone(find.textContaining('Edited'));
-    kit.fake.entries.insert(
-      0,
-      entry('e2', 'Ticked a box', page: kit.page, actor: liquidAi(kit)),
-    );
-    await tap(tester, kit.inTable(find.byKey(const ValueKey('cell r2 paid'))));
+    agentEdits(90);
+    await settle(tester);
+    expectOne(edited('Tide'));
+    final paid = ValueKey('cell ${kit.id('r2')} ${kit.id('paid')}');
+    await tap(tester, kit.inTable(find.byKey(paid)));
     await key(tester, .space);
-    await tester.pump(const Duration(seconds: 1));
-    expectOne(find.textContaining('by Tide', findRichText: true));
+    await settle(tester);
+    expectOne(edited('you'));
   });
 
   testWidgets('a Block change and a rename each update the Edited line once '
       'the writes settle', (tester) async {
     await kit.show(tester, [const TextPart('Groceries'), TablePart(expenses)]);
-    final area = kit.workspace.areaOfPage(kit.page)!;
-
-    kit.fake.entries.insert(0, entry('e3', 'Added a Block', page: kit.page));
-    kit.fake.announce(BridgeResource(kind: .views, page: kit.page));
-    await tester.pump(const Duration(seconds: 1));
-    expectOne(find.textContaining('by you', findRichText: true));
-
-    kit.fake.entries.insert(
-      0,
-      entry('e4', 'Renamed', page: kit.page, actor: liquidAi(kit)),
-    );
-    kit.fake.announce(BridgeResource(kind: .pages, area: area, page: kit.page));
-    await tester.pump(const Duration(seconds: 1));
-    expectOne(find.textContaining('by Tide', findRichText: true));
+    for (final (amount, change) in [
+      (90.0, mutation(.addSection, page: kit.page, text: 'Milk')),
+      (91.0, mutation(.renamePage, page: kit.page, text: 'October')),
+    ]) {
+      agentEdits(amount);
+      await settle(tester);
+      expectOne(edited('Tide'));
+      kit.change(change);
+      await settle(tester);
+      expectOne(edited('you'));
+    }
   });
 
   testWidgets('opening a Page reads its history at once, without waiting '
       'for writes to settle', (tester) async {
     await kit.show(tester, const [TextPart('Groceries')]);
-    expect(kit.fake.historyAsked, hasLength(1));
+    expect(kit.core.called('history'), hasLength(1));
   });
 
   testWidgets('a burst of writes to the Page reads its history once, after the '
       'burst settles', (tester) async {
     await kit.show(tester, const [TextPart('Groceries')]);
-    final before = kit.fake.historyAsked.length;
+    final before = kit.core.called('history').length;
     for (var write = 0; write < 5; write++) {
-      kit.fake.announce(BridgeResource(kind: .views, page: kit.page));
+      kit.change(mutation(.addSection, page: kit.page, text: 'Item $write'));
     }
     await tester.pump(const Duration(milliseconds: 500));
-    expect(kit.fake.historyAsked.length, before);
+    expect(kit.core.called('history').length, before);
     await tester.pump(const Duration(seconds: 1));
-    expect(kit.fake.historyAsked.length, before + 1);
+    expect(kit.core.called('history').length, before + 1);
   });
 
   testWidgets('Add icon sits above the title with a neutral glyph, shows on '
