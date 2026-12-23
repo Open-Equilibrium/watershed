@@ -28,7 +28,7 @@ void main() {
     ..allowAgent()
     ..agent('row set', {
       'table': kit.core.tables.single.id,
-      'row': kit.id(expenses.first.id),
+      'rows': [kit.id(expenses.first.id)],
       'set': ['Amount=$amount'],
     });
 

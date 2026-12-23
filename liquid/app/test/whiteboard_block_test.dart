@@ -265,7 +265,7 @@ void main() {
       },
     );
     List<Object?> reads() => [
-      for (final call in kit.core.called('readAttachment')) call['attachment'],
+      for (final call in kit.core.called('read_attachment')) call['attachment'],
     ];
     await focus(tester);
     final board = kit.boardOf(tester);
