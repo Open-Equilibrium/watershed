@@ -51,12 +51,12 @@ Before the workload used Sections and held off App Nap, on 2026-11-23 at `0d373b
 | The same 100 rows again: before / none written / 1,000 written | median 99 / 104 / 110 µs | median 102 / 100 / 98 µs | median 103 / 103 / 115 µs |
 | Its Board, first 100 of each group: before / none written / 1,000 written | median 1.27 / 1.06 / 1.01 ms | median 1.28 / 1.17 / 1.13 ms | median 2.01 / 1.00 / 1.11 ms |
 | Peak memory footprint of that process: before / with the 1,000 Pages written in it | 151.5 / 190.3 MB | 171.5 / 192.3 MB | 169.1 / 190.2 MB |
-| Opening a Table of 50,000 rows, first 100: before / with its IDs (2026-12-22, `cd1a890c7`; load average 18–23 for these rows, so compare only within them) | median 1.32 / 1.52 s | median 1.14 / 1.39 s | median 1.24 / 1.76 s |
-| Adding a row to it: before / with its number | median 626 / 517 µs | median 392 / 402 µs | median 417 / 340 µs |
-| Numbering its 50,000 rows when the ID field is added | 3.24 s | 2.78 s | 5.38 s |
-| Finding a row by its ID, anywhere in the Workspace | median 283 µs, p99 336 µs | median 275 µs, p99 455 µs | median 175 µs, p99 404 µs |
-| The same as a filter in the Table | median 6.15 ms | median 5.78 ms | median 4.64 ms |
-| Peak memory footprint of that process | 1.78 GB | 1.62 GB | 1.78 GB |
+| Opening a Table of 50,000 rows, first 100: before / with its IDs (2026-12-23, `381b104a9`; load average 13–25 for these rows, so compare only within them) | median 1.18 / 1.41 s | median 1.22 / 1.53 s | median 1.96 / 1.72 s |
+| Adding a row to it: before / with its number | median 665 / 445 µs | median 249 / 449 µs | median 344 / 394 µs |
+| Numbering its 50,000 rows when the ID field is added | 2.58 s | 2.07 s | 3.22 s |
+| Finding a row by its ID, anywhere in the Workspace | median 240 µs, p99 613 µs | median 263 µs, p99 1,451 µs | median 244 µs, p99 555 µs |
+| The same as a filter in the Table | median 3.25 ms | median 2.63 ms | median 2.82 ms |
+| Peak memory footprint of that process | 1.48 GB | 1.65 GB | 1.53 GB |
 | Importing the 200 Markdown files as one Action (2026-11-30, `3d8ee53c`) | 1.56 s | 1.89 s | 1.75 s |
 | Exporting them again as 201 files, at `3d8ee53c` | 117 ms | 129 ms | 124 ms |
 | Peak memory footprint of the import process, at `3d8ee53c` | 146.3 MB | 146.3 MB | 147.0 MB |
