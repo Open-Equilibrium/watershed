@@ -38,6 +38,46 @@ pub struct RowVersion {
     pub fields: bool,
 }
 
+struct Step {
+    after: ActionId,
+    at: i64,
+    actor: Actor,
+    begun: bool,
+    there: bool,
+}
+
+fn grouped(mut steps: Vec<Step>) -> Vec<Version> {
+    steps.retain(|step| step.there);
+    let begun = steps.iter().rposition(|step| step.begun);
+    steps.truncate(begun.map_or(0, |last| last + 1));
+    let mut versions = Vec::new();
+    let mut newer: Option<(i64, Actor)> = None;
+    for step in steps {
+        let gap = newer
+            .as_ref()
+            .is_some_and(|(at, _)| at - step.at >= SAVE_POINT_GAP_MS);
+        if gap || newer.is_none_or(|(_, actor)| actor != step.actor) {
+            versions.push(Version {
+                after: step.after,
+                at: step.at,
+                actor: step.actor.clone(),
+                save_point: gap,
+            });
+        }
+        newer = Some((step.at, step.actor));
+    }
+    versions
+}
+
+fn heads_of(action: &Action, document: &Document) -> Option<Vec<ChangeHash>> {
+    let kept = action.heads.iter().find(|(kept, _)| kept == document);
+    kept.map(|(_, heads)| heads.clone()).or_else(|| {
+        let mut changes = action.changes.iter();
+        let (_, hash) = changes.find(|(kept, _)| kept == document)?;
+        Some(vec![*hash])
+    })
+}
+
 type RowThen = (BlockId, RowId, Vec<(FieldId, Cell)>);
 
 impl<S: Store> Workspace<S> {
@@ -127,17 +167,17 @@ impl<S: Store> Workspace<S> {
     pub fn versions(&mut self, page: &PageId) -> Result<Vec<Version>, Error> {
         let (documents, own) = self.page_history(page)?;
         let shown = Document::Page(page.clone());
-        let mut versions = Vec::new();
-        let row = match (&own, self.row_of(page)?) {
+        let of_row = self.row_of(page)?;
+        let row = match (&own, &of_row) {
             (None, Some((table, row))) => Some(RowPage {
-                table,
-                row,
+                table: table.clone(),
+                row: row.clone(),
                 text: vec![shown.clone()],
             }),
             _ => None,
         };
-        let mut written = 0;
-        let mut newer: Option<Action> = None;
+        let mut steps: Vec<Step> = Vec::new();
+        let (mut owned, mut waiting) = (0, 0);
         let mut before: Option<ActionId> = None;
         'pages: loop {
             let listed = self
@@ -151,47 +191,47 @@ impl<S: Store> Workspace<S> {
                 if !self.present(&action, std::slice::from_ref(&shown)) {
                     break 'pages;
                 }
-                if let Some(own) = &own
-                    && !self.concerns_row_page(&action, own)?
-                {
-                    continue;
-                }
-                let gap = newer
-                    .as_ref()
-                    .is_some_and(|newer| newer.at - action.at >= SAVE_POINT_GAP_MS);
-                let boundary = newer
-                    .as_ref()
-                    .is_none_or(|newer| gap || newer.actor != action.actor);
-                if boundary {
-                    versions.push(Version {
+                let written = heads_of(&action, &shown).is_some();
+                let concerned = match (&own, &row) {
+                    (Some(row), _) => self.concerns_row_page(&action, row)?,
+                    (None, Some(row)) => written || self.concerns_row_page(&action, row)?,
+                    (None, None) => written,
+                };
+                if own.is_none() || concerned {
+                    steps.push(Step {
                         after: action.id.clone(),
                         at: action.at,
                         actor: action.actor.clone(),
-                        save_point: gap,
+                        begun: concerned,
+                        there: of_row.is_none(),
                     });
                 }
-                let changes = action.changes.iter().map(|(document, _)| document);
-                let heads = action.heads.iter().map(|(document, _)| document);
-                let mut begun =
-                    own.is_some() || changes.chain(heads).any(|document| *document == shown);
-                if let Some(row) = row.as_ref().filter(|_| !begun) {
-                    begun = self.concerns_row_page(&action, row)?;
+                if written {
+                    steps[owned..].iter_mut().for_each(|step| step.there = true);
+                    owned = steps.len();
+                    waiting = steps.len();
                 }
-                if begun {
-                    written = versions.len();
+                if let Some((table, row)) = &of_row {
+                    let document = Document::Table(table.clone());
+                    if let Some(heads) = heads_of(&action, &document) {
+                        let doc = self.doc(&document)?;
+                        let there = model::has_all(doc, &heads)
+                            && database::row_existed(doc, table, row, &heads);
+                        steps[waiting..]
+                            .iter_mut()
+                            .for_each(|step| step.there = there);
+                        waiting = steps.len();
+                    }
                 }
-                let stops = matches!(
+                if matches!(
                     &action.operation,
                     Operation::Purge { target: Purge::Page(purged) } if purged == page
-                );
-                newer = Some(action);
-                if stops {
+                ) {
                     break 'pages;
                 }
             }
         }
-        versions.truncate(written);
-        Ok(versions)
+        Ok(grouped(steps))
     }
 
     pub(crate) fn heads_at(
@@ -234,19 +274,7 @@ impl<S: Store> Workspace<S> {
                     if found.contains_key(document) {
                         continue;
                     }
-                    let heads = action
-                        .heads
-                        .iter()
-                        .find(|(kept, _)| kept == document)
-                        .map(|(_, heads)| heads.clone())
-                        .or_else(|| {
-                            action
-                                .changes
-                                .iter()
-                                .find(|(kept, _)| kept == document)
-                                .map(|(_, hash)| vec![*hash])
-                        });
-                    if let Some(heads) = heads {
+                    if let Some(heads) = heads_of(&action, document) {
                         found.insert(document.clone(), heads);
                     }
                 }

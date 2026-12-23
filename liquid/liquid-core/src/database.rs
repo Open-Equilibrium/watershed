@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use automerge::transaction::Transactable;
-use automerge::{AutoCommit, ObjId, ObjType, ReadDoc, ScalarValue, Value};
+use automerge::{AutoCommit, ChangeHash, ObjId, ObjType, ROOT, ReadDoc, ScalarValue, Value};
 use serde::{Deserialize, Serialize};
 
 use crate::model::{self, BLOCKS, KIND, NAME, SORT, WRITTEN};
@@ -671,6 +671,30 @@ pub(crate) fn set_link(
 
 pub(crate) fn row_exists(doc: &AutoCommit, block: &BlockId, row_id: &RowId) -> Result<(), Error> {
     row(doc, block, row_id).map(|_| ())
+}
+
+pub(crate) fn row_existed(
+    doc: &AutoCommit,
+    block: &BlockId,
+    row: &RowId,
+    at: &[ChangeHash],
+) -> bool {
+    let child = |parent: &ObjId, key: &str| match doc.get_at(parent, key, at) {
+        Ok(Some((Value::Object(_), id))) => Some(id),
+        _ => None,
+    };
+    let live = |parent: &ObjId, key: &str| {
+        child(parent, key).filter(|entry| {
+            matches!(
+                doc.get_at(entry, model::DELETED, at),
+                Ok(Some((Value::Scalar(deleted), _))) if deleted.as_ref() == &ScalarValue::Boolean(false)
+            )
+        })
+    };
+    child(&ROOT, BLOCKS)
+        .and_then(|blocks| live(&blocks, block.as_str()))
+        .and_then(|entry| child(&entry, ROWS))
+        .is_some_and(|rows| live(&rows, row.as_str()).is_some())
 }
 
 fn row(doc: &AutoCommit, block: &BlockId, row: &RowId) -> Result<ObjId, Error> {
