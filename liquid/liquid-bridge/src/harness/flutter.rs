@@ -7,17 +7,23 @@ use std::time::Duration;
 use flutter_rust_bridge::for_generated::{DartAbi, rust_auto_opaque_encode};
 
 use liquid_channel::{Failure, Request};
-use liquid_core::{AgentProfileId, AppRuntime, Created, Error, LIQUID_AI};
+use liquid_core::{
+    AgentProfileId, AppRuntime, BlockId, Cell, Changed, Created, Error, FieldId, LIQUID_AI,
+    ModelFailure, ModelState, Progress,
+};
 use liquid_storage::Sqlite;
 use serde_json::{Map, Value, json};
 
 use crate::api::replica::LiquidWorkspace;
+use crate::fake_model::FakeModel;
 use crate::frb_generated::MoiArc;
 use crate::keys::DATABASE_FILE;
+use crate::message::message;
 use crate::opening::SessionLock;
 use crate::state::{Inner, locked, state_of};
 
 const EXTERNAL_TYPED_DATA: i32 = 8;
+const COMPUTER: &str = "Test Mac";
 
 type Post = unsafe extern "C" fn(i64, *mut DartAbi) -> bool;
 
@@ -60,6 +66,8 @@ fn hand_over(bytes: &[u8]) -> *mut u8 {
     parcel.extend_from_slice(bytes);
     Box::into_raw(parcel.into_boxed_slice()).cast()
 }
+
+static MODELS: LazyLock<Mutex<HashMap<i64, Arc<FakeModel>>>> = LazyLock::new(Mutex::default);
 
 static OPENED: LazyLock<Mutex<HashMap<i64, Weak<Mutex<Inner>>>>> = LazyLock::new(Mutex::default);
 
@@ -115,6 +123,12 @@ pub unsafe extern "C" fn liquid_test_ask(port: i64, asked: *const u8, length: us
 fn ask(port: i64, asked: &[u8]) -> Result<Value, String> {
     let mut asked: Map<String, Value> =
         serde_json::from_slice(asked).map_err(|error| error.to_string())?;
+    if let Some(told) = asked.remove("model") {
+        let new = || FakeModel::new(ModelState::Missing);
+        let model = Arc::clone(locked(&MODELS).entry(port).or_insert_with(new));
+        tell(&model, &told)?;
+        return Ok(Value::Null);
+    }
     let state = locked(&OPENED).get(&port).and_then(Weak::upgrade);
     let workspace = LiquidWorkspace::shared(state.ok_or("the Workspace is closed")?);
     if let Some(mutation) = asked.remove("person") {
@@ -126,6 +140,14 @@ fn ask(port: i64, asked: &[u8]) -> Result<Value, String> {
         };
         return Ok(json!({ "action": done.action, "row": row }));
     }
+    if let Some(received) = asked.remove("outside") {
+        let received: (BlockId, Vec<(FieldId, Cell)>) =
+            serde_json::from_value(received).map_err(|error| error.to_string())?;
+        let mut inner = state_of(&workspace.inner)?;
+        let row = inner.workspace.receive_row(&received.0, &received.1);
+        inner.notify(&[Changed::Table(received.0), Changed::Asks]);
+        return Ok(json!({ "row": row.map_err(message)? }));
+    }
     let request = asked.remove("agent").ok_or("neither person nor agent")?;
     let request = serde_json::from_value(request).map_err(|error| error.to_string())?;
     let host = asked.get("host").and_then(Value::as_str);
@@ -133,6 +155,51 @@ fn ask(port: i64, asked: &[u8]) -> Result<Value, String> {
     let profile = asked.get("profile").and_then(Value::as_str);
     let profile = AgentProfileId::new(profile.unwrap_or(LIQUID_AI));
     agent(&workspace, host, &profile, request).map_err(|failure| failure.error)
+}
+
+fn tell(model: &FakeModel, told: &Value) -> Result<(), String> {
+    let number = |key: &str| told[key].as_u64().unwrap_or_default();
+    if let Some(sure) = told["sure"].as_u64() {
+        *locked(&model.sure) = u8::try_from(sure).map_err(|error| error.to_string())?;
+    }
+    if let Some(fails) = told.get("fails") {
+        *locked(&model.failure) = failure(fails);
+    }
+    if let Some(next) = told["next"].as_array() {
+        locked(&model.next).extend(next.iter().map(failure));
+    }
+    let Some(stage) = told["stage"].as_str() else {
+        return Ok(());
+    };
+    *locked(&model.update) = told["update"].as_u64();
+    let (needs, has) = (number("needs"), number("has"));
+    let progress = Progress {
+        loaded: number("loaded"),
+        total: number("total"),
+        seconds_left: told["seconds_left"].as_u64(),
+    };
+    model.become_state(match stage {
+        "tooLittleMemory" => ModelState::TooLittleMemory { needs, has },
+        "noGraphics" => ModelState::NoGraphics,
+        "missing" => ModelState::Missing,
+        "loading" => ModelState::Loading(progress),
+        "paused" => ModelState::Paused(progress),
+        "interrupted" => ModelState::Interrupted(progress),
+        "noSpace" => ModelState::NoSpace { needs, free: has },
+        "wrongFile" => ModelState::WrongFile,
+        "checking" => ModelState::Checking,
+        "ready" => ModelState::Ready,
+        "removing" => ModelState::Removing,
+        _ => return Err(format!("no stage {stage}")),
+    });
+    Ok(())
+}
+
+fn failure(told: &Value) -> Option<ModelFailure> {
+    told.as_str().map(|reason| match reason {
+        "canceled" => ModelFailure::Canceled,
+        reason => ModelFailure::Stopped(reason.into()),
+    })
 }
 
 fn agent(
@@ -190,7 +257,13 @@ pub unsafe extern "C" fn liquid_test_open(
             )
         });
     match opened {
-        Ok(workspace) => {
+        Ok(mut workspace) => {
+            let mut models = locked(&MODELS);
+            models.retain(|kept, model| *kept == port || Arc::strong_count(model) > 1);
+            if let Some(model) = models.get(&port) {
+                workspace.attach_model(model.clone(), COMPUTER);
+            }
+            drop(models);
             let state = Arc::downgrade(&workspace.inner);
             let opened = rust_auto_opaque_encode::<_, MoiArc<_>>(workspace)
                 .sse_encode_raw()

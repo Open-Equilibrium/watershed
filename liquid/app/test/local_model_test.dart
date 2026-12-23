@@ -5,127 +5,201 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/local_model.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/local_model.dart';
-import 'package:liquid/src/workspace/workspace_state.dart';
 
-import 'fake_workspace.dart';
+import 'core_kit.dart';
 import 'fill_kit.dart';
 
-Future<(FakeWorkspace, WorkspaceState)> _open(
+Future<CoreKit> _open(
   WidgetTester tester, {
   BridgeModelStage? stage = .ready,
   Map<String, String> device = const {},
+  int rows = 0,
 }) async {
-  final fake = FakeWorkspace()
-    ..device.addAll(device)
-    ..model = stage == null ? null : localModelAt(stage);
-  final state = WorkspaceState(fake);
-  addTearDown(state.dispose);
-  await state.start();
+  final kit = CoreKit()..model = stage == null ? null : modelAt(stage);
+  await kit.connected(
+    device: device,
+    rows: [for (var at = 0; at < rows; at++) namedRow(at)],
+  );
   await tester.pump();
-  return (fake, state);
+  return kit;
+}
+
+Future<String> _add(WidgetTester tester, CoreKit kit, int rows) async {
+  final automation = kit.automate(sorting(kit));
+  kit.addRows(kit.table, [for (var at = 0; at < rows; at++) namedRow(at)]);
+  await tester.pump(LocalModelState.burst);
+  await tester.pump();
+  return automation;
+}
+
+List<(int, int)> _confirmed(CoreKit kit) => [
+  for (final {
+        'confirmed': List<String> confirmed,
+        'declined': List<String> declined,
+      }
+      in kit.core.called('confirm_asks'))
+    (confirmed.length, declined.length),
+];
+
+Future<void> _turn(WidgetTester tester, CoreKit kit, {bool last = false}) {
+  final held = kit.core.holds.remove('work_on_next')!;
+  if (!last) kit.core.holds['work_on_next'] = Completer();
+  held.complete();
+  return tester.pump();
 }
 
 const _mac = TargetPlatformVariant({.macOS});
 
 void main() {
   testWidgets('a few new rows are filled in without asking', (tester) async {
-    final (fake, state) = await _open(tester);
-    fake.setAsks([asked('1'), asked('2')]);
-    await tester.pump(LocalModelState.burst);
+    final kit = await _open(tester);
+    await _add(tester, kit, 2);
+    expect(_confirmed(kit), [(2, 0)]);
     await tester.pump();
-    expect(fake.modelCalls, ['confirm 2']);
-    await tester.pump();
-    expect(fake.askList, isEmpty);
-    expect(state.localModel.progressOn('t'), null);
+    expect(kit.asks, isEmpty);
+    expect([kit.categoryOf('r0'), kit.categoryOf('r1')], ['home', 'home']);
+    expect(kit.workspace.localModel.progressOn(kit.table), null);
   });
 
   testWidgets('more than five new rows ask first and the rest stays empty', (
     tester,
   ) async {
-    final (fake, state) = await _open(tester);
-    fake.setAsks([for (var at = 0; at < 6; at++) asked('$at')]);
-    await tester.pump(LocalModelState.burst);
+    final kit = await _open(tester);
+    await _add(tester, kit, 6);
+    expect(_confirmed(kit), isEmpty);
+    final asking = kit.workspace.localModel.asking;
+    expect(asking.value!.rows, hasLength(6));
+    asking.value!.answer(5);
     await tester.pump();
-    expect(fake.modelCalls, isEmpty);
-    expect(state.localModel.asking.value!.rows, hasLength(6));
-    state.localModel.asking.value!.answer(5);
+    expect(_confirmed(kit), [(5, 1)]);
     await tester.pump();
-    expect(fake.modelCalls, ['confirm 5', 'decline 1']);
+    final chosen = [for (var at = 0; at < 6; at++) kit.categoryOf('r$at')];
+    expect(chosen.nonNulls, List.filled(5, 'home'));
   });
 
   testWidgets('a run counts its rows and ends when a person stops it', (
     tester,
   ) async {
-    final (fake, state) = await _open(tester);
-    final local = state.localModel;
-    fake.modelGate = Completer();
-    fake.setAsks([
-      for (var at = 0; at < 3; at++) asked('$at', confirmed: true),
-    ]);
+    final kit = await _open(tester, rows: 3);
+    final local = kit.workspace.localModel;
+    final automation = kit.automate(sorting(kit));
     await tester.pump();
-    expect(local.progressOn('t'), (automation: 'a1', done: 0, total: 3));
+    kit.core.holds['work_on_next'] = Completer();
+    kit.fillEmpty(automation);
+    await tester.pump();
+    final table = kit.table;
+    expect(local.progressOn(table), (
+      automation: automation,
+      done: 0,
+      total: 3,
+    ));
     expect(local.progressOn('other'), null);
-    fake.setAsks([...fake.askList.skip(1)]);
+    await _turn(tester, kit);
+    expect(local.progressOn(table), (
+      automation: automation,
+      done: 1,
+      total: 3,
+    ));
+    await local.stop(automation);
     await tester.pump();
-    expect(local.progressOn('t'), (automation: 'a1', done: 1, total: 3));
-    await local.stop('a1');
-    await tester.pump();
-    expect(fake.modelCalls, ['decline 2', 'cancel']);
-    expect(local.progressOn('t'), null);
-    fake.modelGate!.complete();
-    await tester.pump();
+    expect(_confirmed(kit), [(0, 2)]);
+    expect(kit.called('cancel_model'), 1);
+    expect(local.progressOn(table), null);
+    await _turn(tester, kit, last: true);
+    final chosen = [for (var at = 0; at < 3; at++) kit.categoryOf('r$at')];
+    expect(chosen.nonNulls, ['home']);
   });
 
   testWidgets('ten stops in a row end the work until a person tries again', (
     tester,
   ) async {
-    final (fake, state) = await _open(tester);
-    const stopped = BridgeModelTurn(kind: .stopped, ran: [], reason: 'x');
-    const done = BridgeModelTurn(kind: .done, ran: []);
-    fake.turns.addAll([
-      ...List.filled(9, stopped),
-      done,
-      ...List.filled(10, stopped),
-    ]);
-    fake.setAsks([asked('1', confirmed: true)]);
+    final kit = await _open(tester, rows: 9);
+    final local = kit.workspace.localModel;
+    final automation = kit.automate(sorting(kit));
+    await tester.pump();
+    kit.core.calls.clear();
+    kit.core.tellModel({
+      'next': [...List.filled(9, 'x'), null, ...List.filled(10, 'x')],
+    });
+    kit.fillEmpty(automation);
     await tester.pump();
     await tester.pump();
-    expect(state.localModel.keepsStopping, true);
-    expect(fake.turns, isEmpty);
-    expect(fake.askList, hasLength(1));
-    state.localModel.tryAgain();
+    expect(local.keepsStopping, true);
+    expect(kit.called('work_on_next'), 20);
+    await tester.pump(const Duration(minutes: 1));
+    expect(kit.called('work_on_next'), 20);
+    expect(kit.asks.where((ask) => ask.goesOn), isNotEmpty);
+    local.tryAgain();
     await tester.pump();
     await tester.pump();
-    expect(state.localModel.keepsStopping, false);
-    expect(fake.askList, isEmpty);
+    expect(local.keepsStopping, false);
+    expect(kit.asks.where((ask) => ask.goesOn), isEmpty);
   });
 
   testWidgets('a failed row holds up no other and is tried again on request', (
     tester,
   ) async {
-    final (fake, state) = await _open(tester);
-    final local = state.localModel;
-    fake.setAsks([
-      asked('1', confirmed: true, failed: 'x'),
-      asked('2', confirmed: true),
-    ]);
+    final kit = await _open(tester, rows: 2);
+    final local = kit.workspace.localModel;
+    final automation = kit.automate(sorting(kit));
+    await tester.pump();
+    kit.core.tellModel({'next': List.filled(5, 'x')});
+    kit.fillEmpty(automation);
     await tester.pump();
     await tester.pump();
-    final failed = local.failedOn('t');
-    expect([for (final row in failed) row.row], ['1']);
-    expect(local.progressOn('t'), null);
-    expect(fake.askList, hasLength(1));
+    final failed = local.failedOn(kit.table);
+    expect(failed.single.failed, 'x');
+    expect(local.progressOn(kit.table), null);
+    expect(kit.asks, hasLength(1));
     await local.retry(failed);
     await tester.pump();
     await tester.pump();
-    expect(local.failedOn('t'), isEmpty);
-    expect(fake.askList, isEmpty);
+    expect(local.failedOn(kit.table), isEmpty);
+    expect(kit.asks, isEmpty);
+    expect([kit.categoryOf('r0'), kit.categoryOf('r1')], ['home', 'home']);
+  });
+
+  testWidgets('Revert says how many values were changed since and stay', (
+    tester,
+  ) async {
+    for (final (changed, said) in [
+      (0, <String>[]),
+      (1, ['1 value was changed since and stays.']),
+      (2, ['2 values were changed since and stay.']),
+    ]) {
+      final kit = await _open(tester, rows: 4);
+      final told = <String>[];
+      kit.workspace.notify = (NoticeLevel level, String text, {undo, open}) =>
+          told.add('${level.name}: $text');
+      kit.fillEmpty(kit.automate(sorting(kit)));
+      await tester.pump();
+      await tester.pump();
+      final run = kit.core.entries().first;
+      for (var at = 0; at < changed; at++) {
+        kit.change(
+          mutation(
+            .setCell,
+            block: kit.table,
+            row: kit.id('r$at'),
+            field: kit.id('category'),
+            cell: cell(.select, text: kit.id('food')),
+          ),
+        );
+      }
+      await kit.workspace.revertChanges(run.actions);
+      await tester.pump();
+      expect(told, [for (final text in said) 'info: $text']);
+      expect(
+        [for (var at = 0; at < 4; at++) kit.categoryOf('r$at')],
+        [for (var at = 0; at < 4; at++) at < changed ? 'food' : null],
+      );
+    }
   });
 
   testWidgets('an offer goes after two days without a click', (tester) async {
     addTearDown(() => ModelOffers.now = DateTime.now);
-    final (fake, state) = await _open(tester, stage: .missing);
-    var offers = state.localModel.offers;
+    final kit = await _open(tester, stage: .missing);
+    var offers = kit.workspace.localModel.offers;
     for (final day in [1, 1, 2]) {
       ModelOffers.now = () => DateTime(2026, 12, day);
       expect(offers.allows(.table), true);
@@ -136,12 +210,12 @@ void main() {
     expect(offers.allows(.table), false);
     expect(offers.allows(.automation), true);
     await tester.pump();
-    final (_, again) = await _open(
+    final again = await _open(
       tester,
       stage: .missing,
-      device: fake.device,
+      device: {'model offers': kit.core.remembered('model offers')!},
     );
-    offers = again.localModel.offers;
+    offers = again.workspace.localModel.offers;
     expect(offers.allows(.table), false);
     expect(offers.allows(.automation), true);
   }, variant: _mac);
@@ -149,11 +223,11 @@ void main() {
   testWidgets('hiding both places ends all offers and says so once', (
     tester,
   ) async {
-    final (_, state) = await _open(tester, stage: .missing);
+    final kit = await _open(tester, stage: .missing);
     final told = <String>[];
-    state.notify = (NoticeLevel level, String text, {undo, open}) =>
+    kit.workspace.notify = (NoticeLevel level, String text, {undo, open}) =>
         told.add(text);
-    final offers = state.localModel.offers..hide(.table);
+    final offers = kit.workspace.localModel.offers..hide(.table);
     expect(offers.allows(.table), false);
     expect(told, isEmpty);
     offers
@@ -167,8 +241,8 @@ void main() {
   testWidgets('one offer shows at a time and none after a download', (
     tester,
   ) async {
-    final (fake, state) = await _open(tester, stage: .missing);
-    final offers = state.localModel.offers;
+    final kit = await _open(tester, stage: .missing);
+    final offers = kit.workspace.localModel.offers;
     final (first, second, editor) = (Object(), Object(), Object());
     offers
       ..claim(first, .table)
@@ -180,8 +254,9 @@ void main() {
     expect(offers.shows(editor, .automation), true);
     offers.release(editor);
     expect(offers.shows(first, .table), true);
-    await state.localModel.load();
-    expect(fake.modelCalls, ['load']);
+    await kit.workspace.localModel.load();
+    await tester.pump();
+    expect(kit.workspace.localModel.model!.stage, BridgeModelStage.loading);
     expect(offers.shows(first, .table), false);
   }, variant: _mac);
 
@@ -194,8 +269,8 @@ void main() {
       BridgeModelStage.ready,
       if (defaultTargetPlatform == .iOS) BridgeModelStage.missing,
     ]) {
-      final (_, state) = await _open(tester, stage: stage);
-      expect(state.localModel.offers.allows(.table), false);
+      final kit = await _open(tester, stage: stage);
+      expect(kit.workspace.localModel.offers.allows(.table), false);
     }
   }, variant: const TargetPlatformVariant({.macOS, .iOS}));
 }

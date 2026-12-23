@@ -1,32 +1,29 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/local_model.dart';
 import 'package:liquid/src/agent/local_model_pane.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/table_model_line.dart';
-import 'package:liquid/src/workspace/workspace_state.dart';
+import 'package:liquid/src/workspace/local_model.dart';
 
-import 'fake_workspace.dart';
+import 'core_kit.dart';
 import 'fill_kit.dart';
 import 'focus_kit.dart';
-import 'page_kit.dart';
 
 const _mac = TargetPlatformVariant({.macOS});
 
-Future<(FakeWorkspace, WorkspaceState, List<String>)> _show(
+Future<(CoreKit, List<String>)> _show(
   WidgetTester tester,
-  BridgeLocalModel model, {
+  Map<String, Object?> model, {
   double width = 900,
+  int rows = 0,
 }) async {
   await tester.binding.setSurfaceSize(Size(width, 900));
   addTearDown(() => tester.binding.setSurfaceSize(null));
-  final fake = FakeWorkspace()..model = model;
-  fake.automations.add(filling('t'));
-  final state = WorkspaceState(fake);
-  addTearDown(state.dispose);
-  await state.start();
+  final kit = CoreKit()..model = model;
+  await kit.connected(rows: [for (var at = 0; at < rows; at++) namedRow(at)]);
+  final automation = kit.automate(sorting(kit));
   final opened = <String>[];
   await tester.pumpWidget(
     MaterialApp(
@@ -35,15 +32,18 @@ Future<(FakeWorkspace, WorkspaceState, List<String>)> _show(
         body: Column(
           children: [
             TableModelLine(
-              state: state,
-              table: 't',
-              database: BridgeDatabase(name: 'Tickets', fields: expenseFields),
+              state: kit.workspace,
+              table: kit.table,
+              database: kit.core.database(kit.table),
               revision: 1,
               held: const [],
               onHeld: (_) {},
             ),
             Expanded(
-              child: LocalModelPane(state: state, onAutomation: opened.add),
+              child: LocalModelPane(
+                state: kit.workspace,
+                onAutomation: opened.add,
+              ),
             ),
           ],
         ),
@@ -51,8 +51,15 @@ Future<(FakeWorkspace, WorkspaceState, List<String>)> _show(
     ),
   );
   await tester.pumpAndSettle();
-  return (fake, state, opened);
+  if (rows > 0) kit.fillEmpty(automation);
+  return (kit, opened);
 }
+
+List<String> _acts(CoreKit kit) => [
+  for (final (:name, args: _) in kit.core.calls)
+    if (const {'load_model', 'pause_model', 'remove_model'}.contains(name))
+      name.split('_').first,
+];
 
 String _title(WidgetTester tester) =>
     tester.widget<Text>(find.byKey(const Key('model status'))).data!;
@@ -69,11 +76,11 @@ void main() {
   testWidgets('every state has its words and its buttons in Settings and at '
       'the Table', (tester) async {
     const gigabyte = 1000000000;
-    final (fake, _, _) = await _show(tester, localModelAt(.missing));
+    final (kit, _) = await _show(tester, modelAt(.missing));
     final seen = <BridgeModelStage>{};
     for (final (model, title, text, calls, line, next) in [
       (
-        localModelAt(.missing),
+        modelAt(.missing),
         'On this Mac',
         'Not downloaded.',
         {'Download 3.0 GB': 'load'},
@@ -81,7 +88,7 @@ void main() {
         'Download 3.0 GB',
       ),
       (
-        localModelAt(.loading, loaded: 1200000000, secondsLeft: 240),
+        modelAt(.loading, loaded: 1200000000, secondsLeft: 240),
         'Downloading',
         '1.2 of 3.0 GB, about 4 minutes left',
         {'Pause': 'pause', 'Cancel': 'remove'},
@@ -89,7 +96,7 @@ void main() {
         'Pause',
       ),
       (
-        localModelAt(.paused, loaded: 1200000000),
+        modelAt(.paused, loaded: 1200000000),
         'Paused',
         '1.2 of 3.0 GB are kept.',
         {'Resume': 'load', 'Cancel': 'remove'},
@@ -97,7 +104,7 @@ void main() {
         'Resume',
       ),
       (
-        localModelAt(.checking),
+        modelAt(.checking),
         'Checking',
         'Liquid checks the file and tries the model once on this Mac.',
         {'Cancel': 'remove'},
@@ -105,7 +112,7 @@ void main() {
         null,
       ),
       (
-        localModelAt(.interrupted, loaded: 1200000000),
+        modelAt(.interrupted, loaded: 1200000000),
         'Download stopped',
         'The connection broke off. 1.2 of 3.0 GB are kept.',
         {'Try again': 'load', 'Cancel': 'remove'},
@@ -113,7 +120,7 @@ void main() {
         'Try again',
       ),
       (
-        localModelAt(.noSpace, needs: 3 * gigabyte, has: gigabyte),
+        modelAt(.noSpace, needs: 3 * gigabyte, has: gigabyte),
         'Not enough space',
         'It needs 3.0 GB, and 1.0 GB are free on this Mac.',
         {'Try again': 'load'},
@@ -121,7 +128,7 @@ void main() {
         'Try again',
       ),
       (
-        localModelAt(.wrongFile),
+        modelAt(.wrongFile),
         'The file was not the right one',
         'It differs from the one Liquid expects. Liquid deleted it without '
             'opening it.',
@@ -130,7 +137,7 @@ void main() {
         'Download again',
       ),
       (
-        localModelAt(.ready),
+        modelAt(.ready),
         'Ready',
         'About 1 second for each row.',
         <String, String>{},
@@ -138,7 +145,7 @@ void main() {
         null,
       ),
       (
-        localModelAt(.ready, update: 3 * gigabyte),
+        modelAt(.ready, update: 3 * gigabyte),
         'Ready, update available',
         '3.0 GB. It may sort differently. Your Automations stay on.',
         {'Update': 'load'},
@@ -146,7 +153,7 @@ void main() {
         null,
       ),
       (
-        localModelAt(.removing),
+        modelAt(.removing),
         'Removing',
         'This frees 3.0 GB.',
         <String, String>{},
@@ -154,7 +161,7 @@ void main() {
         null,
       ),
       (
-        localModelAt(.tooLittleMemory, needs: 16 << 30, has: 8 << 30),
+        modelAt(.tooLittleMemory, needs: 16 << 30, has: 8 << 30),
         'Not possible on this Mac',
         'The local model needs 16 GB of memory. This Mac has 8 GB. You can '
             'use it on another computer; its values appear here too.',
@@ -163,7 +170,7 @@ void main() {
         null,
       ),
       (
-        localModelAt(.noGraphics),
+        modelAt(.noGraphics),
         'Not possible on this Mac',
         'It has no graphics chip the model can use. Each row would take 20 '
             'seconds or more. You can use it on another computer; its values '
@@ -173,87 +180,93 @@ void main() {
         null,
       ),
     ]) {
-      seen.add(model.stage);
-      fake.setModel(model);
-      await tester.pumpAndSettle();
+      Future<void> stand() async {
+        kit.core.calls.clear();
+        kit.core.tellModel(model);
+        await tester.pumpAndSettle();
+      }
+
+      await stand();
+      seen.add(kit.workspace.localModel.model!.stage);
       expect(_title(tester), title);
       expect(find.text(text), findsOneWidget);
       for (final MapEntry(key: button, value: call) in calls.entries) {
-        fake.modelCalls.clear();
+        await stand();
         await tap(tester, _in<LocalModelPane>(find.text(button)));
-        expect(fake.modelCalls, [call]);
+        expect(_acts(kit), [call]);
       }
+      await stand();
       expect(_line(tester), line);
       final button = _in<TableModelLine>(find.byType(SecondaryButton));
       expect(button, next == null ? findsNothing : findsOneWidget);
       if (next == null) continue;
-      fake.modelCalls.clear();
       await tap(tester, _in<TableModelLine>(find.text(next)));
-      expect(fake.modelCalls, [calls[next]]);
+      expect(_acts(kit), [calls[next]]);
     }
     expect(seen, BridgeModelStage.values.toSet());
   }, variant: _mac);
 
   testWidgets('removing it names the Automations that use it', (tester) async {
-    final (fake, _, opened) = await _show(tester, localModelAt(.ready));
+    final (kit, opened) = await _show(tester, modelAt(.ready));
     await tap(tester, find.text('Sort new rows'));
-    expect(opened, ['a1']);
+    expect(opened, [kit.core.ask(.automations).automations.single.id]);
     await tap(tester, find.text('Remove…'));
     expect(
       find.textContaining('“Sort new rows” uses it. New rows then stay empty'),
       findsOneWidget,
     );
     await tap(tester, find.text('Cancel'));
-    expect(fake.modelCalls, isEmpty);
+    expect(_acts(kit), isEmpty);
     await tap(tester, find.text('Remove…'));
     await tap(tester, find.text('Remove'));
-    expect(fake.modelCalls, ['remove']);
+    expect(_acts(kit), ['remove']);
   });
 
   testWidgets('after ten stops it says so and can be tried again', (
     tester,
   ) async {
-    final (fake, state, _) = await _show(tester, localModelAt(.ready));
-    const stopped = BridgeModelTurn(kind: .stopped, ran: []);
-    fake.turns.addAll(List.filled(10, stopped));
-    fake.setAsks([asked('1', confirmed: true)]);
+    final (kit, _) = await _show(tester, {
+      ...modelAt(.ready),
+      'fails': 'x',
+    }, rows: 8);
     await tester.pumpAndSettle();
     expect(_title(tester), 'The model keeps stopping');
     expect(_line(tester), 'The local model keeps stopping');
-    fake.setModel(localModelAt(.loading, loaded: 1200000000));
+    kit.core.tellModel(modelAt(.loading, loaded: 1200000000));
     await tester.pumpAndSettle();
     expect(_title(tester), 'Downloading');
     expect(_line(tester), 'Local model, 1.2 of 3.0 GB, then it starts');
     expect(_in<TableModelLine>(find.text('Pause')), findsOneWidget);
-    fake.turns.addAll(List.filled(10, stopped));
-    fake.setModel(localModelAt(.ready));
+    kit.core.tellModel(modelAt(.ready));
     await tester.pumpAndSettle();
     expect(_title(tester), 'The model keeps stopping');
-    await tap(tester, _in<TableModelLine>(find.text('Try again')));
-    expect(state.localModel.keepsStopping, false);
-    expect(fake.askList, isEmpty);
+    kit.core.tellModel({'fails': null});
+    await tap(tester, _in<TableModelLine>(find.text('Try again').first));
+    expect(kit.workspace.localModel.keepsStopping, false);
+    expect(kit.asks.where((ask) => ask.goesOn), isEmpty);
     expect(_title(tester), 'Ready');
   });
 
   testWidgets('it fits a narrow window', (tester) async {
-    final (fake, _, _) = await _show(
+    final (kit, _) = await _show(
       tester,
-      localModelAt(.loading, loaded: 1200000000, secondsLeft: 240),
+      modelAt(.loading, loaded: 1200000000, secondsLeft: 240),
       width: 360,
     );
     expect(tester.takeException(), null);
-    fake.setModel(localModelAt(.interrupted, loaded: 1200000000));
+    kit.core.tellModel(modelAt(.interrupted, loaded: 1200000000));
     await tester.pumpAndSettle();
     expect(tester.takeException(), null);
   });
 
   testWidgets('Settings has the page only with a model', (tester) async {
-    final kit = PageKit();
-    await kit.show(tester, const []);
+    await CoreKit().show(tester, const []);
     await tap(tester, find.byTooltip('Settings'));
     expect(find.text('Local model'), findsNothing);
-    kit.fake.setModel(localModelAt(.missing));
-    await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox());
+    final kit = CoreKit()..model = modelAt(.missing);
+    await kit.show(tester, const []);
+    await tap(tester, find.byTooltip('Settings'));
     await tap(tester, find.text('Local model'));
     expect(_title(tester), isNotEmpty);
   });

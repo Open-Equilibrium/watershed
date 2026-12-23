@@ -6,18 +6,20 @@ import 'package:liquid/src/settings_file.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 import 'package:liquid/src/workspace/workspaces.dart';
 
+import 'core_kit.dart';
 import 'core_workspace.dart';
-import 'fake_workspace.dart';
 import 'fill_kit.dart';
 
 void main() {
   late Directory dir;
   late Map<String, CoreWorkspace> opened;
   final loaded = <Workspaces>[];
+  Map<String, Object?>? model;
 
   setUp(() async {
     dir = await .systemTemp.createTemp('liquid-workspaces');
     opened = {};
+    model = null;
   });
   tearDown(() async {
     for (final workspaces in loaded) {
@@ -30,7 +32,8 @@ void main() {
   SettingsFile file() => SettingsFile(File('${dir.path}/workspaces.json'));
 
   Future<WorkspaceOpened> open(String path) async {
-    final core = opened.putIfAbsent(path.split('/').last, CoreWorkspace.new);
+    final core = opened.putIfAbsent(path.split('/').last, CoreWorkspace.new)
+      ..model = model;
     if (core.bridge.isDisposed) core.reopen();
     final state = WorkspaceState(core.bridge);
     state.open.value = await state.start();
@@ -63,39 +66,36 @@ void main() {
   });
 
   test('leaving a Workspace ends the piece the model works on first', () async {
-    final fakes = <String, FakeWorkspace>{};
-    final workspaces = await Workspaces.load(dir.path, (path) async {
-      final fake = fakes.putIfAbsent(path.split('/').last, FakeWorkspace.new);
-      fake
-        ..isDisposed = false
-        ..closing = false;
-      final state = WorkspaceState(fake);
-      state.open.value = await state.start();
-      return (state: state, problem: null, missing: null);
-    }, file: file());
-    loaded.add(workspaces);
+    model = modelAt(.ready);
+    final workspaces = await load();
     await workspaces.create();
     await workspaces.switchTo(0);
-    final fake = fakes['Workspace']!;
-    fake.modelGate = Completer();
-    fake
-      ..setModel(localModelAt(.ready))
-      ..setAsks([asked('1', confirmed: true), asked('2', confirmed: true)]);
+    final core = opened['Workspace']!;
+    final kit = CoreKit()
+      ..core = core
+      ..page = workspaces.current!.open.value!.page;
+    await kit.add([
+      TablePart([for (var at = 0; at < 2; at++) namedRow(at)]),
+    ]);
+    final automation = kit.automate(sorting(kit));
+    final piece = core.holds['work_on_next'] = Completer();
+    kit.fillEmpty(automation);
     await pumpEventQueue();
-    expect(fake.working, 1);
+    expect(kit.called('work_on_next'), greaterThan(0));
+    final before = core.bridge;
     final left = workspaces.switchTo(1);
     final back = workspaces.switchTo(0);
     await pumpEventQueue();
-    expect(fake.modelCalls, ['close']);
-    expect(fake.isDisposed, isFalse, reason: 'it waits for the piece');
-    fake
-      ..model = localModelAt(.missing)
-      ..modelGate!.complete();
+    expect(kit.called('close_model'), 1);
+    expect(before.isDisposed, isFalse, reason: 'it waits for the piece');
+    model = modelAt(.missing);
+    core.holds.clear();
+    piece.complete();
     await left;
     await back;
-    expect(fake.disposedWhileWorking, isFalse);
-    expect(workspaces.current?.workspace, fake);
-    expect(fake.askList, hasLength(2), reason: 'nothing was filled in');
+    expect(before.isDisposed, isTrue);
+    expect(workspaces.current?.workspace, core.bridge);
+    expect(kit.asks, hasLength(2), reason: 'nothing was filled in');
   });
 
   test('choosing no file keeps the Workspace missing', () async {

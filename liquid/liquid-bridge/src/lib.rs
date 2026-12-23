@@ -7,6 +7,9 @@ mod app_query;
 mod app_view;
 mod channel;
 mod convert;
+#[cfg(any(test, feature = "test-harness"))]
+#[path = "harness/model.rs"]
+mod fake_model;
 mod following;
 #[allow(clippy::unwrap_used)]
 mod frb_generated;

@@ -1,8 +1,7 @@
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::thread;
-use std::time::Duration;
 
-use liquid_core::{Answer, Ask, Cell, LocalModel, ModelFailure, ModelInfo, ModelState, Progress};
+use liquid_core::{Cell, ModelFailure, ModelState};
 
 use super::automation::{new_thread, step, when};
 use super::opening::Memory;
@@ -16,120 +15,8 @@ use crate::api::database::{
 use crate::api::local_model::{BridgeModelStage, BridgeModelTurnKind};
 use crate::api::replica::LiquidWorkspace;
 use crate::api::workspace::BridgeResourceKind;
+use crate::fake_model::FakeModel;
 use crate::given::given;
-
-type Watcher = Box<dyn Fn() + Send + Sync>;
-
-struct FakeModel {
-    state: Mutex<ModelState>,
-    failure: Mutex<Option<ModelFailure>>,
-    watchers: Mutex<Vec<Watcher>>,
-    canceled: Mutex<bool>,
-    sure: Mutex<u8>,
-    holds: Mutex<bool>,
-    deciding: Mutex<bool>,
-}
-
-impl FakeModel {
-    fn new(state: ModelState) -> Arc<Self> {
-        Arc::new(Self {
-            state: Mutex::new(state),
-            failure: Mutex::default(),
-            watchers: Mutex::default(),
-            canceled: Mutex::default(),
-            sure: Mutex::new(90),
-            holds: Mutex::default(),
-            deciding: Mutex::default(),
-        })
-    }
-
-    fn become_state(&self, state: ModelState) {
-        *self.state.lock().unwrap() = state;
-        for changed in self.watchers.lock().unwrap().iter() {
-            changed();
-        }
-    }
-
-    fn fail(&self, failure: Option<ModelFailure>) {
-        *self.failure.lock().unwrap() = failure;
-    }
-}
-
-impl LocalModel for FakeModel {
-    fn info(&self) -> ModelInfo {
-        ModelInfo {
-            name: "Fake 1".into(),
-            maker: "Nobody".into(),
-            license: "MIT".into(),
-            license_url: "https://example.com/license".into(),
-            source: "example.com".into(),
-            bytes: 3_000,
-            memory: 4_000,
-            update: None,
-            millis_per_row: Some(1_000),
-        }
-    }
-
-    fn state(&self) -> ModelState {
-        *self.state.lock().unwrap()
-    }
-
-    fn load(&self) {
-        self.become_state(ModelState::Loading(Progress {
-            loaded: 1_200,
-            total: 3_000,
-            seconds_left: Some(240),
-        }));
-    }
-
-    fn pause(&self) {
-        self.become_state(ModelState::Paused(Progress {
-            loaded: 1_200,
-            total: 3_000,
-            seconds_left: None,
-        }));
-    }
-
-    fn remove(&self) {
-        self.become_state(ModelState::Missing);
-    }
-
-    fn watch(&self, changed: Watcher) {
-        self.watchers.lock().unwrap().push(changed);
-    }
-
-    fn decide(&self, ask: &Ask) -> Result<Vec<Answer>, ModelFailure> {
-        if let Some(failure) = self.failure.lock().unwrap().clone() {
-            return Err(failure);
-        }
-        if *self.holds.lock().unwrap() {
-            *self.deciding.lock().unwrap() = true;
-            thread::sleep(Duration::from_millis(50));
-            *self.canceled.lock().unwrap() = false;
-            while !*self.canceled.lock().unwrap() {
-                thread::yield_now();
-            }
-            return Err(ModelFailure::Canceled);
-        }
-        let sure = *self.sure.lock().unwrap();
-        let first = ask.row.iter().any(|(_, text)| text.contains("urgent"));
-        let answers = ask.questions.iter().map(|question| {
-            let mut percents = vec![0; question.options.len()];
-            let (chosen, other) = if first { (0, 1) } else { (1, 0) };
-            percents[chosen] = sure;
-            percents[other] = 100 - sure;
-            Answer {
-                percents,
-                unsure: None,
-            }
-        });
-        Ok(answers.collect())
-    }
-
-    fn cancel(&self) {
-        *self.canceled.lock().unwrap() = true;
-    }
-}
 
 struct Desk {
     space: Space,
@@ -254,7 +141,12 @@ fn followers_hear_every_state_of_the_model() {
     let model = d.space.local_model().unwrap();
     assert_eq!(
         (model.stage, model.loaded, model.total, model.seconds_left),
-        (BridgeModelStage::Loading, 1_200, 3_000, Some(240))
+        (
+            BridgeModelStage::Loading,
+            1_200_000_000,
+            3_000_000_000,
+            Some(240)
+        )
     );
     d.space.pause_model();
     assert_eq!(stage(), BridgeModelStage::Paused);
@@ -290,21 +182,20 @@ fn a_row_waits_for_the_model_and_gets_its_value_with_the_mark() {
 
     d.model.become_state(ModelState::Ready);
     let asks = d.space.hear(1, all_of(BridgeResourceKind::Asks));
-    d.model
-        .fail(Some(ModelFailure::Stopped("out of memory".into())));
+    *d.model.failure.lock().unwrap() = Some(ModelFailure::Stopped("out of memory".into()));
     let turn = d.space.work_on_next().unwrap();
     assert_eq!(
         (turn.kind, turn.reason.as_deref()),
         (BridgeModelTurnKind::Stopped, Some("out of memory"))
     );
-    d.model.fail(Some(ModelFailure::Canceled));
+    *d.model.failure.lock().unwrap() = Some(ModelFailure::Canceled);
     assert_eq!(
         d.space.work_on_next().unwrap().kind,
         BridgeModelTurnKind::Canceled
     );
     assert_eq!(d.chosen(&row), None);
 
-    d.model.fail(None);
+    *d.model.failure.lock().unwrap() = None;
     let turn = d.space.work_on_next().unwrap();
     assert_eq!(turn.kind, BridgeModelTurnKind::Done);
     assert_eq!(turn.ran[0].notices, ["Sorted"]);
@@ -490,13 +381,13 @@ fn a_row_the_model_fails_on_is_shown_as_failed_and_tried_again_on_request() {
     let row = d.ticket("urgent");
     d.confirm();
     let stopped = ModelFailure::Stopped("out of memory".into());
-    d.model.fail(Some(stopped));
+    *d.model.failure.lock().unwrap() = Some(stopped);
     let turns = [(); 4].map(|()| d.space.work_on_next().unwrap().kind);
     let failed = BridgeModelTurnKind::Stopped;
     assert_eq!(turns, [failed, failed, failed, BridgeModelTurnKind::Idle]);
     let waiting = d.space.asks().unwrap().remove(0);
     assert_eq!(waiting.failed.as_deref(), Some("out of memory"));
-    d.model.fail(None);
+    *d.model.failure.lock().unwrap() = None;
     d.confirm();
     assert_eq!(d.space.asks().unwrap()[0].failed, None);
     d.space.work_on_next().unwrap();

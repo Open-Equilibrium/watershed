@@ -119,8 +119,14 @@ class CoreLibrary._() {
     );
   }
 
-  LiquidWorkspace open(String folder, Uint8List key, CoreCalls calls) {
+  LiquidWorkspace open(
+    String folder,
+    Uint8List key,
+    CoreCalls calls, {
+    Map<String, Object?>? model,
+  }) {
     final port = _newPort();
+    if (model != null) _askOn(port, {'model': model});
     final path = utf8.encode(folder);
     final opened = _open(port, path.address, path.length, key.address);
     if (opened == 0) throw StateError(utf8.decode(_receive(port)!));
@@ -133,8 +139,10 @@ class CoreLibrary._() {
     return workspace;
   }
 
-  Object? ask(LiquidWorkspace workspace, Map<String, Object?> asked) {
-    final port = _ports[workspace]!;
+  Object? ask(LiquidWorkspace workspace, Map<String, Object?> asked) =>
+      _askOn(_ports[workspace]!, asked);
+
+  Object? _askOn(int port, Map<String, Object?> asked) {
     final request = utf8.encode(jsonEncode(asked));
     _ask(port, request.address, request.length);
     final answer = jsonDecode(utf8.decode(_receive(port)!)) as Map;
