@@ -89,6 +89,8 @@ fn a_select_field_takes_several_values_and_gives_each_back() {
     sheet.change(&sheet.rows[0], &[safari, customer], &[]);
     let all = these(&[export, customer, safari]);
     assert_eq!(sheet.held(&sheet.rows[0]), Some(all));
+    assert_eq!(sheet.count(BridgeMatch::AllOf, &[customer, safari]), 1);
+    assert_eq!(sheet.count(BridgeMatch::NoneOf, &[customer]), 1);
     sheet.change(&sheet.rows[0], &[], &[customer]);
     let left = these(&[export, safari]);
     assert_eq!(sheet.held(&sheet.rows[0]), Some(left));
@@ -174,18 +176,15 @@ fn a_text_field_that_becomes_a_select_field_splits_its_values_when_asked() {
         on = true
     ));
     let database = space.find(query!(Database, block = &table)).database;
-    let field = database
-        .unwrap()
-        .fields
-        .into_iter()
-        .find(|field| field.id == tags);
-    let names: Vec<_> = field
-        .unwrap()
-        .options
-        .into_iter()
-        .map(|option| option.name)
-        .collect();
+    let mut fields = database.unwrap().fields.into_iter();
+    let field = fields.find(|field| field.id == tags).unwrap();
+    assert!(field.several);
+    let names: Vec<_> = field.options.iter().map(|option| &option.name).collect();
     assert_eq!(names, ["Red", "Blue"]);
+    let rows = space.find(query!(Rows, block = &table)).rows;
+    let held = rows[0].cells.iter().find(|held| held.field == tags);
+    let both: Vec<_> = field.options.iter().map(|option| &option.id).collect();
+    assert_eq!(held.unwrap().value, these(&both));
 }
 
 #[test]
