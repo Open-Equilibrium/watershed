@@ -1368,6 +1368,7 @@ pub struct Left {
     pub blocks: usize,
     pub hidden: usize,
     pub purged: usize,
+    pub views: usize,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
