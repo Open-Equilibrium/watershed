@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::database::{Database, Index, NumberStyle};
-use crate::database_query::{self, Bucket, Gone, QueryRow, fulfils, matches};
+use crate::database_query::{self, Gone, QueryRow, fulfils, matches};
 use crate::joined::{self, Joined, JoinedTables, Member, Rank, table_column};
 use crate::{
     BlockId, Cell, FieldId, FieldKind, Filter, Match, OptionId, Row, RowId, RowQuery, Sort,
@@ -26,22 +26,6 @@ pub struct JoinedRows {
     pub totals: Vec<(FieldId, crate::Value)>,
     pub partial: Vec<FieldId>,
     pub incomplete: bool,
-    pub uses: Vec<crate::Used>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct JoinedGroup {
-    pub value: Cell,
-    pub count: usize,
-    pub again: usize,
-    pub spread: usize,
-    pub rows: Vec<JoinedRow>,
-    pub totals: Vec<(FieldId, crate::Value)>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct JoinedGroups {
-    pub groups: Vec<JoinedGroup>,
     pub uses: Vec<crate::Used>,
 }
 
@@ -74,7 +58,7 @@ pub(crate) struct Asked {
     filters: Vec<Filter>,
     sorts: Vec<Sort>,
     search: Option<String>,
-    group: Option<FieldId>,
+    groups: Vec<FieldId>,
     this_row: Option<(BlockId, RowId)>,
 }
 
@@ -92,7 +76,7 @@ enum Key {
 #[derive(Default)]
 pub(crate) struct Matched {
     pub(crate) rows: Vec<usize>,
-    pub(crate) groups: Vec<Option<Cell>>,
+    pub(crate) groups: Vec<Vec<Option<Cell>>>,
     keys: Vec<Key>,
     descending: Vec<bool>,
 }
@@ -180,7 +164,7 @@ impl Plan {
     pub(crate) fn asked(
         &self,
         query: &RowQuery,
-        group: Option<&FieldId>,
+        groups: &[&FieldId],
         this_row: Option<(BlockId, RowId)>,
     ) -> Asked {
         let query = query.clone();
@@ -200,7 +184,7 @@ impl Plan {
                 .search
                 .filter(|text| !text.is_empty())
                 .map(|text| text.to_lowercase()),
-            group: group.cloned(),
+            groups: groups.iter().copied().cloned().collect(),
             this_row,
         }
     }
@@ -211,6 +195,22 @@ impl Plan {
                 .iter()
                 .any(|member| member.withholds(&filter.field))
         })
+    }
+
+    pub(crate) fn linked(&self, column: &FieldId) -> Vec<&BlockId> {
+        let mut targets: Vec<&BlockId> = Vec::new();
+        for member in self.members.iter().filter(|m| !m.withholds(column)) {
+            let native = member
+                .native(column)
+                .map(|native| member.database.field(native));
+            if let Some(Ok(field)) = native
+                && let Some(target) = &field.link
+                && !targets.contains(&target)
+            {
+                targets.push(target);
+            }
+        }
+        targets
     }
 
     pub(crate) fn currencies(&self, column: &FieldId) -> usize {
@@ -258,7 +258,7 @@ impl Source {
             .iter()
             .map(|filter| &filter.field)
             .chain(asked.sorts.iter().map(|sort| &sort.field))
-            .chain(&asked.group)
+            .chain(&asked.groups)
             .any(|column| self.computes(column) && !self.withholds(column))
     }
 
@@ -392,10 +392,7 @@ impl Source {
             .iter()
             .map(|filter| self.test(filter, gone, asked.this_row.as_ref()))
             .collect();
-        let withheld = asked
-            .group
-            .as_ref()
-            .is_some_and(|group| self.withholds(group));
+        let withheld = asked.groups.iter().any(|group| self.withholds(group));
         if withheld || tests.iter().any(|test| matches!(test, Test::Always(false))) {
             return Matched::default();
         }
@@ -407,6 +404,7 @@ impl Source {
             .collect();
         let mut kept = Matched {
             descending: asked.sorts.iter().map(|sort| sort.descending).collect(),
+            groups: vec![Vec::new(); asked.groups.len()],
             ..Matched::default()
         };
         for (at, row) in rows.enumerate() {
@@ -422,9 +420,8 @@ impl Source {
                     key(self.cell(&sort.field, &row).as_deref(), positions)
                 });
             }
-            if let Some(group) = &asked.group {
-                kept.groups
-                    .push(self.cell(group, &row).map(Cow::into_owned));
+            for (group, cells) in asked.groups.iter().zip(&mut kept.groups) {
+                cells.push(self.cell(group, &row).map(Cow::into_owned));
             }
             kept.rows.push(at);
         }
@@ -585,8 +582,8 @@ impl Matched {
         let mut order: Vec<usize> = (0..self.rows.len()).collect();
         order.sort_by(|a, b| compare(self.keys(*a), self.keys(*b), &self.descending));
         self.rows = order.iter().map(|at| self.rows[*at]).collect();
-        if !self.groups.is_empty() {
-            self.groups = order.iter().map(|at| self.groups[*at].take()).collect();
+        for cells in &mut self.groups {
+            *cells = order.iter().map(|at| cells[*at].take()).collect();
         }
         let mut keys = std::mem::take(&mut self.keys);
         for at in order {
@@ -672,20 +669,19 @@ pub(crate) fn ranked(
     placed
 }
 
-pub(crate) fn buckets(
-    grouped: &crate::Field,
-    query: &RowQuery,
-    held: &Held,
-) -> Result<Vec<Bucket<(usize, usize)>>, crate::Error> {
-    database_query::buckets(
-        grouped,
-        query,
-        held.merged.iter().map(|&(table, at)| {
-            let list = &held.lists[table];
-            (
-                list.groups[at].as_ref().map(Cow::Borrowed),
-                (table, list.rows[at]),
-            )
-        }),
-    )
+impl Held {
+    pub(crate) fn picks(&self) -> impl Iterator<Item = (usize, usize)> {
+        let merged = self.merged.iter();
+        merged.map(|&(table, at)| (table, self.lists[table].rows[at]))
+    }
+
+    pub(crate) fn grouped<const N: usize>(
+        &self,
+    ) -> impl Iterator<Item = ([Option<Cow<'_, Cell>>; N], (usize, usize))> {
+        self.merged.iter().map(|&(table, at)| {
+            let list = &self.lists[table];
+            let cells = std::array::from_fn(|nth| list.groups[nth][at].as_ref().map(Cow::Borrowed));
+            (cells, (table, list.rows[at]))
+        })
+    }
 }

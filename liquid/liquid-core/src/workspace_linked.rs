@@ -1,10 +1,11 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::database::{Database, Field, Index, Unlinked};
-use crate::database_query::{Gone, asks_for_links};
+use crate::database_query::{Gone, GroupUnit, asks_for_links};
+use crate::grouping::{Group, Places, Positions};
 use crate::store::Store;
-use crate::{BlockId, Cell, Error, FieldKind, Filter, Workspace};
+use crate::{BlockId, Cell, Error, FieldKind, Filter, RowId, Workspace};
 
 impl<S: Store> Workspace<S> {
     fn linking(
@@ -13,16 +14,75 @@ impl<S: Store> Workspace<S> {
         field: &Field,
     ) -> Result<(Option<&Index>, Option<&Index>), Error> {
         let mut target = field.link.as_ref();
-        if let Some(linked) = target {
-            if self.database(linked)?.is_some() {
-                self.table_index(linked)?;
-            } else {
-                target = None;
-            }
+        if let Some(linked) = target
+            && !self.read_target(linked)?
+        {
+            target = None;
         }
         self.table_index(table)?;
         let target = target.and_then(|target| self.held_index(target));
         Ok((self.held_index(table), target))
+    }
+
+    pub(crate) fn read_target(&mut self, target: &BlockId) -> Result<bool, Error> {
+        let known = self.database(target)?.is_some();
+        if known {
+            self.table_index(target)?;
+        }
+        Ok(known)
+    }
+
+    pub(crate) fn read_linked(&mut self, table: &BlockId, grouped: &[&Field]) -> Result<(), Error> {
+        for target in grouped.iter().filter_map(|field| field.link.as_ref()) {
+            self.read_target(target)?;
+        }
+        self.table_index(table)?;
+        Ok(())
+    }
+
+    pub(crate) fn positions<'t>(
+        &self,
+        targets: impl IntoIterator<Item = &'t BlockId>,
+    ) -> Vec<Positions<'_>> {
+        let indexes = targets.into_iter().filter_map(|t| self.held_index(t));
+        indexes.map(|index| &index.positions).collect()
+    }
+
+    pub(crate) fn places(&self, field: &Field, unit: GroupUnit) -> Result<Places<'_>, Error> {
+        Places::new(field, unit, self.positions(&field.link))
+    }
+
+    pub(crate) fn name_groups<'a, R: 'a>(
+        &mut self,
+        grouped: &[&Field],
+        groups: impl Iterator<Item = &'a mut Group<R>>,
+    ) -> Result<(), Error> {
+        let targets = grouped.iter().filter_map(|field| field.link.as_ref());
+        self.name_linked(&targets.collect::<Vec<_>>(), groups)
+    }
+
+    pub(crate) fn name_linked<'a, R: 'a>(
+        &mut self,
+        targets: &[&BlockId],
+        groups: impl Iterator<Item = &'a mut Group<R>>,
+    ) -> Result<(), Error> {
+        let groups = groups.filter_map(|group| match &group.value {
+            Cell::Links(rows) => Some((rows.first()?.clone(), &mut group.linked)),
+            _ => None,
+        });
+        let groups: Vec<_> = groups.collect();
+        let rows: Vec<RowId> = groups.iter().map(|(row, _)| row.clone()).collect();
+        if rows.is_empty() {
+            return Ok(());
+        }
+        let mut names = HashMap::new();
+        for target in targets {
+            names.extend(self.row_names(target, Some(&rows))?);
+        }
+        for (row, linked) in groups {
+            *linked = names.get(&row).cloned();
+        }
+        Ok(())
     }
 
     pub(crate) fn gone_links<'a>(

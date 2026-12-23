@@ -227,7 +227,7 @@ impl<S: Store> Workspace<S> {
         if shown.title().is_none_or(|title| hidden.contains(&title.id)) {
             return Ok(titled);
         }
-        for (row, LinkedRow { name, .. }) in self.row_names(table)? {
+        for (row, LinkedRow { name, .. }) in self.row_names(table, None)? {
             let only = !titled.contains_key(&name);
             titled.insert(name, only.then_some(row));
         }

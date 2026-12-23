@@ -3,15 +3,15 @@ use std::sync::Arc;
 
 use crate::agent::unreadable;
 use crate::database;
-use crate::database_query::{self, Gone, QueryRow};
+use crate::database_query::{self, Gone, GroupUnit, QueryRow};
+use crate::grouping::{self, Group, Groups, Places, SubGrouping, SubGroups};
 use crate::joined::{self, Member};
 use crate::joined_query::{self, HELD, Held, Moved, Plan, Sources};
 use crate::role::Scope;
 use crate::store::Store;
 use crate::{
-    BlockId, BlockKind, Cell, Error, FieldId, FieldTotal, JoinedGroup, JoinedGroups, JoinedRow,
-    JoinedRows, JoinedTables, PageId, Permission, Row, RowId, RowQuery, Total, Used, Value, View,
-    ViewId, Workspace,
+    BlockId, BlockKind, Cell, Error, FieldId, FieldTotal, JoinedRow, JoinedRows, JoinedTables,
+    PageId, Permission, Row, RowId, RowQuery, Total, Used, Value, View, ViewId, Workspace,
 };
 
 type Pick = (usize, usize);
@@ -61,25 +61,16 @@ impl<S: Store> Workspace<S> {
         page: &PageId,
         query: &RowQuery,
     ) -> Result<JoinedRows, Error> {
-        let at = self.held_answer(plan, page, query, None)?;
+        let at = self.held_answer(plan, page, query, &[])?;
         let held = &self.joined[at];
         let every: Vec<Pick> = if query.totals.is_empty() {
             Vec::new()
         } else {
-            held.merged
-                .iter()
-                .map(|&(table, at)| (table, held.lists[table].rows[at]))
-                .collect()
+            held.picks().collect()
         };
         let count = held.merged.len();
         let read = held.uses.clone();
-        let window: Vec<Pick> = held
-            .merged
-            .iter()
-            .skip(query.start)
-            .take(query.limit)
-            .map(|&(table, at)| (table, held.lists[table].rows[at]))
-            .collect();
+        let window: Vec<Pick> = held.picks().skip(query.start).take(query.limit).collect();
         let (rows, mut uses) = self.picked(plan, &window)?;
         let (mut totals, summed) = self.joined_totals(plan, &query.totals, &[every])?;
         uses.extend(read.into_iter().chain(summed));
@@ -102,13 +93,14 @@ impl<S: Store> Workspace<S> {
         view: &ViewId,
         query: &RowQuery,
         field: &FieldId,
-    ) -> Result<JoinedGroups, Error> {
+    ) -> Result<Groups<JoinedRow>, Error> {
         let plan = self.joined_plan(reader, page, view)?;
-        let grouped = plan.database.field(field)?.clone();
         let query = &database_query::usable(&plan.database, query.clone());
-        let at = self.held_answer(&plan, page, query, Some(field))?;
+        let at = self.held_answer(&plan, page, query, &[field])?;
         let held = &self.joined[at];
-        let buckets = joined_query::buckets(&grouped, query, held)?;
+        let places = self.joined_places(&plan, field, query.unit)?;
+        let cells = held.grouped().map(|([cell], pick)| (cell, pick));
+        let buckets = grouping::groups(places, query, cells);
         let read = held.uses.clone();
         let every: Vec<Vec<Pick>> = if query.totals.is_empty() {
             vec![Vec::new(); buckets.len()]
@@ -137,16 +129,60 @@ impl<S: Store> Workspace<S> {
             .into_iter()
             .zip(totals)
             .zip(sizes)
-            .map(|((bucket, totals), size)| JoinedGroup {
-                value: bucket.value,
-                count: bucket.count,
-                again: bucket.again,
-                spread: bucket.spread,
-                rows: rows.by_ref().take(size).collect(),
+            .map(|((bucket, totals), size)| Group {
                 totals,
-            })
-            .collect();
-        Ok(JoinedGroups { groups, uses })
+                ..bucket.filled(rows.by_ref().take(size).collect())
+            });
+        let mut groups: Vec<_> = groups.collect();
+        self.name_joined(&plan, &[field], groups.iter_mut())?;
+        Ok(Groups { groups, uses })
+    }
+
+    pub fn joined_sub_groups(
+        &mut self,
+        reader: &Permission,
+        page: &PageId,
+        view: &ViewId,
+        query: &RowQuery,
+        (field, sub): (&FieldId, &SubGrouping),
+    ) -> Result<SubGroups<JoinedRow>, Error> {
+        let plan = self.joined_plan(reader, page, view)?;
+        let query = &database_query::usable(&plan.database, query.clone());
+        let at = self.held_answer(&plan, page, query, &[field, &sub.field])?;
+        let held = &self.joined[at];
+        let places = (
+            self.joined_places(&plan, field, query.unit)?,
+            self.joined_places(&plan, &sub.field, query.unit)?,
+        );
+        let found = grouping::sub_groups(places, query.limit, sub, held.grouped());
+        let read = held.uses.clone();
+        let (rows, mut uses) = self.picked(&plan, &found.picks())?;
+        uses.extend(read);
+        uses.sort();
+        uses.dedup();
+        let mut found = found.filled(rows, uses);
+        self.name_joined(&plan, &[field, &sub.field], found.named())?;
+        Ok(found)
+    }
+
+    fn joined_places(
+        &self,
+        plan: &Plan,
+        column: &FieldId,
+        unit: GroupUnit,
+    ) -> Result<Places<'_>, Error> {
+        let targets = plan.linked(column);
+        Places::new(plan.database.field(column)?, unit, self.positions(targets))
+    }
+
+    fn name_joined<'a>(
+        &mut self,
+        plan: &Plan,
+        columns: &[&FieldId],
+        groups: impl Iterator<Item = &'a mut Group<JoinedRow>>,
+    ) -> Result<(), Error> {
+        let targets = columns.iter().flat_map(|column| plan.linked(column));
+        self.name_linked(&targets.collect::<Vec<_>>(), groups)
     }
 
     pub(crate) fn joined_plan(
@@ -227,15 +263,20 @@ impl<S: Store> Workspace<S> {
         plan: &Arc<Plan>,
         page: &PageId,
         query: &RowQuery,
-        group: Option<&FieldId>,
+        groups: &[&FieldId],
     ) -> Result<usize, Error> {
+        for column in groups {
+            for table in plan.linked(column) {
+                self.read_target(table)?;
+            }
+        }
         let this_row = if database_query::on_this_row(query) {
             self.row_of(page)?
         } else {
             None
         };
         let stored = plan.from.stored.as_ref();
-        let asked = plan.asked(query, group, this_row);
+        let asked = plan.asked(query, groups, this_row);
         let sorted = asked.sorted();
         let mut stamps = Vec::new();
         for member in &plan.members {
