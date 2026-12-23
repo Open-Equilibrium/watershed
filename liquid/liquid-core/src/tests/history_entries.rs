@@ -229,7 +229,7 @@ fn an_earlier_version_reads_the_same_history_however_much_was_changed_since() {
         holder = table;
     }
     let then = workspace.history(None, 1).unwrap()[0].id.clone();
-    let mut read = |workspace: &mut Workspace<Flaky>| {
+    let read = |workspace: &mut Workspace<Flaky>| {
         workspace.store.actions_read = 0;
         let documents = workspace.version_documents(&page, &then).unwrap();
         assert!(

@@ -519,7 +519,7 @@ struct Pasted {
     lines: Vec<String>,
 }
 
-fn pasted_on(store: &MemoryStore, page: &PageId, view: &ViewId, pasted: &Pasted) -> Workspace {
+fn pasted_on(store: &MemoryStore, page: &PageId, view: &ViewId, pasted: &Pasted) -> MemoryStore {
     let mut workspace = Workspace::open(store.clone()).unwrap();
     let paste = Mutation::PasteMarkdown {
         page: page.clone(),
@@ -529,13 +529,13 @@ fn pasted_on(store: &MemoryStore, page: &PageId, view: &ViewId, pasted: &Pasted)
         text: pasted.lines.join("\n\n"),
     };
     apply(&mut workspace, paste).unwrap();
-    workspace
+    workspace.into_store()
 }
 
-fn merged(into: Workspace, from: Workspace, page: &PageId, block: &BlockId) -> Vec<String> {
+fn merged([into, from]: [&MemoryStore; 2], page: &PageId, block: &BlockId) -> Vec<String> {
     let document = Document::Page(page.clone());
     let writes: Vec<Write> = from
-        .into_store()
+        .clone()
         .chunks(&document)
         .unwrap()
         .into_iter()
@@ -544,7 +544,7 @@ fn merged(into: Workspace, from: Workspace, page: &PageId, block: &BlockId) -> V
             chunk,
         })
         .collect();
-    let mut store = into.into_store();
+    let mut store = into.clone();
     store.migrate(&writes).unwrap();
     let mut both = Workspace::open(store).unwrap();
     assert_eq!(texts(&mut both, page).len(), 1);
@@ -580,9 +580,9 @@ fn lines_two_devices_paste_at_once_both_stay_and_double_no_text_there_was() {
             both[1].delete = 0;
         }
         let [desk, laptop] = &both;
-        let on = |pasted| pasted_on(&store, &page, &view, pasted);
-        let shown = merged(on(desk), on(laptop), &page, &block);
-        assert_eq!(shown, merged(on(laptop), on(desk), &page, &block));
+        let [here, there] = [desk, laptop].map(|pasted| pasted_on(&store, &page, &view, pasted));
+        let shown = merged([&here, &there], &page, &block);
+        assert_eq!(shown, merged([&there, &here], &page, &block));
         let cut = |unit: usize| {
             let gone = |pasted: &Pasted| (pasted.at..pasted.at + pasted.delete).contains(&unit);
             both.iter().any(gone)
