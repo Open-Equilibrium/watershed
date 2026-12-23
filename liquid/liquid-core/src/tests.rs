@@ -235,6 +235,21 @@ impl Store for Flaky {
         self.inner.remember(key, value, most)
     }
 
+    fn kept(&mut self, kind: crate::KeptKind, id: &str) -> Result<Option<String>, Error> {
+        if self.device_failing {
+            return Err(Error::Storage("disk full".into()));
+        }
+        self.inner.kept(kind, id)
+    }
+
+    fn kept_under(
+        &mut self,
+        kind: crate::KeptKind,
+        prefix: &str,
+    ) -> Result<Vec<(String, String)>, Error> {
+        self.inner.kept_under(kind, prefix)
+    }
+
     fn source_path(&mut self, source: &crate::SourceId) -> Result<Option<String>, Error> {
         self.inner.source_path(source)
     }
@@ -3916,4 +3931,29 @@ fn the_indexed_text_of_a_section_is_its_paragraphs_as_shown() {
     assert_eq!(shown.matches('\u{fffc}').count(), 1);
     let doc = workspace.doc(&Document::Page(page)).unwrap();
     assert_eq!(crate::model::section_text(doc, block.as_str()), Some(shown));
+}
+
+#[test]
+fn a_new_table_is_undone_and_comes_back() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (area, _) = new_page(&mut workspace);
+    let mut add = |name: &str| {
+        let table = Mutation::CreateTable {
+            area: area.clone(),
+            name: name.into(),
+            id: None,
+        };
+        created(&mut workspace, table);
+    };
+    add("Trips");
+    add("Expenses");
+    let owner = Actor::Person(PersonId::new("benni"));
+    let live = |workspace: &mut Workspace<MemoryStore>| -> Vec<String> {
+        let tables = workspace.tables().unwrap().into_iter();
+        tables.map(|table| table.name).collect()
+    };
+    workspace.undo(&owner).unwrap().unwrap();
+    assert_eq!(live(&mut workspace), ["Trips"]);
+    workspace.redo(&owner).unwrap().unwrap();
+    assert_eq!(live(&mut workspace), ["Trips", "Expenses"]);
 }
