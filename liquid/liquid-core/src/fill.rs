@@ -129,6 +129,20 @@ impl Fill {
     }
 }
 
+pub(crate) fn own_answers(
+    row: &database::Indexed,
+    fields: &[(FieldId, Vec<Choice>)],
+) -> Option<Vec<usize>> {
+    if row.outside.is_some_and(OutsideState::withheld) {
+        return None;
+    }
+    let of = |(field, choices): &(FieldId, Vec<Choice>)| {
+        let cell = row.chosen_by_person(field)?;
+        choices.iter().position(|choice| choice.cell() == *cell)
+    };
+    fields.iter().map(of).collect()
+}
+
 impl<S: Store> Workspace<S> {
     pub(crate) fn fill_summary(
         &mut self,
@@ -257,22 +271,12 @@ impl<S: Store> Workspace<S> {
         except: Option<&RowId>,
     ) -> Result<Vec<(RowId, Vec<usize>)>, Error> {
         let (_, index) = self.database_index(table)?;
-        let answers = |row: &database::Indexed| {
-            if row.outside.is_some_and(OutsideState::withheld) {
-                return None;
-            }
-            let of = |(field, choices): &(FieldId, Vec<Choice>)| {
-                let cell = row.chosen_by_person(field)?;
-                choices.iter().position(|choice| choice.cell() == *cell)
-            };
-            fields.iter().map(of).collect::<Option<Vec<usize>>>()
-        };
         let mut found: Vec<_> = index
             .rows
             .iter()
             .rev()
             .filter(|row| Some(&row.id) != except)
-            .filter_map(|row| Some((row.id.clone(), answers(row)?)))
+            .filter_map(|row| Some((row.id.clone(), own_answers(row, fields)?)))
             .take(most)
             .collect();
         found.reverse();

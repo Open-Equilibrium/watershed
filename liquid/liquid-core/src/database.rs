@@ -352,21 +352,25 @@ impl Index {
         self.rows.iter().map(|row| (&row.id, &row.cells))
     }
 
+    pub(crate) fn row(&self, row: &RowId) -> Option<&Indexed> {
+        Some(&self.rows[*self.positions.get(row)?])
+    }
+
     pub(crate) fn cells(&self, row: &RowId) -> Option<&HashMap<String, Cell>> {
-        Some(&self.rows[*self.positions.get(row)?].cells)
+        Some(&self.row(row)?.cells)
     }
 
     pub(crate) fn marks(&self, row: &RowId) -> Option<&HashMap<String, AiMark>> {
-        Some(&self.rows[*self.positions.get(row)?].marks)
+        Some(&self.row(row)?.marks)
     }
 
     pub(crate) fn chosen_by_person(&self, row: &RowId, field: &FieldId) -> bool {
-        let at = self.positions.get(row);
-        at.is_some_and(|at| self.rows[*at].chosen_by_person(field).is_some())
+        let row = self.row(row);
+        row.is_some_and(|row| row.chosen_by_person(field).is_some())
     }
 
     pub(crate) fn outside(&self, row: &RowId) -> Option<OutsideState> {
-        self.rows[*self.positions.get(row)?].outside
+        self.row(row)?.outside
     }
 
     pub(crate) fn named(&self, rows: &[RowId]) -> Vec<&Indexed> {

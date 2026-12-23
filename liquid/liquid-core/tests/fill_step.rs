@@ -482,7 +482,7 @@ fn an_answer_that_does_not_fit_the_question_is_refused_and_the_row_keeps_waiting
         percents: vec![50, 50],
         unsure: Some(unsure),
     };
-    let bad: [&[Answer]; 8] = [
+    let bad: [&[Answer]; 10] = [
         &[],
         &[answer(&[100])],
         &[answer(&[101, 0])],
@@ -504,6 +504,8 @@ fn an_answer_that_does_not_fit_the_question_is_refused_and_the_row_keeps_waiting
 #[test]
 fn the_persons_limit_decides_what_stays_open() {
     let cases = [
+        &[answer(&[50, 51])],
+        &[answer(&[50, 49])],
         (Unsure::FillAll, [34, 33], Some(33), true),
         (Unsure::Below60, [59, 41], None, false),
         (Unsure::Below60, [60, 40], None, true),

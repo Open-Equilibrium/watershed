@@ -1,8 +1,8 @@
-use crate::fill::{Unsure, best, choices};
+use crate::fill::{Unsure, best, choices, own_answers};
 use crate::local_model::{Answer, Ask};
 use crate::step_condition::known;
 use crate::store::Store;
-use crate::{BlockId, Error, Fill, RowId, Workspace};
+use crate::{BlockId, Choice, Error, FieldId, Fill, RowId, Workspace};
 
 pub const MAX_TRIED: usize = 50;
 pub const MIN_TRIED: usize = 10;
@@ -37,6 +37,9 @@ impl Default for Trial {
 impl Trial {
     pub fn add(&mut self, ask: &Ask, own: &[usize], answers: &[Answer]) -> Result<(), Error> {
         ask.check(answers)?;
+        if own.len() != answers.len() {
+            return Err(Error::OutOfRange);
+        }
         let given: Vec<_> = (answers.iter())
             .filter_map(|answer| best(&answer.percents))
             .collect();
@@ -57,7 +60,8 @@ impl Trial {
 
 impl<S: Store> Workspace<S> {
     pub fn trial_rows(&mut self, table: &BlockId, fill: &Fill) -> Result<Vec<RowId>, Error> {
-        let sorted = self.own_answers(table, fill, MAX_TRIED)?;
+        let asked = self.sortable(table, fill)?;
+        let sorted = self.sorted_by_person(table, &asked, MAX_TRIED, None)?;
         Ok(sorted.into_iter().map(|(row, _)| row).collect())
     }
 
@@ -67,29 +71,28 @@ impl<S: Store> Workspace<S> {
         row: &RowId,
         fill: &Fill,
     ) -> Result<Option<(Ask, Vec<usize>)>, Error> {
-        let sorted = self.own_answers(table, fill, usize::MAX)?;
-        let Some((_, own)) = sorted.into_iter().find(|(known, _)| known == row) else {
+        let sortable = self.sortable(table, fill)?;
+        let (_, index) = self.database_index(table)?;
+        let Some(own) = index.row(row).and_then(|row| own_answers(row, &sortable)) else {
             return Ok(None);
         };
         let asked = self.asked(table, row, fill, &fill.fill)?;
         Ok(Some((asked.ask, own)))
     }
 
-    fn own_answers(
+    fn sortable(
         &mut self,
         table: &BlockId,
         fill: &Fill,
-        most: usize,
-    ) -> Result<Vec<(RowId, Vec<usize>)>, Error> {
+    ) -> Result<Vec<(FieldId, Vec<Choice>)>, Error> {
         self.check_fill(table, fill)?;
         let fields = self.fields_of(table)?;
-        let asked: Vec<_> = (fill.fill.iter())
+        Ok((fill.fill.iter())
             .filter_map(|id| known(&fields, id))
             .map(|field| {
                 let choices = choices(field).into_iter().map(|(choice, _)| choice);
                 (field.id.clone(), choices.collect())
             })
-            .collect();
-        self.sorted_by_person(table, &asked, most, None)
+            .collect())
     }
 }

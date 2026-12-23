@@ -32,11 +32,9 @@ pub struct Answer {
 
 impl Answer {
     fn fits(&self, question: &Question) -> bool {
-        let given = || self.percents.iter().chain(&self.unsure);
-        let sum: usize = given().map(|percent| usize::from(*percent)).sum();
-        self.percents.len() == question.options.len()
-            && given().all(|percent| usize::from(*percent) <= WHOLE)
-            && sum.abs_diff(WHOLE) <= given().count()
+        let given = self.percents.iter().chain(&self.unsure);
+        let sum: usize = given.map(|percent| usize::from(*percent)).sum();
+        self.percents.len() == question.options.len() && sum == WHOLE
     }
 }
 
