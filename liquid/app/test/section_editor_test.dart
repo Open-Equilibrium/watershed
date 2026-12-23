@@ -568,6 +568,23 @@ void main() {
       },
     );
 
+    testWidgets('⌫ after a folded toggle in a folded toggle opens both and '
+        'joins the last line inside', (tester) async {
+      final section = Section([
+        paragraph('Week', style: .folded),
+        paragraph('Days', style: .folded, indent: 1),
+        paragraph('Monday', indent: 2),
+        paragraph('!'),
+      ]);
+      final editor = await section.pump(tester);
+      editor.select((para: 3, offset: 0));
+      await tester.sendKeyEvent(.backspace);
+      await tester.pump();
+      expect(section.texts, ['Week', 'Days', 'Monday!']);
+      expect(section.model.hidden, everyElement(isFalse));
+      expect(editor.caret, (para: 2, offset: 6));
+    });
+
     testWidgets(
       'a tail click after a collapsed toggle with an empty hidden paragraph types into a visible top-level paragraph',
       (tester) async {

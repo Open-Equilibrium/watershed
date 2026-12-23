@@ -225,6 +225,11 @@ class SectionModel(
     settle();
   });
 
+  void _reshaped() {
+    _restyled = true;
+    _outline = null;
+  }
+
   T change<T>(T Function() edits) {
     _depth++;
     try {
@@ -237,7 +242,6 @@ class SectionModel(
         _ended = false;
         if (_restyled) {
           _restyled = false;
-          _outline = null;
           notifyListeners();
         }
       }
@@ -300,7 +304,7 @@ class SectionModel(
     _held = null;
     change(() {
       paras = next;
-      _restyled = true;
+      _reshaped();
       _put(value);
       if (held != null) typed(mine, held.marks, composing: true);
     });
@@ -433,7 +437,7 @@ class SectionModel(
       ..join(tail);
     if (b.para > a.para) {
       paras.removeRange(a.para + 1, b.para + 1);
-      _restyled = true;
+      _reshaped();
     }
     write([gone]);
     return a;
@@ -451,7 +455,7 @@ class SectionModel(
       paras.insert(at.para + 1, para.tail(at.offset)..style = next);
       para.cut(at.offset);
     }
-    _restyled = true;
+    _reshaped();
     write([made]);
     return (para: at.para + 1, offset: 0);
   });
@@ -461,7 +465,7 @@ class SectionModel(
     if (hidden[last]) {
       final made = edit(.append, at: length);
       paras.add(Para());
-      _restyled = true;
+      _reshaped();
       write([made]);
       return (para: last + 1, offset: 0);
     }
@@ -478,7 +482,7 @@ class SectionModel(
     } else {
       paras = [Para()];
     }
-    _restyled = true;
+    _reshaped();
   });
 
   void indentTo(int index, int level) => change(() {
@@ -486,7 +490,7 @@ class SectionModel(
     if (para.indent == level) return;
     para.indent = level;
     write([edit(.indent, at: marker(index), level: level)]);
-    _restyled = true;
+    _reshaped();
   });
 
   void restyle(int index, BridgeTextStyle style) => change(() {
@@ -494,7 +498,7 @@ class SectionModel(
     if (para.style == style) return;
     para.style = style;
     write([edit(.style, at: marker(index), style: style)]);
-    _restyled = true;
+    _reshaped();
   });
 
   List<bool> get hidden => (_outline ??= _outlined()).hidden;
@@ -561,6 +565,6 @@ class SectionModel(
     }
     if (edits.isEmpty) return;
     write(edits);
-    _restyled = true;
+    _reshaped();
   });
 }

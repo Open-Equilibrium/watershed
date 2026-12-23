@@ -746,10 +746,8 @@ class SectionEditorState() extends State<SectionEditor> {
   void _join(int para) => select(
     model.change(() {
       for (final index in [para - 1, para]) {
-        for (var fold = index; model.hidden[index]; fold--) {
-          if (model.paras[fold].style == .folded && !model.hidden[fold]) {
-            model.restyle(fold, .toggle);
-          }
+        while (model.hidden[index]) {
+          model.restyle(model.hidden.lastIndexOf(false, index), .toggle);
         }
       }
       return model.delete(model.end(para - 1), (para: para, offset: 0));
