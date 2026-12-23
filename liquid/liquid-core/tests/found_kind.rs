@@ -168,7 +168,11 @@ fn texts_that_come_back_make_a_select_up_to_its_limits() {
 
 #[test]
 fn a_number_keeps_how_it_was_written() {
-    let format = |cells: &[&str], region: &Region| found(cells, region).format;
+    let format = |cells: &[&str], region: &Region| {
+        let found = found(cells, region);
+        assert_eq!(found.kind, FieldKind::Number, "{cells:?}");
+        found.format
+    };
     let plain = NumberFormat::default();
     let ungrouped = NumberFormat {
         thousands: false,
@@ -238,4 +242,40 @@ fn the_names_of_one_tables_rows_make_a_link() {
     );
     assert_eq!(find(&["Aster", "Lopez"]), (FieldKind::Text, None));
     assert_eq!(find(&["2026-04-20"]), (FieldKind::Date, None));
+}
+
+#[test]
+fn a_number_with_more_places_than_a_format_counts_is_text() {
+    let long = |places: usize| format!("0.{}1", "0".repeat(places - 1));
+    for places in [254, 255, 256, 257, 300] {
+        let given = |text: String, exact| Given {
+            text,
+            exact,
+            own: None,
+        };
+        let percent = given(
+            format!("{}%", long(places)),
+            Some(10_f64.powi(-(places as i32) - 2)),
+        );
+        let plain = given(long(places), None);
+        for cell in [plain, percent] {
+            let found = find_kind(std::slice::from_ref(&cell), &english(), &[]);
+            let kind = match places {
+                254 | 255 => FieldKind::Number,
+                _ => FieldKind::Text,
+            };
+            assert_eq!(found.kind, kind, "{places} {cell:?}");
+        }
+    }
+}
+
+#[test]
+fn turkish_answers_are_known_in_capitals() {
+    let turkish = Region {
+        language: "tr".into(),
+        ..english()
+    };
+    for answers in [["HAYIR", "EVET"], ["YANLIŞ", "DOĞRU"], ["hayır", "NO"]] {
+        assert_eq!(found(&answers, &turkish).kind, FieldKind::Checkbox);
+    }
 }

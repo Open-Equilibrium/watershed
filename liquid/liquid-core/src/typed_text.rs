@@ -170,15 +170,20 @@ impl Region {
 
     pub(crate) fn tick(&self, text: &str) -> Option<Tick> {
         let said = text.to_lowercase();
+        let turkish = text.replace('I', "ı").replace('İ', "i").to_lowercase();
         if MARKS.contains(&said.as_str()) {
             return Some(Tick::Mark);
         }
         ANSWERS
             .iter()
             .filter(|(language, ..)| *language == "en" || *language == self.language)
-            .find_map(|(_, yes, no)| {
-                let yes = yes.contains(&said.as_str());
-                (yes || no.contains(&said.as_str())).then_some(Tick::Said(yes))
+            .find_map(|(language, yes, no)| {
+                let said = match *language {
+                    "tr" => turkish.as_str(),
+                    _ => said.as_str(),
+                };
+                let yes = yes.contains(&said);
+                (yes || no.contains(&said)).then_some(Tick::Said(yes))
             })
     }
 
@@ -382,25 +387,25 @@ fn digits(text: &str, order: Order) -> Option<(f64, u8, Option<bool>)> {
         return None;
     }
     let shown = if text.contains(order.decimal) {
-        decimals.len()
+        u8::try_from(decimals.len()).ok()?
     } else {
         0
     };
-    let counted = format!("{whole}{}", &decimals[..shown]);
+    let counted = format!("{whole}{}", &decimals[..usize::from(shown)]);
     if counted.trim_start_matches('0').len() > MAX_DIGITS {
         return None;
     }
     let grouped = (whole.len() > 3).then_some(groups.len() > 1);
     let read = format!("{whole}.{decimals}").parse().ok()?;
-    Some((read, shown as u8, grouped))
+    Some((read, shown, grouped))
 }
 
 fn shows(read: &TypedNumber, exact: f64) -> bool {
     let places = match read.style {
-        NumberStyle::Percent => read.decimals + 2,
-        _ => read.decimals,
+        NumberStyle::Percent => i32::from(read.decimals) + 2,
+        _ => i32::from(read.decimals),
     };
-    let half = 0.5 * 10_f64.powi(-i32::from(places));
+    let half = 0.5 * 10_f64.powi(-places);
     (read.number - exact).abs() <= half * (1.0 + 1e-9)
 }
 

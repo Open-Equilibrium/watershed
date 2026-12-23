@@ -132,7 +132,9 @@ fn a_clipboard_over_a_limit_is_refused_with_the_limit() {
         Err(limit("cells", MAX_PASTED_CELLS))
     );
     let spanned = "<table><tr><td colspan=4000000000>a</td></tr></table>";
-    assert!(texts(&html(spanned))[0].len() <= 1_000);
+    let shown = texts(&html(spanned)).remove(0);
+    assert_eq!(shown[0], "a");
+    assert!(shown.len() <= 1_000);
     let large = "a".repeat(MAX_PASTED_BYTES + 1);
     assert_eq!(
         read_cells(&text(&large)),
@@ -161,9 +163,50 @@ fn only_a_clipboard_that_is_a_table_and_nothing_else_makes_one() {
         (html(cells), true),
         (html(&format!("<p>Read this:</p>{cells}")), false),
         (html(&format!("{cells}{cells}")), false),
+        (html(&format!("{cells}<p>Best, Ada")), false),
+        (html(&format!("{cells}Best, Ada")), false),
+        (html(&format!("{cells}\n &nbsp;")), true),
         (html("<table><tr><td>a</table>"), false),
         (html("<span>a b</span>"), true),
     ] {
         assert_eq!(liquid_core::holds_cells(&clipboard), holds, "{clipboard:?}");
     }
+    let alone = Clipboard {
+        html: Some(cells.into()),
+        ..Clipboard::default()
+    };
+    assert!(liquid_core::holds_cells(&alone));
+}
+
+#[test]
+fn a_cell_over_more_rows_than_a_span_can_take_moves_no_other_cell() {
+    let below = "<tr><td>b</td></tr>".repeat(1_200);
+    let page = format!("<table><tr><td rowspan=1201>a</td><td>b</td></tr>{below}</table>");
+    let rows = texts(&html(&page));
+    assert_eq!(rows.len(), 1_201);
+    assert!(rows.iter().all(|row| row.len() == 2 && row[1] == "b"));
+}
+
+#[test]
+fn a_line_over_the_limit_is_refused_before_all_of_it_is_read() {
+    let time = |clipboard: &Clipboard| {
+        let start = std::time::Instant::now();
+        let read = read_cells(clipboard);
+        (read.map(|rows| rows[0].len()), start.elapsed())
+    };
+    let (read, fair) = time(&text(&"\t".repeat(MAX_PASTED_CELLS - 1)));
+    assert_eq!(read, Ok(MAX_PASTED_CELLS));
+    let tabs = "\t".repeat(MAX_PASTED_BYTES);
+    let limit = Limit {
+        name: "cells",
+        value: MAX_PASTED_CELLS,
+    };
+    let (read, long) = time(&text(&tabs));
+    assert_eq!(read, Err(Error::Limit(limit)));
+    assert!(long < fair * 20, "{long:?} after {fair:?}");
+    let start = std::time::Instant::now();
+    assert!(!liquid_core::holds_cells(&html(
+        &format!("{tabs}<td>").repeat(4)
+    )));
+    assert!(start.elapsed() < fair * 20);
 }

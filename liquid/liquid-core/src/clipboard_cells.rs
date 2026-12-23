@@ -20,6 +20,25 @@ pub(crate) fn limit(name: &'static str, value: usize) -> Error {
     Error::Limit(Limit { name, value })
 }
 
+pub(crate) fn one_change(rows: usize, width: usize) -> Result<(), Error> {
+    if rows > MAX_PASTED_ROWS {
+        return Err(limit("rows", MAX_PASTED_ROWS));
+    }
+    if rows.saturating_mul(width) > MAX_PASTED_CELLS {
+        return Err(limit("cells", MAX_PASTED_CELLS));
+    }
+    Ok(())
+}
+
+fn few_bytes(clipboard: &Clipboard) -> Result<(), Error> {
+    let parts = [&clipboard.own, &clipboard.html, &clipboard.text];
+    let bytes = parts.into_iter().flatten().map(String::len).max();
+    match bytes.is_some_and(|bytes| bytes > MAX_PASTED_BYTES) {
+        true => Err(limit("bytes", MAX_PASTED_BYTES)),
+        false => Ok(()),
+    }
+}
+
 #[derive(Default)]
 struct Sheet {
     rows: Vec<Vec<Given>>,
@@ -27,15 +46,14 @@ struct Sheet {
 }
 
 impl Sheet {
+    fn fits(&self, row: usize) -> Result<(), Error> {
+        one_change(self.rows.len() + 1, self.width.max(row))
+    }
+
     fn row(&mut self, row: Vec<Given>) -> Result<(), Error> {
+        self.fits(row.len())?;
         self.width = self.width.max(row.len());
         self.rows.push(row);
-        if self.rows.len() > MAX_PASTED_ROWS {
-            return Err(limit("rows", MAX_PASTED_ROWS));
-        }
-        if self.rows.len() * self.width > MAX_PASTED_CELLS {
-            return Err(limit("cells", MAX_PASTED_CELLS));
-        }
         Ok(())
     }
 
@@ -59,6 +77,9 @@ pub fn read_cells(clipboard: &Clipboard) -> Result<Vec<Vec<Given>>, Error> {
 }
 
 pub fn holds_cells(clipboard: &Clipboard) -> bool {
+    if few_bytes(clipboard).is_err() {
+        return false;
+    }
     let html = clipboard.html.as_deref().map(html_cells);
     let apart = match (&clipboard.own, html) {
         (Some(_), _) => true,
@@ -86,11 +107,7 @@ fn plain_rows(rows: Vec<Vec<Given>>) -> Copied {
 }
 
 pub(crate) fn copied(clipboard: &Clipboard) -> Result<Copied, Error> {
-    let parts = [&clipboard.own, &clipboard.html, &clipboard.text];
-    let bytes = parts.into_iter().flatten().map(String::len).max();
-    if bytes.is_some_and(|bytes| bytes > MAX_PASTED_BYTES) {
-        return Err(limit("bytes", MAX_PASTED_BYTES));
-    }
+    few_bytes(clipboard)?;
     if let Some(own) = &clipboard.own
         && let Ok(read) = serde_json::from_str::<OwnCells>(own)
     {
@@ -134,6 +151,7 @@ fn text_cells(text: &str) -> Result<Sheet, Error> {
             (rest[..end].to_owned(), &rest[end..])
         });
         row.push(Given::text(cell));
+        sheet.fits(row.len())?;
         if let Some(left) = left.strip_prefix('\t') {
             rest = left;
             if left.is_empty() || left.starts_with(['\n', '\r']) {
@@ -332,14 +350,15 @@ impl Rows {
 
     fn cell(&mut self, open: Option<Open>) -> Result<(), Error> {
         let Some(open) = open else { return Ok(()) };
-        let span = |name| {
+        let span = |name, most| {
             let span = attribute(open.attributes, name)?
                 .trim()
                 .parse::<u64>()
                 .ok()?;
-            Some((span.max(1) as usize).min(MAX_SPAN))
+            Some((span.max(1) as usize).min(most))
         };
-        let (columns, rows) = (span("colspan").unwrap_or(1), span("rowspan").unwrap_or(1));
+        let columns = span("colspan", MAX_SPAN).unwrap_or(1);
+        let rows = span("rowspan", MAX_PASTED_ROWS).unwrap_or(1);
         self.row.get_or_insert_default();
         self.covered();
         let row = self.row.get_or_insert_default();
@@ -350,10 +369,7 @@ impl Rows {
             self.below
                 .extend((from..from + columns).map(|at| (at, rows - 1)));
         }
-        if from + columns > MAX_PASTED_CELLS {
-            return Err(limit("cells", MAX_PASTED_CELLS));
-        }
-        Ok(())
+        self.sheet.fits(from + columns)
     }
 
     fn end(&mut self) -> Result<(), Error> {
@@ -432,8 +448,11 @@ fn html_cells(html: &str) -> Result<HtmlCells, Error> {
             _ => {}
         }
     }
-    if let Some(open) = open.as_mut().filter(|_| !rest.starts_with('<')) {
-        open.write(rest);
+    if !rest.starts_with('<') {
+        match &mut open {
+            Some(open) => open.write(rest),
+            None => alone = alone && plain(rest).trim().is_empty(),
+        }
     }
     rows.cell(open)?;
     rows.end()?;
