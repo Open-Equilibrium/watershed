@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/links/thread_link.dart';
 import 'package:liquid/src/rust/api/history.dart';
@@ -130,6 +131,25 @@ void main() {
       find.descendant(of: header, matching: find.byTooltip('Arrange')),
       findsOneWidget,
     );
+  });
+
+  testWidgets('a narrow Page shows who answered in full', (tester) async {
+    final kit = TicketKit();
+    await kit.showTickets(tester);
+    final page = kit.pageOf('t1');
+    kit.fake
+      ..comment(page, 'Which separator?', author: person, id: 'c1')
+      ..comment(
+        page,
+        'A semicolon.',
+        author: const BridgeActor(kind: .agent, id: 'gone'),
+        answers: 'c1',
+      );
+    await kit.openRow(tester, kit.tickets, 't1');
+    await tester.binding.setSurfaceSize(const Size(860, 900));
+    await tester.pumpAndSettle();
+    final name = tester.renderObject<RenderParagraph>(find.text('An agent'));
+    expect(name.didExceedMaxLines, isFalse);
   });
 
   testWidgets('only an own comment can be edited, every one can be deleted', (

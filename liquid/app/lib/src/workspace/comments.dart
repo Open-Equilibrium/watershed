@@ -420,32 +420,44 @@ class _CommentViewState() extends State<_CommentView> {
                   children: [
                     SizedBox(
                       height: _avatar,
-                      child: Row(
+                      child: Stack(
+                        alignment: .centerStart,
                         children: [
-                          Flexible(
-                            child: Text(
-                              name,
-                              maxLines: 1,
-                              overflow: .ellipsis,
-                              style: uiStyle(color, WsMetrics.fwSemibold),
-                            ),
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  name,
+                                  maxLines: 1,
+                                  overflow: .ellipsis,
+                                  style: uiStyle(color, WsMetrics.fwSemibold),
+                                ),
+                              ),
+                              const SizedBox(width: WsMetrics.space2),
+                              Tooltip(
+                                message: formatFullTime(at),
+                                child: Text(
+                                  [
+                                    formatDayAware(at, .now()),
+                                    ...notes,
+                                  ].join(' · '),
+                                  style: smallStyle(ws.textFaint),
+                                ),
+                              ),
+                            ],
                           ),
-                          const SizedBox(width: WsMetrics.space2),
-                          Tooltip(
-                            message: formatFullTime(at),
-                            child: Text(
-                              [
-                                formatDayAware(at, .now()),
-                                ...notes,
-                              ].join(' · '),
-                              style: smallStyle(ws.textFaint),
+                          PositionedDirectional(
+                            end: 0,
+                            child: Opacity(
+                              opacity: _hovered || _focused || _menuOpen
+                                  ? 1
+                                  : 0,
+                              alwaysIncludeSemantics: true,
+                              child: DecoratedBox(
+                                decoration: roundedBox(ws.surface),
+                                child: _actions(context),
+                              ),
                             ),
-                          ),
-                          const Spacer(),
-                          Opacity(
-                            opacity: _hovered || _focused || _menuOpen ? 1 : 0,
-                            alwaysIncludeSemantics: true,
-                            child: _actions(context),
                           ),
                         ],
                       ),
@@ -477,10 +489,25 @@ class _CommentViewState() extends State<_CommentView> {
                     if (_thread case final thread?)
                       Align(
                         alignment: .centerStart,
-                        child: GhostButton(
-                          key: ValueKey('open thread $id'),
-                          label: 'Open thread',
-                          onPressed: () => askedLink.value = thread,
+                        child: Semantics(
+                          button: true,
+                          child: InkWell(
+                            key: ValueKey('open thread $id'),
+                            borderRadius: .circular(WsMetrics.radius),
+                            onTap: () => askedLink.value = thread,
+                            child: Padding(
+                              padding: const .symmetric(
+                                vertical: WsMetrics.space1,
+                              ),
+                              child: Text(
+                                'Open thread',
+                                style: uiStyle(
+                                  ws.textMuted,
+                                  WsMetrics.fwMedium,
+                                ),
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                   ],
