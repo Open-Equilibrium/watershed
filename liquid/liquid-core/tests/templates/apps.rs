@@ -4,7 +4,7 @@ use liquid_core::{
 };
 use serde_json::json;
 
-const HABITS: &str = r#"import { app, query, action, table, text } from "liquid:app";
+pub(super) const HABITS: &str = r#"import { app, query, action, table, text } from "liquid:app";
 
 const habits = table("Habits", { name: text() });
 
@@ -145,4 +145,106 @@ fn a_copied_block_brings_no_template_an_agent_may_not_read() {
         let titles = w.pages(&here).unwrap().into_iter().map(|entry| entry.title);
         assert_eq!(titles.collect::<Vec<_>>(), ["Habits", "Notes"]);
     }
+}
+
+#[test]
+fn an_app_on_a_template_and_on_one_below_it_belongs_to_the_outer_one() {
+    let (mut w, here, page) = app_workspace();
+    let (app, _) = create_app(&mut w, &page, HABITS);
+    let habits = w.tables().unwrap().remove(0).id;
+    let draft = common::page(&mut w, &here, "Report");
+    let show = AddAppView {
+        page: draft.clone(),
+        after: None,
+        app: app.clone(),
+        title: String::new(),
+    };
+    apply(&mut w, show).unwrap();
+    let report = save(&mut w, &draft, Copied::default());
+    apply(&mut w, DeletePage { page: draft }).unwrap();
+    let step = Step::CreatePage {
+        template: report,
+        area: here.clone(),
+        parent: None,
+        title: None,
+        row: true,
+    };
+    let setup = Box::new(AutomationSetup {
+        name: "Begin the report".into(),
+        trigger: Some(Trigger::RowAdded(habits)),
+        conditions: Vec::new(),
+        steps: vec![step.into()],
+    });
+    apply(&mut w, CreateAutomation { setup }).unwrap();
+    let template = save(&mut w, &page, with(&app, true));
+    let own = shown(&mut w, &template);
+    let pages = w.pages(&here).unwrap();
+    let below = pages
+        .iter()
+        .find(|page| page.parent.as_ref() == Some(&template));
+    assert_eq!(shown(&mut w, &below.unwrap().id), own);
+
+    let ideas = table_in_area(&mut w, &here, "Ideas");
+    let idea = row(&mut w, &ideas);
+    let idea = w.row_page(&ideas, &idea).unwrap();
+    let start = InsertTemplate {
+        page: idea.clone(),
+        after: None,
+        template,
+    };
+    apply(&mut w, start).unwrap();
+    let made = shown(&mut w, &idea);
+    assert!(made != own && made != app);
+}
+
+#[test]
+fn a_template_that_shows_the_first_app_comes_along_with_the_copy() {
+    let (mut w, here, page) = app_workspace();
+    let (app, _) = create_app(&mut w, &page, HABITS);
+    let (tasks, _) = table(&mut w, &page, "Tasks");
+    let mut whole = with(&app, true);
+    whole.pages = true;
+    whole.tables = copied(&[(&tasks, true)], true).tables;
+    let template = save(&mut w, &page, whole);
+    let draft = common::page(&mut w, &here, "Report");
+    let show = AddAppView {
+        page: draft.clone(),
+        after: None,
+        app: app.clone(),
+        title: String::new(),
+    };
+    apply(&mut w, show).unwrap();
+    let report = save(&mut w, &draft, Copied::default());
+    let views = w.views(&template, 0, usize::MAX).unwrap();
+    let shown = |kind| views.iter().find(|view| view.kind == kind).unwrap();
+    let own = shown(BlockKind::Database).block.clone();
+    let step = Step::CreatePage {
+        template: report.clone(),
+        area: here.clone(),
+        parent: None,
+        title: None,
+        row: true,
+    };
+    let setup = Box::new(AutomationSetup {
+        name: "Begin the report".into(),
+        trigger: Some(Trigger::RowAdded(own)),
+        conditions: Vec::new(),
+        steps: vec![step.into()],
+    });
+    apply(&mut w, CreateAutomation { setup }).unwrap();
+    let from = CreatePageFrom {
+        title: None,
+        id: None,
+        area: here.clone(),
+        parent: None,
+        template,
+    };
+    let made = page_of(created(&mut w, from));
+    let views = w.views(&made, 0, usize::MAX).unwrap();
+    let copy = views.into_iter().find(|view| view.kind == BlockKind::App);
+    let brought = w.templates().unwrap().into_iter();
+    let mut brought = brought.filter(|entry| entry.title == "Report 2");
+    let brought = brought.next().expect("the template comes along").id;
+    assert_eq!(self::shown(&mut w, &brought), copy.unwrap().block);
+    assert_eq!(self::shown(&mut w, &report), app);
 }

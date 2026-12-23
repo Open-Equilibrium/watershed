@@ -2,6 +2,7 @@
 
 mod apps;
 mod automations;
+mod brought_rights;
 mod brought_templates;
 mod choices;
 #[path = "../common/mod.rs"]

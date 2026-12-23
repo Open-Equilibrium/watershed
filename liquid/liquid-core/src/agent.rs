@@ -721,6 +721,7 @@ impl<S: Store> Workspace<S> {
                 return Err(unreadable());
             }
         }
+        self.all_stay_in_template(&parts.outside, becomes.within())?;
         Ok(!parts.automations.is_empty())
     }
 

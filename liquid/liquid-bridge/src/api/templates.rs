@@ -93,9 +93,14 @@ pub struct BridgeCopied {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeTemplateAutomation {
     pub name: String,
-    pub brings: Vec<String>,
     pub stays_for: Option<String>,
     pub for_rows: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeTemplateAlong {
+    pub automations: Vec<BridgeTemplateAutomation>,
+    pub templates: Vec<String>,
 }
 
 impl LiquidWorkspace {
@@ -116,14 +121,14 @@ impl LiquidWorkspace {
             .map(Mirror::mirror)
     }
 
-    pub fn template_automations(
+    pub fn template_along(
         &self,
         page: String,
         copied: BridgeCopied,
-    ) -> Result<Vec<BridgeTemplateAutomation>, String> {
+    ) -> Result<BridgeTemplateAlong, String> {
         let page = given(&page, "page")?;
         let copied = copied.to_core()?;
-        self.ask(|workspace| workspace.template_automations(&page, &copied))
+        self.ask(|workspace| workspace.template_along(&page, &copied))
             .map(Mirror::mirror)
     }
 }

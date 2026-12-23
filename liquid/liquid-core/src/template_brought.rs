@@ -19,7 +19,7 @@ pub(crate) enum Becomes {
 }
 
 impl Becomes {
-    fn within(&self) -> Option<&PageId> {
+    pub(crate) fn within(&self) -> Option<&PageId> {
         match self {
             Self::Page(within) | Self::Template(within) => within.as_ref(),
             Self::Same(template) => Some(template),
@@ -73,19 +73,6 @@ impl Plan {
     pub(crate) fn meant(&self, page: &PageId, near: bool) -> PageId {
         let own = self.means.get(page).filter(|_| !near);
         own.unwrap_or(page).clone()
-    }
-
-    pub(crate) fn brings(&self, used: &PageId, near: bool) -> Vec<PageId> {
-        let mut found = Vec::new();
-        let mut next = vec![self.meant(used, near)];
-        while let Some(page) = next.pop() {
-            let brought = self.templates().find(|node| node.root == page);
-            if let Some(node) = brought.filter(|_| !found.contains(&page)) {
-                next.extend(node.uses.iter().map(|page| self.meant(page, node.near)));
-                found.push(page);
-            }
-        }
-        found
     }
 }
 
@@ -164,7 +151,7 @@ impl<S: Store> Workspace<S> {
         Ok(self.encloses(own, Some(other))? || self.encloses(other, Some(own))?)
     }
 
-    fn around(&mut self, owner: Option<&PageId>) -> Result<Vec<PageId>, Error> {
+    pub(crate) fn around(&mut self, owner: Option<&PageId>) -> Result<Vec<PageId>, Error> {
         let mut at = owner.cloned();
         let mut around = Vec::new();
         while let Some(owner) = at.filter(|owner| !around.contains(owner)) {
@@ -227,7 +214,6 @@ impl<S: Store> Workspace<S> {
         }
         loop {
             let chosen = self.chosen(root, &plan.with)?;
-            let taken = self.taken(&plan, &chosen, becomes)?;
             let mut next: VecDeque<PageId> =
                 (plan.apart.iter()).map(|node| node.root.clone()).collect();
             for (automation, stays) in self.automations_copied(&chosen)? {
@@ -250,6 +236,10 @@ impl<S: Store> Workspace<S> {
                 next.extend(node.uses.iter().map(|page| plan.meant(page, node.near)));
                 found.push(node);
             }
+            if found.is_empty() {
+                return Ok(plan);
+            }
+            let taken = self.taken(&plan, &chosen, becomes)?;
             let (again, brought) = (taken.reached(&plan, found).into_iter())
                 .partition(|node| around.contains(&node.root));
             plan.again = outermost(again).pop();
@@ -306,7 +296,7 @@ impl<S: Store> Workspace<S> {
         for (origin, copy) in chosen.origins() {
             taken.originals.insert(origin.to_owned(), copy.to_owned());
             let (origin, copy) = (BlockId::stored(origin), BlockId::stored(copy));
-            if self.table_name(&copy)?.is_some() {
+            if chosen.tables.contains(&(copy.clone(), true)) {
                 for row in self.table_index(&copy)?.1.row_ids() {
                     let original = id_of(&origin, &row).to_string();
                     let copy = id_of(&copy, &row).to_string();
