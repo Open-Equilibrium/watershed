@@ -804,7 +804,7 @@ impl Node {
             return;
         }
         shares.cached = Some((gap, [across.clone(), down.clone()]));
-        self.cache.clear();
+        self.forget();
     }
 
     fn turns(&self) -> bool {

@@ -342,6 +342,25 @@ img, svg { display: block; box-sizing: border-box; padding: 0 30px 0 10px; borde
 ---
 <div className="page"><div className="r"><div className="a"></div><div className="b"></div></div><div className="r"><div className="a"></div></div><div className="r"><div className="b"></div><div className="c"></div></div></div>
 
+=== ratio-of-a-column-that-grows
+.r { display: flex; flex-direction: column; width: 100px; aspect-ratio: 2 / 1; padding: 1px; margin: 5px; }
+.r > div { height: 60%; }
+.held > div { flex: none; }
+.a { margin-top: 10px; }
+.b { margin-top: 4px; margin-bottom: 7px; }
+.mid { justify-content: center; }
+.end { justify-content: flex-end; }
+.up { flex-direction: column-reverse; }
+.apart { justify-content: space-between; }
+.r > .c { height: 80px; flex: none; }
+.r > .g { flex: 1 0 40%; }
+.r > .w { width: 50%; }
+.r > .w > i { display: block; height: 50%; }
+.row { flex-direction: row; }
+.row > div { width: 20px; }
+---
+<div className="page"><div className="r held"><div className="a"></div><div className="b"></div></div><div className="r"><div className="a"></div><div className="b"></div></div><div className="r held mid"><div className="a"></div><div className="b"></div></div><div className="r held end"><div className="a"></div><div className="b"></div></div><div className="r held up"><div className="a"></div><div className="b"></div></div><div className="r held apart"><div className="a"></div><div className="b"></div></div><div className="r"><div className="c"></div><div className="b"></div></div><div className="r"><div className="c"></div><div className="g"></div></div><div className="r held"><div className="w"><i></i></div><div className="w"><i></i></div></div><div className="r"><div>x<br />x<br />x<br />x</div><div className="b"></div></div><div className="r row"><div className="c"></div><div className="b"></div><div><i></i></div></div><div className="r row"><div className="b"></div><div className="a"></div></div></div>
+
 === filled-beside-calculated-edges widths=300,90
 .s { width: stretch; height: 10px; }
 .a { margin: 0 max(5%, 12px); }

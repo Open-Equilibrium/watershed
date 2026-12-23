@@ -36,7 +36,7 @@ fn along(size: Size<f32>, down: bool) -> f32 {
 }
 
 impl Pass<'_, '_, '_> {
-    fn lies_down(&self, id: NodeId) -> bool {
+    pub(crate) fn lies_down(&self, id: NodeId) -> bool {
         let direction = self.node(id).style.flex_direction;
         matches!(
             direction,

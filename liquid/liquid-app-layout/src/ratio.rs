@@ -3,12 +3,19 @@ use crate::tree::Pass;
 use crate::units::cut;
 use taffy::prelude::*;
 use taffy::tree::{LayoutInput, LayoutOutput, RequestedAxis, RunMode, SizingMode};
-use taffy::{BlockContext, MaybeResolve, Overflow, ResolveOrZero};
+use taffy::{BlockContext, CalcHandle, MaybeResolve, Overflow, ResolveOrZero};
 
 const DEFINITE: Size<bool> = Size {
     width: true,
     height: true,
 };
+
+type Heights = (
+    Dimension,
+    LengthPercentageAuto,
+    LengthPercentageAuto,
+    Dimension,
+);
 
 impl Pass<'_, '_, '_> {
     pub(crate) fn shaped(
@@ -67,7 +74,7 @@ impl Pass<'_, '_, '_> {
             };
             pass.inside(id, inputs, None).size
         };
-        let mut grown = None;
+        let mut frozen = Vec::new();
         if known.width.is_none() {
             let width = if let Some(height) = known.height {
                 let content = if widens {
@@ -87,88 +94,135 @@ impl Pass<'_, '_, '_> {
         }
         if let (Some(width), None) = (known.width, known.height) {
             let width = across(width);
+            let shape = down(tall(width));
+            let grid = self.node(id).style.display == Display::Grid;
             let content = if heightens {
+                if !grid {
+                    frozen = self.freeze(id, (shape - edges.height).max(0.0));
+                }
                 let room = AvailableSpace::Definite(width);
-                let content = ask(self, known, room, RequestedAxis::Both).height;
-                let filled = self
-                    .held_within(
-                        id,
-                        inputs,
-                        Size {
-                            width,
-                            height: down(tall(width)),
-                        },
-                        content,
-                    )
-                    .map(|filled| filled + edges.height);
-                let flat = self.node(id).style.display == Display::Block;
-                grown = filled.filter(|filled| flat && *filled > down(tall(width)));
+                let content = match frozen.is_empty() {
+                    true => ask(self, known, room, RequestedAxis::Both).height,
+                    false => self.grown(id, inputs, width),
+                };
+                let size = Size {
+                    width,
+                    height: shape,
+                };
+                let filled = (grid && content > shape).then(|| self.within(id, inputs, size));
+                let filled = filled.flatten().map(|filled| filled + edges.height);
                 filled.unwrap_or(content)
             } else {
                 0.0
             };
-            let height = down(tall(width).max(content));
-            known.height = Some(grown.map_or(height, |_| down(tall(width))));
-            grown = grown.map(|_| height);
+            known.height = Some(down(shape.max(content)));
         }
         let inputs = LayoutInput {
             known_dimensions: known,
             known_dimensions_are_definite: DEFINITE,
             ..inputs
         };
-        let mut output = self.inside(id, inputs, block);
-        output.size.height = grown.unwrap_or(output.size.height);
+        let output = self.inside(id, inputs, block);
+        for (kid, heights) in frozen {
+            for (style, heights) in self.tree.nodes[kid].views().into_iter().zip(heights) {
+                set(style, heights);
+            }
+        }
         output
     }
 
-    fn held_within(
-        &mut self,
-        id: NodeId,
-        mut inputs: LayoutInput,
-        size: Size<f32>,
-        content: f32,
-    ) -> Option<f32> {
+    fn grown(&mut self, id: NodeId, inputs: LayoutInput, width: f32) -> f32 {
+        let inputs = LayoutInput {
+            known_dimensions: Size {
+                width: Some(width),
+                height: None,
+            },
+            available_space: Size {
+                width: AvailableSpace::Definite(width),
+                ..inputs.available_space
+            },
+            run_mode: RunMode::ComputeSize,
+            axis: RequestedAxis::Both,
+            ..inputs
+        };
+        self.fresh(id, inputs, None).size.height
+    }
+
+    fn within(&mut self, id: NodeId, mut inputs: LayoutInput, size: Size<f32>) -> Option<f32> {
         inputs.known_dimensions = size.map(Some);
         inputs.known_dimensions_are_definite = DEFINITE;
-        let display = self.node(id).style.display;
-        if display == Display::Grid {
-            return (content > size.height)
-                .then(|| self.rows_within(id, inputs))
-                .flatten();
+        self.rows_within(id, inputs)
+    }
+
+    fn freeze(&mut self, id: NodeId, height: f32) -> Vec<(usize, Vec<Heights>)> {
+        let down = self.lies_down(id);
+        let mut held = Vec::new();
+        for kid in self.node(id).children.clone() {
+            let style = &self.tree.nodes[kid].style;
+            if style.display == Display::None || !flows(style) {
+                continue;
+            }
+            let mut views = self.tree.nodes[kid].views();
+            let own: Vec<_> = views.iter().map(|style| heights(style)).collect();
+            drop(views);
+            let calc = |handle, basis| self.tree.resolve(handle, basis);
+            let fixed: Vec<_> = own
+                .iter()
+                .map(|own| resolved(*own, down, height, calc))
+                .collect();
+            if fixed == own {
+                continue;
+            }
+            views = self.tree.nodes[kid].views();
+            views
+                .into_iter()
+                .zip(fixed)
+                .for_each(|(style, heights)| set(style, heights));
+            held.push((kid, own));
         }
-        let flowing = |kid: &usize| {
-            let style = &self.tree.nodes[*kid].style;
-            style.display != Display::None && flows(style)
-        };
-        let kids: Vec<usize> = self.node(id).children.clone();
-        let kids: Vec<usize> = kids.into_iter().filter(flowing).collect();
-        let shares = |kid: &usize| {
-            let height = self.tree.nodes[*kid].style.size.height;
-            !height.is_auto() && height.maybe_resolve(None, |_, _| 0.0).is_none()
-        };
-        if !kids.iter().any(shares) {
-            return None;
-        }
-        inputs.run_mode = RunMode::PerformLayout;
-        inputs.axis = RequestedAxis::Both;
-        self.fresh(id, inputs, None);
-        let outer = |kid: &usize| {
-            let layout = &self.tree.nodes[*kid].layout;
-            let margin = layout.margin.top + layout.margin.bottom;
-            (
-                layout.location.y - layout.margin.top,
-                layout.size.height + margin,
-            )
-        };
-        let boxes = kids.iter().map(outer);
-        let way = self.node(id).style.flex_direction;
-        let row = display == Display::Flex
-            && matches!(way, FlexDirection::Row | FlexDirection::RowReverse);
-        if row {
-            return boxes.map(|(_, height)| height).reduce(f32::max);
-        }
-        let ends = boxes.map(|(top, height)| (top, top + height));
-        let (top, end) = ends.reduce(|one, other| (one.0.min(other.0), one.1.max(other.1)))?;
-        Some(end - top)
+        held
+    }
+}
+
+fn heights(style: &Style) -> Heights {
+    (
+        style.size.height,
+        style.min_size.height,
+        style.max_size.height,
+        style.flex_basis,
+    )
+}
+
+fn set(style: &mut Style, heights: Heights) {
+    style.size.height = heights.0;
+    style.min_size.height = heights.1;
+    style.max_size.height = heights.2;
+    style.flex_basis = heights.3;
+}
+
+fn resolved(
+    (size, least, most, basis): Heights,
+    down: bool,
+    height: f32,
+    calc: impl Fn(CalcHandle, f32) -> f32 + Copy,
+) -> Heights {
+    let first = basis.maybe_resolve(Some(height), calc).filter(|_| down);
+    let limit = |length| share(length, height, calc).map_or(length, LengthPercentageAuto::length);
+    (
+        share(size, height, calc).map_or(size, |px| Dimension::length(first.unwrap_or(px))),
+        limit(least),
+        limit(most),
+        first.map_or(basis, Dimension::length),
+    )
+}
+
+fn share<T: MaybeResolve<Option<f32>, Option<f32>> + Copy>(
+    length: T,
+    height: f32,
+    calc: impl Fn(CalcHandle, f32) -> f32 + Copy,
+) -> Option<f32> {
+    match length.maybe_resolve(None, calc) {
+        None => length.maybe_resolve(Some(height), calc),
+        Some(_) => None,
     }
 }

@@ -109,7 +109,7 @@ impl Pass<'_, '_, '_> {
             let seen = node.seen.as_deref_mut();
             limits.hold(&mut node.style, seen, &mut node.calcs, found);
             node.asked = seen::asked(&node.style, node.seen.as_deref());
-            node.cache.clear();
+            node.forget();
         }
     }
 

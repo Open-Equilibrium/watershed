@@ -655,6 +655,91 @@ div.page 0 5 400 235
  div.r 5 150 102 90
   div.b 6 155 100 30
   div.c 6 197 100 30
+=== ratio-of-a-column-that-grows 682cc5f6
+# 400
+div.page 0 5 400 1047
+ div.r.held 5 5 102 83
+  div.a 6 16 100 30
+  div.b 6 50 100 30
+ div.r 5 93 102 83
+  div.a 6 104 100 30
+  div.b 6 138 100 30
+ div.r.held.mid 5 181 102 83
+  div.a 6 192 100 30
+  div.b 6 226 100 30
+ div.r.held.end 5 269 102 83
+  div.a 6 280 100 30
+  div.b 6 314 100 30
+ div.r.held.up 5 357 102 83
+  div.a 6 409 100 30
+  div.b 6 362 100 30
+ div.r.held.apart 5 445 102 83
+  div.a 6 456 100 30
+  div.b 6 490 100 30
+ div.r 5 533 102 123
+  div.c 6 534 100 80
+  div.b 6 618 100 30
+ div.r 5 661 102 102
+  div.c 6 662 100 80
+  div.g 6 742 100 20
+ div.r.held 5 768 102 62
+  div.w 6 769 50 30
+   i 6 769 50 15
+  div.w 6 799 50 30
+   i 6 799 50 15
+ div.r 5 835 102 73
+  div 6 836 100 30 | 6 841 20 20, 6 871 20 20, 6 901 20 20, 6 931 20 20
+  div.b 6 870 100 30
+ div.r.row 5 913 102 82
+  div.c 6 914 20 80
+  div.b 26 918 20 30
+  div 46 914 20 30
+   i 46 914 0 0
+ div.r.row 5 1000 102 52
+  div.b 6 1005 20 30
+  div.a 26 1011 20 30
+# 400 2x
+div.page 0 5 400 1047
+ div.r.held 5 5 102 83
+  div.a 6 16 100 30
+  div.b 6 50 100 30
+ div.r 5 93 102 83
+  div.a 6 104 100 30
+  div.b 6 138 100 30
+ div.r.held.mid 5 181 102 83
+  div.a 6 192 100 30
+  div.b 6 226 100 30
+ div.r.held.end 5 269 102 83
+  div.a 6 280 100 30
+  div.b 6 314 100 30
+ div.r.held.up 5 357 102 83
+  div.a 6 409 100 30
+  div.b 6 362 100 30
+ div.r.held.apart 5 445 102 83
+  div.a 6 456 100 30
+  div.b 6 490 100 30
+ div.r 5 533 102 123
+  div.c 6 534 100 80
+  div.b 6 618 100 30
+ div.r 5 661 102 102
+  div.c 6 662 100 80
+  div.g 6 742 100 20
+ div.r.held 5 768 102 62
+  div.w 6 769 50 30
+   i 6 769 50 15
+  div.w 6 799 50 30
+   i 6 799 50 15
+ div.r 5 835 102 73
+  div 6 836 100 30 | 6 841 20 20, 6 871 20 20, 6 901 20 20, 6 931 20 20
+  div.b 6 870 100 30
+ div.r.row 5 913 102 82
+  div.c 6 914 20 80
+  div.b 26 918 20 30
+  div 46 914 20 30
+   i 46 914 0 0
+ div.r.row 5 1000 102 52
+  div.b 6 1005 20 30
+  div.a 26 1011 20 30
 === filled-beside-calculated-edges e54a6ca1
 # 300
 div.page 0 0 300 163

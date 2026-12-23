@@ -151,3 +151,26 @@ fn a_table_of_many_sections_ends() {
     let laid = boxes(Value::Array(nodes), 400.0);
     assert_eq!(laid[1 + 3 * (many - 1)][2], 5.0 * (many - 1) as f32);
 }
+
+#[test]
+fn boxes_as_deep_as_a_view_take_work_that_grows_with_their_number() {
+    let half = json!([0, 50]);
+    let ratio = |display: &str, way: &str| json!({"display": display, "flex-direction": way, "aspect-ratio": 2, "height": half});
+    for style in [
+        json!({"display": "flex", "flex-wrap": "wrap"}),
+        ratio("flex", "column"),
+        ratio("flex", "row"),
+        ratio("block", "row"),
+        ratio("grid", "row"),
+    ] {
+        let leaf = json!({"s": {"height": 5}, "c": []});
+        let pairs = (0..54).map(|at| {
+            let node = json!({"s": style, "c": [2 * at + 1, 2 * at + 2]});
+            [node, leaf.clone()]
+        });
+        let nodes: Vec<Value> = pairs.flatten().chain([leaf.clone()]).collect();
+        let main = std::thread::Builder::new().stack_size(8 << 20);
+        let drawn = main.spawn(move || ends(&json!(nodes)));
+        assert!(drawn.unwrap().join().unwrap(), "{style}");
+    }
+}

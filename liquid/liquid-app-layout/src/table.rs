@@ -476,7 +476,7 @@ impl Pass<'_, '_, '_> {
             let node = self.node_mut(cell.id);
             let style = node.style.clone();
             node.style.padding.top = LengthPercentage::length(padding.top + down.max(0.0));
-            node.cache.clear();
+            node.forget();
             let mut output = self.ask(cell.id, known, space, mode, tall);
             output.size = size;
             let at = Point {
@@ -486,7 +486,7 @@ impl Pass<'_, '_, '_> {
             self.put(cell.id, at, &output, Some(size.width));
             let node = self.node_mut(cell.id);
             node.style = style;
-            node.cache.clear();
+            node.forget();
             output.oof_candidates.translate(at);
             loose[cell.row].append(&mut output.oof_candidates);
         }

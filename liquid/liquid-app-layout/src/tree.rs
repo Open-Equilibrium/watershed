@@ -94,6 +94,7 @@ pub(crate) struct Node {
     pub(crate) children: Vec<usize>,
     pub(crate) parent: Option<usize>,
     pub(crate) cache: Cache,
+    held: Cache,
     pub(crate) layout: Layout,
     pub(crate) inset: [f32; 2],
     pub(crate) legend: Option<usize>,
@@ -136,6 +137,7 @@ impl Node {
             children: Vec::new(),
             parent: None,
             cache: Cache::new(),
+            held: Cache::new(),
             layout: Layout::with_order(0),
             inset: [0.0; 2],
             legend: given
@@ -147,6 +149,18 @@ impl Node {
             grid: DetailedLayoutInfo::None,
             tracks: 0,
         }
+    }
+
+    pub(crate) fn forget(&mut self) {
+        self.cache.clear();
+        self.held.clear();
+    }
+
+    pub(crate) fn views(&mut self) -> Vec<&mut Style> {
+        let seen = self.seen.as_deref_mut();
+        let views = seen.map(|seen| [&mut seen.block, &mut seen.flex, &mut seen.loose]);
+        let own = std::iter::once(&mut self.style);
+        own.chain(views.into_iter().flatten()).collect()
     }
 
     pub(crate) fn seen(&self, view: impl Fn(&Seen) -> &Style) -> &Style {
@@ -233,7 +247,7 @@ impl LayoutTree {
     pub fn mark_dirty(&mut self, index: usize) {
         let mut at = Some(index);
         while let Some(node) = at.and_then(|index| self.nodes.get_mut(index)) {
-            node.cache.clear();
+            node.forget();
             node.unlimited = true;
             at = node.parent;
         }
@@ -273,7 +287,7 @@ impl LayoutTree {
         self.floating = self.nodes.iter().any(floats);
         if self.floating {
             for node in &mut self.nodes {
-                node.cache.clear();
+                node.forget();
             }
         }
         let mut pass = Pass {
@@ -294,7 +308,7 @@ impl LayoutTree {
         }
         if pass.steps > MAX_LAYOUT_STEPS {
             for node in &mut self.nodes {
-                node.cache.clear();
+                node.forget();
             }
             return None;
         }
@@ -493,7 +507,18 @@ impl Pass<'_, '_, '_> {
         }
         let inputs = self.squeezed(id, inputs);
         match self.node(id).ratio {
-            Some(ratio) => self.shaped(id, inputs, block, ratio),
+            Some(ratio) if self.tree.floating && block.is_some() => {
+                self.shaped(id, inputs, block, ratio)
+            }
+            Some(ratio) => {
+                self.node_mut(id).refresh();
+                if let Some(output) = self.node(id).held.get(&inputs) {
+                    return output;
+                }
+                let output = self.shaped(id, inputs, block, ratio);
+                self.node_mut(id).held.store(&inputs, output.clone());
+                output
+            }
             None => self.inside(id, inputs, block),
         }
     }
@@ -863,7 +888,7 @@ impl CacheTree for Pass<'_, '_, '_> {
     }
 
     fn cache_clear(&mut self, id: NodeId) {
-        self.node_mut(id).cache.clear();
+        self.node_mut(id).forget();
     }
 }
 

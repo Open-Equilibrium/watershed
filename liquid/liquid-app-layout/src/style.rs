@@ -22,7 +22,7 @@ pub fn taken<'a>(style: &'a Map<String, Value>, ends: [&str; 2]) -> Vec<Option<&
     let of = |end: &str| {
         let margin = Some(format!("margin-{end}"));
         let edges = [format!("padding-{end}"), format!("border-{end}-width")];
-        let edges = edges.map(|name| Some(name).filter(|_| !bordered));
+        let edges = edges.map(|name| (!bordered).then_some(name));
         [margin]
             .into_iter()
             .chain(edges)
