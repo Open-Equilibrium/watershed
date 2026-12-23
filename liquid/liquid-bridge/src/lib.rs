@@ -17,6 +17,7 @@ pub mod harness;
 mod host_sets;
 mod import;
 mod keys;
+mod life;
 mod linked;
 mod message;
 mod mirror;
@@ -27,6 +28,7 @@ mod state;
 mod stream;
 mod subscriptions;
 mod threads;
+mod wire;
 
 #[cfg(test)]
 mod tests;

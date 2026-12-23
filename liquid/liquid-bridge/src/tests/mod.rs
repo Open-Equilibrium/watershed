@@ -19,6 +19,7 @@ mod host;
 mod hosts;
 mod joined;
 mod linked;
+mod linked_calls;
 mod markdown;
 mod opening;
 mod private_text;

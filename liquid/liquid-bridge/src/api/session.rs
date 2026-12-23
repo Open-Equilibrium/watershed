@@ -39,7 +39,6 @@ use crate::frb_generated::StreamSink;
 use crate::keys::{DeviceTokens, Tokens};
 use crate::linked::Linked;
 use crate::mirror::Mirror;
-use crate::state::locked;
 use crate::stream::{self, Missed, Opened, attach, attach_results, next_item, until_ended};
 use crate::threads;
 use liquid_core::LIQUID_AI;
@@ -817,15 +816,15 @@ impl AgentHost {
             .filter(|listed| !listed.thread.archived)
             .map(|listed| listed.thread.id.clone())
             .collect();
-        let host = match &self.linked {
-            Some(linked) => locked(&linked.link.host).clone(),
-            None => threads::host(),
-        };
-        if let Some(host) = host {
-            let listing = threads::Listing { at, host, live };
-            match &self.linked {
-                Some(linked) => *locked(&linked.link.listed) = Some(listing),
-                None => threads::observe(listing),
+        match &self.linked {
+            Some(linked) => {
+                let host = String::new();
+                linked.link.heard(threads::Listing { at, host, live });
+            }
+            None => {
+                if let Some(host) = threads::host() {
+                    threads::observe(threads::Listing { at, host, live });
+                }
             }
         }
         Ok(listed

@@ -1,22 +1,23 @@
 use std::collections::HashMap;
 use std::ops::{Deref, DerefMut};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::thread::JoinHandle;
 
 use liquid_core::{
-    Actor, AppCall, Applied, BlockId, Changed, Error, Mutation, Origin, Permission, Ran, Request,
-    Workspace,
+    Actor, AppCall, Applied, BlockId, Changed, Error, Lister, Mutation, Origin, Permission, Ran,
+    Request, Workspace,
 };
 
 use crate::api::replica::LiquidWorkspace;
 use crate::api::workspace::BridgeMutation;
 use crate::app_view::{ViewMsg, ViewThread};
 use crate::given::given;
+use crate::linked::Answering;
 use crate::message::message;
 use crate::opening::SessionLock;
 use crate::replica_store::Replica;
 use crate::subscriptions::Subscriptions;
-use crate::threads;
+use crate::threads::{self, Listing};
 
 pub(crate) const STOPPED: &str =
     "the Workspace stopped after an internal error; quit and reopen Liquid";
@@ -30,7 +31,8 @@ pub(crate) struct Inner {
     pub(crate) views: HashMap<BlockId, ViewThread>,
     pub(crate) threads: Vec<JoinHandle<()>>,
     pub(crate) view_owner: HashMap<i64, BlockId>,
-    _lock: Option<SessionLock>,
+    pub(crate) answering: HashMap<String, Arc<Answering>>,
+    lock: Option<SessionLock>,
 }
 
 impl Inner {
@@ -42,7 +44,8 @@ impl Inner {
             views: HashMap::new(),
             threads: Vec::new(),
             view_owner: HashMap::new(),
-            _lock: lock,
+            answering: HashMap::new(),
+            lock,
         }
     }
 
@@ -59,12 +62,41 @@ impl Inner {
     }
 
     pub(crate) fn know_this_computer(&mut self) -> Result<(), Error> {
-        if let Some(host) = threads::host()
-            && self.workspace.local_host(&host)?
-        {
+        threads::host().map_or(Ok(()), |host| self.this_computer_is(&host))
+    }
+
+    pub(crate) fn this_computer_is(&mut self, host: &str) -> Result<(), Error> {
+        if self.workspace.local_host(host)? {
             self.notify(&[Changed::Workspace]);
+            self.answer_held()?;
         }
         Ok(())
+    }
+
+    pub(crate) fn answer_held(&mut self) -> Result<(), Error> {
+        let held = self.workspace.held_links()?;
+        self.answering.retain(|link, answering| {
+            let holds = held.iter().any(|held| held.link == *link);
+            if !holds {
+                answering.end();
+            }
+            holds
+        });
+        Ok(())
+    }
+
+    pub(crate) fn end_unlisted(
+        &mut self,
+        listing: &Listing,
+        lister: Lister<'_>,
+    ) -> Result<(), Error> {
+        let ended = self
+            .workspace
+            .end_ended_agent_grants(listing.at, lister, &listing.live);
+        if !matches!(&ended, Ok(done) if done.is_empty()) {
+            self.notify(&[Changed::Workspace]);
+        }
+        ended.map(drop)
     }
 
     pub(crate) fn settle<T: Settles>(&mut self, outcome: Result<T, Error>) -> Result<T, Error> {
@@ -152,7 +184,27 @@ impl Drop for State<'_> {
     }
 }
 
+#[derive(Clone)]
+pub(crate) struct Door(Weak<Mutex<Inner>>);
+
+impl Door {
+    pub(crate) fn of(state: &Arc<Mutex<Inner>>) -> Self {
+        Self(Arc::downgrade(state))
+    }
+
+    pub(crate) fn open(&self) -> Result<LiquidWorkspace, String> {
+        let state = self.0.upgrade();
+        state
+            .map(LiquidWorkspace::shared)
+            .ok_or_else(|| "The Workspace is closed.".into())
+    }
+}
+
 impl LiquidWorkspace {
+    pub(crate) fn door(&self) -> Door {
+        Door::of(&self.inner)
+    }
+
     pub(crate) fn state(&self) -> Result<State<'_>, String> {
         state_of(&self.inner)
     }
@@ -235,28 +287,15 @@ impl LiquidWorkspace {
             })
         })
     }
-
-    pub(crate) fn apply_as(
-        &self,
-        actor: Actor,
-        origin: Origin,
-        mutation: Mutation,
-    ) -> Result<Applied, String> {
-        self.change(|workspace, _| {
-            workspace.apply(Request {
-                actor,
-                origin,
-                mutation,
-            })
-        })
-        .map_err(message)
-    }
 }
 
 impl Drop for LiquidWorkspace {
     fn drop(&mut self) {
         if !self.owns_threads {
             return;
+        }
+        for (_, answering) in locked(&self.inner).answering.drain() {
+            answering.end();
         }
         self.channel = None;
         let views = locked(&self.inner).take_views();
@@ -277,5 +316,6 @@ impl Drop for LiquidWorkspace {
         }
         let mut inner = locked(&self.inner);
         drop(inner.workspace.replace_store(Replica::Closed));
+        inner.lock = None;
     }
 }

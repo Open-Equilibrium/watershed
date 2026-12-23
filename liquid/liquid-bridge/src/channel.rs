@@ -4,7 +4,7 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{RecvTimeoutError, channel};
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
@@ -12,13 +12,14 @@ use liquid_channel::{
     CLIENT_WAIT, Failure, MAX_CLIENTS, MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES, Request, Response,
     off_path,
 };
-use liquid_core::{Actor, Changed, no_access};
+use liquid_core::{Actor, Lister};
 use rustix::event::{PollFd, PollFlags, poll};
 use serde_json::Value;
 
 use crate::api::replica::LiquidWorkspace;
+use crate::life::Life;
 use crate::linked::Link;
-use crate::state::{Inner, locked, state_of};
+use crate::state::{Door, Inner, State, locked};
 use crate::threads;
 
 const FAILED_WAIT: Duration = Duration::from_millis(20);
@@ -37,7 +38,7 @@ pub(crate) struct Channel {
 }
 
 impl Channel {
-    pub(crate) fn start(path: &Path, state: Weak<Mutex<Inner>>) -> Result<Self, String> {
+    pub(crate) fn start(path: &Path, door: Door) -> Result<Self, String> {
         let folder = path
             .parent()
             .ok_or_else(|| "the channel path has no folder".to_string())?;
@@ -62,7 +63,7 @@ impl Channel {
             return Err(error.to_string());
         }
         let folder = folder.to_path_buf();
-        let accept = std::thread::spawn(move || accept_loop(listener, state, stopped, folder));
+        let accept = std::thread::spawn(move || accept_loop(listener, door, stopped, folder));
         Ok(Self {
             path: path.to_path_buf(),
             stop: Some(stop),
@@ -102,12 +103,7 @@ pub(crate) fn runs_on(mut stopped: &UnixStream, wait: impl Fn() -> rustix::io::R
     !matches!(stopped.read(&mut [0]), Ok(0))
 }
 
-fn accept_loop(
-    listener: UnixListener,
-    state: Weak<Mutex<Inner>>,
-    stopped: UnixStream,
-    folder: PathBuf,
-) {
+fn accept_loop(listener: UnixListener, door: Door, stopped: UnixStream, folder: PathBuf) {
     let clients = Arc::new(AtomicUsize::new(0));
     let mut serving: Vec<(UnixStream, JoinHandle<()>)> = Vec::new();
     while runs_on(&stopped, || until_ready(&listener, &stopped)) {
@@ -129,11 +125,11 @@ fn accept_loop(
                     clients.fetch_sub(1, Ordering::SeqCst);
                     continue;
                 };
-                let state = state.clone();
+                let door = door.clone();
                 let clients = Arc::clone(&clients);
                 let folder = folder.clone();
                 let thread = std::thread::spawn(move || {
-                    serve(&stream, &state, &folder);
+                    serve(&stream, &door, &folder);
                     clients.fetch_sub(1, Ordering::SeqCst);
                 });
                 serving.retain(|(_, thread)| !thread.is_finished());
@@ -149,7 +145,7 @@ fn accept_loop(
     }
 }
 
-fn serve(stream: &UnixStream, state: &Weak<Mutex<Inner>>, folder: &Path) {
+fn serve(stream: &UnixStream, door: &Door, folder: &Path) {
     let _ = stream.set_nonblocking(false);
     let _ = stream.set_read_timeout(Some(CLIENT_WAIT));
     if !owner_only(stream) {
@@ -165,7 +161,7 @@ fn serve(stream: &UnixStream, state: &Weak<Mutex<Inner>>, folder: &Path) {
         call(
             &mut BufReader::new(stream),
             &out,
-            state,
+            door,
             &Caller::Here(folder),
         )
     });
@@ -241,40 +237,31 @@ fn peer_uid(stream: &UnixStream) -> Option<u32> {
 
 pub(crate) enum Caller<'a> {
     Here(&'a Path),
-    Linked { link: &'a Link, thread: &'a str },
+    Linked {
+        link: &'a Link,
+        thread: &'a str,
+        life: &'a Life,
+    },
+}
+
+pub(crate) fn stopped() -> Failure {
+    Failure::new("stopped", "Liquid ended this call. Run the command again.")
 }
 
 impl Caller<'_> {
-    fn actor(&self, inner: &mut Inner, thread: &str) -> Result<Actor, Failure> {
-        let (host, link, listed) = match self {
-            Self::Here(_) => {
+    pub(crate) fn actor(&self, inner: &mut Inner, thread: &str) -> Result<Actor, Failure> {
+        match self {
+            Self::Here(folder) => {
                 let host = threads::host().ok_or_else(|| {
                     Failure::new(
                         "busy",
                         "Liquid is still connecting to this computer's agent host. Try again.",
                     )
                 })?;
-                (host, None, threads::listing())
-            }
-            Self::Linked { link, .. } => {
-                let host = locked(&link.host).clone().ok_or_else(no_access)?;
-                let listed = locked(&link.listed).clone();
-                (host, Some(link.held.link.as_str()), listed)
-            }
-        };
-        inner.know_this_computer()?;
-        if let Some(listed) = listed {
-            let ended =
-                inner
-                    .workspace
-                    .end_ended_agent_grants(listed.at, &listed.host, link, &listed.live);
-            if !matches!(&ended, Ok(done) if done.is_empty()) {
-                inner.notify(&[Changed::Workspace]);
-            }
-            ended?;
-        }
-        match self {
-            Self::Here(folder) => {
+                inner.know_this_computer()?;
+                if let Some(listing) = threads::listing() {
+                    inner.end_unlisted(&listing, Lister::Here(&listing.host))?;
+                }
                 let profile = threads::profile_of(folder, thread);
                 let mut announced = Vec::new();
                 let actor =
@@ -284,9 +271,31 @@ impl Caller<'_> {
                 inner.notify(&announced);
                 actor
             }
-            Self::Linked { link, thread } => {
-                inner.workspace.linked_agent_actor(&link.held.link, thread)
+            Self::Linked { link, thread, life } => {
+                inner.know_this_computer()?;
+                let listed = locked(&link.listed).clone();
+                if let Some(listing) = listed {
+                    inner.end_unlisted(&listing, Lister::Over(&link.held.link))?;
+                }
+                let actor = inner
+                    .workspace
+                    .linked_agent_actor(&link.held.link, thread)?;
+                match life.over() {
+                    true => Err(stopped()),
+                    false => Ok(actor),
+                }
             }
+        }
+    }
+
+    pub(crate) fn refusal(&self, door: &Door, failure: Failure) -> Failure {
+        let known = door.open().and_then(|workspace| {
+            let mut inner = workspace.state()?;
+            Ok(self.actor(&mut inner, "").err())
+        });
+        match known {
+            Ok(Some(known)) if known.code == liquid_core::no_access().code => known,
+            _ => failure,
         }
     }
 }
@@ -294,7 +303,7 @@ impl Caller<'_> {
 pub(crate) fn call<W: Write>(
     reader: &mut dyn BufRead,
     out: &Mutex<W>,
-    state: &Weak<Mutex<Inner>>,
+    door: &Door,
     caller: &Caller<'_>,
 ) -> Result<Value, Failure> {
     let line = read_line(reader)?;
@@ -304,35 +313,29 @@ pub(crate) fn call<W: Write>(
             format!("The request is no JSON object: {error}."),
         )
     })?;
-    let shared = state
-        .upgrade()
-        .ok_or_else(|| Failure::new("closed", "The Workspace is closed."))?;
-    let workspace = LiquidWorkspace::shared(shared);
-    let stopped = |error| Failure::new("stopped", error);
-    let actor = caller.actor(
-        &mut *state_of(&workspace.inner).map_err(stopped)?,
-        &request.thread,
-    )?;
-    let outcome = if request.command == "page import" {
+    let actor = |inner: &mut Inner| caller.actor(inner, &request.thread);
+    if request.command == "page import" {
         let mut out = Lines(out, Vec::new());
-        workspace.import_for(actor, &request.args, reader, &mut out)
-    } else {
-        let mut inner = state_of(&workspace.inner).map_err(stopped)?;
-        let done = inner.workspace.cli(actor, &request.command, request.args);
-        done.map(|(value, changed)| {
-            inner.notify(&changed);
-            inner.release_unfollowed();
-            value
-        })
-    };
-    match caller {
-        Caller::Linked { link, thread } if outcome.is_err() => {
-            let mut inner = state_of(&workspace.inner).map_err(stopped)?;
-            let known = inner.workspace.linked_agent_actor(&link.held.link, thread);
-            known.and(outcome)
-        }
-        _ => outcome,
+        return door.import_for(&actor, &request.args, reader, &mut out);
     }
+    let workspace = opened(door)?;
+    let mut inner = state(&workspace)?;
+    let actor = actor(&mut inner)?;
+    let done = inner.workspace.cli(actor, &request.command, request.args);
+    done.map(|(value, changed)| {
+        inner.notify(&changed);
+        inner.release_unfollowed();
+        value
+    })
+}
+
+pub(crate) fn opened(door: &Door) -> Result<LiquidWorkspace, Failure> {
+    door.open().map_err(|error| Failure::new("closed", error))
+}
+
+pub(crate) fn state(workspace: &LiquidWorkspace) -> Result<State<'_>, Failure> {
+    let state = workspace.state();
+    state.map_err(|error| Failure::new("stopped", error))
 }
 
 pub(crate) fn read_line(reader: &mut dyn BufRead) -> Result<Vec<u8>, Failure> {
@@ -377,7 +380,7 @@ pub(crate) fn answer(out: &mut dyn Write, outcome: &Result<Value, Failure>) -> s
 impl LiquidWorkspace {
     pub(crate) fn serve(&mut self, path: &Path) -> Result<(), String> {
         self.registry = Some(threads::folder_of(path));
-        self.channel = Some(Channel::start(path, Arc::downgrade(&self.inner))?);
+        self.channel = Some(Channel::start(path, self.door())?);
         Ok(())
     }
 }

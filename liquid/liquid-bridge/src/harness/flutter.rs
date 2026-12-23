@@ -138,8 +138,12 @@ fn ask(port: i64, asked: &[u8]) -> Result<Value, String> {
             link: text("over").ok_or("no link")?.to_owned(),
         };
         return linking(&workspace, |known| {
-            known.link_host(host, &held, text("liq"))
+            known.link_host(host, &held, text("name").unwrap_or(host), text("liq"))
         });
+    }
+    if let Some(host) = asked.remove("here") {
+        let host = host.as_str().ok_or("no host")?;
+        return linking(&workspace, |known| known.local_host(host));
     }
     if let Some(link) = asked.remove("unlinks") {
         let link = link.as_str().ok_or("no link")?;
@@ -150,7 +154,8 @@ fn ask(port: i64, asked: &[u8]) -> Result<Value, String> {
         .map(serde_json::from_value)
         .ok_or("neither person nor agent")?
         .map_err(|error| error.to_string())?;
-    if let Some(link) = asked.get("over").and_then(Value::as_str) {
+    if let Some(link) = asked.get("over") {
+        let link = link.as_str().ok_or("no link")?;
         return agent(&workspace, request, |known, thread, _| {
             known.linked_agent_actor(link, thread)
         })

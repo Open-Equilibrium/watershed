@@ -80,6 +80,10 @@ impl Deref for Space {
 impl Space {
     pub(super) fn new(name: &str) -> Self {
         let (folder, workspace) = open(name);
+        Self::filled(folder, workspace)
+    }
+
+    pub(super) fn filled(folder: Folder, workspace: LiquidWorkspace) -> Self {
         let area = workspace.make(mutation!(CreateArea, text = "Trips"));
         let area = area.area.unwrap();
         let page = workspace.make(mutation!(CreatePage, area = &area, text = "Lisbon"));

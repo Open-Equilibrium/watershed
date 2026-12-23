@@ -1,19 +1,20 @@
 use std::collections::{HashMap, VecDeque};
 use std::io::{BufReader, Error, ErrorKind, Read, Write};
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use liquid_channel::Failure;
-use liquid_core::HeldLink;
+use liquid_core::{HeldLink, Lister};
 use meta_harness_core::DeviceCall;
-use meta_harness_core::remote::{DeviceReader, DeviceWriter, Host};
-use tokio::sync::{OwnedSemaphorePermit, Semaphore, watch};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 use crate::api::session::RUNTIME;
-use crate::channel::{self, Caller, SIGN_OF_LIFE};
-use crate::state::{Inner, locked};
-use crate::stream::{self, Generation};
-use crate::threads::Listing;
+use crate::channel::{self, Caller, SIGN_OF_LIFE, stopped};
+use crate::life::{Calls, Life};
+use crate::state::{Door, Inner, locked};
+use crate::stream;
+use crate::threads::{self, Listing};
+use crate::wire::Wire;
 
 const SERVED: usize = 2;
 const OPEN: usize = 8;
@@ -21,8 +22,9 @@ const PER_MINUTE: usize = 120;
 const MINUTE: Duration = Duration::from_secs(60);
 const SILENCE: Duration = Duration::from_secs(40);
 const PAUSE: Duration = Duration::from_secs(1);
+const LAST_WORDS: Duration = Duration::from_secs(2);
 
-static LIMITS: Mutex<Option<HashMap<String, Arc<Limits>>>> = Mutex::new(None);
+pub(crate) static LIMITS: Mutex<Option<HashMap<String, Arc<Limits>>>> = Mutex::new(None);
 
 pub(crate) struct Limits {
     served: Semaphore,
@@ -39,11 +41,18 @@ impl Limits {
         }
     }
 
-    fn of(link: &str) -> Arc<Self> {
+    pub(crate) fn of(link: &str) -> Arc<Self> {
         let mut known = locked(&LIMITS);
         let known = known.get_or_insert_default();
+        let now = Instant::now();
+        known.retain(|_, limits| Arc::strong_count(limits) > 1 || !limits.idle(now));
         let limits = known.entry(link.to_owned());
         Arc::clone(limits.or_insert_with(|| Arc::new(Self::new())))
+    }
+
+    fn idle(&self, now: Instant) -> bool {
+        let newest = locked(&self.recent).back().copied();
+        newest.is_none_or(|at| now.duration_since(at) >= MINUTE)
     }
 
     pub(crate) fn admit(&self, now: Instant) -> Result<(), Failure> {
@@ -69,14 +78,45 @@ impl Limits {
 
 pub(crate) struct Link {
     pub(crate) held: HeldLink,
-    pub(crate) host: Mutex<Option<String>>,
     pub(crate) listed: Mutex<Option<Listing>>,
     limits: Arc<Limits>,
+    answering: Mutex<Option<Arc<Answering>>>,
+}
+
+pub(crate) struct Answering {
+    calls: Calls,
+    door: Door,
+}
+
+impl Answering {
+    pub(crate) fn end(&self) {
+        self.calls.end();
+    }
+}
+
+impl Link {
+    pub(crate) fn heard(&self, listing: Listing) {
+        {
+            let mut listed = locked(&self.listed);
+            if listed.as_ref().is_none_or(|known| known.at <= listing.at) {
+                *listed = Some(listing.clone());
+            }
+        }
+        let answering = locked(&self.answering).clone();
+        let Some(answering) = answering.filter(|answering| !answering.calls.life.over()) else {
+            return;
+        };
+        if let Ok(workspace) = answering.door.open()
+            && let Ok(mut inner) = workspace.state()
+        {
+            let _ = inner.end_unlisted(&listing, Lister::Over(&self.held.link));
+        }
+        answering.calls.end_unlisted(&listing);
+    }
 }
 
 pub(crate) struct Linked {
     pub(crate) link: Arc<Link>,
-    answering: Generation,
 }
 
 impl Linked {
@@ -89,92 +129,120 @@ impl Linked {
                     address: address.to_owned(),
                     link,
                 },
-                host: Mutex::default(),
                 listed: Mutex::default(),
+                answering: Mutex::default(),
             }),
-            answering: Generation::default(),
         }
     }
 
-    pub(crate) fn answer(
-        &self,
-        host: Host,
-        state: Weak<Mutex<Inner>>,
-        mut open: watch::Receiver<()>,
-    ) {
-        let mut ended = self.answering.replace();
-        let link = Arc::clone(&self.link);
-        RUNTIME.spawn(async move {
-            tokio::select! {
-                _ = open.changed() => {}
-                () = listen(&host, &link, &state, &mut ended) => {}
-            }
+    pub(crate) fn answer(&self, wire: impl Wire, door: Door, inner: &mut Inner) {
+        self.stop();
+        let answering = Arc::new(Answering {
+            calls: Calls::new(),
+            door,
         });
+        *locked(&self.link.answering) = Some(Arc::clone(&answering));
+        let link = self.link.held.link.clone();
+        if let Some(earlier) = inner.answering.insert(link, Arc::clone(&answering)) {
+            earlier.end();
+        }
+        RUNTIME.spawn(listen(wire, Arc::clone(&self.link), answering));
     }
 
     pub(crate) fn stop(&self) {
-        self.answering.stop();
+        if let Some(answering) = locked(&self.link.answering).take() {
+            answering.end();
+        }
     }
 }
 
-async fn listen(
-    host: &Host,
-    link: &Arc<Link>,
-    state: &Weak<Mutex<Inner>>,
-    ended: &mut watch::Receiver<u64>,
-) {
-    while let Some(Ok(mut calls)) = stream::reconnect(ended, || host.device_calls()).await {
-        loop {
-            match stream::until_ended(ended, calls.recv()).await {
-                None => return,
-                Some(Ok(Some(call))) => {
-                    let place = Arc::clone(&link.limits.open).acquire_owned();
-                    let Some(Ok(place)) = stream::until_ended(ended, place).await else {
-                        return;
-                    };
-                    let (host, link, state) = (host.clone(), Arc::clone(link), state.clone());
-                    tokio::spawn(serve(host, link, state, call, place));
-                }
-                Some(Ok(None) | Err(_)) => break,
+impl Drop for Linked {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+
+async fn listen<W: Wire>(wire: W, link: Arc<Link>, answering: Arc<Answering>) {
+    let life = &answering.calls.life;
+    let mut ended = life.follow();
+    while !life.over()
+        && let Some(Ok(mut calls)) = stream::reconnect(&mut ended, || wire.calls()).await
+    {
+        while let Some(Ok(Some(call))) = life.during(W::next(&mut calls)).await {
+            let Some(call_life) = answering.calls.accept(&call.thread, threads::now_ms()) else {
+                return;
+            };
+            let place = Arc::clone(&link.limits.open).acquire_owned();
+            if let Some(Ok(place)) = call_life.during(place).await {
+                let served = Served {
+                    link: Arc::clone(&link),
+                    door: answering.door.clone(),
+                    call,
+                    life: call_life,
+                    place,
+                };
+                tokio::spawn(served.over(wire.clone()));
             }
         }
-        let pause = tokio::time::sleep(PAUSE);
-        if stream::until_ended(ended, pause).await.is_none() {
+        if life.during(tokio::time::sleep(PAUSE)).await.is_none() {
             return;
         }
     }
 }
 
-async fn serve(
-    host: Host,
+struct Served {
     link: Arc<Link>,
-    state: Weak<Mutex<Inner>>,
+    door: Door,
     call: DeviceCall,
+    life: Life,
     place: OwnedSemaphorePermit,
-) {
-    let admitted = link.limits.admit(Instant::now());
-    let Ok(line) = host.take_device_call(&call.connection).await else {
-        return;
-    };
-    let (reader, writer) = line.split();
-    tokio::task::spawn_blocking(move || {
+}
+
+impl Served {
+    async fn over<W: Wire>(self, wire: W) {
+        let admitted = self.link.limits.admit(Instant::now());
+        let line = wire.take(&self.call.connection);
+        let Some(Ok((reader, writer))) = self.life.during(line).await else {
+            return;
+        };
+        tokio::task::spawn_blocking(move || self.serve::<W>(reader, writer, admitted));
+    }
+
+    fn serve<W: Wire>(self, reader: W::Reader, writer: W::Writer, admitted: Result<(), Failure>) {
+        let Self {
+            link,
+            door,
+            call,
+            life,
+            place,
+        } = self;
         let _place = place;
-        let mut reader = BufReader::new(Incoming {
+        let mut reader = BufReader::new(Incoming::<W> {
             line: reader,
+            life: life.clone(),
             part: Vec::new(),
             at: 0,
         });
-        let out = Mutex::new(Outgoing(writer));
+        let out = Mutex::new(Outgoing::<W> {
+            line: writer,
+            life: life.clone(),
+            until: None,
+        });
+        let caller = Caller::Linked {
+            link: &link,
+            thread: &call.thread,
+            life: &life,
+        };
         channel::answered(&out, SIGN_OF_LIFE, || {
             admitted?;
-            let _turn = RUNTIME.block_on(link.limits.served.acquire());
-            let caller = Caller::Linked {
-                link: &link,
-                thread: &call.thread,
-            };
-            channel::call(&mut reader, &out, &state, &caller)
+            let turn = RUNTIME.block_on(life.during(link.limits.served.acquire()));
+            match turn {
+                None => Err(stopped()),
+                Some(_turn) => channel::call(&mut reader, &out, &door, &caller),
+            }
+            .map_err(|failure| caller.refusal(&door, failure))
         });
-    });
+    }
 }
 
 fn lost(error: impl std::fmt::Display) -> Error {
@@ -185,17 +253,23 @@ fn silent(_: tokio::time::error::Elapsed) -> Error {
     Error::new(ErrorKind::TimedOut, "the agent host fell silent")
 }
 
-struct Incoming {
-    line: DeviceReader,
+fn ended() -> Error {
+    Error::new(ErrorKind::ConnectionAborted, "the call was ended")
+}
+
+struct Incoming<W: Wire> {
+    line: W::Reader,
+    life: Life,
     part: Vec<u8>,
     at: usize,
 }
 
-impl Read for Incoming {
+impl<W: Wire> Read for Incoming<W> {
     fn read(&mut self, into: &mut [u8]) -> std::io::Result<usize> {
         while self.at == self.part.len() {
-            let next = async { tokio::time::timeout(SILENCE, self.line.read()).await };
-            match RUNTIME.block_on(next).map_err(silent)?.map_err(lost)? {
+            let next = async { tokio::time::timeout(SILENCE, W::read(&mut self.line)).await };
+            let next = RUNTIME.block_on(self.life.during(next)).ok_or_else(ended)?;
+            match next.map_err(silent)?.map_err(lost)? {
                 Some(part) => (self.part, self.at) = (part, 0),
                 None => return Ok(0),
             }
@@ -206,13 +280,30 @@ impl Read for Incoming {
     }
 }
 
-struct Outgoing(DeviceWriter);
+struct Outgoing<W: Wire> {
+    line: W::Writer,
+    life: Life,
+    until: Option<tokio::time::Instant>,
+}
 
-impl Write for Outgoing {
+impl<W: Wire> Write for Outgoing<W> {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
         let part = &bytes[..bytes.len().min(64 * 1024)];
-        let written = async { tokio::time::timeout(SILENCE, self.0.write(part)).await };
-        RUNTIME.block_on(written).map_err(silent)?.map_err(lost)?;
+        let (life, until) = (&self.life, &mut self.until);
+        let over = async {
+            life.ended().await;
+            let end = until.get_or_insert_with(|| tokio::time::Instant::now() + LAST_WORDS);
+            tokio::time::sleep_until(*end).await;
+        };
+        let line = &mut self.line;
+        let written = RUNTIME.block_on(async {
+            tokio::select! {
+                biased;
+                written = tokio::time::timeout(SILENCE, W::write(line, part)) => Some(written),
+                () = over => None,
+            }
+        });
+        written.ok_or_else(ended)?.map_err(silent)?.map_err(lost)?;
         Ok(part.len())
     }
 

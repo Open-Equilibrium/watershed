@@ -48,6 +48,8 @@ mirrors! {
         title,
         to,
         thread,
+        over,
+        held,
         state: match &start.state {
             StartState::Asked => BridgeStartState::Asked,
             StartState::Ready => BridgeStartState::Ready,

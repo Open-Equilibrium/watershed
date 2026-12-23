@@ -1,10 +1,11 @@
 use liquid_core::{
     Actor, AgentGrant, AgentProfileId, AppAction, AppConnection, AppDraft, AppEntry, AppSummary,
     AppVersion, Applied, Area, BlockKind, ChangeKind, Created, Dependent, DraftChange, GrantState,
-    IdOffer, PageEntry, Proposal, RoleId, RowPlace, TableEntry, TextStyle, Tile, View,
+    IdOffer, LinkedHost, PageEntry, Proposal, RoleId, RowPlace, TableEntry, TextStyle, Tile, View,
 };
 
 use super::{Mirror, mirrors, same_fields, same_kinds};
+use crate::api::hosts::BridgeLinkedHost;
 use crate::api::role::BridgeAgentRole;
 use crate::api::workspace::{
     BridgeAgentGrant, BridgeApp, BridgeAppAction, BridgeAppChange, BridgeAppChangeKind,
@@ -34,6 +35,7 @@ fn agent_host(actor: &Actor) -> Option<String> {
 mirrors! {
     (area: Area) -> BridgeArea { id, name }
     (page: PageEntry) -> BridgePage { id, parent, title, icon, template, protected }
+    (host: LinkedHost) -> BridgeLinkedHost { id, name, address, linked }
     (table: TableEntry) -> BridgeTable { id, area, name, icon, protected, template }
     (view: View) -> BridgeView {
         kind_name: match &view.kind {

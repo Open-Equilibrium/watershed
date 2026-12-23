@@ -136,8 +136,8 @@ fn records_sent_over_an_import_limit_are_refused_naming_it_and_keep_no_image() {
             .map(|(header, body)| format!("{header}\n{body}"))
             .collect();
         let under = json!({"under": space.page});
-        let refused = space.import_within(
-            Actor::Person(owner),
+        let refused = space.door().import_within(
+            &|_| Ok(Actor::Person(owner.clone())),
             &under,
             &mut sent.as_bytes(),
             &mut Vec::new(),

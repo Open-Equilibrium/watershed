@@ -33,7 +33,6 @@ pub struct LiquidWorkspace {
     pub(crate) liq_notice: Option<String>,
     pub(crate) registry: Option<PathBuf>,
     pub(crate) owns_threads: bool,
-    pub(crate) open: tokio::sync::watch::Sender<()>,
 }
 
 impl LiquidWorkspace {

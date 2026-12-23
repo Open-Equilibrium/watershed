@@ -26,7 +26,8 @@ use crate::api::thread_tools::{BridgeSetChoice, BridgeToolChanges};
 use crate::api::workspace::BridgeGrantState;
 use crate::channel::answered;
 use crate::keys::Tokens;
-use crate::linked::Limits;
+use crate::linked::{LIMITS, Limits};
+use crate::state::locked;
 use crate::threads;
 
 struct Device {
@@ -45,7 +46,7 @@ impl Device {
         let host = AgentHost::connect_remote_with(&tokens, &remote.url).unwrap();
         let space = Space::new(&format!("linked-{name}"));
         assert_eq!(
-            space.answer_host_with(&tokens, &host),
+            space.answer_host_with(&tokens, &host, "Build server"),
             Ok(BridgeHostAccess::Ready)
         );
         let id = host.environment_id().unwrap();
@@ -92,11 +93,18 @@ impl Device {
             .unwrap();
         let start = space.starts().unwrap().remove(0).id;
         space.confirm_starts(vec![start.clone()], vec![]).unwrap();
-        let order = space.start_order(start.clone()).unwrap().unwrap();
+        let over = self.host.pairing();
+        let order = space
+            .start_order(start.clone(), over.clone())
+            .unwrap()
+            .unwrap();
         assert!(order.calls && order.message.contains("help workspace"));
         let thread = self.begun(&root, number, order.message);
-        assert_eq!(space.send_start(start.clone(), thread.clone()), Ok(true));
-        assert!(space.accept_start(start).unwrap().is_some());
+        assert_eq!(
+            space.send_start(start.clone(), thread.clone(), over.clone()),
+            Ok(true)
+        );
+        assert!(space.accept_start(start, over).unwrap().is_some());
         thread
     }
 
@@ -126,6 +134,14 @@ impl Device {
 
     fn rows(&self) -> usize {
         self.space.find(query!(Rows, block = &self.table)).count as usize
+    }
+
+    fn content(&self) -> (usize, usize) {
+        let pages = self
+            .space
+            .find(query!(Pages, area = &self.space.area))
+            .pages;
+        (self.rows(), pages.len())
     }
 
     fn grant(&self) -> BridgeGrantState {
@@ -212,6 +228,7 @@ fn a_thread_without_a_grant_hears_the_same_as_one_whose_grant_ended() {
     let bare = device.begun(&root, 1, "hello".into());
     let refused = adds_a_row(&remote, &bare).unwrap_err();
     assert_eq!(refused.code, "no_access");
+    assert_eq!(device.content(), (0, 1));
     assert!(
         device
             .space
@@ -238,6 +255,7 @@ fn a_thread_without_a_grant_hears_the_same_as_one_whose_grant_ended() {
         "revoked during a call"
     );
     assert_eq!(adds_a_row(&remote, &thread).unwrap_err(), refused);
+    assert_eq!(device.content(), (1, 1));
 
     let thread = device.started(&remote, 3);
     adds_a_row(&remote, &thread).unwrap();
@@ -246,7 +264,7 @@ fn a_thread_without_a_grant_hears_the_same_as_one_whose_grant_ended() {
         .space
         .unlink_forgotten_hosts_with(&device.tokens)
         .unwrap();
-    assert_eq!(adds_a_row(&remote, &thread).unwrap_err(), refused);
+    until(|| Liq::open(&remote, &thread).err() == Some(DeviceCallRefusal::Away));
     stop(remote.service);
 }
 
@@ -258,7 +276,9 @@ fn a_second_link_to_a_known_host_and_a_closed_workspace_answer_nothing() {
     let code = remote.code(ClientKind::Device);
     pair_with(&device.tokens, &again, &code, "liquid-again").unwrap();
     let host = AgentHost::connect_remote_with(&device.tokens, &again).unwrap();
-    let answers = device.space.answer_host_with(&device.tokens, &host);
+    let answers = device
+        .space
+        .answer_host_with(&device.tokens, &host, "Build server");
     assert_eq!(answers, Ok(BridgeHostAccess::Refused));
 
     let thread = device.started(&remote, 1);
@@ -321,6 +341,19 @@ fn an_agent_host_makes_at_most_120_calls_a_minute() {
     let refused = limits.admit(later).unwrap_err();
     assert_eq!((&*refused.code, refused.limit), ("busy", Some(120)));
     limits.admit(start + Duration::from_secs(60)).unwrap();
+}
+
+#[test]
+fn a_pairing_nobody_holds_is_forgotten_once_its_minute_is_over() {
+    let held = Limits::of("a held pairing");
+    let spent = Limits::of("a spent pairing");
+    spent.admit(Instant::now()).unwrap();
+    drop((spent, Limits::of("an idle pairing")));
+    let next = Limits::of("the next pairing");
+    let known = |link| locked(&LIMITS).as_ref().unwrap().contains_key(link);
+    assert!(known("a held pairing") && known("a spent pairing"));
+    assert!(!known("an idle pairing"));
+    drop((held, next));
 }
 
 #[test]

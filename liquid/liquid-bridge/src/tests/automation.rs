@@ -463,7 +463,7 @@ fn a_row_is_assigned_once_the_host_took_it() {
         (&start.row, &start.thread, &start.refused),
         (&row, &None, &None)
     );
-    let order = space.start_order(start.id.clone()).unwrap().unwrap();
+    let order = space.start_order(start.id.clone(), None).unwrap().unwrap();
     assert_eq!((order.stale, order.previous), (None, None));
     assert!(order.message.ends_with("Task\nFix the ticket"));
     space
@@ -483,19 +483,22 @@ fn a_row_is_assigned_once_the_host_took_it() {
         (BridgeStartState::Ready, None)
     );
     let id = || start.id.clone();
-    assert_eq!(space.send_start(id(), "thread-6".into()), Ok(true));
-    assert_eq!(space.send_start(id(), "thread-7".into()), Ok(false));
+    assert_eq!(space.send_start(id(), "thread-6".into(), None), Ok(true));
+    assert_eq!(space.send_start(id(), "thread-7".into(), None), Ok(false));
     assert_eq!(space.unsend_start(id(), "thread-6".into()), Ok(true));
-    assert_eq!(space.send_start(id(), "thread-7".into()), Ok(true));
-    let ran = space.accept_start(start.id.clone()).unwrap().unwrap();
+    assert_eq!(space.send_start(id(), "thread-7".into(), None), Ok(true));
+    let ran = space.accept_start(start.id.clone(), None).unwrap().unwrap();
     assert_eq!((ran.failure, ran.action.is_some()), (None, true));
     assert!(space.starts().unwrap().is_empty());
     let found = space.row_of_thread("studio".into(), "thread-7".into());
     assert_eq!(found.unwrap().unwrap().row, row);
     let last = space.find(query!(Automations)).automations.remove(0).last;
     assert_eq!(last.unwrap().assigned, 1);
-    assert_eq!(space.accept_start(start.id.clone()), Ok(None));
-    assert_eq!(space.send_start(start.id, "thread-8".into()), Ok(false));
+    assert_eq!(space.accept_start(start.id.clone(), None), Ok(None));
+    assert_eq!(
+        space.send_start(start.id, "thread-8".into(), None),
+        Ok(false)
+    );
 }
 
 #[test]
