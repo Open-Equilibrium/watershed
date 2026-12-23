@@ -53,7 +53,7 @@ class PromptFormatter({
     EditableTextState? editor,
     SelectionChangedCause cause,
   ) async {
-    if (editor == null || !editor.pasteEnabled) return;
+    if (editor == null || editor.widget.readOnly) return;
     final copied = await Clipboard.getData(Clipboard.kTextPlain);
     if (copied?.text == null || !editor.mounted) return;
     final kept = withoutKeys(copied!.text!);

@@ -27,7 +27,7 @@ Future<void> pasteInto(
     SystemChannels.platform,
     (call) async => switch (call.method) {
       'Clipboard.getData' => {'text': text},
-      'Clipboard.hasStrings' => {'value': true},
+      'Clipboard.hasStrings' => {'value': fromMenu},
       _ => null,
     },
   );
