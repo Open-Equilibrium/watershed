@@ -7,6 +7,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
 
 import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/calculation.dart';
+import 'package:liquid/src/rust/api/cells.dart';
 import 'package:liquid/src/rust/api/chart.dart';
 import 'package:liquid/src/rust/api/conversation.dart';
 import 'package:liquid/src/rust/api/database.dart';
@@ -213,6 +214,28 @@ class FakeWorkspace() implements LiquidWorkspace {
     final applied = await _apply(mutation);
     await answered?.future;
     return applied;
+  }
+
+  @override
+  bool holdsCells({required BridgeClipboard clipboard}) => false;
+
+  @override
+  Future<BridgeNewField> addFoundField({required String table}) async {
+    final name = 'Column ${databases[table]!.fields.length + 1}';
+    final added = await apply(
+      mutation: mutation(
+        .addField,
+        block: table,
+        text: name,
+        fieldKind: .text,
+        last: true,
+      ),
+    );
+    _setFields(table, [
+      for (final field in databases[table]!.fields)
+        field.id == added.field ? changedField(field, found: true) : field,
+    ]);
+    return BridgeNewField(field: added.field!, name: name);
   }
 
   final automations = <BridgeWorkspaceAutomation>[];

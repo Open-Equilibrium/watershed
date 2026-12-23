@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/database.dart';
@@ -25,9 +26,22 @@ void _adding() {
   final ofEpics = find.byKey(const Key('add field')).last;
   final prefix = inside(panel, find.byKey(const Key('id prefix')));
 
-  Future<void> choose(WidgetTester tester, Finder add) async {
+  final menu = find.byKey(const Key('field menu'));
+
+  Future<void> openKinds(WidgetTester tester, Finder add) async {
     await tap(tester, add);
-    await tap(tester, inside(panel, find.text('ID')));
+    await key(tester, .escape);
+    await tap(
+      tester,
+      find.textContaining('Column '),
+      buttons: kSecondaryButton,
+    );
+    await tap(tester, inside(menu, find.byKey(const Key('field kind'))));
+  }
+
+  Future<void> choose(WidgetTester tester, Finder add) async {
+    await openKinds(tester, add);
+    await tap(tester, inside(menu, find.text('ID')));
   }
 
   testWidgets('adding an ID asks for its prefix, says when it is taken, puts '
@@ -69,9 +83,9 @@ void _adding() {
       ),
     );
 
-    await tap(tester, ofEpics);
-    expectOne(inside(panel, find.text('Checkbox')));
-    expectNone(inside(panel, find.text('ID')));
+    await openKinds(tester, ofEpics);
+    expectOne(inside(menu, find.text('Checkbox')));
+    expectNone(inside(menu, find.text('ID')));
   });
 
   testWidgets('a column of keys is offered and says what every row gets', (

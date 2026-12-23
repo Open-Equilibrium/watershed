@@ -24,6 +24,9 @@ BridgeCell filesValue(List<BridgeMedia> files) => _cell(.files, files: files);
 BridgeCell optionsValue(List<String> options) =>
     options.isEmpty ? emptyValue : _cell(.options, options: options);
 
+BridgeCell linksValue(List<BridgeLinkedRow> links) =>
+    _cell(.links, links: links);
+
 List<String> heldValues(BridgeCell? cell) => switch (cell?.kind) {
   .select => [?cell!.text],
   .options => cell!.options,

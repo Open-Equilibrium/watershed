@@ -640,6 +640,7 @@ BridgeField changedField(
   BridgeNumberFormat? format,
   String? prefix,
   bool? several,
+  bool? found,
 }) => BridgeField(
   id: field.id,
   name: name ?? field.name,
@@ -650,6 +651,7 @@ BridgeField changedField(
   link: field.link,
   prefix: prefix ?? field.prefix,
   several: several ?? field.several,
+  found: found ?? field.found,
 );
 
 BridgeCell idCell(String prefix, int number, {bool shared = false}) =>

@@ -16,8 +16,6 @@ void main() {
   List<BridgeField> shownFields() =>
       kit.core.database(kit.views.single.block).fields;
 
-  Future<void> openPanel(WidgetTester tester) => tap(tester, addField);
-
   List<Completer<void>> holdDatabaseReads() {
     kit.core.deferredKinds = {.database};
     return kit.core.deferred = [];
@@ -81,10 +79,10 @@ void main() {
       expect(tester.takeException(), isNull);
       expectOne(kit.inTable(find.text('Expenses')));
       expectOne(kit.inTable(find.text('2 rows')));
-      await openPanel(tester);
+      await tap(tester, addField);
       await key(tester, .enter);
-      expect(kit.applied(.addField).single.last, isTrue);
-      expectOne(kit.inTable(find.text('Text')));
+      expect(shownFields(), hasLength(1));
+      expectOne(kit.inTable(find.text('Column 1')));
     },
   );
 
@@ -95,7 +93,7 @@ void main() {
       final table = kit.views.single.block;
       final reads = holdDatabaseReads();
       Future<void> add() async {
-        await openPanel(tester);
+        await tap(tester, addField);
         await key(tester, .enter);
       }
 

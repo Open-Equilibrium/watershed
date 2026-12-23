@@ -170,6 +170,7 @@ class RowHandles({
   required final Future<void> Function(String? after) insert,
   required final Future<void> Function(String row) remove,
   required final void Function(String row, {bool aside}) open,
+  required final void Function(String row) select,
 }) extends ChangeNotifier {
   final handle = OverlayPortalController();
   final handleAnchor = LayerLink();
@@ -223,6 +224,11 @@ class RowHandles({
   }
 
   void toggleMenu() {
+    if (HardwareKeyboard.instance.isShiftPressed) {
+      closeMenu();
+      if (handleRow case final row?) select(row);
+      return;
+    }
     if (menuRow != null) return closeMenu();
     menuRow = handleRow;
     _menuAt = handleRow == null ? null : indexOf(handleRow!);

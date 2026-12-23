@@ -1,0 +1,256 @@
+part of 'table_block.dart';
+
+typedef _FoundNote = ({
+  String field,
+  BridgeFieldKind kind,
+  String from,
+  bool first,
+});
+
+extension _TableBlockNewField on _TableBlockState {
+  Future<void> _addField() async {
+    if (_overTables) return _openFields();
+    _fieldMenus.close();
+    _endNaming();
+    if (_cells.editing && !_cells.commit(stay: false)) return;
+    _cells.clear();
+    final BridgeNewField added;
+    try {
+      added = await _state.direct(
+        (workspace) => workspace.addFoundField(table: _block),
+        (_) => null,
+      );
+    } on Object catch (error) {
+      return _state.report('Liquid did not add a field: $error');
+    }
+    if (!mounted) return;
+    _naming = added.field;
+    _newName.clear();
+    _newNameFocus.requestFocus();
+    if (_database?.fields.any((field) => field.id == added.field) ?? false) {
+      _update(() => _toLastField = true);
+    } else {
+      _fieldAdded = added.field;
+      _readsAtFieldAdd = _reads;
+      unawaited(_read());
+    }
+  }
+
+  void _endNaming({bool drop = false}) {
+    final field = _naming;
+    if (field == null) return;
+    _naming = null;
+    final name = _newName.text.trim();
+    if (!drop && name.isNotEmpty) {
+      unawaited(
+        _writeField(_table.change(.renameField, field: field, text: name)),
+      );
+    }
+    if (mounted) _update(() {});
+  }
+
+  void _newNameFocused() {
+    if (!_newNameFocus.hasFocus) _endNaming();
+  }
+
+  KeyEventResult _newNameKey(FocusNode _, KeyEvent event) {
+    final field = _naming;
+    if (event is KeyUpEvent ||
+        field == null ||
+        !_newName.value.composing.isCollapsed) {
+      return .ignored;
+    }
+    switch (event.logicalKey) {
+      case .enter || .numpadEnter || .arrowDown || .tab:
+        _endNaming();
+        final at = _fields.indexWhere((shown) => shown.id == field);
+        if (at >= 0 && (_rows.count ?? 0) > 0) _cells.select(0, at);
+      case .escape:
+        _endNaming(drop: true);
+      default:
+        return .ignored;
+    }
+    _cells.cellsFocus.requestFocus();
+    return .handled;
+  }
+
+  Widget _newNameField() {
+    final ws = context.ws;
+    return Align(
+      alignment: .centerLeft,
+      child: Semantics(
+        label: 'Field name',
+        child: TextField(
+          key: const Key('new field name'),
+          controller: _newName,
+          focusNode: _newNameFocus,
+          style: compactStyle(ws.text),
+          decoration: .collapsed(
+            hintText: 'Field name',
+            hintStyle: TextStyle(color: ws.textFaint),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _typeFound(BridgeRow row, BridgeField field, String text) async {
+    final typed = await _state.direct(
+      (workspace) => workspace.typeFound(
+        typed: BridgeTypedCell(
+          table: row.table ?? _block,
+          row: row.id,
+          field: field.id,
+          text: text,
+        ),
+        region: _region,
+      ),
+      (typed) => typed.applied,
+    );
+    if (!mounted || !typed.first && typed.turned == null) return;
+    _update(
+      () => _foundNote = (
+        field: field.id,
+        kind: typed.turned ?? field.kind,
+        from: text.trim(),
+        first: typed.first,
+      ),
+    );
+  }
+
+  Widget _foundChip() {
+    final note = _foundNote;
+    final field = _database?.fields.byId(note?.field);
+    if (note == null || field == null || field.kind != note.kind) {
+      return const SizedBox.shrink();
+    }
+    final ws = context.ws;
+    final kind = switch (note.kind) {
+      .text => 'Text',
+      final kind => 'a ${fieldKindName(kind)}',
+    };
+    final from = note.from.length > 40
+        ? '${note.from.characters.take(40)}…'
+        : note.from;
+    final said = [
+      '“${titled(field.name)}” is $kind',
+      if (note.kind == .formula)
+        ' for every row.'
+      else if (note.first)
+        ', from “$from”.'
+      else
+        ' now, for “$from”.',
+    ].join();
+    return Padding(
+      padding: const .only(top: WsMetrics.space2),
+      child: Align(
+        alignment: .centerRight,
+        child: TapRegion(
+          onTapOutside: (_) => _update(() => _foundNote = null),
+          child: FloatingPanel(
+            key: const Key('found kind'),
+            constraints: const BoxConstraints(minHeight: 30),
+            padding: const .only(left: WsMetrics.space3),
+            child: Row(
+              mainAxisSize: .min,
+              spacing: WsMetrics.space2,
+              children: [
+                Icon(
+                  fieldKindIcon(note.kind),
+                  size: WsMetrics.iconMd,
+                  color: ws.textFaint,
+                ),
+                Flexible(
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(said, style: compactStyle(ws.text)),
+                  ),
+                ),
+                TextButton(
+                  onPressed: () {
+                    _update(() => _foundNote = null);
+                    _fieldMenus.toggle(field, kinds: true);
+                  },
+                  child: const Text('Change…'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<int> _filledIn(String field) async => (await _state.read(
+    query(
+      .rows,
+      block: _block,
+      limit: 0,
+      filters: [BridgeFilter(field: field, matches: .notEmpty)],
+    ),
+  )).count;
+
+  Future<void> _chooseKind(String id, BridgeFieldKind kind) async {
+    final field = _database?.fields.byId(id);
+    if (field == null || !field.found) {
+      return _writeField(
+        _table.change(.setFieldKind, field: id, fieldKind: kind),
+      );
+    }
+    try {
+      if (!convertible.contains(kind)) {
+        await _state.settled;
+        final filled = await _filledIn(id);
+        if (!mounted) return;
+        if (filled > 0) {
+          _fieldMenus.close();
+          final confirmed = await confirmDanger(
+            context,
+            title: 'Make “${titled(field.name)}” a ${fieldKindName(kind)}?',
+            action: 'Empty and change',
+            text: filled == 1
+                ? 'It cannot hold the value of 1 row, which goes away.'
+                : 'It cannot hold the values of ${grouped(filled)} rows, '
+                      'which go away.',
+          );
+          if (!confirmed) return;
+        }
+      }
+      await _state.direct(
+        (workspace) =>
+            workspace.chooseFoundKind(table: _block, field: id, kind: kind),
+        (applied) => applied,
+      );
+      if (mounted) unawaited(_read());
+    } on Object catch (error) {
+      _state.report('Liquid did not change the kind: $error');
+    }
+  }
+
+  NewId? _newId(BridgeField field) {
+    final fields = _database?.fields;
+    if (fields == null || fields.any((field) => field.kind == .id)) return null;
+    return NewId(
+      fields: fields,
+      offer: (prefix) async =>
+          (await _state.read(query(.idOffer, block: _block, search: prefix)))
+              .idOffer!,
+      onAdd: (name, prefix, numbers) async {
+        await _table.ask(
+          _table.change(
+            .addIdField,
+            text: name,
+            prefix: prefix,
+            field: numbers,
+          ),
+        );
+        if (await _filledIn(field.id) == 0) {
+          await _writeField(_table.change(.removeField, field: field.id));
+        }
+        if (!mounted) return;
+        _fieldMenus.close(drop: true);
+        if (_sideways.hasClients) _silently(() => _sideways.jumpTo(0));
+      },
+    );
+  }
+}

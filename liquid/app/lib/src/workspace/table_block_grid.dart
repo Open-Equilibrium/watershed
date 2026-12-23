@@ -217,24 +217,14 @@ extension _TableBlockGrid on _TableBlockState {
     );
   }
 
-  (int, int)? _fileCellAt(Offset global) {
-    final box = _rowsKey.currentContext?.findRenderObject();
-    final fields = _fields;
-    if (box is! RenderBox || !box.hasSize) return null;
-    final local = box.globalToLocal(global);
-    if (!(Offset.zero & box.size).contains(local)) return null;
-    final line = ((local.dy + _down.offset) / WsMetrics.rowTable).floor();
-    final row = _rows.lines == null ? line : _rows.lines!.at(line).row;
-    if (row == null || row < 0 || row >= (_rows.count ?? 0)) return null;
-    final offset = _sideways.hasClients ? _sideways.offset : 0.0;
-    var field = 0;
-    if (local.dx - offset >= _first) {
-      field = _starts.lastIndexWhere((start) => start <= local.dx);
-    }
-    if (field < 0 || field >= fields.length) return null;
-    final shown = _rows.at(row);
-    final native = shown == null ? null : _nativeField(shown, fields[field]);
-    return native?.kind == .file ? (row, field) : null;
+  CellPlace? _fileCellAt(Offset global) {
+    final place = _cellAt(global);
+    if (place == null) return null;
+    final shown = _rows.at(place.$1);
+    final native = shown == null
+        ? null
+        : _nativeField(shown, _fields[place.$2]);
+    return native?.kind == .file ? place : null;
   }
 
   void _silently(VoidCallback move) {
@@ -276,6 +266,15 @@ extension _TableBlockGrid on _TableBlockState {
     }
   });
 
+  double get _along {
+    if (!_sideways.hasClients) return 0;
+    final position = _sideways.position;
+    if (!position.hasContentDimensions) return position.pixels;
+    final beyond = math.max(0.0, position.pixels - position.maxScrollExtent);
+    final end = math.max(0.0, _starts.last - _shownWidth);
+    return math.min(position.pixels, end + beyond);
+  }
+
   Widget _grid(
     TableData data,
     List<BridgeField> fields,
@@ -300,6 +299,7 @@ extension _TableBlockGrid on _TableBlockState {
     }
     _starts = starts;
     _first = first;
+    _shownWidth = width;
     final count = _rows.count ?? 0;
     final lines = _rows.lines;
     final grouped = _grouping;
@@ -328,10 +328,12 @@ extension _TableBlockGrid on _TableBlockState {
       required Widget Function(int index) cell,
       Color? Function(int index)? fill,
       WidgetBuilder? Function(int index)? explained,
-      VoidCallback? addOutOfView,
       Decoration? Function(int index)? mark,
       void Function(int index)? onTap,
       void Function(int index)? onMenu,
+      void Function(int index, Offset at)? onCellMenu,
+      void Function(int index)? onHold,
+      Widget Function(int index, Widget cell)? over,
       Key? Function(int index)? keyOf,
       bool Function(int index)? editing,
       bool Function(int index)? picking,
@@ -340,8 +342,8 @@ extension _TableBlockGrid on _TableBlockState {
     }) => ListenableBuilder(
       listenable: _sideways,
       builder: (context, _) {
-        final offset = _sideways.hasClients ? _sideways.offset : 0.0;
-        Widget box(int index) {
+        final offset = _along;
+        Widget plain(int index) {
           final box = Container(
             key: keyOf?.call(index),
             width: widths[index],
@@ -371,7 +373,13 @@ extension _TableBlockGrid on _TableBlockState {
             behavior: .opaque,
             onTap: () => onTap(index),
             onSecondaryTap: onMenu == null ? null : () => onMenu(index),
-            onLongPress: onMenu == null ? null : () => onMenu(index),
+            onSecondaryTapUp: onCellMenu == null
+                ? null
+                : (details) => onCellMenu(index, details.globalPosition),
+            onLongPress: switch (onMenu ?? onHold) {
+              final held? => () => held(index),
+              null => null,
+            },
             child: box,
           );
           if (explained?.call(index) case final why?) {
@@ -397,6 +405,11 @@ extension _TableBlockGrid on _TableBlockState {
               : tapped;
         }
 
+        Widget box(int index) => switch (over) {
+          final over? => over(index, plain(index)),
+          null => plain(index),
+        };
+
         var from = 1;
         while (from < widths.length && starts[from + 1] <= offset + first) {
           from++;
@@ -405,7 +418,6 @@ extension _TableBlockGrid on _TableBlockState {
         while (to < widths.length && starts[to] < offset + width) {
           to++;
         }
-        if (to < widths.length) addOutOfView?.call();
         return Stack(
           children: [
             Row(
@@ -447,27 +459,23 @@ extension _TableBlockGrid on _TableBlockState {
                   child: line(
                     height: _headerHeight,
                     color: ws.subtle,
-                    addOutOfView: _panelOutOfView,
                     onTap: (index) {
                       if (index >= fields.length) return;
+                      if (fields[index].id == _naming) return;
                       _fieldMenus.close();
                       _sortBy(fields[index]);
                     },
                     onMenu: (index) {
                       if (index >= fields.length) return;
-                      if (_panel.isShowing) _panel.hide();
                       _fieldMenus.toggle(fields[index]);
                     },
                     menu: (index) =>
                         index < fields.length &&
                         fields[index].id == _fieldMenus.open,
                     cell: (index) => index == fields.length
-                        ? AddField(
-                            key: _plusKey,
-                            plus: _plus,
-                            panel: _panel,
-                            onTap: _togglePanel,
-                          )
+                        ? AddField(onTap: () => unawaited(_addField()))
+                        : fields[index].id == _naming
+                        ? _newNameField()
                         : Row(
                             children: [
                               Icon(
@@ -502,7 +510,6 @@ extension _TableBlockGrid on _TableBlockState {
                                     touchFirst ||
                                     fields[index].id == _fieldMenus.open,
                                 onTap: () {
-                                  if (_panel.isShowing) _panel.hide();
                                   _fieldMenus.toggle(fields[index]);
                                 },
                               ),
@@ -516,295 +523,316 @@ extension _TableBlockGrid on _TableBlockState {
               height:
                   _fixedOrShown(lines?.lineCount ?? count) * WsMetrics.rowTable,
               key: _rowsKey,
-              child: ListView.builder(
-                key: const Key('table rows'),
-                controller: _down,
-                itemCount: lines?.lineCount ?? count,
-                itemExtent: WsMetrics.rowTable,
-                itemBuilder: (context, shownLine) {
-                  final at = lines?.at(shownLine);
-                  if (at?.subtotal case final index? when grouped != null) {
-                    final group = lines!.groups[index];
-                    return ListenableBuilder(
-                      listenable: _sideways,
-                      builder: (context, _) => Padding(
-                        padding: .only(
-                          left: _sideways.hasClients ? _sideways.offset : 0,
-                        ),
-                        child: DecoratedBox(
-                          position: .foreground,
-                          decoration: ruledBox(ws),
-                          child: line(
-                            height: WsMetrics.rowTable,
-                            color: ws.subtle,
-                            cell: (index) => index == fields.length
-                                ? const SizedBox.shrink()
-                                : _subtotal(fields[index], group, numbers),
+              child: CellDragArea(
+                drag: _rangeDrag,
+                begins: _maySelect,
+                child: ListView.builder(
+                  key: const Key('table rows'),
+                  controller: _down,
+                  itemCount: lines?.lineCount ?? count,
+                  itemExtent: WsMetrics.rowTable,
+                  itemBuilder: (context, shownLine) {
+                    final at = lines?.at(shownLine);
+                    if (at?.subtotal case final index? when grouped != null) {
+                      final group = lines!.groups[index];
+                      return ListenableBuilder(
+                        listenable: _sideways,
+                        builder: (context, _) => Padding(
+                          padding: .only(left: _along),
+                          child: DecoratedBox(
+                            position: .foreground,
+                            decoration: ruledBox(ws),
+                            child: line(
+                              height: WsMetrics.rowTable,
+                              color: ws.subtle,
+                              cell: (index) => index == fields.length
+                                  ? const SizedBox.shrink()
+                                  : _subtotal(fields[index], group, numbers),
+                            ),
                           ),
                         ),
-                      ),
-                    );
-                  }
-                  if (at?.head case final head? when grouped != null) {
-                    final sub = head.sub;
-                    final group = sub?.group ?? head.group;
-                    final onto = (
-                      group: head.group.value,
-                      sub: sub?.group.value,
-                    );
-                    final shut = sub == null
-                        ? folds(_tab.folded, group.value)
-                        : folds(_tab.subFolded, group.value);
-                    return ListenableBuilder(
-                      listenable: _sideways,
-                      builder: (context, _) => Padding(
-                        padding: .only(
-                          left: _sideways.hasClients ? _sideways.offset : 0,
-                        ),
-                        child: DragTarget<String>(
-                          onWillAcceptWithDetails: (offered) =>
-                              _groupRefusal(offered.data, onto) == null,
-                          onAcceptWithDetails: (dropped) =>
-                              unawaited(_groupDropped(dropped.data, onto)),
-                          builder: (context, _, refused) => GroupHeader(
-                            note: switch (refused.firstOrNull) {
-                              final String row => _groupRefusal(row, onto),
-                              _ => null,
-                            },
-                            label: GroupLabel(
-                              field: sub == null ? grouped : _splitting!,
-                              value: group.value,
-                              days: days,
+                      );
+                    }
+                    if (at?.head case final head? when grouped != null) {
+                      final sub = head.sub;
+                      final group = sub?.group ?? head.group;
+                      final onto = (
+                        group: head.group.value,
+                        sub: sub?.group.value,
+                      );
+                      final shut = sub == null
+                          ? folds(_tab.folded, group.value)
+                          : folds(_tab.subFolded, group.value);
+                      return ListenableBuilder(
+                        listenable: _sideways,
+                        builder: (context, _) => Padding(
+                          padding: .only(left: _along),
+                          child: DragTarget<String>(
+                            onWillAcceptWithDetails: (offered) =>
+                                _groupRefusal(offered.data, onto) == null,
+                            onAcceptWithDetails: (dropped) =>
+                                unawaited(_groupDropped(dropped.data, onto)),
+                            builder: (context, _, refused) => GroupHeader(
+                              note: switch (refused.firstOrNull) {
+                                final String row => _groupRefusal(row, onto),
+                                _ => null,
+                              },
+                              label: GroupLabel(
+                                field: sub == null ? grouped : _splitting!,
+                                value: group.value,
+                                days: days,
+                                numbers: numbers,
+                                unit: groupUnitOf(_tab),
+                              ),
+                              count: head.count,
+                              nested: sub != null,
+                              folded: shut,
+                              onToggle: () => sub == null
+                                  ? _toggleFold(group.value)
+                                  : _toggleSubFold(group.value),
                               numbers: numbers,
-                              unit: groupUnitOf(_tab),
                             ),
-                            count: head.count,
-                            nested: sub != null,
-                            folded: shut,
-                            onToggle: () => sub == null
-                                ? _toggleFold(group.value)
-                                : _toggleSubFold(group.value),
-                            numbers: numbers,
                           ),
                         ),
-                      ),
-                    );
-                  }
-                  final rowIndex = at?.row ?? shownLine;
-                  final row = _rows.at(rowIndex);
-                  final key = _rows.keyAt(rowIndex);
-                  final hovered = key != null && key == _rowHandles.handleRow;
-                  bool absent(int index) =>
-                      row != null &&
-                      index < fields.length &&
-                      _isAbsent(row, fields[index]);
-                  final shown = DecoratedBox(
-                    position: .foreground,
-                    decoration: ruledBox(ws),
-                    child: line(
-                      height: WsMetrics.rowTable,
-                      color: hovered && _rowHandles.handle.isShowing
-                          ? ws.hover
-                          : ws.card,
-                      handle: hovered ? _rowHandles.handleAnchor : null,
-                      keyOf: (index) => row == null || index == fields.length
-                          ? null
-                          : ValueKey('cell $key ${fields[index].id}'),
-                      fill: (index) => absent(index) ? ws.recess : null,
-                      explained: (index) =>
-                          row != null &&
-                              _cells.explaining &&
+                      );
+                    }
+                    final rowIndex = at?.row ?? shownLine;
+                    final row = _rows.at(rowIndex);
+                    final key = _rows.keyAt(rowIndex);
+                    final hovered = key != null && key == _rowHandles.handleRow;
+                    bool absent(int index) =>
+                        row != null &&
+                        index < fields.length &&
+                        _isAbsent(row, fields[index]);
+                    final shown = DecoratedBox(
+                      position: .foreground,
+                      decoration: ruledBox(ws),
+                      child: line(
+                        height: WsMetrics.rowTable,
+                        color: hovered && _rowHandles.handle.isShowing
+                            ? ws.hover
+                            : ws.card,
+                        handle: hovered ? _rowHandles.handleAnchor : null,
+                        keyOf: (index) => row == null || index == fields.length
+                            ? null
+                            : ValueKey('cell $key ${fields[index].id}'),
+                        fill: (index) => absent(index) ? ws.recess : null,
+                        explained: (index) =>
+                            row != null &&
+                                _cells.explaining &&
+                                _cells.selected == (rowIndex, index) &&
+                                absent(index)
+                            ? (_) => _missingField(row, fields[index])
+                            : null,
+                        onTap: row == null
+                            ? null
+                            : (index) {
+                                if (index < fields.length) {
+                                  _cellTapped(rowIndex, index);
+                                }
+                              },
+                        onCellMenu: (index, at) {
+                          if (row != null && index < fields.length) {
+                            unawaited(_rangeMenu(rowIndex, index, at));
+                          }
+                        },
+                        onHold: !touchFirst || row == null
+                            ? null
+                            : (index) {
+                                if (index < fields.length) {
+                                  _cellHeld(rowIndex, index);
+                                }
+                              },
+                        over: (index, cell) =>
+                            _withHandle(rowIndex, index, cell),
+                        mark: (index) => _dropAt == (rowIndex, index)
+                            ? BoxDecoration(
+                                color: ws.accent.withValues(alpha: 0.06),
+                                border: .all(color: ws.accent, width: 2),
+                              )
+                            : rowIndex == 0 &&
+                                  index < fields.length &&
+                                  fields[index].id == _naming
+                            ? BoxDecoration(
+                                color: ws.accent.withValues(alpha: 0.06),
+                              )
+                            : _range.mark(context, rowIndex, index),
+                        picking: (index) =>
+                            _cells.picking &&
+                            _cells.selected == (rowIndex, index),
+                        editing: (index) =>
+                            _cells.editing &&
+                            _cells.selected == (rowIndex, index),
+                        cell: (index) {
+                          if (index == fields.length) {
+                            return const SizedBox.shrink();
+                          }
+                          final column = fields[index];
+                          if (row != null && column.id == tableColumn) {
+                            return Align(
+                              alignment: .centerLeft,
+                              child: cellText(
+                                _joinedNow!.nameOf(row.table),
+                                style: compactStyle(ws.text),
+                              ),
+                            );
+                          }
+                          final field = row == null
+                              ? column
+                              : data.fieldIn(row, column);
+                          if (field == null) {
+                            return Semantics(
+                              label:
+                                  '${_joinedNow!.nameOf(row!.table)} has no '
+                                  'field “${titled(column.name)}”',
+                            );
+                          }
+                          final block = row?.table ?? _block;
+                          if (_fill.covers(rowIndex, index)) {
+                            return _filledCell(column, rowIndex, index);
+                          }
+                          if (_cells.editing &&
                               _cells.selected == (rowIndex, index) &&
-                              absent(index)
-                          ? (_) => _missingField(row, fields[index])
-                          : null,
-                      onTap: row == null
-                          ? null
-                          : (index) {
-                              if (index < fields.length) {
-                                _cells.tap(rowIndex, index);
-                              }
-                            },
-                      mark: (index) => _dropAt == (rowIndex, index)
-                          ? BoxDecoration(
-                              color: ws.accent.withValues(alpha: 0.06),
-                              border: .all(color: ws.accent, width: 2),
-                            )
-                          : _cells.mark(context, rowIndex, index),
-                      picking: (index) =>
-                          _cells.picking &&
-                          _cells.selected == (rowIndex, index),
-                      editing: (index) =>
-                          _cells.editing &&
-                          _cells.selected == (rowIndex, index),
-                      cell: (index) {
-                        if (index == fields.length) {
-                          return const SizedBox.shrink();
-                        }
-                        final column = fields[index];
-                        if (row != null && column.id == tableColumn) {
-                          return Align(
-                            alignment: .centerLeft,
-                            child: cellText(
-                              _joinedNow!.nameOf(row.table),
-                              style: compactStyle(ws.text),
-                            ),
-                          );
-                        }
-                        final field = row == null
-                            ? column
-                            : data.fieldIn(row, column);
-                        if (field == null) {
-                          return Semantics(
-                            label:
-                                '${_joinedNow!.nameOf(row!.table)} has no '
-                                'field “${titled(column.name)}”',
-                          );
-                        }
-                        final block = row?.table ?? _block;
-                        if (_cells.editing &&
-                            _cells.selected == (rowIndex, index) &&
-                            row != null) {
-                          return _cells.editor(context, field);
-                        }
-                        if (field.kind == .button && row != null) {
-                          return Align(
-                            alignment: .centerLeft,
-                            child: RowButton(
-                              state: _state,
-                              table: block,
-                              row: row,
-                              field: field,
-                            ),
-                          );
-                        }
-                        if (field.kind == .agent && row != null) {
-                          return Align(
-                            alignment: .centerLeft,
-                            child: reviewedCell(
-                              context,
-                              block,
-                              row.id,
-                              field.id,
-                              AgentCell(
+                              row != null) {
+                            return _cells.editor(context, field);
+                          }
+                          if (field.kind == .button && row != null) {
+                            return Align(
+                              alignment: .centerLeft,
+                              child: RowButton(
                                 state: _state,
                                 table: block,
-                                row: row.id,
-                                title: rowTitle(row, data.of(row).database),
-                                worker: workerOn(row),
-                                onRemove: () => unawaited(
-                                  data
-                                      .of(row)
-                                      .setCell(row.id, field.id, emptyValue),
-                                ),
+                                row: row,
+                                field: field,
                               ),
-                              kind: field.kind,
-                              value: cellOf(row, field.id),
-                            ),
-                          );
-                        }
-                        final shown = Align(
-                          alignment: switch (column.kind) {
-                            .number || .formula => .centerRight,
-                            .checkbox => .center,
-                            _ => .centerLeft,
-                          },
-                          child: row == null
-                              ? content(field, null, const [], const {})
-                              : reviewedCell(
-                                  context,
-                                  block,
-                                  row.id,
-                                  field.id,
-                                  content(
-                                    field,
-                                    cellOf(row, field.id),
-                                    _cells.uploadsOf(rowKey(row), field.id),
-                                    data.optionsIn(row, column),
+                            );
+                          }
+                          if (field.kind == .agent && row != null) {
+                            return Align(
+                              alignment: .centerLeft,
+                              child: reviewedCell(
+                                context,
+                                block,
+                                row.id,
+                                field.id,
+                                AgentCell(
+                                  state: _state,
+                                  table: block,
+                                  row: row.id,
+                                  title: rowTitle(row, data.of(row).database),
+                                  worker: workerOn(row),
+                                  onRemove: () => unawaited(
+                                    data
+                                        .of(row)
+                                        .setCell(row.id, field.id, emptyValue),
                                   ),
-                                  kind: field.kind,
-                                  value: cellOf(row, field.id),
                                 ),
-                        );
-                        if (index != titleAt || row == null) return shown;
-                        return RowTitle(
-                          page: row.page,
-                          onOpen:
-                              hovered && _rowHandles.handle.isShowing ||
-                                  _cells.selected == (rowIndex, titleAt)
-                              ? () => _openRow(key!)
-                              : null,
-                          child: shown,
-                        );
-                      },
-                    ),
-                  );
-                  if (row == null || key == null) return shown;
-                  return HoverRegion(
-                    key: ValueKey('row $key'),
-                    onHover: (hovered, region) =>
-                        _rowHandles.hoverRow(key, hovered, region),
-                    child: DragTarget<String>(
-                      onWillAcceptWithDetails: (offered) =>
-                          _rowRefusal(offered.data, rowIndex) == null,
-                      onAcceptWithDetails: (dropped) =>
-                          unawaited(_rowDropped(dropped.data, rowIndex)),
-                      builder: (context, offered, refused) => Stack(
-                        children: [
-                          shown,
-                          if (reviewedRow(context, row.table ?? _block, row.id)
-                              case final seam?)
-                            Positioned(
-                              left: _rowSeam,
-                              top: _rowSeam,
-                              right: _addWidth,
-                              bottom: _rowSeam + 1,
-                              child: seam,
+                                kind: field.kind,
+                                value: cellOf(row, field.id),
+                              ),
+                            );
+                          }
+                          final shown = Align(
+                            alignment: switch (column.kind) {
+                              .number || .formula => .centerRight,
+                              .checkbox => .center,
+                              _ => .centerLeft,
+                            },
+                            child: row == null
+                                ? content(field, null, const [], const {})
+                                : reviewedCell(
+                                    context,
+                                    block,
+                                    row.id,
+                                    field.id,
+                                    content(
+                                      field,
+                                      cellOf(row, field.id),
+                                      _cells.uploadsOf(rowKey(row), field.id),
+                                      data.optionsIn(row, column),
+                                    ),
+                                    kind: field.kind,
+                                    value: cellOf(row, field.id),
+                                  ),
+                          );
+                          if (index != titleAt || row == null) return shown;
+                          return RowTitle(
+                            page: row.page,
+                            onOpen:
+                                hovered && _rowHandles.handle.isShowing ||
+                                    _cells.selected == (rowIndex, titleAt)
+                                ? () => _openRow(key!)
+                                : null,
+                            child: shown,
+                          );
+                        },
+                      ),
+                    );
+                    if (row == null || key == null) return shown;
+                    return HoverRegion(
+                      key: ValueKey('row $key'),
+                      onHover: (hovered, region) =>
+                          _rowHandles.hoverRow(key, hovered, region),
+                      child: DragTarget<String>(
+                        onWillAcceptWithDetails: (offered) =>
+                            _rowRefusal(offered.data, rowIndex) == null,
+                        onAcceptWithDetails: (dropped) =>
+                            unawaited(_rowDropped(dropped.data, rowIndex)),
+                        builder: (context, offered, refused) => Stack(
+                          children: [
+                            shown,
+                            if (reviewedRow(
+                                  context,
+                                  row.table ?? _block,
+                                  row.id,
+                                )
+                                case final seam?)
+                              Positioned(
+                                left: _rowSeam,
+                                top: _rowSeam,
+                                right: _addWidth,
+                                bottom: _rowSeam + 1,
+                                child: seam,
+                              ),
+                            ?reviewRowTarget(
+                              context,
+                              row.table ?? _block,
+                              row.id,
                             ),
-                          ?reviewRowTarget(
-                            context,
-                            row.table ?? _block,
-                            row.id,
-                          ),
-                          if (refused.firstOrNull case final String dragged)
-                            Positioned.fill(
-                              child: Container(
-                                color: ws.recess,
-                                alignment: .centerLeft,
-                                padding: .only(
-                                  left:
-                                      WsMetrics.space3 +
-                                      (_sideways.hasClients
-                                          ? _sideways.offset
-                                          : 0),
-                                ),
-                                child: Text(
-                                  _rowRefusal(dragged, rowIndex) ?? '',
-                                  style: compactStyle(ws.textMuted),
+                            if (refused.firstOrNull case final String dragged)
+                              Positioned.fill(
+                                child: Container(
+                                  color: ws.recess,
+                                  alignment: .centerLeft,
+                                  padding: .only(
+                                    left: WsMetrics.space3 + _along,
+                                  ),
+                                  child: Text(
+                                    _rowRefusal(dragged, rowIndex) ?? '',
+                                    style: compactStyle(ws.textMuted),
+                                  ),
                                 ),
                               ),
-                            ),
-                          if (offered.isNotEmpty)
-                            Positioned(
-                              left: 0,
-                              right: 0,
-                              top: 0,
-                              height: 2,
-                              child: ColoredBox(color: ws.accent),
-                            ),
-                        ],
+                            if (offered.isNotEmpty)
+                              Positioned(
+                                left: 0,
+                                right: 0,
+                                top: 0,
+                                height: 2,
+                                child: ColoredBox(color: ws.accent),
+                              ),
+                          ],
+                        ),
                       ),
-                    ),
-                  );
-                },
+                    );
+                  },
+                ),
               ),
             ),
             ListenableBuilder(
               listenable: _sideways,
               builder: (context, child) => Padding(
-                padding: .only(
-                  left: _sideways.hasClients ? _sideways.offset : 0,
-                ),
+                padding: .only(left: _along),
                 child: child,
               ),
               child: Align(

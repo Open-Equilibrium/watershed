@@ -110,7 +110,17 @@ extension _TableBlockData on _TableBlockState {
     }
   }
 
-  Future<void> _read() async {
+  Future<void> _read() => _lastRead = _readShown();
+
+  Future<void> _readToEnd() async {
+    var read = _read();
+    await read;
+    while (read != _lastRead) {
+      await (read = _lastRead);
+    }
+  }
+
+  Future<void> _readShown() async {
     final read = ++_reads;
     try {
       final answer = await _state.read(
@@ -143,6 +153,9 @@ extension _TableBlockData on _TableBlockState {
         _revision++;
       });
       _fieldMenus.read();
+      if (_fieldAdded == null && database?.fields.byId(_naming) == null) {
+        _naming = null;
+      }
       if (joined == null) {
         unawaited(_readLinks(database));
       } else {
