@@ -25,13 +25,13 @@ Observational evidence for `liquid-core`'s mutation pipeline, `liquid-storage`'s
 
 ## Observations
 
-Typing in the app before and after a Section became one line field, on 2026-12-23, 300 keystrokes each, profile build, 60 Hz display, load average 14 to 21, in milliseconds. A keystroke's frame was built after a median 16.3 to 17.4 ms in every run, which is the wait for the next vsync.
+Typing in the app before and after a Section became one line field, on 2026-12-23, one run of 300 keystrokes each, after at `f931d1f77`, profile build, 60 Hz display, load average 14 to 21, in milliseconds. From key to built frame, most of which is the wait for the next vsync, p95 was at most 17.9 ms after.
 
 | Page | Edit p50 / p95, before | after | Frame build p50 / p95, before | after |
 |---|---:|---:|---:|---:|
-| 1,000 Sections of one Paragraph | 0.12 / 0.15 | 0.12 / 0.17 | 0.09 / 0.47 | 0.11 / 0.78 |
-| One Section of 5 Paragraphs | 0.13 / 0.17 | 0.13 / 0.19 | 0.09 / 0.55 | 0.10 / 0.70 |
-| One Section of 5,000 Paragraphs | 0.12 / 0.19 | 0.37 / 0.66 | 0.10 / 1.86 | 0.10 / 1.19 |
+| 1,000 Sections of one Paragraph | 0.12 / 0.15 | 0.12 / 0.17 | 0.09 / 0.47 | 0.09 / 0.55 |
+| One Section of 5 Paragraphs | 0.13 / 0.17 | 0.12 / 0.18 | 0.09 / 0.55 | 0.08 / 0.56 |
+| One Section of 5,000 Paragraphs | 0.12 / 0.19 | 0.31 / 0.41 | 0.10 / 1.86 | 0.09 / 0.95 |
 
 Typing in a file, on 2026-12-22, one run each, profile build, load average 12 to 30; median and p95 to build a keystroke's frame, in ms, with one text field for the whole file (`21c151ca0`) and with the [line field](../../GLOSSARY.md#pages-and-navigation):
 
