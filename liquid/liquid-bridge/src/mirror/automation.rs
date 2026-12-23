@@ -18,7 +18,8 @@ use crate::message::message;
 
 mirrors! {
     (automation: Automation) -> BridgeWorkspaceAutomation {
-        id, setup, on, attention, last, owner, role,
+        missing: automation.setup.missing().mirror(),
+        id, setup, on, attention, last, owner, role, template, came_with,
     }
     (setup: AutomationSetup) -> BridgeAutomationSetup { name, trigger, conditions, steps }
     (last: LastRun) -> BridgeLastRun { at, set, added, pages, notified, kept, assigned }
@@ -107,6 +108,7 @@ impl Mirror<BridgeNewThread> for NewThread {
             permissions: self.permissions.mirror(),
             role,
             area,
+            ask_access: self.ask_access,
         }
     }
 }
@@ -154,6 +156,7 @@ impl BridgeNewThread {
                 toggles: model.toggle_ids,
             },
             permissions: self.permissions.mirror(),
+            ask_access: self.ask_access && access.is_none(),
             access,
         })
     }
@@ -190,14 +193,17 @@ impl BridgeTrigger {
 
 impl Mirror<BridgeStepCell> for (FieldId, CellInput) {
     fn mirror(self) -> BridgeStepCell {
+        let from_row = self.1 == CellInput::TriggerRow;
         let (value, from) = match self.1 {
             CellInput::Value(value) => (Some(value.mirror()), None),
             CellInput::Trigger(from) => (None, Some(from.mirror())),
+            CellInput::TriggerRow => (None, None),
         };
         BridgeStepCell {
             field: self.0.mirror(),
             value,
             from,
+            from_row,
         }
     }
 }
@@ -206,6 +212,7 @@ impl BridgeStepCell {
     fn to_core(&self) -> Result<(FieldId, CellInput), String> {
         let input = match given(&self.from, "from")? {
             Some(from) => CellInput::Trigger(from),
+            None if self.from_row => CellInput::TriggerRow,
             None => CellInput::Value(needed(&self.value, "value")?.to_core()?),
         };
         Ok((given(&self.field, "field")?, input))

@@ -281,6 +281,12 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn table_id(&mut self, call: &Call) -> Result<BlockId, Failure> {
         let given = call.required("table")?;
+        if let Some(table) = BlockId::parse(given)
+            && self.table_template(&table)?.is_some()
+            && self.may_read(call, &Scope::Table(table.clone()))?
+        {
+            return Ok(table);
+        }
         let tables = self.readable_tables(call)?.into_iter();
         let found = tables.map(|table| (table.id, table.name)).collect();
         pick(given, "Table", found)

@@ -123,6 +123,7 @@ class PageReview(
   }
 
   Future<void> _read() async {
+    if (state.unsaved.holds(page)) return;
     final read = ++_reads;
     try {
       final found = await readMarks();

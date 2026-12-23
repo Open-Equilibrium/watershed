@@ -16,6 +16,7 @@ import 'package:liquid/src/rust/api/media.dart';
 import 'package:liquid/src/rust/api/replica.dart';
 import 'package:liquid/src/rust/api/role.dart';
 import 'package:liquid/src/rust/api/source.dart';
+import 'package:liquid/src/rust/api/templates.dart';
 import 'package:liquid/src/rust/api/drawing.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
 import 'package:liquid/src/workspace/cell_values.dart'
@@ -216,6 +217,53 @@ class FakeWorkspace() implements LiquidWorkspace {
   }
 
   final automations = <BridgeWorkspaceAutomation>[];
+  final shipped = <BridgeTemplateEntry>[];
+  final previews = <String, BridgeTemplatePreview>{};
+  final choicesOf = <String, BridgeTemplateChoices>{};
+  var broughtBy = <BridgeTemplateAutomation>[];
+  final copiesAsked = <BridgeCopied>[];
+
+  List<BridgeMissing> missingIn(BridgeAutomationSetup setup) => [
+    for (final step in setup.steps)
+      if (step.assign case final assign?) ...[
+        if (assign.agent?.id == '') .agent,
+        if (assign.thread?.root == '') .project,
+        if (assign.thread?.askAccess ?? false) .access,
+      ],
+  ];
+
+  @override
+  Future<List<BridgeTemplateEntry>> templates() async => [...shipped];
+
+  @override
+  Future<BridgeTemplatePreview> templatePreview({
+    required String template,
+  }) async =>
+      previews[template] ??
+      const BridgeTemplatePreview(
+        title: '',
+        about: '',
+        pages: [],
+        tables: [],
+        shared: [],
+        views: [],
+        automations: [],
+        board: [],
+      );
+
+  @override
+  Future<BridgeTemplateChoices> templateChoices({required String page}) async =>
+      choicesOf[page] ?? const BridgeTemplateChoices(pages: [], parts: []);
+
+  @override
+  Future<List<BridgeTemplateAutomation>> templateAutomations({
+    required String page,
+    required BridgeCopied copied,
+  }) async {
+    copiesAsked.add(copied);
+    return broughtBy;
+  }
+
   final apps = <BridgeAppEntry>[];
   final appSummaries = <String, BridgeApp>{};
   List<BridgeRan> ranNext = const [];
@@ -572,8 +620,13 @@ class FakeWorkspace() implements LiquidWorkspace {
   Future<List<BridgePending>> toReview() async => .of(pending);
 
   @override
-  Future<BridgeReviewMarks> reviewMarks({required String page}) async =>
-      reviewMarksOf[page] ?? const BridgeReviewMarks(created: null, marks: []);
+  Future<BridgeReviewMarks> reviewMarks({required String page}) async {
+    marksAsked.add(page);
+    return reviewMarksOf[page] ??
+        const BridgeReviewMarks(created: null, marks: []);
+  }
+
+  final marksAsked = <String>[];
 
   @override
   Future<void> keep({required List<String> actions}) async {

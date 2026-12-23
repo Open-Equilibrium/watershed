@@ -253,7 +253,11 @@ impl<S: Store> Workspace<S> {
         documents: &[Document],
         parts: &Parts,
     ) -> Result<Result<TakenIn, OpenIn>, Error> {
-        let tables: Vec<BlockId> = self.tables()?.into_iter().map(|table| table.id).collect();
+        let tables: Vec<BlockId> = self
+            .every_table()?
+            .into_iter()
+            .map(|table| table.id)
+            .collect();
         let none = Copies::none();
         let mut touched = documents.to_vec();
         let mut sections: Vec<(PageId, BlockId)> = Vec::new();

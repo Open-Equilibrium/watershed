@@ -178,12 +178,73 @@ void main() {
     await start(tester);
     final plan = await page(tester, 'Plan');
     await open(tester, plan);
-    await workspace.newPage(area);
+    workspace.newPage(area);
     await tester.pump();
-    expect(bar(), 'Plan, [Untitled]');
+    expect(bar(), 'Plan, [New Page]');
+    await workspace.rename(workspace.open.value!.page, 'L');
+    await tester.pump();
+    expect(bar(), 'Plan, [L]');
     await workspace.duplicatePage(plan);
     await tester.pump();
     expect(tabs.all, hasLength(3));
+  });
+
+  testWidgets('an unsaved Page gives its tab to what opens there, and leaves '
+      'nothing behind when it is left or closed', (tester) async {
+    await start(tester);
+    final plan = await page(tester, 'Plan');
+    final notes = await page(tester, 'Notes');
+    await open(tester, plan);
+    Future<void> add() async {
+      workspace.newPage(area);
+      await tester.pump();
+      expect(bar(), 'Plan, [New Page]');
+    }
+
+    await add();
+    await workspace.duplicatePage(plan);
+    await tester.pump();
+    expect(bar(), 'Plan, [Plan copy]');
+    expect(tabs.canGo(-1), isFalse);
+    tabs.close(tabs.selected);
+    await tester.pump();
+
+    await add();
+    final unsaved = workspace.open.value!.page;
+    tabs.select(tabs.all.first);
+    await tester.pump();
+    expect(bar(), '[Plan], New Page');
+    workspace.newPage(area);
+    await tester.pump();
+    expect(bar(), 'Plan, [New Page]');
+    expect(workspace.open.value!.page, unsaved);
+    expect(workspace.open.value!.fresh, isTrue);
+    await open(tester, notes);
+    expect(bar(), 'Plan, [Notes]');
+    tabs.close(tabs.selected);
+    await tester.pump();
+
+    await add();
+    tabs.close(tabs.selected);
+    await tester.pump();
+    expect(bar(), '[Plan]');
+    tabs.reopen();
+    await tester.pump();
+    expect(bar(), 'Plan, [Notes]');
+    expect(fake.pages[area], hasLength(4));
+  });
+
+  testWidgets('an unsaved Page returns as a New tab after a restart', (
+    tester,
+  ) async {
+    await start(tester);
+    await open(tester, await page(tester, 'Plan'));
+    workspace.newPage(area);
+    await tester.pump();
+    await tester.pump();
+    tabs.dispose();
+    await start(tester, again: fake);
+    expect(bar(), 'Plan, [New tab]');
   });
 
   testWidgets('a thread opened from a Conversation stands beside the Page, and '

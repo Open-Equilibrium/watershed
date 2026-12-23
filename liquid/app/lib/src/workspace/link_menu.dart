@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../rust/api/database.dart';
+import '../rust/api/workspace.dart';
 import 'link_cells.dart';
 import 'lookup.dart';
 import 'pending_setup.dart';
@@ -42,7 +43,9 @@ class _LinkMenuState() extends State<LinkMenu> {
     final read = ++_reads;
     final choices = table == null
         ? [
-            for (final known in (await widget.data.read(query(.tables))).tables)
+            for (final known in _offered(
+              (await widget.data.read(query(.tables))).tables,
+            ))
               (id: known.id, name: known.name, shownId: null),
           ]
         : await _rows(table);
@@ -50,6 +53,13 @@ class _LinkMenuState() extends State<LinkMenu> {
       _known[choice.id] = choice;
     }
     if (mounted && read == _reads) setState(() => _choices = choices);
+  }
+
+  Iterable<BridgeTable> _offered(List<BridgeTable> tables) {
+    final own = tables.byId(widget.data.block)?.template;
+    return tables.where(
+      (known) => known.template == null || known.template == own,
+    );
   }
 
   Future<List<LinkChoice>> _rows(String table) async {

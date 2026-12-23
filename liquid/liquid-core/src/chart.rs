@@ -15,7 +15,7 @@ use crate::{
     PageId, RowQuery, SourceId, SourceTable, Used, Value, Workspace,
 };
 
-const SETUP: &str = "chart";
+pub(crate) const SETUP: &str = "chart";
 
 pub const MAX_CHART_POINTS: usize = 100;
 
@@ -80,6 +80,15 @@ pub(crate) fn create(doc: &mut AutoCommit, block: &BlockId) -> Result<(), Error>
 
 fn encode(setup: &ChartSetup) -> Result<String, Error> {
     serde_json::to_string(setup).map_err(|_| Error::WrongKind)
+}
+
+pub(crate) fn store(
+    doc: &mut AutoCommit,
+    block: &BlockId,
+    setup: &ChartSetup,
+) -> Result<(), Error> {
+    let entry = model::of_kind(doc, block.as_str(), BlockKind::Chart).ok_or(Error::NotFound)?;
+    Ok(doc.put(&entry, SETUP, encode(setup)?)?)
 }
 
 pub(crate) fn stored(doc: &AutoCommit, block: &BlockId) -> Option<ChartSetup> {
@@ -149,8 +158,7 @@ pub(crate) fn set<S: Store>(
     }
     let doc = workspace.doc(&Document::Page(page.clone()))?;
     let before = stored(doc, block).ok_or(Error::NotFound)?.source;
-    let entry = model::of_kind(doc, block.as_str(), BlockKind::Chart).ok_or(Error::NotFound)?;
-    doc.put(&entry, SETUP, encode(setup)?)?;
+    store(doc, block, setup)?;
     if let Some(ChartSource::Source(source)) = before
         && setup.source != Some(ChartSource::Source(source.clone()))
         && let Ok(written) = workspace.use_source(&source, page, block, false)

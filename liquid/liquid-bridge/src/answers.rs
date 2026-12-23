@@ -317,7 +317,7 @@ impl<'a> Asked<'a> {
                 answer.groups = found.groups.mirror();
                 answer.follows = found.uses.mirror();
             }
-            Kind::Tables => (answer.count, answer.tables) = self.part(workspace.tables()?),
+            Kind::Tables => (answer.count, answer.tables) = self.part(workspace.every_table()?),
             Kind::Automations => {
                 (answer.count, answer.automations) = self.part(workspace.automations()?);
             }

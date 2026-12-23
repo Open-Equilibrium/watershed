@@ -3,6 +3,7 @@ use flutter_rust_bridge::frb;
 use super::database::{BridgeCell, BridgeFilter};
 use super::replica::LiquidWorkspace;
 use super::session::{BridgeModelChoice, BridgePermissions};
+use super::templates::BridgeMissing;
 use crate::given::given;
 use crate::message::message;
 use crate::mirror::Mirror;
@@ -32,11 +33,14 @@ pub enum BridgeStepKind {
     Assign,
 }
 
+#[frb]
 #[derive(Debug, Clone, PartialEq)]
 pub struct BridgeStepCell {
     pub field: String,
     pub value: Option<BridgeCell>,
     pub from: Option<String>,
+    #[frb(default = false)]
+    pub from_row: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -53,6 +57,7 @@ pub struct BridgeNewThread {
     pub permissions: BridgePermissions,
     pub role: Option<String>,
     pub area: Option<String>,
+    pub ask_access: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -185,6 +190,9 @@ pub struct BridgeWorkspaceAutomation {
     pub last: Option<BridgeLastRun>,
     pub owner: Option<String>,
     pub role: String,
+    pub template: Option<String>,
+    pub came_with: Option<String>,
+    pub missing: Vec<BridgeMissing>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

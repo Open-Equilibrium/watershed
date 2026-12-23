@@ -9,7 +9,7 @@ use crate::{
 
 pub const MAX_TABS: usize = 50;
 
-const TABS: &str = "tabs";
+pub(crate) const TABS: &str = "tabs";
 const LAYOUT: &str = "layout";
 const GROUP: &str = "group";
 const DATE: &str = "date";

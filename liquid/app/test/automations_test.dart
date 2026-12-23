@@ -8,6 +8,7 @@ import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/workspace/automation_tokens.dart';
 import 'package:liquid/src/workspace/table_cells.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
+import 'package:liquid/src/workspace/workspace_templates.dart';
 
 import 'fake_workspace.dart';
 import 'page_kit.dart';
@@ -55,6 +56,7 @@ BridgeWorkspaceAutomation automationOf(
   on_: true,
   owner: table,
   role: canEdit,
+  missing: const [],
 );
 
 Future<String> showBudget(
@@ -113,7 +115,8 @@ List<String> _described(BridgeAutomationSetup setup, FakeWorkspace fake) => [
       ?step.field,
       if (step.value != null) _cell(step.value),
       for (final cell in step.cells)
-        '${cell.field}=${cell.from == null ? _cell(cell.value) : '<${cell.from}'}',
+        if (!cell.fromRow)
+          '${cell.field}=${cell.from == null ? _cell(cell.value) : '<${cell.from}'}',
       ?step.message,
       for (final area in fake.areas)
         if (area.id == step.area) 'in ${area.name}',
@@ -270,11 +273,62 @@ void main() {
     expect(lastSetup(kit).steps.single.cells.single.from, isNull);
   });
 
+  testWidgets('an added row links to the row that started it, while its field '
+      'points at that Table', (tester) async {
+    final kit = PageKit(statusBar: true);
+    final expenses = await showBudget(tester, kit);
+    final receipts = (await kit.workspace.apply(
+      mutation(.addDatabaseBlock, page: kit.page, text: 'Receipts'),
+    )).block!;
+    BridgeField link(String id, String name, String? table) => BridgeField(
+      id: id,
+      name: name,
+      kind: .link,
+      options: const [],
+      formula: '',
+      link: table,
+    );
+    kit.fake.databases[receipts] = BridgeDatabase(
+      name: 'Receipts',
+      fields: [
+        link('expense', 'Expense', expenses),
+        link('part', 'Part of', receipts),
+        link('loose', 'Loose', null),
+      ],
+    );
+    await tester.pumpAndSettle();
+    await openAutomations(tester);
+    await tap(tester, find.text('New Automation'));
+    await choose(tester, 'when', 'a row is added');
+    await choose(tester, 'table', 'Expenses');
+    await choose(tester, 'add action', 'add a row');
+    await choose(tester, 'row table 0', 'Receipts');
+    String token(String name) => _token(
+      tester
+          .widgetList<Token>(find.byType(Token))
+          .singleWhere((token) => token.name == name),
+    );
+    expect(token('add cell 0'), 'add cell 0: cell+ [Expense]');
+    await choose(tester, 'add cell 0', 'Expense');
+    final cell = lastSetup(kit).steps.single.cells.single;
+    expect(
+      (cell.field, cell.fromRow, cell.from, cell.value),
+      ('expense', true, null, null),
+    );
+    expect(token('cell source 0 0'), 'cell source 0 0: this row* [<this row>]');
+    expectNone(find.byKey(const Key('token cell value 0 0')));
+
+    await tap(tester, find.byKey(const Key('token table')));
+    await tap(tester, inside(find.byType(Menu), find.text('Receipts')));
+    expect(lastSetup(kit).steps.single.cells, isEmpty);
+    expect(token('add cell 0'), 'add cell 0: cell+ [Part of]');
+  });
+
   testWidgets('a Create a Page step fills the row’s own Page, or names an '
       'area, a Page and the title field', (tester) async {
     final kit = PageKit(statusBar: true);
     await showBudget(tester, kit);
-    await kit.workspace.duplicatePage(kit.page, template: true);
+    await kit.workspace.templates.save(kit.page, nothingCopied);
     await tester.pumpAndSettle();
     final area = kit.fake.areas.single.id;
     final template = kit.fake.pages[area]!
@@ -389,6 +443,7 @@ void main() {
         setup: flagLarge(table),
         on_: false,
         role: canEdit,
+        missing: const [],
         attention: const BridgeAttention(
           kind: .optionRemoved,
           table: 'Expenses',
@@ -413,7 +468,7 @@ void main() {
   Future<PageKit> showSentence(WidgetTester tester) async {
     final kit = PageKit(statusBar: true);
     final table = await showBudget(tester, kit);
-    await kit.workspace.duplicatePage(kit.page, template: true);
+    await kit.workspace.templates.save(kit.page, nothingCopied);
     await tester.pumpAndSettle();
     final area = kit.fake.areas.single.id;
     final template = kit.fake.pages[area]!
@@ -456,6 +511,7 @@ void main() {
                 ),
                 const BridgeStepCell(field: 'amount', from: 'amount'),
                 const BridgeStepCell(field: 'date', from: 'gone'),
+                const BridgeStepCell(field: 'gone', fromRow: true),
               ],
             ),
             BridgeStep(
@@ -518,6 +574,8 @@ void main() {
         'cell source 1 1: Amount* [a value, <Amount>]',
         'cell field 1 2: Date* [Name, <Date>, Amount, Paid]',
         'cell source 1 2: a removed field*! [a value, Date]',
+        'cell field 1 3: a removed field*! [Name, Date, Amount, Paid]',
+        'cell source 1 3: this row*! []',
         'add cell 1: cell+ [Name, Date, Amount, Paid]',
         'page template 2: * [<Untitled>]',
         'page area 2: Private* [This row, <A separate Page in Private>]',

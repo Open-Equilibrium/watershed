@@ -229,6 +229,7 @@ impl<S: Store> Workspace<S> {
                 Mutation::CreatePage { .. }
                     | Mutation::DuplicatePage { .. }
                     | Mutation::CreatePageFrom { .. }
+                    | Mutation::EditTemplate { .. }
             )
         ) {
             return Ok(false);

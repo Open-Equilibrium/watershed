@@ -7,6 +7,7 @@ use crate::formula::Formula;
 use crate::model::{self, NAME};
 use crate::role::{Allows, Scope};
 use crate::store::Store;
+use crate::template_automation::Copying;
 use crate::workspace::Written;
 use crate::{
     Actor, AgentProfileId, AreaId, BlockId, Capability, Changed, ChartSetup, ChartSource,
@@ -40,12 +41,14 @@ pub(crate) fn scope_of(mutation: &Mutation) -> Option<Scope> {
         | Mutation::CreateRole { .. }
         | Mutation::SetRole { .. }
         | Mutation::RemoveRole { .. }
+        | Mutation::SetTemplateRemoved { .. }
         | Mutation::SetAgentRole { .. } => Scope::Workspace,
         Mutation::RenameArea { area, .. }
         | Mutation::CreatePage { area, .. }
         | Mutation::CreatePageFrom { area, .. }
         | Mutation::ImportMarkdown { area, .. }
         | Mutation::CreateTable { area, .. }
+        | Mutation::EditTemplate { area, .. }
         | Mutation::AddRepositories { area, .. } => Scope::Area(area.clone()),
         Mutation::RenameSource { source, .. }
         | Mutation::RemoveSource { source }
@@ -104,13 +107,7 @@ pub(crate) fn copied_scope(mutation: &Mutation) -> Option<Scope> {
         Mutation::DuplicateTable { table, .. }
         | Mutation::AddTableView { table, .. }
         | Mutation::SetViewTable { table, .. } => Some(Scope::Table(table.clone())),
-        Mutation::CopyBlock { source, .. }
-        | Mutation::InsertTemplate {
-            template: source, ..
-        }
-        | Mutation::CreatePageFrom {
-            template: source, ..
-        } => Some(Scope::Page(source.clone())),
+        Mutation::CopyBlock { source, .. } => Some(Scope::Page(source.clone())),
         _ => None,
     }
 }
@@ -125,6 +122,7 @@ pub fn sensitive_kind(mutation: &Mutation) -> Option<Sensitive> {
         | Mutation::RemoveOption { .. }
         | Mutation::RemoveRow { .. }
         | Mutation::RemoveSource { .. }
+        | Mutation::SetTemplateRemoved { .. }
         | Mutation::RemoveSourceTab { .. } => Sensitive::Deletion,
         Mutation::RemoveRole { .. }
         | Mutation::SetAgentRole { .. }
@@ -594,6 +592,13 @@ impl<S: Store> Workspace<S> {
             return Err(unreadable());
         }
         self.check_derived_reads(permission, mutation)?;
+        let automations = match permission {
+            Permission::Owner => false,
+            _ => match self.copies(mutation)? {
+                Some(copying) => self.check_copied(permission, copying)?,
+                None => false,
+            },
+        };
         let sensitive = match sensitive_kind(mutation) {
             Some(kind) => self.sensitive_in(permission, kind)?,
             None => false,
@@ -602,7 +607,7 @@ impl<S: Store> Workspace<S> {
         if starts_agents && matches!(mutation, Mutation::SetAutomationOn { on: true, .. }) {
             return Err(Error::NotAllowed);
         }
-        Ok(if sensitive || starts_agents {
+        Ok(if sensitive || starts_agents || automations {
             Gate::Propose
         } else {
             gate
@@ -645,6 +650,57 @@ impl<S: Store> Workspace<S> {
             }
         }
         Ok(())
+    }
+
+    pub(crate) fn check_copied(
+        &mut self,
+        permission: &Permission,
+        copying: Copying,
+    ) -> Result<bool, Error> {
+        let (page, with) = match copying {
+            Copying::File(file) => return Ok(file.brings_automations()),
+            Copying::Page(page, with) => (page, with),
+        };
+        let mut scopes = vec![Scope::Page(page.clone())];
+        if with.pages {
+            let area = self.area_of(&page)?;
+            scopes.extend(self.branch(&area, &page)?.into_iter().map(Scope::Page));
+        }
+        let tables = self.copied_tables(&with)?;
+        scopes.extend(tables.into_iter().map(|(table, _)| Scope::Table(table)));
+        let parts = self.read_definition(
+            &page,
+            &with,
+            crate::template_read::Threads::LeftOut,
+            PageId::new()?,
+        )?;
+        for id in &parts.outside {
+            scopes.extend(self.scope_named(id)?);
+        }
+        for scope in scopes {
+            if !self.permission_allows(permission, &scope)?.read {
+                return Err(unreadable());
+            }
+        }
+        Ok(!parts.automations.is_empty())
+    }
+
+    fn scope_named(&mut self, id: &str) -> Result<Option<Scope>, Error> {
+        let (table, page, source) = (
+            BlockId::stored(id),
+            PageId::stored(id),
+            SourceId::stored(id),
+        );
+        if self.table_name(&table)?.is_some() {
+            return Ok(Some(Scope::Table(table)));
+        }
+        if self.area_of(&page).is_ok() {
+            return Ok(Some(Scope::Page(page)));
+        }
+        Ok(self
+            .area_of_source(&source)
+            .is_ok()
+            .then_some(Scope::Source(source)))
     }
 
     fn app_gate(&mut self, permission: &Permission, mutation: &Mutation) -> Result<Gate, Error> {

@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/sidebar.dart';
 
+import 'package:liquid/src/workspace/workspace_state.dart';
+
 import 'focus_kit.dart';
 import 'page_kit.dart';
 
@@ -39,8 +41,11 @@ void main() {
       'the tree', (tester) async {
     await show(tester);
     await named(tester, 'Trip');
-    await kit.workspace.newPage(area(), parent: kit.page, show: false);
-    await kit.workspace.newPage(area(), parent: kit.page, show: false);
+    for (var at = 0; at < 2; at++) {
+      await kit.workspace.apply(
+        mutation(.createPage, area: area(), parent: kit.page, text: ''),
+      );
+    }
     await tester.pumpAndSettle();
 
     await rowMenu(tester, 'Trip', 'Delete');

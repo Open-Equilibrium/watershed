@@ -438,10 +438,12 @@ impl<S: Store> Workspace<S> {
             _ => None,
         }
         .filter(|page| !titles.contains_key(*page))
-        .and_then(|page| self.row_page_title(page).ok().flatten());
-        let page = |page: &PageId| match titles.get(page) {
-            Some(title) => quoted(title),
-            None => quoted(own.as_deref().unwrap_or_default()),
+        .and_then(|page| Some((page, self.row_page_title(page).ok()??)));
+        let page = |page: &PageId| {
+            let row = own.as_ref().filter(|(known, _)| *known == page);
+            let title = titles.get(page).or(row.map(|(_, title)| title)).cloned();
+            let shipped = || crate::liquid_template::title_of(page).unwrap_or_default();
+            quoted(&title.unwrap_or_else(shipped))
         };
         let table = |this: &mut Self, table: &BlockId| match this.any_table_name(table) {
             Some(name) => quoted(&name),
@@ -551,8 +553,14 @@ impl<S: Store> Workspace<S> {
                     };
                     format!("{what} {}", page(on))
                 }
-                Mutation::CreatePageFrom { template, .. } => {
-                    format!("Created a Page from {}", page(template))
+                Mutation::CreatePageFrom {
+                    template, title, ..
+                } => {
+                    let made = match title {
+                        Some(title) => format!("the Page {}", quoted(title)),
+                        None => "a Page".into(),
+                    };
+                    format!("Created {made} from {}", page(template))
                 }
                 Mutation::DeletePage { page: on } => match self.any_page(on) {
                     Some((_, name)) => format!("Deleted the Page {}", quoted(&name)),
@@ -754,6 +762,17 @@ impl<S: Store> Workspace<S> {
                     "Changed the Role an Automation runs as".into()
                 }
                 Mutation::RemoveAutomation { .. } => "Deleted an Automation".into(),
+                Mutation::EditTemplate { template, .. } => {
+                    format!("Made the template {} editable", page(template))
+                }
+                Mutation::SetTemplateTables { page: on, .. } => {
+                    format!("Gave {} its own Tables", page(on))
+                }
+                Mutation::SetTemplateRemoved { template, removed } => match removed {
+                    true => format!("Removed the template {}", page(template)),
+                    false => format!("Brought back the template {}", page(template)),
+                },
+                Mutation::LeaveAutomationsOff { .. } => "Left Automations off".into(),
                 Mutation::CreateRole { setup } => {
                     format!("Created the Role {}", quoted(&setup.name))
                 }
@@ -1191,6 +1210,7 @@ impl<S: Store> Workspace<S> {
                     Changed::Automations,
                     Changed::Roles,
                     Changed::Proposals,
+                    Changed::Templates,
                 ]);
                 let mut whole = HashSet::new();
                 if let Some(Part::Entries(ids)) = part {
@@ -1198,8 +1218,8 @@ impl<S: Store> Workspace<S> {
                         whole.extend(self.link_dependents(&BlockId::stored(id))?);
                     }
                 }
-                for table in self.tables()? {
-                    if holds(part, table.id.as_str()) {
+                for table in self.every_table()? {
+                    if table.template.is_none() && holds(part, table.id.as_str()) {
                         index.push(table_entry(&table.id, Some(&table.name)));
                         index.extend(self.row_writes(&table.id, None)?);
                     } else if whole.contains(&table.id) {
@@ -1209,7 +1229,7 @@ impl<S: Store> Workspace<S> {
                 }
             }
             Document::Area(area) => {
-                changed.push(Changed::Pages(area.clone()));
+                changed.extend([Changed::Pages(area.clone()), Changed::Templates]);
                 for page in self.pages(area)? {
                     if holds(part, page.id.as_str()) {
                         index.push(page_entry(&page.id, &page.title));

@@ -64,6 +64,25 @@ impl<S: Store> Workspace<S> {
         self.put_joined(page, view, after)
     }
 
+    pub(crate) fn whole_joined(
+        &mut self,
+        page: &PageId,
+        view: &View,
+    ) -> Result<Option<Joined>, Error> {
+        let Some(joined) = &view.joined else {
+            return Ok(None);
+        };
+        let shown = self.joined_tables(&Permission::Owner, page, &view.id)?;
+        let mut whole = (**joined).clone();
+        for column in &shown.columns {
+            whole.hold(column);
+            for value in &column.values {
+                whole.hold_value(column, &value.value);
+            }
+        }
+        Ok(Some(whole))
+    }
+
     pub(crate) fn refuse_outside_view(&mut self, mutation: &Mutation) -> Result<(), Error> {
         let (page, view, tables, after) = match mutation {
             Mutation::JoinField {
@@ -117,6 +136,7 @@ impl<S: Store> Workspace<S> {
         if shown.kind != crate::BlockKind::Database {
             return Err(Error::WrongKind);
         }
+        let template = self.template_of(page)?;
         let mut seen = HashSet::new();
         let mut chosen: Vec<BlockId> = Vec::new();
         for table in tables {
@@ -124,6 +144,7 @@ impl<S: Store> Workspace<S> {
                 continue;
             }
             if self.table_name(table)?.is_some() {
+                self.stays_in_template(table, template.as_ref())?;
                 chosen.push(table.clone());
             } else if !shown.tables().contains(table) {
                 return Err(Error::NotFound);
@@ -141,7 +162,7 @@ impl<S: Store> Workspace<S> {
             (Some(_), 1) => return self.write_view_of_one(page, view, &first),
             _ => {}
         }
-        let after = self.chosen(&shown, &chosen)?;
+        let after = self.choosing(&shown, &chosen)?;
         let mut written = Written::views(page);
         if !after.tables.contains(&shown.block) {
             self.write_view_head(page, view, &shown.block, &first, &mut written)?;
@@ -161,7 +182,7 @@ impl<S: Store> Workspace<S> {
         Ok(written)
     }
 
-    pub(crate) fn chosen(&mut self, shown: &View, tables: &[BlockId]) -> Result<Joined, Error> {
+    pub(crate) fn choosing(&mut self, shown: &View, tables: &[BlockId]) -> Result<Joined, Error> {
         let mut joined = match &shown.joined {
             Some(joined) => (**joined).clone(),
             None => {

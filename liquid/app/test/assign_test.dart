@@ -91,6 +91,7 @@ Future<_Desk> _desk(
   List<BridgeAgent> agents = const [],
   BridgeAssign? assign,
   bool other = false,
+  bool cameAlong = false,
 }) async {
   final host = FakeAgentHost()
     ..environment = desk
@@ -109,9 +110,11 @@ Future<_Desk> _desk(
     BridgeWorkspaceAutomation(
       id: 'a1',
       setup: _setup(table, assign: assign, other: other),
-      on_: true,
+      on_: !cameAlong,
       owner: table,
       role: canEdit,
+      cameWith: cameAlong ? kit.page : null,
+      missing: kit.fake.missingIn(_setup(table, assign: assign)),
     ),
   );
   kit.fake.announce(const BridgeResource(kind: .automations));
@@ -394,17 +397,88 @@ void main() {
     expect(desk.host.startThreads, hasLength(5));
   });
 
-  testWidgets('a Table says that its assigning Automation arrived switched '
+  testWidgets('a Page says that its assigning Automation arrived switched '
       'off, until it is on', (tester) async {
-    final desk = await _desk(tester, assign: assignOf());
-    expectNone(find.textContaining('“Assign a ticket” is off.'));
-    await desk.kit.workspace.apply(
-      mutation(.setAutomationOn, automation: 'a1', on: false),
-    );
-    await tester.pumpAndSettle();
-    expectOne(find.textContaining('“Assign a ticket” is off.'));
+    final desk = await _desk(tester, assign: assignOf(), cameAlong: true);
+    final line = find.text('“Assign a ticket” came along switched off.');
+    expectOne(line);
     await tap(tester, find.text('Set up…'));
     expectOne(find.byKey(const Key('automation name')));
+    await tap(tester, find.byKey(const Key('automation on')));
+    await tap(tester, find.byTooltip('Close'));
+    expect(desk.kit.applied(.setAutomationOn).single.on_, true);
+    expectNone(line);
+  });
+
+  testWidgets('Assign opens the set up of its Automation while that is off '
+      'and starts nothing', (tester) async {
+    final desk = await _desk(
+      tester,
+      assign: assignOf(),
+      rows: [_row('r1')],
+      cameAlong: true,
+    );
+    await tap(tester, find.byKey(const Key('leave automations off')));
+    expectNone(find.byKey(const Key('automations line')));
+    final button = find.descendant(
+      of: find.byType(CellButton),
+      matching: find.text('Assign'),
+    );
+    await tap(tester, button);
+    expectOne(find.byKey(const Key('automation name')));
+    expect(desk.fake.pressed, isEmpty);
+
+    await tap(tester, find.byKey(const Key('automation on')));
+    await tap(tester, find.byTooltip('Close'));
+    await tap(tester, button);
+    expect(desk.fake.pressed, [(desk.table, 'r1', 'assign')]);
+  });
+
+  testWidgets('a step from a template asks for a project and an access before '
+      'its Automation can be on', (tester) async {
+    final open = assignOf(askAccess: true, host: '', root: '');
+    final desk = await _desk(tester, assign: open, cameAlong: true);
+    await _openEditor(tester);
+    final on = find.byKey(const Key('automation on'));
+    Switch shown() => tester.widget<Switch>(on);
+    expectOne(
+      find.text('Choose a project and an access before you switch this on.'),
+    );
+    expect(shown().onChanged, isNull);
+
+    await _choose(tester, 'assign project 0', 'site');
+    expect((desk.assign.host, desk.assign.hostName), ('env-desk', 'This Mac'));
+    final thread = desk.assign.thread!;
+    expect((thread.root, thread.askAccess), ('/work/site', true));
+    expect(thread.model.model, isNotEmpty);
+    expectOne(find.text('Choose an access before you switch this on.'));
+
+    await _choose(tester, 'assign role 0', 'nobody');
+    final chosen = desk.assign.thread!;
+    expect((chosen.role, chosen.askAccess), (null, false));
+    expectNone(find.byKey(const Key('stays off')));
+    expect(shown().onChanged, isNotNull);
+  });
+
+  testWidgets('a step whose agent stayed behind asks for one', (tester) async {
+    const gone = BridgeAssign(
+      host: '',
+      hostName: '',
+      agent: BridgeNamedAgent(id: '', name: ''),
+      task: 'Fix it',
+    );
+    final desk = await _desk(
+      tester,
+      agents: [agentOf('builder')],
+      assign: gone,
+      cameAlong: true,
+    );
+    await _openEditor(tester);
+    expectOne(find.text('Choose an agent before you switch this on.'));
+    expectOne(find.text('Choose an agent'));
+    await _choose(tester, 'assign to 0', 'builder · This Mac');
+    expect(desk.assign.agent!.name, 'builder');
+    expectNone(find.byKey(const Key('stays off')));
   });
 
   for (final layout in [BridgeLayout.table, BridgeLayout.board]) {
@@ -487,6 +561,8 @@ void main() {
           on_: false,
           owner: second,
           role: canEdit,
+          cameWith: kit.page,
+          missing: const [],
         ),
       );
       kit.fake.announce(const BridgeResource(kind: .automations));
@@ -510,9 +586,15 @@ void main() {
         await kit.workspace.apply(change);
       }
       await tester.pumpAndSettle();
-      expectOne(find.textContaining('“Assign a ticket” is off.'));
+      expectOne(find.text('“Assign a ticket” came along switched off.'));
       expectOne(_inCell('Pending Approval'));
       expect(find.byType(CellButton), findsNWidgets(3));
+
+      await tap(tester, find.byType(CellButton).last);
+      expectOne(find.byKey(const Key('automation name')));
+      expect(kit.fake.pressed, isEmpty);
+      await tap(tester, find.byKey(const Key('automation on')));
+      await tap(tester, find.byTooltip('Close'));
 
       await tap(tester, find.byType(CellButton).last);
       expect(kit.fake.pressed, [(second, 'q3', 'second assign')]);

@@ -41,7 +41,7 @@ impl ThreadPermissions {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ModelPick {
     pub instance: String,
     pub model: String,
@@ -62,6 +62,8 @@ pub struct NewThread {
     pub model: ModelPick,
     pub permissions: ThreadPermissions,
     pub access: Option<Access>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ask_access: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

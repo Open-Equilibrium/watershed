@@ -1,5 +1,5 @@
 use liquid_core::{
-    Cell, FieldId, FieldKind, Mutation, Place, RowId, TabSetup, ValueChange, ViewRow,
+    Cell, Copied, FieldId, FieldKind, Mutation, Place, RowId, TabSetup, ValueChange, ViewRow,
 };
 
 use super::Mirror;
@@ -47,6 +47,10 @@ impl BridgeMutation {
         };
         let line = || needed(&self.line_setup, "line_setup").map(|setup| setup.clone().mirror());
         let automation = || needed(&self.automation_setup, "automation_setup")?.to_core();
+        let copied = || match &self.copied {
+            Some(copied) => copied.to_core(),
+            None => Ok(Copied::default()),
+        };
         let role = || needed(&self.role_setup, "role_setup")?.to_core();
         let group = || -> Result<Option<(FieldId, Cell)>, String> {
             let cell = self.cell.as_ref();
@@ -68,11 +72,15 @@ impl BridgeMutation {
             SetWorkspaceIcon { icon = text }
             CreateArea { name = text, id }
             RenameArea { area, name = text }
-            CreatePage { area, parent, title = text, id }
-            DuplicatePage { page, template: self.on, id }
+            CreatePage { area, parent, title = text, id, table = view }
+            DuplicatePage { page, template: self.on, with: copied()?, id }
             DeletePage { page }
+            EditTemplate { template, area, id }
+            SetTemplateTables { page, with: copied()? }
+            SetTemplateRemoved { template, removed: self.on }
+            LeaveAutomationsOff { page }
             MovePage { page, parent, place: after_or(Place::Last, &self.after, "after")? }
-            CreatePageFrom { area, parent, template, id }
+            CreatePageFrom { area, parent, template, title: None, id }
             InsertTemplate { page, after, template }
             RenamePage { page, title = text }
             SetPageIcon { page, icon = text }

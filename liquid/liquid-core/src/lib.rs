@@ -45,6 +45,7 @@ mod inverse_sequence;
 mod joined;
 mod joined_query;
 mod link_index;
+mod liquid_template;
 mod markdown;
 mod mcp_value;
 mod model;
@@ -77,6 +78,12 @@ mod source_tab;
 mod start;
 mod store;
 mod tab;
+mod template;
+mod template_automation;
+mod template_file;
+mod template_preview;
+mod template_read;
+mod template_write;
 mod text_diff;
 mod total;
 mod values;
@@ -84,6 +91,11 @@ mod workspace;
 mod workspace_commit;
 pub use agent::{LIQUID_AI, OTHER_AGENTS, sensitive_kind};
 pub use agent_grant::{AgentGrant, GrantState, MAX_AGENT_GRANTS};
+pub use liquid_template::TemplateEntry;
+pub use template_automation::{Missing, Stays};
+pub use template_preview::{
+    PreviewTable, PreviewView, TemplateChoice, TemplateChoices, TemplatePreview,
+};
 pub use workspace_commit::MAX_PAGE_BYTES;
 mod workspace_index;
 mod workspace_joined;
@@ -150,7 +162,7 @@ pub use formula::{
     Failure, Formula, MAX_FORMULA, MAX_NESTING, MAX_TEXT, Operand, Reference, Resolve, Syntax,
     Value,
 };
-pub use history::{Action, Copied, Document, Operation, Permission, Purge, RevertKind};
+pub use history::{Action, CopiedRun, Document, Operation, Permission, Purge, RevertKind};
 pub use id::{
     ActionId, AgentProfileId, AreaId, AutomationId, BlockId, CliId, ElementId, FieldId, FolderId,
     LineId, OptionId, PageId, ParagraphId, PersonId, ProposalId, RoleId, RowId, SetId, SourceId,
@@ -204,6 +216,7 @@ pub use store::{
     Commit, KeptKind, MAX_ARMED, MAX_KEPT_ROWS, MemoryStore, Store, Write, check_kept,
 };
 pub use tab::{Layout, MAX_TABS, Tab, TabSetup};
+pub use template::{Copied, CopiedPart};
 pub use total::{FieldTotal, Total};
 pub use workspace::{MAX_DEVICE_KEY, MAX_DEVICE_VALUE, MAX_DEVICE_VALUES, Workspace};
 pub use workspace_markdown::{

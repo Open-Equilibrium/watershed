@@ -423,6 +423,51 @@ fn copy_steps_require_matching_types_and_lose_removed_fields() {
 }
 
 #[test]
+fn an_added_row_links_to_the_row_that_started_it() {
+    let mut b = Budget::new();
+    let (to, name) = sheet(&mut b.w, &b.private, "Receipts");
+    let link = field(&mut b.w, &to, "Expense", Kind::Link);
+    let points_at = |table: &BlockId| SetFieldLink {
+        block: to.clone(),
+        field: link.clone(),
+        table: Some(table.clone()),
+    };
+    let add = |table: &BlockId, field: &FieldId| {
+        rule(
+            b.changed(&b.amount),
+            vec![],
+            vec![Step::AddRow {
+                table: table.clone(),
+                cells: vec![(field.clone(), CellInput::TriggerRow)],
+            }],
+        )
+    };
+    let (setup, wrong) = (add(&to, &link), [add(&to, &name), add(&b.t, &b.category)]);
+    for wrong in wrong {
+        assert_eq!(create(&mut b.w, wrong), Err(Error::WrongKind));
+    }
+    assert_eq!(create(&mut b.w, setup.clone()), Err(Error::WrongKind));
+    b.edit(points_at(&to));
+    assert_eq!(create(&mut b.w, setup.clone()), Err(Error::WrongKind));
+    b.edit(points_at(&b.t));
+    create(&mut b.w, setup).unwrap();
+
+    let r = b.row();
+    assert!(
+        b.set(&r, &b.amount.clone(), Number(5.)).ran[0]
+            .outcome
+            .is_ok()
+    );
+    let rows = b.w.rows(&to, &all()).unwrap().rows;
+    assert_eq!(rows[0].cell(&link), Some(&Links(vec![r.clone()])));
+
+    b.edit(points_at(&to));
+    let failed = b.set(&r, &b.amount.clone(), Number(6.));
+    assert_eq!(failed.ran[0].outcome, Err(Error::WrongKind));
+    assert_eq!(b.w.rows(&to, &all()).unwrap().rows.len(), 1);
+}
+
+#[test]
 fn notices_show_the_names_of_linked_rows() {
     let mut b = Budget::new();
     let (people, name) = sheet(&mut b.w, &b.private, "People");

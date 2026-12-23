@@ -46,6 +46,7 @@ fn thread_in(area: Option<AreaId>, role: RoleId) -> Assignee {
         },
         permissions: ThreadPermissions::Supervised,
         access: Some(Access { role, area }),
+        ask_access: false,
     }))
 }
 

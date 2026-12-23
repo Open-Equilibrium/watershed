@@ -37,13 +37,23 @@ void main() {
     await tap(tester, find.text('Delete View…'));
   }
 
+  Future<void> comeBackWithout(List<String> tables) async {
+    final removed = await kit.workspace.apply(
+      mutation(.removeView, page: kit.page, view: view().id),
+    );
+    for (final table in tables) {
+      await kit.workspace.apply(mutation(.deleteTable, block: table));
+    }
+    await kit.workspace.revertChanges([removed.action]);
+    kit.core.applied.clear();
+  }
+
   for (final button in ['Delete View', 'Delete View…']) {
     testWidgets('a View whose Table was deleted says so and goes with '
         '“$button”', (tester) async {
       await kit.show(tester, [TablePart(rows)]);
       final shown = view();
-      await kit.workspace.apply(mutation(.deleteTable, block: shown.block));
-      kit.fake.showAgain(kit.page, shown);
+      await comeBackWithout([shown.block]);
       await tester.pumpAndSettle();
       expectOne(find.text('This Table was deleted.'));
       if (button == 'Delete View…') {
@@ -59,17 +69,14 @@ void main() {
   testWidgets('a View whose Tables were all deleted says so', (tester) async {
     await kit.show(tester, [TablePart(rows), TablePart(rows)]);
     final tables = [
-      for (final shown in kit.fake.views[kit.page]!)
+      for (final shown in kit.core.viewsOf(kit.page))
         if (shown.kind == .database) shown.block,
     ];
     await kit.workspace.apply(
       mutation(.setViewTables, page: kit.page, view: view().id, tables: tables),
     );
     final shown = view();
-    for (final table in tables) {
-      await kit.workspace.apply(mutation(.deleteTable, block: table));
-    }
-    kit.fake.showAgain(kit.page, shown);
+    await comeBackWithout(tables);
     await tester.pumpAndSettle();
     await tap(tester, find.text('Delete View'));
     expect(kit.applied(.removeView).single.view, shown.id);

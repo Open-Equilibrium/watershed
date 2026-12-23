@@ -6,14 +6,14 @@ use liquid_core::{
 use crate::common::*;
 use crate::joined::Desk;
 
-fn at(table: &BlockId, row: &RowId) -> ViewRow {
+pub(crate) fn at(table: &BlockId, row: &RowId) -> ViewRow {
     ViewRow {
         table: table.clone(),
         row: row.clone(),
     }
 }
 
-fn move_row(desk: &mut Desk, from: ViewRow, place: Place<ViewRow>) {
+pub(crate) fn move_row(desk: &mut Desk, from: ViewRow, place: Place<ViewRow>) {
     let moved = Mutation::MoveViewRow {
         page: desk.page.clone(),
         view: desk.view.clone(),

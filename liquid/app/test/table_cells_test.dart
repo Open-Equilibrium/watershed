@@ -84,7 +84,7 @@ void main() {
     await kit.show(tester, [TablePart(expenses)]);
     await startEdit(tester, 'r1', 'amount');
     await tester.enterText(editor(), '12x');
-    await kit.workspace.newPage(kit.workspace.open.value!.area);
+    kit.workspace.newPage(kit.workspace.open.value!.area);
     await tester.pumpAndSettle();
     expect(written(), isEmpty);
     expectOne(find.textContaining('“12x” is no number'));

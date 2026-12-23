@@ -362,6 +362,7 @@ fn deleting_for_good_drops_what_only_earlier_versions_held() {
 
     let area = budget.workspace.areas().unwrap()[0].id.clone();
     let child = Mutation::CreatePage {
+        table: None,
         id: None,
         area: area.clone(),
         parent: Some(page.clone()),
@@ -575,6 +576,7 @@ fn removed_source(workspace: &mut Workspace, area: &AreaId, parent: &PageId) -> 
 fn deleting_a_page_for_good_keeps_the_sources_of_a_subpage_brought_back_from_it() {
     let (mut workspace, area, trip) = private_page("Trip");
     let create = Mutation::CreatePage {
+        table: None,
         id: None,
         area: area.clone(),
         parent: Some(trip.clone()),

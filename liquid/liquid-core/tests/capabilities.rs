@@ -167,6 +167,7 @@ fn the_capabilities_area_is_one_fixed_area_outside_the_library() {
             name: "Mine".into(),
         },
         Mutation::CreatePage {
+            table: None,
             area: fixed,
             parent: None,
             title: "Loose".into(),

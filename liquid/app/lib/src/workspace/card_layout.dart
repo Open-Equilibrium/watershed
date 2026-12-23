@@ -13,6 +13,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'follow.dart';
 import 'joined_data.dart';
+import 'lookup.dart';
 import 'row_popover.dart';
 import 'table_data.dart';
 import 'table_groups.dart';

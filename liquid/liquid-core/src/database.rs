@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::model::{self, BLOCKS, KIND, NAME, SORT, WRITTEN};
 use crate::numbering::{self, GIVEN, NUMBER, PREFIX};
 use crate::shown_id::{self, MAX_NUMBER, NumberedId};
+use crate::template::{Kept, Names};
 use crate::values::{self, Shape};
 use crate::{BlockId, Cell, Error, FieldId, FieldKind, OptionId, Place, RowId};
 
@@ -1468,23 +1469,21 @@ pub(crate) fn copy(
     from_block: &BlockId,
     to: &mut AutoCommit,
     to_block: &BlockId,
+    rows_with: Option<&[(BlockId, Kept)]>,
+    names: &Names,
 ) -> Result<(), Error> {
     let source = entry(from, from_block)?;
     let copied = model::insert(to, BLOCKS, to_block.as_str(), &[(KIND, DATABASE)])?;
-    if let Some(given) = numbering::given(from, &source) {
-        to.put(&copied, GIVEN, given)?;
-    }
     let fields = to.put_object(&copied, FIELDS, ObjType::Map)?;
     let rows = to.put_object(&copied, ROWS, ObjType::Map)?;
+    let mut linked = HashMap::new();
+    let mut numbered = false;
     for field in model::sorted_in(from, &map(from, &source, FIELDS)?) {
         if kind(field.get(KIND)).is_none() {
             continue;
         }
         let text = |key| field.get(key).unwrap_or_default();
-        let formula = text(FORMULA).replace(
-            &format!("{{{}.", from_block.as_str()),
-            &format!("{{{}.", to_block.as_str()),
-        );
+        let formula = names.within(text(FORMULA));
         let entry = model::insert_in(
             to,
             &fields,
@@ -1498,8 +1497,9 @@ pub(crate) fn copy(
                 (PREFIX, text(PREFIX)),
             ],
         )?;
-        if let Some(link) = field.get(LINK) {
-            to.put(&entry, LINK, link)?;
+        let link = field.get(LINK);
+        if let Some(link) = link {
+            to.put(&entry, LINK, names.of(link))?;
         }
         if let Some(several) = field.get(SEVERAL) {
             to.put(&entry, SEVERAL, several == "true")?;
@@ -1516,6 +1516,22 @@ pub(crate) fn copy(
                 &[(NAME, text(NAME)), (COLOR, text(COLOR)), (SORT, text(SORT))],
             )?;
         }
+        numbered |= kind(field.get(KIND)) == Some(FieldKind::Id);
+        if let (Some(link), Some(tables)) = (link, rows_with)
+            && let Some(kept) = Kept::of(tables, &BlockId::stored(link))
+        {
+            linked.insert(field.id.clone(), kept);
+        }
+    }
+    let given = match rows_with {
+        Some(_) => numbering::given(from, &source),
+        None => numbered.then_some(0),
+    };
+    if let Some(given) = given {
+        to.put(&copied, GIVEN, given)?;
+    }
+    if rows_with.is_none() {
+        return Ok(());
     }
     let shapes = shapes(from, &map(from, &source, FIELDS)?);
     let source_rows = map(from, &source, ROWS)?;
@@ -1527,9 +1543,15 @@ pub(crate) fn copy(
             to.put(&entry, NUMBER, ScalarValue::Uint(number))?;
         }
         let cells_map = to.put_object(&entry, CELLS, ObjType::Map)?;
-        for (field, cell) in cells(from, &source_rows, &row.id, &shapes) {
+        for (field, mut cell) in cells(from, &source_rows, &row.id, &shapes) {
             if matches!(cell, Cell::Agent(_)) {
                 continue;
+            }
+            if let (Cell::Links(rows), Some(kept)) = (&mut cell, linked.get(&field)) {
+                rows.retain(|row| kept.keeps(row));
+                if rows.is_empty() {
+                    continue;
+                }
             }
             put_cell(to, &cells_map, &field, &cell)?;
         }

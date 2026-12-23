@@ -8,6 +8,7 @@ use crate::Capability::{Apply, Read};
 use crate::clock;
 use crate::database::Database;
 use crate::database_query;
+use crate::liquid_template::Shipped;
 use crate::model;
 use crate::role::Scope;
 use crate::store::Store;
@@ -19,12 +20,13 @@ use crate::{
     Permission, Place, RowId, Value, ValueChange, Workspace, database,
 };
 
-const AUTOMATIONS: &str = "automations";
-const SETUP: &str = "setup";
-const ON: &str = "on";
+pub(crate) const AUTOMATIONS: &str = "automations";
+pub(crate) const SETUP: &str = "setup";
+pub(crate) const ON: &str = "on";
 const ATTENTION: &str = "attention";
 const LAST: &str = "last";
-const ROLE: &str = "role";
+pub(crate) const ROLE: &str = "role";
+pub(crate) const CAME_WITH: &str = "came_with";
 const SWITCHED: &str = "switched";
 
 pub const MAX_AUTOMATIONS: usize = 500;
@@ -51,6 +53,7 @@ impl Trigger {
 pub enum CellInput {
     Value(Cell),
     Trigger(FieldId),
+    TriggerRow,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -137,6 +140,19 @@ pub struct Automation {
     pub last: Option<LastRun>,
     pub owner: Option<BlockId>,
     pub role: crate::RoleId,
+    pub template: Option<PageId>,
+    pub came_with: Option<PageId>,
+}
+
+impl Automation {
+    fn check_runs(&self) -> Result<(), Error> {
+        match self.template {
+            Some(_) => Err(Error::Refused(
+                "an Automation in a template runs only in the Pages made from it".into(),
+            )),
+            None => Ok(()),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -290,7 +306,7 @@ fn strip(value: &mut Cell, option: &OptionId, used: &mut bool) -> bool {
 fn given(input: &mut CellInput, option: &OptionId, used: &mut bool) -> bool {
     match input {
         CellInput::Value(value) => strip(value, option, used),
-        CellInput::Trigger(_) => true,
+        CellInput::Trigger(_) | CellInput::TriggerRow => true,
     }
 }
 
@@ -351,16 +367,20 @@ fn written() -> Written {
 pub(crate) fn read(doc: &AutoCommit) -> Vec<Automation> {
     model::sorted(doc, AUTOMATIONS)
         .into_iter()
-        .filter_map(from_entry)
+        .filter_map(|listed| from_entry(doc, listed))
         .collect()
 }
 
-fn from_entry(listed: model::Entry) -> Option<Automation> {
+fn from_entry(doc: &AutoCommit, listed: model::Entry) -> Option<Automation> {
     let setup: AutomationSetup = serde_json::from_str(listed.get(SETUP)?).ok()?;
+    let template = setup.tables().find_map(|table| {
+        let entry = model::entry(doc, model::TABLES, table.as_str())?;
+        entry.get(model::TEMPLATE).map(PageId::stored)
+    });
     Some(Automation {
         id: AutomationId::stored(&listed.id),
         owner: setup.owner(),
-        on: listed.get(ON) == Some("true"),
+        on: listed.get(ON) == Some("true") && template.is_none(),
         attention: listed
             .get(ATTENTION)
             .and_then(|value| serde_json::from_str(value).ok()),
@@ -370,6 +390,8 @@ fn from_entry(listed: model::Entry) -> Option<Automation> {
         role: listed
             .get(ROLE)
             .map_or_else(|| crate::Template::CanEdit.id(), crate::RoleId::stored),
+        came_with: listed.get(CAME_WITH).map(PageId::stored),
+        template,
         setup,
     })
 }
@@ -419,13 +441,10 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn automation(&mut self, automation: &AutomationId) -> Result<Automation, Error> {
-        let mut found = model::entry(
-            self.doc(&Document::Workspace)?,
-            AUTOMATIONS,
-            automation.as_str(),
-        )
-        .and_then(from_entry)
-        .ok_or(Error::NotFound)?;
+        let doc = self.doc(&Document::Workspace)?;
+        let mut found = model::entry(doc, AUTOMATIONS, automation.as_str())
+            .and_then(|listed| from_entry(doc, listed))
+            .ok_or(Error::NotFound)?;
         found.on = found.on && self.armed(&found)?;
         Ok(found)
     }
@@ -439,6 +458,14 @@ impl<S: Store> Workspace<S> {
             };
         };
         let table = trigger.table();
+        let template = self.table_template(table)?;
+        for used in setup.tables() {
+            if self.table_template(used)? != template {
+                return Err(Error::Refused(
+                    "an Automation uses either the Tables of one template or none of them".into(),
+                ));
+            }
+        }
         let kind = |workspace: &mut Self, table: &BlockId, field: &FieldId| {
             database::field_kind(workspace.table_doc(table)?, table, field)
         };
@@ -495,6 +522,7 @@ impl<S: Store> Workspace<S> {
                                     return Err(Error::WrongKind);
                                 }
                             }
+                            CellInput::TriggerRow => self.check_links(to, field, table)?,
                         }
                     }
                 }
@@ -512,7 +540,7 @@ impl<S: Store> Workspace<S> {
                     title,
                     row: false,
                 } => {
-                    self.area_of(template)?;
+                    self.template_origin(template)?;
                     if !self.areas()?.iter().any(|known| known.id == *area) {
                         return Err(Error::NotFound);
                     }
@@ -590,6 +618,13 @@ impl<S: Store> Workspace<S> {
         Ok(setup)
     }
 
+    fn check_links(&mut self, from: &BlockId, field: &FieldId, to: &BlockId) -> Result<(), Error> {
+        match database::link_target(self.table_doc(from)?, from, field)? {
+            Some(target) if target == *to => Ok(()),
+            _ => Err(Error::WrongKind),
+        }
+    }
+
     fn check_value(&mut self, table: &BlockId, field: &FieldId, value: &Cell) -> Result<(), Error> {
         if let Cell::Text(text) | Cell::Date(text) = value
             && text.chars().count() > MAX_AUTOMATION_TEXT
@@ -624,17 +659,9 @@ impl<S: Store> Workspace<S> {
         let setup = self.settled(setup)?;
         let mut written = written();
         let on = setup.assigns().is_none();
-        let setup = encode(&self.with_agent_field(&setup, &mut written)?)?;
+        let setup = self.with_agent_field(&setup, &mut written)?;
         let doc = self.doc(&Document::Workspace)?;
-        let map = model::ensure_map(doc, AUTOMATIONS)?;
-        let held = model::sorted_in(doc, &map);
-        if held.len() >= MAX_AUTOMATIONS {
-            return Err(Error::TooMany);
-        }
-        let id = AutomationId::new()?;
-        let fields = [(SETUP, setup.as_str())];
-        let entry = model::insert_at(doc, &map, &held, Place::Last, id.as_str(), &fields)?;
-        doc.put(&entry, ON, on)?;
+        let id = crate::template_automation::insert(doc, &setup, &[], on)?;
         written.created = Some(crate::Created::Automation(id));
         Ok(written)
     }
@@ -667,6 +694,10 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Written, Error> {
         let stored = self.automation(automation)?;
         let mut written = written();
+        if on {
+            stored.check_runs()?;
+            stored.setup.check_complete()?;
+        }
         if on && stored.attention.is_some() {
             self.check(&stored.setup).map_err(|_| Error::NotAllowed)?;
         }
@@ -681,6 +712,9 @@ impl<S: Store> Workspace<S> {
         }
         if on && stored.attention.is_some() {
             doc.delete(&entry, ATTENTION)?;
+        }
+        if on && stored.came_with.is_some() {
+            doc.delete(&entry, CAME_WITH)?;
         }
         doc.put(&entry, ON, on)?;
         if on && !stored.on && stored.setup.assigns().is_some() {
@@ -740,11 +774,18 @@ impl<S: Store> Workspace<S> {
                     } else {
                         self.require_area(automation, area, Apply)?;
                     }
-                    let from = self.area_of(template)?;
+                    let Shipped::Page(template) = self.template_origin(template)? else {
+                        continue;
+                    };
+                    let from = self.area_of(&template)?;
                     self.require_area(automation, &from, Read)?;
-                    for shown in self.views(template, 0, usize::MAX)? {
-                        if shown.kind == crate::BlockKind::Database {
-                            needs.push((Apply, shown.block));
+                    for page in self.pages_of_template(&template)? {
+                        for shown in self.views(&page, 0, usize::MAX)? {
+                            for table in shown.tables() {
+                                if self.table_template(table)?.is_none() {
+                                    needs.push((Apply, table.clone()));
+                                }
+                            }
                         }
                     }
                 }
@@ -1013,6 +1054,8 @@ impl<S: Store> Workspace<S> {
     pub fn test(&mut self, actor: &Actor, automation: &AutomationId) -> Result<Ran, Error> {
         self.permit(actor)?;
         let automation = self.automation(automation)?;
+        automation.check_runs()?;
+        automation.setup.check_complete()?;
         let (_, row) = self.test_row(&automation)?;
         if automation.setup.assigns().is_some() {
             return Ok(self.run_start(&automation, &row, None, true));
@@ -1032,6 +1075,7 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn test_row(&mut self, automation: &Automation) -> Result<(BlockId, RowId), Error> {
+        automation.check_runs()?;
         let trigger = automation.setup.trigger.as_ref();
         let table = trigger.ok_or(Error::NotFound)?.table().clone();
         self.table_doc(&table)?;
@@ -1158,10 +1202,16 @@ impl<S: Store> Workspace<S> {
                     let added = database::add_row(doc, index, to, Place::Last)?;
                     let mut filled = Vec::with_capacity(cells.len());
                     for (field, input) in cells {
+                        let own;
                         let value = match input {
                             CellInput::Value(value) => value,
                             CellInput::Trigger(from) => {
                                 triggering.get(from.as_str()).unwrap_or(&Cell::Empty)
+                            }
+                            CellInput::TriggerRow => {
+                                self.check_links(to, field, &table)?;
+                                own = Cell::Links(vec![row.clone()]);
+                                &own
                             }
                         };
                         self.write_set_cell(to, &added, field, value)?;
@@ -1209,10 +1259,12 @@ impl<S: Store> Workspace<S> {
                                 Some(Cell::Text(text)) if !text.is_empty() => Some(text.as_str()),
                                 _ => None,
                             });
-                    let written =
+                    let mut written =
                         self.create_page_from(area, parent.as_ref(), template, title, None)?;
+                    self.mark_row_pages(&mut written)?;
                     let create = Mutation::CreatePageFrom {
                         id: None,
+                        title: title.map(str::to_owned),
                         area: area.clone(),
                         parent: parent.clone(),
                         template: template.clone(),
@@ -1285,6 +1337,7 @@ impl<S: Store> Workspace<S> {
         touched.sort_by_key(Document::key);
         touched.dedup();
         let id = ActionId::new()?;
+        self.stamp_new_apps(&id)?;
         let action = Action {
             id: id.clone(),
             actor: Actor::Automation(automation.clone()),

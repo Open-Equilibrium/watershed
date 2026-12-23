@@ -184,7 +184,10 @@ class _ChartBlockState() extends NamedBlockState<ChartBlock> {
 
   Future<void> _loadSources() async {
     try {
-      final tables = (await _state.read(query(.tables))).tables;
+      final tables = _state.templates.offered(
+        (await _state.read(query(.tables))).tables,
+        page: _page,
+      );
       final views = await _state.viewsOfPages();
       if (!mounted) return;
       setState(
