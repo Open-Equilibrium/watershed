@@ -419,6 +419,7 @@ const NOTHING: Left = Left {
     hidden: 0,
     purged: 0,
     views: 0,
+    app_views: 0,
 };
 
 #[test]
@@ -760,4 +761,45 @@ fn a_view_that_waits_for_its_deleted_table_is_told_and_returns_with_it() {
     write(&mut w, "Last");
     let restored = w.restore(&owner(), &plan, &version).unwrap();
     assert_eq!(restored.left, NOTHING);
+}
+
+#[test]
+fn a_view_that_waits_for_its_app_is_told_apart() {
+    let (mut w, area, trip) = app_workspace();
+    let plan = page(&mut w, &area, "Plan");
+    let source = r#"import { app } from "liquid:app";
+export default app({ tables: {}, queries: {}, actions: {} });"#;
+    let (app, _) = create_app(&mut w, &trip, source);
+    let made = w.history(None, 1).unwrap()[0].id.clone();
+    let other = page(&mut w, &area, "Other");
+    let [_, view] = [&other, &plan].map(|page| {
+        let show = Mutation::AddAppView {
+            page: page.clone(),
+            after: None,
+            app: app.clone(),
+            title: String::new(),
+        };
+        block(&mut w, show).1
+    });
+    let remove = Mutation::RemoveView {
+        page: plan.clone(),
+        view,
+    };
+    let removed = apply(&mut w, remove).unwrap().action;
+    let gone = w.revert(&owner(), from_ref(&made)).unwrap().action;
+    assert_eq!(views_on(&mut w, &other), 0);
+    let waits = Left {
+        app_views: 1,
+        ..NOTHING
+    };
+    assert_eq!(w.revert(&owner(), &[removed]).unwrap().left, waits);
+    assert_eq!(views_on(&mut w, &plan), 0);
+    assert_eq!(w.revert(&owner(), &[gone]).unwrap().left, NOTHING);
+    let shown = |w: &mut Workspace| [&trip, &plan, &other].map(|page| views_on(w, page));
+    assert_eq!(shown(&mut w), [1, 1, 1]);
+
+    w.revert(&owner(), from_ref(&made)).unwrap();
+    assert_eq!(shown(&mut w), [0, 0, 0]);
+    let restored = w.restore(&owner(), &trip, &made).unwrap();
+    assert_eq!((restored.left, shown(&mut w)), (NOTHING, [1, 1, 1]));
 }

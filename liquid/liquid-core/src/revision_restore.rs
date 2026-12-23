@@ -507,6 +507,7 @@ impl<S: Store> Workspace<S> {
                 _ => {}
             }
         }
+        let known = self.app_documents()?;
         for page in &pages {
             workspace_changed |= !self.register_page_apps(page)?.touched.is_empty();
         }
@@ -529,15 +530,14 @@ impl<S: Store> Workspace<S> {
         lost.extend(self.connections_of(&left)?);
         linked.extend(now.difference(&row_pages).cloned());
         let mut connected = self.live_connections(&linked, &Parts::new())?;
-        for page in &pages {
-            connected.extend(self.settle_lost(page)?);
-        }
-        let waiting = self.views_on(&linked)?.waiting;
-        let views = waiting.iter().filter(|(_, view)| hides.contains(view));
-        let left = crate::Left {
-            views: views.count(),
-            ..crate::Left::default()
-        };
+        let mut came = self.app_documents()?;
+        came.retain(|app| !known.contains(app));
+        came.extend(returned);
+        let mut live = pages.into_iter().map(Document::Page).collect();
+        connected.extend(self.lost_views(&came, &mut live, &Parts::new())?);
+        touched.extend(live);
+        let waiting = self.views_on(&linked)?;
+        let left = waiting.left(|(_, view)| hides.contains(view));
         let kept: HashSet<&Connection> = connected.iter().collect();
         lost.retain(|connection| !kept.contains(connection));
         let (unlinked, mut linked_changes) = connection::disconnect(self, lost)?;

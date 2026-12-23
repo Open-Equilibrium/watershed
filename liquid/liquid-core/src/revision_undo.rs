@@ -22,7 +22,20 @@ use crate::{
 #[derive(Default)]
 pub(crate) struct ViewsOn {
     shown: HashSet<(PageId, String)>,
-    pub(crate) waiting: HashSet<(PageId, String)>,
+    pub(crate) waiting: HashMap<(PageId, String), &'static str>,
+}
+
+impl ViewsOn {
+    pub(crate) fn left(&self, told: impl Fn(&(PageId, String)) -> bool) -> Left {
+        let mut left = Left::default();
+        for (_, on) in self.waiting.iter().filter(|(view, _)| told(view)) {
+            *match *on {
+                APPS => &mut left.app_views,
+                _ => &mut left.views,
+            } += 1;
+        }
+        left
+    }
 }
 
 type TakenIn = (Vec<Document>, Taken);
@@ -272,10 +285,12 @@ impl<S: Store> Workspace<S> {
                     written.touched.extend(stepped.iter().cloned());
                     let marked = self.remark_row_pages(&written.touched, &rows, &mut parts)?;
                     written.touched.extend(marked);
+                    let waiting = self.newly_waiting(&stepped, &earlier)?;
                     let left = Left {
                         hidden: self.hidden(&others)?,
                         purged,
-                        views: self.newly_waiting(&stepped, &earlier)?,
+                        views: waiting.views,
+                        app_views: waiting.app_views,
                         ..taken.left
                     };
                     let action = action(taken.copied);
@@ -298,6 +313,7 @@ impl<S: Store> Workspace<S> {
                 Document::Workspace => {
                     let tables = self.every_table()?.into_iter();
                     shown.extend(tables.map(|table| Document::Table(table.id)));
+                    shown.extend(self.app_documents()?);
                     let areas = self.areas()?.into_iter();
                     shown.extend(areas.map(|area| Document::Area(area.id)));
                 }
@@ -524,20 +540,19 @@ impl<S: Store> Workspace<S> {
                 }
             }
             let workspace = self.doc(&Document::Workspace)?;
-            lost.retain(|(_, holders)| {
-                let mut holders = holders.iter();
-                holders.any(|(map, block)| !model::is_purged(workspace, map, block))
+            let waiting = lost.into_iter().filter_map(|(id, holders)| {
+                let mut holders = holders.into_iter();
+                let on = holders.find(|(map, block)| !model::is_purged(workspace, map, block))?;
+                Some(((page.clone(), id), on.0))
             });
-            let lost = lost.into_iter().map(|(id, _)| (page.clone(), id));
-            found.waiting.extend(lost);
+            found.waiting.extend(waiting);
         }
         Ok(found)
     }
 
-    fn newly_waiting(&mut self, stepped: &[Document], before: &ViewsOn) -> Result<usize, Error> {
-        let now = self.views_on(stepped)?.waiting;
-        let known = |view: &&_| before.shown.contains(*view) || before.waiting.contains(*view);
-        Ok(now.iter().filter(|view| !known(view)).count())
+    fn newly_waiting(&mut self, stepped: &[Document], before: &ViewsOn) -> Result<Left, Error> {
+        let now = self.views_on(stepped)?;
+        Ok(now.left(|view| !before.shown.contains(view) && !before.waiting.contains_key(view)))
     }
 
     pub(crate) fn settle_lost(&mut self, page: &PageId) -> Result<Vec<Connection>, Error> {
@@ -584,9 +599,14 @@ impl<S: Store> Workspace<S> {
         Ok(lost)
     }
 
-    fn lost_views(
+    pub(crate) fn app_documents(&mut self) -> Result<Vec<Document>, Error> {
+        let apps = self.apps()?.into_iter();
+        Ok(apps.map(|app| Document::App(app.id)).collect())
+    }
+
+    pub(crate) fn lost_views(
         &mut self,
-        came: &[Document],
+        holders: &[Document],
         live: &mut Vec<Document>,
         parts: &Parts,
     ) -> Result<Vec<Connection>, Error> {
@@ -598,7 +618,7 @@ impl<S: Store> Workspace<S> {
                 lost.extend(self.settle_lost(page)?);
             }
         }
-        for holder in came {
+        for holder in holders {
             if !matches!(holder, Document::Table(_) | Document::App(_)) {
                 continue;
             }
@@ -642,7 +662,9 @@ impl<S: Store> Workspace<S> {
         }
         let mut live = came.clone();
         live.extend(stepped.iter().cloned());
-        let hidden = self.lost_views(&came, &mut live, parts)?;
+        let apps = left.iter().filter(|left| matches!(left, Document::App(_)));
+        let holders: Vec<Document> = came.iter().chain(apps).cloned().collect();
+        let hidden = self.lost_views(&holders, &mut live, parts)?;
         let connected = self.live_connections(&live, parts)?;
         let mut lost = held;
         lost.extend(self.connections_of(&left)?);
