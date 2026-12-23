@@ -278,10 +278,8 @@ class FakeWorkspace() implements LiquidWorkspace {
     if (start == null || !from.contains(start.state)) return false;
     startList[startList.indexOf(start)] = BridgeStart(
       id: start.id,
-      automation: start.automation,
-      name: start.name,
-      table: start.table,
       row: start.row,
+      comment: start.comment,
       title: start.title,
       to: start.to,
       thread: thread ?? start.thread,
@@ -401,12 +399,66 @@ class FakeWorkspace() implements LiquidWorkspace {
     startList.remove(known);
     _startsChanged();
     return BridgeRan(
-      automation: known!.automation,
-      name: known.name,
+      automation: known!.row!.automation,
+      name: known.row!.name,
       notices: const [],
       action: acceptFailure == null ? 'run ${known.id}' : null,
       failure: acceptFailure,
     );
+  }
+
+  @override
+  Future<bool> acceptMention({required String start}) async {
+    startCalls.add('accept $start');
+    final known = _startOf(start);
+    if (known?.state != .sending) return false;
+    startList.remove(known);
+    final BridgeStartComment(:page, :comment) = known!.comment!;
+    final on = comments[page]!;
+    final at = on.indexWhere((kept) => kept.id == comment);
+    on[at] = _with(
+      on[at],
+      asked: [
+        ...on[at].asked,
+        BridgeWorker(
+          host: known.to.host,
+          hostName: known.to.hostName,
+          thread: known.thread!,
+          agent: known.to.agent,
+          assignment: known.id,
+        ),
+      ],
+    );
+    _startsChanged();
+    announce(BridgeResource(kind: .comments, page: page));
+    return true;
+  }
+
+  @override
+  Future<BridgeApplied> mention({
+    required String page,
+    required String text,
+    String? answers,
+    required List<BridgeMentioned> agents,
+  }) async {
+    final id = _id();
+    comment(page, text, author: person, id: id, answers: answers);
+    ask([
+      for (final BridgeMentioned(:host, :hostName, :agent) in agents)
+        BridgeStart(
+          id: 'ask ${agent.id} $id',
+          comment: BridgeStartComment(page: page, comment: id),
+          title: 'Page',
+          to: BridgeAssign(
+            host: host,
+            hostName: hostName,
+            agent: agent,
+            task: '',
+          ),
+          state: .ready,
+        ),
+    ]);
+    return const BridgeApplied(action: 'mention', elements: [], ran: []);
   }
 
   @override

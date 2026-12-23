@@ -3,18 +3,23 @@ part of 'fake_workspace.dart';
 const person = BridgeActor(kind: .person, id: '');
 
 extension _FakeComments on FakeWorkspace {
-  BridgeComment _with(BridgeComment old, {String? text, bool? resolved}) =>
-      BridgeComment(
-        id: old.id,
-        author: old.author,
-        host: old.host,
-        thread: old.thread,
-        at: old.at,
-        text: text ?? old.text,
-        edited: old.edited || text != null,
-        answers: old.answers,
-        resolved: resolved ?? old.resolved,
-      );
+  BridgeComment _with(
+    BridgeComment old, {
+    String? text,
+    bool? resolved,
+    List<BridgeWorker>? asked,
+  }) => BridgeComment(
+    id: old.id,
+    author: old.author,
+    host: old.host,
+    thread: old.thread,
+    at: old.at,
+    text: text ?? old.text,
+    edited: old.edited || text != null,
+    answers: old.answers,
+    resolved: resolved ?? old.resolved,
+    asked: asked ?? old.asked,
+  );
 
   int _openOn(String page) => (comments[page] ?? const <BridgeComment>[])
       .where((comment) => !comment.resolved)
@@ -67,6 +72,7 @@ extension _FakeComments on FakeWorkspace {
         edited: false,
         answers: answers,
         resolved: false,
+        asked: const [],
       ),
     );
     _commented(page);

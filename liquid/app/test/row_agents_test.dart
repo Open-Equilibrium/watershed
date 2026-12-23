@@ -240,7 +240,7 @@ void main() {
     expect(bench.host.session.calls, isNot(contains('stop')));
     expect(
       bench.notice.text,
-      'Builder no longer works on this row, so nothing was stopped.',
+      'Builder no longer works on this, so nothing was stopped.',
     );
   });
 

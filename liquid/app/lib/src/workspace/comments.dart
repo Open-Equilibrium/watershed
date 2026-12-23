@@ -12,6 +12,7 @@ import '../session/agents_state.dart' show HostAgent;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'comment_mentions.dart';
 import 'follow.dart';
 import 'history_dialog.dart' show actorName, agentName;
 import 'paste.dart' show writeClipboard;
@@ -106,9 +107,12 @@ class PageComments(final WorkspaceState state, final String page)
     notifyListeners();
   }
 
-  Future<bool> write(BridgeMutation change) async {
+  Future<bool> write(BridgeMutation change) =>
+      _write(() => state.apply(change));
+
+  Future<bool> _write(Future<Object?> Function() change) async {
     try {
-      await state.apply(change);
+      await change();
     } on Object catch (error) {
       state.report('Liquid did not change the comments: $error');
       return false;
@@ -117,8 +121,32 @@ class PageComments(final WorkspaceState state, final String page)
     return true;
   }
 
-  Future<bool> add(String text, {String? to}) =>
-      write(mutation(.addComment, page: page, text: text, comment: to));
+  Future<bool> add(String text, {String? to}) {
+    final asked = state.rowAgents?.mentionedIn(text) ?? const [];
+    if (asked.isEmpty) {
+      return write(mutation(.addComment, page: page, text: text, comment: to));
+    }
+    return _write(
+      () => state.edited(
+        state.workspace.mention(
+          page: page,
+          text: text,
+          answers: to,
+          agents: asked,
+        ),
+      ),
+    );
+  }
+
+  bool answeredBy(String agent, BridgeComment comment) {
+    final top = comment.answers ?? comment.id;
+    return _all.any(
+      (known) =>
+          known.answers == top &&
+          known.at >= comment.at &&
+          known.author.id == agent,
+    );
+  }
 
   Future<bool> change(String comment, String text) =>
       write(mutation(.editComment, page: page, comment: comment, text: text));
@@ -471,6 +499,7 @@ class _CommentViewState() extends State<_CommentView> {
                         send: 'Save',
                         initial: text,
                         autofocus: true,
+                        asks: false,
                         onCancel: () => comments.edit(null),
                         onSend: (changed) async {
                           final saved =
@@ -486,6 +515,13 @@ class _CommentViewState() extends State<_CommentView> {
                         style: uiStyle(ws.text)
                             .copyWith(height: WsMetrics.lhUi / WsMetrics.fsUi),
                       ),
+                    AskedAgents(
+                      state: state,
+                      comment: widget.comment,
+                      title: text.split('\n').first,
+                      answered: (agent) =>
+                          comments.answeredBy(agent, widget.comment),
+                    ),
                     if (_thread case final thread?)
                       Align(
                         alignment: .centerStart,
@@ -589,6 +625,7 @@ class const CommentBox({
   final VoidCallback? onCancel,
   final FocusNode? focusNode,
   final bool autofocus = false,
+  final bool asks = true,
 }) extends StatefulWidget {
   @override
   State<CommentBox> createState() => _CommentBoxState();
@@ -674,18 +711,22 @@ class _CommentBoxState() extends State<CommentBox> {
             Expanded(
               child: Padding(
                 padding: const .symmetric(vertical: 9),
-                child: TextField(
-                  controller: _text,
-                  focusNode: _focus,
-                  autofocus: widget.autofocus,
-                  minLines: 1,
-                  maxLines: 12,
-                  readOnly: _sending,
-                  style: uiStyle(ws.text)
-                      .copyWith(height: WsMetrics.lhUi / WsMetrics.fsUi),
-                  decoration: .collapsed(
-                    hintText: widget.hint,
-                    hintStyle: TextStyle(color: ws.textFaint),
+                child: MentionField(
+                  agents: widget.asks ? widget.state.rowAgents : null,
+                  text: _text,
+                  child: TextField(
+                    controller: _text,
+                    focusNode: _focus,
+                    autofocus: widget.autofocus,
+                    minLines: 1,
+                    maxLines: 12,
+                    readOnly: _sending,
+                    style: uiStyle(ws.text)
+                        .copyWith(height: WsMetrics.lhUi / WsMetrics.fsUi),
+                    decoration: .collapsed(
+                      hintText: widget.hint,
+                      hintStyle: TextStyle(color: ws.textFaint),
+                    ),
                   ),
                 ),
               ),

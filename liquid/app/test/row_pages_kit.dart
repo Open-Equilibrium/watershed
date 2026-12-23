@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'page_kit.dart';
@@ -77,6 +78,7 @@ class TicketKit() extends PageKit {
     BridgeLayout layout = .table,
     Map<String, String> written = const {},
     List<BridgeCell>? ids,
+    SessionState? session,
   }) async {
     final due = DateTime.now().toIso8601String().substring(0, 10);
     await show(tester, [
@@ -91,7 +93,7 @@ class TicketKit() extends PageKit {
         _row('t2', 'Quotes are lost', due: due, number: ids?.last),
       ]),
       TablePart([_row('e1', 'Reliable exports')]),
-    ]);
+    ], session: session);
     tickets = blockAt(0);
     epics = blockAt(1);
     _name(tickets, 'Tickets', [

@@ -46,10 +46,12 @@ BridgeStart startOf(
   String host = desk,
 }) => BridgeStart(
   id: 'm-$row',
-  automation: 'a1',
-  name: 'Assign a ticket',
-  table: table,
-  row: row,
+  row: BridgeStartRow(
+    automation: 'a1',
+    name: 'Assign a ticket',
+    table: table,
+    row: row,
+  ),
   title: 'Ticket $row',
   to: assignOf(agent: agent, host: host),
   thread: thread,

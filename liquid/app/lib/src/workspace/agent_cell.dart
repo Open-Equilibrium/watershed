@@ -63,7 +63,7 @@ String _tip(RowWork work) => switch (work) {
     '${work.hostName} has not answered yet. Nothing is written until it does.',
   RowWork(stage: .waiting) =>
     '${work.hostName} is not connected. The agent starts by itself once it '
-        'answers, if the row still meets the conditions.',
+        'answers${work.start?.row == null ? '' : ', if the row still meets the conditions'}.',
   RowWork(stage: .canceling) =>
     '${work.hostName} may have taken it already. Liquid stops it once it '
         'answers.',
@@ -87,7 +87,7 @@ class const AgentCell({
   required final String row,
   required final String title,
   required final BridgeWorker? worker,
-  required final VoidCallback onRemove,
+  final VoidCallback? onRemove,
   final EdgeInsets gap = .zero,
   final Widget empty = const SizedBox.shrink(),
 }) extends StatelessWidget {
@@ -176,7 +176,8 @@ class const AgentCell({
               entry('Stop', () => unawaited(agents.stop(worker))),
             if (work case RowWork(stage: .refused || .canceling, :final start?))
               entry('Dismiss', () => agents.dismiss(start)),
-            if (work.worker != null) entry('Remove from row', onRemove),
+            if ((work.worker, onRemove) case (_?, final remove?))
+              entry('Remove from row', remove),
           ];
         });
         chosen?.call();
