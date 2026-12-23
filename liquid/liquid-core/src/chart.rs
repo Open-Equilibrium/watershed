@@ -292,8 +292,8 @@ pub(crate) fn readers<S: Store>(
         .iter()
         .flat_map(|formula| chart_references(formula))
     {
-        if let Some(document) = link_reader(workspace, reader, &page, &chart, true)? {
-            touched.push(document);
+        if let Some(written) = link_reader(workspace, reader, &page, &chart, true)? {
+            touched.extend(written.then(|| Document::Page(page.clone())));
             changed.push(Changed::Block(page, chart));
         }
     }
@@ -317,11 +317,11 @@ pub(crate) fn link_reader<S: Store>(
     page: &PageId,
     chart: &BlockId,
     on: bool,
-) -> Result<Option<Document>, Error> {
+) -> Result<Option<bool>, Error> {
     let key = reader_key(reader);
-    let document = Document::Page(page.clone());
-    let Ok(doc) = workspace.doc(&document) else {
-        return Ok(None);
+    let doc = match workspace.doc(&Document::Page(page.clone())) {
+        Err(Error::NotFound) => return Ok(None),
+        doc => doc?,
     };
     let entry = model::child(doc, &ROOT, BLOCKS)
         .and_then(|blocks| model::child(doc, &blocks, chart.as_str()))
@@ -330,14 +330,14 @@ pub(crate) fn link_reader<S: Store>(
         return Ok(None);
     };
     if doc.get(&entry, key.as_str())?.is_some() == on {
-        return Ok(None);
+        return Ok(Some(false));
     }
     if on {
         doc.put(&entry, key.as_str(), "")?;
     } else {
         doc.delete(&entry, key.as_str())?;
     }
-    Ok(Some(document))
+    Ok(Some(true))
 }
 
 pub(crate) fn users<S: Store>(

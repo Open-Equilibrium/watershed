@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use automerge::legacy::OpType;
 use automerge::transaction::{CommitOptions, Transactable};
@@ -65,16 +65,58 @@ impl Marks<'_> {
     }
 }
 
-fn takes_back(revert: &mut Action, emptied: &HashSet<ActionId>) -> bool {
-    let Operation::Revert {
-        reverted, purged, ..
-    } = &mut revert.operation
-    else {
-        return false;
-    };
-    let taken = !*purged && reverted.iter().any(|id| emptied.contains(id));
-    *purged |= taken;
-    taken
+#[derive(Default)]
+struct Reverts {
+    waiting: Vec<Option<(Action, Option<usize>)>>,
+    by_target: HashMap<ActionId, Vec<usize>>,
+    known: HashSet<ActionId>,
+    emptied: HashSet<ActionId>,
+    fresh: Vec<ActionId>,
+}
+
+impl Reverts {
+    fn empty(&mut self, id: ActionId) {
+        if self.emptied.insert(id.clone()) {
+            self.fresh.push(id);
+        }
+    }
+
+    fn add(&mut self, revert: Action, redacted: Option<usize>) {
+        let Operation::Revert {
+            reverted, purged, ..
+        } = &revert.operation
+        else {
+            return;
+        };
+        if !self.known.insert(revert.id.clone()) || *purged || self.emptied.contains(&revert.id) {
+            return;
+        }
+        for target in reverted {
+            let waiting = self.by_target.entry(target.clone()).or_default();
+            waiting.push(self.waiting.len());
+        }
+        let again = reverted.iter().find(|target| self.emptied.contains(target));
+        self.fresh.extend(again.cloned());
+        self.waiting.push(Some((revert, redacted)));
+    }
+
+    fn next(&mut self) -> Option<(Action, Option<usize>)> {
+        loop {
+            let id = self.fresh.last()?;
+            let waiting = self.by_target.get_mut(id).and_then(Vec::pop);
+            let Some(at) = waiting else {
+                self.fresh.pop();
+                continue;
+            };
+            if let Some((mut revert, redacted)) = self.waiting[at].take() {
+                if let Operation::Revert { purged, .. } = &mut revert.operation {
+                    *purged = true;
+                }
+                self.empty(revert.id.clone());
+                return Some((revert, redacted));
+            }
+        }
+    }
 }
 
 fn reaches_beyond(action: &Action, gone: &HashSet<Document>) -> bool {
@@ -99,8 +141,12 @@ fn redacted(
     action
         .heads
         .retain(|(document, _)| !gone.contains(document));
-    if let Operation::Run { skipped, .. } = &mut action.operation {
-        skipped.clear();
+    match &mut action.operation {
+        Operation::Run { skipped, .. } => skipped.clear(),
+        Operation::Revert { copied, .. } | Operation::Restore { copied, .. } => {
+            copied.retain(|run| !gone.contains(&run.document));
+        }
+        _ => {}
     }
     if connects || matches!(action.operation, Operation::Mutation(_)) {
         action
@@ -271,11 +317,14 @@ impl<S: Store> Workspace<S> {
             if !gone.contains(document) {
                 continue;
             }
-            let Some(patches) = self.patches_of(document, hash)? else {
-                return Ok(false);
-            };
-            let idle = patches.is_empty() && matches!(action.operation, Operation::Revert { .. });
-            if !idle && !connection::only_connects(document, &patches) {
+            let doc = self.held(document)?;
+            let written = doc.and_then(|doc| crate::revision_changes::written(doc, hash));
+            let connects = written.is_some_and(|written| {
+                let mut operations = written.iter();
+                operations.all(|(path, operation)| connection::connects(document, path, operation))
+                    && (!written.is_empty() || matches!(action.operation, Operation::Revert { .. }))
+            });
+            if !connects {
                 return Ok(false);
             }
         }
@@ -336,7 +385,7 @@ impl<S: Store> Workspace<S> {
         if self.page_lives(page)? {
             return Ok(Vec::new());
         }
-        let Some((area, _)) = self.any_page(page) else {
+        let Some(area) = self.area_holding(PAGES, page.as_str())? else {
             return Ok(Vec::new());
         };
         let doc = self.doc(&Document::Area(area))?;
@@ -384,8 +433,7 @@ impl<S: Store> Workspace<S> {
             ..Marks::default()
         };
         let mut redact: Vec<Action> = Vec::new();
-        let mut reverts: Vec<(Action, Option<usize>)> = Vec::new();
-        let mut emptied: HashSet<ActionId> = HashSet::new();
+        let mut reverts = Reverts::default();
         let mut reached: HashSet<Document> = HashSet::new();
         let mut before: Option<ActionId> = None;
         loop {
@@ -409,46 +457,33 @@ impl<S: Store> Workspace<S> {
                 let within: Vec<Document> = kept.changes.iter().map(|(at, _)| at.clone()).collect();
                 match redacted(kept, gone, marks, created, connects) {
                     Some(found) if !connects => {
-                        emptied.insert(found.id.clone());
+                        reverts.empty(found.id.clone());
                         reached.extend(within);
                         redact.push(found);
                     }
                     found => {
                         let at = found.is_some().then_some(redact.len());
                         redact.extend(found);
-                        reverts.extend(revert.map(|revert| (revert, at)));
+                        if let Some(revert) = revert {
+                            reverts.add(revert, at);
+                        }
                     }
                 }
             }
         }
         let mut looked: HashSet<Document> = scanned.unwrap_or_default().iter().cloned().collect();
         loop {
-            let mut found = true;
-            while found {
-                found = false;
-                reverts.retain_mut(|(revert, at)| {
-                    if !takes_back(revert, &emptied) {
-                        return true;
-                    }
-                    found = true;
-                    emptied.insert(revert.id.clone());
-                    reached.extend(revert.changes.iter().map(|(within, _)| within.clone()));
-                    match at {
-                        Some(at) => redact[*at].operation = revert.operation.clone(),
-                        None => redact.push(revert.clone()),
-                    }
-                    false
-                });
+            while let Some((revert, at)) = reverts.next() {
+                reached.extend(revert.changes.iter().map(|(within, _)| within.clone()));
+                match at {
+                    Some(at) => redact[at].operation = revert.operation,
+                    None => redact.push(revert),
+                }
             }
             let further: Vec<Document> = reached.difference(&looked).cloned().collect();
             if scanned.is_none() || further.is_empty() {
                 break;
             }
-            let mut seen: HashSet<ActionId> = reverts
-                .iter()
-                .map(|(revert, _)| revert.id.clone())
-                .collect();
-            seen.extend(emptied.iter().cloned());
             let mut before: Option<ActionId> = None;
             loop {
                 let listed = self
@@ -458,13 +493,9 @@ impl<S: Store> Workspace<S> {
                     break;
                 };
                 before = Some(last.id.clone());
-                reverts.extend(
-                    listed
-                        .into_iter()
-                        .filter(|kept| matches!(kept.operation, Operation::Revert { .. }))
-                        .filter(|kept| !seen.contains(&kept.id))
-                        .map(|kept| (kept, None)),
-                );
+                for kept in listed {
+                    reverts.add(kept, None);
+                }
             }
             looked.extend(further);
         }
@@ -488,7 +519,10 @@ impl<S: Store> Workspace<S> {
                     return Err(Error::NoChange);
                 }
                 let removed = !self.page_lives(page)?;
-                if removed && self.any_page(page).is_none() && self.row_of(page)?.is_none() {
+                if removed
+                    && self.area_holding(PAGES, page.as_str())?.is_none()
+                    && self.row_of(page)?.is_none()
+                {
                     return Err(Error::NotFound);
                 }
                 (Document::Page(page.clone()), removed)
@@ -501,8 +535,9 @@ impl<S: Store> Workspace<S> {
                 (Document::Table(table.clone()), deleted)
             }
             Purge::Source(source) => {
-                if self.area_of_source(source).is_ok() {
-                    return Err(Error::NotFound);
+                match self.area_of_source(source) {
+                    Err(Error::NotFound) => {}
+                    found => return Err(found.err().unwrap_or(Error::NotFound)),
                 }
                 self.doc(&Document::Source(source.clone()))?;
                 (Document::Source(source.clone()), true)
@@ -601,7 +636,8 @@ impl<S: Store> Workspace<S> {
             }
             Purge::Page(page) if sources.is_empty() => {
                 let mut scanned = vec![document.clone()];
-                scanned.extend(self.any_page(page).map(|(area, _)| Document::Area(area)));
+                let area = self.area_holding(PAGES, page.as_str())?;
+                scanned.extend(area.map(Document::Area));
                 scanned.push(Document::Workspace);
                 Some(scanned)
             }
@@ -614,7 +650,7 @@ impl<S: Store> Workspace<S> {
         let mut touched = Vec::new();
         match target {
             Purge::Page(page) if removed => {
-                if let Some((area, _)) = self.any_page(page) {
+                if let Some(area) = self.area_holding(PAGES, page.as_str())? {
                     let area = Document::Area(area);
                     bury(self.doc(&area)?, PAGES, page.as_str(), TITLE)?;
                     touched.push(area);
@@ -730,9 +766,8 @@ impl<S: Store> Workspace<S> {
         }
         for source in &sources {
             index.push(removed_index(Found::Source, source.as_str()));
-            if let Ok(area) = self.area_holding_source(source) {
-                changed.push(Changed::Pages(area));
-            }
+            let area = self.area_holding_source(source)?;
+            changed.push(Changed::Pages(area));
         }
         if let (true, Purge::Table(table)) = (removed, target) {
             changed.push(Changed::Table(table.clone()));

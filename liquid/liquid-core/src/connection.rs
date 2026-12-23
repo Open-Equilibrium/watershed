@@ -1,4 +1,7 @@
-use automerge::{AutoCommit, Patch, PatchAction, Prop};
+use std::collections::HashSet;
+
+use automerge::AutoCommit;
+use automerge::legacy::OpType;
 
 use crate::chart::READERS;
 use crate::model::{self, BLOCKS, PAGE, VIEWS};
@@ -40,30 +43,18 @@ pub(crate) fn is_link(document: &Document, path: &[&str], key: &str) -> bool {
     }
 }
 
-fn is_connection(document: &Document, patch: &Patch) -> bool {
-    let path: Vec<&str> = patch
-        .path
-        .iter()
-        .map(|(_, prop)| match prop {
-            Prop::Map(key) => key.as_str(),
-            Prop::Seq(_) => "",
-        })
-        .collect();
-    match &patch.action {
-        PatchAction::PutMap { key, .. } | PatchAction::DeleteMap { key } => {
-            is_link(document, &path, key)
-                || matches!(document, Document::Table(_)) && patch::is_mark(patch)
+pub(crate) fn connects(document: &Document, path: &[String], operation: &OpType) -> bool {
+    match operation {
+        OpType::MarkBegin(mark) => matches!(document, Document::Page(_)) && mark.name == VALUE_MARK,
+        OpType::MarkEnd(_) => matches!(document, Document::Page(_)),
+        _ => {
+            let keys: Vec<&str> = path.iter().map(String::as_str).collect();
+            keys.split_last().is_some_and(|(key, within)| {
+                is_link(document, within, key)
+                    || matches!(document, Document::Table(_)) && patch::is_mark_key(key)
+            })
         }
-        PatchAction::Mark { marks } => {
-            matches!(document, Document::Page(_))
-                && marks.iter().all(|mark| mark.name() == VALUE_MARK)
-        }
-        _ => is_link(document, &path, ""),
     }
-}
-
-pub(crate) fn only_connects(document: &Document, patches: &[Patch]) -> bool {
-    !patches.is_empty() && patches.iter().all(|patch| is_connection(document, patch))
 }
 
 fn readers(reader: &Used, formulas: &[String]) -> Vec<Connection> {
@@ -122,6 +113,20 @@ pub(crate) fn of_table(table: &BlockId, fields: &[Field]) -> Vec<Connection> {
     readers(&Used::Table(table.clone()), &formulas)
 }
 
+pub(crate) fn read_otherwise(now: &[Connection], before: &[Connection]) -> Vec<Changed> {
+    let [now, before]: [HashSet<&Connection>; 2] =
+        [now, before].map(|known| known.iter().collect());
+    let turned = now.symmetric_difference(&before);
+    turned
+        .filter_map(|known| match known {
+            Connection::Reader { page, chart, .. } => {
+                Some(Changed::Block(page.clone(), chart.clone()))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
 pub(crate) fn connect<S: Store>(
     workspace: &mut Workspace<S>,
     connections: Vec<Connection>,
@@ -175,19 +180,21 @@ fn link<S: Store>(
                 source,
                 page,
                 block,
-            } => {
-                if let Ok(written) = workspace.use_source(&source, &page, &block, on) {
+            } => match workspace.use_source(&source, &page, &block, on) {
+                Ok(written) => {
                     touched.extend(written.touched);
                     changed.extend(written.changed);
                 }
-            }
+                Err(Error::NotFound) => {}
+                Err(error) => return Err(error),
+            },
             Connection::Reader {
                 reader,
                 page,
                 chart,
             } => {
-                if let Some(document) = chart::link_reader(workspace, &reader, &page, &chart, on)? {
-                    touched.push(document);
+                if chart::link_reader(workspace, &reader, &page, &chart, on)? == Some(true) {
+                    touched.push(Document::Page(page.clone()));
                     changed.push(Changed::Block(page, chart));
                 }
             }
