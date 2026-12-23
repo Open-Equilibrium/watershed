@@ -1,4 +1,6 @@
+use super::colour::Shade;
 use super::tokens::Token;
+use super::value::UNWRITTEN;
 
 type Three = [f64; 3];
 type Matrix = [Three; 3];
@@ -93,10 +95,8 @@ const TO_D50: Matrix = [
         0.751_874_281_428_137,
     ],
 ];
-const WHITE: Three = [0.964_22, 1.0, 0.825_21];
+const WHITE: Three = [0.964_295_676_429_567_7, 1.0, 0.825_104_602_510_460_2];
 const ACHROMATIC: f64 = 1e-4;
-
-pub const SPACES: &str = "srgb, srgb-linear, display-p3, a98-rgb, prophoto-rgb, rec2020, xyz, lab, lch, oklab, oklch, hsl or hwb";
 
 fn times(matrix: &Matrix, [x, y, z]: Three) -> Three {
     matrix.map(|[a, b, c]| a * x + b * y + c * z)
@@ -221,7 +221,11 @@ fn to_hsl([r, g, b]: Three) -> Three {
     } else {
         (r - g) / reach + 4.0
     };
-    let saturation = (most - lightness) / lightness.min(1.0 - lightness);
+    let room = lightness.min(1.0 - lightness);
+    let saturation = match room.abs() < 1e-9 {
+        true => 0.0,
+        false => (most - lightness) / room,
+    };
     [
         (hue * 60.0).rem_euclid(360.0),
         saturation * 100.0,
@@ -325,66 +329,103 @@ impl Way {
 
     pub fn read(words: &[&Token]) -> Result<(Self, usize), String> {
         let Some(Token::Ident(space)) = words.first() else {
-            return Err(format!("'in' names a colour space: {SPACES}"));
+            return Err(format!("in {UNWRITTEN}"));
         };
         let mut way = Self::new(&space.to_ascii_lowercase());
         if from_srgb(&way.space, [0.0; 3]).is_none() {
-            return Err(format!("colours cannot be mixed in {space}; use {SPACES}"));
+            return Err(format!("in {space} {UNWRITTEN}"));
         }
         let (Some(Token::Ident(how)), Some(Token::Ident(hue))) = (words.get(1), words.get(2))
         else {
             return Ok((way, 1));
         };
-        if hue != "hue" {
+        if hue != "hue" || !way.turns() {
             return Ok((way, 1));
         }
         if !matches!(
             how.as_str(),
             "shorter" | "longer" | "increasing" | "decreasing"
         ) {
-            return Err("a hue goes shorter, longer, increasing or decreasing".into());
+            return Err(format!("{how} hue {UNWRITTEN}"));
         }
         way.hue.clone_from(how);
         Ok((way, 3))
     }
 
     fn turn(&self, from: f64, into: f64) -> f64 {
-        let apart = (into - from).rem_euclid(360.0);
+        let apart = ((into - from) * 1e6).round() / 1e6;
         match self.hue.as_str() {
-            "longer" if apart == 0.0 => 360.0,
             "longer" if apart > 0.0 && apart < 180.0 => apart - 360.0,
-            "longer" | "increasing" => apart,
+            "longer" if apart > -180.0 && apart <= 0.0 => apart + 360.0,
+            "increasing" if apart < 0.0 => apart + 360.0,
             "decreasing" if apart > 0.0 => apart - 360.0,
-            _ if apart > 180.0 => apart - 360.0,
+            "shorter" if apart > 180.0 => apart - 360.0,
+            "shorter" if apart < -180.0 => apart + 360.0,
             _ => apart,
         }
     }
 
-    pub fn blend(&self, a: [f64; 4], b: [f64; 4], share: f64) -> [f64; 4] {
-        let own = |[r, g, b, _]: [f64; 4]| from_srgb(&self.space, [r, g, b]).unwrap_or([r, g, b]);
-        let (mut from, mut into) = (own(a), own(b));
-        let (hue, plain): (Option<usize>, fn(Three) -> bool) = match self.space.as_str() {
-            "oklch" => (Some(2), |one| one[1] < ACHROMATIC),
-            "lch" => (Some(2), |one| one[1] < ACHROMATIC * 100.0),
-            "hsl" => (Some(0), |one| one[1] < ACHROMATIC * 100.0),
-            "hwb" => (Some(0), |one| one[1] + one[2] > 100.0 - ACHROMATIC * 100.0),
-            _ => (None, |_| false),
+    fn own(&self, shade: &Shade) -> ([f64; 4], [bool; 4]) {
+        let [r, g, b, alpha] = shade.rgba;
+        let kept = self.space == shade.space
+            && (!matches!(self.space.as_str(), "hsl" | "hwb") || shade.none.contains(&true));
+        let [one, two, three] = match kept {
+            true => shade.own,
+            false => from_srgb(&self.space, [r, g, b]).unwrap_or([r, g, b]),
         };
+        let (given, wanted) = (roles(&shade.space), roles(&self.space));
+        let mut none = [false; 4];
+        for (role, none) in wanted.into_iter().zip(&mut none) {
+            *none = (0..3).any(|at| shade.none[at] && given[at] == role);
+        }
+        none[3] = shade.none[3];
+        let plain = match self.space.as_str() {
+            "oklch" => two < ACHROMATIC,
+            "lch" | "hsl" => two < ACHROMATIC * 100.0,
+            "hwb" => two + three > 100.0 - ACHROMATIC * 100.0,
+            _ => false,
+        };
+        if let Some(hue) = self.hue_at().filter(|_| plain && !kept) {
+            none[hue] = true;
+        }
+        ([one, two, three, alpha], none)
+    }
+
+    fn hue_at(&self) -> Option<usize> {
+        roles(&self.space).iter().position(|role| *role == 'h')
+    }
+
+    pub fn blend(&self, a: &Shade, b: &Shade, share: f64) -> [f64; 4] {
+        let ((mut from, no_from), (mut into, no_into)) = (self.own(a), self.own(b));
+        for at in 0..4 {
+            match (no_from[at], no_into[at]) {
+                (true, false) => from[at] = into[at],
+                (false, true) => into[at] = from[at],
+                _ => {}
+            }
+        }
+        let hue = self.hue_at();
         if let Some(hue) = hue {
-            if plain(from) {
-                from[hue] = into[hue];
-            }
-            if plain(into) {
-                into[hue] = from[hue];
-            }
             into[hue] = from[hue] + self.turn(from[hue], into[hue]);
         }
-        let alpha = a[3] + (b[3] - a[3]) * share;
+        let alpha = from[3] + (into[3] - from[3]) * share;
         let mixed = [0, 1, 2].map(|index: usize| match hue == Some(index) || alpha == 0.0 {
             true => from[index] + (into[index] - from[index]) * share,
-            false => (from[index] * a[3] * (1.0 - share) + into[index] * b[3] * share) / alpha,
+            false => {
+                (from[index] * from[3] * (1.0 - share) + into[index] * into[3] * share) / alpha
+            }
         });
         let [r, g, b] = to_srgb(&self.space, mixed).unwrap_or(mixed);
         [r, g, b, alpha]
+    }
+}
+
+fn roles(space: &str) -> [char; 3] {
+    match space {
+        "lab" | "oklab" => ['l', 'a', 'b'],
+        "lch" | "oklch" => ['l', 'c', 'h'],
+        "hsl" => ['h', 'c', 'l'],
+        "hwb" => ['h', 'w', 'k'],
+        _ => ['x', 'y', 'z'],
     }
 }

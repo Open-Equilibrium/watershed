@@ -1,7 +1,7 @@
 use super::position::centre;
 use super::{MISSING, Outcome, angle, expression, misplaced, once};
 use crate::MAX_CSS_STOPS;
-use crate::css::colour::{self, Rgba, hex};
+use crate::css::colour::{self, Rgba, Shade, hex};
 use crate::css::colour_space::Way;
 use crate::css::tokens::{Token, split, words};
 use crate::css::value::{Context, Quantity, evaluate};
@@ -88,7 +88,7 @@ pub fn gradient(name: &str, args: &[Token], context: &Context) -> Outcome<Json> 
     Ok(made)
 }
 
-type Stop = (Option<Rgba>, Json);
+type Stop<C = Shade> = (Option<C>, Json);
 
 fn is(token: &Token, word: &str) -> bool {
     matches!(token, Token::Ident(found) if found == word)
@@ -159,7 +159,7 @@ fn stops(parts: &[&[Token]], conic: bool, way: &Way, context: &Context) -> Outco
         }
         let colour = match hint {
             true => None,
-            false => Some(colour::parse(first, context)?),
+            false => Some(colour::read(first, context)?),
         };
         let most = if hint { 1 } else { 3 };
         if let Some(token) = tokens.get(most) {
@@ -181,7 +181,7 @@ fn stops(parts: &[&[Token]], conic: bool, way: &Way, context: &Context) -> Outco
         if places.is_empty() {
             places.push(Json::Null);
         }
-        found.extend(places.into_iter().map(|place| (colour, place)));
+        found.extend(places.into_iter().map(|place| (colour.clone(), place)));
     }
     let lonely = found.last().is_some_and(|(colour, _)| colour.is_none());
     if found.len() < 2 || lonely {
@@ -192,24 +192,28 @@ fn stops(parts: &[&[Token]], conic: bool, way: &Way, context: &Context) -> Outco
     }
     let wide = found
         .iter()
-        .filter_map(|(colour, _)| *colour)
+        .filter_map(|(colour, _)| colour.as_ref())
         .any(|colour| {
             let held = -1.0 / 512.0..=1.0 + 1.0 / 512.0;
-            colour.iter().any(|value| !held.contains(value))
+            colour.rgba.iter().any(|value| !held.contains(value)) || colour.none.contains(&true)
         });
-    if wide || !way.is_srgb() {
-        found = subdivided(found, way)?;
-    }
-    Ok(found
+    let stops = match wide || !way.is_srgb() {
+        true => subdivided(&found, way)?,
+        false => found
+            .into_iter()
+            .map(|(colour, place)| (colour.map(|colour| colour.rgba), place))
+            .collect(),
+    };
+    Ok(stops
         .into_iter()
         .map(|(colour, place)| json!([colour.map(hex), place]))
         .collect())
 }
 
-fn subdivided(found: Vec<Stop>, way: &Way) -> Outcome<Vec<Stop>> {
+fn subdivided(found: &[Stop], way: &Way) -> Outcome<Vec<Stop<Rgba>>> {
     let count = found.len();
     let mut places: Vec<Option<[f64; 2]>> = Vec::new();
-    for (_, place) in &found {
+    for (_, place) in found {
         let pair = place.as_array().map(Vec::as_slice);
         places.push(match (place, pair) {
             (Json::Null, _) => None,
@@ -241,25 +245,33 @@ fn subdivided(found: Vec<Stop>, way: &Way) -> Outcome<Vec<Stop>> {
     let steps = most.min(if way.turns() { 96 } else { 32 });
     let mut made = Vec::new();
     for index in 0..count - 1 {
-        let Some(first) = found[index].0 else {
+        let Some(first) = &found[index].0 else {
             continue;
         };
         let from = places[index].unwrap_or_default();
         let hint = places[index + 1].filter(|_| found[index + 1].0.is_none());
         let next = index + 1 + usize::from(hint.is_some());
         let to = places[next].unwrap_or_default();
-        let bend = hint.map_or(1.0, |hint| {
-            let far = |at: [f64; 2]| at[0] - from[0] + at[1] - from[1];
-            let share = (far(hint) / far(to)).clamp(1e-6, 1.0 - 1e-6);
-            0.5_f64.ln() / share.ln()
-        });
-        let last = found[next].0.unwrap_or(first);
+        let bend = match hint {
+            None => 1.0,
+            Some(hint) => {
+                let far = |at: [f64; 2]| [at[0] - from[0], at[1] - from[1]];
+                let (near, whole) = (far(hint), far(to));
+                if (near[0] * whole[1] - near[1] * whole[0]).abs() > 1e-6 {
+                    return Err("a hint in this colour space needs the unit of its stops".into());
+                }
+                let share = (near[0] + near[1]) / (whole[0] + whole[1]);
+                0.5_f64.ln() / share.max(1e-6).min(1.0 - 1e-6).ln()
+            }
+        };
+        let last = found[next].0.as_ref().unwrap_or(first);
         for step in 0..steps {
             let share = step as f64 / steps as f64;
             let mixed = way.blend(first, last, share.powf(bend));
             made.push((Some(mixed), json!(between(from, to, share))));
         }
     }
-    made.push((found[count - 1].0, json!(places[count - 1])));
+    let last = found[count - 1].0.as_ref().map(|colour| colour.rgba);
+    made.push((last, json!(places[count - 1])));
     Ok(made)
 }

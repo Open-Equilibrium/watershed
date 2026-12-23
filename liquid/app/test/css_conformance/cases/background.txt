@@ -271,3 +271,12 @@ main { width: 101px; height: 60px; background: radial-gradient(circle at 4px 0, 
 .b { background: linear-gradient(#fff, #fff) padding-box, linear-gradient(90deg, #00aa00, #0000ff) border-box; border-radius: 12px; }
 ---
 <div className="page"><div className="b" /></div>
+
+=== hints-of-mixed-lengths widths=300 paint=2
+.page { padding: 10px; }
+.page > div { height: 30px; margin: 5px; }
+.a { background: linear-gradient(to right, #ff0000 20px, 50%, #0000ff 100%); }
+.b { background: linear-gradient(to right, #ff0000 0%, 40px, #0000ff 100%); }
+.c { background: linear-gradient(to right, #ff0000 10%, calc(20% + 30px), #0000ff calc(100% - 20px)); }
+---
+<div className="page"><div className="a"></div><div className="b"></div><div className="c"></div></div>
