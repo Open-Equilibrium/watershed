@@ -98,6 +98,36 @@ impl<S: Store> Workspace<S> {
         })
     }
 
+    pub fn choose_found_kind(
+        &mut self,
+        actor: Actor,
+        origin: Origin,
+        table: &BlockId,
+        field: &FieldId,
+        kind: FieldKind,
+    ) -> Result<Applied, Error> {
+        let database = self.database(table)?.ok_or(Error::NotFound)?;
+        let field = database.field(field)?;
+        if !field.found {
+            return Err(Error::WrongKind);
+        }
+        let format = field.format.clone();
+        let mut change = change_of(
+            field,
+            FoundKind {
+                format,
+                ..kind.into()
+            },
+            String::new(),
+        );
+        change.found = false;
+        let change = TableChange {
+            fields: vec![change],
+            ..TableChange::of(table.clone())
+        };
+        self.change_tables(actor, origin, vec![change])
+    }
+
     pub fn type_found(
         &mut self,
         actor: Actor,

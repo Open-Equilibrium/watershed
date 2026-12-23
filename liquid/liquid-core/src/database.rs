@@ -669,10 +669,13 @@ pub(crate) fn change_field(
     change: &crate::FieldChange,
 ) -> Result<(), Error> {
     let id = &change.field;
-    let formula = change.kind == FieldKind::Formula;
-    let given =
-        convertible(change.kind) || matches!(change.kind, FieldKind::File | FieldKind::Link);
-    if !given && (!formula || change.added) {
+    let holds_text = convertible(change.kind);
+    let given = match change.kind {
+        FieldKind::File | FieldKind::Link => true,
+        FieldKind::Formula | FieldKind::Button => !change.added,
+        _ => holds_text,
+    };
+    if !given {
         return Err(Error::WrongKind);
     }
     if change.added {
@@ -684,10 +687,11 @@ pub(crate) fn change_field(
         }
     } else {
         let to = (change.kind, change.several);
-        if formula {
-            into_formula(doc, index, block, id)?;
-        } else if holds(doc, block, id)? != to {
-            set_kind(doc, index, block, id, to)?;
+        if holds(doc, block, id)? != to {
+            match holds_text {
+                true => set_kind(doc, index, block, id, to)?,
+                false => replace_kind(doc, index, block, id, change.kind)?,
+            }
         }
         rename_field(doc, block, id, &change.name)?;
     }
@@ -714,11 +718,12 @@ pub(crate) fn choose_kind(
     Ok(found)
 }
 
-fn into_formula(
+fn replace_kind(
     doc: &mut AutoCommit,
     index: &mut Index,
     block: &BlockId,
     id: &FieldId,
+    to: FieldKind,
 ) -> Result<(), Error> {
     let (field_entry, kind) = field(doc, block, id)?;
     if !convertible(kind) || doc.get(&field_entry, FOUND)?.is_none() {
@@ -733,7 +738,7 @@ fn into_formula(
             row.set(id, Cell::Empty);
         }
     }
-    Ok(doc.put(&field_entry, KIND, kind_name(FieldKind::Formula))?)
+    Ok(doc.put(&field_entry, KIND, kind_name(to))?)
 }
 
 pub(crate) fn mark_from_app(

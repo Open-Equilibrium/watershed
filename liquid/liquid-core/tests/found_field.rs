@@ -157,3 +157,30 @@ fn a_chosen_kind_no_longer_turns() {
         assert_eq!(s.cells()[0], Some(Cell::Number(5.0)));
     }
 }
+
+#[test]
+fn a_person_may_choose_any_kind_and_then_it_stays() {
+    for kind in [
+        FieldKind::Text,
+        FieldKind::Select,
+        FieldKind::Link,
+        FieldKind::File,
+        FieldKind::Button,
+        FieldKind::Formula,
+    ] {
+        let mut s = sheet();
+        s.typed(0, "Aster", None).unwrap();
+        let (table, field) = (s.table.clone(), s.field.clone());
+        s.w.choose_found_kind(owner(), Origin::Ui, &table, &field, kind)
+            .unwrap();
+        assert_eq!((s.read().kind, s.read().found), (kind, false));
+        let kept = matches!(kind, FieldKind::Text | FieldKind::Select);
+        assert_eq!(s.cells()[0].is_some(), kept, "{kind:?}");
+        let again =
+            s.w.choose_found_kind(owner(), Origin::Ui, &table, &field, FieldKind::Text);
+        assert_eq!(again, Err(Error::WrongKind));
+        s.w.undo(&owner()).unwrap().unwrap();
+        assert_eq!((s.read().kind, s.read().found), (FieldKind::Text, true));
+        assert_eq!(s.cells()[0], Some(Cell::Text("Aster".into())));
+    }
+}
