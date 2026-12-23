@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -142,7 +143,7 @@ extension on CoreWorkspace {
     role: role,
   );
 
-  void scribe(String command, Map<String, Object?> args) => agent(
+  Object? scribe(String command, Map<String, Object?> args) => agent(
     command,
     args,
     thread: _thread,
@@ -326,6 +327,47 @@ void main() {
       for (final row in chat.core.rowsOf(table))
         for (final BridgeFieldCell(:value) in row.cells) value.text,
     ], contains('Dinner'));
+  });
+
+  testWidgets('a proposed text shows which numbers are calculated', (
+    tester,
+  ) async {
+    final chat = await _chat(
+      tester,
+      parts: const [TextPart('Spent x in May')],
+      before: (core) => core.allowScribe(_thread, role: canSuggest),
+    );
+    final _Chat(kit: CoreKit(:page), :core) = chat;
+    core.person({
+      'EditSection': {
+        'page': page,
+        'block': core
+            .viewsOf(page)
+            .firstWhere((view) => view.kind == .section)
+            .block,
+        'edits': [
+          {
+            'Splice': {'at': 7, 'delete': 1, 'insert': ''},
+          },
+          {
+            'Value': {'at': 7, 'formula': '40+2'},
+          },
+        ],
+      },
+    });
+    final read = core.scribe('page read', {'page': page})! as Map;
+    final line = LineSplitter.split(read['markdown'] as String)
+        .firstWhere((line) => line.startsWith('Spent'));
+    core.scribe('page edit', {
+      'page': page,
+      'version': read['version'],
+      'text': jsonEncode([
+        {'old': line, 'new': 'Spent 42 in May'},
+      ]),
+    });
+    await tester.pumpAndSettle();
+    expectOne(find.text('Spent 42 in May'));
+    expectOne(find.text('Was: Spent 42, calculated in May'));
   });
 
   testWidgets('a long proposed change shows its rest on demand', (
