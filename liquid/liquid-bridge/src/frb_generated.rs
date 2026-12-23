@@ -31038,12 +31038,14 @@ impl SseDecode for crate::api::markdown::BridgePasted {
         let mut var_language = <String>::sse_decode(deserializer);
         let mut var_text = <String>::sse_decode(deserializer);
         let mut var_source = <Option<String>>::sse_decode(deserializer);
+        let mut var_closed = <bool>::sse_decode(deserializer);
         return crate::api::markdown::BridgePasted {
             kind: var_kind,
             paragraph: var_paragraph,
             language: var_language,
             text: var_text,
             source: var_source,
+            closed: var_closed,
         };
     }
 }
@@ -51088,6 +51090,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::markdown::BridgePasted {
             self.language.into_into_dart().into_dart(),
             self.text.into_into_dart().into_dart(),
             self.source.into_into_dart().into_dart(),
+            self.closed.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -62195,6 +62198,7 @@ impl SseEncode for crate::api::markdown::BridgePasted {
         <String>::sse_encode(self.language, serializer);
         <String>::sse_encode(self.text, serializer);
         <Option<String>>::sse_encode(self.source, serializer);
+        <bool>::sse_encode(self.closed, serializer);
     }
 }
 

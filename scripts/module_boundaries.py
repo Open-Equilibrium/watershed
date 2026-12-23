@@ -33,6 +33,7 @@ SHARED_UI = {
     "controls", "format", "highlight", "menu", "random_hex", "settings_file", "shortcuts", "text", "theme"
 }
 FORBIDDEN_DART_EDGES = ((SHARED_UI, {"rust"}, "shared UI does not use the generated bindings"),)
+EXCLUSIVE_DART_PACKAGES = {"flutter_math_fork": ("latex.dart", "its parser has no limits of its own")}
 DART_URI = re.compile(r"dart:[a-z_][a-z0-9_]*")
 PACKAGE_URI = re.compile(r"package:([a-z_][a-z0-9_]*)/([A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*)")
 LOCAL_PATH = re.compile(r"[a-z0-9_.-]+(?:/[a-z0-9_.-]+)*")
@@ -230,6 +231,9 @@ def dart_area_edges(root: Path) -> tuple[set[tuple[str, str]], list[str]]:
             package = PACKAGE_URI.fullmatch(uri or "")
             if package and {".", ".."} & set(package[2].split("/")):
                 package = None
+            owner, reason = EXCLUSIVE_DART_PACKAGES.get(package[1] if package else None, (None, None))
+            if owner and relative.as_posix() != owner:
+                problems.append(f"{where}:{line}: only {owner} uses {package[1]}: {reason}")
             if DART_URI.fullmatch(uri or "") or (package and package[1] != "liquid"):
                 continue
             base, path = (library, package[2]) if package else (file.parent, uri or "")

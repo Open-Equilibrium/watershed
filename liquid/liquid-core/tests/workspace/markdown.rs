@@ -297,6 +297,32 @@ fn a_chat_list_item_has_one_marker_whatever_it_holds() {
 }
 
 #[test]
+fn a_code_block_says_whether_its_fence_closed() {
+    for (text, expected) in [
+        ("```mermaid\nA\n```", true),
+        ("```mermaid\nA\n```\n\nafter", true),
+        ("~~~~mermaid\n~~~\n~~~~", true),
+        ("> ```mermaid\n> A\n> ```", true),
+        ("```mermaid\n```", true),
+        ("    indented", true),
+        ("```mermaid", false),
+        ("```mermaid\nA", false),
+        ("```mermaid\nA\n``", false),
+        ("````mermaid\nA\n```", false),
+        ("```mermaid\nA\n~~~", false),
+        ("```mermaid\nA\n> ```", false),
+        ("> ```mermaid\n> A\n\nafter", false),
+        ("- ```mermaid\n  A\n\nafter", false),
+    ] {
+        let found = chat_blocks(text).into_iter().find_map(|item| match item {
+            MarkdownItem::Code { closed, .. } => Some(closed),
+            _ => None,
+        });
+        assert_eq!(found, Some(expected), "{text}");
+    }
+}
+
+#[test]
 fn a_picture_inside_a_chat_link_keeps_where_the_link_goes() {
     let linked = |text: &str, to: &str| {
         let runs = vec![(text.to_owned(), vec![TextMark::Link(to.to_owned())])];

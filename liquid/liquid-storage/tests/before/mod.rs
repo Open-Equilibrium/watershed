@@ -66,7 +66,7 @@ impl Old {
             sorts: vec![],
             filters: vec![],
             unit: GroupUnit::default(),
-            within: None,
+            within: Vec::new(),
             start: 0,
             limit: 1,
             search: None,

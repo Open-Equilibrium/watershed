@@ -444,7 +444,7 @@ impl<S: Store> Workspace<S> {
                     self.write_lines(page, &mut after, &mut lines, &mut import.written)?;
                     continue;
                 }
-                Item::Code { language, text } => {
+                Item::Code { language, text, .. } => {
                     self.write_lines(page, &mut after, &mut lines, &mut import.written)?;
                     let (block, view) =
                         self.text_block(page, after.as_ref(), BlockKind::Code, &text)?;
@@ -896,6 +896,7 @@ impl<S: Store> Workspace<S> {
                     items.push(Item::Code {
                         language: code.language,
                         text: code.text,
+                        closed: true,
                     });
                 }
             }
