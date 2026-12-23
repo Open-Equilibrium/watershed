@@ -64,14 +64,23 @@ fn liquids_skills_on_a_linked_host_name_the_liq_of_that_host() {
     };
     let liq = remote.home.0.join("liq").to_string_lossy().into_owned();
     let (tables, own) = ("liquid-tables", liq_path().unwrap());
-    assert_eq!(held(&here, tables), ours[1].files[0].text);
-    assert_eq!(held(&there, tables), skills(&liq)[1].files[0].text);
+    for (host, liq) in [(&here, &own), (&there, &liq)] {
+        for skill in skills(liq) {
+            assert_eq!(held(host, &skill.name), skill.files[0].text);
+        }
+    }
     assert!(held(&there, "review").contains(&own), "a skill of theirs");
 
     let changes = || there.configuration_changes(&here).unwrap();
     assert!(changes().changes().is_empty());
-    let edited = held(&here, tables) + "More.\n";
-    let files = [("SKILL.md".to_owned(), edited.clone())].into();
+    let beside = format!("Not {own}uid, nor {own} in a sentence.\n");
+    let edited = held(&here, tables) + &beside;
+    let notes = format!("\"{own}\" status\n");
+    let files = [
+        ("SKILL.md".to_owned(), edited.clone()),
+        ("notes.md".to_owned(), notes.clone()),
+    ]
+    .into();
     let change = Change::Skill {
         name: tables.into(),
         files: Some(files),
@@ -79,7 +88,10 @@ fn liquids_skills_on_a_linked_host_name_the_liq_of_that_host() {
     let number = run(here.host.propose("Edited", vec![change])).unwrap();
     run(here.host.approve(number)).unwrap();
     there.bring_configuration(&here, &changes()).unwrap();
-    assert_eq!(held(&there, tables), edited.replace(&own, &liq));
+    let moved = skills(&liq)[1].files[0].text.clone() + &beside;
+    assert_eq!(held(&there, tables), moved);
+    let blocks = run(there.host.config()).unwrap().blocks;
+    assert_eq!(blocks.skills[tables]["notes.md"], notes);
 
     let compared = there.capabilities_compare("ws-north".into(), desired);
     let compared = compared.unwrap().blocks;
@@ -90,7 +102,9 @@ fn liquids_skills_on_a_linked_host_name_the_liq_of_that_host() {
     let [block] = differs.as_slice() else {
         panic!("only the edited skill differs: {differs:?}");
     };
-    assert_eq!(block.host_files.as_ref().unwrap()[0].text, edited);
+    let files = block.host_files.as_ref().unwrap().iter();
+    let texts: Vec<_> = files.map(|file| file.text.clone()).collect();
+    assert_eq!(texts, [edited, notes]);
     stop(service);
     stop(remote.service);
 }

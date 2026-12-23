@@ -134,13 +134,13 @@ impl AgentHost {
         desired: BridgeCapabilities,
         [overwrite, leave]: [Vec<BridgeBlock>; 2],
     ) -> Result<BridgeApplyReport, String> {
+        let liq = LiqPaths::of(self)?;
         let leave: Vec<Block> = leave.mirror();
         let mut sets: Option<Sets> = desired.sets.clone().mirror();
         if let Some(sets) = &mut sets {
             sets.sent = desired.sent.clone().mirror();
             self.keep_built_in_threads_without_a_set(folder)?;
         }
-        let liq = LiqPaths::of(self)?;
         let (blocks, invalid) = desired.blocks();
         let mut blocks = liq.sent(blocks);
         let mut overwrite: Vec<Block> = overwrite.mirror();

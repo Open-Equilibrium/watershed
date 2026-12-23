@@ -6,6 +6,7 @@ use super::capabilities::{BridgeCapabilityText, BridgeSkill};
 use super::session::{AgentHost, run};
 
 const LIQ: &str = "{{LIQ}}";
+const SKILL: &str = "SKILL.md";
 const TEMPLATES: [&str; 3] = [
     include_str!("../../../liquid-cli/skills/liquid-workspace/SKILL.md"),
     include_str!("../../../liquid-cli/skills/liquid-tables/SKILL.md"),
@@ -33,7 +34,7 @@ pub(crate) fn skills(liq: &str) -> Vec<BridgeSkill> {
         .map(|(template, name)| BridgeSkill {
             name: name.to_owned(),
             files: vec![BridgeCapabilityText {
-                name: "SKILL.md".to_owned(),
+                name: SKILL.to_owned(),
                 text: template.replace(LIQ, liq),
             }],
         })
@@ -71,10 +72,10 @@ impl LiqPaths {
         } else {
             (there, here)
         };
-        if is_ours(name) {
-            for text in files.values_mut() {
-                *text = text.replace(from, to);
-            }
+        if is_ours(name)
+            && let Some(text) = files.get_mut(SKILL)
+        {
+            *text = text.replace(&format!("\"{from}\""), &format!("\"{to}\""));
         }
     }
 
