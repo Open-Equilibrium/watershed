@@ -137,34 +137,62 @@ extension _TableBlockRange on _TableBlockState {
     );
   });
 
-  Future<void> _removeRows() => _work('delete the rows', (picked) async {
-    final cells = await _cellsIn(picked);
-    final rows = cells.rows.toSet().length;
-    final dependents = await _state.workspace.rowsDependents(range: cells);
-    if (dependents.isNotEmpty) {
-      if (!mounted) return;
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (context) => DangerDialog(
-          title: 'Delete ${counted(rows, 'row')}?',
-          action: 'Delete ${counted(rows, 'row')}',
-          children: [
-            Text(
-              'Their Pages go with them.',
-              style: DangerDialog.text(context),
-            ),
-            DependentsList(dependents, deleting: 'the rows'),
-          ],
-        ),
+  Future<void> _removeRows() async {
+    final range = _range.range;
+    if (range == null) return;
+    final picked = _picked(range);
+    final removed = counted(range.height, 'row');
+    void failed(Object error) =>
+        _state.report('Liquid did not delete the rows: $error');
+    final load = _removable(picked);
+    final paged = [
+      for (var row = range.top; row <= range.bottom; row++)
+        _rows.at(row)?.page ?? true,
+    ].contains(true);
+    final confirmed =
+        !paged ||
+        (await showDialog<bool>(
+              context: context,
+              builder: (_) => LoadedDialog(
+                title: 'Delete $removed?',
+                load: load,
+                onError: failed,
+                settle: (read) => read.dependents.isEmpty ? true : null,
+                builder: (context, read) => DangerDialog(
+                  title: 'Delete $removed?',
+                  action: 'Delete $removed',
+                  children: [
+                    Text(
+                      'Their Pages go with them.',
+                      style: DangerDialog.text(context),
+                    ),
+                    DependentsList(read.dependents, deleting: 'the rows'),
+                  ],
+                ),
+              ),
+            ) ??
+            false);
+    if (!confirmed) return;
+    try {
+      final cells = (await load).cells;
+      await _state.direct(
+        (workspace) => workspace.removeRows(range: cells),
+        (applied) => applied,
       );
-      if (confirmed != true) return;
+      final rows = {for (final row in cells.rows) (row.table, row.row)}.length;
+      _undoable('Deleted ${counted(rows, 'row')}');
+    } on Object catch (error) {
+      failed(error);
     }
-    await _state.direct(
-      (workspace) => workspace.removeRows(range: cells),
-      (applied) => applied,
-    );
-    _undoable('Deleted ${counted(rows, 'row')}');
-  });
+  }
+
+  Future<({BridgeCellRange cells, List<BridgeDependent> dependents})>
+  _removable(_Picked picked) async {
+    await _state.settled;
+    final cells = await _cellsIn(picked);
+    final dependents = await _state.workspace.rowsDependents(range: cells);
+    return (cells: cells, dependents: dependents);
+  }
 
   List<BridgeFieldCell> _newRowCells() {
     final here = _state.rowPages[_page]?.row;
@@ -383,8 +411,8 @@ extension _TableBlockRange on _TableBlockState {
   Future<void> _rangeMenu(int row, int field, Offset at) async {
     if (!(_range.range?.holds(row, field) ?? false)) _cells.select(row, field);
     if (_cells.editing) return;
+    _cells.cellsFocus.requestFocus();
     final chosen = await showContextMenu<VoidCallback>(context, at, _rangeRows);
-    if (mounted) _cells.cellsFocus.requestFocus();
     chosen?.call();
   }
 

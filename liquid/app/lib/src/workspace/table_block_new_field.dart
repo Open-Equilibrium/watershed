@@ -14,6 +14,8 @@ extension _TableBlockNewField on _TableBlockState {
     _endNaming();
     if (_cells.editing && !_cells.commit(stay: false)) return;
     _cells.clear();
+    _newName.clear();
+    final inputs = _state.pendingPlacementsDropped.value;
     final BridgeNewField added;
     try {
       added = await _state.direct(
@@ -23,10 +25,8 @@ extension _TableBlockNewField on _TableBlockState {
     } on Object catch (error) {
       return _state.report('Liquid did not add a field: $error');
     }
-    if (!mounted) return;
+    if (!mounted || _state.pendingPlacementsDropped.value != inputs) return;
     _naming = added.field;
-    _newName.clear();
-    _newNameFocus.requestFocus();
     if (_database?.fields.any((field) => field.id == added.field) ?? false) {
       _update(() => _toLastField = true);
     } else {
@@ -72,26 +72,6 @@ extension _TableBlockNewField on _TableBlockState {
     }
     _cells.cellsFocus.requestFocus();
     return .handled;
-  }
-
-  Widget _newNameField() {
-    final ws = context.ws;
-    return Align(
-      alignment: .centerLeft,
-      child: Semantics(
-        label: 'Field name',
-        child: TextField(
-          key: const Key('new field name'),
-          controller: _newName,
-          focusNode: _newNameFocus,
-          style: compactStyle(ws.text),
-          decoration: .collapsed(
-            hintText: 'Field name',
-            hintStyle: TextStyle(color: ws.textFaint),
-          ),
-        ),
-      ),
-    );
   }
 
   Future<void> _typeFound(BridgeRow row, BridgeField field, String text) async {
@@ -251,6 +231,43 @@ extension _TableBlockNewField on _TableBlockState {
         _fieldMenus.close(drop: true);
         if (_sideways.hasClients) _silently(() => _sideways.jumpTo(0));
       },
+    );
+  }
+}
+
+class const _NewNameField({
+  required final TextEditingController name,
+  required final FocusNode focus,
+}) extends StatefulWidget {
+  @override
+  State<_NewNameField> createState() => _NewNameFieldState();
+}
+
+class _NewNameFieldState() extends State<_NewNameField> {
+  @override
+  void initState() {
+    super.initState();
+    widget.focus.requestFocus();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    return Align(
+      alignment: .centerLeft,
+      child: Semantics(
+        label: 'Field name',
+        child: TextField(
+          key: const Key('new field name'),
+          controller: widget.name,
+          focusNode: widget.focus,
+          style: compactStyle(ws.text),
+          decoration: .collapsed(
+            hintText: 'Field name',
+            hintStyle: TextStyle(color: ws.textFaint),
+          ),
+        ),
+      ),
     );
   }
 }

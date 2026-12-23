@@ -166,10 +166,24 @@ void main() {
     await tester.pumpAndSettle();
     await add(tester, 'Discount');
     expect(tester.getTopLeft(find.text('Aster')).dx, left);
-    expect(tester.getTopLeft(find.text('Street')).dx, lessThan(left));
+    expectNone(find.text('Street'));
     await type(tester, '5');
     expect(fields().last.kind, BridgeFieldKind.number);
     expect(tester.getTopLeft(find.text('Aster')).dx, left);
+  });
+
+  testWidgets('a field added after the next key or click asks for no name', (
+    tester,
+  ) async {
+    await show(tester);
+    final added = kit.core.holds['add_found_field'] = Completer();
+    await tester.tap(plus);
+    await tester.pump();
+    kit.workspace.dropPendingPlacements();
+    added.complete();
+    await tester.pumpAndSettle();
+    expect(fields().last.name, 'Column 3');
+    expectNone(naming);
   });
 
   testWidgets('a field undone while it is named goes', (tester) async {
@@ -184,13 +198,17 @@ void main() {
   });
 
   testWidgets('“=” makes a Formula for every row, and one that cannot be read '
-      'stays open', (tester) async {
+      'waits in its cell', (tester) async {
     await show(tester);
     await add(tester, 'Gross');
     await type(tester, '= Amount * (');
     expect(fields().last.kind, BridgeFieldKind.text);
     expectOne(find.textContaining('Liquid did not write “= Amount * (”'));
+    await key(tester, .enter);
     expect(textIn(tester, editor).controller.text, '= Amount * (');
+    await key(tester, .escape);
+    await key(tester, .enter);
+    expect(textIn(tester, editor).controller.text, '');
     await typeInto(tester, editor, '= Amount * 2');
     await key(tester, .enter);
     expect(fields().last.kind, BridgeFieldKind.formula);

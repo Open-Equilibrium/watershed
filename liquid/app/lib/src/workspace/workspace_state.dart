@@ -604,16 +604,16 @@ class WorkspaceState(
   }
 
   Future<T> slowly<T>(String text, Future<T> Function() work) async {
-    void show(String? text) {
+    void say(String? text) {
       if (!_disposed) working.value = text;
     }
 
-    final slow = Timer(_quietly, () => show(text));
+    final slow = Timer(_quietly, () => say(text));
     try {
       return await work();
     } finally {
       slow.cancel();
-      show(null);
+      say(null);
     }
   }
 

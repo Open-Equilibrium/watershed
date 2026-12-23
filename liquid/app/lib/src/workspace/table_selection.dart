@@ -206,7 +206,7 @@ class CellSelection({
     if (column.kind == .checkbox) {
       _toggle(read, column, cell);
     } else if (again && _edits(column.kind)) {
-      _startEdit(_shown(column, cell));
+      _startEdit(_unwritten[(rowKey(read), column.id)] ?? _shown(column, cell));
     } else if (again && _picks(column.kind)) {
       _startPick('');
     }
@@ -241,6 +241,7 @@ class CellSelection({
   Future<void> _adding = Future.value();
 
   final _written = <(String, String), List<BridgeMedia>>{};
+  final _unwritten = <(String, String), String>{};
 
   final _uploads = <(String, String), List<PendingUpload>>{};
 
@@ -557,6 +558,9 @@ class CellSelection({
 
   void _startEdit(String text) {
     _edited = target;
+    if (_edited case (final row, final field, _)) {
+      _unwritten.remove((rowKey(row), field.id));
+    }
     final (row, field) = selected!;
     reveal(row, field);
     edit.value = TextEditingValue(
@@ -610,13 +614,7 @@ class CellSelection({
       (_) {},
       onError: (Object problem) {
         if (_disposed) return;
-        final now = target;
-        if (!editing &&
-            !picking &&
-            now != null &&
-            (rowKey(now.$1), now.$2.id) == at) {
-          _startEdit(typed);
-        }
+        _unwritten[at] = typed;
         refuse('Liquid did not write “$typed”: $problem');
       },
     );
@@ -765,7 +763,7 @@ class CellSelection({
       case .tab:
         _tab(back: keys.isShiftPressed);
       case .enter || .numpadEnter when edits:
-        _startEdit(_shown(field, cell));
+        _startEdit(_unwritten[(rowKey(row), field.id)] ?? _shown(field, cell));
       case .enter || .numpadEnter when picks:
         _startPick('');
       case .enter || .numpadEnter when field?.kind == .agent:

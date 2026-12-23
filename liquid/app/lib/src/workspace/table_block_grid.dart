@@ -475,7 +475,7 @@ extension _TableBlockGrid on _TableBlockState {
                     cell: (index) => index == fields.length
                         ? AddField(onTap: () => unawaited(_addField()))
                         : fields[index].id == _naming
-                        ? _newNameField()
+                        ? _NewNameField(name: _newName, focus: _newNameFocus)
                         : Row(
                             children: [
                               Icon(

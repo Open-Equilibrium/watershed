@@ -360,6 +360,39 @@ void main() {
     expect(stored(), hasLength(4));
   });
 
+  testWidgets('deleting rows with a Page names what goes with them first', (
+    tester,
+  ) async {
+    await show(tester);
+    final birch = kit.core.rowsOf(table())[1].id;
+    final place = await kit.workspace.rowPages.read(table(), birch);
+    await kit.workspace.apply(
+      mutation(.addSection, page: place!.page, text: 'Called on Monday'),
+    );
+    kit.core.answers['rows_dependents'] = const [
+      BridgeDependent(kind: .chart, name: 'Calls'),
+    ];
+    await tester.pumpAndSettle();
+
+    Future<void> delete(String answer) async {
+      await drag(tester, at(tester, 0, 0), at(tester, 1, 0));
+      await tester.tapAt(
+        at(tester, 1, 0),
+        kind: .mouse,
+        buttons: kSecondaryButton,
+      );
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('Delete 2 rows'));
+      expectOne(find.text('Chart “Calls”, shows no data'));
+      await tap(tester, find.text(answer));
+    }
+
+    await delete('Cancel');
+    expect(stored(), hasLength(4));
+    await delete('Delete 2 rows');
+    expect(stored().map((row) => row[0]), ['Cedar', 'Dogwood']);
+  });
+
   Future<void> onTab(
     WidgetTester tester,
     BridgeMutation Function(String view, String tab) change,
