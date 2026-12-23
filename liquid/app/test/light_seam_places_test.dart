@@ -30,7 +30,7 @@ extension on CoreKit {
 
   void set(String table, String row, String cell) => core.agent('row set', {
     'table': table,
-    'row': id(row),
+    'rows': [id(row)],
     'set': [cell],
   });
 }
@@ -106,7 +106,10 @@ void main() {
       ..set(table, 'r1', 'Amount=90')
       ..set(table, 'r2', 'Category=Food')
       ..set(table, 'r4', 'Name=')
-      ..agent('row rm', {'table': table, 'row': kit.id('r5')});
+      ..agent('row rm', {
+        'table': table,
+        'rows': [kit.id('r5')],
+      });
     final rent = kit.addByAgent(table, ['Name=New desk', 'Amount=950']);
     await tester.pumpAndSettle();
 

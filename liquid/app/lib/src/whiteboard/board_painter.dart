@@ -47,6 +47,7 @@ class BoardPainter({
       size.width / zoom,
       size.height / zoom,
     );
+    board.pictures.beginFrame();
     canvas.save();
     canvas.clipRect(Offset.zero & size);
     if (dots) _dots(canvas, size);
@@ -151,7 +152,10 @@ class BoardPainter({
       case .image:
         final picture = element.media == null
             ? null
-            : board.pictureOf(element.media!);
+            : board.pictures.shown(
+                element.media!,
+                pictureWidth(element.w * board.zoom * pixelRatio),
+              );
         if (picture == null) {
           canvas.drawRRect(
             .fromRectAndRadius(

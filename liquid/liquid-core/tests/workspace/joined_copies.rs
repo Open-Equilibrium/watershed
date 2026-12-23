@@ -1,6 +1,6 @@
 use liquid_core::{
-    BlockId, BlockKind, Cell, Copied, CopiedPart, Created, Error, FieldKind, Found, Mutation,
-    PageId, Permission, Place, View,
+    BlockId, BlockKind, Cell, Copied, CopiedPart, Created, Error, FieldKind, Found, GroupLimit,
+    Mutation, PageId, Permission, Place, View,
 };
 
 use super::joined::Desk;
@@ -154,6 +154,48 @@ fn a_view_over_several_tables_keeps_its_setup_over_their_copies() {
     };
     apply(&mut desk.w, gone).unwrap();
     assert_eq!(only_view(&mut desk.w, &page).tables(), [third[0].clone()]);
+}
+
+#[test]
+fn the_limit_of_a_group_by_table_follows_the_copy_of_the_table() {
+    let mut desk = Desk::new();
+    let requests = |desk: &mut Desk| {
+        let column = desk.column("Table").field;
+        let mut values = column.options.into_iter();
+        let value = values.find(|value| value.name == "Requests").unwrap();
+        (column.id, Cell::Select(value.id))
+    };
+    let (column, before) = requests(&mut desk);
+    let tab = desk.w.view(&desk.page, &desk.view).unwrap().unwrap().tabs[0].clone();
+    let limit = Mutation::SetTabLimit {
+        page: desk.page.clone(),
+        view: desk.view.clone(),
+        tab: tab.id,
+        field: column.clone(),
+        value: before.clone(),
+        rows: Some(3),
+    };
+    apply(&mut desk.w, limit).unwrap();
+    let (page, tables) = (
+        desk.page.clone(),
+        [desk.tickets.id.clone(), desk.requests.id.clone()],
+    );
+    let template = save(
+        &mut desk.w,
+        &page,
+        &[(&tables[0], true), (&tables[1], true)],
+    );
+    let copies = desk.look_at(&template);
+    assert_ne!(copies[1], tables[1]);
+    let (_, value) = requests(&mut desk);
+    assert_ne!(value, before);
+    let tab = only_view(&mut desk.w, &template).tabs[0].setup.clone();
+    let limit = GroupLimit {
+        field: column,
+        value,
+        rows: 3,
+    };
+    assert_eq!(tab.limits, [limit]);
 }
 
 #[test]

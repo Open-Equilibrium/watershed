@@ -6,8 +6,8 @@ use super::chart::{BridgeChart, BridgeChartSetup};
 use super::conversation::{BridgeConversation, BridgeConversationThread};
 use super::database::{
     BridgeCell, BridgeComputed, BridgeDatabase, BridgeFieldCell, BridgeFieldKind, BridgeFieldTotal,
-    BridgeFilter, BridgeGroup, BridgeGroupUnit, BridgeLayout, BridgeNumberFormat, BridgeRow,
-    BridgeSort, BridgeTab, BridgeTotal,
+    BridgeFilter, BridgeGroup, BridgeGroupUnit, BridgeLayout, BridgeNumberFormat, BridgeRegroup,
+    BridgeRow, BridgeSort, BridgeSubGroup, BridgeSubGrouping, BridgeTab, BridgeTotal,
 };
 use super::drawing::{BridgeDrawing, BridgeDrawingEdit, BridgeDrawingStyle};
 use super::history::BridgeActor;
@@ -51,6 +51,9 @@ pub enum BridgeMutationKind {
     SetTabFilter,
     SetTabTotal,
     SetTabFolded,
+    SetTabSubGroup,
+    SetTabSubFolded,
+    SetTabLimit,
     MoveTab,
     RemoveTab,
     TurnIntoCode,
@@ -228,6 +231,8 @@ pub struct BridgeMutation {
     pub after_table: Option<String>,
     pub cells: Vec<BridgeFieldCell>,
     pub prefix: Option<String>,
+    pub sub: Option<BridgeRegroup>,
+    pub limit: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -316,7 +321,8 @@ pub struct BridgeQuery {
     pub field: Option<String>,
     pub sorts: Vec<BridgeSort>,
     pub filters: Vec<BridgeFilter>,
-    pub within: Option<BridgeFilter>,
+    #[frb(default = "const []")]
+    pub within: Vec<BridgeFilter>,
     pub group_unit: Option<BridgeGroupUnit>,
     pub row: Option<String>,
     pub search: Option<String>,
@@ -327,6 +333,7 @@ pub struct BridgeQuery {
     pub field_kind: Option<BridgeFieldKind>,
     #[frb(default = false)]
     pub several: bool,
+    pub sub: Option<BridgeSubGrouping>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -560,6 +567,7 @@ pub struct BridgeTile {
     pub rows: Option<u16>,
 }
 
+#[frb]
 #[derive(Debug, Clone, PartialEq)]
 pub struct BridgeAnswer {
     pub formulas: Vec<BridgeComputed>,
@@ -580,6 +588,8 @@ pub struct BridgeAnswer {
     pub rows: Vec<BridgeRow>,
     pub row_page: Option<BridgeRowPage>,
     pub groups: Vec<BridgeGroup>,
+    #[frb(default = "const []")]
+    pub subs: Vec<BridgeSubGroup>,
     pub hits: Vec<BridgeHit>,
     pub tables: Vec<BridgeTable>,
     pub shown: Vec<BridgeShown>,

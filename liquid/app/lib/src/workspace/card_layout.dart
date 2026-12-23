@@ -18,6 +18,9 @@ import 'row_popover.dart';
 import 'table_data.dart';
 import 'table_groups.dart';
 
+String? spokenTitle(BridgeRow row, String shown) =>
+    row.page ? '$shown, has a Page' : null;
+
 abstract class const CardLayout({
   super.key,
   required final TableData data,
@@ -27,6 +30,7 @@ abstract class const CardLayout({
   final double? height,
 }) extends StatefulWidget {
   BridgeField? get field;
+  Set<String> get split => {?field?.id};
 }
 
 abstract class CardLayoutState<T extends CardLayout>() extends State<T> {
@@ -43,7 +47,7 @@ abstract class CardLayoutState<T extends CardLayout>() extends State<T> {
   late List<BridgeField> cardFields = _cardFields;
 
   List<BridgeField> get _cardFields =>
-      cardFieldsOf(widget.tab, widget.data.cardable, widget.field?.id);
+      cardFieldsOf(widget.tab, widget.data.cardable, widget.split);
 
   @override
   void didUpdateWidget(T oldWidget) {
@@ -90,8 +94,6 @@ abstract class CardLayoutState<T extends CardLayout>() extends State<T> {
     widget.data.block,
   );
 
-  String cardKey(BridgeRow row, [BridgeCell? group]) => rowKey(row);
-
   String? cardOf(String row) => row;
 
   void showAdded() {
@@ -106,12 +108,11 @@ abstract class CardLayoutState<T extends CardLayout>() extends State<T> {
     openRow = cardOf(added);
   }
 
-  Future<void> addRow(BridgeCell? value) async {
-    final id = widget.field!.id;
+  Future<void> addRow(Map<String, BridgeCell?> values) async {
     final cells = {
-      id: ?value,
+      for (final MapEntry(:key, :value) in values.entries) key: ?value,
       for (final filter in widget.tab.filters)
-        if (filter.field != id &&
+        if (!values.containsKey(filter.field) &&
             widget.data.database.fields.byId(filter.field)?.kind != .id)
           if (filter.matches == .is_)
             filter.field: ?filter.value
@@ -203,9 +204,6 @@ abstract class CardLayoutState<T extends CardLayout>() extends State<T> {
       ),
     );
   }
-
-  String? spokenTitle(BridgeRow row, String shown) =>
-      row.page ? '$shown, has a Page' : null;
 
   Widget withPopover(BridgeRow open, Widget child, {Key? key}) {
     return AnchoredMenu(

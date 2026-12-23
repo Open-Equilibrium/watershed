@@ -86,6 +86,7 @@ class BridgeAnswer {
   final List<BridgeRow> rows;
   final BridgeRowPage? rowPage;
   final List<BridgeGroup> groups;
+  final List<BridgeSubGroup> subs;
   final List<BridgeHit> hits;
   final List<BridgeTable> tables;
   final List<BridgeShown> shown;
@@ -125,6 +126,7 @@ class BridgeAnswer {
     required this.rows,
     this.rowPage,
     required this.groups,
+    this.subs = const [],
     required this.hits,
     required this.tables,
     required this.shown,
@@ -166,6 +168,7 @@ class BridgeAnswer {
       rows.hashCode ^
       rowPage.hashCode ^
       groups.hashCode ^
+      subs.hashCode ^
       hits.hashCode ^
       tables.hashCode ^
       shown.hashCode ^
@@ -209,6 +212,7 @@ class BridgeAnswer {
           rows == other.rows &&
           rowPage == other.rowPage &&
           groups == other.groups &&
+          subs == other.subs &&
           hits == other.hits &&
           tables == other.tables &&
           shown == other.shown &&
@@ -777,6 +781,8 @@ class BridgeMutation {
   final String? afterTable;
   final List<BridgeFieldCell> cells;
   final String? prefix;
+  final BridgeRegroup? sub;
+  final PlatformInt64? limit;
 
   const BridgeMutation({
     required this.kind,
@@ -841,6 +847,8 @@ class BridgeMutation {
     this.afterTable,
     required this.cells,
     this.prefix,
+    this.sub,
+    this.limit,
   });
 
   @override
@@ -906,7 +914,9 @@ class BridgeMutation {
       values.hashCode ^
       afterTable.hashCode ^
       cells.hashCode ^
-      prefix.hashCode;
+      prefix.hashCode ^
+      sub.hashCode ^
+      limit.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -974,7 +984,9 @@ class BridgeMutation {
           values == other.values &&
           afterTable == other.afterTable &&
           cells == other.cells &&
-          prefix == other.prefix;
+          prefix == other.prefix &&
+          sub == other.sub &&
+          limit == other.limit;
 }
 
 enum BridgeMutationKind {
@@ -1006,6 +1018,9 @@ enum BridgeMutationKind {
   setTabFilter,
   setTabTotal,
   setTabFolded,
+  setTabSubGroup,
+  setTabSubFolded,
+  setTabLimit,
   moveTab,
   removeTab,
   turnIntoCode,
@@ -1216,7 +1231,7 @@ class BridgeQuery {
   final String? field;
   final List<BridgeSort> sorts;
   final List<BridgeFilter> filters;
-  final BridgeFilter? within;
+  final List<BridgeFilter> within;
   final BridgeGroupUnit? groupUnit;
   final String? row;
   final String? search;
@@ -1225,6 +1240,7 @@ class BridgeQuery {
   final List<String> tables;
   final BridgeFieldKind? fieldKind;
   final bool several;
+  final BridgeSubGrouping? sub;
 
   const BridgeQuery({
     required this.kind,
@@ -1236,7 +1252,7 @@ class BridgeQuery {
     this.field,
     required this.sorts,
     required this.filters,
-    this.within,
+    this.within = const [],
     this.groupUnit,
     this.row,
     this.search,
@@ -1245,6 +1261,7 @@ class BridgeQuery {
     this.tables = const [],
     this.fieldKind,
     this.several = false,
+    this.sub,
   });
 
   @override
@@ -1266,7 +1283,8 @@ class BridgeQuery {
       view.hashCode ^
       tables.hashCode ^
       fieldKind.hashCode ^
-      several.hashCode;
+      several.hashCode ^
+      sub.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1290,7 +1308,8 @@ class BridgeQuery {
           view == other.view &&
           tables == other.tables &&
           fieldKind == other.fieldKind &&
-          several == other.several;
+          several == other.several &&
+          sub == other.sub;
 }
 
 enum BridgeQueryKind {

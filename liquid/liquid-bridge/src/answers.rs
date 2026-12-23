@@ -2,9 +2,10 @@ use std::path::Path;
 
 use liquid_core::{
     AreaId, BlockId, Error, FieldId, Found, GroupUnit, Hit, PageId, Permission, RowId, RowPlace,
-    RowQuery, ViewId, Workspace,
+    RowQuery, SubGrouping, SubGroups, ViewId, Workspace,
 };
 
+use crate::api::database::BridgeRow;
 use crate::api::joined::{BridgeConversion, BridgeJoinedTable, BridgeJoinedTables};
 use crate::api::role::BridgeRoleAllows;
 use crate::api::workspace::{
@@ -13,7 +14,7 @@ use crate::api::workspace::{
 use crate::given::{each_given, given, window};
 use crate::message::message;
 use crate::mirror::Mirror;
-use crate::mirror::database::{filter, filters, sorts, totals};
+use crate::mirror::database::{filters, sorts, totals};
 use crate::replica_store::Replica;
 use crate::threads;
 
@@ -90,7 +91,7 @@ impl<'a> Asked<'a> {
         Ok(RowQuery {
             sorts: sorts(&query.sorts)?,
             filters: filters(&query.filters)?,
-            within: query.within.as_ref().map(filter).transpose()?,
+            within: filters(&query.within)?,
             start: self.start,
             limit: self.limit,
             unit: query
@@ -108,6 +109,28 @@ impl<'a> Asked<'a> {
     ) -> Result<RowQuery, Unread> {
         let page: Option<PageId> = given(&self.query.page, "page")?;
         Ok(workspace.on_page(page.as_ref(), table, self.asked_rows()?)?)
+    }
+
+    fn sub_groups(
+        &self,
+        workspace: &mut Workspace<Replica>,
+        field: &FieldId,
+        sub: &SubGrouping,
+        answer: BridgeAnswer,
+    ) -> Result<BridgeAnswer, Unread> {
+        let Some(view) = self.view()? else {
+            let table = self.block()?;
+            let query = self.rows(workspace, &table)?;
+            return Ok(split(
+                workspace.sub_groups(&table, &query, field, sub)?,
+                answer,
+            ));
+        };
+        let (page, query) = (self.page()?, self.asked_rows()?);
+        let asked = (field, sub);
+        let owner = &Permission::Owner;
+        let found = workspace.joined_sub_groups(owner, &page, &view, &query, asked)?;
+        Ok(split(found, answer))
     }
 
     pub(crate) fn answer(
@@ -298,6 +321,9 @@ impl<'a> Asked<'a> {
             }
             Kind::Groups => {
                 let field: FieldId = given(&self.query.field, "field")?;
+                if let Some(sub) = &self.query.sub {
+                    return self.sub_groups(workspace, &field, &sub.to_core()?, answer);
+                }
                 if let Some(view) = self.view()? {
                     let (page, query) = (self.page()?, self.asked_rows()?);
                     let found = workspace.joined_groups(
@@ -448,6 +474,16 @@ impl From<Error> for Unread {
     }
 }
 
+fn split<R: Mirror<BridgeRow>>(found: SubGroups<R>, answer: BridgeAnswer) -> BridgeAnswer {
+    BridgeAnswer {
+        groups: found.groups.mirror(),
+        subs: found.subs.mirror(),
+        count: found.left.mirror(),
+        follows: found.uses.mirror(),
+        ..answer
+    }
+}
+
 fn nothing() -> BridgeAnswer {
     BridgeAnswer {
         dependents: Vec::new(),
@@ -475,6 +511,7 @@ fn nothing() -> BridgeAnswer {
         rows: Vec::new(),
         row_page: None,
         groups: Vec::new(),
+        subs: Vec::new(),
         hits: Vec::new(),
         tables: Vec::new(),
         shown: Vec::new(),

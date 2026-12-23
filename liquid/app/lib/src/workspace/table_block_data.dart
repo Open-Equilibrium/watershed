@@ -7,6 +7,7 @@ extension _TableBlockData on _TableBlockState {
     filters: widget.fullPage ? const <BridgeFilter>[] : _tab.filters,
     search: _search.isEmpty ? null : _search,
     grouped: _grouping,
+    split: _splitting,
   );
 
   Future<void> _totalsChanged() async {
@@ -32,6 +33,11 @@ extension _TableBlockData on _TableBlockState {
     final database? when !widget.fullPage && _tab.layout == .table => _groupOf(
       database,
     ),
+    _ => null,
+  };
+
+  BridgeField? get _splitting => switch (_database) {
+    final database? when _grouping != null => _subGroupOf(database),
     _ => null,
   };
 

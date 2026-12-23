@@ -1,6 +1,6 @@
 use liquid_core::{
-    Action, ActionId, AttachmentId, Commit, Document, Error, Found, Hit, IndexWrite, KeptKind,
-    MemoryStore, PageId, SourceId, Store, Write,
+    Action, ActionId, AttachmentId, Commit, Document, Error, Found, IndexMatch, IndexWrite,
+    KeptKind, MemoryStore, PageId, SourceId, Store, Write,
 };
 use liquid_storage::Sqlite;
 
@@ -45,6 +45,31 @@ impl Store for Replica {
         match self {
             Self::Disk(store) => store.migrate(writes),
             Self::Version(_) => Err(Error::NotAllowed),
+            Self::Closed => Err(closed()),
+        }
+    }
+
+    fn replace(
+        &mut self,
+        document: &Document,
+        chunks: &[Vec<u8>],
+        snapshot: Vec<u8>,
+    ) -> Result<bool, Error> {
+        match self {
+            Self::Disk(store) => store.replace(document, chunks, snapshot),
+            Self::Version(_) => Ok(false),
+            Self::Closed => Err(closed()),
+        }
+    }
+
+    fn loose(&mut self) -> Result<Vec<Document>, Error> {
+        each!(self, store => store.loose())
+    }
+
+    fn tidy(&mut self) -> Result<bool, Error> {
+        match self {
+            Self::Disk(store) => store.tidy(),
+            Self::Version(_) => Ok(false),
             Self::Closed => Err(closed()),
         }
     }
@@ -173,7 +198,25 @@ impl Store for Replica {
         each!(self, store => store.text_entries())
     }
 
-    fn search(&mut self, words: &[String], found: Found, limit: usize) -> Result<Vec<Hit>, Error> {
-        each!(self, store => store.search(words, found, limit))
+    fn matched(
+        &mut self,
+        words: &[String],
+        found: Found,
+        limit: usize,
+    ) -> Result<Vec<IndexMatch>, Error> {
+        each!(self, store => store.matched(words, found, limit))
+    }
+
+    fn every_match(&mut self, words: &[String], found: Found) -> Result<Vec<IndexMatch>, Error> {
+        each!(self, store => store.every_match(words, found))
+    }
+
+    fn matched_text(
+        &mut self,
+        words: &[String],
+        found: Found,
+        id: &str,
+    ) -> Result<Option<String>, Error> {
+        each!(self, store => store.matched_text(words, found, id))
     }
 }
