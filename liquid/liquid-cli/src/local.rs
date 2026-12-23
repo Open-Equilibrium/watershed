@@ -9,7 +9,7 @@ pub(super) fn open() -> Result<Connection, Failure> {
     use std::io::BufReader;
     use std::os::unix::net::UnixStream;
 
-    use liquid_channel::CLIENT_WAIT;
+    use liquid_channel::{CLIENT_WAIT, LONGEST_ANSWER};
 
     use crate::protocol::failed;
 
@@ -23,6 +23,7 @@ pub(super) fn open() -> Result<Connection, Failure> {
         writer: Box::new(stream.try_clone().map_err(failed)?),
         reader: Box::new(BufReader::new(stream)),
         unanswered: || failed("Liquid closed the channel without an answer."),
+        patience: LONGEST_ANSWER,
         _ends: None,
     })
 }

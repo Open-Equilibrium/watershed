@@ -2,6 +2,7 @@ use liquid_channel::{
     Failure, MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES, Request, Response, usage_line,
 };
 use std::io::{BufRead, Read, Write};
+use std::time::{Duration, Instant};
 
 use crate::{local, relayed};
 
@@ -9,6 +10,7 @@ pub(super) struct Connection {
     pub writer: Box<dyn Write>,
     pub reader: Box<dyn BufRead>,
     pub unanswered: fn() -> Failure,
+    pub patience: Duration,
     pub _ends: Option<relayed::Ends>,
 }
 
@@ -22,7 +24,11 @@ pub(super) fn failed(error: impl std::fmt::Display) -> Failure {
 
 impl Connection {
     pub(super) fn answer(&mut self) -> Result<String, Failure> {
+        let since = Instant::now();
         while self.reader.fill_buf().map_err(failed)?.first() == Some(&b' ') {
+            if since.elapsed() >= self.patience {
+                return Err((self.unanswered)());
+            }
             self.reader.consume(1);
         }
         let mut line = Vec::new();
@@ -66,4 +72,25 @@ pub(super) fn too_large(subject: &str, limit: usize) -> Failure {
         limit,
         None,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{BufReader, repeat};
+
+    use super::*;
+
+    #[test]
+    fn an_answer_that_only_ever_goes_on_is_given_up() {
+        let since = Instant::now();
+        let mut connection = Connection {
+            writer: Box::new(Vec::new()),
+            reader: Box::new(BufReader::new(repeat(b' '))),
+            unanswered: || Failure::new("unanswered", "no answer"),
+            patience: Duration::from_millis(100),
+            _ends: None,
+        };
+        assert_eq!(connection.answer().unwrap_err().code, "unanswered");
+        assert!(since.elapsed() < Duration::from_secs(5));
+    }
 }

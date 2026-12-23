@@ -5,7 +5,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use liquid_channel::Failure;
+use liquid_channel::{Failure, LONGEST_ANSWER};
 use serde_json::Value;
 
 use crate::protocol::{Connection, failed};
@@ -88,6 +88,7 @@ fn called(
         writer: Box::new(Moving(input, moved.clone())),
         reader: Box::new(BufReader::new(Moving(output, moved))),
         unanswered: || Failure::new("unanswered", UNANSWERED),
+        patience: LONGEST_ANSWER,
         _ends: Some(ends),
     };
     let mut line = String::new();
