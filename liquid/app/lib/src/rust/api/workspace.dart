@@ -689,6 +689,7 @@ class BridgeMutation {
   final PlatformInt64 color;
   final String? option;
   final BridgeCell? cell;
+  final BridgeCell? from;
   final List<BridgeSort> sorts;
   final List<BridgeFilter> filters;
   final String? tab;
@@ -750,6 +751,7 @@ class BridgeMutation {
     required this.color,
     this.option,
     this.cell,
+    this.from,
     required this.sorts,
     required this.filters,
     this.tab,
@@ -813,6 +815,7 @@ class BridgeMutation {
       color.hashCode ^
       option.hashCode ^
       cell.hashCode ^
+      from.hashCode ^
       sorts.hashCode ^
       filters.hashCode ^
       tab.hashCode ^
@@ -878,6 +881,7 @@ class BridgeMutation {
           color == other.color &&
           option == other.option &&
           cell == other.cell &&
+          from == other.from &&
           sorts == other.sorts &&
           filters == other.filters &&
           tab == other.tab &&
@@ -988,6 +992,7 @@ enum BridgeMutationKind {
   renameField,
   setFieldFormula,
   setFieldKind,
+  setFieldSeveral,
   setFieldFormat,
   removeField,
   setFieldLink,
@@ -998,6 +1003,7 @@ enum BridgeMutationKind {
   removeRow,
   moveRow,
   setCell,
+  changeValues,
   linkRow,
   setFirstCell,
   createAutomation,
@@ -1135,6 +1141,7 @@ class BridgeQuery {
   final String? view;
   final List<String> tables;
   final BridgeFieldKind? fieldKind;
+  final bool several;
 
   const BridgeQuery({
     required this.kind,
@@ -1154,6 +1161,7 @@ class BridgeQuery {
     this.view,
     this.tables = const [],
     this.fieldKind,
+    this.several = false,
   });
 
   @override
@@ -1174,7 +1182,8 @@ class BridgeQuery {
       totals.hashCode ^
       view.hashCode ^
       tables.hashCode ^
-      fieldKind.hashCode;
+      fieldKind.hashCode ^
+      several.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1197,7 +1206,8 @@ class BridgeQuery {
           totals == other.totals &&
           view == other.view &&
           tables == other.tables &&
-          fieldKind == other.fieldKind;
+          fieldKind == other.fieldKind &&
+          several == other.several;
 }
 
 enum BridgeQueryKind {
@@ -1216,6 +1226,7 @@ enum BridgeQueryKind {
   database,
   joinedTables,
   conversion,
+  surplus,
   rows,
   groups,
   search,

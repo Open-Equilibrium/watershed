@@ -152,6 +152,7 @@ class BridgeStep {
   final BridgeStepKind kind;
   final String? field;
   final BridgeCell? value;
+  final BridgeCell? remove;
   final String? table;
   final List<BridgeStepCell> cells;
   final String? message;
@@ -164,6 +165,7 @@ class BridgeStep {
     required this.kind,
     this.field,
     this.value,
+    this.remove,
     this.table,
     required this.cells,
     this.message,
@@ -178,6 +180,7 @@ class BridgeStep {
       kind.hashCode ^
       field.hashCode ^
       value.hashCode ^
+      remove.hashCode ^
       table.hashCode ^
       cells.hashCode ^
       message.hashCode ^
@@ -194,6 +197,7 @@ class BridgeStep {
           kind == other.kind &&
           field == other.field &&
           value == other.value &&
+          remove == other.remove &&
           table == other.table &&
           cells == other.cells &&
           message == other.message &&
@@ -223,7 +227,7 @@ class BridgeStepCell {
           from == other.from;
 }
 
-enum BridgeStepKind { set_, addRow, createPage, notify }
+enum BridgeStepKind { set_, change, addRow, createPage, notify }
 
 class BridgeTrigger {
   final BridgeTriggerKind kind;

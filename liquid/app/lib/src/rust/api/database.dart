@@ -18,6 +18,7 @@ class BridgeCell {
   final bool checked;
   final List<BridgeMedia> files;
   final List<BridgeLinkedRow> links;
+  final List<String> options;
 
   const BridgeCell({
     required this.kind,
@@ -26,6 +27,7 @@ class BridgeCell {
     required this.checked,
     required this.files,
     required this.links,
+    this.options = const [],
   });
 
   @override
@@ -35,7 +37,8 @@ class BridgeCell {
       number.hashCode ^
       checked.hashCode ^
       files.hashCode ^
-      links.hashCode;
+      links.hashCode ^
+      options.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -47,7 +50,8 @@ class BridgeCell {
           number == other.number &&
           checked == other.checked &&
           files == other.files &&
-          links == other.links;
+          links == other.links &&
+          options == other.options;
 }
 
 enum BridgeCellKind {
@@ -59,6 +63,7 @@ enum BridgeCellKind {
   checkbox,
   files,
   links,
+  options,
 }
 
 class BridgeComputed {
@@ -115,6 +120,7 @@ class BridgeField {
   final String formula;
   final BridgeNumberFormat? format;
   final String? link;
+  final bool several;
 
   const BridgeField({
     required this.id,
@@ -124,6 +130,7 @@ class BridgeField {
     required this.formula,
     this.format,
     this.link,
+    this.several = false,
   });
 
   @override
@@ -134,7 +141,8 @@ class BridgeField {
       options.hashCode ^
       formula.hashCode ^
       format.hashCode ^
-      link.hashCode;
+      link.hashCode ^
+      several.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -147,7 +155,8 @@ class BridgeField {
           options == other.options &&
           formula == other.formula &&
           format == other.format &&
-          link == other.link;
+          link == other.link &&
+          several == other.several;
 }
 
 class BridgeFieldCell {
@@ -235,19 +244,28 @@ class BridgeFilter {
 class BridgeGroup {
   final BridgeCell value;
   final PlatformInt64 count;
+  final PlatformInt64 again;
+  final PlatformInt64 spread;
   final List<BridgeRow> rows;
   final List<BridgeComputed> totals;
 
   const BridgeGroup({
     required this.value,
     required this.count,
+    this.again = 0,
+    this.spread = 0,
     required this.rows,
     required this.totals,
   });
 
   @override
   int get hashCode =>
-      value.hashCode ^ count.hashCode ^ rows.hashCode ^ totals.hashCode;
+      value.hashCode ^
+      count.hashCode ^
+      again.hashCode ^
+      spread.hashCode ^
+      rows.hashCode ^
+      totals.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -256,6 +274,8 @@ class BridgeGroup {
           runtimeType == other.runtimeType &&
           value == other.value &&
           count == other.count &&
+          again == other.again &&
+          spread == other.spread &&
           rows == other.rows &&
           totals == other.totals;
 }
@@ -298,6 +318,9 @@ enum BridgeMatch {
   above,
   below,
   thisRow,
+  anyOf,
+  allOf,
+  noneOf,
 }
 
 class BridgeNumberFormat {
