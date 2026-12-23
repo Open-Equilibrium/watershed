@@ -11,32 +11,40 @@ Future<void> confirmRevert(
   int turn,
 ) async {
   if (thread.status.value != RunStatus.idle) return;
-  final restorable = thread.turns.value.any(
-    (t) => t.number == turn && t.checkpoint,
-  );
+  final kept = thread.turns.value
+      .where((shown) => shown.number == turn)
+      .firstOrNull
+      ?.revertible;
+  const rewinds =
+      'Rewind chat to before this message. Your prompt and attachments return to '
+      'the composer.';
+  final text = switch (kept) {
+    .files => '$rewinds “Revert files too” also undoes your own edits.',
+    .chat =>
+      '$rewinds Files stay as they are: their state from before this message '
+          'cannot be restored.',
+    .no || null =>
+      'This chat cannot go back to before this message, because its state from '
+          'then was not kept.',
+  };
   final restoreFiles = await showOwnedDialog<bool>(
     context: context,
     builder: (context) => ActionDialog(
       title: 'Edit from here?',
       actions: [
-        PrimaryButton(
-          label: 'Revert and keep changes',
-          onPressed: () => Navigator.of(context).pop(false),
-        ),
-        if (restorable)
+        if (kept == .chat || kept == .files)
+          PrimaryButton(
+            label: 'Revert and keep changes',
+            onPressed: () => Navigator.of(context).pop(false),
+          ),
+        if (kept == .files)
           SecondaryButton(
             label: 'Revert files too',
             color: context.ws.danger,
             onPressed: () => Navigator.of(context).pop(true),
           ),
       ],
-      children: [
-        Text(
-          'Rewind chat to before this message. Your prompt and attachments return to the '
-          'composer. “Revert files too” also undoes your own edits.',
-          style: DangerDialog.text(context),
-        ),
-      ],
+      children: [Text(text, style: DangerDialog.text(context))],
     ),
   );
   if (restoreFiles != null && context.mounted) {
