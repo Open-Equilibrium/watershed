@@ -4,7 +4,7 @@ import '../rust/api/thread.dart';
 import 'chat_items.dart';
 
 class Joined<T>(Iterable<List<T>> parts) extends ListBase<T> {
-  this : parts = List.unmodifiable(parts) {
+  this : parts = .unmodifiable(parts) {
     var at = 0;
     for (final part in this.parts) {
       _starts.add(at);

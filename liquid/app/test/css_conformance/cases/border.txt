@@ -1,0 +1,357 @@
+=== style paint=2
+.row { width: 100px; height: 20px; border-width: 12px; border-color: #f00; margin-bottom: 5px; }
+.v1 { border-style: none; }
+.v2 { border-style: hidden; }
+.v3 { border-style: solid; }
+.v6 { border-style: double; }
+---
+<div className="page">
+  <div className="row v1" />
+  <div className="row v2" />
+  <div className="row v3" />
+  <div className="row v6" />
+</div>
+
+=== style-pattern paint=2
+.row { width: 100px; height: 20px; border-width: 12px; border-color: #f00; margin-bottom: 5px; }
+.v4 { border-style: dashed; }
+.v5 { border-style: dotted; }
+---
+<div className="page">
+  <div className="row v4" />
+  <div className="row v5" />
+</div>
+
+=== side-styles
+.s0 { border-top-style: none; }
+.s1 { border-top-style: hidden; }
+.s2 { border-top-style: solid; }
+.s3 { border-top-style: dashed; }
+.s4 { border-top-style: dotted; }
+.s5 { border-top-style: double; }
+.s6 { border-right-style: none; }
+.s7 { border-right-style: hidden; }
+.s8 { border-right-style: solid; }
+.s9 { border-right-style: dashed; }
+.s10 { border-right-style: dotted; }
+.s11 { border-right-style: double; }
+.s12 { border-bottom-style: none; }
+.s13 { border-bottom-style: hidden; }
+.s14 { border-bottom-style: solid; }
+.s15 { border-bottom-style: dashed; }
+.s16 { border-bottom-style: dotted; }
+.s17 { border-bottom-style: double; }
+.s18 { border-left-style: none; }
+.s19 { border-left-style: hidden; }
+.s20 { border-left-style: solid; }
+.s21 { border-left-style: dashed; }
+.s22 { border-left-style: dotted; }
+.s23 { border-left-style: double; }
+.row { width: 60px; height: 10px; border: 6px none #f00; border-style: none; }
+---
+<div className="page">
+  <div className="row s0" />
+  <div className="row s1" />
+  <div className="row s2" />
+  <div className="row s3" />
+  <div className="row s4" />
+  <div className="row s5" />
+  <div className="row s6" />
+  <div className="row s7" />
+  <div className="row s8" />
+  <div className="row s9" />
+  <div className="row s10" />
+  <div className="row s11" />
+  <div className="row s12" />
+  <div className="row s13" />
+  <div className="row s14" />
+  <div className="row s15" />
+  <div className="row s16" />
+  <div className="row s17" />
+  <div className="row s18" />
+  <div className="row s19" />
+  <div className="row s20" />
+  <div className="row s21" />
+  <div className="row s22" />
+  <div className="row s23" />
+</div>
+
+=== widths
+.page > div { width: 50px; height: 10px; border-style: solid; border-color: #000; }
+.thin { border-width: thin; }
+.medium { border-width: medium; }
+.thick { border-width: thick; }
+.sides { border-top-width: 1px; border-right-width: 2px; border-bottom-width: 3px; border-left-width: 4px; }
+.each { border-top-width: thin; border-right-width: medium; border-bottom-width: thick; border-left-width: 0; }
+.more { border-top-width: thick; border-right-width: thin; border-bottom-width: medium; border-left-width: thin; }
+.last { border-top-width: medium; border-right-width: thick; border-bottom-width: thin; border-left-width: thick; }
+.left { border-left-width: medium; }
+---
+<div className="page">
+  <div className="thin" />
+  <div className="medium" />
+  <div className="thick" />
+  <div className="sides" />
+  <div className="each" />
+  <div className="more" />
+  <div className="last" />
+  <div className="left" />
+</div>
+
+=== colours paint=5
+.a { width: 40px; height: 40px; border: 10px solid; border-top-color: #f00; border-right-color: #0f0; border-bottom-color: #00f; border-left-color: #ff0; }
+.b { width: 40px; height: 40px; border: 10px solid; border-color: #f00 #0f0; color: #00f; }
+.c { width: 40px; height: 20px; border: 10px solid; color: #f0f; }
+---
+<div className="page"><div className="a" /><div className="b" /><div className="c" /></div>
+
+=== shorthands paint=5
+.page > div { width: 40px; height: 20px; }
+.a { border: 5px solid #f00; }
+.b { border-top: 5px solid #f00; border-right: 10px solid #0f0; border-bottom: 15px solid #00f; border-left: 20px solid #ff0; }
+.c { border: 5px solid #f00; border-left: none; }
+.none { border: none; }
+.inline { border-inline-start: 5px solid #f00; border-inline-end: 6px solid #f00; border-block-start: 7px solid #f00; border-block-end: 8px solid #f00; }
+---
+<div className="page">
+  <div className="a" />
+  <div className="b" />
+  <div className="c" />
+  <div className="none" />
+  <div className="inline" />
+</div>
+
+=== triangle paint=5
+.a { width: 0; height: 0; border-left: 30px solid transparent; border-right: 30px solid transparent; border-bottom: 40px solid #f00; }
+---
+<div className="page"><div className="a" /></div>
+
+=== radius paint=5
+.row { width: 100px; height: 60px; background: #f00; margin-bottom: 10px; }
+.v1 { border-radius: 10px; }
+.v2 { border-radius: 30px 0; }
+.v3 { border-radius: 10px 20px 30px 40px; }
+.v4 { border-radius: 50%; }
+.v5 { border-radius: 999px; }
+.v6 { border-radius: 40px / 20px; }
+.v7 { border-radius: 0; }
+---
+<div className="page">
+  <div className="row v1" />
+  <div className="row v2" />
+  <div className="row v3" />
+  <div className="row v4" />
+  <div className="row v5" />
+  <div className="row v6" />
+  <div className="row v7" />
+</div>
+
+=== radius-corners paint=5
+.a { width: 80px; height: 80px; background: #f00; border-top-left-radius: 40px; border-top-right-radius: 10px 40px; border-bottom-right-radius: 50%; border-bottom-left-radius: 0; }
+---
+<div className="page"><div className="a" /></div>
+
+=== radius-border paint=5
+.a { width: 60px; height: 60px; border: 15px solid #00f; border-radius: 40px; background: #f00; }
+.b { width: 60px; height: 60px; border-top: 20px solid #00f; border-radius: 20px; background: #f00; }
+---
+<div className="page"><div className="a" /><div className="b" /></div>
+
+=== outline-style paint=2
+.page { padding: 20px; }
+.row { width: 60px; height: 20px; margin-bottom: 30px; outline-width: 6px; outline-color: #f00; outline-offset: 3px; }
+.v1 { outline-style: none; }
+.v2 { outline-style: solid; }
+.v5 { outline-style: double; }
+.v6 { outline-style: groove; }
+.v7 { outline-style: ridge; }
+.v8 { outline-style: inset; }
+.v9 { outline-style: outset; }
+---
+<div className="page">
+  <div className="row v1" />
+  <div className="row v2" />
+  <div className="row v5" />
+  <div className="row v6" />
+  <div className="row v7" />
+  <div className="row v8" />
+  <div className="row v9" />
+</div>
+
+=== outline-pattern paint=2
+.page { padding: 20px; }
+.row { width: 60px; height: 20px; margin-bottom: 30px; outline-width: 6px; outline-color: #f00; outline-offset: 3px; }
+.v3 { outline-style: dashed; }
+.v4 { outline-style: dotted; }
+---
+<div className="page">
+  <div className="row v3" />
+  <div className="row v4" />
+</div>
+
+=== outline-auto
+.page { padding: 20px; }
+.row { width: 60px; height: 20px; margin-bottom: 30px; outline-width: 6px; outline-color: #f00; outline-offset: 3px; }
+.v6 { outline-style: auto; }
+---
+<div className="page">
+  <div className="row v6" />
+</div>
+
+=== outline paint=2
+.page { padding: 20px; }
+.page > div { width: 60px; height: 20px; margin-bottom: 30px; }
+.a { outline: 5px solid #f00; }
+.b { outline: thick solid #00f; outline-offset: -5px; }
+.c { outline: 5px solid #f00; border-radius: 10px; }
+.thin { outline: solid #f00; outline-width: thin; }
+.medium { outline: solid #f00; outline-width: medium; }
+---
+<div className="page">
+  <div className="a" />
+  <div className="b" />
+  <div className="c" />
+  <div className="thin" />
+  <div className="medium" />
+</div>
+
+=== deep-styles paint=1
+.page { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; background: #888; }
+.page > div { width: 20px; height: 20px; border: 6px solid #3040ff; }
+.v1 > div { border-width: 3px; }
+.page > .inset { border-style: inset; }
+.page > .outset { border-style: outset; }
+.page > .groove { border-style: groove; }
+.page > .ridge { border-style: ridge; }
+.page > .black { border-color: #000000; }
+.page > .grey { border-color: #888888; }
+.page > .pale { border-color: #f4f4f4; }
+.page > .round { border-radius: 8px; }
+.page > .thin { border-width: 3px 1px 5px 2px; }
+.page > .mixed { border-style: groove solid inset ridge; border-color: #ff0000 #00ff00 #0000ff #ffff00; }
+---
+<div className="page">
+  <div className="inset" /><div className="outset" /><div className="groove" /><div className="ridge" />
+  <div className="inset black" /><div className="outset black" /><div className="groove black" /><div className="ridge black" />
+  <div className="inset grey" /><div className="outset grey" /><div className="groove grey" /><div className="ridge grey" />
+  <div className="inset pale" /><div className="outset pale" /><div className="groove pale" /><div className="ridge pale" />
+  <div className="inset round" /><div className="groove round" /><div className="groove thin" /><div className="mixed" />
+</div>
+
+=== round-patterns paint=2
+.page { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px; }
+.page > div { box-sizing: border-box; width: 60px; height: 40px; border: 1px dashed #1f4e79; border-radius: 10px; }
+.page > .two { border-width: 2px; }
+.page > .four { border-width: 4px; }
+.page > .dots { border-style: dotted; }
+.page > .pill { border-radius: 20px; }
+.page > .leaf { border-radius: 24px 4px; }
+.page > .mix { border-width: 1px 3px 6px 2px; }
+.page > .part { border-bottom: 3px solid #c0392b; }
+---
+<div className="page">
+  <div /><div className="two" /><div className="four" /><div className="pill" /><div className="two leaf" />
+  <div className="dots" /><div className="dots two" /><div className="dots four" /><div className="dots pill" /><div className="mix" /><div className="part" />
+</div>
+
+=== round-sides paint=2
+.page { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px; }
+.page > div { box-sizing: border-box; width: 60px; height: 40px; border: 1px solid #d8d2c4; border-radius: 10px; background: #fffdf7; }
+.page > .left { border-left: 4px solid #1f6f5c; }
+.page > .top { border-top: 3px solid #b3422f; }
+.page > .ring { border: 6px solid #e4e4e4; border-top-color: #2456c8; border-radius: 50%; width: 40px; }
+.page > .half { border: 3px solid transparent; border-top-color: #2456c8; border-right-color: #2456c8; border-radius: 50%; width: 40px; }
+---
+<div className="page">
+  <div className="left" /><div className="top" /><div className="ring" /><div className="half" />
+</div>
+
+=== thin-borders paint=5
+.page { font: 14px/1.5 Ahem; }
+.page > div { margin-bottom: 4px; }
+.a { border-top: .5pt solid #999; padding-top: 2mm; }
+.b { border: .8pt solid #369; }
+.c { border-top: 1.6px solid #963; display: flex; }
+.d { outline: .5pt solid #693; }
+---
+<div className="page"><div className="a">x</div><div className="b">x</div><div className="c">x</div><div className="d">x</div></div>
+
+=== small-dashes paint=1
+.page { display: flex; gap: 4px; padding: 4px; }
+i { width: 13px; height: 13px; border-radius: 3px; border: 1.5px dashed #b6bcc6; box-sizing: border-box; }
+.b { width: 14px; height: 14px; border-radius: 4px; }
+.c { width: 11px; height: 11px; border-radius: 2px; }
+.d { width: 20px; height: 12px; border-radius: 3px; border-width: 1px; }
+.e { width: 12px; height: 12px; border-radius: 3px; border-width: 1px; }
+.f { width: 12px; height: 12px; border-width: 1.5px; }
+---
+<div className="page"><i /><i className="b" /><i className="c" /><i className="d" /><i className="e" /><i className="f" /></div>
+
+=== odd-round-lines paint=1
+.page { display: flex; gap: 4px; padding: 4px; }
+i { width: 40px; height: 34px; border-radius: 6px; border: 3px dashed #336699; box-sizing: border-box; }
+.b { border-width: 5px; border-radius: 12px; }
+.c { border: 5px dotted #336699; border-radius: 12px; }
+.d { border: 3px dotted #336699; border-radius: 12px; }
+.e { border: 1px dashed #336699; border-radius: 8px; }
+---
+<div className="page"><i /><i className="b" /><i className="c" /><i className="d" /><i className="e" /></div>
+
+=== logical-lines
+.page { --line: #888; }
+.page > div { margin: 4px; }
+.a { border-block: 1px solid var(--line); } .b { border-block: 3px double red; } .c { border-inline: 2px solid var(--line); } .d { border-block-end: 1px solid var(--line); border-inline-start: 3px solid red; } .e { border-block-width: 2px; border-block-style: solid; }
+---
+<div className="page"><div className="a">X</div><div className="b">X</div><div className="c">X</div><div className="d">X</div><div className="e">X</div></div>
+
+=== backgrounds-under-their-borders paint=1
+.page { padding: 6px; background: #1d3b2a; display: grid; grid-template-columns: repeat(4, 48px); gap: 12px; } .page div { width: 48px; height: 40px; box-sizing: border-box; border-radius: 14px; background: #fff; border: 1px solid #1d3b2a; }
+.b { border-width: 3px !important; } .c { border: 6px double #1d3b2a !important; } .d { border: 3px dashed #1d3b2a !important; } .e { border: 4px solid rgba(29, 59, 42, 0.5) !important; } .f { border: 3px solid #1d3b2a !important; background: linear-gradient(#fff, #fff) !important; } .g { box-shadow: 0 0 0 2px #1d3b2a; } .h { border-top: 4px solid #a33 !important; } .page .i { border-radius: 50%; border: 2px solid #1d3b2a; background-clip: padding-box; }
+---
+<div className="page"><div /><div className="b" /><div className="c" /><div className="d" /><div className="e" /><div className="f" /><div className="g" /><div className="h" /><div className="i" /></div>
+
+=== outlines-in-turn paint=1
+.page { padding: 12px; } .g { display: grid; margin-bottom: 12px; } i { height: 16px; background: #fc6; outline: 3px solid red; outline-offset: 2px; } .c { overflow: hidden; } u { display: block; height: 6px; outline: 2px solid blue; } b { display: inline-block; width: 30px; height: 14px; background: #9cf; outline: 4px solid green; } p { margin: 0; height: 12px; background: #cfc; outline: 4px solid #909; } s { float: left; width: 20px; height: 20px; background: #ccc; outline: 4px solid #0aa; } .k { position: relative; }
+---
+<div className="page"><div className="g"><i><u></u></i><i className="c"><u></u></i><i className="k"></i><i></i></div><b></b><b></b><p></p><p></p><s></s><s></s></div>
+
+=== a-dashed-frame-without-room widths=300 paint=1
+main { position: relative; height: 70px; } i { position: absolute; top: 4px; width: 0; height: 56px; border: 2px dashed #000; } .a { left: 10px; } .b { left: 30px; border-radius: 6px; } .c { left: 50px; border-width: 1.5px; border-radius: 6px; } .d { left: 70px; width: 1px; border-radius: 4px; } .e { left: 90px; width: 80px; height: 0; } .f { left: 190px; width: 80px; height: 0; border-radius: 6px; }
+---
+<main><i className="a" /><i className="b" /><i className="c" /><i className="d" /><i className="e" /><i className="f" /></main>
+
+=== border-image paint=2 widths=300
+.page > * { width: 120px; height: 44px; margin: 8px; display: inline-block; box-sizing: border-box; font: 10px Ahem; }
+.a { border: 6px solid; border-image: linear-gradient(90deg, #ff0000, #0000ff) 1; }
+.b { border: 12px solid; border-image: repeating-linear-gradient(-45deg, #000 0 14px, #fc0 14px 28px) 12; background: #eeffee; }
+.c { border-left: 8px solid red; border-image: linear-gradient(#0a0, #00a) 1 / 0 0 0 8px; }
+.d { border: 10px solid green; border-radius: 12px; border-image-source: linear-gradient(45deg, #f00, #ff0); border-image-slice: 20% fill; border-image-outset: 2px; }
+.e { border: 10px solid; border-image: linear-gradient(#0a0, #00a) 10; border: 4px solid #cc0000; }
+.f { border: 9px solid; border-image: linear-gradient(90deg, #f00, #00f) 9 round; }
+.g { border: 9px solid; border-image: linear-gradient(90deg, #f00 50%, #00f 50%) 30% / 9px / 0 space repeat; }
+.h { border-image: linear-gradient(#0a0, #00a) 1 / 5px; }
+---
+<div className="page"><div className="a" /><div className="b" /><div className="c" /><div className="d" /><div className="e" /><div className="f" /><div className="g" /><div className="h" /></div>
+
+=== border-image-of-a-picture paint=2 widths=300
+.page > * { width: 122px; height: 62px; margin: 6px; display: inline-block; box-sizing: border-box; border: 12px solid; }
+.a { border-image: url("./icon.svg") 10; }
+.b { border-image: url("./photo.png") 30% / 9px repeat; }
+.c { border-image: url("./icon.svg") 10 round; }
+.d { border-image: url("./icon.svg") 10 fill space; }
+.e { border-image: url("./icon.svg") 33% / auto; }
+.f { border-image: url("./icon.svg") 10 / 2 1 0.5; }
+.g { border-image: url("./photo.png") 30% / 9px round; }
+---
+<div className="page"><div className="a" /><div className="b" /><div className="c" /><div className="d" /><div className="e" /><div className="f" /><div className="g" /></div>
+
+=== border-image-by-its-parts paint=2 widths=300
+.page { display: flex; gap: 20px; padding: 20px; } .page > div { width: 60px; height: 40px; border: 8px solid #a00; border-image-source: url("./icon.svg"); border-image-slice: 10; }
+.page > .a { border-image-width: 4px 12px; border-image-repeat: stretch round; } .page > .b { border-image-slice: 8 18; border-image-width: 30%; border-image-repeat: repeat; border-image-outset: 6px; } .page > .c { border-image-source: linear-gradient(90deg, #00a, #0a0); border-image-slice: 30%; border-image-width: 1.5; border-image-repeat: round; }
+---
+<div className="page"><div className="a" /><div className="b" /><div className="c" /></div>
+
+=== a-later-border-takes-its-picture-away paint=2 widths=300
+.page { padding: 20px; } .page > div { width: 60px; height: 30px; border: 8px solid #a00; margin-bottom: 9px; } div.a { border-image: linear-gradient(#00a, #0a0) 1; } .page > .b { border-image-source: linear-gradient(#00a, #0a0); border-image-slice: 1; } .b { border-image-width: 3px; border-image-outset: 5px; }
+---
+<div className="page"><div className="a" /><div className="b" /></div>

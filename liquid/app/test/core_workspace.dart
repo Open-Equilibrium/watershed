@@ -20,10 +20,8 @@ const canEdit = '00000000000000000000000000000002';
 const canView = '00000000000000000000000000000003';
 
 const _appUi = """
-import { Text } from "liquid:app";
-
 export default function View() {
-  return <Text>Ready</Text>;
+  return <p>Ready</p>;
 }
 """;
 
@@ -173,6 +171,17 @@ class CoreWorkspace() implements CoreCalls {
   List<BridgeArea> get areas => ask(.areas).areas;
 
   List<BridgeTable> get tables => ask(.tables).tables;
+
+  Future<void> shows(WidgetTester tester, Finder shown) async {
+    final waited = Stopwatch()..start();
+    while (shown.evaluate().isEmpty) {
+      if (waited.elapsed > const Duration(seconds: 20)) break;
+      sleep(const Duration(milliseconds: 2));
+      CoreLibrary.instance.deliver();
+      await tester.pumpAndSettle();
+    }
+    expect(shown, findsWidgets);
+  }
 
   List<BridgeAppEntry> get apps => ask(.apps).apps;
 

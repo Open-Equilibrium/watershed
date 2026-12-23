@@ -447,6 +447,12 @@ pub struct BridgeAppView {
     pub text: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeAppFonts {
+    pub key: String,
+    pub fonts: Vec<Vec<u8>>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeAppChangeKind {
     Added,

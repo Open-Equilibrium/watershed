@@ -3,12 +3,13 @@ use std::fs::File;
 use std::io::{self, BufReader, Read};
 
 use liquid_channel::{
-    COMMANDS, Failure, MAX_REQUEST_BYTES, Request, Response, TOPICS, agent_reference,
-    topic_reference,
+    CLIENT_WAIT, COMMANDS, Failure, MAX_REQUEST_BYTES, RENDER_WAIT, Request, Response, TOPICS,
+    agent_reference, topic_reference,
 };
 use serde_json::{Value, json};
 
 mod import;
+mod picture;
 mod protocol;
 use protocol::{failed, read_response, too_large, usage};
 
@@ -47,11 +48,35 @@ fn run(words: &[String]) -> Result<Response, Failure> {
                 "liq runs inside a T3 Code agent thread; T3CODE_THREAD_ID is not set.",
             )
         })?;
-    let (request, paths) = parse(words, thread)?;
+    let (mut request, paths) = parse(words, thread)?;
+    let picture = match request.command.as_str() {
+        "app render" => Some((
+            picture::target(&mut request.args)?,
+            picture::given(&mut request.args)?,
+        )),
+        _ => None,
+    };
+    let slow = matches!(
+        request.command.as_str(),
+        "app check" | "app press" | "app render"
+    );
     let path = liquid_channel::socket_path().map_err(failed)?;
     let sources = import::gather(&paths)?;
     let stream = protocol::send(&path, request)?;
     let mut reader = BufReader::new(&stream);
+    if slow {
+        let wait = Some(RENDER_WAIT + CLIENT_WAIT);
+        stream.set_read_timeout(wait).map_err(failed)?;
+    }
+    if let Some((file, given)) = picture {
+        if let Err(error) = picture::send(&stream, given) {
+            return Err(read_response(&mut reader)
+                .ok()
+                .and_then(|refused| refused.error)
+                .unwrap_or(error));
+        }
+        return picture::keep(read_response(&mut reader)?, &file);
+    }
     if !sources.is_empty() {
         match import::exchange(&stream, &mut reader, &sources) {
             Ok(Some(reply)) => return Ok(reply),
@@ -128,7 +153,7 @@ fn parse(words: &[String], thread: String) -> Result<(Request, Vec<&str>), Failu
                 args["text"] = text_input(last)?.into();
                 continue;
             }
-            "set" | "add" | "remove" | "where" | "sort" | "field" | "total" => json!(all),
+            "set" | "add" | "remove" | "where" | "sort" | "field" | "total" | "do" => json!(all),
             "limit" => json!(
                 last.map(str::parse::<u64>)
                     .transpose()

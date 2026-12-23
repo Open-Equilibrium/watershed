@@ -33,7 +33,7 @@ ShownChat _read(
   List<BridgeMention> mentions = const [],
   int? visited,
   bool whole = false,
-}) => ShownChat.read(
+}) => .read(
   before,
   spans: whole
       ? [
@@ -203,7 +203,7 @@ void _random(Random random, String reason) {
               : BridgeChatEvent(
                   kind: random.nextBool() ? .subagent : .compaction,
                   state:
-                      BridgeChatEventState.values[random.nextInt(
+                      .values[random.nextInt(
                         BridgeChatEventState.values.length,
                       )],
                   from: const [],

@@ -40,6 +40,19 @@ Flutter builds including tests compile the bridge via native_toolchain_rust and 
 - [CoreWorkspace](liquid/app/test/core_workspace.dart) opens a fresh Workspace and forces only what the core cannot produce on demand: held (`gate`, `holds`), late (`deferReads`), refused (`refuse…`) and replaced (`answers`) answers. It never computes one. `agent` runs a `liq` command as the built-in agent and `pass` lets time pass for the core.
 - Answers arrive without real waiting, so `pump` and `pumpAndSettle` behave as usual. Never add `runAsync` or a delay for the core.
 
+The `css_conformance` tests lay out and paint each case in `liquid/app/test/css_conformance/cases/` through the App worker and compare it with Chromium's recorded result in `expected/`. They need `cargo build -p liquid-app-runtime --features worker,unconfined-for-tests` (the gate runs it), but no browser. `known.txt` lists the cases that differ on Linux only, each with what differs (`elements`, `lines`, `layout`, `painting`) and why; everything else about them is still compared, and one that starts to match fails until it leaves the list. On macOS no case may differ, and the gate also compares what the app's own renderer (`--enable-impeller`) paints; a case with `screen` runs only there. In the test tool, not in the app, that renderer leaves a line across a layer that multiplies; such cases stand in `drawing`, which runs without it. The reference holds only points where Chromium's GPU and software raster agree within 2 of 255; elsewhere they differ by up to 7, and by up to 15 behind blurred glass. Liquid may differ by 5, on the app's own renderer by 7. `CSS_DIFFERENCES=1` prints the listed differences and `CSS_PICTURES=<folder>` saves what Liquid painted. Record new cases with `node scripts/css-reference.mjs`.
+
+`liq app render` crosses two processes, so one ignored macOS test drives it through a running Liquid, with a home, Workspace and keychain of its own. After `flutter build macos --profile` and `cargo build --release -p meta-harness-cli`, set `META_HARNESS_T3` and run:
+
+```sh
+LIQUID_APP=<built Liquid.app> META="$CARGO_TARGET_DIR/release/meta" \
+  cargo --config .cargo/test-isolation.toml test -p liquid-cli --test render -- --ignored
+```
+
+`node scripts/app-locales.mjs` writes the language table of Apps from Chromium and compares every format Apps accept with Chromium; `--check` only compares.
+
+`node scripts/css-pages.mjs <folder of Apps>... --out <folder>` compares whole Apps with Chromium on a Mac: boxes, lines of text and pixels at 390 and 760 px, light and dark, on a 2x screen, drawn by the macOS app's renderer. Build it first with `liquid/app/tool/app-lab build`. The limits are in [pixels.dart](liquid/app/test/css_conformance/pixels.dart); a spot counts only where Chromium's GPU and software drawing agree. A second run continues where the first stopped; another Chromium, palette or time zone records anew, and `--record` does only that. `report.html` in the output ranks the causes beside both pictures. Apps whose number is divisible by three stay unseen without `--unseen`, for a final check on Apps nobody tuned for.
+
 ## CI
 
 [Workflow](.github/workflows/ci.yml) and [path selection](scripts/ci-product-scope.mjs) define mandatory jobs and packages. Verify actual results for the latest PR head before merge. Every selected gate must pass. Manual runs exercise all gates. New PR updates supersede earlier runs. Main keeps each run. A squash push [reuses CI](scripts/ci-main.mjs) only for the same tree and base with one successful same-repository PR run, both Gates and every selected required job green. Workflow or selector edits run all jobs. Uncertain results keep normal selection. A missing main cache runs its writer’s full matrix. Keep `[skip ci]` out of PR titles, bodies and final commits or required results may never appear.
