@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../after_build.dart';
 import '../controls.dart';
+import '../editing/line_field.dart' show textFieldFocused;
 import '../menu.dart';
 import '../rust/api/drawing.dart';
 import '../rust/api/workspace.dart';
@@ -461,7 +462,7 @@ class _DrawingFullScreenState() extends State<DrawingFullScreen> {
   }
 
   KeyEventResult _key(KeyEvent event) {
-    if (_board.paged && event is! KeyUpEvent && !editingText()) {
+    if (_board.paged && event is! KeyUpEvent && !textFieldFocused) {
       switch (event.logicalKey) {
         case .arrowDown:
           _show(_page() + 1);

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../after_build.dart';
 import '../controls.dart';
 import '../owned_subtree.dart';
+import '../pasted_keys/key_pastes.dart';
 import '../random_hex.dart';
 import '../rust/api/agents.dart';
 import '../rust/api/details.dart';
@@ -423,19 +424,28 @@ class _RoutineDialogState() extends State<RoutineDialog> {
         },
         DialogField(
           'Title',
-          child: TextField(
-            controller: _title,
-            decoration: const InputDecoration(isDense: true),
+          child: WithoutKeys(
+            builder: (keys) => TextField(
+              key: const Key('routine-title'),
+              controller: _title,
+              decoration: const InputDecoration(isDense: true),
+              inputFormatters: [keys],
+              contextMenuBuilder: keys.menu,
+            ),
           ),
         ),
         DialogField(
           'Prompt',
-          child: TextField(
-            key: const Key('routine-prompt'),
-            controller: _prompt,
-            minLines: 3,
-            maxLines: 6,
-            decoration: const InputDecoration(isDense: true),
+          child: WithoutKeys(
+            builder: (keys) => TextField(
+              key: const Key('routine-prompt'),
+              controller: _prompt,
+              minLines: 3,
+              maxLines: 6,
+              decoration: const InputDecoration(isDense: true),
+              inputFormatters: [keys],
+              contextMenuBuilder: keys.menu,
+            ),
           ),
         ),
         if (_delivers case final delivery?)
