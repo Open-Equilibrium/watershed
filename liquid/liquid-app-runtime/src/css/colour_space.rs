@@ -367,8 +367,7 @@ impl Way {
 
     fn own(&self, shade: &Shade) -> ([f64; 4], [bool; 4]) {
         let [r, g, b, alpha] = shade.rgba;
-        let kept = self.space == shade.space
-            && (!matches!(self.space.as_str(), "hsl" | "hwb") || shade.none.contains(&true));
+        let kept = self.space == shade.space;
         let [one, two, three] = match kept {
             true => shade.own,
             false => from_srgb(&self.space, [r, g, b]).unwrap_or([r, g, b]),
