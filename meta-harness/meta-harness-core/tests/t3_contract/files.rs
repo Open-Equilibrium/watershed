@@ -11,6 +11,8 @@ pub(super) async fn checkout_and_terminal(host: &remote::Host, home: &Path) {
         .start(start("List the files", worktree(), Permissions::FullAccess))
         .await
         .unwrap();
+    wait(&thread, completed(1)).await;
+    let checkout = thread.worktree().await.unwrap().unwrap();
 
     let listing = thread.list_files(None).await.unwrap();
     assert!(
@@ -74,7 +76,6 @@ pub(super) async fn checkout_and_terminal(host: &remote::Host, home: &Path) {
         let media = meta_harness_core::Media::File(path);
         assert_eq!(thread.read_media(media).await.unwrap(), image);
     }
-    let checkout = settle("in its worktree", async || thread.worktree().await.unwrap()).await;
     for (name, mime) in [("clip.mp4", "video/mp4"), ("tone.wav", "audio/wav")] {
         std::fs::write(checkout.join(name), name).unwrap();
         let media = meta_harness_core::Media::File(name.to_owned());

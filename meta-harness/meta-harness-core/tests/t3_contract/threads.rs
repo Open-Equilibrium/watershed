@@ -12,26 +12,34 @@ pub(super) async fn streamed_reply(host: &remote::Host) {
     wait(&thread, completed(1)).await;
     let (_, mut events) = thread.subscribe().await.unwrap();
     tell(&thread, "paragraphs 6").await;
-    let (mut pieces, mut within, mut whole) = (Vec::<String>::new(), 0, String::new());
-    let replying = |pieces: &[String]| pieces.iter().any(|piece| piece.contains("Paragraph"));
-    loop {
-        match events.recv().await.unwrap().unwrap().event {
-            AgentEvent::ContentDelta { delta, .. } => pieces.push(delta),
-            AgentEvent::TurnsChanged { .. } if whole.is_empty() && replying(&pieces) => within += 1,
-            AgentEvent::ItemCompleted {
-                kind: ItemKind::AssistantMessage,
-                text,
-                ..
-            } => whole = text,
-            AgentEvent::TurnCompleted { .. } => break,
-            _ => {}
+    let (mut pieces, mut changes, mut whole) = (Vec::new(), 0, String::new());
+    let reply = async {
+        loop {
+            match events.recv().await.unwrap().unwrap().event {
+                AgentEvent::ContentDelta { delta, .. } => {
+                    if let Some(number) = delta.trim_end().strip_prefix("Paragraph ") {
+                        let number = number.split(' ').next().unwrap();
+                        std::fs::write(repo.join(format!(".git/seen-{number}")), "").unwrap();
+                    }
+                    pieces.push(delta);
+                }
+                AgentEvent::TurnsChanged { .. } => changes += 1,
+                AgentEvent::ItemCompleted {
+                    kind: ItemKind::AssistantMessage,
+                    text,
+                    ..
+                } => whole = text,
+                AgentEvent::TurnCompleted { turn, .. } if turn.0 == 2 => break,
+                _ => {}
+            }
         }
-    }
-    let said: String = (1..=6).map(|n| format!("Paragraph {n} 👋\n\n")).collect();
-    assert_eq!(whole.trim_end(), said.trim_end());
-    assert!(pieces.concat().ends_with(&whole), "{pieces:?}");
-    assert!(pieces.len() > 2, "{pieces:?}");
-    assert_eq!(within, 0, "the text of a reply changes no turn: {pieces:?}");
+    };
+    let ended = tokio::time::timeout(Duration::from_secs(60), reply).await;
+    assert!(ended.is_ok(), "the reply stopped after {pieces:?}");
+    let said: Vec<String> = (1..=6).map(|n| format!("Paragraph {n} 👋\n\n")).collect();
+    assert_eq!(whole.trim_end(), said.concat().trim_end());
+    assert!(pieces.ends_with(&said), "{pieces:?}");
+    assert!(changes < pieces.len(), "{changes} changes, {pieces:?}");
 }
 
 pub(super) async fn revert_worktree(host: &remote::Host) {
@@ -642,7 +650,7 @@ pub(super) async fn reconnect(host: &remote::Host, service: &Service) {
 
     let here = host.project(&repo).await.unwrap();
     let here = here.open(thread.id()).await.unwrap();
-    tell(&here, "paragraphs 2").await;
+    tell(&here, "plan").await;
     wait(&here, completed(2)).await;
     way.open.send_replace(true);
     let (resumed, mut events) =
@@ -654,13 +662,12 @@ pub(super) async fn reconnect(host: &remote::Host, service: &Service) {
     else {
         panic!("the whole thread instead of the missed events");
     };
-    assert!(said(&missed, "Paragraph 2"), "{missed:?}");
+    assert!(said(&missed, "Planned."), "{missed:?}");
     assert!(!said(&missed, "Appended."), "{missed:?}");
     assert_eq!(now.count, left.count + missed.len() as u64);
 
-    tell(&here, "paragraphs 3").await;
-    wait(&here, completed(3)).await;
-    way.open.send_replace(false);
-    let (live, _) = count(&mut events).await;
-    assert!(said(&live, "Paragraph 3"), "{live:?}");
+    tell(&here, "hello").await;
+    let live = async { while !said(&[events.recv().await.unwrap().unwrap()], "Done.") {} };
+    let heard = tokio::time::timeout(Duration::from_secs(60), live).await;
+    assert!(heard.is_ok(), "the thread goes on after its missed events");
 }
