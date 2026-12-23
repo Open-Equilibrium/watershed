@@ -100,7 +100,6 @@ class BridgeMoveOffer {
   final List<BridgeOfferedField> fields;
   final PlatformInt64 linking;
   final PlatformInt64 comments;
-  final PlatformInt64 versions;
   final String? leavesArea;
   final String? entersArea;
   final List<BridgeWorker> workers;
@@ -111,7 +110,6 @@ class BridgeMoveOffer {
     required this.fields,
     required this.linking,
     required this.comments,
-    required this.versions,
     this.leavesArea,
     this.entersArea,
     required this.workers,
@@ -124,7 +122,6 @@ class BridgeMoveOffer {
       fields.hashCode ^
       linking.hashCode ^
       comments.hashCode ^
-      versions.hashCode ^
       leavesArea.hashCode ^
       entersArea.hashCode ^
       workers.hashCode;
@@ -139,7 +136,6 @@ class BridgeMoveOffer {
           fields == other.fields &&
           linking == other.linking &&
           comments == other.comments &&
-          versions == other.versions &&
           leavesArea == other.leavesArea &&
           entersArea == other.entersArea &&
           workers == other.workers;

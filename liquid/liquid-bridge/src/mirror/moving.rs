@@ -93,7 +93,6 @@ impl Mirror<BridgeMoveOffer> for MoveOffer {
             fields: self.fields.mirror(),
             linking: self.linking.mirror(),
             comments: self.comments.mirror(),
-            versions: self.versions.mirror(),
             leaves_area: self.leaves_area,
             enters_area: self.enters_area,
             workers: self.workers.mirror(),

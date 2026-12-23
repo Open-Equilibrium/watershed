@@ -59,7 +59,6 @@ pub struct BridgeMoveOffer {
     pub fields: Vec<BridgeOfferedField>,
     pub linking: i64,
     pub comments: i64,
-    pub versions: i64,
     pub leaves_area: Option<String>,
     pub enters_area: Option<String>,
     pub workers: Vec<BridgeWorker>,

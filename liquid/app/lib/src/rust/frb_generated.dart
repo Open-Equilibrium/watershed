@@ -26343,18 +26343,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeMoveOffer dco_decode_bridge_move_offer(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 9)
-      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
     return BridgeMoveOffer(
       name: dco_decode_String(arr[0]),
       title: dco_decode_bridge_offered_title(arr[1]),
       fields: dco_decode_list_bridge_offered_field(arr[2]),
       linking: dco_decode_i_64(arr[3]),
       comments: dco_decode_i_64(arr[4]),
-      versions: dco_decode_i_64(arr[5]),
-      leavesArea: dco_decode_opt_String(arr[6]),
-      entersArea: dco_decode_opt_String(arr[7]),
-      workers: dco_decode_list_bridge_worker(arr[8]),
+      leavesArea: dco_decode_opt_String(arr[5]),
+      entersArea: dco_decode_opt_String(arr[6]),
+      workers: dco_decode_list_bridge_worker(arr[7]),
     );
   }
 
@@ -38901,7 +38900,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_fields = sse_decode_list_bridge_offered_field(deserializer);
     var var_linking = sse_decode_i_64(deserializer);
     var var_comments = sse_decode_i_64(deserializer);
-    var var_versions = sse_decode_i_64(deserializer);
     var var_leavesArea = sse_decode_opt_String(deserializer);
     var var_entersArea = sse_decode_opt_String(deserializer);
     var var_workers = sse_decode_list_bridge_worker(deserializer);
@@ -38911,7 +38909,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       fields: var_fields,
       linking: var_linking,
       comments: var_comments,
-      versions: var_versions,
       leavesArea: var_leavesArea,
       entersArea: var_entersArea,
       workers: var_workers,
@@ -54053,7 +54050,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_list_bridge_offered_field(self.fields, serializer);
     sse_encode_i_64(self.linking, serializer);
     sse_encode_i_64(self.comments, serializer);
-    sse_encode_i_64(self.versions, serializer);
     sse_encode_opt_String(self.leavesArea, serializer);
     sse_encode_opt_String(self.entersArea, serializer);
     sse_encode_list_bridge_worker(self.workers, serializer);

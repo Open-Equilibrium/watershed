@@ -30350,7 +30350,6 @@ impl SseDecode for crate::api::moving::BridgeMoveOffer {
             <Vec<crate::api::moving::BridgeOfferedField>>::sse_decode(deserializer);
         let mut var_linking = <i64>::sse_decode(deserializer);
         let mut var_comments = <i64>::sse_decode(deserializer);
-        let mut var_versions = <i64>::sse_decode(deserializer);
         let mut var_leavesArea = <Option<String>>::sse_decode(deserializer);
         let mut var_entersArea = <Option<String>>::sse_decode(deserializer);
         let mut var_workers = <Vec<crate::api::automation::BridgeWorker>>::sse_decode(deserializer);
@@ -30360,7 +30359,6 @@ impl SseDecode for crate::api::moving::BridgeMoveOffer {
             fields: var_fields,
             linking: var_linking,
             comments: var_comments,
-            versions: var_versions,
             leaves_area: var_leavesArea,
             enters_area: var_entersArea,
             workers: var_workers,
@@ -49966,7 +49964,6 @@ impl flutter_rust_bridge::IntoDart for crate::api::moving::BridgeMoveOffer {
             self.fields.into_into_dart().into_dart(),
             self.linking.into_into_dart().into_dart(),
             self.comments.into_into_dart().into_dart(),
-            self.versions.into_into_dart().into_dart(),
             self.leaves_area.into_into_dart().into_dart(),
             self.enters_area.into_into_dart().into_dart(),
             self.workers.into_into_dart().into_dart(),
@@ -60954,7 +60951,6 @@ impl SseEncode for crate::api::moving::BridgeMoveOffer {
         <Vec<crate::api::moving::BridgeOfferedField>>::sse_encode(self.fields, serializer);
         <i64>::sse_encode(self.linking, serializer);
         <i64>::sse_encode(self.comments, serializer);
-        <i64>::sse_encode(self.versions, serializer);
         <Option<String>>::sse_encode(self.leaves_area, serializer);
         <Option<String>>::sse_encode(self.enters_area, serializer);
         <Vec<crate::api::automation::BridgeWorker>>::sse_encode(self.workers, serializer);

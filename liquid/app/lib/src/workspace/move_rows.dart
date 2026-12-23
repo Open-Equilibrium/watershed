@@ -513,13 +513,11 @@ class _MoveDialogState() extends State<_MoveDialog> {
 
   List<Widget> _otherArea(BuildContext context, BridgeMoveOffer offer) {
     final ws = context.ws;
-    final BridgeMoveOffer(:entersArea, :leavesArea, :comments, :versions) =
-        offer;
+    final BridgeMoveOffer(:entersArea, :leavesArea, :comments) = offer;
     if (entersArea == null) return const [];
-    final stay = [
-      if (comments > 0) plural(comments, 'comment'),
-      if (versions > 0) plural(versions, 'earlier version'),
-    ].join(' and ');
+    final stay = comments == 0
+        ? 'Earlier versions'
+        : 'The ${plural(comments, 'comment')} and the earlier versions';
     return [
       WarningNotice(
         '${titled(entersArea)} is another Area. Everyone there can then read '
@@ -549,8 +547,7 @@ class _MoveDialogState() extends State<_MoveDialog> {
                     ),
                     Text(
                       'Without them, $_target gets today’s text and values. '
-                      '${stay.isEmpty ? 'Comments and earlier versions' : 'The $stay'} '
-                      'stay readable in ${titled(leavesArea)}.',
+                      '$stay stay readable in ${titled(leavesArea)}.',
                       style: compactStyle(ws.textMuted),
                     ),
                   ],

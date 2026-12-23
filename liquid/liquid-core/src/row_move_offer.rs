@@ -45,7 +45,6 @@ pub struct MoveOffer {
     pub fields: Vec<OfferedField>,
     pub linking: usize,
     pub comments: usize,
-    pub versions: usize,
     pub leaves_area: Option<String>,
     pub enters_area: Option<String>,
     pub workers: Vec<(RowId, Worker)>,
@@ -266,13 +265,6 @@ impl<S: Store> Workspace<S> {
             let page = self.row_page(from, row)?;
             comments += self.commented()?.on(&page).len();
         }
-        let versions = match rows {
-            [row] => {
-                let page = self.row_page(from, row)?;
-                self.versions(&page)?.len()
-            }
-            _ => 0,
-        };
         let mut linking = 0;
         for linker in self.link_dependents(from)? {
             linking += self.linking_rows(&linker, from, Some(rows))?.len();
@@ -291,7 +283,6 @@ impl<S: Store> Workspace<S> {
             fields,
             linking,
             comments,
-            versions,
             leaves_area,
             enters_area,
             workers: self.row_workers(from, rows)?,

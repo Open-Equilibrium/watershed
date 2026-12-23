@@ -326,7 +326,6 @@ void main() {
       fields: offer.fields,
       linking: offer.linking,
       comments: offer.comments,
-      versions: offer.versions,
       workers: [workerOf('fix')],
     );
     await kit.openMove(tester, 't1');
