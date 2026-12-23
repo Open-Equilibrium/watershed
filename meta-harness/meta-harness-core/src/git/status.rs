@@ -5,7 +5,7 @@ use tokio::sync::mpsc;
 
 use super::read::{count, list, number, optional, optional_count, text, with};
 use super::{Git, next_event};
-use crate::diff::{DiffFile, DiffFiles, DiffSource, FileChange, FilePatch, split};
+use crate::diff::{DiffFile, DiffFiles, DiffSource, FileChange, FilePatch, known_files, readable};
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct LineCount {
@@ -151,30 +151,35 @@ impl Git {
         ignore_whitespace: bool,
     ) -> Result<DiffFiles, String> {
         let listed = with(asked(source)?, json!({"metadataOnly": true}));
-        let whole = self.review(listed.clone(), ignore_whitespace).await?;
-        let files = |source: &Value| {
-            list(&source["files"], |file| DiffFile {
-                path: text(&file["path"]),
-                previous_path: optional(&file["previousPath"]),
-                change: FileChange::of(&file["changeType"]),
-                added: count(&file["additions"]),
-                removed: count(&file["deletions"]),
-            })
-        };
-        let incomplete = whole["diff"].is_string() && !whole["files"].is_array();
-        let mut found = files(&whole);
-        if incomplete {
-            let tracked = with(listed, json!({"trackedOnly": true}));
-            found = files(&self.review(tracked, ignore_whitespace).await?);
+        let tracked = with(listed.clone(), json!({"trackedOnly": true}));
+        let mut whole = self.review(listed.clone(), ignore_whitespace).await?;
+        let mut left = READINGS;
+        let files = loop {
+            if !shown_only_in_part(&whole) {
+                break files(&whole);
+            }
+            let shown = known_files(whole["diff"].as_str().unwrap_or_default());
+            let shown = shown.into_iter().map(|(file, _)| file);
+            if left == 0 {
+                break shown.collect();
+            }
+            left -= 1;
+            let found = files(&self.review(tracked.clone(), ignore_whitespace).await?);
+            if !matches!(source, DiffSource::Commit(_)) {
+                let again = self.review(listed.clone(), ignore_whitespace).await?;
+                if again["diff"] != whole["diff"] {
+                    whole = again;
+                    continue;
+                }
+            }
             let known: HashSet<String> = found.iter().map(|file| file.path.clone()).collect();
-            let shown = split(whole["diff"].as_str().unwrap_or_default());
-            let new = shown.into_iter().map(|(file, _)| file);
-            found.extend(new.filter(|file| !known.contains(&file.path)));
-        }
+            let new = shown.filter(|file| !known.contains(&file.path));
+            break found.iter().cloned().chain(new).collect();
+        };
         Ok(DiffFiles {
-            files: found,
+            files,
             merge_base: optional(&whole["mergeBase"]),
-            incomplete,
+            incomplete: shown_only_in_part(&whole),
         })
     }
 
@@ -184,6 +189,8 @@ impl Git {
         file: &DiffFile,
         ignore_whitespace: bool,
     ) -> Result<FilePatch, String> {
+        readable(&file.path)?;
+        file.previous_path.as_deref().map_or(Ok(()), readable)?;
         let kind = match source {
             DiffSource::WorkingTree => "working-tree",
             DiffSource::Branch { .. } => "branch-range",
@@ -218,6 +225,22 @@ impl Git {
             .get_mut(0)
             .map_or(Value::Null, Value::take))
     }
+}
+
+const READINGS: usize = 3;
+
+fn shown_only_in_part(preview: &Value) -> bool {
+    preview["diff"].is_string() && !preview["files"].is_array()
+}
+
+fn files(preview: &Value) -> Vec<DiffFile> {
+    list(&preview["files"], |file| DiffFile {
+        path: text(&file["path"]),
+        previous_path: optional(&file["previousPath"]),
+        change: FileChange::of(&file["changeType"]),
+        added: count(&file["additions"]),
+        removed: count(&file["deletions"]),
+    })
 }
 
 fn asked(source: &DiffSource) -> Result<Value, String> {

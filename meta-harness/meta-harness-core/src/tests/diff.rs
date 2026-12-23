@@ -3,7 +3,7 @@ use serde_json::{Value, json};
 use super::fake_t3::ok;
 use super::git::{Reply, checkout};
 use super::thread::{follow_answering, projection, run};
-use crate::diff::split;
+use crate::diff::known_files;
 use crate::{DiffFile, DiffSource, FileChange, FilePatch};
 
 const PREVIEW: &str = "review.getDiffPreview";
@@ -63,7 +63,7 @@ new file mode 100644
 diff --git \"a/caf\\303\\251 \\\"q\\\"\\t.txt\" \"b/caf\\303\\251 \\\"q\\\"\\t.txt\"
 Binary files differ
 ";
-    let files = split(diff);
+    let files = known_files(diff);
     let renamed = DiffFile {
         previous_path: Some("old.txt".to_owned()),
         ..file("new.txt", FileChange::Renamed, 1, 1)
@@ -82,8 +82,75 @@ Binary files differ
             file("café \"q\"\t.txt", FileChange::Modified, 0, 0),
         ]
     );
-    assert!(files[2].1.starts_with("diff --git a/old.txt b/new.txt\n"));
-    assert!(files[2].1.ends_with("+is\n"));
+    assert!(
+        files[2]
+            .1
+            .text
+            .starts_with("diff --git a/old.txt b/new.txt\n")
+    );
+    assert!(files[2].1.text.ends_with("+is\n"));
+}
+
+#[test]
+fn the_path_of_a_file_is_what_git_calls_it_however_git_is_set_up() {
+    let copied =
+        "a/lib.rs b/more/lib.rs\nsimilarity index 100%\ncopy from lib.rs\ncopy to more/lib.rs";
+    for (header, path, change) in [
+        (
+            "src/main.rs src/main.rs",
+            "src/main.rs",
+            FileChange::Modified,
+        ),
+        ("a/x a/x", "a/x", FileChange::Modified),
+        (
+            "i/src/main.rs w/src/main.rs",
+            "src/main.rs",
+            FileChange::Modified,
+        ),
+        (
+            "a/my b/notes b/my b/notes",
+            "my b/notes",
+            FileChange::Modified,
+        ),
+        ("\"a/t\\tab\" \"b/t\\tab\"", "t\tab", FileChange::Modified),
+        ("\"b/t\\tab\" \"b/t\\tab\"", "b/t\tab", FileChange::Modified),
+        (copied, "more/lib.rs", FileChange::Added),
+    ] {
+        let files = known_files(&format!("diff --git {header}\n"));
+        assert_eq!(files[0].0, file(path, change, 0, 0), "{header}");
+    }
+}
+
+#[test]
+fn a_file_whose_name_the_cut_goes_through_is_not_listed_by_half_a_name() {
+    let files =
+        known_files("diff --git a/a.rs b/a.rs\n+x\ndiff --git a/lib/b.rs b/li\n\n[truncated]");
+    let shown: Vec<_> = files
+        .iter()
+        .map(|(file, patch)| (&*file.path, patch.cut))
+        .collect();
+    assert_eq!(shown, [("a.rs", false)]);
+}
+
+#[tokio::test]
+async fn a_name_that_is_not_utf_8_is_listed_but_its_changes_are_refused() {
+    let diff = "diff --git \"a/caf\\351\" \"b/caf\\351\"\n+x\n";
+    let (fake, git) = checkout(Vec::new()).await;
+    let (_t3, thread) = follow_answering(thread_records(json!([])), 1, move |_, _, id| {
+        vec![ok(id, json!({"diff": diff}))]
+    })
+    .await;
+    let listed = thread.diff(2, 2, false).await.unwrap();
+    let file = &listed.sections[0].files[0];
+    assert_eq!(file.path, "caf\u{FFFD}");
+    let refused = [
+        thread.file_patch(2, 2, &file.path, false).await,
+        git.file_patch(&DiffSource::WorkingTree, file, false).await,
+    ];
+    for refused in refused {
+        assert!(refused.unwrap_err().contains("not valid UTF-8"));
+    }
+    assert!(fake.payloads(PREVIEW).is_empty());
 }
 
 #[tokio::test]
@@ -152,24 +219,31 @@ async fn a_diff_lists_its_files_without_their_text_and_reads_one_file_when_asked
     assert!(git.diff_files(&option, false).await.is_err());
 }
 
+fn cut_after(text: &str) -> (&'static str, Reply) {
+    let diff = format!("{text}\n\n[truncated]");
+    (PREVIEW, source(json!({"truncated": true, "diff": diff})))
+}
+
+fn complete(files: Value) -> (&'static str, Reply) {
+    (PREVIEW, source(json!({"diff": "", "files": files})))
+}
+
+const CHANGED: &str = "diff --git a/a.rs b/a.rs\n@@ -1 +1 @@\n+x\n";
+const GONE: &str = "diff --git a/restored.rs b/restored.rs\n@@ -1 +1 @@\n+z\n";
+const NEW: &str = "diff --git a/new.rs b/new.rs\nnew file mode 100644\n@@ -0,0 +1 @@\n+y";
+
+fn tracked() -> Value {
+    json!([
+        {"path": "a.rs", "changeType": "change", "additions": 1, "deletions": 0},
+        {"path": "z.rs", "changeType": "deleted", "additions": 0, "deletions": 4},
+    ])
+}
+
 #[tokio::test]
 async fn a_list_t3_cuts_keeps_every_known_file_and_says_that_some_are_missing() {
-    let (fake, git) = checkout(vec![
-        (
-            PREVIEW,
-            source(json!({"truncated": true, "diff": "\
-diff --git a/a.rs b/a.rs\n@@ -1 +1 @@\n+x\n\
-diff --git a/new.rs b/new.rs\nnew file mode 100644\n@@ -0,0 +1 @@\n+y\n\n[truncated]"})),
-        ),
-        (
-            PREVIEW,
-            source(json!({"diff": "", "files": [
-                {"path": "a.rs", "changeType": "change", "additions": 1, "deletions": 0},
-                {"path": "z.rs", "changeType": "deleted", "additions": 0, "deletions": 4},
-            ]})),
-        ),
-    ])
-    .await;
+    let shown = format!("{CHANGED}{NEW}");
+    let replies = vec![cut_after(&shown), complete(tracked()), cut_after(&shown)];
+    let (fake, git) = checkout(replies).await;
     let listed = git
         .diff_files(&DiffSource::WorkingTree, false)
         .await
@@ -178,6 +252,35 @@ diff --git a/new.rs b/new.rs\nnew file mode 100644\n@@ -0,0 +1 @@\n+y\n\n[trunca
     assert_eq!(paths, ["a.rs", "z.rs", "new.rs"]);
     assert!(listed.incomplete);
     assert_eq!(fake.payloads(PREVIEW)[1]["trackedOnly"], true);
+}
+
+#[tokio::test]
+async fn a_list_never_mixes_two_states_of_the_files() {
+    let before = || cut_after(&format!("{CHANGED}{GONE}{NEW}"));
+    let after = || cut_after(&format!("{CHANGED}{NEW}"));
+    let changing = |last: &dyn Fn() -> (&'static str, Reply)| {
+        vec![
+            before(),
+            complete(tracked()),
+            after(),
+            complete(tracked()),
+            last(),
+        ]
+    };
+    let mut unsettled = changing(&before);
+    unsettled.extend([complete(tracked()), after()]);
+    let small = || complete(json!([{"path": "a.rs", "changeType": "change"}]));
+    for (replies, expected, incomplete) in [
+        (changing(&after), &["a.rs", "z.rs", "new.rs"][..], true),
+        (unsettled, &["a.rs", "new.rs"], true),
+        (changing(&small), &["a.rs"], false),
+    ] {
+        let (_fake, git) = checkout(replies).await;
+        let listed = git.diff_files(&DiffSource::WorkingTree, false).await;
+        let listed = listed.unwrap();
+        let paths: Vec<_> = listed.files.iter().map(|file| &*file.path).collect();
+        assert_eq!((&paths[..], listed.incomplete), (expected, incomplete));
+    }
 }
 
 fn thread_records(files: Value) -> Value {
@@ -210,9 +313,10 @@ async fn the_files_of_a_turn_share_one_reading_of_its_diff() {
             return vec![ok(id, json!({}))];
         }
         let to = &payload["toTurnCount"];
+        let spaces = if payload["ignoreWhitespace"] == true { "" } else { "+  \n" };
         vec![ok(
             id,
-            json!({"diff": format!("diff --git a/a.rs b/a.rs\n+{to}\ndiff --git a/b.rs b/b.rs\n+b\n"),
+            json!({"diff": format!("diff --git a/a.rs b/a.rs\n+{to}\n{spaces}diff --git a/b.rs b/b.rs\n+b\n"),
                 "repositories": [{"name": "api", "repositoryPath": "/repo/api", "relativePath": "api",
                     "diff": "diff --git a/a.rs b/a.rs\n+api\n"}]}),
         )]
@@ -236,12 +340,15 @@ async fn the_files_of_a_turn_share_one_reading_of_its_diff() {
         assert!(!patch.cut);
         patch.text
     };
-    assert_eq!(of(2, "a.rs", false).await, "diff --git a/a.rs b/a.rs\n+2\n");
+    assert_eq!(
+        of(2, "a.rs", false).await,
+        "diff --git a/a.rs b/a.rs\n+2\n+  \n"
+    );
     assert!(of(2, "api/a.rs", false).await.ends_with("+api\n"));
     assert_eq!(of(2, "gone.rs", false).await, "");
     assert_eq!(fake.payloads(TURN_DIFF).len(), 1);
-    assert!(of(1, "a.rs", false).await.ends_with("+1\n"));
-    of(1, "a.rs", true).await;
+    assert!(of(1, "a.rs", false).await.ends_with("+1\n+  \n"));
+    assert!(of(1, "a.rs", true).await.ends_with("+1\n"));
     of(1, "b.rs", true).await;
     assert_eq!(fake.payloads(TURN_DIFF).len(), 3);
 }
@@ -249,8 +356,8 @@ async fn the_files_of_a_turn_share_one_reading_of_its_diff() {
 #[tokio::test]
 async fn a_turn_diff_t3_cuts_still_lists_the_files_the_turn_changed() {
     let records = thread_records(json!([
-        {"path": "a.rs", "kind": "modified", "additions": 900},
-        {"path": "b.rs", "kind": "deleted", "deletions": 7}
+        {"path": "b.rs", "kind": "deleted", "deletions": 7},
+        {"path": "a.rs", "kind": "modified", "additions": 900}
     ]));
     let (_fake, thread) = follow_answering(records, 1, |_, _, id| {
         vec![ok(

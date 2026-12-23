@@ -90,6 +90,15 @@ impl DiffFile {
     }
 }
 
+const NOT_UTF8: &str = "The name of this file is not valid UTF-8, so its changes cannot be shown.";
+
+pub(crate) fn readable(path: &str) -> Result<(), String> {
+    if path.contains(char::REPLACEMENT_CHARACTER) {
+        return Err(NOT_UTF8.to_owned());
+    }
+    Ok(())
+}
+
 impl FilePatch {
     pub(crate) fn of(text: &str, cut: bool) -> Self {
         let kept = before_cut(text);
@@ -100,11 +109,32 @@ impl FilePatch {
     }
 }
 
-pub(crate) fn before_cut(diff: &str) -> Option<&str> {
+fn before_cut(diff: &str) -> Option<&str> {
     diff.strip_suffix(CUT)
 }
 
-pub(crate) fn split(diff: &str) -> Vec<(DiffFile, String)> {
+pub(crate) fn is_cut(diff: &str) -> bool {
+    before_cut(diff).is_some()
+}
+
+pub(crate) fn known_files(diff: &str) -> Vec<(DiffFile, FilePatch)> {
+    let kept = before_cut(diff);
+    let mut files: Vec<_> = split(kept.unwrap_or(diff))
+        .into_iter()
+        .map(|(file, text)| (file, FilePatch { text, cut: false }))
+        .collect();
+    if kept.is_some()
+        && files
+            .pop_if(|(_, last)| !last.text.contains('\n'))
+            .is_none()
+        && let Some((_, last)) = files.last_mut()
+    {
+        last.cut = true;
+    }
+    files
+}
+
+fn split(diff: &str) -> Vec<(DiffFile, String)> {
     let starts: Vec<usize> = diff
         .match_indices("diff --git ")
         .map(|(at, _)| at)
@@ -124,7 +154,8 @@ pub(crate) fn split(diff: &str) -> Vec<(DiffFile, String)> {
                 .lines()
                 .find_map(|line| line.strip_prefix("rename from "))
                 .map(plain);
-            let change = if head.contains("\nnew file mode") {
+            let copied = head.contains("\ncopy from ");
+            let change = if copied || head.contains("\nnew file mode") {
                 FileChange::Added
             } else if head.contains("\ndeleted file mode") {
                 FileChange::Deleted
@@ -158,24 +189,37 @@ fn path_of(head: &str) -> String {
         return plain(to);
     }
     let header = head.lines().next().unwrap_or_default();
-    let second = match unquote(header) {
-        Some((_, rest)) => rest.strip_prefix(' '),
-        None => header.find('"').and_then(|at| header.get(at..)),
+    let (old, new) = match unquote(header) {
+        Some((old, rest)) => (old, plain(rest.trim_start())),
+        None => match header.split_once(" \"") {
+            Some((old, _)) => (old.to_owned(), plain(&header[old.len() + 1..])),
+            None => halves(header),
+        },
     };
-    if let Some(second) = second {
-        let decoded = plain(second);
-        return decoded.strip_prefix("b/").unwrap_or(&decoded).to_owned();
+    let prefixed = |path: &str| path.as_bytes().get(1) == Some(&b'/');
+    if old != new && prefixed(&old) && prefixed(&new) {
+        new[2..].to_owned()
+    } else {
+        new
     }
-    let half = header.len().saturating_sub(1) / 2;
-    match (header.get(..half), header.get(half + 1..)) {
-        (Some(a), Some(b)) if a.strip_prefix("a/") == b.strip_prefix("b/") => {
-            b.get(2..).unwrap_or_default().to_owned()
-        }
-        _ => header
-            .rsplit_once(" b/")
-            .map(|(_, b)| b.to_owned())
-            .unwrap_or_default(),
+}
+
+fn halves(header: &str) -> (String, String) {
+    let middle = header.len() / 2;
+    let named_twice =
+        |a: &str, b: &str| a == b || (a.get(1..) == b.get(1..) && a.get(1..2) == Some("/"));
+    match (header.get(..middle), header.get(middle..)) {
+        (Some(old), Some(rest)) => rest
+            .strip_prefix(' ')
+            .filter(|new| named_twice(old, new))
+            .map(|new| (old.to_owned(), new.to_owned())),
+        _ => None,
     }
+    .or_else(|| {
+        let at = header.rfind(" b/")?;
+        Some((header[..at].to_owned(), header[at + 1..].to_owned()))
+    })
+    .unwrap_or_default()
 }
 
 fn plain(name: &str) -> String {
