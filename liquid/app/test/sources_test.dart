@@ -236,6 +236,7 @@ void main() {
     await kit.workspace.apply(mutation(.deletePage, page: kit.page));
     kit.core.now((bridge) => bridge.purge(source: source));
     await kit.workspace.undo();
+    await settle(tester);
     kit.workspace.open.value = OpenPage(area(), kit.page);
     await settle(tester);
     expectOne(find.text(says));
