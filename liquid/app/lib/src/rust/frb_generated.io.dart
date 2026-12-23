@@ -762,6 +762,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeStackHeads dco_decode_box_autoadd_bridge_stack_heads(dynamic raw);
 
   @protected
+  BridgeStartComment dco_decode_box_autoadd_bridge_start_comment(dynamic raw);
+
+  @protected
+  BridgeStartRow dco_decode_box_autoadd_bridge_start_row(dynamic raw);
+
+  @protected
   BridgeSteer dco_decode_box_autoadd_bridge_steer(dynamic raw);
 
   @protected
@@ -1640,6 +1646,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeMention dco_decode_bridge_mention(dynamic raw);
 
   @protected
+  BridgeMentioned dco_decode_bridge_mentioned(dynamic raw);
+
+  @protected
   BridgeModel dco_decode_bridge_model(dynamic raw);
 
   @protected
@@ -2198,6 +2207,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeStart dco_decode_bridge_start(dynamic raw);
+
+  @protected
+  BridgeStartComment dco_decode_bridge_start_comment(dynamic raw);
+
+  @protected
+  BridgeStartRow dco_decode_bridge_start_row(dynamic raw);
 
   @protected
   BridgeStartState dco_decode_bridge_start_state(dynamic raw);
@@ -2830,6 +2845,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BridgeMention> dco_decode_list_bridge_mention(dynamic raw);
 
   @protected
+  List<BridgeMentioned> dco_decode_list_bridge_mentioned(dynamic raw);
+
+  @protected
   List<BridgeModel> dco_decode_list_bridge_model(dynamic raw);
 
   @protected
@@ -3228,6 +3246,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeWebhookHeader> dco_decode_list_bridge_webhook_header(dynamic raw);
+
+  @protected
+  List<BridgeWorker> dco_decode_list_bridge_worker(dynamic raw);
 
   @protected
   List<BridgeWorkflowChoice> dco_decode_list_bridge_workflow_choice(
@@ -3690,6 +3711,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeStackHeads? dco_decode_opt_box_autoadd_bridge_stack_heads(dynamic raw);
+
+  @protected
+  BridgeStartComment? dco_decode_opt_box_autoadd_bridge_start_comment(
+    dynamic raw,
+  );
+
+  @protected
+  BridgeStartRow? dco_decode_opt_box_autoadd_bridge_start_row(dynamic raw);
 
   @protected
   BridgeSteer? dco_decode_opt_box_autoadd_bridge_steer(dynamic raw);
@@ -4723,6 +4752,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeStackHeads sse_decode_box_autoadd_bridge_stack_heads(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeStartComment sse_decode_box_autoadd_bridge_start_comment(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeStartRow sse_decode_box_autoadd_bridge_start_row(
     SseDeserializer deserializer,
   );
 
@@ -5877,6 +5916,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeMention sse_decode_bridge_mention(SseDeserializer deserializer);
 
   @protected
+  BridgeMentioned sse_decode_bridge_mentioned(SseDeserializer deserializer);
+
+  @protected
   BridgeModel sse_decode_bridge_model(SseDeserializer deserializer);
 
   @protected
@@ -6619,6 +6661,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeStart sse_decode_bridge_start(SseDeserializer deserializer);
+
+  @protected
+  BridgeStartComment sse_decode_bridge_start_comment(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeStartRow sse_decode_bridge_start_row(SseDeserializer deserializer);
 
   @protected
   BridgeStartState sse_decode_bridge_start_state(SseDeserializer deserializer);
@@ -7509,6 +7559,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<BridgeMentioned> sse_decode_list_bridge_mentioned(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<BridgeModel> sse_decode_list_bridge_model(SseDeserializer deserializer);
 
   @protected
@@ -8063,6 +8118,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeWebhookHeader> sse_decode_list_bridge_webhook_header(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<BridgeWorker> sse_decode_list_bridge_worker(
     SseDeserializer deserializer,
   );
 
@@ -8661,6 +8721,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeStackHeads? sse_decode_opt_box_autoadd_bridge_stack_heads(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeStartComment? sse_decode_opt_box_autoadd_bridge_start_comment(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeStartRow? sse_decode_opt_box_autoadd_bridge_start_row(
     SseDeserializer deserializer,
   );
 
@@ -9921,6 +9991,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_bridge_stack_heads(
     BridgeStackHeads self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_bridge_start_comment(
+    BridgeStartComment self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_bridge_start_row(
+    BridgeStartRow self,
     SseSerializer serializer,
   );
 
@@ -11467,6 +11549,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_bridge_mention(BridgeMention self, SseSerializer serializer);
 
   @protected
+  void sse_encode_bridge_mentioned(
+    BridgeMentioned self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bridge_model(BridgeModel self, SseSerializer serializer);
 
   @protected
@@ -12464,6 +12552,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_bridge_start(BridgeStart self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_bridge_start_comment(
+    BridgeStartComment self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_start_row(
+    BridgeStartRow self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_bridge_start_state(
@@ -13618,6 +13718,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_bridge_mentioned(
+    List<BridgeMentioned> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_bridge_model(
     List<BridgeModel> self,
     SseSerializer serializer,
@@ -14322,6 +14428,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_webhook_header(
     List<BridgeWebhookHeader> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_worker(
+    List<BridgeWorker> self,
     SseSerializer serializer,
   );
 
@@ -15042,6 +15154,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_bridge_stack_heads(
     BridgeStackHeads? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_bridge_start_comment(
+    BridgeStartComment? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_bridge_start_row(
+    BridgeStartRow? self,
     SseSerializer serializer,
   );
 

@@ -33,6 +33,8 @@ import 'workspace.dart';
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<LiquidWorkspace>>
 abstract class LiquidWorkspace implements RustOpaqueInterface {
+  Future<bool> acceptMention({required String start});
+
   Future<BridgeRan?> acceptStart({required String start});
 
   Future<String> addBytes({required List<int> bytes});
@@ -290,6 +292,13 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required String page,
     required String first,
     required String last,
+  });
+
+  Future<BridgeApplied> mention({
+    required String page,
+    required String text,
+    String? answers,
+    required List<BridgeMentioned> agents,
   });
 
   static Future<String?> missingFile({required String dir}) =>

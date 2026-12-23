@@ -4,11 +4,12 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import 'automation.dart';
 import 'history.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `eq`, `eq`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`
 
 class BridgeComment {
   final String id;
@@ -20,6 +21,7 @@ class BridgeComment {
   final bool edited;
   final String? answers;
   final bool resolved;
+  final List<BridgeWorker> asked;
 
   const BridgeComment({
     required this.id,
@@ -31,6 +33,7 @@ class BridgeComment {
     required this.edited,
     this.answers,
     required this.resolved,
+    required this.asked,
   });
 
   @override
@@ -43,7 +46,8 @@ class BridgeComment {
       text.hashCode ^
       edited.hashCode ^
       answers.hashCode ^
-      resolved.hashCode;
+      resolved.hashCode ^
+      asked.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -58,7 +62,8 @@ class BridgeComment {
           text == other.text &&
           edited == other.edited &&
           answers == other.answers &&
-          resolved == other.resolved;
+          resolved == other.resolved &&
+          asked == other.asked;
 }
 
 class BridgeComments {
@@ -83,4 +88,28 @@ class BridgeComments {
           open == other.open &&
           resolved == other.resolved &&
           comments == other.comments;
+}
+
+class BridgeMentioned {
+  final String host;
+  final String hostName;
+  final BridgeNamedAgent agent;
+
+  const BridgeMentioned({
+    required this.host,
+    required this.hostName,
+    required this.agent,
+  });
+
+  @override
+  int get hashCode => host.hashCode ^ hostName.hashCode ^ agent.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeMentioned &&
+          runtimeType == other.runtimeType &&
+          host == other.host &&
+          hostName == other.hostName &&
+          agent == other.agent;
 }
