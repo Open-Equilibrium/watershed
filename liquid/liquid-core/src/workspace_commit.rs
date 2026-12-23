@@ -39,7 +39,10 @@ pub(crate) fn trigger(
             .collect::<Vec<_>>()
     };
     match (mutation, created) {
-        (Mutation::AddRow { block, cells, .. }, Some(Created::Row(row))) => {
+        (
+            Mutation::AddRow { block, cells, .. } | Mutation::AddViewRow { block, cells, .. },
+            Some(Created::Row(row)),
+        ) => {
             let mut fired = vec![(crate::Trigger::RowAdded(block.clone()), row.clone())];
             fired.extend(changed(block, row, cells));
             fired
@@ -53,6 +56,12 @@ pub(crate) fn trigger(
                 block, row, field, ..
             }
             | Mutation::MoveRow {
+                block,
+                row,
+                group: Some((field, _)),
+                ..
+            }
+            | Mutation::MoveViewRow {
                 block,
                 row,
                 group: Some((field, _)),

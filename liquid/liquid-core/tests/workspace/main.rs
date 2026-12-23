@@ -4,6 +4,8 @@
 mod common;
 mod conversations;
 mod history;
+mod joined;
+mod joined_changes;
 mod markdown;
 mod pages;
 mod row_pages;

@@ -1,14 +1,17 @@
+use flutter_rust_bridge::frb;
+
 use super::automation::{BridgeAutomationSetup, BridgeRan, BridgeWorkspaceAutomation};
 use super::calculation::{BridgeLine, BridgeLineSetup};
 use super::chart::{BridgeChart, BridgeChartSetup};
 use super::conversation::{BridgeConversation, BridgeConversationThread};
 use super::database::{
-    BridgeCell, BridgeComputed, BridgeDatabase, BridgeFieldKind, BridgeFieldTotal, BridgeFilter,
-    BridgeGroup, BridgeGroupUnit, BridgeLayout, BridgeNumberFormat, BridgeRow, BridgeSort,
-    BridgeTab, BridgeTotal,
+    BridgeCell, BridgeComputed, BridgeDatabase, BridgeFieldCell, BridgeFieldKind, BridgeFieldTotal,
+    BridgeFilter, BridgeGroup, BridgeGroupUnit, BridgeLayout, BridgeNumberFormat, BridgeRow,
+    BridgeSort, BridgeTab, BridgeTotal,
 };
 use super::drawing::{BridgeDrawing, BridgeDrawingEdit, BridgeDrawingStyle};
 use super::history::BridgeActor;
+use super::joined::{BridgeConversion, BridgeJoinedTables};
 use super::media::BridgeMedia;
 use super::role::{
     BridgeAgentRole, BridgeRole, BridgeRoleAllows, BridgeRoleSetup, BridgeSensitive,
@@ -74,6 +77,15 @@ pub enum BridgeMutationKind {
     DuplicateTable,
     RenameView,
     SetViewTable,
+    SetViewTables,
+    JoinField,
+    JoinValue,
+    NameColumn,
+    ShowColumn,
+    OrderValues,
+    AddColumn,
+    AddViewRow,
+    MoveViewRow,
     DeleteTable,
     RenameDatabase,
     SetTableIcon,
@@ -198,6 +210,12 @@ pub struct BridgeMutation {
     pub source: Option<String>,
     pub table: Option<String>,
     pub agent: Option<String>,
+    pub tables: Vec<String>,
+    pub column: Option<String>,
+    pub value: Option<String>,
+    pub values: Vec<String>,
+    pub after_table: Option<String>,
+    pub cells: Vec<BridgeFieldCell>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -233,6 +251,8 @@ pub enum BridgeQueryKind {
     Chart,
     Conversation,
     Database,
+    JoinedTables,
+    Conversion,
     Rows,
     Groups,
     Search,
@@ -256,6 +276,7 @@ pub enum BridgeQueryKind {
 pub enum BridgeDependentKind {
     Chart,
     Calculation,
+    View,
     OwnAutomation,
     WorkspaceAutomation,
 }
@@ -266,6 +287,7 @@ pub struct BridgeDependent {
     pub name: String,
 }
 
+#[frb]
 #[derive(Debug, Clone, PartialEq)]
 pub struct BridgeQuery {
     pub kind: BridgeQueryKind,
@@ -282,6 +304,10 @@ pub struct BridgeQuery {
     pub row: Option<String>,
     pub search: Option<String>,
     pub totals: Vec<BridgeFieldTotal>,
+    pub view: Option<String>,
+    #[frb(default = "const []")]
+    pub tables: Vec<String>,
+    pub field_kind: Option<BridgeFieldKind>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -362,6 +388,7 @@ pub enum BridgeBlockKind {
     Unknown,
 }
 
+#[frb]
 #[derive(Debug, Clone, PartialEq)]
 pub struct BridgeView {
     pub id: String,
@@ -371,6 +398,8 @@ pub struct BridgeView {
     pub kind_name: Option<String>,
     pub tabs: Vec<BridgeTab>,
     pub tile: Option<BridgeTile>,
+    #[frb(default = "const []")]
+    pub tables: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -510,6 +539,9 @@ pub struct BridgeAnswer {
     pub media: Option<BridgeMedia>,
     pub drawing: Option<BridgeDrawing>,
     pub database: Option<BridgeDatabase>,
+    pub joined: Option<BridgeJoinedTables>,
+    pub conversion: Option<BridgeConversion>,
+    pub incomplete: bool,
     pub rows: Vec<BridgeRow>,
     pub row_page: Option<BridgeRowPage>,
     pub groups: Vec<BridgeGroup>,

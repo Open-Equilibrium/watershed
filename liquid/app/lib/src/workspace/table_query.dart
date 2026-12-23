@@ -244,6 +244,7 @@ class const CardFieldsMenu({
   required final List<BridgeField> shown,
   required final bool custom,
   required final void Function(String? field, {bool on}) onSet,
+  final VoidCallback? onAll,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -263,6 +264,14 @@ class const CardFieldsMenu({
           icon: LucideIcons.undo2,
           label: 'Default fields',
           onTap: () => onSet(null),
+        ),
+      ],
+      if (onAll case final all?) ...[
+        const MenuDivider(),
+        MenuRow(
+          icon: LucideIcons.layoutList,
+          label: 'Fields of the Tables…',
+          onTap: all,
         ),
       ],
     ]);

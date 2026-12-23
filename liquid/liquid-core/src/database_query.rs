@@ -5,9 +5,8 @@ use std::collections::HashMap;
 use automerge::AutoCommit;
 use serde::{Deserialize, Serialize};
 
-use crate::database::{Database, Index, Indexed, OPTIONS, Row, field, map, read, valid_date};
-use crate::model;
-use crate::{BlockId, Cell, Error, FieldId, FieldKind, RowId};
+use crate::database::{Database, Index, Indexed, Row, read, valid_date};
+use crate::{BlockId, Cell, Error, Field, FieldId, FieldKind, RowId};
 
 pub const MAX_FILTER_TEXT: usize = 1_000;
 
@@ -129,8 +128,8 @@ pub(crate) fn rows(
     block: &BlockId,
     query: &RowQuery,
 ) -> Result<Rows, Error> {
-    let query = &usable(doc, block, query);
     let database = read(doc, block)?.ok_or(Error::NotFound)?;
+    let query = &usable(&database, query);
     let live: Vec<&FieldId> = database.fields.iter().map(|field| &field.id).collect();
     let plain = query.filters.is_empty()
         && query.within.is_none()
@@ -160,14 +159,12 @@ pub(crate) fn rows(
 }
 
 pub(crate) fn indexed_groups(
-    doc: &AutoCommit,
     index: &Index,
-    block: &BlockId,
     database: &Database,
     query: &RowQuery,
     field: &FieldId,
 ) -> Result<Vec<Group>, Error> {
-    let query = &usable(doc, block, query);
+    let query = &usable(database, query);
     groups(
         database,
         query,
@@ -221,23 +218,21 @@ fn member(kind: FieldKind, cell: Option<&Cell>, unit: GroupUnit) -> Option<Cell>
     }
 }
 
-pub(crate) fn groups(
-    database: &Database,
+pub(crate) struct Bucket<T> {
+    pub(crate) value: Cell,
+    pub(crate) count: usize,
+    pub(crate) rows: Vec<T>,
+}
+
+pub(crate) fn buckets<'a, T>(
+    grouped: &Field,
     query: &RowQuery,
-    field: &FieldId,
-    rows: Vec<impl QueryRow>,
-) -> Result<Vec<Group>, Error> {
-    let grouped = database
-        .fields
-        .iter()
-        .find(|f| f.id == *field)
-        .ok_or(Error::NotFound)?;
-    let live: Vec<_> = database.fields.iter().map(|field| &field.id).collect();
-    let new_group = |value| Group {
+    rows: impl Iterator<Item = (Option<Cow<'a, Cell>>, T)>,
+) -> Result<Vec<Bucket<T>>, Error> {
+    let new_group = |value| Bucket {
         value,
         count: 0,
         rows: Vec::new(),
-        totals: Vec::new(),
     };
     let mut groups = vec![new_group(Cell::Empty)];
     let mut positions = HashMap::new();
@@ -259,8 +254,7 @@ pub(crate) fn groups(
         FieldKind::Formula | FieldKind::Text | FieldKind::Number | FieldKind::Date => true,
         _ => return Err(Error::WrongKind),
     };
-    for row in rows {
-        let cell = row.value(field);
+    for (cell, row) in rows {
         let at = match (grouped.kind, cell.as_deref()) {
             (FieldKind::Checkbox, value) => usize::from(value == Some(&Cell::Checkbox(true))),
             (FieldKind::Select, Some(Cell::Select(option))) => {
@@ -282,7 +276,7 @@ pub(crate) fn groups(
         if !query.totals.is_empty()
             || (group.count >= query.start && group.rows.len() < query.limit)
         {
-            group.rows.push(row.into_row(&live));
+            group.rows.push(row);
         }
         group.count += 1;
     }
@@ -290,25 +284,56 @@ pub(crate) fn groups(
     if dynamic {
         groups.sort_by(|a, b| compare(&a.value, &b.value, &HashMap::new()));
     }
-    if !query.totals.is_empty() {
-        for group in &mut groups {
-            group.totals = crate::total::compute(&group.rows, &database.fields, &query.totals);
-            group.rows = std::mem::take(&mut group.rows)
-                .into_iter()
-                .skip(query.start)
-                .take(query.limit)
-                .collect();
-        }
-    }
     Ok(groups)
 }
 
-fn usable(doc: &AutoCommit, block: &BlockId, query: &RowQuery) -> RowQuery {
+pub(crate) fn groups(
+    database: &Database,
+    query: &RowQuery,
+    field: &FieldId,
+    rows: Vec<impl QueryRow>,
+) -> Result<Vec<Group>, Error> {
+    let grouped = database.field(field)?;
+    let live: Vec<_> = database.fields.iter().map(|field| &field.id).collect();
+    let found = rows
+        .iter()
+        .enumerate()
+        .map(|(at, row)| (row.value(field), at));
+    let found = buckets(grouped, query, found)?;
+    let mut rows: Vec<_> = rows.into_iter().map(Some).collect();
+    Ok(found
+        .into_iter()
+        .map(|bucket| {
+            let mut shown: Vec<Row> = bucket
+                .rows
+                .into_iter()
+                .filter_map(|at| Some(rows[at].take()?.into_row(&live)))
+                .collect();
+            let mut totals = Vec::new();
+            if !query.totals.is_empty() {
+                totals = crate::total::compute(&shown, &database.fields, &query.totals);
+                shown = shown
+                    .into_iter()
+                    .skip(query.start)
+                    .take(query.limit)
+                    .collect();
+            }
+            Group {
+                value: bucket.value,
+                count: bucket.count,
+                rows: shown,
+                totals,
+            }
+        })
+        .collect())
+}
+
+pub(crate) fn usable(database: &Database, query: &RowQuery) -> RowQuery {
     let mut kept = query.clone();
     kept.sorts
-        .retain(|sort| check_sort(doc, block, sort) != Err(Error::WrongKind));
+        .retain(|sort| check_sort(database, sort) != Err(Error::WrongKind));
     kept.filters
-        .retain(|filter| check_filter(doc, block, filter) != Err(Error::WrongKind));
+        .retain(|filter| check_filter(database, filter) != Err(Error::WrongKind));
     kept
 }
 
@@ -409,23 +434,19 @@ fn ordered(
     }
 }
 
-pub(crate) fn check_sort(doc: &AutoCommit, block: &BlockId, sort: &Sort) -> Result<(), Error> {
-    match field(doc, block, &sort.field)? {
-        (_, FieldKind::File | FieldKind::Button | FieldKind::Link | FieldKind::Agent) => {
+pub(crate) fn check_sort(database: &Database, sort: &Sort) -> Result<(), Error> {
+    match database.field(&sort.field)?.kind {
+        FieldKind::File | FieldKind::Button | FieldKind::Link | FieldKind::Agent => {
             Err(Error::WrongKind)
         }
         _ => Ok(()),
     }
 }
 
-pub(crate) fn check_filter(
-    doc: &AutoCommit,
-    block: &BlockId,
-    filter: &Filter,
-) -> Result<(), Error> {
-    let (entry, kind) = field(doc, block, &filter.field)?;
+pub(crate) fn check_filter(database: &Database, filter: &Filter) -> Result<(), Error> {
+    let field = database.field(&filter.field)?;
     let long = |text: &str| text.chars().count() > MAX_FILTER_TEXT;
-    match (kind, &filter.matches) {
+    match (field.kind, &filter.matches) {
         (FieldKind::Link, Match::ThisRow) => Ok(()),
         (FieldKind::Link, Match::Is(Cell::Links(rows))) if rows.len() == 1 => Ok(()),
         (FieldKind::Button | FieldKind::Link, _) => Err(Error::WrongKind),
@@ -466,11 +487,12 @@ pub(crate) fn check_filter(
         (
             FieldKind::Select,
             Match::Is(Cell::Select(option)) | Match::IsNot(Cell::Select(option)),
-        ) => {
-            let options = map(doc, &entry, OPTIONS)?;
-            model::live_in(doc, &options, option.as_str()).ok_or(Error::NotFound)?;
-            Ok(())
-        }
+        ) => field
+            .options
+            .iter()
+            .any(|known| known.id == *option)
+            .then_some(())
+            .ok_or(Error::NotFound),
         _ => Err(Error::WrongKind),
     }
 }
@@ -486,7 +508,7 @@ pub(crate) fn search_rows(index: &Index, live: &[&FieldId], only: Option<&[RowId
     }
 }
 
-fn shown(live: &[&FieldId], row: &Indexed) -> Row {
+pub(crate) fn shown(live: &[&FieldId], row: &Indexed) -> Row {
     let mut cells: Vec<(FieldId, Cell)> = live
         .iter()
         .filter_map(|field| Some(((*field).clone(), row.cells.get(field.as_str())?.clone())))
@@ -507,6 +529,14 @@ pub(crate) fn is_formula(database: &Database, field: &FieldId) -> bool {
         .fields
         .iter()
         .any(|known| known.id == *field && known.kind == FieldKind::Formula)
+}
+
+pub(crate) fn on_this_row(query: &RowQuery) -> bool {
+    query
+        .filters
+        .iter()
+        .chain(&query.within)
+        .any(|filter| filter.matches == Match::ThisRow)
 }
 
 pub(crate) fn by_formula(database: &Database, query: &RowQuery) -> bool {

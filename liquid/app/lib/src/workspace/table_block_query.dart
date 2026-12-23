@@ -66,14 +66,14 @@ extension _TableBlockQuery on _TableBlockState {
       _edit(.setTabGroup, (now) => copiedTab(now, group: (field,)));
 
   void _setCard(
-    BridgeDatabase database,
+    List<BridgeField> fields,
     String? excluded,
     String? field,
     bool on,
   ) => _edit(.setTabCards, (now) {
-    final shown = cardFieldsOf(now, database.fields, excluded);
+    final shown = cardFieldsOf(now, fields, excluded);
     final cards = [
-      for (final each in database.fields.skip(1))
+      for (final each in fields.skip(1))
         if (each.id == field ? on : shown.contains(each)) each.id,
     ];
     return copiedTab(now, cards: (field == null ? null : cards,));
@@ -160,7 +160,8 @@ extension _TableBlockQuery on _TableBlockState {
     final excluded = _tab.layout == .calendar
         ? _dateOf(database)?.id
         : _groupOf(database)?.id;
-    final shown = cardFieldsOf(_tab, database.fields, excluded);
+    final fields = _data(database, _cells.numbers, _cells.days).cardable;
+    final shown = cardFieldsOf(_tab, fields, excluded);
     return QueryAnchor(
       anchor: (toggle, _) => SetupControl(
         key: const Key('table fields'),
@@ -170,10 +171,16 @@ extension _TableBlockQuery on _TableBlockState {
         onTap: toggle,
       ),
       menu: (close) => CardFieldsMenu(
-        fields: database.fields.skip(1).toList(),
+        fields: fields.skip(1).toList(),
         shown: shown,
         custom: _tab.cards != null,
-        onSet: (field, {on = false}) => _setCard(database, excluded, field, on),
+        onSet: (field, {on = false}) => _setCard(fields, excluded, field, on),
+        onAll: _overTables
+            ? () {
+                close();
+                _openFields();
+              }
+            : null,
       ),
     );
   }
@@ -264,6 +271,17 @@ extension _TableBlockQuery on _TableBlockState {
                   if (_tab.layout != .table) ...[
                     const SizedBox(width: WsMetrics.space2),
                     Flexible(child: _cardsControl(database)),
+                  ] else if (_overTables) ...[
+                    const SizedBox(width: WsMetrics.space2),
+                    Flexible(
+                      child: SetupControl(
+                        key: const Key('table fields'),
+                        icon: LucideIcons.layoutList,
+                        label: 'Fields',
+                        value: null,
+                        onTap: _openFields,
+                      ),
+                    ),
                   ],
                 ],
               ),

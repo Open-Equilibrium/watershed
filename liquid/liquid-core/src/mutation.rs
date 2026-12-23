@@ -656,6 +656,69 @@ pub enum Mutation {
         view: ViewId,
         table: BlockId,
     },
+    SetViewTables {
+        page: PageId,
+        view: ViewId,
+        tables: Vec<BlockId>,
+    },
+    JoinField {
+        page: PageId,
+        view: ViewId,
+        table: BlockId,
+        field: FieldId,
+        column: Option<FieldId>,
+    },
+    JoinValue {
+        page: PageId,
+        view: ViewId,
+        table: BlockId,
+        option: OptionId,
+        value: Option<OptionId>,
+    },
+    NameColumn {
+        page: PageId,
+        view: ViewId,
+        column: FieldId,
+        name: String,
+    },
+    ShowColumn {
+        page: PageId,
+        view: ViewId,
+        column: FieldId,
+        shown: bool,
+    },
+    OrderValues {
+        page: PageId,
+        view: ViewId,
+        column: FieldId,
+        values: Vec<OptionId>,
+    },
+    AddColumn {
+        page: PageId,
+        view: ViewId,
+        tables: Vec<BlockId>,
+        name: String,
+        kind: FieldKind,
+        #[serde(default)]
+        column: Option<FieldId>,
+    },
+    AddViewRow {
+        page: PageId,
+        view: ViewId,
+        block: BlockId,
+        place: Place<crate::ViewRow>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        cells: Vec<(FieldId, Cell)>,
+    },
+    MoveViewRow {
+        page: PageId,
+        view: ViewId,
+        block: BlockId,
+        row: RowId,
+        place: Place<crate::ViewRow>,
+        #[serde(default)]
+        group: Option<(FieldId, Cell)>,
+    },
     DeleteTable {
         block: BlockId,
     },
@@ -1023,6 +1086,15 @@ impl Mutation {
             | Self::AddTableView { page, .. }
             | Self::RenameView { page, .. }
             | Self::SetViewTable { page, .. }
+            | Self::SetViewTables { page, .. }
+            | Self::JoinField { page, .. }
+            | Self::JoinValue { page, .. }
+            | Self::NameColumn { page, .. }
+            | Self::ShowColumn { page, .. }
+            | Self::OrderValues { page, .. }
+            | Self::AddColumn { page, .. }
+            | Self::AddViewRow { page, .. }
+            | Self::MoveViewRow { page, .. }
             | Self::CreateApp { page, .. }
             | Self::AddAppView { page, .. }
             | Self::SetAppDraftFile { page, .. }
@@ -1042,12 +1114,23 @@ impl Mutation {
         }
     }
 
+    pub(crate) fn writes_through_view(&self) -> &[BlockId] {
+        match self {
+            Self::AddColumn { tables, .. } => tables,
+            Self::AddViewRow { block, .. } | Self::MoveViewRow { block, .. } => {
+                std::slice::from_ref(block)
+            }
+            _ => &[],
+        }
+    }
+
     pub(crate) fn row(&self) -> Option<(&BlockId, &RowId)> {
         match self {
             Self::SetCell { block, row, .. }
             | Self::SetCells { block, row, .. }
             | Self::SetFirstCell { block, row, .. }
             | Self::MoveRow { block, row, .. }
+            | Self::MoveViewRow { block, row, .. }
             | Self::RemoveRow { block, row } => Some((block, row)),
             _ => None,
         }

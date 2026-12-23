@@ -1,6 +1,7 @@
 use liquid_core::{
-    Cell, Database, Field, FieldId, FieldKind, FieldTotal, Filter, Group, GroupUnit, Layout, Match,
-    NumberFormat, NumberStyle, Row, RowId, SelectOption, Sort, Tab, TabSetup, Total, Value,
+    Cell, Database, Field, FieldId, FieldKind, FieldTotal, Filter, Group, GroupUnit, JoinedGroup,
+    JoinedRow, Layout, Match, NumberFormat, NumberStyle, Row, RowId, SelectOption, Sort, Tab,
+    TabSetup, Total, Value,
 };
 
 use super::{Mirror, mirrors, same_kinds};
@@ -46,8 +47,10 @@ mirrors! {
                 field: field.to_string(),
             })
             .collect(),
+        table: None,
         id, computed, page,
     }
+    (group: JoinedGroup) -> BridgeGroup { value, count, totals, rows }
     (tab: Tab) -> BridgeTab {
         id,
         name: tab.setup.name,
@@ -85,6 +88,15 @@ impl Mirror<Option<BridgeNumberFormat>> for NumberFormat {
             decimals: self.decimals,
             thousands: self.thousands,
         })
+    }
+}
+
+impl Mirror<BridgeRow> for JoinedRow {
+    fn mirror(self) -> BridgeRow {
+        BridgeRow {
+            table: Some(self.table.mirror()),
+            ..self.row.mirror()
+        }
     }
 }
 

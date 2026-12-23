@@ -9,6 +9,7 @@ mod git;
 mod history;
 mod host;
 mod host_notices;
+mod joined;
 pub(crate) mod markdown;
 mod mutation;
 mod resource;

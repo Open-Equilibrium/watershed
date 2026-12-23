@@ -1,4 +1,5 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjId, ObjType, ReadDoc, ScalarValue, Value};
@@ -28,6 +29,15 @@ pub const MAX_FILES: usize = 100;
 pub struct Database {
     pub name: String,
     pub fields: Vec<Field>,
+}
+
+impl Database {
+    pub(crate) fn field(&self, field: &FieldId) -> Result<&Field, Error> {
+        self.fields
+            .iter()
+            .find(|known| known.id == *field)
+            .ok_or(Error::NotFound)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -113,7 +123,13 @@ impl Row {
 
 pub(crate) struct Index {
     pub(crate) rows: Vec<Indexed>,
-    positions: HashMap<RowId, usize>,
+    pub(crate) positions: HashMap<RowId, usize>,
+    pub(crate) stamp: u64,
+}
+
+fn stamp() -> u64 {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    NEXT.fetch_add(1, Ordering::Relaxed)
 }
 
 pub(crate) struct Indexed {
@@ -135,6 +151,7 @@ impl Index {
         let mut index = Self {
             rows,
             positions: HashMap::new(),
+            stamp: stamp(),
         };
         index.reposition(0);
         Ok(index)
@@ -212,6 +229,7 @@ impl Index {
     }
 
     fn reposition(&mut self, from: usize) {
+        self.stamp = stamp();
         for (at, row) in self.rows.iter().enumerate().skip(from) {
             self.positions.insert(row.id.clone(), at);
         }
@@ -272,6 +290,7 @@ impl Index {
     }
 
     fn set(&mut self, row: &RowId, field: &FieldId, cell: &Cell) {
+        self.stamp = stamp();
         if let Some(&index) = self.positions.get(row) {
             self.rows[index].set(field, cell.clone());
         }
@@ -349,7 +368,7 @@ fn entry(doc: &AutoCommit, block: &BlockId) -> Result<ObjId, Error> {
     Ok(entry)
 }
 
-pub(crate) fn map(doc: &AutoCommit, entry: &ObjId, key: &str) -> Result<ObjId, Error> {
+fn map(doc: &AutoCommit, entry: &ObjId, key: &str) -> Result<ObjId, Error> {
     model::child(doc, entry, key).ok_or_else(|| Error::Document(format!("no {key} map")))
 }
 
@@ -484,6 +503,8 @@ pub(crate) fn set_format(
     )?)
 }
 
+const SHOWN_KEPT: usize = 3;
+
 fn convertible(kind: FieldKind) -> bool {
     matches!(
         kind,
@@ -511,34 +532,20 @@ pub(crate) fn set_kind(
     }
     let block_entry = entry(doc, block)?;
     let rows = map(doc, &block_entry, ROWS)?;
-    let mut names = HashMap::new();
-    let mut by_name = HashMap::new();
-    if let Some(options) = model::child(doc, &field_entry, OPTIONS) {
-        for option in model::sorted_in(doc, &options) {
-            let name = option.get(NAME).unwrap_or_default().to_owned();
-            by_name.insert(name.clone(), option.id.clone());
-            names.insert(option.id, name);
-        }
-    }
+    let (names, mut by_name) = option_names(doc, &field_entry);
     let key = field_id.as_str();
-    let mut fresh = Vec::new();
-    if to == FieldKind::Select {
-        let mut seen = std::collections::HashSet::new();
-        for cell in index.rows.iter().filter_map(|row| row.cells.get(key)) {
-            let name = display(cell, &names);
-            if !name.is_empty() && !by_name.contains_key(&name) && seen.insert(name.clone()) {
-                fresh.push(name);
-                if names.len() + fresh.len() > MAX_OPTIONS {
-                    return Err(Error::TooMany);
-                }
-            }
-        }
-    }
+    let fresh = if to == FieldKind::Select {
+        let cells = index.rows.iter().filter_map(|row| row.cells.get(key));
+        fresh_options(cells, &names, &by_name)?
+    } else {
+        Vec::new()
+    };
     doc.put(&field_entry, KIND, kind_name(to))?;
     for name in fresh {
         let option = add_option(doc, block, field_id, &name, (by_name.len() % 10) as u8)?;
         by_name.insert(name, option.to_string());
     }
+    index.stamp = stamp();
     for row in &mut index.rows {
         let Some(cell) = row.cells.get(key) else {
             continue;
@@ -549,6 +556,82 @@ pub(crate) fn set_kind(
         row.set(field_id, converted);
     }
     Ok(())
+}
+
+fn option_names(
+    doc: &AutoCommit,
+    field: &ObjId,
+) -> (HashMap<String, String>, HashMap<String, String>) {
+    let mut names = HashMap::new();
+    let mut by_name = HashMap::new();
+    if let Some(options) = model::child(doc, field, OPTIONS) {
+        for option in model::sorted_in(doc, &options) {
+            let name = option.get(NAME).unwrap_or_default().to_owned();
+            by_name.insert(name.clone(), option.id.clone());
+            names.insert(option.id, name);
+        }
+    }
+    (names, by_name)
+}
+
+fn fresh_options<'a>(
+    cells: impl Iterator<Item = &'a Cell>,
+    names: &HashMap<String, String>,
+    by_name: &HashMap<String, String>,
+) -> Result<Vec<String>, Error> {
+    let mut seen = HashSet::new();
+    let mut fresh = Vec::new();
+    for cell in cells {
+        let name = display(cell, names);
+        if !name.is_empty() && !by_name.contains_key(&name) && seen.insert(name.clone()) {
+            fresh.push(name);
+            if names.len() + fresh.len() > MAX_OPTIONS {
+                return Err(Error::TooMany);
+            }
+        }
+    }
+    Ok(fresh)
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Conversion {
+    pub values: usize,
+    pub fitting: usize,
+    pub kept: Vec<String>,
+}
+
+pub(crate) fn conversion(
+    doc: &AutoCommit,
+    block: &BlockId,
+    known: &Field,
+    rows: &[Row],
+    to: FieldKind,
+) -> Result<Conversion, Error> {
+    if !convertible(known.kind) || !convertible(to) {
+        return Err(Error::WrongKind);
+    }
+    let (names, by_name) = option_names(doc, &field(doc, block, &known.id)?.0);
+    let cells = || rows.iter().filter_map(|row| row.cell(&known.id));
+    if to == FieldKind::Select {
+        fresh_options(cells(), &names, &by_name)?;
+    }
+    let mut told = Conversion::default();
+    for cell in cells() {
+        let text = display(cell, &names);
+        if text.trim().is_empty() {
+            continue;
+        }
+        told.values += 1;
+        let changes = !matches!(to, FieldKind::Text | FieldKind::Select);
+        if changes && matches!(converted(cell, &text, to, &HashMap::new()), Cell::Text(_)) {
+            if told.kept.len() < SHOWN_KEPT && !told.kept.contains(&text) {
+                told.kept.push(text);
+            }
+        } else {
+            told.fitting += 1;
+        }
+    }
+    Ok(told)
 }
 
 fn display(cell: &Cell, names: &HashMap<String, String>) -> String {
@@ -1036,6 +1119,10 @@ pub(crate) fn copy(
         }
     }
     Ok(())
+}
+
+pub(crate) fn live(doc: &AutoCommit, block: &BlockId) -> Result<Database, Error> {
+    read(doc, block)?.ok_or(Error::NotFound)
 }
 
 pub(crate) fn read(doc: &AutoCommit, block: &BlockId) -> Result<Option<Database>, Error> {

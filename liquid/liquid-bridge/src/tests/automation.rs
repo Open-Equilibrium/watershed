@@ -215,6 +215,7 @@ fn a_dependent_names_what_would_break_by_its_kind() {
             Dependent::Calculation(name()),
             BridgeDependentKind::Calculation,
         ),
+        (Dependent::View(name()), BridgeDependentKind::View),
         (
             Dependent::OwnAutomation(name()),
             BridgeDependentKind::OwnAutomation,

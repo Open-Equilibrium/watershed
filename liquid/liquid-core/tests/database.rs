@@ -98,6 +98,62 @@ fn conversions_keep_unparsed_text_sort_it_after_numbers_and_group_it_as_blank() 
 }
 
 #[test]
+fn a_conversion_tells_which_values_do_not_fit_before_it_is_made() {
+    let (mut w, t) = sheet();
+    let f = field(&mut w, &t, "Points", Kind::Text);
+    let points = ["1,200", "big", "3", "", "big", "2-3", "?", "many"].map(String::from);
+    texts(&mut w, &t, &f, points.clone());
+    let told = w.conversion(&t, &f, Kind::Number).unwrap();
+    assert_eq!((told.values, told.fitting), (7, 2));
+    assert_eq!(told.kept, ["big", "2-3", "?"]);
+    let told = w.conversion(&t, &f, Kind::Select).unwrap();
+    assert_eq!((told.values, told.fitting, told.kept.len()), (7, 7, 0));
+    assert_eq!(
+        w.conversion(&t, &f, Kind::Link).unwrap_err(),
+        Error::WrongKind
+    );
+    let kept = &w.database(&t).unwrap().unwrap().fields[1];
+    assert_eq!(
+        (&kept.id, kept.kind, kept.options.len()),
+        (&f, Kind::Text, 0)
+    );
+    let held = cells(&mut w, &t, &f, vec![]);
+    assert_eq!(held, points.map(Text));
+}
+
+#[test]
+fn a_conversion_past_the_option_limit_is_refused_before_it_is_made() {
+    let (mut w, t) = sheet();
+    let f = field(&mut w, &t, "Points", Kind::Text);
+    let convert = |kind| SetFieldKind {
+        block: t.clone(),
+        field: f.clone(),
+        kind,
+    };
+    texts(&mut w, &t, &f, ["old", " "].map(String::from));
+    apply(&mut w, convert(Kind::Select)).unwrap();
+    apply(&mut w, convert(Kind::Text)).unwrap();
+    let many: Vec<String> = (0..499).map(|nth| format!("value {}", nth % 498)).collect();
+    texts(&mut w, &t, &f, many);
+    let told = w.conversion(&t, &f, Kind::Select).unwrap();
+    assert_eq!((told.values, told.fitting), (500, 500));
+    texts(&mut w, &t, &f, ["value 7"].map(String::from));
+    let told = w.conversion(&t, &f, Kind::Select).unwrap();
+    assert_eq!((told.values, told.fitting), (501, 501));
+    texts(&mut w, &t, &f, ["one more"].map(String::from));
+    let field = |w: &mut Workspace| w.database(&t).unwrap().unwrap().fields[1].clone();
+    let before = (field(&mut w), cells(&mut w, &t, &f, vec![]));
+    assert_eq!(before.0.kind, Kind::Text);
+    assert_eq!(
+        w.conversion(&t, &f, Kind::Select).unwrap_err(),
+        Error::TooMany
+    );
+    assert_eq!((field(&mut w), cells(&mut w, &t, &f, vec![])), before);
+    assert_eq!(apply(&mut w, convert(Kind::Select)), Err(Error::TooMany));
+    assert_eq!((field(&mut w), cells(&mut w, &t, &f, vec![])), before);
+}
+
+#[test]
 fn select_options_preserve_identity_across_rename_and_convert_back_by_name() {
     let (mut w, t) = sheet();
     let label = field(&mut w, &t, "Label", Kind::Text);

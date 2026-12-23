@@ -98,6 +98,12 @@ BridgeMutation mutation(
   String? table,
   BridgeConversationThread? conversation,
   int? height,
+  List<String> tables = const [],
+  String? column,
+  String? value,
+  List<String> values = const [],
+  String? afterTable,
+  List<BridgeFieldCell> cells = const [],
 }) => BridgeMutation(
   kind: kind,
   area: area,
@@ -152,6 +158,12 @@ BridgeMutation mutation(
   table: table,
   conversation: conversation,
   height: height,
+  tables: tables,
+  column: column,
+  value: value,
+  values: values,
+  afterTable: afterTable,
+  cells: cells,
 );
 
 BridgeQuery query(
@@ -169,6 +181,9 @@ BridgeQuery query(
   String? search,
   List<BridgeFieldTotal> totals = const [],
   BridgeGroupUnit? groupUnit,
+  String? view,
+  List<String> tables = const [],
+  BridgeFieldKind? fieldKind,
 }) => BridgeQuery(
   kind: kind,
   area: area,
@@ -184,6 +199,9 @@ BridgeQuery query(
   row: row,
   search: search,
   totals: totals,
+  view: view,
+  tables: tables,
+  fieldKind: fieldKind,
 );
 
 typedef CopiedView = ({

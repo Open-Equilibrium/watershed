@@ -94,7 +94,22 @@ pub struct View {
     pub title: String,
     pub kind: BlockKind,
     pub tabs: Vec<crate::Tab>,
+    pub joined: Option<std::sync::Arc<crate::Joined>>,
     pub tile: Option<Tile>,
+}
+
+impl View {
+    pub fn tables(&self) -> &[BlockId] {
+        match &self.joined {
+            Some(joined) => &joined.tables,
+            None if self.kind == BlockKind::Database => std::slice::from_ref(&self.block),
+            None => &[],
+        }
+    }
+
+    pub(crate) fn joins(&self, table: &BlockId) -> bool {
+        self.joined.is_some() && self.tables().contains(table)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

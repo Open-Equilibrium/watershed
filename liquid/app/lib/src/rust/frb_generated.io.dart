@@ -27,6 +27,7 @@ import 'api/history.dart';
 import 'api/host_notices.dart';
 import 'api/host_settings.dart';
 import 'api/hosts.dart';
+import 'api/joined.dart';
 import 'api/markdown.dart';
 import 'api/media.dart';
 import 'api/private_text.dart';
@@ -399,6 +400,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeConversion dco_decode_box_autoadd_bridge_conversion(dynamic raw);
+
+  @protected
   BridgeDatabase dco_decode_box_autoadd_bridge_database(dynamic raw);
 
   @protected
@@ -486,6 +490,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeItem dco_decode_box_autoadd_bridge_item(dynamic raw);
+
+  @protected
+  BridgeJoinedTables dco_decode_box_autoadd_bridge_joined_tables(dynamic raw);
 
   @protected
   BridgeKeepWhen dco_decode_box_autoadd_bridge_keep_when(dynamic raw);
@@ -1046,6 +1053,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeColumn dco_decode_bridge_column(dynamic raw);
 
   @protected
+  BridgeColumnMember dco_decode_bridge_column_member(dynamic raw);
+
+  @protected
   BridgeCommandOutput dco_decode_bridge_command_output(dynamic raw);
 
   @protected
@@ -1074,6 +1084,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeConversationThread dco_decode_bridge_conversation_thread(dynamic raw);
+
+  @protected
+  BridgeConversion dco_decode_bridge_conversion(dynamic raw);
 
   @protected
   BridgeDatabase dco_decode_bridge_database(dynamic raw);
@@ -1378,6 +1391,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeItemKind dco_decode_bridge_item_kind(dynamic raw);
+
+  @protected
+  BridgeJoinedColumn dco_decode_bridge_joined_column(dynamic raw);
+
+  @protected
+  BridgeJoinedTable dco_decode_bridge_joined_table(dynamic raw);
+
+  @protected
+  BridgeJoinedTables dco_decode_bridge_joined_tables(dynamic raw);
 
   @protected
   BridgeKeepWhen dco_decode_bridge_keep_when(dynamic raw);
@@ -2216,6 +2238,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeValueKind dco_decode_bridge_value_kind(dynamic raw);
 
   @protected
+  BridgeValueMember dco_decode_bridge_value_member(dynamic raw);
+
+  @protected
   BridgeVersion dco_decode_bridge_version(dynamic raw);
 
   @protected
@@ -2418,6 +2443,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BridgeColumn> dco_decode_list_bridge_column(dynamic raw);
 
   @protected
+  List<BridgeColumnMember> dco_decode_list_bridge_column_member(dynamic raw);
+
+  @protected
   List<BridgeComputed> dco_decode_list_bridge_computed(dynamic raw);
 
   @protected
@@ -2543,6 +2571,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeIssueTracker> dco_decode_list_bridge_issue_tracker(dynamic raw);
+
+  @protected
+  List<BridgeJoinedColumn> dco_decode_list_bridge_joined_column(dynamic raw);
+
+  @protected
+  List<BridgeJoinedTable> dco_decode_list_bridge_joined_table(dynamic raw);
 
   @protected
   List<BridgeLabelCandidate> dco_decode_list_bridge_label_candidate(
@@ -2960,6 +2994,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BridgeValueKeys> dco_decode_list_bridge_value_keys(dynamic raw);
 
   @protected
+  List<BridgeValueMember> dco_decode_list_bridge_value_member(dynamic raw);
+
+  @protected
   List<BridgeVersion> dco_decode_list_bridge_version(dynamic raw);
 
   @protected
@@ -3141,6 +3178,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   dco_decode_opt_box_autoadd_bridge_conversation_thread(dynamic raw);
 
   @protected
+  BridgeConversion? dco_decode_opt_box_autoadd_bridge_conversion(dynamic raw);
+
+  @protected
   BridgeDatabase? dco_decode_opt_box_autoadd_bridge_database(dynamic raw);
 
   @protected
@@ -3217,6 +3257,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeItem? dco_decode_opt_box_autoadd_bridge_item(dynamic raw);
+
+  @protected
+  BridgeJoinedTables? dco_decode_opt_box_autoadd_bridge_joined_tables(
+    dynamic raw,
+  );
 
   @protected
   BridgeKeepWhen? dco_decode_opt_box_autoadd_bridge_keep_when(dynamic raw);
@@ -3918,6 +3963,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeConversion sse_decode_box_autoadd_bridge_conversion(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeDatabase sse_decode_box_autoadd_bridge_database(
     SseDeserializer deserializer,
   );
@@ -4047,6 +4097,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeItem sse_decode_box_autoadd_bridge_item(SseDeserializer deserializer);
+
+  @protected
+  BridgeJoinedTables sse_decode_box_autoadd_bridge_joined_tables(
+    SseDeserializer deserializer,
+  );
 
   @protected
   BridgeKeepWhen sse_decode_box_autoadd_bridge_keep_when(
@@ -4797,6 +4852,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeColumn sse_decode_bridge_column(SseDeserializer deserializer);
 
   @protected
+  BridgeColumnMember sse_decode_bridge_column_member(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeCommandOutput sse_decode_bridge_command_output(
     SseDeserializer deserializer,
   );
@@ -4839,6 +4899,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeConversationThread sse_decode_bridge_conversation_thread(
     SseDeserializer deserializer,
   );
+
+  @protected
+  BridgeConversion sse_decode_bridge_conversion(SseDeserializer deserializer);
 
   @protected
   BridgeDatabase sse_decode_bridge_database(SseDeserializer deserializer);
@@ -5229,6 +5292,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeItemKind sse_decode_bridge_item_kind(SseDeserializer deserializer);
+
+  @protected
+  BridgeJoinedColumn sse_decode_bridge_joined_column(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeJoinedTable sse_decode_bridge_joined_table(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeJoinedTables sse_decode_bridge_joined_tables(
+    SseDeserializer deserializer,
+  );
 
   @protected
   BridgeKeepWhen sse_decode_bridge_keep_when(SseDeserializer deserializer);
@@ -6333,6 +6411,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeValueKind sse_decode_bridge_value_kind(SseDeserializer deserializer);
 
   @protected
+  BridgeValueMember sse_decode_bridge_value_member(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeVersion sse_decode_bridge_version(SseDeserializer deserializer);
 
   @protected
@@ -6619,6 +6702,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<BridgeColumnMember> sse_decode_list_bridge_column_member(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<BridgeComputed> sse_decode_list_bridge_computed(
     SseDeserializer deserializer,
   );
@@ -6806,6 +6894,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeIssueTracker> sse_decode_list_bridge_issue_tracker(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<BridgeJoinedColumn> sse_decode_list_bridge_joined_column(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<BridgeJoinedTable> sse_decode_list_bridge_joined_table(
     SseDeserializer deserializer,
   );
 
@@ -7389,6 +7487,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<BridgeValueMember> sse_decode_list_bridge_value_member(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<BridgeVersion> sse_decode_list_bridge_version(
     SseDeserializer deserializer,
   );
@@ -7616,6 +7719,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeConversion? sse_decode_opt_box_autoadd_bridge_conversion(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeDatabase? sse_decode_opt_box_autoadd_bridge_database(
     SseDeserializer deserializer,
   );
@@ -7718,6 +7826,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeItem? sse_decode_opt_box_autoadd_bridge_item(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeJoinedTables? sse_decode_opt_box_autoadd_bridge_joined_tables(
     SseDeserializer deserializer,
   );
 
@@ -8575,6 +8688,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_bridge_conversion(
+    BridgeConversion self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_bridge_database(
     BridgeDatabase self,
     SseSerializer serializer,
@@ -8733,6 +8852,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_bridge_item(
     BridgeItem self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_bridge_joined_tables(
+    BridgeJoinedTables self,
     SseSerializer serializer,
   );
 
@@ -9700,6 +9825,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_bridge_column(BridgeColumn self, SseSerializer serializer);
 
   @protected
+  void sse_encode_bridge_column_member(
+    BridgeColumnMember self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bridge_command_output(
     BridgeCommandOutput self,
     SseSerializer serializer,
@@ -9753,6 +9884,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_bridge_conversation_thread(
     BridgeConversationThread self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_conversion(
+    BridgeConversion self,
     SseSerializer serializer,
   );
 
@@ -10296,6 +10433,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_bridge_item_kind(
     BridgeItemKind self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_joined_column(
+    BridgeJoinedColumn self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_joined_table(
+    BridgeJoinedTable self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_joined_tables(
+    BridgeJoinedTables self,
     SseSerializer serializer,
   );
 
@@ -11791,6 +11946,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_bridge_value_member(
+    BridgeValueMember self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bridge_version(BridgeVersion self, SseSerializer serializer);
 
   @protected
@@ -12142,6 +12303,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_bridge_column_member(
+    List<BridgeColumnMember> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_bridge_computed(
     List<BridgeComputed> self,
     SseSerializer serializer,
@@ -12378,6 +12545,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_issue_tracker(
     List<BridgeIssueTracker> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_joined_column(
+    List<BridgeJoinedColumn> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_joined_table(
+    List<BridgeJoinedTable> self,
     SseSerializer serializer,
   );
 
@@ -13120,6 +13299,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_bridge_value_member(
+    List<BridgeValueMember> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_bridge_version(
     List<BridgeVersion> self,
     SseSerializer serializer,
@@ -13402,6 +13587,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_bridge_conversion(
+    BridgeConversion? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_bridge_database(
     BridgeDatabase? self,
     SseSerializer serializer,
@@ -13524,6 +13715,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_bridge_item(
     BridgeItem? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_bridge_joined_tables(
+    BridgeJoinedTables? self,
     SseSerializer serializer,
   );
 

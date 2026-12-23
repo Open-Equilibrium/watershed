@@ -1,7 +1,8 @@
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use automerge::transaction::Transactable;
-use automerge::{ActorId, AutoCommit, ROOT};
+use automerge::{ActorId, AutoCommit, ChangeHash, ROOT};
 
 use crate::app::{AppRuntime, AppRuntimeSource, Hosted};
 use crate::history::Header;
@@ -36,6 +37,7 @@ pub struct Workspace<S: Store> {
     pub(crate) page_bytes: usize,
     pub(crate) row_pages: HashMap<PageId, (BlockId, RowId)>,
     pub(crate) pending: Vec<Write>,
+    pub(crate) joined: Vec<crate::joined_query::Held>,
 }
 
 pub(crate) struct Loaded {
@@ -44,6 +46,7 @@ pub(crate) struct Loaded {
     pub(crate) bytes: usize,
     pub(crate) order: Option<Order>,
     pub(crate) databases: HashMap<BlockId, database::Index>,
+    pub(crate) fields: Option<(Vec<ChangeHash>, Arc<database::Database>)>,
     pub(crate) begun: Option<Vec<u8>>,
 }
 
@@ -55,6 +58,7 @@ impl Loaded {
             bytes: 0,
             order: None,
             databases: HashMap::new(),
+            fields: None,
             begun: None,
         }
     }
@@ -182,6 +186,7 @@ impl<S: Store> Workspace<S> {
             page_bytes: crate::MAX_PAGE_BYTES,
             row_pages: HashMap::new(),
             pending: Vec::new(),
+            joined: Vec::new(),
         })
     }
 
@@ -299,6 +304,11 @@ impl<S: Store> Workspace<S> {
         for table in others {
             self.docs.remove(&Document::Table(table));
         }
+        let docs = &self.docs;
+        self.joined.retain(|held| {
+            let mut members = held.plan.members.iter();
+            members.all(|member| docs.contains_key(&Document::Table(member.id.clone())))
+        });
     }
 
     pub(crate) fn visiting<T, E>(

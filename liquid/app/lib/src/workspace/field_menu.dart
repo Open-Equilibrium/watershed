@@ -455,6 +455,7 @@ class FieldMenus({
   required final void Function(String field, BridgeNumberFormat format) format,
   required final Future<void> Function(String field) remove,
   required final Future<bool> Function(BridgeField field) confirm,
+  final Widget Function(BridgeField field)? custom,
 }) extends ChangeNotifier {
   String? open;
 
@@ -522,6 +523,7 @@ class FieldMenus({
   Widget view(BuildContext context) {
     final field = fieldOf(open);
     if (field == null) return const SizedBox.shrink();
+    if (custom case final custom?) return custom(field);
     return FieldMenu(
       field: field,
       name: name,

@@ -10,6 +10,15 @@ extension _FakeQueries on FakeWorkspace {
         number: 0,
       );
     }
+    const counts = {BridgeTotal.count, BridgeTotal.empty, BridgeTotal.filled};
+    if (_mixed.contains(total.field) && !counts.contains(total.total)) {
+      return BridgeComputed(
+        field: total.field,
+        value: '',
+        kind: .blank,
+        number: 0,
+      );
+    }
     final cells = [
       for (final row in rows)
         row.cells.where((cell) => cell.field == total.field).firstOrNull?.value,
@@ -74,8 +83,14 @@ extension _FakeQueries on FakeWorkspace {
       List<BridgeAppEntry> apps = const [],
       BridgeApp? app,
       BridgeRowPage? rowPage,
+      BridgeJoinedTables? joined,
+      BridgeConversion? conversion,
+      bool incomplete = false,
     }) => BridgeAnswer(
       rowPage: rowPage,
+      joined: joined,
+      conversion: conversion,
+      incomplete: incomplete,
       apps: apps,
       app: app,
       proposals: proposals,
@@ -221,6 +236,27 @@ extension _FakeQueries on FakeWorkspace {
               : textsOf(place.page).firstOrNull ?? '',
         );
       }(),
+      .joinedTables => answer(
+        joined: _resolved(
+          views[query.page]!.firstWhere((view) => view.id == query.view),
+          query.tables,
+        ),
+      ),
+      .conversion => answer(conversion: _conversion(query)),
+      .rows when query.view != null => _overTables(query, (inside, told) {
+        final shown = _shownRows(inside);
+        return answer(
+          count: shown.length,
+          rows: [for (final row in window(shown)) _nativeRow(row.id)],
+          totals: [for (final total in query.totals) _total(shown, total)],
+          incomplete: told.incomplete,
+        );
+      }),
+      .groups when query.view != null => _overTables(
+        query,
+        (inside, told) =>
+            answer(groups: _joinedGroups(inside), incomplete: told.incomplete),
+      ),
       .rows => () {
         final shown = _shownRows(query);
         return answer(

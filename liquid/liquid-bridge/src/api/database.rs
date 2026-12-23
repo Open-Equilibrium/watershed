@@ -182,6 +182,7 @@ pub struct BridgeRow {
     pub computed: Vec<BridgeComputed>,
     #[frb(default = false)]
     pub page: bool,
+    pub table: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

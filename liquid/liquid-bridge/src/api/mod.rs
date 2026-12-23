@@ -22,6 +22,7 @@ pub mod history;
 pub mod host_notices;
 pub mod host_settings;
 pub mod hosts;
+pub mod joined;
 pub mod markdown;
 pub mod media;
 pub mod private_text;

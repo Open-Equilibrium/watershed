@@ -1,7 +1,7 @@
 use liquid_core::{
     Actor, AgentGrant, AgentProfileId, AppAction, AppConnection, AppDraft, AppEntry, AppSummary,
-    AppVersion, Applied, Area, BlockKind, ChangeKind, Created, Dependent, DraftChange, Found,
-    GrantState, Hit, PageEntry, Proposal, RoleId, RowPlace, TableEntry, TextStyle, Tile, View,
+    AppVersion, Applied, Area, BlockKind, ChangeKind, Created, Dependent, DraftChange, GrantState,
+    PageEntry, Proposal, RoleId, RowPlace, TableEntry, TextStyle, Tile, View,
 };
 
 use super::{Mirror, mirrors, same_fields, same_kinds};
@@ -10,16 +10,14 @@ use crate::api::workspace::{
     BridgeAgentGrant, BridgeApp, BridgeAppAction, BridgeAppChange, BridgeAppChangeKind,
     BridgeAppConnection, BridgeAppDraft, BridgeAppEntry, BridgeAppFile, BridgeAppVersion,
     BridgeAppView, BridgeAppViewKind, BridgeApplied, BridgeArea, BridgeBlockKind, BridgeDependent,
-    BridgeDependentKind, BridgeDraftConnection, BridgeFound, BridgeGrantState, BridgeHit,
-    BridgePage, BridgeProposal, BridgeRowPage, BridgeTable, BridgeTextStyle, BridgeTile,
-    BridgeView,
+    BridgeDependentKind, BridgeDraftConnection, BridgeGrantState, BridgePage, BridgeProposal,
+    BridgeRowPage, BridgeTable, BridgeTextStyle, BridgeTile, BridgeView,
 };
 use crate::subscriptions::ViewOutcome;
 
 same_kinds! {
     BridgeGrantState = GrantState { Requested, Allowed, Denied, Revoked }
     BridgeAppChangeKind = ChangeKind { Added, Changed, Removed }
-    BridgeFound = Found { Page, Table, Text, Source, Row, Media }
 }
 
 same_fields! {
@@ -42,6 +40,11 @@ mirrors! {
             BlockKind::Unknown(name) => Some(name.clone()),
             _ => None,
         },
+        tables: view
+            .joined
+            .as_ref()
+            .map_or_else(Vec::new, |_| view.tables().to_vec())
+            .mirror(),
         id, block, title, kind, tabs, tile,
     }
     (grant: AgentGrant) -> BridgeAgentGrant {
@@ -64,7 +67,6 @@ mirrors! {
             .mirror(),
         id, actor, at, description,
     }
-    (hit: Hit) -> BridgeHit { found, id, page, row_page: None, text }
     (place: RowPlace) -> BridgeRowPage { page, area, table, row, title, written }
     (app: AppEntry) -> BridgeAppEntry { id, page, name }
     (summary: AppSummary) -> BridgeApp { actions, connections, draft, versions }
@@ -152,6 +154,7 @@ impl Mirror<BridgeDependent> for Dependent {
         let (kind, name) = match self {
             Self::Chart(name) => (BridgeDependentKind::Chart, name),
             Self::Calculation(name) => (BridgeDependentKind::Calculation, name),
+            Self::View(name) => (BridgeDependentKind::View, name),
             Self::OwnAutomation(name) => (BridgeDependentKind::OwnAutomation, name),
             Self::WorkspaceAutomation(name) => (BridgeDependentKind::WorkspaceAutomation, name),
         };

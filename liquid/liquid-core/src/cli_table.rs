@@ -4,7 +4,7 @@ use liquid_channel::{Failure, ROWS_DEFAULT, ROWS_MAX};
 use serde_json::{Value, json};
 
 use crate::agent::Gate;
-use crate::cli::{Answer, Call, answer, missing, pick, usage};
+use crate::cli::{Answer, Call, answer, missing, pick, sorting, usage};
 use crate::database::{self, Database, Field};
 use crate::database_query::{Filter, GroupUnit, Match, RowQuery, Sort};
 use crate::role::Scope;
@@ -16,7 +16,7 @@ use crate::{
     TableEntry, Workspace,
 };
 
-fn cell_of(field: &Field, text: &str) -> Result<Cell, Failure> {
+pub(crate) fn cell_of(field: &Field, text: &str) -> Result<Cell, Failure> {
     let wrong = || {
         Failure::new(
             "bad_value",
@@ -187,7 +187,8 @@ impl<S: Store> Workspace<S> {
             .map(|(_, page)| page.id)
             .collect();
         let mut known: HashSet<PageId> = pages.iter().cloned().collect();
-        for (page, _) in self.table_views(&table)? {
+        let joined = self.joined_views(&table)?;
+        for (page, _) in self.table_views(&table)?.into_iter().chain(joined) {
             if known.insert(page.clone())
                 && self.live_row_page(&page)?.is_some()
                 && self.may_read(call, &Scope::Page(page.clone()))?
@@ -198,7 +199,7 @@ impl<S: Store> Workspace<S> {
         for page in pages {
             let shown = Document::Page(page.clone());
             for view in self.visiting(shown, |w| w.views(&page, 0, usize::MAX))? {
-                if view.block != table {
+                if !view.tables().contains(&table) {
                     continue;
                 }
                 let tabs: Vec<Value> = view
@@ -206,12 +207,19 @@ impl<S: Store> Workspace<S> {
                     .iter()
                     .map(|tab| json!({"name": tab.setup.name, "layout": tab.setup.layout.key()}))
                     .collect();
-                views.push(json!({
+                let mut listed = json!({
                     "id": view.id.to_string(),
                     "page": page.to_string(),
                     "title": view.title,
                     "tabs": tabs,
-                }));
+                });
+                if view.joined.is_some() {
+                    let plan = self.joined_plan(call.permission, &page, &view.id)?;
+                    let names = plan.shown.tables.iter().map(|table| table.name.as_str());
+                    listed["tables"] = names.collect();
+                    listed["incomplete"] = json!(plan.shown.incomplete);
+                }
+                views.push(listed);
             }
         }
         Ok(json!({
@@ -245,10 +253,10 @@ impl<S: Store> Workspace<S> {
         }
         let mut sorts = Vec::new();
         for spec in call.strings("sort")? {
-            let (name, order) = spec.split_once(':').unwrap_or((spec, ""));
+            let (name, descending) = sorting(spec)?;
             sorts.push(Sort {
                 field: readable_field(&database, &hidden, name)?.id.clone(),
-                descending: order == "desc",
+                descending,
             });
         }
         let query = RowQuery {

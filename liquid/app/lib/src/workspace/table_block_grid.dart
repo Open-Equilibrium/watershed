@@ -77,6 +77,11 @@ extension _TableBlockGrid on _TableBlockState {
     ),
   );
 
+  bool _mixesCurrencies(BridgeField field, BridgeTotal total) =>
+      total != .empty &&
+      total != .filled &&
+      (_joinedNow?.mixesCurrencies(field.id) ?? false);
+
   List<String?> _footerNames(String formula) {
     final fields = _database?.fields ?? const <BridgeField>[];
     return tokenNames(
@@ -126,6 +131,9 @@ extension _TableBlockGrid on _TableBlockState {
         ),
         TextSpan(
           text: switch (value) {
+            null || BridgeComputed(kind: .blank)
+                when _mixesCurrencies(field, total) =>
+              'Several currencies',
             null => '',
             BridgeComputed(kind: .number) => fieldNumberText(
               field.format,
@@ -151,6 +159,7 @@ extension _TableBlockGrid on _TableBlockState {
     final set = _tab.totals
         .where((total) => total.field == field.id)
         .firstOrNull;
+    if (field.id == tableColumn) return const SizedBox.shrink();
     final value = _rows.totals[field.id];
     final menu = _totalMenus.putIfAbsent(field.id, OverlayPortalController.new);
     final numeric = field.kind == .number || field.kind == .formula;
@@ -172,6 +181,7 @@ extension _TableBlockGrid on _TableBlockState {
       onTapOutside: (_) => menu.hide(),
       menu: (_) => TotalMenu(
         numeric: numeric,
+        formula: !_overTables,
         chosen: set?.total,
         onPick: (total) {
           menu.hide();
@@ -206,7 +216,7 @@ extension _TableBlockGrid on _TableBlockState {
 
   (int, int)? _fileCellAt(Offset global) {
     final box = _rowsKey.currentContext?.findRenderObject();
-    final fields = _database?.fields ?? const <BridgeField>[];
+    final fields = _fields;
     if (box is! RenderBox || !box.hasSize) return null;
     final local = box.globalToLocal(global);
     if (!(Offset.zero & box.size).contains(local)) return null;
@@ -219,7 +229,9 @@ extension _TableBlockGrid on _TableBlockState {
       field = _starts.lastIndexWhere((start) => start <= local.dx);
     }
     if (field < 0 || field >= fields.length) return null;
-    return fields[field].kind == .file ? (row, field) : null;
+    final shown = _rows.at(row);
+    final native = shown == null ? null : _nativeField(shown, fields[field]);
+    return native?.kind == .file ? (row, field) : null;
   }
 
   void _silently(VoidCallback move) {
@@ -262,14 +274,14 @@ extension _TableBlockGrid on _TableBlockState {
   });
 
   Widget _grid(
+    TableData data,
     List<BridgeField> fields,
-    double width,
-    NumberFormat numbers,
-    DateFormat days, {
+    double width, {
     required bool footer,
     required String counted,
   }) {
     final ws = context.ws;
+    final (numbers, days) = (data.numbers, data.dayFormat);
     final rest = [
       for (final field in fields.skip(1)) _width(field.kind),
       _addWidth,
@@ -286,15 +298,11 @@ extension _TableBlockGrid on _TableBlockState {
     final count = _rows.count ?? 0;
     final lines = _rows.lines;
     final grouped = _grouping;
-    final options = {
-      for (final field in fields)
-        if (field.kind == .select)
-          for (final option in field.options) option.id: option,
-    };
     Widget content(
       BridgeField field,
       BridgeCell? cell,
       List<PendingUpload> uploading,
+      Map<String, BridgeOption> options,
     ) => CellView(
       cell: cell,
       kind: field.kind,
@@ -313,6 +321,8 @@ extension _TableBlockGrid on _TableBlockState {
       required double height,
       required Color? color,
       required Widget Function(int index) cell,
+      Color? Function(int index)? fill,
+      WidgetBuilder? Function(int index)? explained,
       VoidCallback? addOutOfView,
       Decoration? Function(int index)? mark,
       void Function(int index)? onTap,
@@ -334,7 +344,7 @@ extension _TableBlockGrid on _TableBlockState {
             padding: const .symmetric(horizontal: 10),
             foregroundDecoration: mark?.call(index),
             decoration: BoxDecoration(
-              color: color,
+              color: fill?.call(index) ?? color,
               border: index > 0
                   ? Border(left: BorderSide(color: ws.border))
                   : null,
@@ -359,6 +369,14 @@ extension _TableBlockGrid on _TableBlockState {
             onLongPress: onMenu == null ? null : () => onMenu(index),
             child: box,
           );
+          if (explained?.call(index) case final why?) {
+            return AnchoredMenu(
+              width: MissingFieldMenu.width,
+              onTapOutside: (_) => _cells.closeExplained(),
+              menu: why,
+              child: tapped,
+            );
+          }
           if (menu?.call(index) ?? false) {
             return AnchoredMenu(
               onTapOutside: (_) => _fieldMenus.close(),
@@ -448,7 +466,9 @@ extension _TableBlockGrid on _TableBlockState {
                         : Row(
                             children: [
                               Icon(
-                                fieldKindIcon(fields[index].kind),
+                                fields[index].id == tableColumn
+                                    ? LucideIcons.table
+                                    : fieldKindIcon(fields[index].kind),
                                 size: 14,
                                 color: ws.textFaint,
                               ),
@@ -529,10 +549,19 @@ extension _TableBlockGrid on _TableBlockState {
                           left: _sideways.hasClients ? _sideways.offset : 0,
                         ),
                         child: DragTarget<String>(
+                          onWillAcceptWithDetails: (offered) =>
+                              _groupRefusal(offered.data, group.value) == null,
                           onAcceptWithDetails: (dropped) => unawaited(
                             _groupDropped(dropped.data, group.value),
                           ),
-                          builder: (context, _, _) => GroupHeader(
+                          builder: (context, _, refused) => GroupHeader(
+                            note: switch (refused.firstOrNull) {
+                              final String row => _groupRefusal(
+                                row,
+                                group.value,
+                              ),
+                              _ => null,
+                            },
                             label: GroupLabel(
                               field: grouped,
                               value: group.value,
@@ -551,13 +580,12 @@ extension _TableBlockGrid on _TableBlockState {
                   }
                   final rowIndex = at?.row ?? shownLine;
                   final row = _rows.at(rowIndex);
-                  final cells = <String, BridgeCell>{
-                    if (row != null)
-                      for (final field in fields)
-                        field.id: ?cellOf(row, field.id),
-                  };
-                  final hovered =
-                      row != null && row.id == _rowHandles.handleRow;
+                  final key = row == null ? null : rowKey(row);
+                  final hovered = key != null && key == _rowHandles.handleRow;
+                  bool absent(int index) =>
+                      row != null &&
+                      index < fields.length &&
+                      _isAbsent(row, fields[index]);
                   final shown = DecoratedBox(
                     position: .foreground,
                     decoration: ruledBox(ws),
@@ -569,7 +597,15 @@ extension _TableBlockGrid on _TableBlockState {
                       handle: hovered ? _rowHandles.handleAnchor : null,
                       keyOf: (index) => row == null || index == fields.length
                           ? null
-                          : ValueKey('cell ${row.id} ${fields[index].id}'),
+                          : ValueKey('cell $key ${fields[index].id}'),
+                      fill: (index) => absent(index) ? ws.recess : null,
+                      explained: (index) =>
+                          row != null &&
+                              _cells.explaining &&
+                              _cells.selected == (rowIndex, index) &&
+                              absent(index)
+                          ? (_) => _missingField(row, fields[index])
+                          : null,
                       onTap: row == null
                           ? null
                           : (index) {
@@ -593,7 +629,27 @@ extension _TableBlockGrid on _TableBlockState {
                         if (index == fields.length) {
                           return const SizedBox.shrink();
                         }
-                        final field = fields[index];
+                        final column = fields[index];
+                        if (row != null && column.id == tableColumn) {
+                          return Align(
+                            alignment: .centerLeft,
+                            child: cellText(
+                              _joinedNow!.nameOf(row.table),
+                              style: compactStyle(ws.text),
+                            ),
+                          );
+                        }
+                        final field = row == null
+                            ? column
+                            : data.fieldIn(row, column);
+                        if (field == null) {
+                          return Semantics(
+                            label:
+                                '${_joinedNow!.nameOf(row!.table)} has no '
+                                'field “${titled(column.name)}”',
+                          );
+                        }
+                        final block = row?.table ?? _block;
                         if (_cells.editing &&
                             _cells.selected == (rowIndex, index) &&
                             row != null) {
@@ -604,7 +660,7 @@ extension _TableBlockGrid on _TableBlockState {
                             alignment: .centerLeft,
                             child: RowButton(
                               state: _state,
-                              table: _block,
+                              table: block,
                               row: row,
                               field: field,
                             ),
@@ -615,33 +671,36 @@ extension _TableBlockGrid on _TableBlockState {
                             alignment: .centerLeft,
                             child: AgentCell(
                               state: _state,
-                              table: _block,
+                              table: block,
                               row: row.id,
-                              title: rowTitle(row, _database!),
+                              title: rowTitle(row, data.of(row).database),
                               worker: workerOn(row),
                               onRemove: () => unawaited(
-                                _table.setCell(row.id, field.id, emptyValue),
+                                data
+                                    .of(row)
+                                    .setCell(row.id, field.id, emptyValue),
                               ),
                             ),
                           );
                         }
                         final shown = Align(
-                          alignment: switch (field.kind) {
+                          alignment: switch (column.kind) {
                             .number || .formula => .centerRight,
                             .checkbox => .center,
                             _ => .centerLeft,
                           },
                           child: row == null
-                              ? content(field, cells[field.id], const [])
+                              ? content(field, null, const [], const {})
                               : reviewedCell(
                                   context,
-                                  _block,
+                                  block,
                                   row.id,
                                   field.id,
                                   content(
                                     field,
-                                    cells[field.id],
-                                    _cells.uploadsOf(row.id, field.id),
+                                    cellOf(row, field.id),
+                                    _cells.uploadsOf(key!, field.id),
+                                    data.optionsIn(row, column),
                                   ),
                                 ),
                         );
@@ -651,25 +710,49 @@ extension _TableBlockGrid on _TableBlockState {
                           onOpen:
                               hovered && _rowHandles.handle.isShowing ||
                                   _cells.selected == (rowIndex, 0)
-                              ? () => _openRow(row.id)
+                              ? () => _openRow(key!)
                               : null,
                           child: shown,
                         );
                       },
                     ),
                   );
-                  if (row == null) return shown;
+                  if (row == null || key == null) return shown;
                   return HoverRegion(
-                    key: ValueKey('row ${row.id}'),
+                    key: ValueKey('row $key'),
                     onHover: (hovered, region) =>
-                        _rowHandles.hoverRow(row.id, hovered, region),
+                        _rowHandles.hoverRow(key, hovered, region),
                     child: DragTarget<String>(
+                      onWillAcceptWithDetails: (offered) =>
+                          _rowRefusal(offered.data, row) == null,
                       onAcceptWithDetails: (dropped) =>
                           unawaited(_rowDropped(dropped.data, rowIndex)),
-                      builder: (context, offered, _) => Stack(
+                      builder: (context, offered, refused) => Stack(
                         children: [
                           shown,
-                          ?reviewRowTarget(context, _block, row.id),
+                          ?reviewRowTarget(
+                            context,
+                            row.table ?? _block,
+                            row.id,
+                          ),
+                          if (refused.firstOrNull case final String dragged)
+                            Positioned.fill(
+                              child: Container(
+                                color: ws.recess,
+                                alignment: .centerLeft,
+                                padding: .only(
+                                  left:
+                                      WsMetrics.space3 +
+                                      (_sideways.hasClients
+                                          ? _sideways.offset
+                                          : 0),
+                                ),
+                                child: Text(
+                                  _rowRefusal(dragged, row) ?? '',
+                                  style: compactStyle(ws.textMuted),
+                                ),
+                              ),
+                            ),
                           if (offered.isNotEmpty)
                             Positioned(
                               left: 0,
@@ -695,10 +778,7 @@ extension _TableBlockGrid on _TableBlockState {
               ),
               child: Align(
                 alignment: .centerLeft,
-                child: SizedBox(
-                  width: width,
-                  child: _NewRow(onTap: () => unawaited(_addRow())),
-                ),
+                child: SizedBox(width: width, child: _newLine(fields, widths)),
               ),
             ),
             if (footer)
