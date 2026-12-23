@@ -535,6 +535,29 @@ fn the_row_reaches_the_agent_as_data_and_the_task_names_only_fields() {
 }
 
 #[test]
+fn a_task_names_a_field_as_it_is_even_when_the_name_looks_like_a_reference() {
+    let mut t = Tickets::on();
+    let title = t.title.clone();
+    let name = format!("{{{title}}}{{{title}}}");
+    let rename = RenameField {
+        block: t.table.clone(),
+        field: title.clone(),
+        name: name.clone(),
+    };
+    apply(&mut t.w, rename).unwrap();
+    let mut setup = t.setup();
+    let Step::Assign(assign) = &mut setup.steps[0] else {
+        panic!("the step")
+    };
+    assign.task = format!("{{Compare}} {{{title}}} and {{{title}}}.");
+    t.change(setup);
+    let (_, message) = t.w.test_message(&t.automation.clone()).unwrap();
+    let (_, task) = message.split_once("\nTask\n").unwrap();
+    let field = format!("the field “{name}”");
+    assert_eq!(task, format!("{{Compare}} {field} and {field}."));
+}
+
+#[test]
 fn the_grant_is_what_the_step_shows_and_ends_with_the_thread() {
     let mut t = Tickets::on();
     let outside = area(&mut t.w, "Private");

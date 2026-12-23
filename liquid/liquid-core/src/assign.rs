@@ -4,7 +4,7 @@ use sha2::{Digest, Sha256};
 use visible_text::hides_in_name;
 
 use crate::Capability::Read;
-use crate::automation::{encode, field_text, tokens};
+use crate::automation::{encode, field_text, fill};
 use crate::database::Database;
 use crate::store::{Store, Write};
 use crate::{
@@ -391,12 +391,9 @@ pub(crate) fn agent_field(database: &Database) -> Option<FieldId> {
 }
 
 fn named(task: &str, database: &Database) -> String {
-    let mut text = task.to_owned();
-    let used: Vec<String> = tokens(task).map(str::to_owned).collect();
-    for id in used {
+    fill(task, |id| {
         let known = database.fields.iter().find(|field| field.id.as_str() == id);
         let name = known.map_or_else(String::new, |field| plain(&field.name));
-        text = text.replace(&format!("{{{id}}}"), &format!("the field “{name}”"));
-    }
-    text
+        format!("the field “{name}”")
+    })
 }

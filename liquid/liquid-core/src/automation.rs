@@ -260,6 +260,26 @@ fn token_at(text: &str, at: usize) -> Option<&str> {
     (text.get(at + 33..at + 34) == Some("}") && FieldId::parse(id).is_some()).then_some(id)
 }
 
+pub(crate) fn fill(text: &str, value: impl Fn(&str) -> String) -> String {
+    let mut filled = String::new();
+    let mut rest = text;
+    while let Some(at) = rest.find('{') {
+        filled.push_str(&rest[..at]);
+        match token_at(rest, at) {
+            Some(token) => {
+                filled.push_str(&value(token));
+                rest = &rest[at + 34..];
+            }
+            None => {
+                filled.push('{');
+                rest = &rest[at + 1..];
+            }
+        }
+    }
+    filled.push_str(rest);
+    filled
+}
+
 pub(crate) fn tokens(message: &str) -> impl Iterator<Item = &str> {
     message
         .match_indices('{')
@@ -1182,23 +1202,9 @@ impl<S: Store> Workspace<S> {
                 false => field_text(field, &shown),
             };
         }
-        let mut text = String::new();
-        let mut rest = message;
-        while let Some(at) = rest.find('{') {
-            text.push_str(&rest[..at]);
-            match token_at(rest, at) {
-                Some(token) => {
-                    text.push_str(values.get(token).map_or("", String::as_str));
-                    rest = &rest[at + 34..];
-                }
-                None => {
-                    text.push('{');
-                    rest = &rest[at + 1..];
-                }
-            }
-        }
-        text.push_str(rest);
-        Ok(text)
+        Ok(fill(message, |id| {
+            values.get(id).cloned().unwrap_or_default()
+        }))
     }
 }
 
