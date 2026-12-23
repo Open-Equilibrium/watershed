@@ -41,6 +41,7 @@ mod database;
 mod database_query;
 mod drawing;
 mod formula;
+mod found_field;
 mod found_kind;
 mod grouping;
 mod history;
@@ -181,6 +182,7 @@ pub use formula::{
     Failure, Formula, MAX_FORMULA, MAX_NESTING, MAX_TEXT, Operand, Reference, Resolve, Syntax,
     Value,
 };
+pub use found_field::{NewField, Typed, TypedCell};
 pub use found_kind::{FoundKind, RowNames, find_kind};
 pub use grouping::{Group, Groups, SubCell, SubGroup, SubGrouping, SubGroups};
 pub use history::{Action, CopiedRun, Document, Operation, Permission, Purge, RevertKind};
