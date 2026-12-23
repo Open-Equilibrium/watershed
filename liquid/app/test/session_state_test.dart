@@ -489,6 +489,32 @@ void main() {
       expect(state.agents.list.value.single.agent.title, 'Avalon');
     });
 
+    test('change only the turn they belong to', () async {
+      session
+        ..turnList = [
+          turnOf(1),
+          turnOf(2, status: BridgeTurnStatus.running, checkpoint: false),
+        ]
+        ..current = snapshotOf(
+          transcript: [userMessage(1, 'One'), reply(1, 'Two')],
+          turns: session.turnList,
+        );
+      await open();
+      final first = state.thread.items.value.parts.first;
+      BridgeItem call({bool ended = false}) =>
+          item(90, BridgeItemKind.commandExecution, ended: ended);
+      await emit(event(BridgeEventKind.itemStarted, 1, turn: 2, item: call()));
+      final started = state.thread.items.value;
+      expect([for (final item in started) item.id], [11, 12, -1, 90]);
+      await emit(
+        event(BridgeEventKind.itemCompleted, 2, item: call(ended: true)),
+      );
+      final ended = state.thread.items.value;
+      expect(ended.parts.first, same(first));
+      expect(ended.parts.last, isNot(same(started.parts.last)));
+      expect(ended.last.state, StepStatus.completed);
+    });
+
     test('missed in a stream gap are read after it: a rename and the pending '
         'requests', () async {
       session

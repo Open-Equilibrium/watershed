@@ -18,6 +18,7 @@ extension ThreadEvents on ThreadSession {
       ..clear()
       ..addEntries(snapshot.requests.map((r) => MapEntry(r.id, r)));
     requests.value = _asked;
+    _log = ChatLog(_byId.values, snapshot.turns);
     _setTurns(snapshot.turns);
     _status();
   }
@@ -41,30 +42,8 @@ extension ThreadEvents on ThreadSession {
             turn.queued?.source != BridgeQueuedSource.completion)
           turn,
     ];
-    final ends = {
-      for (final turn in read)
-        if (turn.checkpoint) turn.number: turn,
-    };
-    final rows = <ItemView>[];
-    final views = _byId.values.toList();
-    for (var index = 0; index < views.length; index++) {
-      final view = views[index];
-      rows.add(view);
-      final last =
-          index == views.length - 1 || views[index + 1].turn != view.turn;
-      final end = ends[view.turn];
-      if (last && end != null) {
-        rows.add(
-          ItemView(
-            id: -end.number,
-            kind: BridgeItemKind.assistantMessage,
-            turn: end.number,
-            turnEnd: end,
-          ),
-        );
-      }
-    }
-    items.value = rows;
+    _log.showTurns(read);
+    items.value = _log.items;
   }
 
   List<BridgeRequest> get _asked => [
@@ -152,8 +131,14 @@ extension ThreadEvents on ThreadSession {
         }
       case BridgeEventKind.itemStarted:
         final view = _view(event.item!, event.turn ?? 0);
+        final known = _byId.containsKey(view.id);
         _byId[view.id] = view;
-        _setTurns(turns.value);
+        if (known) {
+          _log = ChatLog(_byId.values, turns.value);
+        } else {
+          _log.add(view);
+        }
+        items.value = _log.items;
       case BridgeEventKind.contentDelta:
         final view = _byId[event.item!.id];
         if (view != null) view.text.value += event.text ?? '';
@@ -161,7 +146,8 @@ extension ThreadEvents on ThreadSession {
         final view = _byId[event.item!.id];
         if (view != null) {
           view.update(event.item!);
-          items.value = [...items.value];
+          _log.touch(view);
+          items.value = _log.items;
         }
       case BridgeEventKind.agentChanged || BridgeEventKind.threadsChanged:
         return;
@@ -174,7 +160,8 @@ extension ThreadEvents on ThreadSession {
           view
             ..end(event.item!)
             ..text.value = event.text ?? view.text.value;
-          items.value = [...items.value];
+          _log.touch(view);
+          items.value = _log.items;
         }
       case BridgeEventKind.modelRequestCompleted:
         totals.value = totals.value.add(event.usage!);

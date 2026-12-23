@@ -28,13 +28,13 @@ const usageLimitsCommand = 'usage-limits';
 bool isUsageLimitsCommand(String typed) =>
     typed.trim().toLowerCase() == '/$usageLimitsCommand';
 
-int? latestReplyTurn(ThreadSession thread) => thread.items.value
+int? latestReplyTurn(ThreadSession thread) => thread.items.value.reversed
     .where(
       (item) =>
           item.kind == BridgeItemKind.assistantMessage &&
           item.outcome.value != null,
     )
-    .lastOrNull
+    .firstOrNull
     ?.turn;
 
 void forkLatest(SessionState state, {required void Function() clear}) {

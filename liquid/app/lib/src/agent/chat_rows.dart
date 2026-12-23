@@ -4,25 +4,23 @@ import '../rust/api/thread.dart';
 import '../rust/api/timeline.dart';
 import '../session/session_state.dart';
 import 'chat_settings.dart';
-import 'agent_chat.dart';
 import 'event_rows.dart';
 
-List<List<ItemView>> groupRows(List<ItemView> items, AgentExtras extras) {
+typedef RowBreaks = ({int? before, Set<int> after});
+
+List<List<ItemView>> groupRows(List<ItemView> items, RowBreaks breaks) {
   bool plain(ItemView item) =>
       isWork(item) &&
       item.turnEnd == null &&
       item.routine == null &&
-      !extras.divider.contains(item.id);
-  bool endsWithExtras(ItemView item) =>
-      extras.lastOfTurn.contains(item.id) ||
-      (extras.mentionsAfter[item.id]?.isNotEmpty ?? false);
+      breaks.before != item.id;
   final rows = <List<ItemView>>[];
   for (final item in items) {
     if (rows.isNotEmpty &&
         plain(item) &&
         plain(rows.last.last) &&
         rows.last.last.turn == item.turn &&
-        !endsWithExtras(rows.last.last)) {
+        !breaks.after.contains(rows.last.last.id)) {
       rows.last.add(item);
     } else {
       rows.add([item]);
@@ -31,11 +29,11 @@ List<List<ItemView>> groupRows(List<ItemView> items, AgentExtras extras) {
   return rows;
 }
 
-typedef _Fold = ({String label, bool open});
+typedef Fold = ({String label, bool open});
 
-({List<List<ItemView>> rows, Map<int, _Fold> folds}) foldTurns(
+({List<List<ItemView>> rows, Map<int, Fold> folds}) foldTurns(
   List<List<ItemView>> rows,
-  AgentExtras extras,
+  RowBreaks breaks,
   List<BridgeTurn> turns,
   Set<int> unfolded,
 ) {
@@ -67,9 +65,8 @@ typedef _Fold = ({String label, bool open});
     return finished.containsKey(item.turn) &&
         item.turnEnd == null &&
         item.routine == null &&
-        !extras.divider.contains(item.id) &&
-        !extras.lastOfTurn.contains(last.id) &&
-        (extras.mentionsAfter[last.id]?.isEmpty ?? true) &&
+        breaks.before != item.id &&
+        !breaks.after.contains(last.id) &&
         (isWork(item) ||
             folds(item) ||
             (item.kind == BridgeItemKind.assistantMessage &&
@@ -83,7 +80,7 @@ typedef _Fold = ({String label, bool open});
           row.first.facts.value.event?.kind != BridgeChatEventKind.compaction)
         row.first.turn,
   };
-  final opened = <int, _Fold>{};
+  final opened = <int, Fold>{};
   final kept = <List<ItemView>>[];
   final started = <int>{};
   for (final row in rows) {
@@ -157,11 +154,10 @@ bool isToolCall(ItemView item) =>
       _ => true,
     };
 
-Map<int, ({bool last, bool alwaysVisible})> replyPlaces(
-  List<ItemView> items,
-  Set<int> running,
-) {
-  final found = <int, ({bool last, bool alwaysVisible})>{};
+typedef ReplyPlace = ({bool last, bool alwaysVisible});
+
+Map<int, ReplyPlace> replyPlaces(List<ItemView> items, Set<int> running) {
+  final found = <int, ReplyPlace>{};
   final after = <int, ({bool reply, bool tools})>{};
   for (final item in items.reversed) {
     final tail = after[item.turn] ?? (reply: false, tools: false);

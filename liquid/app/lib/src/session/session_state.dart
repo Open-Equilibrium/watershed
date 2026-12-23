@@ -38,6 +38,7 @@ import 'thread_folders.dart';
 import 'thread_undo.dart';
 import 'backend.dart';
 import 'chat_items.dart';
+import 'chat_log.dart';
 import 'diff_state.dart';
 import 'other_git_hosts.dart';
 import 'git_state.dart';

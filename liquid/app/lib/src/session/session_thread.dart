@@ -43,7 +43,7 @@ class ThreadSession {
   );
   late final intent = _state.composerDrafts.intentOf(draftOfThread(key));
   final status = ValueNotifier(RunStatus.idle);
-  final items = ValueNotifier<List<ItemView>>(const []);
+  final items = ValueNotifier(Joined<ItemView>(const []));
   final readingChat = ValueNotifier(false);
   final request = ValueNotifier<BridgeRequest?>(null);
   final requests = ValueNotifier<List<BridgeRequest>>(const []);
@@ -104,6 +104,7 @@ class ThreadSession {
   final _follows = <StreamSubscription<dynamic>>[];
   Timer? _mentionPoll;
   final _byId = <int, ItemView>{};
+  var _log = ChatLog();
   final _requestsById = <String, BridgeRequest>{};
   List<BridgeEvent>? _held;
   int _sequence = 0;
@@ -269,7 +270,7 @@ class ThreadSession {
   }
 
   void _clear() {
-    items.value = const [];
+    items.value = Joined(const []);
     requests.value = const [];
     request.value = null;
     secretRequest.value = null;
