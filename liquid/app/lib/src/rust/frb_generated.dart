@@ -26736,13 +26736,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeObjectChange dco_decode_bridge_object_change(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 4)
-      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
     return BridgeObjectChange(
       kind: dco_decode_String(arr[0]),
       name: dco_decode_String(arr[1]),
       before: dco_decode_opt_String(arr[2]),
       after: dco_decode_opt_String(arr[3]),
+      valuesBefore: dco_decode_list_bridge_text_span(arr[4]),
+      valuesAfter: dco_decode_list_bridge_text_span(arr[5]),
     );
   }
 
@@ -39662,11 +39664,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_name = sse_decode_String(deserializer);
     var var_before = sse_decode_opt_String(deserializer);
     var var_after = sse_decode_opt_String(deserializer);
+    var var_valuesBefore = sse_decode_list_bridge_text_span(deserializer);
+    var var_valuesAfter = sse_decode_list_bridge_text_span(deserializer);
     return BridgeObjectChange(
       kind: var_kind,
       name: var_name,
       before: var_before,
       after: var_after,
+      valuesBefore: var_valuesBefore,
+      valuesAfter: var_valuesAfter,
     );
   }
 
@@ -55078,6 +55084,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.name, serializer);
     sse_encode_opt_String(self.before, serializer);
     sse_encode_opt_String(self.after, serializer);
+    sse_encode_list_bridge_text_span(self.valuesBefore, serializer);
+    sse_encode_list_bridge_text_span(self.valuesAfter, serializer);
   }
 
   @protected

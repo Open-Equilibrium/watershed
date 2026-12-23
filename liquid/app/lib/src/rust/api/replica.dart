@@ -13,6 +13,7 @@ import 'chart.dart';
 import 'conversation.dart';
 import 'database.dart';
 import 'drawing.dart';
+import 'files.dart';
 import 'handoff.dart';
 import 'history.dart';
 import 'joined.dart';

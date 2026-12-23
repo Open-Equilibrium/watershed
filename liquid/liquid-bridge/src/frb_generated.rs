@@ -30937,11 +30937,17 @@ impl SseDecode for crate::api::history::BridgeObjectChange {
         let mut var_name = <String>::sse_decode(deserializer);
         let mut var_before = <Option<String>>::sse_decode(deserializer);
         let mut var_after = <Option<String>>::sse_decode(deserializer);
+        let mut var_valuesBefore =
+            <Vec<crate::api::files::BridgeTextSpan>>::sse_decode(deserializer);
+        let mut var_valuesAfter =
+            <Vec<crate::api::files::BridgeTextSpan>>::sse_decode(deserializer);
         return crate::api::history::BridgeObjectChange {
             kind: var_kind,
             name: var_name,
             before: var_before,
             after: var_after,
+            values_before: var_valuesBefore,
+            values_after: var_valuesAfter,
         };
     }
 }
@@ -50896,6 +50902,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::history::BridgeObjectChange {
             self.name.into_into_dart().into_dart(),
             self.before.into_into_dart().into_dart(),
             self.after.into_into_dart().into_dart(),
+            self.values_before.into_into_dart().into_dart(),
+            self.values_after.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -62068,6 +62076,8 @@ impl SseEncode for crate::api::history::BridgeObjectChange {
         <String>::sse_encode(self.name, serializer);
         <Option<String>>::sse_encode(self.before, serializer);
         <Option<String>>::sse_encode(self.after, serializer);
+        <Vec<crate::api::files::BridgeTextSpan>>::sse_encode(self.values_before, serializer);
+        <Vec<crate::api::files::BridgeTextSpan>>::sse_encode(self.values_after, serializer);
     }
 }
 

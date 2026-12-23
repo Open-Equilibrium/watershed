@@ -4,6 +4,7 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import 'files.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
@@ -195,17 +196,26 @@ class BridgeObjectChange {
   final String name;
   final String? before;
   final String? after;
+  final List<BridgeTextSpan> valuesBefore;
+  final List<BridgeTextSpan> valuesAfter;
 
   const BridgeObjectChange({
     required this.kind,
     required this.name,
     this.before,
     this.after,
+    required this.valuesBefore,
+    required this.valuesAfter,
   });
 
   @override
   int get hashCode =>
-      kind.hashCode ^ name.hashCode ^ before.hashCode ^ after.hashCode;
+      kind.hashCode ^
+      name.hashCode ^
+      before.hashCode ^
+      after.hashCode ^
+      valuesBefore.hashCode ^
+      valuesAfter.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -215,7 +225,9 @@ class BridgeObjectChange {
           kind == other.kind &&
           name == other.name &&
           before == other.before &&
-          after == other.after;
+          after == other.after &&
+          valuesBefore == other.valuesBefore &&
+          valuesAfter == other.valuesAfter;
 }
 
 enum BridgeOrigin { app, api, automation, cli }
