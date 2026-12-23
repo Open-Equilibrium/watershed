@@ -2,6 +2,7 @@ use liquid_channel::{CODE_LINK, Failure};
 use serde_json::{Value, json};
 
 use crate::cli::{Answer, Call, answer, pick, usage};
+use crate::page_edit;
 use crate::role::Scope;
 use crate::store::Store;
 use crate::workspace_markdown::linked_page;
@@ -66,11 +67,14 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn any_page_id(&mut self, call: &Call, given: &str) -> Result<PageId, Failure> {
-        let given = linked_page(given).unwrap_or(given);
-        if let Some(page) = PageId::parse(given)
+        let linked = linked_page(given);
+        if let Some(page) = PageId::parse(linked.unwrap_or(given))
             && self.readable_page(call, &page)?
         {
             return Ok(page);
+        }
+        if linked.is_some() {
+            return pick(given, "Page", Vec::new());
         }
         match self.page_of_row(call, given)? {
             Some(page) => Ok(page),
@@ -126,7 +130,13 @@ impl<S: Store> Workspace<S> {
         let passages: Vec<Passage> = serde_json::from_str(call.required("text")?)
             .map_err(|_| usage("page edit takes [{\"old\": text, \"new\": text}] on stdin."))?;
         let mut hidden = Vec::new();
-        for view in self.views(&page, 0, usize::MAX)? {
+        let views = self.views(&page, 0, usize::MAX)?;
+        let tables = views.iter().any(|view| view.kind == BlockKind::Database);
+        if tables || self.row_of(&page)?.is_some() {
+            let (read, _) = self.page_markdown(call.permission, &page)?;
+            page_edit::each_stands_once(read, &passages)?;
+        }
+        for view in views {
             if view.kind == BlockKind::Section {
                 hidden.extend(self.hidden_values(call.permission, &page, &view.block)?);
             }

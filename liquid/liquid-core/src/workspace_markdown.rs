@@ -389,16 +389,20 @@ impl<S: Store> Workspace<S> {
         self.fill_after(page, Some(view.clone()), items, written)
     }
 
+    pub(crate) fn title_as_read(&mut self, page: &PageId) -> Result<String, Error> {
+        let area = self.area_of(page)?;
+        match self.page_entry(&area, page)? {
+            Some(entry) => Ok(entry.title),
+            None => self.row_page_title(page)?.ok_or(Error::NotFound),
+        }
+    }
+
     pub(crate) fn page_markdown(
         &mut self,
         by: &Permission,
         page: &PageId,
     ) -> Result<(String, Vec<LeftOut>), Error> {
-        let area = self.area_of(page)?;
-        let title = match self.page_entry(&area, page)? {
-            Some(entry) => entry.title,
-            None => self.row_page_title(page)?.ok_or(Error::NotFound)?,
-        };
+        let title = self.title_as_read(page)?;
         self.scanning(|w| {
             let mut left_out = Vec::new();
             let mut items = w.row_items(page, by, &mut None)?;

@@ -60,6 +60,7 @@ mod order;
 mod page_edit;
 mod page_lines;
 mod page_sheet;
+mod page_values;
 mod patch;
 mod private_text;
 mod proposal;

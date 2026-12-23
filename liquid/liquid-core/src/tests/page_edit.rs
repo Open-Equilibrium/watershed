@@ -4,12 +4,13 @@ use automerge::{ROOT, ReadDoc};
 
 use super::{Chance, apply, created, new_page};
 use crate::markdown::{self, Item};
-use crate::page_sheet::whole;
+use crate::page_edit::PassageError;
+use crate::page_sheet::Sheet;
 use crate::section_value::REGISTRY;
 use crate::{
     Actor, BlockId, BlockKind, Cell, Created, Document, Error, FieldKind, Layout, MemoryStore,
-    Mutation, PageId, Paragraph, Passage, PersonId, Place, SectionEdit, TextMark, TextStyle,
-    ViewId, Workspace, model,
+    Mutation, PageId, Paragraph, Passage, Permission, PersonId, Place, SectionEdit, TextMark,
+    TextStyle, ViewId, Workspace, model,
 };
 
 const WORDS: [&str; 9] = [
@@ -24,6 +25,20 @@ const WORDS: [&str; 9] = [
     "Größe 🚀",
 ];
 
+const SHOWN: [&str; 6] = ["4711", "4711", "hidden", "hidden", "1.5", "a*b"];
+
+fn marker(value: usize) -> char {
+    char::from_u32(0xe000 + value as u32).unwrap()
+}
+
+fn is_marker(ch: char) -> bool {
+    ('\u{e000}'..'\u{e006}').contains(&ch)
+}
+
+fn plain(marked: &str) -> String {
+    marked.replace(is_marker, "")
+}
+
 struct Spot {
     block: BlockId,
     at: Range<usize>,
@@ -35,10 +50,19 @@ impl Spot {
     fn formulas(&self) -> Vec<String> {
         formulas(std::slice::from_ref(&self.paragraph))
     }
+
+    fn is_listed(&self) -> bool {
+        let style = self.paragraph.style;
+        !matches!(
+            style,
+            TextStyle::Paragraph | TextStyle::Heading(_) | TextStyle::Quote
+        )
+    }
 }
 
 struct Written {
     text: String,
+    marked: String,
     sheets: Vec<Range<usize>>,
     spots: Vec<Spot>,
     typed: Vec<usize>,
@@ -51,6 +75,22 @@ type State = (
     String,
 );
 
+fn with_markers(marked: &str, at: &Range<usize>) -> Range<usize> {
+    let mut known = 0;
+    let (mut start, mut end) = (marked.len(), marked.len());
+    for (place, ch) in marked.char_indices().filter(|(_, ch)| !is_marker(*ch)) {
+        if known == at.start {
+            start = place;
+        }
+        if known == at.end {
+            end = place;
+            break;
+        }
+        known += ch.len_utf8();
+    }
+    start.min(end)..end
+}
+
 impl Written {
     fn texts(&self) -> Vec<String> {
         let mut at = 0;
@@ -58,20 +98,39 @@ impl Written {
             let tables = self.text[at..sheet.start].matches('\0');
             let mut texts: Vec<String> = tables.map(String::from).collect();
             at = sheet.end;
-            texts.push(self.text[sheet.clone()].into());
+            texts.push(self.marked(sheet).into());
             texts
         });
         let mut texts: Vec<String> = texts.collect();
         texts.extend(self.text[at..].matches('\0').map(String::from));
         texts
     }
+
+    fn marked(&self, at: &Range<usize>) -> &str {
+        &self.marked[with_markers(&self.marked, at)]
+    }
+
+    fn line(&self, spot: &Spot) -> &str {
+        self.marked(&(spot.from..spot.at.end))
+    }
 }
 
 struct Desk {
     workspace: Workspace<MemoryStore>,
     page: PageId,
-    shown: String,
-    hidden: String,
+    formulas: Vec<String>,
+}
+
+fn reads_otherwise(state: &State, block: &BlockId, was: &Paragraph) -> bool {
+    let (_, now) = state.0.iter().find(|(known, _)| known == block).unwrap();
+    let mut before = now.clone();
+    let place = before.iter().position(|known| known.id == was.id).unwrap();
+    before[place].indent = was.indent;
+    let text = |paragraphs: Vec<Paragraph>| {
+        let lines = paragraphs.into_iter().map(crate::page_edit::line_of);
+        markdown::copy(&lines.collect::<Vec<_>>())
+    };
+    text(before) != text(now.clone())
 }
 
 fn formulas(paragraphs: &[Paragraph]) -> Vec<String> {
@@ -84,42 +143,82 @@ fn formulas(paragraphs: &[Paragraph]) -> Vec<String> {
     found.flatten().collect()
 }
 
-fn normal(sheets: &[String], indented: bool) -> Vec<String> {
+fn items_of(sheets: &[String]) -> Vec<Item> {
     let items = sheets.iter().flat_map(|sheet| match sheet.as_str() {
         "\0" => vec![Item::Break],
         text => {
             let items = markdown::parse(text).into_iter();
             let shown = |item: &Item| match item {
-                Item::Line(line) => !line.text().trim().is_empty(),
+                Item::Line(line) => !plain(&line.text()).trim().is_empty(),
                 item => *item != Item::Break,
             };
             items.filter(shown).collect()
         }
     });
-    let written = |item: Item| markdown::write(None, &[item], &|url| url.to_string());
-    let twice = |item| -> String {
-        markdown::parse(&written(item))
-            .into_iter()
-            .map(written)
-            .collect()
-    };
-    let written = items.map(|item| match item {
-        Item::Break | Item::Table { .. } => "\0".into(),
-        Item::Line(mut line) if !indented => {
+    let shown = items.map(|item| match item {
+        Item::Table { .. } => Item::Break,
+        item => item,
+    });
+    shown.collect()
+}
+
+fn normal(sheets: &[String], indented: bool) -> String {
+    let sheets: Vec<String> = sheets.iter().map(|sheet| plain(sheet)).collect();
+    let mut items = items_of(&sheets);
+    for item in &mut items {
+        if let Item::Line(line) = item
+            && !indented
+        {
             line.indent = 0;
             if line.style == TextStyle::Numbered {
                 line.style = TextStyle::Bullet;
             }
-            twice(Item::Line(line))
         }
-        item => twice(item),
+    }
+    let write = |items: &[Item]| markdown::write(None, items, &|url| url.to_string());
+    let written = write(&items);
+    write(&markdown::parse(&written))
+}
+
+fn texts_of(sheets: &[String]) -> Vec<String> {
+    let texts = items_of(sheets).into_iter().filter_map(|item| match item {
+        Item::Line(line) => Some(line.text()),
+        Item::Code { text, .. } | Item::Math(text) => Some(text),
+        _ => None,
     });
-    written.collect()
+    texts.map(|text| text.trim().to_owned()).collect()
 }
 
 fn places(text: &str, old: &str) -> usize {
     let starts = text.char_indices().map(|(at, _)| at);
     starts.filter(|&at| text[at..].starts_with(old)).count()
+}
+
+fn as_read(title: &str, sheets: &[(BlockKind, Option<String>)]) -> (String, Vec<Range<usize>>) {
+    let mut text = format!("# {title}\n\n");
+    let mut parts = Vec::new();
+    let mut above = None;
+    for (kind, written) in sheets {
+        let is_text = *kind == BlockKind::Section;
+        if is_text && above == Some(true) {
+            text.push_str("---\n\n");
+        }
+        above = Some(is_text);
+        let start = text.len();
+        match written {
+            Some(written) if !written.trim().is_empty() => text.push_str(written),
+            Some(_) => {}
+            None => text.push_str("\0\n\n"),
+        }
+        if written.is_some() {
+            parts.push(start..text.len());
+        }
+    }
+    text.pop();
+    for part in &mut parts {
+        *part = part.start.min(text.len())..part.end.min(text.len());
+    }
+    (text, parts)
 }
 
 fn some_words(chance: &mut Chance) -> String {
@@ -181,12 +280,18 @@ impl Desk {
             apply(&mut workspace, row).unwrap();
             format!("SUM({{{block}.{field}}})")
         };
-        let (shown, hidden) = (sum("Costs", 4711.), sum("Pay", 9000.));
+        let formulas = vec![
+            sum("Costs", 4711.),
+            sum("Fees", 4711.),
+            sum("Pay", 9000.),
+            sum("Bonus", 9001.),
+            "3 / 2".into(),
+            "CONCAT(\"a*\", \"b\")".into(),
+        ];
         Self {
             workspace,
             page,
-            shown,
-            hidden,
+            formulas,
         }
     }
 
@@ -281,7 +386,7 @@ impl Desk {
             ];
             places.extend(line.find(' ').map(|space| units(&line[..=space])));
             if chance.below(3) > 0 {
-                let formula = [&self.shown, &self.hidden][chance.below(2)].clone();
+                let formula = self.formulas[chance.below(SHOWN.len())].clone();
                 let at = at + 1 + places[chance.below(places.len())];
                 edits.push(SectionEdit::Value { at, formula });
             }
@@ -301,20 +406,73 @@ impl Desk {
         apply(&mut self.workspace, mutation).map(drop)
     }
 
-    fn read(&mut self) -> Written {
-        let sheets = self
-            .workspace
-            .sheets(&self.page, std::slice::from_ref(&self.hidden))
-            .unwrap();
-        let text = whole(&sheets);
-        let (mut spots, mut parts, mut end) = (Vec::new(), Vec::new(), 0);
-        for sheet in &sheets {
-            if sheet.read.is_none() {
-                continue;
+    fn hidden(&self) -> &[String] {
+        &self.formulas[2..4]
+    }
+
+    fn title(&mut self) -> String {
+        let area = self.workspace.area_of(&self.page).unwrap();
+        let entry = self.workspace.page_entry(&area, &self.page).unwrap();
+        entry.unwrap().title
+    }
+
+    fn shown_markdown(&mut self) -> String {
+        let read = self.workspace.page_markdown(&Permission::Owner, &self.page);
+        read.unwrap().0
+    }
+
+    fn kinds(
+        sheets: &[Sheet],
+        text: impl Fn(&Sheet) -> String,
+    ) -> Vec<(BlockKind, Option<String>)> {
+        let kinds = sheets.iter().map(|sheet| {
+            let kind = sheet.view.as_ref().unwrap().kind.clone();
+            (kind, sheet.read.is_some().then(|| text(sheet)))
+        });
+        kinds.collect()
+    }
+
+    fn marked(&self, sheet: &Sheet) -> String {
+        let is_text = sheet.view.as_ref().unwrap().kind == BlockKind::Section;
+        if !is_text {
+            return sheet.text.clone();
+        }
+        let mut paragraphs = sheet.paragraphs.clone();
+        for mark in paragraphs
+            .iter_mut()
+            .flat_map(|paragraph| &mut paragraph.runs)
+            .flat_map(|run| &mut run.marks)
+        {
+            if let TextMark::Value { formula, shown } = mark {
+                let known = self.formulas.iter().position(|known| known == formula);
+                shown.push(marker(known.unwrap()));
             }
-            let start = end + text[end..].find(sheet.text.as_str()).unwrap();
-            end = start + sheet.text.len();
-            parts.push(start..end);
+        }
+        let lines = paragraphs.into_iter().map(crate::page_edit::line_of);
+        let marked = markdown::copy(&lines.collect::<Vec<_>>()) + "\n";
+        assert_eq!(plain(&marked), sheet.text);
+        marked
+    }
+
+    fn read(&mut self) -> Written {
+        let title = self.title();
+        let shown = self.workspace.sheets(&self.page, &[]).unwrap();
+        let text = as_read(&title, &Self::kinds(&shown, |sheet| sheet.text.clone())).0;
+        let tables = shown.iter().filter(|sheet| sheet.read.is_none());
+        let text = tables.fold(text, |text, sheet| {
+            let block = &sheet.view.as_ref().unwrap().block;
+            let table = self.workspace.block_markdown(&self.page, block).unwrap();
+            text.replacen('\0', table.trim_end(), 1)
+        });
+        assert_eq!(text, self.shown_markdown(), "the text as it is read");
+        let hidden = self.hidden().to_vec();
+        let sheets = self.workspace.sheets(&self.page, &hidden).unwrap();
+        let (text, parts) = as_read(&title, &Self::kinds(&sheets, |sheet| sheet.text.clone()));
+        let marked = as_read(&title, &Self::kinds(&sheets, |sheet| self.marked(sheet))).0;
+        let mut spots = Vec::new();
+        let written = sheets.iter().filter(|sheet| sheet.read.is_some());
+        for (sheet, part) in written.zip(&parts) {
+            let start = part.start;
             let filled = sheet.paragraphs.iter();
             let filled = filled.filter(|paragraph| !paragraph.text().trim().is_empty());
             let filled: Vec<_> = filled.collect();
@@ -340,6 +498,7 @@ impl Desk {
         }
         Written {
             text,
+            marked,
             sheets: parts,
             spots,
             typed: Vec::new(),
@@ -418,14 +577,22 @@ impl Desk {
 struct Step {
     at: Range<usize>,
     new: String,
+    moves: bool,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Plan {
     steps: Vec<Step>,
     touched: Vec<usize>,
     append: Option<String>,
     fits: bool,
+    reparents: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Unplaced {
+    Several,
+    Crossing,
 }
 
 fn apart(text: &str, at: &Range<usize>, new: String) -> String {
@@ -447,7 +614,8 @@ impl Plan {
         if !self.steps.iter().all(apart) || !self.touched.iter().all(free) {
             return false;
         }
-        self.steps.push(Step { at, new });
+        let moves = false;
+        self.steps.push(Step { at, new, moves });
         self.touched.extend(touched);
         true
     }
@@ -473,9 +641,10 @@ impl Plan {
             false => None,
         };
         let content = spots[first].from..spots[first].at.end;
+        let marked = written.line(&spots[first]).to_owned();
         let mut whole =
             |new: String| self.add(start..end, apart(text, &(start..end), new), touched.clone());
-        match chance.below(12) {
+        match chance.below(16) {
             0 => gone(first, last).is_some_and(|at| self.add(at, String::new(), touched)),
             1 => {
                 let new = apart(text, &(start..start), new_items(chance) + "\n\n");
@@ -500,34 +669,35 @@ impl Plan {
                     return false;
                 };
                 let new = ["", "blue", "TBD box", "4711"][chance.below(4)];
-                self.add(word.clone(), new.into(), first..first + 1)
+                self.reparents |= word.start == content.start && new.is_empty();
+                text[word.clone()] != *new && self.add(word.clone(), new.into(), first..first + 1)
             }
             5 | 6 => {
-                let line = text[spots[first].at.clone()].to_owned();
-                let Some(at) = gone(first, first) else {
-                    return false;
-                };
+                let line = written.marked(&spots[first].at).to_owned();
                 let alone = spots
                     .iter()
                     .filter(|spot| text[spot.from..spot.at.end] == text[content.clone()]);
-                self.fits = self.steps.is_empty() && self.append.is_none() && alone.count() == 1;
-                if !self.add(at, String::new(), first..first + 1) {
+                let fits = self.steps.is_empty() && self.append.is_none() && alone.count() == 1;
+                let to = spots[chance.below(spots.len())].at.end;
+                let append = chance.below(2) == 0;
+                let mut moved = self.clone();
+                moved.fits = fits;
+                let only = first..first + 1;
+                if !gone(first, first).is_some_and(|at| moved.add(at, String::new(), only)) {
                     return false;
                 }
-                let to = spots[chance.below(spots.len())].at.end;
-                if chance.below(2) == 0 && self.append.is_none() {
-                    self.append = Some(line);
-                    return true;
-                }
                 let new = apart(text, &(to..to), format!("\n\n{line}"));
-                if self.add(to..to, new, 0..0) {
-                    return true;
+                if append || !moved.add(to..to, new, 0..0) {
+                    if moved.append.is_some() {
+                        return false;
+                    }
+                    moved.append = Some(line);
                 }
-                self.fits = false;
-                self.append.is_none() && {
-                    self.append = Some(line);
-                    true
+                for step in &mut moved.steps[self.steps.len()..] {
+                    step.moves = true;
                 }
+                *self = moved;
+                true
             }
             7 if same(first + 1) => {
                 self.fits = self.steps.is_empty() && self.append.is_none();
@@ -535,7 +705,7 @@ impl Plan {
                 self.add(gap, " ".into(), first..first + 2)
             }
             8 => {
-                let line = &text[content];
+                let line = marked;
                 if line.contains("$$") {
                     return false;
                 }
@@ -556,14 +726,68 @@ impl Plan {
             }
             10 => {
                 let marker = ["1. ", "- ", "", "   - ", "> ", "## "][chance.below(6)];
+                let child = spots.get(first + 1).filter(|_| same(first + 1));
+                let child = child.is_some_and(|spot| {
+                    spot.is_listed() && spot.paragraph.indent > spots[first].paragraph.indent
+                });
+                self.reparents |= child && ["1. ", "   - "].contains(&marker);
                 self.add(start..content.start, marker.into(), first..first + 1)
             }
-            11 if text[content.clone()].split(' ').count() > 5 => {
-                let line = text[content.clone()].split_once(' ').unwrap();
+            11 if marked.split(' ').count() > 5 => {
+                let line = marked.split_once(' ').unwrap();
                 let line = line.1.rsplit_once(' ').unwrap();
                 let new = format!("New.\n\nFirst {} last", line.0);
                 self.add(content, new, first..first + 1)
             }
+            12 => {
+                let second = first + 1 + chance.below(3);
+                let Some(other) = spots.get(second) else {
+                    return false;
+                };
+                let relabeled = |line: &str| match line.split_once(' ') {
+                    Some((label, rest)) => format!("{label}: {rest}"),
+                    None => format!("{line}:"),
+                };
+                let (above, below) = (relabeled(written.line(other)), relabeled(&marked));
+                if same(second) && second == first + 1 && chance.below(2) == 0 {
+                    let gap = &text[content.end..other.from];
+                    let new = format!("{above}{gap}{below}");
+                    return self.add(content.start..other.at.end, new, first..second + 1);
+                }
+                let mut swapped = self.clone();
+                let both = swapped.add(content, above, touched.start..first + 1)
+                    && swapped.add(other.from..other.at.end, below, second..second + 1);
+                if both {
+                    *self = swapped;
+                }
+                both
+            }
+            13 => {
+                let spaces: Vec<usize> = marked.match_indices(' ').map(|(at, _)| at).collect();
+                let Some(&at) = spaces.get(chance.below(spaces.len().max(1))) else {
+                    return false;
+                };
+                let new = format!("{} {}", &marked[at + 1..], &marked[..at]);
+                self.add(content, new, first..first + 1)
+            }
+            14 | 15 => {
+                let spot = &spots[first];
+                if !spot.is_listed() {
+                    return false;
+                }
+                let line = &text[spot.at.clone()];
+                let pad = line.len() - line.trim_start_matches(' ').len();
+                let wide = line[pad..].starts_with(|ch: char| ch.is_ascii_digit());
+                let deeper = [0, if wide { 3 } else { 2 }][chance.below(2)];
+                let words = some_words(chance);
+                if chance.below(3) == 0 {
+                    let new = format!("{}- {words}\n", " ".repeat(pad));
+                    return self.add(start..start, new, 0..0);
+                }
+                let new = format!("\n{}- {words}", " ".repeat(pad + deeper));
+                self.add(spot.at.end..spot.at.end, new, 0..0)
+            }
+            _ if marked.contains('$') => false,
             _ => {
                 let edge = |chance: &mut Chance| {
                     let ends = text[content.clone()].char_indices().map(|(at, _)| at);
@@ -572,12 +796,19 @@ impl Plan {
                 };
                 let (a, b) = (edge(chance), edge(chance));
                 let new = ["", " ", "7", "*", "\n\n"][chance.below(5)];
+                let rest = &text[a.max(b)..content.end];
+                self.reparents |=
+                    a.min(b) == content.start && format!("{new}{rest}").starts_with(' ');
                 self.add(a.min(b)..a.max(b), new.into(), first..first + 1)
             }
         }
     }
 
-    fn wanted(&self, written: &Written) -> (Vec<String>, Vec<Range<usize>>) {
+    fn wanted(&self, written: &Written, marked: bool) -> (Vec<String>, Vec<Range<usize>>) {
+        let shown = |text: &str| match marked {
+            true => text.to_owned(),
+            false => plain(text),
+        };
         let mut sheets = Vec::new();
         let mut spots = Vec::new();
         let mut steps = self.steps.clone();
@@ -605,40 +836,61 @@ impl Plan {
                     let start = (text.len() + spot.at.start).saturating_sub(at);
                     spots.push(start..start + spot.at.len());
                 }
-                text.push_str(&written.text[at..until]);
+                text.push_str(&shown(written.marked(&(at..until))));
                 let Some(step) = step else {
                     break;
                 };
                 while let Some(spot) = lines.next_if(|spot| spot.at.start < step.at.end) {
                     spots.push(text.len()..text.len() + spot.at.len());
                 }
-                text.push_str(&step.new);
+                text.push_str(&shown(&step.new));
                 at = step.at.end;
             }
             at = sheet.end;
             sheets.push(text);
         }
         sheets.extend(written.text[at..].matches('\0').map(String::from));
-        if let Some(new) = &self.append {
+        if let Some(new) = self.append.as_deref().map(shown) {
             match sheets.last_mut().filter(|sheet| *sheet != "\0") {
                 Some(last) => *last = format!("{}\n\n{new}\n\n", last.trim_end_matches('\n')),
-                None => sheets.push(new.clone()),
+                None => sheets.push(new),
             }
+        }
+        for sheet in &mut sheets {
+            sheet.truncate(sheet.trim_end_matches('\n').len());
         }
         (sheets, spots)
     }
 
-    fn passages(&self, written: &Written, chance: &mut Chance) -> Option<Vec<Passage>> {
+    fn passages(
+        &self,
+        written: &Written,
+        chance: &mut Chance,
+    ) -> Option<(Vec<Passage>, Option<Unplaced>)> {
         let mut text = written.text.clone();
         let mut left = self.steps.clone();
         let mut sheets = written.sheets.clone();
         let mut passages = Vec::new();
+        let mut unplaced = None;
         while !left.is_empty() {
-            let step = left.swap_remove(chance.below(left.len()));
+            let mut step = left.swap_remove(chance.below(left.len()));
+            step.new = plain(&step.new);
             let sheet = sheets
                 .iter()
                 .rposition(|sheet| sheet.start <= step.at.start && step.at.end <= sheet.end)?;
-            passages.push(passage(&text, &sheets[sheet], &step, chance)?);
+            let at = match chance.below(4) {
+                0 => around(&text, &step, chance)?,
+                _ => only_place(&text, &sheets[sheet], &step, chance)?,
+            };
+            if unplaced.is_none() {
+                let inside = sheets[sheet].start <= at.start && at.end <= sheets[sheet].end;
+                unplaced = match (places(&text, &text[at.clone()]), inside) {
+                    (1, true) => None,
+                    (1, false) => Some(Unplaced::Crossing),
+                    _ => Some(Unplaced::Several),
+                };
+            }
+            passages.push(passage(&text, at, &step));
             text.replace_range(step.at.clone(), &step.new);
             let moved = |place: usize| place + step.new.len() - step.at.len();
             for other in &mut left {
@@ -652,14 +904,54 @@ impl Plan {
             }
         }
         if let Some(new) = &self.append {
-            let (old, new) = (String::new(), new.clone());
+            let (old, new) = (String::new(), plain(new));
             passages.push(Passage { old, new });
         }
-        Some(passages)
+        Some((passages, unplaced))
+    }
+
+    fn takes(&self, written: &Written, value: char) -> bool {
+        let shown = SHOWN[value as usize - 0xe000];
+        let steps = || self.steps.iter().filter(|step| !step.moves);
+        let old: Vec<&str> = steps().map(|step| written.marked(&step.at)).collect();
+        let new: Vec<&str> = steps().map(|step| step.new.as_str()).collect();
+        let same = |marker: &char| SHOWN[*marker as usize - 0xe000] == shown;
+        let old = old.join("\n");
+        let gone: Vec<char> = old
+            .chars()
+            .filter(|ch| is_marker(*ch))
+            .filter(same)
+            .collect();
+        let count = |text: &str| plain(&text.replace('\\', "")).matches(shown).count();
+        gone.iter().all(|marker| *marker == value)
+            && !gone.is_empty()
+            && count(&old) <= gone.len()
+            && count(&new.join("\n")) <= gone.len()
     }
 }
 
-fn passage(text: &str, sheet: &Range<usize>, step: &Step, chance: &mut Chance) -> Option<Passage> {
+fn around(text: &str, step: &Step, chance: &mut Chance) -> Option<Range<usize>> {
+    let (mut start, mut end) = (step.at.start, step.at.end);
+    let wider = usize::from(start == end) + chance.below(4);
+    for _ in 0..wider {
+        match (
+            text[..start].chars().next_back(),
+            text[end..].chars().next(),
+        ) {
+            (Some(ch), after) if after.is_none() || chance.below(2) == 0 => start -= ch.len_utf8(),
+            (_, Some(ch)) => end += ch.len_utf8(),
+            _ => return None,
+        }
+    }
+    Some(start..end)
+}
+
+fn only_place(
+    text: &str,
+    sheet: &Range<usize>,
+    step: &Step,
+    chance: &mut Chance,
+) -> Option<Range<usize>> {
     let (mut start, mut end) = (step.at.start, step.at.end);
     while start == end || places(text, &text[start..end]) != 1 {
         let before = text[sheet.start..start].chars().next_back();
@@ -670,15 +962,19 @@ fn passage(text: &str, sheet: &Range<usize>, step: &Step, chance: &mut Chance) -
             _ => return None,
         }
     }
+    Some(start..end)
+}
+
+fn passage(text: &str, at: Range<usize>, step: &Step) -> Passage {
     let new = [
-        &text[start..step.at.start],
+        &text[at.start..step.at.start],
         &step.new,
-        &text[step.at.end..end],
+        &text[step.at.end..at.end],
     ];
-    Some(Passage {
-        old: text[start..end].into(),
+    Passage {
+        old: text[at].into(),
         new: new.concat(),
-    })
+    }
 }
 
 fn still_stands(line: &str, wanted: &str, at: &Range<usize>) -> bool {
@@ -729,13 +1025,14 @@ fn edited_at_random(seed: u64) -> (usize, usize) {
         if written.typed.iter().any(|at| plan.touched.contains(at)) {
             continue;
         }
-        let Some(passages) = plan.passages(&written, &mut chance) else {
+        let Some((passages, unplaced)) = plan.passages(&written, &mut chance) else {
             continue;
         };
         if passages.is_empty() {
             continue;
         }
-        let (wanted, moved) = plan.wanted(&written);
+        let (wanted, moved) = plan.wanted(&written, false);
+        let marked = plan.wanted(&written, true).0;
         let named = format!(
             "seed {seed} step {step}: {passages:?} in\n{}\nwanted\n{}",
             written.text,
@@ -774,37 +1071,66 @@ fn edited_at_random(seed: u64) -> (usize, usize) {
             .collect();
         let before = desk.state();
         let values = values(&before);
+        let hidden = desk.hidden().to_vec();
         let edit = Mutation::EditPage {
             page: desk.page.clone(),
             read,
             passages,
-            hidden: vec![desk.hidden.clone()],
+            hidden,
         };
         let touched = plan.touched.iter().map(|&at| &written.spots[at]);
         let held: Vec<String> = touched.clone().flat_map(Spot::formulas).collect();
         match desk.edit(edit) {
             Err(error) => {
                 let why = match error {
+                    Error::Passage(PassageError::Several(..)) => {
+                        unplaced == Some(Unplaced::Several)
+                    }
+                    Error::Refused(_) if unplaced == Some(Unplaced::Crossing) => true,
+                    _ if unplaced.is_some() => false,
                     Error::NoChange => normal(&wanted, false) == normal(&written.texts(), false),
                     Error::Refused(_) => !stands || !held.is_empty() && !plan.fits,
                     _ => false,
                 };
-                assert!(why, "{error:?} at {named}");
+                assert!(why, "{error:?} {unplaced:?} {fallen:?} at {named}");
                 assert_eq!(desk.state(), before, "{named}");
                 refused += 1;
                 continue;
             }
             Ok(()) => done += 1,
         }
+        assert_eq!(unplaced, None, "{named}");
         assert!(!swallowed, "swallowed at {named}");
         let after = desk.state();
-        let same = normal(&after.1, true) == normal(&wanted, true);
-        let orphans = outside
-            .iter()
-            .any(|&at| written.spots[at].paragraph.indent > 0);
-        if !same {
-            assert!(orphans, "{}\nafter {named}", after.1.join("\n~~\n"));
-            assert_eq!(normal(&after.1, false), normal(&wanted, false), "{named}");
+        let exact = !plan.reparents;
+        assert_eq!(normal(&after.1, exact), normal(&wanted, exact), "{named}");
+        let meant = marked.iter().flat_map(|text| markdown::parse(text));
+        let mut tables = meant.filter_map(|item| match item {
+            Item::Table(rows) => Some(rows.concat().concat()),
+            _ => None,
+        });
+        let frozen = tables.any(|text| text.contains(is_marker));
+        assert!(!frozen, "a value in a table at {named}");
+        let (now, meant) = (texts_of(&after.1), texts_of(&marked));
+        for (now, meant) in now.iter().zip(&meant) {
+            let sides = |text: &str| -> Vec<(char, Option<char>)> {
+                let after = text.chars().skip(1).map(Some).chain([None]);
+                let known = text.chars().zip(after);
+                let known = known.filter(|(ch, _)| !is_marker(*ch));
+                known
+                    .map(|(ch, next)| (ch, next.filter(|next| is_marker(*next))))
+                    .collect()
+            };
+            let (now, meant) = (sides(now), sides(meant));
+            for ((ch, value), (_, wanted)) in now.iter().zip(&meant) {
+                let kept = value == wanted
+                    || wanted.is_none() && value.is_some_and(|value| plan.takes(&written, value));
+                assert!(
+                    kept,
+                    "value {value:?} beside {ch}, wanted {wanted:?}\n{}\nafter {named}",
+                    after.1.join("\n~~\n")
+                );
+            }
         }
         let now = desk.read().spots;
         let without_id =
@@ -816,10 +1142,20 @@ fn edited_at_random(seed: u64) -> (usize, usize) {
                 without_id(&spot.paragraph) == without_id(was)
                     && now.iter().any(|now| now.paragraph == spot.paragraph)
             });
-            assert!(kept || twin, "{was:?}\nafter {named}");
+            let needed = now.iter().any(|now| {
+                let mut old = was.clone();
+                old.indent = now.paragraph.indent;
+                now.paragraph == old && reads_otherwise(&after, &now.block, was)
+            });
+            assert!(kept || twin || needed, "{was:?}\nafter {named}");
         }
-        for (formula, shown) in [(&desk.shown, "4711"), (&desk.hidden, "hidden")] {
-            let count = |values: &[String]| values.iter().filter(|value| *value == formula).count();
+        let all = |state: &State| plain(&texts_of(&state.1).join("\n"));
+        for shown in ["4711", "hidden", "1.5", "a*b"] {
+            let is = |formula: &String| {
+                let known = desk.formulas.iter().position(|known| known == formula);
+                SHOWN[known.unwrap()] == shown
+            };
+            let count = |values: &[String]| values.iter().filter(|value| is(value)).count();
             let (had, has) = (count(&values), count(&self::values(&after)));
             let typed = |text: &str, values: usize| text.matches(shown).count() - values;
             assert!(
@@ -827,15 +1163,8 @@ fn edited_at_random(seed: u64) -> (usize, usize) {
                 "{had} {has} {named}"
             );
             if has < had {
-                let (was, is) = (
-                    typed(&before.1.concat(), had),
-                    typed(&after.1.concat(), has),
-                );
-                assert!(
-                    is <= was,
-                    "frozen {shown}: {}\nafter {named}",
-                    after.1.concat()
-                );
+                let (was, is) = (typed(&all(&before), had), typed(&all(&after), has));
+                assert!(is <= was, "frozen {shown}: {}\nafter {named}", all(&after));
             }
         }
         desk.agrees_with_a_fresh_read(&named);
@@ -859,11 +1188,13 @@ fn values(state: &State) -> Vec<String> {
 #[test]
 fn any_passages_change_only_their_own_text_and_go_back_exactly() {
     let (mut done, mut refused) = (0, 0);
-    for seed in [0, 1, 2, 3, 49, 208, 789, 790] {
+    for seed in [
+        2, 12, 26, 47, 49, 66, 208, 243, 667, 789, 923, 1430, 1542, 1665,
+    ] {
         let (more, less) = edited_at_random(seed);
         (done, refused) = (done + more, refused + less);
     }
-    assert!(done > 25 && refused > 10, "{done} {refused}");
+    assert!(done > 40 && refused > 20, "{done} {refused}");
 }
 
 #[test]
@@ -874,4 +1205,92 @@ fn places_in_a_text_with_other_line_ends_point_into_that_text() {
         .map(|placed| text[placed.at.clone()].trim_end())
         .collect();
     assert_eq!(shown, ["Größe", "böse", "🚀 los"]);
+}
+
+#[test]
+fn placed_text_reads_as_parsed_text_and_points_only_to_whole_characters() {
+    for text in [
+        "---\r\ntitle: Plan\r\n---\r\n\r\nText\r\n",
+        "`böse\nwölfe 🚀` und `` `a` ``",
+        "> `böse\n> wölfe 🚀`",
+        "&copy; `x`",
+    ] {
+        let placed = markdown::text_items(text);
+        let items: Vec<Item> = placed.iter().map(|placed| placed.item.clone()).collect();
+        assert_eq!(items, markdown::parse(text));
+        for placed in &placed {
+            let Item::Line(line) = &placed.item else {
+                panic!("a line")
+            };
+            for (at, ch) in line.text().char_indices() {
+                let source = placed.source_of(at);
+                let found = source.map(|source| text[source..].chars().next().unwrap());
+                let same = found.is_none_or(|found| found == ch || found == '\n' && ch == ' ');
+                assert!(same, "{text}: {ch} at {source:?}");
+            }
+        }
+    }
+    let code = &markdown::text_items("`böse\nwölfe`")[0];
+    assert_eq!(code.source_of("böse w".len()), Some("`böse\nw".len()));
+}
+
+#[test]
+fn a_passage_with_very_many_changes_keeps_what_stands_between_them() {
+    let words = |sign: &str| -> String {
+        let words = (0..20_000).map(|at| format!("w{at} {sign} "));
+        words.collect()
+    };
+    let (old, new) = (words("a"), words("bb"));
+    let mut sheet = sheet_of(&old);
+    sheet.replace(0..old.len(), &new);
+    assert_eq!(sheet.text, new);
+    let kept = sheet.kept();
+    let mut kept = kept.iter();
+    assert!(kept.all(|(was, now)| old[was.clone()] == new[*now..now + was.len()]));
+}
+
+fn sheet_of(text: &str) -> Sheet {
+    let mut sheet = Sheet::added();
+    sheet.read = Some(text.into());
+    sheet.text = text.into();
+    sheet
+}
+
+#[test]
+fn passages_in_any_order_keep_what_stands_between_them() {
+    for seed in 0..400 {
+        let mut chance = Chance(seed);
+        let signs = ["a", "b", " ", "\n", "ab ", "ä"];
+        let text = |chance: &mut Chance, length: usize| -> String {
+            (0..length)
+                .map(|_| signs[chance.below(signs.len())])
+                .collect()
+        };
+        let old = text(&mut chance, 40);
+        let mut sheet = sheet_of(&old);
+        for _ in 0..6 {
+            let places = sheet.text.char_indices().map(|(at, _)| at);
+            let places: Vec<usize> = places.chain([sheet.text.len()]).collect();
+            let edge = |chance: &mut Chance| places[chance.below(places.len())];
+            let (a, b) = (edge(&mut chance), edge(&mut chance));
+            let length = chance.below(8);
+            let new = text(&mut chance, length);
+            sheet.replace(a.min(b)..a.max(b), &new);
+            let kept = sheet.kept();
+            for (was, now) in kept.iter() {
+                assert_eq!(
+                    old[was.clone()],
+                    sheet.text[*now..now + was.len()],
+                    "{seed}"
+                );
+            }
+            let mut between = sheet.changes.iter();
+            let mut end = None;
+            assert!(between.all(|change| {
+                let apart = end.is_none_or(|end| end < change.now.start);
+                end = Some(change.now.end);
+                apart && change.was.end <= old.len() && change.now.end <= sheet.text.len()
+            }));
+        }
+    }
 }

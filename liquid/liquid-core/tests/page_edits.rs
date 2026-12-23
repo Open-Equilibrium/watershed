@@ -5,9 +5,9 @@ mod common;
 use common::*;
 use liquid_channel::Failure;
 use liquid_core::{
-    ActionId, Actor, Allows, BlockKind, Cell, FieldKind, Found, Grant, MarkdownFile, Mutation,
-    PageId, Paragraph, Permission, ProposalId, SectionEdit, Sensitive, Target, Template, TextMark,
-    TextStyle,
+    ActionId, Actor, Allows, BlockKind, Cell, Error, FieldKind, Found, Grant, MarkdownFile,
+    Mutation, PageId, Paragraph, PassageError, Permission, ProposalId, SectionEdit, Sensitive,
+    Target, Template, TextMark, TextStyle,
 };
 use serde_json::{Value, json};
 
@@ -83,6 +83,36 @@ impl Desk {
         let views = self.w.views(&self.page, 0, 100).unwrap().into_iter();
         let sections = views.filter(|view| view.kind == BlockKind::Section);
         sections.map(|view| view.block).collect()
+    }
+
+    fn calculates(&mut self, sign: char, formula: &str) {
+        for block in self.sections() {
+            let section = self.w.section(&self.page, &block).unwrap().unwrap();
+            let units = section.iter().flat_map(|paragraph| {
+                let runs = paragraph.runs.iter().map(|run| run.text.as_str());
+                let text: String = std::iter::once("\n").chain(runs).collect();
+                text.encode_utf16().collect::<Vec<_>>()
+            });
+            let places = (0..)
+                .zip(units)
+                .filter(|(_, unit)| *unit == sign as u16)
+                .map(|(at, _)| at);
+            for at in places.collect::<Vec<usize>>() {
+                let gone = splice(&self.page, &block, at, 1, "");
+                apply(&mut self.w, gone).unwrap();
+                let formula = formula.to_owned();
+                self.edits(&block, vec![SectionEdit::Value { at, formula }]);
+            }
+        }
+    }
+
+    fn edits(&mut self, block: &liquid_core::BlockId, edits: Vec<SectionEdit>) {
+        let edit = Mutation::EditSection {
+            page: self.page.clone(),
+            block: block.clone(),
+            edits,
+        };
+        apply(&mut self.w, edit).unwrap();
     }
 
     fn types(&mut self, before: &str, typed: &str) {
@@ -244,7 +274,7 @@ fn a_passage_that_does_not_fit_exactly_changes_nothing() {
     let many = vec![("Last", "Final"); 101];
     let cases: [(&[(&str, &str)], &str); 8] = [
         (&[("Last", "Final"), ("nowhere", "")], "not_found"),
-        (&[("# Plan", "# Idea")], "not_found"),
+        (&[("# Plan", "# Idea")], "refused"),
         (&[("is", "was")], "ambiguous"),
         (&[("fast.\n\n```js", "")], "refused"),
         (&[("```js\nlet boxes = 5;\n```", "Text")], "refused"),
@@ -271,16 +301,8 @@ fn a_passage_that_does_not_fit_exactly_changes_nothing() {
 fn a_calculated_value_stays_while_the_text_around_it_changes() {
     let mut desk = Desk::new("Total  euros in all.", Template::CanEdit);
     let block = desk.sections().remove(0);
-    let value = SectionEdit::Value {
-        at: 7,
-        formula: "40 + 2".into(),
-    };
-    let edit = Mutation::EditSection {
-        page: desk.page.clone(),
-        block: block.clone(),
-        edits: vec![value],
-    };
-    apply(&mut desk.w, edit).unwrap();
+    let formula = "40 + 2".into();
+    desk.edits(&block, vec![SectionEdit::Value { at: 7, formula }]);
     let (version, before) = desk.read();
     assert!(before.contains("Total 42 euros in all."), "{before}");
     let failure = desk.edit(&version, &[("42", "43")]).unwrap_err();
@@ -297,22 +319,21 @@ fn a_calculated_value_stays_while_the_text_around_it_changes() {
 fn an_agent_that_can_suggest_proposes_the_edit_and_a_later_change_of_the_text_refuses_it() {
     let mut desk = Desk::new(PLAN, Template::CanSuggest);
     let (version, before) = desk.read();
-    for (old, new) in [("three", "four"), ("Last words", "The end")] {
-        let done = desk.edit(&version, &[(old, new)]).unwrap();
-        assert!(done["proposal"].is_string());
-    }
+    let [three, last] = [("three", "four"), ("Last words", "The end")].map(|passage| {
+        let done = desk.edit(&version, &[passage]).unwrap();
+        ProposalId::parse(done["proposal"].as_str().unwrap()).unwrap()
+    });
     assert_eq!(desk.read().1, before);
-    let proposals = desk.w.proposals().unwrap();
-    let changes = desk.w.proposed_changes(&proposals[0].id).unwrap().changes;
+    let changes = desk.w.proposed_changes(&three).unwrap().changes;
     assert_eq!(changes.len(), 1);
     assert_eq!(changes[0].before.as_deref(), Some("three"));
     assert_eq!(changes[0].after.as_deref(), Some("four"));
     desk.types("Last words", "My ");
-    let mut allow = |at: usize| {
-        let id = &proposals[at].id;
-        desk.w.approve(&owner(), &Permission::Owner, id).is_ok()
-    };
-    assert_eq!((allow(0), allow(1)), (true, false));
+    let mut allow = |id: &ProposalId| desk.w.approve(&owner(), &Permission::Owner, id);
+    let refused = allow(&last).unwrap_err();
+    let newer = PassageError::Newer("Last words".into());
+    assert!(matches!(refused, Error::Passage(why) if why == newer));
+    allow(&three).unwrap();
     let after = desk.read().1;
     assert!(after.contains("**four**") && after.contains("My Last words."));
 }
@@ -374,32 +395,8 @@ fn payroll_in(text: &str, role_reads_it: bool) -> (Desk, impl Fn(&mut Desk, f64)
     let paid = row(&mut desk.w, &table);
     set_cell(&mut desk.w, &table, &paid, &amount, Cell::Number(4711.));
     let formula = format!("SUM({{{table}.{amount}}})");
-    for block in desk.sections() {
-        let section = desk.w.section(&desk.page, &block).unwrap().unwrap();
-        let units = section.iter().flat_map(|paragraph| {
-            format!("\n{}", paragraph.text())
-                .encode_utf16()
-                .collect::<Vec<_>>()
-        });
-        let places: Vec<usize> = (0..)
-            .zip(units)
-            .filter(|(_, unit)| *unit == 64)
-            .map(|(at, _)| at)
-            .collect();
-        for at in places {
-            let gone = splice(&desk.page, &block, at, 1, "");
-            apply(&mut desk.w, gone).unwrap();
-            let value = Mutation::EditSection {
-                page: desk.page.clone(),
-                block: block.clone(),
-                edits: vec![SectionEdit::Value {
-                    at,
-                    formula: formula.clone(),
-                }],
-            };
-            apply(&mut desk.w, value).unwrap();
-        }
-    }
+    desk.calculates('@', &formula);
+    desk.calculates('%', &format!("{formula} * 1"));
     let areas = desk.w.areas().unwrap().into_iter();
     let areas = areas.filter(|area| role_reads_it || area.id != secrets);
     let grants = areas.map(|area| Grant {
@@ -452,10 +449,9 @@ fn a_calculated_value_the_role_reads_is_no_typing_when_it_changes() {
 fn many_passages_leave_the_paragraphs_they_do_not_name_as_they_are() {
     let text: Vec<String> = (0..40).map(|at| format!("Paragraph {at}.")).collect();
     let mut desk = Desk::new(&text.join("\n\n"), Template::CanEdit);
-    let block = desk.sections().remove(0);
     let ids = |desk: &mut Desk| {
-        let section = desk.w.section(&desk.page, &block).unwrap().unwrap();
-        let known = section.into_iter().map(|known| (known.text(), known.id));
+        let known = paragraphs(desk).into_iter();
+        let known = known.map(|known| (known.text(), known.id));
         known.collect::<std::collections::HashMap<_, _>>()
     };
     let before = ids(&mut desk);
@@ -477,15 +473,18 @@ fn many_passages_leave_the_paragraphs_they_do_not_name_as_they_are() {
         .fold(read, |text, (old, new)| text.replacen(old, new, 1));
     assert_eq!(desk.read().1, wanted);
     let after = ids(&mut desk);
-    for (was, now) in [
-        ("Paragraph 3.", "Third."),
-        ("Paragraph 4.", "Fourth."),
-        ("Paragraph 7.", "Paragraph 7."),
-        ("Paragraph 8.", "Paragraph eight."),
-        ("Paragraph 10.", "Paragraph 10."),
-        ("Paragraph 20.", "Twentieth."),
-    ] {
-        assert_eq!(before[was], after[now], "{was}");
+    let changed = [
+        ("Paragraph 3.", Some("Third.")),
+        ("Paragraph 4.", Some("Fourth.")),
+        ("Paragraph 8.", Some("Paragraph eight.")),
+        ("Paragraph 9.", None),
+        ("Paragraph 20.", Some("Twentieth.")),
+        ("Paragraph 30.", Some("Thirtieth.")),
+    ];
+    for (was, id) in &before {
+        let now = changed.iter().find(|(old, _)| old == was);
+        let now = now.map_or(Some(was.as_str()), |(_, new)| *new);
+        assert_eq!(now.map(|now| &after[now]), now.map(|_| id), "{was}");
     }
 }
 
@@ -518,7 +517,7 @@ fn a_protected_page_refuses_an_edit_and_keeps_its_text() {
 }
 
 #[test]
-fn new_text_brings_what_an_import_brings_and_loads_nothing() {
+fn new_text_brings_what_an_import_brings_and_makes_no_media() {
     let mut desk = Desk::new(PLAN, Template::CanEdit);
     let (version, _) = desk.read();
     let new = "\
@@ -936,4 +935,332 @@ fn an_edit_beside_newer_typing_gives_no_version_that_covers_it() {
     let done = desk.edit(&version, &[("Last", "Final")]).unwrap();
     assert!(done["version"].is_null());
     assert_eq!(done["read_again"], json!(true));
+}
+
+#[test]
+fn a_calculated_value_never_changes_places_with_one_that_looks_the_same() {
+    type Cases<'a> = &'a [(&'a str, Passages<'a>)];
+    let refused: Cases = &[
+        (
+            "- Costs @\n- Pay %",
+            &[("- Costs 42\n- Pay 42", "- Pay: 42\n- Costs: 42")],
+        ),
+        (
+            "Costs @, pay %",
+            &[("Costs 42, pay 42", "Pay 42, costs 42")],
+        ),
+        (
+            "@ costs, % pay",
+            &[("42 costs, 42 pay", "42 pay, 42 costs")],
+        ),
+        (
+            "- Costs @\n- Pay %",
+            &[("Costs 42", "Pay: 42"), ("Pay 42", "Costs: 42")],
+        ),
+        (
+            "Costs @, paid 42",
+            &[("Costs 42, paid 42", "Paid 42, costs 42")],
+        ),
+        ("Costs @.", &[("Costs 42.", "All 42 of them cost 42.")]),
+        (
+            "Start.\n\n@\n\nThen.\n\n42 of pay %",
+            &[
+                ("Start.\n\n42\n", "Start.\n\n42: of pay\n"),
+                ("42 of pay", "42:"),
+            ],
+        ),
+    ];
+    for (text, passages) in refused {
+        let mut desk = look_alikes(text);
+        let (version, before) = desk.read();
+        let done = desk.edit(&version, passages);
+        assert!(done.is_err(), "{passages:?}: {}", desk.read().1);
+        assert_eq!(done.unwrap_err().code, "refused", "{passages:?}");
+        assert_eq!(desk.read().1, before, "{passages:?}");
+    }
+    let kept: Cases = &[
+        (
+            "Costs @, pay %, all in.",
+            &[("Costs 42, pay 42, all in.", "Costs 42, pay 42, all out.")],
+        ),
+        (
+            "- Costs @\n- Pay %",
+            &[("- Costs 42\n- Pay 42", "- Pay 42\n- Costs 42")],
+        ),
+        (
+            "Costs\n\n@\n\nPay\n\n%\n\nEnd.",
+            &[(
+                "Costs\n\n42\n\nPay\n\n42\n\nEnd",
+                "Costs\n\n42\n\nPay\n\n42\n\nBye",
+            )],
+        ),
+        ("Costs @, pay %.", &[("Costs", "Fees"), ("pay", "wages")]),
+        (
+            "Costs @ of 42.\n\nPay %.\n\nEnd.",
+            &[
+                ("Costs 42 of 42.\n\n", ""),
+                ("End.", "End.\n\nCosts 42 of 42."),
+            ],
+        ),
+    ];
+    for (text, passages) in kept {
+        let mut desk = look_alikes(text);
+        let (version, before) = desk.read();
+        desk.edit(&version, passages).unwrap();
+        let wanted = passages
+            .iter()
+            .fold(before, |text, (old, new)| text.replacen(old, new, 1));
+        assert_eq!(desk.read().1, wanted);
+        let beside = |desk: &mut Desk| {
+            let runs = paragraphs(desk).into_iter().flat_map(|known| known.runs);
+            let mut words = String::new();
+            let mut found = std::collections::BTreeMap::new();
+            for run in runs {
+                match run.marks.iter().find_map(|mark| match mark {
+                    TextMark::Value { formula, .. } => Some(formula.clone()),
+                    _ => None,
+                }) {
+                    Some(formula) => {
+                        found.insert(formula, std::mem::take(&mut words));
+                    }
+                    None => words = run.text.to_lowercase(),
+                }
+            }
+            found
+        };
+        let found = beside(&mut desk);
+        assert_eq!(found.len(), 2, "{passages:?}");
+        let costs = ["costs", "fees"]
+            .iter()
+            .any(|word| found["40 + 2"].contains(word));
+        let pay = ["pay", "wages"]
+            .iter()
+            .any(|word| found["6 * 7"].contains(word));
+        assert!(costs && pay, "{passages:?}: {found:?}");
+    }
+}
+
+fn look_alikes(text: &str) -> Desk {
+    let mut desk = Desk::new(text, Template::CanEdit);
+    desk.calculates('@', "40 + 2");
+    desk.calculates('%', "6 * 7");
+    desk
+}
+
+#[test]
+fn a_calculated_value_with_escaped_signs_is_not_written_down_elsewhere() {
+    for (formula, read, shown) in [
+        ("3 / 2", "1\\.5", "1.5"),
+        ("CONCAT(\"[urg\", \"ent]\")", "\\[urgent\\]", "[urgent]"),
+        ("CONCAT(\"a*\", \"b\")", "a\\*b", "a*b"),
+    ] {
+        for written in [read, shown] {
+            for new in [
+                format!("| Time |\n| --- |\n| {written} |"),
+                format!("```\n{written}\n```"),
+                format!("$$\n{written}\n$$"),
+                format!("<div>{written}</div>"),
+                format!("It took {written} so far."),
+            ] {
+                let mut desk = Desk::new("@ hours in all.\n\nEnd.", Template::CanEdit);
+                desk.calculates('@', formula);
+                let (version, before) = desk.read();
+                let gone = format!("{read} hours in all.\n\n");
+                assert!(before.contains(&gone), "{before}");
+                let done = desk.edit(&version, &[(&gone, ""), ("", &new)]);
+                assert!(done.is_err(), "{new}: {}", desk.read().1);
+                assert_eq!(done.unwrap_err().code, "refused", "{new}");
+                assert_eq!(desk.read().1, before, "{new}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_passage_counts_wherever_the_page_as_read_holds_it() {
+    let cases = [
+        ("TBD\n\nOne\n\nTBD", "\n\nTBD", "ambiguous"),
+        (
+            "One\n\nTBD\n\n```\nls\n```\n\nTBD\n\nTwo",
+            "\n\nTBD",
+            "ambiguous",
+        ),
+        ("TBD\n\nOne", "Plan\n\nTBD", "refused"),
+        ("One\n\n```\nls\n```", "One\n\n```\nls", "refused"),
+    ];
+    for (text, old, code) in cases {
+        let mut desk = Desk::new(text, Template::CanEdit);
+        let (version, before) = desk.read();
+        let failure = desk.edit(&version, &[(old, "")]).unwrap_err();
+        assert_eq!(failure.code, code, "{old:?}: {}", failure.error);
+        assert_eq!(desk.read().1, before);
+    }
+    let mut desk = Desk::new("TBD\n\nOne", Template::CanEdit);
+    let page = desk.page.clone();
+    let (table, _) = table(&mut desk.w, &page, "Costs");
+    let note = field(&mut desk.w, &table, "Note", FieldKind::Text);
+    let first = row(&mut desk.w, &table);
+    set_cell(&mut desk.w, &table, &first, &note, Cell::Text("TBD".into()));
+    let (version, read) = desk.read();
+    assert_eq!(read.matches("TBD").count(), 2, "{read}");
+    let failure = desk.edit(&version, &[("TBD", "Done")]).unwrap_err();
+    assert_eq!(failure.code, "ambiguous");
+    desk.edit(&version, &[("TBD\n\nOne", "Done\n\nOne")])
+        .unwrap();
+    let wanted = read.replace("TBD\n\nOne", "Done\n\nOne");
+    assert_eq!(desk.read().1, wanted);
+}
+
+#[test]
+fn an_empty_paragraph_a_person_changed_after_the_read_stays_as_it_is() {
+    type Change = fn(&mut Desk);
+    let changes: [Change; 2] = [
+        |desk| {
+            let block = desk.sections().remove(0);
+            let gone = splice(&desk.page, &block, 5, 3, "");
+            apply(&mut desk.w, gone).unwrap();
+        },
+        |desk| {
+            let block = desk.sections().remove(0);
+            let style = TextStyle::Heading(1);
+            desk.edits(&block, vec![SectionEdit::Split { at: 8, style }]);
+        },
+    ];
+    for change in changes {
+        let mut desk = Desk::new("One\n\nTwo", Template::CanEdit);
+        let (version, _) = desk.read();
+        change(&mut desk);
+        let before = paragraphs(&mut desk);
+        let blank = before.last().unwrap().clone();
+        assert_eq!(blank.text(), "");
+        desk.edit(&version, &[("", "- New")]).unwrap();
+        let after = paragraphs(&mut desk);
+        assert!(after.contains(&blank), "{after:?}");
+        assert_eq!(after.len(), before.len() + 1);
+        assert!(desk.read().1.ends_with("\n\n- New\n"));
+    }
+}
+
+#[test]
+fn an_item_beside_one_whose_parent_is_gone_stands_where_it_was_written() {
+    for (old, new) in [
+        ("- B", "- B\n  - C"),
+        ("- B", "- X\n- B"),
+        ("- B", "- B\n- C"),
+        ("- B\n", "- B\n- C\n  - D\n"),
+        ("Start.", "Start.\n\n- X"),
+    ] {
+        let mut desk = Desk::new("Start.\n\n- A\n  - B\n\nEnd.", Template::CanEdit);
+        let (version, _) = desk.read();
+        desk.edit(&version, &[("- A\n", "")]).unwrap();
+        let (version, read) = desk.read();
+        desk.edit(&version, &[(old, new)]).unwrap();
+        let wanted = Desk::new(&read[8..].replacen(old, new, 1), Template::CanEdit)
+            .read()
+            .1;
+        assert_eq!(desk.read().1, wanted, "{new}");
+    }
+}
+
+#[test]
+fn items_of_uneven_depth_stand_as_deep_as_the_edited_text_shows_them() {
+    let passages: [Passages; 2] = [
+        &[("- A", "- A\n  - X"), ("  - C", "  - C\n  - Y")],
+        &[("- A", "- A\n\nText.\n\n- X")],
+    ];
+    for levels in [[2, 1], [2, 2], [1, 2]] {
+        for passages in passages {
+            let mut desk = Desk::new("- A\n- B\n- C", Template::CanEdit);
+            let block = desk.sections().remove(0);
+            let indent = |at, level| SectionEdit::Indent { at, level };
+            let deeper = vec![indent(2, levels[0]), indent(4, levels[1])];
+            desk.edits(&block, deeper);
+            let (version, read) = desk.read();
+            if !read.contains("\n  - C") {
+                continue;
+            }
+            desk.edit(&version, passages).unwrap();
+            let wanted = passages
+                .iter()
+                .fold(read, |text, (old, new)| text.replacen(old, new, 1));
+            assert_eq!(desk.read().1, wanted, "{levels:?}");
+        }
+    }
+}
+
+#[test]
+fn an_unclosed_code_block_takes_in_no_empty_lines_below_it() {
+    for (old, new) in [
+        ("One", "One\n\n```sh\nls"),
+        ("Two", "```sh\nls\n"),
+        ("Two", "```sh\nls"),
+    ] {
+        let text = if old == "One" { "One" } else { "One\n\nTwo" };
+        let mut desk = Desk::new(text, Template::CanEdit);
+        let (version, _) = desk.read();
+        desk.edit(&version, &[(old, new)]).unwrap();
+        assert_eq!(desk.read().1, "# Plan\n\nOne\n\n```sh\nls\n```\n");
+    }
+}
+
+#[test]
+fn a_link_names_only_its_own_page() {
+    let mut desk = Desk::new("One", Template::CanEdit);
+    let gone = "0123456789abcdef0123456789abcdef";
+    let area = area(&mut desk.w, "More");
+    let named = Mutation::CreatePage {
+        table: None,
+        id: None,
+        area,
+        parent: None,
+        title: gone.into(),
+    };
+    created(&mut desk.w, named);
+    let mut read = |given: String| {
+        let asked = json!({"page": given});
+        let read = desk.w.cli(desk.agent.clone(), "page read", asked);
+        read.map(|_| ()).map_err(|failure| failure.code)
+    };
+    assert_eq!(read(gone.into()), Ok(()));
+    for link in [format!("liquid://page/{gone}"), "liquid://page/Plan".into()] {
+        assert_eq!(read(link), Err("not_found".into()));
+    }
+    let own = desk.page.to_string();
+    let mut read = |given: String| {
+        let asked = json!({"page": given});
+        desk.w.cli(desk.agent.clone(), "page read", asked).is_ok()
+    };
+    assert!(read(format!("liquid://page/{own}")) && read(own));
+}
+
+#[test]
+fn a_proposed_text_never_looks_as_if_nothing_changed() {
+    let long = "word ".repeat(100);
+    let mut desk = Desk::new(&format!("One {long}end."), Template::CanSuggest);
+    let (version, _) = desk.read();
+    let (old, new) = (format!(" {long}end"), format!("{long}last"));
+    let done = desk.edit(&version, &[(&old, &new)]).unwrap();
+    let id = ProposalId::parse(done["proposal"].as_str().unwrap()).unwrap();
+    let change = desk.w.proposed_changes(&id).unwrap().changes.remove(0);
+    let (before, after) = (change.before.unwrap(), change.after.unwrap());
+    assert!(before.starts_with("␣word") && after.starts_with("word"));
+}
+
+#[test]
+fn new_marks_on_a_long_paragraph_change_only_its_marks() {
+    let text = format!("Start {}end.", "word ".repeat(2_000));
+    let mut desk = Desk::new(&text, Template::CanEdit);
+    let id = paragraphs(&mut desk).remove(0).id;
+    let (version, _) = desk.read();
+    desk.edit(&version, &[("Start", "**Start"), ("end.", "end.**")])
+        .unwrap();
+    let after = paragraphs(&mut desk);
+    assert_eq!((after.len(), &after[0].id), (1, &id));
+    assert_eq!(after[0].text(), text);
+    assert!(
+        after[0]
+            .runs
+            .iter()
+            .all(|run| run.marks == [TextMark::Bold])
+    );
 }

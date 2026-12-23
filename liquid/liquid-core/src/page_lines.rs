@@ -1,43 +1,42 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::ops::Range;
 
 use crate::markdown::{self, Item, Line, Placed};
 use crate::page_edit::{Newer, PassageError, inexact, inserted, named, refused, width};
 use crate::page_sheet::{Kept, Sheet};
-use crate::section::{SectionEdit, VALUE, shown_text};
+use crate::page_values::VALUE_STAYS;
+use crate::section::{MAX_INDENT, SectionEdit, VALUE, shown_text};
 use crate::section_value::MAX_VALUES;
 use crate::{Error, TextMark, TextStyle};
 
-const VALUE_STAYS: &str = "A calculated value in the text stays as it is. Give a passage without \
-     it, or move its whole paragraph without changing it.";
-
 #[derive(Clone)]
-struct Landing {
-    text: Range<usize>,
-    from: Option<usize>,
-    mark: TextMark,
+pub(crate) struct Landing {
+    pub(crate) text: Range<usize>,
+    pub(crate) from: Option<usize>,
+    pub(crate) mark: TextMark,
 }
 
-struct Held {
-    paragraph: usize,
-    text: Range<usize>,
-    mark: TextMark,
-    lands: bool,
+pub(crate) struct Held {
+    pub(crate) paragraph: usize,
+    pub(crate) text: Range<usize>,
+    pub(crate) source: Range<usize>,
+    pub(crate) mark: TextMark,
+    pub(crate) lands: bool,
 }
 
 #[derive(PartialEq)]
-struct Token {
-    ch: char,
-    value: Option<TextMark>,
-    marks: Vec<TextMark>,
-    from: Option<usize>,
+pub(crate) struct Token {
+    pub(crate) ch: char,
+    pub(crate) value: Option<TextMark>,
+    pub(crate) marks: Vec<TextMark>,
+    pub(crate) from: Option<usize>,
 }
 
-struct Stored {
-    token: Token,
-    at: usize,
-    width: usize,
-    text: Range<usize>,
+pub(crate) struct Stored {
+    pub(crate) token: Token,
+    pub(crate) at: usize,
+    pub(crate) width: usize,
+    pub(crate) text: Range<usize>,
 }
 
 pub(crate) struct Laid<'a> {
@@ -46,16 +45,18 @@ pub(crate) struct Laid<'a> {
     pub(crate) total: usize,
     pub(crate) filled: Vec<usize>,
     pub(crate) sources: Vec<Option<usize>>,
-    read: Vec<Placed>,
-    after: Vec<Placed>,
-    kept: Kept,
-    outside: Vec<bool>,
-    values: Vec<Held>,
-    landings: Vec<Vec<Landing>>,
-    moved: HashSet<usize>,
+    pub(crate) read: Vec<Placed>,
+    pub(crate) after: Vec<Placed>,
+    pub(crate) kept: Kept,
+    pub(crate) outside: Vec<bool>,
+    pub(crate) values: Vec<Held>,
+    pub(crate) landings: Vec<Vec<Landing>>,
+    pub(crate) moved: HashSet<usize>,
+    pub(crate) carried: HashSet<usize>,
+    pub(crate) levels: Vec<u8>,
 }
 
-fn calculated(marks: &[TextMark]) -> Option<&TextMark> {
+pub(crate) fn calculated(marks: &[TextMark]) -> Option<&TextMark> {
     let value = |mark: &&TextMark| matches!(mark, TextMark::Value { .. });
     marks.iter().find(value)
 }
@@ -67,7 +68,7 @@ fn listed(style: TextStyle) -> bool {
     )
 }
 
-fn line(placed: &Placed) -> Option<&Line> {
+pub(crate) fn line(placed: &Placed) -> Option<&Line> {
     match &placed.item {
         Item::Line(line) => Some(line),
         _ => None,
@@ -102,37 +103,6 @@ fn marks_at(runs: &[(usize, Vec<TextMark>)], at: usize) -> Vec<TextMark> {
         .unwrap_or_default()
 }
 
-#[derive(PartialEq, Eq, Hash)]
-struct Seen<'a> {
-    text: &'a str,
-    before: Option<char>,
-    after: Option<char>,
-}
-
-impl<'a> Seen<'a> {
-    fn at(line: &'a str, at: &Range<usize>) -> Self {
-        Self {
-            text: &line[at.clone()],
-            before: line[..at.start].chars().next_back(),
-            after: line[at.end..].chars().next(),
-        }
-    }
-
-    fn stands_in(&self, text: &str, at: &Range<usize>) -> bool {
-        let one_word = |a: Option<char>, b: Option<char>| match (a, b) {
-            (Some(a), Some(b)) => {
-                a.is_numeric() && b.is_numeric() || a.is_alphabetic() && b.is_alphabetic()
-            }
-            _ => false,
-        };
-        let there = Seen::at(text, at);
-        let first = self.text.chars().next();
-        let last = self.text.chars().next_back();
-        (there.before == self.before || !one_word(there.before, first))
-            && (there.after == self.after || !one_word(last, there.after))
-    }
-}
-
 impl<'a> Laid<'a> {
     pub(crate) fn new(sheet: &'a Sheet) -> Result<Self, Error> {
         let paragraphs = &sheet.paragraphs;
@@ -150,7 +120,7 @@ impl<'a> Laid<'a> {
         if read.len() != filled.len() || !read.iter().all(|placed| line(placed).is_some()) {
             return inexact();
         }
-        let after = markdown::text_items(&sheet.text);
+        let after = markdown::text_items(sheet.text.trim_end_matches('\n'));
         let mut laid = Self {
             sheet,
             starts,
@@ -164,6 +134,8 @@ impl<'a> Laid<'a> {
             kept: sheet.kept(),
             values: Vec::new(),
             moved: HashSet::new(),
+            carried: HashSet::new(),
+            levels: Vec::new(),
         };
         laid.keep_outside()?;
         laid.land_values()?;
@@ -171,7 +143,7 @@ impl<'a> Laid<'a> {
         Ok(laid)
     }
 
-    fn source(&self) -> &str {
+    pub(crate) fn source(&self) -> &str {
         self.sheet.read.as_deref().unwrap_or_default()
     }
 
@@ -216,7 +188,7 @@ impl<'a> Laid<'a> {
         Ok(())
     }
 
-    fn stored(&self, old: usize) -> Result<Vec<Stored>, Error> {
+    pub(crate) fn stored(&self, old: usize) -> Result<Vec<Stored>, Error> {
         let index = self.filled[old];
         let (legible, stored) = (&self.sheet.paragraphs[index], &self.sheet.stored[index]);
         let Some(line) = line(&self.read[old]) else {
@@ -297,6 +269,7 @@ impl<'a> Laid<'a> {
                 self.values.push(Held {
                     paragraph: old,
                     text,
+                    source,
                     mark,
                     lands: now.is_some(),
                 });
@@ -395,11 +368,11 @@ impl<'a> Laid<'a> {
         }
     }
 
-    fn used(&self, old: usize) -> bool {
+    pub(crate) fn used(&self, old: usize) -> bool {
         self.outside[old] || self.moved.contains(&old)
     }
 
-    fn follow_place(&mut self) {
+    pub(crate) fn follow_place(&mut self) {
         let mut free = 0;
         for new in 0..self.after.len() {
             if let Some(old) = self.sources[new] {
@@ -413,40 +386,19 @@ impl<'a> Laid<'a> {
         }
     }
 
-    fn is_fresh(&self, new: usize, at: &Range<usize>) -> bool {
+    pub(crate) fn is_fresh(&self, new: usize, at: &Range<usize>) -> bool {
         let placed = &self.after[new];
         let source = |at| placed.source_of(at).and_then(|at| self.kept.back(at));
         let lands = |landed: &Landing| landed.text.start < at.end && at.start < landed.text.end;
         at.clone().any(|at| source(at).is_none()) && !self.landings[new].iter().any(lands)
     }
 
-    fn freezes(&self, seen: &Seen) -> bool {
-        (0..self.after.len()).any(|new| {
-            let placed = &self.after[new];
-            if !self.sheet.is_new(&placed.at) {
-                return false;
-            }
-            match line(placed) {
-                Some(line) => {
-                    let text = line.text();
-                    let mut found = text.match_indices(seen.text);
-                    found.any(|(at, _)| {
-                        let at = at..at + seen.text.len();
-                        seen.stands_in(&text, &at) && self.is_fresh(new, &at)
-                    })
-                }
-                None => writes(self.sheet, &placed.at, seen),
-            }
-        })
-    }
-
     pub(crate) fn newer(&self, newer: &Newer) -> Option<PassageError> {
-        let mut same = self.outside.clone();
+        let mut same = vec![false; self.read.len()];
         for (new, source) in self.sources.iter().enumerate() {
-            if let Some(old) = *source
-                && self.stays(old, new)
-            {
-                same[old] = true;
+            if let Some(old) = *source {
+                let stays = self.outside[old] || self.stays(old, new);
+                same[old] = stays && self.levels[new] == self.level_of(old);
             }
         }
         let id = |old: usize| self.sheet.paragraphs[self.filled[old]].id.as_str();
@@ -528,50 +480,62 @@ impl<'a> Laid<'a> {
     }
 
     pub(crate) fn item(&self, new: usize) -> Item {
-        let item = self.after[new].item.clone();
-        match item {
-            Item::Line(line) if !self.landings[new].is_empty() => {
-                let runs = runs_of(&self.written(new));
-                Item::Line(Line { runs, ..line })
+        match self.after[new].item.clone() {
+            Item::Line(mut line) => {
+                if !self.landings[new].is_empty() {
+                    line.runs = runs_of(&self.written(new));
+                }
+                line.indent = self.levels[new];
+                Item::Line(line)
             }
             item => item,
         }
     }
 
     pub(crate) fn rewritten(&self, old: usize, new: usize) -> Result<Vec<SectionEdit>, Error> {
-        if self.outside[old] {
-            return Ok(Vec::new());
-        }
         let at = self.starts[self.filled[old]];
+        let level = self.levels[new];
+        let level = (level != self.level_of(old)).then_some(SectionEdit::Indent { at, level });
+        if self.outside[old] {
+            return Ok(level.into_iter().collect());
+        }
         let mut edits = Vec::new();
         let runs = |placed: &'_ Placed| line(placed).map(|line| line.runs.clone());
         let landed = &self.landings[new];
         if runs(&self.read[old]) != runs(&self.after[new]) || !landed.is_empty() {
             edits = self.typed(old, new)?;
         }
-        let (style, level) = self.reshaped(old, new);
+        let style = self.reshaped(old, new).0;
         edits.extend(style.map(|style| SectionEdit::Style { at, style }));
-        edits.extend(level.map(|level| SectionEdit::Indent { at, level }));
+        edits.extend(level);
         Ok(edits)
     }
 
     fn typed(&self, old: usize, new: usize) -> Result<Vec<SectionEdit>, Error> {
         let (stored, written) = (self.stored(old)?, self.written(new));
         let mut hunks: Vec<(Range<usize>, Range<usize>)> = Vec::new();
-        let (mut was, mut now) = (0, 0);
+        let (mut was, mut now, mut next) = (0, 0, 0);
         for (index, token) in written.iter().enumerate() {
             let Some(from) = token.from else {
                 continue;
             };
-            let next = stored[was..].iter();
-            let mut next = next.take_while(|known| known.token.from.is_none_or(|at| at <= from));
-            let Some(skipped) = next.position(|known| known.token == *token) else {
+            let above = |known: &Stored| known.token.from.is_none_or(|at| at < from);
+            while stored.get(next).is_some_and(above) {
+                next += 1;
+            }
+            let mut same = stored[next..].iter();
+            let mut same = same
+                .by_ref()
+                .take_while(|known| known.token.from == Some(from));
+            let Some(found) = same.position(|known| known.token == *token) else {
                 continue;
             };
-            if skipped > 0 || index > now {
-                hunks.push((was..was + skipped, now..index));
+            next += found;
+            if next > was || index > now {
+                hunks.push((was..next, now..index));
             }
-            (was, now) = (was + skipped + 1, index + 1);
+            next += 1;
+            (was, now) = (next, index + 1);
         }
         hunks.push((was..stored.len(), now..written.len()));
         let start = self.starts[self.filled[old]] + 1;
@@ -602,12 +566,93 @@ impl<'a> Laid<'a> {
         }
     }
 
-    pub(crate) fn blank_end(&self) -> Option<usize> {
+    pub(crate) fn blank_end(&self, newer: &Newer) -> Option<usize> {
         let last = self.filled.last().map_or(0, |last| last + 1);
-        (last + 1 == self.starts.len()).then(|| self.starts[last])
+        let blank = self.sheet.paragraphs.get(last)?;
+        let same = !newer.paragraphs.contains(blank.id.as_str());
+        (same && last + 1 == self.starts.len()).then(|| self.starts[last])
     }
 
-    fn check_count(&self) -> Result<(), Error> {
+    fn level_of(&self, old: usize) -> u8 {
+        self.sheet.paragraphs[self.filled[old]].indent
+    }
+
+    fn kept_level(&self, new: usize) -> Option<u8> {
+        let old = self.sources[new]?;
+        let (was, now) = (line(&self.read[old])?, line(&self.after[new])?);
+        let same = listed(was.style) == listed(now.style) && was.indent == now.indent;
+        let marked = listed(was.style) && listed(now.style) && self.same_marker(old, new);
+        (self.outside[old] || same || marked).then(|| self.level_of(old))
+    }
+
+    pub(crate) fn settle_levels(&mut self) {
+        let mut open: Vec<(u8, usize)> = Vec::new();
+        let mut levels = Vec::with_capacity(self.after.len());
+        for (new, placed) in self.after.iter().enumerate() {
+            let kept = self.kept_level(new);
+            let Some(line) = line(placed).filter(|line| listed(line.style)) else {
+                open.clear();
+                let level = line(placed).map_or(0, |line| line.indent);
+                levels.push(kept.unwrap_or(level));
+                continue;
+            };
+            let depth = usize::from(line.indent);
+            let fits = |level: &u8| {
+                let above = open.partition_point(|(open, _)| open < level);
+                let parent = above.checked_sub(1).map(|parent| open[parent].1);
+                open.is_empty()
+                    || above == depth
+                    || parent.is_some_and(|parent| self.keeps_parent(new, parent))
+            };
+            let level = kept.filter(fits).unwrap_or_else(|| {
+                let sibling = open.get(depth).map(|(level, _)| *level);
+                sibling.unwrap_or_else(|| match open.last() {
+                    Some((parent, _)) => (parent + 1).min(MAX_INDENT),
+                    None => self.level_above(new, line.indent),
+                })
+            });
+            open.retain(|(open, _)| *open < level);
+            open.push((level, new));
+            levels.push(level);
+        }
+        self.levels = levels;
+    }
+
+    fn keeps_parent(&self, new: usize, parent: usize) -> bool {
+        let first = self.first_kept(parent);
+        let (Some(old), Some(parent)) = (self.sources[new], self.sources[parent]) else {
+            return false;
+        };
+        if first.is_some_and(|first| !self.read[parent].at.contains(&first)) {
+            return false;
+        }
+        let is_listed = |old: &usize| line(&self.read[*old]).is_some_and(|line| listed(line.style));
+        let mut above = (0..old).rev().take_while(is_listed);
+        above.find(|above| self.level_of(*above) < self.level_of(old)) == Some(parent)
+    }
+
+    fn first_kept(&self, new: usize) -> Option<usize> {
+        let placed = &self.after[new];
+        let text = line(placed)?.text();
+        let mut places = text.char_indices();
+        places.find_map(|(at, _)| self.kept.back(placed.source_of(at)?))
+    }
+
+    fn level_above(&self, new: usize, shown: u8) -> u8 {
+        let below = self.after.iter().enumerate().skip(new + 1);
+        let below = below.map_while(|(next, placed)| {
+            let line = line(placed).filter(|line| listed(line.style))?;
+            Some((line.indent, self.kept_level(next)))
+        });
+        let kept = below
+            .filter_map(|(shown, level)| Some((shown, level?)))
+            .next();
+        kept.map_or(shown, |(below, level)| {
+            (level + shown).saturating_sub(below)
+        })
+    }
+
+    pub(crate) fn check_count(&self) -> Result<(), Error> {
         let count = |index: usize| {
             let runs = self.sheet.stored[index].runs.iter();
             let values = runs.filter(|run| calculated(&run.marks).is_some());
@@ -636,145 +681,4 @@ fn runs_of(tokens: &[Token]) -> Vec<(String, Vec<TextMark>)> {
         }
     }
     runs
-}
-
-fn writes(sheet: &Sheet, at: &Range<usize>, seen: &Seen) -> bool {
-    let text = &sheet.text[at.clone()];
-    text.match_indices(seen.text).any(|(start, _)| {
-        let found = at.start + start..at.start + start + seen.text.len();
-        seen.stands_in(&sheet.text, &found) && sheet.is_new(&found)
-    })
-}
-
-struct Gone {
-    sheet: usize,
-    paragraph: usize,
-}
-
-fn gone_with_values(laid: &[Laid]) -> Vec<(String, Vec<Gone>)> {
-    let mut found: Vec<(String, Vec<Gone>)> = Vec::new();
-    let mut places: HashMap<String, usize> = HashMap::new();
-    for (sheet, laid) in laid.iter().enumerate() {
-        let open = laid.values.iter().filter(|held| !held.lands);
-        let mut open: Vec<usize> = open.map(|held| held.paragraph).collect();
-        open.dedup();
-        for paragraph in open {
-            if laid.used(paragraph) {
-                continue;
-            }
-            let text = line(&laid.read[paragraph]).map(Line::text);
-            let text = text.unwrap_or_default().trim_end().to_owned();
-            let place = *places.entry(text.clone()).or_insert_with(|| {
-                found.push((text, Vec::new()));
-                found.len() - 1
-            });
-            found[place].1.push(Gone { sheet, paragraph });
-        }
-    }
-    found
-}
-
-fn values_of<'a>(laid: &'a [Laid], gone: &'a Gone) -> impl Iterator<Item = &'a Held> {
-    let values = &laid[gone.sheet].values;
-    let first = values.partition_point(|held| held.paragraph < gone.paragraph);
-    let same = |held: &&Held| held.paragraph == gone.paragraph;
-    values[first..].iter().take_while(same)
-}
-
-pub(crate) fn move_values(laid: &mut [Laid]) -> Result<(), Error> {
-    let gone = gone_with_values(laid);
-    let mut new_lines: Vec<(usize, usize, String)> = Vec::new();
-    if !gone.is_empty() {
-        for (sheet, laid) in laid.iter().enumerate() {
-            for (new, placed) in laid.after.iter().enumerate() {
-                if let Some(line) = line(placed).filter(|_| laid.sheet.is_new(&placed.at)) {
-                    new_lines.push((sheet, new, line.text()));
-                }
-            }
-        }
-    }
-    let mut whole: HashMap<&str, Vec<(usize, usize, usize)>> = HashMap::new();
-    for (sheet, new, text) in &new_lines {
-        let places = whole.entry(text.trim_end()).or_default();
-        places.push((*sheet, *new, 0));
-    }
-    for (text, gone) in &gone {
-        let fresh = |laid: &[Laid], (sheet, new, start): &(usize, usize, usize)| {
-            values_of(laid, &gone[0]).all(|held| {
-                let at = start + held.text.start..start + held.text.end;
-                laid[*sheet].is_fresh(*new, &at)
-            })
-        };
-        let mut places = whole.get(text.as_str()).cloned().unwrap_or_default();
-        places.retain(|place| fresh(laid, place));
-        let values: usize = values_of(laid, &gone[0]).map(|held| held.text.len()).sum();
-        if places.is_empty() && text.len() > values {
-            let whole = Seen::at(text, &(0..text.len()));
-            for (sheet, new, line) in &new_lines {
-                let found = line.match_indices(text.as_str());
-                let found = found.filter(|(at, _)| whole.stands_in(line, &(*at..at + text.len())));
-                places.extend(found.map(|(at, _)| (*sheet, *new, at)));
-            }
-            places.retain(|place| fresh(laid, place));
-        }
-        if places.is_empty() {
-            continue;
-        }
-        let marks = |gone: &Gone| -> Vec<TextMark> {
-            values_of(laid, gone)
-                .map(|held| held.mark.clone())
-                .collect()
-        };
-        let first = marks(&gone[0]);
-        if places.len() != gone.len() || !gone.iter().all(|gone| marks(gone) == first) {
-            return refused(VALUE_STAYS);
-        }
-        for (gone, (sheet, new, start)) in gone.iter().zip(places) {
-            let values = values_of(laid, gone).map(|held| Landing {
-                text: start + held.text.start..start + held.text.end,
-                from: None,
-                mark: held.mark.clone(),
-            });
-            let values: Vec<Landing> = values.collect();
-            let landings = &mut laid[sheet].landings[new];
-            landings.extend(values);
-            landings.sort_by_key(|landed| landed.text.start);
-            let from = &mut laid[gone.sheet];
-            from.moved.insert(gone.paragraph);
-            for held in &mut from.values {
-                held.lands |= held.paragraph == gone.paragraph;
-            }
-        }
-    }
-    laid.iter_mut().for_each(Laid::follow_place);
-    Ok(())
-}
-
-pub(crate) fn check_values(laid: &[Laid], sources: &[&Sheet]) -> Result<(), Error> {
-    let texts = laid.iter().map(|laid| {
-        let gone = laid.values.iter().filter(|held| !held.lands);
-        let mut gone: Vec<usize> = gone.map(|held| held.paragraph).collect();
-        gone.dedup();
-        let text = |old: usize| line(&laid.read[old]).map(Line::text).unwrap_or_default();
-        gone.into_iter().map(|old| (old, text(old))).collect()
-    });
-    let texts: Vec<HashMap<usize, String>> = texts.collect();
-    let mut gone: HashSet<Seen> = HashSet::new();
-    for (laid, texts) in laid.iter().zip(&texts) {
-        laid.check_count()?;
-        for held in laid.values.iter().filter(|held| !held.lands) {
-            if laid.used(held.paragraph) {
-                return refused(VALUE_STAYS);
-            }
-            gone.insert(Seen::at(&texts[&held.paragraph], &held.text));
-        }
-    }
-    let frozen = gone.iter().any(|seen| {
-        let written = |sheet: &&Sheet| writes(sheet, &(0..sheet.text.len()), seen);
-        laid.iter().any(|laid| laid.freezes(seen)) || sources.iter().any(written)
-    });
-    if frozen {
-        return refused(VALUE_STAYS);
-    }
-    Ok(())
 }

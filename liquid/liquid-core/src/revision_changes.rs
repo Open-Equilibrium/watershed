@@ -393,7 +393,7 @@ fn replaced(passage: &Passage) -> ObjectChange {
     let same = old.chars().zip(new.chars());
     let same = same.take_while(|(old, new)| old == new).count();
     let skipped = if same < LIMIT / 2 { 0 } else { same - CONTEXT };
-    let text = |text: &str| {
+    let text = |text: &str, skipped: usize, spaces: bool| {
         if text.is_empty() || !spaces && text.trim().is_empty() {
             return None;
         }
@@ -406,7 +406,11 @@ fn replaced(passage: &Passage) -> ObjectChange {
         let lead = if skipped > 0 { "…" } else { "" };
         Some(format!("{lead}{}", clip(shown)))
     };
-    let (before, after) = (text(old), text(new));
+    let both = |skipped, spaces| (text(old, skipped, spaces), text(new, skipped, spaces));
+    let (mut before, mut after) = both(skipped, spaces);
+    if before == after {
+        (before, after) = both(same.saturating_sub(CONTEXT), true);
+    }
     let shown = after.as_ref().or(before.as_ref()).cloned();
     ObjectChange {
         kind: "Text".into(),

@@ -53,9 +53,9 @@ fn local(url: &str) -> bool {
 }
 
 pub(crate) fn front_matter(text: &str) -> Option<usize> {
-    let rest = text.strip_prefix("---\n")?;
-    let mut at = 4;
-    for line in rest.split_inclusive('\n') {
+    let opened = ["---\n", "---\r\n"];
+    let mut at = opened.iter().find(|open| text.starts_with(*open))?.len();
+    for line in text[at..].split_inclusive('\n') {
         at += line.len();
         if line.trim_end() == "---" {
             return Some(at);
@@ -65,7 +65,7 @@ pub(crate) fn front_matter(text: &str) -> Option<usize> {
 }
 
 fn raw_lines(source: &str) -> Line {
-    Line::plain(source.trim_end_matches('\n'))
+    Line::plain(source.replace("\r\n", "\n").trim_end_matches('\n'))
 }
 
 pub fn images(text: &str) -> Vec<String> {
@@ -85,6 +85,7 @@ pub(crate) struct Reader {
     chat: bool,
     marked: bool,
     skipping: usize,
+    placed: bool,
     at: Range<usize>,
     pub(crate) items: Vec<Item>,
     spans: Vec<(Range<usize>, Vec<Part>)>,
@@ -149,9 +150,11 @@ impl Reader {
     }
 
     fn add(&mut self, item: Item) {
-        let span = self.span.take().unwrap_or_else(|| self.at.clone());
-        let parts = std::mem::take(&mut self.parts);
-        self.spans.push((span, parts));
+        if self.placed {
+            let span = self.span.take().unwrap_or_else(|| self.at.clone());
+            let parts = std::mem::take(&mut self.parts);
+            self.spans.push((span, parts));
+        }
         self.items.push(item);
     }
 
@@ -195,13 +198,15 @@ impl Reader {
             return;
         }
         self.open();
-        let start = self.span.as_ref().map_or(self.at.start, |span| span.start);
-        self.span = Some(start..self.at.end);
-        let end = self.parts.last().map_or(0, |part| part.text.end);
-        self.parts.push(Part {
-            text: end..end + text.len(),
-            at: self.at.clone(),
-        });
+        if self.placed {
+            let start = self.span.as_ref().map_or(self.at.start, |span| span.start);
+            self.span = Some(start..self.at.end);
+            let end = self.parts.last().map_or(0, |part| part.text.end);
+            self.parts.push(Part {
+                text: end..end + text.len(),
+                at: self.at.clone(),
+            });
+        }
         let mut marks = self.marks.clone();
         marks.extend(extra);
         let line = self.line.as_mut().expect("an open line");
@@ -215,12 +220,14 @@ impl Reader {
         self.close();
         let mut line = raw_lines(source);
         line.style = self.style();
-        self.parts = vec![Part {
-            text: 0..line.text().len(),
-            at: self.at.clone(),
-        }];
+        if self.placed {
+            self.parts = vec![Part {
+                text: 0..line.text().len(),
+                at: self.at.clone(),
+            }];
+            self.span = Some(self.at.clone());
+        }
         self.line = Some(line);
-        self.span = Some(self.at.clone());
         self.close();
     }
 }
@@ -246,8 +253,7 @@ impl Placed {
         let next = self.parts.partition_point(|part| part.text.end <= text);
         let part = self.parts.get(next)?;
         let inside = text.checked_sub(part.text.start)?;
-        let last = part.at.len().checked_sub(1)?;
-        Some(part.at.start + inside.min(last))
+        (part.at.len() == part.text.len()).then_some(part.at.start + inside)
     }
 
     pub(crate) fn text_from(&self, source: usize) -> Option<usize> {
@@ -259,7 +265,11 @@ impl Placed {
 }
 
 pub(crate) fn text_items(text: &str) -> Vec<Placed> {
-    let Reader { items, spans, .. } = read_exact(text, Reader::default());
+    let reader = Reader {
+        placed: true,
+        ..Reader::default()
+    };
+    let Reader { items, spans, .. } = read_exact(text, reader);
     let items = items.into_iter().zip(spans);
     let items = items.map(|(item, (at, mut parts))| {
         let item = without_image(item);
@@ -267,8 +277,9 @@ pub(crate) fn text_items(text: &str) -> Vec<Placed> {
             let shown = line.text();
             for part in &mut parts {
                 let shown = &shown[part.text.clone()];
-                if let Some(start) = text[part.at.clone()].find(shown) {
-                    let start = part.at.start + start;
+                let source = &text[part.at.clone()];
+                let inside = source.find(shown).or_else(|| code_inside(source, shown));
+                if let Some(start) = inside.map(|start| part.at.start + start) {
                     part.at = start..start + shown.len();
                 }
             }
@@ -276,6 +287,17 @@ pub(crate) fn text_items(text: &str) -> Vec<Placed> {
         Placed { item, at, parts }
     });
     items.collect()
+}
+
+fn code_inside(source: &str, shown: &str) -> Option<usize> {
+    let fence = source.len() - source.trim_start_matches('`').len();
+    let inside = source.get(fence..source.len().checked_sub(fence)?)?;
+    let pad = (inside.len().checked_sub(shown.len())?) / 2;
+    let same = |(a, b): (u8, u8)| a == b || a == b'\n' && b == b' ';
+    let shows =
+        |inside: &str| inside.len() == shown.len() && inside.bytes().zip(shown.bytes()).all(same);
+    let inside = inside.get(pad..inside.len() - pad)?;
+    (fence > 0 && pad < 2 && shows(inside)).then_some(fence + pad)
 }
 
 fn without_image(item: Item) -> Item {
@@ -853,4 +875,15 @@ pub fn write(title: Option<&str>, items: &[Item], link: &dyn Fn(&str) -> String)
     let mut out = out.trim_start_matches('\n').to_string();
     out.push('\n');
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Reader, read_all};
+
+    #[test]
+    fn only_placed_text_remembers_where_it_stood() {
+        let Reader { spans, parts, .. } = read_all("One `two`\nthree\n\n- four", Reader::default());
+        assert!(spans.is_empty() && parts.is_empty());
+    }
 }

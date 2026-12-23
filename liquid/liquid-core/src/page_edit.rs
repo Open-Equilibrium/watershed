@@ -5,8 +5,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::markdown::{self, Item, Line};
 use crate::order::Order;
-use crate::page_lines::{self, Laid};
-use crate::page_sheet::{MANY, Sheet, place_of};
+use crate::page_lines::Laid;
+use crate::page_sheet::{MANY, Sheet, place_of, places_of};
+use crate::page_values;
 use crate::section::{self, SectionEdit};
 use crate::store::Store;
 use crate::workspace::Written;
@@ -169,6 +170,20 @@ fn spliced(old: &str, new: &str) -> Option<(usize, usize, String)> {
     (gone != put).then(|| (width(&text(&before[..head])), width(&gone), put))
 }
 
+pub(crate) fn each_stands_once(mut read: String, passages: &[Passage]) -> Result<(), Error> {
+    for passage in passages.iter().filter(|passage| !passage.old.is_empty()) {
+        let old = passage.old.replace("\r\n", "\n");
+        match places_of(&read, &old) {
+            (0, _) => {}
+            (1, at) => {
+                read.replace_range(at..at + old.len(), &passage.new.replace("\r\n", "\n"));
+            }
+            (count, _) => return Err(Error::Passage(PassageError::Several(named(&old), count))),
+        }
+    }
+    Ok(())
+}
+
 impl<S: Store> Workspace<S> {
     pub(crate) fn newer_than(&mut self, page: &PageId, read: &ActionId) -> Result<Newer, Error> {
         let unread = |_| Error::Passage(PassageError::Unread);
@@ -292,6 +307,12 @@ impl<S: Store> Workspace<S> {
         }
         let newer = self.newer_than(page, read)?;
         let mut sheets = self.sheets(page, hidden)?;
+        let mut above = markdown::write(Some(&self.title_as_read(page)?), &[], &|url| url.into());
+        above.push_str(if self.row_of(page)?.is_some() {
+            "\n\0\n\n"
+        } else {
+            "\n"
+        });
         for passage in passages {
             let old = passage.old.replace("\r\n", "\n");
             let new = passage.new.replace("\r\n", "\n");
@@ -304,7 +325,7 @@ impl<S: Store> Workspace<S> {
                 }
                 continue;
             }
-            let (index, at) = place_of(&sheets, &old)?;
+            let (index, at) = place_of(&above, &sheets, &old)?;
             sheets[index].replace(at, &new);
         }
         self.write_sheets(page, &sheets, &newer)
@@ -328,15 +349,15 @@ impl<S: Store> Workspace<S> {
         }
         let laid = lines.into_iter().map(Laid::new);
         let mut laid = laid.collect::<Result<Vec<_>, _>>()?;
-        page_lines::move_values(&mut laid)?;
+        page_values::move_values(&mut laid)?;
         if let Some(error) = laid.iter().find_map(|laid| laid.newer(newer)) {
             return Err(Error::Passage(error));
         }
-        page_lines::check_values(&laid, &sources)?;
+        page_values::check_values(&laid, &sources)?;
         let mut written = Written::views(page);
         for laid in &laid {
             match &laid.sheet.view {
-                Some(view) => self.edit_lines(page, view, laid, &mut written)?,
+                Some(view) => self.edit_lines((page, view), laid, newer, &mut written)?,
                 None => {
                     let items = (0..laid.items()).map(|new| laid.item(new)).collect();
                     let last = self.views(page, 0, usize::MAX)?.pop();
@@ -346,7 +367,7 @@ impl<S: Store> Workspace<S> {
         }
         for sheet in sources {
             if let Some(view) = &sheet.view {
-                self.edit_source(page, view, &sheet.text, &mut written)?;
+                self.edit_source((page, view), sheet, &mut written)?;
             }
         }
         Ok(written)
@@ -372,9 +393,8 @@ impl<S: Store> Workspace<S> {
 
     fn edit_source(
         &mut self,
-        page: &PageId,
-        view: &View,
-        changed: &str,
+        (page, view): (&PageId, &View),
+        sheet: &Sheet,
         written: &mut Written,
     ) -> Result<(), Error> {
         let code = self.code(page, &view.block)?;
@@ -382,10 +402,13 @@ impl<S: Store> Workspace<S> {
             Some(code) => (code.text, Some(code.language)),
             None => (self.math(page, &view.block)?.ok_or(Error::NotFound)?, None),
         };
-        let mut items = markdown::parse(changed);
+        let only_inside = "A passage in a code or math Block changes only what is inside.";
+        let mut items = markdown::parse(&sheet.text);
+        let mut changes = false;
         let text = match (items.pop(), items.is_empty(), language) {
             (Some(Item::Code { language: to, text }), true, Some(from)) => {
                 if to != from {
+                    changes = true;
                     let language = Mutation::SetCodeLanguage {
                         page: page.clone(),
                         block: view.block.clone(),
@@ -396,9 +419,13 @@ impl<S: Store> Workspace<S> {
                 text
             }
             (Some(Item::Math(text)), true, None) => text,
-            _ => return refused("A passage in a code or math Block changes only what is inside."),
+            _ => return refused(only_inside),
         };
-        if let Some((at, delete, insert)) = spliced(&now, &text) {
+        let edit = spliced(&now, &text);
+        if edit.is_none() && !changes && sheet.read.as_ref() != Some(&sheet.text) {
+            return refused(only_inside);
+        }
+        if let Some((at, delete, insert)) = edit {
             let edit = Mutation::EditText {
                 page: page.clone(),
                 block: view.block.clone(),
@@ -413,9 +440,9 @@ impl<S: Store> Workspace<S> {
 
     fn edit_lines(
         &mut self,
-        page: &PageId,
-        view: &View,
+        (page, view): (&PageId, &View),
         laid: &Laid,
+        newer: &Newer,
         written: &mut Written,
     ) -> Result<(), Error> {
         let sources = &laid.sources;
@@ -431,7 +458,7 @@ impl<S: Store> Workspace<S> {
                 at: laid.end_of(open),
                 first: above.is_none(),
                 last: open == laid.filled.len(),
-                blank: laid.blank_end().filter(|_| open == laid.filled.len()),
+                blank: laid.blank_end(newer).filter(|_| open == laid.filled.len()),
             };
             self.add_items(page, view, &place, &added, &mut edits, written)?;
             for at in laid.filled[first..open].iter().copied().rev() {
