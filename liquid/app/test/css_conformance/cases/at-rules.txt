@@ -63,3 +63,64 @@
 .c { --wide: 60px; }
 ---
 <div className="page"><div className="a"><div className="x" /></div><div className="b"><div className="x" /></div><div className="c"><div className="x" /></div></div>
+
+=== layer-order widths=400,240
+.page > div { height: 5px; }
+@supports (color: nothing) { @layer a2, a1; }
+@layer a1, a2;
+@layer a2 { .a { width: 20px; } }
+@layer a1 { .a { width: 30px; } }
+@media (max-width: 300px) { @layer b2, b1; }
+@layer b1, b2;
+@layer b2 { .b { width: 20px; } }
+@layer b1 { .b { width: 30px; } }
+@media (max-width: 300px) { @layer c.two, c.one; }
+@layer c { @layer one, two; }
+@layer c.two { .c { width: 20px; } }
+@layer c.one { .c { width: 30px; } }
+---
+<div className="page"><div className="a" /><div className="b" /><div className="c" /></div>
+
+=== conditional-keyframes widths=400,240 at=0,500
+.page > div { height: 5px; width: 10px; animation: 1s linear both; }
+@keyframes a { from, to { width: 20px; } }
+@media (max-width: 300px) { @keyframes a { from, to { width: 30px; } } }
+.a { animation-name: a !important; }
+@media (max-width: 300px) { @keyframes b { from, to { width: 40px; } } }
+.b { animation-name: b !important; }
+@keyframes c { from, to { width: 50px; } }
+@layer low { @keyframes c { from, to { width: 60px; } } }
+.c { animation-name: c !important; }
+@layer one, two;
+@layer two { @keyframes d { from, to { width: 70px; } } }
+@layer one { @keyframes d { from, to { width: 80px; } } }
+.d { animation-name: d !important; }
+@supports (color: nothing) { @keyframes a { from, to { width: 90px; } } }
+@container (min-width: 1px) { @keyframes e { from, to { width: 90px; } } }
+.e { animation-name: e !important; }
+---
+<div className="page"><div className="a" /><div className="b" /><div className="c" /><div className="d" /><div className="e" /></div>
+
+=== conditional-property widths=400,240
+@property --a { syntax: "<length>"; inherits: false; initial-value: 20px; }
+@media (max-width: 300px) { @property --a { syntax: "<length>"; inherits: false; initial-value: 30px; } }
+@media (max-width: 300px) { @property --b { syntax: "<length>"; inherits: false; initial-value: 40px; } }
+@property --c { syntax: "<length>"; inherits: false; initial-value: 50px; }
+@layer low { @property --c { syntax: "<length>"; inherits: false; initial-value: 60px; } }
+.page > div { height: 5px; width: 10px; }
+.page > .a { width: var(--a); }
+.page > .b { width: var(--b, 15px); }
+.page > .c { width: var(--c); }
+---
+<div className="page"><div className="a" /><div className="b" /><div className="c" /></div>
+
+=== conditional-font widths=400,240
+@media (max-width: 300px) { @font-face { font-family: Boxes; src: url("./Ahem.ttf"); size-adjust: 200%; } }
+@font-face { font-family: Boxes; src: url("./Ahem.ttf"); }
+@media (min-width: 300px) { @font-face { font-family: Boxes; src: url("./Ahem.ttf"); size-adjust: 50%; } }
+@font-face { font-family: Boxed; src: url("./Ahem.ttf"); }
+@layer low { @font-face { font-family: Boxed; src: url("./Ahem.ttf"); size-adjust: 200%; } }
+span { font-family: Boxes; }
+.c { font-family: Boxed; }
+---
+<div className="page"><p><span className="a">xxx</span></p><p><span className="c">xxx</span></p></div>

@@ -1,11 +1,11 @@
 use super::assets;
 use super::cascade::Around;
 use super::faces::Faces;
-use super::font_face::{Descriptors, Source};
+use super::font_face::Source;
 use super::media;
-use super::registered::Registered;
+use super::open::Defined;
 use super::selector::{Element, Generated, Key, Selector, Selectors};
-use super::sheet::{AGENT_PATH, Declaration, Gate, Ids, Keyframes, Rule, Sheet, parse};
+use super::sheet::{AGENT_PATH, Declaration, Gate, Ids, Rule, Sheet, parse};
 use super::variables::is_personal;
 use crate::AppError;
 use crate::error::build;
@@ -34,15 +34,12 @@ pub struct Match {
 #[derive(Debug, Default)]
 pub struct Styles {
     rules: Vec<(bool, Rule)>,
-    keyframes: Vec<Keyframes>,
-    pub fonts: Vec<Descriptors>,
+    pub defined: Defined,
     pub urls: Vec<(String, String)>,
     pub notes: Vec<String>,
     pub faces: Faces,
     index: HashMap<Key, Vec<(usize, usize)>>,
     stateful: Vec<(usize, Selectors, bool)>,
-    layers: Vec<u32>,
-    pub registered: BTreeMap<String, Registered>,
     pub contained: bool,
     pub personal: bool,
 }
@@ -55,11 +52,15 @@ impl Styles {
         for (path, source) in files {
             styles.add(false, parse(path, source, &mut ids)?);
         }
-        styles.layers = ids.layers.ranks();
-        let gates = styles.rules.iter().flat_map(|(_, rule)| &rule.gates);
+        styles.defined.layers = ids.layers;
+        let gates = styles.rules.iter().flat_map(|(_, rule)| &rule.terms.gates);
         let mut gates = gates.map(|gate| matches!(**gate, Gate::Container(_)));
         styles.contained = gates.any(|contained| contained);
-        let steps = styles.keyframes.iter().flat_map(|frames| &frames.steps);
+        let steps = styles
+            .defined
+            .keyframes
+            .iter()
+            .flat_map(|frames| &frames.steps);
         let mut steps = steps.flat_map(|(_, declarations)| declarations.iter());
         styles.personal = steps.any(|held| is_personal(&held.value));
         for (rule, (_, held)) in styles.rules.iter().enumerate() {
@@ -85,11 +86,12 @@ impl Styles {
     }
 
     pub fn learn(&mut self, files: &BTreeMap<String, String>) -> Result<(), AppError> {
-        for (index, font) in self.fonts.iter_mut().enumerate() {
+        for (index, font) in self.defined.fonts.iter_mut().enumerate() {
             for source in std::mem::take(&mut font.sources) {
                 match source {
                     Source::Local(family, weight, italic) => {
                         font.local = Some((family, weight, italic));
+                        font.file = None;
                     }
                     Source::File(name) => font.file = Some(name),
                 }
@@ -117,18 +119,11 @@ impl Styles {
     fn add(&mut self, agent: bool, sheet: Sheet) {
         self.rules
             .extend(sheet.rules.into_iter().map(|rule| (agent, rule)));
-        self.keyframes.extend(sheet.keyframes);
-        self.fonts.extend(sheet.fonts);
+        self.defined.keyframes.extend(sheet.defined.keyframes);
+        self.defined.fonts.extend(sheet.defined.fonts);
         self.urls.extend(sheet.urls);
         self.notes.extend(sheet.notes);
-        self.registered.extend(sheet.registered);
-    }
-
-    pub fn keyframes(&self, name: &str) -> Option<&Keyframes> {
-        self.keyframes
-            .iter()
-            .rev()
-            .find(|frames| frames.name == name)
+        self.defined.registered.extend(sheet.defined.registered);
     }
 
     fn selector(&self, (rule, selector): (usize, usize)) -> &Selector {
@@ -181,14 +176,14 @@ impl Styles {
                     container.holds(around.containers)
                 }
             };
-            element.spend(rule.gates.len() + rule.declarations.len());
+            element.spend(rule.terms.gates.len() + rule.declarations.len());
             element.blame(|| rule.place());
-            if rule.gates.iter().all(open) {
+            if rule.terms.gates.iter().all(open) {
                 let origin = if *agent { Origin::Agent } else { Origin::App };
                 found.extend(rule.declarations.iter().map(|declaration| Match {
                     important: declaration.important,
                     origin,
-                    layer: self.layers[rule.layer],
+                    layer: around.layers[rule.terms.layer],
                     specificity,
                     declaration: declaration.clone(),
                 }));

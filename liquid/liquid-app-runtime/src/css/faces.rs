@@ -243,11 +243,12 @@ impl Faces {
         });
     }
 
-    fn chosen(&self, family: &str, wish: Wish) -> Vec<&Own> {
+    fn chosen(&self, family: &str, wish: Wish, ranks: &[Option<u32>]) -> Vec<&Own> {
         let own = self.0.iter().rev();
-        let own: Vec<_> = own
-            .filter(|own| own.by.family.eq_ignore_ascii_case(family))
+        let mut own: Vec<_> = own
+            .filter(|own| own.by.family.eq_ignore_ascii_case(family) && ranks[own.index].is_some())
             .collect();
+        own.sort_by_key(|own| std::cmp::Reverse(ranks[own.index]));
         let rank = |own: &Own| {
             let [weight, stretch, lean] = own.declared();
             [
@@ -268,11 +269,16 @@ impl Faces {
         own.iter().filter(fits).copied().collect()
     }
 
-    pub fn find(&self, families: Option<&Json>, wish: Wish) -> (Face, Option<Json>) {
+    pub fn find(
+        &self,
+        families: Option<&Json>,
+        wish: Wish,
+        ranks: &[Option<u32>],
+    ) -> (Face, Option<Json>) {
         let families = families.and_then(Json::as_array).into_iter().flatten();
         let (mut first, mut own, mut list) = (None, false, Vec::new());
         for family in families.filter_map(Json::as_str) {
-            let chosen = self.chosen(family, wish);
+            let chosen = self.chosen(family, wish, ranks);
             if chosen.is_empty() {
                 first = first.or_else(|| installed::face(family, wish.weight, wish.lean >= LEAN));
                 list.push(json!(family));

@@ -1,3 +1,4 @@
+use crate::css::{Screen, Surroundings};
 use crate::{
     AppError, MAX_CSS_BLUR, MAX_CSS_LIST, MAX_CSS_STOPS, MAX_DRAW_COMMANDS, MAX_DRAW_PIXEL_BYTES,
     MAX_DRAW_PIXELS, MAX_PENDING_DRAW_COMMANDS, css,
@@ -36,13 +37,14 @@ impl Weight {
 pub struct Canvas {
     colours: HashMap<String, Option<u32>>,
     fonts: HashMap<String, Value>,
-    dark: bool,
+    screen: Option<Screen>,
 }
 
 impl Canvas {
-    pub fn theme(&mut self, dark: bool) {
-        if self.dark != dark {
-            self.dark = dark;
+    pub fn theme(&mut self, screen: Screen) {
+        if self.screen != Some(screen) {
+            self.screen = Some(screen);
+            self.fonts.clear();
             self.colours.clear();
         }
     }
@@ -117,11 +119,12 @@ impl Canvas {
 
     fn font(&mut self, value: &mut Value, look: &Look) {
         let text = value.as_str().unwrap_or_default();
+        let screen = self.screen.unwrap_or(Surroundings::default().screen());
         if self.fonts.len() >= KNOWN_FONTS {
             self.fonts.clear();
         }
         let known = self.fonts.entry(text.to_owned());
-        let known = known.or_insert_with(|| json!(css::font(text, &look.styles)));
+        let known = known.or_insert_with(|| json!(css::font(text, &look.styles, screen)));
         *value = known.clone();
     }
 
@@ -154,7 +157,7 @@ impl Canvas {
                 if self.colours.len() >= KNOWN_COLOURS {
                     self.colours.clear();
                 }
-                let known = css::colour(text, self.dark);
+                let known = css::colour(text, self.screen.is_some_and(|screen| screen.dark));
                 self.colours.insert(text.to_owned(), known);
                 known
             }

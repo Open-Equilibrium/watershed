@@ -130,14 +130,19 @@ impl Computed {
         }
     }
 
-    fn dress(&mut self, values: &Values, context: &mut Context, faces: &Faces) {
+    fn dress(
+        &mut self,
+        values: &Values,
+        context: &mut Context,
+        (faces, ranks): (&Faces, &[Option<u32>]),
+    ) {
         let number = |name: &str| values.get(name).and_then(Json::as_f64);
         let colour = values.get("color").and_then(Json::as_str);
         let colour = colour.and_then(|text| colour::from_hex(text.trim_start_matches('#')));
         self.size = number("font-size").unwrap_or(16.0 * context.zoom);
         self.colour = colour.unwrap_or(BLACK);
         let wish = Wish::of(|name| values.get(name));
-        (self.face, self.own_faces) = faces.find(values.get("font-family"), wish);
+        (self.face, self.own_faces) = faces.find(values.get("font-family"), wish, ranks);
         self.face = self.face.sized(wish, self.size / self.zoom);
         context.colour = self.colour;
         context.own = self.face.metrics(self.size, context.own.line);
@@ -519,9 +524,8 @@ impl Pass<'_, '_> {
         let declared = declared.filter(|held| held.name.starts_with("--"));
         let set: BTreeMap<&str, &Rc<Declaration>> =
             declared.map(|held| (held.name.as_str(), held)).collect();
-        let styles = self.styles;
-        let resets = styles.registered.iter().any(|(name, known)| {
-            let missing = || !parent.variables.contains_key(name.as_str());
+        let resets = self.open.registered.iter().any(|(name, known)| {
+            let missing = || !parent.variables.contains_key(*name);
             !known.inherits || known.initial.is_some() && missing()
         });
         if set.is_empty() && !resets {
@@ -529,15 +533,15 @@ impl Pass<'_, '_> {
         }
         let first = set.values().next().map(|held| &***held);
         self.spend(
-            VARIABLE * (parent.variables.len() + set.len() + styles.registered.len()),
+            VARIABLE * (parent.variables.len() + set.len() + self.open.registered.len()),
             first,
         )?;
         let mut raw = (*parent.variables).clone();
-        for (name, known) in &styles.registered {
+        for (name, known) in &self.open.registered {
             if let Some(initial) = &known.initial
-                && (!known.inherits || !raw.contains_key(name.as_str()))
+                && (!known.inherits || !raw.contains_key(*name))
             {
-                raw.insert(name.as_str().into(), initial.clone());
+                raw.insert((*name).into(), initial.clone());
             }
         }
         for (name, held) in &set {
@@ -546,7 +550,7 @@ impl Pass<'_, '_> {
         }
         let mut own = raw.clone();
         for (name, held) in set {
-            let registered = self.styles.registered.get(name);
+            let registered = self.open.registered.get(name);
             let wide =
                 is_wide(&held.value).filter(|word| *word != "initial" || registered.is_some());
             if let Some(word) = wide {
@@ -690,7 +694,8 @@ impl Pass<'_, '_> {
                 Stage::Scheme => {}
                 Stage::Font => {
                     fixed(&mut values, parent, context.zoom);
-                    made.dress(&values, &mut context, &self.styles.faces);
+                    let faces = (&self.styles.faces, &self.open.fonts[..]);
+                    made.dress(&values, &mut context, faces);
                 }
                 Stage::Line => {
                     made.line = line_height(values.get("line-height"), made.size, made.face);
@@ -906,20 +911,23 @@ impl Pass<'_, '_> {
             values.retain(|name, _| !name.starts_with("animation-"));
             return Ok(());
         }
-        let styles = self.styles;
         let mut all = Vec::new();
         for name in names.iter().filter_map(Json::as_str) {
             if name == "none" {
                 all.push(json!([]));
                 continue;
             }
-            let Some(found) = styles.keyframes(name) else {
+            let Some(found) = self.open.keyframes(name) else {
                 let user = matched.iter().rev().map(|held| &held.declaration);
                 let user = user
                     .into_iter()
                     .find(|held| held.name.starts_with("animation"));
                 let place = user.map_or("the style", |held| held.place.as_str());
                 return Err(run(format!("{place}: no @keyframes rule is named {name}")));
+            };
+            let Some(found) = found else {
+                all.push(json!([]));
+                continue;
             };
             let mut steps = Vec::new();
             for (offset, declarations) in &found.steps {

@@ -1,6 +1,7 @@
 use super::assets;
 use super::faces::LEAN;
 use super::installed;
+use super::open::Terms;
 use super::sheet::Parser;
 use super::tokens::{Failure, Token, failure, print, split, trimmed, words};
 use super::value::{Context, Quantity, evaluate};
@@ -53,6 +54,7 @@ pub struct Descriptors {
     pub descent: Option<f64>,
     pub gap: Option<f64>,
     pub place: String,
+    pub terms: Terms,
 }
 
 impl Descriptors {
@@ -198,7 +200,7 @@ fn source(value: &[Token], folder: &str) -> Outcome<Option<Source>> {
 }
 
 impl Parser<'_> {
-    pub(super) fn font_face(&mut self, start: usize) -> Result<(), Failure> {
+    pub(super) fn font_face(&mut self, start: usize, terms: &Terms) -> Result<(), Failure> {
         let context = Context::default();
         let mut made = Descriptors {
             family: String::new(),
@@ -214,6 +216,7 @@ impl Parser<'_> {
             descent: None,
             gap: None,
             place: self.place(start),
+            terms: terms.clone(),
         };
         let mut sourced = false;
         loop {
@@ -287,7 +290,7 @@ impl Parser<'_> {
         if made.family.is_empty() || !sourced {
             return failure(start, "@font-face needs font-family and src");
         }
-        self.sheet.fonts.push(made);
+        self.sheet.defined.fonts.push(made);
         Ok(())
     }
 }

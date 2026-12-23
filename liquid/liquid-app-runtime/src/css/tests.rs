@@ -393,6 +393,21 @@ fn scrollbar_parts_colour_the_thumb_and_say_what_does_not_show() {
             Value::Null,
             1,
         ),
+        (
+            ".a::-webkit-scrollbar-thumb { background: red !important; background: blue }",
+            json!(["#ff0000ff", "#00000000"]),
+            1,
+        ),
+        (
+            ".a::-webkit-scrollbar-thumb { background: red; color: blue !important } .a { scrollbar-color: lime lime }",
+            json!(["#00ff00ff", "#00ff00ff"]),
+            1,
+        ),
+        (
+            ".a::-webkit-scrollbar { display: none; display: block }",
+            Value::Null,
+            1,
+        ),
         (".a::-webkit-scrollbar { width: 6px }", Value::Null, 1),
         (".a::-webkit-scrollbar { width: 0 }", Value::Null, 0),
     ] {
@@ -698,6 +713,23 @@ fn a_packed_font_measures_like_the_font_inside() {
     };
     assert_eq!(height(&packed), height(HAND));
     assert_ne!(height(&packed), height(b"wOFF"));
+}
+
+#[test]
+fn a_missing_font_file_gives_way_to_the_next_source() {
+    let css = "@font-face { font-family: x; src: url(\"./gone.ttf\"), local(\"Arial\"); }";
+    let mut styles = Styles::new(&[("a.css", css)]).unwrap();
+    styles.learn(&[].into()).unwrap();
+    let made = style(
+        &styles,
+        &node("div", "a", json!([])),
+        &Surroundings::default(),
+    );
+    let font = &made.unwrap()["css"]["fonts"][0];
+    assert_eq!(
+        (&font["file"], &font["local"][0]),
+        (&Value::Null, &json!("arial"))
+    );
 }
 
 #[test]

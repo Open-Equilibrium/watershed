@@ -1,8 +1,8 @@
 use super::condition::Condition;
 use super::container::Container;
-use super::font_face::Descriptors;
 use super::layers::Layers;
 use super::media::{self, Media};
+use super::open::{Defined, Terms};
 use super::places::Places;
 use super::property::{Props, declare, ease, is_invalid, longhands, unknown};
 use super::registered::Registered;
@@ -38,8 +38,7 @@ pub enum Gate {
 pub struct Rule {
     pub selectors: Selectors,
     pub declarations: Declarations,
-    pub gates: Vec<Rc<Gate>>,
-    pub layer: usize,
+    pub terms: Terms,
 }
 
 impl Rule {
@@ -53,14 +52,13 @@ impl Rule {
 pub struct Keyframes {
     pub name: String,
     pub steps: Vec<(f64, Declarations)>,
+    pub terms: Terms,
 }
 
 #[derive(Debug, Default)]
 pub struct Sheet {
     pub rules: Vec<Rule>,
-    pub keyframes: Vec<Keyframes>,
-    pub fonts: Vec<Descriptors>,
-    pub registered: Vec<(String, Registered)>,
+    pub defined: Defined,
     pub urls: Vec<(String, String)>,
     pub notes: Vec<String>,
 }
@@ -74,8 +72,7 @@ pub struct Ids {
 
 #[derive(Clone, Default)]
 struct Scope {
-    gates: Vec<Rc<Gate>>,
-    layer: usize,
+    terms: Terms,
     parent: Option<Selectors>,
     depth: usize,
     dead: bool,
@@ -224,38 +221,37 @@ impl Parser<'_> {
         if hosts.len() < selectors.all.len() {
             return failure(start, "write ::-webkit-scrollbar in a rule of its own");
         }
-        let hides = |held: &Rc<Declaration>| match held.name.as_str() {
-            "display" => print(&held.value) == "none",
-            "width" | "height" => matches!(print(&held.value).as_str(), "0" | "0px"),
-            _ => false,
+        let last = |names: &[&str]| {
+            let held = declarations
+                .iter()
+                .filter(|held| names.contains(&held.name.as_str()));
+            held.max_by_key(|held| (held.important, held.id))
         };
+        let gone = |name: &str, how: &[&str]| {
+            last(&[name]).filter(|held| how.contains(&print(&held.value).as_str()))
+        };
+        let hidden = gone("display", &["none"])
+            .or_else(|| gone("width", &["0", "0px"]))
+            .or_else(|| gone("height", &["0", "0px"]));
         let all = |part: &str| parts.iter().all(|found| *found == Some(part));
-        let important = declarations.iter().any(|held| held.important);
         let none = vec![Token::Ident("none".into())];
-        let filled = declarations.iter().rev();
-        let filled =
-            filled.filter(|held| matches!(held.name.as_str(), "background" | "background-color"));
-        let fill = filled.map(|held| {
-            [
-                held.value.as_slice(),
-                &[Token::Space, Token::Ident("transparent".into())],
-            ]
-            .concat()
+        let clear = [Token::Space, Token::Ident("transparent".into())];
+        let fill = last(&["background", "background-color"])
+            .map(|held| (held.important, [&held.value, &clear[..]].concat()));
+        let fill = fill.filter(|(_, both)| {
+            check("scrollbar-color", both, &Context::default(), |_| {}).is_ok()
         });
-        let mut fill = fill;
-        let fill = fill
-            .next()
-            .filter(|both| check("scrollbar-color", both, &Context::default(), |_| {}).is_ok());
-        let shown = match fill {
-            _ if all("") && declarations.iter().any(hides) => Some(("scrollbar-width", none)),
-            fill => {
+        let shown = match (fill, hidden) {
+            (_, Some(held)) if all("") => Some(("scrollbar-width", (held.important, none))),
+            (fill, _) => {
                 self.note(start, BARS);
                 fill.filter(|_| all("-thumb"))
                     .map(|fill| ("scrollbar-color", fill))
             }
         };
-        let shown =
-            shown.map(|(name, value)| self.declaration(name.into(), value, important, start));
+        let shown = shown.map(|(name, (important, value))| {
+            self.declaration(name.into(), value, important, start)
+        });
         *declarations = shown.transpose()?.into_iter().map(Rc::new).collect();
         scope.parent = Some(Group::of(hosts));
         Ok(())
@@ -278,8 +274,7 @@ impl Parser<'_> {
             self.sheet.rules.push(Rule {
                 selectors: selectors.clone(),
                 declarations: Rc::new(declarations),
-                gates: scope.gates.clone(),
-                layer: scope.layer,
+                terms: scope.terms.clone(),
             });
         }
         Ok(())
@@ -420,8 +415,11 @@ impl Parser<'_> {
             return Ok(());
         }
         if name == "layer" && self.scanner.eat(';') {
-            for part in split(rest, &Token::Comma) {
-                let layer = self.ids.layers.named(scope.layer, part);
+            for part in split(rest, &Token::Comma)
+                .into_iter()
+                .filter(|_| !scope.dead)
+            {
+                let layer = self.ids.layers.named(&scope.terms, part);
                 layer.or_else(|message| failure(start, message))?;
             }
             return Ok(());
@@ -439,20 +437,20 @@ impl Parser<'_> {
         match name.as_str() {
             "media" => {
                 let query = media::query(rest).or_else(|message| failure(start, message))?;
-                inner.gates.push(Rc::new(Gate::Media(query)));
+                inner.terms.gates.push(Rc::new(Gate::Media(query)));
             }
             "container" => {
                 let query = Container::read(rest).or_else(|message| failure(start, message))?;
-                inner.gates.push(Rc::new(Gate::Container(query)));
+                inner.terms.gates.push(Rc::new(Gate::Container(query)));
             }
             "supports" => {
                 inner.dead |= !supports(rest).or_else(|message| failure(start, message))?
             }
             "layer" => {
-                inner.layer = self
+                inner.terms.layer = self
                     .ids
                     .layers
-                    .named(scope.layer, rest)
+                    .named(&scope.terms, rest)
                     .or_else(|message| failure(start, message))?
             }
             "keyframes" | "-webkit-keyframes" => {
@@ -460,15 +458,16 @@ impl Parser<'_> {
                     return failure(start, "@keyframes needs a name");
                 };
                 let steps = self.steps()?;
-                self.sheet.keyframes.push(Keyframes {
+                self.sheet.defined.keyframes.push(Keyframes {
                     name: name.clone(),
                     steps,
+                    terms: scope.terms.clone(),
                 });
                 self.close(start)?;
                 return Ok(());
             }
-            "font-face" => return self.font_face(start),
-            "property" => return self.property(rest, start),
+            "font-face" => return self.font_face(start, &scope.terms),
+            "property" => return self.property(rest, start, &scope.terms),
             other => {
                 return failure(
                     start,
@@ -493,7 +492,7 @@ impl Parser<'_> {
         self.close(start)
     }
 
-    fn property(&mut self, name: &[Token], start: usize) -> Result<(), Failure> {
+    fn property(&mut self, name: &[Token], start: usize, terms: &Terms) -> Result<(), Failure> {
         let [Token::Ident(name)] = name else {
             return failure(start, "@property needs a name such as --angle");
         };
@@ -516,7 +515,8 @@ impl Parser<'_> {
                 .or_else(|message| failure(at, message))?;
         }
         made.check().or_else(|message| failure(start, message))?;
-        self.sheet.registered.push((name.clone(), made));
+        let known = (name.clone(), made, terms.clone());
+        self.sheet.defined.registered.push(known);
         Ok(())
     }
 

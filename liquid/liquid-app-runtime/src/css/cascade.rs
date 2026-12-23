@@ -5,6 +5,7 @@ use super::elements::{At, Elements, Guise};
 use super::font_face::Descriptors;
 use super::letter::out_of_flow;
 use super::media::Screen;
+use super::open::Open;
 use super::parts::is_part;
 use super::property::{INHERITED, longhands};
 use super::selector::{Element, Generated, closest};
@@ -80,13 +81,29 @@ impl Default for Surroundings {
     }
 }
 
+impl Surroundings {
+    pub fn screen(&self) -> Screen {
+        Screen {
+            width: self.width,
+            height: self.height,
+            dark: self.dark,
+            reduced: self.reduced,
+            contrast: self.contrast,
+            inverted: self.inverted,
+            scale: self.scale,
+        }
+    }
+}
+
 pub struct Around<'a> {
     pub screen: Screen,
     pub containers: &'a [Held],
+    pub layers: &'a [u32],
 }
 
 pub struct Pass<'s, 't> {
     pub styles: &'s Styles,
+    pub open: Open<'s>,
     pub elements: &'t Elements<'t>,
     pub screen: Screen,
     pub root: Metrics,
@@ -114,15 +131,8 @@ pub fn style(styles: &Styles, root: &Json, around: &Surroundings) -> Result<Json
     let mut pass = Pass {
         styles,
         elements: &elements,
-        screen: Screen {
-            width: around.width,
-            height: around.height,
-            dark: around.dark,
-            reduced: around.reduced,
-            contrast: around.contrast,
-            inverted: around.inverted,
-            scale: around.scale,
-        },
+        open: styles.defined.open(around.screen()),
+        screen: around.screen(),
         root: Metrics::default(),
         memo: HashMap::new(),
         inline: HashMap::new(),
@@ -155,7 +165,7 @@ pub fn style(styles: &Styles, root: &Json, around: &Surroundings) -> Result<Json
         )));
     }
     elements.work.check()?;
-    let fonts: Vec<_> = styles.fonts.iter().map(Descriptors::json).collect();
+    let fonts: Vec<_> = styles.defined.fonts.iter().map(Descriptors::json).collect();
     tree["css"] = json!({"styles": pass.table, "scale": around.scale, "fonts": fonts, "canvases": [pass.canvases.maps, pass.canvases.places], "notes": pass.notes});
     Ok(tree)
 }
@@ -536,6 +546,7 @@ impl Pass<'_, '_> {
         let around = Around {
             screen: self.screen,
             containers: &self.containers,
+            layers: &self.open.layers,
         };
         let found = || {
             self.styles

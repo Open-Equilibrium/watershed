@@ -220,7 +220,7 @@ impl View {
                 continue;
             };
             if ask.get(1).is_some_and(|what| what == "draw") {
-                self.canvas.theme(self.around.dark);
+                self.canvas.theme(self.around.screen());
                 let sized = ask.len() == 5 && ask[2].is_number() && ask[3].is_number();
                 let drawn = match sized {
                     true => self.canvas.check(&mut ask[4], &self.look),
@@ -485,7 +485,7 @@ impl View {
         let asked = json!([message["canvas"], info]);
         let mut draw = self.engine.act("frame", &asked)?;
         if !draw.is_null() {
-            self.canvas.theme(self.around.dark);
+            self.canvas.theme(self.around.screen());
             self.canvas.check(&mut draw, &self.look)?;
         }
         Ok(draw)

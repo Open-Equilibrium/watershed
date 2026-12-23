@@ -15,6 +15,7 @@ mod installed;
 mod layers;
 mod letter;
 mod media;
+mod open;
 pub mod parts;
 pub mod places;
 mod property;
@@ -37,6 +38,7 @@ use serde_json::{Map, Value};
 
 pub use assets::{check as check_asset, is_asset};
 pub use cascade::{Surroundings, page, style};
+pub use media::Screen;
 pub use styles::Styles;
 pub use svg::parse as parse_svg;
 
@@ -51,7 +53,7 @@ pub fn inline(name: &str, text: &str) -> Result<Option<String>, String> {
     sheet::check(name, value, &value::Context::default(), |_| {}).map(|()| None)
 }
 
-pub fn font(text: &str, styles: &Styles) -> Option<Value> {
+pub fn font(text: &str, styles: &Styles, screen: Screen) -> Option<Value> {
     let tokens = tokens::Scanner::new(text).until(&[]).ok()?;
     let mut props = property::Props::new();
     property::declare("font", &tokens, &value::Context::default(), &mut props).ok()?;
@@ -60,7 +62,8 @@ pub fn font(text: &str, styles: &Styles) -> Option<Value> {
         .map(|(name, value)| (name.to_owned(), value))
         .collect();
     let wish = faces::Wish::of(|name| values.get(name));
-    let (_, own) = styles.faces.find(values.get("font-family"), wish);
+    let ranks = styles.defined.open(screen).fonts;
+    let (_, own) = styles.faces.find(values.get("font-family"), wish, &ranks);
     if let Some(own) = own {
         values.insert("font-faces".into(), own);
     }
