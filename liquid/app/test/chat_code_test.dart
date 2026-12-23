@@ -2,7 +2,6 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/terminal.dart';
 import 'package:liquid/src/workspace/chat_table.dart';
 import 'package:liquid/src/workspace/paste.dart';
@@ -33,11 +32,7 @@ void main() {
     tester,
     transcript: [
       userMessage(1, 'Go'),
-      chatItem(
-        item(2, BridgeItemKind.assistantMessage, ended: !streaming),
-        1,
-        reply,
-      ),
+      chatItem(item(2, .assistantMessage, ended: !streaming), 1, reply),
     ],
     turns: [if (streaming) runningTurn(1) else turnOf(1)],
   );
@@ -78,7 +73,7 @@ void main() {
         chat.session.emitTerminal(
           terminal,
           const BridgeTerminalEvent(
-            kind: BridgeTerminalKind.snapshot,
+            kind: .snapshot,
             text: r'$ ',
             status: '',
             hasRunningSubprocess: false,
@@ -207,9 +202,7 @@ void main() {
           ['N'],
           [cell],
         ]),
-        contains(
-          '>${const HtmlEscape(HtmlEscapeMode.attribute).convert(copied)}</td>',
-        ),
+        contains('>${const HtmlEscape(.attribute).convert(copied)}</td>'),
       );
     }
   });

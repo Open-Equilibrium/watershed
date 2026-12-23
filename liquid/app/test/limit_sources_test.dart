@@ -93,7 +93,7 @@ void main() {
       saved: const [
         BridgeSavedLimitSource(
           id: 'team',
-          kind: BridgeLimitSourceKind.cliProxy,
+          kind: .cliProxy,
           label: 'Team hub',
           url: 'https://hub.example.com',
           enabled: false,

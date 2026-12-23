@@ -10,17 +10,14 @@ const browserLivePages = 8;
 
 typedef BrowserTitle = ({String text, bool address});
 
-class BrowserPages extends ChangeNotifier {
-  BrowserPages(
-    this._create, {
-    BrowserHistories? histories,
-    this._defaults,
-    this._onRequest,
-  }) : _histories = histories ?? BrowserHistories();
+class BrowserPages(
+  final BrowserEngineFactory _create, {
+  BrowserHistories? histories,
+  final BrowserDefaults Function()? _defaults,
+  final void Function(String page, BrowserRequest request)? _onRequest,
+}) extends ChangeNotifier {
+  this : _histories = histories ?? BrowserHistories();
 
-  final BrowserEngineFactory _create;
-  final BrowserDefaults Function()? _defaults;
-  final void Function(String page, BrowserRequest request)? _onRequest;
   final _titles = <String, BrowserTitle>{};
   final _audible = <String>{};
   final _live = <String, BrowserPage>{};

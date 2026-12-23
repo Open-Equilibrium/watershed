@@ -166,7 +166,7 @@ BridgeLimitSource hubOf({
   List<String>? models,
 }) => BridgeLimitSource(
   id: id,
-  kind: BridgeLimitSourceKind.cliProxy,
+  kind: .cliProxy,
   label: label,
   origin: origin,
   endpoint: origin,
@@ -182,7 +182,7 @@ BridgeLimitSource quotaOf({
   String? instance,
 }) => BridgeLimitSource(
   id: id,
-  kind: BridgeLimitSourceKind.http,
+  kind: .http,
   label: label,
   origin: null,
   endpoint: endpoint,

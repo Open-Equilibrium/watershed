@@ -7,12 +7,11 @@ import 'agent_cell.dart';
 import 'lookup.dart' show titled;
 import 'workspace_state.dart';
 
-class AssignNotice extends StatelessWidget {
-  const AssignNotice({super.key, required this.state, required this.table});
-
-  final WorkspaceState state;
-  final String table;
-
+class const AssignNotice({
+  super.key,
+  required final WorkspaceState state,
+  required final String table,
+}) extends StatelessWidget {
   bool _waits(BridgeWorkspaceAutomation automation) =>
       !automation.on_ &&
       automation.last == null &&
@@ -28,7 +27,7 @@ class AssignNotice extends StatelessWidget {
       final waiting = automations.where(_waits).firstOrNull;
       if (waiting == null || show == null) return const SizedBox.shrink();
       return Padding(
-        padding: const EdgeInsets.only(bottom: WsMetrics.space3),
+        padding: const .only(bottom: WsMetrics.space3),
         child: WarningNotice(
           '“${titled(waiting.setup.name)}” is off. Choose the project and the '
           'permissions its threads start with.',

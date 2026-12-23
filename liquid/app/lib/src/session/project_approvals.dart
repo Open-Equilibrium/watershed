@@ -1,4 +1,3 @@
-import '../rust/api/details.dart';
 import 'session_state.dart';
 
 bool offersProjectApproval(SessionState state) {
@@ -16,8 +15,7 @@ bool offersProjectApproval(SessionState state) {
       related.rows
           .where(
             (row) =>
-                row.relation == BridgeLineageRelation.parentAgent ||
-                row.relation == BridgeLineageRelation.parentThread,
+                row.relation == .parentAgent || row.relation == .parentThread,
           )
           .every((row) => state.listedThread(row.threadId, host)?.root == root);
 }

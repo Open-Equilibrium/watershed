@@ -18,18 +18,17 @@ String shortAddress(String address, bool Function(String text) fits) {
   return '$scheme…${host.substring(cut)}';
 }
 
-class BrowserAddressText extends StatelessWidget {
-  const BrowserAddressText(this.address, {super.key, this.style});
-
-  final String address;
-  final TextStyle? style;
-
+class const BrowserAddressText(
+  final String address, {
+  super.key,
+  final TextStyle? style,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
       final painter = TextPainter(
         maxLines: 1,
-        textDirection: TextDirection.ltr,
+        textDirection: .ltr,
         textScaler: MediaQuery.textScalerOf(context),
       );
       final shown = DefaultTextStyle.of(context).style.merge(style);
@@ -47,7 +46,7 @@ class BrowserAddressText extends StatelessWidget {
         semanticsLabel: address,
         maxLines: 1,
         softWrap: false,
-        overflow: TextOverflow.ellipsis,
+        overflow: .ellipsis,
         style: style,
       );
     },

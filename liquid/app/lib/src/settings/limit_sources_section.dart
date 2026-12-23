@@ -11,14 +11,13 @@ import '../text.dart';
 import '../theme/tokens.g.dart';
 import 'host_settings_pane.dart';
 
-class LimitSourcesSection extends HostPane {
-  const LimitSourcesSection({super.key, required super.host});
-
+class const LimitSourcesSection({super.key, required super.host})
+    extends HostPane {
   @override
   State<LimitSourcesSection> createState() => _LimitSourcesSectionState();
 }
 
-class _LimitSourcesSectionState extends HostPaneState<LimitSourcesSection> {
+class _LimitSourcesSectionState() extends HostPaneState<LimitSourcesSection> {
   List<BridgeSavedLimitSource>? _sources;
   String? _problem;
   var _reads = 0;
@@ -83,8 +82,8 @@ class _LimitSourcesSectionState extends HostPaneState<LimitSourcesSection> {
 
   static String _detail(BridgeSavedLimitSource source) => [
     switch (source.kind) {
-      BridgeLimitSourceKind.cliProxy => 'CLI Proxy',
-      BridgeLimitSourceKind.http => 'HTTP quota source',
+      .cliProxy => 'CLI Proxy',
+      .http => 'HTTP quota source',
     },
     if (!source.enabled) 'Disabled',
     if (source.label != null) source.url,
@@ -92,22 +91,22 @@ class _LimitSourcesSectionState extends HostPaneState<LimitSourcesSection> {
 
   @override
   Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
+    crossAxisAlignment: .stretch,
     spacing: WsMetrics.space2,
     children: [
       SettingRow.text(
         limitSourcesText,
         control: Row(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisSize: .min,
           spacing: WsMetrics.space2,
           children: [
             SecondaryButton(
               label: 'Add hub',
-              onPressed: () => unawaited(_add(BridgeLimitSourceKind.cliProxy)),
+              onPressed: () => unawaited(_add(.cliProxy)),
             ),
             SecondaryButton(
               label: 'Add HTTP source',
-              onPressed: () => unawaited(_add(BridgeLimitSourceKind.http)),
+              onPressed: () => unawaited(_add(.http)),
             ),
           ],
         ),
@@ -128,33 +127,28 @@ class _LimitSourcesSectionState extends HostPaneState<LimitSourcesSection> {
   );
 }
 
-class AddLimitSourceDialog extends StatefulWidget {
-  const AddLimitSourceDialog({
-    super.key,
-    required this.kind,
-    required this.add,
-  });
-
-  final BridgeLimitSourceKind kind;
-  final Future<void> Function({
+class const AddLimitSourceDialog({
+  super.key,
+  required final BridgeLimitSourceKind kind,
+  required final Future<void> Function({
     required String? label,
     required String url,
     required String key,
   })
-  add;
-
+  add,
+}) extends StatefulWidget {
   @override
   State<AddLimitSourceDialog> createState() => _AddLimitSourceDialogState();
 }
 
-class _AddLimitSourceDialogState extends State<AddLimitSourceDialog> {
+class _AddLimitSourceDialogState() extends State<AddLimitSourceDialog> {
   final _url = SecretInput();
   final _key = SecretInput();
   final _label = SecretInput();
   String? _problem;
   var _adding = false;
 
-  bool get _http => widget.kind == BridgeLimitSourceKind.http;
+  bool get _http => widget.kind == .http;
 
   @override
   void initState() {
@@ -205,7 +199,7 @@ class _AddLimitSourceDialogState extends State<AddLimitSourceDialog> {
     String? hint,
     bool secret = false,
   }) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
+    crossAxisAlignment: .stretch,
     spacing: WsMetrics.space2,
     children: [
       ExcludeSemantics(child: Text(label, style: DangerDialog.text(context))),

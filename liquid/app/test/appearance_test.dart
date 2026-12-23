@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
     show Int64List;
 import 'package:flutter_test/flutter_test.dart';
@@ -29,8 +28,8 @@ import 'package:liquid/src/agent/sidebar.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 
-class _Disk extends SettingsFile {
-  _Disk() : super(File('unused'));
+class _Disk() extends SettingsFile {
+  this : super(File('unused'));
 
   @override
   Future<void> save(Map<String, Object?> json) async {
@@ -47,8 +46,8 @@ void main() {
     addTearDown(() => dir.deleteSync(recursive: true));
     final file = SettingsFile(File('${dir.path}/appearance.json'));
     final first = await AppearanceController.load(file);
-    first.change(first.value.copyWith(theme: ThemeChoice.light));
-    await first.change(first.value.copyWith(textSize: TextSize.compact));
+    first.change(first.value.copyWith(theme: .light));
+    await first.change(first.value.copyWith(textSize: .compact));
     final again = await AppearanceController.load(file);
     expect(
       (again.value.theme, again.value.textSize),
@@ -88,16 +87,11 @@ void main() {
     await pumpApp(tester, appearance: appearance);
     final afternoon = DateTime(2026, 12, 8, 14, 5);
     expect(formatClock(afternoon), '2:05 PM', reason: 'the OS clock');
-    await appearance.change(
-      appearance.value.copyWith(timeFormat: TimeFormat.hour24),
-    );
+    await appearance.change(appearance.value.copyWith(timeFormat: .hour24));
     await tester.pumpAndSettle();
     expect(formatClock(afternoon), '14:05');
     await appearance.change(
-      appearance.value.copyWith(
-        timeFormat: TimeFormat.hour12,
-        showUsageConsumed: true,
-      ),
+      appearance.value.copyWith(timeFormat: .hour12, showUsageConsumed: true),
     );
     await tester.pumpAndSettle();
     expect((formatClock(afternoon), shownUsage(60)), ('2:05 PM', 40));
@@ -113,14 +107,14 @@ void main() {
     final at = DateTime(2026, 12, 8, 14, 5);
     String once() => scheduleLabel(
       BridgeSchedule(
-        kind: BridgeScheduleKind.once,
+        kind: .once,
         runAt: at.toIso8601String(),
         weekdays: Int64List(0),
       ),
     );
     String daily() => scheduleLabel(
       BridgeSchedule(
-        kind: BridgeScheduleKind.fixedTime,
+        kind: .fixedTime,
         timeOfDay: '07:30',
         weekdays: Int64List(0),
       ),
@@ -183,7 +177,7 @@ void main() {
       ),
     );
 
-    expect(cards.value.shows(CardItem.usage), isTrue);
+    expect(cards.value.shows(.usage), isTrue);
     expectOne(find.text('12 of 14 on'));
   });
 
@@ -210,9 +204,9 @@ void main() {
       diff: diff,
       otherSettings: [inks],
     );
-    await appearance.change(const Appearance(theme: ThemeChoice.dark));
-    await diff.change(const DiffSettings(layout: DiffLayout.split));
-    boardTools.keepInk(BoardTool.pen, '#123456');
+    await appearance.change(const Appearance(theme: .dark));
+    await diff.change(const DiffSettings(layout: .split));
+    boardTools.keepInk(.pen, '#123456');
     await tester.pumpAndSettle();
     expect(
       [for (final notice in state.notices.value) notice.text],
@@ -229,8 +223,8 @@ void main() {
     const look = Look(
       interfaceFont: 'Avenir',
       separateFonts: true,
-      picks: {LookFont.terminal: (family: 'Monaco', size: 9)},
-      chatWidth: ChatWidth.wide,
+      picks: {.terminal: (family: 'Monaco', size: 9)},
+      chatWidth: .wide,
       contrast: 150,
     );
     final read = Appearance.fromJson(
@@ -258,8 +252,7 @@ void main() {
       greaterThan(light.text.computeLuminance()),
     );
     expect(soft.border.a, closeTo(0.5, 0.01));
-    final dark = const Look(contrast: 200)
-        .contrasted(WsPalette.dark, dark: true);
+    final dark = const Look(contrast: 200).contrasted(.dark, dark: true);
     expect(dark.text, const Color(0xFFFFFFFF));
   });
 
@@ -302,7 +295,7 @@ void main() {
       );
       await tester.ensureVisible(text);
       await tester.enterText(text, family);
-      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.testTextInput.receiveAction(.done);
       await tester.pumpAndSettle();
     }
 
@@ -365,7 +358,7 @@ void main() {
     await tester.enterText(find.byKey(const Key('font search')), 'zap');
     await tester.pump();
     expect(find.text('Monaco'), findsNothing);
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(.enter);
     await tester.pumpAndSettle();
     expect(look().interfaceFont, 'Zapfino');
     expect(find.byKey(const Key('font search')), findsNothing);

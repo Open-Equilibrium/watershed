@@ -55,29 +55,17 @@ BrowserReach reachFromJson(Object? told) => switch (told) {
   _ => null,
 };
 
-class BrowserStatus {
-  const BrowserStatus({
-    this.url,
-    this.wished,
-    this.loading = false,
-    this.canGoBack = false,
-    this.canGoForward = false,
-    this.title,
-    this.failure,
-    this.reach,
-    this.wishedReach,
-  });
-
-  final Uri? url;
-  final Uri? wished;
-  final bool loading;
-  final bool canGoBack;
-  final bool canGoForward;
-  final String? title;
-  final BrowserFailure? failure;
-  final BrowserReach reach;
-  final BrowserReach wishedReach;
-
+class const BrowserStatus({
+  final Uri? url,
+  final Uri? wished,
+  final bool loading = false,
+  final bool canGoBack = false,
+  final bool canGoForward = false,
+  final String? title,
+  final BrowserFailure? failure,
+  final BrowserReach reach,
+  final BrowserReach wishedReach,
+}) {
   Uri? get address => wished ?? url;
 
   BrowserReach get addressReach => wished == null ? reach : wishedReach;
@@ -96,29 +84,31 @@ class BrowserStatus {
   );
 }
 
-enum BrowserShortcut { zoomIn, zoomOut, resetZoom, find, reload, address }
+enum BrowserShortcut() {
+  zoomIn,
+  zoomOut,
+  resetZoom,
+  find,
+  reload,
+  address,
+}
 
 const _shortcutMessageMax = 16;
 
 BrowserShortcut? browserShortcutOf(String message) {
   if (message.length > _shortcutMessageMax) return null;
   return switch (message) {
-    'zoom-in' => BrowserShortcut.zoomIn,
-    'zoom-out' => BrowserShortcut.zoomOut,
-    'reset-zoom' => BrowserShortcut.resetZoom,
-    'find' => BrowserShortcut.find,
-    'reload' => BrowserShortcut.reload,
-    'address' => BrowserShortcut.address,
+    'zoom-in' => .zoomIn,
+    'zoom-out' => .zoomOut,
+    'reset-zoom' => .resetZoom,
+    'find' => .find,
+    'reload' => .reload,
+    'address' => .address,
     _ => null,
   };
 }
 
-class BrowserFind {
-  const BrowserFind({this.active = 0, this.matches = 0});
-
-  final int active;
-  final int matches;
-}
+class const BrowserFind({final int active = 0, final int matches = 0});
 
 BrowserFind browserFindOf(String result) {
   final Object? decoded;
@@ -134,14 +124,10 @@ BrowserFind browserFindOf(String result) {
   };
 }
 
-enum BrowserFindStep {
+enum BrowserFindStep(final int delta) {
   fresh(0),
   next(1),
-  previous(-1);
-
-  const BrowserFindStep(this.delta);
-
-  final int delta;
+  previous(-1),
 }
 
 typedef BrowserReport = void Function(BrowserStatus status, {bool finished});
@@ -158,14 +144,10 @@ typedef BrowserMemo = ({
   BrowserReach reach,
 });
 
-enum BrowserAppearance {
+enum BrowserAppearance(final String label) {
   system('System'),
   light('Light'),
-  dark('Dark');
-
-  const BrowserAppearance(this.label);
-
-  final String label;
+  dark('Dark'),
 }
 
 typedef BrowserEngineFactory = BrowserEngine Function(
@@ -177,41 +159,34 @@ typedef BrowserPopupEngine = BrowserEngine Function(BrowserReport report);
 
 const _offersShown = 3;
 
-sealed class BrowserRequest {
-  const BrowserRequest();
+sealed class const BrowserRequest();
+
+enum BrowserPlace() {
+  window,
+  tab,
 }
 
-enum BrowserPlace { window, tab }
-
-class BrowserPopup extends BrowserRequest {
-  BrowserPopup({
-    required this.url,
-    required this.asking,
-    required this.window,
-    required this.engine,
-    this.relayPort,
-  });
-
-  final Uri? url;
-  final Uri? asking;
-  final bool window;
-  final BrowserPopupEngine engine;
-  final int? relayPort;
+class BrowserPopup({
+  required final Uri? url,
+  required final Uri? asking,
+  required final bool window,
+  required final BrowserPopupEngine engine,
+  final int? relayPort,
+}) extends BrowserRequest {
   BrowserPlace? place;
   var remote = false;
 }
 
-class BrowserRefused extends BrowserRequest {
-  const BrowserRefused(this.url);
+class const BrowserRefused(final Uri url) extends BrowserRequest;
 
-  final Uri url;
+class const BrowserLeft() extends BrowserRequest;
+
+enum BrowserDialogKind() {
+  alert,
+  confirm,
+  prompt,
+  leave,
 }
-
-class BrowserLeft extends BrowserRequest {
-  const BrowserLeft();
-}
-
-enum BrowserDialogKind { alert, confirm, prompt, leave }
 
 typedef BrowserDialogAnswer = ({
   bool accept,
@@ -220,24 +195,15 @@ typedef BrowserDialogAnswer = ({
   bool taken,
 });
 
-class BrowserDialog extends BrowserRequest {
-  BrowserDialog({
-    required this.kind,
-    required this.host,
-    required this.text,
-    this.filled = '',
-    this.again = false,
-    this.silence = false,
-    this.focused = false,
-  });
-
-  final BrowserDialogKind kind;
-  final String host;
-  final String text;
-  String filled;
-  final bool again;
-  bool silence;
-  final bool focused;
+class BrowserDialog({
+  required final BrowserDialogKind kind,
+  required final String host,
+  required final String text,
+  var String filled = '',
+  final bool again = false,
+  var bool silence = false,
+  final bool focused = false,
+}) extends BrowserRequest {
   final _answer = Completer<BrowserDialogAnswer>.sync();
 
   Future<BrowserDialogAnswer> get answered => _answer.future;
@@ -253,18 +219,12 @@ class BrowserDialog extends BrowserRequest {
   }
 }
 
-class BrowserOffer extends BrowserRequest {
-  const BrowserOffer(this.url, this.name);
+class const BrowserOffer(final Uri url, final String name)
+    extends BrowserRequest;
 
-  final Uri url;
-  final String name;
-}
+sealed class const BrowserDownloadEnd();
 
-sealed class BrowserDownloadEnd {
-  const BrowserDownloadEnd();
-}
-
-abstract final class BrowserDownloads {
+abstract final class BrowserDownloads() {
   static final _ended = StreamController<BrowserDownloadEnd>.broadcast();
 
   static Stream<BrowserDownloadEnd> get ended => _ended.stream;
@@ -272,20 +232,12 @@ abstract final class BrowserDownloads {
   static void end(BrowserDownloadEnd download) => _ended.add(download);
 }
 
-class BrowserSaved extends BrowserDownloadEnd {
-  const BrowserSaved(this.path);
+class const BrowserSaved(final String path) extends BrowserDownloadEnd;
 
-  final String path;
-}
+class const BrowserSaveFailed(final String name, final String reason)
+    extends BrowserDownloadEnd;
 
-class BrowserSaveFailed extends BrowserDownloadEnd {
-  const BrowserSaveFailed(this.name, this.reason);
-
-  final String name;
-  final String reason;
-}
-
-abstract interface class BrowserEngine {
+abstract interface class BrowserEngine() {
   Widget get view;
 
   Stream<BrowserRequest> get requests;
@@ -351,14 +303,14 @@ abstract interface class BrowserEngine {
   void dispose();
 }
 
-class BrowserPage extends ChangeNotifier {
-  BrowserPage(
-    BrowserEngineFactory create, {
-    this._zoom = 1,
-    this._viewport,
-    this.profile = 'default',
-    BrowserAppearance appearance = BrowserAppearance.system,
-  }) {
+class BrowserPage(
+  BrowserEngineFactory create, {
+  var double _zoom = 1,
+  var DeviceViewport? _viewport,
+  final String profile = 'default',
+  BrowserAppearance appearance = .system,
+}) extends ChangeNotifier {
+  this {
     _engine = create(_report, profile);
     if (appearance != _appearance) unawaited(setAppearance(appearance));
     _sounds = _engine.audible.listen(_sounded);
@@ -367,7 +319,6 @@ class BrowserPage extends ChangeNotifier {
     _asked = _engine.requests.listen(_request);
   }
 
-  final String profile;
   late final BrowserEngine _engine;
   late final StreamSubscription<String> _picks;
   late final StreamSubscription<void> _separateClosed;
@@ -380,10 +331,8 @@ class BrowserPage extends ChangeNotifier {
   final _annotations = StreamController<BrowserPickSubmitted>.broadcast();
   final _failures = StreamController<String>.broadcast();
   BrowserStatus _status = const BrowserStatus();
-  double _zoom;
   var _query = '';
   BrowserFind? _found;
-  DeviceViewport? _viewport;
   var _appearance = BrowserAppearance.system;
   var _muted = false;
   var _silenced = false;
@@ -415,13 +364,13 @@ class BrowserPage extends ChangeNotifier {
 
   Map<String, String> get pickStyle => _selection?.style ?? const {};
 
-  BrowserPickTool get pickTool => _selection?.tool ?? BrowserPickTool.select;
+  BrowserPickTool get pickTool => _selection?.tool ?? .select;
 
   Stream<BrowserRequest> get requests => _requests.stream;
 
   int get windows => _engine.windows;
 
-  List<BrowserOffer> get offers => List.unmodifiable(_offers);
+  List<BrowserOffer> get offers => .unmodifiable(_offers);
 
   BrowserDialog? get dialog => _dialog;
 
@@ -818,11 +767,11 @@ class BrowserPage extends ChangeNotifier {
 
   Future<void> search(String query) {
     _query = query;
-    return query.isEmpty ? closeFind() : _find(BrowserFindStep.fresh);
+    return query.isEmpty ? closeFind() : _find(.fresh);
   }
 
   Future<void> stepFind({required bool forward}) =>
-      _find(forward ? BrowserFindStep.next : BrowserFindStep.previous);
+      _find(forward ? .next : .previous);
 
   Future<void> closeFind() async {
     if (_disposed) return;
@@ -865,7 +814,7 @@ class BrowserPage extends ChangeNotifier {
     notifyListeners();
     if (finished) {
       unawaited(_call('zoom the page', () => _engine.zoom(_zoom)));
-      if (_query.isNotEmpty) unawaited(_find(BrowserFindStep.fresh));
+      if (_query.isNotEmpty) unawaited(_find(.fresh));
     }
   }
 

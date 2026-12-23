@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_math_fork/flutter_math.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
@@ -26,7 +25,7 @@ void main() {
     tester.testTextInput.updateEditingValue(
       TextEditingValue(
         text: text,
-        selection: TextSelection.collapsed(offset: text.length),
+        selection: .collapsed(offset: text.length),
       ),
     );
     await tester.pumpAndSettle();
@@ -35,7 +34,7 @@ void main() {
   Future<void> turnIntoMath(WidgetTester tester, int view) async {
     await kit.workspace.apply(
       mutation(
-        BridgeMutationKind.turnIntoMath,
+        .turnIntoMath,
         page: kit.page,
         view: kit.fake.views[kit.page]![view].id,
       ),
@@ -68,7 +67,7 @@ void main() {
 
     await tap(tester, find.byType(MathBlock));
     await type(tester, '');
-    await key(tester, LogicalKeyboardKey.backspace);
+    await key(tester, .backspace);
     expect(kinds(), [BridgeBlockKind.section]);
   });
 
@@ -98,7 +97,7 @@ void main() {
     ]);
     await turnIntoMath(tester, 1);
     await tap(tester, find.byType(MathBlock));
-    await key(tester, LogicalKeyboardKey.arrowDown);
+    await key(tester, .arrowDown);
     expect(kinds(), [
       BridgeBlockKind.section,
       BridgeBlockKind.math,
@@ -122,7 +121,7 @@ void main() {
     tester.testTextInput.updateEditingValue(
       const TextEditingValue(
         text: 'x+1',
-        selection: TextSelection.collapsed(offset: 3),
+        selection: .collapsed(offset: 3),
         composing: TextRange(start: 0, end: 3),
       ),
     );
@@ -132,10 +131,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<TextField>(source).controller?.text, 'ax+1');
     tester.testTextInput.updateEditingValue(
-      const TextEditingValue(
-        text: 'ax+1',
-        selection: TextSelection.collapsed(offset: 4),
-      ),
+      const TextEditingValue(text: 'ax+1', selection: .collapsed(offset: 4)),
     );
     await tester.pumpAndSettle();
     final block = kit.fake.views[kit.page]![1].block;
@@ -151,9 +147,7 @@ void main() {
       ]);
       await turnIntoMath(tester, 1);
       final views = kit.workspace.currentPage.value!;
-      views.moveCaret(
-        Caret(kit.fake.views[kit.page]![1].id, 0, kind: BridgeBlockKind.math),
-      );
+      views.moveCaret(Caret(kit.fake.views[kit.page]![1].id, 0, kind: .math));
       await tester.tap(find.byKey(const Key('page-title')));
       kit.workspace.dropPendingPlacements();
       await tester.pumpAndSettle();
@@ -168,7 +162,7 @@ void main() {
       final block = kit.fake.views[kit.page]![0].block;
       await kit.workspace.apply(
         mutation(
-          BridgeMutationKind.editText,
+          .editText,
           page: kit.page,
           block: block,
           delete: kit.fake.texts[block]!.length,
@@ -176,11 +170,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await kit.expectCaretInViewAtBothEnds(
-        tester,
-        source,
-        BridgeBlockKind.math,
-      );
+      await kit.expectCaretInViewAtBothEnds(tester, source, .math);
     },
   );
 
@@ -189,8 +179,8 @@ void main() {
     await math(tester, r'\frac{a}{b}');
     final views = kit.workspace.currentPage.value!;
     final view = views.at(0)!.id;
-    views.moveCaret(Caret(view, 0, kind: BridgeBlockKind.math));
-    views.moveCaret(Caret(view, caretEnd, kind: BridgeBlockKind.math));
+    views.moveCaret(Caret(view, 0, kind: .math));
+    views.moveCaret(Caret(view, caretEnd, kind: .math));
     await tester.pumpAndSettle();
     expectOne(source);
     expect(

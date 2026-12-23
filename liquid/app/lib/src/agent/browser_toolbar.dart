@@ -13,22 +13,15 @@ import 'browser_device_frame.dart';
 
 const openPageFirst = 'Open a page first.';
 
-class _Address extends StatelessWidget {
-  const _Address({
-    required this.controller,
-    required this.focus,
-    required this.note,
-    required this.field,
-  });
-
-  final TextEditingController controller;
-  final FocusNode focus;
-  final String? note;
-  final Widget field;
-
+class const _Address({
+  required final TextEditingController controller,
+  required final FocusNode focus,
+  required final String? note,
+  required final Widget field,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([controller, focus]),
+    listenable: .merge([controller, focus]),
     builder: (context, _) {
       final ws = context.ws;
       final text = controller.text;
@@ -36,7 +29,7 @@ class _Address extends StatelessWidget {
       final style = Theme.of(context).textTheme.bodyLarge!
           .copyWith(color: note == null ? ws.text : ws.textMuted);
       return Stack(
-        alignment: AlignmentDirectional.centerStart,
+        alignment: .centerStart,
         children: [
           Opacity(
             opacity: still ? 0 : 1,
@@ -103,16 +96,14 @@ Widget browserToolbar(
     controller: address,
     focusNode: focus,
     enabled: locked == null,
-    textInputAction: TextInputAction.go,
+    textInputAction: .go,
     onSubmitted: submit,
-    decoration: const InputDecoration.collapsed(
-      hintText: 'Search or enter URL',
-    ),
+    decoration: const .collapsed(hintText: 'Search or enter URL'),
     style: TextStyle(color: ws.text),
   );
   return Container(
     height: browserToolbarHeight,
-    padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
+    padding: const .symmetric(horizontal: WsMetrics.space2),
     decoration: ruledBox(ws),
     child: Row(
       children: [

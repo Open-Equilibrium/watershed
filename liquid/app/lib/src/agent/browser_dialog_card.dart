@@ -15,11 +15,8 @@ const _widest = 420.0;
 const _lowest = 200.0;
 const _silenceLabel = 'Don’t let this page ask again';
 
-class BrowserDialogCard extends StatelessWidget {
-  const BrowserDialogCard({super.key, required this.page});
-
-  final BrowserPage page;
-
+class const BrowserDialogCard({super.key, required final BrowserPage page})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) => switch (page.dialog) {
     null => const SizedBox.shrink(),
@@ -27,9 +24,9 @@ class BrowserDialogCard extends StatelessWidget {
       color: context.ws.scrim,
       child: LayoutBuilder(
         builder: (context, box) => SingleChildScrollView(
-          padding: const EdgeInsets.all(WsMetrics.space3),
+          padding: const .all(WsMetrics.space3),
           child: Align(
-            alignment: Alignment.topCenter,
+            alignment: .topCenter,
             child: ConstrainedBox(
               constraints: BoxConstraints(
                 maxWidth: _widest,
@@ -47,24 +44,23 @@ class BrowserDialogCard extends StatelessWidget {
   };
 }
 
-class _Card extends StatefulWidget {
-  const _Card({super.key, required this.page, required this.dialog});
-
-  final BrowserPage page;
-  final BrowserDialog dialog;
-
+class const _Card({
+  super.key,
+  required final BrowserPage page,
+  required final BrowserDialog dialog,
+}) extends StatefulWidget {
   @override
   State<_Card> createState() => _CardState();
 }
 
-class _CardState extends State<_Card> {
+class _CardState() extends State<_Card> {
   final _focus = FocusNode(debugLabel: 'page dialog');
   final _field = FocusNode(debugLabel: 'page dialog answer');
   late final _text = TextEditingController(text: widget.dialog.filled);
 
   BrowserDialog get _dialog => widget.dialog;
 
-  bool get _asksText => _dialog.kind == BrowserDialogKind.prompt;
+  bool get _asksText => _dialog.kind == .prompt;
 
   @override
   void initState() {
@@ -99,24 +95,24 @@ class _CardState extends State<_Card> {
   void _silence(bool on) => setState(() => _dialog.silence = on);
 
   KeyEventResult _key(FocusNode node, KeyEvent event) {
-    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    if (event is! KeyDownEvent) return .ignored;
     switch (event.logicalKey) {
-      case LogicalKeyboardKey.escape:
+      case .escape:
         _answer(accept: false);
-      case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter
+      case .enter || .numpadEnter
           when node.hasPrimaryFocus || _field.hasPrimaryFocus:
         _answer(accept: true);
       default:
-        return KeyEventResult.ignored;
+        return .ignored;
     }
-    return KeyEventResult.handled;
+    return .handled;
   }
 
   @override
   Widget build(BuildContext context) {
     final (yes, no) = switch (_dialog.kind) {
-      BrowserDialogKind.alert => ('OK', null),
-      BrowserDialogKind.leave => ('Leave', 'Stay'),
+      .alert => ('OK', null),
+      .leave => ('Leave', 'Stay'),
       _ => ('OK', 'Cancel'),
     };
     return Focus(
@@ -142,7 +138,7 @@ class _CardState extends State<_Card> {
           if (_dialog.again)
             MergeSemantics(
               child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
+                behavior: .opaque,
                 excludeFromSemantics: true,
                 onTap: () => _silence(!_dialog.silence),
                 child: Row(
@@ -150,7 +146,7 @@ class _CardState extends State<_Card> {
                   children: [
                     Checkbox(
                       value: _dialog.silence,
-                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      materialTapTargetSize: .shrinkWrap,
                       visualDensity: const VisualDensity(
                         horizontal: VisualDensity.minimumDensity,
                         vertical: VisualDensity.minimumDensity,

@@ -2,7 +2,7 @@ import 'package:flutter/services.dart';
 
 import 'look.dart' show fontFamilyMax;
 
-abstract final class InstalledFonts {
+abstract final class InstalledFonts() {
   static const channel = MethodChannel('liquid/fonts');
 
   static Future<List<String>?> families() async {

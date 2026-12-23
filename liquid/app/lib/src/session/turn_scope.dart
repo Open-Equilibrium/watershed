@@ -1,18 +1,10 @@
 import '../rust/api/thread.dart';
 
-sealed class DiffScope {
-  const DiffScope();
-}
+sealed class const DiffScope();
 
-class LatestTurn extends DiffScope {
-  const LatestTurn();
-}
+class const LatestTurn() extends DiffScope;
 
-class OneTurn extends DiffScope {
-  const OneTurn(this.number);
-
-  final int number;
-
+class const OneTurn(final int number) extends DiffScope {
   @override
   bool operator ==(Object other) => other is OneTurn && other.number == number;
 
@@ -20,24 +12,14 @@ class OneTurn extends DiffScope {
   int get hashCode => number.hashCode;
 }
 
-class AllTurns extends DiffScope {
-  const AllTurns();
-}
+class const AllTurns() extends DiffScope;
 
-class UncommittedChanges extends DiffScope {
-  const UncommittedChanges();
-}
+class const UncommittedChanges() extends DiffScope;
 
-class BranchChanges extends DiffScope {
-  const BranchChanges();
-}
+class const BranchChanges() extends DiffScope;
 
-class OneCommit extends DiffScope {
-  const OneCommit(this.sha, this.subject);
-
-  final String sha;
-  final String subject;
-
+class const OneCommit(final String sha, final String subject)
+    extends DiffScope {
   String get short => sha.length > 7 ? sha.substring(0, 7) : sha;
 
   @override

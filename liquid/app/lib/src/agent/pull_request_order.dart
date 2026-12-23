@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../rust/api/git.dart';
 import '../session/backend.dart';
 
-enum PullRequestSort {
+enum PullRequestSort(final String label) {
   ready('Merge readiness'),
   blocked('Blocked on me'),
   updated('Recently updated'),
@@ -14,22 +14,16 @@ enum PullRequestSort {
   largest('Largest shown'),
   smallest('Smallest shown');
 
-  const PullRequestSort(this.label);
-  final String label;
-
   bool get measures => this == ready || this == largest || this == smallest;
 
   static PullRequestSort? named(String? name) =>
       values.where((sort) => sort.name == name).firstOrNull;
 }
 
-enum PullRequestGroup {
+enum PullRequestGroup(final String label) {
   authored('Authored'),
   reviewRequested('Review requested'),
   others('Others');
-
-  const PullRequestGroup(this.label);
-  final String label;
 
   static PullRequestGroup of(BridgePullRequestSummary pull) =>
       pull.authored == true
@@ -83,7 +77,7 @@ List<BridgePullRequestSummary> sortPullRequests(
   List<BridgePullRequestSummary> pulls,
   PullRequestSort sort, {
   required PullRequestSize size,
-  PullRequestGroup group = PullRequestGroup.others,
+  PullRequestGroup group = .others,
 }) {
   int Function(BridgePullRequestSummary, BridgePullRequestSummary) tiered(
     int Function(BridgePullRequestSummary pull) tier,
@@ -104,23 +98,21 @@ List<BridgePullRequestSummary> sortPullRequests(
         _recency(a, b),
       ]);
   final compare = switch (sort) {
-    PullRequestSort.ready =>
+    .ready =>
       (BridgePullRequestSummary a, BridgePullRequestSummary b) => _first([
         mergeReadiness(a).compareTo(mergeReadiness(b)),
         sized(a, b, 1),
       ]),
-    PullRequestSort.blocked => switch (group) {
-      PullRequestGroup.authored => tiered(authorPriority),
-      PullRequestGroup.reviewRequested => tiered(
-        (pull) => pull.state == 'open' ? 0 : 1,
-      ),
-      PullRequestGroup.others => null,
+    .blocked => switch (group) {
+      .authored => tiered(authorPriority),
+      .reviewRequested => tiered((pull) => pull.state == 'open' ? 0 : 1),
+      .others => null,
     },
-    PullRequestSort.updated => null,
-    PullRequestSort.newest => (a, b) => dated(a, b, -1),
-    PullRequestSort.oldest => (a, b) => dated(a, b, 1),
-    PullRequestSort.largest => (a, b) => sized(a, b, -1),
-    PullRequestSort.smallest => (a, b) => sized(a, b, 1),
+    .updated => null,
+    .newest => (a, b) => dated(a, b, -1),
+    .oldest => (a, b) => dated(a, b, 1),
+    .largest => (a, b) => sized(a, b, -1),
+    .smallest => (a, b) => sized(a, b, 1),
   };
   if (compare == null) return pulls;
   final sorted = [...pulls];
@@ -140,7 +132,7 @@ Map<PullRequestGroup, List<BridgePullRequestSummary>> groupPullRequests(
 
 typedef _Measured = ({String updated, BridgeLineCount? lines});
 
-class PullRequestSizes extends ChangeNotifier {
+class PullRequestSizes() extends ChangeNotifier {
   final _measured = <String, _Measured>{};
   bool _disposed = false;
 

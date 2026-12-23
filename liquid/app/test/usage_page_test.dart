@@ -22,7 +22,7 @@ import 'usage_kit.dart';
 String _day(int ago) => DateFormat(
   'yyyy-MM-dd',
   'en_US',
-).format(DateTime.now().subtract(Duration(days: ago)));
+).format(.now().subtract(Duration(days: ago)));
 
 BridgeUsageSummary _twoProviders({
   bool refreshing = false,
@@ -155,8 +155,8 @@ void main() {
     expectOne(find.text('Session history'));
     await tap(tester, find.text('Cost'));
     expectOne(question());
-    await key(tester, LogicalKeyboardKey.enter);
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .enter);
+    await key(tester, .escape);
     expectOne(question());
     expect(answers(host), isEmpty);
 
@@ -228,7 +228,7 @@ void main() {
       environment: state.environmentOf(null),
       instance: 'claudeAgent',
     ));
-    await tester.pump(Duration.zero);
+    await tester.pump(.zero);
     expectNone(agent('Claude Code'));
     expectOne(agent('Codex'));
     await tester.pumpAndSettle();
@@ -339,7 +339,7 @@ void main() {
     await tap(tester, segment);
     await tap(tester, find.text('Use reset'));
     expectOne(find.text('Use a reset credit?'));
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
     await tap(tester, find.text('Cancel'));
     expect(limitCalls(host), ['limits false']);
     await tap(tester, segment);
@@ -404,7 +404,7 @@ void main() {
     await tap(tester, banked().last);
     expectNone(find.text('Use reset'));
     expectOne(find.text('Using…'));
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .escape);
   }
 
   testWidgets('a reset credit in flight belongs to the account: no window, '
@@ -483,7 +483,7 @@ void main() {
       find.widgetWithText(SecondaryButton, 'Use reset'),
     );
     expect(button.onPressed, open ? isNotNull : isNull);
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .escape);
   }
 
   testWidgets('a use whose limits could not be read again keeps the account '
@@ -516,7 +516,7 @@ void main() {
         tester,
         find.descendant(of: find.byType(Menu), matching: find.text(name)),
       );
-      await key(tester, LogicalKeyboardKey.escape);
+      await key(tester, .escape);
     }
 
     await toggle('This Mac');
@@ -561,12 +561,12 @@ void main() {
       'keyboard', (tester) async {
     final host = await pumpPage(tester, summary: _twoProviders());
     const enter = LogicalKeyboardKey.enter;
-    await key(tester, LogicalKeyboardKey.keyC);
+    await key(tester, .keyC);
     await tabTo(tester, find.widgetWithText(GhostButton, 'All agent hosts'));
     await tabTo(tester, find.widgetWithText(GhostButton, 'All providers'));
     await key(tester, enter);
     expectOne(find.byType(Menu));
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .escape);
     await tabTo(
       tester,
       find.ancestor(of: find.text('gpt'), matching: find.byType(InkWell)),
@@ -625,7 +625,7 @@ void main() {
     expect(host.calls.last, 'usage 7 provisional');
     await tap(tester, find.text('Tokens').first);
     expectOne(find.text('Daily processed tokens'));
-    await key(tester, LogicalKeyboardKey.keyC);
+    await key(tester, .keyC);
     expectOne(find.text('Daily cost'));
     await tap(tester, find.text('Day'));
     expectOne(find.text('Total'));
@@ -674,7 +674,7 @@ void main() {
         matching: find.text('Claude Code'),
       ),
     );
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .escape);
     expectOne(find.text('1 session · API estimate'));
     await tester.pumpWidget(const SizedBox.shrink());
     final host = await pumpPage(tester, summary: _twoProviders());

@@ -45,11 +45,10 @@ import 'subagents_panel.dart';
 import 'terminal_panel.dart';
 import 'tabs/sliding_tabs.dart';
 
-class _SessionTool<T> {
-  _SessionTool(this._create, this._end);
-
-  final T Function(SessionBackend session) _create;
-  final void Function(T value) _end;
+class _SessionTool<T>(
+  final T Function(SessionBackend session) _create,
+  final void Function(T value) _end,
+) {
   SessionBackend? _session;
   T? value;
 
@@ -69,7 +68,7 @@ class _SessionTool<T> {
   }
 }
 
-class _ThreadPanel {
+class _ThreadPanel() {
   final tabs = PanelTabs();
   final files = FilesController();
   final keptTerminals = <String>{};
@@ -105,14 +104,14 @@ const popupLimitText =
 
 const pageAsks = 'asks you';
 
-class RightPanels extends ChangeNotifier implements SideChats {
-  RightPanels({
-    required this.state,
-    required BrowserEngineFactory engine,
-    required this.chatSettings,
-    required this.onShowThread,
-    required this.showsThread,
-  }) {
+class RightPanels({
+  required final SessionState state,
+  required BrowserEngineFactory engine,
+  required final ChatSettingsController chatSettings,
+  required final VoidCallback onShowThread,
+  required final bool Function() showsThread,
+}) extends ChangeNotifier implements SideChats {
+  this {
     _browsers = BrowserPages(
       engine,
       histories: browserHistories,
@@ -129,10 +128,6 @@ class RightPanels extends ChangeNotifier implements SideChats {
     state.sideChats = this;
   }
 
-  final SessionState state;
-  final ChatSettingsController chatSettings;
-  final VoidCallback onShowThread;
-  final bool Function() showsThread;
   late final BrowserPages _browsers;
   final _popups = <String, String>{};
   final _threads = <ThreadKey, _ThreadPanel>{};
@@ -166,9 +161,9 @@ class RightPanels extends ChangeNotifier implements SideChats {
     (terminals) => terminals.dispose(),
   );
 
-  void _fail(String text) => state.notify(NoticeLevel.error, text);
+  void _fail(String text) => state.notify(.error, text);
 
-  void _inform(String text) => state.notify(NoticeLevel.info, text);
+  void _inform(String text) => state.notify(.info, text);
 
   _ThreadPanel get _panel => _panelOf(state.thread.key);
 
@@ -285,7 +280,7 @@ class RightPanels extends ChangeNotifier implements SideChats {
   bool _fits(PanelTab tab) =>
       !tab.kind.needsGit ||
       state.thread.git.value.gitThread ||
-      tab.kind == PanelKind.diff && state.thread.diffAvailable;
+      tab.kind == .diff && state.thread.diffAvailable;
 
   List<PanelTab> get listed => [
     for (final tab in tabs.all)
@@ -313,7 +308,7 @@ class RightPanels extends ChangeNotifier implements SideChats {
     switch (panel.tabs.active) {
       case FilePanelTab(:final path) when files.path != path:
         files.open(path);
-      case SinglePanelTab(kind: PanelKind.files) when files.path != null:
+      case SinglePanelTab(kind: .files) when files.path != null:
         files.browse();
       default:
     }
@@ -597,9 +592,7 @@ class RightPanels extends ChangeNotifier implements SideChats {
       url: url,
       zoom: server?.zoomFactor ?? 1,
       viewport: deviceViewport(server?.viewport),
-      appearance:
-          BrowserAppearance.values.asNameMap()[server?.colorScheme] ??
-          BrowserAppearance.system,
+      appearance: .values.asNameMap()[server?.colorScheme] ?? .system,
       profile: chatSettings.value.browser.profiles.start,
       reach: null,
       muted: false,
@@ -676,10 +669,10 @@ class RightPanels extends ChangeNotifier implements SideChats {
     final reached =
         !relayed || opener.mayRelay(url) && popup.relayPort == url.port;
     if (popup.window && reached) {
-      popup.place = BrowserPlace.window;
+      popup.place = .window;
       return;
     }
-    popup.place = BrowserPlace.tab;
+    popup.place = .tab;
     final page = '${_pagesMade++}';
     _popups[page] = from;
     _browsers
@@ -733,8 +726,8 @@ class RightPanels extends ChangeNotifier implements SideChats {
   bool shows(PanelKind kind) => tabs.shown && active?.kind == kind;
 
   void add(PanelKind kind) => _open(switch (kind) {
-    PanelKind.browser => BrowserPanelTab('${_pagesMade++}'),
-    PanelKind.terminal => TerminalPanelTab.of(tabs.freeTerminal()),
+    .browser => BrowserPanelTab('${_pagesMade++}'),
+    .terminal => TerminalPanelTab.of(tabs.freeTerminal()),
     _ => SinglePanelTab(kind),
   });
 
@@ -871,39 +864,25 @@ class RightPanels extends ChangeNotifier implements SideChats {
   }
 }
 
-class ThreadRightPanel extends StatelessWidget {
-  const ThreadRightPanel({
-    super.key,
-    required this.panels,
-    required this.diffSettings,
-    required this.cardSettings,
-    required this.parseDiff,
-    required this.onClose,
-    required this.onCloseTerminal,
-    required this.onAddToChat,
-    required this.onOpenDiff,
-    this.onConnect,
-    this.cards,
-    this.openCode,
-  });
-
-  final RightPanels panels;
-  final DiffSettingsController diffSettings;
-  final SessionCardSettingsController cardSettings;
-  final PatchParser parseDiff;
-  final ValueChanged<List<String>> onClose;
-  final ValueChanged<String> onCloseTerminal;
-  final ValueChanged<String> onAddToChat;
-  final ValueChanged<int> onOpenDiff;
-  final VoidCallback? onConnect;
-  final AgentCards? cards;
-  final ValueChanged<String>? openCode;
-
+class const ThreadRightPanel({
+  super.key,
+  required final RightPanels panels,
+  required final DiffSettingsController diffSettings,
+  required final SessionCardSettingsController cardSettings,
+  required final PatchParser parseDiff,
+  required final ValueChanged<List<String>> onClose,
+  required final ValueChanged<String> onCloseTerminal,
+  required final ValueChanged<String> onAddToChat,
+  required final ValueChanged<int> onOpenDiff,
+  final VoidCallback? onConnect,
+  final AgentCards? cards,
+  final ValueChanged<String>? openCode,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => GitStatusBuilder(
     state: panels.state,
     builder: (git) => ListenableBuilder(
-      listenable: Listenable.merge([
+      listenable: .merge([
         panels,
         panels.chatSettings,
         panels.state.thread.lineage,
@@ -939,52 +918,52 @@ class ThreadRightPanel extends StatelessWidget {
     PanelOffer offer(PanelKind kind, String? missing, String? unavailable) => (
       kind: kind,
       open: () => switch (kind) {
-        PanelKind.browser || PanelKind.terminal => panels.add(kind),
-        PanelKind.sideChat => unawaited(panels.state.thread.startSideChat()),
+        .browser || .terminal => panels.add(kind),
+        .sideChat => unawaited(panels.state.thread.startSideChat()),
         _ => panels.show(kind),
       },
       missing: missing,
       unavailable: unavailable,
       profiles: [
-        if (kind == PanelKind.browser && profiles.length > 1)
+        if (kind == .browser && profiles.length > 1)
           for (final BrowserProfile(:id, :name) in profiles)
             (name: name, open: () => panels.addBrowser(id)),
       ],
     );
     return [
-      offer(PanelKind.browser, null, null),
+      offer(.browser, null, null),
       offer(
-        PanelKind.terminal,
+        .terminal,
         project ? null : 'Available when a project is open.',
         'Terminal surfaces are only available from a project thread.',
       ),
       offer(
-        PanelKind.files,
+        .files,
         project ? null : 'Available when a project is open.',
         'Files are only available when a project is open.',
       ),
       offer(
-        PanelKind.diff,
+        .diff,
         panels.state.thread.diffAvailable
             ? null
             : 'Available for Git repositories.',
         'Diff is only available for threads in Git repositories.',
       ),
       offer(
-        PanelKind.pullRequest,
+        .pullRequest,
         git && pullRequest ? null : 'No pull request on this branch yet.',
         "This thread's branch has no pull request yet.",
       ),
-      offer(PanelKind.linked, null, null),
+      offer(.linked, null, null),
       offer(
-        PanelKind.subagents,
+        .subagents,
         panels.state.thread.lineage.value?.subagents.isNotEmpty ?? false
             ? null
             : 'No subagents in this thread yet.',
         'This thread has no subagents yet.',
       ),
       offer(
-        PanelKind.sideChat,
+        .sideChat,
         sideChat == null ? null : 'Available after the first message.',
         sideChat,
       ),
@@ -1156,11 +1135,11 @@ class ThreadRightPanel extends StatelessWidget {
           tab: tab,
           terminals: terminals,
           onActive: (id) => panels.tabs.update(tab.activate(id)),
-          onNew: () => panels.add(PanelKind.terminal),
+          onNew: () => panels.add(.terminal),
           onSplit: panels.splitTerminal,
           onClose: onCloseTerminal,
         );
-      case FilePanelTab() || SinglePanelTab(kind: PanelKind.files):
+      case FilePanelTab() || SinglePanelTab(kind: .files):
         if (session == null) return nothing;
         final address = thread.address;
         return FilesPanel(
@@ -1179,7 +1158,7 @@ class ThreadRightPanel extends StatelessWidget {
           project: projectName(thread.root ?? ''),
           wrap: diffSettings.value.wordWrap,
           contentFocus: panels.contentFocus,
-          onBrowse: () => panels._open(const SinglePanelTab(PanelKind.files)),
+          onBrowse: () => panels._open(const SinglePanelTab(.files)),
           comments: thread.diff.comments,
         );
       case ThreadPanelTab(thread: final id, :final subagent):
@@ -1199,7 +1178,7 @@ class ThreadRightPanel extends StatelessWidget {
           onClose: () => onClose([tab.id]),
           subagent: subagent,
           onBack: thread.lineage.value?.subagents.isNotEmpty ?? false
-              ? () => panels.show(PanelKind.subagents)
+              ? () => panels.show(.subagents)
               : null,
           cards: cards,
           chatSettings: panels.chatSettings,
@@ -1217,7 +1196,7 @@ class ThreadRightPanel extends StatelessWidget {
           diffSettings: diffSettings,
           onClose: () => onClose([tab.id]),
           onBack: thread.lineage.value?.subagents.isNotEmpty ?? false
-              ? () => panels.show(PanelKind.subagents)
+              ? () => panels.show(.subagents)
               : null,
           onOpenInMain: own,
           onConnect: own == null ? onConnect : null,
@@ -1238,11 +1217,11 @@ class ThreadRightPanel extends StatelessWidget {
           onFloat: () => panels._floatServer(server.tab),
           onError: panels._fail,
         );
-      case SinglePanelTab(kind: PanelKind.pullRequest):
+      case SinglePanelTab(kind: .pullRequest):
         return PullRequestTab(state: state, diffSettings: diffSettings);
-      case SinglePanelTab(kind: PanelKind.linked):
+      case SinglePanelTab(kind: .linked):
         return LinkedItemsTab(key: ValueKey(thread.key), state: state);
-      case SinglePanelTab(kind: PanelKind.diff):
+      case SinglePanelTab(kind: .diff):
         return DiffView(
           state: state,
           settings: diffSettings,
@@ -1255,11 +1234,8 @@ class ThreadRightPanel extends StatelessWidget {
   }
 }
 
-class FloatingBrowser extends StatelessWidget {
-  const FloatingBrowser({super.key, required this.panels});
-
-  final RightPanels panels;
-
+class const FloatingBrowser({super.key, required final RightPanels panels})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
     valueListenable: panels._floating,
@@ -1282,14 +1258,13 @@ class FloatingBrowser extends StatelessWidget {
   );
 }
 
-class FloatingServerBrowser extends StatelessWidget {
-  const FloatingServerBrowser({super.key, required this.panels});
-
-  final RightPanels panels;
-
+class const FloatingServerBrowser({
+  super.key,
+  required final RightPanels panels,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([panels, panels._floatingServer]),
+    listenable: .merge([panels, panels._floatingServer]),
     builder: (context, _) {
       final floating = panels._floatingServer.value;
       final thread = panels.state.thread;

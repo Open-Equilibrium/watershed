@@ -22,9 +22,9 @@ class CardLimit {
       pace =
           paceOfWindow(window, now) ??
           switch (window.pace) {
-            BridgePace.ahead => UsagePace.ahead,
-            BridgePace.on_ => UsagePace.on,
-            BridgePace.under => UsagePace.under,
+            .ahead => .ahead,
+            .on_ => .on,
+            .under => .under,
             null => null,
           },
       accounts = 1,
@@ -97,14 +97,14 @@ List<CardLimit> cardLimits(
         ? const <CardLimit>[]
         : _hubPool(provider!, hubs, sources, model, now),
     if (own != null && own.notice == null)
-      for (final window in own.windows) CardLimit.ofWindow(window, now),
+      for (final window in own.windows) .ofWindow(window, now),
     for (final entry in sources)
       if (entry.source case final source?
-          when source.kind == BridgeLimitSourceKind.http &&
+          when source.kind == .http &&
               source.instance != null &&
               source.instance == instance)
         for (final window in entry.limits.windows)
-          CardLimit.ofWindow(window, now, account: entry.provider),
+          .ofWindow(window, now, account: entry.provider),
   ];
 }
 

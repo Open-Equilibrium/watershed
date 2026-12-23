@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -28,7 +27,7 @@ void main() {
   ];
   MediaSource file(String path, int size) {
     kit.fake.files[path] = Uint8List(size);
-    return MediaSource.file(path.split('/').last, path, size);
+    return .file(path.split('/').last, path, size);
   }
 
   Future<void> slash(WidgetTester tester, int index, String typed) async {
@@ -39,7 +38,7 @@ void main() {
   }
 
   Future<void> hover(WidgetTester tester, Finder finder) async {
-    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    final mouse = await tester.createGesture(kind: .mouse);
     await mouse.addPointer(location: tester.getCenter(finder));
     addTearDown(mouse.removePointer);
     await tester.pump();
@@ -52,7 +51,7 @@ void main() {
     kit.fake.uploadGate = Completer<void>();
     picked.add(file('/Users/me/Tram ride.mov', 3 << 20));
     await slash(tester, 1, '/media');
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
     await tester.pump();
     await tester.pump();
     expectOne(find.text('Tram ride.mov'));

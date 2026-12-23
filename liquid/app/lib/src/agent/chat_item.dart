@@ -7,7 +7,6 @@ import '../controls.dart';
 import '../diff/revert_dialog.dart';
 import '../links/thread_link.dart';
 import '../rust/api/events.dart';
-import '../rust/api/timeline.dart';
 import '../session/assistant_citation.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
@@ -36,24 +35,15 @@ import 'task_list_row.dart';
 
 const _pictureBound = 480.0;
 
-class ItemTile extends StatelessWidget {
-  const ItemTile({
-    super.key,
-    required this.item,
-    required this.state,
-    this.workspace,
-    this.openCode,
-    this.replyPlace,
-    this.continuesSteer = false,
-  });
-
-  final ItemView item;
-  final SessionState state;
-  final WorkspaceState? workspace;
-  final ValueChanged<String>? openCode;
-  final ({bool last, bool alwaysVisible})? replyPlace;
-  final bool continuesSteer;
-
+class const ItemTile({
+  super.key,
+  required final ItemView item,
+  required final SessionState state,
+  final WorkspaceState? workspace,
+  final ValueChanged<String>? openCode,
+  final ({bool last, bool alwaysVisible})? replyPlace,
+  final bool continuesSteer = false,
+}) extends StatelessWidget {
   static HtmlRenderView renderView = webKitHtmlRenderView;
 
   AssistantCitation? _citation(String selected, String source) {
@@ -85,7 +75,7 @@ class ItemTile extends StatelessWidget {
   void _cited(String selected, ValueChanged<AssistantCitation> use) {
     final cite = _citation(selected, chatMarkdownPlainText(item.text.value));
     if (cite == null) {
-      state.notify(NoticeLevel.info, 'That selection cannot be cited.');
+      state.notify(.info, 'That selection cannot be cited.');
       return;
     }
     use(cite);
@@ -108,7 +98,7 @@ class ItemTile extends StatelessWidget {
     final source = chatMarkdownPlainText(item.text.value);
     final cite = _citation(quotedStart(source), source);
     if (cite == null) {
-      state.notify(NoticeLevel.info, 'That response cannot be replied to.');
+      state.notify(.info, 'That response cannot be replied to.');
       return;
     }
     state.composerDrafts.replyTo(cite);
@@ -120,7 +110,7 @@ class ItemTile extends StatelessWidget {
     }
     final split = splitAssistantCitations(text);
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       spacing: WsMetrics.space2,
       children: [
         for (final cite in split.citations)
@@ -162,8 +152,7 @@ class ItemTile extends StatelessWidget {
     };
   }
 
-  bool get _stops =>
-      item.kind == BridgeItemKind.error || item.kind == BridgeItemKind.event;
+  bool get _stops => item.kind == .error || item.kind == .event;
 
   VoidCallback? get _retry {
     final thread = state.thread;
@@ -270,7 +259,7 @@ class ItemTile extends StatelessWidget {
     final thread = state.thread;
     final prose = Theme.of(context).textTheme.bodyLarge;
     return ListenableBuilder(
-      listenable: Listenable.merge([
+      listenable: .merge([
         item.text,
         item.outcome,
         item.render,
@@ -283,7 +272,7 @@ class ItemTile extends StatelessWidget {
         final text = item.text.value;
         if (item.sent.value case final sent?) {
           return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: .start,
             spacing: WsMetrics.space1,
             children: [
               Text(
@@ -312,14 +301,14 @@ class ItemTile extends StatelessWidget {
             view: renderView,
           );
         }
-        if (item.opening != BridgeOpening.none && text.isEmpty) {
+        if (item.opening != .none && text.isEmpty) {
           return OpeningLine(state: state, item: item);
         }
         return switch (item.kind) {
-          BridgeItemKind.userMessage => HoverActions(
+          .userMessage => HoverActions(
             end: true,
             message: Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
+              crossAxisAlignment: .end,
               children: [
                 if ((rowOrderIn(text), workspace) case (
                   final order?,
@@ -330,7 +319,7 @@ class ItemTile extends StatelessWidget {
                   if (item.steer.value case final steer?) _SteerMarker(steer),
                 if (item.facts.value.files.isNotEmpty)
                   Padding(
-                    padding: EdgeInsets.only(
+                    padding: .only(
                       bottom: text.trim().isEmpty ? 0 : WsMetrics.space1,
                     ),
                     child: ConstrainedBox(
@@ -345,12 +334,12 @@ class ItemTile extends StatelessWidget {
                   ),
                 if (text.trim().isNotEmpty || item.facts.value.files.isEmpty)
                   Align(
-                    alignment: Alignment.centerRight,
+                    alignment: .centerRight,
                     child: Container(
                       constraints: BoxConstraints(
                         maxWidth: context.look.chatWidth.bubble,
                       ),
-                      padding: const EdgeInsets.symmetric(
+                      padding: const .symmetric(
                         horizontal: WsMetrics.space5,
                         vertical: WsMetrics.space4,
                       ),
@@ -384,7 +373,7 @@ class ItemTile extends StatelessWidget {
                 CopyPromptLink(link),
             ],
           ),
-          BridgeItemKind.assistantMessage => switch (replyPlace) {
+          .assistantMessage => switch (replyPlace) {
             null => _markdown(context, text, cites: !thread.readOnly),
             final place => HoverActions(
               end: false,
@@ -413,23 +402,19 @@ class ItemTile extends StatelessWidget {
               ],
             ),
           },
-          BridgeItemKind.reasoning => ReasoningRow(item: item),
-          BridgeItemKind.systemNotice => WarningNotice(
-            text,
-            info: !item.warning,
-          ),
-          BridgeItemKind.error => _ErrorRow(text: text, onRetry: _retry),
-          BridgeItemKind.taskList => TaskListRow(item: item),
-          BridgeItemKind.proposedPlan => PlanCard(text: text, state: state),
-          BridgeItemKind.event => EventRow(
+          .reasoning => ReasoningRow(item: item),
+          .systemNotice => WarningNotice(text, info: !item.warning),
+          .error => _ErrorRow(text: text, onRetry: _retry),
+          .taskList => TaskListRow(item: item),
+          .proposedPlan => PlanCard(text: text, state: state),
+          .event => EventRow(
             state: state,
             item: item,
             onOpenThread: thread.readOnly
                 ? null
                 : (id, [intent]) =>
                       unawaited(thread.openRelated(id, intent: intent)),
-            onRetry:
-                item.facts.value.event?.kind == BridgeChatEventKind.interrupted
+            onRetry: item.facts.value.event?.kind == .interrupted
                 ? _retry
                 : null,
           ),
@@ -440,11 +425,7 @@ class ItemTile extends StatelessWidget {
   }
 }
 
-class _SteerMarker extends StatelessWidget {
-  const _SteerMarker(this.steer);
-
-  final BridgeSteer steer;
-
+class const _SteerMarker(final BridgeSteer steer) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -456,9 +437,9 @@ class _SteerMarker extends StatelessWidget {
           ? 'Originally queued, then promoted to steer the active turn'
           : 'Steered the active turn',
       child: Padding(
-        padding: const EdgeInsets.only(bottom: WsMetrics.space1),
+        padding: const .only(bottom: WsMetrics.space1),
         child: Row(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisSize: .min,
           spacing: WsMetrics.space1,
           children: [
             Icon(LucideIcons.redo2, size: 12, color: ws.textMuted),
@@ -479,12 +460,8 @@ int? _endedAt(SessionState state, int turn) => state.thread.turns.value
     ?.endedMs
     ?.toInt();
 
-class _ErrorRow extends StatelessWidget {
-  const _ErrorRow({required this.text, this.onRetry});
-
-  final String text;
-  final VoidCallback? onRetry;
-
+class const _ErrorRow({required final String text, final VoidCallback? onRetry})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) => WarningNotice(
     _errorMessage(text),

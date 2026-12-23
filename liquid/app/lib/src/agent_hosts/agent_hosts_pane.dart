@@ -18,22 +18,16 @@ import 'agent_hosts.dart';
 typedef _Check = ({BridgeReach? reach, String? error});
 typedef _VersionCheck = ({String? environment, bool on});
 
-class AgentHostsPane extends StatefulWidget {
-  const AgentHostsPane({
-    super.key,
-    required this.hosts,
-    required this.saveOutcome,
-  });
-
-  final AgentHostsController hosts;
-
-  final void Function(String? failure) saveOutcome;
-
+class const AgentHostsPane({
+  super.key,
+  required final AgentHostsController hosts,
+  required final void Function(String? failure) saveOutcome,
+}) extends StatefulWidget {
   @override
   State<AgentHostsPane> createState() => _AgentHostsPaneState();
 }
 
-class _AgentHostsPaneState extends State<AgentHostsPane> {
+class _AgentHostsPaneState() extends State<AgentHostsPane> {
   final _checks = <String?, _Check>{};
 
   final _checking = <String?>{};
@@ -79,7 +73,7 @@ class _AgentHostsPaneState extends State<AgentHostsPane> {
     _checking.remove(address);
     if (!mounted) return;
     setState(() => _checks[address] = check);
-    if (check.reach == BridgeReach.connected) {
+    if (check.reach == .connected) {
       unawaited(widget.hosts.refreshFollows(address).catchError((Object _) {}));
       unawaited(_readVersionCheck(address));
     }
@@ -159,7 +153,7 @@ class _AgentHostsPaneState extends State<AgentHostsPane> {
 
   List<Widget> _versions(BuildContext context) => [
     Padding(
-      padding: const EdgeInsets.only(top: WsMetrics.space3),
+      padding: const .only(top: WsMetrics.space3),
       child: Semantics(
         header: true,
         child: Text(
@@ -185,10 +179,8 @@ class _AgentHostsPaneState extends State<AgentHostsPane> {
               name: name,
               label: 'Check for new versions on $name',
               on: on,
-              note: _checks[address]?.reach == BridgeReach.connected
-                  ? null
-                  : 'Offline',
-              onChanged: _checks[address]?.reach == BridgeReach.connected
+              note: _checks[address]?.reach == .connected ? null : 'Offline',
+              onChanged: _checks[address]?.reach == .connected
                   ? (on) => unawaited(_setVersionCheck(address, name, on))
                   : null,
             ),
@@ -264,7 +256,7 @@ class _AgentHostsPaneState extends State<AgentHostsPane> {
             .where((workspace) => workspace.workspace == follows.workspace)
             .firstOrNull ??
         BridgeFollows(workspace: follows.workspace, name: _anotherWorkspace);
-    final connected = _checks[address]?.reach == BridgeReach.connected;
+    final connected = _checks[address]?.reach == .connected;
     return _FollowsButton(
       key: const Key('follows'),
       host: name,
@@ -282,7 +274,7 @@ class _AgentHostsPaneState extends State<AgentHostsPane> {
   String _status(String? address) => switch (_checks[address]) {
     null => 'Connecting',
     (reach: _, error: final error?) => 'Connection failed: $error',
-    (reach: BridgeReach.connected, error: _) => 'Connected',
+    (reach: .connected, error: _) => 'Connected',
     _ => 'Offline',
   };
 
@@ -320,14 +312,14 @@ class _AgentHostsPaneState extends State<AgentHostsPane> {
         ],
       ],
       builder: (context, menu, _) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: WsMetrics.space2),
+        padding: const .symmetric(vertical: WsMetrics.space2),
         child: Row(
           children: [
             Icon(icon, size: 16, color: ws.textMuted),
             const SizedBox(width: WsMetrics.space3),
             Expanded(
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: .start,
                 children: [
                   Text(name, style: compactStyle(ws.text, WsMetrics.fwMedium)),
                   _statusLine(context, address, failed),
@@ -336,8 +328,8 @@ class _AgentHostsPaneState extends State<AgentHostsPane> {
             ),
             if (active)
               Container(
-                margin: const EdgeInsets.only(right: WsMetrics.space2),
-                padding: const EdgeInsets.symmetric(
+                margin: const .only(right: WsMetrics.space2),
+                padding: const .symmetric(
                   horizontal: WsMetrics.space2,
                   vertical: WsMetrics.space1,
                 ),
@@ -378,7 +370,7 @@ class _AgentHostsPaneState extends State<AgentHostsPane> {
     final result = widget.hosts.capabilitiesResults.value[address];
     final style = smallStyle(failed ? ws.danger : ws.textMuted);
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         Text.rich(
           TextSpan(
@@ -408,7 +400,7 @@ class _AgentHostsPaneState extends State<AgentHostsPane> {
     final act = apply ?? result?.retry;
     if (act == null) return null;
     return Padding(
-      padding: const EdgeInsets.only(right: WsMetrics.space3),
+      padding: const .only(right: WsMetrics.space3),
       child: SecondaryButton(
         label: apply == null ? 'Retry' : 'Apply',
         semanticsLabel: apply == null ? null : 'Apply Capabilities to $name',
@@ -421,24 +413,21 @@ class _AgentHostsPaneState extends State<AgentHostsPane> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([
-      widget.hosts,
-      widget.hosts.capabilitiesResults,
-    ]),
+    listenable: .merge([widget.hosts, widget.hosts.capabilitiesResults]),
     builder: (context, _) {
       final settings = widget.hosts.value;
       final active = settings.activeAddress;
       final ordered = _ordered;
       final pinned = ordered.where(settings.pinned.contains).length;
       return SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(
+        padding: const .fromLTRB(
           WsMetrics.space6,
           WsMetrics.space5,
           WsMetrics.space6,
           WsMetrics.space5,
         ),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: .start,
           spacing: WsMetrics.space4,
           children: [
             Row(
@@ -476,27 +465,19 @@ class _AgentHostsPaneState extends State<AgentHostsPane> {
   );
 }
 
-class _FollowsButton extends StatefulWidget {
-  const _FollowsButton({
-    super.key,
-    required this.host,
-    required this.follows,
-    required this.workspaces,
-    required this.disabledReason,
-    required this.onChoose,
-  });
-
-  final String host;
-  final BridgeFollows follows;
-  final List<BridgeFollows> workspaces;
-  final String? disabledReason;
-  final Future<void> Function(BridgeFollows to) onChoose;
-
+class const _FollowsButton({
+  super.key,
+  required final String host,
+  required final BridgeFollows follows,
+  required final List<BridgeFollows> workspaces,
+  required final String? disabledReason,
+  required final Future<void> Function(BridgeFollows to) onChoose,
+}) extends StatefulWidget {
   @override
   State<_FollowsButton> createState() => _FollowsButtonState();
 }
 
-class _FollowsButtonState extends State<_FollowsButton> {
+class _FollowsButtonState() extends State<_FollowsButton> {
   final _focus = FocusNode(debugLabel: 'Follows');
 
   @override
@@ -515,7 +496,7 @@ class _FollowsButtonState extends State<_FollowsButton> {
     final ws = context.ws;
     final enabled = widget.disabledReason == null;
     return Row(
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: .min,
       spacing: WsMetrics.space2,
       children: [
         ExcludeSemantics(
@@ -548,22 +529,16 @@ class _FollowsButtonState extends State<_FollowsButton> {
   }
 }
 
-class _FollowDialog extends StatefulWidget {
-  const _FollowDialog({
-    required this.host,
-    required this.from,
-    required this.to,
-  });
-
-  final String host;
-  final BridgeFollows from;
-  final BridgeFollows to;
-
+class const _FollowDialog({
+  required final String host,
+  required final BridgeFollows from,
+  required final BridgeFollows to,
+}) extends StatefulWidget {
   @override
   State<_FollowDialog> createState() => _FollowDialogState();
 }
 
-class _FollowDialogState extends State<_FollowDialog> {
+class _FollowDialogState() extends State<_FollowDialog> {
   final _main = FocusNode(debugLabel: 'Follow');
 
   @override

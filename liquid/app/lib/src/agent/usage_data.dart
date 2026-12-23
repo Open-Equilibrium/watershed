@@ -9,13 +9,15 @@ import 'usage_credits.dart';
 import 'usage_limits.dart';
 import 'usage_merge.dart';
 
-enum UsageScan { unavailable, scanning, refreshing, updating, ready }
+enum UsageScan() {
+  unavailable,
+  scanning,
+  refreshing,
+  updating,
+  ready,
+}
 
-class UsageData extends ChangeNotifier {
-  UsageData(this.state);
-
-  final SessionState state;
-
+class UsageData(final SessionState state) extends ChangeNotifier {
   final _periods = <int, BridgeUsagePeriod>{};
   final _summaries = <(String?, int), BridgeUsageSummary>{};
   final _errors = <(String?, int), String>{};
@@ -105,10 +107,10 @@ class UsageData extends ChangeNotifier {
     final summary = _summaries[(address, days)];
     final refreshing =
         summary?.sources.any((source) => source.refreshing) ?? false;
-    if (error(address, days) != null) return UsageScan.unavailable;
-    if (summary == null) return UsageScan.scanning;
-    if (refreshing) return UsageScan.updating;
-    return loading(address, days) ? UsageScan.refreshing : UsageScan.ready;
+    if (error(address, days) != null) return .unavailable;
+    if (summary == null) return .scanning;
+    if (refreshing) return .updating;
+    return loading(address, days) ? .refreshing : .ready;
   }
 
   void _changed() {

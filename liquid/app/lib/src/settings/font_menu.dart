@@ -11,27 +11,19 @@ import '../theme/tokens.g.dart';
 const _listHeight = 288.0;
 const _searchHeight = 48.0;
 
-class FontMenu extends StatefulWidget {
-  const FontMenu({
-    super.key,
-    required this.title,
-    required this.families,
-    required this.value,
-    required this.standard,
-    required this.onChanged,
-  });
-
-  final String title;
-  final List<String> families;
-  final String value;
-  final String standard;
-  final ValueChanged<String> onChanged;
-
+class const FontMenu({
+  super.key,
+  required final String title,
+  required final List<String> families,
+  required final String value,
+  required final String standard,
+  required final ValueChanged<String> onChanged,
+}) extends StatefulWidget {
   @override
   State<FontMenu> createState() => _FontMenuState();
 }
 
-class _FontMenuState extends State<FontMenu> {
+class _FontMenuState() extends State<FontMenu> {
   final _menu = OverlayPortalController();
 
   @override
@@ -61,26 +53,18 @@ class _FontMenuState extends State<FontMenu> {
   );
 }
 
-class _FontList extends StatefulWidget {
-  const _FontList({
-    required this.families,
-    required this.value,
-    required this.standard,
-    required this.onLeave,
-    required this.onChosen,
-  });
-
-  final List<String> families;
-  final String value;
-  final String standard;
-  final VoidCallback onLeave;
-  final ValueChanged<String> onChosen;
-
+class const _FontList({
+  required final List<String> families,
+  required final String value,
+  required final String standard,
+  required final VoidCallback onLeave,
+  required final ValueChanged<String> onChosen,
+}) extends StatefulWidget {
   @override
   State<_FontList> createState() => _FontListState();
 }
 
-class _FontListState extends State<_FontList> {
+class _FontListState() extends State<_FontList> {
   static const _row = WsMetrics.rowMenu;
 
   final _query = TextEditingController();
@@ -149,10 +133,10 @@ class _FontListState extends State<_FontList> {
     final ws = context.ws;
     return FloatingPanel(
       width: WsMetrics.widthMenu,
-      padding: const EdgeInsets.all(WsMetrics.space2),
+      padding: const .all(WsMetrics.space2),
       child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: .min,
+        crossAxisAlignment: .stretch,
         children: [
           TextField(
             key: const Key('font search'),
@@ -169,7 +153,7 @@ class _FontListState extends State<_FontList> {
           const SizedBox(height: WsMetrics.space2),
           if (_found.isEmpty)
             Padding(
-              padding: const EdgeInsets.all(WsMetrics.space3),
+              padding: const .all(WsMetrics.space3),
               child: Text('No fonts found.', style: smallStyle(ws.textFaint)),
             )
           else
@@ -200,15 +184,15 @@ class _FontListState extends State<_FontList> {
         child: MouseRegion(
           onEnter: (_) => setState(() => _chosen = index),
           child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
+            behavior: .opaque,
             onTap: () => widget.onChosen(family),
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: menuInset),
+              padding: const .symmetric(horizontal: menuInset),
               decoration: index == _chosen
                   ? BoxDecoration(
                       color: ws.glassHighlight,
-                      border: Border.all(color: ws.glassHighlightRim),
-                      borderRadius: BorderRadius.circular(WsMetrics.radius),
+                      border: .all(color: ws.glassHighlightRim),
+                      borderRadius: .circular(WsMetrics.radius),
                     )
                   : null,
               child: Row(
@@ -218,7 +202,7 @@ class _FontListState extends State<_FontList> {
                     child: Text(
                       standard ? widget.standard : family,
                       maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      overflow: .ellipsis,
                       style: uiStyle(ws.text)
                           .copyWith(fontFamily: standard ? null : family),
                     ),

@@ -23,22 +23,16 @@ import 'package:liquid/src/rust/api/timeline.dart';
 import 'package:liquid/src/session/private_text.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/shortcuts/keymap.dart';
-import 'package:liquid/src/shortcuts/shortcut_store.dart';
 
 import 'fake_backend.dart';
 import 'fake_browser.dart';
 import 'focus_kit.dart';
 
 BridgeTurn runningTurn(int number, {String prompt = '', int? startedMs}) =>
-    turnOf(
-      number,
-      status: BridgeTurnStatus.running,
-      prompt: prompt,
-      startedMs: startedMs,
-    );
+    turnOf(number, status: .running, prompt: prompt, startedMs: startedMs);
 
 BridgeTurn queuedTurn(int number, String prompt) =>
-    turnOf(number, status: BridgeTurnStatus.queued, prompt: prompt);
+    turnOf(number, status: .queued, prompt: prompt);
 
 BridgeItem commandItem(
   int id,
@@ -47,7 +41,7 @@ BridgeItem commandItem(
   bool stopped = false,
 }) => item(
   id,
-  BridgeItemKind.commandExecution,
+  .commandExecution,
   tool: 'bash',
   target: line,
   ended: ended,
@@ -63,7 +57,7 @@ BridgeTranscriptItem command(
 }) => chatItem(commandItem(id, line, stopped: stopped), turn, out);
 
 BridgeTranscriptItem thought(int id, String text) =>
-    chatItem(item(id, BridgeItemKind.reasoning, ended: true), 1, text);
+    chatItem(item(id, .reasoning, ended: true), 1, text);
 
 void readPlainMarkdown() {
   SectionMarkdown.read = plainMarkdown;
@@ -151,12 +145,11 @@ Future<ChatBench> showTwoThreads(
   ],
 );
 
-class ChatBench {
-  ChatBench(this.tester, this.host, this.state);
-
-  final WidgetTester tester;
-  final FakeAgentHost host;
-  final SessionState state;
+class ChatBench(
+  final WidgetTester tester,
+  final FakeAgentHost host,
+  final SessionState state,
+) {
   final engines = <FakeBrowserEngine>[];
   ShortcutSettings? shortcuts;
   var _sequence = 0;
@@ -192,7 +185,7 @@ class ChatBench {
       parseDiff: parsePatch,
       chatSettings: chat,
       shortcuts: switch (shortcuts) {
-        final shortcuts? => ShortcutController.memory(shortcuts),
+        final shortcuts? => .memory(shortcuts),
         null => null,
       },
       notifications: notifications,
@@ -224,13 +217,11 @@ class ChatBench {
 
   Future<void> setTurns(List<BridgeTurn> turns) {
     session.turnList = turns;
-    return emit(BridgeEventKind.turnsChanged);
+    return emit(.turnsChanged);
   }
 
   Future<void> setActivity(BridgeThreadActivity activity) async {
-    session.emit(
-      event(BridgeEventKind.activityChanged, ++_sequence, activity: activity),
-    );
+    session.emit(event(.activityChanged, ++_sequence, activity: activity));
     await tester.pump();
     await tester.pump();
   }
@@ -252,8 +243,8 @@ class ChatBench {
   }
 
   Future<void> startDraft() async {
-    await press(LogicalKeyboardKey.keyN);
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await press(.keyN);
+    await tester.sendKeyEvent(.enter);
     await tester.pumpAndSettle();
     state.chooseStartRoot(acmeRoot);
     await tester.pumpAndSettle();
@@ -296,7 +287,7 @@ class ChatBench {
 
   Future<void> enter(String text) async {
     await type(text);
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(.enter);
     await tester.pumpAndSettle();
   }
 
@@ -305,13 +296,13 @@ class ChatBench {
     bool option = false,
     bool shift = false,
   }) async {
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-    if (option) await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
-    if (shift) await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyDownEvent(.metaLeft);
+    if (option) await tester.sendKeyDownEvent(.altLeft);
+    if (shift) await tester.sendKeyDownEvent(.shiftLeft);
     await tester.sendKeyEvent(key);
-    if (shift) await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
-    if (option) await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    if (shift) await tester.sendKeyUpEvent(.shiftLeft);
+    if (option) await tester.sendKeyUpEvent(.altLeft);
+    await tester.sendKeyUpEvent(.metaLeft);
     await tester.pumpAndSettle();
   }
 
@@ -326,7 +317,7 @@ class ChatBench {
   }
 
   Future<void> hover(Finder finder) async {
-    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    final mouse = await tester.createGesture(kind: .mouse);
     await mouse.addPointer(location: tester.getCenter(finder));
     addTearDown(mouse.removePointer);
     await tester.pumpAndSettle();
@@ -358,7 +349,7 @@ class ChatBench {
     ),
   );
 
-  Future<void> togglePanel() => press(LogicalKeyboardKey.keyB, option: true);
+  Future<void> togglePanel() => press(.keyB, option: true);
 
   Future<void> openPanel(String label) async {
     final add = find.byKey(const Key('add panel surface'));
@@ -389,7 +380,7 @@ class ChatBench {
   Future<void> browseTo(String url) async {
     await tap(tester, address);
     await tester.enterText(address, url);
-    await tester.testTextInput.receiveAction(TextInputAction.go);
+    await tester.testTextInput.receiveAction(.go);
     await tester.pumpAndSettle();
   }
 

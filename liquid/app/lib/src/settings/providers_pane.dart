@@ -17,22 +17,17 @@ import 'limit_sources_section.dart';
 import 'provider_updates.dart';
 import 'tool_approvals_section.dart';
 
-class ProvidersPane extends HostPane {
-  const ProvidersPane({
-    super.key,
-    required super.host,
-    this.updates,
-    this.onAccess,
-  });
-
-  final Listenable? updates;
-  final ValueChanged<String>? onAccess;
-
+class const ProvidersPane({
+  super.key,
+  required super.host,
+  final Listenable? updates,
+  final ValueChanged<String>? onAccess,
+}) extends HostPane {
   @override
   State<ProvidersPane> createState() => _ProvidersPaneState();
 }
 
-class _ProvidersPaneState extends HostPaneState<ProvidersPane> {
+class _ProvidersPaneState() extends HostPaneState<ProvidersPane> {
   List<BridgeProviderStatus>? _statuses;
   final _access = <String, bool>{};
   String? _problem;
@@ -123,14 +118,12 @@ class _ProvidersPaneState extends HostPaneState<ProvidersPane> {
   );
 }
 
-class _TextGenerationRow extends HostPane {
-  const _TextGenerationRow({required super.host});
-
+class const _TextGenerationRow({required super.host}) extends HostPane {
   @override
   State<_TextGenerationRow> createState() => _TextGenerationRowState();
 }
 
-class _TextGenerationRowState extends HostModelRowState<_TextGenerationRow> {
+class _TextGenerationRowState() extends HostModelRowState<_TextGenerationRow> {
   static const _default = BridgeModelChoice(
     instance: 'codex',
     model: 'gpt-6-luna',
@@ -151,7 +144,7 @@ class _TextGenerationRowState extends HostModelRowState<_TextGenerationRow> {
 
   @override
   Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
+    crossAxisAlignment: .start,
     children: [
       SettingRow.text(
         textGenerationText,
@@ -182,34 +175,26 @@ class _TextGenerationRowState extends HostModelRowState<_TextGenerationRow> {
   );
 }
 
-class _ProviderStatusRow extends StatelessWidget {
-  const _ProviderStatusRow({
-    super.key,
-    required this.host,
-    required this.status,
-    required this.access,
-    required this.onAccess,
-    required this.onUpdated,
-  });
-
-  final HostBackend host;
-  final Future<void> Function() onUpdated;
-  final BridgeProviderStatus status;
-  final bool access;
-  final ValueChanged<bool> onAccess;
-
+class const _ProviderStatusRow({
+  super.key,
+  required final HostBackend host,
+  required final BridgeProviderStatus status,
+  required final bool access,
+  required final ValueChanged<bool> onAccess,
+  required final Future<void> Function() onUpdated,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     final dot = switch (status.status) {
-      BridgeProviderStatusKey.ready => ws.success,
-      BridgeProviderStatusKey.warning => ws.warning,
-      BridgeProviderStatusKey.error => ws.danger,
-      BridgeProviderStatusKey.disabled => ws.textFaint,
-      BridgeProviderStatusKey.neutral => ws.textMuted,
+      .ready => ws.success,
+      .warning => ws.warning,
+      .error => ws.danger,
+      .disabled => ws.textFaint,
+      .neutral => ws.textMuted,
     };
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       spacing: WsMetrics.space2,
       children: [
         Row(
@@ -227,7 +212,7 @@ class _ProviderStatusRow extends StatelessWidget {
           spacing: WsMetrics.space2,
           children: [
             DecoratedBox(
-              decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
+              decoration: BoxDecoration(color: dot, shape: .circle),
               child: const SizedBox.square(dimension: 6),
             ),
             Text(status.headline),
@@ -244,7 +229,7 @@ class _ProviderStatusRow extends StatelessWidget {
               Expanded(
                 child: ExcludeSemantics(
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    crossAxisAlignment: .start,
                     children: [
                       const Text('Usage access'),
                       Text(

@@ -19,7 +19,7 @@ void main() {
           values: ['high', 'true'],
           toggleIds: ['fastMode'],
         ),
-        newThreadPermissions: BridgePermissions.auto,
+        newThreadPermissions: .auto,
       ).toJson(),
     );
     final model = restored.newThreadModel!;
@@ -43,7 +43,7 @@ void main() {
       defaults
           .copyWith(
             openAtLastMessage: true,
-            sideThreads: SideThreadPlace.main,
+            sideThreads: .main,
             resizeImages: false,
             confirmArchive: true,
             confirmDelete: false,
@@ -128,7 +128,7 @@ void main() {
       matching: find.byType(TextField),
     );
     await tester.enterText(width, '100');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.testTextInput.receiveAction(.done);
     await tester.pumpAndSettle();
     expectOne(find.text('Enter a number from 240 to 3840'));
     expect(browser().viewport!.width, 1280);
@@ -156,11 +156,11 @@ void main() {
       matching: find.byType(TextField),
     );
     await tester.enterText(custom, 'https://find.example/');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.testTextInput.receiveAction(.done);
     await tester.pumpAndSettle();
     expectOne(find.textContaining('Searches use DuckDuckGo until then.'));
     await tester.enterText(custom, 'https://find.example/%s');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.testTextInput.receiveAction(.done);
     await tester.pumpAndSettle();
     expect(browser().searchTemplate, 'https://find.example/%s');
 

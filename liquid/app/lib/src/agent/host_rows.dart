@@ -3,7 +3,7 @@ import 'dart:async';
 import '../menu.dart';
 import '../session/session_state.dart';
 
-class HostOrder {
+class HostOrder() {
   List<String?>? _held;
 
   void hold(SessionState state) => _held = state.hostAddresses;

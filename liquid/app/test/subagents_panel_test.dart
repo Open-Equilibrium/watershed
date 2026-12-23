@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/side_chat.dart';
@@ -16,7 +15,7 @@ BridgeSubagent agentOf(
   String key, {
   int depth = 0,
   String? thread,
-  BridgeSubagentState state = BridgeSubagentState.done,
+  BridgeSubagentState state = .done,
   BridgeSubagentAsk? ask,
   bool workflow = false,
   String? phase,
@@ -67,9 +66,9 @@ void main() {
   );
 
   Future<void> metaTap(WidgetTester tester, Finder finder) async {
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyDownEvent(.metaLeft);
     await tap(tester, finder);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyUpEvent(.metaLeft);
   }
 
   testWidgets('the Subagents surface follows what each subagent does, and '
@@ -83,13 +82,8 @@ void main() {
         detail: 'Reading the guide',
         stop: 's',
       ),
-      agentOf(
-        'Deep',
-        depth: 1,
-        state: running,
-        ask: BridgeSubagentAsk.approval,
-      ),
-      agentOf('Check', state: BridgeSubagentState.failed, detail: 'No space'),
+      agentOf('Deep', depth: 1, state: running, ask: .approval),
+      agentOf('Check', state: .failed, detail: 'No space'),
     ]);
     await chat.openPanel('Subagents');
     expectOne(find.text('Reading the guide'));
@@ -112,12 +106,7 @@ void main() {
   testWidgets('a subagent opens beside the Chat with its state and Stop, and '
       'from there in the main view', (tester) async {
     final chat = await show(tester, [
-      agentOf(
-        'Scout',
-        thread: 'scout',
-        state: BridgeSubagentState.waiting,
-        stop: 's',
-      ),
+      agentOf('Scout', thread: 'scout', state: .waiting, stop: 's'),
     ]);
     await chat.openPanel('Subagents');
     await tap(tester, find.text('Scout'));
@@ -147,9 +136,7 @@ void main() {
     chat = await show(
       tester,
       agents,
-      chat: ChatSettingsController(
-        const ChatSettings(sideThreads: SideThreadPlace.main),
-      ),
+      chat: ChatSettingsController(const ChatSettings(sideThreads: .main)),
     );
     await chat.openPanel('Subagents');
     await metaTap(tester, find.text('Scout'));
@@ -198,14 +185,9 @@ void main() {
     tester,
   ) async {
     final chat = await show(tester, [
-      agentOf('Review', workflow: true, state: BridgeSubagentState.running),
+      agentOf('Review', workflow: true, state: .running),
       agentOf('Survey', depth: 1, phase: 'Find'),
-      agentOf(
-        'Verify',
-        depth: 1,
-        phase: 'Prove',
-        state: BridgeSubagentState.running,
-      ),
+      agentOf('Verify', depth: 1, phase: 'Prove', state: .running),
     ]);
     await chat.openPanel('Subagents');
     expectNone(find.text('Survey'));

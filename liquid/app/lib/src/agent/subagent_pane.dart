@@ -11,23 +11,18 @@ import '../theme/tokens.g.dart';
 import 'side_chat.dart';
 import 'subagents_panel.dart';
 
-class SubagentPaneHeader extends StatefulWidget {
-  const SubagentPaneHeader({
-    super.key,
-    required this.side,
-    required this.onBack,
-    required this.onClose,
-  });
-
-  final SideChat side;
-  final VoidCallback? onBack;
-  final VoidCallback onClose;
-
+class const SubagentPaneHeader({
+  super.key,
+  required final SideChat side,
+  required final VoidCallback? onBack,
+  required final VoidCallback onClose,
+}) extends StatefulWidget {
   @override
   State<SubagentPaneHeader> createState() => _SubagentPaneHeaderState();
 }
 
-class _SubagentPaneHeaderState extends State<SubagentPaneHeader>
+class _SubagentPaneHeaderState()
+    extends State<SubagentPaneHeader>
     with Listening {
   late final ThreadSession _parent;
   var _stopping = false;
@@ -72,28 +67,20 @@ class _SubagentPaneHeaderState extends State<SubagentPaneHeader>
   }
 }
 
-class SubagentHeader extends StatelessWidget {
-  const SubagentHeader({
-    super.key,
-    required this.title,
-    required this.onBack,
-    required this.onOpenInMain,
-    required this.onClose,
-    this.trailing = const [],
-  });
-
-  final String title;
-  final VoidCallback? onBack;
-  final VoidCallback? onOpenInMain;
-  final VoidCallback onClose;
-  final List<Widget> trailing;
-
+class const SubagentHeader({
+  super.key,
+  required final String title,
+  required final VoidCallback? onBack,
+  required final VoidCallback? onOpenInMain,
+  required final VoidCallback onClose,
+  final List<Widget> trailing = const [],
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Container(
       height: WsMetrics.rowHeader,
-      padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space1),
+      padding: const .symmetric(horizontal: WsMetrics.space1),
       decoration: ruledBox(ws),
       child: Row(
         spacing: WsMetrics.space1,
@@ -111,7 +98,7 @@ class SubagentHeader extends StatelessWidget {
             child: Text(
               title,
               maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+              overflow: .ellipsis,
               style: compactStyle(ws.text),
             ),
           ),

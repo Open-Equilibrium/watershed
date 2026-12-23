@@ -1,7 +1,6 @@
 import '../rust/api/usage.dart';
 
-bool ofHub(BridgeProviderLimits entry) =>
-    entry.source?.kind == BridgeLimitSourceKind.cliProxy;
+bool ofHub(BridgeProviderLimits entry) => entry.source?.kind == .cliProxy;
 
 bool ofSourceAccount(BridgeProviderLimits entry) =>
     entry.source?.account != null;

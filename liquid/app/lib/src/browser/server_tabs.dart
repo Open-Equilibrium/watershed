@@ -17,19 +17,13 @@ String serverTabTitle(BridgeServerBrowserTab tab) {
   return host.isEmpty ? 'Browser' : host;
 }
 
-const fillViewport = BridgeBrowserViewport(
-  kind: BridgeBrowserViewportKind.fill,
-  width: 0,
-  height: 0,
-);
+const fillViewport = BridgeBrowserViewport(kind: .fill, width: 0, height: 0);
 
 BridgeBrowserViewport serverViewport(DeviceViewport? viewport) {
   if (viewport == null) return fillViewport;
   final preset = viewport.preset;
   return BridgeBrowserViewport(
-    kind: preset == null
-        ? BridgeBrowserViewportKind.freeform
-        : BridgeBrowserViewportKind.preset,
+    kind: preset == null ? .freeform : .preset,
     width: viewport.width,
     height: viewport.height,
     preset: preset?.id,
@@ -37,7 +31,7 @@ BridgeBrowserViewport serverViewport(DeviceViewport? viewport) {
 }
 
 DeviceViewport? deviceViewport(BridgeBrowserViewport? viewport) {
-  if (viewport == null || viewport.kind == BridgeBrowserViewportKind.fill) {
+  if (viewport == null || viewport.kind == .fill) {
     return null;
   }
   return (
@@ -52,12 +46,11 @@ DeviceViewport? deviceViewport(BridgeBrowserViewport? viewport) {
 
 typedef ServerReveal = ({String tab, bool force, bool listed});
 
-class ServerTabs extends ChangeNotifier {
-  ServerTabs(this._session, {required this.onReveal, required this.onError});
-
-  final SessionBackend _session;
-  final ValueChanged<ServerReveal> onReveal;
-  final ValueChanged<String> onError;
+class ServerTabs(
+  final SessionBackend _session, {
+  required final ValueChanged<ServerReveal> onReveal,
+  required final ValueChanged<String> onError,
+}) extends ChangeNotifier {
   final _suppressed = <String>{};
   final _opened = <BridgeServerBrowserTab>[];
   List<BridgeServerBrowserTab>? _listed;

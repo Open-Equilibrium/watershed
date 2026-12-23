@@ -11,7 +11,7 @@ void main() {
         .visit(
           Uri.parse('http://localhost:5173/'),
           'Acme',
-          DateTime.utc(2026, 12, 9),
+          .utc(2026, 12, 9),
           profile: 'default',
         );
     histories
@@ -19,7 +19,7 @@ void main() {
         .visit(
           Uri.parse('https://example.com/'),
           null,
-          DateTime.utc(2026, 12, 9, 1),
+          .utc(2026, 12, 9, 1),
           profile: 'default',
         );
     expect(saved, hasLength(2));
@@ -51,7 +51,7 @@ void main() {
         ],
       });
     final history = histories.of('p')
-      ..visit(page, 'Work mail', DateTime.utc(2026, 12, 10), profile: 'work');
+      ..visit(page, 'Work mail', .utc(2026, 12, 10), profile: 'work');
     expect(history.recent('default').single.title, isNull);
     expect(history.recent('work').single.title, 'Work mail');
     final again = BrowserHistories()..restore(histories.toJson());

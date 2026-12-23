@@ -28,7 +28,7 @@ TextEditingController adoptController(
 Size measureText(String text, TextStyle style, TextScaler scaler) {
   final painter = TextPainter(
     text: TextSpan(text: text, style: style),
-    textDirection: TextDirection.ltr,
+    textDirection: .ltr,
     textScaler: scaler,
   )..layout();
   final size = painter.size;
@@ -40,14 +40,14 @@ Widget composingField(TextEditingController controller, Widget field) => Focus(
   canRequestFocus: false,
   skipTraversal: true,
   onKeyEvent: (_, _) => controller.value.composing.isCollapsed
-      ? KeyEventResult.ignored
-      : KeyEventResult.skipRemainingHandlers,
+      ? .ignored
+      : .skipRemainingHandlers,
   child: field,
 );
 
 TextEditingValue textAtEnd(String text) => TextEditingValue(
   text: text,
-  selection: TextSelection.collapsed(offset: text.length),
+  selection: .collapsed(offset: text.length),
 );
 
 String messageOf(Object error) {

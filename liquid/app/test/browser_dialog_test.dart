@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/browser_mini_player.dart';
 import 'package:liquid/src/agent/browser_tab.dart';
@@ -81,7 +80,7 @@ void main() {
   testWidgets('a page’s dialog stands over the page only, names its host and '
       'gives the person’s answer', (tester) async {
     await show(tester);
-    ask(BrowserDialogKind.alert, text: 'Saved');
+    ask(.alert, text: 'Saved');
     await tester.pumpAndSettle();
     expectOne(find.text('shop.dev'));
     expectOne(find.text('Saved'));
@@ -94,23 +93,23 @@ void main() {
     );
     await tap(tester, find.byKey(const Key('browser menu')));
     expectOne(find.text('Hard reload'));
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .escape);
     expect(answers, isEmpty);
     await tap(tester, find.text('OK'));
     expect(answers.single.accept, isTrue);
     expectNone(find.text('Saved'));
 
-    ask(BrowserDialogKind.confirm);
+    ask(.confirm);
     await tester.pumpAndSettle();
     await tap(tester, find.text('Cancel'));
     expect(answers.last.accept, isFalse);
 
-    ask(BrowserDialogKind.leave);
+    ask(.leave);
     await tester.pumpAndSettle();
     await tap(tester, find.text('Stay'));
     expect(answers.last.accept, isFalse);
 
-    ask(BrowserDialogKind.prompt, filled: 'Ada');
+    ask(.prompt, filled: 'Ada');
     await tester.pumpAndSettle();
     await typeInto(tester, field, 'Grace');
     await tap(tester, find.text('OK'));
@@ -127,25 +126,25 @@ void main() {
   ) async {
     await show(tester);
     beside.requestFocus();
-    ask(BrowserDialogKind.prompt);
+    ask(.prompt);
     await tester.pumpAndSettle();
     expect(beside.hasPrimaryFocus, isTrue);
-    await key(tester, LogicalKeyboardKey.enter);
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .enter);
+    await key(tester, .escape);
     expect(answers, isEmpty);
     await tap(tester, find.text('Cancel'));
     expect(beside.hasPrimaryFocus, isTrue);
     final focuses = engine.focuses;
 
-    ask(BrowserDialogKind.confirm, focused: true);
+    ask(.confirm, focused: true);
     await tester.pumpAndSettle();
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
     expect(answers.last.accept, isTrue);
     expect(engine.focuses, focuses + 1);
 
-    ask(BrowserDialogKind.prompt, filled: 'Ada', focused: true);
+    ask(.prompt, filled: 'Ada', focused: true);
     await tester.pumpAndSettle();
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
     expect(answers.last, (
       accept: true,
       text: 'Ada',
@@ -153,21 +152,21 @@ void main() {
       taken: false,
     ));
 
-    ask(BrowserDialogKind.confirm, focused: true);
+    ask(.confirm, focused: true);
     await tester.pumpAndSettle();
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .escape);
     expect(answers.last.accept, isFalse);
 
-    ask(BrowserDialogKind.confirm, focused: true);
+    ask(.confirm, focused: true);
     await tester.pumpAndSettle();
-    await key(tester, LogicalKeyboardKey.tab);
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .tab);
+    await key(tester, .enter);
     expect(answers.last.accept, isFalse, reason: 'Cancel had the focus');
   });
 
   testWidgets('a page that asks again can be silenced', (tester) async {
     await show(tester);
-    ask(BrowserDialogKind.alert, again: true);
+    ask(.alert, again: true);
     await tester.pumpAndSettle();
     final silence = find.bySemanticsLabel('Don’t let this page ask again');
     expect(
@@ -193,7 +192,7 @@ void main() {
     tester,
   ) async {
     await show(tester);
-    final moved = ask(BrowserDialogKind.prompt, filled: 'Ada', again: true);
+    final moved = ask(.prompt, filled: 'Ada', again: true);
     await tester.pumpAndSettle();
     await typeInto(tester, field, 'Grace');
     await tap(tester, find.text('Don’t let this page ask again'));
@@ -208,7 +207,7 @@ void main() {
     ));
     engine.ask(
       BrowserDialog(
-        kind: BrowserDialogKind.prompt,
+        kind: .prompt,
         host: 'shop.dev',
         text: 'Name',
         filled: 'Grace',
@@ -226,7 +225,7 @@ void main() {
     for (final floating in [false, true]) {
       await show(tester, floating: floating);
       ask(
-        BrowserDialogKind.prompt,
+        .prompt,
         host: 'http://${'a.' * 60}evil.dev:8080',
         text: List.filled(20, 'All your files').join('\n'),
         again: true,
@@ -245,8 +244,8 @@ void main() {
   test('a dialog ends with its page and gives way to the next one', () async {
     answers = [];
     page = BrowserPage((report, _) => engine = FakeBrowserEngine(report));
-    ask(BrowserDialogKind.confirm);
-    final next = ask(BrowserDialogKind.confirm);
+    ask(.confirm);
+    final next = ask(.confirm);
     await pumpEventQueue();
     expect(answers, hasLength(1));
     expect(page.dialog, same(next));

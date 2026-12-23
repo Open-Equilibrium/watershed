@@ -21,7 +21,7 @@ void main() {
   testWidgets('a narrow place shortens a host at its front', (tester) async {
     await tester.pumpWidget(
       const Directionality(
-        textDirection: TextDirection.ltr,
+        textDirection: .ltr,
         child: Center(
           child: SizedBox(
             width: 200,

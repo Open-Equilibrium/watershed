@@ -1,20 +1,16 @@
 part of 'session_state.dart';
 
-class LinkedThread {
-  LinkedThread(
-    SessionState main, {
-    required this.environment,
-    required this.thread,
-    required this.label,
-  }) : state = SessionState.beside(main) {
+class LinkedThread(
+  SessionState main, {
+  required final String environment,
+  required final String thread,
+  required var String label,
+}) {
+  this : state = .beside(main) {
     state._readOnly(this);
   }
 
   final SessionState state;
-  final String environment;
-  final String thread;
-  String label;
-
   SessionBackend? _source;
   StreamSubscription<BridgeLinkedThreadFrame>? _frames;
   String? _oldest;
@@ -74,7 +70,7 @@ class LinkedThread {
   void _lost(Object error) {
     if (_source?.outcomeUnknown(error) ?? true) return;
     failure.value = BridgeLinkedThreadFailure(
-      problem: BridgeLinkedThreadProblem.unknown,
+      problem: .unknown,
       message: '$error',
     );
   }
@@ -133,7 +129,7 @@ class LinkedThread {
 extension on SessionState {
   void _readOnly(LinkedThread linked) {
     _drafts.remove(_current);
-    _current = ThreadSession._(
+    _current = ._(
       this,
       (environment: linked.environment, thread: linked.thread),
       null,

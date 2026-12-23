@@ -23,51 +23,51 @@ typedef _Failed = ({String title, String detail, bool retryable});
 _Failed _failed(BridgeLinkedThreadFailure failure, String label, String via) {
   final text = failure.message;
   return switch (failure.problem) {
-    BridgeLinkedThreadProblem.disabled => (
+    .disabled => (
       title: 'Linked environments is off on $via',
       detail: text,
       retryable: false,
     ),
-    BridgeLinkedThreadProblem.unknownLink => (
+    .unknownLink => (
       title: '$via is no longer linked to $label',
       detail:
           "Link it again in $via's Settings → Connections to read its "
           'threads from here.',
       retryable: false,
     ),
-    BridgeLinkedThreadProblem.expired => (
+    .expired => (
       title: 'The link from $via to $label expired',
       detail:
           "Link it again in $via's Settings → Connections with a new "
           'pairing code.',
       retryable: false,
     ),
-    BridgeLinkedThreadProblem.rejected => (
+    .rejected => (
       title: '$label refused the read',
       detail: text,
       retryable: false,
     ),
-    BridgeLinkedThreadProblem.threadNotFound => (
+    .threadNotFound => (
       title: 'This thread is no longer on $label',
       detail: 'It may have been deleted there.',
       retryable: false,
     ),
-    BridgeLinkedThreadProblem.incompatible => (
+    .incompatible => (
       title: '$label needs an update',
       detail: text,
       retryable: false,
     ),
-    BridgeLinkedThreadProblem.tooLarge => (
+    .tooLarge => (
       title: 'This thread is too large to read here',
       detail: 'Open it on $label.',
       retryable: false,
     ),
-    BridgeLinkedThreadProblem.unreachable => (
+    .unreachable => (
       title: '$label is not answering $via',
       detail: text,
       retryable: true,
     ),
-    BridgeLinkedThreadProblem.unknown => (
+    .unknown => (
       title: 'Could not read this thread through $via',
       detail: '$via may need an update before it can read linked threads.',
       retryable: true,
@@ -75,37 +75,24 @@ _Failed _failed(BridgeLinkedThreadFailure failure, String label, String via) {
   };
 }
 
-class LinkedThreadPane extends StatefulWidget {
-  const LinkedThreadPane({
-    super.key,
-    required this.linked,
-    required this.source,
-    required this.via,
-    required this.title,
-    required this.diffSettings,
-    required this.onClose,
-    this.onBack,
-    this.onOpenInMain,
-    this.onConnect,
-    this.chatSettings,
-  });
-
-  final LinkedThread linked;
-  final SessionBackend? source;
-  final String via;
-  final String title;
-  final DiffSettingsController diffSettings;
-  final VoidCallback onClose;
-  final VoidCallback? onBack;
-  final VoidCallback? onOpenInMain;
-  final VoidCallback? onConnect;
-  final ChatSettingsController? chatSettings;
-
+class const LinkedThreadPane({
+  super.key,
+  required final LinkedThread linked,
+  required final SessionBackend? source,
+  required final String via,
+  required final String title,
+  required final DiffSettingsController diffSettings,
+  required final VoidCallback onClose,
+  final VoidCallback? onBack,
+  final VoidCallback? onOpenInMain,
+  final VoidCallback? onConnect,
+  final ChatSettingsController? chatSettings,
+}) extends StatefulWidget {
   @override
   State<LinkedThreadPane> createState() => _LinkedThreadPaneState();
 }
 
-class _LinkedThreadPaneState extends State<LinkedThreadPane> {
+class _LinkedThreadPaneState() extends State<LinkedThreadPane> {
   final _finding = ValueNotifier(false);
 
   LinkedThread get _linked => widget.linked;
@@ -153,7 +140,7 @@ class _LinkedThreadPaneState extends State<LinkedThreadPane> {
   }
 
   Widget _bar() => ListenableBuilder(
-    listenable: Listenable.merge([
+    listenable: .merge([
       _linked.read,
       _linked.failure,
       _linked.state.thread.status,
@@ -161,8 +148,8 @@ class _LinkedThreadPaneState extends State<LinkedThreadPane> {
     builder: (context, _) {
       final working = _linked.state.thread.status.value != RunStatus.idle;
       return Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: .min,
+        crossAxisAlignment: .stretch,
         spacing: WsMetrics.space2,
         children: [
           if (_linked.read.value) _notice(shown: true),
@@ -187,13 +174,13 @@ class _LinkedThreadPaneState extends State<LinkedThreadPane> {
   );
 
   Widget _unread() => Padding(
-    padding: const EdgeInsets.all(WsMetrics.space4),
+    padding: const .all(WsMetrics.space4),
     child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         Expanded(
           child: Align(
-            alignment: Alignment.topCenter,
+            alignment: .topCenter,
             child: ListenableBuilder(
               listenable: _linked.failure,
               builder: (context, _) => _linked.failure.value == null
@@ -212,12 +199,12 @@ class _LinkedThreadPaneState extends State<LinkedThreadPane> {
 
   Widget _chat() => CallbackShortcuts(
     bindings: Keymap.of(context)
-        .bind({Command.findInThread: () => _finding.value = true}),
+        .bind({.findInThread: () => _finding.value = true}),
     child: ListenableBuilder(
       listenable: widget.diffSettings,
       builder: (context, chat) => ChatCodeScope(
         wrap: widget.diffSettings.value.wordWrap,
-        onError: (text) => _linked.state.notify(NoticeLevel.error, text),
+        onError: (text) => _linked.state.notify(.error, text),
         child: chat!,
       ),
       child: ChatView(
@@ -231,7 +218,7 @@ class _LinkedThreadPaneState extends State<LinkedThreadPane> {
 
   @override
   Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
+    crossAxisAlignment: .stretch,
     children: [
       SubagentHeader(
         title: widget.title,
@@ -250,11 +237,8 @@ class _LinkedThreadPaneState extends State<LinkedThreadPane> {
   );
 }
 
-class EarlierTurnsRow extends StatelessWidget {
-  const EarlierTurnsRow(this.linked, {super.key});
-
-  final LinkedThread linked;
-
+class const EarlierTurnsRow(final LinkedThread linked, {super.key})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
     valueListenable: linked.earlier,
@@ -271,7 +255,7 @@ class EarlierTurnsRow extends StatelessWidget {
         BridgeEarlierTurns.more => load,
         BridgeEarlierTurns.loading => Text(
           'Loading earlier turns…',
-          textAlign: TextAlign.center,
+          textAlign: .center,
           style: small,
         ),
         BridgeEarlierTurns.failed => Column(
@@ -282,7 +266,7 @@ class EarlierTurnsRow extends StatelessWidget {
         ),
         BridgeEarlierTurns.full => Text(
           'No more turns fit here. The earlier ones are on ${linked.label}.',
-          textAlign: TextAlign.center,
+          textAlign: .center,
           style: small,
         ),
       };

@@ -4,35 +4,23 @@ import 'package:flutter/services.dart';
 import 'theme/theme.dart';
 import 'theme/tokens.g.dart';
 
-class HeightHandle extends StatefulWidget {
-  const HeightHandle({
-    super.key,
-    required this.label,
-    required this.height,
-    required this.min,
-    required this.max,
-    required this.onResize,
-    this.onDrag,
-    this.onReset,
-    this.step = 16,
-    this.focusable = false,
-  });
-
-  final String label;
-  final double height;
-  final double min;
-  final double max;
-  final double step;
-  final bool focusable;
-  final ValueChanged<double> onResize;
-  final ValueChanged<double?>? onDrag;
-  final VoidCallback? onReset;
-
+class const HeightHandle({
+  super.key,
+  required final String label,
+  required final double height,
+  required final double min,
+  required final double max,
+  required final ValueChanged<double> onResize,
+  final ValueChanged<double?>? onDrag,
+  final VoidCallback? onReset,
+  final double step = 16,
+  final bool focusable = false,
+}) extends StatefulWidget {
   @override
   State<HeightHandle> createState() => _HeightHandleState();
 }
 
-class _HeightHandleState extends State<HeightHandle> {
+class _HeightHandleState() extends State<HeightHandle> {
   double? _dragged;
   var _hovered = false;
   var _focused = false;
@@ -59,22 +47,22 @@ class _HeightHandleState extends State<HeightHandle> {
   }
 
   KeyEventResult _key(FocusNode _, KeyEvent event) {
-    if (event is KeyUpEvent) return KeyEventResult.ignored;
+    if (event is KeyUpEvent) return .ignored;
     switch (event.logicalKey) {
-      case LogicalKeyboardKey.arrowUp:
+      case .arrowUp:
         _resize(widget.height - widget.step);
-      case LogicalKeyboardKey.arrowDown:
+      case .arrowDown:
         _resize(widget.height + widget.step);
-      case LogicalKeyboardKey.home:
+      case .home:
         _resize(widget.min);
-      case LogicalKeyboardKey.end:
+      case .end:
         _resize(widget.max);
-      case LogicalKeyboardKey.enter when widget.onReset != null:
+      case .enter when widget.onReset != null:
         widget.onReset!();
       default:
-        return KeyEventResult.ignored;
+        return .ignored;
     }
-    return KeyEventResult.handled;
+    return .handled;
   }
 
   @override
@@ -86,7 +74,7 @@ class _HeightHandleState extends State<HeightHandle> {
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
       child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
+        behavior: .opaque,
         excludeFromSemantics: true,
         onVerticalDragUpdate: _drag,
         onVerticalDragEnd: _dragEnd,

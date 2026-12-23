@@ -17,8 +17,8 @@ extension _SentenceEditing on _AutomationEditorState {
       if (field != null) _field = field;
     });
     final trigger = switch ((_kind, _table, _field)) {
-      (BridgeTriggerKind.rowAdded, final table?, _) => BridgeTrigger(
-        kind: BridgeTriggerKind.rowAdded,
+      (.rowAdded, final table?, _) => BridgeTrigger(
+        kind: .rowAdded,
         table: table,
       ),
       (final kind?, final table?, final field?) => BridgeTrigger(
@@ -41,7 +41,7 @@ extension _SentenceEditing on _AutomationEditorState {
         steps: moved
             ? [
                 for (final step in now.steps)
-                  if (step.kind != BridgeStepKind.set_)
+                  if (step.kind != .set_)
                     BridgeStep(
                       assign: _moved(step.assign, fields),
                       kind: step.kind,
@@ -54,7 +54,7 @@ extension _SentenceEditing on _AutomationEditorState {
                         for (final cell in step.cells)
                           if (cell.from == null) cell,
                       ],
-                      message: step.kind == BridgeStepKind.notify
+                      message: step.kind == .notify
                           ? shownMessage(step.message ?? '', fields)
                           : null,
                     ),
@@ -175,7 +175,7 @@ extension _SentenceEditing on _AutomationEditorState {
   }
 
   Widget _when() {
-    final clicked = _kind == BridgeTriggerKind.clicked;
+    final clicked = _kind == .clicked;
     final table = _tableToken(
       'table',
       _table,
@@ -189,9 +189,9 @@ extension _SentenceEditing on _AutomationEditorState {
           name: 'when',
           label: switch (_kind) {
             null => 'choose when',
-            BridgeTriggerKind.rowAdded => 'a row is added',
-            BridgeTriggerKind.fieldChanged => 'the field',
-            BridgeTriggerKind.clicked => 'the button',
+            .rowAdded => 'a row is added',
+            .fieldChanged => 'the field',
+            .clicked => 'the button',
           },
           choices: [
             for (final (label, choice) in const [
@@ -202,7 +202,7 @@ extension _SentenceEditing on _AutomationEditorState {
               (label, choice == _kind, () => _setTrigger(kind: choice)),
           ],
         ),
-        if (_kind == BridgeTriggerKind.rowAdded) ...[
+        if (_kind == .rowAdded) ...[
           const Text('to'),
           table,
         ] else if (_kind != null) ...[
@@ -212,9 +212,8 @@ extension _SentenceEditing on _AutomationEditorState {
             _fieldOf(_field),
             _fieldChoices(
               _fields(
-                (known) => clicked
-                    ? known.kind == BridgeFieldKind.button
-                    : _conditionable(known),
+                (known) =>
+                    clicked ? known.kind == .button : _conditionable(known),
               ),
               _field,
               (known) => _setTrigger(field: known.id),
@@ -232,7 +231,7 @@ extension _SentenceEditing on _AutomationEditorState {
   Widget _condition(int index, BridgeFilter condition) {
     final field = _fieldOf(condition.field);
     final comparable = _comparable(field, _lastResults[condition.field]);
-    final tests = _tests(comparable?.kind ?? BridgeFieldKind.file);
+    final tests = _tests(comparable?.kind ?? .file);
     final shown =
         tests
             .where(
@@ -282,8 +281,8 @@ extension _SentenceEditing on _AutomationEditorState {
                       : condition.value != null &&
                             _needsValue(condition.matches)
                       ? condition.value
-                      : match == BridgeMatch.contains
-                      ? textValue(BridgeCellKind.text, '')
+                      : match == .contains
+                      ? textValue(.text, '')
                       : _firstValue(comparable);
                   if (_needsValue(match) && value == null) return;
                   set(match, value);
@@ -291,15 +290,14 @@ extension _SentenceEditing on _AutomationEditorState {
               ),
           ],
         ),
-        if (_needsValue(condition.matches) &&
-            comparable?.kind != BridgeFieldKind.checkbox)
+        if (_needsValue(condition.matches) && comparable?.kind != .checkbox)
           _value(
             'value $index',
-            condition.matches == BridgeMatch.contains
+            condition.matches == .contains
                 ? BridgeField(
                     id: condition.field,
                     name: '',
-                    kind: BridgeFieldKind.text,
+                    kind: .text,
                     options: const [],
                     formula: '',
                   )
@@ -371,10 +369,10 @@ extension _SentenceEditing on _AutomationEditorState {
       children: children,
     );
     switch (step.kind) {
-      case BridgeStepKind.set_:
+      case .set_:
         void set(String? field, BridgeCell value) => edit(
           (_) => BridgeStep(
-            kind: BridgeStepKind.set_,
+            kind: .set_,
             field: field,
             value: value,
             cells: const [],
@@ -400,7 +398,7 @@ extension _SentenceEditing on _AutomationEditorState {
             step.value,
             (value) => edit(
               (now) => BridgeStep(
-                kind: BridgeStepKind.set_,
+                kind: .set_,
                 field: now!.field,
                 value: value,
                 cells: const [],
@@ -409,10 +407,10 @@ extension _SentenceEditing on _AutomationEditorState {
             clear: true,
           ),
         ]);
-      case BridgeStepKind.addRow:
+      case .addRow:
         final target = _databases[step.table];
         return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: .start,
           children: [
             line([
               const Text('add a row to'),
@@ -420,11 +418,8 @@ extension _SentenceEditing on _AutomationEditorState {
                 'row table $index',
                 step.table,
                 (table) => edit(
-                  (_) => BridgeStep(
-                    kind: BridgeStepKind.addRow,
-                    table: table,
-                    cells: const [],
-                  ),
+                  (_) =>
+                      BridgeStep(kind: .addRow, table: table, cells: const []),
                 ),
               ),
             ]),
@@ -449,7 +444,7 @@ extension _SentenceEditing on _AutomationEditorState {
             ),
           ],
         );
-      case BridgeStepKind.createPage:
+      case .createPage:
         final chosen = _state.templates
             .where((known) => known.$2.id == step.template)
             .firstOrNull;
@@ -464,7 +459,7 @@ extension _SentenceEditing on _AutomationEditorState {
           bool? row,
         }) => edit(
           (now) => BridgeStep(
-            kind: BridgeStepKind.createPage,
+            kind: .createPage,
             template: template ?? now!.template,
             area: area ?? now!.area,
             parent: parent == null ? now!.parent : parent.$1,
@@ -534,7 +529,7 @@ extension _SentenceEditing on _AutomationEditorState {
                   () => set(title: (null,)),
                 ),
                 ..._fieldChoices(
-                  _fields((known) => known.kind == BridgeFieldKind.text),
+                  _fields((known) => known.kind == .text),
                   step.field,
                   (known) => set(title: (known.id,)),
                 ),
@@ -542,9 +537,9 @@ extension _SentenceEditing on _AutomationEditorState {
             ),
           ],
         ]);
-      case BridgeStepKind.assign:
+      case .assign:
         return _assign(index, step, line);
-      case BridgeStepKind.notify:
+      case .notify:
         return line([
           Icon(LucideIcons.bell, size: 14, color: context.ws.textMuted),
           const Text('show a notification'),
@@ -556,11 +551,8 @@ extension _SentenceEditing on _AutomationEditorState {
               final stored = storedMessage(typed, _database);
               if (stored == step.message) return;
               edit(
-                (_) => BridgeStep(
-                  kind: BridgeStepKind.notify,
-                  cells: const [],
-                  message: stored,
-                ),
+                (_) =>
+                    BridgeStep(kind: .notify, cells: const [], message: stored),
               );
             },
             width: 320,

@@ -12,11 +12,7 @@ typedef CreditRead = ({
 
 typedef CreditHold = ({bool using, String reason});
 
-class _Use {
-  _Use(this.account, this.window);
-
-  final LimitAccount account;
-  final String window;
+class _Use(final LimitAccount account, final String window) {
   String? outcome;
   int? answeredAt;
   var running = true;
@@ -25,15 +21,11 @@ class _Use {
 
 final _uses = Expando<CreditUses>();
 
-class CreditUses extends ChangeNotifier {
-  CreditUses._(this._state);
-
+class CreditUses._(final SessionState _state) extends ChangeNotifier {
   factory CreditUses.of(SessionState state) {
     final owner = state.main ?? state;
-    return _uses[owner] ??= CreditUses._(owner);
+    return _uses[owner] ??= ._(owner);
   }
-
-  final SessionState _state;
 
   final _spent = <_Use>[];
   var _marks = 0;

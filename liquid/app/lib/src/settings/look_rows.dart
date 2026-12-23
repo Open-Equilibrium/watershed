@@ -53,17 +53,16 @@ const lookTexts = [
   separateFontsText,
 ];
 
-class LookRows extends StatefulWidget {
-  const LookRows({super.key, required this.look, required this.onChanged});
-
-  final Look look;
-  final ValueChanged<Look> onChanged;
-
+class const LookRows({
+  super.key,
+  required final Look look,
+  required final ValueChanged<Look> onChanged,
+}) extends StatefulWidget {
   @override
   State<LookRows> createState() => _LookRowsState();
 }
 
-class _LookRowsState extends State<LookRows> {
+class _LookRowsState() extends State<LookRows> {
   final _families = InstalledFonts.families();
 
   Look get look => widget.look;
@@ -72,7 +71,7 @@ class _LookRowsState extends State<LookRows> {
   SettingRow _font(SettingText text, LookFont font) {
     final pick = look.picked(font);
     final title = text.title;
-    return SettingRow.text(
+    return .text(
       text,
       reset: look.picks.containsKey(font)
           ? SettingResetIcon(
@@ -81,8 +80,8 @@ class _LookRowsState extends State<LookRows> {
             )
           : null,
       control: Row(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: .min,
+        crossAxisAlignment: .start,
         spacing: WsMetrics.space2,
         children: [
           _FamilyField(
@@ -90,12 +89,12 @@ class _LookRowsState extends State<LookRows> {
             title: '$title family',
             families: _families,
             value: pick.family,
-            hint: font == LookFont.prompt
+            hint: font == .prompt
                 ? look.interfaceFont.isEmpty
                       ? 'System default'
                       : look.interfaceFont
                 : 'System monospace',
-            monospace: font != LookFont.prompt,
+            monospace: font != .prompt,
             onChanged: (family) => onChanged(
               look.withPick(font, (family: family, size: pick.size)),
             ),
@@ -124,7 +123,7 @@ class _LookRowsState extends State<LookRows> {
 
   @override
   Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
+    crossAxisAlignment: .stretch,
     children: [
       const SettingsSectionTitle('Interface'),
       SettingRow.text(
@@ -143,12 +142,12 @@ class _LookRowsState extends State<LookRows> {
       ),
       SettingRow.text(
         chatWidthText,
-        reset: look.chatWidth == ChatWidth.comfortable
+        reset: look.chatWidth == .comfortable
             ? null
             : SettingResetIcon(
                 label: 'Reset chat width to default',
                 onPressed: () =>
-                    onChanged(look.copyWith(chatWidth: ChatWidth.comfortable)),
+                    onChanged(look.copyWith(chatWidth: .comfortable)),
               ),
         control: Segments(
           dense: true,
@@ -178,11 +177,11 @@ class _LookRowsState extends State<LookRows> {
         ),
       ),
       if (look.separateFonts) ...[
-        _font(promptFontText, LookFont.prompt),
-        _font(codeFontText, LookFont.code),
-        _font(terminalFontText, LookFont.terminal),
+        _font(promptFontText, .prompt),
+        _font(codeFontText, .code),
+        _font(terminalFontText, .terminal),
       ] else
-        _font(monospaceFontText, LookFont.code),
+        _font(monospaceFontText, .code),
       switchSetting(
         separateFontsText,
         key: const Key('separate fonts'),
@@ -195,24 +194,22 @@ class _LookRowsState extends State<LookRows> {
   );
 }
 
-class _Contrast extends StatefulWidget {
-  const _Contrast({required this.value, required this.onChanged});
-
-  final int value;
-  final ValueChanged<int> onChanged;
-
+class const _Contrast({
+  required final int value,
+  required final ValueChanged<int> onChanged,
+}) extends StatefulWidget {
   @override
   State<_Contrast> createState() => _ContrastState();
 }
 
-class _ContrastState extends State<_Contrast> {
+class _ContrastState() extends State<_Contrast> {
   int? _dragged;
 
   @override
   Widget build(BuildContext context) {
     final shown = _dragged ?? widget.value;
     return Row(
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: .min,
       children: [
         Text('$shown%', style: smallStyle(context.ws.textMuted).tabular),
         SizedBox(
@@ -236,29 +233,20 @@ class _ContrastState extends State<_Contrast> {
   }
 }
 
-class _FamilyField extends StatefulWidget {
-  const _FamilyField({
-    super.key,
-    required this.title,
-    required this.families,
-    required this.value,
-    required this.hint,
-    required this.monospace,
-    required this.onChanged,
-  });
-
-  final String title;
-  final Future<List<String>?> families;
-  final String value;
-  final String hint;
-  final bool monospace;
-  final ValueChanged<String> onChanged;
-
+class const _FamilyField({
+  super.key,
+  required final String title,
+  required final Future<List<String>?> families,
+  required final String value,
+  required final String hint,
+  required final bool monospace,
+  required final ValueChanged<String> onChanged,
+}) extends StatefulWidget {
   @override
   State<_FamilyField> createState() => _FamilyFieldState();
 }
 
-class _FamilyFieldState extends State<_FamilyField> {
+class _FamilyFieldState() extends State<_FamilyField> {
   String? _refused;
 
   bool _proportional(String family) =>
@@ -285,7 +273,7 @@ class _FamilyFieldState extends State<_FamilyField> {
   Widget build(BuildContext context) => FutureBuilder(
     future: widget.families,
     builder: (context, read) {
-      final families = read.connectionState == ConnectionState.done
+      final families = read.connectionState == .done
           ? read.data
           : const <String>[];
       if (families == null) {
@@ -311,14 +299,14 @@ class _FamilyFieldState extends State<_FamilyField> {
       return SizedBox(
         width: 200,
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.end,
+          crossAxisAlignment: .end,
           spacing: WsMetrics.space1,
           children: [
             menu,
             Text(
               '“$refused” isn’t monospace. Code and terminal need a '
               'fixed-width font, so the current font was kept.',
-              textAlign: TextAlign.end,
+              textAlign: .end,
               style: smallStyle(context.ws.danger),
             ),
           ],
@@ -328,25 +316,21 @@ class _FamilyFieldState extends State<_FamilyField> {
   );
 }
 
-class _Sample extends StatelessWidget {
-  const _Sample({required this.look, required this.font});
-
-  final Look look;
-  final LookFont font;
-
+class const _Sample({required final Look look, required final LookFont font})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pick = look.used(font);
     final families = switch (font) {
-      LookFont.prompt => null,
-      LookFont.code => look.codeFonts,
-      LookFont.terminal => look.terminalFonts,
+      .prompt => null,
+      .code => look.codeFonts,
+      .terminal => look.terminalFonts,
     };
     return Text(
       switch (font) {
-        LookFont.prompt => 'Fix the login page on small screens',
-        LookFont.code => 'final total = prices.fold(0, add);',
-        LookFont.terminal => r'$ git status --short',
+        .prompt => 'Fix the login page on small screens',
+        .code => 'final total = prices.fold(0, add);',
+        .terminal => r'$ git status --short',
       },
       style: TextStyle(
         fontFamily:

@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../browser/browser_engine.dart';
@@ -19,7 +18,7 @@ const _start = Size(320, 320);
 const _min = Size(240, 150);
 const _edge = 8.0;
 
-enum _Side {
+enum _Side() {
   north,
   south,
   west,
@@ -35,27 +34,21 @@ enum _Side {
   bool get right => this == east || this == northeast || this == southeast;
 }
 
-class BrowserMiniPlayer extends StatefulWidget {
-  const BrowserMiniPlayer({
-    super.key,
-    this.page,
-    this.view,
-    required this.onDock,
-    required this.onClose,
-    required this.onError,
-  }) : assert(page != null || view != null);
-
-  final BrowserPage? page;
-  final Widget? view;
-  final VoidCallback onDock;
-  final VoidCallback onClose;
-  final ValueChanged<String> onError;
+class const BrowserMiniPlayer({
+  super.key,
+  final BrowserPage? page,
+  final Widget? view,
+  required final VoidCallback onDock,
+  required final VoidCallback onClose,
+  required final ValueChanged<String> onError,
+}) extends StatefulWidget {
+  this : assert(page != null || view != null);
 
   @override
   State<BrowserMiniPlayer> createState() => _BrowserMiniPlayerState();
 }
 
-class _BrowserMiniPlayerState extends State<BrowserMiniPlayer> {
+class _BrowserMiniPlayerState() extends State<BrowserMiniPlayer> {
   Rect? _chosen;
   var _frame = Rect.zero;
   StreamSubscription<String>? _failures;
@@ -98,7 +91,7 @@ class _BrowserMiniPlayerState extends State<BrowserMiniPlayer> {
         Size(area.width - 2 * _gap, area.height - 2 * _gap),
         least: math.min(frame.width, _min.height * page.width / page.height),
       );
-      return Rect.fromLTWH(
+      return .fromLTWH(
         frame.left.clamp(_gap, math.max(_gap, area.width - _gap - size.width)),
         frame.top.clamp(_gap, math.max(_gap, area.height - _gap - size.height)),
         size.width,
@@ -121,7 +114,7 @@ class _BrowserMiniPlayerState extends State<BrowserMiniPlayer> {
       _gap,
       math.max(_gap, area.height - _gap - height),
     );
-    return Rect.fromLTWH(
+    return .fromLTWH(
       left.toDouble(),
       top.toDouble(),
       width.toDouble(),
@@ -192,7 +185,7 @@ class _BrowserMiniPlayerState extends State<BrowserMiniPlayer> {
   Rect _first(Size area) {
     final page = widget.page?.layoutSize;
     final size = page == null ? _start : _shaped(_start.width, page, _start);
-    return Rect.fromLTWH(
+    return .fromLTWH(
       area.width - _gap - size.width,
       area.height - _gap - size.height,
       size.width,
@@ -230,17 +223,17 @@ class _BrowserMiniPlayerState extends State<BrowserMiniPlayer> {
       label: 'Floating browser preview',
       child: Stack(
         key: const Key('browser mini player'),
-        clipBehavior: Clip.none,
+        clipBehavior: .none,
         children: [
           Positioned.fill(
             child: DecoratedBox(
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(_radius),
-                border: Border.all(color: ws.border),
+                borderRadius: .circular(_radius),
+                border: .all(color: ws.border),
                 boxShadow: ws.shadow,
               ),
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(_radius),
+                borderRadius: .circular(_radius),
                 child: widget.view ?? _FloatingPage(page: widget.page!),
               ),
             ),
@@ -250,15 +243,15 @@ class _BrowserMiniPlayerState extends State<BrowserMiniPlayer> {
             right: WsMetrics.space1,
             child: GestureDetector(
               key: const Key('browser mini player move'),
-              dragStartBehavior: DragStartBehavior.down,
+              dragStartBehavior: .down,
               onPanUpdate: (details) => _move(details.delta, area),
               child: MouseRegion(
                 cursor: SystemMouseCursors.grab,
                 child: Container(
-                  padding: const EdgeInsets.all(2),
+                  padding: const .all(2),
                   decoration: roundedBox(ws.surface, border: ws.border),
                   child: Row(
-                    mainAxisSize: MainAxisSize.min,
+                    mainAxisSize: .min,
                     children: [
                       if (widget.page case final page?)
                         ListenableBuilder(
@@ -307,10 +300,9 @@ class _BrowserMiniPlayerState extends State<BrowserMiniPlayer> {
   Widget _handle(_Side side, Size area) {
     final corner = (side.top || side.bottom) && (side.left || side.right);
     final cursor = switch (side) {
-      _Side.north || _Side.south => SystemMouseCursors.resizeUpDown,
-      _Side.west || _Side.east => SystemMouseCursors.resizeLeftRight,
-      _Side.northwest ||
-      _Side.southeast => SystemMouseCursors.resizeUpLeftDownRight,
+      .north || .south => SystemMouseCursors.resizeUpDown,
+      .west || .east => SystemMouseCursors.resizeLeftRight,
+      .northwest || .southeast => SystemMouseCursors.resizeUpLeftDownRight,
       _ => SystemMouseCursors.resizeUpRightDownLeft,
     };
     return Positioned(
@@ -322,7 +314,7 @@ class _BrowserMiniPlayerState extends State<BrowserMiniPlayer> {
       height: corner ? 2 * _edge : (side.top || side.bottom ? _edge : null),
       child: GestureDetector(
         key: Key('browser mini player resize ${side.name}'),
-        dragStartBehavior: DragStartBehavior.down,
+        dragStartBehavior: .down,
         onPanUpdate: (details) => _resize(side, details.delta, area),
         child: MouseRegion(cursor: cursor, child: const SizedBox.expand()),
       ),
@@ -330,11 +322,8 @@ class _BrowserMiniPlayerState extends State<BrowserMiniPlayer> {
   }
 }
 
-class _FloatingPage extends StatelessWidget {
-  const _FloatingPage({required this.page});
-
-  final BrowserPage page;
-
+class const _FloatingPage({required final BrowserPage page})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: page,

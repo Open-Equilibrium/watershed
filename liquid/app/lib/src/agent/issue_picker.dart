@@ -14,23 +14,17 @@ import 'permissions_menu.dart' show StartChip;
 const _width = 340.0;
 const _height = 360.0;
 
-class IssueMenu extends StatefulWidget {
-  const IssueMenu({
-    super.key,
-    required this.state,
-    required this.git,
-    required this.root,
-  });
-
-  final SessionState state;
-  final GitState git;
-  final String root;
-
+class const IssueMenu({
+  super.key,
+  required final SessionState state,
+  required final GitState git,
+  required final String root,
+}) extends StatefulWidget {
   @override
   State<IssueMenu> createState() => _IssueMenuState();
 }
 
-class _IssueMenuState extends State<IssueMenu> {
+class _IssueMenuState() extends State<IssueMenu> {
   final _menu = OverlayPortalController();
   final _search = TextEditingController();
   Timer? _typing;
@@ -143,7 +137,7 @@ class _IssueMenuState extends State<IssueMenu> {
           : Tooltip(
               message: 'Remove ${picked.detail.summary.displayKey}',
               child: InkWell(
-                borderRadius: BorderRadius.circular(WsMetrics.radius),
+                borderRadius: .circular(WsMetrics.radius),
                 onTap: thread.dropIssue,
                 child: StartChip(
                   icon: LucideIcons.circleDot,
@@ -163,7 +157,7 @@ class _IssueMenuState extends State<IssueMenu> {
     menu: _panel,
     child: InkWell(
       key: const Key('from issue'),
-      borderRadius: BorderRadius.circular(WsMetrics.radius),
+      borderRadius: .circular(WsMetrics.radius),
       onTap: () => _menu.isShowing ? _hide() : _show(),
       child: const StartChip(
         icon: LucideIcons.circleDot,
@@ -186,10 +180,10 @@ class _IssueMenuState extends State<IssueMenu> {
       key: const Key('issue picker'),
       width: _width,
       constraints: const BoxConstraints(maxHeight: _height),
-      padding: const EdgeInsets.all(WsMetrics.space2),
+      padding: const .all(WsMetrics.space2),
       child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: .min,
+        crossAxisAlignment: .stretch,
         children: [
           Flexible(
             child: SingleChildScrollView(
@@ -200,7 +194,7 @@ class _IssueMenuState extends State<IssueMenu> {
                   if (_assigned.isNotEmpty) 0: 'Assigned to you',
                 },
                 header: Padding(
-                  padding: const EdgeInsets.only(bottom: WsMetrics.space2),
+                  padding: const .only(bottom: WsMetrics.space2),
                   child: TextField(
                     key: const Key('issue search'),
                     controller: _search,
@@ -217,7 +211,7 @@ class _IssueMenuState extends State<IssueMenu> {
                       ),
                       prefixIconConstraints: const BoxConstraints(minWidth: 28),
                       border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(WsMetrics.radius),
+                        borderRadius: .circular(WsMetrics.radius),
                       ),
                     ),
                   ),
@@ -235,7 +229,7 @@ class _IssueMenuState extends State<IssueMenu> {
                       child: Text(
                         '${shown[index].displayKey} ${shown[index].title}',
                         maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                        overflow: .ellipsis,
                         style: uiStyle(ws.text),
                       ),
                     ),
@@ -248,7 +242,7 @@ class _IssueMenuState extends State<IssueMenu> {
             const LoadingRow()
           else if (shown.isEmpty)
             Padding(
-              padding: const EdgeInsets.all(WsMetrics.space2),
+              padding: const .all(WsMetrics.space2),
               child: Text(
                 _failed
                     ? 'Couldn’t search the host'
@@ -262,25 +256,22 @@ class _IssueMenuState extends State<IssueMenu> {
   }
 }
 
-class StartIssueChip extends StatelessWidget {
-  const StartIssueChip({super.key, required this.thread});
-
-  final ThreadSession thread;
-
+class const StartIssueChip({super.key, required final ThreadSession thread})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
     valueListenable: thread.issue,
     builder: (context, picked, _) => picked == null
         ? const SizedBox.shrink()
         : Padding(
-            padding: const EdgeInsets.only(bottom: WsMetrics.space2),
+            padding: const .only(bottom: WsMetrics.space2),
             child: ChipRow(
               items: [picked],
               label: (picked) =>
                   '${picked.detail.summary.displayKey} '
                   '${picked.detail.summary.title}',
               removeTooltip: 'Remove ${picked.detail.summary.displayKey}',
-              maxWidth: double.infinity,
+              maxWidth: .infinity,
               onRemove: (_) => thread.dropIssue(),
             ),
           ),

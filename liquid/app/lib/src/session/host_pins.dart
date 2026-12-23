@@ -2,8 +2,8 @@ import 'package:flutter/foundation.dart';
 
 import '../agent_hosts/agent_hosts.dart';
 
-class HostPins extends ValueNotifier<Set<String?>> {
-  HostPins() : super(const {});
+class HostPins() extends ValueNotifier<Set<String?>> {
+  this : super(const {});
 
   AgentHostsController? _hosts;
 

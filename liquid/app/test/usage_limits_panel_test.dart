@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/mention_menu.dart';
@@ -65,7 +64,7 @@ void main() {
     String text = '/usage-limits ',
   ]) async {
     await typeInto(tester, composer, text);
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
   }
 
   testWidgets('the command menu offers /usage-limits and opens the panel', (
@@ -75,7 +74,7 @@ void main() {
     await typeInto(tester, composer, '/usage');
     expectOne(listed());
     expectOne(find.text('Show this provider’s usage limits'));
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
     expectOne(inPanel(find.text('Usage limits')));
     expectOne(shows('Claude Code'));
     expectOne(shows('Session'));
@@ -113,10 +112,10 @@ void main() {
       ),
     );
     await typeInto(tester, composer, '/usage');
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
     expectNone(shows('25% left'));
     expect(draft(chat), '/usage-limits ');
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
     expectNone(shows('25% left'));
     expect(sent(chat).single, contains('/usage-limits'));
   });

@@ -18,12 +18,7 @@ typedef CheckText = Future<BridgeCheck> Function(
 
 typedef CodeFile = ({String item, String file, String text, bool mcpServer});
 
-class CheckHost {
-  const CheckHost(this.name, this.check);
-
-  final String name;
-  final CheckText check;
-}
+class const CheckHost(final String name, final CheckText check);
 
 const noHost = BridgeCheck(
   checked: false,
@@ -31,13 +26,13 @@ const noHost = BridgeCheck(
   diagnostics: [],
 );
 
-class CodeChecks extends ChangeNotifier {
-  CodeChecks({required this.hosts, this.unkept}) {
+class CodeChecks({
+  required final List<CheckHost> Function() hosts,
+  final ValueListenable<List<BridgeCodeReview>>? unkept,
+}) extends ChangeNotifier {
+  this {
     unkept?.addListener(notifyListeners);
   }
-
-  final List<CheckHost> Function() hosts;
-  final ValueListenable<List<BridgeCodeReview>>? unkept;
 
   final opened = ValueNotifier<(String, int)?>(null);
 
@@ -141,12 +136,11 @@ class CodeChecks extends ChangeNotifier {
 String errorLabel(BridgeDiagnostic error) =>
     'line ${error.line}, ${error.message}';
 
-class CheckSlot extends StatelessWidget {
-  const CheckSlot({super.key, required this.checks, required this.item});
-
-  final CodeChecks checks;
-  final String item;
-
+class const CheckSlot({
+  super.key,
+  required final CodeChecks checks,
+  required final String item,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: checks,
@@ -186,42 +180,32 @@ class CheckSlot extends StatelessWidget {
   );
 }
 
-class _Slot extends StatelessWidget {
-  const _Slot({required this.child, this.fill});
-
-  final Widget child;
-  final Color? fill;
-
+class const _Slot({required final Widget child, final Color? fill})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     height: 24,
-    padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
+    padding: const .symmetric(horizontal: WsMetrics.space2),
     decoration: BoxDecoration(
       color: fill,
-      borderRadius: BorderRadius.circular(WsMetrics.radiusRound),
+      borderRadius: .circular(WsMetrics.radiusRound),
     ),
-    alignment: Alignment.center,
+    alignment: .center,
     child: child,
   );
 }
 
-class _ErrorButton extends StatefulWidget {
-  const _ErrorButton({
-    super.key,
-    required this.label,
-    required this.semantics,
-    required this.onPressed,
-  });
-
-  final String label;
-  final String semantics;
-  final VoidCallback onPressed;
-
+class const _ErrorButton({
+  super.key,
+  required final String label,
+  required final String semantics,
+  required final VoidCallback onPressed,
+}) extends StatefulWidget {
   @override
   State<_ErrorButton> createState() => _ErrorButtonState();
 }
 
-class _ErrorButtonState extends State<_ErrorButton> {
+class _ErrorButtonState() extends State<_ErrorButton> {
   bool _hover = false;
   bool _focus = false;
 
@@ -248,13 +232,13 @@ class _ErrorButtonState extends State<_ErrorButton> {
           onTap: widget.onPressed,
           child: DecoratedBox(
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(WsMetrics.radiusRound),
+              borderRadius: .circular(WsMetrics.radiusRound),
               boxShadow: _focus ? focusRing(ws) : null,
             ),
             child: _Slot(
               fill: _hover ? ws.hoverCard : null,
               child: Row(
-                mainAxisSize: MainAxisSize.min,
+                mainAxisSize: .min,
                 spacing: 6,
                 children: [
                   Icon(

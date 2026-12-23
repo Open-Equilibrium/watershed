@@ -23,15 +23,15 @@ const _headlineWidth = 176.0;
 const _segmentHeight = 32.0;
 
 String paceTip(UsagePace pace) => switch (pace) {
-  UsagePace.ahead => 'Ahead of pace: spending faster than the window elapses',
-  UsagePace.on => 'On pace with the window',
-  UsagePace.under => 'Under pace: headroom left for the rest of the window',
+  .ahead => 'Ahead of pace: spending faster than the window elapses',
+  .on => 'On pace with the window',
+  .under => 'Under pace: headroom left for the rest of the window',
 };
 
 IconData paceIcon(UsagePace pace) => switch (pace) {
-  UsagePace.ahead => LucideIcons.trendingUp,
-  UsagePace.on => LucideIcons.gauge,
-  UsagePace.under => LucideIcons.trendingDown,
+  .ahead => LucideIcons.trendingUp,
+  .on => LucideIcons.gauge,
+  .under => LucideIcons.trendingDown,
 };
 
 Color? accountAccent(String? hex) {
@@ -76,18 +76,12 @@ Future<void> useResetCreditConfirmed(
   await credits.use(account, window, choice.creditId);
 }
 
-class ResetCreditButton extends StatelessWidget {
-  const ResetCreditButton({
-    super.key,
-    required this.choice,
-    required this.hold,
-    required this.onPressed,
-  });
-
-  final ResetChoice choice;
-  final CreditHold? hold;
-  final VoidCallback onPressed;
-
+class const ResetCreditButton({
+  super.key,
+  required final ResetChoice choice,
+  required final CreditHold? hold,
+  required final VoidCallback onPressed,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SecondaryButton(
     focusable: true,
@@ -97,25 +91,18 @@ class ResetCreditButton extends StatelessWidget {
   );
 }
 
-class HiddenAddress extends StatefulWidget {
-  const HiddenAddress(
-    this.address, {
-    super.key,
-    required this.what,
-    required this.noun,
-    required this.style,
-  });
-
-  final String address;
-  final String what;
-  final String noun;
-  final TextStyle style;
-
+class const HiddenAddress(
+  final String address, {
+  super.key,
+  required final String what,
+  required final String noun,
+  required final TextStyle style,
+}) extends StatefulWidget {
   @override
   State<HiddenAddress> createState() => _HiddenAddressState();
 }
 
-class _HiddenAddressState extends State<HiddenAddress> {
+class _HiddenAddressState() extends State<HiddenAddress> {
   var _revealed = false;
 
   @override
@@ -158,25 +145,18 @@ String? _until(int? at, int now, String prefix) {
 String _credits(int count) =>
     '$count reset ${count == 1 ? 'credit' : 'credits'} banked';
 
-class UsageLimitsView extends StatefulWidget {
-  const UsageLimitsView({
-    super.key,
-    required this.hosts,
-    required this.failures,
-    required this.now,
-    required this.credits,
-  });
-
-  final List<HostLimits> hosts;
-  final List<String> failures;
-  final int now;
-  final CreditUses credits;
-
+class const UsageLimitsView({
+  super.key,
+  required final List<HostLimits> hosts,
+  required final List<String> failures,
+  required final int now,
+  required final CreditUses credits,
+}) extends StatefulWidget {
   @override
   State<UsageLimitsView> createState() => _UsageLimitsViewState();
 }
 
-class _UsageLimitsViewState extends State<UsageLimitsView> {
+class _UsageLimitsViewState() extends State<UsageLimitsView> {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -193,7 +173,7 @@ class _UsageLimitsViewState extends State<UsageLimitsView> {
         if (!pools.any((pool) => pool.driver == link.driver)) link,
     ];
     return ListView(
-      padding: const EdgeInsets.fromLTRB(
+      padding: const .fromLTRB(
         WsMetrics.space4,
         0,
         WsMetrics.space4,
@@ -218,9 +198,9 @@ class _UsageLimitsViewState extends State<UsageLimitsView> {
 
   Widget _notices(BuildContext context, List<String> notices, Color tone) =>
       Padding(
-        padding: const EdgeInsets.only(bottom: WsMetrics.space4),
+        padding: const .only(bottom: WsMetrics.space4),
         child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: .start,
           spacing: WsMetrics.space2,
           children: [
             Icon(
@@ -230,7 +210,7 @@ class _UsageLimitsViewState extends State<UsageLimitsView> {
             ),
             Expanded(
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+                crossAxisAlignment: .stretch,
                 spacing: WsMetrics.space1,
                 children: [
                   for (final notice in notices)
@@ -247,17 +227,17 @@ class _UsageLimitsViewState extends State<UsageLimitsView> {
     final muted = smallStyle(ws.textMuted);
     return Container(
       key: ValueKey('quota:${source.key}'),
-      margin: const EdgeInsets.only(bottom: WsMetrics.space4),
-      padding: const EdgeInsets.all(WsMetrics.space4),
+      margin: const .only(bottom: WsMetrics.space4),
+      padding: const .all(WsMetrics.space4),
       decoration: roundedBox(null, border: ws.border),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         spacing: WsMetrics.space3,
         children: [
           Text(source.label, style: compactStyle(ws.text, WsMetrics.fwMedium)),
           for (final account in source.accounts)
             Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+              crossAxisAlignment: .stretch,
               spacing: WsMetrics.space1,
               children: [
                 Text(account.provider, style: smallStyle(ws.text)),
@@ -289,9 +269,9 @@ class _UsageLimitsViewState extends State<UsageLimitsView> {
     final ws = context.ws;
     final name = driverName(pool.driver);
     return Padding(
-      padding: const EdgeInsets.only(bottom: WsMetrics.space6),
+      padding: const .only(bottom: WsMetrics.space6),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         spacing: WsMetrics.space3,
         children: [
           Row(
@@ -308,7 +288,7 @@ class _UsageLimitsViewState extends State<UsageLimitsView> {
                     entries: (_) => [
                       _popup(
                         Padding(
-                          padding: const EdgeInsets.all(WsMetrics.space2),
+                          padding: const .all(WsMetrics.space2),
                           child: _externalBody(context, link),
                         ),
                       ),
@@ -331,7 +311,7 @@ class _UsageLimitsViewState extends State<UsageLimitsView> {
         .where((reset) => reset.at > widget.now && reset.restores > 0)
         .firstOrNull;
     final headline = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       spacing: WsMetrics.space1,
       children: [
         if (label != null)
@@ -364,7 +344,7 @@ class _UsageLimitsViewState extends State<UsageLimitsView> {
     );
     final key = '${window.kind}:${window.id}';
     final bar = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       spacing: WsMetrics.space1,
       children: [
         Row(
@@ -388,16 +368,16 @@ class _UsageLimitsViewState extends State<UsageLimitsView> {
     );
     return Container(
       key: ValueKey('${pool.driver}:$key'),
-      padding: const EdgeInsets.all(WsMetrics.space4),
+      padding: const .all(WsMetrics.space4),
       decoration: roundedBox(null, border: ws.border),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         spacing: WsMetrics.space3,
         children: [
           LayoutBuilder(
             builder: (context, constraints) => constraints.maxWidth < 520
                 ? Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    crossAxisAlignment: .stretch,
                     spacing: WsMetrics.space3,
                     children: [headline, bar],
                   )
@@ -427,12 +407,12 @@ class _UsageLimitsViewState extends State<UsageLimitsView> {
     }
     return Container(
       height: _segmentHeight,
-      alignment: Alignment.center,
+      alignment: .center,
       decoration: roundedBox(null, border: ws.border),
       child: Text(
         '${_shortName(account)} \$0 cap',
         maxLines: 1,
-        overflow: TextOverflow.ellipsis,
+        overflow: .ellipsis,
         style: smallStyle(ws.textMuted),
       ),
     );
@@ -473,7 +453,7 @@ class _UsageLimitsViewState extends State<UsageLimitsView> {
     final resets = _until(at, now, '↻');
     final segment = Container(
       height: _segmentHeight,
-      clipBehavior: Clip.antiAlias,
+      clipBehavior: .antiAlias,
       decoration: roundedBox(ws.surface),
       child: CustomPaint(
         painter: _SegmentPainter(
@@ -485,7 +465,7 @@ class _UsageLimitsViewState extends State<UsageLimitsView> {
           mark: ws.text,
         ),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
+          padding: const .symmetric(horizontal: WsMetrics.space2),
           child: Row(
             spacing: WsMetrics.space2,
             children: [
@@ -493,7 +473,7 @@ class _UsageLimitsViewState extends State<UsageLimitsView> {
                 child: Text.rich(
                   TextSpan(text: several ? '$name $shown%' : '', style: text),
                   maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  overflow: .ellipsis,
                 ),
               ),
               if (resets != null)
@@ -501,7 +481,7 @@ class _UsageLimitsViewState extends State<UsageLimitsView> {
                   child: Text(
                     resets,
                     maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                    overflow: .ellipsis,
                     style: smallStyle(ws.textMuted),
                   ),
                 ),
@@ -556,7 +536,7 @@ class _UsageLimitsViewState extends State<UsageLimitsView> {
         builder: (context, _, focused) => FocusRing(
           shown: focused,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(WsMetrics.radius),
+            borderRadius: .circular(WsMetrics.radius),
           ),
           child: segment,
         ),
@@ -575,7 +555,7 @@ class _UsageLimitsViewState extends State<UsageLimitsView> {
               'here.'
         : link.message;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       spacing: WsMetrics.space1,
       children: [
         if (message != null) Text(message, style: smallStyle(ws.text)),
@@ -593,11 +573,11 @@ class _UsageLimitsViewState extends State<UsageLimitsView> {
   Widget _external(BuildContext context, ExternalLink link) {
     final ws = context.ws;
     return Container(
-      margin: const EdgeInsets.only(bottom: WsMetrics.space4),
-      padding: const EdgeInsets.all(WsMetrics.space4),
+      margin: const .only(bottom: WsMetrics.space4),
+      padding: const .all(WsMetrics.space4),
       decoration: roundedBox(null, border: ws.border),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: .start,
         spacing: WsMetrics.space1,
         children: [
           Text(link.label, style: compactStyle(ws.text, WsMetrics.fwMedium)),
@@ -608,28 +588,19 @@ class _UsageLimitsViewState extends State<UsageLimitsView> {
   }
 }
 
-class _SegmentPainter extends CustomPainter {
-  _SegmentPainter({
-    required this.shown,
-    required this.refill,
-    required this.used,
-    required this.tick,
-    required this.fill,
-    required this.mark,
-  });
-
-  final double shown;
-  final double refill;
-  final bool used;
-  final double? tick;
-  final Color fill;
-  final Color mark;
-
+class _SegmentPainter({
+  required final double shown,
+  required final double refill,
+  required final bool used,
+  required final double? tick,
+  required final Color fill,
+  required final Color mark,
+}) extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final filled = size.width * shown.clamp(0, 1);
     canvas.drawRect(
-      Rect.fromLTWH(0, 0, filled, size.height),
+      .fromLTWH(0, 0, filled, size.height),
       Paint()..color = fill.withValues(alpha: 0.35),
     );
     final hatch = size.width * refill.clamp(0, 1);
@@ -659,7 +630,7 @@ class _SegmentPainter extends CustomPainter {
     if (tick case final tick?) {
       final at = (size.width * tick).clamp(1.0, math.max(1.0, size.width - 1));
       canvas.drawRect(
-        Rect.fromLTWH(at - 1, 2, 2, size.height - 4),
+        .fromLTWH(at - 1, 2, 2, size.height - 4),
         Paint()..color = mark,
       );
     }
@@ -675,23 +646,14 @@ class _SegmentPainter extends CustomPainter {
       old.mark != mark;
 }
 
-class _SegmentDetails extends StatelessWidget {
-  const _SegmentDetails({
-    required this.account,
-    required this.window,
-    required this.restores,
-    required this.now,
-    required this.hold,
-    required this.choose,
-  });
-
-  final LimitAccount account;
-  final BridgeUsageWindow window;
-  final int restores;
-  final int now;
-  final CreditHold? hold;
-  final ValueChanged<ResetChoice> choose;
-
+class const _SegmentDetails({
+  required final LimitAccount account,
+  required final BridgeUsageWindow window,
+  required final int restores,
+  required final int now,
+  required final CreditHold? hold,
+  required final ValueChanged<ResetChoice> choose,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -704,7 +666,7 @@ class _SegmentDetails extends StatelessWidget {
         ? const <ResetChoice>[]
         : account.choices(now, compact: true);
     Widget row(String label, String value) => Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       spacing: WsMetrics.space3,
       children: [
         SizedBox(width: 72, child: Text(label, style: muted)),
@@ -712,9 +674,9 @@ class _SegmentDetails extends StatelessWidget {
       ],
     );
     return Padding(
-      padding: const EdgeInsets.all(WsMetrics.space3),
+      padding: const .all(WsMetrics.space3),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         spacing: WsMetrics.space2,
         children: [
           Text(account.title, style: compactStyle(ws.text, WsMetrics.fwMedium)),

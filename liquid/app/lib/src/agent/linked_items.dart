@@ -35,11 +35,8 @@ final _sort = ValueNotifier(LinkedSort.updated);
 
 typedef _Open = ({RepositoryRow row, Future<RepositoryCheckout?> checkout});
 
-class LinkedItemsTab extends StatefulWidget {
-  const LinkedItemsTab({super.key, required this.state});
-
-  final SessionState state;
-
+class const LinkedItemsTab({super.key, required final SessionState state})
+    extends StatefulWidget {
   @override
   State<LinkedItemsTab> createState() => _LinkedItemsTabState();
 }
@@ -49,7 +46,7 @@ bool _canWatch(BridgeThreadSummary thread) =>
     !thread.placement.settled &&
     (!thread.signals.child || thread.signals.sideChatOf != null);
 
-class _LinkedItemsTabState extends State<LinkedItemsTab> {
+class _LinkedItemsTabState() extends State<LinkedItemsTab> {
   final _focus = FocusNode(debugLabel: 'Linked items', skipTraversal: true);
   _Open? _open;
   int _opening = 0;
@@ -82,7 +79,7 @@ class _LinkedItemsTabState extends State<LinkedItemsTab> {
       checkout = await _checkoutOf(link.key);
     } on Object catch (error) {
       _state.notify(
-        NoticeLevel.error,
+        .error,
         'Could not read the projects of the agent host. $error',
       );
       return;
@@ -161,7 +158,7 @@ class _LinkedItemsTabState extends State<LinkedItemsTab> {
     return Focus(
       focusNode: _focus,
       child: ListenableBuilder(
-        listenable: Listenable.merge([_state.recent, _sort]),
+        listenable: .merge([_state.recent, _sort]),
         builder: (context, _) => _list(context, _thread.listed),
       ),
     );
@@ -178,7 +175,7 @@ class _LinkedItemsTabState extends State<LinkedItemsTab> {
     );
     if (issues.isEmpty && links.isEmpty) {
       return Column(
-        mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisAlignment: .center,
         children: [
           const TitledNotice(
             icon: LucideIcons.link,
@@ -209,7 +206,7 @@ class _LinkedItemsTabState extends State<LinkedItemsTab> {
         ),
     ];
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         Expanded(
           child: ListView.builder(
@@ -231,7 +228,7 @@ class _LinkedItemsTabState extends State<LinkedItemsTab> {
   Widget _footer(BuildContext context, int linked, int open, Widget add) {
     final ws = context.ws;
     return Container(
-      padding: const EdgeInsets.symmetric(
+      padding: const .symmetric(
         horizontal: WsMetrics.space4,
         vertical: WsMetrics.space1,
       ),
@@ -244,7 +241,7 @@ class _LinkedItemsTabState extends State<LinkedItemsTab> {
             child: Text(
               linked == 0 ? '' : '$linked linked · $open open',
               maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+              overflow: .ellipsis,
               style: smallStyle(ws.textMuted),
             ),
           ),
@@ -281,7 +278,7 @@ class _LinkedItemsTabState extends State<LinkedItemsTab> {
     final source = _sources[link.source];
     return Padding(
       key: ValueKey((repositoryKey(key), key.number)),
-      padding: EdgeInsets.only(left: line.depth.clamp(0, 3) * WsMetrics.space5),
+      padding: .only(left: line.depth.clamp(0, 3) * WsMetrics.space5),
       child: RowMenu(
         actions: [
           RowAction('Open', () => unawaited(_openPullRequest(link))),
@@ -362,15 +359,11 @@ class _LinkedItemsTabState extends State<LinkedItemsTab> {
   }
 }
 
-class _Heading extends StatelessWidget {
-  const _Heading(this.text, {this.trailing});
-
-  final String text;
-  final Widget? trailing;
-
+class const _Heading(final String text, {final Widget? trailing})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(
+    padding: const .fromLTRB(
       WsMetrics.space4,
       WsMetrics.space2,
       WsMetrics.space2,
@@ -382,7 +375,7 @@ class _Heading extends StatelessWidget {
           child: Text(
             text,
             maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+            overflow: .ellipsis,
             style: smallStyle(context.ws.textMuted, WsMetrics.fwMedium),
           ),
         ),
@@ -392,9 +385,7 @@ class _Heading extends StatelessWidget {
   );
 }
 
-class _SortMenu extends StatelessWidget {
-  const _SortMenu();
-
+class const _SortMenu() extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MenuButton<LinkedSort>(
     icon: LucideIcons.arrowDownUp,

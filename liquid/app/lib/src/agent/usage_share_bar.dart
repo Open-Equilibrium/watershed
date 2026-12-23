@@ -35,20 +35,13 @@ List<Share> speedShares(CostBySpeed speed) => [
   (label: 'Ultrafast', value: speed.ultrafast, ink: 1),
 ];
 
-class UsageShareBar extends StatelessWidget {
-  const UsageShareBar({
-    super.key,
-    required this.label,
-    required this.shares,
-    required this.format,
-    this.premium,
-  });
-
-  final String label;
-  final List<Share> shares;
-  final String Function(double value) format;
-  final double? premium;
-
+class const UsageShareBar({
+  super.key,
+  required final String label,
+  required final List<Share> shares,
+  required final String Function(double value) format,
+  final double? premium,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -60,7 +53,7 @@ class UsageShareBar extends StatelessWidget {
     Color color(Share share) => Color.lerp(ws.card, ws.text, share.ink)!;
     final muted = smallStyle(ws.textMuted);
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       spacing: WsMetrics.space2,
       children: [
         Row(
@@ -95,7 +88,7 @@ class UsageShareBar extends StatelessWidget {
                     '${share.label} · ${format(share.value)} · '
                     '${formatUsageShare(share.value / total)}',
                 child: Row(
-                  mainAxisSize: MainAxisSize.min,
+                  mainAxisSize: .min,
                   spacing: WsMetrics.space2,
                   children: [
                     Container(
@@ -103,7 +96,7 @@ class UsageShareBar extends StatelessWidget {
                       height: 8,
                       decoration: BoxDecoration(
                         color: color(share),
-                        shape: BoxShape.circle,
+                        shape: .circle,
                       ),
                     ),
                     Text(share.label, style: muted),

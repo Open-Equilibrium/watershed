@@ -8,7 +8,6 @@ import 'package:flutter/services.dart';
 import '../controls.dart';
 import '../format.dart';
 import '../menu.dart';
-import '../rust/api/attachments.dart';
 import '../rust/api/thread.dart';
 import '../session/assistant_citation.dart';
 import '../session/prompt_stash.dart';
@@ -46,13 +45,14 @@ String stashSnippet(StashedPrompt entry) {
   return '(${plural(images + files, noun)})';
 }
 
-class ComposerStash extends ChangeNotifier {
-  ComposerStash(this._state, {required this.write}) {
+class ComposerStash(
+  final SessionState _state, {
+  required final ValueChanged<TextEditingValue> write,
+}) extends ChangeNotifier {
+  this {
     _stash.addListener(_changed);
   }
 
-  final SessionState _state;
-  final ValueChanged<TextEditingValue> write;
   final menu = OverlayPortalController();
   var chosen = 0;
   var _working = false;
@@ -110,20 +110,20 @@ class ComposerStash extends ChangeNotifier {
   );
 
   KeyEventResult key(KeyEvent event) {
-    if (!open) return KeyEventResult.ignored;
+    if (!open) return .ignored;
     final keyboard = HardwareKeyboard.instance;
-    if (event.logicalKey == LogicalKeyboardKey.backspace &&
+    if (event.logicalKey == .backspace &&
         keyboard.isMetaPressed &&
         !keyboard.isShiftPressed &&
         !keyboard.isAltPressed &&
         entries.isNotEmpty) {
       if (event is KeyDownEvent) delete(entries[chosen]);
-      return KeyEventResult.handled;
+      return .handled;
     }
     return picker.key(event);
   }
 
-  void _refuse(String text) => _state.notify(NoticeLevel.error, text);
+  void _refuse(String text) => _state.notify(.error, text);
 
   Future<bool> _opened() async {
     try {
@@ -166,7 +166,7 @@ class ComposerStash extends ChangeNotifier {
           for (final file in queued.files)
             (
               name: file.name,
-              image: file.kind == BridgeAttachmentKind.image,
+              image: file.kind == .image,
               bytes: (await session.attachmentMedia(file)).bytes,
             ),
         ],
@@ -185,13 +185,13 @@ class ComposerStash extends ChangeNotifier {
           return false;
         }
         _state.notify(
-          NoticeLevel.warning,
+          .warning,
           'The connection broke before the host answered. '
           'This prompt is in the stash and may also still be queued.',
         );
       }
       close();
-      if (same()) write(TextEditingValue.empty);
+      if (same()) write(.empty);
       return true;
     } on Object catch (error) {
       _refuse('Could not stash this prompt: $error');
@@ -270,7 +270,7 @@ class ComposerStash extends ChangeNotifier {
       await _stash.add(entry);
       if (!same()) return _drop(entry);
       close();
-      write(TextEditingValue.empty);
+      write(.empty);
       for (final item in items) {
         unawaited(attachments.remove(item.key));
       }
@@ -303,10 +303,7 @@ class ComposerStash extends ChangeNotifier {
     ], _state.composerEnvironment);
     if (refused.isNotEmpty) return refused.forEach(_refuse);
     if (_misplaced(entry.reply) case final why?) {
-      _state.notify(
-        NoticeLevel.warning,
-        '$why, so the prompt also stays in the stash.',
-      );
+      _state.notify(.warning, '$why, so the prompt also stays in the stash.');
     } else {
       _drop(entry);
     }
@@ -367,17 +364,16 @@ class ComposerStash extends ChangeNotifier {
   );
 }
 
-class StashMenu extends StatelessWidget {
-  const StashMenu({super.key, required this.stash, required this.now});
-
-  final ComposerStash stash;
-  final DateTime now;
-
+class const StashMenu({
+  super.key,
+  required final ComposerStash stash,
+  required final DateTime now,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     Widget count(IconData icon, int count) => Row(
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: .min,
       spacing: WsMetrics.space1,
       children: [
         Icon(icon, size: WsMetrics.iconSm, color: ws.textFaint),
@@ -394,7 +390,7 @@ class StashMenu extends StatelessWidget {
         final snippet = stashSnippet(entry);
         final images = entry.images;
         final files = entry.files.where((file) => !file.image).length;
-        return MenuRow.custom(
+        return .custom(
           key: ObjectKey(entry),
           onTap: take,
           leading: Icon(
@@ -415,7 +411,7 @@ class StashMenu extends StatelessWidget {
                   snippet,
                   semanticsLabel: 'Restore stashed prompt: $snippet',
                   maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  overflow: .ellipsis,
                 ),
               ),
               if (images > 0) count(LucideIcons.image, images),
@@ -433,19 +429,18 @@ class StashMenu extends StatelessWidget {
   }
 }
 
-class StashBadge extends StatelessWidget {
-  const StashBadge({super.key, required this.stash, required this.onTap});
-
-  final ComposerStash stash;
-  final VoidCallback onTap;
-
+class const StashBadge({
+  super.key,
+  required final ComposerStash stash,
+  required final VoidCallback onTap,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     final count = stash.entries.length;
     if (count == 0) return const SizedBox.shrink();
     return Align(
-      alignment: Alignment.centerRight,
+      alignment: .centerRight,
       child: Semantics(
         button: true,
         expanded: stash.open,
@@ -458,15 +453,15 @@ class StashBadge extends StatelessWidget {
           child: InkWell(
             key: const Key('stash badge'),
             canRequestFocus: false,
-            borderRadius: BorderRadius.circular(WsMetrics.radius),
+            borderRadius: .circular(WsMetrics.radius),
             onTap: onTap,
             child: Padding(
-              padding: const EdgeInsets.symmetric(
+              padding: const .symmetric(
                 horizontal: WsMetrics.space2,
                 vertical: WsMetrics.space1,
               ),
               child: Row(
-                mainAxisSize: MainAxisSize.min,
+                mainAxisSize: .min,
                 spacing: WsMetrics.space2,
                 children: [
                   Icon(

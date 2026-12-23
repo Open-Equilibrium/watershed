@@ -115,7 +115,7 @@ void main() {
       var defaults = const BrowserDefaults(
         zoom: 1.5,
         viewport: (width: 800, height: 600, preset: null, aspectRatio: null),
-        appearance: BrowserAppearance.dark,
+        appearance: .dark,
       );
       final pages = BrowserPages((report, _) {
         final engine = FakeBrowserEngine(report);
@@ -134,7 +134,7 @@ void main() {
       expect(engines.single.zooms, [1.5]);
       expect(engines.single.appearances, [BrowserAppearance.dark]);
       first.setViewport(null);
-      await first.setAppearance(BrowserAppearance.system);
+      await first.setAppearance(.system);
       await first.resetZoom();
 
       defaults = const BrowserDefaults(zoom: 2);

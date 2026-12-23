@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 import '../controls.dart';
 import '../format.dart';
 import '../rust/api/details.dart';
-import '../rust/api/thread.dart';
 import '../rust/api/usage.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
@@ -26,17 +25,18 @@ const _minHeight = 96.0;
 const _labelWidth = 144.0;
 const _resetWidth = 128.0;
 
-enum UsageOpen { opened, unavailable, notOffered }
+enum UsageOpen() {
+  opened,
+  unavailable,
+  notOffered,
+}
 
-class UsageLimitsPanel extends ChangeNotifier {
-  UsageLimitsPanel(this.state)
-    : thread = state.thread,
-      credits = CreditUses.of(state) {
+class UsageLimitsPanel(final SessionState state) extends ChangeNotifier {
+  this : thread = state.thread, credits = .of(state) {
     _taken = credits.read;
     credits.addListener(_takeRead);
   }
 
-  final SessionState state;
   final ThreadSession thread;
   final CreditUses credits;
 
@@ -73,7 +73,7 @@ class UsageLimitsPanel extends ChangeNotifier {
   String get _key => [
     thread.model.value?.instance,
     thread.turns.value
-        .where((turn) => turn.status != BridgeTurnStatus.queued)
+        .where((turn) => turn.status != .queued)
         .lastOrNull
         ?.number,
     thread.request.value?.id,
@@ -140,19 +140,16 @@ class UsageLimitsPanel extends ChangeNotifier {
   Future<UsageOpen> open() async {
     final wasOffered = offered;
     final limits = _driver == null ? null : await _load();
-    if (_disposed) return UsageOpen.notOffered;
+    if (_disposed) return .notOffered;
     if (!_covers(limits)) {
-      if (!wasOffered) return UsageOpen.notOffered;
+      if (!wasOffered) return .notOffered;
       close();
-      state.notify(
-        NoticeLevel.info,
-        'Usage limits are unavailable for this provider',
-      );
-      return UsageOpen.unavailable;
+      state.notify(.info, 'Usage limits are unavailable for this provider');
+      return .unavailable;
     }
     _opening = (key: _key, now: state.clock().millisecondsSinceEpoch);
     notifyListeners();
-    return UsageOpen.opened;
+    return .opened;
   }
 
   void close() {
@@ -216,12 +213,8 @@ String _accountLabel(String driver, String? name, String instance) {
       : '$provider · $own';
 }
 
-class _AccountName extends StatelessWidget {
-  const _AccountName({required this.label, this.plan});
-
-  final String label;
-  final String? plan;
-
+class const _AccountName({required final String label, final String? plan})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final style = smallStyle(context.ws.textMuted);
@@ -230,12 +223,12 @@ class _AccountName extends StatelessWidget {
       return Text(
         '$label$suffix',
         maxLines: 1,
-        overflow: TextOverflow.ellipsis,
+        overflow: .ellipsis,
         style: style,
       );
     }
     return Row(
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: .min,
       children: [
         Flexible(
           child: HiddenAddress(
@@ -251,12 +244,11 @@ class _AccountName extends StatelessWidget {
   }
 }
 
-class UsageLimitsBanner extends StatelessWidget {
-  const UsageLimitsBanner({super.key, required this.panel, required this.room});
-
-  final UsageLimitsPanel panel;
-  final double room;
-
+class const UsageLimitsBanner({
+  super.key,
+  required final UsageLimitsPanel panel,
+  required final double room,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: panel,
@@ -274,27 +266,21 @@ class UsageLimitsBanner extends StatelessWidget {
       return ConstrainedBox(
         constraints: BoxConstraints(maxHeight: math.max(_minHeight, room)),
         child: Container(
-          margin: const EdgeInsets.only(bottom: WsMetrics.space2),
-          padding: const EdgeInsets.all(WsMetrics.space3),
+          margin: const .only(bottom: WsMetrics.space2),
+          padding: const .all(WsMetrics.space3),
           decoration: roundedBox(ws.card, border: ws.border),
           child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: .min,
+            crossAxisAlignment: .stretch,
             spacing: WsMetrics.space2,
             children: [
               Row(
                 spacing: WsMetrics.space2,
                 children: [
                   Icon(LucideIcons.gauge, size: 16, color: ws.textFaint),
-                  Text(
-                    'Usage limits',
-                    style: compactStyle(ws.text, FontWeight.w600),
-                  ),
+                  Text('Usage limits', style: compactStyle(ws.text, .w600)),
                   Expanded(
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: summary,
-                    ),
+                    child: Align(alignment: .centerLeft, child: summary),
                   ),
                   LiquidIconButton(
                     icon: LucideIcons.x,
@@ -313,7 +299,7 @@ class UsageLimitsBanner extends StatelessWidget {
                   ),
                   child: SingleChildScrollView(
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      crossAxisAlignment: .stretch,
                       spacing: WsMetrics.space3,
                       children: [
                         for (final account in accounts)
@@ -372,7 +358,7 @@ class UsageLimitsBanner extends StatelessWidget {
     BridgeProviderLimits entry, {
     required bool several,
   }) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
+    crossAxisAlignment: .start,
     spacing: WsMetrics.space1,
     children: [
       if (several) _unreadName(entry),
@@ -391,7 +377,7 @@ class UsageLimitsBanner extends StatelessWidget {
     final credits = account.credits;
     final status = panel.credits.status(account);
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       spacing: WsMetrics.space1,
       children: [
         if (several) _nameOf(account),
@@ -400,13 +386,13 @@ class UsageLimitsBanner extends StatelessWidget {
         for (final window in account.windows)
           _window(context, account, window, now),
         if (account.usageUrl case final url?)
-          Align(alignment: Alignment.centerLeft, child: _manage(url)),
+          Align(alignment: .centerLeft, child: _manage(url)),
         if (credits != null && (credits.available > 0 || status != null))
           for (final choice in account.choices(now))
             Wrap(
               spacing: WsMetrics.space3,
               runSpacing: WsMetrics.space1,
-              crossAxisAlignment: WrapCrossAlignment.center,
+              crossAxisAlignment: .center,
               children: [
                 Text(choice.summary, style: smallStyle(ws.textMuted)),
                 if (choice.available > 0)
@@ -458,7 +444,7 @@ class UsageLimitsBanner extends StatelessWidget {
                 child: Text(
                   window.label,
                   maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  overflow: .ellipsis,
                   style: muted,
                 ),
               ),
@@ -495,7 +481,7 @@ class UsageLimitsBanner extends StatelessWidget {
         SizedBox(
           width: _resetWidth,
           child: Row(
-            mainAxisAlignment: MainAxisAlignment.end,
+            mainAxisAlignment: .end,
             spacing: WsMetrics.space1,
             children: [
               if (pace != null)
@@ -511,7 +497,7 @@ class UsageLimitsBanner extends StatelessWidget {
                 child: Text(
                   resets ?? '',
                   maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  overflow: .ellipsis,
                   style: muted,
                 ),
               ),

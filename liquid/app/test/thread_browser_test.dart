@@ -18,10 +18,8 @@ import 'package:liquid/src/agent/tabs/sliding_tabs.dart';
 import 'package:liquid/src/browser/browser_defaults.dart';
 import 'package:liquid/src/browser/browser_engine.dart';
 import 'package:liquid/src/rust/api/browser.dart';
-import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
 import 'package:liquid/src/rust/api/section.dart';
-import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/theme/icons.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 import 'package:liquid/src/workspace/section/section_links.dart';
@@ -36,15 +34,15 @@ final _miniPlayer = find.byKey(const Key('browser mini player'));
 final _serverStatus = find.byKey(const Key('server browser status'));
 
 BridgePasted _linkTo(String url, String text) => BridgePasted(
-  kind: BridgePastedKind.paragraph,
+  kind: .paragraph,
   paragraph: BridgeParagraph(
     id: '',
-    style: BridgeTextStyle.paragraph,
+    style: .paragraph,
     indent: 0,
     runs: [
       BridgeRun(
         text: text,
-        marks: [BridgeMark(kind: BridgeMarkKind.link, url: url)],
+        marks: [BridgeMark(kind: .link, url: url)],
       ),
     ],
   ),
@@ -54,7 +52,7 @@ BridgePasted _linkTo(String url, String text) => BridgePasted(
 
 BridgeBrowserViewItem _viewMessage(Map<String, Object?> json) =>
     BridgeBrowserViewItem(
-      kind: BridgeBrowserViewKind.message,
+      kind: .message,
       frame: Uint8List(0),
       message: jsonEncode(json),
       code: 0,
@@ -90,13 +88,13 @@ void main() {
     await chat.openPanel('Browser');
     await chat.browseTo('example.com');
     await tap(tester, find.byKey(const Key('browser annotate')));
-    await chat.press(LogicalKeyboardKey.keyL);
+    await chat.press(.keyL);
     final address = tester.widget<TextField>(ChatBench.address);
     expect(address.focusNode!.hasFocus, isTrue);
     expect(address.controller!.selection.extentOffset, chat.addressText.length);
     address.focusNode!.unfocus();
     await tester.pumpAndSettle();
-    await chat.press(LogicalKeyboardKey.keyL);
+    await chat.press(.keyL);
     expect(chat.composerFocused, isTrue);
   });
 
@@ -230,7 +228,7 @@ void main() {
     final chat = await showChat(tester);
     await chat.type('Please fix it');
     await chat.pickElement('Make this larger.');
-    await chat.press(LogicalKeyboardKey.enter);
+    await chat.press(.enter);
     expect(chat.actions, contains('send Please fix it attachments=att-1'));
     final sent = chat.session.previewAnnotations.single;
     expect(sent.comment, 'Make this larger.');
@@ -250,7 +248,7 @@ void main() {
     );
     await tap(tester, find.byTooltip('Edit in the composer'));
     await chat.pickElement('Make this larger.');
-    await chat.press(LogicalKeyboardKey.enter);
+    await chat.press(.enter);
     expect(chat.actions, isNot(contains(startsWith('edit '))));
     expectOne(find.text(browserAnnotationsWhileEditing));
     await tap(tester, find.text('Cancel'));
@@ -337,7 +335,7 @@ void main() {
     view.add(_viewMessage(_youControl));
     await tester.pumpAndSettle();
     await tap(tester, find.byKey(const Key('server browser frame')));
-    await key(tester, LogicalKeyboardKey.keyQ);
+    await key(tester, .keyQ);
     view.add(_viewMessage({'type': 'popup', 'tabId': 't2'}));
     await tester.pumpAndSettle();
     await listServerTabs(chat, [other, opener, popup]);
@@ -419,7 +417,7 @@ void main() {
     await chat.openPanel('Diff');
     final focus = FocusManager.instance.primaryFocus;
     final dialog = BrowserDialog(
-      kind: BrowserDialogKind.alert,
+      kind: .alert,
       host: 'a.dev',
       text: 'Hello',
       focused: true,
@@ -452,11 +450,7 @@ void main() {
       matching: find.byIcon(LucideIcons.bell),
     );
     final label = find.bySemanticsLabel('Toggle right panel, asks you');
-    final dialog = BrowserDialog(
-      kind: BrowserDialogKind.confirm,
-      host: 'a.dev',
-      text: 'Go on?',
-    );
+    final dialog = BrowserDialog(kind: .confirm, host: 'a.dev', text: 'Go on?');
     page.ask(dialog);
     await tester.pumpAndSettle();
     expectNone(mark);
@@ -495,7 +489,7 @@ void main() {
     await tap(tester, find.byKey(const Key('browser menu')));
     expectOne(find.text('Profile: Incognito'));
     expectNone(find.text(openInServerBrowser));
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .escape);
 
     page.popup('https://secret.dev/2');
     await tester.pumpAndSettle();
@@ -666,7 +660,7 @@ void main() {
     view.add(_viewMessage(_youControl));
     await tester.pumpAndSettle();
     await tap(tester, find.byKey(const Key('server browser frame')));
-    await key(tester, LogicalKeyboardKey.keyQ);
+    await key(tester, .keyQ);
     view.add(_viewMessage({'type': 'popup', 'tabId': 't2'}));
     await listServerTabs(chat, [opener, popup]);
     await chat.togglePanel();
@@ -730,11 +724,7 @@ void main() {
       chat: settings,
       transcript: [
         userMessage(1, 'Go'),
-        chatItem(
-          item(2, BridgeItemKind.assistantMessage, ended: true),
-          1,
-          'Docs',
-        ),
+        chatItem(item(2, .assistantMessage, ended: true), 1, 'Docs'),
       ],
     );
     final link = find.textRange.ofSubstring('Docs');
@@ -754,9 +744,9 @@ void main() {
     expect(chat.addressText, _page);
     expect(chat.engines.single.loads, [Uri.parse(_page)]);
 
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyDownEvent(.metaLeft);
     await tester.tapOnText(link);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyUpEvent(.metaLeft);
     await tester.pumpAndSettle();
     expect(browsed, [_page, _page]);
     expect(chat.engines.single.loads, hasLength(1));
@@ -769,7 +759,7 @@ void main() {
       chat: ChatSettingsController(
         const ChatSettings(
           browser: BrowserDefaults(
-            search: SearchEngine.ecosia,
+            search: .ecosia,
             viewport: (
               width: 640,
               height: 480,

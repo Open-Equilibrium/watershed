@@ -67,16 +67,16 @@ const shortcutScript = r'''(function () {
   });
 })()''';
 
-class WebKitBrowserEngine implements BrowserEngine {
+class WebKitBrowserEngine._(
+  final BrowserReport _report,
+  final int _id, {
+  final String? _opened,
+  String? profile,
+}) implements BrowserEngine {
   WebKitBrowserEngine(BrowserReport report, String profile)
     : this._(report, _next++, profile: profile);
 
-  WebKitBrowserEngine._(
-    this._report,
-    this._id, {
-    this._opened,
-    String? profile,
-  }) {
+  this {
     _native.setMethodCallHandler(_fromNative);
     _engines[_id] = this;
     _ready = profile == null
@@ -88,9 +88,6 @@ class WebKitBrowserEngine implements BrowserEngine {
   static final _engines = <int, WebKitBrowserEngine>{};
   static var _next = 1;
 
-  final BrowserReport _report;
-  final int _id;
-  final String? _opened;
   late final Future<void>? _ready;
   final _requests = StreamController<BrowserRequest>.broadcast(sync: true);
   final _pageMessages = StreamController<String>.broadcast();
@@ -154,7 +151,7 @@ class WebKitBrowserEngine implements BrowserEngine {
         engine: (report) => WebKitBrowserEngine._(report, view, opened: url),
       );
       _requests.add(popup);
-      if (popup.place == BrowserPlace.window) windows++;
+      if (popup.place == .window) windows++;
       return switch (popup.place) {
         final place? => {'place': place.name, 'remote': popup.remote},
         null => null,
@@ -176,7 +173,7 @@ class WebKitBrowserEngine implements BrowserEngine {
       'focused': final bool focused,
     }) {
       final dialog = _dialog = BrowserDialog(
-        kind: BrowserDialogKind.values.byName(kind),
+        kind: .values.byName(kind),
         host: host,
         text: text,
         filled: filled,

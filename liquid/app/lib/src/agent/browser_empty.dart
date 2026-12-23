@@ -11,23 +11,16 @@ import '../theme/tokens.g.dart';
 import 'browser_address_text.dart';
 import 'page_notice.dart';
 
-class BrowserEmpty extends StatelessWidget {
-  const BrowserEmpty({
-    super.key,
-    required this.history,
-    required this.profile,
-    required this.servers,
-    required this.onOpen,
-  });
-
-  final BrowserHistory history;
-  final String profile;
-  final ValueListenable<List<BridgeLocalServer>> servers;
-  final ValueChanged<Uri> onOpen;
-
+class const BrowserEmpty({
+  super.key,
+  required final BrowserHistory history,
+  required final String profile,
+  required final ValueListenable<List<BridgeLocalServer>> servers,
+  required final ValueChanged<Uri> onOpen,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([history, servers]),
+    listenable: .merge([history, servers]),
     builder: (context, _) {
       final recent = history.recent(profile);
       final live = servers.value;
@@ -42,7 +35,7 @@ class BrowserEmpty extends StatelessWidget {
       }
       final now = DateTime.now();
       return SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(
+        padding: const .symmetric(
           horizontal: WsMetrics.space6,
           vertical: WsMetrics.space8,
         ),
@@ -50,7 +43,7 @@ class BrowserEmpty extends StatelessWidget {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 576),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+              crossAxisAlignment: .stretch,
               spacing: WsMetrics.space7,
               children: [
                 if (recent.isNotEmpty)
@@ -103,24 +96,17 @@ String _label(Uri url) {
   return '$host$path$query$fragment';
 }
 
-class _Section extends StatelessWidget {
-  const _Section({
-    required this.icon,
-    required this.title,
-    required this.rows,
-    this.footer,
-  });
-
-  final IconData icon;
-  final String title;
-  final List<Widget> rows;
-  final String? footer;
-
+class const _Section({
+  required final IconData icon,
+  required final String title,
+  required final List<Widget> rows,
+  final String? footer,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       spacing: WsMetrics.space4,
       children: [
         Row(
@@ -139,7 +125,7 @@ class _Section extends StatelessWidget {
         DecoratedBox(
           decoration: roundedBox(null, border: ws.border),
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(WsMetrics.radius),
+            borderRadius: .circular(WsMetrics.radius),
             child: Column(
               children: [
                 for (final (index, row) in rows.indexed) ...[
@@ -152,7 +138,7 @@ class _Section extends StatelessWidget {
         ),
         if (footer case final footer?)
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space1),
+            padding: const .symmetric(horizontal: WsMetrics.space1),
             child: Text(footer, style: smallStyle(ws.textMuted)),
           ),
       ],
@@ -160,28 +146,19 @@ class _Section extends StatelessWidget {
   }
 }
 
-class _Row extends StatefulWidget {
-  const _Row({
-    required this.title,
-    required this.address,
-    required this.onOpen,
-    this.note,
-    this.removeTooltip,
-    this.onRemove,
-  });
-
-  final String? title;
-  final String address;
-  final String? note;
-  final VoidCallback onOpen;
-  final String? removeTooltip;
-  final VoidCallback? onRemove;
-
+class const _Row({
+  required final String? title,
+  required final String address,
+  required final VoidCallback onOpen,
+  final String? note,
+  final String? removeTooltip,
+  final VoidCallback? onRemove,
+}) extends StatefulWidget {
   @override
   State<_Row> createState() => _RowState();
 }
 
-class _RowState extends State<_Row> {
+class _RowState() extends State<_Row> {
   var _hovered = false;
 
   @override
@@ -195,17 +172,17 @@ class _RowState extends State<_Row> {
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
       child: Stack(
-        alignment: Alignment.centerRight,
+        alignment: .centerRight,
         children: [
           Material(
-            type: MaterialType.transparency,
+            type: .transparency,
             child: InkWell(
               hoverColor: ws.hover,
               highlightColor: Colors.transparent,
               splashColor: Colors.transparent,
               onTap: widget.onOpen,
               child: Padding(
-                padding: EdgeInsets.fromLTRB(
+                padding: .fromLTRB(
                   WsMetrics.space4,
                   WsMetrics.space4,
                   onRemove == null ? WsMetrics.space4 : 40,
@@ -217,13 +194,13 @@ class _RowState extends State<_Row> {
                     Icon(LucideIcons.globe, size: 16, color: ws.textFaint),
                     Expanded(
                       child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                        crossAxisAlignment: .start,
                         children: [
                           if (widget.title case final title?)
                             Text(
                               title,
                               maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+                              overflow: .ellipsis,
                               style: strong,
                             )
                           else
@@ -255,7 +232,7 @@ class _RowState extends State<_Row> {
           ),
           if (onRemove != null)
             Padding(
-              padding: const EdgeInsets.only(right: WsMetrics.space4),
+              padding: const .only(right: WsMetrics.space4),
               child: Opacity(
                 opacity: _hovered ? 1 : 0,
                 child: LiquidIconButton(

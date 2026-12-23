@@ -34,31 +34,21 @@ String releasedOn(int ms, DateTime now) {
   );
 }
 
-class ServerEditor extends StatefulWidget {
-  const ServerEditor({
-    super.key,
-    required this.caps,
-    required this.server,
-    required this.versions,
-    required this.checks,
-    required this.unkept,
-    required this.values,
-    required this.json,
-  });
-
-  final CapabilitiesState caps;
-  final BridgeCapabilityEntry server;
-  final ServerVersions versions;
-  final CodeChecks checks;
-  final ValueListenable<List<BridgeCodeReview>> unkept;
-  final ValueListenable<List<HostValueKeys>> values;
-  final Widget json;
-
+class const ServerEditor({
+  super.key,
+  required final CapabilitiesState caps,
+  required final BridgeCapabilityEntry server,
+  required final ServerVersions versions,
+  required final CodeChecks checks,
+  required final ValueListenable<List<BridgeCodeReview>> unkept,
+  required final ValueListenable<List<HostValueKeys>> values,
+  required final Widget json,
+}) extends StatefulWidget {
   @override
   State<ServerEditor> createState() => _ServerEditorState();
 }
 
-class _ServerEditorState extends State<ServerEditor> {
+class _ServerEditorState() extends State<ServerEditor> {
   final _target = TextEditingController();
   late final _focus = FocusNode(debugLabel: 'MCP server target')
     ..addListener(_left);
@@ -219,7 +209,7 @@ class _ServerEditorState extends State<ServerEditor> {
   Future<void> _addKey(ValueSection section) async {
     final text = _text;
     if (text == null) return;
-    final env = section == ValueSection.env;
+    final env = section == .env;
     final held = {
       for (final slot in valueSlots(text))
         if (slot.section == section) slot.key,
@@ -250,7 +240,7 @@ class _ServerEditorState extends State<ServerEditor> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([
+    listenable: .merge([
       _caps.asJson,
       widget.checks,
       widget.unkept,
@@ -279,7 +269,7 @@ class _ServerEditorState extends State<ServerEditor> {
         : widget.versions.updateOf(widget.server);
     final section = url ? ValueSection.headers : ValueSection.env;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         const _Heading('Connects by'),
         Segments<bool>(
@@ -333,7 +323,7 @@ class _ServerEditorState extends State<ServerEditor> {
         Text(_foot, style: captionStyle(context.ws.textFaint)),
         if (_url == null)
           Padding(
-            padding: const EdgeInsets.only(top: WsMetrics.space2),
+            padding: const .only(top: WsMetrics.space2),
             child: Transform.translate(
               offset: const Offset(-buttonPadding, 0),
               child: GhostButton(
@@ -348,14 +338,10 @@ class _ServerEditorState extends State<ServerEditor> {
   }
 }
 
-class _Heading extends StatelessWidget {
-  const _Heading(this.text);
-
-  final String text;
-
+class const _Heading(final String text) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: WsMetrics.space3),
+    padding: const .symmetric(vertical: WsMetrics.space3),
     child: Semantics(
       header: true,
       child: Text(
@@ -371,37 +357,26 @@ class _Heading extends StatelessWidget {
   );
 }
 
-class _Box extends StatelessWidget {
-  const _Box({required this.child});
-
-  final Widget child;
-
+class const _Box({required final Widget child}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ConstrainedBox(
     constraints: const BoxConstraints(maxWidth: _fieldWidth),
     child: Container(
-      width: double.infinity,
+      width: .infinity,
       constraints: const BoxConstraints(minHeight: WsMetrics.rowMenu),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      padding: const .symmetric(horizontal: 10, vertical: 6),
       decoration: roundedBox(context.ws.recess),
       child: child,
     ),
   );
 }
 
-class _TargetField extends StatelessWidget {
-  const _TargetField({
-    required this.controller,
-    required this.focus,
-    required this.url,
-    required this.onDone,
-  });
-
-  final TextEditingController controller;
-  final FocusNode focus;
-  final bool url;
-  final VoidCallback onDone;
-
+class const _TargetField({
+  required final TextEditingController controller,
+  required final FocusNode focus,
+  required final bool url,
+  required final VoidCallback onDone,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -411,7 +386,7 @@ class _TargetField extends StatelessWidget {
       builder: (context, child) => FocusRing(
         shown: focus.hasFocus,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
+          borderRadius: .circular(WsMetrics.radius),
         ),
         child: child!,
       ),
@@ -423,13 +398,13 @@ class _TargetField extends StatelessWidget {
             controller: controller,
             focusNode: focus,
             maxLines: null,
-            keyboardType: TextInputType.text,
-            textInputAction: TextInputAction.done,
+            keyboardType: .text,
+            textInputAction: .done,
             inputFormatters: [FilteringTextInputFormatter.singleLineFormatter],
             onSubmitted: (_) => onDone(),
             onTapOutside: (_) => focus.unfocus(),
             style: mono.copyWith(color: ws.text),
-            decoration: InputDecoration.collapsed(
+            decoration: .collapsed(
               hintText: url
                   ? 'https://mcp.example.com/'
                   : 'npx -y package-name',
@@ -442,17 +417,11 @@ class _TargetField extends StatelessWidget {
   }
 }
 
-class _Proposed extends StatelessWidget {
-  const _Proposed({
-    required this.config,
-    required this.found,
-    required this.latest,
-  });
-
-  final ServerConfig config;
-  final BridgeServerVersion found;
-  final String latest;
-
+class const _Proposed({
+  required final ServerConfig config,
+  required final BridgeServerVersion found,
+  required final String latest,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -460,7 +429,7 @@ class _Proposed extends StatelessWidget {
     final line = config.line;
     final at = line.lastIndexOf(found.current);
     return Stack(
-      clipBehavior: Clip.none,
+      clipBehavior: .none,
       children: [
         PositionedDirectional(
           start: -_gutter,
@@ -483,7 +452,7 @@ class _Proposed extends StatelessWidget {
                       TextSpan(
                         text: latest,
                         style: TextStyle(
-                          decoration: TextDecoration.underline,
+                          decoration: .underline,
                           decorationColor: ws.text,
                         ),
                       ),
@@ -498,40 +467,30 @@ class _Proposed extends StatelessWidget {
   }
 }
 
-class _Update extends StatelessWidget {
-  const _Update({
-    required this.found,
-    required this.latest,
-    required this.keepFocus,
-    required this.keep,
-    required this.revert,
-  });
-
-  final BridgeServerVersion found;
-  final String latest;
-  final FocusNode keepFocus;
-  final VoidCallback keep;
-  final VoidCallback revert;
-
+class const _Update({
+  required final BridgeServerVersion found,
+  required final String latest,
+  required final FocusNode keepFocus,
+  required final VoidCallback keep,
+  required final VoidCallback revert,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final released = switch (found.releasedMs) {
-      final ms? => ', released ${releasedOn(ms, DateTime.now())}',
+      final ms? => ', released ${releasedOn(ms, .now())}',
       null => '',
     };
     return Wrap(
       spacing: WsMetrics.space3,
       runSpacing: WsMetrics.space3,
-      crossAxisAlignment: WrapCrossAlignment.center,
+      crossAxisAlignment: .center,
       children: [
         Semantics(
           container: true,
           explicitChildNodes: true,
           label: 'Review update 1 of 1',
           child: CallbackShortcuts(
-            bindings: {
-              const SingleActivator(LogicalKeyboardKey.backspace): revert,
-            },
+            bindings: {const SingleActivator(.backspace): revert},
             child: ReviewFrame(
               title: 'Update',
               what: '${found.package} $latest',
@@ -555,17 +514,11 @@ class _Update extends StatelessWidget {
   }
 }
 
-class _VersionLine extends StatelessWidget {
-  const _VersionLine({
-    required this.text,
-    this.problem,
-    this.problemText = 'Couldn’t check',
-  });
-
-  final String text;
-  final String? problem;
-  final String problemText;
-
+class const _VersionLine({
+  required final String text,
+  final String? problem,
+  final String problemText = 'Couldn’t check',
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Wrap(
     spacing: WsMetrics.space2,
@@ -586,22 +539,16 @@ class _VersionLine extends StatelessWidget {
   );
 }
 
-class _ValueRow extends StatefulWidget {
-  const _ValueRow({
-    required this.server,
-    required this.slot,
-    required this.hosts,
-  });
-
-  final String server;
-  final ValueSlot slot;
-  final List<HostValueKeys> hosts;
-
+class const _ValueRow({
+  required final String server,
+  required final ValueSlot slot,
+  required final List<HostValueKeys> hosts,
+}) extends StatefulWidget {
   @override
   State<_ValueRow> createState() => _ValueRowState();
 }
 
-class _ValueRowState extends State<_ValueRow> {
+class _ValueRowState() extends State<_ValueRow> {
   final _popup = OverlayPortalController();
   final _copy = FocusNode(debugLabel: 'Copy command');
   final _button = FocusNode(debugLabel: 'Change the value');
@@ -652,9 +599,9 @@ class _ValueRowState extends State<_ValueRow> {
             child: LayoutBuilder(
               builder: (context, room) => room.maxWidth < 420
                   ? Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      padding: const .symmetric(vertical: 6),
                       child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                        crossAxisAlignment: .start,
                         children: [name, state],
                       ),
                     )
@@ -672,9 +619,7 @@ class _ValueRowState extends State<_ValueRow> {
             end: true,
             onTapOutside: (_) => _close(),
             menu: (context) => CallbackShortcuts(
-              bindings: {
-                const SingleActivator(LogicalKeyboardKey.escape): _close,
-              },
+              bindings: {const SingleActivator(.escape): _close},
               child: NotSetPopup(
                 keyName: key,
                 set: known && !status.opens,

@@ -173,7 +173,7 @@ String? Function(String) _folderTaken(
   String? except,
 ]) =>
     (typed) => takenName(typed, [
-      if (kind == BridgeFolderKind.skill) liquidDefaults,
+      if (kind == .skill) liquidDefaults,
       if (caps.tree.value case final tree?)
         for (final folder in tree.foldersOf(kind))
           if (folder.id != except) folder.name,

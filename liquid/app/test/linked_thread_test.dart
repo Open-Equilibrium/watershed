@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/chat_view.dart';
 import 'package:liquid/src/agent/linked_thread_pane.dart';
 import 'package:liquid/src/rust/api/command_output.dart';
-import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/linked_thread.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/session/session_state.dart';
@@ -21,7 +20,7 @@ Finder _in(Finder finder) => inside(_pane, finder);
 BridgeLinkedThreadFrame _view(
   List<BridgeTranscriptItem> transcript, {
   List<BridgeTurn>? turns,
-  BridgeEarlierTurns earlier = BridgeEarlierTurns.none,
+  BridgeEarlierTurns earlier = .none,
   String? oldest,
   int sequence = 1,
 }) => BridgeLinkedThreadFrame(
@@ -106,7 +105,7 @@ void main() {
       BridgeLinkedThreadFrame(
         turns: [
           turnOf(1),
-          turnOf(2, status: BridgeTurnStatus.running),
+          turnOf(2, status: .running),
         ],
       ),
     );
@@ -115,12 +114,7 @@ void main() {
       tester,
       chat,
       BridgeLinkedThreadFrame(
-        event: event(
-          BridgeEventKind.itemStarted,
-          2,
-          turn: 2,
-          item: item(21, BridgeItemKind.error),
-        ),
+        event: event(.itemStarted, 2, turn: 2, item: item(21, .error)),
       ),
     );
     await tell(
@@ -128,10 +122,10 @@ void main() {
       chat,
       BridgeLinkedThreadFrame(
         event: event(
-          BridgeEventKind.itemCompleted,
+          .itemCompleted,
           3,
           turn: 2,
-          item: item(21, BridgeItemKind.error, ended: true),
+          item: item(21, .error, ended: true),
           text: 'The disk is full.',
         ),
       ),
@@ -142,11 +136,7 @@ void main() {
   testWidgets('a host that stops answering is named while what was read '
       'stays, and one that never answered says why', (tester) async {
     var chat = await open(tester);
-    await tell(
-      tester,
-      chat,
-      _failure(BridgeLinkedThreadProblem.unreachable, 'It is asleep.'),
-    );
+    await tell(tester, chat, _failure(.unreachable, 'It is asleep.'));
     expectOne(_in(find.textContaining('studio is not answering')));
     expectOne(_in(find.text('It is asleep.')));
     chat.session.calls.clear();
@@ -155,21 +145,17 @@ void main() {
     expectOne(_in(find.text('Reading from studio…')));
 
     await tell(tester, chat, _view([userMessage(1, 'Build the app')]));
-    await tell(
-      tester,
-      chat,
-      _failure(BridgeLinkedThreadProblem.unreachable, 'It is asleep.'),
-    );
+    await tell(tester, chat, _failure(.unreachable, 'It is asleep.'));
     expectOne(_in(find.text('Build the app')));
     expectOne(_in(find.textContaining('Showing what was read before.')));
     await tell(tester, chat, const BridgeLinkedThreadFrame());
     expectNone(_in(find.textContaining('is not answering')));
 
-    await tell(tester, chat, _failure(BridgeLinkedThreadProblem.expired));
+    await tell(tester, chat, _failure(.expired));
     expectOne(_in(find.textContaining('to studio expired')));
     expectNone(_in(find.text('Try again')));
 
-    await tell(tester, chat, _failure(BridgeLinkedThreadProblem.tooLarge));
+    await tell(tester, chat, _failure(.tooLarge));
     expectOne(_in(find.text('This thread is too large to read here')));
     expectOne(
       _in(find.text('Open it on studio. Showing what was read before.')),
@@ -190,7 +176,7 @@ void main() {
       _view(
         [userMessage(2, 'And test it')],
         turns: [turnOf(1), turnOf(2)],
-        earlier: BridgeEarlierTurns.more,
+        earlier: .more,
       ),
     );
     await tap(tester, _in(find.text('Load earlier turns')));
@@ -225,7 +211,7 @@ void main() {
       _view(
         [userMessage(2, 'And test it')],
         turns: [turnOf(1), turnOf(2)],
-        earlier: BridgeEarlierTurns.full,
+        earlier: .full,
       ),
     );
     expectOne(
@@ -250,7 +236,7 @@ void main() {
       chat,
       _view(
         [userMessage(1, 'Test it'), command(12, 1, 'make test')],
-        turns: [turnOf(1, status: BridgeTurnStatus.running)],
+        turns: [turnOf(1, status: .running)],
       ),
     );
     expectNone(find.textContaining('12 passed'));

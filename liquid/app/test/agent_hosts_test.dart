@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/shell.dart';
@@ -17,7 +16,6 @@ import 'package:liquid/src/rust/api/github.dart';
 import 'package:liquid/src/rust/api/hosts.dart';
 import 'package:liquid/src/rust/api/thread_tools.dart';
 import 'package:liquid/src/session/session_state.dart';
-import 'package:liquid/src/shortcuts/keymap.dart';
 import 'package:liquid/src/shortcuts/shortcut_store.dart';
 import 'package:liquid/src/theme/icons.dart';
 import 'package:liquid/src/theme/theme.dart';
@@ -48,7 +46,7 @@ const miniActive = SavedAgentHost(
   follows: hiring,
 );
 
-class FakeAgentHosts implements AgentHostBridge {
+class FakeAgentHosts() implements AgentHostBridge {
   final reaches = <String?, BridgeReach>{};
   final calls = <String>[];
   Object? pairError;
@@ -73,25 +71,19 @@ class FakeAgentHosts implements AgentHostBridge {
   @override
   Future<BridgeReach> reach(String? address) async {
     calls.add('reach ${address ?? 'local'}');
-    return reaches[address] ?? BridgeReach.offline;
+    return reaches[address] ?? .offline;
   }
 }
 
-class FakeLinks implements AgentHostLinks {
-  FakeLinks(
-    this.started, {
-    this.startFailure,
-    this.starting,
-    Map<String?, BridgeFollows>? hostFollows,
-    List<(String?, BridgeFollows)>? followed,
-    this.reading,
-  }) : hostFollows = hostFollows ?? {},
-       followed = followed ?? [];
-
-  final Future<void> Function()? reading;
-
-  final List<String?> started;
-  final String? startFailure;
+class FakeLinks(
+  final List<String?> started, {
+  final String? startFailure,
+  final Future<String?> Function(String? address)? starting,
+  Map<String?, BridgeFollows>? hostFollows,
+  List<(String?, BridgeFollows)>? followed,
+  final Future<void> Function()? reading,
+}) implements AgentHostLinks {
+  this : hostFollows = hostFollows ?? {}, followed = followed ?? [];
 
   final Map<String?, BridgeFollows> hostFollows;
 
@@ -177,8 +169,6 @@ class FakeLinks implements AgentHostLinks {
   Future<Map<String, int>> setThreads(String? address, {String? environment}) =>
       throw UnimplementedError();
 
-  final Future<String?> Function(String? address)? starting;
-
   final reachable = <String?>{};
 
   @override
@@ -212,10 +202,7 @@ class FakeLinks implements AgentHostLinks {
 
   @override
   Future<BridgeGitHubStatus> githubStatus(String? address) async =>
-      const BridgeGitHubStatus(
-        state: BridgeGitHubState.signedIn,
-        login: 'akim',
-      );
+      const BridgeGitHubStatus(state: .signedIn, login: 'akim');
 
   @override
   Future<BridgeCapabilities> current(
@@ -247,9 +234,7 @@ class FakeLinks implements AgentHostLinks {
   }
 }
 
-class _UnreachableLinks extends FakeLinks {
-  _UnreachableLinks(super.started);
-
+class _UnreachableLinks(super.started) extends FakeLinks {
   @override
   Future<void> connect(String? address) async =>
       throw const FileSystemException('no answer');
@@ -285,8 +270,8 @@ void main() {
 
   setUp(() {
     bridge = FakeAgentHosts()
-      ..reaches[null] = BridgeReach.connected
-      ..reaches[remote] = BridgeReach.connected;
+      ..reaches[null] = .connected
+      ..reaches[remote] = .connected;
     saved = [];
     switched = [];
     hostFollows = {null: studio, remote: hiring};
@@ -295,12 +280,9 @@ void main() {
   });
 
   Future<void> openAgentHosts(WidgetTester tester) async {
-    await tester.sendKeyDownEvent(
-      LogicalKeyboardKey.metaLeft,
-      platform: 'macos',
-    );
-    await tester.sendKeyEvent(LogicalKeyboardKey.comma, platform: 'macos');
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft, platform: 'macos');
+    await tester.sendKeyDownEvent(.metaLeft, platform: 'macos');
+    await tester.sendKeyEvent(.comma, platform: 'macos');
+    await tester.sendKeyUpEvent(.metaLeft, platform: 'macos');
     await tester.pumpAndSettle();
     await tap(tester, find.text('Agent hosts').first);
   }
@@ -308,7 +290,7 @@ void main() {
   Future<void> show(WidgetTester tester, AgentHostsController hosts) async {
     await tester.binding.setSurfaceSize(const Size(1600, 1000));
     final shortcuts = await ShortcutController.load(
-      MemoryStore(ShortcutSettings.standard()),
+      MemoryStore(.standard()),
       FakeHost(),
     );
     final state = SessionState(FakeAgentHost());
@@ -492,7 +474,7 @@ void main() {
           .at(1),
       'AAAA-AAAA',
     );
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.testTextInput.receiveAction(.done);
     await tester.pumpAndSettle();
     expectOne(
       find.text(
@@ -707,7 +689,7 @@ void main() {
     );
     expect(followed, isEmpty);
 
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.sendKeyEvent(.escape);
     await tester.pumpAndSettle();
     expectNone(find.text('Make Studio mini follow Studio North?'));
     expect(followed, isEmpty);
@@ -736,7 +718,7 @@ void main() {
     tester,
   ) async {
     final semantics = tester.ensureSemantics();
-    bridge.reaches[remote] = BridgeReach.offline;
+    bridge.reaches[remote] = .offline;
     hostFollows[null] = const BridgeFollows(workspace: 'ops', name: 'Ops team');
     await show(tester, controller(settings: const AgentHostsSettings([mini])));
 
@@ -786,7 +768,7 @@ void main() {
       ),
     );
 
-    bridge.reaches[remote] = BridgeReach.offline;
+    bridge.reaches[remote] = .offline;
     await tester.pump(const Duration(seconds: 10));
     await tester.pumpAndSettle();
     expect(
@@ -807,7 +789,7 @@ void main() {
     );
     final links = hosts.links as FakeLinks
       ..versionChecks.addAll({remote: true, twin: true});
-    bridge.reaches[twin] = BridgeReach.connected;
+    bridge.reaches[twin] = .connected;
     await show(tester, hosts);
     await tap(tester, find.byKey(const Key('version check $twin')));
     expect(links.versionChecks, containsPair(remote, true));

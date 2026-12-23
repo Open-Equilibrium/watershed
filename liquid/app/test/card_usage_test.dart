@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/session_card_settings.dart';
 import 'package:liquid/src/entry_switch.dart';
@@ -14,7 +13,7 @@ import 'usage_kit.dart';
 BridgeUsageWindow windowOf(String label, int remaining) =>
     BridgeUsageWindow(label: label, remainingPercent: remaining);
 
-const usageShown = SessionCardSettings(shown: {CardItem.usage});
+const usageShown = SessionCardSettings(shown: {.usage});
 
 void main() {
   testWidgets('usage is off until shown', (tester) async {
@@ -94,8 +93,8 @@ void main() {
     await tap(tester, find.text('Set up'));
     expectOne(find.text('Show agent usage?'));
     expect(find.byType(EntrySwitch), findsOneWidget);
-    await key(tester, LogicalKeyboardKey.enter);
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .enter);
+    await key(tester, .escape);
     expectNone(find.text('Show agent usage?'));
     expect(answers(), isEmpty);
     await tap(tester, find.text('Set up'));

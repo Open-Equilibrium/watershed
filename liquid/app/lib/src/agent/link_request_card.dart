@@ -14,23 +14,17 @@ import 'notice_box.dart';
 const _inviteCommand = 'meta invite --host';
 const _addCommand = 'meta host add ADDRESS';
 
-class LinkRequestCard extends StatefulWidget {
-  const LinkRequestCard({
-    super.key,
-    required this.state,
-    required this.event,
-    required this.request,
-  });
-
-  final SessionState state;
-  final BridgeChatEvent event;
-  final String request;
-
+class const LinkRequestCard({
+  super.key,
+  required final SessionState state,
+  required final BridgeChatEvent event,
+  required final String request,
+}) extends StatefulWidget {
   @override
   State<LinkRequestCard> createState() => _LinkRequestCardState();
 }
 
-class _LinkRequestCardState extends State<LinkRequestCard> {
+class _LinkRequestCardState() extends State<LinkRequestCard> {
   bool _declining = false;
 
   SessionState get _state => widget.state;
@@ -69,9 +63,9 @@ class _LinkRequestCardState extends State<LinkRequestCard> {
         if (named != null) 'The host the agent names: “$named”',
       ].join('\n'),
       below: Padding(
-        padding: const EdgeInsets.only(top: WsMetrics.space2),
+        padding: const .only(top: WsMetrics.space2),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: .start,
           children: [
             _text(
               'Liquid links nothing itself. Once linked, agents here can work '
@@ -105,11 +99,7 @@ class _LinkRequestCardState extends State<LinkRequestCard> {
       Text(text, style: smallStyle(context.ws.textMuted));
 }
 
-class _Command extends StatelessWidget {
-  const _Command(this.command);
-
-  final String command;
-
+class const _Command(final String command) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(
     children: [

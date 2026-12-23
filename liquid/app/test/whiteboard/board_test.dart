@@ -14,7 +14,7 @@ const _angleTolerance = 0.05;
 List<Offset> _stroke(
   List<Offset> local,
   Random random, {
-  Offset centre = Offset.zero,
+  Offset centre = .zero,
   double angle = 0,
 }) {
   final c = cos(angle), s = sin(angle);
@@ -46,7 +46,7 @@ void main() {
   });
 
   test('a custom color is kept per tool and comes back after a restart', () {
-    final before = BoardTools()..customInks[BoardTool.pen] = '#123456';
+    final before = BoardTools()..customInks[.pen] = '#123456';
     final after = BoardTools()..restore(before.toJson());
     expect(after.customInks, {BoardTool.pen: '#123456'});
   });

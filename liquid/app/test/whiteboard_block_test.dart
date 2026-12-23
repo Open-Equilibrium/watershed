@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import 'package:flutter/services.dart';
@@ -28,11 +27,11 @@ BridgeElement stroke(
   List<Offset> points, {
   Rect? frame,
   String color = InkName.data3,
-  BridgePen pen = BridgePen.ball,
+  BridgePen pen = .ball,
 }) {
   final ink = [for (final at in points) InkPoint(at.dx, at.dy)];
   return newElement(
-    BridgeElementKind.stroke,
+    .stroke,
     frame: frame ?? pointsBounds(ink),
     color: color,
     width: 1,
@@ -42,7 +41,7 @@ BridgeElement stroke(
 }
 
 BridgeElement box(Rect frame, String color) =>
-    newElement(BridgeElementKind.shape, frame: frame, color: color, width: 1);
+    newElement(.shape, frame: frame, color: color, width: 1);
 
 Finder textSize(String label) =>
     inside(find.byKey(const Key('whiteboard text sizes')), find.text(label));
@@ -55,9 +54,9 @@ void main() {
       ..colors.addAll(BoardTools().colors)
       ..widths.addAll(BoardTools().widths)
       ..customInks.clear()
-      ..tool = BoardTool.pen
-      ..pen = BridgePen.fountain
-      ..shape = ShapeKind.snap
+      ..tool = .pen
+      ..pen = .fountain
+      ..shape = .snap
       ..wholeEraser = false
       ..highlighterOnly = false;
   });
@@ -70,8 +69,7 @@ void main() {
     for (final view in kit.fake.views[kit.page]!) view.kind,
   ];
 
-  BridgeDrawingEdit lastEdit() =>
-      kit.applied(BridgeMutationKind.editDrawing).last.drawing!;
+  BridgeDrawingEdit lastEdit() => kit.applied(.editDrawing).last.drawing!;
 
   Offset screen(WidgetTester tester, Offset at) =>
       tester.getTopLeft(find.byKey(const Key('whiteboard canvas'))) +
@@ -105,7 +103,7 @@ void main() {
   }
 
   Future<void> hover(WidgetTester tester) async {
-    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    final mouse = await tester.createGesture(kind: .mouse);
     await mouse.addPointer(location: tester.getCenter(board()));
     addTearDown(mouse.removePointer);
     await tester.pump();
@@ -114,17 +112,17 @@ void main() {
   Future<void> draw(
     WidgetTester tester,
     List<Offset> path, {
-    Duration hold = Duration.zero,
+    Duration hold = .zero,
   }) async {
     final gesture = await tester.startGesture(
       screen(tester, path.first),
-      kind: PointerDeviceKind.mouse,
+      kind: .mouse,
     );
     for (final at in path.skip(1)) {
       await gesture.moveTo(screen(tester, at));
       await tester.pump(const Duration(milliseconds: 16));
     }
-    if (hold > Duration.zero) await tester.pump(hold);
+    if (hold > .zero) await tester.pump(hold);
     await gesture.up();
     await tester.pumpAndSettle();
   }
@@ -160,20 +158,20 @@ void main() {
     'select all scales and rotates a group together and edits just its ink',
     (tester) async {
       await showFocused(tester, [
-        box(const Rect.fromLTWH(100, 100, 40, 50), InkName.data1),
-        box(const Rect.fromLTWH(160, 100, 40, 50), InkName.data2),
+        box(const .fromLTWH(100, 100, 40, 50), InkName.data1),
+        box(const .fromLTWH(160, 100, 40, 50), InkName.data2),
       ]);
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-      await key(tester, LogicalKeyboardKey.keyA);
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+      await tester.sendKeyDownEvent(.metaLeft);
+      await key(tester, .keyA);
+      await tester.sendKeyUpEvent(.metaLeft);
       await draw(tester, [const Offset(200, 150), const Offset(300, 200)]);
       expect(stored().map(frameOf), [
         const Rect.fromLTWH(100, 100, 80, 100),
         const Rect.fromLTWH(220, 100, 80, 100),
       ]);
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.shift);
+      await tester.sendKeyDownEvent(.shift);
       await draw(tester, [const Offset(200, 80), const Offset(266, 152)]);
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.shift);
+      await tester.sendKeyUpEvent(.shift);
       expect(
         stored().map((e) => e.rotation),
         everyElement(closeTo(math.pi / 2, 0.001)),
@@ -212,7 +210,7 @@ void main() {
       final pasted = stored().single;
       expect(kit.fake.attachments[pasted.media!.attachment], image);
       expect(frameOf(pasted), const Rect.fromLTWH(100, 100, 40, 30));
-      await key(tester, LogicalKeyboardKey.keyV);
+      await key(tester, .keyV);
       await clickAt(tester, const Offset(120, 115));
       await draw(tester, [const Offset(140, 130), const Offset(180, 135)]);
       expect(frameOf(stored().single), const Rect.fromLTWH(100, 100, 80, 60));
@@ -225,9 +223,9 @@ void main() {
   ) async {
     await showFocused(tester, [
       stroke(across(100)),
-      stroke(across(100), color: InkName.yellow, pen: BridgePen.highlighter),
+      stroke(across(100), color: InkName.yellow, pen: .highlighter),
     ]);
-    await key(tester, LogicalKeyboardKey.keyE);
+    await key(tester, .keyE);
     boardTools
       ..wholeEraser = true
       ..highlighterOnly = true;
@@ -254,9 +252,9 @@ void main() {
     tester,
   ) async {
     await showFocused(tester);
-    await key(tester, LogicalKeyboardKey.keyR);
+    await key(tester, .keyR);
     await draw(tester, [const Offset(40, 60), const Offset(190, 130)]);
-    await key(tester, LogicalKeyboardKey.keyA);
+    await key(tester, .keyA);
     await draw(tester, [const Offset(200, 100), const Offset(400, 190)]);
     final [rectangle, arrow] = stored();
     expect(rectangle.shape, BridgeShape.rectangle);
@@ -269,18 +267,18 @@ void main() {
     tester,
   ) async {
     BridgeElement shape(Rect frame, BridgeShape kind) => newElement(
-      BridgeElementKind.shape,
+      .shape,
       frame: frame,
       color: InkName.data1,
       width: 1,
       shape: kind,
     );
     await showFocused(tester, [
-      shape(const Rect.fromLTWH(20, 20, 120, 60), BridgeShape.rectangle),
-      shape(const Rect.fromLTWH(200, 20, 120, 60), BridgeShape.ellipse),
-      shape(const Rect.fromLTWH(380, 50, 120, 0), BridgeShape.line),
+      shape(const .fromLTWH(20, 20, 120, 60), .rectangle),
+      shape(const .fromLTWH(200, 20, 120, 60), .ellipse),
+      shape(const .fromLTWH(380, 50, 120, 0), .line),
     ]);
-    await key(tester, LogicalKeyboardKey.keyE);
+    await key(tester, .keyE);
     for (final (left, edge, rest) in [
       (20.0, const Offset(80, 20), const Offset(20, 50)),
       (200.0, const Offset(260, 20), const Offset(200, 50)),
@@ -310,10 +308,10 @@ void main() {
     'the lasso selects what it encloses; a drag moves it, ⌫ deletes',
     (tester) async {
       await showFocused(tester, [
-        box(const Rect.fromLTWH(100, 100, 80, 50), InkName.data1),
-        box(const Rect.fromLTWH(400, 100, 80, 50), InkName.data2),
+        box(const .fromLTWH(100, 100, 80, 50), InkName.data1),
+        box(const .fromLTWH(400, 100, 80, 50), InkName.data2),
       ]);
-      await key(tester, LogicalKeyboardKey.keyV);
+      await key(tester, .keyV);
       await draw(tester, [
         const Offset(80, 80),
         const Offset(220, 80),
@@ -327,7 +325,7 @@ void main() {
       expect(moved.id, 'element 0');
       expect((moved.x, moved.y), (120.0, 120.0));
 
-      await key(tester, LogicalKeyboardKey.backspace);
+      await key(tester, .backspace);
       expect(lastEdit().remove, ['element 0']);
       expect([for (final element in stored()) element.id], ['element 1']);
     },
@@ -335,12 +333,12 @@ void main() {
 
   testWidgets('the text tool places a text box', (tester) async {
     await showFocused(tester);
-    await key(tester, LogicalKeyboardKey.keyT);
+    await key(tester, .keyT);
     await clickAt(tester, const Offset(120, 120));
     await tester.enterText(find.byKey(const Key('whiteboard text')), 'Lisbon');
     await tap(tester, find.byKey(const Key('whiteboard text')));
     expectOne(find.byKey(const Key('whiteboard text')));
-    expect(kit.applied(BridgeMutationKind.editDrawing), isEmpty);
+    expect(kit.applied(.editDrawing), isEmpty);
     await clickAt(tester, const Offset(500, 300));
     final [text] = lastEdit().add;
     expect(text.kind, BridgeElementKind.text);
@@ -352,7 +350,7 @@ void main() {
     'a typed text box leaves the board focused for the toolbar, and a click selects it',
     (tester) async {
       await showFocused(tester);
-      await key(tester, LogicalKeyboardKey.keyT);
+      await key(tester, .keyT);
       await clickAt(tester, const Offset(120, 120));
       await tester.enterText(
         find.byKey(const Key('whiteboard text')),
@@ -400,20 +398,20 @@ void main() {
     tester,
   ) async {
     await showFocused(tester);
-    await key(tester, LogicalKeyboardKey.keyP);
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
-    await chord(tester, LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.keyA);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await key(tester, .keyP);
+    await tester.sendKeyDownEvent(.shiftLeft);
+    await chord(tester, .metaLeft, .keyA);
+    await tester.sendKeyUpEvent(.shiftLeft);
     expect(boardTools.tool, BoardTool.pen);
-    await chord(tester, LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.keyA);
+    await chord(tester, .metaLeft, .keyA);
     expect(boardTools.tool, BoardTool.lasso);
   });
 
   testWidgets('a letter typed into a text box picks no tool', (tester) async {
     await showFocused(tester);
-    await key(tester, LogicalKeyboardKey.keyT);
+    await key(tester, .keyT);
     await clickAt(tester, const Offset(120, 120));
-    await key(tester, LogicalKeyboardKey.keyV);
+    await key(tester, .keyV);
     expect(boardTools.tool, BoardTool.text);
   });
 
@@ -423,37 +421,33 @@ void main() {
     await showFocused(tester);
     final board = kit.boardOf(tester);
     final before = board.origin;
-    await key(tester, LogicalKeyboardKey.keyH);
+    await key(tester, .keyH);
     await draw(tester, [const Offset(200, 200), const Offset(260, 240)]);
     expect(board.origin, before - const Offset(60, 40));
-    await key(tester, LogicalKeyboardKey.keyP);
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.space);
+    await key(tester, .keyP);
+    await tester.sendKeyDownEvent(.space);
     await draw(tester, [const Offset(200, 200), const Offset(180, 210)]);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.space);
+    await tester.sendKeyUpEvent(.space);
     expect(board.origin, before - const Offset(40, 50));
-    expect(kit.applied(BridgeMutationKind.editDrawing), isEmpty);
+    expect(kit.applied(.editDrawing), isEmpty);
   });
 
   List<Offset> loopAround(Offset centre, double radius) => [
     for (var step = 0; step <= 40; step++)
-      centre + Offset.fromDirection(math.pi * 2 * step / 40, radius),
+      centre + .fromDirection(math.pi * 2 * step / 40, radius),
   ];
 
   testWidgets(
     'a closed loop drawn with the pen, then tapped inside within a second, selects what it encloses',
     (tester) async {
       await showFocused(tester, [
-        box(const Rect.fromLTWH(160, 120, 80, 60), InkName.data1),
-        box(const Rect.fromLTWH(400, 120, 60, 60), InkName.data1),
+        box(const .fromLTWH(160, 120, 80, 60), InkName.data1),
+        box(const .fromLTWH(400, 120, 60, 60), InkName.data1),
       ]);
       await draw(tester, loopAround(const Offset(200, 150), 120));
       await clickAt(tester, const Offset(200, 150));
       expect(kit.boardOf(tester).selected, {'element 0'});
-      expect(
-        kit.applied(BridgeMutationKind.editDrawing),
-        isEmpty,
-        reason: 'the loop is gone',
-      );
+      expect(kit.applied(.editDrawing), isEmpty, reason: 'the loop is gone');
     },
   );
 
@@ -470,9 +464,9 @@ void main() {
     await showFocused(tester, [
       stroke(across(100)),
       stroke(across(160)),
-      box(const Rect.fromLTWH(400, 200, 60, 60), InkName.data1),
+      box(const .fromLTWH(400, 200, 60, 60), InkName.data1),
     ]);
-    await key(tester, LogicalKeyboardKey.keyV);
+    await key(tester, .keyV);
     await draw(tester, [
       const Offset(60, 60),
       const Offset(340, 60),
@@ -492,7 +486,7 @@ void main() {
     expect(text.text, 'Lisbon');
     expect(frameOf(text).left, 100.0);
     expect(frameOf(text).right, frameOf(stroke(across(160))).right);
-    expect(kit.applied(BridgeMutationKind.editDrawing), hasLength(1));
+    expect(kit.applied(.editDrawing), hasLength(1));
   }, skip: !Platform.isMacOS);
 
   testWidgets(
@@ -500,10 +494,7 @@ void main() {
     (tester) async {
       await kit.show(tester, const []);
       final start = tester.getCenter(find.text('Type to write.'));
-      final pen = await tester.startGesture(
-        start,
-        kind: PointerDeviceKind.stylus,
-      );
+      final pen = await tester.startGesture(start, kind: .stylus);
       for (var step = 1; step <= 10; step++) {
         await pen.moveTo(start + Offset(step * 10.0, step * 3.0));
         await tester.pump(const Duration(milliseconds: 16));
@@ -524,12 +515,9 @@ void main() {
       'keeps the drawing tool chosen since', (tester) async {
     await kit.show(tester, const []);
     kit.fake.gate = Completer<void>();
-    kit.fake.gatedKinds = {BridgeMutationKind.addWhiteboardBlock};
+    kit.fake.gatedKinds = {.addWhiteboardBlock};
     final start = tester.getCenter(find.text('Type to write.'));
-    final pen = await tester.startGesture(
-      start,
-      kind: PointerDeviceKind.stylus,
-    );
+    final pen = await tester.startGesture(start, kind: .stylus);
     for (var step = 1; step <= 10; step++) {
       await pen.moveTo(start + Offset(step * 10.0, step * 3.0));
       await tester.pump(const Duration(milliseconds: 16));
@@ -537,7 +525,7 @@ void main() {
     await pen.up();
     await tester.pumpAndSettle();
     kit.workspace.dropPendingPlacements();
-    boardTools.tool = BoardTool.eraser;
+    boardTools.tool = .eraser;
     kit.fake.gate!.complete();
     await decoded(tester);
     expect(boardTools.tool, BoardTool.eraser);
@@ -558,7 +546,7 @@ void main() {
     expect(
       kit.fake.followed.where(
         (resource) =>
-            resource.kind == BridgeResourceKind.block &&
+            resource.kind == .block &&
             kit.fake.whiteboards.containsKey(resource.block),
       ),
       isEmpty,
@@ -580,11 +568,7 @@ void main() {
     final block = kit.fake.whiteboards.keys.single;
     kit.fake.whiteboards.remove(block);
     kit.fake.followed
-        .where(
-          (resource) =>
-              resource.kind == BridgeResourceKind.block &&
-              resource.block == block,
-        )
+        .where((resource) => resource.kind == .block && resource.block == block)
         .forEach(kit.fake.announce);
     await tester.pumpAndSettle();
     expectNone(find.byKey(const Key('whiteboard done')));
