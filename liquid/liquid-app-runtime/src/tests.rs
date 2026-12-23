@@ -458,7 +458,7 @@ fn a_view_with_drawings_and_a_canvas_stays_within_its_bounds() {
         ),
         (
             canvas(
-                "const i = c.createImageData(512, 512); let n = 1; for (let k = 0; k < i.data.length; k++) i.data[k] = (n = n * 48271 % 2147483647) >> 8 & 255; c.putImageData(i, 0, 0);",
+                "const i = c.createImageData(512, 512); const part = new Uint8Array(65536); let n = 1; for (let k = 0; k < part.length; k++) part[k] = (n = n * 48271 % 2147483647) >> 8 & 255; for (let k = 0; k < i.data.length; k += part.length) i.data.set(part, k); c.putImageData(i, 0, 0);",
             ),
             true,
             "packed bytes",
