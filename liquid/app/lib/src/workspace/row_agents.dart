@@ -8,6 +8,7 @@ import '../rust/api/session.dart';
 import '../rust/api/thread.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
+import 'known_agents.dart';
 import 'lookup.dart';
 import 'same_content.dart';
 import 'workspace_state.dart';
@@ -98,11 +99,14 @@ class RowAgents(final WorkspaceState _workspace, final SessionState _session)
     _workspace.starts.addListener(_startsChanged);
     _signals.addListener(_sessionChanged);
     _startsChanged();
+    known;
   }
 
   static const askAbove = 5;
   static const burst = Duration(milliseconds: 300);
   static const again = Duration(seconds: 15);
+
+  late final known = KnownAgents(_workspace.workspace, _session);
 
   final asking = ValueNotifier<ManyRows?>(null);
 
@@ -142,6 +146,7 @@ class RowAgents(final WorkspaceState _workspace, final SessionState _session)
     _later?.cancel();
     _workspace.starts.removeListener(_startsChanged);
     _signals.removeListener(_sessionChanged);
+    known.dispose();
     asking.dispose();
     super.dispose();
   }
