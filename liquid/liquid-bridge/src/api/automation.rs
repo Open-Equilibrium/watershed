@@ -1,4 +1,5 @@
 use flutter_rust_bridge::frb;
+use liquid_core::Changed;
 
 use super::database::{BridgeCell, BridgeFilter};
 use super::replica::LiquidWorkspace;
@@ -82,12 +83,24 @@ pub enum BridgeStartState {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeStart {
-    pub id: String,
+pub struct BridgeStartRow {
     pub automation: String,
     pub name: String,
     pub table: String,
     pub row: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeStartComment {
+    pub page: String,
+    pub comment: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeStart {
+    pub id: String,
+    pub row: Option<BridgeStartRow>,
+    pub comment: Option<BridgeStartComment>,
     pub title: String,
     pub to: BridgeAssign,
     pub thread: Option<String>,
@@ -252,6 +265,16 @@ impl LiquidWorkspace {
         });
         let ran = inner.workspace.accept_start(&start, profile.as_ref());
         inner.settle(ran).map(Mirror::mirror).map_err(message)
+    }
+
+    pub fn accept_mention(&self, start: String) -> Result<bool, String> {
+        let mut inner = self.writable().map_err(message)?;
+        let page = inner.workspace.accept_mention(&start).map_err(message)?;
+        let Some(page) = page else {
+            return Ok(false);
+        };
+        inner.notify(&[Changed::Starts, Changed::Comments(page, None)]);
+        Ok(true)
     }
 
     pub fn test_without_agent(&self, automation: String) -> Result<BridgeRan, String> {

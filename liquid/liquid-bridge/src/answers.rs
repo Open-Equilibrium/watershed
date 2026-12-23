@@ -327,8 +327,15 @@ impl<'a> Asked<'a> {
                 answer.agent_grants = grants.mirror();
             }
             Kind::Comments => {
-                let all = workspace.comments(&self.page()?)?;
-                let comments = BridgeComments::of(all, |all| self.within(all).collect());
+                let page = self.page()?;
+                let all = workspace.comments(&page)?;
+                let mut comments = BridgeComments::of(all, |all| self.within(all).collect());
+                for (id, worker) in workspace.workers_on(&page)? {
+                    let shown = comments.comments.iter_mut();
+                    if let Some(comment) = shown.into_iter().find(|on| on.id == id.as_str()) {
+                        comment.asked.push(worker.mirror());
+                    }
+                }
                 answer.comments = Some(comments);
             }
             Kind::AgentRoles => answer.agent_roles = workspace.agent_roles()?.mirror(),

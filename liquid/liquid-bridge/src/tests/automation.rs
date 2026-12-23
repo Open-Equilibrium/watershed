@@ -310,10 +310,9 @@ fn a_row_is_assigned_once_the_host_took_it() {
         .unwrap();
     assert_eq!(starts.lock().unwrap().len(), before + 1);
     let start = space.starts().unwrap().remove(0);
-    assert_eq!(
-        (&start.row, &start.thread, &start.refused),
-        (&row, &None, &None)
-    );
+    assert_eq!(start.row.as_ref().unwrap().row, row);
+    assert_eq!((&start.thread, &start.refused), (&None, &None));
+    assert_eq!(space.accept_mention(start.id.clone()), Ok(false));
     let order = space.start_order(start.id.clone()).unwrap().unwrap();
     assert_eq!((order.stale, order.previous), (None, None));
     assert!(order.message.ends_with("Task\nFix the ticket"));

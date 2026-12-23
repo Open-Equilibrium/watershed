@@ -1,8 +1,11 @@
 use liquid_core::{Mutation, PageId};
 
 use super::space::{Space, all_of, mutation, query};
+use crate::api::automation::{BridgeNamedAgent, BridgeStartState};
+use crate::api::comment::BridgeMentioned;
 use crate::api::history::BridgeActorKind;
 use crate::api::workspace::{BridgeFound, BridgeResource, BridgeResourceKind};
+use crate::threads;
 
 #[test]
 fn the_comments_of_a_row_reach_its_page_its_card_and_the_search() {
@@ -72,4 +75,52 @@ fn the_comments_of_a_row_reach_its_page_its_card_and_the_search() {
     space.make(mutation!(DeleteComment, page = &page, comment = &asked));
     let none = space.find(query!(Comments, page = &page)).comments.unwrap();
     assert!(none.comments.is_empty());
+}
+
+#[test]
+fn an_agent_named_in_a_comment_is_asked_only_on_this_computer() {
+    let space = Space::new("mentions");
+    let table = space.table("Tickets");
+    let row = space.row(&table);
+    let place = space.find(query!(RowPage, block = &table, row = &row));
+    let page = place.row_page.unwrap().page;
+    let on_page = BridgeResource {
+        page: Some(page.clone()),
+        ..all_of(BridgeResourceKind::Comments)
+    };
+    threads::set_host("desk".into());
+    let ask = |host: &str| {
+        let builder = BridgeMentioned {
+            host: host.into(),
+            host_name: "This Mac".into(),
+            agent: BridgeNamedAgent {
+                id: "builder".into(),
+                name: "Builder".into(),
+            },
+        };
+        let text = "@Builder which zebra?".to_owned();
+        space.mention(page.clone(), text, None, vec![builder])
+    };
+    assert!(ask("studio").unwrap_err().contains("this computer"));
+    let asked = ask("desk").unwrap().comment.unwrap();
+    let start = space.starts().unwrap().remove(0);
+    assert_eq!((start.state, &start.row), (BridgeStartState::Ready, &None));
+    let on = start.comment.as_ref().unwrap();
+    assert_eq!((&on.page, &on.comment), (&page, &asked));
+
+    let starts = space.hear(1, all_of(BridgeResourceKind::Starts));
+    let comments = space.hear(2, on_page);
+    let heard = || (starts.lock().unwrap().len(), comments.lock().unwrap().len());
+    space.send_start(start.id.clone(), "t1".into()).unwrap();
+    let before = heard();
+    assert_eq!(space.accept_mention(start.id.clone()), Ok(true));
+    assert_eq!(heard(), (before.0 + 1, before.1 + 1));
+    assert_eq!(space.accept_mention(start.id.clone()), Ok(false));
+    let listed = space.find(query!(Comments, page = &page)).comments.unwrap();
+    assert_eq!((listed.open, listed.comments.len()), (1, 1));
+    let worker = &listed.comments[0].asked[0];
+    assert_eq!(
+        (&worker.assignment, worker.thread.as_str()),
+        (&start.id, "t1")
+    );
 }

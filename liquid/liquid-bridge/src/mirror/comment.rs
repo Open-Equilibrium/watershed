@@ -1,15 +1,20 @@
-use liquid_core::{Actor, Comment};
+use liquid_core::{Actor, Comment, Mentioned};
 
-use super::{Mirror, mirrors};
-use crate::api::comment::{BridgeComment, BridgeComments};
+use super::{Mirror, mirrors, same_fields};
+use crate::api::comment::{BridgeComment, BridgeComments, BridgeMentioned};
 
 mirrors! {
     (comment: Comment) -> BridgeComment {
         host: thread(&comment.author).map(|(host, _)| host.to_owned()),
         thread: thread(&comment.author).map(|(_, thread)| thread.to_owned()),
         author: comment.author.mirror(),
+        asked: Vec::new(),
         id, at, text, edited, answers, resolved,
     }
+}
+
+same_fields! {
+    BridgeMentioned = Mentioned { host, host_name, agent }
 }
 
 fn thread(author: &Actor) -> Option<(&str, &str)> {
