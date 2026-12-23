@@ -775,6 +775,7 @@ impl<S: Store> Workspace<S> {
                     Some(Part::Entries(ids))
                         if !section::any_legacy(doc, ids.iter().map(String::as_str)) =>
                     {
+                        crate::entry_map::complete(doc)?;
                         let blocks: Vec<BlockId> =
                             ids.iter().map(|id| BlockId::stored(id)).collect();
                         section::migrate_texts(doc, &blocks)?
@@ -782,6 +783,7 @@ impl<S: Store> Workspace<S> {
                     _ => {
                         let migrated = section::migrate_page(doc)?;
                         crate::workspace_table::adopt_views(doc, &tables)?;
+                        crate::entry_map::complete(doc)?;
                         migrated
                     }
                 };
@@ -793,12 +795,30 @@ impl<S: Store> Workspace<S> {
                 touched.push(Document::Workspace);
             }
         }
+        self.relink(&tables, &mut touched)?;
         Ok(Ok((touched, all)))
     }
 
     fn pending_in(&self, document: &Document) -> usize {
         let loaded = self.docs.get(document);
         loaded.map_or(0, |loaded| loaded.doc.pending_ops())
+    }
+
+    fn relink(&mut self, before: &[BlockId], touched: &mut Vec<Document>) -> Result<(), Error> {
+        let before: HashSet<BlockId> = before.iter().cloned().collect();
+        let after = self.every_table()?.into_iter().map(|table| table.id);
+        let mut turned = &before ^ &after.collect();
+        turned.extend(touched.iter().filter_map(|document| match document {
+            Document::Table(table) => Some(table.clone()),
+            _ => None,
+        }));
+        for table in turned {
+            self.relink_table(&table)?;
+        }
+        if self.written(&[Document::Workspace]) && !touched.contains(&Document::Workspace) {
+            touched.push(Document::Workspace);
+        }
+        Ok(())
     }
 
     pub(crate) fn written(&self, documents: &[Document]) -> bool {

@@ -5,14 +5,14 @@ import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/page_views.dart';
+import 'package:liquid/src/workspace/cell_values.dart';
 import 'package:liquid/src/workspace/several_values.dart';
 import 'package:liquid/src/workspace/table_cells.dart';
 import 'package:liquid/src/workspace/table_data.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
-import 'fake_workspace.dart' show optionsCell;
 import 'focus_kit.dart';
-import 'page_kit.dart';
+import 'core_kit.dart';
 
 const _labels = BridgeField(
   id: 'labels',
@@ -35,7 +35,7 @@ BridgeRow _ticket(String id, String name, List<String> labels) => BridgeRow(
       value: cell(.text, text: name),
     ),
     if (labels.isNotEmpty)
-      BridgeFieldCell(field: 'labels', value: optionsCell(labels)),
+      BridgeFieldCell(field: 'labels', value: optionsValue(labels)),
   ],
   computed: const [],
 );
@@ -47,9 +47,9 @@ final _tickets = [
 ];
 
 void main() {
-  final kit = PageKit();
+  final kit = CoreKit();
 
-  BridgeView view() => kit.fake.views[kit.page]!.single;
+  BridgeView view() => kit.views.single;
 
   Future<void> show(
     WidgetTester tester, {
@@ -74,14 +74,21 @@ void main() {
   }
 
   List<String> held(String row) => [
-    for (final known in kit.fake.rows[view().block]!)
-      if (known.id == row)
+    for (final known in kit.core.rowsOf(view().block))
+      if (known.id == kit.id(row))
         for (final kept in known.cells)
-          if (kept.field == 'labels') ...kept.value.options,
+          if (kept.field == kit.id('labels'))
+            for (final option in kept.value.options) kit.nameOf(option)!,
   ];
 
-  Finder cellOf(String row, String field) =>
-      kit.inTable(find.byKey(ValueKey('cell $row $field')));
+  Finder cellOf(String row, String field, {String? under}) => kit.inTable(
+    find.byKey(
+      ValueKey(
+        'cell ${kit.id(row)}${under == null ? '' : '#${kit.id(under)}'} '
+        '${kit.id(field)}',
+      ),
+    ),
+  );
   final picker = find.byKey(const Key('select picker'));
   Finder inPicker(Finder finder) => inside(picker, finder);
 
@@ -132,7 +139,10 @@ void main() {
     expect(
       [
         for (final change in kit.applied(.changeValues))
-          [change.cell!.options, change.from!.options],
+          [
+            change.cell!.options.map(kit.nameOf).toList(),
+            change.from!.options.map(kit.nameOf).toList(),
+          ],
       ],
       [
         [
@@ -243,16 +253,16 @@ void main() {
           page: kit.page,
           view: view().id,
           tab: view().tabs.first.id,
-          field: 'labels',
+          field: kit.id('labels'),
         ),
       );
       await tester.pumpAndSettle();
-      expectOne(cellOf('t1#customer', 'name'));
-      await tap(tester, cellOf('t1#export', 'name'));
+      expectOne(cellOf('t1', 'name', under: 'customer'));
+      await tap(tester, cellOf('t1', 'name', under: 'export'));
       await key(tester, .enter);
       expectOne(
         inside(
-          cellOf('t1#export', 'name'),
+          cellOf('t1', 'name', under: 'export'),
           find.byKey(const Key('cell editor')),
         ),
       );
@@ -272,7 +282,7 @@ void main() {
     await tap(tester, inside(menu, find.text('Safari')));
     final any = view().tabs.first.filters.single;
     expect(any.matches, BridgeMatch.anyOf);
-    expect(any.value!.options, ['customer', 'safari']);
+    expect(any.value!.options.map(kit.nameOf), ['customer', 'safari']);
     expect(cellOf('t3', 'name'), findsNothing);
     expectOne(find.text('Labels contains any of Customer, Safari'));
     for (final option in ['customer', 'safari']) {
@@ -280,8 +290,8 @@ void main() {
         mutation(
           .removeOption,
           block: view().block,
-          field: 'labels',
-          option: option,
+          field: kit.id('labels'),
+          option: kit.id(option),
         ),
       );
     }
@@ -308,7 +318,7 @@ void main() {
     await openLabels(tester);
     await tap(tester, find.text('Several values'));
     final set = kit.applied(.setFieldSeveral).single;
-    expect((set.field, set.on_, set.text), ('labels', true, null));
+    expect((kit.nameOf(set.field), set.on_, set.text), ('labels', true, null));
   });
 
   testWidgets('back to one value names the rows that have several and keeps '
@@ -356,7 +366,7 @@ void main() {
     );
     final table = view().block;
     final told = await kit.workspace.read(
-      query(.surplus, block: table, field: 'labels', limit: 5),
+      query(.surplus, block: table, field: kit.id('labels'), limit: 5),
     );
     await tester.pumpWidget(
       MaterialApp(
@@ -374,7 +384,7 @@ void main() {
         ),
       ),
     );
-    expectOne(find.byKey(const ValueKey('surplus t1')));
+    expectOne(find.byKey(ValueKey('surplus ${kit.id('t1')}')));
     expect(tester.takeException(), isNull);
   });
 }

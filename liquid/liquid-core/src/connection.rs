@@ -1,4 +1,4 @@
-use automerge::{AutoCommit, Patch, PatchAction, Prop, ROOT};
+use automerge::{AutoCommit, Patch, PatchAction, Prop};
 
 use crate::chart::READERS;
 use crate::model::{self, BLOCKS, PAGE, VIEWS};
@@ -148,11 +148,7 @@ fn link_view<S: Store>(
         Err(Error::NotFound) => return Ok(false),
         Err(error) => return Err(error),
     };
-    let views = match model::child(doc, &ROOT, VIEWS) {
-        Some(views) => views,
-        None if !on => return Ok(false),
-        None => model::ensure_map(doc, VIEWS)?,
-    };
+    let views = model::top(doc, VIEWS)?;
     let live = model::live_in(doc, &views, view.as_str());
     match (on, live, model::child(doc, &views, view.as_str())) {
         (false, Some(entry), _) => model::mark_deleted(doc, &entry)?,

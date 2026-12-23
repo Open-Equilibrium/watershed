@@ -124,81 +124,57 @@ extension _TableBlockJoined on _TableBlockState {
     },
   );
 
-  String? _groupRefusal(String row, BridgeCell value) {
-    final (database, grouped, dragged) = (_database, _grouping, _rowNamed(row));
-    if (database == null || grouped == null || dragged == null) return null;
-    final from = _groupNamed(row);
-    return from != null && sameGroup(from, value)
-        ? null
-        : _data(
-            database,
-            _cells.numbers,
-            _cells.days,
-          ).refusal(dragged, grouped, value, from: from);
-  }
+  TableData get _dataNow => _data(_database!, _cells.numbers, _cells.days);
 
-  BridgeCell? _valueAt(int index) {
-    final (database, grouped, row) = (_database, _grouping, _rows.at(index));
-    if (database == null || grouped == null || row == null) return null;
-    return grouped.several
-        ? _rows.groupAt(index)
-        : _data(database, _cells.numbers, _cells.days).groupIn(row, grouped) ??
-              emptyValue;
-  }
+  String? _groupRefusal(String line, RowGroup onto) =>
+      switch (_rowNamed(line)) {
+        final dragged? => _dataNow.refusalOf(
+          dragged,
+          _regroupings(line, dragged, onto, inside: true),
+        ),
+        null => null,
+      };
 
-  String? _rowRefusal(String row, int index) => switch (_valueAt(index)) {
-    final group? => _groupRefusal(row, group),
+  String? _rowRefusal(String line, int index) => switch (_groupsAt(index)) {
+    final onto? => _groupRefusal(line, onto),
     null => null,
   };
 
-  BridgeCell? _groupNamed(String row) => switch (_indexOf(row)) {
-    final index? => _rows.groupAt(index),
-    null => null,
-  };
-
-  bool _leaves(String row, BridgeRow dragged, BridgeCell value) {
-    final grouped = _grouping!;
-    if (grouped.several) {
-      final from = _groupNamed(row);
-      return from == null || !sameGroup(from, value);
-    }
-    final held = _data(
-      _database!,
-      _cells.numbers,
-      _cells.days,
-    ).groupIn(dragged, grouped);
-    return !sameGroup(held ?? emptyValue, value);
+  RowGroup? _groupsAt(int index) {
+    final (row, group) = (_rows.at(index), _rows.groupAt(index));
+    if (row == null || group == null) return null;
+    final sub = group.sub;
+    return (
+      group: _heldBy(row, _grouping, group.group),
+      sub: sub == null ? null : _heldBy(row, _splitting, sub),
+    );
   }
 
-  Future<void> _movedInView(
-    JoinedData data,
+  BridgeCell _heldBy(BridgeRow row, BridgeField? field, BridgeCell shown) =>
+      field == null || field.several
+      ? shown
+      : _dataNow.groupIn(row, field) ?? emptyValue;
+
+  List<Regrouping> _regroupings(
+    String line,
     BridgeRow dragged,
-    int rowIndex, {
-    required String line,
-  }) async {
-    final grouped = _grouping;
-    final value = _valueAt(rowIndex);
-    final from = _groupNamed(line);
-    final regroups =
-        grouped != null && value != null && _leaves(line, dragged, value);
-    if (regroups && data.refusal(dragged, grouped, value, from: from) != null) {
-      return;
-    }
-    try {
-      final after = rowIndex == 0 ? null : await _rows.load(rowIndex - 1);
-      final stays = after != null && rowKey(after) == rowKey(dragged);
-      if (_liveSorts.isNotEmpty || stays) {
-        if (regroups) await data.regroup(dragged, grouped, value, from: from);
-        return;
-      }
-      await data.move(
-        dragged,
-        after: after,
-        column: regroups ? grouped : null,
-        group: regroups ? value : null,
-        from: regroups ? from : null,
-      );
-    } on Object catch (_) {}
+    RowGroup onto, {
+    bool inside = false,
+  }) {
+    final shown = switch (_indexOf(line)) {
+      final index? => _rows.groupAt(index),
+      null => null,
+    };
+    return [
+      for (final (field, from, value) in [
+        (_grouping, shown?.group, onto.group),
+        (_splitting, shown?.sub, onto.sub),
+      ])
+        if (field != null && from != null && value != null)
+          if (!(inside && sameGroup(from, value)) &&
+              !sameGroup(_heldBy(dragged, field, from), value))
+            (field: field, value: value, from: field.several ? from : null),
+    ];
   }
 
   Future<void> _insertInto(JoinedData data, String? after) async {

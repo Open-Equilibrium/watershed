@@ -1,11 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:ui';
 
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/scheduler.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:liquid/src/agent/chat_item.dart';
@@ -19,12 +16,16 @@ import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/theme.dart';
 
 import '../test/fake_backend.dart';
+import 'diagrams.dart';
 import 'measuring.dart';
 
 const turns = 150;
 const wheelEvents = 400;
 const wheelDelta = 60.0;
 const renderEvery = 3;
+const diagramsPerTurn = 3;
+const diagramTurns = 10;
+const diagramsShown = 20;
 const streamEvery = Duration(milliseconds: 50);
 const deltasPerReply = 15;
 const delta = 'The reader keeps its **contract** while more text arrives. ';
@@ -70,7 +71,7 @@ pub fn read(input: &str) -> Result<Vec<Outcome>, ReadError> {
 That is all for this step; the next one updates the callers.
 ''';
 
-List<BridgeTranscriptItem> transcript() {
+List<BridgeTranscriptItem> transcript(String? fence) {
   final items = <BridgeTranscriptItem>[];
   var id = 0;
   for (var turn = 1; turn <= turns; turn++) {
@@ -108,7 +109,12 @@ List<BridgeTranscriptItem> transcript() {
       chatItem(
         item(++id, .assistantMessage, ended: true, messageId: 'message-$turn'),
         turn,
-        answer.replaceAll('%', '$turn'),
+        [
+          answer.replaceAll('%', '$turn'),
+          if (fence != null && turn > turns - diagramTurns)
+            for (var n = 0; n < diagramsPerTurn; n++)
+              diagram(fence, turn * diagramsPerTurn + n),
+        ].join(),
       ),
     );
     if (turn % renderEvery == 0) {
@@ -174,9 +180,15 @@ void main() {
     );
   });
 
-  for (final streaming in [false, true]) {
+  for (final (streaming, fence) in [
+    (false, null),
+    (true, null),
+    (false, 'text'),
+    (false, 'mermaid'),
+  ]) {
     testWidgets('scrolling a long agent thread'
-        '${streaming ? ' while a turn streams' : ''}', (tester) async {
+        '${streaming ? ' while a turn streams' : ''}'
+        '${fence == null ? '' : ' with diagrams as $fence'}', (tester) async {
       final host = FakeAgentHost();
       final turnList = [
         for (var turn = 1; turn <= turns; turn++)
@@ -186,7 +198,7 @@ void main() {
           ),
       ];
       host.session
-        ..current = snapshotOf(transcript: transcript(), turns: turnList)
+        ..current = snapshotOf(transcript: transcript(fence), turns: turnList)
         ..turnList = turnList
         ..chosen = choiceOf('claude-opus-5-5')
         ..sessionTitle = 'Long thread'
@@ -209,7 +221,6 @@ void main() {
         matching: find.byType(Scrollable),
       );
       final scrollable = tester.state<ScrollableState>(list.first);
-      final at = tester.getCenter(list.first);
       final items = host.session.current.transcript.length;
       final events = streamed(items + 1).iterator;
       var sent = 0;
@@ -221,67 +232,50 @@ void main() {
             })
           : null;
 
-      final timings = <FrameTiming>[];
-      SchedulerBinding.instance.addTimingsCallback(timings.addAll);
-      final toBuilt = <double>[];
+      final memory = ProcessInfo.currentRss;
       final drift = <double>[];
-      var farthest = 0.0;
-      for (var index = 0; index < wheelEvents; index++) {
-        final wheel = index < wheelEvents / 2 ? -wheelDelta : wheelDelta;
-        final before = rowTops();
-        final watch = Stopwatch()..start();
-        await tester.sendEventToBinding(
-          PointerScrollEvent(
-            position: at,
-            scrollDelta: Offset(0, wheel),
-            kind: .mouse,
-          ),
-        );
-        await SchedulerBinding.instance.endOfFrame;
-        toBuilt.add(watch.elapsedMicroseconds / 1000);
-        if (scrollable.position.pixels > farthest) {
-          farthest = scrollable.position.pixels;
-        }
-        await Future<void>.delayed(const Duration(milliseconds: 16));
-        final after = rowTops();
-        final kept = before.keys.where(after.containsKey);
-        if (kept.isNotEmpty && scrollable.position.pixels > wheelDelta) {
-          drift.add((after[kept.first]! - before[kept.first]! + wheel).abs());
-        }
-      }
-      stream?.cancel();
-      await Future<void>.delayed(const Duration(seconds: 2));
-      SchedulerBinding.instance.removeTimingsCallback(timings.addAll);
-      expect(farthest, greaterThan(wheelEvents / 4 * wheelDelta));
-      final build = [
-        for (final timing in timings)
-          timing.buildDuration.inMicroseconds / 1000,
-      ];
-      final raster = [
-        for (final timing in timings)
-          timing.rasterDuration.inMicroseconds / 1000,
-      ];
-      final name = streaming ? 'chat_scroll_streaming' : 'chat_scroll';
+      final seen = <String>{};
+      var before = <Element, double>{};
+      final measured = await wheeled(
+        tester,
+        list.first,
+        events: wheelEvents,
+        delta: -wheelDelta,
+        before: () => before = rowTops(),
+        after: (wheel) {
+          final after = rowTops();
+          seen.addAll(drawnDiagrams());
+          final kept = before.keys.where(after.containsKey);
+          if (kept.isNotEmpty && scrollable.position.pixels > wheelDelta) {
+            drift.add((after[kept.first]! - before[kept.first]! + wheel).abs());
+          }
+        },
+        done: () => stream?.cancel(),
+      );
+      final name = [
+        'chat_scroll',
+        if (streaming) 'streaming',
+        if (fence == 'text') 'diagrams_as_code',
+        if (fence == 'mermaid') 'diagrams',
+      ].join('_');
       reports[name] = {
         'turns': turns,
         'items': items,
         'html_renders': turns ~/ renderEvery,
-        'wheel_events': wheelEvents,
-        'wheel_delta_px': wheelDelta,
         'stream_events': sent,
-        'farthest_px': farthest,
-        'event_to_frame_built_ms': spread(toBuilt),
-        'vsync_to_build_ms': frameStarts(timings),
-        'build_ms': spread(build),
-        'raster_ms': spread(raster),
+        ...measured,
         'row_drift_px': {
           ...spread(drift),
           'moved_events': drift.where((moved) => moved > 0.5).length,
         },
-        'frames': timings.length,
+        'rss_mb': [memory >> 20, ProcessInfo.currentRss >> 20],
+        if (fence == 'mermaid') 'diagrams': seen.length,
       };
       binding.reportData = reports;
       stdout.writeln('${name.toUpperCase()} ${jsonEncode(reports[name])}');
+      if (fence == 'mermaid') {
+        expect(seen.length, greaterThanOrEqualTo(diagramsShown));
+      }
       await tester.pumpWidget(const SizedBox.shrink());
     });
   }

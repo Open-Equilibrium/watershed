@@ -1,8 +1,8 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::{
-    Action, ActionId, AttachmentId, Document, Error, Found, Hit, IndexEntry, IndexWrite, PageId,
-    SourceId,
+    Action, ActionId, AttachmentId, Document, Error, Found, IndexEntry, IndexMatch, IndexWrite,
+    PageId, SourceId,
 };
 
 pub struct Commit<'a> {
@@ -116,14 +116,27 @@ pub fn check_kept(
     Ok(())
 }
 
+pub const LOOSE_CHUNKS: usize = 50;
+pub const MAX_LOOSE_BYTES: usize = 1024 * 1024;
+
 pub trait Store {
     fn chunks(&mut self, document: &Document) -> Result<Vec<Vec<u8>>, Error>;
     fn commit(&mut self, commit: &Commit<'_>) -> Result<(), Error>;
     fn clear_log(&mut self) -> Result<(), Error>;
     fn migrate(&mut self, writes: &[Write]) -> Result<(), Error>;
+    fn replace(
+        &mut self,
+        document: &Document,
+        chunks: &[Vec<u8>],
+        snapshot: Vec<u8>,
+    ) -> Result<bool, Error>;
+    fn loose(&mut self) -> Result<Vec<Document>, Error>;
+    fn tidy(&mut self) -> Result<bool, Error>;
     fn history(&mut self, before: Option<&ActionId>, limit: usize) -> Result<Vec<Action>, Error>;
     fn action(&mut self, id: &ActionId) -> Result<Option<Action>, Error>;
-    fn reviews(&mut self) -> Result<Vec<Action>, Error>;
+    fn actions(&mut self, ids: &[ActionId]) -> Result<Vec<Action>, Error>;
+    fn targeting(&mut self, ids: &[ActionId]) -> Result<Vec<Action>, Error>;
+    fn review_ids(&mut self) -> Result<Vec<ActionId>, Error>;
     fn history_of(
         &mut self,
         documents: &[Document],
@@ -162,7 +175,19 @@ pub trait Store {
     fn index_version(&mut self) -> Result<u32, Error>;
     fn indexed(&mut self, found: Found, id: &str) -> Result<Vec<(String, String)>, Error>;
     fn text_entries(&mut self) -> Result<Vec<(String, Option<PageId>)>, Error>;
-    fn search(&mut self, words: &[String], found: Found, limit: usize) -> Result<Vec<Hit>, Error>;
+    fn matched(
+        &mut self,
+        words: &[String],
+        found: Found,
+        limit: usize,
+    ) -> Result<Vec<IndexMatch>, Error>;
+    fn every_match(&mut self, words: &[String], found: Found) -> Result<Vec<IndexMatch>, Error>;
+    fn matched_text(
+        &mut self,
+        words: &[String],
+        found: Found,
+        id: &str,
+    ) -> Result<Option<String>, Error>;
 }
 
 #[derive(Clone, Default)]
@@ -301,6 +326,10 @@ impl Store for MemoryStore {
     }
 
     fn commit(&mut self, commit: &Commit<'_>) -> Result<(), Error> {
+        if self.actions.iter().any(|kept| kept.id == commit.action.id) {
+            let twice = "an Action with this id is stored already";
+            return Err(Error::Storage(twice.into()));
+        }
         self.write_chunks(&commit.writes)?;
         for redacted in &commit.redact {
             if let Some(kept) = self.actions.iter_mut().find(|kept| kept.id == redacted.id) {
@@ -334,14 +363,59 @@ impl Store for MemoryStore {
         self.write_chunks(writes)
     }
 
-    fn reviews(&mut self) -> Result<Vec<Action>, Error> {
+    fn replace(
+        &mut self,
+        document: &Document,
+        chunks: &[Vec<u8>],
+        snapshot: Vec<u8>,
+    ) -> Result<bool, Error> {
+        let stored = self.chunks.get_mut(document);
+        let Some(stored) = stored.filter(|stored| *stored == chunks) else {
+            return Ok(false);
+        };
+        *stored = vec![snapshot];
+        Ok(true)
+    }
+
+    fn loose(&mut self) -> Result<Vec<Document>, Error> {
+        let loose = self.chunks.iter().filter(|(_, chunks)| {
+            let bytes: usize = chunks.iter().map(Vec::len).sum();
+            chunks.len() > LOOSE_CHUNKS
+                && bytes > chunks[0].len() / 4 * 5
+                && bytes <= MAX_LOOSE_BYTES
+        });
+        Ok(loose.map(|(document, _)| document.clone()).collect())
+    }
+
+    fn tidy(&mut self) -> Result<bool, Error> {
+        Ok(false)
+    }
+
+    fn review_ids(&mut self) -> Result<Vec<ActionId>, Error> {
         Ok(self
-            .actions
+            .reviews
             .iter()
             .rev()
-            .filter(|action| self.reviews.contains(&(action.id.clone(), false)))
-            .cloned()
+            .filter(|(_, hidden)| !hidden)
+            .map(|(id, _)| id.clone())
             .collect())
+    }
+
+    fn actions(&mut self, ids: &[ActionId]) -> Result<Vec<Action>, Error> {
+        self.older(None, usize::MAX, |action| ids.contains(&action.id))
+    }
+
+    fn targeting(&mut self, ids: &[ActionId]) -> Result<Vec<Action>, Error> {
+        let mut reached: HashSet<&ActionId> = ids.iter().collect();
+        let mut found = Vec::new();
+        for action in &self.actions {
+            if crate::targets(action).iter().any(|id| reached.contains(id)) {
+                reached.insert(&action.id);
+                found.push(action.clone());
+            }
+        }
+        found.reverse();
+        Ok(found)
     }
 
     fn action(&mut self, id: &ActionId) -> Result<Option<Action>, Error> {
@@ -526,7 +600,12 @@ impl Store for MemoryStore {
             .collect())
     }
 
-    fn search(&mut self, words: &[String], found: Found, limit: usize) -> Result<Vec<Hit>, Error> {
+    fn matched(
+        &mut self,
+        words: &[String],
+        found: Found,
+        limit: usize,
+    ) -> Result<Vec<IndexMatch>, Error> {
         let mut sections: Vec<(String, Vec<&IndexEntry>)> = Vec::new();
         let mut at = HashMap::new();
         for (kind, id, entry) in &self.search {
@@ -551,19 +630,33 @@ impl Store for MemoryStore {
             })
             .take(limit)
             .filter_map(|(id, chunks)| {
-                let entry = chunks.into_iter().find(|entry| {
-                    words
-                        .iter()
-                        .any(|word| crate::search::matches(std::slice::from_ref(word), &entry.text))
-                })?;
-                Some(Hit {
-                    found,
+                let entry = chunks.first()?;
+                Some(IndexMatch {
                     id,
                     page: entry.page.clone(),
-                    text: entry.text.clone(),
-                    shown_id: None,
+                    table: entry.table.clone(),
                 })
             })
             .collect())
+    }
+
+    fn every_match(&mut self, words: &[String], found: Found) -> Result<Vec<IndexMatch>, Error> {
+        self.matched(words, found, usize::MAX)
+    }
+
+    fn matched_text(
+        &mut self,
+        words: &[String],
+        found: Found,
+        id: &str,
+    ) -> Result<Option<String>, Error> {
+        let mut chunks = self.search.iter().filter(|(kind, row, entry)| {
+            *kind == found
+                && crate::search::is_chunk_of(row, id)
+                && words
+                    .iter()
+                    .any(|word| crate::search::matches(std::slice::from_ref(word), &entry.text))
+        });
+        Ok(chunks.next().map(|(_, _, entry)| entry.text.clone()))
     }
 }

@@ -10,7 +10,6 @@ import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/table_tabs.dart';
 
-import 'fake_workspace.dart' show tabOf;
 import 'focus_kit.dart';
 import 'core_kit.dart';
 
@@ -439,7 +438,7 @@ void main() {
 
   testWidgets('Delete tab removes it and shows its neighbor', (tester) async {
     await kit.show(tester, [TablePart(expenses)]);
-    final board = await addTab(tabOf(.board));
+    final board = await addTab(tabOf(.board, name: 'Board'));
     await tester.pumpAndSettle();
     await tap(tester, tab('Board'));
     await tester.tap(tab('Board'), buttons: kSecondaryButton);
@@ -451,7 +450,7 @@ void main() {
 
   testWidgets('a tab dragged onto another takes its place', (tester) async {
     await kit.show(tester, [TablePart(expenses)]);
-    await addTab(tabOf(.board));
+    await addTab(tabOf(.board, name: 'Board'));
     await tester.pumpAndSettle();
     final first = view().tabs.first.id;
     await tester.timedDrag(

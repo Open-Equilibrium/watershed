@@ -261,7 +261,7 @@ fn a_role_another_device_deleted_sends_nothing() {
     let order = shop.w.start_order(&shop.start).unwrap().unwrap();
     assert!(order.message.contains("Fix it."));
     let doc = shop.w.doc(&Document::Workspace).unwrap();
-    let roles = model::ensure_map(doc, "roles").unwrap();
+    let roles = model::top(doc, "roles").unwrap();
     let role = model::live_in(doc, &roles, shop.role.as_str()).unwrap();
     model::mark_deleted(doc, &role).unwrap();
     let order = shop.w.start_order(&shop.start).unwrap().unwrap();

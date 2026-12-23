@@ -12,6 +12,7 @@ use crate::event::{
 };
 use crate::handoff::Handoff;
 use crate::t3::{Client, Projection, Subscription, fresh_id};
+use crate::util::json_size;
 use crate::{Attachment, Outgoing};
 
 mod activity;
@@ -33,7 +34,10 @@ mod stream;
 mod subagents;
 mod terminal;
 mod timeline_event;
+mod told;
 mod tool_use;
+mod turn_diff;
+mod watching;
 
 pub use activity::{BackgroundKind, BackgroundTask, LimitPause, RunPhase, ThreadActivity};
 pub(crate) use browser_files::Form;
@@ -55,18 +59,27 @@ pub use preview::{
     ServerBrowserTabState,
 };
 pub use queue::{QueuedMessage, QueuedSource};
-use record::{active, checkpoints, predecessor, run_id, turns};
+use record::{Kept, active, run_id, turns};
 pub(crate) use record::{describe, duration, failed, usage_of};
-pub use repositories::{ProjectScript, Repository, RepositoryDiff, TurnDiff};
+pub use repositories::{ProjectScript, Repository};
 pub use setup::{SetupPhase, SetupScript, SetupStage, SetupStageKind, SetupStatus, WorktreeSetup};
-use stream::{apply, restore, snapshot};
+use stream::{apply, requests, restore, snapshot};
 pub use subagents::{SubagentAsk, SubagentRow, SubagentState};
 pub use terminal::TerminalEvent;
+#[cfg(test)]
+pub(crate) use told::RESUME;
+use told::Told;
+pub use told::{Resumed, StreamPoint};
+pub(crate) use watching::{Held, Leaving, Watching};
 mod preview;
+
+const LOOK_AGAIN: std::time::Duration = std::time::Duration::from_secs(1);
 
 fn decode<T: serde::de::DeserializeOwned>(value: Value) -> Result<T, String> {
     serde_json::from_value(value).map_err(|e| format!("T3 sent a thread handoff unexpectedly: {e}"))
 }
+
+const LIGHT: usize = 64 * 1024;
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct ThreadEvent {
@@ -80,6 +93,14 @@ pub enum TurnStatus {
     Running,
     Completed,
     Aborted,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Revertible {
+    No,
+    Chat,
+    SharedFolder,
+    Files,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -97,10 +118,12 @@ pub struct Turn {
     pub prompt: String,
     pub started_ms: Option<u64>,
     pub ended_ms: Option<u64>,
-    pub files: Vec<TurnFile>,
+    pub files: u32,
     pub added: u32,
     pub removed: u32,
     pub checkpoint: bool,
+    #[serde(default)]
+    pub revertible: Option<Revertible>,
     #[serde(default)]
     pub repositories_changed: bool,
     #[serde(default)]
@@ -136,6 +159,8 @@ pub struct Snapshot {
     pub instructions: Vec<crate::InstructionSource>,
     #[serde(default)]
     pub activity: ThreadActivity,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub point: Option<StreamPoint>,
 }
 
 struct State {
@@ -144,6 +169,8 @@ struct State {
     items: HashMap<String, ItemId>,
     forgotten: u64,
     subscribers: Vec<backlog::Sender<ThreadEvent>>,
+    told: Option<Told>,
+    watch: watching::Watch,
     ended: bool,
     metadata: u64,
     lineage: watch::Sender<()>,
@@ -159,6 +186,8 @@ impl State {
             items: HashMap::new(),
             forgotten: 0,
             subscribers: Vec::new(),
+            told: None,
+            watch: watching::Watch::default(),
             ended: false,
             metadata: 0,
             lineage: watch::Sender::new(()),
@@ -196,8 +225,26 @@ pub struct Thread {
     id: String,
     pub(crate) root: String,
     state: Arc<Mutex<State>>,
+    diffs: turn_diff::Held,
     linked: linked::LinkedThreads,
     _follower: Arc<Follower>,
+}
+
+fn attend(state: &mut State) -> backlog::Receiver<ThreadEvent> {
+    let (sender, receiver) = backlog(MOST_BYTES);
+    state.subscribers.retain(|sender| !sender.is_closed());
+    if !state.ended {
+        state.subscribers.push(sender);
+    }
+    receiver
+}
+
+fn opened(state: &mut State, mut snapshot: Snapshot) -> (Snapshot, backlog::Receiver<ThreadEvent>) {
+    let told = state
+        .told
+        .get_or_insert_with(|| Told::new(snapshot.turns.clone(), told::REMEMBERED));
+    snapshot.point = Some(told.point());
+    (snapshot, attend(state))
 }
 
 async fn subscribe(client: &Client, thread: &str, deltas: bool) -> Result<Subscription, String> {
@@ -245,6 +292,7 @@ impl Thread {
             id,
             root,
             state,
+            diffs: turn_diff::Held::default(),
             linked: Arc::default(),
             _follower: Arc::new(Follower([follower, around])),
         })
@@ -317,21 +365,27 @@ impl Thread {
     }
 
     pub fn subscribe(&self) -> (Snapshot, backlog::Receiver<ThreadEvent>) {
-        let (sender, receiver) = backlog(MOST_BYTES);
         let mut state = self.state();
-        state
-            .subscribers
-            .retain(|subscriber| !subscriber.is_closed());
-        if !state.ended {
-            state.subscribers.push(sender);
-        }
-        (snapshot(&mut state), receiver)
+        let snapshot = snapshot(&mut state);
+        opened(&mut state, snapshot)
     }
 
-    pub(crate) fn watched(&self) -> bool {
-        let state = self.state();
-        state.lineage.receiver_count() > 0
-            || state.subscribers.iter().any(|sender| !sender.is_closed())
+    pub(crate) fn resume(&self, since: &StreamPoint) -> (Resumed, backlog::Receiver<ThreadEvent>) {
+        let mut state = self.state();
+        state.watch.came_back();
+        let size = |state: &State| state.told.as_ref()?.size_since(since);
+        let whole = size(&state)
+            .is_none_or(|size| size > LIGHT)
+            .then(|| snapshot(&mut state));
+        let fits = |size| whole.as_ref().is_none_or(|whole| size <= json_size(whole));
+        if size(&state).is_some_and(fits)
+            && let Some((events, point)) = state.told.as_ref().and_then(|told| told.missed(since))
+        {
+            return (Resumed::Missed { events, point }, attend(&mut state));
+        }
+        let whole = whole.unwrap_or_else(|| snapshot(&mut state));
+        let (whole, events) = opened(&mut state, whole);
+        (Resumed::Snapshot(Box::new(whole)), events)
     }
 
     pub fn ended(&self) -> bool {
@@ -342,8 +396,16 @@ impl Thread {
         snapshot(&mut self.state())
     }
 
+    pub fn requests(&self) -> Vec<PendingRequest> {
+        requests(&self.state().projection)
+    }
+
     pub fn turns(&self) -> Vec<Turn> {
         turns(&self.state().projection)
+    }
+
+    pub fn turn_files(&self) -> Vec<(u64, Vec<TurnFile>)> {
+        record::turn_files(&self.state().projection)
     }
 
     pub(crate) fn idle(&self) -> bool {
@@ -528,45 +590,31 @@ impl Thread {
         self.dispatch(json!({"type": "thread.stop"})).await
     }
 
-    pub async fn diff(
-        &self,
-        from: u64,
-        to: u64,
-        ignore_whitespace: bool,
-    ) -> Result<TurnDiff, String> {
-        let from = {
-            let state = self.state();
-            let projection = &state.projection;
-            let mut ended = checkpoints(projection, &["ready"]);
-            if !ended.contains_key(&to) {
-                ended = checkpoints(projection, &["ready", "missing"]);
-            }
-            predecessor(projection, &ended, from)
-        };
-        let result = self
-            .client
-            .call(
-                "orchestration.getTurnDiff",
-                json!({
-                    "threadId": self.id,
-                    "fromTurnCount": from,
-                    "toTurnCount": to,
-                    "ignoreWhitespace": ignore_whitespace,
-                }),
-            )
-            .await?;
-        Ok(repositories::turn_diff(&result))
-    }
-
     pub async fn revert(&self, turn: u64, restore_files: bool) -> Result<String, String> {
         let (scope, checkpoint, prompt) = {
             let state = self.state();
             let projection = &state.projection;
             let run = record::run_at(projection, turn)?;
-            let ready = checkpoints(projection, &["ready"]);
-            let checkpoint = ready
-                .get(&predecessor(projection, &ready, turn))
+            let kept = Kept::of(projection);
+            let checkpoint = kept
+                .before(turn)
                 .ok_or_else(|| format!("Turn {turn} has no checkpoint to revert to."))?;
+            if restore_files {
+                let why = match kept.revertible(turn) {
+                    Revertible::Files => None,
+                    Revertible::SharedFolder => Some(
+                        "Files are only restored in a worktree of the thread's own.".to_owned(),
+                    ),
+                    Revertible::No | Revertible::Chat => {
+                        Some(format!("The files from before turn {turn} were not kept."))
+                    }
+                };
+                if let Some(why) = why {
+                    return Err(format!(
+                        "{why} Revert the chat and keep the changes instead."
+                    ));
+                }
+            }
             (
                 checkpoint["scopeId"].clone(),
                 checkpoint["id"].clone(),
@@ -681,6 +729,38 @@ impl Thread {
 
     pub(crate) async fn exists(&self) -> Result<bool, String> {
         crate::host::thread_exists(&self.client, &self.id).await
+    }
+
+    pub(crate) async fn gone(&self) {
+        let missing = tokio::sync::Notify::new();
+        let shells = self.client.follow_shell(|shell| {
+            let project = self.state().projection.thread["projectId"].clone();
+            let mut projects = crate::host::each(&shell["snapshot"]["projects"]);
+            let listed =
+                projects.any(|known| known["id"] == project && known["deletedAt"].is_null());
+            if !project.is_null() && !listed {
+                missing.notify_one();
+            }
+        });
+        let looked = async {
+            loop {
+                missing.notified().await;
+                loop {
+                    match self.exists().await {
+                        Ok(true) => break,
+                        Ok(false) => return,
+                        Err(_) => tokio::time::sleep(LOOK_AGAIN).await,
+                    }
+                }
+            }
+        };
+        tokio::select! {
+            () = async {
+                shells.await;
+                std::future::pending().await
+            } => {}
+            () = looked => {}
+        }
     }
 
     pub(crate) fn unused(&self) -> bool {

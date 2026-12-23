@@ -1,6 +1,7 @@
 use liquid_core::{
-    AreaId, BlockKind, Created, Found, LeftOut, MarkdownFile, MarkdownItem, MarkdownLine, Mutation,
-    PageId, SectionEdit, TextMark, TextStyle, chat_blocks, chat_task_markers,
+    AreaId, BlockId, BlockKind, Created, Document, Found, LeftOut, MarkdownFile, MarkdownItem,
+    MarkdownLine, MemoryStore, Mutation, PageId, Paragraph, SectionEdit, Store, TextMark,
+    TextStyle, ViewId, Write, chat_blocks, chat_task_markers,
 };
 
 use super::kinds;
@@ -297,6 +298,32 @@ fn a_chat_list_item_has_one_marker_whatever_it_holds() {
 }
 
 #[test]
+fn a_code_block_says_whether_its_fence_closed() {
+    for (text, expected) in [
+        ("```mermaid\nA\n```", true),
+        ("```mermaid\nA\n```\n\nafter", true),
+        ("~~~~mermaid\n~~~\n~~~~", true),
+        ("> ```mermaid\n> A\n> ```", true),
+        ("```mermaid\n```", true),
+        ("    indented", true),
+        ("```mermaid", false),
+        ("```mermaid\nA", false),
+        ("```mermaid\nA\n``", false),
+        ("````mermaid\nA\n```", false),
+        ("```mermaid\nA\n~~~", false),
+        ("```mermaid\nA\n> ```", false),
+        ("> ```mermaid\n> A\n\nafter", false),
+        ("- ```mermaid\n  A\n\nafter", false),
+    ] {
+        let found = chat_blocks(text).into_iter().find_map(|item| match item {
+            MarkdownItem::Code { closed, .. } => Some(closed),
+            _ => None,
+        });
+        assert_eq!(found, Some(expected), "{text}");
+    }
+}
+
+#[test]
 fn a_picture_inside_a_chat_link_keeps_where_the_link_goes() {
     let linked = |text: &str, to: &str| {
         let runs = vec![(text.to_owned(), vec![TextMark::Link(to.to_owned())])];
@@ -322,61 +349,285 @@ fn a_picture_inside_a_chat_link_keeps_where_the_link_goes() {
     );
 }
 
-#[test]
-fn markdown_pastes_at_a_paragraph_start_between_its_sections_halves_and_nowhere_else() {
-    let (mut workspace, _, page) = private_page("Trip");
-    let (block, view) = section(&mut workspace, &page, None, "Plan: rest");
-    let split = SectionEdit::Split {
-        at: 6,
-        style: TextStyle::Paragraph,
+fn page_with_caret(w: &mut Workspace, page: &PageId, caret: &Created) -> Vec<String> {
+    let Created::Caret { view: held, at, .. } = caret else {
+        panic!("a caret, not {caret:?}")
     };
-    apply(
-        &mut workspace,
-        Mutation::EditSection {
-            page: page.clone(),
-            block,
-            edits: vec![split],
-        },
-    )
-    .unwrap();
-    let Created::Block { view: tail, .. } = created(
-        &mut workspace,
-        Mutation::PasteMarkdown {
-            page: page.clone(),
-            view: view.clone(),
-            at: 6,
-            text: "Fly\n\n- Pack\n".into(),
-            id: None,
-        },
-    ) else {
-        panic!("the second half")
-    };
-    let shown = workspace.views(&page, 0, usize::MAX).unwrap();
-    assert_eq!(shown.last().map(|last| &last.id), Some(&tail));
-    let text: Vec<String> = super::texts(&mut workspace, &page)
-        .concat()
+    let views = w.views(page, 0, usize::MAX).unwrap();
+    views
         .iter()
-        .map(|line| line.trim().to_owned())
-        .collect();
-    assert_eq!(text, ["Plan:", "Fly", "Pack", "rest"]);
-    let before = (
-        super::texts(&mut workspace, &page),
-        super::entries(&mut workspace).len(),
-    );
-    let inside = Mutation::PasteMarkdown {
+        .map(|view| {
+            let code = view.kind == BlockKind::Code;
+            let mut text = if code {
+                w.code(page, &view.block).unwrap().unwrap().text
+            } else {
+                let lines = w.section(page, &view.block).unwrap().unwrap();
+                let lines: Vec<String> = lines.iter().map(Paragraph::text).collect();
+                lines.join("/")
+            };
+            if &view.id == held {
+                text.insert(*at, '|');
+            }
+            if code { format!("<{text}>") } else { text }
+        })
+        .collect()
+}
+
+#[test]
+fn pasted_markdown_joins_the_section_around_it_and_ends_at_a_caret() {
+    let around = "Intro\n```sh\nls\n```\nOutro";
+    let cases: [(&str, &str, &[&str]); 12] = [
+        (
+            "Pl|an\nIdeas",
+            around,
+            &["Pl/Intro", "<ls>", "Outro|/an/Ideas"],
+        ),
+        (
+            "Plan|\nIdeas",
+            around,
+            &["Plan/Intro", "<ls>", "Outro|/Ideas"],
+        ),
+        ("|Plan", around, &["Intro", "<ls>", "Outro|/Plan"]),
+        ("|", around, &["Intro", "<ls>", "Outro|"]),
+        (
+            "Days\n|\nMore",
+            around,
+            &["Days/Intro", "<ls>", "Outro|/More"],
+        ),
+        ("|\nMore", around, &["Intro", "<ls>", "Outro|/More"]),
+        ("Pl|ot\nmo|an", around, &["Pl/Intro", "<ls>", "Outro|/an"]),
+        ("Pl|an", "Intro\n```\nls\n```", &["Pl/Intro", "<ls|>", "an"]),
+        ("|Plan", "```\nls\n```\nOutro", &["<ls>", "Outro|/Plan"]),
+        ("|", "```\na\n```\n```\nb\n```", &["<a>", "<b|>"]),
+        ("Pl|an", "a\n\n---\n\n- b", &["Pl/a/b|/an"]),
+        (
+            "Pl|an",
+            "a\n```\nx\n```\nb\n```\ny\n```\nc",
+            &["Pl/a", "<x>", "b", "<y>", "c|/an"],
+        ),
+    ];
+    for (before, text, after) in cases {
+        let (mut workspace, _, page) = private_page("Trip");
+        let mut parts = before.split('|');
+        let at = parts.next().unwrap().len() + 1;
+        let rest = parts.next().unwrap();
+        let delete = parts.next().map_or(0, |_| rest.len());
+        let plain = before.replace('|', "");
+        let (_, view) = section(&mut workspace, &page, None, &plain);
+        let paste = Mutation::PasteMarkdown {
+            page: page.clone(),
+            view,
+            at,
+            delete,
+            text: text.into(),
+        };
+        let caret = created(&mut workspace, paste);
+        let shown = page_with_caret(&mut workspace, &page, &caret);
+        assert_eq!(shown, after, "{text:?} in {before:?}");
+        workspace.undo(&owner()).unwrap().unwrap();
+        let lines = super::texts(&mut workspace, &page);
+        assert_eq!(lines, [plain.split('\n').collect::<Vec<_>>()], "{before:?}");
+    }
+}
+
+#[test]
+fn pasted_markdown_keeps_its_own_look_and_the_section_the_block_people_link_to() {
+    let (mut workspace, _, page) = private_page("Trip");
+    let (block, view) = section(&mut workspace, &page, None, "Plan");
+    let bold = Mutation::EditSection {
+        page: page.clone(),
+        block: block.clone(),
+        edits: vec![
+            SectionEdit::Mark {
+                start: 1,
+                end: 5,
+                mark: TextMark::Bold,
+            },
+            SectionEdit::Style {
+                at: 0,
+                style: TextStyle::Bullet,
+            },
+        ],
+    };
+    apply(&mut workspace, bold).unwrap();
+    let paste = |at, text: &str| Mutation::PasteMarkdown {
         page: page.clone(),
         view: view.clone(),
-        at: 3,
-        text: "Lost?".into(),
-        id: None,
+        at,
+        delete: 0,
+        text: text.into(),
     };
-    assert_eq!(
-        apply(&mut workspace, inside),
-        Err(liquid_core::Error::OutOfRange)
-    );
-    let after = (
-        super::texts(&mut workspace, &page),
-        super::entries(&mut workspace).len(),
-    );
-    assert_eq!(after, before);
+    apply(&mut workspace, paste(3, "# Fly\n*now*")).unwrap();
+    let shown: Vec<_> = workspace
+        .section(&page, &block)
+        .unwrap()
+        .unwrap()
+        .into_iter()
+        .map(|line| {
+            (
+                line.style,
+                line.runs[0].text.clone(),
+                line.runs[0].marks.clone(),
+            )
+        })
+        .collect();
+    let expected = [
+        (TextStyle::Bullet, "Pl".to_owned(), vec![TextMark::Bold]),
+        (TextStyle::Heading(1), "Fly".to_owned(), vec![]),
+        (
+            TextStyle::Paragraph,
+            "now".to_owned(),
+            vec![TextMark::Italic],
+        ),
+        (TextStyle::Bullet, "an".to_owned(), vec![TextMark::Bold]),
+    ];
+    assert_eq!(shown, expected);
+    apply(&mut workspace, paste(1, "```\nls\n```")).unwrap();
+    let views = workspace.views(&page, 0, usize::MAX).unwrap();
+    let blocks: Vec<_> = views.iter().map(|view| (&view.kind, &view.block)).collect();
+    assert_eq!(blocks[0].0, &BlockKind::Code);
+    assert_eq!(blocks[1..], [(&BlockKind::Section, &block)]);
+    let outside = apply(&mut workspace, paste(99, "Lost?"));
+    assert_eq!(outside, Err(liquid_core::Error::OutOfRange));
+    assert_eq!(workspace.views(&page, 0, usize::MAX).unwrap(), views);
+}
+
+#[test]
+fn markdown_pasted_over_marked_text_keeps_no_mark_of_it() {
+    let (mut workspace, _, page) = private_page("Trip");
+    for (text, starts) in [("Plan now", 1), ("Plan now", 3), ("Plan now then", 7)] {
+        let (block, view) = section(&mut workspace, &page, None, text);
+        let end = text.len() + 1;
+        let mark = |start, end, mark| SectionEdit::Mark { start, end, mark };
+        let marks = Mutation::EditSection {
+            page: page.clone(),
+            block: block.clone(),
+            edits: vec![
+                mark(1, end, TextMark::Bold),
+                mark(1, end, TextMark::Strike),
+                mark(2, 4, TextMark::Code),
+                mark(6, 9, TextMark::Link("https://a.example".into())),
+            ],
+        };
+        apply(&mut workspace, marks).unwrap();
+        for (delete, pasted) in [
+            (0, "New"),
+            (end - starts, "Intro\n```\nls\n```\nOutro"),
+            (0, "- Last"),
+        ] {
+            let paste = Mutation::PasteMarkdown {
+                page: page.clone(),
+                view: view.clone(),
+                at: starts,
+                delete: delete.min(end - starts),
+                text: pasted.into(),
+            };
+            apply(&mut workspace, paste).unwrap();
+            let views = workspace.views(&page, 0, usize::MAX).unwrap();
+            let sections = views.iter().filter(|view| view.kind == BlockKind::Section);
+            let runs: Vec<_> = sections
+                .flat_map(|view| workspace.section(&page, &view.block).unwrap().unwrap())
+                .flat_map(|line| line.runs)
+                .filter(|run| ["New", "Intro", "Outro", "Last"].contains(&run.text.as_str()))
+                .collect();
+            assert!(!runs.is_empty());
+            for run in runs {
+                assert_eq!(run.marks, [], "{} at {starts} of {text}", run.text);
+            }
+            workspace.undo(&owner()).unwrap().unwrap();
+        }
+    }
+}
+
+struct Pasted {
+    at: usize,
+    delete: usize,
+    lines: Vec<String>,
+}
+
+fn pasted_on(store: &MemoryStore, page: &PageId, view: &ViewId, pasted: &Pasted) -> MemoryStore {
+    let mut workspace = Workspace::open(store.clone()).unwrap();
+    let paste = Mutation::PasteMarkdown {
+        page: page.clone(),
+        view: view.clone(),
+        at: pasted.at,
+        delete: pasted.delete,
+        text: pasted.lines.join("\n\n"),
+    };
+    apply(&mut workspace, paste).unwrap();
+    workspace.into_store()
+}
+
+fn merged([into, from]: [&MemoryStore; 2], page: &PageId, block: &BlockId) -> Vec<String> {
+    let document = Document::Page(page.clone());
+    let writes: Vec<Write> = from
+        .clone()
+        .chunks(&document)
+        .unwrap()
+        .into_iter()
+        .map(|chunk| Write::Append {
+            document: document.clone(),
+            chunk,
+        })
+        .collect();
+    let mut store = into.clone();
+    store.migrate(&writes).unwrap();
+    let mut both = Workspace::open(store).unwrap();
+    assert_eq!(texts(&mut both, page).len(), 1);
+    paragraphs(&mut both, page, block).unwrap()
+}
+
+#[test]
+fn lines_two_devices_paste_at_once_both_stay_and_double_no_text_there_was() {
+    let text = "abcd\n\nefgh\nijkl";
+    let mut dice = 7_u64;
+    let mut below = |sides: usize| {
+        dice = dice.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+        (dice >> 33) as usize % sides
+    };
+    for round in 0..120 {
+        let (mut workspace, _, page) = private_page("Trip");
+        let (block, view) = section(&mut workspace, &page, None, text);
+        let store = workspace.into_store();
+        let mut paste = |device: &str| {
+            let at = 1 + below(text.len() + 1);
+            let most = (text.len() + 2 - at).min(4);
+            Pasted {
+                at,
+                delete: below(2) * below(most),
+                lines: (0..=below(3))
+                    .map(|line| format!("{device}{line}"))
+                    .collect(),
+            }
+        };
+        let mut both = [paste("X"), paste("Y")];
+        if round % 3 == 0 {
+            both[1].at = both[0].at;
+            both[1].delete = 0;
+        }
+        let [desk, laptop] = &both;
+        let [here, there] = [desk, laptop].map(|pasted| pasted_on(&store, &page, &view, pasted));
+        let shown = merged([&here, &there], &page, &block);
+        assert_eq!(shown, merged([&there, &here], &page, &block));
+        let cut = |unit: usize| {
+            let gone = |pasted: &Pasted| (pasted.at..pasted.at + pasted.delete).contains(&unit);
+            both.iter().any(gone)
+        };
+        let left: String = text
+            .char_indices()
+            .filter(|(at, unit)| *unit != '\n' && !cut(at + 1))
+            .map(|(_, unit)| unit)
+            .collect();
+        let all = shown.concat();
+        let kept: String = all.chars().filter(char::is_ascii_lowercase).collect();
+        let place = format!("{shown:?} from {} and {}", desk.at, laptop.at);
+        assert_eq!(kept, left, "{place}");
+        for line in desk.lines.iter().chain(&laptop.lines) {
+            assert_eq!(
+                shown.iter().filter(|text| text.contains(line)).count(),
+                1,
+                "{place}"
+            );
+        }
+    }
 }

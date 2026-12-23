@@ -14,16 +14,13 @@ import 'package:liquid/src/workspace/repository_rows.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_backend.dart';
-import 'fake_workspace.dart';
 import 'focus_kit.dart';
 import 'repository_kit.dart';
 
 List<BridgeSourceTab> _pullTabs() => [
-  sourceTabOf('open', .pullRequests, 'Open', [('state', 'open')]),
-  sourceTabOf('reviewing', .pullRequests, 'Reviewing', [
-    ('involvement', 'reviewing'),
-  ]),
-  sourceTabOf('closed', .pullRequests, 'Closed', [('state', 'closed')]),
+  sourceTabOf(.pullRequests, 'Open', [('state', 'open')]),
+  sourceTabOf(.pullRequests, 'Reviewing', [('involvement', 'reviewing')]),
+  sourceTabOf(.pullRequests, 'Closed', [('state', 'closed')]),
 ];
 
 BridgeIssueSummary _issue(
@@ -56,10 +53,8 @@ Finder _inMenu(String text) =>
     inside(find.byKey(const Key('table query menu')), find.text(text));
 
 List<BridgeSourceTab> _issueTabs() => [
-  sourceTabOf('open', .issues, 'Open', [('state', 'open')]),
-  sourceTabOf('assigned', .issues, 'Assigned to me', [
-    ('involvement', 'assigned'),
-  ]),
+  sourceTabOf(.issues, 'Open', [('state', 'open')]),
+  sourceTabOf(.issues, 'Assigned to me', [('involvement', 'assigned')]),
 ];
 
 const query = RepositoryQuery(list: .pullRequests);
@@ -69,7 +64,7 @@ class _Harness(
   final FakeGit git,
   final FakeReads reads,
 ) {
-  late final FakeWorkspace fake;
+  late final CoreRepository core;
   late final WorkspaceState workspace;
 
   Future<void> mount({
@@ -77,20 +72,17 @@ class _Harness(
     List<BridgeSourceTab>? tabs,
     String? readThrough,
   }) async {
-    fake = repositoryWorkspace(
-      tabs: tabs ?? _pullTabs(),
-      readThrough: readThrough,
-    );
-    workspace = WorkspaceState(fake);
+    core = CoreRepository(tabs: tabs ?? _pullTabs(), readThrough: readThrough);
+    workspace = WorkspaceState(core.bridge);
     addTearDown(workspace.dispose);
     final session = SessionState(FakeAgentHost());
     addTearDown(session.dispose);
     await mountRepositoryList(
       tester,
       workspace,
+      core.page(list: list),
       session: session,
       reads: reads,
-      open: .repository(repositoryArea, repositorySource, list),
     );
   }
 
@@ -105,6 +97,8 @@ class _Harness(
   }
 
   Future<void> refresh() => tap(find.byKey(const Key('refresh')));
+
+  String get openList => '${core.source}/pullRequests/${core.tab('Open')}';
 
   int get listReads =>
       git.calls.where((call) => call.startsWith('list')).length;
@@ -262,10 +256,7 @@ void main() {
     git.listReason = .notFound;
     await h.refresh();
     expectOne(find.text('Not found or no access'));
-    expect(
-      h.workspace.repositoryLists.of('source-1/pullRequests/open').rows,
-      isEmpty,
-    );
+    expect(h.workspace.repositoryLists.of(h.openList).rows, isEmpty);
   });
 
   listTest('a host without a checkout of the repository reads nothing', (
@@ -310,9 +301,7 @@ void main() {
     expect(h.listReads, opened + 1);
 
     enter([.inactive, .hidden]);
-    h.workspace.repositoryLists
-        .of('$repositorySource/pullRequests/${_pullTabs().first.id}')
-        .refreshedAt = .now().subtract(
+    h.workspace.repositoryLists.of(h.openList).refreshedAt = .now().subtract(
       const Duration(minutes: 6),
     );
     enter([.inactive, .resumed]);
@@ -601,7 +590,7 @@ void main() {
     addTearDown(cache.dispose);
     var changes = 0;
     cache.stuckSources.addListener(() => changes++);
-    final list = cache.of('$repositorySource/pullRequests/open')
+    final list = cache.of('source-1/pullRequests/open')
       ..bind(
         reads: reads,
         repository: watershedRepository,
@@ -613,7 +602,7 @@ void main() {
     expect(changes, 0);
     git.listProblems = ['GitHub is down'];
     await list.refresh(query);
-    expect(cache.stuckSources.value, {repositorySource});
+    expect(cache.stuckSources.value, {'source-1'});
     expect(changes, 1);
   });
 
@@ -658,8 +647,9 @@ void main() {
           ),
         );
     await h.mount();
-    expect(h.fake.renames, hasLength(1));
-    expect(h.fake.renames.single.$2.name, 'watershed-tools');
+    expect(h.core.called('follow_repository_rename'), hasLength(1));
+    final [followed] = h.core.sourcesOf(h.core.area);
+    expect(followed.repository!.name, 'watershed-tools');
     await h.refresh();
     expect(reads.checkedNames.last, 'watershed-tools');
   });
@@ -696,7 +686,7 @@ void main() {
     await h.tap(find.text('Closed'));
     await h.tap(find.text('Fix login timeout'));
     final calls = git.calls.length;
-    h.workspace.reread(repositorySource);
+    h.workspace.reread(h.core.source);
     await h.tester.pumpAndSettle();
     expect(git.calls.skip(calls), contains('list closed all'));
     expect(git.calls.skip(calls), isNot(contains('list open all')));
@@ -708,7 +698,7 @@ void main() {
     await h.mount();
     await h.tap(find.text('Closed'));
     await h.tap(find.text('Fix login timeout'));
-    await h.workspace.setReadThrough(repositorySource, 'env-build');
+    await h.workspace.setReadThrough(h.core.source, 'env-build');
     await h.tester.pumpAndSettle();
     expect(reads.checkedAt.last, 'env-build');
     expect(git.calls.last, 'list closed all');
@@ -726,7 +716,7 @@ void main() {
           ),
         );
     await h.mount();
-    expect(h.fake.renames, isEmpty);
+    expect(h.core.called('follow_repository_rename'), isEmpty);
   });
 
   listTest('a filter chosen on a View tab is saved on that tab, once', (
@@ -736,11 +726,11 @@ void main() {
     await h.tap(find.text('Filter'));
     await h.tap(_inMenu('Approved'));
 
-    expect(h.fake.tabUpdates, hasLength(1));
-    final (_, tab, setup) = h.fake.tabUpdates.single;
-    expect(tab, 'open');
+    expect(h.core.savedSetups, hasLength(1));
+    final open = h.core.tabsOf(.pullRequests).first;
+    expect(open.name, 'Open');
     expect(
-      setup.filters.map((filter) => (filter.field, filter.value)),
+      open.setup.filters.map((filter) => (filter.field, filter.value)),
       contains(('review', 'approved')),
     );
     expect(git.calls.last, 'list open all approved');
@@ -751,7 +741,7 @@ void main() {
     await h.tap(find.byKey(const Key('sort')));
     await h.tap(find.text('Title A–Z'));
 
-    expect(h.fake.tabUpdates.single.$3.sort, 'title');
+    expect(h.core.savedSetups.single.sort, 'title');
   });
 
   listTest('a View tab sorts its pull requests by merge readiness and says '
@@ -768,7 +758,7 @@ void main() {
     expect(git.measured, isEmpty);
     await h.tap(find.byKey(const Key('sort')));
     await h.tap(find.text('Merge readiness'));
-    expect(h.fake.tabUpdates.single.$3.sort, 'ready');
+    expect(h.core.savedSetups.single.sort, 'ready');
     expect(git.measured, [1, 2, 3]);
     final tops = [
       for (final number in [3, 1, 2])
@@ -791,7 +781,7 @@ void main() {
     await h.tap(find.text('Columns'));
     await h.tap(_inMenu('Checks'));
 
-    expect(h.fake.tabUpdates.single.$3.hidden, ['checks']);
+    expect(h.core.savedSetups.single.hidden, ['checks']);
     expectNone(find.text('Checks'));
   });
 
@@ -800,7 +790,7 @@ void main() {
     await h.mount(
       tabs: [
         BridgeSourceTab(
-          id: 'open',
+          id: '',
           list: .pullRequests,
           name: 'Open',
           setup: const BridgeSourceTabSetup(
@@ -847,7 +837,7 @@ void main() {
     await h.tap(find.text('Filter'));
     await h.tap(_inMenu('bug'));
 
-    expect(h.fake.tabUpdates.single.$3.filters, [
+    expect(h.core.savedSetups.single.filters, [
       const BridgeSourceFilter(field: 'state', value: 'open'),
       const BridgeSourceFilter(field: 'labels', value: 'bug'),
     ]);
@@ -915,10 +905,7 @@ void main() {
 
   listTest('the Branches list names its rows branches', (h) async {
     git.remoteBranchList = const [];
-    await h.mount(
-      list: .branches,
-      tabs: [sourceTabOf('all', .branches, 'All')],
-    );
+    await h.mount(list: .branches, tabs: [sourceTabOf(.branches, 'All')]);
     expectOne(find.text('Search branches…'));
     expectOne(find.text('No branches yet.'));
   });
@@ -953,9 +940,7 @@ void main() {
     await h.mount(
       list: .branches,
       tabs: [
-        sourceTabOf('with', .branches, 'With pull request', [
-          ('pull_request', 'with'),
-        ]),
+        sourceTabOf(.branches, 'With pull request', [('pull_request', 'with')]),
       ],
     );
     expectNone(find.text('main'));
@@ -1012,7 +997,7 @@ void main() {
     await h.tester.pumpAndSettle();
 
     expect(
-      [for (final tab in h.fake.sourceTabList[repositorySource]!) tab.name],
+      [for (final tab in h.core.tabsOf(.pullRequests)) tab.name],
       ['Mine', 'Reviewing', 'Closed'],
     );
     expectOne(find.text('Mine'));
@@ -1027,8 +1012,8 @@ void main() {
     await h.tap(find.text('Delete tab'));
 
     expect(
-      [for (final tab in h.fake.sourceTabList[repositorySource]!) tab.id],
-      ['open', 'closed'],
+      [for (final tab in h.core.tabsOf(.pullRequests)) tab.name],
+      ['Open', 'Closed'],
     );
     expectOne(find.bySemanticsLabel('Open, View tab 1 of 2, selected'));
   });
@@ -1044,8 +1029,8 @@ void main() {
     await h.tester.pumpAndSettle();
 
     expect(
-      [for (final tab in h.fake.sourceTabList[repositorySource]!) tab.id],
-      ['closed', 'open', 'reviewing'],
+      [for (final tab in h.core.tabsOf(.pullRequests)) tab.name],
+      ['Closed', 'Open', 'Reviewing'],
     );
   });
 
@@ -1135,14 +1120,14 @@ void main() {
     await h.mount(
       list: .issues,
       tabs: [
-        sourceTabOf('open', .issues, 'Open', [('state', 'open')]),
+        sourceTabOf(.issues, 'Open', [('state', 'open')]),
       ],
     );
     await h.tap(find.byKey(const Key('view add')));
     expectOne(find.text('Saved on this device'));
     await h.tap(find.text('Mine'));
 
-    final added = h.fake.sourceTabList[repositorySource]!.last;
+    final added = h.core.tabsOf(.issues).last;
     expect(added.name, 'Mine');
     expect(added.list, BridgeSourceList.issues);
     expect(
@@ -1159,13 +1144,15 @@ void main() {
     var changed = 0;
     var removed = 0;
     git.listReason = .notFound;
-    final workspace = WorkspaceState(repositoryWorkspace(tabs: _pullTabs()));
+    final core = CoreRepository(tabs: _pullTabs());
+    final workspace = WorkspaceState(core.bridge);
     addTearDown(workspace.dispose);
     final session = SessionState(FakeAgentHost());
     addTearDown(session.dispose);
     await mountRepositoryList(
       tester,
       workspace,
+      core.page(),
       session: session,
       reads: reads,
       onChangeRepository: () => changed++,

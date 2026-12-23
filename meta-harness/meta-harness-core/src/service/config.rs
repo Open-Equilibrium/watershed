@@ -5,10 +5,14 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 use super::{Shared, sets, to, tools};
+use crate::SetupClient;
 use crate::api::ConfigCall;
 use crate::config::versions::Registry;
-use crate::config::{ApplyReport, BlockKind, BlockState, Blocks, Homes, Person, Proposed};
+use crate::config::{
+    ApplyReport, BlockKind, BlockState, Blocks, Catalog, Homes, Managed, Person, Proposed,
+};
 use crate::host::provider_instances::save_instance;
+use crate::host::provider_setup::{self, SignIns};
 use crate::relay::Relay;
 use crate::store::Store;
 use crate::t3::Client;
@@ -24,6 +28,7 @@ const WAITING: &str = "T3 has not taken the latest MCP servers and Skill switche
 pub(crate) struct Tools {
     relay: Relay,
     person: Arc<Person>,
+    sign_ins: Arc<SignIns>,
     serial: tokio::sync::Mutex<()>,
     soon: tokio::sync::Notify,
     outcome: Mutex<Outcome>,
@@ -38,9 +43,10 @@ pub(crate) struct Outcome {
 }
 
 impl Tools {
-    pub fn new(relay: Relay) -> Self {
+    pub fn new(relay: Relay, sign_ins: Arc<SignIns>) -> Self {
         Self {
             relay,
+            sign_ins,
             ..Self::default()
         }
     }
@@ -64,6 +70,24 @@ impl Tools {
             outcome.failure = Some(WAITING.to_owned());
         }
         self.look(store, homes, t3).await
+    }
+
+    pub async fn apply(
+        &self,
+        store: &Store,
+        homes: &Homes,
+        t3: &Client,
+        record: impl FnOnce(&dyn Fn(&Catalog) -> Managed) -> Result<ApplyReport, String>,
+    ) -> Result<(ApplyReport, Outcome), String> {
+        let config = t3.call("server.getConfig", json!({})).await;
+        let report = record(&|catalog| match &config {
+            Ok(config) => {
+                let placement = catalog.placed_in(&config["settings"], &self.relay);
+                catalog.held_until_taken(&placement.managed)
+            }
+            Err(_) => catalog.managed.clone(),
+        })?;
+        Ok((report, self.push(store, homes, t3).await))
     }
 
     pub async fn look(&self, store: &Store, homes: &Homes, t3: &Client) -> Outcome {
@@ -125,7 +149,8 @@ impl Tools {
         };
         let (moved, mut failures) = homes.settle(store, &self.person, &instances);
         for (instance, entry) in moved {
-            match save_instance(t3, json!({}), "upsert", &instance, Some(entry.clone())).await {
+            let save = save_instance(t3, json!({}), "upsert", &instance, Some(entry.clone()));
+            match provider_setup::replace(t3, &self.sign_ins, &instance, save).await {
                 Ok(()) => drop(instances.insert(instance, entry)),
                 Err(error) => failures.push(error),
             }
@@ -148,12 +173,7 @@ async fn place(
     let catalog = store.catalog()?;
     let placement = catalog.placed_in(settings, relay);
     if !placement.patch.is_empty() {
-        let mut either = catalog.managed;
-        let placed = placement.managed.clone();
-        either.servers.extend(placed.servers);
-        either.skills.extend(placed.skills);
-        either.relayed.retain(|name| placed.relayed.contains(name));
-        store.hold(&either)?;
+        store.hold(&catalog.held_until_taken(&placement.managed))?;
         t3.call("server.updateSettings", json!({"patch": placement.patch}))
             .await
             .map_err(|error| catalog.values.hide_in(error))?;
@@ -217,6 +237,17 @@ impl Shared {
         outcome
     }
 
+    async fn apply_tools(
+        &self,
+        record: impl FnOnce(&dyn Fn(&Catalog) -> Managed) -> Result<ApplyReport, String>,
+    ) -> Result<(ApplyReport, Outcome), String> {
+        let _edits = self.host.provider_edits().await;
+        let (homes, client) = (&self.homes, &self.host.client);
+        let applied = self.tools.apply(&self.store, homes, client, record).await?;
+        self.thread_sets.wake();
+        Ok(applied)
+    }
+
     pub(super) async fn settle_threads(&self) {
         let settled = self.thread_sets.settle(&self.host.client, &self.store);
         if let Err(error) = settled.await {
@@ -224,17 +255,32 @@ impl Shared {
         }
     }
 
+    async fn look_at_tools(&self) {
+        let landed = self.tools.outcome().failure.is_none();
+        let client = &self.host.client;
+        self.tools.look(&self.store, &self.homes, client).await;
+        if !landed {
+            self.thread_sets.wake();
+        }
+    }
+
     pub(super) async fn keep_tools(&self) {
         let look = async || {
             let _edits = self.host.provider_edits().await;
-            let landed = self.tools.outcome().failure.is_none();
-            let client = &self.host.client;
-            self.tools.look(&self.store, &self.homes, client).await;
-            if !landed {
-                self.thread_sets.wake();
-            }
+            self.look_at_tools().await;
         };
         self.tools.keep(LOOK, look).await;
+    }
+
+    pub(super) async fn start_sign_in(
+        &self,
+        instance: &str,
+        method: Option<&str>,
+        client: &SetupClient,
+    ) -> Result<(), String> {
+        let _edits = self.host.provider_edits().await;
+        self.look_at_tools().await;
+        self.host.start_sign_in(instance, method, client).await
     }
 
     pub(super) async fn check_versions(&self) {
@@ -292,14 +338,12 @@ pub(super) async fn call(shared: &Shared, client: &str, call: ConfigCall) -> Res
             overwrite,
             leave,
         } => {
-            let report = store.apply(
-                &workspace,
-                &blocks,
-                sets.as_deref(),
-                [&overwrite, &leave],
-                write,
-            )?;
-            let outcome = shared.push_tools().await;
+            let (taken, choices) = (sets.as_deref(), [&overwrite[..], &leave]);
+            let (report, outcome) = shared
+                .apply_tools(|placed| {
+                    store.apply_placed(&workspace, &blocks, taken, choices, write, placed)
+                })
+                .await?;
             if sets.is_some() {
                 shared.settle_threads().await;
             }

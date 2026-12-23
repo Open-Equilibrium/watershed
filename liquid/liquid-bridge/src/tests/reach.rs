@@ -31,6 +31,10 @@ impl LiquidWorkspace {
         Ok(run(&mut self.state()?.workspace))
     }
 
+    pub(crate) fn rest_nothing(&self) {
+        locked(&self.inner).workspace.set_resting_bytes(0);
+    }
+
     pub(crate) fn is_loaded(&self, page: &PageId) -> bool {
         locked(&self.inner).workspace.is_loaded(page)
     }

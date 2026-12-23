@@ -66,6 +66,7 @@ fn a_row_names_its_page_and_shows_that_it_is_written() {
             name: String::new(),
             page: false,
             shown_id: None,
+            table: None,
         }],
         ..cell(BridgeCellKind::Links)
     };

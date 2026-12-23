@@ -10,6 +10,11 @@ pub(crate) fn random_bytes() -> Result<[u8; 16], Error> {
     Ok(bytes)
 }
 
+pub(crate) fn fresh() -> Result<String, Error> {
+    let bytes = random_bytes()?;
+    Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
+}
+
 pub(crate) fn taken() -> Error {
     Error::Refused("That id is already in use.".into())
 }
@@ -25,8 +30,7 @@ macro_rules! ids {
 
         impl $name {
             pub fn new() -> Result<Self, Error> {
-                let hex = random_bytes()?.iter().map(|byte| format!("{byte:02x}")).collect();
-                Ok(Self(hex))
+                fresh().map(Self)
             }
 
             #[allow(dead_code, reason = "Action identities are read back from headers")]

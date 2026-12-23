@@ -1,6 +1,6 @@
 use liquid_core::{
     Actor, BlockId, Cell, Created, Dependent, Error, FieldId, FieldKind, Filter, Match, Mutation,
-    Origin, Permission, Place, Request, RowId, TabSetup, ViewId, ViewRow,
+    Origin, Permission, Place, Request, RowId, TabSetup, Template, ViewId, ViewRow,
 };
 
 use crate::common::*;
@@ -22,6 +22,7 @@ pub(crate) fn move_row(desk: &mut Desk, from: ViewRow, place: Place<ViewRow>) {
         place,
         group: None,
         from: None,
+        sub: None,
     };
     apply(&mut desk.w, moved).unwrap();
 }
@@ -123,6 +124,7 @@ fn a_dropped_card_takes_the_columns_value_of_its_own_table() {
         place: Place::After(after),
         group: Some((field.clone(), Cell::Select(backlog.clone()))),
         from: None,
+        sub: None,
     };
     apply(&mut desk.w, drop).unwrap();
     let groups = desk.groups(&Permission::Owner, &all(), &status);
@@ -192,6 +194,7 @@ fn writing_through_a_view_needs_the_rows_own_table() {
             place: Place::First,
             group: None,
             from: None,
+            sub: None,
         },
         Mutation::AddColumn {
             page: desk.page.clone(),
@@ -514,6 +517,7 @@ fn an_automation_runs_for_a_row_added_and_moved_through_a_view() {
             Cell::Select(desk.requests.values[1].clone()),
         )),
         from: None,
+        sub: None,
     };
     apply(&mut desk.w, drop).unwrap();
     assert_eq!(customer_of(&mut desk), Some(Cell::Text("Moved".into())));
@@ -645,6 +649,7 @@ fn a_view_writes_only_into_its_own_tables() {
         place,
         group: (row.table == ideas).then(|| cell.clone()),
         from: None,
+        sub: None,
     };
     let outside = at(&ideas, &idea);
     let inside = at(&desk.tickets.id, &desk.tickets.rows[0]);
@@ -717,4 +722,30 @@ fn moved_rows_of_several_tables_keep_their_order_when_a_filter_hides_a_row_betwe
         ..all()
     };
     assert_eq!(desk.names(&filtered), ["Someday", "Dark mode", "Refund"]);
+}
+
+#[test]
+fn an_agents_change_in_any_table_of_a_view_is_marked_on_its_page() {
+    let mut desk = Desk::new();
+    let agent = scribe(&mut desk.w, Template::CanManage);
+    let (page, requests) = (desk.page.clone(), desk.requests.id.clone());
+    let change = Mutation::SetCell {
+        block: requests.clone(),
+        row: desk.requests.rows[1].clone(),
+        field: desk.requests.title.clone(),
+        value: Cell::Text("Refund now".into()),
+    };
+    act(&mut desk, &agent, change).unwrap();
+    let [pending] = desk.w.to_review().unwrap().try_into().unwrap();
+    assert_eq!(pending.pages, std::slice::from_ref(&page));
+    let marks = desk.w.review_marks(&page).unwrap();
+    assert_eq!(
+        marks.cells,
+        [(
+            requests,
+            desk.requests.rows[1].clone(),
+            desk.requests.title.clone(),
+            pending.action
+        )]
+    );
 }

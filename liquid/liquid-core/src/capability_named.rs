@@ -26,7 +26,7 @@ impl Named {
     ) -> Result<ObjId, Error> {
         let kind = fields.iter().find(|(key, _)| *key == KIND);
         self.check(doc, name, kind.map(|(_, kind)| *kind), None)?;
-        let map = model::ensure_map(doc, self.map)?;
+        let map = model::top(doc, self.map)?;
         if doc.get(&map, id)?.is_some() {
             return Err(taken());
         }

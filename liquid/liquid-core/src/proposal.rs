@@ -1,5 +1,6 @@
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjId, ROOT};
+use liquid_channel::MAX_CHANGE_BYTES;
 use serde::{Deserialize, Serialize};
 
 use crate::agent::{scope_of, sensitive_kind};
@@ -13,11 +14,11 @@ use crate::workspace::Written;
 use crate::workspace_commit::Turn;
 use crate::{
     Action, ActionId, Actor, Applied, AreaId, BlockId, Capability, Changed, Created, Document,
-    Error, Mutation, Operation, Origin, PageId, Permission, Place, ProposalId, RowId, Sensitive,
-    Workspace,
+    Error, Limit, Mutation, Operation, Origin, PageId, Permission, Place, ProposalId, RowId,
+    Sensitive, Workspace,
 };
 
-const PROPOSALS: &str = "proposals";
+pub(crate) const PROPOSALS: &str = "proposals";
 const ACTOR: &str = "actor";
 const AT: &str = "at";
 const DESCRIPTION: &str = "description";
@@ -111,7 +112,7 @@ fn read(doc: &AutoCommit) -> Vec<Proposal> {
 }
 
 fn put(doc: &mut AutoCommit, proposal: &Proposal) -> Result<(), Error> {
-    let map = model::ensure_map(doc, PROPOSALS)?;
+    let map = model::top(doc, PROPOSALS)?;
     let held = model::sorted_in(doc, &map);
     if held.len() >= MAX_PROPOSALS {
         return Err(Error::TooMany);
@@ -257,6 +258,14 @@ impl<S: Store> Workspace<S> {
         permission: Permission,
         mutation: Mutation,
     ) -> Result<Applied, Error> {
+        if let Mutation::ImportMarkdown { files, .. } = &mutation
+            && files.iter().map(|file| file.text.len()).sum::<usize>() > MAX_CHANGE_BYTES
+        {
+            return Err(Error::Limit(Limit {
+                name: "MAX_CHANGE_BYTES",
+                value: MAX_CHANGE_BYTES,
+            }));
+        }
         self.propose_staged(actor, origin, permission, vec![Staged::of(mutation)], None)
     }
 

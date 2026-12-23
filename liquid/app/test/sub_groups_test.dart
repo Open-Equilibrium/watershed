@@ -1,0 +1,376 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/rust/api/database.dart';
+import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/workspace/cell_values.dart';
+import 'package:liquid/src/workspace/table_groups.dart';
+import 'package:liquid/src/workspace/workspace_state.dart';
+
+import 'core_kit.dart';
+import 'focus_kit.dart';
+
+const _name = BridgeField(
+  id: 'name',
+  name: 'Name',
+  kind: .text,
+  options: [],
+  formula: '',
+);
+
+const _status = BridgeField(
+  id: 'status',
+  name: 'Status',
+  kind: .select,
+  options: [
+    BridgeOption(id: 'backlog', name: 'Backlog', color: 0),
+    BridgeOption(id: 'doing', name: 'In progress', color: 1),
+    BridgeOption(id: 'done', name: 'Done', color: 2),
+  ],
+  formula: '',
+);
+
+const _epic = BridgeField(
+  id: 'epic',
+  name: 'Epic',
+  kind: .link,
+  link: 'epics',
+  options: [],
+  formula: '',
+);
+
+BridgeRow _row(String id, String name, [Map<String, BridgeCell>? cells]) =>
+    BridgeRow(
+      id: id,
+      cells: [
+        BridgeFieldCell(field: 'name', value: textValue(.text, name)),
+        for (final MapEntry(:key, :value) in (cells ?? const {}).entries)
+          BridgeFieldCell(field: key, value: value),
+      ],
+      computed: const [],
+    );
+
+BridgeCell _links(List<String> rows) => BridgeCell(
+  kind: .links,
+  number: 0,
+  checked: false,
+  files: const [],
+  links: [for (final row in rows) BridgeLinkedRow(id: row, name: '')],
+);
+
+BridgeRow _ticket(String id, String name, String status, [String? epic]) =>
+    _row(id, name, {
+      'status': textValue(.select, status),
+      if (epic != null) 'epic': _links([epic]),
+    });
+
+final _epics = [_row('import', 'Import'), _row('login', 'Sign-in')];
+
+final _tickets = [
+  _ticket('csv', 'CSV breaks', 'doing', 'import'),
+  _ticket('sso', 'Single sign-on', 'doing', 'login'),
+  _ticket('xlsx', 'Export xlsx', 'backlog', 'import'),
+  _ticket('icon', 'Broken icon', 'backlog'),
+];
+
+BridgeGroup _group(BridgeCell value, int count) => BridgeGroup(
+  value: value,
+  count: count,
+  again: 0,
+  spread: 0,
+  rows: const [],
+  totals: const [],
+);
+
+void main() {
+  final kit = CoreKit();
+
+  BridgeView view() =>
+      kit.core.viewsOf(kit.page).firstWhere((view) => view.kind == .database);
+
+  Future<void> set(
+    WidgetTester tester,
+    BridgeMutationKind kind, {
+    String? field,
+    BridgeLayout layout = .table,
+    List<BridgeSort> sorts = const [],
+  }) async {
+    await kit.workspace.apply(
+      mutation(
+        kind,
+        page: kit.page,
+        view: view().id,
+        tab: view().tabs.first.id,
+        field: field,
+        layout: layout,
+        sorts: sorts,
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> show(
+    WidgetTester tester, {
+    BridgeLayout layout = .board,
+    String group = 'status',
+    String? sub = 'epic',
+    List<BridgeRow>? rows,
+  }) async {
+    await kit.show(tester, [
+      TablePart(_epics, name: 'Epics', hidden: 'epics', fields: const [_name]),
+      TablePart(rows ?? _tickets, fields: const [_name, _status, _epic]),
+    ]);
+    if (layout != .table) await set(tester, .setTabLayout, layout: layout);
+    await set(tester, .setTabGroup, field: kit.id(group));
+    if (sub != null) await set(tester, .setTabSubGroup, field: kit.id(sub));
+  }
+
+  Finder lane(String name) => find.ancestor(
+    of: inside(find.byKey(const Key('lane header')), find.text(name)),
+    matching: find.byKey(const Key('board lane')),
+  );
+  Finder cellAt(String name, int column) =>
+      inside(lane(name), find.byKey(const Key('board cell'))).at(column);
+  Finder head(String name) => find.ancestor(
+    of: find.text(name),
+    matching: find.byKey(const Key('column header')),
+  );
+  Finder card(String name) => find.ancestor(
+    of: find.text(name),
+    matching: find.byKey(const Key('board card')),
+  );
+
+  Future<void> drag(WidgetTester tester, Finder from, Finder to) async {
+    await tester.timedDrag(
+      from,
+      tester.getCenter(to) - tester.getCenter(from),
+      const Duration(milliseconds: 400),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> openMenu(WidgetTester tester, String column) => tap(
+    tester,
+    inside(head(column), find.byKey(const Key('board column menu'))),
+  );
+
+  Future<void> limit(WidgetTester tester, String column, String rows) async {
+    await openMenu(tester, column);
+    await typeInto(tester, find.byKey(const Key('column limit')), rows);
+    await tester.testTextInput.receiveAction(.done);
+    await tester.pumpAndSettle();
+  }
+
+  bool holds(WidgetTester tester, Finder cell, Finder card) =>
+      tester.getRect(cell).contains(tester.getCenter(card));
+
+  BridgeRow stored(String ticket) => kit.core
+      .now(
+        (bridge) =>
+            bridge.query(query: query(.rows, block: view().block, limit: 50)),
+      )
+      .rows
+      .firstWhere((row) => row.id == kit.id(ticket));
+
+  List<String> valuesOf(String ticket, String field) => [
+    for (final cell in stored(ticket).cells)
+      if (cell.field == kit.id(field)) ...heldValues(cell.value),
+  ];
+
+  testWidgets('a Sub-group splits the columns by the rows a field links to, '
+      'and one folds', (tester) async {
+    await show(tester);
+    expect(
+      tester.getTopLeft(lane('Import')).dy,
+      lessThan(tester.getTopLeft(lane('Sign-in')).dy),
+    );
+    expect(
+      tester.getTopLeft(lane('Sign-in')).dy,
+      lessThan(tester.getTopLeft(lane('No Epic')).dy),
+    );
+    expect(holds(tester, cellAt('Import', 0), card('Export xlsx')), isTrue);
+    expect(holds(tester, cellAt('Import', 1), card('CSV breaks')), isTrue);
+    expect(holds(tester, cellAt('Sign-in', 1), card('Single sign-on')), isTrue);
+    expectOne(inside(head('In progress'), find.text('2')));
+    await tap(tester, find.text('Import'));
+    expectNone(find.text('CSV breaks'));
+    expectOne(find.text('Single sign-on'));
+    expect(
+      view().tabs.first.subFolded.single.links.single.id,
+      kit.id('import'),
+    );
+    await tap(tester, find.text('Import'));
+    expectOne(find.text('CSV breaks'));
+  });
+
+  testWidgets('a drop in another Sub-group and column changes both fields in '
+      'one step', (tester) async {
+    await show(tester);
+    await drag(tester, card('CSV breaks'), cellAt('Sign-in', 2));
+    expect(valuesOf('csv', 'status'), [kit.id('done')]);
+    expect(valuesOf('csv', 'epic'), [kit.id('login')]);
+    expect(holds(tester, cellAt('Sign-in', 2), card('CSV breaks')), isTrue);
+    await undo(tester);
+    expect(valuesOf('csv', 'status'), [kit.id('doing')]);
+    expect(valuesOf('csv', 'epic'), [kit.id('import')]);
+  });
+
+  testWidgets('a new card takes the column and the Sub-group it is added in', (
+    tester,
+  ) async {
+    await show(tester);
+    final empty = tester.getRect(cellAt('Sign-in', 2));
+    final add = find
+        .text('New')
+        .evaluate()
+        .map((found) => find.byElementPredicate((each) => each == found))
+        .firstWhere((found) => empty.contains(tester.getCenter(found)));
+    await tap(tester, add);
+    final added = kit.core
+        .now(
+          (bridge) =>
+              bridge.query(query: query(.rows, block: view().block, limit: 50)),
+        )
+        .rows
+        .last;
+    expect([
+      for (final cell in added.cells) ...heldValues(cell.value),
+    ], unorderedEquals([kit.id('done'), kit.id('login')]));
+  });
+
+  testWidgets('a limit stands beside the count, warns when it is passed and '
+      'never refuses a card', (tester) async {
+    await show(tester, sub: null);
+    await limit(tester, 'In progress', '2');
+    expectOne(inside(head('In progress'), find.text('2 / 2')));
+    expectNone(find.byTooltip('Over the limit'));
+
+    final gesture = await tester.startGesture(
+      tester.getCenter(card('Broken icon')),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    await gesture.moveBy(const Offset(20, 0));
+    await gesture.moveTo(tester.getCenter(card('CSV breaks')));
+    await tester.pump();
+    expectOne(inside(head('In progress'), find.text('3 / 2')));
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(valuesOf('icon', 'status'), [kit.id('doing')]);
+    expectOne(inside(head('In progress'), find.text('3 / 2')));
+    expectOne(find.byTooltip('Over the limit'));
+
+    await tap(tester, find.byKey(const Key('table search')));
+    await typeInto(tester, find.byKey(const Key('table search field')), 'CSV');
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pumpAndSettle();
+    expectNone(find.text('Broken icon'));
+    expectOne(inside(head('In progress'), find.text('3 / 2')));
+
+    await limit(tester, 'In progress', '');
+    expect(view().tabs.first.limits, isEmpty);
+    expectNone(find.byTooltip('Over the limit'));
+  });
+
+  testWidgets('a column is renamed in place, hidden and shown again', (
+    tester,
+  ) async {
+    await show(tester);
+    await openMenu(tester, 'In progress');
+    await tap(tester, find.text('Rename'));
+    await typeInto(tester, find.byKey(const Key('column name')), 'Doing');
+    await key(tester, .enter);
+    expectOne(head('Doing'));
+    await openMenu(tester, 'Doing');
+    await tap(tester, find.text('Hide column'));
+    expectNone(head('Doing'));
+    expectNone(find.text('CSV breaks'));
+    expect(holds(tester, cellAt('Import', 0), card('Export xlsx')), isTrue);
+    await tap(tester, find.byTooltip('Show column'));
+    expectOne(head('Doing'));
+    expectOne(find.text('CSV breaks'));
+  });
+
+  testWidgets('a Board without a chosen Group hides a column too', (
+    tester,
+  ) async {
+    await kit.show(tester, [
+      TablePart(_tickets.sublist(3), fields: const [_name, _status]),
+    ]);
+    await set(tester, .setTabLayout, layout: .board);
+    expect(view().tabs.first.group, isNull);
+    await openMenu(tester, 'Backlog');
+    await tap(tester, find.text('Hide column'));
+    expectNone(find.text('Broken icon'));
+  });
+
+  testWidgets('a Board groups by the rows a field links to, and a card goes '
+      'back to none', (tester) async {
+    await show(tester, group: 'epic', sub: null);
+    expectOne(head('Import'));
+    await drag(tester, card('Single sign-on'), card('Broken icon'));
+    expect(valuesOf('sso', 'epic'), isEmpty);
+    await drag(tester, card('Broken icon'), card('CSV breaks'));
+    expect(valuesOf('icon', 'epic'), [kit.id('import')]);
+  });
+
+  testWidgets('a Table nests the Sub-group in each group, and a row dropped '
+      'on one takes both values', (tester) async {
+    await show(tester, layout: .table);
+    final heads = find.byKey(const Key('group header'));
+    final subs = find.byKey(const Key('sub-group header'));
+    expectOne(inside(heads, find.text('Backlog')));
+    expectOne(inside(heads, find.text('In progress')));
+    expect(subs, findsNWidgets(4));
+    final grip = find.byKey(const Key('row menu button'));
+    final mouse = await tester.createGesture(kind: .mouse);
+    await mouse.addPointer(location: const Offset(1300, 850));
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(tester.getCenter(find.text('Broken icon')));
+    await tester.pumpAndSettle();
+    await drag(tester, grip, subs.last);
+    expect(valuesOf('icon', 'status'), [kit.id('doing')]);
+    expect(valuesOf('icon', 'epic'), [kit.id('login')]);
+
+    await tap(tester, inside(subs.last, find.byKey(const Key('fold group'))));
+    expectNone(find.text('Single sign-on'));
+    expectOne(find.text('CSV breaks'));
+  });
+
+  test('the lines of nested groups know their rows both ways', () {
+    final lanes = ['a', 'b'].map((name) => textValue(.text, name)).toList();
+    final lines = GroupLines(
+      [_group(checkedValue(false), 3), _group(checkedValue(true), 2)],
+      (_) => false,
+      subtotals: true,
+      subs: [
+        BridgeSubGroup(
+          group: _group(lanes[0], 3),
+          cells: const [
+            BridgeSubCell(at: 0, count: 2, rows: []),
+            BridgeSubCell(at: 1, count: 1, rows: []),
+          ],
+        ),
+        BridgeSubGroup(
+          group: _group(lanes[1], 2),
+          cells: const [
+            BridgeSubCell(at: 0, count: 1, rows: []),
+            BridgeSubCell(at: 1, count: 1, rows: []),
+          ],
+        ),
+      ],
+      subFolded: (value) => value == lanes[1],
+    );
+    expect((lines.rowCount, lines.lineCount, lines.total), (3, 11, 5));
+    expect(
+      [for (var row = 0; row < 3; row++) lines.at(lines.lineOf(row)).row],
+      [0, 1, 2],
+    );
+    expect(lines.groupOf(2)?.group.value.checked, isTrue);
+    expect(lines.at(4).head?.sub?.group.value, lanes[1]);
+    expect(lines.at(4).head?.count, 1);
+    expect(lines.at(5).subtotal, 0);
+    expect(
+      [for (final part in lines.within(1, 9)) (part.start, part.count)],
+      [(1, 1), (0, 1)],
+    );
+  });
+}

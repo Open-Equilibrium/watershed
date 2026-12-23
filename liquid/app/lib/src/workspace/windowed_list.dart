@@ -61,6 +61,17 @@ class WindowedList<T, H>(
     return null;
   }
 
+  Future<int?> find(bool Function(T item) test) async {
+    if (indexWhere(test) case final at?) return at;
+    for (var start = 0; !_disposed; start += windowItems) {
+      final (count, _, items) = await _query(start, windowItems);
+      final at = items.indexWhere(test);
+      if (at >= 0) return start + at;
+      if (start + windowItems >= count) break;
+    }
+    return null;
+  }
+
   Future<T?> load(int index) async {
     if (index < 0) return null;
     final chunk = index ~/ windowItems;

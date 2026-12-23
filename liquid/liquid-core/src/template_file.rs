@@ -6,8 +6,9 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use crate::model::{self, BLOCKS, TITLE, VIEWS};
+use crate::model::{self, TITLE, VIEWS};
 use crate::order::Order;
+use crate::root_map;
 use crate::template::{AutomationPart, Definition, PagePart, TablePart};
 use crate::{
     AreaId, AutomationSetup, BlockId, BlockKind, Cell, ChartSetup, ChartSource, Error, FieldId,
@@ -227,8 +228,7 @@ impl TemplateFile {
         given: &Given,
         tables: &[TablePart],
     ) -> Result<AutoCommit, Error> {
-        let mut doc = model::document(device);
-        model::create_maps(&mut doc, &[BLOCKS, VIEWS])?;
+        let mut doc = root_map::document(root_map::PAGE, device);
         let mut order = Order::read(&doc);
         let mut last = None;
         for view in &self.views {
@@ -252,6 +252,9 @@ impl TemplateFile {
             let entry = model::live(&doc, VIEWS, id.as_str()).ok_or(Error::NotFound)?;
             if !view.title.is_empty() {
                 doc.put(&entry, TITLE, view.title.as_str())?;
+            }
+            if view.table.is_some() {
+                tab::begin(&mut doc, &entry)?;
             }
             for setup in &view.tabs {
                 let table = tables.iter().find(|part| part.id == block);
@@ -301,8 +304,7 @@ impl FileTable {
     fn start(&self, device: &ActorId, given: &mut Given) -> Result<TablePart, Error> {
         let id = BlockId::new()?;
         given.set(self.id.clone(), Named::Table, id.as_str())?;
-        let mut doc = model::document(device);
-        model::create_maps(&mut doc, &[BLOCKS, VIEWS])?;
+        let mut doc = root_map::document(root_map::TABLE, device);
         database::create(&mut doc, &id)?;
         for (at, field) in self.fields.iter().enumerate() {
             let made = match at {

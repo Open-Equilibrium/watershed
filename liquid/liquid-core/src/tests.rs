@@ -3,8 +3,8 @@ use automerge::{AutoCommit, ROOT, ReadDoc};
 
 use crate::{
     Action, ActionId, Actor, AgentProfileId, Applied, AreaId, AttachmentId, BlockId, BlockKind,
-    Commit, Created, Document, Error, FieldKind, Found, Layout, MemoryStore, Mutation, Origin,
-    PageId, Permission, PersonId, Place, Purge, Request, Store, ViewId, Workspace,
+    Commit, Created, Document, Error, FieldId, FieldKind, Found, Layout, MemoryStore, Mutation,
+    Origin, PageId, Permission, PersonId, Place, Purge, Request, Store, ViewId, Workspace,
 };
 use crate::{Allows, Grant, MAX_GRANTS, RoleId, RoleSetup, Sensitive, Target, Template};
 
@@ -18,6 +18,10 @@ fn apply<S: Store>(workspace: &mut Workspace<S>, mutation: Mutation) -> Result<A
 
 fn created<S: Store>(workspace: &mut Workspace<S>, mutation: Mutation) -> Created {
     apply(workspace, mutation).unwrap().created.unwrap()
+}
+
+fn new_page_document() -> AutoCommit {
+    crate::root_map::document(crate::root_map::PAGE, &automerge::ActorId::random())
 }
 
 fn new_page<S: Store>(workspace: &mut Workspace<S>) -> (AreaId, PageId) {
@@ -75,8 +79,20 @@ fn text_of<S: Store>(
     Some(lines.join("\n"))
 }
 
+#[path = "../tests/common/before.rs"]
+mod before;
+mod commands;
+mod growing_markdown;
+mod history_entries;
+mod review_marks;
+mod root_map;
+mod search;
 mod start;
+mod table_index;
+mod table_reads;
 mod template;
+mod tidy;
+mod wander;
 
 #[derive(Default)]
 struct Flaky {
@@ -94,6 +110,8 @@ struct Flaky {
     actions_read: usize,
     actions_found: Vec<ActionId>,
     chunk_reads: usize,
+    texts_read: usize,
+    crowd: Option<(usize, BlockId)>,
 }
 
 impl Flaky {
@@ -138,6 +156,25 @@ impl Store for Flaky {
         self.inner.migrate(writes)
     }
 
+    fn replace(
+        &mut self,
+        document: &Document,
+        chunks: &[Vec<u8>],
+        snapshot: Vec<u8>,
+    ) -> Result<bool, Error> {
+        self.write()?;
+        self.inner.replace(document, chunks, snapshot)
+    }
+
+    fn loose(&mut self) -> Result<Vec<Document>, Error> {
+        self.inner.loose()
+    }
+
+    fn tidy(&mut self) -> Result<bool, Error> {
+        self.write()?;
+        self.inner.tidy()
+    }
+
     fn history(&mut self, before: Option<&ActionId>, limit: usize) -> Result<Vec<Action>, Error> {
         let read = self.inner.history(before, limit)?;
         self.actions_read += read.len();
@@ -149,8 +186,20 @@ impl Store for Flaky {
         self.inner.action(id)
     }
 
-    fn reviews(&mut self) -> Result<Vec<Action>, Error> {
-        self.inner.reviews()
+    fn actions(&mut self, ids: &[ActionId]) -> Result<Vec<Action>, Error> {
+        let read = self.inner.actions(ids)?;
+        self.actions_read += read.len();
+        Ok(read)
+    }
+
+    fn targeting(&mut self, ids: &[ActionId]) -> Result<Vec<Action>, Error> {
+        let read = self.inner.targeting(ids)?;
+        self.actions_read += read.len();
+        Ok(read)
+    }
+
+    fn review_ids(&mut self) -> Result<Vec<ActionId>, Error> {
+        self.inner.review_ids()
     }
 
     fn history_of(
@@ -297,13 +346,40 @@ impl Store for Flaky {
         self.inner.text_entries()
     }
 
-    fn search(
+    fn matched(
         &mut self,
         words: &[String],
-        found: crate::Found,
+        found: Found,
         limit: usize,
-    ) -> Result<Vec<crate::Hit>, Error> {
-        self.inner.search(words, found, limit)
+    ) -> Result<Vec<crate::IndexMatch>, Error> {
+        self.inner.matched(words, found, limit)
+    }
+
+    fn every_match(
+        &mut self,
+        words: &[String],
+        found: Found,
+    ) -> Result<Vec<crate::IndexMatch>, Error> {
+        let mut hits = Vec::new();
+        if let Some((many, table)) = &self.crowd {
+            hits.extend((0..*many).map(|at| crate::IndexMatch {
+                id: format!("{at:032x}"),
+                page: PageId::parse(&format!("{at:032x}")),
+                table: Some(table.clone()),
+            }));
+        }
+        hits.extend(self.inner.every_match(words, found)?);
+        Ok(hits)
+    }
+
+    fn matched_text(
+        &mut self,
+        words: &[String],
+        found: Found,
+        id: &str,
+    ) -> Result<Option<String>, Error> {
+        self.texts_read += 1;
+        self.inner.matched_text(words, found, id)
     }
 }
 
@@ -724,8 +800,7 @@ fn leave_one_slot(doc: &mut AutoCommit, map: &automerge::ObjId, limit: usize) {
 #[test]
 fn fields_and_options_are_bounded_and_removal_frees_capacity() {
     use crate::{database, model};
-    let doc = &mut AutoCommit::new();
-    model::create_maps(doc, &[model::BLOCKS]).unwrap();
+    let doc = &mut new_page_document();
     let table = BlockId::new().unwrap();
     database::create(doc, &table).unwrap();
     let entry = model::live(doc, model::BLOCKS, table.as_str()).unwrap();
@@ -755,8 +830,7 @@ fn fields_and_options_are_bounded_and_removal_frees_capacity() {
 #[test]
 fn calculation_lines_stop_at_capacity() {
     use crate::{calculation, model};
-    let doc = &mut AutoCommit::new();
-    model::create_maps(doc, &[model::BLOCKS]).unwrap();
+    let doc = &mut new_page_document();
     let report = BlockId::new().unwrap();
     calculation::create(doc, &report).unwrap();
     let entry = model::live(doc, model::BLOCKS, report.as_str()).unwrap();
@@ -780,19 +854,17 @@ fn annotation_limits_apply_per_page_per_document_and_per_read() {
         Content, MAX_BOARD_POINTS, MAX_DOC_PAGES, MAX_DRAWING_POINTS, MAX_ELEMENTS, MAX_POINTS,
         drawing, model,
     };
-    let doc = &mut AutoCommit::new();
-    model::create_maps(doc, &[model::BLOCKS]).unwrap();
+    let doc = &mut new_page_document();
     let media = |doc: &mut AutoCommit| {
         let id = BlockId::new().unwrap();
         let entry =
             model::insert(doc, model::BLOCKS, id.as_str(), &[(model::KIND, "media")]).unwrap();
+        drawing::begin(doc, &entry).unwrap();
         (id, entry)
     };
     let line = |page, points| stroke(page, points, |at| [at as f32, 1.0, 0.5]);
     let (pdf, entry) = media(doc);
-    let elements = doc
-        .put_object(&entry, "elements", automerge::ObjType::Map)
-        .unwrap();
+    let elements = model::child(doc, &entry, "elements").unwrap();
     leave_one_slot(doc, &elements, MAX_ELEMENTS);
     let add = |doc: &mut AutoCommit, block: &BlockId, element| {
         drawing::edit(doc, block, &[element], &[], &[])
@@ -1109,63 +1181,112 @@ fn a_replica_in_the_old_source_layout_moves_each_source_into_its_own_document_on
     assert_eq!(store.index_version().unwrap(), crate::INDEX_VERSION);
 }
 
+fn new_table<S: Store>(workspace: &mut Workspace<S>, area: &AreaId, name: &str) -> BlockId {
+    let create = Mutation::CreateTable {
+        id: None,
+        area: area.clone(),
+        name: name.into(),
+    };
+    let Created::Table(table) = created(workspace, create) else {
+        panic!("a Table")
+    };
+    table
+}
+
+fn linked_table<S: Store>(
+    workspace: &mut Workspace<S>,
+    area: &AreaId,
+    name: &str,
+    target: &BlockId,
+) -> (BlockId, FieldId) {
+    let table = new_table(workspace, area, name);
+    let add = Mutation::AddField {
+        block: table.clone(),
+        place: Place::Last,
+        name: "Place".into(),
+        kind: FieldKind::Link,
+    };
+    let Created::Field(field) = created(workspace, add) else {
+        panic!("a Field")
+    };
+    let link = Mutation::SetFieldLink {
+        block: table.clone(),
+        field: field.clone(),
+        table: Some(target.clone()),
+    };
+    apply(workspace, link).unwrap();
+    (table, field)
+}
+
+fn with_links_from_before(mut store: MemoryStore, target: &BlockId) -> MemoryStore {
+    let bytes = store.chunks(&Document::Workspace).unwrap().concat();
+    let old = before::from_before(&bytes, &["links"]);
+    let mut doc = crate::model::load(&old, &automerge::ActorId::random()).unwrap();
+    let linkers = doc
+        .put_object(ROOT, "linkers", automerge::ObjType::Map)
+        .unwrap();
+    doc.put_object(&linkers, target.as_str(), automerge::ObjType::Map)
+        .unwrap();
+    let write = crate::Write::Replace {
+        document: Document::Workspace,
+        snapshot: doc.save(),
+    };
+    store.migrate(&[write]).unwrap();
+    store.index(&[], Some(0)).unwrap();
+    store
+}
+
 #[test]
 fn a_workspace_from_before_the_link_list_gets_it_when_migrated() {
     let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
     let (area, _) = new_page(&mut workspace);
-    let Created::Table(places) = created(
-        &mut workspace,
-        Mutation::CreateTable {
-            id: None,
-            area: area.clone(),
-            name: "Places".into(),
-        },
-    ) else {
-        panic!("a Table")
-    };
-    let Created::Table(trips) = created(
-        &mut workspace,
-        Mutation::CreateTable {
-            id: None,
-            area,
-            name: "Trips".into(),
-        },
-    ) else {
-        panic!("a Table")
-    };
-    let Created::Field(link) = created(
-        &mut workspace,
-        Mutation::AddField {
-            block: trips.clone(),
-            place: Place::Last,
-            name: "Place".into(),
-            kind: FieldKind::Link,
-        },
-    ) else {
-        panic!("a Field")
-    };
-    apply(
-        &mut workspace,
-        Mutation::SetFieldLink {
-            block: trips.clone(),
-            field: link,
-            table: Some(places.clone()),
-        },
-    )
-    .unwrap();
+    let places = new_table(&mut workspace, &area, "Places");
+    let (trips, _) = linked_table(&mut workspace, &area, "Trips", &places);
     assert_eq!(
         workspace.link_dependents(&places).unwrap(),
         vec![trips.clone()]
     );
 
-    workspace
-        .doc(&Document::Workspace)
-        .unwrap()
-        .delete(ROOT, "linkers")
-        .unwrap();
-    assert!(workspace.link_dependents(&places).unwrap().is_empty());
-    workspace.migrate_links().unwrap();
+    let store = with_links_from_before(workspace.into_store(), &places);
+    let mut workspace = Workspace::open(store).unwrap();
     assert_eq!(workspace.link_dependents(&places).unwrap(), [trips]);
+    let doc = workspace.doc(&Document::Workspace).unwrap();
+    assert!(doc.get(ROOT, "linkers").unwrap().is_none());
+}
+
+#[test]
+fn an_unfinished_link_list_is_finished_by_a_later_open() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (area, _) = new_page(&mut workspace);
+    let places = new_table(&mut workspace, &area, "Places");
+    let (trips, _) = linked_table(&mut workspace, &area, "Trips", &places);
+    let (notes, _) = linked_table(&mut workspace, &area, "Notes", &places);
+    let store = Flaky {
+        inner: with_links_from_before(workspace.into_store(), &places),
+        unreadable: Some(Document::Table(notes.clone())),
+        ..Flaky::default()
+    };
+    let mut workspace = Workspace::open(store).unwrap();
+    assert_eq!(
+        workspace.link_dependents(&places).unwrap(),
+        std::slice::from_ref(&trips)
+    );
+    let role = Mutation::CreateRole {
+        setup: RoleSetup {
+            name: "Reviewer".into(),
+            grants: Vec::new(),
+            sensitive: Vec::new(),
+        },
+    };
+    apply(&mut workspace, role).unwrap();
+    let mut store = workspace.into_store();
+    store.unreadable = None;
+    let mut workspace = Workspace::open(store).unwrap();
+    let mut linked = workspace.link_dependents(&places).unwrap();
+    linked.sort_by(|a, b| a.as_str().cmp(b.as_str()));
+    let mut both = vec![trips, notes];
+    both.sort_by(|a, b| a.as_str().cmp(b.as_str()));
+    assert_eq!(linked, both);
 }
 
 fn legacy_heading_and_paragraph() -> (MemoryStore, PageId) {
@@ -1244,6 +1365,7 @@ fn text_that_only_an_absorbed_legacy_block_had_finds_the_section_once_until_remo
     let (mut legacy, page) = legacy_heading_and_paragraph();
     let indexed = |text: &str| IndexEntry {
         page: Some(page.clone()),
+        table: None,
         text: text.into(),
     };
     legacy
@@ -1306,6 +1428,7 @@ fn an_interrupted_section_migration_drops_the_absorbed_search_entries_on_the_nex
     let (mut legacy, page) = legacy_heading_and_paragraph();
     let indexed = |text: &str| IndexEntry {
         page: Some(page.clone()),
+        table: None,
         text: text.into(),
     };
     legacy
@@ -1377,6 +1500,7 @@ fn a_page_whose_database_cannot_migrate_does_not_keep_another_pages_absorbed_sea
                 id: "old-paragraph#0".into(),
                 entry: Some(IndexEntry {
                     page: Some(page.clone()),
+                    table: None,
                     text: "World".into(),
                 }),
             }],
@@ -1572,7 +1696,7 @@ fn a_database_block_from_before_tables_opens_as_a_table_view_with_its_rows() {
         sorts: Vec::new(),
         filters: Vec::new(),
         unit: GroupUnit::default(),
-        within: None,
+        within: Vec::new(),
         start: 0,
         limit: 10,
         search: None,
@@ -1798,7 +1922,7 @@ fn row_query() -> crate::RowQuery {
         sorts: Vec::new(),
         filters: Vec::new(),
         unit: crate::GroupUnit::default(),
-        within: None,
+        within: Vec::new(),
         start: 0,
         limit: 10,
         search: None,
@@ -3557,6 +3681,7 @@ fn varied() -> Varied {
             place: Place::Last,
             group: None,
             from: None,
+            sub: None,
         },
         Mutation::AddRow {
             block: costs.clone(),
@@ -3928,7 +4053,7 @@ fn the_newest_entries_are_read_without_the_whole_history() {
     }
     workspace.store.actions_read = 0;
     workspace.entries(&query(1)).unwrap();
-    assert_eq!(workspace.store.actions_read, 128);
+    assert_eq!(workspace.store.actions_read, 64);
 }
 
 #[test]
@@ -3972,7 +4097,7 @@ fn a_revert_is_named_after_the_change_it_reverted_however_old() {
             reverted.into()
         ]
     );
-    assert_eq!(workspace.store.actions_read, 128);
+    assert_eq!(workspace.store.actions_read, 66);
 }
 
 #[test]
@@ -4548,8 +4673,7 @@ fn numbers_from_a_reserve_merge_without_touching_the_rows_there_are() {
     use crate::numbering::{GIVEN, NUMBER, given, number_rows};
 
     let table = BlockId::stored("requests");
-    let mut desk = crate::model::document(&automerge::ActorId::random());
-    crate::model::create_maps(&mut desk, &[crate::model::BLOCKS]).unwrap();
+    let mut desk = new_page_document();
     database::create(&mut desk, &table).unwrap();
     let mut index = Index::read(&desk, &table).unwrap();
     let old = database::add_row(&mut desk, &mut index, &table, Place::Last).unwrap();
