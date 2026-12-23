@@ -1120,6 +1120,8 @@ impl Device {
             expected.sort_unstable();
         }
         assert_eq!(self.shown(), expected, "{told}");
+        let empty = self.t.found(Match::Empty).len();
+        assert_eq!(empty, usize::from(expected.is_empty()), "{told}");
     }
 
     fn undo(&mut self, before: Model, touched: HashSet<usize>) {
@@ -1585,7 +1587,15 @@ fn a_link_cell_whose_rows_are_all_gone_counts_as_empty_until_one_returns() {
     let [login, export] = [(); 2].map(|()| row(&mut t.w, &epics));
     t.labels = linked(&mut t, "Epic", &epics);
     let rows = t.rows.clone();
-    t.set(&rows[0], Links(vec![login.clone(), export])).unwrap();
+    t.set(&rows[0], Links(vec![login.clone(), export.clone()]))
+        .unwrap();
+    let set = Mutation::SetCell {
+        block: table.clone(),
+        row: rows[1].clone(),
+        field: t.labels.clone(),
+        value: Links(vec![export]),
+    };
+    let exported = apply(&mut t.w, set).unwrap().action;
     t.set(&rows[1], Links(vec![login.clone()])).unwrap();
     let view = t.w.views(&page, 0, 9).unwrap();
     let view = view.iter().find(|view| view.block == table).unwrap();
@@ -1617,7 +1627,12 @@ fn a_link_cell_whose_rows_are_all_gone_counts_as_empty_until_one_returns() {
     };
     let gone = apply(&mut t.w, gone).unwrap().action;
     agrees(&mut t, &[1, 2]);
-    t.w.revert(&owner(), &[gone]).unwrap();
+    t.w.revert(&owner(), std::slice::from_ref(&gone)).unwrap();
+    agrees(&mut t, &[2]);
+    t.w.undo(&owner()).unwrap().unwrap();
+    agrees(&mut t, &[1, 2]);
+    let linking = t.w.row_page(&table, &rows[1]).unwrap();
+    t.w.restore_fields(&owner(), &linking, &exported).unwrap();
     agrees(&mut t, &[2]);
 }
 
