@@ -2,7 +2,9 @@ use std::collections::HashSet;
 
 use automerge::marks::{ExpandMark, Mark};
 use automerge::transaction::Transactable;
-use automerge::{AutoCommit, ObjId, ObjType, ROOT, ReadDoc, ScalarValue, Span, Value, hydrate};
+use automerge::{
+    AutoCommit, ObjId, ObjType, ROOT, ReadDoc, ScalarValue, Span, Value, hydrate, iter::Spans,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
@@ -275,8 +277,12 @@ fn indent_at(doc: &AutoCommit, text: &ObjId, at: usize) -> Result<u64, Error> {
 }
 
 pub(crate) fn paragraphs(doc: &AutoCommit, text: &ObjId) -> Result<Vec<Paragraph>, Error> {
+    Ok(paragraphs_in(doc.spans(text)?))
+}
+
+pub(crate) fn paragraphs_in(spans: Spans) -> Vec<Paragraph> {
     let mut paragraphs: Vec<Paragraph> = Vec::new();
-    for span in doc.spans(text)? {
+    for span in spans {
         match span {
             Span::Block(map) => paragraphs.push(Paragraph {
                 id: scalar(&map, ID)
@@ -296,7 +302,7 @@ pub(crate) fn paragraphs(doc: &AutoCommit, text: &ObjId) -> Result<Vec<Paragraph
             }
         }
     }
-    Ok(paragraphs)
+    paragraphs
 }
 
 fn inside(doc: &AutoCommit, text: &ObjId, at: usize) -> bool {

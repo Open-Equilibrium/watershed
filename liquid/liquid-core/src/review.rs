@@ -3,17 +3,17 @@ use std::sync::Arc;
 
 use automerge::{AutoCommit, ChangeHash, ROOT, ReadDoc};
 
-use crate::model::{self, BLOCK, BLOCKS, DELETED, PAGES, TABLE, TEXT, VIEWS};
+use crate::database::{CELLS, FIELDS, OPTIONS, ROWS};
+use crate::model::{self, BLOCK, BLOCKS, DELETED, NAME, PAGES, SORT, TABLE, TEXT, VIEWS};
+use crate::review_text::TouchedIn;
 use crate::revision::Known;
 use crate::revision_changes::{object, paths};
-
-const ROWS: &str = "rows";
-const CELLS: &str = "cells";
 use crate::store::Store;
 use crate::values::field_of;
 use crate::workspace::Workspace;
 use crate::{
-    Action, ActionId, Actor, BlockId, Document, Error, FieldId, Operation, Origin, PageId, RowId,
+    Action, ActionId, Actor, BlockId, Document, Error, FieldId, Operation, OptionId, Origin,
+    PageId, RowId,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -39,6 +39,108 @@ pub struct ReviewMarks {
     pub rows: Vec<(BlockId, RowId, ActionId)>,
     pub cells: Vec<(BlockId, RowId, FieldId, ActionId)>,
     pub removed: Vec<(BlockId, ActionId)>,
+    pub fields: Vec<FieldMark>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct FieldMark {
+    pub table: BlockId,
+    pub field: FieldId,
+    pub option: Option<OptionId>,
+    pub action: ActionId,
+    pub added: bool,
+    pub renamed_from: Option<String>,
+}
+
+impl FieldMark {
+    pub(crate) fn path(&self) -> Vec<&str> {
+        let field = [BLOCKS, self.table.as_str(), FIELDS, self.field.as_str()];
+        let option = self.option.iter();
+        field
+            .into_iter()
+            .chain(option.flat_map(|option| [OPTIONS, option.as_str()]))
+            .collect()
+    }
+
+    pub(crate) fn is_live(&self, doc: &AutoCommit) -> bool {
+        object(doc, &self.path()).is_some()
+    }
+}
+
+impl ReviewMarks {
+    fn mark_field(&mut self, mark: FieldMark) {
+        let same = |known: &&mut FieldMark| {
+            known.table == mark.table && known.field == mark.field && known.option == mark.option
+        };
+        match self.fields.iter_mut().find(same) {
+            Some(known) => {
+                known.added |= mark.added;
+                known.renamed_from = mark.renamed_from.or(known.renamed_from.take());
+            }
+            None => self.fields.push(mark),
+        }
+    }
+}
+
+pub(crate) fn field_marks(
+    doc: &AutoCommit,
+    change: (&[ChangeHash], &ActionId),
+    paths: &[Vec<String>],
+) -> Vec<FieldMark> {
+    let paths: Vec<Vec<&str>> = paths
+        .iter()
+        .map(|path| path.iter().map(String::as_str).collect())
+        .collect();
+    let made: HashSet<&[&str]> = paths.iter().map(Vec::as_slice).collect();
+    let mut marks = ReviewMarks::default();
+    for path in &paths {
+        let inner = path.len() > 4 && made.contains(&path[..4]);
+        if matches!(path.as_slice(), [BLOCKS, _, FIELDS, _, ..])
+            && !made.contains(&path[..2])
+            && !inner
+        {
+            let mark = field_mark(doc, change, path);
+            mark.into_iter().for_each(|mark| marks.mark_field(mark));
+        }
+    }
+    marks.fields
+}
+
+fn field_mark(
+    doc: &AutoCommit,
+    (before, action): (&[ChangeHash], &ActionId),
+    path: &[&str],
+) -> Option<FieldMark> {
+    let [_, table, _, field, rest @ ..] = path else {
+        return None;
+    };
+    let (option, rest) = match rest {
+        [OPTIONS] => return None,
+        [OPTIONS, option, rest @ ..] => (Some(OptionId::stored(option)), rest),
+        rest => (None, rest),
+    };
+    if matches!(rest, [SORT] | [DELETED]) {
+        return None;
+    }
+    let old = match rest {
+        [NAME] => {
+            let steps = path[..path.len() - 1].iter();
+            let entry = steps.copied().try_fold(ROOT, |object, key| {
+                let (_, next) = doc.get_at(object, key, before).ok()??;
+                Some(next)
+            });
+            entry.and_then(|entry| doc.get_at(entry, NAME, before).ok()?)
+        }
+        _ => None,
+    };
+    Some(FieldMark {
+        table: BlockId::stored(table),
+        field: FieldId::stored(field),
+        option,
+        action: action.clone(),
+        added: rest.is_empty(),
+        renamed_from: old.and_then(|(name, _)| name.as_str().map(str::to_owned)),
+    })
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -56,6 +158,7 @@ enum Touch {
     Row(BlockId, RowId),
     Deleted(BlockId, RowId),
     Cell(BlockId, RowId, FieldId),
+    Field(FieldMark),
 }
 
 impl Touch {
@@ -83,10 +186,12 @@ impl Touch {
     }
 }
 
-fn touches(doc: &mut AutoCommit, document: &Document, hash: &ChangeHash) -> Vec<Touch> {
-    #[cfg(test)]
-    CHANGES_COMPARED.with(|count| count.set(count.get() + 1));
-    let (_, paths) = paths(doc, hash);
+fn touches(
+    doc: &AutoCommit,
+    document: &Document,
+    (change, action): (&Compared, &ActionId),
+) -> Vec<Touch> {
+    let Compared { before, paths } = change;
     let mut seen = HashSet::new();
     let mut found: Vec<Touch> = paths
         .iter()
@@ -97,6 +202,10 @@ fn touches(doc: &mut AutoCommit, document: &Document, hash: &ChangeHash) -> Vec<
         Touch::Cell(table, row, _) => !seen.contains(&Touch::Row(table.clone(), row.clone())),
         _ => true,
     });
+    if matches!(document, Document::Table(_)) {
+        let marks = field_marks(doc, (before, action), paths);
+        found.extend(marks.into_iter().map(Touch::Field));
+    }
     found
 }
 
@@ -105,10 +214,17 @@ thread_local! {
     pub(crate) static CHANGES_COMPARED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
+pub(crate) struct Compared {
+    pub(crate) before: Vec<ChangeHash>,
+    pub(crate) paths: Vec<Vec<String>>,
+}
+
 #[derive(Default)]
 pub(crate) struct Reviewed {
     actions: HashMap<ActionId, Arc<Action>>,
+    compared: HashMap<ChangeHash, Arc<Compared>>,
     touches: HashMap<ChangeHash, Arc<Vec<Touch>>>,
+    pub(crate) texts: HashMap<ChangeHash, Option<Arc<TouchedIn>>>,
     lines: HashMap<ChangeHash, u32>,
 }
 
@@ -121,7 +237,9 @@ impl Reviewed {
             .values()
             .flat_map(|action| action.changes.iter().map(|(_, hash)| hash))
             .collect();
+        self.compared.retain(|hash, _| changes.contains(hash));
         self.touches.retain(|hash, _| changes.contains(hash));
+        self.texts.retain(|hash, _| changes.contains(hash));
         self.lines.retain(|hash, _| changes.contains(hash));
     }
 }
@@ -199,7 +317,7 @@ pub fn reverting<E>(
 }
 
 impl<S: Store> Workspace<S> {
-    fn pending(&mut self) -> Result<Vec<Arc<Action>>, Error> {
+    pub(crate) fn pending(&mut self) -> Result<Vec<Arc<Action>>, Error> {
         let ids = self.store.review_ids()?;
         let mut unread = ids.clone();
         unread.retain(|id| !self.reviewed.actions.contains_key(id));
@@ -209,7 +327,9 @@ impl<S: Store> Workspace<S> {
                 .actions
                 .extend(read.map(|action| (action.id.clone(), Arc::new(action))));
         }
-        if self.reviewed.actions.len() > ids.len() {
+        let changes = self.reviewed.actions.values();
+        let changes: usize = changes.map(|action| action.changes.len()).sum();
+        if self.reviewed.actions.len() > ids.len() || self.reviewed.compared.len() > changes {
             self.reviewed.keep_only(&ids);
         }
         let actions = &self.reviewed.actions;
@@ -219,10 +339,26 @@ impl<S: Store> Workspace<S> {
             .collect())
     }
 
-    fn touched(
+    pub(crate) fn compared(
         &mut self,
         document: &Document,
         hash: &ChangeHash,
+    ) -> Result<Arc<Compared>, Error> {
+        if let Some(known) = self.reviewed.compared.get(hash) {
+            return Ok(known.clone());
+        }
+        #[cfg(test)]
+        CHANGES_COMPARED.with(|count| count.set(count.get() + 1));
+        let (before, paths) = paths(self.doc(document)?, hash);
+        let found = Arc::new(Compared { before, paths });
+        self.reviewed.compared.insert(*hash, found.clone());
+        Ok(found)
+    }
+
+    fn touched(
+        &mut self,
+        document: &Document,
+        (hash, action): (&ChangeHash, &ActionId),
     ) -> Result<Arc<Vec<Touch>>, Error> {
         let doc = self.doc(document)?;
         if doc.get_change_meta_by_hash(hash).is_none() {
@@ -231,7 +367,8 @@ impl<S: Store> Workspace<S> {
         if let Some(known) = self.reviewed.touches.get(hash) {
             return Ok(known.clone());
         }
-        let found = Arc::new(touches(self.doc(document)?, document, hash));
+        let change = self.compared(document, hash)?;
+        let found = Arc::new(touches(self.doc(document)?, document, (&change, action)));
         self.reviewed.touches.insert(*hash, found.clone());
         Ok(found)
     }
@@ -325,7 +462,7 @@ impl<S: Store> Workspace<S> {
                 if !documents.contains(document) {
                     continue;
                 }
-                let touched = self.touched(document, hash)?;
+                let touched = self.touched(document, (hash, &action.id))?;
                 let doc = self.doc(document)?;
                 for touch in touched.iter() {
                     let elsewhere = |row: &RowId| {
@@ -357,6 +494,11 @@ impl<S: Store> Workspace<S> {
                                 && seen.insert(Touch::Block(block.clone()))
                             {
                                 marks.blocks.push((block, id));
+                            }
+                        }
+                        Touch::Field(mark) => {
+                            if own.is_none() && mark.is_live(doc) {
+                                marks.mark_field(mark.clone());
                             }
                         }
                         Touch::Row(_, row) | Touch::Deleted(_, row) | Touch::Cell(_, row, _)

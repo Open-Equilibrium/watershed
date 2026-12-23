@@ -2,8 +2,8 @@ use std::collections::{HashMap, HashSet};
 
 use automerge::transaction::Transactable;
 use automerge::{
-    ActorId, AutoCommit, AutomergeError, LoadOptions, ObjId, ObjType, ROOT, ReadDoc, ScalarValue,
-    ScalarValueRef, TextEncoding, Value, ValueRef,
+    ActorId, AutoCommit, AutomergeError, ChangeHash, LoadOptions, ObjId, ObjType, ROOT, ReadDoc,
+    ScalarValue, ScalarValueRef, TextEncoding, Value, ValueRef,
 };
 
 use crate::{AreaId, AttachmentId, BlockId, Error, Media, PageId, Place, TextStyle, ViewId};
@@ -541,6 +541,26 @@ pub(crate) fn pages(doc: &AutoCommit) -> Vec<PageEntry> {
 pub(crate) fn section(doc: &AutoCommit, block: &str) -> Option<Vec<crate::Paragraph>> {
     let entry = of_kind(doc, block, BlockKind::Section)?;
     crate::section::paragraphs(doc, &child(doc, &entry, TEXT)?).ok()
+}
+
+pub(crate) fn section_at(
+    doc: &AutoCommit,
+    block: &str,
+    heads: &[ChangeHash],
+) -> Option<Vec<crate::Paragraph>> {
+    let child = |parent: &ObjId, key: &str| match doc.get_at(parent, key, heads).ok()?? {
+        (Value::Object(_), id) => Some(id),
+        _ => None,
+    };
+    let entry = child(&child(&ROOT, BLOCKS)?, block)?;
+    let (deleted, _) = doc.get_at(&entry, DELETED, heads).ok()??;
+    let (kind, _) = doc.get_at(&entry, KIND, heads).ok()??;
+    let is_section = BlockKind::of(kind.as_str()) == BlockKind::Section;
+    if deleted.as_bool() != Some(false) || !is_section {
+        return None;
+    }
+    let spans = doc.spans_at(child(&entry, TEXT)?, heads).ok()?;
+    Some(crate::section::paragraphs_in(spans))
 }
 
 pub(crate) fn section_object(doc: &AutoCommit, block: &str) -> Option<ObjId> {

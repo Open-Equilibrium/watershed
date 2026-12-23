@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use super::wander::Wander;
 use super::*;
 use crate::database::{CELLS, ROWS};
-use crate::model::{BLOCKS, DELETED, PAGES};
+use crate::model::{self, BLOCK, BLOCKS, DELETED, PAGES, TABLE, VIEWS};
 use crate::review::CHANGES_COMPARED;
 use crate::revision_changes::{object, paths};
 use crate::values::field_of;
@@ -58,6 +58,17 @@ fn computed(w: &mut Workspace<Flaky>, page: &PageId) -> Result<ReviewMarks, Erro
                         )) =>
                     {
                         marks.blocks.push((BlockId::stored(block), id.clone()));
+                    }
+                    (Document::Page(_), [VIEWS, view, ..]) => {
+                        let shown = model::live(doc, VIEWS, view).and_then(|entry| {
+                            model::string(doc, &entry, BLOCK)
+                                .or_else(|| model::string(doc, &entry, TABLE))
+                        });
+                        if let Some(block) = shown
+                            && seen.insert(("block", block.clone(), String::new(), String::new()))
+                        {
+                            marks.blocks.push((BlockId::stored(&block), id.clone()));
+                        }
                     }
                     (Document::Table(_), [BLOCKS, _, ROWS, row, ..])
                         if own.as_ref().is_some_and(|(table, own)| {
@@ -153,7 +164,9 @@ fn a_page_with_many_changes_to_review_compares_only_the_new_ones() {
         CHANGES_COMPARED.set(0);
         let rows = workspace.review_marks(&page).unwrap().rows.len();
         workspace.to_review().unwrap();
-        (rows, workspace.store.actions_read, CHANGES_COMPARED.get())
+        let actions_read = workspace.store.actions_read;
+        assert!(!workspace.changes_to_review(&page).unwrap().is_empty());
+        (rows, actions_read, CHANGES_COMPARED.get())
     };
     for _ in 0..30 {
         add(&mut workspace);

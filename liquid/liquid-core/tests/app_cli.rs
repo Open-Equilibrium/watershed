@@ -107,6 +107,11 @@ fn an_app_an_agent_adds_or_drafts_is_marked_on_its_page() {
     s.write("notes.ts", "export const x = 1;").unwrap();
     let drafted = latest(&mut s, &pages);
     assert_ne!(drafted, added);
+    let told = s.w.changes_to_review(&s.page.clone()).unwrap().remove(0);
+    let line = |line: &liquid_core::ChangeLine| (line.title.clone(), line.actions.clone());
+    let made = vec![added.clone(), drafted.clone()];
+    let lines: Vec<_> = told.lines.iter().map(line).collect();
+    assert_eq!(lines, [("Created an App".to_owned(), made)]);
 
     let area = s.w.areas().unwrap()[0].id.clone();
     let today = page(&mut s.w, &area, "Today");
@@ -123,6 +128,24 @@ fn an_app_an_agent_adds_or_drafts_is_marked_on_its_page() {
     s.w.keep(&owner(), &[added, drafted]).unwrap();
     assert!(s.w.to_review().unwrap().is_empty());
     assert!(s.w.review_marks(&s.page).unwrap().blocks.is_empty());
+}
+
+#[test]
+fn a_page_an_agent_made_takes_in_its_app_and_the_drafts_of_it() {
+    let mut s = Session::new();
+    let area = s.w.areas().unwrap()[0].id.to_string();
+    let run = |s: &mut Session, command: &str, args: Value| {
+        s.w.cli(s.actor.clone(), command, args).unwrap().0
+    };
+    let made = run(&mut s, "page new", json!({"area": area, "title": "Trips"}));
+    let page = PageId::parse(made["page"].as_str().unwrap()).unwrap();
+    let new = json!({"page": page.to_string(), "name": "Import"});
+    run(&mut s, "app new", new);
+    let draft = json!({"app": "Import", "path": "notes.ts", "text": "export const x = 1;"});
+    run(&mut s, "app draft write", draft);
+    let told = s.w.changes_to_review(&page).unwrap().remove(0);
+    let told: Vec<_> = told.lines.iter().map(|line| line.actions.len()).collect();
+    assert_eq!(told, [3]);
 }
 
 #[test]

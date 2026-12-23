@@ -71,6 +71,9 @@ mod purge;
 mod references;
 mod repository_link;
 mod review;
+mod review_lines;
+mod review_text;
+mod review_work;
 mod revision;
 mod revision_changes;
 mod revision_restore;
@@ -213,9 +216,11 @@ pub use private_text::{MAX_PRIVATE_TEXT, PrivateText, PrivateTextStore};
 pub use proposal::{FromTemplate, Proposal, Under};
 pub use repository_link::{GithubView, github_view};
 pub use review::{
-    CodeReview, Pending, ReviewMarks, ReviewState, by_agent, reverting, reviewable, settled,
-    targets,
+    CodeReview, FieldMark, Pending, ReviewMarks, ReviewState, by_agent, reverting, reviewable,
+    settled, targets,
 };
+pub use review_lines::{ChangeLine, ThreadChanges};
+pub use review_work::{RevertedAll, Work, WorkedOn};
 pub use revision::{Entry, EntryQuery, SAVE_POINT_GAP_MS, TYPING_PAUSE_MS, Version};
 pub use revision_changes::{ObjectChange, ProposedChanges, VersionMarks};
 pub use revision_restore::RowVersion;

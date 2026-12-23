@@ -135,6 +135,43 @@ pub(crate) fn left_standing<'a>(later: impl Iterator<Item = &'a Action>) -> Hash
 impl<S: Store> Workspace<S> {
     pub fn revert(&mut self, actor: &Actor, ids: &[ActionId]) -> Result<Applied, Error> {
         self.permit(actor)?;
+        let (actions, mut past) = self.carried(ids)?;
+        self.revert_actions(actor, &actions, RevertKind::Revert, &mut past)
+    }
+
+    pub(crate) fn try_revert(&mut self, ids: &[ActionId]) -> Result<(), Error> {
+        let (actions, mut past) = self.carried(ids)?;
+        let (stepped, parts) = self.stepped(&actions, &[])?;
+        let taken = self.take_back(&actions, &mut past, &stepped, &parts);
+        self.rollback();
+        match taken? {
+            (_, taken) if !taken.changed => Err(taken.unwritten()),
+            _ => Ok(()),
+        }
+    }
+
+    fn stepped(
+        &mut self,
+        actions: &[Action],
+        replayed: &[Action],
+    ) -> Result<(Vec<Document>, Parts), Error> {
+        let mut stepped: Vec<Document> = Vec::new();
+        for (document, _) in actions.iter().flat_map(|action| &action.changes) {
+            if !stepped.contains(document) {
+                stepped.push(document.clone());
+            }
+        }
+        let mut parts = Parts::new();
+        for document in &stepped {
+            let hashes = oldest_first(actions.iter().chain(replayed), document);
+            if let Some(part) = self.part_of(document, &hashes)? {
+                parts.insert(document.clone(), part);
+            }
+        }
+        Ok((stepped, parts))
+    }
+
+    fn carried(&mut self, ids: &[ActionId]) -> Result<(Vec<Action>, Past), Error> {
         let mut past = Past::default();
         self.reach(&mut past, ids)?;
         let mut carriers: Vec<ActionId> = Vec::new();
@@ -148,7 +185,7 @@ impl<S: Store> Workspace<S> {
         if actions.iter().any(|action| !revertable(action)) {
             return Err(Error::Purged);
         }
-        self.revert_actions(actor, &actions, RevertKind::Revert, &mut past)
+        Ok((actions, past))
     }
 
     fn revert_actions(
@@ -183,19 +220,7 @@ impl<S: Store> Workspace<S> {
         };
         let affected: Vec<ActionId> = replayed.iter().map(|action| action.id.clone()).collect();
         self.readable_after(&affected)?;
-        let mut stepped: Vec<Document> = Vec::new();
-        for (document, _) in actions.iter().flat_map(|action| &action.changes) {
-            if !stepped.contains(document) {
-                stepped.push(document.clone());
-            }
-        }
-        let mut parts = Parts::new();
-        for document in &stepped {
-            let hashes = oldest_first(actions.iter().chain(&replayed), document);
-            if let Some(part) = self.part_of(document, &hashes)? {
-                parts.insert(document.clone(), part);
-            }
-        }
+        let (stepped, mut parts) = self.stepped(actions, &replayed)?;
         let before = self.indexed(&stepped, &parts)?;
         let rows = self.rows_of(&stepped, &parts)?;
         let repositories = self.repositories()?;
