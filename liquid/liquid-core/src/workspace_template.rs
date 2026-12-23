@@ -5,6 +5,7 @@ use automerge::transaction::Transactable;
 
 use crate::app::read_connections;
 use crate::app_draft::{DRAFT, draft_bindings};
+use crate::liquid_template::Shipped;
 use crate::model::{self, APPS, TABLES, TEMPLATE, TITLE, VIEWS};
 use crate::order::Order;
 use crate::store::Store;
@@ -118,7 +119,7 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Copied, Error> {
         match self.template_of(page)? {
             Some(own) if own == *page => self.brought(page),
-            Some(_) if template => self.with_template_parts(page, with),
+            Some(_) if template => self.with_template_parts(page, with, false),
             _ => Ok(with.clone()),
         }
     }
@@ -127,6 +128,7 @@ impl<S: Store> Workspace<S> {
         &mut self,
         page: &PageId,
         with: &Copied,
+        rows: bool,
     ) -> Result<Copied, Error> {
         let mut with = with.clone();
         loop {
@@ -135,7 +137,7 @@ impl<S: Store> Workspace<S> {
             for id in &parts.outside {
                 let part = CopiedPart {
                     part: BlockId::stored(id),
-                    rows: false,
+                    rows,
                 };
                 if self.is_app(id)? {
                     if self.app_template(&part.part)?.is_some() {
@@ -312,7 +314,13 @@ impl<S: Store> Workspace<S> {
         after: Option<&ViewId>,
         template: &PageId,
     ) -> Result<Written, Error> {
-        let parts = self.template_definition(template, page.clone())?;
+        let parts = match self.template_origin(template)? {
+            Shipped::Page(from) if self.row_of(page)?.is_some() => {
+                let with = self.with_template_parts(&from, &Copied::default(), true)?;
+                self.read_definition(&from, &with, Threads::LeftOut, page.clone())?
+            }
+            _ => self.template_definition(template, page.clone())?,
+        };
         let written = self.write_definition(parts, Spot::Within { page, after })?;
         Ok(Written {
             created: None,

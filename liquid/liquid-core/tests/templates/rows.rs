@@ -199,3 +199,30 @@ fn what_the_pages_of_the_rows_show_is_offered_too() {
     ];
     assert_eq!(told(&mut b), shared);
 }
+
+#[test]
+fn a_row_page_takes_what_a_template_shows_but_no_pages_below_it() {
+    let mut b = Board::new();
+    let area = b.area.clone();
+    let brief = b.save(b.whole());
+    let below = b.children(&brief)[0].0.clone();
+    table(&mut b.w, &below, "Only below");
+    let ideas = table_in_area(&mut b.w, &area, "Ideas");
+    let idea = row(&mut b.w, &ideas);
+    let page = b.w.row_page(&ideas, &idea).unwrap();
+    let pages = b.w.pages(&area).unwrap();
+    let insert = InsertTemplate {
+        page: page.clone(),
+        after: None,
+        template: brief,
+    };
+    apply(&mut b.w, insert).unwrap();
+    assert_eq!(b.w.pages(&area).unwrap(), pages);
+    let own = b.shown(&page, BlockKind::Database);
+    let title = b.title.clone();
+    assert_eq!(b.cells(&own, &title), [Cell::Text("CSV breaks".into())]);
+    let names = b.w.tables().unwrap().into_iter().map(|table| table.name);
+    let names: Vec<_> = names.collect();
+    let brought = ["Epics", "Tickets", "Ideas", "Tickets 2", "Epics 2"];
+    assert_eq!(names, brought);
+}

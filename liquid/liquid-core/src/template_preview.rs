@@ -218,7 +218,7 @@ impl<S: Store> Workspace<S> {
             ..Copied::default()
         };
         if template.is_some() && !change {
-            always = self.with_template_parts(page, &always)?;
+            always = self.with_template_parts(page, &always, false)?;
         }
         let ids = |parts: Vec<CopiedPart>| parts.into_iter().map(|part| part.part);
         let mut found = Found {
