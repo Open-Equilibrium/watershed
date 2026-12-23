@@ -411,18 +411,17 @@ pub(crate) async fn sign_out(
 
 pub(crate) async fn replace(
     t3: &Client,
+    signs: &SignIns,
     instance: &str,
     save: impl Future<Output = Result<(), String>>,
 ) -> Result<(), String> {
+    let _start = signs.starting.lock().await;
     let mut running = match opened(t3, AUTH, instance).await {
         Ok((state, mut stream)) => {
-            if sign_in_of(&state).phase.active() {
+            if signing_in(&state) || (!offers(&state) && offered(&mut stream).await) {
                 return Err(format!(
                     "The sign-in of {instance} is running, so its home is set up after it."
                 ));
-            }
-            if !state["methods"].is_array() {
-                offered(&mut stream).await;
             }
             Some(stream)
         }
@@ -436,15 +435,28 @@ pub(crate) async fn replace(
     Ok(())
 }
 
-async fn offered(stream: &mut Subscription) {
+fn signing_in(state: &Value) -> bool {
+    sign_in_of(state).phase.active()
+}
+
+fn offers(state: &Value) -> bool {
+    state["methods"].is_array()
+}
+
+async fn offered(stream: &mut Subscription) -> bool {
     let offer = async {
+        let mut signed_in = false;
         while let Some(state) = stream.recv().await {
-            if state["methods"].is_array() {
-                return;
+            signed_in = signing_in(&state);
+            if signed_in || offers(&state) {
+                break;
             }
         }
+        signed_in
     };
-    let _ = tokio::time::timeout(REPLACED_WAIT, offer).await;
+    tokio::time::timeout(REPLACED_WAIT, offer)
+        .await
+        .unwrap_or_default()
 }
 
 async fn opened(t3: &Client, tag: &str, instance: &str) -> Result<(Value, Subscription), Failure> {

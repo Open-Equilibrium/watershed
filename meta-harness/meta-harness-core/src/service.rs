@@ -141,11 +141,11 @@ impl Service {
         );
         let name = host.environment_name().await?.to_lowercase();
         let links = Links::new(name.clone(), links_t3, links_home);
-        let tools = config::Tools::new(crate::relay::Relay {
+        let relay = crate::relay::Relay {
             program: config.relay,
             home: config.home.clone(),
-        })
-        .for_person(person.clone());
+        };
+        let tools = config::Tools::new(relay, host.sign_ins.clone()).for_person(person.clone());
         let pushed = tools.push(&store, &homes, &host.client).await;
         let failures = pushed.failure.iter().chain(&pushed.homes);
         for error in failures.chain(pushed.refused.values()) {
