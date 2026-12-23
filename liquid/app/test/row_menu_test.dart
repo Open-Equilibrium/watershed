@@ -1,4 +1,3 @@
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
@@ -31,7 +30,7 @@ void main() {
         for (var number = 3; number < 3 + more; number++) namedRow(number),
       ]),
     ]);
-    mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    mouse = await tester.createGesture(kind: .mouse);
     await mouse.addPointer(location: away);
     addTearDown(mouse.removePointer);
   }
@@ -49,8 +48,7 @@ void main() {
   }
 
   List<String?> added() => [
-    for (final add in kit.applied(BridgeMutationKind.addRow))
-      add.last ? 'last' : add.after,
+    for (final add in kit.applied(.addRow)) add.last ? 'last' : add.after,
   ];
 
   List<String> order() => [
@@ -88,7 +86,7 @@ void main() {
     await tap(tester, inMenu('Delete row'));
     expectNone(menu);
     expectNone(find.byType(Dialog));
-    expect(kit.applied(BridgeMutationKind.removeRow).single.row, 'r1');
+    expect(kit.applied(.removeRow).single.row, 'r1');
     expectNone(cell('r1', 'name'));
     expectOne(kit.inTable(find.text('1 row')));
   });
@@ -98,10 +96,10 @@ void main() {
   ) async {
     await show(tester);
     await openMenu(tester, 'r1');
-    await elsewhere(tester, BridgeMutationKind.removeRow, row: 'r1');
+    await elsewhere(tester, .removeRow, row: 'r1');
     expectNone(menu);
     await openMenu(tester, 'r2');
-    await elsewhere(tester, BridgeMutationKind.addRow);
+    await elsewhere(tester, .addRow);
     expectNone(menu);
   });
 }

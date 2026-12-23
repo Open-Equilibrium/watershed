@@ -15,11 +15,7 @@ import 'fake_workspace.dart';
 import 'focus_kit.dart';
 import 'repository_kit.dart';
 
-const _open = OpenPage.repository(
-  repositoryArea,
-  'source-1',
-  BridgeSourceList.pullRequests,
-);
+const _open = OpenPage.repository(repositoryArea, 'source-1', .pullRequests);
 
 const _brand = BridgeGitHubRepository(
   nameWithOwner: 'studio-north/brand',
@@ -51,7 +47,7 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(1200, 800));
     await tester.pumpWidget(
       MaterialApp(
-        theme: liquidTheme(Brightness.light),
+        theme: liquidTheme(.light),
         home: Scaffold(
           body: Builder(
             builder: (context) => TextButton(
@@ -142,7 +138,7 @@ void main() {
       const BridgeSource(
         id: 'source-2',
         name: 'brand',
-        kind: BridgeSourceKind.repository,
+        kind: .repository,
         repository: BridgeSourceRepository(
           owner: 'studio-north',
           name: 'brand',

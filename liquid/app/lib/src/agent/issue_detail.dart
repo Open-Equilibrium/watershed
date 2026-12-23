@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../choice_rows.dart';
 import '../controls.dart';
@@ -42,30 +41,20 @@ String issueEventSentence(BridgeIssueEvent event) {
   };
 }
 
-class IssueDetailView extends StatefulWidget {
-  const IssueDetailView({
-    super.key,
-    required this.state,
-    required this.git,
-    required this.environment,
-    required this.detail,
-    required this.reads,
-    required this.onChanged,
-  });
-
-  final int reads;
-
-  final SessionState state;
-  final GitBackend git;
-  final String? environment;
-  final BridgeIssueDetail detail;
-  final VoidCallback onChanged;
-
+class const IssueDetailView({
+  super.key,
+  required final SessionState state,
+  required final GitBackend git,
+  required final String? environment,
+  required final BridgeIssueDetail detail,
+  required final int reads,
+  required final VoidCallback onChanged,
+}) extends StatefulWidget {
   @override
   State<IssueDetailView> createState() => _IssueDetailViewState();
 }
 
-class _IssueDetailViewState extends State<IssueDetailView> with Listening {
+class _IssueDetailViewState() extends State<IssueDetailView> with Listening {
   final _comment = TextEditingController();
   final _title = TextEditingController();
   final _body = TextEditingController();
@@ -261,7 +250,7 @@ class _IssueDetailViewState extends State<IssueDetailView> with Listening {
         (at: event.at, comment: null, event: event),
     ]..sort((a, b) => a.at.compareTo(b.at));
     return ListView(
-      padding: const EdgeInsets.all(WsMetrics.space4),
+      padding: const .all(WsMetrics.space4),
       children: [
         if (_editingTitle)
           Row(
@@ -318,7 +307,7 @@ class _IssueDetailViewState extends State<IssueDetailView> with Listening {
         Wrap(
           spacing: WsMetrics.space2,
           runSpacing: WsMetrics.space2,
-          crossAxisAlignment: WrapCrossAlignment.center,
+          crossAxisAlignment: .center,
           children: [
             Text(
               '${summary.displayKey} · ${summary.projectTitle}',
@@ -385,7 +374,7 @@ class _IssueDetailViewState extends State<IssueDetailView> with Listening {
             maxLines: 12,
           ),
           Row(
-            mainAxisAlignment: MainAxisAlignment.end,
+            mainAxisAlignment: .end,
             spacing: WsMetrics.space2,
             children: [
               GhostButton(
@@ -415,7 +404,7 @@ class _IssueDetailViewState extends State<IssueDetailView> with Listening {
           if (_detail.body.trim().isEmpty)
             Text(
               'No description provided.',
-              style: muted.copyWith(fontStyle: FontStyle.italic),
+              style: muted.copyWith(fontStyle: .italic),
             )
           else
             MarkdownView(text: _detail.body, chat: true),
@@ -427,7 +416,7 @@ class _IssueDetailViewState extends State<IssueDetailView> with Listening {
             ),
           if (_detail.canEdit)
             Align(
-              alignment: Alignment.centerLeft,
+              alignment: .centerLeft,
               child: GhostButton(
                 label: 'Edit description',
                 onPressed: () => setState(() {
@@ -442,7 +431,7 @@ class _IssueDetailViewState extends State<IssueDetailView> with Listening {
           Text('Linked pull requests', style: heading),
           for (final pull in _detail.linked)
             Padding(
-              padding: const EdgeInsets.only(top: WsMetrics.space1),
+              padding: const .only(top: WsMetrics.space1),
               child: Row(
                 spacing: WsMetrics.space2,
                 children: [
@@ -455,7 +444,7 @@ class _IssueDetailViewState extends State<IssueDetailView> with Listening {
                     child: Text(
                       '#${pull.number} ${pull.title}',
                       maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      overflow: .ellipsis,
                       style: TextStyle(color: ws.text),
                     ),
                   ),
@@ -471,7 +460,7 @@ class _IssueDetailViewState extends State<IssueDetailView> with Listening {
         ),
         if (_cursor != null)
           Align(
-            alignment: Alignment.centerLeft,
+            alignment: .centerLeft,
             child: GhostButton(
               label: _loadingOlder ? 'Loading…' : 'Load older comments',
               onPressed: () => unawaited(_loadOlder()),
@@ -484,9 +473,9 @@ class _IssueDetailViewState extends State<IssueDetailView> with Listening {
         for (final item in activity)
           if (item.comment case final comment?)
             Padding(
-              padding: const EdgeInsets.only(top: WsMetrics.space3),
+              padding: const .only(top: WsMetrics.space3),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+                crossAxisAlignment: .stretch,
                 children: [
                   Row(
                     spacing: WsMetrics.space2,
@@ -515,7 +504,7 @@ class _IssueDetailViewState extends State<IssueDetailView> with Listening {
             )
           else if (item.event case final event?)
             Padding(
-              padding: const EdgeInsets.only(top: WsMetrics.space2),
+              padding: const .only(top: WsMetrics.space2),
               child: Text(
                 '${event.actor ?? 'Someone'} ${issueEventSentence(event)} · '
                 '${activityTime(event.at)}',
@@ -526,16 +515,13 @@ class _IssueDetailViewState extends State<IssueDetailView> with Listening {
         if (_detail.canComment)
           CallbackShortcuts(
             bindings: {
-              const SingleActivator(LogicalKeyboardKey.enter, meta: true): () =>
+              const SingleActivator(.enter, meta: true): () =>
                   unawaited(_send()),
-              const SingleActivator(
-                LogicalKeyboardKey.enter,
-                control: true,
-              ): () =>
+              const SingleActivator(.enter, control: true): () =>
                   unawaited(_send()),
             },
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+              crossAxisAlignment: .stretch,
               spacing: WsMetrics.space2,
               children: [
                 Semantics(
@@ -554,7 +540,7 @@ class _IssueDetailViewState extends State<IssueDetailView> with Listening {
                   ),
                 ),
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
+                  mainAxisAlignment: .end,
                   spacing: WsMetrics.space2,
                   children: [
                     if (_detail.commentAudiences)
@@ -618,8 +604,7 @@ class _IssueDetailViewState extends State<IssueDetailView> with Listening {
         key: key,
         tooltip: tooltip,
         onClose: () {
-          if (snapshot.connectionState == ConnectionState.done &&
-              snapshot.data == null) {
+          if (snapshot.connectionState == .done && snapshot.data == null) {
             setState(() {
               _choices = _readChoices();
             });
@@ -637,18 +622,13 @@ class _IssueDetailViewState extends State<IssueDetailView> with Listening {
         entries: (choose) {
           List<MenuEntry> notice(String text) => [
             MenuWidget(
-              Padding(
-                padding: const EdgeInsets.all(WsMetrics.space3),
-                child: Text(text),
-              ),
+              Padding(padding: const .all(WsMetrics.space3), child: Text(text)),
             ),
           ];
           final choices = snapshot.data;
           if (choices == null) {
             return notice(
-              snapshot.connectionState == ConnectionState.done
-                  ? failed
-                  : 'Loading…',
+              snapshot.connectionState == .done ? failed : 'Loading…',
             );
           }
           final all = {

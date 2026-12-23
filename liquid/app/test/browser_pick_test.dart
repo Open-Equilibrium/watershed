@@ -323,11 +323,11 @@ void main() {
     await pumpEventQueue();
     expect(page.pickTool, BrowserPickTool.draw);
 
-    await page.setPickTool(BrowserPickTool.erase);
+    await page.setPickTool(.erase);
     expect(engine.tools, [BrowserPickTool.erase]);
 
     await page.cancelPick();
-    await page.setPickTool(BrowserPickTool.marquee);
+    await page.setPickTool(.marquee);
     expect(engine.tools, [BrowserPickTool.erase]);
     await page.startPick(testPalette);
     expect(page.pickTool, BrowserPickTool.select);

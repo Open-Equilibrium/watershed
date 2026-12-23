@@ -2,20 +2,17 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-class BarSegment {
-  const BarSegment(this.value, this.color, {this.hatched = false});
+class const BarSegment(
+  final int value,
+  final Color color, {
+  final bool hatched = false,
+});
 
-  final int value;
-  final Color color;
-  final bool hatched;
-}
-
-class SegmentBar extends StatelessWidget {
-  const SegmentBar({super.key, required this.segments, this.height = 3});
-
-  final List<BarSegment> segments;
-  final double height;
-
+class const SegmentBar({
+  super.key,
+  required final List<BarSegment> segments,
+  final double height = 3,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SizedBox(
     height: height,
@@ -28,11 +25,7 @@ class SegmentBar extends StatelessWidget {
   );
 }
 
-class _SegmentPainter extends CustomPainter {
-  _SegmentPainter(this.segments);
-
-  final List<BarSegment> segments;
-
+class _SegmentPainter(final List<BarSegment> segments) extends CustomPainter {
   static const _gap = 2.0;
 
   @override
@@ -44,8 +37,8 @@ class _SegmentPainter extends CustomPainter {
     for (final segment in segments) {
       final width = math.max(2.0, room * segment.value / total);
       final rect = RRect.fromRectAndRadius(
-        Rect.fromLTWH(left, 0, width, size.height),
-        Radius.circular(math.min(1.5, size.height / 2)),
+        .fromLTWH(left, 0, width, size.height),
+        .circular(math.min(1.5, size.height / 2)),
       );
       if (segment.hatched) {
         _hatch(canvas, rect, segment.color);

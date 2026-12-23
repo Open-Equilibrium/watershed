@@ -4,11 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/painting.dart';
 
-sealed class ImageMark {
-  const ImageMark(this.color);
-
-  final Color color;
-
+sealed class const ImageMark(final Color color) {
   void paint(Canvas canvas, Size image);
 
   bool covers(Offset at);
@@ -17,16 +13,15 @@ sealed class ImageMark {
 Paint _line(Color color, double width) => Paint()
   ..color = color
   ..strokeWidth = width
-  ..style = PaintingStyle.stroke
-  ..strokeCap = StrokeCap.round
-  ..strokeJoin = StrokeJoin.round;
+  ..style = .stroke
+  ..strokeCap = .round
+  ..strokeJoin = .round;
 
-class DrawnLine extends ImageMark {
-  const DrawnLine(super.color, this.width, this.points);
-
-  final double width;
-  final List<Offset> points;
-
+class const DrawnLine(
+  super.color,
+  final double width,
+  final List<Offset> points,
+) extends ImageMark {
   @override
   void paint(Canvas canvas, Size image) {
     final path = Path()..moveTo(points.first.dx, points.first.dy);
@@ -53,13 +48,12 @@ class DrawnLine extends ImageMark {
       .contains(at);
 }
 
-class DrawnArrow extends ImageMark {
-  const DrawnArrow(super.color, this.width, this.from, this.to);
-
-  final double width;
-  final Offset from;
-  final Offset to;
-
+class const DrawnArrow(
+  super.color,
+  final double width,
+  final Offset from,
+  final Offset to,
+) extends ImageMark {
   bool get tooShort => (to - from).distance < width;
 
   @override
@@ -68,7 +62,7 @@ class DrawnArrow extends ImageMark {
     final along = to - from;
     final head = math.min(width * 4.5, along.distance * 0.65);
     Offset barb(double turn) =>
-        to - Offset.fromDirection(along.direction + turn, head);
+        to - .fromDirection(along.direction + turn, head);
     final left = barb(-math.pi / 7);
     final right = barb(math.pi / 7);
     canvas.drawPath(
@@ -93,9 +87,13 @@ class DrawnArrow extends ImageMark {
   }
 }
 
-class DrawnText extends ImageMark {
-  const DrawnText(super.color, this.outline, this.text, this.size, this.box);
-
+class const DrawnText(
+  super.color,
+  final Color outline,
+  final String text,
+  final double size,
+  final Rect box,
+) extends ImageMark {
   factory DrawnText.at(
     Offset anchor,
     String text, {
@@ -131,22 +129,17 @@ class DrawnText extends ImageMark {
     );
   }
 
-  final Color outline;
-  final String text;
-  final double size;
-  final Rect box;
-
   static TextPainter _painter(String text, double size, Paint paint) =>
       TextPainter(
         text: TextSpan(
           text: text,
           style: TextStyle(
             fontSize: size,
-            fontWeight: FontWeight.w600,
+            fontWeight: .w600,
             foreground: paint,
           ),
         ),
-        textDirection: TextDirection.ltr,
+        textDirection: .ltr,
         maxLines: 1,
       )..layout();
 
@@ -171,7 +164,7 @@ String drawnName(String name) {
 Future<Uint8List> drawOn(ui.Image image, List<ImageMark> marks) async {
   final size = Size(image.width.toDouble(), image.height.toDouble());
   final recorder = ui.PictureRecorder();
-  final canvas = Canvas(recorder)..drawImage(image, Offset.zero, Paint());
+  final canvas = Canvas(recorder)..drawImage(image, .zero, Paint());
   for (final mark in marks) {
     mark.paint(canvas, size);
   }
@@ -179,7 +172,7 @@ Future<Uint8List> drawOn(ui.Image image, List<ImageMark> marks) async {
   final drawn = await picture.toImage(image.width, image.height);
   picture.dispose();
   try {
-    final bytes = await drawn.toByteData(format: ui.ImageByteFormat.png);
+    final bytes = await drawn.toByteData(format: .png);
     return bytes!.buffer.asUint8List();
   } finally {
     drawn.dispose();

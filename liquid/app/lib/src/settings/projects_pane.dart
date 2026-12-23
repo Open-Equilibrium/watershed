@@ -21,14 +21,12 @@ const _actionIcons = [
   ('debug', 'Debug'),
 ];
 
-class ProjectsPane extends HostPane {
-  const ProjectsPane({super.key, required super.host});
-
+class const ProjectsPane({super.key, required super.host}) extends HostPane {
   @override
   State<ProjectsPane> createState() => _ProjectsPaneState();
 }
 
-class _ProjectsPaneState extends HostPaneState<ProjectsPane> {
+class _ProjectsPaneState() extends HostPaneState<ProjectsPane> {
   List<BridgeHostProject>? _projects;
   String? _problem;
 
@@ -62,12 +60,12 @@ class _ProjectsPaneState extends HostPaneState<ProjectsPane> {
           ProjectAccounts(
             host: widget.host,
             builder: (context, accountOf) => Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: .start,
               children: [
                 for (final project in projects)
                   Padding(
                     key: ValueKey(project.root),
-                    padding: const EdgeInsets.only(bottom: WsMetrics.space6),
+                    padding: const .only(bottom: WsMetrics.space6),
                     child: _ProjectSettings(
                       host: widget.host,
                       project: project,
@@ -83,22 +81,16 @@ class _ProjectsPaneState extends HostPaneState<ProjectsPane> {
   }
 }
 
-class _ProjectSettings extends HostPane {
-  const _ProjectSettings({
-    required super.host,
-    required this.project,
-    required this.account,
-  });
-
-  final Widget? account;
-
-  final BridgeHostProject project;
-
+class const _ProjectSettings({
+  required super.host,
+  required final BridgeHostProject project,
+  required final Widget? account,
+}) extends HostPane {
   @override
   State<_ProjectSettings> createState() => _ProjectSettingsState();
 }
 
-class _ProjectSettingsState
+class _ProjectSettingsState()
     extends SettingsState<_ProjectSettings, BridgeProjectSettings> {
   @override
   String get description => 'settings of ${widget.project.title}';
@@ -169,7 +161,7 @@ class _ProjectSettingsState
     final ws = context.ws;
     final settings = this.settings;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         Text(
           widget.project.title,
@@ -183,7 +175,7 @@ class _ProjectSettingsState
           SettingRow.text(
             actionsText,
             control: Row(
-              mainAxisSize: MainAxisSize.min,
+              mainAxisSize: .min,
               children: [
                 if (_importable(settings).isNotEmpty)
                   SecondaryButton(
@@ -203,7 +195,7 @@ class _ProjectSettingsState
               action: action,
               onEdit: () => unawaited(_edit(settings, action)),
             ),
-          if (settings.file.status == BridgeProjectFileStatus.invalid)
+          if (settings.file.status == .invalid)
             SettingRow.text(t3JsonIsInvalidText),
           switchSetting(
             automaticallyPullText,
@@ -222,20 +214,18 @@ class _ProjectSettingsState
 
 TextStyle _mono(Color color) => smallStyle(color).mono;
 
-class _ActionRow extends StatelessWidget {
-  const _ActionRow({required this.action, required this.onEdit});
-
-  final BridgeProjectAction action;
-  final VoidCallback onEdit;
-
+class const _ActionRow({
+  required final BridgeProjectAction action,
+  required final VoidCallback onEdit,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: WsMetrics.space3),
+    padding: const .only(bottom: WsMetrics.space3),
     child: Row(
       children: [
         Expanded(
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: .start,
             children: [
               Text(action.name),
               Text(action.command, style: _mono(context.ws.textMuted)),
@@ -254,16 +244,13 @@ class _ActionRow extends StatelessWidget {
 
 typedef _ActionEdit = ({bool delete, BridgeProjectAction? action});
 
-class _ActionDialog extends StatefulWidget {
-  const _ActionDialog({required this.original});
-
-  final BridgeProjectAction? original;
-
+class const _ActionDialog({required final BridgeProjectAction? original})
+    extends StatefulWidget {
   @override
   State<_ActionDialog> createState() => _ActionDialogState();
 }
 
-class _ActionDialogState extends State<_ActionDialog> {
+class _ActionDialogState() extends State<_ActionDialog> {
   late final _name = TextEditingController(text: widget.original?.name);
   late final _command = TextEditingController(text: widget.original?.command);
   late String _icon = widget.original?.icon ?? 'play';
@@ -378,11 +365,8 @@ class _ActionDialogState extends State<_ActionDialog> {
   );
 }
 
-class _ImportDialog extends StatelessWidget {
-  const _ImportDialog({required this.actions});
-
-  final List<BridgeProjectAction> actions;
-
+class const _ImportDialog({required final List<BridgeProjectAction> actions})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ActionDialog(
     title: 'Import from t3.json',
@@ -401,9 +385,9 @@ class _ImportDialog extends StatelessWidget {
         InkWell(
           onTap: () => Navigator.of(context).pop(action),
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: WsMetrics.space2),
+            padding: const .symmetric(vertical: WsMetrics.space2),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: .start,
               children: [
                 Text(action.name),
                 Text(action.command, style: _mono(context.ws.textMuted)),

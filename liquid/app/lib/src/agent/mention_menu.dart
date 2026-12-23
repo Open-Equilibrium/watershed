@@ -6,17 +6,12 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'agents_section.dart';
 
-enum MentionKind {
+enum MentionKind(final String heading, final String sign) {
   agent('Agents', '@'),
   file('Files', '@'),
   skill('Skills', r'$'),
   builtIn('Commands', '/'),
-  command('Commands', '/');
-
-  const MentionKind(this.heading, this.sign);
-
-  final String heading;
-  final String sign;
+  command('Commands', '/'),
 }
 
 typedef MentionChoice = ({
@@ -28,24 +23,17 @@ typedef MentionChoice = ({
 });
 
 String _labelOf(MentionChoice choice) => switch (choice.kind) {
-  MentionKind.command || MentionKind.builtIn => '/${choice.name}',
+  .command || .builtIn => '/${choice.name}',
   _ => choice.label ?? choice.name,
 };
 
-class MentionMenu extends StatelessWidget {
-  const MentionMenu({
-    super.key,
-    required this.choices,
-    required this.chosen,
-    required this.onChoose,
-    required this.onHover,
-  });
-
-  final List<MentionChoice> choices;
-  final int chosen;
-  final ValueChanged<MentionChoice> onChoose;
-  final ValueChanged<int> onHover;
-
+class const MentionMenu({
+  super.key,
+  required final List<MentionChoice> choices,
+  required final int chosen,
+  required final ValueChanged<MentionChoice> onChoose,
+  required final ValueChanged<int> onHover,
+}) extends StatelessWidget {
   static const _labelWidth = 220.0;
 
   static double heightFor(List<MentionChoice> choices) => Menu.heightOf([
@@ -75,23 +63,23 @@ class MentionMenu extends StatelessWidget {
       width: 340,
     ).menu((index, take) {
       final choice = choices[index];
-      return MenuRow.custom(
+      return .custom(
         leading: switch (choice.kind) {
-          MentionKind.agent => AgentIcon(
+          .agent => AgentIcon(
             title: choice.label ?? choice.name,
             icon: choice.icon,
           ),
-          MentionKind.file => Icon(
+          .file => Icon(
             LucideIcons.file,
             size: WsMetrics.iconMd,
             color: ws.textMuted,
           ),
-          MentionKind.skill => Icon(
+          .skill => Icon(
             LucideIcons.sparkles,
             size: WsMetrics.iconMd,
             color: ws.textMuted,
           ),
-          MentionKind.command || MentionKind.builtIn => Icon(
+          .command || .builtIn => Icon(
             LucideIcons.terminal,
             size: WsMetrics.iconMd,
             color: ws.textMuted,
@@ -105,18 +93,16 @@ class MentionMenu extends StatelessWidget {
               child: Text(
                 _labelOf(choice),
                 maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: choice.kind == MentionKind.agent
-                    ? null
-                    : monoStyle(context),
+                overflow: .ellipsis,
+                style: choice.kind == .agent ? null : monoStyle(context),
               ),
             ),
             Expanded(
               child: Text(
                 choice.detail,
                 maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.end,
+                overflow: .ellipsis,
+                textAlign: .end,
                 style: smallStyle(ws.textFaint),
               ),
             ),

@@ -37,12 +37,11 @@ String _plain(List<Object?> children) => [
     if (child is! Map && child != null && child is! bool) '$child',
 ].join();
 
-class AppKit extends StatelessWidget {
-  const AppKit({super.key, required this.node, required this.send});
-
-  final Map<String, Object?> node;
-  final AppSend send;
-
+class const AppKit({
+  super.key,
+  required final Map<String, Object?> node,
+  required final AppSend send,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _element(context, node, send);
 }
@@ -71,25 +70,25 @@ Widget _element(BuildContext context, Object? raw, AppSend send) {
   final label = props['label'] as String?;
   return switch (raw['type']) {
     'Stack' => Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       spacing: _space(props['gap'], WsMetrics.space4),
       children: kids(),
     ),
     'Row' => Wrap(
       spacing: _space(props['gap'], WsMetrics.space4),
       runSpacing: _space(props['gap'], WsMetrics.space4),
-      crossAxisAlignment: WrapCrossAlignment.center,
+      crossAxisAlignment: .center,
       children: kids(),
     ),
     'Card' => DecoratedBox(
       decoration: BoxDecoration(
         color: ws.surface,
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
+        borderRadius: .circular(WsMetrics.radius),
       ),
       child: Padding(
-        padding: const EdgeInsets.all(WsMetrics.space5),
+        padding: const .all(WsMetrics.space5),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: .stretch,
           spacing: WsMetrics.space3,
           children: kids(),
         ),
@@ -178,16 +177,13 @@ Widget _element(BuildContext context, Object? raw, AppSend send) {
   };
 }
 
-class AppErrorView extends StatelessWidget {
-  const AppErrorView({super.key, required this.message});
-
-  final String message;
-
+class const AppErrorView({super.key, required final String message})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       spacing: WsMetrics.space2,
       children: [
         Row(
@@ -222,26 +218,18 @@ class AppErrorView extends StatelessWidget {
   }
 }
 
-class _Field extends StatefulWidget {
-  const _Field({
-    required this.label,
-    required this.value,
-    required this.handler,
-    required this.send,
-    this.numeric = false,
-  });
-
-  final String? label;
-  final String value;
-  final int? handler;
-  final AppSend send;
-  final bool numeric;
-
+class const _Field({
+  required final String? label,
+  required final String value,
+  required final int? handler,
+  required final AppSend send,
+  final bool numeric = false,
+}) extends StatefulWidget {
   @override
   State<_Field> createState() => _FieldState();
 }
 
-class _FieldState extends State<_Field> {
+class _FieldState() extends State<_Field> {
   late final _controller = TextEditingController(text: widget.value);
   final _focus = FocusNode();
 
@@ -251,7 +239,7 @@ class _FieldState extends State<_Field> {
     if (!_focus.hasFocus && _controller.text != widget.value) {
       _controller.value = TextEditingValue(
         text: widget.value,
-        selection: TextSelection.collapsed(offset: widget.value.length),
+        selection: .collapsed(offset: widget.value.length),
       );
     }
   }
@@ -279,38 +267,29 @@ class _FieldState extends State<_Field> {
     final field = TextField(
       controller: _controller,
       focusNode: _focus,
-      keyboardType: widget.numeric ? TextInputType.number : null,
+      keyboardType: widget.numeric ? .number : null,
       style: appType(WsMetrics.fsUi, WsMetrics.lhUi, color: ws.text),
       onChanged: _changed,
       decoration: InputDecoration(
         isDense: true,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
-        ),
+        border: OutlineInputBorder(borderRadius: .circular(WsMetrics.radius)),
       ),
     );
     return _labelled(context, widget.label, field);
   }
 }
 
-class _Date extends StatefulWidget {
-  const _Date({
-    required this.label,
-    required this.value,
-    required this.handler,
-    required this.send,
-  });
-
-  final String? label;
-  final String value;
-  final int? handler;
-  final AppSend send;
-
+class const _Date({
+  required final String? label,
+  required final String value,
+  required final int? handler,
+  required final AppSend send,
+}) extends StatefulWidget {
   @override
   State<_Date> createState() => _DateState();
 }
 
-class _DateState extends State<_Date> {
+class _DateState() extends State<_Date> {
   final _typed = TextEditingController();
   final _picks = OverlayPortalController();
 
@@ -369,7 +348,7 @@ class _DateState extends State<_Date> {
           decoration: InputDecoration(
             isDense: true,
             border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(WsMetrics.radius),
+              borderRadius: .circular(WsMetrics.radius),
             ),
             suffixIcon: Icon(
               LucideIcons.calendar,
@@ -391,7 +370,7 @@ class _DateState extends State<_Date> {
 Widget _labelled(BuildContext context, String? label, Widget child) {
   if (label == null) return child;
   return Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
+    crossAxisAlignment: .stretch,
     spacing: WsMetrics.space1,
     children: [
       Text(
@@ -407,21 +386,13 @@ Widget _labelled(BuildContext context, String? label, Widget child) {
   );
 }
 
-class _Select extends StatelessWidget {
-  const _Select({
-    required this.label,
-    required this.options,
-    required this.value,
-    required this.handler,
-    required this.send,
-  });
-
-  final String? label;
-  final List<String> options;
-  final String value;
-  final int? handler;
-  final AppSend send;
-
+class const _Select({
+  required final String? label,
+  required final List<String> options,
+  required final String value,
+  required final int? handler,
+  required final AppSend send,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -443,10 +414,10 @@ class _Select extends StatelessWidget {
         },
         child: Container(
           height: WsMetrics.rowMenu,
-          padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+          padding: const .symmetric(horizontal: WsMetrics.space3),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(WsMetrics.radius),
-            border: Border.all(color: ws.borderStrong),
+            borderRadius: .circular(WsMetrics.radius),
+            border: .all(color: ws.borderStrong),
           ),
           child: Row(
             children: [
@@ -454,7 +425,7 @@ class _Select extends StatelessWidget {
                 child: Text(
                   value,
                   maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  overflow: .ellipsis,
                   style: appType(
                     WsMetrics.fsUi,
                     WsMetrics.lhUi,
@@ -475,19 +446,12 @@ class _Select extends StatelessWidget {
   }
 }
 
-class _Check extends StatelessWidget {
-  const _Check({
-    required this.label,
-    required this.checked,
-    required this.handler,
-    required this.send,
-  });
-
-  final String? label;
-  final bool checked;
-  final int? handler;
-  final AppSend send;
-
+class const _Check({
+  required final String? label,
+  required final bool checked,
+  required final int? handler,
+  required final AppSend send,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     checked: checked,
@@ -495,7 +459,7 @@ class _Check extends StatelessWidget {
     child: InkWell(
       onTap: handler == null ? null : () => send(handler!, !checked),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: .min,
         spacing: WsMetrics.space2,
         children: [
           CellCheckbox(checked: checked),

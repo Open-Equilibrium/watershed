@@ -15,36 +15,24 @@ import 'section_model.dart';
 
 (double, double, double) paragraphMetrics(BridgeTextStyle style) =>
     switch (style) {
-      BridgeTextStyle.heading1 => (
-        WsMetrics.fsH1,
-        WsMetrics.lhH1,
-        WsMetrics.space5,
-      ),
-      BridgeTextStyle.heading2 => (
-        WsMetrics.fsH2,
-        WsMetrics.lhH2,
-        WsMetrics.space4,
-      ),
-      BridgeTextStyle.heading3 => (
-        WsMetrics.fsH3,
-        WsMetrics.lhH3,
-        WsMetrics.space3,
-      ),
+      .heading1 => (WsMetrics.fsH1, WsMetrics.lhH1, WsMetrics.space5),
+      .heading2 => (WsMetrics.fsH2, WsMetrics.lhH2, WsMetrics.space4),
+      .heading3 => (WsMetrics.fsH3, WsMetrics.lhH3, WsMetrics.space3),
       _ => (WsMetrics.fsProse, WsMetrics.lhProse, 0.0),
     };
 
 TextStyle paragraphStyle(BuildContext context, BridgeTextStyle style) {
   final type = Theme.of(context).textTheme;
   final ws = context.ws;
-  final done = style == BridgeTextStyle.done;
+  final done = style == .done;
   return (switch (style) {
-    BridgeTextStyle.heading1 => type.headlineSmall!,
-    BridgeTextStyle.heading2 => type.titleLarge!,
-    BridgeTextStyle.heading3 => type.titleMedium!,
+    .heading1 => type.headlineSmall!,
+    .heading2 => type.titleLarge!,
+    .heading3 => type.titleMedium!,
     _ => type.bodyLarge!,
   }).copyWith(
     color: done ? ws.textFaint : ws.text,
-    decoration: done ? TextDecoration.lineThrough : null,
+    decoration: done ? .lineThrough : null,
   );
 }
 
@@ -57,10 +45,10 @@ TextStyle markedStyle(
   fontWeight: marks.containsKey(BridgeMarkKind.bold)
       ? WsMetrics.fwSemibold
       : null,
-  fontStyle: marks.containsKey(BridgeMarkKind.italic) ? FontStyle.italic : null,
-  decoration: TextDecoration.combine([
+  fontStyle: marks.containsKey(BridgeMarkKind.italic) ? .italic : null,
+  decoration: .combine([
     if (base.decoration != null) base.decoration!,
-    if (marks.containsKey(BridgeMarkKind.strike)) TextDecoration.lineThrough,
+    if (marks.containsKey(BridgeMarkKind.strike)) .lineThrough,
   ]),
   color:
       marks.containsKey(BridgeMarkKind.link) ||
@@ -77,23 +65,17 @@ TextStyle markedStyle(
       : null,
 );
 
-class ParagraphView extends StatefulWidget {
-  const ParagraphView({
-    super.key,
-    required this.index,
-    required this.para,
-    required this.editor,
-  });
-
-  final int index;
-  final Para para;
-  final SectionEditorState editor;
-
+class const ParagraphView({
+  super.key,
+  required final int index,
+  required final Para para,
+  required final SectionEditorState editor,
+}) extends StatefulWidget {
   @override
   State<ParagraphView> createState() => ParagraphViewState();
 }
 
-class ParagraphViewState extends State<ParagraphView> {
+class ParagraphViewState() extends State<ParagraphView> {
   final _text = GlobalKey();
   List<(int, int, bool)> _shown = const [];
 
@@ -154,12 +136,9 @@ class ParagraphViewState extends State<ParagraphView> {
     final paragraph = renderParagraph!;
     final position = TextPosition(offset: rendered);
     final line = paragraph.getFullHeightForCaret(position);
-    final at = paragraph.getOffsetForCaret(
-      position,
-      Rect.fromLTWH(0, 0, 2, line),
-    );
+    final at = paragraph.getOffsetForCaret(position, .fromLTWH(0, 0, 2, line));
     final size = paragraphMetrics(widget.para.style).$1;
-    return Rect.fromLTWH(at.dx, at.dy + (line - size) / 2, 2, size);
+    return .fromLTWH(at.dx, at.dy + (line - size) / 2, 2, size);
   }
 
   int get number {
@@ -169,7 +148,7 @@ class ParagraphViewState extends State<ParagraphView> {
     for (var index = widget.index - 1; index >= 0; index--) {
       final above = paras[index];
       if (above.indent > level) continue;
-      if (above.indent < level || above.style != BridgeTextStyle.numbered) {
+      if (above.indent < level || above.style != .numbered) {
         break;
       }
       number++;
@@ -200,7 +179,7 @@ class ParagraphViewState extends State<ParagraphView> {
           .add(
             TextSpan(
               text: composing.text,
-              style: base.copyWith(decoration: TextDecoration.underline),
+              style: base.copyWith(decoration: .underline),
             ),
           );
       shown.add((composing.at, composing.text.length, false));
@@ -233,9 +212,9 @@ class ParagraphViewState extends State<ParagraphView> {
             .putIfAbsent(at, () => [])
             .add(
               WidgetSpan(
-                alignment: PlaceholderAlignment.middle,
+                alignment: .middle,
                 child: Padding(
-                  padding: const EdgeInsets.only(right: 2),
+                  padding: const .only(right: 2),
                   child: Icon(
                     run.url.startsWith(pageLink)
                         ? LucideIcons.fileText
@@ -266,10 +245,10 @@ class ParagraphViewState extends State<ParagraphView> {
         children
           ..add(
             WidgetSpan(
-              alignment: PlaceholderAlignment.middle,
+              alignment: .middle,
               child: Math.tex(
                 match[1]!,
-                mathStyle: MathStyle.text,
+                mathStyle: .text,
                 textStyle: base,
                 onErrorFallback: (_) => Text(match[0]!, style: base),
               ),
@@ -282,7 +261,7 @@ class ParagraphViewState extends State<ParagraphView> {
                 fontSize: hiddenSize,
                 color: const Color(0x00000000),
                 letterSpacing: 0,
-                decoration: TextDecoration.none,
+                decoration: .none,
               ),
             ),
           );
@@ -293,8 +272,8 @@ class ParagraphViewState extends State<ParagraphView> {
       if (marks[BridgeMarkKind.value] case final value?) {
         children.add(
           WidgetSpan(
-            alignment: PlaceholderAlignment.baseline,
-            baseline: TextBaseline.alphabetic,
+            alignment: .baseline,
+            baseline: .alphabetic,
             child: Text(
               value.shown ?? '',
               style: markedStyle(base, marks, ws, context.look),
@@ -344,7 +323,7 @@ class ParagraphViewState extends State<ParagraphView> {
         .reduce((a, b) => a.expandToInclude(b));
     widget.editor.hoverLink(
       run,
-      Rect.fromPoints(
+      .fromPoints(
         paragraph.localToGlobal(rect.topLeft),
         paragraph.localToGlobal(rect.bottomRight),
       ),
@@ -389,7 +368,7 @@ class ParagraphViewState extends State<ParagraphView> {
   }
 
   void _toggleDone() {
-    final style = widget.para.style == BridgeTextStyle.done
+    final style = widget.para.style == .done
         ? BridgeTextStyle.todo
         : BridgeTextStyle.done;
     widget.editor.model.restyle(widget.index, style);
@@ -397,7 +376,7 @@ class ParagraphViewState extends State<ParagraphView> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([
+    listenable: .merge([
       widget.para.version,
       widget.editor.selection,
       widget.editor.inside,
@@ -407,15 +386,15 @@ class ParagraphViewState extends State<ParagraphView> {
       final ws = context.ws;
       final para = widget.para;
       final (size, line, top) = paragraphMetrics(para.style);
-      final done = para.style == BridgeTextStyle.done;
+      final done = para.style == .done;
       final base = paragraphStyle(
         context,
         para.style,
-      ).copyWith(leadingDistribution: TextLeadingDistribution.even);
+      ).copyWith(leadingDistribution: .even);
       final faint = base.copyWith(
         color: ws.textFaint,
         fontWeight: WsMetrics.fwRegular,
-        decoration: TextDecoration.none,
+        decoration: .none,
       );
       final hint =
           widget.index == 0 &&
@@ -439,17 +418,17 @@ class ParagraphViewState extends State<ParagraphView> {
             widget.editor.down(event, linkAtPoint(event.position)),
         onPointerMove: widget.editor.drag,
         onPointerUp: widget.editor.up,
-        behavior: HitTestBehavior.opaque,
+        behavior: .opaque,
         child: MouseRegion(cursor: SystemMouseCursors.text, child: text),
       );
       Widget marker(Widget child) => SizedBox(
         width: 24,
         height: line,
-        child: Align(alignment: Alignment.centerLeft, child: child),
+        child: Align(alignment: .centerLeft, child: child),
       );
       text = switch (para.style) {
-        BridgeTextStyle.bullet => Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        .bullet => Row(
+          crossAxisAlignment: .start,
           children: [
             marker(
               Text(
@@ -460,8 +439,8 @@ class ParagraphViewState extends State<ParagraphView> {
             Expanded(child: text),
           ],
         ),
-        BridgeTextStyle.numbered => Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        .numbered => Row(
+          crossAxisAlignment: .start,
           children: [
             marker(
               Text(
@@ -472,8 +451,8 @@ class ParagraphViewState extends State<ParagraphView> {
             Expanded(child: text),
           ],
         ),
-        BridgeTextStyle.todo || BridgeTextStyle.done => Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        .todo || .done => Row(
+          crossAxisAlignment: .start,
           children: [
             marker(
               Semantics(
@@ -499,14 +478,14 @@ class ParagraphViewState extends State<ParagraphView> {
             Expanded(child: text),
           ],
         ),
-        BridgeTextStyle.toggle || BridgeTextStyle.folded => Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        .toggle || .folded => Row(
+          crossAxisAlignment: .start,
           children: [
             marker(
               GestureDetector(
                 onTap: () => widget.editor.toggleFold(widget.index),
                 child: Text(
-                  para.style == BridgeTextStyle.folded ? '▸' : '▾',
+                  para.style == .folded ? '▸' : '▾',
                   key: const Key('toggle'),
                   style: TextStyle(fontSize: size, color: ws.text),
                 ),
@@ -515,8 +494,8 @@ class ParagraphViewState extends State<ParagraphView> {
             Expanded(child: text),
           ],
         ),
-        BridgeTextStyle.quote => Container(
-          padding: const EdgeInsets.only(left: 14),
+        .quote => Container(
+          padding: const .only(left: 14),
           decoration: BoxDecoration(
             border: Border(left: BorderSide(color: ws.text, width: 3)),
           ),
@@ -527,7 +506,7 @@ class ParagraphViewState extends State<ParagraphView> {
       return _Height(
         para: para,
         child: Padding(
-          padding: EdgeInsets.only(
+          padding: .only(
             top: top,
             bottom: WsMetrics.space1,
             left: 24.0 * para.indent,
@@ -539,11 +518,8 @@ class ParagraphViewState extends State<ParagraphView> {
   );
 }
 
-class _Height extends SingleChildRenderObjectWidget {
-  const _Height({required this.para, required super.child});
-
-  final Para para;
-
+class const _Height({required final Para para, required super.child})
+    extends SingleChildRenderObjectWidget {
   @override
   RenderObject createRenderObject(BuildContext context) => _RenderHeight(para);
 
@@ -553,11 +529,7 @@ class _Height extends SingleChildRenderObjectWidget {
   }
 }
 
-class _RenderHeight extends RenderProxyBox {
-  _RenderHeight(this.para);
-
-  Para para;
-
+class _RenderHeight(var Para para) extends RenderProxyBox {
   @override
   void performLayout() {
     super.performLayout();
@@ -565,12 +537,8 @@ class _RenderHeight extends RenderProxyBox {
   }
 }
 
-class _SelectionPainter extends CustomPainter {
-  _SelectionPainter(this.view, this.color);
-
-  final ParagraphViewState view;
-  final Color color;
-
+class _SelectionPainter(final ParagraphViewState view, final Color color)
+    extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final editor = view.widget.editor;
@@ -593,7 +561,7 @@ class _SelectionPainter extends CustomPainter {
     }
     if (index != b.para) {
       final end = view.caretRect(to);
-      canvas.drawRect(Rect.fromLTWH(end.left, end.top, 6, end.height), paint);
+      canvas.drawRect(.fromLTWH(end.left, end.top, 6, end.height), paint);
     }
   }
 
@@ -601,12 +569,8 @@ class _SelectionPainter extends CustomPainter {
   bool shouldRepaint(_SelectionPainter old) => true;
 }
 
-class _CaretPainter extends CustomPainter {
-  _CaretPainter(this.view, this.color);
-
-  final ParagraphViewState view;
-  final Color color;
-
+class _CaretPainter(final ParagraphViewState view, final Color color)
+    extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final editor = view.widget.editor;

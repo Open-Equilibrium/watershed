@@ -8,13 +8,12 @@ import '../workspace/markdown_view.dart';
 import 'git_list.dart';
 import 'reactions.dart';
 
-class PullRequestTimeline extends StatelessWidget {
-  const PullRequestTimeline({super.key, required this.events, this.onReact});
-
-  final List<BridgeTimelineEvent> events;
+class const PullRequestTimeline({
+  super.key,
+  required final List<BridgeTimelineEvent> events,
   final Future<bool> Function(String subject, String content, bool reacted)?
-  onReact;
-
+  onReact,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (events.isEmpty) {
@@ -33,13 +32,15 @@ class PullRequestTimeline extends StatelessWidget {
   }
 }
 
-class _EventRow extends StatelessWidget {
-  const _EventRow({required this.event, required this.onReact});
-
-  final BridgeTimelineEvent event;
-  final Future<bool> Function(String subject, String content, bool reacted)?
-  onReact;
-
+class const _EventRow({
+  required final BridgeTimelineEvent event,
+  required final Future<bool> Function(
+    String subject,
+    String content,
+    bool reacted,
+  )?
+  onReact,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -55,18 +56,18 @@ class _EventRow extends StatelessWidget {
     };
     final when = activityTime(event.at);
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: WsMetrics.space2),
+      padding: const .symmetric(vertical: WsMetrics.space2),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: .start,
         spacing: WsMetrics.space2,
         children: [
           Padding(
-            padding: const EdgeInsets.only(top: 2),
+            padding: const .only(top: 2),
             child: Icon(icon, size: 16, color: ws.textMuted),
           ),
           Expanded(
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+              crossAxisAlignment: .stretch,
               spacing: WsMetrics.space1,
               children: [
                 Text(

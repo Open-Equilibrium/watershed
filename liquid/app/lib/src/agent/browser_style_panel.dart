@@ -12,23 +12,17 @@ const _labelWidth = 82.0;
 const _fonts = ['inherit', 'system-ui', 'sans-serif', 'serif', 'monospace'];
 const _weights = ['300', '400', '500', '600', '700', '800', '900'];
 
-class BrowserStylePanel extends StatefulWidget {
-  const BrowserStylePanel({
-    super.key,
-    required this.style,
-    required this.size,
-    required this.onEdit,
-  });
-
-  final Map<String, String> style;
-  final Size size;
-  final BrowserStyleEdit onEdit;
-
+class const BrowserStylePanel({
+  super.key,
+  required final Map<String, String> style,
+  required final Size size,
+  required final BrowserStyleEdit onEdit,
+}) extends StatefulWidget {
   @override
   State<BrowserStylePanel> createState() => _BrowserStylePanelState();
 }
 
-class _BrowserStylePanelState extends State<BrowserStylePanel> {
+class _BrowserStylePanelState() extends State<BrowserStylePanel> {
   late final Map<String, TextEditingController> _fields;
   late String _font;
   late String _weight;
@@ -108,7 +102,7 @@ class _BrowserStylePanelState extends State<BrowserStylePanel> {
   Widget build(BuildContext context) {
     final ws = context.ws;
     Widget section(List<Widget> rows) => Container(
-      padding: const EdgeInsets.symmetric(vertical: WsMetrics.space2),
+      padding: const .symmetric(vertical: WsMetrics.space2),
       decoration: BoxDecoration(
         border: Border(top: BorderSide(color: ws.border)),
       ),
@@ -226,11 +220,11 @@ class _BrowserStylePanelState extends State<BrowserStylePanel> {
               builder: (context, _) => Container(
                 width: 16,
                 height: 16,
-                margin: const EdgeInsets.only(right: WsMetrics.space1),
+                margin: const .only(right: WsMetrics.space1),
                 decoration: BoxDecoration(
                   color: cssColor(controller.text),
-                  border: Border.all(color: ws.border),
-                  borderRadius: BorderRadius.circular(4),
+                  border: .all(color: ws.border),
+                  borderRadius: .circular(4),
                 ),
               ),
             ),
@@ -268,7 +262,7 @@ Color? cssColor(String text) {
   if (rgb == null) return null;
   int channel(int group) => int.parse(rgb[group]!).clamp(0, 255);
   final alpha = double.tryParse(rgb[4] ?? '1') ?? 1;
-  return Color.fromARGB(
+  return .fromARGB(
     (alpha.clamp(0, 1) * 255).round(),
     channel(1),
     channel(2),
@@ -276,15 +270,11 @@ Color? cssColor(String text) {
   );
 }
 
-class _Row extends StatelessWidget {
-  const _Row({required this.label, required this.child});
-
-  final String label;
-  final Widget child;
-
+class const _Row({required final String label, required final Widget child})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 2),
+    padding: const .symmetric(vertical: 2),
     child: Row(
       children: [
         SizedBox(
@@ -298,17 +288,11 @@ class _Row extends StatelessWidget {
   );
 }
 
-class _Choice extends StatelessWidget {
-  const _Choice({
-    required this.value,
-    required this.values,
-    required this.onChanged,
-  });
-
-  final String value;
-  final List<String> values;
-  final ValueChanged<String> onChanged;
-
+class const _Choice({
+  required final String value,
+  required final List<String> values,
+  required final ValueChanged<String> onChanged,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => DropdownButton<String>(
     value: value,

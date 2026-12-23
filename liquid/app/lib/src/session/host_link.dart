@@ -1,16 +1,13 @@
 import 'backend.dart';
 
-abstract interface class HostLink {
+abstract interface class HostLink() {
   Future<HostBackend> get backend;
 
   void drop();
 }
 
-class OwnConnection implements HostLink {
-  OwnConnection(this._open, this.address);
-
-  final HostOpener _open;
-  final String? address;
+class OwnConnection(final HostOpener _open, final String? address)
+    implements HostLink {
   HostBackend? _live;
 
   @override
@@ -23,11 +20,8 @@ class OwnConnection implements HostLink {
   }
 }
 
-class VerifiedLink implements HostLink {
-  VerifiedLink(this._link, this._environment);
-
-  final HostLink _link;
-  final String _environment;
+class VerifiedLink(final HostLink _link, final String _environment)
+    implements HostLink {
   bool _checked = false;
 
   @override
@@ -50,11 +44,7 @@ class VerifiedLink implements HostLink {
   }
 }
 
-class UnreachableLink implements HostLink {
-  UnreachableLink(this._environment);
-
-  final String _environment;
-
+class UnreachableLink(final String _environment) implements HostLink {
   @override
   Future<HostBackend> get backend async =>
       throw StateError('No connected host has the environment $_environment.');

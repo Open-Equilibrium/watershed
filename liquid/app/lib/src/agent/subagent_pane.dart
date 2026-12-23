@@ -11,23 +11,18 @@ import '../theme/tokens.g.dart';
 import 'side_chat.dart';
 import 'subagents_panel.dart';
 
-class SubagentPaneHeader extends StatefulWidget {
-  const SubagentPaneHeader({
-    super.key,
-    required this.side,
-    required this.onBack,
-    required this.onClose,
-  });
-
-  final SideChat side;
-  final VoidCallback? onBack;
-  final VoidCallback onClose;
-
+class const SubagentPaneHeader({
+  super.key,
+  required final SideChat side,
+  required final VoidCallback? onBack,
+  required final VoidCallback onClose,
+}) extends StatefulWidget {
   @override
   State<SubagentPaneHeader> createState() => _SubagentPaneHeaderState();
 }
 
-class _SubagentPaneHeaderState extends State<SubagentPaneHeader>
+class _SubagentPaneHeaderState()
+    extends State<SubagentPaneHeader>
     with Listening {
   late final ThreadSession _parent;
   var _stopping = false;
@@ -54,7 +49,7 @@ class _SubagentPaneHeaderState extends State<SubagentPaneHeader>
         .firstOrNull;
     return Container(
       height: WsMetrics.rowHeader,
-      padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space1),
+      padding: const .symmetric(horizontal: WsMetrics.space1),
       decoration: ruledBox(ws),
       child: Row(
         spacing: WsMetrics.space1,
@@ -72,7 +67,7 @@ class _SubagentPaneHeaderState extends State<SubagentPaneHeader>
             child: Text(
               sideChatTitle(side.listed, subagent: true),
               maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+              overflow: .ellipsis,
               style: compactStyle(ws.text),
             ),
           ),

@@ -40,37 +40,24 @@ const filesNotSent =
 
 const signInNotOffered = 'This page needs a sign-in Liquid does not offer.';
 
-class ServerBrowserTab extends StatefulWidget {
-  const ServerBrowserTab({
-    super.key,
-    required this.session,
-    required this.tab,
-    required this.onMoveHere,
-    required this.onError,
-    required this.onInfo,
-    required this.onPopup,
-    required this.opener,
-    this.onFloat,
-    this.decode = decodeFrame,
-    this.defaults = const BrowserDefaults(),
-  });
-
-  final BrowserDefaults defaults;
-  final SessionBackend session;
-  final BridgeServerBrowserTab tab;
-  final VoidCallback onMoveHere;
-  final ValueChanged<String> onError;
-  final ValueChanged<String> onInfo;
-  final ValueChanged<String> onPopup;
-  final PageOpener opener;
-  final VoidCallback? onFloat;
-  final FrameDecoder decode;
-
+class const ServerBrowserTab({
+  super.key,
+  required final SessionBackend session,
+  required final BridgeServerBrowserTab tab,
+  required final VoidCallback onMoveHere,
+  required final ValueChanged<String> onError,
+  required final ValueChanged<String> onInfo,
+  required final ValueChanged<String> onPopup,
+  required final PageOpener opener,
+  final VoidCallback? onFloat,
+  final FrameDecoder decode = decodeFrame,
+  final BrowserDefaults defaults = const BrowserDefaults(),
+}) extends StatefulWidget {
   @override
   State<ServerBrowserTab> createState() => _ServerBrowserTabState();
 }
 
-class _ServerBrowserTabState extends State<ServerBrowserTab> {
+class _ServerBrowserTabState() extends State<ServerBrowserTab> {
   late ServerView _view = _open();
   final _address = TextEditingController();
   final _focus = FocusNode(debugLabel: 'server browser address');
@@ -124,12 +111,11 @@ class _ServerBrowserTabState extends State<ServerBrowserTab> {
   }
 
   KeyEventResult _leaveAddress(FocusNode node, KeyEvent event) {
-    if (event is! KeyDownEvent ||
-        event.logicalKey != LogicalKeyboardKey.escape) {
-      return KeyEventResult.ignored;
+    if (event is! KeyDownEvent || event.logicalKey != .escape) {
+      return .ignored;
     }
     _pageFocus.requestFocus();
-    return KeyEventResult.handled;
+    return .handled;
   }
 
   void _zoom(int by) =>
@@ -183,7 +169,7 @@ class _ServerBrowserTabState extends State<ServerBrowserTab> {
   Widget build(BuildContext context) {
     final tab = widget.tab;
     final viewport = deviceViewport(tab.viewport);
-    final loading = tab.state == BridgeServerBrowserTabState.loading;
+    final loading = tab.state == .loading;
     final zoom = tab.zoomFactor ?? 1.0;
     final appearance = BrowserAppearance.values.asNameMap()[tab.colorScheme];
     return ListenableBuilder(
@@ -207,7 +193,7 @@ class _ServerBrowserTabState extends State<ServerBrowserTab> {
             },
             child: LayoutBuilder(
               builder: (context, box) => Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+                crossAxisAlignment: .stretch,
                 children: [
                   browserToolbar(
                     context,
@@ -257,7 +243,7 @@ class _ServerBrowserTabState extends State<ServerBrowserTab> {
                         choose,
                         showDevice: viewport != null,
                         toggleDevice: () => _toggleDeviceToolbar(box.biggest),
-                        appearance: appearance ?? BrowserAppearance.system,
+                        appearance: appearance ?? .system,
                         onAppearance: (choice) =>
                             _adjust(colorScheme: choice.name),
                         zoom: ZoomRow(
@@ -299,31 +285,21 @@ class _ServerBrowserTabState extends State<ServerBrowserTab> {
   }
 }
 
-class ServerFloatingView extends StatefulWidget {
-  const ServerFloatingView({
-    super.key,
-    required this.session,
-    required this.tab,
-    required this.onError,
-    required this.onInfo,
-    required this.onPopup,
-    required this.opener,
-    this.decode = decodeFrame,
-  });
-
-  final SessionBackend session;
-  final BridgeServerBrowserTab tab;
-  final ValueChanged<String> onError;
-  final ValueChanged<String> onInfo;
-  final ValueChanged<String> onPopup;
-  final PageOpener opener;
-  final FrameDecoder decode;
-
+class const ServerFloatingView({
+  super.key,
+  required final SessionBackend session,
+  required final BridgeServerBrowserTab tab,
+  required final ValueChanged<String> onError,
+  required final ValueChanged<String> onInfo,
+  required final ValueChanged<String> onPopup,
+  required final PageOpener opener,
+  final FrameDecoder decode = decodeFrame,
+}) extends StatefulWidget {
   @override
   State<ServerFloatingView> createState() => _ServerFloatingViewState();
 }
 
-class _ServerFloatingViewState extends State<ServerFloatingView> {
+class _ServerFloatingViewState() extends State<ServerFloatingView> {
   late final _view = ServerView(
     widget.session,
     widget.tab.tab,
@@ -356,7 +332,7 @@ class _ServerFloatingViewState extends State<ServerFloatingView> {
   Widget build(BuildContext context) => ColoredBox(
     color: context.ws.card,
     child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         Expanded(
           child: ServerPageView(
@@ -374,16 +350,11 @@ class _ServerFloatingViewState extends State<ServerFloatingView> {
   );
 }
 
-class ServerControlStrip extends StatelessWidget {
-  const ServerControlStrip({
-    super.key,
-    required this.view,
-    this.bottom = false,
-  });
-
-  final ServerView view;
-  final bool bottom;
-
+class const ServerControlStrip({
+  super.key,
+  required final ServerView view,
+  final bool bottom = false,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -394,7 +365,7 @@ class ServerControlStrip extends StatelessWidget {
         final control = view.control;
         return Container(
           height: 32,
-          padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+          padding: const .symmetric(horizontal: WsMetrics.space3),
           decoration: BoxDecoration(
             border: bottom ? Border(top: side) : Border(bottom: side),
           ),
@@ -406,7 +377,7 @@ class ServerControlStrip extends StatelessWidget {
                   child: Text(
                     view.status,
                     key: const Key('server browser status'),
-                    overflow: TextOverflow.ellipsis,
+                    overflow: .ellipsis,
                     style: smallStyle(ws.textMuted),
                   ),
                 ),
@@ -416,8 +387,7 @@ class ServerControlStrip extends StatelessWidget {
                   key: const Key('server browser control'),
                   label: view.inControl ? 'Release control' : 'Take control',
                   disabledReason: 'Another viewer has control.',
-                  onPressed:
-                      control?.controller == ServerController.anotherViewer
+                  onPressed: control?.controller == .anotherViewer
                       ? null
                       : view.toggleControl,
                 ),
@@ -429,31 +399,21 @@ class ServerControlStrip extends StatelessWidget {
   }
 }
 
-class ServerPageView extends StatefulWidget {
-  const ServerPageView({
-    super.key,
-    required this.view,
-    required this.tab,
-    this.focus,
-    required this.onReload,
-    required this.onError,
-    required this.onInfo,
-    required this.opener,
-  });
-
-  final ServerView view;
-  final BridgeServerBrowserTab tab;
-  final FocusNode? focus;
-  final VoidCallback onReload;
-  final ValueChanged<String> onError;
-  final ValueChanged<String> onInfo;
-  final PageOpener opener;
-
+class const ServerPageView({
+  super.key,
+  required final ServerView view,
+  required final BridgeServerBrowserTab tab,
+  final FocusNode? focus,
+  required final VoidCallback onReload,
+  required final ValueChanged<String> onError,
+  required final ValueChanged<String> onInfo,
+  required final PageOpener opener,
+}) extends StatefulWidget {
   @override
   State<ServerPageView> createState() => _ServerPageViewState();
 }
 
-class _ServerPageViewState extends State<ServerPageView> {
+class _ServerPageViewState() extends State<ServerPageView> {
   late final _own = widget.focus == null
       ? FocusNode(debugLabel: 'server browser page')
       : null;
@@ -461,7 +421,7 @@ class _ServerPageViewState extends State<ServerPageView> {
   final _mouse = MouseState();
   final _dialogText = TextEditingController();
   ServerDialog? _shownDialog;
-  Size _box = Size.zero;
+  Size _box = .zero;
 
   ServerView get _view => widget.view;
   FocusNode get _focus => widget.focus ?? _own!;
@@ -499,29 +459,29 @@ class _ServerPageViewState extends State<ServerPageView> {
   }
 
   KeyEventResult _key(FocusNode node, KeyEvent event) {
-    if (!_view.inControl) return KeyEventResult.ignored;
+    if (!_view.inControl) return .ignored;
     if (_menu.handles(event, _view)) {
       setState(() {});
-      return KeyEventResult.handled;
+      return .handled;
     }
     final modifiers = pressedModifiers();
     if (event is KeyDownEvent &&
-        event.logicalKey == LogicalKeyboardKey.escape &&
+        event.logicalKey == .escape &&
         modifiers & 8 != 0) {
       _focus.unfocus();
-      return KeyEventResult.handled;
+      return .handled;
     }
     final command = modifiers & 6 != 0;
-    if (command && event.logicalKey == LogicalKeyboardKey.keyV) {
+    if (command && event.logicalKey == .keyV) {
       if (event is KeyDownEvent) unawaited(_paste());
-      return KeyEventResult.handled;
+      return .handled;
     }
     if (command && _panelKeys.contains(event.logicalKey)) {
-      return KeyEventResult.ignored;
+      return .ignored;
     }
     final message = keyMessage(event, modifiers: modifiers);
     if (message != null) _view.send(message);
-    return command ? KeyEventResult.ignored : KeyEventResult.handled;
+    return command ? .ignored : .handled;
   }
 
   Future<void> _save(ServerDownload download) async {
@@ -557,7 +517,7 @@ class _ServerPageViewState extends State<ServerPageView> {
   Widget? _failure() {
     final tab = widget.tab;
     final url = Uri.tryParse(tab.url ?? '');
-    if (tab.state != BridgeServerBrowserTabState.failed || url == null) {
+    if (tab.state != .failed || url == null) {
       return null;
     }
     if (tab.download case final file?) {
@@ -611,7 +571,7 @@ class _ServerPageViewState extends State<ServerPageView> {
           final dialog = _view.control?.dialog;
           final menu = _view.selectMenu;
           return Stack(
-            clipBehavior: Clip.hardEdge,
+            clipBehavior: .hardEdge,
             children: [
               Positioned.fill(
                 child: Focus(
@@ -630,14 +590,13 @@ class _ServerPageViewState extends State<ServerPageView> {
                       child: RawImage(
                         key: const Key('server browser frame'),
                         image: _view.frame,
-                        fit: BoxFit.contain,
+                        fit: .contain,
                       ),
                     ),
                   ),
                 ),
               ),
-              if (cursorAt != null &&
-                  _view.control?.controller != ServerController.you)
+              if (cursorAt != null && _view.control?.controller != .you)
                 AgentCursor(
                   key: const Key('agent cursor'),
                   at: cursorAt,
@@ -663,7 +622,7 @@ class _ServerPageViewState extends State<ServerPageView> {
                   right: WsMetrics.space2,
                   bottom: WsMetrics.space2,
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    crossAxisAlignment: .stretch,
                     spacing: WsMetrics.space2,
                     children: [
                       for (final download in _view.downloads)
@@ -709,20 +668,20 @@ class _ServerPageViewState extends State<ServerPageView> {
     final ws = context.ws;
     final muted = TextStyle(color: ws.textMuted);
     return Padding(
-      padding: const EdgeInsets.all(WsMetrics.space4),
+      padding: const .all(WsMetrics.space4),
       child: Column(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: .min,
         spacing: WsMetrics.space2,
         children: switch (problem) {
           ServerNotDrawing() => [
-            Text(serverNotDrawing, textAlign: TextAlign.center, style: muted),
+            Text(serverNotDrawing, textAlign: .center, style: muted),
           ],
           ServerRefused() => [
             Text('Browser connection was refused.', style: muted),
             SecondaryButton(label: 'Reconnect', onPressed: _view.retry),
           ],
           ServerHostSetup(:final text, :final command) => [
-            Text(text, textAlign: TextAlign.center, style: muted),
+            Text(text, textAlign: .center, style: muted),
             SelectableText(
               command,
               style: TextStyle(fontFamily: 'monospace', color: ws.text),
@@ -780,7 +739,7 @@ class _ServerPageViewState extends State<ServerPageView> {
 
   Widget _selectMenu(BuildContext context, ServerSelectMenu menu, Size size) {
     final ws = context.ws;
-    final anchor = _view.boxOffset(menu.rect.bottomLeft, size) ?? Offset.zero;
+    final anchor = _view.boxOffset(menu.rect.bottomLeft, size) ?? .zero;
     final left = math.min(anchor.dx, math.max(0.0, size.width - 220));
     return Positioned(
       left: left,
@@ -797,7 +756,7 @@ class _ServerPageViewState extends State<ServerPageView> {
             decoration: floatingBox(ws),
             child: ListView(
               shrinkWrap: true,
-              padding: const EdgeInsets.symmetric(vertical: WsMetrics.space1),
+              padding: const .symmetric(vertical: WsMetrics.space1),
               children: [
                 for (final (index, option) in menu.options.indexed)
                   _option(ws, option, index, menu),
@@ -821,7 +780,7 @@ class _ServerPageViewState extends State<ServerPageView> {
       onTap: option.disabled ? null : () => _view.choose(index),
       child: Container(
         color: marked ? ws.surface : null,
-        padding: const EdgeInsets.symmetric(
+        padding: const .symmetric(
           horizontal: WsMetrics.space3,
           vertical: WsMetrics.space1,
         ),
@@ -843,16 +802,13 @@ class _ServerPageViewState extends State<ServerPageView> {
   }
 }
 
-class _InView extends StatefulWidget {
-  const _InView({super.key, required this.child});
-
-  final Widget child;
-
+class const _InView({super.key, required final Widget child})
+    extends StatefulWidget {
   @override
   State<_InView> createState() => _InViewState();
 }
 
-class _InViewState extends State<_InView> {
+class _InViewState() extends State<_InView> {
   @override
   void initState() {
     super.initState();
@@ -877,23 +833,17 @@ final _panelKeys = {
 const _cursorSize = 20.0;
 const _recent = Duration(milliseconds: 700);
 
-class AgentCursor extends StatefulWidget {
-  const AgentCursor({
-    super.key,
-    required this.at,
-    required this.sequence,
-    required this.click,
-  });
-
-  final Offset at;
-  final int sequence;
-  final bool click;
-
+class const AgentCursor({
+  super.key,
+  required final Offset at,
+  required final int sequence,
+  required final bool click,
+}) extends StatefulWidget {
   @override
   State<AgentCursor> createState() => _AgentCursorState();
 }
 
-class _AgentCursorState extends State<AgentCursor> {
+class _AgentCursorState() extends State<AgentCursor> {
   Timer? _settle;
   var _recentMove = true;
 
@@ -939,7 +889,7 @@ class _AgentCursorState extends State<AgentCursor> {
           child: SizedBox.square(
             dimension: _cursorSize,
             child: Stack(
-              clipBehavior: Clip.none,
+              clipBehavior: .none,
               children: [
                 if (widget.click && !still)
                   Positioned(
@@ -948,7 +898,7 @@ class _AgentCursorState extends State<AgentCursor> {
                     child: _Ping(key: ValueKey(widget.sequence)),
                   ),
                 CustomPaint(
-                  size: const Size.square(_cursorSize),
+                  size: const .square(_cursorSize),
                   painter: _CursorPainter(ws.card, ws.accent),
                 ),
               ],
@@ -960,9 +910,7 @@ class _AgentCursorState extends State<AgentCursor> {
   }
 }
 
-class _Ping extends StatelessWidget {
-  const _Ping({super.key});
-
+class const _Ping({super.key}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => TweenAnimationBuilder<double>(
     tween: Tween(begin: 0, end: 1),
@@ -975,7 +923,7 @@ class _Ping extends StatelessWidget {
           width: 16,
           height: 16,
           decoration: BoxDecoration(
-            shape: BoxShape.circle,
+            shape: .circle,
             color: context.ws.accent.withValues(alpha: 0.25),
           ),
         ),
@@ -984,12 +932,8 @@ class _Ping extends StatelessWidget {
   );
 }
 
-class _CursorPainter extends CustomPainter {
-  const _CursorPainter(this.fill, this.stroke);
-
-  final Color fill;
-  final Color stroke;
-
+class const _CursorPainter(final Color fill, final Color stroke)
+    extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final scale = size.width / 24;
@@ -1009,9 +953,9 @@ class _CursorPainter extends CustomPainter {
       path,
       Paint()
         ..color = stroke
-        ..style = PaintingStyle.stroke
+        ..style = .stroke
         ..strokeWidth = 2
-        ..strokeJoin = StrokeJoin.round,
+        ..strokeJoin = .round,
     );
     canvas.restore();
   }

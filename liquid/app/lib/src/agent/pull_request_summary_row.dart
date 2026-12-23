@@ -6,20 +6,13 @@ import '../theme/tokens.g.dart';
 import 'git_list.dart';
 import 'pull_request_checks.dart';
 
-class PullRequestSummaryRow extends StatelessWidget {
-  const PullRequestSummaryRow({
-    super.key,
-    required this.summary,
-    required this.lines,
-    this.repository,
-    required this.onTap,
-  });
-
-  final BridgePullRequestSummary summary;
-  final BridgeLineCount? lines;
-  final String? repository;
-  final VoidCallback onTap;
-
+class const PullRequestSummaryRow({
+  super.key,
+  required final BridgePullRequestSummary summary,
+  required final BridgeLineCount? lines,
+  final String? repository,
+  required final VoidCallback onTap,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -45,7 +38,7 @@ class PullRequestSummaryRow extends StatelessWidget {
       icon: Icon(presentation.icon, size: 16, color: presentation.tone),
       check: status != null
           ? Row(
-              mainAxisSize: MainAxisSize.min,
+              mainAxisSize: .min,
               spacing: WsMetrics.space1,
               children: [
                 Icon(status.icon, size: 14, color: status.tone),

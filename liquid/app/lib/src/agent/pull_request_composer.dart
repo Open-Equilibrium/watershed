@@ -20,37 +20,25 @@ const _verdicts = [
   (BridgeReviewVerdict.requestChanges, 'Request changes', 'request-changes'),
 ];
 
-class PullRequestComposer extends StatefulWidget {
-  const PullRequestComposer({
-    super.key,
-    required this.state,
-    required this.git,
-    required this.number,
-    required this.place,
-    required this.text,
-    required this.focus,
-    required this.detail,
-    required this.head,
-    required this.onSent,
-    required this.refresh,
-  });
-
-  final SessionState state;
-  final GitBackend git;
-  final int number;
-  final PullRequestPlace place;
-  final TextEditingController text;
-  final FocusNode focus;
-  final BridgePullRequestDetail? detail;
-  final String? head;
-  final VoidCallback onSent;
-  final Future<void> Function() refresh;
-
+class const PullRequestComposer({
+  super.key,
+  required final SessionState state,
+  required final GitBackend git,
+  required final int number,
+  required final PullRequestPlace place,
+  required final TextEditingController text,
+  required final FocusNode focus,
+  required final BridgePullRequestDetail? detail,
+  required final String? head,
+  required final VoidCallback onSent,
+  required final Future<void> Function() refresh,
+}) extends StatefulWidget {
   @override
   State<PullRequestComposer> createState() => _PullRequestComposerState();
 }
 
-class _PullRequestComposerState extends State<PullRequestComposer>
+class _PullRequestComposerState()
+    extends State<PullRequestComposer>
     with Listening {
   var _chosen = BridgeReviewVerdict.comment;
   var _busy = false;
@@ -82,7 +70,7 @@ class _PullRequestComposerState extends State<PullRequestComposer>
   Future<void> _send(BridgeReviewVerdict verdict) async {
     final body = widget.text.text.trim();
     final pending = _pending;
-    final review = pending.isNotEmpty || verdict != BridgeReviewVerdict.comment;
+    final review = pending.isNotEmpty || verdict != .comment;
     if (_busy || (body.isEmpty && !review)) return;
     final PullRequestComposer(:state, :git, :number, :place, :onSent) = widget;
     final head = widget.head;
@@ -105,10 +93,7 @@ class _PullRequestComposerState extends State<PullRequestComposer>
       }
       _sent(body);
       onSent();
-      state.notify(
-        NoticeLevel.info,
-        review ? 'Review submitted.' : 'Comment added.',
-      );
+      state.notify(.info, review ? 'Review submitted.' : 'Comment added.');
     });
     if (mounted) setState(() => _busy = false);
   }
@@ -174,10 +159,10 @@ class _PullRequestComposerState extends State<PullRequestComposer>
         verdict == BridgeReviewVerdict.comment &&
         widget.text.text.trim().isNotEmpty;
     return Container(
-      padding: const EdgeInsets.all(WsMetrics.space3),
+      padding: const .all(WsMetrics.space3),
       decoration: BoxDecoration(color: ws.subtle),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         spacing: WsMetrics.space2,
         children: [
           TextField(
@@ -187,7 +172,7 @@ class _PullRequestComposerState extends State<PullRequestComposer>
             minLines: 1,
             maxLines: 4,
             style: compactStyle(ws.text),
-            decoration: InputDecoration.collapsed(
+            decoration: .collapsed(
               hintText: pending.isEmpty
                   ? 'Leave a comment…'
                   : 'Summarize your review or add line comments',

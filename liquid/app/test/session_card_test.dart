@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/branch_menu.dart';
 import 'package:liquid/src/agent/git_actions.dart';
@@ -92,7 +91,7 @@ void main() {
     await tester.pumpAndSettle();
     expectOne(find.text('Show in thread details'));
 
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.sendKeyEvent(.escape);
     await tester.pumpAndSettle();
     expectNone(find.text('Show in thread details'));
   });

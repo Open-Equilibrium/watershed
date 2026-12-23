@@ -1,26 +1,16 @@
 import 'dart:ui';
 
 import '../rust/api/drawing.dart';
-import '../theme/tokens.g.dart';
 import '../whiteboard/board.dart';
 import '../whiteboard/ink_geometry.dart';
 
-class PdfBox {
-  const PdfBox({
-    required this.left,
-    required this.bottom,
-    required this.width,
-    required this.height,
-    required this.rotation,
-  });
-
-  final double left;
-  final double bottom;
-  final double width;
-  final double height;
-
-  final int rotation;
-
+class const PdfBox({
+  required final double left,
+  required final double bottom,
+  required final double width,
+  required final double height,
+  required final int rotation,
+}) {
   Offset toPdf(Offset shown) => switch (rotation) {
     90 => Offset(left + shown.dy, bottom + shown.dx),
     180 => Offset(left + width - shown.dx, bottom + shown.dy),
@@ -37,7 +27,7 @@ class PdfBox {
 }
 
 Rect shownRect(PdfBox box, Rect pdf) =>
-    Rect.fromPoints(box.toShown(pdf.topLeft), box.toShown(pdf.bottomRight));
+    .fromPoints(box.toShown(pdf.topLeft), box.toShown(pdf.bottomRight));
 
 List<Map<String, Object?>> pdfNotes(
   List<PdfBox> boxes,
@@ -49,9 +39,9 @@ List<Map<String, Object?>> pdfNotes(
     final page = element.docPage;
     if (page < 0 || page >= boxes.length) continue;
     final box = boxes[page];
-    final color = _rgb(inkColor(WsPalette.light, element.color));
+    final color = _rgb(inkColor(.light, element.color));
     switch (element.kind) {
-      case BridgeElementKind.stroke:
+      case .stroke:
         final points = unpackPoints(element.points);
         if (points.isEmpty) continue;
         final source = pointsBounds(points);
@@ -72,10 +62,10 @@ List<Map<String, Object?>> pdfNotes(
         (ink[page] ??= []).add({
           'points': path,
           'color': color,
-          'alpha': element.pen == BridgePen.highlighter ? 0.4 : 1.0,
+          'alpha': element.pen == .highlighter ? 0.4 : 1.0,
           'width': inkWidth(element.pen, element.width),
         });
-      case BridgeElementKind.text || BridgeElementKind.note:
+      case .text || .note:
         final rect = Rect.fromPoints(
           box.toPdf(Offset(element.x, element.y)),
           box.toPdf(Offset(element.x + element.w, element.y + element.h)),
@@ -85,7 +75,7 @@ List<Map<String, Object?>> pdfNotes(
           'color': color,
           'text': element.text,
         });
-      case BridgeElementKind.shape || BridgeElementKind.image:
+      case .shape || .image:
     }
   }
   return [

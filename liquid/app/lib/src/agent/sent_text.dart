@@ -12,27 +12,19 @@ final _links = RegExp(
 String sentPlainText(String text) =>
     text.replaceAllMapped(_links, (match) => match[1]!);
 
-class SentText extends StatefulWidget {
-  const SentText(
-    this.text, {
-    super.key,
-    this.style,
-    this.openPage,
-    this.openCode,
-    this.openSource,
-  });
-
-  final String text;
-  final TextStyle? style;
-  final void Function(String page)? openPage;
-  final void Function(String code)? openCode;
-  final OpenSourceTab? openSource;
-
+class const SentText(
+  final String text, {
+  super.key,
+  final TextStyle? style,
+  final void Function(String page)? openPage,
+  final void Function(String code)? openCode,
+  final OpenSourceTab? openSource,
+}) extends StatefulWidget {
   @override
   State<SentText> createState() => _SentTextState();
 }
 
-class _SentTextState extends State<SentText> {
+class _SentTextState() extends State<SentText> {
   final _taps = <TapGestureRecognizer>[];
 
   void _drop() {

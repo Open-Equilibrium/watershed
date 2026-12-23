@@ -17,24 +17,19 @@ String terminalLabel(String id) {
   return number == null ? id : 'Terminal $number';
 }
 
-class ThreadTerminal {
-  ThreadTerminal(
-    this.id,
-    this._session, {
-    required this.onError,
-    required this.onExit,
-    this.running,
-  }) {
+class ThreadTerminal(
+  final String id,
+  final SessionBackend _session, {
+  required final ValueChanged<String> onError,
+  required final VoidCallback onExit,
+  final Future<bool>? Function()? running,
+}) {
+  this {
     controller
       ..onOutput = _typed
       ..onResize = (cols, rows) => unawaited(resize(cols, rows));
   }
 
-  final String id;
-  final SessionBackend _session;
-  final ValueChanged<String> onError;
-  final VoidCallback onExit;
-  final Future<bool>? Function()? running;
   final TerminalController controller = TerminalController();
   final focus = FocusNode(debugLabel: 'terminal');
   final finding = ValueNotifier(false);
@@ -148,24 +143,24 @@ class ThreadTerminal {
 
   void _show(BridgeTerminalEvent event) {
     switch (event.kind) {
-      case BridgeTerminalKind.snapshot:
+      case .snapshot:
         controller.write(_bytes('\x1b[2J\x1b[3J\x1b[H'));
         controller.write(_bytes(event.text));
-      case BridgeTerminalKind.output:
+      case .output:
         controller.write(_bytes(event.text));
-      case BridgeTerminalKind.cleared:
+      case .cleared:
         controller.clear();
-      case BridgeTerminalKind.error:
+      case .error:
         onError('$label failed: ${event.text}');
-      case BridgeTerminalKind.exited:
+      case .exited:
         onExit();
         return;
-      case BridgeTerminalKind.closed || BridgeTerminalKind.activity:
+      case .closed || .activity:
         break;
     }
     final printed =
-        event.kind == BridgeTerminalKind.output ||
-        (event.kind == BridgeTerminalKind.snapshot && event.text.isNotEmpty);
+        event.kind == .output ||
+        (event.kind == .snapshot && event.text.isNotEmpty);
     if (!_shown && printed) {
       _shown = true;
       for (final bytes in _pending) {
@@ -196,5 +191,5 @@ class ThreadTerminal {
     }
   }
 
-  static Uint8List _bytes(String text) => Uint8List.fromList(utf8.encode(text));
+  static Uint8List _bytes(String text) => .fromList(utf8.encode(text));
 }

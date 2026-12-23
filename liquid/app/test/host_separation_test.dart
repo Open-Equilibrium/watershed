@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/agent_chat.dart';
 import 'package:liquid/src/agent/approval_card.dart';
@@ -12,7 +11,6 @@ import 'package:liquid/src/browser/browser_engine.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/agents.dart';
-import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/session/session_state.dart';
@@ -28,12 +26,7 @@ const _remote = 'remote';
 const _note = 'Make this larger.';
 final _chip = find.text(_note);
 
-class _TwoHosts {
-  _TwoHosts(this.chat, this.there);
-
-  final ChatBench chat;
-  final FakeAgentHost there;
-
+class _TwoHosts(final ChatBench chat, final FakeAgentHost there) {
   WidgetTester get tester => chat.tester;
 
   List<String> get here => chat.actions;
@@ -65,23 +58,14 @@ class _TwoHosts {
 
 typedef _Fill = void Function(FakeAgentHost host, String place);
 
-class _Action {
-  const _Action(
-    this.name,
-    this.fill,
-    this.sent,
-    this.button, {
-    this.open,
-    this.inThread = true,
-  });
-
-  final String name;
-  final _Fill fill;
-  final String sent;
-  final Finder button;
-  final Future<void> Function(ChatBench chat)? open;
-  final bool inThread;
-
+class const _Action(
+  final String name,
+  final _Fill fill,
+  final String sent,
+  final Finder button, {
+  final Future<void> Function(ChatBench chat)? open,
+  final bool inThread = true,
+}) {
   Future<void> show(ChatBench chat) async {
     await chat.tester.pumpAndSettle();
     await chat.tester.pump(const Duration(milliseconds: 500));
@@ -152,7 +136,7 @@ void main() {
       ..changeList = const [
         BridgeAgentChange(
           id: 5,
-          kind: BridgeAgentChangeKind.instructions,
+          kind: .instructions,
           thread: 'thread-1',
           turn: 1,
           before: '# a\n',
@@ -194,8 +178,8 @@ void main() {
           rowOf(
             'main',
             title: 'Main',
-            relation: BridgeLineageRelation.parentThread,
-            group: BridgeLineageGroup.related,
+            relation: .parentThread,
+            group: .related,
             mergeTarget: true,
           ),
           rowOf('sub-1', title: 'Scout', stopSubagent: 'sub-1'),
@@ -286,9 +270,7 @@ void main() {
       'revert 1 files=false',
       find.text('Revert and keep changes'),
       open: (chat) async {
-        final mouse = await chat.tester.createGesture(
-          kind: PointerDeviceKind.mouse,
-        );
+        final mouse = await chat.tester.createGesture(kind: .mouse);
         await mouse.addPointer(
           location: chat.tester.getCenter(find.text('Run the build')),
         );
@@ -617,7 +599,7 @@ void main() {
         await chat.state.openListed(_listed(chat));
         chat.host.openError = null;
         await chat.tester.pump();
-        await chat.press(LogicalKeyboardKey.digit1);
+        await chat.press(.digit1);
       },
     ),
   ]) {
@@ -673,9 +655,7 @@ void main() {
     final press = await tester.startGesture(
       tester.getCenter(find.text('Approve')),
     );
-    chat.session.emit(
-      event(BridgeEventKind.requestResolved, 1, requestId: 'a1'),
-    );
+    chat.session.emit(event(.requestResolved, 1, requestId: 'a1'));
     await tester.idle();
     await press.up();
     await tester.pumpAndSettle();

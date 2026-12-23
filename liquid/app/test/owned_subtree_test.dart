@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/owned_subtree.dart';
 
@@ -30,11 +29,11 @@ void main() {
     expect(reached, isEmpty);
 
     await tester.pumpAndSettle();
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(.enter);
     expect(reached, ['B']);
 
     owner.value = 'C';
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(.enter);
     expect(reached, ['B']);
 
     await tester.pumpAndSettle();

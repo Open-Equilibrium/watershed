@@ -30,12 +30,7 @@ const _reasons = {
   'ERR_TOO_MANY_REDIRECTS': 'Too many redirects',
 };
 
-class BrowserFailure {
-  const BrowserFailure(this.name, this.reason);
-
-  final String name;
-  final String reason;
-}
+class const BrowserFailure(final String name, final String reason);
 
 BrowserFailure? browserFailureOf(int code, String description) {
   if (_ignored.contains(code)) return null;

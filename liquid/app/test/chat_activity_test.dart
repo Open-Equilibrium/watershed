@@ -1,7 +1,4 @@
-import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
-    show Int64List;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/rust/api/timeline.dart';
 
@@ -13,9 +10,9 @@ BridgeTranscriptItem _agent(int id, String title, BridgeChatEventState state) =>
     chatItem(
       item(
         id,
-        BridgeItemKind.event,
+        .event,
         event: BridgeChatEvent(
-          kind: BridgeChatEventKind.subagent,
+          kind: .subagent,
           state: state,
           title: title,
           from: const [],
@@ -47,19 +44,13 @@ void main() {
   testWidgets('the working row says what the thread waits on', (tester) async {
     final chat = await showChat(tester, transcript: [userMessage(1, 'Go')]);
     await chat.setActivity(
-      const BridgeThreadActivity(
-        phase: BridgeRunPhase.preparingWorktree,
-        background: [],
-      ),
+      const BridgeThreadActivity(phase: .preparingWorktree, background: []),
     );
     expectOne(find.text('Setting up worktree…'));
     expectNone(find.text('Thinking'));
 
     await chat.setActivity(
-      const BridgeThreadActivity(
-        phase: BridgeRunPhase.compacting,
-        background: [],
-      ),
+      const BridgeThreadActivity(phase: .compacting, background: []),
     );
     expectOne(find.text('Compacting…'));
     expectNone(find.text('Thinking'));
@@ -77,10 +68,10 @@ void main() {
         chatItem(
           item(
             20,
-            BridgeItemKind.event,
+            .event,
             event: const BridgeChatEvent(
-              kind: BridgeChatEventKind.compaction,
-              state: BridgeChatEventState.running,
+              kind: .compaction,
+              state: .running,
               from: [],
             ),
           ),
@@ -88,7 +79,7 @@ void main() {
           '',
         ),
       ],
-      turns: [turnOf(1, status: BridgeTurnStatus.running)],
+      turns: [turnOf(1, status: .running)],
     );
     expectOne(find.text('Compacting context', findRichText: true));
     expectNone(find.textContaining('Working'));
@@ -100,11 +91,11 @@ void main() {
       tester,
       transcript: [
         userMessage(1, 'Go'),
-        _agent(20, 'Docs', BridgeChatEventState.running),
-        _agent(21, 'Lint', BridgeChatEventState.failed),
-        _agent(22, 'Tests', BridgeChatEventState.waiting),
+        _agent(20, 'Docs', .running),
+        _agent(21, 'Lint', .failed),
+        _agent(22, 'Tests', .waiting),
       ],
-      turns: [turnOf(1, status: BridgeTurnStatus.running)],
+      turns: [turnOf(1, status: .running)],
     );
     expectOne(find.text('Docs', findRichText: true));
     await tap(tester, find.text('Working...'));
@@ -130,7 +121,7 @@ void main() {
         [
           _task('a', command, label: 'npm test'),
           _task('b', command, label: 'lint'),
-          _task('c', BridgeBackgroundKind.subagent, label: 'Docs'),
+          _task('c', .subagent, label: 'Docs'),
         ],
         ['Running 1 subagent and 2 commands', 'Docs, npm test, lint'],
       ),
@@ -163,10 +154,10 @@ void main() {
     final chat = await showChat(
       tester,
       transcript: [userMessage(1, 'Go')],
-      turns: [turnOf(1, status: BridgeTurnStatus.running)],
+      turns: [turnOf(1, status: .running)],
     );
     final activity = BridgeThreadActivity(
-      background: [_task('a', BridgeBackgroundKind.command, label: 'npm test')],
+      background: [_task('a', .command, label: 'npm test')],
     );
     await chat.setActivity(activity);
     expectOne(find.text('Running · npm test'));
@@ -191,7 +182,7 @@ void main() {
         schedulable: reset != null,
         resumesMs: resumes?.millisecondsSinceEpoch,
         snoozed: snoozed,
-        items: Int64List.fromList([20]),
+        items: .fromList([20]),
       ),
     );
     final chat = await showChat(
@@ -199,7 +190,7 @@ void main() {
       clock: () => now,
       transcript: [
         userMessage(1, 'Go'),
-        chatItem(item(20, BridgeItemKind.error, ended: true), 1, 'Limit hit'),
+        chatItem(item(20, .error, ended: true), 1, 'Limit hit'),
       ],
     );
     expectOne(find.text('Limit hit'));
@@ -246,10 +237,10 @@ void main() {
     Future<void> compacting(int sequence, int revision) async {
       chat.session.emit(
         event(
-          BridgeEventKind.activityChanged,
+          .activityChanged,
           sequence,
           activity: BridgeThreadActivity(
-            phase: revision.isOdd ? BridgeRunPhase.compacting : null,
+            phase: revision.isOdd ? .compacting : null,
             background: const [],
             revision: revision,
           ),

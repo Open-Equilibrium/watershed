@@ -38,25 +38,19 @@ const unnamedWorkspace = 'Workspace';
 
 String _shown(String name) => name.isEmpty ? unnamedWorkspace : name;
 
-class WorkspaceIcon extends StatelessWidget {
-  const WorkspaceIcon({
-    super.key,
-    required this.dir,
-    required this.name,
-    required this.icon,
-  });
-
-  final String dir;
-  final String name;
-  final String icon;
-
+class const WorkspaceIcon({
+  super.key,
+  required final String dir,
+  required final String name,
+  required final String icon,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Container(
       width: sideIcon,
       height: sideIcon,
-      alignment: Alignment.center,
+      alignment: .center,
       decoration: roundedBox(ws.raised, border: ws.border),
       child: Text(
         icon.isNotEmpty ? icon : _shown(name).characters.first.toUpperCase(),
@@ -71,20 +65,15 @@ class WorkspaceIcon extends StatelessWidget {
   }
 }
 
-class WorkspaceSwitcher extends StatelessWidget {
-  const WorkspaceSwitcher({
-    super.key,
-    required this.state,
-    required this.workspaces,
-  });
-
-  final WorkspaceState? state;
-  final Workspaces? workspaces;
-
+class const WorkspaceSwitcher({
+  super.key,
+  required final WorkspaceState? state,
+  required final Workspaces? workspaces,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([state?.named, workspaces]),
+      listenable: .merge([state?.named, workspaces]),
       builder: (context, _) {
         final workspaces = this.workspaces;
         final live = state?.named.value;
@@ -132,7 +121,7 @@ class WorkspaceSwitcher extends StatelessWidget {
                         message: _shown(entry.name),
                         child: InkWell(
                           key: Key('workspace $index'),
-                          borderRadius: BorderRadius.circular(WsMetrics.radius),
+                          borderRadius: .circular(WsMetrics.radius),
                           onTap: () => unawaited(workspaces?.switchTo(index)),
                           child: SizedBox(
                             width: _cell,
@@ -171,25 +160,17 @@ class WorkspaceSwitcher extends StatelessWidget {
   }
 }
 
-class _Current extends StatefulWidget {
-  const _Current({
-    required this.state,
-    required this.dir,
-    required this.named,
-    required this.workspaces,
-  });
-
-  final Workspaces? workspaces;
-
-  final WorkspaceState? state;
-  final String dir;
-  final ({String name, String icon}) named;
-
+class const _Current({
+  required final WorkspaceState? state,
+  required final String dir,
+  required final ({String name, String icon}) named,
+  required final Workspaces? workspaces,
+}) extends StatefulWidget {
   @override
   State<_Current> createState() => _CurrentState();
 }
 
-class _CurrentState extends State<_Current> with NamedState<_Current> {
+class _CurrentState() extends State<_Current> with NamedState<_Current> {
   final _menu = OverlayPortalController();
 
   @override
@@ -256,16 +237,16 @@ class _CurrentState extends State<_Current> with NamedState<_Current> {
       menu: (_) => FloatingPanel(
         key: const Key('workspace menu'),
         width: 216,
-        padding: const EdgeInsets.all(WsMetrics.space3),
+        padding: const .all(WsMetrics.space3),
         child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: .min,
+          crossAxisAlignment: .stretch,
           spacing: WsMetrics.space2,
           children: [
             Container(
               height: 30,
-              padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
-              alignment: Alignment.centerLeft,
+              padding: const .symmetric(horizontal: WsMetrics.space2),
+              alignment: .centerLeft,
               decoration: roundedBox(
                 ws.card,
                 border: ws.focus,
@@ -277,7 +258,7 @@ class _CurrentState extends State<_Current> with NamedState<_Current> {
                 focusNode: nameFocus,
                 onSubmitted: (_) => _close(),
                 style: uiStyle(ws.text),
-                decoration: InputDecoration.collapsed(
+                decoration: .collapsed(
                   hintText: unnamedWorkspace,
                   hintStyle: TextStyle(color: ws.textFaint),
                 ),
@@ -301,12 +282,7 @@ class _CurrentState extends State<_Current> with NamedState<_Current> {
             : () => _menu.isShowing ? _close() : _open(),
         child: Container(
           height: WsMetrics.rowSide,
-          padding: const EdgeInsetsDirectional.fromSTEB(
-            sideInset,
-            0,
-            WsMetrics.space2,
-            0,
-          ),
+          padding: const .fromSTEB(sideInset, 0, WsMetrics.space2, 0),
           child: Row(
             spacing: WsMetrics.space3,
             children: [
@@ -319,7 +295,7 @@ class _CurrentState extends State<_Current> with NamedState<_Current> {
                 child: Text(
                   _shown(named.name),
                   maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  overflow: .ellipsis,
                   style: TextStyle(
                     fontSize: WsMetrics.fsSide,
                     fontWeight: WsMetrics.fwSemibold,
@@ -340,17 +316,15 @@ class _CurrentState extends State<_Current> with NamedState<_Current> {
   }
 }
 
-class _More extends StatefulWidget {
-  const _More({required this.hidden, required this.workspaces});
-
-  final List<(int, WorkspaceEntry)> hidden;
-  final Workspaces workspaces;
-
+class const _More({
+  required final List<(int, WorkspaceEntry)> hidden,
+  required final Workspaces workspaces,
+}) extends StatefulWidget {
   @override
   State<_More> createState() => _MoreState();
 }
 
-class _MoreState extends State<_More> {
+class _MoreState() extends State<_More> {
   final _menu = OverlayPortalController();
 
   void _close() {
@@ -390,7 +364,7 @@ class _MoreState extends State<_More> {
       width: 200,
       trigger: (open) => InkWell(
         key: const Key('more workspaces'),
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
+        borderRadius: .circular(WsMetrics.radius),
         onTap: open,
         child: SizedBox(
           width: _cell,
@@ -408,26 +382,19 @@ class _MoreState extends State<_More> {
   }
 }
 
-class WorkspaceIconPicker extends StatelessWidget {
-  const WorkspaceIconPicker({
-    super.key,
-    required this.dir,
-    required this.name,
-    required this.icon,
-    required this.onPick,
-  });
-
-  final String dir;
-  final String name;
-  final String icon;
-  final ValueChanged<String> onPick;
-
+class const WorkspaceIconPicker({
+  super.key,
+  required final String dir,
+  required final String name,
+  required final String icon,
+  required final ValueChanged<String> onPick,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: .min,
+      crossAxisAlignment: .stretch,
       spacing: WsMetrics.space2,
       children: [
         GridView.count(
@@ -437,10 +404,10 @@ class WorkspaceIconPicker extends StatelessWidget {
           children: [
             for (final choice in workspaceIcons)
               InkWell(
-                borderRadius: BorderRadius.circular(WsMetrics.radius),
+                borderRadius: .circular(WsMetrics.radius),
                 onTap: () => onPick(choice),
                 child: Container(
-                  alignment: Alignment.center,
+                  alignment: .center,
                   decoration: roundedBox(choice == icon ? ws.selected : null),
                   child: Text(
                     choice,
@@ -451,11 +418,11 @@ class WorkspaceIconPicker extends StatelessWidget {
           ],
         ),
         InkWell(
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
+          borderRadius: .circular(WsMetrics.radius),
           onTap: () => onPick(''),
           child: Container(
             height: 28,
-            padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space1),
+            padding: const .symmetric(horizontal: WsMetrics.space1),
             child: Row(
               spacing: WsMetrics.space2,
               children: [
@@ -464,7 +431,7 @@ class WorkspaceIconPicker extends StatelessWidget {
                   child: Text(
                     'Use the first letter',
                     maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                    overflow: .ellipsis,
                     style: compactStyle(ws.textMuted),
                   ),
                 ),

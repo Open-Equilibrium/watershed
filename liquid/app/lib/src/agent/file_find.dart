@@ -13,7 +13,7 @@ int lowerBound(int length, bool Function(int at) before) {
   return from;
 }
 
-class FileFind extends ChangeNotifier {
+class FileFind() extends ChangeNotifier {
   final _field = TextEditingController();
   final _focus = FocusNode(debugLabel: 'find in file');
   var shown = false;
@@ -107,12 +107,11 @@ class FileFind extends ChangeNotifier {
   }
 }
 
-class FileFindBar extends StatelessWidget {
-  const FileFindBar({super.key, required this.find, required this.onClose});
-
-  final FileFind find;
-  final VoidCallback onClose;
-
+class const FileFindBar({
+  super.key,
+  required final FileFind find,
+  required final VoidCallback onClose,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: find,

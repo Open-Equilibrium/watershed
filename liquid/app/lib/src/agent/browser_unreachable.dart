@@ -6,25 +6,18 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
-class BrowserUnreachable extends StatefulWidget {
-  const BrowserUnreachable({
-    super.key,
-    required this.url,
-    required this.failure,
-    required this.onReload,
-    this.move,
-  });
-
-  final Uri url;
-  final BrowserFailure failure;
-  final VoidCallback onReload;
-  final ({String label, String hint, VoidCallback run})? move;
-
+class const BrowserUnreachable({
+  super.key,
+  required final Uri url,
+  required final BrowserFailure failure,
+  required final VoidCallback onReload,
+  final ({String label, String hint, VoidCallback run})? move,
+}) extends StatefulWidget {
   @override
   State<BrowserUnreachable> createState() => _BrowserUnreachableState();
 }
 
-class _BrowserUnreachableState extends State<BrowserUnreachable> {
+class _BrowserUnreachableState() extends State<BrowserUnreachable> {
   var _details = false;
 
   @override
@@ -40,11 +33,11 @@ class _BrowserUnreachableState extends State<BrowserUnreachable> {
       body: [
         if (_details)
           Container(
-            margin: const EdgeInsets.only(top: WsMetrics.space7),
-            padding: const EdgeInsets.all(WsMetrics.space4),
+            margin: const .only(top: WsMetrics.space7),
+            padding: const .all(WsMetrics.space4),
             decoration: roundedBox(ws.surface, border: ws.border),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: .start,
               children: [
                 Text(
                   'Try:',
@@ -60,7 +53,7 @@ class _BrowserUnreachableState extends State<BrowserUnreachable> {
                   'Checking the proxy and the firewall',
                 ])
                   Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    crossAxisAlignment: .start,
                     spacing: WsMetrics.space3,
                     children: [
                       Text('•', style: muted),
@@ -104,12 +97,11 @@ TextSpan _strong(WsPalette ws, String text) => TextSpan(
   style: TextStyle(color: ws.text, fontWeight: WsMetrics.fwSemibold),
 );
 
-class BrowserWaiting extends StatelessWidget {
-  const BrowserWaiting({super.key, required this.url, required this.onOpen});
-
-  final Uri url;
-  final VoidCallback onOpen;
-
+class const BrowserWaiting({
+  super.key,
+  required final Uri url,
+  required final VoidCallback onOpen,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _FailurePage(
     icon: LucideIcons.globe,
@@ -125,20 +117,13 @@ class BrowserWaiting extends StatelessWidget {
   );
 }
 
-class BrowserFileNotShown extends StatelessWidget {
-  const BrowserFileNotShown({
-    super.key,
-    required this.url,
-    required this.name,
-    required this.onOpen,
-    required this.onDownload,
-  });
-
-  final Uri url;
-  final String name;
-  final VoidCallback? onOpen;
-  final VoidCallback? onDownload;
-
+class const BrowserFileNotShown({
+  super.key,
+  required final Uri url,
+  required final String name,
+  required final VoidCallback? onOpen,
+  required final VoidCallback? onDownload,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _FailurePage(
     title: 'This file can’t be shown here',
@@ -158,30 +143,21 @@ class BrowserFileNotShown extends StatelessWidget {
   );
 }
 
-class _FailurePage extends StatelessWidget {
-  const _FailurePage({
-    this.icon = LucideIcons.globeOff,
-    required this.title,
-    required this.text,
-    this.body = const [],
-    this.leading,
-    required this.actions,
-  });
-
-  final IconData icon;
-  final String title;
-  final List<TextSpan> text;
-  final List<Widget> body;
-  final Widget? leading;
-  final List<Widget> actions;
-
+class const _FailurePage({
+  final IconData icon = LucideIcons.globeOff,
+  required final String title,
+  required final List<TextSpan> text,
+  final List<Widget> body = const [],
+  final Widget? leading,
+  required final List<Widget> actions,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return ColoredBox(
       color: ws.card,
       child: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(
+        padding: const .symmetric(
           horizontal: WsMetrics.space8,
           vertical: WsMetrics.space8 * 1.5,
         ),
@@ -189,7 +165,7 @@ class _FailurePage extends StatelessWidget {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 576),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: .start,
               children: [
                 Icon(icon, size: 48, color: ws.textFaint),
                 const SizedBox(height: WsMetrics.space7),
@@ -214,7 +190,7 @@ class _FailurePage extends StatelessWidget {
                     ?leading,
                     Expanded(
                       child: Wrap(
-                        alignment: WrapAlignment.end,
+                        alignment: .end,
                         spacing: WsMetrics.space2,
                         runSpacing: WsMetrics.space2,
                         children: actions,

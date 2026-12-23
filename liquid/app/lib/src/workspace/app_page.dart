@@ -17,31 +17,26 @@ import 'app_view.dart';
 import 'lookup.dart';
 import 'workspace_state.dart';
 
-enum _Part { app, code, versions }
+enum _Part() {
+  app,
+  code,
+  versions,
+}
 
-class AppPage extends StatefulWidget {
-  const AppPage({
-    super.key,
-    required this.state,
-    required this.agents,
-    required this.page,
-    required this.block,
-    required this.title,
-    this.review = false,
-  });
-
-  final WorkspaceState state;
-  final List<HostAgent> agents;
-  final String page;
-  final String block;
-  final String title;
-  final bool review;
-
+class const AppPage({
+  super.key,
+  required final WorkspaceState state,
+  required final List<HostAgent> agents,
+  required final String page,
+  required final String block,
+  required final String title,
+  final bool review = false,
+}) extends StatefulWidget {
   @override
   State<AppPage> createState() => _AppPageState();
 }
 
-class _AppPageState extends State<AppPage> {
+class _AppPageState() extends State<AppPage> {
   late final AppView _app;
   late var _part = widget.review ? _Part.code : _Part.app;
   BridgeApp? _summary;
@@ -86,15 +81,12 @@ class _AppPageState extends State<AppPage> {
     final draft = _summary?.draft;
     final versions = _summary?.versions ?? const <BridgeAppVersion>[];
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         Container(
           key: const Key('app-header'),
           height: WsMetrics.rowHeader,
-          padding: const EdgeInsets.only(
-            left: WsMetrics.space7,
-            right: WsMetrics.space4,
-          ),
+          padding: const .only(left: WsMetrics.space7, right: WsMetrics.space4),
           child: Row(
             children: [
               Expanded(
@@ -103,7 +95,7 @@ class _AppPageState extends State<AppPage> {
                     for (final (at, label) in crumbs.indexed) ...[
                       if (at > 0)
                         Padding(
-                          padding: const EdgeInsets.symmetric(
+                          padding: const .symmetric(
                             horizontal: WsMetrics.space2,
                           ),
                           child: Text('›', style: muted),
@@ -112,7 +104,7 @@ class _AppPageState extends State<AppPage> {
                         child: Text(
                           label,
                           maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                          overflow: .ellipsis,
                           style: at == crumbs.length - 1
                               ? TextStyle(
                                   color: ws.text,
@@ -127,9 +119,9 @@ class _AppPageState extends State<AppPage> {
               ),
               Segments<_Part>(
                 options: const [
-                  (_Part.app, 'App'),
-                  (_Part.code, 'Code'),
-                  (_Part.versions, 'Versions'),
+                  (.app, 'App'),
+                  (.code, 'Code'),
+                  (.versions, 'Versions'),
                 ],
                 selected: _part,
                 onSelect: (part) => setState(() => _part = part),
@@ -139,11 +131,11 @@ class _AppPageState extends State<AppPage> {
         ),
         if (draft case final draft?)
           Align(
-            alignment: Alignment.topCenter,
+            alignment: .topCenter,
             child: ConstrainedBox(
               constraints: BoxConstraints(maxWidth: WsMetrics.widthReading),
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(
+                padding: const .fromLTRB(
                   WsMetrics.space7,
                   WsMetrics.space2,
                   WsMetrics.space7,
@@ -172,9 +164,9 @@ class _AppPageState extends State<AppPage> {
               review: widget.review,
             ),
             _Part.versions => SingleChildScrollView(
-              padding: const EdgeInsets.all(WsMetrics.space7),
+              padding: const .all(WsMetrics.space7),
               child: Align(
-                alignment: Alignment.topCenter,
+                alignment: .topCenter,
                 child: ConstrainedBox(
                   constraints: BoxConstraints(maxWidth: WsMetrics.widthReading),
                   child: AppVersionsView(
@@ -197,9 +189,9 @@ class _AppPageState extends State<AppPage> {
             _Part.app => ListenableBuilder(
               listenable: _app,
               builder: (context, _) => SingleChildScrollView(
-                padding: const EdgeInsets.all(WsMetrics.space7),
+                padding: const .all(WsMetrics.space7),
                 child: Align(
-                  alignment: Alignment.topCenter,
+                  alignment: .topCenter,
                   child: ConstrainedBox(
                     constraints: BoxConstraints(
                       maxWidth: WsMetrics.widthReading,
@@ -222,26 +214,18 @@ class _AppPageState extends State<AppPage> {
   }
 }
 
-class _CodeView extends StatefulWidget {
-  const _CodeView({
-    required this.state,
-    required this.page,
-    required this.block,
-    required this.draft,
-    required this.review,
-  });
-
-  final WorkspaceState state;
-  final String page;
-  final String block;
-  final BridgeAppDraft? draft;
-  final bool review;
-
+class const _CodeView({
+  required final WorkspaceState state,
+  required final String page,
+  required final String block,
+  required final BridgeAppDraft? draft,
+  required final bool review,
+}) extends StatefulWidget {
   @override
   State<_CodeView> createState() => _CodeViewState();
 }
 
-class _CodeViewState extends State<_CodeView> {
+class _CodeViewState() extends State<_CodeView> {
   late final Future<(String, Map<String, String>)> _listing = _read();
   String? _chosen;
 
@@ -265,7 +249,7 @@ class _CodeViewState extends State<_CodeView> {
         builder: (context, snapshot) {
           if (snapshot.hasError) {
             return Padding(
-              padding: const EdgeInsets.all(WsMetrics.space5),
+              padding: const .all(WsMetrics.space5),
               child: WarningNotice('${snapshot.error}', danger: true),
             );
           }
@@ -286,26 +270,26 @@ class _CodeViewState extends State<_CodeView> {
                   : names.first);
           final change = changes[shown];
           return Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: .stretch,
             children: [
               SizedBox(
                 width: WsMetrics.widthSide * 0.6,
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  crossAxisAlignment: .stretch,
                   children: [
                     for (final connection
                         in widget.draft?.connections ??
                             const <BridgeDraftConnection>[])
                       Padding(
                         key: Key('review connection ${connection.alias}'),
-                        padding: const EdgeInsets.symmetric(
+                        padding: const .symmetric(
                           horizontal: WsMetrics.space3,
                           vertical: WsMetrics.space2,
                         ),
                         child: Text(
                           connectionLine(connection),
                           maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                          overflow: .ellipsis,
                           style: appType(
                             WsMetrics.fsSmall,
                             WsMetrics.lhSmall,
@@ -334,19 +318,12 @@ class _CodeViewState extends State<_CodeView> {
       );
 }
 
-class _FileRow extends StatelessWidget {
-  const _FileRow({
-    required this.name,
-    required this.selected,
-    required this.status,
-    required this.onTap,
-  });
-
-  final String name;
-  final bool selected;
-  final BridgeAppChangeKind? status;
-  final VoidCallback onTap;
-
+class const _FileRow({
+  required final String name,
+  required final bool selected,
+  required final BridgeAppChangeKind? status,
+  required final VoidCallback onTap,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -355,7 +332,7 @@ class _FileRow extends StatelessWidget {
       onTap: onTap,
       child: Container(
         height: WsMetrics.rowNav,
-        padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+        padding: const .symmetric(horizontal: WsMetrics.space3),
         color: selected ? ws.accentSubtle : null,
         child: Row(
           spacing: WsMetrics.space2,
@@ -365,7 +342,7 @@ class _FileRow extends StatelessWidget {
               child: Text(
                 name,
                 maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                overflow: .ellipsis,
                 style: appType(
                   WsMetrics.fsSide,
                   WsMetrics.lhSide,
@@ -376,9 +353,9 @@ class _FileRow extends StatelessWidget {
             if (status case final status?)
               Text(
                 switch (status) {
-                  BridgeAppChangeKind.added => 'added',
-                  BridgeAppChangeKind.changed => 'changed',
-                  BridgeAppChangeKind.removed => 'removed',
+                  .added => 'added',
+                  .changed => 'changed',
+                  .removed => 'removed',
                 },
                 style: appType(
                   WsMetrics.fsSmall,
@@ -393,22 +370,18 @@ class _FileRow extends StatelessWidget {
   }
 }
 
-class _Source extends StatelessWidget {
-  const _Source({required this.name, required this.text});
-
-  final String name;
-  final String text;
-
+class const _Source({required final String name, required final String text})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         Container(
           height: WsMetrics.rowHeader,
-          padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space4),
-          alignment: Alignment.centerLeft,
+          padding: const .symmetric(horizontal: WsMetrics.space4),
+          alignment: .centerLeft,
           child: Row(
             spacing: WsMetrics.space3,
             children: [
@@ -435,7 +408,7 @@ class _Source extends StatelessWidget {
         Expanded(
           child: Container(
             color: ws.recess,
-            padding: const EdgeInsets.all(WsMetrics.space4),
+            padding: const .all(WsMetrics.space4),
             child: SingleChildScrollView(
               child: SelectableText(
                 text,
@@ -457,22 +430,18 @@ class _Source extends StatelessWidget {
   }
 }
 
-class _Diff extends StatelessWidget {
-  const _Diff({required this.name, required this.patch});
-
-  final String name;
-  final String patch;
-
+class const _Diff({required final String name, required final String patch})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         Container(
           height: WsMetrics.rowHeader,
-          padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space4),
-          alignment: Alignment.centerLeft,
+          padding: const .symmetric(horizontal: WsMetrics.space4),
+          alignment: .centerLeft,
           child: Text(
             name,
             style: appType(

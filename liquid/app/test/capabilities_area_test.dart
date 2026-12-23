@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/rail.dart';
 import 'package:liquid/src/capabilities/area_state.dart';
@@ -58,7 +57,7 @@ void main() {
     final rail = find.byType(Rail);
     final order = <String>[];
     for (var press = 0; press < 40 && order.length < 4; press++) {
-      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.sendKeyEvent(.tab);
       await tester.pumpAndSettle();
       final focused = FocusManager.instance.primaryFocus?.context;
       if (focused == null ||
@@ -121,40 +120,40 @@ void main() {
     await kit.show(tester);
     await _focusRow(tester, 'Writing style');
 
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.sendKeyEvent(.arrowDown);
+    await tester.sendKeyEvent(.arrowLeft);
     await tester.pumpAndSettle();
     expect(inSidebar('liquid-apps'), findsNothing);
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.sendKeyEvent(.arrowDown);
     await tester.pumpAndSettle();
     expect(
       FocusManager.instance.primaryFocus?.debugLabel,
       'Capability ${kit.api.idOf('budget-check')}',
     );
 
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.sendKeyEvent(.arrowRight);
     await tester.pumpAndSettle();
     expect(inSidebar('budget_check.py'), findsOneWidget);
 
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(.arrowDown);
+    await tester.sendKeyEvent(.arrowDown);
+    await tester.sendKeyEvent(.enter);
     await tester.pumpAndSettle();
     expect(
       find.descendant(of: areaHeader, matching: find.text('budget_check.py')),
       findsOneWidget,
     );
 
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.sendKeyEvent(.arrowLeft);
     await tester.pumpAndSettle();
     expect(inSidebar('budget_check.py'), findsOneWidget);
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.sendKeyEvent(.arrowLeft);
     await tester.pumpAndSettle();
     expect(inSidebar('budget_check.py'), findsNothing);
 
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(.arrowUp);
+    await tester.sendKeyEvent(.arrowUp);
+    await tester.sendKeyEvent(.enter);
     await tester.pumpAndSettle();
     expect(
       find.descendant(of: areaHeader, matching: find.text('Writing style')),
@@ -212,9 +211,7 @@ void main() {
       'change', (tester) async {
     await kit.show(tester);
     kit.api.mcp['deploy'] = 'deploy.json';
-    kit.fake.announce(
-      const BridgeResource(kind: BridgeResourceKind.capabilities),
-    );
+    kit.fake.announce(const BridgeResource(kind: .capabilities));
     await tester.pumpAndSettle();
     expect(inSidebar('deploy'), findsOneWidget);
   });

@@ -13,11 +13,10 @@ String issueLine(BridgeLinkedIssue issue) =>
 String terminalLine(int count) =>
     '${plural(count, 'terminal process', 'terminal processes')} running';
 
-class LinkedIssueMark extends StatelessWidget {
-  const LinkedIssueMark({super.key, required this.issues});
-
-  final List<BridgeLinkedIssue> issues;
-
+class const LinkedIssueMark({
+  super.key,
+  required final List<BridgeLinkedIssue> issues,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _Mark(
     icon: LucideIcons.circleDot,
@@ -47,24 +46,17 @@ List<Widget> workMarks(BuildContext context, BridgeThreadSignals signals) => [
     ),
 ];
 
-class _Mark extends StatelessWidget {
-  const _Mark({
-    required this.icon,
-    required this.label,
-    required this.color,
-    this.text,
-  });
-
-  final IconData icon;
-  final String label;
-  final Color color;
-  final String? text;
-
+class const _Mark({
+  required final IconData icon,
+  required final String label,
+  required final Color color,
+  final String? text,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Tooltip(
     message: label,
     child: Row(
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: .min,
       spacing: WsMetrics.space1,
       children: [
         Icon(icon, size: WsMetrics.iconSm, color: color),
@@ -75,7 +67,7 @@ class _Mark extends StatelessWidget {
               child: Text(
                 text,
                 maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                overflow: .ellipsis,
                 style: smallStyle(color),
               ),
             ),

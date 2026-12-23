@@ -17,7 +17,7 @@ Future<void> deleteRow(
 ) => row.page
     ? deleteRowWithPage(context, table.views.state, table.block, row.id)
     : table
-          .write(table.change(BridgeMutationKind.removeRow, row: row.id))
+          .write(table.change(.removeRow, row: row.id))
           .then<void>((_) {}, onError: (Object _) {});
 
 Future<void> deleteRowWithPage(
@@ -57,6 +57,6 @@ Future<({BridgeRowPage? place, List<BridgeDependent> dependents})> _reading(
 ) async => (
   place: await state.rowPages.read(table, row),
   dependents: (await state.read(
-    query(BridgeQueryKind.tableDependents, block: table, row: row),
+    query(.tableDependents, block: table, row: row),
   )).dependents,
 );
