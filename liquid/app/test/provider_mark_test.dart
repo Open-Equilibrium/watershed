@@ -7,7 +7,7 @@ void main() {
   Future<void> mark(WidgetTester tester, String instance, String name) =>
       tester.pumpWidget(
         MaterialApp(
-          theme: liquidTheme(Brightness.light),
+          theme: liquidTheme(.light),
           home: Center(
             child: ProviderMark(instance: instance, name: name),
           ),

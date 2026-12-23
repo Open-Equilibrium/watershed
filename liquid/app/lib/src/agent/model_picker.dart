@@ -20,45 +20,26 @@ typedef _Row = ({BridgeProvider provider, BridgeModel model});
 
 const _favoritesSection = '';
 
-class ModelMenu extends StatefulWidget {
-  const ModelMenu({
-    super.key,
-    required this.providers,
-    required this.favorites,
-    required this.choice,
-    required this.onChanged,
-    required this.onFavorite,
-    this.permissions,
-    this.permissionsNote,
-    this.onPermissions,
-    this.docked = false,
-    this.unset = 'Choose model',
-    this.several,
-    this.onSeveral,
-  });
-
-  final bool docked;
-
-  final String unset;
-
-  final List<BridgeModelChoice>? several;
-
-  final ValueChanged<List<BridgeModelChoice>?>? onSeveral;
-
-  final List<BridgeProvider> providers;
-  final List<BridgeModelFavorite> favorites;
-  final BridgeModelChoice? choice;
-  final ValueChanged<BridgeModelChoice> onChanged;
-  final ValueChanged<BridgeModelFavorite> onFavorite;
-  final BridgePermissions? permissions;
-  final String? permissionsNote;
-  final ValueChanged<BridgePermissions>? onPermissions;
-
+class const ModelMenu({
+  super.key,
+  required final List<BridgeProvider> providers,
+  required final List<BridgeModelFavorite> favorites,
+  required final BridgeModelChoice? choice,
+  required final ValueChanged<BridgeModelChoice> onChanged,
+  required final ValueChanged<BridgeModelFavorite> onFavorite,
+  final BridgePermissions? permissions,
+  final String? permissionsNote,
+  final ValueChanged<BridgePermissions>? onPermissions,
+  final bool docked = false,
+  final String unset = 'Choose model',
+  final List<BridgeModelChoice>? several,
+  final ValueChanged<List<BridgeModelChoice>?>? onSeveral,
+}) extends StatefulWidget {
   @override
   State<ModelMenu> createState() => ModelMenuState();
 }
 
-class ModelMenuState extends State<ModelMenu> {
+class ModelMenuState() extends State<ModelMenu> {
   static const _optionsWidth = 192.0;
   static const _panelWidth = 360.0 + _optionsWidth;
   static const _bodyHeight = 346.0;
@@ -115,24 +96,24 @@ class ModelMenuState extends State<ModelMenu> {
   );
 
   KeyEventResult _railKey(String section, KeyEvent event) {
-    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    if (event is! KeyDownEvent) return .ignored;
     final sections = _sections;
     final at = sections.indexOf(section);
     switch (event.logicalKey) {
-      case LogicalKeyboardKey.arrowUp when at > 0:
+      case .arrowUp when at > 0:
         _railNode(sections[at - 1]).requestFocus();
-      case LogicalKeyboardKey.arrowDown when at < sections.length - 1:
+      case .arrowDown when at < sections.length - 1:
         _railNode(sections[at + 1]).requestFocus();
-      case LogicalKeyboardKey.arrowUp || LogicalKeyboardKey.arrowDown:
+      case .arrowUp || .arrowDown:
         break;
-      case LogicalKeyboardKey.arrowRight:
+      case .arrowRight:
         _field.requestFocus();
-      case LogicalKeyboardKey.enter || LogicalKeyboardKey.space:
+      case .enter || .space:
         _pick(section);
       default:
-        return KeyEventResult.ignored;
+        return .ignored;
     }
-    return KeyEventResult.handled;
+    return .handled;
   }
 
   bool _starred(_Row row) => widget.favorites.any(
@@ -284,28 +265,28 @@ class ModelMenuState extends State<ModelMenu> {
   }
 
   KeyEventResult _fieldKey(FocusNode node, KeyEvent event) {
-    if (event is KeyUpEvent) return KeyEventResult.ignored;
+    if (event is KeyUpEvent) return .ignored;
     final row = _highlighted;
     final selection = _query.selection;
     switch (event.logicalKey) {
-      case LogicalKeyboardKey.enter when _starring && row != null:
+      case .enter when _starring && row != null:
         if (event is KeyDownEvent) _star(row);
-      case LogicalKeyboardKey.arrowRight when _starring && row != null:
+      case .arrowRight when _starring && row != null:
         if (event is KeyDownEvent) _take(row);
-      case LogicalKeyboardKey.arrowRight
+      case .arrowRight
           when row != null &&
               selection.isCollapsed &&
               selection.baseOffset == _query.text.length:
         setState(() => _starring = true);
-      case LogicalKeyboardKey.arrowLeft when _starring:
+      case .arrowLeft when _starring:
         setState(() => _starring = false);
-      case LogicalKeyboardKey.arrowLeft when _query.text.isEmpty:
+      case .arrowLeft when _query.text.isEmpty:
         _railNode(_sections.contains(_section) ? _section : _favoritesSection)
             .requestFocus();
       default:
         return _picker(_rows()).key(event);
     }
-    return KeyEventResult.handled;
+    return .handled;
   }
 
   void _pick(String section) {
@@ -381,18 +362,18 @@ class ModelMenuState extends State<ModelMenu> {
         child: InkWell(
           focusNode: node,
           onFocusChange: (_) => setState(() {}),
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
+          borderRadius: .circular(WsMetrics.radius),
           onTap: () => _pick(section),
           child: SizedBox(
             width: _railWidth,
             height: 36,
             child: Stack(
-              alignment: Alignment.center,
+              alignment: .center,
               children: [
                 Container(
                   width: 36,
                   height: 36,
-                  alignment: Alignment.center,
+                  alignment: .center,
                   decoration: node.hasFocus
                       ? roundedBox(null, border: ws.accent)
                       : null,
@@ -408,7 +389,7 @@ class ModelMenuState extends State<ModelMenu> {
                       decoration: BoxDecoration(
                         color: ws.accent,
                         borderRadius: const BorderRadius.horizontal(
-                          left: Radius.circular(3),
+                          left: .circular(3),
                         ),
                       ),
                     ),
@@ -427,7 +408,7 @@ class ModelMenuState extends State<ModelMenu> {
       width: _railWidth,
       color: ws.subtle,
       child: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(vertical: WsMetrics.space1),
+        padding: const .symmetric(vertical: WsMetrics.space1),
         child: Column(
           spacing: WsMetrics.space1,
           children: [
@@ -465,10 +446,10 @@ class ModelMenuState extends State<ModelMenu> {
       message: starred ? 'Remove from favorites' : 'Add to favorites',
       child: GestureDetector(
         key: Key('favorite ${row.model.id}'),
-        behavior: HitTestBehavior.opaque,
+        behavior: .opaque,
         onTap: () => _star(row),
         child: Container(
-          padding: const EdgeInsets.all(2),
+          padding: const .all(2),
           decoration: starring ? roundedBox(null, border: ws.accent) : null,
           child: starred
               ? Icon(
@@ -509,7 +490,7 @@ class ModelMenuState extends State<ModelMenu> {
       }
       final row = rows[index];
       final starring = _starring && index == _chosen;
-      return MenuRow.custom(
+      return .custom(
         key: Key('model ${row.provider.instance} ${row.model.id}'),
         onTap: take,
         disabledReason: row.provider.available ? null : 'Unavailable',
@@ -521,18 +502,14 @@ class ModelMenuState extends State<ModelMenu> {
           spacing: WsMetrics.space2,
           children: [
             Flexible(
-              child: Text(
-                row.model.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
+              child: Text(row.model.name, maxLines: 1, overflow: .ellipsis),
             ),
             if (row.model.subProvider case final sub?)
               Flexible(
                 child: Text(
                   sub,
                   maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  overflow: .ellipsis,
                   style: smallStyle(ws.textFaint),
                 ),
               ),
@@ -552,7 +529,7 @@ class ModelMenuState extends State<ModelMenu> {
     final ws = context.ws;
     return Container(
       height: ModelOptionsColumnState.headerHeight,
-      padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+      padding: const .symmetric(horizontal: WsMetrics.space3),
       decoration: ruledBox(ws),
       child: Row(
         children: [
@@ -569,7 +546,7 @@ class ModelMenuState extends State<ModelMenu> {
                 _starring = false;
               }),
               style: TextStyle(fontSize: WsMetrics.fsProse, color: ws.text),
-              decoration: InputDecoration.collapsed(
+              decoration: .collapsed(
                 hintText: 'Search models...',
                 hintStyle: TextStyle(color: ws.textFaint),
               ),
@@ -589,7 +566,7 @@ class ModelMenuState extends State<ModelMenu> {
         .where((model) => model.id == choice?.model)
         .firstOrNull;
     return CallbackShortcuts(
-      bindings: {const Keys(LogicalKeyboardKey.escape).activator: _close},
+      bindings: {const Keys(.escape).activator: _close},
       child: FocusScope(
         child: FloatingPanel(
           key: const Key('model picker'),
@@ -598,21 +575,21 @@ class ModelMenuState extends State<ModelMenu> {
             MediaQuery.widthOf(context) - 2 * WsMetrics.space1,
           ),
           child: Material(
-            type: MaterialType.transparency,
+            type: .transparency,
             child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: .min,
+              crossAxisAlignment: .stretch,
               children: [
                 Flexible(
                   child: SizedBox(
                     height: _bodyHeight,
                     child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      crossAxisAlignment: .stretch,
                       children: [
                         if (_query.text.trim().isEmpty) _rail(context),
                         Expanded(
                           child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            crossAxisAlignment: .stretch,
                             children: [
                               _search(context),
                               Expanded(child: _list(context, _rows())),
@@ -688,7 +665,7 @@ class ModelMenuState extends State<ModelMenu> {
       icon: LucideIcons.bot,
       bare: widget.docked,
       leading: Row(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: .min,
         spacing: WsMetrics.space1,
         children: marks.take(_marks).toList(),
       ),
@@ -734,7 +711,7 @@ class ModelMenuState extends State<ModelMenu> {
     child: Tooltip(
       message: widget.several == null ? 'Model' : _names.join(', '),
       child: InkWell(
-        borderRadius: BorderRadius.circular(
+        borderRadius: .circular(
           widget.docked ? WsMetrics.radiusRound : WsMetrics.radius,
         ),
         onTap: toggle,
@@ -744,16 +721,12 @@ class ModelMenuState extends State<ModelMenu> {
   );
 }
 
-class _Badge extends StatelessWidget {
-  const _Badge(this.text);
-
-  final String text;
-
+class const _Badge(final String text) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space1),
+      padding: const .symmetric(horizontal: WsMetrics.space1),
       decoration: roundedBox(null, border: ws.borderStrong),
       child: Text(text, style: smallStyle(ws.textMuted)),
     );

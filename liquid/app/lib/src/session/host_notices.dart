@@ -19,21 +19,26 @@ UpdateKey updateKey(String? address, BridgeProviderUpdate update) => (
 );
 
 bool updateEnded(BridgeProviderUpdate update) => switch (update.state) {
-  BridgeUpdateState.succeeded ||
-  BridgeUpdateState.failed ||
-  BridgeUpdateState.unchanged => true,
+  .succeeded || .failed || .unchanged => true,
   _ => false,
 };
 
-class HostNotices {
+class HostNotices() {
   final pressures = ValueNotifier<Map<String?, BridgeHostPressure>>(const {});
   final updates = ValueNotifier<HostUpdates>(const {});
+  final providers = ValueNotifier<Map<String?, List<BridgeProviderLabel>>>(
+    const {},
+  );
   final dismissed = ValueNotifier<Set<UpdateKey>>(const {});
 
   void dismiss(Iterable<UpdateKey> ended) =>
       dismissed.value = {...dismissed.value, ...ended};
 
   void put(String? address, BridgeHostNotices notices) {
+    if (notices.providers.isNotEmpty &&
+        !listEquals(providers.value[address], notices.providers)) {
+      providers.value = {...providers.value, address: notices.providers};
+    }
     final pressure = notices.pressure;
     if (pressure != null || pressures.value.containsKey(address)) {
       pressures.value = {
@@ -54,6 +59,9 @@ class HostNotices {
   }
 
   void remove(String? address) {
+    if (providers.value.containsKey(address)) {
+      providers.value = {...providers.value}..remove(address);
+    }
     if (pressures.value.containsKey(address)) {
       pressures.value = {...pressures.value}..remove(address);
     }

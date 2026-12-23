@@ -10,29 +10,27 @@ import '../rust/api/scheduled_tasks.dart';
 import '../session/agents_state.dart';
 import '../session/scheduled_tasks.dart';
 import '../session/session_state.dart';
+import '../session/task_setup.dart';
 import '../settings/host_settings_pane.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/confirm_danger.dart';
-import 'agent_dialogs.dart';
 import 'card_automations.dart';
+import 'routine_dialog.dart';
+import 'webhook_deliveries.dart';
+import 'webhook_fields.dart';
 
-class ScheduledTasksPane extends StatefulWidget {
-  const ScheduledTasksPane({
-    super.key,
-    required this.state,
-    required this.onLeave,
-  });
-
-  final SessionState state;
-  final VoidCallback onLeave;
-
+class const ScheduledTasksPane({
+  super.key,
+  required final SessionState state,
+  required final VoidCallback onLeave,
+}) extends StatefulWidget {
   @override
   State<ScheduledTasksPane> createState() => _ScheduledTasksPaneState();
 }
 
-class _ScheduledTasksPaneState extends State<ScheduledTasksPane> {
+class _ScheduledTasksPaneState() extends State<ScheduledTasksPane> {
   late final _tasks = ScheduledTasks(widget.state);
 
   SessionState get _state => widget.state;
@@ -62,7 +60,7 @@ class _ScheduledTasksPaneState extends State<ScheduledTasksPane> {
     if (task == null) {
       setState(() => _askedGone = true);
     } else if (ModalRoute.of(context)?.isCurrent ?? true) {
-      unawaited(_editTask(context, _tasks, on, task));
+      unawaited(_editTask(context, _state, _tasks, on, task));
     }
   }
 
@@ -74,7 +72,7 @@ class _ScheduledTasksPaneState extends State<ScheduledTasksPane> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([_tasks, _state.agents.list]),
+    listenable: .merge([_tasks, _state.agents.list]),
     builder: (context, _) {
       final hosts = _tasks.hosts;
       final agents = _state.agents.list.value;
@@ -83,7 +81,7 @@ class _ScheduledTasksPaneState extends State<ScheduledTasksPane> {
         title: 'Scheduled tasks',
         children: [
           if (_askedGone) _note('Task unavailable. This task was deleted.'),
-          if (agents.isNotEmpty) _newTask(agents, several: several),
+          if (hosts.isNotEmpty) _newTask(agents, several: several),
           for (final on in hosts) ...[
             if (several) SettingsSectionTitle(_state.hostNameOf(on.address)),
             ..._host(on),
@@ -96,16 +94,20 @@ class _ScheduledTasksPaneState extends State<ScheduledTasksPane> {
   );
 
   Widget _note(String text) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: WsMetrics.space3),
+    padding: const .symmetric(vertical: WsMetrics.space3),
     child: Text(text, style: compactStyle(context.ws.textMuted)),
   );
 
   Widget _newTask(List<HostAgent> agents, {required bool several}) =>
-      MenuButton<HostAgent>(
-        onSelected: (hosted) =>
-            unawaited(showAddRoutine(context, _state.agents, hosted)),
+      MenuButton<HostAgent?>(
+        onSelected: (hosted) => unawaited(
+          hosted == null
+              ? _addTask()
+              : showAddRoutine(context, _state.agents, hosted),
+        ),
         entries: (choose) => [
-          const MenuHeading('Persistent agent'),
+          MenuRow(label: 'For a project…', onTap: () => choose(null)),
+          const MenuHeading('For a persistent agent'),
           for (final hosted in agents)
             MenuRow(
               label: hosted.title,
@@ -113,9 +115,30 @@ class _ScheduledTasksPaneState extends State<ScheduledTasksPane> {
               onTap: () => choose(hosted),
             ),
         ],
-        trigger: (open) =>
-            SecondaryButton(label: 'New task', onPressed: () => open?.call()),
+        trigger: (open) => SecondaryButton(
+          label: 'New task',
+          onPressed: () =>
+              agents.isEmpty ? unawaited(_addTask()) : open?.call(),
+        ),
       );
+
+  Future<void> _addTask() {
+    final hosts = _tasks.hosts;
+    final on = hosts.firstWhere(
+      (host) => host.address == _state.startHostAddress,
+      orElse: () => hosts.first,
+    );
+    late final TaskSetupDraft setup;
+    return showOwnedDialog<void>(
+      context: context,
+      builder: (_) => RoutineDialog(
+        title: 'New task',
+        action: 'Create task',
+        setup: () => setup = TaskSetupDraft(_state, hosts, on),
+        save: (id, task) => _tasks.add(setup.on, id, task),
+      ),
+    );
+  }
 
   List<Widget> _host(HostTasks on) {
     if (on.problem case final problem?) {
@@ -128,8 +151,8 @@ class _ScheduledTasksPaneState extends State<ScheduledTasksPane> {
       null => [_note('Loading scheduled tasks…')],
       [] => [
         _note(
-          'No scheduled tasks yet. A task runs a prompt on a schedule. Ask an '
-          'agent in a thread for one, or give a persistent agent a routine.',
+          'No scheduled tasks yet. A task runs a prompt on a schedule. Create '
+          'one here, or ask an agent in a thread for one.',
         ),
       ],
       final tasks => [
@@ -149,37 +172,56 @@ class _ScheduledTasksPaneState extends State<ScheduledTasksPane> {
 
 Future<void> _editTask(
   BuildContext context,
+  SessionState state,
   ScheduledTasks tasks,
   HostTasks on,
   BridgeScheduledTask task,
-) => showOwnedDialog<void>(
-  context: context,
-  builder: (_) => RoutineDialog(
-    title: 'Edit task',
-    action: 'Save',
-    task: task,
-    save: (edit) => tasks.edit(on, task.automation.id, edit),
-  ),
-);
+) {
+  final id = task.automation.id;
+  return showOwnedDialog<void>(
+    context: context,
+    builder: (_) => RoutineDialog(
+      title: 'Edit task',
+      action: 'Save',
+      task: task,
+      setup: task.setup == null || _agentOf(state, on, task) != null
+          ? null
+          : () => TaskSetupDraft(state, tasks.hosts, on, task: task),
+      address: _onWebhook(task)
+          ? SavedWebhookAddress(
+              read: () => on.host.taskWebhook(id),
+              rotate: () => tasks.renewWebhook(on, id),
+            )
+          : null,
+      save: (id, edit) => tasks.edit(on, id, edit),
+    ),
+  );
+}
 
-enum _Act { run, edit, delete }
+HostAgent? _agentOf(
+  SessionState state,
+  HostTasks on,
+  BridgeScheduledTask task,
+) => state.agents.on(on.host, (agent) => agent.threads.contains(task.thread));
 
-class _TaskRow extends StatelessWidget {
-  const _TaskRow({
-    super.key,
-    required this.state,
-    required this.tasks,
-    required this.on,
-    required this.task,
-    required this.onLeave,
-  });
+bool _onWebhook(BridgeScheduledTask task) =>
+    task.automation.schedule.kind == .webhook;
 
-  final SessionState state;
-  final ScheduledTasks tasks;
-  final HostTasks on;
-  final BridgeScheduledTask task;
-  final VoidCallback onLeave;
+enum _Act() {
+  run,
+  deliveries,
+  edit,
+  delete,
+}
 
+class const _TaskRow({
+  super.key,
+  required final SessionState state,
+  required final ScheduledTasks tasks,
+  required final HostTasks on,
+  required final BridgeScheduledTask task,
+  required final VoidCallback onLeave,
+}) extends StatelessWidget {
   BridgeAutomation get _automation => task.automation;
 
   @override
@@ -187,36 +229,33 @@ class _TaskRow extends StatelessWidget {
     final ws = context.ws;
     final faint = smallStyle(ws.textMuted);
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: WsMetrics.space3),
+      padding: const .symmetric(vertical: WsMetrics.space3),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: .start,
         spacing: WsMetrics.space3,
         children: [
           Expanded(
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: .start,
               spacing: WsMetrics.space1,
               children: [
                 Text(
                   _automation.title,
                   maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  overflow: .ellipsis,
                   style: uiStyle(ws.text, WsMetrics.fwMedium),
                 ),
                 Text(
                   task.prompt,
                   maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
+                  overflow: .ellipsis,
                   style: faint,
                 ),
                 Wrap(
                   spacing: WsMetrics.space3,
-                  crossAxisAlignment: WrapCrossAlignment.center,
+                  crossAxisAlignment: .center,
                   children: [
-                    Text(
-                      automationLine(_automation, DateTime.now()),
-                      style: faint,
-                    ),
+                    Text(automationLine(_automation, .now()), style: faint),
                     Text(
                       _statusName(_automation.lastRun),
                       style: smallStyle(
@@ -251,10 +290,7 @@ class _TaskRow extends StatelessWidget {
   Widget? _thread() {
     final id = task.thread;
     if (id == null) return null;
-    final agent = state.agents.on(
-      on.host,
-      (agent) => agent.threads.contains(id),
-    );
+    final agent = _agentOf(state, on, task);
     final listed = state.listedThread(id, on.host);
     final root = agent?.agent.root ?? listed?.root;
     if (root == null) return null;
@@ -279,15 +315,18 @@ class _TaskRow extends StatelessWidget {
         tasks.setDelivery(on, _automation.id, delivery),
       ),
       _Act.run => unawaited(tasks.run(on, _automation.id)),
-      _Act.edit => unawaited(_editTask(context, tasks, on, task)),
+      _Act.edit => unawaited(_editTask(context, state, tasks, on, task)),
+      _Act.deliveries => unawaited(_deliveries(context)),
       _ => unawaited(_delete(context)),
     },
     entries: (choose) => [
       MenuRow(label: 'Edit', onTap: () => choose(_Act.edit)),
-      if (_automation.schedule.kind != BridgeScheduleKind.webhook)
+      if (_onWebhook(task))
+        MenuRow(label: 'Deliveries', onTap: () => choose(_Act.deliveries))
+      else
         MenuRow(
           label: 'Run now',
-          disabledReason: _automation.lastRun == BridgeRunStatus.running
+          disabledReason: _automation.lastRun == .running
               ? 'Already running'
               : null,
           onTap: () => choose(_Act.run),
@@ -308,6 +347,15 @@ class _TaskRow extends StatelessWidget {
     ],
   );
 
+  Future<void> _deliveries(BuildContext context) => showOwnedDialog<void>(
+    context: context,
+    builder: (_) => WebhookDeliveriesDialog(
+      host: on.host,
+      task: _automation.id,
+      title: _automation.title,
+    ),
+  );
+
   Future<void> _delete(BuildContext context) async {
     final confirmed = await confirmDanger(
       context,
@@ -319,10 +367,10 @@ class _TaskRow extends StatelessWidget {
   }
 
   static String _statusName(BridgeRunStatus status) => switch (status) {
-    BridgeRunStatus.never => 'Never run',
-    BridgeRunStatus.queued => 'Queued',
-    BridgeRunStatus.running => 'Running',
-    BridgeRunStatus.succeeded => 'Succeeded',
-    BridgeRunStatus.failed => 'Failed',
+    .never => 'Never run',
+    .queued => 'Queued',
+    .running => 'Running',
+    .succeeded => 'Succeeded',
+    .failed => 'Failed',
   };
 }

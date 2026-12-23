@@ -737,6 +737,8 @@ impl<S: Store> Workspace<S> {
                 .collect(),
             computed: Vec::new(),
             links: Vec::new(),
+            page: false,
+            linked: Vec::new(),
         };
         fill(self, table, std::slice::from_mut(&mut shown))?;
         Ok(shown)
@@ -823,6 +825,7 @@ pub(crate) fn value_of(cell: Option<&Cell>, field: &Field) -> Value {
             .find(|known| known.id == *option)
             .map_or(Value::Blank, |known| Value::Text(known.name.clone())),
         Some(Cell::Links(_)) => Value::Blank,
+        Some(Cell::Agent(worker)) => Value::Text(worker.label().to_owned()),
         Some(Cell::Files(files)) => Value::Text(
             files
                 .iter()

@@ -8,16 +8,13 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'pdf_pages.dart';
 
-class SourcePdf extends StatefulWidget {
-  const SourcePdf({super.key, required this.bytes});
-
-  final Uint8List bytes;
-
+class const SourcePdf({super.key, required final Uint8List bytes})
+    extends StatefulWidget {
   @override
   State<SourcePdf> createState() => _PdfSourceState();
 }
 
-class _PdfSourceState extends State<SourcePdf> {
+class _PdfSourceState() extends State<SourcePdf> {
   PdfPages? _pdf;
   bool _failed = false;
 
@@ -61,7 +58,7 @@ class _PdfSourceState extends State<SourcePdf> {
       key: const Key('source pdf'),
       itemCount: pdf.sizes.length,
       itemBuilder: (context, at) => Padding(
-        padding: const EdgeInsets.only(bottom: WsMetrics.space3),
+        padding: const .only(bottom: WsMetrics.space3),
         child: _PdfPage(
           pdf: pdf,
           at: at,
@@ -73,24 +70,17 @@ class _PdfSourceState extends State<SourcePdf> {
   }
 }
 
-class _PdfPage extends StatefulWidget {
-  const _PdfPage({
-    required this.pdf,
-    required this.at,
-    required this.size,
-    required this.onFailed,
-  });
-
-  final PdfPages pdf;
-  final int at;
-  final ui.Size size;
-  final VoidCallback onFailed;
-
+class const _PdfPage({
+  required final PdfPages pdf,
+  required final int at,
+  required final ui.Size size,
+  required final VoidCallback onFailed,
+}) extends StatefulWidget {
   @override
   State<_PdfPage> createState() => _PdfPageState();
 }
 
-class _PdfPageState extends State<_PdfPage> {
+class _PdfPageState() extends State<_PdfPage> {
   ui.Image? _image;
 
   @override
@@ -123,6 +113,6 @@ class _PdfPageState extends State<_PdfPage> {
     aspectRatio: widget.size.width / widget.size.height,
     child: _image == null
         ? ColoredBox(color: context.ws.subtle)
-        : RawImage(image: _image, fit: BoxFit.contain),
+        : RawImage(image: _image, fit: .contain),
   );
 }

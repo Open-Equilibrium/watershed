@@ -6,12 +6,11 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'sync.dart';
 
-class CapabilitiesFoot extends StatelessWidget {
-  const CapabilitiesFoot({super.key, required this.sync, this.openAgentHosts});
-
-  final CapabilitiesSync sync;
-  final VoidCallback? openAgentHosts;
-
+class const CapabilitiesFoot({
+  super.key,
+  required final CapabilitiesSync sync,
+  final VoidCallback? openAgentHosts,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: sync,
@@ -27,13 +26,13 @@ class CapabilitiesFoot extends StatelessWidget {
           decoration: BoxDecoration(
             border: Border(top: BorderSide(color: ws.border)),
           ),
-          padding: const EdgeInsets.only(top: WsMetrics.space1),
+          padding: const .only(top: WsMetrics.space1),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: .stretch,
             children: [
               ExcludeSemantics(
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(
+                  padding: const .fromLTRB(
                     WsMetrics.space3,
                     WsMetrics.space2,
                     WsMetrics.space3,
@@ -59,26 +58,24 @@ class CapabilitiesFoot extends StatelessWidget {
   );
 }
 
-class _FootRow extends StatelessWidget {
-  const _FootRow({required this.row, required this.onOpen});
-
-  final FootRow row;
-  final VoidCallback? onOpen;
-
+class const _FootRow({
+  required final FootRow row,
+  required final VoidCallback? onOpen,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final failed = row.kind == FootKind.failed;
+    final failed = row.kind == .failed;
     final color = switch (row.kind) {
-      FootKind.failed => ws.danger,
-      FootKind.asks => ws.warning,
-      FootKind.offline || FootKind.none => ws.textMuted,
+      .failed => ws.danger,
+      .asks => ws.warning,
+      .offline || .none => ws.textMuted,
     };
     final mark = switch (row.kind) {
-      FootKind.failed => LucideIcons.circleX,
-      FootKind.asks => LucideIcons.triangleAlert,
-      FootKind.offline => LucideIcons.clock,
-      FootKind.none => null,
+      .failed => LucideIcons.circleX,
+      .asks => LucideIcons.triangleAlert,
+      .offline => LucideIcons.clock,
+      .none => null,
     };
     return ChromeButton(
       label: '${row.name}, ${row.text}, open Settings › Agent hosts',
@@ -86,23 +83,23 @@ class _FootRow extends StatelessWidget {
       builder: (context, hovered, focused) => FocusRing(
         shown: focused,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
+          borderRadius: .circular(WsMetrics.radius),
         ),
         child: Container(
           constraints: const BoxConstraints(minHeight: 40),
-          padding: const EdgeInsets.symmetric(
+          padding: const .symmetric(
             horizontal: WsMetrics.space3,
             vertical: WsMetrics.space1,
           ),
           decoration: BoxDecoration(
             color: hovered ? ws.hover : null,
-            borderRadius: BorderRadius.circular(WsMetrics.radius),
+            borderRadius: .circular(WsMetrics.radius),
           ),
           child: Row(
             spacing: WsMetrics.space3,
             children: [
               Icon(
-                row.address == null && row.kind != FootKind.none
+                row.address == null && row.kind != .none
                     ? LucideIcons.laptop
                     : LucideIcons.server,
                 size: WsMetrics.iconMd,
@@ -110,7 +107,7 @@ class _FootRow extends StatelessWidget {
               ),
               Expanded(
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: .start,
                   children: [
                     Text(
                       row.name,
@@ -129,7 +126,7 @@ class _FootRow extends StatelessWidget {
                           child: Text(
                             row.text,
                             maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                            overflow: .ellipsis,
                             style: TextStyle(
                               color: color,
                               fontSize: WsMetrics.fsSmall,

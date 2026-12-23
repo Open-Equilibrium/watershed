@@ -127,6 +127,8 @@ pub struct Action {
     pub at: i64,
     #[serde(default)]
     pub approver: Option<Actor>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub quiet: bool,
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]

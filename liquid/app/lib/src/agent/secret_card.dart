@@ -9,6 +9,7 @@ import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'secret_box.dart';
 import 'session_menus.dart';
 
 final _variableName = RegExp(r'^[A-Z][A-Z0-9_]*$');
@@ -18,19 +19,22 @@ const _fileNote =
     'Kept out of chat, in private files this agent’s commands can read for 24 hours';
 const _failure = 'Could not answer the request. Try again.';
 
-enum _Settled { saved, declined, ended }
+enum _Settled() {
+  saved,
+  declined,
+  ended,
+}
 
-class SecretCard extends StatefulWidget {
-  const SecretCard({super.key, required this.state, required this.request});
-
-  final SessionState state;
-  final BridgeRequest request;
-
+class const SecretCard({
+  super.key,
+  required final SessionState state,
+  required final BridgeRequest request,
+}) extends StatefulWidget {
   @override
   State<SecretCard> createState() => _SecretCardState();
 }
 
-class _SecretCardState extends State<SecretCard> with Listening<SecretCard> {
+class _SecretCardState() extends State<SecretCard> with Listening<SecretCard> {
   late final ThreadSession _thread = widget.state.thread;
   late final List<_Input> _inputs = [
     for (final field in widget.request.secret!.fields) _Input(field),
@@ -72,7 +76,7 @@ class _SecretCardState extends State<SecretCard> with Listening<SecretCard> {
 
   void _forget() {
     for (final input in _inputs) {
-      input.controller.clear();
+      input.forget();
     }
   }
 
@@ -94,7 +98,7 @@ class _SecretCardState extends State<SecretCard> with Listening<SecretCard> {
     final values = {
       for (final input in _inputs) input.field.name: input.controller.text,
     };
-    _finish(await _thread.answerSecret(widget.request, values), _Settled.saved);
+    _finish(await _thread.answerSecret(widget.request, values), .saved);
   }
 
   Future<void> _refuse() async {
@@ -103,7 +107,7 @@ class _SecretCardState extends State<SecretCard> with Listening<SecretCard> {
       _saving = true;
       _failed = false;
     });
-    _finish(await _thread.declineSecret(widget.request), _Settled.declined);
+    _finish(await _thread.declineSecret(widget.request), .declined);
   }
 
   void _finish(bool done, _Settled outcome) {
@@ -121,7 +125,7 @@ class _SecretCardState extends State<SecretCard> with Listening<SecretCard> {
     listenable: _thread.secretRequest,
     builder: (context, _) {
       final ended = !_pending && !_saving;
-      final settled = _settled ?? (ended ? _Settled.ended : null);
+      final settled = _settled ?? (ended ? .ended : null);
       return settled == null ? _form(context) : _line(context, settled);
     },
   );
@@ -132,17 +136,17 @@ class _SecretCardState extends State<SecretCard> with Listening<SecretCard> {
     return GestureDetector(
       onTap: _focusEmpty,
       child: Container(
-        padding: const EdgeInsets.all(WsMetrics.space1),
+        padding: const .all(WsMetrics.space1),
         decoration: roundedBox(ws.subtle, border: ws.border),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: .stretch,
           children: [
             _header(ws),
             Container(
-              padding: const EdgeInsets.all(WsMetrics.space3),
+              padding: const .all(WsMetrics.space3),
               decoration: roundedBox(ws.card, border: ws.border),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+                crossAxisAlignment: .stretch,
                 spacing: WsMetrics.space3,
                 children: [
                   _reason(ws),
@@ -150,27 +154,25 @@ class _SecretCardState extends State<SecretCard> with Listening<SecretCard> {
                     Row(
                       spacing: WsMetrics.space2,
                       children: [
-                        Expanded(
-                          child: _box(context, _inputs.single, prefixed: true),
-                        ),
+                        Expanded(child: _box(_inputs.single, prefixed: true)),
                         ..._buttons(),
                       ],
                     )
                   else ...[
                     for (final input in _inputs)
                       Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                        crossAxisAlignment: .start,
                         spacing: WsMetrics.space1,
                         children: [
                           Text(
                             input.label,
                             style: smallStyle(ws.textMuted, WsMetrics.fwMedium),
                           ),
-                          _box(context, input),
+                          _box(input),
                         ],
                       ),
                     Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
+                      mainAxisAlignment: .end,
                       spacing: WsMetrics.space2,
                       children: _buttons(),
                     ),
@@ -197,7 +199,7 @@ class _SecretCardState extends State<SecretCard> with Listening<SecretCard> {
   }
 
   Widget _header(WsPalette ws) => Padding(
-    padding: const EdgeInsets.symmetric(
+    padding: const .symmetric(
       horizontal: WsMetrics.space3,
       vertical: WsMetrics.space2,
     ),
@@ -208,13 +210,13 @@ class _SecretCardState extends State<SecretCard> with Listening<SecretCard> {
         Flexible(
           child: Text(
             _secret.label,
-            overflow: TextOverflow.ellipsis,
+            overflow: .ellipsis,
             style: uiStyle(ws.text, WsMetrics.fwMedium),
           ),
         ),
         Flexible(
           child: Row(
-            mainAxisAlignment: MainAxisAlignment.end,
+            mainAxisAlignment: .end,
             spacing: WsMetrics.space2,
             children: [
               Icon(
@@ -225,7 +227,7 @@ class _SecretCardState extends State<SecretCard> with Listening<SecretCard> {
               Flexible(
                 child: Text(
                   _secret.file ? _fileNote : _storedNote,
-                  textAlign: TextAlign.end,
+                  textAlign: .end,
                   style: smallStyle(ws.textMuted),
                 ),
               ),
@@ -248,7 +250,7 @@ class _SecretCardState extends State<SecretCard> with Listening<SecretCard> {
         if (_secret.url case final url?) ...[
           const TextSpan(text: ' '),
           WidgetSpan(
-            alignment: PlaceholderAlignment.middle,
+            alignment: .middle,
             child: _Link(state: widget.state, url: url),
           ),
         ],
@@ -256,73 +258,31 @@ class _SecretCardState extends State<SecretCard> with Listening<SecretCard> {
     ),
   );
 
-  Widget _box(BuildContext context, _Input input, {bool prefixed = false}) {
-    final ws = context.ws;
+  Widget _box(_Input input, {bool prefixed = false}) {
     final field = input.field;
-    final prefix = prefixed && _variableName.hasMatch(field.label)
-        ? field.label
-        : null;
-    final obscured = field.secret && !input.shown;
-    return Container(
-      height: WsMetrics.sizeButton,
-      decoration: roundedBox(ws.card, border: ws.borderStrong),
-      child: Row(
-        children: [
-          if (prefix != null)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
-              decoration: BoxDecoration(
-                border: Border(right: BorderSide(color: ws.border)),
-              ),
-              child: Text(
-                prefix,
-                style: monoStyle(context, color: ws.textMuted),
-              ),
-            ),
-          Expanded(
-            child: Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: prefix == null
-                    ? WsMetrics.space3
-                    : WsMetrics.space2,
-              ),
-              child: Semantics(
-                label: input.label,
-                child: TextField(
-                  controller: input.controller,
-                  focusNode: input.focus,
-                  obscureText: obscured,
-                  enableSuggestions: !field.secret,
-                  autocorrect: false,
-                  textInputAction: TextInputAction.done,
-                  style: uiStyle(ws.text),
-                  decoration: InputDecoration(
-                    isCollapsed: true,
-                    border: InputBorder.none,
-                    hintText:
-                        field.placeholder ??
-                        (field.secret ? 'Paste the secret' : null),
-                    hintStyle: uiStyle(ws.textPlaceholder),
-                  ),
-                  onChanged: (_) => setState(() {}),
-                  onSubmitted: (_) {
-                    if (_ready) unawaited(_answer());
-                  },
-                ),
-              ),
-            ),
-          ),
-          if (field.secret)
-            Semantics(
+    return SecretBox(
+      input,
+      label: input.label,
+      hint: field.placeholder ?? (field.secret ? 'Paste the secret' : null),
+      prefix: prefixed && _variableName.hasMatch(field.label)
+          ? field.label
+          : null,
+      secret: field.secret,
+      shown: input.shown,
+      onChanged: (_) => setState(() {}),
+      onSubmitted: (_) {
+        if (_ready) unawaited(_answer());
+      },
+      trailing: field.secret
+          ? Semantics(
               toggled: input.shown,
               child: LiquidIconButton(
                 icon: input.shown ? LucideIcons.eyeOff : LucideIcons.eye,
                 tooltip: 'Show ${field.label}',
                 onPressed: () => setState(() => input.shown = !input.shown),
               ),
-            ),
-        ],
-      ),
+            )
+          : null,
     );
   }
 
@@ -347,9 +307,9 @@ class _SecretCardState extends State<SecretCard> with Listening<SecretCard> {
   Widget _line(BuildContext context, _Settled settled) {
     final ws = context.ws;
     final (icon, words) = switch (settled) {
-      _Settled.saved => (LucideIcons.check, 'Saved securely and kept private'),
-      _Settled.declined => (LucideIcons.minus, 'Declined'),
-      _Settled.ended => (LucideIcons.minus, 'Request ended'),
+      .saved => (LucideIcons.check, 'Saved securely and kept private'),
+      .declined => (LucideIcons.minus, 'Declined'),
+      .ended => (LucideIcons.minus, 'Request ended'),
     };
     return Semantics(
       liveRegion: true,
@@ -369,40 +329,24 @@ class _SecretCardState extends State<SecretCard> with Listening<SecretCard> {
   }
 }
 
-class _Input {
-  _Input(this.field);
-
-  final BridgeSecretField field;
-  final controller = TextEditingController();
-  final focus = FocusNode();
+class _Input(final BridgeSecretField field) extends SecretInput {
   bool shown = false;
-
-  bool get empty => controller.text.trim().isEmpty;
 
   String get label =>
       field.optional ? '${field.label} (optional)' : field.label;
-
-  void dispose() {
-    controller
-      ..clear()
-      ..dispose();
-    focus.dispose();
-  }
 }
 
-class _Link extends StatelessWidget {
-  const _Link({required this.state, required this.url});
-
-  final SessionState state;
-  final String url;
-
+class const _Link({
+  required final SessionState state,
+  required final String url,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     final host = Uri.tryParse(url)?.host ?? '';
     final opens = canOpenInBrowser(url);
     final content = Row(
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: .min,
       children: [
         Text(
           host.isEmpty ? url : host,
@@ -410,7 +354,7 @@ class _Link extends StatelessWidget {
             color: ws.text,
             fontSize: WsMetrics.fsUi,
             fontWeight: WsMetrics.fwMedium,
-            decoration: opens ? TextDecoration.underline : TextDecoration.none,
+            decoration: opens ? .underline : .none,
           ),
         ),
         if (opens)

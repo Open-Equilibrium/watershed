@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 
+import '../rust/api/browser.dart';
 import 'browser_address.dart';
 import 'browser_engine.dart';
 import 'browser_failure.dart';
@@ -71,46 +72,46 @@ const shortcutScript = r'''(function () {
 
 NavigationDecision browserNavigation(NavigationRequest request) {
   final uri = Uri.tryParse(request.url);
-  return uri != null && browserMayShow(uri)
-      ? NavigationDecision.navigate
-      : NavigationDecision.prevent;
+  return uri != null && browserMayShow(uri) ? .navigate : .prevent;
 }
 
-class WebKitBrowserEngine implements BrowserEngine {
-  WebKitBrowserEngine(this._report) {
-    unawaited(_controller.setJavaScriptMode(JavaScriptMode.unrestricted));
-    unawaited(
-      _controller.setNavigationDelegate(
-        NavigationDelegate(
-          onNavigationRequest: browserNavigation,
-          onPageStarted: (url) {
-            _failure = null;
-            unawaited(_changed(url: url, loading: true));
-          },
-          onPageFinished: (url) {
-            unawaited(_controller.runJavaScript(shortcutScript));
-            unawaited(_changed(url: url, loading: false, finished: true));
-          },
-          onWebResourceError: (error) {
-            if (error.isForMainFrame ?? false) {
-              final failure = browserFailureOf(
-                error.errorCode,
-                error.description,
-              );
-              _failure = failure;
-              unawaited(
-                _changed(
-                  url: failure == null ? null : error.url,
-                  loading: false,
-                  finished: true,
-                ),
-              );
-            }
-          },
-          onUrlChange: (change) => _changed(url: change.url),
-        ),
-      ),
-    );
+class WebKitBrowserEngine(final BrowserReport _report)
+    implements BrowserEngine {
+  this {
+    unawaited(_controller.setJavaScriptMode(.unrestricted));
+    _guarded = _controller
+        .setNavigationDelegate(
+          NavigationDelegate(
+            onNavigationRequest: browserNavigation,
+            onPageStarted: (url) {
+              _failure = null;
+              unawaited(_changed(url: url, loading: true));
+            },
+            onPageFinished: (url) {
+              unawaited(_controller.runJavaScript(shortcutScript));
+              unawaited(_changed(url: url, loading: false, finished: true));
+            },
+            onWebResourceError: (error) {
+              if (error.isForMainFrame ?? false) {
+                final failure = browserFailureOf(
+                  error.errorCode,
+                  error.description,
+                );
+                _failure = failure;
+                unawaited(
+                  _changed(
+                    url: failure == null ? null : error.url,
+                    loading: false,
+                    finished: true,
+                  ),
+                );
+              }
+            },
+            onUrlChange: (change) => _changed(url: change.url),
+          ),
+        )
+        .then((_) => _guard());
+    _guarded.ignore();
     unawaited(
       _controller.addJavaScriptChannel(
         'LiquidKeys',
@@ -129,7 +130,8 @@ class WebKitBrowserEngine implements BrowserEngine {
     );
   }
 
-  final BrowserReport _report;
+  late final Future<void> _guarded;
+  final _requests = StreamController<BrowserRequest>.broadcast();
   final _controller = WebViewController();
   final _pageMessages = StreamController<String>.broadcast();
   final _pickMessages = StreamController<String>.broadcast();
@@ -140,7 +142,77 @@ class WebKitBrowserEngine implements BrowserEngine {
   Widget get view => WebViewWidget(controller: _controller);
 
   @override
-  Future<void> load(Uri url) => _controller.loadRequest(url);
+  Future<void> load(Uri url) async {
+    await _guarded;
+    await _controller.loadRequest(url);
+  }
+
+  @override
+  Stream<BrowserRequest> get requests => _requests.stream;
+
+  @override
+  Future<void> download(Uri url) =>
+      _native.invokeMethod<void>('download', {'id': _id, 'url': '$url'});
+
+  @override
+  Future<void> focus() => _native.invokeMethod<void>('focus', {'id': _id});
+
+  static final _engines = <int, WeakReference<WebKitBrowserEngine>>{};
+
+  Future<void> _guard() async {
+    final id = _id;
+    _native.setMethodCallHandler(_fromNative);
+    _engines[id] = WeakReference(this);
+    await _native.invokeMethod<void>('guard', {'id': id});
+  }
+
+  static Future<void> _asked(Map<Object?, Object?> asked) async {
+    if (await _endOf(asked) case final end?) return BrowserDownloads.end(end);
+    final request = _requestOf(asked);
+    final engine = _engines[asked['id']]?.target;
+    if (request == null || engine == null || engine._requests.isClosed) return;
+    engine._requests.add(request);
+  }
+
+  static BrowserRequest? _requestOf(Map<Object?, Object?> asked) {
+    switch (asked) {
+      case {'kind': 'popup', 'url': final String url}:
+        return BrowserPopup(Uri.parse(url));
+      case {
+        'kind': 'offer',
+        'url': final String url,
+        'name': final String name,
+      }:
+        return BrowserOffer(Uri.parse(url), browserDownloadName(name: name));
+      default:
+        return null;
+    }
+  }
+
+  static Future<BrowserDownloadEnd?> _endOf(Map<Object?, Object?> asked) async {
+    switch (asked) {
+      case {
+        'kind': 'failed',
+        'name': final String name,
+        'message': final String message,
+      }:
+        return BrowserSaveFailed(browserDownloadName(name: name), message);
+      case {
+        'kind': 'downloaded',
+        'file': final String file,
+        'name': final String name,
+      }:
+        try {
+          return BrowserSaved(
+            await browserKeepDownload(file: file, name: name),
+          );
+        } on Object catch (error) {
+          return BrowserSaveFailed(browserDownloadName(name: name), '$error');
+        }
+      default:
+        return null;
+    }
+  }
 
   @override
   Future<void> reload() => _controller.reload();
@@ -238,7 +310,6 @@ class WebKitBrowserEngine implements BrowserEngine {
   Future<void> separate({required bool open, String? title}) async {
     final id = _id;
     if (open) {
-      _native.setMethodCallHandler(_fromNative);
       _separated[id] = this;
     } else {
       _separated.remove(id);
@@ -256,6 +327,9 @@ class WebKitBrowserEngine implements BrowserEngine {
   }
 
   static Future<void> _fromNative(MethodCall call) async {
+    if (call.method == 'request' && call.arguments is Map) {
+      return _asked(call.arguments as Map<Object?, Object?>);
+    }
     if (call.method != 'separateClosed') return;
     if (call.arguments case {'id': final int id}) {
       _separated.remove(id)?._separateClosed.add(null);
@@ -265,6 +339,8 @@ class WebKitBrowserEngine implements BrowserEngine {
   @override
   void dispose() {
     _separated.removeWhere((_, engine) => identical(engine, this));
+    _engines.removeWhere((_, engine) => engine.target == this);
+    unawaited(_requests.close());
     unawaited(_pageMessages.close());
     unawaited(_pickMessages.close());
     unawaited(_separateClosed.close());

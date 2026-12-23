@@ -7,49 +7,34 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
 (String, String) permissionsText(BridgePermissions mode) => switch (mode) {
-  BridgePermissions.supervised => (
-    'Supervised',
-    'Ask before commands and file changes.',
-  ),
-  BridgePermissions.autoAcceptEdits => (
+  .supervised => ('Supervised', 'Ask before commands and file changes.'),
+  .autoAcceptEdits => (
     'Auto-accept edits',
     'Auto-approve edits, ask before other actions.',
   ),
-  BridgePermissions.auto => (
+  .auto => (
     'Auto',
     'Supported providers approve routine actions; others still ask.',
   ),
-  BridgePermissions.fullAccess => (
-    'Full access',
-    'Allow commands and edits without prompts.',
-  ),
+  .fullAccess => ('Full access', 'Allow commands and edits without prompts.'),
 };
 
 IconData _permissionsIcon(BridgePermissions mode) => switch (mode) {
-  BridgePermissions.supervised => LucideIcons.lock,
-  BridgePermissions.autoAcceptEdits => LucideIcons.pencilLine,
-  BridgePermissions.auto => LucideIcons.shieldCheck,
-  BridgePermissions.fullAccess => LucideIcons.shieldOff,
+  .supervised => LucideIcons.lock,
+  .autoAcceptEdits => LucideIcons.pencilLine,
+  .auto => LucideIcons.shieldCheck,
+  .fullAccess => LucideIcons.shieldOff,
 };
 
-class PermissionsMenu extends StatelessWidget {
-  const PermissionsMenu({
-    super.key,
-    required this.value,
-    required this.onChanged,
-    this.note,
-    this.group,
-    this.menu,
-    this.iconOnly = false,
-  });
-
-  final BridgePermissions value;
-  final ValueChanged<BridgePermissions> onChanged;
-  final String? note;
-  final Object? group;
-  final GlobalKey<MenuButtonState<BridgePermissions>>? menu;
-  final bool iconOnly;
-
+class const PermissionsMenu({
+  super.key,
+  required final BridgePermissions value,
+  required final ValueChanged<BridgePermissions> onChanged,
+  final String? note,
+  final Object? group,
+  final GlobalKey<MenuButtonState<BridgePermissions>>? menu,
+  final bool iconOnly = false,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (name, description) = permissionsText(value);
@@ -77,7 +62,7 @@ class PermissionsMenu extends StatelessWidget {
         message: 'Permissions: $name. $description',
         child: InkWell(
           key: const Key('permissions'),
-          borderRadius: BorderRadius.circular(WsMetrics.radiusRound),
+          borderRadius: .circular(WsMetrics.radiusRound),
           focusColor: context.ws.glassHighlightRim,
           onTap: open,
           child: StartChip(
@@ -93,28 +78,17 @@ class PermissionsMenu extends StatelessWidget {
   }
 }
 
-class StartChip extends StatelessWidget {
-  const StartChip({
-    super.key,
-    required this.icon,
-    required this.label,
-    this.menu = false,
-    this.bare = false,
-    this.iconOnly = false,
-    this.trailing,
-    this.leading,
-    this.suffix,
-  });
-
-  final IconData icon;
-  final Widget? leading;
-  final Widget? suffix;
-  final String label;
-  final bool menu;
-  final bool bare;
-  final bool iconOnly;
-  final IconData? trailing;
-
+class const StartChip({
+  super.key,
+  required final IconData icon,
+  required final String label,
+  final bool menu = false,
+  final bool bare = false,
+  final bool iconOnly = false,
+  final IconData? trailing,
+  final Widget? leading,
+  final Widget? suffix,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -122,10 +96,10 @@ class StartChip extends StatelessWidget {
     final end = trailing ?? (menu ? LucideIcons.chevronDown : null);
     return Container(
       height: WsMetrics.sizeButton,
-      padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+      padding: const .symmetric(horizontal: WsMetrics.space3),
       decoration: bare ? null : roundedBox(null, border: ws.borderStrong),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: .min,
         spacing: gap,
         children: [
           leading ??
@@ -139,7 +113,7 @@ class StartChip extends StatelessWidget {
               child: Text(
                 label,
                 maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                overflow: .ellipsis,
                 style: compactStyle(ws.textMuted),
               ),
             ),

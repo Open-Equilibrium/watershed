@@ -1,7 +1,6 @@
 import '../rust/api/capabilities.dart';
 import '../rust/api/capabilities_area.dart';
 import '../rust/api/capability_sets.dart';
-import '../rust/api/handoff.dart' show BridgeConfigKind;
 import 'sync_report.dart';
 
 const liquidPrefix = 'liquid:';
@@ -19,44 +18,26 @@ const liqCli = BridgeCliEntry(
 String liquidId(String skill, [String? file]) =>
     file == null ? '$liquidPrefix$skill' : '$liquidPrefix$skill/$file';
 
-class CapabilityItem {
-  const CapabilityItem({
-    required this.id,
-    required this.kind,
-    required this.name,
-    this.edited,
-    this.skill,
-    this.liquid,
-    this.text,
-    this.hostOnly = false,
-  });
-
-  final String id;
-  final BridgeCapabilityKind kind;
-  final String name;
-  final BridgeCapabilityEdit? edited;
-  final BridgeSkillEntry? skill;
-  final BridgeSkill? liquid;
-  final String? text;
-  final bool hostOnly;
-
+class const CapabilityItem({
+  required final String id,
+  required final BridgeCapabilityKind kind,
+  required final String name,
+  final BridgeCapabilityEdit? edited,
+  final BridgeSkillEntry? skill,
+  final BridgeSkill? liquid,
+  final String? text,
+  final bool hostOnly = false,
+}) {
   bool get ours => liquid == null && !hostOnly;
 
   bool get page =>
-      ours &&
-      (kind == BridgeCapabilityKind.instruction ||
-          kind == BridgeCapabilityKind.skill ||
-          kind == BridgeCapabilityKind.skillPage);
+      ours && (kind == .instruction || kind == .skill || kind == .skillPage);
 
-  bool get inSets =>
-      ours &&
-      (kind == BridgeCapabilityKind.skill ||
-          kind == BridgeCapabilityKind.mcpServer);
+  bool get inSets => ours && (kind == .skill || kind == .mcpServer);
 
   String get fileName => name.split('/').last;
 
-  String get title =>
-      kind == BridgeCapabilityKind.mcpServer ? serverName(name) : fileName;
+  String get title => kind == .mcpServer ? serverName(name) : fileName;
 }
 
 extension CalledByName on BridgeSkillEntry {
@@ -72,7 +53,7 @@ extension Catalog on BridgeCapabilityTree {
       if (skill.id == id) {
         return CapabilityItem(
           id: skill.id,
-          kind: BridgeCapabilityKind.skill,
+          kind: .skill,
           name: skill.name,
           edited: skill.edited,
           skill: skill,
@@ -86,7 +67,7 @@ extension Catalog on BridgeCapabilityTree {
       if (liquidId(skill.name) == id) {
         return CapabilityItem(
           id: id,
-          kind: BridgeCapabilityKind.skill,
+          kind: .skill,
           name: skill.name,
           liquid: skill,
           text: skillText(skill),
@@ -96,7 +77,7 @@ extension Catalog on BridgeCapabilityTree {
         if (liquidId(skill.name, file.name) == id) {
           return CapabilityItem(
             id: id,
-            kind: BridgeCapabilityKind.skillCode,
+            kind: .skillCode,
             name: file.name,
             liquid: skill,
             text: file.text,
@@ -181,9 +162,9 @@ CapabilityItem _item(BridgeCapabilityEntry entry, {BridgeSkillEntry? skill}) =>
 CapabilityItem hostOnlyItem(AreaItem item) => CapabilityItem(
   id: item.id,
   kind: switch (item.block.kind) {
-    BridgeConfigKind.instruction => BridgeCapabilityKind.instruction,
-    BridgeConfigKind.skill => BridgeCapabilityKind.skill,
-    BridgeConfigKind.mcpServer => BridgeCapabilityKind.mcpServer,
+    .instruction => .instruction,
+    .skill => .skill,
+    .mcpServer => .mcpServer,
   },
   name: item.name,
   hostOnly: true,
@@ -201,9 +182,7 @@ String _headOf(BridgeSkill skill) =>
 String? liquidDescription(BridgeSkill skill) =>
     _description.firstMatch(_headOf(skill))?.group(1);
 
-class SkillNotes {
-  const SkillNotes({this.namedBy});
-
+class const SkillNotes({final Map<String, List<String>>? namedBy}) {
   factory SkillNotes.read(List<BridgeSkill> skills, List<BridgeCliEntry> clis) {
     final namedBy = <String, List<String>>{};
     final names = [for (final cli in clis) RegExp.escape(cli.name)]
@@ -220,8 +199,6 @@ class SkillNotes {
     }
     return SkillNotes(namedBy: namedBy);
   }
-
-  final Map<String, List<String>>? namedBy;
 
   List<String>? naming(BridgeCliEntry cli) => switch (namedBy) {
     final read? => read[cli.name] ?? const [],

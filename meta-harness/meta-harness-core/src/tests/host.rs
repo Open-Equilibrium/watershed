@@ -1,13 +1,14 @@
 use std::path::PathBuf;
 
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::fake_t3::{Fake, ok};
 use super::{Dir, put, read};
+use crate::host::notices::after;
 use crate::host::{providers_of, thread_summary, write_settings};
 use crate::{
-    AcpAgent, ChecksState, ModelChoice, ModelOption, ModelOptionChoice, OptionValue,
-    PullRequestState, ThreadPullRequest,
+    AcpAgent, ChecksState, HostNotices, ModelChoice, ModelOption, ModelOptionChoice, OptionValue,
+    ProviderLabel, PullRequestState, ThreadPullRequest,
 };
 
 #[test]
@@ -146,6 +147,56 @@ fn a_switched_option_reaches_t3_and_comes_back_as_on_or_off() {
         ]
     );
     assert_eq!(choice.to_t3(), sent);
+}
+
+#[test]
+fn a_listed_thread_names_its_provider_its_model_and_the_ones_before() {
+    let listed = |provider: Value| {
+        thread_summary(
+            &json!({"id": "thread-1", "providerInstanceId": provider,
+                "modelSelection": {"instanceId": "codex", "model": "gpt-6.3"},
+                "providerInstanceHistory": ["claude", "work", "codex"]}),
+            None,
+        )
+    };
+    let now = listed(json!("codex"));
+    assert_eq!(now.provider.as_deref(), Some("codex"));
+    assert_eq!(now.model.as_deref(), Some("gpt-6.3"));
+    assert_eq!(now.earlier_providers, ["claude", "work"]);
+    assert_eq!(listed(Value::Null).provider.as_deref(), Some("codex"));
+    let running = listed(json!("work"));
+    assert_eq!(running.earlier_providers, ["claude", "codex"]);
+}
+
+#[test]
+fn a_host_names_its_providers_and_says_which_look_alike() {
+    let codex = |id: &str, enabled: bool| {
+        json!({"instanceId": id, "driver": "codex", "enabled": enabled,
+            "models": [{"slug": "gpt-6.3", "name": "GPT-6.3"}]})
+    };
+    let mut claude = json!({"instanceId": "claude", "driver": "claudeAgent",
+        "displayName": "Claude", "models": [
+            {"slug": "claude-opus-5-5", "name": "Claude Opus 5.5"}]});
+    let told = |providers: Value| {
+        let event = json!({"type": "providerStatuses", "payload": {"providers": providers}});
+        after(&HostNotices::default(), &event).unwrap().providers
+    };
+    let alike = |labels: &[ProviderLabel]| -> Vec<bool> {
+        labels.iter().map(|label| label.told_apart).collect()
+    };
+    let labels = told(json!([claude, codex("codex", true), codex("old", false)]));
+    assert_eq!(alike(&labels), [false, false, true]);
+    assert_eq!(
+        (&*labels[0].name, &*labels[0].models[0].name),
+        ("Claude", "Opus 5.5")
+    );
+    assert_eq!(
+        (&*labels[1].name, &*labels[1].models[0].name),
+        ("codex", "GPT-6.3")
+    );
+    claude["accentColor"] = json!("#12abEF");
+    let labels = told(json!([claude, codex("codex", true), codex("work", true)]));
+    assert_eq!(alike(&labels), [true, true, true]);
 }
 
 #[test]
@@ -500,20 +551,27 @@ async fn a_host_tells_each_change_of_its_threads_and_terminals_also_after_one_st
         TERMINALS if !ended.swap(true, Ordering::SeqCst) => {
             vec![chunk(id, vec![json!({})]), ok(id, payload.clone())]
         }
+        SHELL => vec![chunk(id, vec![json!({"snapshot": {"threads": []}})])],
         _ => vec![],
     })
     .await;
     let client = fake.client().await;
     let mut changes = crate::host::thread_changes(&client).await.unwrap();
+    fake.received(SHELL, 1).await;
+    fake.received(TERMINALS, 2).await;
+    let quiet = std::time::Duration::from_secs(1);
+    super::within("the first news to end", async {
+        while let Ok(told) = tokio::time::timeout(quiet, changes.changed()).await {
+            told.unwrap();
+        }
+    })
+    .await;
     let mut told = async |by: &str| {
         tokio::time::timeout(std::time::Duration::from_secs(5), changes.changed())
             .await
             .unwrap_or_else(|_| panic!("no change was told after {by}"))
             .unwrap();
     };
-    told("the first terminals").await;
-    fake.received(SHELL, 1).await;
-    fake.received(TERMINALS, 2).await;
     for tag in [SHELL, TERMINALS] {
         fake.push(tag, vec![json!({"sequence": 2})]);
         told(tag).await;

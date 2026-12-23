@@ -4,6 +4,7 @@ mod http;
 mod live;
 mod projection;
 pub(crate) mod server;
+mod shell;
 
 pub use live::Watch;
 
@@ -11,11 +12,12 @@ pub(crate) use cli::{
     LINK_PAIRING_LABEL, end_session, link, links, pairing_code, pairing_codes, revoke_pairing_code,
     sessions, unlink,
 };
-pub(crate) use client::{Client, Failure, Pause, Subscription, thread_id_taken};
+pub(crate) use client::{Client, Failure, LOST_CALL, Pause, Subscription, thread_id_taken};
 pub(crate) use http::Socket;
 pub(crate) use projection::{Change, Projection, prompt_of};
 pub(crate) use server::Server;
 pub use server::t3_version;
+pub(crate) use shell::SHELL;
 
 use serde_json::Value;
 

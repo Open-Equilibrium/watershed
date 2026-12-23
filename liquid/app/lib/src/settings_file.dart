@@ -4,11 +4,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
-class SettingsFile {
-  SettingsFile(this.file);
-
-  final File file;
-
+class SettingsFile(final File file) {
   static const _limit = 64 * 1024;
 
   Future<Map<String, Object?>?> load() async {
@@ -42,13 +38,11 @@ class SettingsFile {
 
 typedef SaveFailure = ({Object settings, String text});
 
-class SavedSettings<T> extends ValueNotifier<T> {
-  SavedSettings(super.value, this._save, this._name);
-
-  final Future<void> Function(T settings)? _save;
-
-  final String _name;
-
+class SavedSettings<T>(
+  super.value,
+  final Future<void> Function(T settings)? _save,
+  final String _name,
+) extends ValueNotifier<T> {
   Future<void> _saving = Future.value();
 
   void Function(String? failure)? saveOutcome;

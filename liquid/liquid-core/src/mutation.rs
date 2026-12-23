@@ -54,6 +54,7 @@ pub enum FieldKind {
     Formula,
     Button,
     Link,
+    Agent,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -66,6 +67,7 @@ pub enum Cell {
     Checkbox(bool),
     Files(Vec<crate::Media>),
     Links(Vec<crate::RowId>),
+    Agent(Box<crate::Worker>),
 }
 
 impl Cell {
@@ -93,6 +95,7 @@ impl Cell {
                 .collect::<Vec<_>>()
                 .join(", "),
             Cell::Links(_) => String::new(),
+            Cell::Agent(worker) => worker.label().to_owned(),
         }
     }
 }
@@ -107,6 +110,7 @@ impl PartialEq for Cell {
             (Self::Checkbox(a), Self::Checkbox(b)) => a == b,
             (Self::Files(a), Self::Files(b)) => a == b,
             (Self::Links(a), Self::Links(b)) => a == b,
+            (Self::Agent(a), Self::Agent(b)) => a == b,
             _ => false,
         }
     }
@@ -1018,7 +1022,33 @@ impl Mutation {
             | Self::DuplicateTable { page, .. }
             | Self::AddTableView { page, .. }
             | Self::RenameView { page, .. }
-            | Self::SetViewTable { page, .. } => Some(page),
+            | Self::SetViewTable { page, .. }
+            | Self::CreateApp { page, .. }
+            | Self::AddAppView { page, .. }
+            | Self::SetAppDraftFile { page, .. }
+            | Self::RemoveAppDraftFile { page, .. }
+            | Self::SetAppDraftConnection { page, .. }
+            | Self::RemoveAppDraftConnection { page, .. }
+            | Self::SetAppDraftCheck { page, .. }
+            | Self::SetAppDraftSummary { page, .. }
+            | Self::DiscardAppDraft { page, .. }
+            | Self::ApplyAppDraft { page, .. }
+            | Self::RestoreAppVersion { page, .. }
+            | Self::BindAppConnection { page, .. }
+            | Self::UnbindAppConnection { page, .. }
+            | Self::ProtectPage { page, .. }
+            | Self::UnprotectPage { page } => Some(page),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn row(&self) -> Option<(&BlockId, &RowId)> {
+        match self {
+            Self::SetCell { block, row, .. }
+            | Self::SetCells { block, row, .. }
+            | Self::SetFirstCell { block, row, .. }
+            | Self::MoveRow { block, row, .. }
+            | Self::RemoveRow { block, row } => Some((block, row)),
             _ => None,
         }
     }
@@ -1139,6 +1169,7 @@ pub enum Changed {
     Table(BlockId),
     App(BlockId),
     Automations,
+    Starts,
     Roles,
     Proposals,
     Reviews,

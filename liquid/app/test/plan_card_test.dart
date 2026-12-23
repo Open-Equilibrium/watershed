@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/plan_text.dart';
-import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/files.dart';
 import 'package:liquid/src/workspace/markdown_export.dart';
 
@@ -25,7 +23,7 @@ void main() {
     tester,
     transcript: [
       userMessage(1, 'Go'),
-      chatItem(item(2, BridgeItemKind.proposedPlan, ended: true), 1, plan),
+      chatItem(item(2, .proposedPlan, ended: true), 1, plan),
     ],
     turns: [turnOf(1)],
   );
@@ -57,7 +55,7 @@ void main() {
     tester,
   ) async {
     final chat = await show(tester, _long);
-    await chat.press(LogicalKeyboardKey.keyF);
+    await chat.press(.keyF);
     await tester.enterText(
       find.byKey(const Key('document find field')),
       'Step 30',

@@ -53,6 +53,10 @@ impl Store for Replica {
         each!(self, store => store.history(before, limit))
     }
 
+    fn action(&mut self, id: &ActionId) -> Result<Option<Action>, Error> {
+        each!(self, store => store.action(id))
+    }
+
     fn reviews(&mut self) -> Result<Vec<Action>, Error> {
         each!(self, store => store.reviews())
     }
@@ -111,6 +115,10 @@ impl Store for Replica {
 
     fn remembered(&mut self, key: &str) -> Result<Option<String>, Error> {
         each!(self, store => store.remembered(key))
+    }
+
+    fn remembered_under(&mut self, prefix: &str) -> Result<Vec<(String, String)>, Error> {
+        each!(self, store => store.remembered_under(prefix))
     }
 
     fn remember(&mut self, key: &str, value: Option<&str>, most: usize) -> Result<(), Error> {

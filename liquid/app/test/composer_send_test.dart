@@ -7,7 +7,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/controls.dart';
-import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/glass.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
@@ -33,9 +32,7 @@ final _comment = BridgeReviewComment(
 
 void _pickNotes() {
   final pickFiles = MediaPlatform.pickFiles;
-  MediaPlatform.pickFiles = () async => [
-    MediaSource.bytes('notes.txt', Uint8List(3)),
-  ];
+  MediaPlatform.pickFiles = () async => [.bytes('notes.txt', Uint8List(3))];
   addTearDown(() => MediaPlatform.pickFiles = pickFiles);
 }
 
@@ -57,7 +54,7 @@ void main() {
   Future<ChatBench> showApprovals(
     WidgetTester tester, {
     List<String> ids = const ['a1', 'a2'],
-    FollowUp followUp = FollowUp.steer,
+    FollowUp followUp = .steer,
   }) => showChat(
     tester,
     chat: ChatSettingsController(ChatSettings(followUp: followUp)),
@@ -145,7 +142,7 @@ void main() {
     final saving = chat.session.gates['editQueued'] = Completer<void>();
     await tap(tester, find.byTooltip('Edit in the composer'));
     await chat.type('Add a fix');
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(.enter);
     await tester.pump();
     expectOne(find.text('Saving'));
     saving.complete();
@@ -154,7 +151,7 @@ void main() {
 
     await tap(tester, find.byTooltip('Edit in the composer'));
     chat.session.turnList = [runningTurn(1), runningTurn(2)];
-    await chat.emit(BridgeEventKind.turnStarted, turn: 2);
+    await chat.emit(.turnStarted, turn: 2);
     await chat.enter('Add a fix');
     expect(chat.actions.last, 'steer Add a fix');
   });
@@ -179,9 +176,9 @@ void main() {
     ]) {
       await chat.open(id, queued(id, prompt));
       await tap(tester, chat.composer);
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+      await tester.sendKeyDownEvent(.altLeft);
+      await tester.sendKeyEvent(.arrowUp);
+      await tester.sendKeyUpEvent(.altLeft);
       await tester.pumpAndSettle();
       expect(chat.draft.text, prompt);
       expectOne(find.text('Editing in the composer'));
@@ -211,7 +208,7 @@ void main() {
     expect(find.textContaining('Follow-up'), findsNWidgets(2));
 
     await tap(tester, chat.composer);
-    await chord(tester, LogicalKeyboardKey.altLeft, LogicalKeyboardKey.arrowUp);
+    await chord(tester, .altLeft, .arrowUp);
     expectOne(find.text('Editing in the composer'));
     expectOne(find.text('Show fewer'));
   });
@@ -225,22 +222,22 @@ void main() {
     );
     await chat.type('Use the other flag');
     for (var press = 0; press < 2; press++) {
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.sendKeyEvent(.escape);
       await tester.pump();
     }
     expect(chat.actions, ['stop']);
     expect(chat.draft.text, 'Use the other flag');
     chat.session.turnList = [turnOf(1)];
-    await chat.emit(BridgeEventKind.turnCompleted, turn: 1);
+    await chat.emit(.turnCompleted, turn: 1);
   });
 
   testWidgets('a message sent while approvals wait declines each of them, then '
       'steers, or queues behind the turn with Command', (tester) async {
-    var chat = await showApprovals(tester, followUp: FollowUp.queue);
+    var chat = await showApprovals(tester, followUp: .queue);
     await chat.type('Use the other flag');
     expectOne(find.bySemanticsLabel('Steer message'));
     expectNone(find.bySemanticsLabel('Queue message'));
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(.enter);
     await tester.pumpAndSettle();
     expect(chat.actions, [
       'respond a1 decline',
@@ -250,7 +247,7 @@ void main() {
 
     chat = await showApprovals(tester, ids: ['a1']);
     await chat.type('Use the other flag');
-    await chat.press(LogicalKeyboardKey.enter);
+    await chat.press(.enter);
     expect(chat.actions, ['respond a1 decline', 'send Use the other flag']);
   });
 
@@ -272,7 +269,7 @@ void main() {
     final declined = origin.gates['respond a1'] = Completer<void>();
     await chat.attachFiles();
     await chat.type('Use the other flag');
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(.enter);
     await tester.pump();
 
     final other = FakeSession(id: 'thread-2')

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/approval_card.dart';
 import 'package:liquid/src/agent/shell.dart';
@@ -33,16 +32,8 @@ void main() {
       transcript: [
         userMessage(1, 'Run the build'),
         reply(1, 'Before'),
-        chatItem(
-          item(13, BridgeItemKind.approvalRequest, requestId: 'a1'),
-          1,
-          '',
-        ),
-        chatItem(
-          item(14, BridgeItemKind.assistantMessage, ended: true),
-          1,
-          'After',
-        ),
+        chatItem(item(13, .approvalRequest, requestId: 'a1'), 1, ''),
+        chatItem(item(14, .assistantMessage, ended: true), 1, 'After'),
       ],
       turns: [runningTurn(1)],
       requests: [
@@ -58,7 +49,7 @@ void main() {
 
     await tap(tester, find.text('Approve'));
     expect(chat.actions, ['respond a1 accept']);
-    await chat.emit(BridgeEventKind.requestResolved, requestId: 'a1');
+    await chat.emit(.requestResolved, requestId: 'a1');
     expectNone(find.text('rm one'));
     expectOne(find.text('rm two'));
   });
@@ -107,22 +98,18 @@ void main() {
     tester,
   ) async {
     final chat = await showRunning(tester);
-    await chat.emit(
-      BridgeEventKind.itemStarted,
-      turn: 1,
-      item: item(12, BridgeItemKind.approvalRequest),
-    );
-    await chat.emit(BridgeEventKind.requestOpened, request: approvalOf('a1'));
+    await chat.emit(.itemStarted, turn: 1, item: item(12, .approvalRequest));
+    await chat.emit(.requestOpened, request: approvalOf('a1'));
     expectOne(find.text('Command approval'));
 
-    await chat.press(LogicalKeyboardKey.comma);
-    await chat.emit(BridgeEventKind.requestOpened, request: approvalOf('a2'));
+    await chat.press(.comma);
+    await chat.emit(.requestOpened, request: approvalOf('a2'));
     expectOne(find.byType(SettingsDialog));
     Navigator.of(
       tester.element(find.byType(AgentShell)),
     ).push(MaterialPageRoute<void>(builder: (_) => const Text('Pushed page')));
     await tester.pumpAndSettle();
-    await chat.emit(BridgeEventKind.requestOpened, request: approvalOf('a3'));
+    await chat.emit(.requestOpened, request: approvalOf('a3'));
     expectOne(find.text('Pushed page'));
   });
 
@@ -146,7 +133,7 @@ void main() {
         ),
       );
       chat.session.turnList = [turnOf(1)];
-      await chat.emit(BridgeEventKind.turnCompleted, turn: 1);
+      await chat.emit(.turnCompleted, turn: 1);
       expectNone(find.byType(WorkingRow));
     }
   });

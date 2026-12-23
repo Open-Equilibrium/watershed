@@ -337,15 +337,13 @@ impl<S: Store> Workspace<S> {
             heads: Vec::new(),
             at: 0,
             approver,
+            quiet: self.stays_quiet(&call.actor, &fired),
         };
         if crate::reviewable(&record) {
             changed.push(crate::Changed::Reviews);
         }
         self.record(record, &touched, Vec::new(), index)?;
-        let mut ran = Vec::new();
-        for (trigger, row) in &fired {
-            ran.extend(self.run_triggered(trigger, row, Some(&id)));
-        }
+        let ran = self.run_fired(&call.actor, &fired, &id);
         Ok(Some(Applied {
             action: id,
             created: None,

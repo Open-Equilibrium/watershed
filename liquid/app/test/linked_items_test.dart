@@ -3,7 +3,6 @@ import 'dart:io';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/linked_pull_request_order.dart';
 import 'package:liquid/src/agent/pull_request_tab.dart';
@@ -170,7 +169,7 @@ void main() {
     chat.host.gitBackend.detail = pullRequestDetailOf(title: 'Change 4');
     await tap(tester, find.text('Change 4'));
     expectOne(find.byType(PullRequestView));
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.sendKeyEvent(.escape);
     await tester.pumpAndSettle();
     expectNone(find.byType(PullRequestView));
 
@@ -247,7 +246,7 @@ void main() {
     await tap(tester, find.text('Link pull request'));
     await tester.enterText(field, 'https://github.com/o/r/pull/8');
     await tester.pump();
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(.enter);
     await tester.pumpAndSettle();
     expect(
       chat.host.calls,

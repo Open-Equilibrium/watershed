@@ -9,23 +9,18 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'session_menus.dart';
 
-class PullRequestCheckRow extends StatelessWidget {
-  const PullRequestCheckRow({
-    super.key,
-    required this.state,
-    required this.check,
-  });
-
-  final SessionState state;
-  final BridgePullRequestCheck check;
-
+class const PullRequestCheckRow({
+  super.key,
+  required final SessionState state,
+  required final BridgePullRequestCheck check,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     final (icon, tone) = checkIcon(check.status, ws);
     final url = check.url;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
+      padding: const .symmetric(vertical: 3),
       child: Row(
         spacing: 8,
         children: [
@@ -36,7 +31,7 @@ class PullRequestCheckRow extends StatelessWidget {
               child: Text(
                 check.name,
                 maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                overflow: .ellipsis,
                 style: compactStyle(ws.text),
               ),
             ),

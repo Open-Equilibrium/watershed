@@ -1,11 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/chat_view.dart';
 import 'package:liquid/src/found_text.dart';
-import 'package:liquid/src/rust/api/events.dart';
-import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/workspace/document_find.dart';
 
 import 'chat_kit.dart';
@@ -62,7 +59,7 @@ void main() {
         reply(1, 'An interim needle'),
         command(920, 1, 'npm test'),
         chatItem(
-          item(921, BridgeItemKind.assistantMessage, ended: true),
+          item(921, .assistantMessage, ended: true),
           1,
           'Needle one, needle two',
         ),
@@ -74,7 +71,7 @@ void main() {
       turns: [for (var turn = 1; turn < 20; turn++) turnOf(turn)],
     );
     expectNone(find.text('An interim needle', findRichText: true));
-    await chat.press(LogicalKeyboardKey.keyF);
+    await chat.press(.keyF);
     final bar = tester.widget<DocumentFind>(find.byType(DocumentFind));
     expect((bar.hint, bar.label), ('Find in thread', ''));
 
@@ -98,7 +95,7 @@ void main() {
   testWidgets('find starts where the reader is and counts what arrives', (
     tester,
   ) async {
-    final streamed = item(900, BridgeItemKind.assistantMessage);
+    final streamed = item(900, .assistantMessage);
     final chat = await showChat(
       tester,
       size: const Size(1600, 600),
@@ -110,9 +107,9 @@ void main() {
         userMessage(30, 'Go on'),
         chatItem(streamed, 30, 'Working'),
       ],
-      turns: [turnOf(30, status: BridgeTurnStatus.running)],
+      turns: [turnOf(30, status: .running)],
     );
-    await chat.press(LogicalKeyboardKey.keyF);
+    await chat.press(.keyF);
     await tester.enterText(
       find.byKey(const Key('document find field')),
       'needle',
@@ -121,11 +118,7 @@ void main() {
     final label = tester.widget<DocumentFind>(find.byType(DocumentFind)).label;
     expect(int.parse(label.split('/').first), greaterThan(20));
     expect(label, endsWith('/29'));
-    await chat.emit(
-      BridgeEventKind.contentDelta,
-      item: streamed,
-      text: ' on a needle',
-    );
+    await chat.emit(.contentDelta, item: streamed, text: ' on a needle');
     await tester.pump(const Duration(milliseconds: 400));
     expect(
       tester.widget<DocumentFind>(find.byType(DocumentFind)).label,

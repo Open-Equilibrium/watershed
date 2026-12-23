@@ -1,5 +1,12 @@
 include: package:flutter_lints/flutter.yaml
 
+linter:
+  rules:
+    - empty_container_bodies
+    - unnecessary_primary_constructor_body
+    - use_declaring_parameters
+    - use_primary_constructors
+
 analyzer:
   exclude:
     - build/**

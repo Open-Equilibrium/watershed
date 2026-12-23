@@ -1,8 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
 import 'package:liquid/src/rust/api/database.dart';
@@ -19,9 +17,8 @@ void main() {
 
   final rows = expenseRows;
 
-  BridgeView view() => kit.fake.views[kit.page]!.firstWhere(
-    (view) => view.kind == BridgeBlockKind.database,
-  );
+  BridgeView view() =>
+      kit.fake.views[kit.page]!.firstWhere((view) => view.kind == .database);
 
   Future<void> layout(
     BridgeLayout layout,
@@ -32,7 +29,7 @@ void main() {
     await kit.show(tester, [TablePart(rows, fields: fields)]);
     await kit.workspace.apply(
       mutation(
-        BridgeMutationKind.setTabLayout,
+        .setTabLayout,
         page: kit.page,
         view: view().id,
         tab: view().tabs.first.id,
@@ -52,12 +49,11 @@ void main() {
     matching: find.byKey(const Key('board card')),
   );
 
-  List<BridgeMutation> cellsSet() =>
-      kit.applied(BridgeMutationKind.setCell).toList();
+  List<BridgeMutation> cellsSet() => kit.applied(.setCell).toList();
 
   testWidgets('a card shows the fields its tab chooses, and the default '
       'again', (tester) async {
-    await layout(BridgeLayout.board, tester, rows);
+    await layout(.board, tester, rows);
     expectOne(inside(card('Groceries'), find.text('84.2')));
     await tap(tester, find.byKey(const Key('table fields')));
     await tap(tester, find.byKey(const Key('card field amount')));
@@ -87,14 +83,11 @@ void main() {
         expenseRow('r1', 'Groceries', today, 'food', 84.2, true),
       ]);
       final table = view();
-      const rates = BridgeResource(
-        kind: BridgeResourceKind.table,
-        block: 'rates',
-      );
+      const rates = BridgeResource(kind: .table, block: 'rates');
       kit.fake.formulaTables[table.block] = [rates];
       await kit.workspace.apply(
         mutation(
-          BridgeMutationKind.setTabGroup,
+          .setTabGroup,
           page: kit.page,
           view: table.id,
           tab: table.tabs.first.id,
@@ -108,8 +101,8 @@ void main() {
       int reads() => kit.fake.asked
           .where(
             (query) => shown == BridgeLayout.calendar
-                ? query.within?.matches == BridgeMatch.between
-                : query.kind == BridgeQueryKind.groups,
+                ? query.within?.matches == .between
+                : query.kind == .groups,
           )
           .length;
       final before = reads();
@@ -121,7 +114,7 @@ void main() {
 
   testWidgets('dragging a card to another column sets its '
       'value', (tester) async {
-    await layout(BridgeLayout.board, tester, rows);
+    await layout(.board, tester, rows);
     await tester.timedDrag(
       card('Groceries'),
       tester.getCenter(column('Home')) - tester.getCenter(card('Groceries')),
@@ -134,7 +127,7 @@ void main() {
 
   testWidgets('a card dropped above another in its column moves its '
       'row', (tester) async {
-    await layout(BridgeLayout.board, tester, rows);
+    await layout(.board, tester, rows);
     await tester.timedDrag(
       card('Rent'),
       tester.getCenter(card('Electricity')) -
@@ -143,7 +136,7 @@ void main() {
       const Duration(milliseconds: 400),
     );
     await tester.pumpAndSettle();
-    final moved = kit.applied(BridgeMutationKind.moveRow).single;
+    final moved = kit.applied(.moveRow).single;
     expect((moved.row, moved.after, moved.last), ('r3', null, false));
     expect(cellsSet(), isEmpty);
   });
@@ -153,21 +146,16 @@ void main() {
     const note = BridgeField(
       id: 'note',
       name: 'Note',
-      kind: BridgeFieldKind.text,
+      kind: .text,
       options: [],
       formula: '',
     );
-    await layout(
-      BridgeLayout.board,
-      tester,
-      rows,
-      fields: [...expenseFields, note],
-    );
+    await layout(.board, tester, rows, fields: [...expenseFields, note]);
     await tap(tester, card('Groceries'));
     final popover = find.byKey(const Key('row popover'));
     await tester.enterText(inside(popover, find.byType(TextField)).last, '12');
-    await key(tester, LogicalKeyboardKey.escape);
-    final set = kit.applied(BridgeMutationKind.setFirstCell).single;
+    await key(tester, .escape);
+    final set = kit.applied(.setFirstCell).single;
     expect(
       (set.row, set.field, set.fieldKind),
       ('r1', 'note', BridgeFieldKind.number),
@@ -177,7 +165,7 @@ void main() {
 
   testWidgets('a row’s fields change in its popover with the Table’s pickers, '
       'and its ··· deletes the row', (tester) async {
-    await layout(BridgeLayout.board, tester, rows);
+    await layout(.board, tester, rows);
     await tap(tester, card('Electricity'));
     final popover = find.byKey(const Key('row popover'));
     await tap(tester, find.byKey(const Key('pick category')));
@@ -187,14 +175,13 @@ void main() {
       inside(find.byType(DatePicker), find.byType(TextField)),
       '2026-11-15',
     );
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
     await tap(
       tester,
       inside(
         popover,
         find.byWidgetPredicate(
-          (widget) =>
-              widget is CellView && widget.kind == BridgeFieldKind.checkbox,
+          (widget) => widget is CellView && widget.kind == .checkbox,
         ),
       ),
     );
@@ -202,7 +189,7 @@ void main() {
         .descendant(of: popover, matching: find.byType(TextField))
         .at(1);
     await tester.enterText(amount, '120');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.testTextInput.receiveAction(.done);
     await tester.pumpAndSettle();
     expect(
       [
@@ -210,8 +197,8 @@ void main() {
           (
             set.field,
             switch (set.cell?.kind) {
-              BridgeCellKind.checkbox => set.cell!.checked,
-              BridgeCellKind.number => set.cell!.number,
+              .checkbox => set.cell!.checked,
+              .number => set.cell!.number,
               _ => set.cell?.text,
             },
           ),
@@ -224,23 +211,18 @@ void main() {
       ],
     );
 
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .escape);
     await tap(tester, card('Rent'));
     await tap(tester, find.byKey(const Key('row popover actions')));
     await tap(tester, find.text('Delete row'));
-    expect(kit.applied(BridgeMutationKind.removeRow).single.row, 'r3');
+    expect(kit.applied(.removeRow).single.row, 'r3');
   });
 
   testWidgets('a Board without a Select field offers to add '
       'one', (tester) async {
-    await layout(
-      BridgeLayout.board,
-      tester,
-      const [],
-      fields: [expenseFields.first],
-    );
+    await layout(.board, tester, const [], fields: [expenseFields.first]);
     await tap(tester, find.text('Add a select field'));
-    final field = kit.applied(BridgeMutationKind.addField).single;
+    final field = kit.applied(.addField).single;
     expect((field.text, field.fieldKind), ('Status', BridgeFieldKind.select));
     expect(view().tabs.first.group, isNotNull);
   });
@@ -261,14 +243,14 @@ void main() {
   testWidgets('a chip shows the fields its tab chooses after its title', (
     tester,
   ) async {
-    await layout(BridgeLayout.calendar, tester, [
+    await layout(.calendar, tester, [
       expenseRow('r1', 'Groceries', day(0, 3), 'food', 84.2, true),
     ]);
     expectOne(onDay(day(0, 3), 'Groceries'));
     expectNone(onDay(day(0, 3), 'Groceries · 84.2'));
     await kit.workspace.apply(
       mutation(
-        BridgeMutationKind.setTabCards,
+        .setTabCards,
         page: kit.page,
         view: view().id,
         tab: view().tabs.first.id,
@@ -280,7 +262,7 @@ void main() {
   });
 
   testWidgets('dragging a row to another day changes its date', (tester) async {
-    await layout(BridgeLayout.calendar, tester, [
+    await layout(.calendar, tester, [
       expenseRow('r1', 'Groceries', day(0, 3), 'food', 84.2, true),
     ]);
     final from = onDay(day(0, 3), 'Groceries');
@@ -290,7 +272,7 @@ void main() {
       const Duration(milliseconds: 400),
     );
     await tester.pumpAndSettle();
-    final set = kit.applied(BridgeMutationKind.setCell).single;
+    final set = kit.applied(.setCell).single;
     expect((set.row, set.field, set.cell?.text), ('r1', 'date', day(0, 18)));
   });
 
@@ -308,9 +290,7 @@ void main() {
           final date = day(0, 7);
           await layout(kind, tester, board ? rows : const []);
           if (!board) {
-            final mouse = await tester.createGesture(
-              kind: PointerDeviceKind.mouse,
-            );
+            final mouse = await tester.createGesture(kind: .mouse);
             await mouse.addPointer(location: tester.getCenter(dayCell(date)));
             addTearDown(mouse.removePointer);
             await tester.pumpAndSettle();
@@ -318,12 +298,10 @@ void main() {
           final fake = kit.fake;
           if (wait == 'write') {
             fake.gate = Completer<void>();
-            fake.gatedKinds = {BridgeMutationKind.addRow};
+            fake.gatedKinds = {.addRow};
           } else if (wait == 'read') {
             fake.deferred = [];
-            fake.deferredKinds = {
-              board ? BridgeQueryKind.groups : BridgeQueryKind.rows,
-            };
+            fake.deferredKinds = {board ? .groups : .rows};
           }
           await tap(
             tester,
@@ -338,7 +316,7 @@ void main() {
             read.complete();
           }
           await tester.pumpAndSettle();
-          expect(kit.applied(BridgeMutationKind.addRow).single.last, isTrue);
+          expect(kit.applied(.addRow).single.last, isTrue);
           final set = cellsSet().single;
           expect(set.row, fake.rows[view().block]!.last.id);
           expect((
@@ -364,7 +342,7 @@ void main() {
     String iso(int days) =>
         DateFormat('yyyy-MM-dd')
             .format(DateTime(monday.year, monday.month, monday.day + days));
-    await layout(BridgeLayout.calendar, tester, [
+    await layout(.calendar, tester, [
       expenseRow('r1', 'Groceries', iso(2), 'food', 84.2, true),
     ]);
     await tap(tester, find.text('Week'));
@@ -375,14 +353,14 @@ void main() {
     await tap(tester, find.byKey(const Key('next month')));
     expectOne(dayCell(iso(7)));
     expectNone(dayCell(iso(0)));
-    final set = kit.applied(BridgeMutationKind.setTabWeek).single;
+    final set = kit.applied(.setTabWeek).single;
     expect(set.on_, isTrue);
   });
 
   testWidgets('an undated row opened from No date stays open on a reload', (
     tester,
   ) async {
-    await layout(BridgeLayout.calendar, tester, [namedRow(3)]);
+    await layout(.calendar, tester, [namedRow(3)]);
     await tester.ensureVisible(find.text('No date · 1'));
     await tester.pumpAndSettle();
     await tap(tester, find.text('No date · 1'));
@@ -395,22 +373,21 @@ void main() {
 
   testWidgets('values taken back in a popover while a save waits end as they '
       'were', (tester) async {
-    await layout(BridgeLayout.board, tester, rows);
+    await layout(.board, tester, rows);
     await tap(tester, card('Electricity'));
     final popover = find.byKey(const Key('row popover'));
     final amount = inside(popover, find.byType(TextField)).at(1);
     final paid = inside(
       popover,
       find.byWidgetPredicate(
-        (widget) =>
-            widget is CellView && widget.kind == BridgeFieldKind.checkbox,
+        (widget) => widget is CellView && widget.kind == .checkbox,
       ),
     );
     final held = tester.widget<TextField>(amount).controller!.text;
     final checked = tester.widget<CellView>(paid).cell?.checked ?? false;
     Future<void> type(String text) async {
       await tester.enterText(amount, text);
-      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.testTextInput.receiveAction(.done);
       await tester.pumpAndSettle();
     }
 

@@ -369,7 +369,7 @@ async fn edited_during_a_routine_run(host: &remote::Host, thread: &remote::Threa
     for change in [
         TaskChange::Enabled(false),
         TaskChange::Delivery(Delivery::SteerOrStart),
-        TaskChange::Edit(renamed),
+        TaskChange::Edit(renamed.into()),
     ] {
         host.change_task(&feeds, change).await.unwrap();
     }
@@ -398,10 +398,17 @@ async fn edited_during_a_routine_run(host: &remote::Host, thread: &remote::Threa
 }
 
 async fn tasks(host: &remote::Host, thread: &remote::Thread) {
-    let added = host
-        .agent_routine_add("news-bot", every_hour("Digest", "Sum up."))
-        .await
-        .unwrap();
+    let digest = NewRoutine {
+        id: Some("contract-digest".to_owned()),
+        ..every_hour("Digest", "Sum up.")
+    };
+    let add = host.agent_routine_add("news-bot", digest.clone());
+    let added = add.await.unwrap();
+    let again = host.agent_routine_add("news-bot", digest).await.unwrap();
+    assert_eq!(again, added);
+    let routines = host.agent_routines("news-bot").await.unwrap();
+    let same = routines.iter().filter(|routine| routine.title == "Digest");
+    assert_eq!(same.count(), 1, "a repeated save makes no second routine");
     let before = host.agent_changes("news-bot").await.unwrap().len();
     let mut listed = host.watch_scheduled_tasks().await.unwrap();
     let find = |tasks: Vec<ScheduledTask>| {
@@ -417,9 +424,31 @@ async fn tasks(host: &remote::Host, thread: &remote::Thread) {
         prompt: Some("Sum up the week.".to_owned()),
         schedule: Some(task.automation.schedule.clone()),
         delivery: Some(Delivery::SteerOrStart),
+        ..TaskEdit::default()
     };
-    let webhook = host.change_task(&added.id, TaskChange::Edit(edit)).await;
+    let webhook = host
+        .change_task(&added.id, TaskChange::Edit(edit.into()))
+        .await;
     assert_eq!(webhook.unwrap(), None);
+    let setup = TaskEdit {
+        permissions: Some(Permissions::Supervised),
+        ..TaskEdit::default()
+    };
+    let refused = host
+        .change_task(&added.id, TaskChange::Edit(setup.into()))
+        .await;
+    assert_refused(refused, "Change them on the agent.");
+    let taken = NewTask {
+        id: Some(added.id.clone()),
+        title: "Taken".to_owned(),
+        prompt: "Go".to_owned(),
+        schedule: task.automation.schedule.clone(),
+        delivery: Delivery::Queue,
+        filters: Vec::new(),
+        signature: None,
+        setup: task.setup.clone().unwrap(),
+    };
+    assert_refused(host.add_task(taken).await, "Change them on the agent.");
     host.change_task(&added.id, TaskChange::Enabled(false))
         .await
         .unwrap();

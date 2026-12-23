@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 
 import '../rust/api/browser.dart';
 import '../session/backend.dart';
+import 'browser_files.dart';
 
 typedef FrameDecoder = Future<ui.Image> Function(Uint8List jpeg);
 
@@ -20,59 +21,55 @@ Future<ui.Image> decodeFrame(Uint8List jpeg) async {
   }
 }
 
-enum ServerController { you, agent, anotherViewer, unclaimed }
-
-typedef ServerDialog = ({String type, String message, String defaultValue});
-
-class ServerControl {
-  const ServerControl(this.canOperate, this.controller, this.dialog);
-
-  final bool canOperate;
-  final ServerController controller;
-  final ServerDialog? dialog;
+enum ServerController() {
+  you,
+  agent,
+  anotherViewer,
+  unclaimed,
 }
 
-class ServerPointer {
-  const ServerPointer(this.at, this.sequence, {required this.click});
+typedef ServerDialog = ({
+  String type,
+  String message,
+  String defaultValue,
+  String? challenge,
+});
 
-  final Offset at;
-  final int sequence;
-  final bool click;
-}
+class const ServerControl(
+  final bool canOperate,
+  final ServerController controller,
+  final ServerDialog? dialog,
+);
+
+class const ServerPointer(
+  final Offset at,
+  final int sequence, {
+  required final bool click,
+});
 
 typedef ServerOption = ({String label, bool disabled});
 
-class ServerSelectMenu {
-  const ServerSelectMenu(this.id, this.options, this.selected, this.rect);
+class const ServerSelectMenu(
+  final String id,
+  final List<ServerOption> options,
+  final int selected,
+  final Rect rect,
+);
 
-  final String id;
-  final List<ServerOption> options;
-  final int selected;
-  final Rect rect;
-}
+typedef ServerFileChooser = ({String id, bool multiple, String accept});
 
-sealed class ServerProblem {
-  const ServerProblem();
-}
+typedef ServerDownload = ({String id, String name});
 
-class ServerGone extends ServerProblem {
-  const ServerGone();
-}
+sealed class const ServerProblem();
 
-class ServerRefused extends ServerProblem {
-  const ServerRefused();
-}
+class const ServerGone() extends ServerProblem;
 
-class ServerNotDrawing extends ServerProblem {
-  const ServerNotDrawing();
-}
+class const ServerRefused() extends ServerProblem;
 
-class ServerHostSetup extends ServerProblem {
-  const ServerHostSetup(this.text, this.command);
+class const ServerNotDrawing() extends ServerProblem;
 
-  final String text;
-  final String command;
-
+class const ServerHostSetup(final String text, final String command)
+    extends ServerProblem {
   factory ServerHostSetup.parse(String reason) {
     Object? json;
     try {
@@ -103,27 +100,32 @@ const serverNotDrawing =
 
 const _settle = Duration(milliseconds: 150);
 const _drawWait = Duration(seconds: 10);
+const _pressCounts = Duration(seconds: 5);
+const _downloadsShown = 3;
 var _connections = 0;
 
-class ServerView extends ChangeNotifier {
-  ServerView(this._session, this.tab, {this._decode = decodeFrame});
-
-  final SessionBackend _session;
-  final String tab;
-  final FrameDecoder _decode;
-
+class ServerView(
+  final SessionBackend _session,
+  final String tab, {
+  final FrameDecoder _decode = decodeFrame,
+  final ValueChanged<String>? onPopup,
+}) extends ChangeNotifier {
   ui.Image? frame;
   Size? viewport;
   ServerControl? control;
   ServerPointer? pointer;
   ServerSelectMenu? selectMenu;
+  ServerFileChooser? chooser;
+  final downloads = <ServerDownload>[];
+  final _saving = <String>{};
+  var uploading = false;
   ServerProblem? problem;
   var fillsBox = true;
 
   String? _connection;
   StreamSubscription<BridgeBrowserViewItem>? _items;
   Size? _box;
-  Size _asked = Size.zero;
+  Size _asked = .zero;
   var _attempt = 0;
   var _refusals = 0;
   var _heard = false;
@@ -132,6 +134,7 @@ class ServerView extends ChangeNotifier {
   Timer? _retry;
   Timer? _settleTimer;
   Timer? _drawTimer;
+  Timer? _pressed;
   Uint8List? _pending;
   var _decoding = false;
   var _disposed = false;
@@ -139,16 +142,14 @@ class ServerView extends ChangeNotifier {
   String get status => switch (control) {
     null => 'Connecting...',
     ServerControl(canOperate: false) => 'Read-only',
-    ServerControl(controller: ServerController.you) => 'You have control',
-    ServerControl(controller: ServerController.agent) => 'Agent has control',
-    ServerControl(controller: ServerController.anotherViewer) =>
-      'Another viewer has control',
+    ServerControl(controller: .you) => 'You have control',
+    ServerControl(controller: .agent) => 'Agent has control',
+    ServerControl(controller: .anotherViewer) => 'Another viewer has control',
     _ => 'Watching',
   };
 
   bool get inControl =>
-      control?.canOperate == true &&
-      control?.controller == ServerController.you;
+      control?.canOperate == true && control?.controller == .you;
 
   void show(Size box, double ratio) {
     if (box.isEmpty || _disposed) return;
@@ -191,9 +192,12 @@ class ServerView extends ChangeNotifier {
     if (connection == null || current == null || !current.canOperate) {
       return false;
     }
-    if (message['type'] != 'takeControl' &&
-        current.controller != ServerController.you) {
+    if (message['type'] != 'takeControl' && current.controller != .you) {
       return false;
+    }
+    if (message['action'] == 'down' || message['type'] == 'text') {
+      _pressed?.cancel();
+      _pressed = Timer(_pressCounts, () => _pressed = null);
     }
     _sending = _sending
         .then((_) => _session.browserInput(connection, message))
@@ -215,9 +219,50 @@ class ServerView extends ChangeNotifier {
     notifyListeners();
   }
 
+  bool saving(ServerDownload download) => _saving.contains(download.id);
+
+  Future<String?> save(ServerDownload download) async {
+    if (!_saving.add(download.id)) return null;
+    notifyListeners();
+    try {
+      final path = await _session.browserDownloadSave(
+        tab,
+        download.id,
+        download.name,
+      );
+      downloads.remove(download);
+      return path;
+    } finally {
+      _saving.remove(download.id);
+      if (!_disposed) notifyListeners();
+    }
+  }
+
+  void dropDownload(ServerDownload download) {
+    if (downloads.remove(download)) notifyListeners();
+  }
+
+  Future<bool> answerChooser(
+    ServerFileChooser asked,
+    List<String> paths,
+  ) async {
+    if (uploading || chooser != asked || !inControl) return false;
+    uploading = true;
+    notifyListeners();
+    try {
+      await _session.browserUpload(tab, asked.id, uploadsOf(paths));
+      if (chooser == asked) chooser = null;
+      return true;
+    } finally {
+      uploading = false;
+      if (!_disposed) notifyListeners();
+    }
+  }
+
   void answer({required bool accept, String? text}) => send({
     'type': 'dialog',
     'accept': accept,
+    'authChallengeId': ?control?.dialog?.challenge,
     if (accept && control?.dialog?.type == 'prompt') 'promptText': text ?? '',
   });
 
@@ -311,7 +356,7 @@ class ServerView extends ChangeNotifier {
       notifyListeners();
     }
     switch (item.kind) {
-      case BridgeBrowserViewKind.frame:
+      case .frame:
         _attempt = 0;
         _drawTimer?.cancel();
         if (problem is ServerNotDrawing) {
@@ -319,9 +364,9 @@ class ServerView extends ChangeNotifier {
           notifyListeners();
         }
         _paint(item.frame);
-      case BridgeBrowserViewKind.message:
+      case .message:
         _message(item.message);
-      case BridgeBrowserViewKind.closed:
+      case .closed:
         _ended(connection, item.code, item.message);
     }
   }
@@ -364,7 +409,7 @@ class ServerView extends ChangeNotifier {
     }
     switch (json) {
       case {'type': 'hostSetup'}:
-        _setup = ServerHostSetup.parse(text);
+        _setup = .parse(text);
       case {
         'type': 'viewport',
         'width': final num width,
@@ -379,10 +424,10 @@ class ServerView extends ChangeNotifier {
       }:
         final gained = !inControl && canOperate && who == 'you';
         control = ServerControl(canOperate, switch (who) {
-          'you' => ServerController.you,
-          'agent' => ServerController.agent,
-          'another-viewer' => ServerController.anotherViewer,
-          _ => ServerController.unclaimed,
+          'you' => .you,
+          'agent' => .agent,
+          'another-viewer' => .anotherViewer,
+          _ => .unclaimed,
         }, _dialog(json['dialog']));
         if (!inControl) selectMenu = null;
         if (gained) _sendSize();
@@ -419,7 +464,7 @@ class ServerView extends ChangeNotifier {
                 (label: label, disabled: disabled),
           ],
           selected,
-          Rect.fromLTWH(
+          .fromLTWH(
             x.toDouble(),
             y.toDouble(),
             width.toDouble(),
@@ -431,6 +476,30 @@ class ServerView extends ChangeNotifier {
           unawaited(Clipboard.setData(ClipboardData(text: copied)));
         }
         return;
+      case {'type': 'popup', 'tabId': final String popup}:
+        if (!inControl || _pressed == null) return;
+        _pressed?.cancel();
+        _pressed = null;
+        onPopup?.call(popup);
+        return;
+      case {
+        'type': 'download',
+        'id': final String id,
+        'fileName': final String name,
+      }:
+        if (!inControl) return;
+        downloads.add((id: id, name: name));
+        if (downloads.length > _downloadsShown) downloads.removeAt(0);
+      case {
+        'type': 'fileChooser',
+        'id': final String id,
+        'multiple': final bool multiple,
+        'accept': final String accept,
+      }:
+        chooser = (id: id, multiple: multiple, accept: accept);
+      case {'type': 'fileChooserClosed', 'id': final String id}:
+        if (chooser?.id != id) return;
+        chooser = null;
       case {'type': 'selectMenuClosed', 'id': final String id}:
         if (selectMenu?.id != id) return;
         selectMenu = null;
@@ -448,6 +517,10 @@ class ServerView extends ChangeNotifier {
         final String value => value,
         _ => '',
       },
+      challenge: switch (json['authChallengeId']) {
+        final String id => id,
+        _ => null,
+      },
     ),
     _ => null,
   };
@@ -457,6 +530,7 @@ class ServerView extends ChangeNotifier {
     _stop();
     control = null;
     selectMenu = null;
+    chooser = null;
     _drawTimer?.cancel();
     switch (code) {
       case 4404:
@@ -484,6 +558,7 @@ class ServerView extends ChangeNotifier {
     _retry?.cancel();
     _settleTimer?.cancel();
     _drawTimer?.cancel();
+    _pressed?.cancel();
     _stop();
     frame?.dispose();
     super.dispose();

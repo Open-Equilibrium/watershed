@@ -20,38 +20,27 @@ import 'usage_share_bar.dart';
 
 const chatgptUsageUrl = 'https://chatgpt.com/#settings/Usage';
 
-class UsageOverview extends StatefulWidget {
-  const UsageOverview({
-    super.key,
-    required this.merged,
-    required this.period,
-    required this.metric,
-    required this.dimmed,
-    required this.sourceMessages,
-    required this.pricing,
-    required this.chatgptSharing,
-    required this.onModel,
-  });
-
-  final MergedUsage merged;
-  final BridgeUsagePeriod period;
-  final UsageMetric metric;
-  final bool dimmed;
-  final List<String> sourceMessages;
-  final BridgeUsageSummary? pricing;
-  final bool chatgptSharing;
-  final ValueChanged<ModelUsage> onModel;
-
+class const UsageOverview({
+  super.key,
+  required final MergedUsage merged,
+  required final BridgeUsagePeriod period,
+  required final UsageMetric metric,
+  required final bool dimmed,
+  required final List<String> sourceMessages,
+  required final BridgeUsageSummary? pricing,
+  required final bool chatgptSharing,
+  required final ValueChanged<ModelUsage> onModel,
+}) extends StatefulWidget {
   @override
   State<UsageOverview> createState() => _UsageOverviewState();
 }
 
-class _UsageOverviewState extends State<UsageOverview> {
+class _UsageOverviewState() extends State<UsageOverview> {
   var _byTime = false;
 
   MergedUsage get _merged => widget.merged;
 
-  bool get _cost => widget.metric == UsageMetric.cost;
+  bool get _cost => widget.metric == .cost;
 
   bool get _hourly => widget.period.sinceTime != null;
 
@@ -83,7 +72,7 @@ class _UsageOverviewState extends State<UsageOverview> {
         ? (_cost ? 'Hourly cost' : 'Hourly processed tokens')
         : (_cost ? 'Daily cost' : 'Daily processed tokens');
     return ListView(
-      padding: const EdgeInsets.fromLTRB(
+      padding: const .fromLTRB(
         WsMetrics.space4,
         0,
         WsMetrics.space4,
@@ -92,7 +81,7 @@ class _UsageOverviewState extends State<UsageOverview> {
       children: [
         for (final message in widget.sourceMessages)
           Padding(
-            padding: const EdgeInsets.only(bottom: WsMetrics.space3),
+            padding: const .only(bottom: WsMetrics.space3),
             child: Text(message, style: muted),
           ),
         _figures(
@@ -187,7 +176,7 @@ class _UsageOverviewState extends State<UsageOverview> {
                 SizedBox(
                   width: 120,
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    crossAxisAlignment: .start,
                     children: [
                       Text(label, style: muted),
                       Text(value, style: TextStyle(color: ws.text).tabular),
@@ -250,7 +239,7 @@ class _UsageOverviewState extends State<UsageOverview> {
   ];
 
   Widget _cells(List<Widget> cells, List<double?> widths) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: WsMetrics.space1),
+    padding: const .symmetric(vertical: WsMetrics.space1),
     child: Row(
       spacing: WsMetrics.space2,
       children: [
@@ -259,9 +248,7 @@ class _UsageOverviewState extends State<UsageOverview> {
             final width? => SizedBox(
               width: width,
               child: Align(
-                alignment: index == 0
-                    ? Alignment.centerLeft
-                    : Alignment.centerRight,
+                alignment: index == 0 ? .centerLeft : .centerRight,
                 child: cell,
               ),
             ),
@@ -288,7 +275,7 @@ class _UsageOverviewState extends State<UsageOverview> {
     );
     const widths = <double?>[24, null, 72, 56, 64];
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         _cells([
           Text('#', style: head),
@@ -299,10 +286,10 @@ class _UsageOverviewState extends State<UsageOverview> {
         ], widths),
         if (models.isEmpty)
           Padding(
-            padding: const EdgeInsets.all(WsMetrics.space4),
+            padding: const .all(WsMetrics.space4),
             child: Text(
               'No activity in this window.',
-              textAlign: TextAlign.center,
+              textAlign: .center,
               style: head,
             ),
           ),
@@ -315,7 +302,7 @@ class _UsageOverviewState extends State<UsageOverview> {
                 _cells([
                   Text('${index + 1}', style: head),
                   Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    crossAxisAlignment: .start,
                     spacing: WsMetrics.space1,
                     children: [
                       Row(
@@ -326,7 +313,7 @@ class _UsageOverviewState extends State<UsageOverview> {
                             child: Text(
                               model.model,
                               maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+                              overflow: .ellipsis,
                               style: cell.mono,
                             ),
                           ),
@@ -386,11 +373,11 @@ class _UsageOverviewState extends State<UsageOverview> {
       builder: (context, box) {
         final needed = 120.0 + providers.length * 88 + 72 + 64 + 16;
         return SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
+          scrollDirection: .horizontal,
           child: SizedBox(
             width: math.max(needed, box.maxWidth),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+              crossAxisAlignment: .stretch,
               children: [
                 _cells([
                   Text(_hourly ? 'Hour' : 'Day', style: head),
@@ -398,7 +385,7 @@ class _UsageOverviewState extends State<UsageOverview> {
                     Text(
                       providerName(provider),
                       maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      overflow: .ellipsis,
                       style: head,
                     ),
                   Text('Total', style: head),
@@ -406,10 +393,10 @@ class _UsageOverviewState extends State<UsageOverview> {
                 ], widths),
                 if (periods.isEmpty)
                   Padding(
-                    padding: const EdgeInsets.all(WsMetrics.space4),
+                    padding: const .all(WsMetrics.space4),
                     child: Text(
                       'No activity in this window.',
-                      textAlign: TextAlign.center,
+                      textAlign: .center,
                       style: head,
                     ),
                   ),
@@ -440,30 +427,20 @@ class _UsageOverviewState extends State<UsageOverview> {
   }
 }
 
-class _Dot extends StatelessWidget {
-  const _Dot(this.color);
-
-  final Color color;
-
+class const _Dot(final Color color) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     width: 8,
     height: 8,
-    decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+    decoration: BoxDecoration(color: color, shape: .circle),
   );
 }
 
-class _ProviderRow extends StatelessWidget {
-  const _ProviderRow({
-    required this.provider,
-    required this.cost,
-    required this.share,
-  });
-
-  final ProviderUsage provider;
-  final bool cost;
-  final double share;
-
+class const _ProviderRow({
+  required final ProviderUsage provider,
+  required final bool cost,
+  required final double share,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -480,9 +457,9 @@ class _ProviderRow extends StatelessWidget {
     final permille = (share * 1000).round().clamp(0, 1000);
     final small = smallStyle(ws.textMuted);
     return Padding(
-      padding: const EdgeInsets.only(top: WsMetrics.space4),
+      padding: const .only(top: WsMetrics.space4),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         spacing: WsMetrics.space1,
         children: [
           Row(

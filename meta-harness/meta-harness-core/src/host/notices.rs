@@ -3,6 +3,7 @@ use std::sync::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use super::provider_labels::{ProviderLabel, provider_labels};
 use super::provider_update::{ProviderUpdate, provider_updates};
 use super::{Host, each, text};
 use crate::t3::{Client, Watch};
@@ -49,6 +50,8 @@ pub struct HostNotices {
     pub pressure: Option<HostPressure>,
     #[serde(default)]
     pub updates: Vec<ProviderUpdate>,
+    #[serde(default)]
+    pub providers: Vec<ProviderLabel>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
@@ -112,15 +115,18 @@ pub(crate) fn after(known: &HostNotices, event: &Value) -> Option<HostNotices> {
             return Some(HostNotices {
                 pressure: pressure_of(&event["config"]["hostPressure"]),
                 updates: provider_updates(&event["config"]["providers"]),
+                providers: provider_labels(&event["config"]["providers"]),
             });
         }
         "hostPressureUpdated" => HostNotices {
             pressure: pressure_of(&event["payload"]),
             updates: known.updates.clone(),
+            providers: known.providers.clone(),
         },
         "providerStatuses" => HostNotices {
             pressure: known.pressure.clone(),
             updates: provider_updates(&event["payload"]["providers"]),
+            providers: provider_labels(&event["payload"]["providers"]),
         },
         _ => return None,
     };

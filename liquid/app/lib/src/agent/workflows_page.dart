@@ -32,34 +32,31 @@ String pausedNext(BridgeWorkflowDetail detail, DateTime now) {
   };
   if (resumes == null) return 'waits for you to resume it';
   final left = resumes.difference(now);
-  return left > Duration.zero
+  return left > .zero
       ? 'tries again by itself in ${formatDuration(left.inMilliseconds)}'
       : 'about to try again by itself';
 }
 
-enum _View { runs, queue, definitions }
+enum _View() {
+  runs,
+  queue,
+  definitions,
+}
 
-class WorkflowsPage extends StatefulWidget {
-  const WorkflowsPage({
-    super.key,
-    required this.state,
-    required this.onClose,
-    this.onOpenLabs,
-    this.settings,
-  });
-
-  final SessionState state;
-  final VoidCallback onClose;
-  final VoidCallback? onOpenLabs;
-  final ValueListenable<Object?>? settings;
-
+class const WorkflowsPage({
+  super.key,
+  required final SessionState state,
+  required final VoidCallback onClose,
+  final VoidCallback? onOpenLabs,
+  final ValueListenable<Object?>? settings,
+}) extends StatefulWidget {
   @override
   State<WorkflowsPage> createState() => _WorkflowsPageState();
 }
 
-class _WorkflowsPageState extends State<WorkflowsPage> with Listening {
+class _WorkflowsPageState() extends State<WorkflowsPage> with Listening {
   String _filter = 'all';
-  _View _view = _View.runs;
+  _View _view = .runs;
   bool? _on;
   BridgeWorkflowInbox? _inbox;
   bool _inboxFailed = false;
@@ -161,7 +158,7 @@ class _WorkflowsPageState extends State<WorkflowsPage> with Listening {
       _open = null;
       _file = null;
     });
-    if (view != _View.definitions) unawaited(_readInbox());
+    if (view != .definitions) unawaited(_readInbox());
   }
 
   Future<String?> _answer(
@@ -242,7 +239,7 @@ class _WorkflowsPageState extends State<WorkflowsPage> with Listening {
     return ColoredBox(
       color: ws.card,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         children: [
           _header(context),
           Expanded(child: _body(context)),
@@ -255,11 +252,11 @@ class _WorkflowsPageState extends State<WorkflowsPage> with Listening {
     final ws = context.ws;
     final title = TextStyle(fontWeight: WsMetrics.fwMedium, color: ws.text);
     final crumb = TextStyle(color: ws.textMuted);
-    final editing = _view == _View.definitions;
+    final editing = _view == .definitions;
     final file = _file;
     return Container(
       height: 44,
-      padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space4),
+      padding: const .symmetric(horizontal: WsMetrics.space4),
       decoration: ruledBox(ws),
       child: Row(
         spacing: WsMetrics.space2,
@@ -271,7 +268,7 @@ class _WorkflowsPageState extends State<WorkflowsPage> with Listening {
               onPressed: _closeRun,
             ),
           if (editing) ...[
-            _Crumb('Workflows', style: crumb, onTap: () => _show(_View.runs)),
+            _Crumb('Workflows', style: crumb, onTap: () => _show(.runs)),
             Text('/', style: crumb),
             if (file == null)
               Text('Definitions', style: title)
@@ -283,11 +280,7 @@ class _WorkflowsPageState extends State<WorkflowsPage> with Listening {
               ),
               Text('/', style: crumb),
               Flexible(
-                child: Text(
-                  file,
-                  overflow: TextOverflow.ellipsis,
-                  style: title.mono,
-                ),
+                child: Text(file, overflow: .ellipsis, style: title.mono),
               ),
             ],
           ] else
@@ -296,17 +289,14 @@ class _WorkflowsPageState extends State<WorkflowsPage> with Listening {
           if (_on == true && !editing) ...[
             Segments<_View>(
               dense: true,
-              options: const [
-                (_View.queue, 'Needs you'),
-                (_View.runs, 'All runs'),
-              ],
+              options: const [(.queue, 'Needs you'), (.runs, 'All runs')],
               selected: _view,
               onSelect: _show,
             ),
             SecondaryButton(
               label: 'Definitions',
               icon: LucideIcons.filePlus,
-              onPressed: () => _show(_View.definitions),
+              onPressed: () => _show(.definitions),
             ),
           ],
           LiquidIconButton(
@@ -323,7 +313,7 @@ class _WorkflowsPageState extends State<WorkflowsPage> with Listening {
     final on = _on;
     if (on == null) return const PageNotice('Loading workflow runs…');
     if (!on) return _Off(onOpenLabs: widget.onOpenLabs);
-    if (_view == _View.definitions) {
+    if (_view == .definitions) {
       final host = _host;
       if (host == null) return const PageNotice('No environment connected');
       return WorkflowDefinitionsView(
@@ -342,7 +332,7 @@ class _WorkflowsPageState extends State<WorkflowsPage> with Listening {
             : 'Loading workflow runs…',
       );
     }
-    return _view == _View.queue ? _queue(inbox) : _list(inbox);
+    return _view == .queue ? _queue(inbox) : _list(inbox);
   }
 
   String? _runTitle(BridgeWorkflowInbox inbox, String runId) =>
@@ -376,7 +366,7 @@ class _WorkflowsPageState extends State<WorkflowsPage> with Listening {
         .where((question) => !_answered.containsKey(questionKey(question)))
         .length;
     return ListView(
-      padding: const EdgeInsets.all(WsMetrics.space4),
+      padding: const .all(WsMetrics.space4),
       children: [
         for (final question in [...open, ...done])
           _question(question, _runTitle(inbox, question.runId)),
@@ -392,12 +382,12 @@ class _WorkflowsPageState extends State<WorkflowsPage> with Listening {
     final runs = inbox.runs;
     final shown = runs.where(_shown).toList();
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.all(WsMetrics.space4),
+          padding: const .all(WsMetrics.space4),
           child: Align(
-            alignment: Alignment.centerLeft,
+            alignment: .centerLeft,
             child: Segments<String>(
               options: const [
                 ('all', 'All'),
@@ -442,7 +432,7 @@ class _WorkflowsPageState extends State<WorkflowsPage> with Listening {
     final muted = smallStyle(ws.textMuted);
     final paused = run.status == 'paused';
     return ListView(
-      padding: const EdgeInsets.all(WsMetrics.space4),
+      padding: const .all(WsMetrics.space4),
       children: [
         Row(
           spacing: WsMetrics.space2,
@@ -482,9 +472,9 @@ class _WorkflowsPageState extends State<WorkflowsPage> with Listening {
         for (final question in detail.questions) _question(question, null),
         for (final step in detail.steps)
           Padding(
-            padding: const EdgeInsets.only(top: WsMetrics.space3),
+            padding: const .only(top: WsMetrics.space3),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: .start,
               children: [
                 Text(step.name, style: compactStyle(ws.text)),
                 Text(
@@ -514,22 +504,15 @@ String _meta(BridgeWorkflowRun run, {bool withDetail = true}) {
     run.workflow,
     run.status,
     if (withDetail) ?run.detail,
-    if (updated != null)
-      formatAgo(updated.millisecondsSinceEpoch, DateTime.now()),
+    if (updated != null) formatAgo(updated.millisecondsSinceEpoch, .now()),
   ].join(' · ');
 }
 
-class _PauseCard extends StatelessWidget {
-  const _PauseCard({
-    required this.detail,
-    required this.busy,
-    required this.onResume,
-  });
-
-  final BridgeWorkflowDetail detail;
-  final bool busy;
-  final VoidCallback onResume;
-
+class const _PauseCard({
+  required final BridgeWorkflowDetail detail,
+  required final bool busy,
+  required final VoidCallback onResume,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -543,11 +526,11 @@ class _PauseCard extends StatelessWidget {
     final now = DateTime.now();
     final muted = smallStyle(ws.textMuted);
     return Container(
-      margin: const EdgeInsets.only(top: WsMetrics.space3),
-      padding: const EdgeInsets.all(WsMetrics.space3),
+      margin: const .only(top: WsMetrics.space3),
+      padding: const .all(WsMetrics.space3),
       decoration: roundedBox(null, border: ws.danger.withValues(alpha: 0.4)),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         spacing: WsMetrics.space2,
         children: [
           Row(
@@ -556,7 +539,7 @@ class _PauseCard extends StatelessWidget {
               Icon(LucideIcons.x, size: 14, color: ws.danger),
               Expanded(
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: .start,
                   children: [
                     Text(
                       step == null ? 'Paused' : 'Paused at ${step.name}',
@@ -595,18 +578,15 @@ class _PauseCard extends StatelessWidget {
   }
 }
 
-class _Off extends StatelessWidget {
-  const _Off({required this.onOpenLabs});
-
-  final VoidCallback? onOpenLabs;
-
+class const _Off({required final VoidCallback? onOpenLabs})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     final muted = compactStyle(ws.textMuted);
     return Center(
       child: Column(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: .min,
         spacing: WsMetrics.space1,
         children: [
           Text(
@@ -619,10 +599,7 @@ class _Off extends StatelessWidget {
               if (onOpenLabs case final open?)
                 _Crumb(
                   'Settings → Labs',
-                  style: muted.copyWith(
-                    color: ws.text,
-                    decoration: TextDecoration.underline,
-                  ),
+                  style: muted.copyWith(color: ws.text, decoration: .underline),
                   onTap: open,
                 )
               else
@@ -636,13 +613,11 @@ class _Off extends StatelessWidget {
   }
 }
 
-class _Crumb extends StatelessWidget {
-  const _Crumb(this.text, {required this.style, required this.onTap});
-
-  final String text;
-  final TextStyle style;
-  final VoidCallback onTap;
-
+class const _Crumb(
+  final String text, {
+  required final TextStyle style,
+  required final VoidCallback onTap,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MouseRegion(
     cursor: SystemMouseCursors.click,

@@ -1,6 +1,5 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
     show Int64List;
 import 'package:flutter_test/flutter_test.dart';
@@ -11,13 +10,13 @@ import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/agents.dart';
 import 'package:liquid/src/rust/api/details.dart';
-import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 
 import 'chat_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
+import 'scheduled_tasks_kit.dart';
 
 BridgeAgentChange _change(
   int id,
@@ -43,12 +42,12 @@ final _routine = BridgeAutomation(
   id: 'task-1',
   title: 'Morning news',
   schedule: BridgeSchedule(
-    kind: BridgeScheduleKind.interval,
+    kind: .interval,
     everyMs: 3600000,
     weekdays: Int64List(0),
   ),
   enabled: true,
-  lastRun: BridgeRunStatus.never,
+  lastRun: .never,
 );
 
 final _row = find.byKey(const Key('agent-agent-news-bot'));
@@ -177,15 +176,42 @@ void main() {
       tester,
       transcript: [
         chatItem(
-          item(11, BridgeItemKind.userMessage, ended: true, routine: 'task-1'),
+          item(11, .userMessage, ended: true, routine: 'task-1'),
           1,
           'Read the feeds.',
         ),
       ],
     );
-    final started = formatClock(DateTime.fromMillisecondsSinceEpoch(1000));
+    final started = formatClock(.fromMillisecondsSinceEpoch(1000));
     expectOne(find.textContaining('Morning news · '));
     expectOne(find.textContaining(started));
+  });
+
+  testWidgets('a message a routine sent opens that routine in its settings', (
+    tester,
+  ) async {
+    final chat = await show(
+      tester,
+      transcript: [
+        userMessage(1, 'What is new?'),
+        chatItem(
+          item(12, .userMessage, ended: true, routine: 'task-1'),
+          1,
+          'Look for releases.',
+        ),
+      ],
+    );
+    chat.host.scheduledTaskList = [
+      scheduledTaskOf('other', 'Digest'),
+      scheduledTaskOf('task-1', 'Morning news'),
+    ];
+    expectOne(find.text('Open automation'));
+    await chat.hover(find.text('Look for releases.'));
+    await tap(tester, find.text('Open automation'));
+    expectOne(find.text('Edit task'));
+    expectOne(
+      find.widgetWithText(TextField, 'Read the feeds of Morning news.'),
+    );
   });
 
   testWidgets('a change to the open agent shows at once in the card and the '
@@ -198,13 +224,13 @@ void main() {
     chat.host
       ..agentList = [agentOf('news-bot', title: 'Avalon', thread: 'thread-1')]
       ..instructionsText = '# Avalon\n\nSummarize the news.\n';
-    await chat.emit(BridgeEventKind.agentChanged);
+    await chat.emit(.agentChanged);
     expectNone(find.text('Not named yet'));
     expectOne(find.text('Summarize the news.'));
     expectOne(chat.inHeader('Session'));
 
     chat.session.sessionTitle = 'Avalon';
-    await chat.emit(BridgeEventKind.threadChanged);
+    await chat.emit(.threadChanged);
     expectOne(chat.inHeader('Avalon'));
     expectNone(chat.inHeader('Session'));
   });
@@ -222,7 +248,7 @@ void main() {
     chat.host.agentList = [
       agentOf('news-bot', title: 'Avalon', thread: 'thread-2'),
     ];
-    await chat.emit(BridgeEventKind.agentChanged);
+    await chat.emit(.agentChanged);
     expectOne(find.text('Avalon'));
   });
 
@@ -262,7 +288,7 @@ void main() {
     await tap(tester, find.byKey(const Key('new-agent')));
     await rightClick(tester, _row);
     expect(tester.getTopLeft(find.byType(Menu)), tester.getCenter(_row));
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.sendKeyEvent(.escape);
     await tester.pumpAndSettle();
     expectNone(find.text('Rename…'));
     await rightClick(tester, _row);
@@ -331,6 +357,8 @@ void main() {
     expectOne(find.textContaining('Waits for the current turn to finish'));
     await tap(tester, find.text('Steer or start'));
     expectOne(find.textContaining('Steers the current turn when it can'));
+    chat.host.failures['agentRoutineAdd'] = 'The connection closed.';
+    await tap(tester, find.byKey(const Key('routine-add')));
     await tap(tester, find.byKey(const Key('routine-add')));
     expect(
       chat.host.calls,
@@ -340,6 +368,7 @@ void main() {
       ),
     );
     expectOne(find.text('http://127.0.0.1:3773/api/hooks/task-9/secret'));
+    expect(chat.host.taskIds, [isNotEmpty, chat.host.taskIds.first]);
   });
 
   testWidgets('an agent’s changes show after its turn with undo and run now, '
@@ -353,7 +382,7 @@ void main() {
       tester,
       transcript: [userMessage(1, 'Read our feeds.'), reply(1, 'Done.')],
       changes: [
-        _change(1, BridgeAgentChangeKind.name, after: 'news-bot'),
+        _change(1, .name, after: 'news-bot'),
         _change(2, saved, before: '', after: '# news-bot\n\nRead the feeds.\n'),
         _change(3, added, routine: _routine),
         _change(4, saved, undone: true),

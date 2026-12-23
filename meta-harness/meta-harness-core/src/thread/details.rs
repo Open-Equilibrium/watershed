@@ -308,12 +308,6 @@ fn pace(gap: f64) -> Pace {
     }
 }
 
-pub(crate) fn webhook(task: &Value) -> Option<String> {
-    let endpoint = &task["webhook"];
-    let address = endpoint["url"].as_str().or(endpoint["path"].as_str());
-    address.map(str::to_owned)
-}
-
 pub(crate) fn schedule_json(schedule: &Schedule) -> Value {
     match schedule.kind {
         ScheduleKind::Interval => json!({"type": "interval", "everyMs": schedule.every_ms}),
@@ -353,36 +347,26 @@ impl Thread {
         &self,
         agent: &crate::agents::Agent,
         routine: &crate::agents::NewRoutine,
-    ) -> Result<crate::agents::AddedRoutine, String> {
-        let project = self.state().projection.thread["projectId"].clone();
-        let answer = self
-            .client
-            .call(
-                "scheduledTasks.upsert",
-                json!({
-                    "title": routine.title,
-                    "prompt": routine.prompt,
-                    "enabled": true,
-                    "schedule": schedule_json(&routine.schedule),
-                    "projectId": project,
-                    "threadId": self.id,
-                    "threadMode": "continue",
-                    "sendMode": routine.delivery.mode(),
-                    "workspaceStrategy": {"type": "root"},
-                    "modelSelection": agent.model.to_t3(),
-                    "runtimeMode": agent.permissions.mode(),
-                    "interactionMode": "default",
-                }),
-            )
-            .await?;
-        let task = &answer["task"];
-        Ok(crate::agents::AddedRoutine {
-            id: task["id"]
-                .as_str()
-                .ok_or("T3 saved the routine without an id")?
-                .to_owned(),
-            webhook: webhook(task),
-        })
+    ) -> Result<Value, String> {
+        let mut task = json!({
+            "title": routine.title,
+            "prompt": routine.prompt,
+            "enabled": true,
+            "schedule": schedule_json(&routine.schedule),
+            "projectId": self.state().projection.thread["projectId"],
+            "threadId": self.id,
+            "threadMode": "continue",
+            "sendMode": routine.delivery.mode(),
+            "workspaceStrategy": {"type": "root"},
+            "modelSelection": agent.model.to_t3(),
+            "runtimeMode": agent.permissions.mode(),
+            "interactionMode": "default",
+        });
+        if let Some(id) = &routine.id {
+            task["id"] = json!(id);
+        }
+        let answer = self.client.call("scheduledTasks.upsert", task).await?;
+        Ok(answer["task"].clone())
     }
 
     pub(crate) async fn set_delivery(&self, id: &str, delivery: Delivery) -> Result<(), String> {

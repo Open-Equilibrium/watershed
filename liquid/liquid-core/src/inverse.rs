@@ -346,6 +346,7 @@ impl Inverse {
         let mut touched = touched(doc, changes);
         touched.retain(|_, found| {
             found.keys.remove(section_value::REGISTRY);
+            found.keys.remove(model::WRITTEN);
             !matches!(found.path.first(), Some(Step::Key(key)) if key == section_value::REGISTRY)
         });
         let mut aligned: HashMap<&ObjId, Aligned> = HashMap::new();

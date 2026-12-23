@@ -2,8 +2,8 @@ use std::collections::{HashMap, HashSet};
 
 use automerge::transaction::Transactable;
 use automerge::{
-    ActorId, AutoCommit, LoadOptions, ObjId, ObjType, ROOT, ReadDoc, ScalarValue, ScalarValueRef,
-    TextEncoding, Value, ValueRef,
+    ActorId, AutoCommit, AutomergeError, LoadOptions, ObjId, ObjType, ROOT, ReadDoc, ScalarValue,
+    ScalarValueRef, TextEncoding, Value, ValueRef,
 };
 
 use crate::{AreaId, AttachmentId, BlockId, Error, Media, PageId, Place, TextStyle, ViewId};
@@ -37,6 +37,7 @@ pub(crate) const PAGE: &str = "page";
 pub(crate) const ICON: &str = "icon";
 pub(crate) const TILE: &str = "tile";
 pub(crate) const TEMPLATE: &str = "template";
+pub(crate) const WRITTEN: &str = "written";
 pub const GRID_COLUMNS: u8 = 12;
 pub const MAX_TILE_ROWS: u16 = 500;
 
@@ -151,13 +152,20 @@ pub struct Code {
     pub language: String,
 }
 
+#[allow(deprecated, reason = "One session writes every document as one actor")]
+pub(crate) fn written_by(device: &ActorId, doc: AutoCommit) -> Result<AutoCommit, AutomergeError> {
+    doc.with_actor(device.clone())
+}
+
 pub(crate) fn document(device: &ActorId) -> AutoCommit {
-    AutoCommit::new_with_encoding(TextEncoding::Utf16CodeUnit).with_actor(device.clone())
+    let doc = AutoCommit::new_with_encoding(TextEncoding::Utf16CodeUnit);
+    written_by(device, doc).expect("a new document has no other actor")
 }
 
 pub(crate) fn load(bytes: &[u8], device: &ActorId) -> Result<AutoCommit, Error> {
     let options = LoadOptions::new().text_encoding(TextEncoding::Utf16CodeUnit);
-    Ok(AutoCommit::load_with_options(bytes, options)?.with_actor(device.clone()))
+    let doc = AutoCommit::load_with_options(bytes, options)?;
+    Ok(written_by(device, doc)?)
 }
 
 pub(crate) fn has_all(doc: &AutoCommit, heads: &[automerge::ChangeHash]) -> bool {

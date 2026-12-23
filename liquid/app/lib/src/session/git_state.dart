@@ -13,18 +13,23 @@ Terminology terminologyFor(BridgeGitStatus? status) =>
     ? (singular: 'merge request', short: 'MR')
     : (singular: 'pull request', short: 'PR');
 
-enum QuickKind { runAction, runPull, openPublish, showHint }
+enum QuickKind() {
+  runAction,
+  runPull,
+  openPublish,
+  showHint,
+}
 
 @immutable
 class QuickAction {
   const QuickAction(this.label, this.kind) : action = null, hint = null;
 
   const QuickAction.run(this.label, BridgeGitAction this.action)
-    : kind = QuickKind.runAction,
+    : kind = .runAction,
       hint = null;
 
   const QuickAction.hint(String this.hint, [this.label = 'Commit'])
-    : kind = QuickKind.showHint,
+    : kind = .showHint,
       action = null;
 
   final String label;
@@ -33,7 +38,11 @@ class QuickAction {
   final String? hint;
 }
 
-enum MenuItem { commit, push, createPullRequest }
+enum MenuItem() {
+  commit,
+  push,
+  createPullRequest,
+}
 
 typedef GitResult = ({String title, String? description});
 
@@ -45,12 +54,11 @@ typedef PendingLineComment = ({
 
 typedef GitRunning = ({String label, String? output, DateTime since});
 
-class _PullRequestDetail extends ValueNotifier<BridgePullRequestDetail?> {
-  _PullRequestDetail({required this.onWatched, required this.onUnwatched})
-    : super(null);
-
-  final VoidCallback onWatched;
-  final VoidCallback onUnwatched;
+class _PullRequestDetail({
+  required final VoidCallback onWatched,
+  required final VoidCallback onUnwatched,
+}) extends ValueNotifier<BridgePullRequestDetail?> {
+  this : super(null);
 
   bool get watched => hasListeners;
 
@@ -95,17 +103,17 @@ Duration pullRequestInterval(List<BridgePullRequestCheck> checks) => Duration(
       : 60,
 );
 
-class GitState {
-  GitState(this._git, {required this.onError}) {
+class GitState(
+  final GitBackend _git, {
+  required final void Function(String title, String message) onError,
+}) {
+  this {
     _watch = _git.watch().listen((next) {
       status.value = next;
       _follow(next.pullRequest);
     }, onError: (Object error) => problem.value = 'Git status is unavailable.');
   }
 
-  final GitBackend _git;
-
-  final void Function(String title, String message) onError;
   late final StreamSubscription<BridgeGitStatus> _watch;
 
   final status = ValueNotifier<BridgeGitStatus?>(null);
@@ -192,15 +200,15 @@ class GitState {
           featureBranch: featureBranch,
         )) {
           switch (step.kind) {
-            case BridgeGitProgressKind.phase:
+            case .phase:
               _progress(step.text);
-            case BridgeGitProgressKind.hook:
+            case .hook:
               _progress('Running ${step.text}…');
-            case BridgeGitProgressKind.output:
+            case .output:
               _progress(running.value!.label, step.text);
-            case BridgeGitProgressKind.finished:
+            case .finished:
               _showResult((title: step.text, description: step.description));
-            case BridgeGitProgressKind.failed:
+            case .failed:
               onError('Action failed', step.text);
           }
         }
@@ -220,7 +228,7 @@ class GitState {
   void _progress(String label, [String? output]) => running.value = (
     label: label,
     output: output,
-    since: running.value?.since ?? DateTime.now(),
+    since: running.value?.since ?? .now(),
   );
 
   Future<void> _whileBusy(
@@ -260,9 +268,9 @@ class GitState {
 }
 
 QuickAction resolveQuickAction(BridgeGitStatus? status, {required bool busy}) {
-  if (busy) return const QuickAction.hint('Git action in progress.');
+  if (busy) return const .hint('Git action in progress.');
   if (status == null) {
-    return const QuickAction.hint('Git status is unavailable.');
+    return const .hint('Git status is unavailable.');
   }
   final terms = terminologyFor(status);
   final openPr = status.pullRequest?.state == 'open';
@@ -271,52 +279,38 @@ QuickAction resolveQuickAction(BridgeGitStatus? status, {required bool busy}) {
   final defaultRef = status.defaultBranch;
   const upToDate = QuickAction.hint('Branch is up to date. No action needed.');
   QuickAction pushOrCreate() => openPr || defaultRef
-      ? QuickAction.run(
-          'Push',
-          defaultRef ? BridgeGitAction.commitPush : BridgeGitAction.push,
-        )
-      : QuickAction.run(
-          'Push & create ${terms.short}',
-          BridgeGitAction.createPullRequest,
-        );
+      ? .run('Push', defaultRef ? .commitPush : .push)
+      : .run('Push & create ${terms.short}', .createPullRequest);
   if (status.branch == null) {
-    return QuickAction.hint(
+    return .hint(
       'Create and checkout a ref before pushing or opening a ${terms.singular}.',
     );
   }
   if (status.changes.isNotEmpty) {
     if (behind || (!status.upstream && !status.remote)) {
-      return const QuickAction.run('Commit', BridgeGitAction.commit);
+      return const .run('Commit', .commit);
     }
     return openPr || defaultRef
-        ? const QuickAction.run('Commit & push', BridgeGitAction.commitPush)
-        : QuickAction.run(
-            'Commit, push & ${terms.short}',
-            BridgeGitAction.commitPushPullRequest,
-          );
+        ? const .run('Commit & push', .commitPush)
+        : .run('Commit, push & ${terms.short}', .commitPushPullRequest);
   }
   if (!status.upstream) {
     if (!status.remote) {
-      return const QuickAction('Publish repository', QuickKind.openPublish);
+      return const QuickAction('Publish repository', .openPublish);
     }
     if (ahead) return pushOrCreate();
-    return openPr
-        ? upToDate
-        : const QuickAction.hint('No local commits to push.', 'Push');
+    return openPr ? upToDate : const .hint('No local commits to push.', 'Push');
   }
   if (ahead && behind) {
-    return const QuickAction.hint(
+    return const .hint(
       'Branch has diverged from upstream. Rebase/merge first.',
       'Sync ref',
     );
   }
-  if (behind) return const QuickAction('Pull', QuickKind.runPull);
+  if (behind) return const QuickAction('Pull', .runPull);
   if (ahead) return pushOrCreate();
   if (!openPr && !defaultRef && (status.aheadOfDefault ?? status.ahead) > 0) {
-    return QuickAction.run(
-      'Create ${terms.short}',
-      BridgeGitAction.createPullRequest,
-    );
+    return .run('Create ${terms.short}', .createPullRequest);
   }
   return upToDate;
 }
@@ -338,7 +332,7 @@ List<(MenuItem, String?)> buildMenuItems(
         ? 'Worktree is clean. Make changes before committing.'
         : null,
   );
-  if (!status.remote) return [(MenuItem.commit, commit)];
+  if (!status.remote) return [(.commit, commit)];
   final push = reason(switch (()) {
     _ when !branch => 'Detached HEAD: check out a branch before pushing.',
     _ when behind => 'Branch is behind upstream. Pull/rebase before pushing.',
@@ -346,7 +340,7 @@ List<(MenuItem, String?)> buildMenuItems(
     _ when !ahead => 'No local commits to push.',
     _ => null,
   });
-  if (openPr) return [(MenuItem.commit, commit), (MenuItem.push, push)];
+  if (openPr) return [(.commit, commit), (.push, push)];
   final create = reason(switch (()) {
     _ when !branch =>
       'Detached HEAD: check out a branch before creating a ${terms.singular}.',
@@ -358,11 +352,7 @@ List<(MenuItem, String?)> buildMenuItems(
       'Branch is behind upstream. Pull/rebase before creating a ${terms.singular}.',
     _ => null,
   });
-  return [
-    (MenuItem.commit, commit),
-    (MenuItem.push, push),
-    (MenuItem.createPullRequest, create),
-  ];
+  return [(.commit, commit), (.push, push), (.createPullRequest, create)];
 }
 
 ({String title, String description, String continueLabel}) defaultBranchCopy(
@@ -371,8 +361,7 @@ List<(MenuItem, String?)> buildMenuItems(
   required bool includesCommit,
   required Terminology terms,
 }) {
-  final pushes =
-      action == BridgeGitAction.push || action == BridgeGitAction.commitPush;
+  final pushes = action == .push || action == .commitPush;
   final name = pushes
       ? (includesCommit ? 'Commit & push' : 'Push')
       : '${includesCommit ? 'Commit, push' : 'Push'} & create ${terms.short}';
@@ -400,8 +389,7 @@ String? featureBranchUnavailable(
     return 'There are no changes to commit, so a feature branch can’t be named. Create a branch '
         'yourself or continue on $branch.';
   }
-  if (action == BridgeGitAction.push ||
-      action == BridgeGitAction.createPullRequest) {
+  if (action == .push || action == .createPullRequest) {
     return 'This action doesn’t commit your changes, so a feature branch can’t be named. '
         'Create a branch yourself or continue on $branch.';
   }

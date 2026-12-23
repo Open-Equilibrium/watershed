@@ -17,7 +17,7 @@ use filter::{Filter, Step};
 
 pub const COMMAND: &str = "mcp-relay";
 
-pub(crate) const THREAD: &str = "T3CODE_THREAD_ID";
+pub const THREAD: &str = "T3CODE_THREAD_ID";
 
 const HEADER: &str = "META_HARNESS_HEADER_";
 

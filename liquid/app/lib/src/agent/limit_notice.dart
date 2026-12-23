@@ -10,23 +10,17 @@ import '../theme/tokens.g.dart';
 import 'notice_box.dart';
 import 'ticking.dart';
 
-class LimitNotice extends StatefulWidget {
-  const LimitNotice({
-    super.key,
-    required this.state,
-    required this.limit,
-    required this.asking,
-  });
-
-  final SessionState state;
-  final BridgeLimitPause limit;
-  final bool asking;
-
+class const LimitNotice({
+  super.key,
+  required final SessionState state,
+  required final BridgeLimitPause limit,
+  required final bool asking,
+}) extends StatefulWidget {
   @override
   State<LimitNotice> createState() => _LimitNoticeState();
 }
 
-class _LimitNoticeState extends State<LimitNotice> {
+class _LimitNoticeState() extends State<LimitNotice> {
   var _saving = _Choice.none;
 
   Future<void> _change(_Choice choice, {bool? resume, bool? snooze}) async {
@@ -60,34 +54,33 @@ class _LimitNoticeState extends State<LimitNotice> {
       actions: [
         if (limit.schedulable && !widget.asking) ...[
           _button(
-            _Choice.resume,
+            .resume,
             resumes != null
                 ? 'Cancel auto-resume'
                 : passed
                 ? 'Resume now'
                 : 'Resume at reset',
-            () => _change(_Choice.resume, resume: resumes == null),
+            () => _change(.resume, resume: resumes == null),
           ),
           const SizedBox(width: WsMetrics.space1),
           if (snoozed || !passed)
             _button(
-              _Choice.snooze,
+              .snooze,
               snoozed ? 'Wake now' : 'Snooze until reset',
-              () => _change(_Choice.snooze, snooze: !snoozed),
+              () => _change(.snooze, snooze: !snoozed),
             ),
         ],
       ],
     );
   }
 
-  DateTime? _at(int? ms) =>
-      ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms);
+  DateTime? _at(int? ms) => ms == null ? null : .fromMillisecondsSinceEpoch(ms);
 
   Widget _button(_Choice choice, String label, VoidCallback onPressed) =>
       switch (_saving) {
         _Choice.none => GhostButton(label: label, onPressed: onPressed),
         final saving => Padding(
-          padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
+          padding: const .symmetric(horizontal: WsMetrics.space2),
           child: Text(
             saving == choice ? 'Saving...' : label,
             style: smallStyle(context.ws.textMuted),
@@ -96,4 +89,8 @@ class _LimitNoticeState extends State<LimitNotice> {
       };
 }
 
-enum _Choice { none, resume, snooze }
+enum _Choice() {
+  none,
+  resume,
+  snooze,
+}

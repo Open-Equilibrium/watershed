@@ -54,6 +54,11 @@ fn the_service_gets_absolute_folders_and_the_person_s_harness_logins() {
             vec!["serve", "--env", "PATH=/x"]
         )
     );
+    let spoken = ["sessions", "--", "--env", "PATH=/x"];
+    let literal = ["sessions", "--", "--env", "CODEX_HOME=/a"];
+    for args in [&spoken, &literal] {
+        assert_eq!(split_environment(args), (vec![], args.to_vec()));
+    }
     let broken = Plan::new(dir.join("meta"), dir.join("da\nta"), |_| None);
     assert!(broken.is_err_and(|e| e.contains("control character")));
 }

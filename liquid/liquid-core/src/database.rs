@@ -4,7 +4,7 @@ use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjId, ObjType, ReadDoc, ScalarValue, Value};
 use serde::{Deserialize, Serialize};
 
-use crate::model::{self, BLOCKS, KIND, NAME, SORT};
+use crate::model::{self, BLOCKS, KIND, NAME, SORT, WRITTEN};
 use crate::{BlockId, Cell, Error, FieldId, FieldKind, OptionId, Place, RowId};
 
 const DATABASE: &str = "database";
@@ -80,6 +80,8 @@ pub struct Row {
     pub cells: Vec<(FieldId, Cell)>,
     pub computed: Vec<(FieldId, crate::Value)>,
     pub links: Vec<(FieldId, Vec<(RowId, String)>)>,
+    pub page: bool,
+    pub linked: Vec<RowId>,
 }
 
 impl Row {
@@ -118,6 +120,7 @@ pub(crate) struct Indexed {
     pub(crate) sort: String,
     pub(crate) id: RowId,
     pub(crate) cells: HashMap<String, Cell>,
+    pub(crate) written: bool,
 }
 
 impl Index {
@@ -146,22 +149,36 @@ impl Index {
         let entry = entry(doc, block)?;
         let kinds = kinds(doc, &entry)?;
         let rows_map = map(doc, &entry, ROWS)?;
+        let mut placed: HashMap<&RowId, Indexed> = HashMap::new();
+        let mut from = self.rows.len();
         for row in rows {
-            let stored = model::child(doc, &rows_map, row.as_str())
-                .and_then(|stored| model::entry_of(doc, row.as_str(), &stored));
-            let Some(stored) = stored else {
-                self.remove(row);
-                continue;
-            };
-            let read = Indexed::read(doc, &rows_map, &stored, &kinds);
-            match self.positions.get(row) {
-                Some(&at) if self.rows[at].sort == read.sort => self.rows[at] = read,
-                _ => {
-                    self.remove(row);
-                    self.place(read);
+            let read = model::child(doc, &rows_map, row.as_str())
+                .and_then(|stored| model::entry_of(doc, row.as_str(), &stored))
+                .map(|stored| Indexed::read(doc, &rows_map, &stored, &kinds));
+            match (self.positions.get(row), read) {
+                (Some(&at), Some(read)) if self.rows[at].sort == read.sort => self.rows[at] = read,
+                (_, read) => {
+                    if let Some(at) = self.positions.remove(row) {
+                        from = from.min(at);
+                    }
+                    if let Some(read) = read {
+                        placed.insert(row, read);
+                    }
                 }
             }
         }
+        self.rows
+            .extract_if(from.., |row| !self.positions.contains_key(&row.id))
+            .for_each(drop);
+        for row in placed.values() {
+            from = from.min(self.spot(&row.sort, &row.id));
+        }
+        if !placed.is_empty() {
+            self.rows.extend(placed.into_values());
+            self.rows[from..]
+                .sort_by(|one, other| (&one.sort, &one.id).cmp(&(&other.sort, &other.id)));
+        }
+        self.reposition(from);
         Ok(())
     }
 
@@ -171,6 +188,23 @@ impl Index {
 
     pub(crate) fn cells(&self, row: &RowId) -> Option<&HashMap<String, Cell>> {
         Some(&self.rows[*self.positions.get(row)?].cells)
+    }
+
+    pub(crate) fn named(&self, rows: &[RowId]) -> Vec<&Indexed> {
+        let mut at: Vec<usize> = rows
+            .iter()
+            .filter_map(|row| self.positions.get(row).copied())
+            .collect();
+        at.sort_unstable();
+        at.dedup();
+        at.into_iter().map(|at| &self.rows[at]).collect()
+    }
+
+    pub(crate) fn written_rows(&self) -> impl Iterator<Item = &RowId> {
+        self.rows
+            .iter()
+            .filter(|row| row.written)
+            .map(|row| &row.id)
     }
 
     pub(crate) fn row_ids(&self) -> Vec<RowId> {
@@ -189,15 +223,23 @@ impl Index {
 
     fn insert(&mut self, sort: String, id: RowId) {
         let cells = HashMap::new();
-        self.place(Indexed { sort, id, cells });
+        self.place(Indexed {
+            sort,
+            id,
+            cells,
+            written: false,
+        });
     }
 
     fn place(&mut self, placed: Indexed) {
-        let index = self
-            .rows
-            .partition_point(|row| (&row.sort, &row.id) < (&placed.sort, &placed.id));
+        let index = self.spot(&placed.sort, &placed.id);
         self.rows.insert(index, placed);
         self.reposition(index);
+    }
+
+    fn spot(&self, sort: &str, id: &RowId) -> usize {
+        self.rows
+            .partition_point(|row| (row.sort.as_str(), &row.id) < (sort, id))
     }
 
     fn move_to(&mut self, row: &RowId, place: Place<&RowId>) -> Result<String, Error> {
@@ -210,9 +252,7 @@ impl Index {
                 return Err(error);
             }
         };
-        let index = self
-            .rows
-            .partition_point(|row| (&row.sort, &row.id) < (&sort, &moved.id));
+        let index = self.spot(&sort, &moved.id);
         self.rows.insert(
             index,
             Indexed {
@@ -257,6 +297,7 @@ impl Indexed {
             sort: row.sort().unwrap_or_default().to_string(),
             cells: cells(doc, rows, &row.id, kinds),
             id: RowId::stored(&row.id),
+            written: row.get(WRITTEN) == Some("true"),
         }
     }
 
@@ -280,6 +321,7 @@ pub(crate) fn kind_name(kind: FieldKind) -> &'static str {
         FieldKind::Formula => "formula",
         FieldKind::Button => "button",
         FieldKind::Link => "link",
+        FieldKind::Agent => "agent",
     }
 }
 
@@ -294,6 +336,7 @@ pub(crate) fn kind(name: Option<&str>) -> Option<FieldKind> {
         "formula" => FieldKind::Formula,
         "button" => FieldKind::Button,
         "link" => FieldKind::Link,
+        "agent" => FieldKind::Agent,
         _ => return None,
     })
 }
@@ -335,6 +378,13 @@ fn add_field_to(
 ) -> Result<(), Error> {
     let siblings = model::sorted_in(doc, fields);
     if siblings.len() >= MAX_FIELDS {
+        return Err(Error::TooMany);
+    }
+    if kind == FieldKind::Agent
+        && siblings
+            .iter()
+            .any(|field| self::kind(field.get(KIND)) == Some(FieldKind::Agent))
+    {
         return Err(Error::TooMany);
     }
     let sort = model::sort_at(&siblings, place.map(|after| after.as_str()))?;
@@ -509,7 +559,7 @@ fn display(cell: &Cell, names: &HashMap<String, String>) -> String {
         Cell::Select(option) => names.get(option.as_str()).cloned().unwrap_or_default(),
         Cell::Checkbox(true) => "true".into(),
         Cell::Checkbox(false) => String::new(),
-        Cell::Files(_) | Cell::Links(_) => String::new(),
+        Cell::Files(_) | Cell::Links(_) | Cell::Agent(_) => String::new(),
     }
 }
 
@@ -718,6 +768,47 @@ pub(crate) fn remove_row(
     Ok(())
 }
 
+pub(crate) fn any_cell(
+    doc: &AutoCommit,
+    block: &BlockId,
+    row: &RowId,
+    field: &Field,
+) -> Option<Cell> {
+    let blocks = model::child(doc, &automerge::ROOT, BLOCKS)?;
+    let rows = model::child(doc, &model::child(doc, &blocks, block.as_str())?, ROWS)?;
+    let kinds = HashMap::from([(field.id.to_string(), field.kind)]);
+    cells(doc, &rows, row.as_str(), &kinds).remove(field.id.as_str())
+}
+
+pub(crate) fn mark_row(
+    doc: &mut AutoCommit,
+    index: &mut Index,
+    block: &BlockId,
+    row_id: &RowId,
+    written: bool,
+) -> Result<bool, Error> {
+    let entry = match row(doc, block, row_id) {
+        Ok(entry) => entry,
+        Err(Error::NotFound) => return Ok(false),
+        Err(error) => return Err(error),
+    };
+    if flagged(doc, &entry)? == written {
+        return Ok(false);
+    }
+    doc.put(&entry, WRITTEN, written)?;
+    if let Some(&at) = index.positions.get(row_id) {
+        index.rows[at].written = written;
+    }
+    Ok(true)
+}
+
+fn flagged(doc: &AutoCommit, entry: &ObjId) -> Result<bool, Error> {
+    Ok(matches!(
+        doc.get(entry, WRITTEN)?,
+        Some((Value::Scalar(value), _)) if value.as_ref() == &ScalarValue::Boolean(true)
+    ))
+}
+
 pub(crate) fn valid_date(date: &str) -> bool {
     let number = |text: &str, digits: usize| {
         (text.len() == digits && text.bytes().all(|byte| byte.is_ascii_digit()))
@@ -786,6 +877,32 @@ pub(crate) fn set_cell(
     value: &Cell,
 ) -> Result<(), Error> {
     check_cell(doc, block, field_id, value)?;
+    write_cell(doc, index, block, row_id, field_id, value)
+}
+
+pub(crate) fn set_worker(
+    doc: &mut AutoCommit,
+    index: &mut Index,
+    block: &BlockId,
+    row_id: &RowId,
+    field_id: &FieldId,
+    worker: &crate::Worker,
+) -> Result<(), Error> {
+    if field_kind(doc, block, field_id)? != FieldKind::Agent {
+        return Err(Error::WrongKind);
+    }
+    let cell = Cell::Agent(Box::new(worker.clone()));
+    write_cell(doc, index, block, row_id, field_id, &cell)
+}
+
+fn write_cell(
+    doc: &mut AutoCommit,
+    index: &mut Index,
+    block: &BlockId,
+    row_id: &RowId,
+    field_id: &FieldId,
+    value: &Cell,
+) -> Result<(), Error> {
     let cells = map(doc, &row(doc, block, row_id)?, CELLS)?;
     let stored = match value {
         Cell::Number(number) => Cell::Number(*number + 0.0),
@@ -848,6 +965,10 @@ fn put_cell(doc: &mut AutoCommit, cells: &ObjId, field: &str, value: &Cell) -> R
         Cell::Number(number) => ScalarValue::F64(*number),
         Cell::Checkbox(ticked) => ScalarValue::Boolean(*ticked),
         Cell::Select(option) => ScalarValue::Str(option.as_str().into()),
+        Cell::Agent(worker) => {
+            let stored = serde_json::to_string(worker).map_err(|_| Error::WrongKind)?;
+            ScalarValue::Str(stored.into())
+        }
     };
     doc.put(cells, field, scalar)?;
     Ok(())
@@ -908,6 +1029,9 @@ pub(crate) fn copy(
         let entry = model::insert_in(to, &rows, &row.id, &[(SORT, sort)])?;
         let cells_map = to.put_object(&entry, CELLS, ObjType::Map)?;
         for (field, cell) in cells(from, &source_rows, &row.id, &kinds) {
+            if matches!(cell, Cell::Agent(_)) {
+                continue;
+            }
             put_cell(to, &cells_map, &field, &cell)?;
         }
     }
@@ -1017,6 +1141,10 @@ fn cells(
             }
             (FieldKind::Checkbox, ScalarValue::Boolean(ticked)) => Cell::Checkbox(*ticked),
             (FieldKind::Select, ScalarValue::Str(option)) => Cell::Select(OptionId::stored(option)),
+            (FieldKind::Agent, ScalarValue::Str(stored)) => match serde_json::from_str(stored) {
+                Ok(worker) => Cell::Agent(worker),
+                Err(_) => continue,
+            },
             (FieldKind::Number | FieldKind::Date | FieldKind::Checkbox, ScalarValue::Str(text)) => {
                 Cell::Text(text.to_string())
             }

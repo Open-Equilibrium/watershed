@@ -8,21 +8,17 @@ import '../session/session_state.dart';
 
 const linkPatience = Duration(seconds: 3);
 
-class ThreadLinkOpener {
-  ThreadLinkOpener(
-    this._state, {
-    required this.expected,
-    required this.onOpen,
-  }) {
+class ThreadLinkOpener(
+  final SessionState _state, {
+  required final Iterable<String?> Function() expected,
+  required final void Function(HostThread listed) onOpen,
+}) {
+  this {
     askedLink.addListener(_take);
     _state.hostProblems.addListener(_look);
     _state.recent.addListener(_look);
     _take();
   }
-
-  final SessionState _state;
-  final Iterable<String?> Function() expected;
-  final void Function(HostThread listed) onOpen;
 
   ThreadLink? _waiting;
   var _asks = 0;
@@ -52,7 +48,7 @@ class ThreadLinkOpener {
     _look();
     if (_waiting != null) {
       _said = _state.notify(
-        NoticeLevel.info,
+        .info,
         'Waiting for the agent host this link names.',
       );
     }
@@ -123,7 +119,7 @@ class ThreadLinkOpener {
     if (!moved) return _show(link, listed);
     late final Notice offer;
     offer = _state.notify(
-      NoticeLevel.info,
+      .info,
       'Your link to “${listed.thread.title}” can open now.',
       open: () {
         _state.withdraw(offer);
@@ -151,5 +147,5 @@ class ThreadLinkOpener {
     onOpen(listed);
   }
 
-  void _refuse(String text) => _state.notify(NoticeLevel.warning, text);
+  void _refuse(String text) => _state.notify(.warning, text);
 }

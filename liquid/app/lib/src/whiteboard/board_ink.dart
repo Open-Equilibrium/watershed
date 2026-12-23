@@ -12,19 +12,19 @@ extension _BoardInk on BoardSurfaceState {
   }
 
   BoardTool get _inkTool => switch (tools.tool) {
-    BoardTool.shape || BoardTool.highlighter => tools.tool,
-    _ => BoardTool.pen,
+    .shape || .highlighter => tools.tool,
+    _ => .pen,
   };
   String get _inkColor => tools.colorOf(_inkTool);
   int get _inkWidth => tools.widthOf(_inkTool);
   BridgePen get _inkPen => switch (tools.tool) {
-    BoardTool.shape => BridgePen.ball,
-    BoardTool.highlighter => BridgePen.highlighter,
+    .shape => .ball,
+    .highlighter => .highlighter,
     _ => tools.pen,
   };
 
   void _endInk() {
-    final snapping = tools.tool == BoardTool.shape;
+    final snapping = tools.tool == .shape;
     if (board.paged && _ink.isNotEmpty) {
       final page = board.pageAt(_ink.first.offset);
       final sheet = page == null ? null : board.sheets[page];
@@ -33,7 +33,7 @@ extension _BoardInk on BoardSurfaceState {
           : _ink.takeWhile((point) => sheet.contains(point.offset)).length;
       _ink.removeRange(inside, _ink.length);
     }
-    if (tools.tool == BoardTool.highlighter && _ink.length > 2) {
+    if (tools.tool == .highlighter && _ink.length > 2) {
       final (first, last) = (_ink.first, _ink.last);
       var length = 0.0;
       for (var at = 1; at < _ink.length; at++) {
@@ -49,8 +49,8 @@ extension _BoardInk on BoardSurfaceState {
     if (shape != null) {
       unawaited(board.edit(add: [shape]));
     } else if (_ink.isNotEmpty) {
-      if (tools.tool == BoardTool.pen && closedLoop(_ink)) {
-        _holdLoop(List.of(_ink));
+      if (tools.tool == .pen && closedLoop(_ink)) {
+        _holdLoop(.of(_ink));
       } else {
         unawaited(board.edit(add: _strokesOf(_ink)));
       }
@@ -68,19 +68,19 @@ extension _BoardInk on BoardSurfaceState {
     final color = _inkColor;
     final width = _inkWidth;
     switch (snapped.kind) {
-      case SnapKind.line:
+      case .line:
         final [a, b] = snapped.points;
         return newElement(
-          BridgeElementKind.shape,
-          frame: Rect.fromLTWH(a.dx, a.dy, b.dx - a.dx, b.dy - a.dy),
+          .shape,
+          frame: .fromLTWH(a.dx, a.dy, b.dx - a.dx, b.dy - a.dy),
           color: color,
           width: width,
-          shape: BridgeShape.line,
+          shape: .line,
         );
-      case SnapKind.rectangle || SnapKind.ellipse:
+      case .rectangle || .ellipse:
         return newElement(
-          BridgeElementKind.shape,
-          frame: Rect.fromCenter(
+          .shape,
+          frame: .fromCenter(
             center: snapped.center,
             width: snapped.width,
             height: snapped.height,
@@ -88,22 +88,20 @@ extension _BoardInk on BoardSurfaceState {
           rotation: snapped.rotation,
           color: color,
           width: width,
-          shape: snapped.kind == SnapKind.rectangle
-              ? BridgeShape.rectangle
-              : BridgeShape.ellipse,
+          shape: snapped.kind == .rectangle ? .rectangle : .ellipse,
         );
-      case SnapKind.triangle:
+      case .triangle:
         final box = Rect.fromPoints(snapped.points[0], snapped.points[1])
             .expandToInclude(
               Rect.fromCenter(center: snapped.points[2], width: 0, height: 0),
             );
         if (box.width == 0 || box.height == 0) return null;
         return newElement(
-          BridgeElementKind.shape,
+          .shape,
           frame: box,
           color: color,
           width: width,
-          shape: BridgeShape.triangle,
+          shape: .triangle,
           corners: [
             for (final corner in snapped.points) ...[
               (corner.dx - box.left) / box.width,
@@ -118,18 +116,18 @@ extension _BoardInk on BoardSurfaceState {
     final shift = HardwareKeyboard.instance.isShiftPressed;
     final kind = tools.shape;
     var end = to;
-    final line = kind == ShapeKind.line || kind == ShapeKind.arrow;
+    final line = kind == .line || kind == .arrow;
     if (shift && line) {
       final d = to - from;
       final step = math.pi / 12;
       final angle = (d.direction / step).round() * step;
-      end = from + Offset.fromDirection(angle, d.distance);
+      end = from + .fromDirection(angle, d.distance);
     } else if (shift) {
       final d = to - from;
       final side = math.max(d.dx.abs(), d.dy.abs());
       end = from + Offset(side * d.dx.sign, side * d.dy.sign);
     }
-    final bound = kind == ShapeKind.arrow
+    final bound = kind == .arrow
         ? bindArrow(board.elements, from, end, 12 / board.zoom)
         : (binding: const BridgeBinding(), from: from, to: end);
     final frame = line
@@ -141,16 +139,16 @@ extension _BoardInk on BoardSurfaceState {
           )
         : Rect.fromPoints(from, end);
     return newElement(
-      BridgeElementKind.shape,
+      .shape,
       frame: frame,
-      color: tools.colorOf(BoardTool.shape),
-      width: tools.widthOf(BoardTool.shape),
+      color: tools.colorOf(.shape),
+      width: tools.widthOf(.shape),
       shape: switch (kind) {
-        ShapeKind.ellipse => BridgeShape.ellipse,
-        ShapeKind.line || ShapeKind.arrow => BridgeShape.line,
-        _ => BridgeShape.rectangle,
+        .ellipse => .ellipse,
+        .line || .arrow => .line,
+        _ => .rectangle,
       },
-      arrowhead: kind == ShapeKind.arrow,
+      arrowhead: kind == .arrow,
       binding: bound.binding,
     );
   }

@@ -19,20 +19,16 @@ typedef RowsSetup = ({
   BridgeField? grouped,
 });
 
-class TableRows extends ChangeNotifier {
-  TableRows({
-    required this.state,
-    required this.block,
-    required this.setup,
-    required this.report,
-  }) {
+class TableRows({
+  required final WorkspaceState state,
+  required final String block,
+  required final String? page,
+  required final RowsSetup Function() setup,
+  required final void Function(Object error) report,
+}) extends ChangeNotifier {
+  this {
     _window.addListener(notifyListeners);
   }
-
-  final WorkspaceState state;
-  final String block;
-  final RowsSetup Function() setup;
-  final void Function(Object error) report;
 
   late final WindowedList<BridgeRow, void> _window =
       WindowedList<BridgeRow, void>(_read, report, kept: 5);
@@ -71,8 +67,9 @@ class TableRows extends ChangeNotifier {
         ? null
         : await state.read(
             query(
-              BridgeQueryKind.rows,
+              .rows,
               block: block,
+              page: page,
               limit: 0,
               filters: filters,
               search: search,
@@ -93,8 +90,9 @@ class TableRows extends ChangeNotifier {
     _lines = null;
     final answer = await state.read(
       query(
-        BridgeQueryKind.rows,
+        .rows,
         block: block,
+        page: page,
         start: start,
         limit: limit,
         sorts: current.sorts,
@@ -107,9 +105,8 @@ class TableRows extends ChangeNotifier {
       _followed.sync([...answer.follows, ...totals]);
       _allRows = current.filters.isEmpty && current.search == null
           ? answer.count
-          : (await state.read(
-              query(BridgeQueryKind.rows, block: block, limit: 0),
-            )).count;
+          : (await state.read(query(.rows, block: block, page: page, limit: 0)))
+                .count;
     }
     return (answer.count, null, answer.rows);
   }
@@ -125,8 +122,9 @@ class TableRows extends ChangeNotifier {
     if (start == 0 || lines == null) {
       final groups = await state.read(
         query(
-          BridgeQueryKind.groups,
+          .groups,
           block: block,
+          page: page,
           limit: 0,
           field: grouped.id,
           filters: current.filters,
@@ -145,16 +143,16 @@ class TableRows extends ChangeNotifier {
       );
       _allRows = current.filters.isEmpty && current.search == null
           ? lines.total
-          : (await state.read(
-              query(BridgeQueryKind.rows, block: block, limit: 0),
-            )).count;
+          : (await state.read(query(.rows, block: block, page: page, limit: 0)))
+                .count;
     }
     final rows = <BridgeRow>[];
     for (final part in lines.within(start, limit)) {
       final answer = await state.read(
         query(
-          BridgeQueryKind.rows,
+          .rows,
           block: block,
+          page: page,
           start: part.start,
           limit: part.count,
           sorts: current.sorts,

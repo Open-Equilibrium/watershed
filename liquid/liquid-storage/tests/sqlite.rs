@@ -4,7 +4,7 @@ mod common;
 use common::{KEY, Replica, apply, create, edit, owner, page, section};
 use liquid_core::{
     AgentProfileId, AttachmentId, Created, Document, Error, Found, Mutation, Operation, Origin,
-    Purge, Request, SourceId, Store, Template, Write,
+    PageId, Purge, Request, SourceId, Store, Template, Write,
 };
 use liquid_storage::Sqlite;
 use rusqlite::Connection;
@@ -66,6 +66,21 @@ fn encrypted_replica_is_searchable_after_compaction() {
     apply(&mut db, edit(&p, &b, 1001, 0, " Porto by train"));
     let mut sql = db.into_store();
     sql.remember("recent", Some("p"), 1).unwrap();
+    assert_eq!(
+        sql.remembered_under("rec").unwrap(),
+        [("recent".into(), "p".into())]
+    );
+    assert!(sql.remembered_under("p").unwrap().is_empty());
+    sql.remember("cut\0short", Some("q"), 9).unwrap();
+    for prefix in ["cut", "cut\0", "cut\0short"] {
+        assert_eq!(sql.remembered_under(prefix).unwrap().len(), 1, "{prefix:?}");
+    }
+    let several = ["one", "two"].map(|key| liquid_core::Write::Remember {
+        key: key.into(),
+        value: Some(key.into()),
+    });
+    sql.migrate(&several).unwrap();
+    assert_eq!(sql.remembered("two").unwrap().as_deref(), Some("two"));
     assert_eq!(sql.index_version().unwrap(), liquid_core::INDEX_VERSION);
     assert_eq!(sql.text_entries().unwrap()[0].1.as_ref(), Some(&p));
     let wal = fs::read(path().with_extension("db-wal")).unwrap();
@@ -338,4 +353,15 @@ fn text_an_undo_or_a_restore_brought_back_is_still_known_after_a_reopen() {
     assert_eq!(shown(&mut db), "?one !.…");
     db.revert(&owner(), &[one]).unwrap();
     assert_eq!(shown(&mut db), "?!.…");
+}
+
+#[test]
+fn the_history_of_more_documents_than_a_statement_takes_is_read() {
+    let mut db = create(&path());
+    let p = page(&mut db);
+    section(&mut db, &p);
+    let mut sql = db.into_store();
+    let gone = (0..40_000).map(|at| PageId::parse(&format!("{at:032x}")).unwrap());
+    let documents: Vec<Document> = gone.chain([p]).map(Document::Page).collect();
+    assert_eq!(sql.history_of(&documents, None, 10).unwrap().len(), 2);
 }

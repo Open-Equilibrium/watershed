@@ -19,17 +19,15 @@ void askCitationComment(
   ),
 );
 
-class _CitationCommentDialog extends StatefulWidget {
-  const _CitationCommentDialog({required this.initial, required this.onSave});
-
-  final String initial;
-  final ValueChanged<String> onSave;
-
+class const _CitationCommentDialog({
+  required final String initial,
+  required final ValueChanged<String> onSave,
+}) extends StatefulWidget {
   @override
   State<_CitationCommentDialog> createState() => _CitationCommentDialogState();
 }
 
-class _CitationCommentDialogState extends State<_CitationCommentDialog> {
+class _CitationCommentDialogState() extends State<_CitationCommentDialog> {
   late final _text = TextEditingController(text: widget.initial);
 
   @override

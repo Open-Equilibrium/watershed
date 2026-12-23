@@ -203,18 +203,19 @@ impl<S: Store> Workspace<S> {
             heads: Vec::new(),
             at: 0,
             approver: None,
+            quiet: false,
         };
-        let written =
-            self.take_back(actions, past, &stepped, &parts)
-                .and_then(|(touched, taken)| {
-                    if !taken.changed && kind == RevertKind::Revert {
-                        return Err(taken.unwritten());
-                    }
-                    self.refuse_repository_clash(&repositories)?;
-                    let left = Left { cells: taken.left };
-                    let action = action(taken.copied);
-                    self.settle((action, left), &stepped, touched, before, &parts)
-                });
+        let written = self
+            .take_back(actions, past, &stepped, &mut parts)
+            .and_then(|(touched, taken)| {
+                if !taken.changed && kind == RevertKind::Revert {
+                    return Err(taken.unwritten());
+                }
+                self.refuse_repository_clash(&repositories)?;
+                let left = Left { cells: taken.left };
+                let action = action(taken.copied);
+                self.settle((action, left), touched, before, &parts)
+            });
         if written.is_err() {
             self.rollback();
         }
@@ -226,7 +227,7 @@ impl<S: Store> Workspace<S> {
         actions: &[Action],
         past: &mut Past,
         documents: &[Document],
-        parts: &Parts,
+        parts: &mut Parts,
     ) -> Result<(Vec<Document>, Taken), Error> {
         loop {
             past.follow();
@@ -243,9 +244,10 @@ impl<S: Store> Workspace<S> {
         actions: &[Action],
         copies: &HashMap<Document, Copies>,
         documents: &[Document],
-        parts: &Parts,
+        parts: &mut Parts,
     ) -> Result<Option<(Vec<Document>, Taken)>, Error> {
         let tables: Vec<BlockId> = self.tables()?.into_iter().map(|table| table.id).collect();
+        let rows = self.rows_of(documents, parts)?;
         let none = Copies::none();
         let mut touched = documents.to_vec();
         let mut sections: Vec<(PageId, BlockId)> = Vec::new();
@@ -284,6 +286,7 @@ impl<S: Store> Workspace<S> {
                 touched.push(Document::Workspace);
             }
         }
+        touched.extend(self.remark_row_pages(documents, &rows, parts)?);
         if self.written(&touched) {
             Ok(Some((touched, all)))
         } else {
@@ -301,12 +304,13 @@ impl<S: Store> Workspace<S> {
     fn settle(
         &mut self,
         (action, left): (Action, Left),
-        documents: &[Document],
         mut touched: Vec<Document>,
         before: HashSet<(crate::Found, String)>,
         parts: &Parts,
     ) -> Result<Applied, Error> {
-        let (mut changed, mut index) = self.reindex(documents, before, parts)?;
+        touched.sort_by_key(Document::key);
+        touched.dedup();
+        let (mut changed, mut index) = self.reindex(&touched, before, parts)?;
         self.refresh_shown_values(&mut touched, &mut changed, &mut index)?;
         changed.push(crate::Changed::Reviews);
         touched.sort_by_key(Document::key);

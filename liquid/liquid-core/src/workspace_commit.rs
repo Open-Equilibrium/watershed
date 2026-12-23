@@ -107,10 +107,14 @@ impl<S: Store> Workspace<S> {
             self.rollback();
             return Err(error);
         }
-        if let Err(error) = self.refuse_fixed(&mutation) {
+        if let Err(error) = self
+            .refuse_fixed(&mutation)
+            .and_then(|()| self.refuse_row_page(&mutation))
+        {
             self.rollback();
             return Err(error);
         }
+        let arming = self.arming(&actor, approver.as_ref(), &mutation)?;
         let id = ActionId::new()?;
         let leaving = self.leaving(&mutation);
         let mut written = match self.write(&mutation) {
@@ -133,12 +137,16 @@ impl<S: Store> Workspace<S> {
                 return Err(error);
             }
         }
-        written.touched.sort_by_key(Document::key);
-        written.touched.dedup();
         for (document, doc) in &written.new {
             self.docs
                 .insert(document.clone(), Loaded::new(doc.clone(), 0));
         }
+        if let Err(error) = self.mark_row_pages(&mut written) {
+            self.rollback();
+            return Err(error);
+        }
+        written.touched.sort_by_key(Document::key);
+        written.touched.dedup();
         if let Err(error) = self.stamp_app(&mutation, written.created.as_ref(), &id, &actor) {
             self.rollback();
             return Err(error);
@@ -160,9 +168,10 @@ impl<S: Store> Workspace<S> {
                 return Err(error);
             }
         };
+        let quiet = self.stays_quiet(&actor, &fired);
         let action = Action {
             id: id.clone(),
-            actor,
+            actor: actor.clone(),
             origin,
             permission,
             operation: Operation::Mutation(mutation.recorded()),
@@ -170,15 +179,19 @@ impl<S: Store> Workspace<S> {
             heads: Vec::new(),
             at: 0,
             approver,
+            quiet,
         };
         if crate::reviewable(&action) {
             written.changed.push(crate::Changed::Reviews);
         }
-        self.record(action, &written.touched, Vec::new(), index)?;
-        let mut ran = Vec::new();
-        for (trigger, row) in &fired {
-            ran.extend(self.run_triggered(trigger, row, Some(&id)));
+        if let Some((automation, on)) = arming
+            && let Err(error) = self.arm(&automation, on)
+        {
+            self.rollback();
+            return Err(error);
         }
+        self.record(action, &written.touched, Vec::new(), index)?;
+        let ran = self.run_fired(&actor, &fired, &id);
         Ok(Applied {
             action: id,
             created: written.created,
@@ -189,6 +202,7 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn rollback(&mut self) {
+        self.pending.clear();
         self.docs.retain(|_, loaded| loaded.chunks > 0);
         for loaded in self.docs.values_mut() {
             if loaded.doc.rollback() > 0 {
@@ -227,6 +241,7 @@ impl<S: Store> Workspace<S> {
         let message = header(&action);
         let time = elapsed.as_secs() as i64;
         let mut writes = recorded.writes;
+        writes.append(&mut self.pending);
         let mut oversized = false;
         let cap = self.page_bytes;
         let mut merged = Vec::new();
@@ -252,6 +267,14 @@ impl<S: Store> Workspace<S> {
             };
             action.changes.push((document.clone(), hash));
             let document = document.clone();
+            if let Some(chunk) = loaded.begun.take() {
+                loaded.bytes += chunk.len();
+                loaded.chunks += 1;
+                writes.push(Write::Append {
+                    document: document.clone(),
+                    chunk,
+                });
+            }
             if loaded.chunks >= COMPACT_AFTER {
                 let snapshot = loaded.doc.save();
                 loaded.bytes = snapshot.len();

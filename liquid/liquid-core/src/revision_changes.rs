@@ -6,7 +6,7 @@ use automerge::{AutoCommit, ChangeHash, ObjType, Prop, ROOT, ReadDoc, Value};
 use crate::model::{self, AREAS, BLOCKS, KIND, NAME, PAGES, TABLES, TITLE};
 use crate::store::Store;
 use crate::workspace::Workspace;
-use crate::{Action, ActionId, BlockId, Document, Error, PageId, patch};
+use crate::{Action, ActionId, BlockId, Document, Error, PageId, RowId, patch};
 
 const LIMIT: usize = 300;
 const SKIP: &[&str] = &[
@@ -277,7 +277,7 @@ impl<S: Store> Workspace<S> {
                 };
                 let doc = self.doc(document)?;
                 let past = doc.fork_at(deps)?;
-                let now = doc.fork_at(&[*hash])?;
+                let now = doc.fork_at([*hash])?;
                 for (target, _) in &found {
                     let before = summary(&past, target);
                     let after = summary(&now, target);
@@ -329,6 +329,25 @@ impl<S: Store> Workspace<S> {
                     })
             })
         })
+    }
+
+    pub(crate) fn touches_row(
+        &mut self,
+        action: &Action,
+        table: &BlockId,
+        row: &RowId,
+    ) -> Result<bool, Error> {
+        for (document, hash) in &action.changes {
+            if matches!(document, Document::Table(changed) if changed == table)
+                && self
+                    .targets(document, hash)?
+                    .iter()
+                    .any(|(target, _)| matches!(target, Target::Row(_, id) if id == row.as_str()))
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     pub fn version_marks(&mut self, page: &PageId, to: &ActionId) -> Result<VersionMarks, Error> {

@@ -169,6 +169,40 @@ impl<S: Store> Workspace<S> {
             .collect())
     }
 
+    pub fn on_page(
+        &mut self,
+        page: Option<&PageId>,
+        table: &BlockId,
+        mut query: database_query::RowQuery,
+    ) -> Result<database_query::RowQuery, Error> {
+        let Some(page) = page else {
+            return Ok(query);
+        };
+        let mut waiting = query
+            .filters
+            .iter_mut()
+            .filter(|filter| filter.matches == database_query::Match::ThisRow)
+            .peekable();
+        if waiting.peek().is_none() {
+            return Ok(query);
+        }
+        let Some((shown, row)) = self.row_of(page)? else {
+            return Ok(query);
+        };
+        let fields = self
+            .database(table)?
+            .map_or_else(Vec::new, |read| read.fields);
+        for filter in waiting {
+            if fields
+                .iter()
+                .any(|field| field.id == filter.field && field.link.as_ref() == Some(&shown))
+            {
+                filter.matches = database_query::Match::Is(crate::Cell::Links(vec![row.clone()]));
+            }
+        }
+        Ok(query)
+    }
+
     pub fn rows(
         &mut self,
         table: &BlockId,
@@ -190,6 +224,20 @@ impl<S: Store> Workspace<S> {
             rows.uses = all.uses;
         }
         Ok(rows)
+    }
+
+    pub fn one_row(&mut self, table: &BlockId, row: &RowId) -> Result<database_query::Rows, Error> {
+        let fields = self.table_fields(table)?;
+        let live: Vec<&FieldId> = fields.iter().map(|field| &field.id).collect();
+        let (_, index) = self.table_index(table)?;
+        let mut rows = database_query::search_rows(index, &live, Some(std::slice::from_ref(row)));
+        let uses = self.fill_rows(table, &mut rows)?;
+        Ok(database_query::Rows {
+            count: rows.len(),
+            rows,
+            totals: Vec::new(),
+            uses,
+        })
     }
 
     pub fn groups(
@@ -248,7 +296,7 @@ impl<S: Store> Workspace<S> {
         let Some(database) = self.database(table)? else {
             return Ok(());
         };
-        let mut names: HashMap<BlockId, HashMap<RowId, String>> = HashMap::new();
+        let mut names: HashMap<BlockId, HashMap<RowId, (String, bool)>> = HashMap::new();
         for field in database
             .fields
             .iter()
@@ -266,20 +314,23 @@ impl<S: Store> Workspace<S> {
                 let Some(Cell::Links(linked)) = row.cell(&field.id).cloned() else {
                     continue;
                 };
-                let shown = linked
-                    .into_iter()
-                    .filter_map(|id| {
-                        let name = known.get(&id)?.clone();
-                        Some((id, name))
-                    })
-                    .collect();
+                let mut shown = Vec::new();
+                for id in linked {
+                    let Some((name, page)) = known.get(&id) else {
+                        continue;
+                    };
+                    if *page && !row.linked.contains(&id) {
+                        row.linked.push(id.clone());
+                    }
+                    shown.push((id, name.clone()));
+                }
                 row.links.push((field.id.clone(), shown));
             }
         }
         Ok(())
     }
 
-    fn row_names(&mut self, table: &BlockId) -> Result<HashMap<RowId, String>, Error> {
+    fn row_names(&mut self, table: &BlockId) -> Result<HashMap<RowId, (String, bool)>, Error> {
         let Some(database) = self.database(table)? else {
             return Ok(HashMap::new());
         };
@@ -305,7 +356,7 @@ impl<S: Store> Workspace<S> {
                     .cell(&first.id)
                     .map(|cell| cell.text(&first))
                     .unwrap_or_default();
-                (row.id, name)
+                (row.id, (name, row.page))
             })
             .collect())
     }

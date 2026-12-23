@@ -3,7 +3,6 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/settings_file.dart';
 import 'package:liquid/src/workspace/explorer.dart';
 import 'package:liquid/src/workspace/table_page.dart';
@@ -80,7 +79,7 @@ void main() {
     await kit.show(tester, [TablePart(rows)]);
     await tap(tester, inSidebar(find.text('Expenses')));
     await tap(tester, find.byKey(const Key('table actions')));
-    kit.fake.deferReads(BridgeQueryKind.rows);
+    kit.fake.deferReads(.rows);
     await tester.tap(find.text('Delete Table…'));
     await tester.pump();
     expectOne(find.text('Delete the Table “Expenses”?'));
@@ -123,7 +122,7 @@ void main() {
     (tester) async {
       await kit.show(tester, []);
       final gate = kit.fake.gate = Completer<void>();
-      kit.fake.gatedKinds = {BridgeMutationKind.createTable};
+      kit.fake.gatedKinds = {.createTable};
       await tap(tester, find.byTooltip('New Table'));
       expectOne(find.byType(TablePage));
       expectNone(find.textContaining('could not read the Workspace'));
