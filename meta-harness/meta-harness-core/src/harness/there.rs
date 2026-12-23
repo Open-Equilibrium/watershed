@@ -39,6 +39,12 @@ pub struct Asked {
     pub answer: oneshot::Sender<Value>,
 }
 
+impl Asked {
+    pub fn is_of_the_recall(&self) -> bool {
+        self.path.contains("&view=")
+    }
+}
+
 pub fn at(seconds: usize) -> String {
     format!(
         "2026-11-15T10:{:02}:{:02}.000Z",

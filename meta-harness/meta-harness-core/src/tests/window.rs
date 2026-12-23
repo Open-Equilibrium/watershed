@@ -49,10 +49,12 @@ impl Host {
             let shown = there.runs.iter().filter(|run| !is_hidden(run));
             (there.sequence, shown.count())
         };
-        until(format!("event {sequence} and every prompt"), || {
+        until(format!("event {sequence} and the older messages"), || {
             let turns = self.thread.snapshot().turns;
             let known = turns.iter().filter(|turn| !turn.prompt.is_empty());
-            self.thread.applied() == sequence && known.count() == prompts
+            self.thread.applied() == sequence
+                && self.thread.is_recalled()
+                && known.count() == prompts
         })
         .await;
     }
@@ -480,6 +482,7 @@ async fn let_an_older_page_come_last(
         }
     };
     within("what the client asked before", ended).await;
+    host.settled().await;
     let mut pages = host.hold_pages();
     *drops += 1;
     host.fake.drop_connection();

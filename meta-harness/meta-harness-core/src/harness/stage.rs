@@ -142,7 +142,12 @@ impl Stage {
             _ => {}
         }
         let there = crate::util::lock(&self.staged.there);
-        json!({"waiting": self.waiting.len(), "reconnected": there.windows > self.drops,
+        let loading = self
+            .waiting
+            .iter()
+            .filter(|asked| !asked.is_of_the_recall());
+        json!({"waiting": self.waiting.len(), "loading": loading.count(),
+            "reconnected": there.windows > self.drops,
             "shown": shown(&there), "requests": requests(&there)})
     }
 

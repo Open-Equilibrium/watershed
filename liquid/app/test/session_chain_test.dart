@@ -250,15 +250,13 @@ void main() {
     unawaited(thread.loadEarlier());
     await _until('The held page', () {
       stage.tell('look');
-      return stage.now['waiting'] == 1;
+      return stage.now['loading'] == 1;
     });
     unawaited(thread.dropEarlier());
     await _until('The window', () => _shown(thread).length == window.length);
     stage.tell('release');
-    await _until('The released page', () {
-      stage.tell('look');
-      return stage.now['waiting'] == 0;
-    });
+    _core.deliver();
+    await pumpEventQueue();
     stage
       ..tell('act')
       ..tell('drop');

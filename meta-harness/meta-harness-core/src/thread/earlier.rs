@@ -459,6 +459,11 @@ pub(super) async fn recalled(client: &Client, thread: &str, state: &Mutex<State>
 }
 
 impl Thread {
+    #[cfg(test)]
+    pub(crate) fn is_recalled(&self) -> bool {
+        self.state().edge.is_recalled()
+    }
+
     pub(super) async fn recollect<T>(
         &self,
         known: impl Fn(&Self) -> Option<T>,
