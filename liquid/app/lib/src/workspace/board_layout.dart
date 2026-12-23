@@ -27,6 +27,7 @@ const _cardsShown = 50;
 const _cardsPerCell = 10;
 const _lanesShown = 20;
 const _columnsShown = 50;
+const _moreColumnsAfter = Duration(milliseconds: 600);
 
 class const BoardLayout({
   super.key,
@@ -91,6 +92,7 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
   String? _entering;
   final _entered = ValueNotifier<String?>(null);
   final _across = ScrollController();
+  Timer? _overMore;
 
   @override
   void initState() {
@@ -100,6 +102,7 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
 
   @override
   void dispose() {
+    _overMore?.cancel();
     _entered.dispose();
     _across.dispose();
     super.dispose();
@@ -140,7 +143,7 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
         search: all ? null : widget.search,
         groupUnit: groupUnitOf(tab),
         totals: all || sub != null ? const [] : tab.totals,
-        emptyGroups: tab.emptyGroups,
+        emptyGroups: emptyGroupsUnder(all ? null : widget.search, tab),
         sub: sub == null
             ? null
             : BridgeSubGrouping(
@@ -526,6 +529,54 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
         builder: (context, offered, _) => shown(offered.isNotEmpty),
       );
 
+  Widget _unseen(
+    BridgeGroup group,
+    Widget Function(bool over, String? refused) shown,
+  ) {
+    final cell = _Cell(group, null, group.count, const []);
+    return _stepping(
+      _refusedNow(cell),
+      DragTarget<_Carried>(
+        onWillAcceptWithDetails: (offered) =>
+            _refusal(offered.data, cell) == null,
+        onAcceptWithDetails: (dropped) => widget.data
+            .regroupUnseen(
+              dropped.data.row,
+              _changes(dropped.data, cell),
+              groupName(
+                widget.group!,
+                group.value,
+                days: widget.data.dayFormat,
+                numbers: widget.data.numbers,
+                unit: groupUnitOf(widget.tab),
+              ),
+            )
+            .ignore(),
+        builder: (context, offered, refused) =>
+            shown(offered.isNotEmpty, switch (refused.firstOrNull) {
+              final _Carried carried => _refusal(carried, cell),
+              _ => null,
+            }),
+      ),
+    );
+  }
+
+  void _showMore() => setState(() => _columns += _columnsShown);
+
+  Widget _moreColumns(int more) => DragTarget<_Carried>(
+    onWillAcceptWithDetails: (_) {
+      _overMore?.cancel();
+      _overMore = Timer(_moreColumnsAfter, _showMore);
+      return false;
+    },
+    onLeave: (_) => _overMore?.cancel(),
+    builder: (context, _, _) => TextButton(
+      key: const Key('more columns'),
+      onPressed: _showMore,
+      child: Text('${widget.data.numbers.format(more)} more columns'),
+    ),
+  );
+
   Widget _column(_Cell cell) {
     final ws = context.ws;
     final height = widget.height;
@@ -762,12 +813,7 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
               (cell) => cell.group,
             ))
               _column(cell),
-          if (more > 0)
-            TextButton(
-              key: const Key('more columns'),
-              onPressed: () => setState(() => _columns += _columnsShown),
-              child: Text('${widget.data.numbers.format(more)} more columns'),
-            ),
+          if (more > 0) _moreColumns(more),
           if (hidden.isNotEmpty)
             HiddenColumns(
               data: widget.data,
@@ -775,6 +821,7 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
               unit: groupUnitOf(widget.tab),
               groups: hidden,
               onShow: (group) => widget.onHide(group, false),
+              target: _unseen,
             ),
         ],
       ),

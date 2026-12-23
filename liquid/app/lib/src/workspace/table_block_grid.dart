@@ -270,6 +270,47 @@ extension _TableBlockGrid on _TableBlockState {
     }
   });
 
+  Widget _hiddenGroup(
+    BridgeField field,
+    BridgeGroup group,
+    NumberFormat numbers,
+    DateFormat days,
+  ) {
+    final onto = (group: group.value, sub: null);
+    final unit = groupUnitOf(_tab);
+    return DragTarget<String>(
+      onWillAcceptWithDetails: (offered) =>
+          _groupRefusal(offered.data, onto) == null,
+      onAcceptWithDetails: (dropped) => unawaited(
+        _groupDropped(
+          dropped.data,
+          onto,
+          unseen: groupName(
+            field,
+            group.value,
+            days: days,
+            numbers: numbers,
+            unit: unit,
+          ),
+        ),
+      ),
+      builder: (context, offered, refused) => HiddenGroup(
+        field: field,
+        group: group,
+        days: days,
+        numbers: numbers,
+        unit: unit,
+        tooltip: 'Show group',
+        onShow: () => _setHidden(field, group.value, false),
+        over: offered.isNotEmpty,
+        refused: switch (refused.firstOrNull) {
+          final String row => _groupRefusal(row, onto),
+          _ => null,
+        },
+      ),
+    );
+  }
+
   Widget _grid(
     TableData data,
     List<BridgeField> fields,
@@ -834,18 +875,11 @@ extension _TableBlockGrid on _TableBlockState {
                       itemBuilder: (context, index) => Center(
                         child: index == 0
                             ? Text('Hidden', style: compactStyle(ws.textFaint))
-                            : HiddenGroup(
-                                field: grouped,
-                                group: hidden[index - 1],
-                                days: days,
-                                numbers: numbers,
-                                unit: groupUnitOf(_tab),
-                                tooltip: 'Show group',
-                                onShow: () => _setHidden(
-                                  grouped,
-                                  hidden[index - 1].value,
-                                  false,
-                                ),
+                            : _hiddenGroup(
+                                grouped,
+                                hidden[index - 1],
+                                numbers,
+                                days,
                               ),
                       ),
                     ),

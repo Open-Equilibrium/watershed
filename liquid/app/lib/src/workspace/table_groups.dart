@@ -112,6 +112,9 @@ List<BridgeCell> foldedToggled(List<BridgeCell> folded, BridgeCell value) =>
 bool showsEmptyGroups(BridgeTab tab, BridgeField field) =>
     tab.emptyGroups ?? field.kind != .link;
 
+bool? emptyGroupsUnder(String? search, BridgeTab tab) =>
+    search != null && tab.emptyGroups == true ? null : tab.emptyGroups;
+
 bool hidesGroup(BridgeTab tab, BridgeField field, BridgeCell value) =>
     tab.hidden.any(
       (group) => group.field == field.id && sameGroup(group.value, value),
@@ -306,6 +309,35 @@ class GroupLines(
   }
 }
 
+String _dayName(String text, DateFormat days, BridgeGroupUnit unit) {
+  final day = DateTime.tryParse(text);
+  if (day == null) return text;
+  return switch (unit) {
+    .day => days.format(day),
+    .week => 'Week of ${days.format(day)}',
+    .month => DateFormat.yMMMM(days.locale).format(day),
+  };
+}
+
+String groupName(
+  BridgeField field,
+  BridgeCell value, {
+  required DateFormat days,
+  required NumberFormat numbers,
+  required BridgeGroupUnit unit,
+}) => switch (value.kind) {
+  .empty => 'No ${field.name}',
+  .links => [
+    ?value.links.first.shownId,
+    titled(value.links.first.name),
+  ].join('  '),
+  .checkbox => '${field.name}: ${value.checked ? 'Yes' : 'No'}',
+  .date => _dayName(value.text ?? '', days, unit),
+  .select => titled(field.options.byId(value.text)?.name),
+  .number => numberText(numbers, value.number),
+  _ => value.text ?? '',
+};
+
 class const GroupLabel({
   super.key,
   required final BridgeField field,
@@ -315,33 +347,18 @@ class const GroupLabel({
   required final BridgeGroupUnit unit,
   final FontWeight? weight,
 }) extends StatelessWidget {
-  String _dateLabel(String text) {
-    final day = DateTime.tryParse(text);
-    if (day == null) return text;
-    return switch (unit) {
-      .day => days.format(day),
-      .week => 'Week of ${days.format(day)}',
-      .month => DateFormat.yMMMM(days.locale).format(day),
-    };
-  }
-
-  static String _linkLabel(BridgeLinkedRow link) =>
-      [?link.shownId, titled(link.name)].join('  ');
-
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
+    Widget name(Color color) => Text(
+      groupName(field, value, days: days, numbers: numbers, unit: unit),
+      maxLines: 1,
+      overflow: .ellipsis,
+      style: compactStyle(color, weight),
+    );
     return switch (value.kind) {
-      .empty => Text(
-        'No ${field.name}',
-        style: compactStyle(ws.textFaint, weight),
-      ),
-      .links => Text(
-        _linkLabel(value.links.first),
-        maxLines: 1,
-        overflow: .ellipsis,
-        style: compactStyle(ws.text, weight),
-      ),
+      .empty => name(ws.textFaint),
+      .links || .date => name(ws.text),
       .checkbox => Row(
         mainAxisSize: .min,
         children: [
@@ -355,10 +372,6 @@ class const GroupLabel({
           const SizedBox(width: WsMetrics.space2),
           Text(field.name, style: compactStyle(ws.textMuted)),
         ],
-      ),
-      .date => Text(
-        _dateLabel(value.text ?? ''),
-        style: compactStyle(ws.text, weight),
       ),
       _ => CellView(
         cell: value,
@@ -390,10 +403,12 @@ class _GroupHeaderState() extends State<GroupHeader> {
   bool _hovered = false;
   bool _focused = false;
 
-  Widget _hide(VoidCallback onHide) => Opacity(
-    opacity: _hovered || _focused || touchFirst ? 1 : 0,
+  Widget _hide(VoidCallback onHide) => Semantics(
+    button: true,
+    label: 'Hide group',
     child: Tooltip(
       message: 'Hide group',
+      excludeFromSemantics: true,
       child: InkWell(
         key: const Key('hide group'),
         borderRadius: .circular(WsMetrics.radius),
@@ -404,7 +419,9 @@ class _GroupHeaderState() extends State<GroupHeader> {
           child: Icon(
             LucideIcons.eyeOff,
             size: 14,
-            color: context.ws.textMuted,
+            color: _hovered || _focused || touchFirst
+                ? context.ws.textMuted
+                : const Color(0x00000000),
           ),
         ),
       ),
@@ -492,6 +509,8 @@ class const HiddenGroup({
   required final BridgeGroupUnit unit,
   required final String tooltip,
   required final VoidCallback onShow,
+  final bool over = false,
+  final String? refused,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -501,8 +520,9 @@ class const HiddenGroup({
       child: InkWell(
         borderRadius: .circular(WsMetrics.radius),
         onTap: onShow,
-        child: SizedBox(
+        child: Container(
           height: 28,
+          decoration: over ? roundedBox(ws.accentSubtle) : null,
           child: Row(
             mainAxisSize: .min,
             children: [
@@ -518,10 +538,20 @@ class const HiddenGroup({
                 ),
               ),
               const SizedBox(width: WsMetrics.space2),
-              Text(
-                numbers.format(group.count),
-                style: compactStyle(ws.textFaint),
-              ),
+              if (refused case final refused?)
+                Flexible(
+                  child: Text(
+                    refused,
+                    maxLines: 1,
+                    overflow: .ellipsis,
+                    style: compactStyle(ws.textMuted),
+                  ),
+                )
+              else
+                Text(
+                  numbers.format(group.count),
+                  style: compactStyle(ws.textFaint),
+                ),
             ],
           ),
         ),

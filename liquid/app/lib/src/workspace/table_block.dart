@@ -475,6 +475,7 @@ class _TableBlockState()
     _cells.days = days;
     final count = _rows.count ?? 0;
     final lineCount = _rows.lines?.lineCount ?? count;
+    final held = _rows.lines?.total ?? count;
     final sorts = _liveSorts;
     final filters = _liveFilters;
     final data = database == null ? null : _data(database, numberFormat, days);
@@ -615,10 +616,10 @@ class _TableBlockState()
                                   data!,
                                   fields,
                                   constraints.maxWidth,
-                                  footer: count > 0 || filters.isNotEmpty,
+                                  footer: held > 0 || filters.isNotEmpty,
                                   counted: _rowCount(
                                     numberFormat,
-                                    _rows.lines?.total ?? count,
+                                    held,
                                     filters,
                                   ),
                                 ),
@@ -626,18 +627,14 @@ class _TableBlockState()
                             if (fields.isEmpty)
                               _NewRow(onTap: () => unawaited(_addRow())),
                             if (fields.isEmpty &&
-                                (count > 0 || filters.isNotEmpty))
+                                (held > 0 || filters.isNotEmpty))
                               Container(
                                 height: _footerHeight,
                                 color: ws.subtle,
                                 padding: const .symmetric(horizontal: 10),
                                 alignment: .centerLeft,
                                 child: Text(
-                                  _rowCount(
-                                    numberFormat,
-                                    _rows.lines?.total ?? count,
-                                    filters,
-                                  ),
+                                  _rowCount(numberFormat, held, filters),
                                   style: compactStyle(ws.textFaint),
                                 ),
                               ),

@@ -177,7 +177,10 @@ extension _TableBlockQuery on _TableBlockState {
             key: const Key('show empty groups'),
             icon: LucideIcons.eye,
             label: 'Show empty groups',
-            trailing: SwitchMark(on: showsEmptyGroups(_tab, chosen)),
+            trailing: Semantics(
+              toggled: showsEmptyGroups(_tab, chosen),
+              child: SwitchMark(on: showsEmptyGroups(_tab, chosen)),
+            ),
             onTap: () => _setEmptyGroups(!showsEmptyGroups(_tab, chosen)),
           ),
         ],

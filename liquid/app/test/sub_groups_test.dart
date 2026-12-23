@@ -107,7 +107,7 @@ BridgeGroup _group(BridgeCell value, int count) => BridgeGroup(
 );
 
 void main() {
-  final kit = CoreKit();
+  final kit = CoreKit(statusBar: true);
 
   BridgeView view() =>
       kit.core.viewsOf(kit.page).firstWhere((view) => view.kind == .database);
@@ -139,10 +139,16 @@ void main() {
     String group = 'status',
     String? sub = 'epic',
     List<BridgeRow>? rows,
+    List<BridgeRow>? epics,
     List<BridgeField> fields = const [_name, _status, _epic],
   }) async {
     await kit.show(tester, [
-      TablePart(_epics, name: 'Epics', hidden: 'epics', fields: const [_name]),
+      TablePart(
+        epics ?? _epics,
+        name: 'Epics',
+        hidden: 'epics',
+        fields: const [_name],
+      ),
       TablePart(rows ?? _tickets, fields: fields),
     ]);
     if (layout != .table) await set(tester, .setTabLayout, layout: layout);
@@ -428,6 +434,161 @@ void main() {
     await set(tester, .setTabLayout);
     expectOne(line);
     expectNone(foot);
+  });
+
+  Finder hide(String group) => inside(
+    find.ancestor(of: find.text(group), matching: groupLines),
+    find.byKey(const Key('hide group')),
+  );
+  final undoButton = find.byKey(const Key('status undo'));
+
+  Future<void> grab(WidgetTester tester, String row) async {
+    final mouse = await tester.createGesture(kind: .mouse);
+    await mouse.addPointer(location: const Offset(1300, 850));
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(tester.getCenter(find.text(row)));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> search(WidgetTester tester, String text) async {
+    final field = find.byKey(const Key('table search field'));
+    if (field.evaluate().isEmpty) {
+      await tap(tester, find.byKey(const Key('table search')));
+    }
+    await typeInto(tester, field, text);
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('a search leaves out the linked rows without a hit, and keeps '
+      'the columns of a Select field', (tester) async {
+    await show(tester, layout: .table, group: 'epic', sub: null);
+    await toggleEmptyGroups(tester);
+    expectOne(inside(groupLines, find.text('Next')));
+    await search(tester, 'CSV');
+    expect(groupLines, findsOneWidget);
+    await set(tester, .setTabLayout, layout: .board);
+    expectOne(head('Import'));
+    expectNone(head('Next'));
+    await set(tester, .setTabGroup, field: kit.id('status'));
+    expectOne(head('Done'));
+    await set(tester, .setTabGroup, field: kit.id('epic'));
+    await toggleEmptyGroups(tester);
+    await search(tester, '');
+    expectOne(head('Next'));
+  });
+
+  testWidgets('groups hidden one right after the other all stay hidden, and '
+      'the foot still counts the rows', (tester) async {
+    await show(tester, layout: .table, sub: null);
+    final groups = [
+      ('backlog', 'Backlog'),
+      ('doing', 'In progress'),
+      ('done', 'Done'),
+    ]..sort((a, b) => kit.id(b.$1).compareTo(kit.id(a.$1)));
+    final buttons = [
+      for (final (_, name) in groups) tester.getCenter(hide(name)),
+    ];
+    for (final button in buttons) {
+      await tester.tapAt(button);
+    }
+    await tester.pumpAndSettle();
+    expect(view().tabs.first.hidden, hasLength(3));
+    expectNone(groupLines);
+    expectOne(find.text('4 rows'));
+  });
+
+  testWidgets('a card dropped on a hidden column moves there and says so, '
+      'and Undo brings it back', (tester) async {
+    await show(tester);
+    await openMenu(tester, 'Done');
+    await tap(tester, find.text('Hide column'));
+    await drag(tester, card('Broken icon'), find.byTooltip('Show column'));
+    expect(valuesOf('icon', 'status'), [kit.id('done')]);
+    expect(valuesOf('icon', 'epic'), isEmpty);
+    expectNone(card('Broken icon'));
+    expectOne(find.text('Moved to Done'));
+    await tap(tester, undoButton);
+    expect(valuesOf('icon', 'status'), [kit.id('backlog')]);
+    expectOne(card('Broken icon'));
+  });
+
+  testWidgets('a row dropped on a hidden group of a Table moves there too', (
+    tester,
+  ) async {
+    await show(tester, layout: .table, group: 'epic', sub: null);
+    await tap(tester, hide('Sign-in'));
+    await grab(tester, 'CSV breaks');
+    await drag(
+      tester,
+      find.byKey(const Key('row menu button')),
+      find.byTooltip('Show group'),
+    );
+    expect(valuesOf('csv', 'epic'), [kit.id('login')]);
+    expectOne(find.text('Moved to Sign-in'));
+    await tap(tester, undoButton);
+    expect(valuesOf('csv', 'epic'), [kit.id('import')]);
+  });
+
+  testWidgets('a card held over the columns left out draws the next ones', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      group: 'epic',
+      sub: null,
+      epics: [
+        ..._epics,
+        for (var epic = 0; epic < 60; epic++) _row('e$epic', 'Epic $epic'),
+      ],
+    );
+    await toggleEmptyGroups(tester);
+    expectNone(head('Epic 59'));
+    final columns = find.byKey(const Key('board columns'));
+    final across = tester
+        .widget<SingleChildScrollView>(columns)
+        .controller!
+        .position;
+    final held = await tester.startGesture(
+      tester.getCenter(card('Broken icon')),
+    );
+    await held.moveBy(const Offset(30, 0));
+    await tester.pump();
+    across.jumpTo(across.maxScrollExtent);
+    await tester.pump();
+    final more = find.byKey(const Key('more columns'));
+    await held.moveTo(tester.getCenter(more));
+    await tester.pump(const Duration(milliseconds: 300));
+    expectOne(more);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump();
+    expectNone(more);
+    expectOne(head('Epic 59'));
+    across.jumpTo(across.maxScrollExtent);
+    await tester.pump();
+    await held.moveTo(tester.getCenter(find.text('Epic 59')));
+    await tester.pump();
+    await held.up();
+    await tester.pumpAndSettle();
+    expect(valuesOf('icon', 'epic'), [kit.id('e59')]);
+  });
+
+  testWidgets('a screen reader finds Hide group without a pointer and hears '
+      'whether empty groups show', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await show(tester, layout: .table, sub: null);
+    expect(
+      tester.getSemantics(hide('Backlog')),
+      isSemantics(label: 'Hide group', isButton: true, hasTapAction: true),
+    );
+    await tap(tester, find.byKey(const Key('table group')));
+    Matcher shows({required bool on}) =>
+        isSemantics(hasToggledState: true, isToggled: on);
+    final entry = find.byKey(const Key('show empty groups'));
+    expect(tester.getSemantics(entry), shows(on: true));
+    await tap(tester, entry);
+    expect(tester.getSemantics(entry), shows(on: false));
+    semantics.dispose();
   });
 
   testWidgets('every column of a Board adds up a field, with and without '

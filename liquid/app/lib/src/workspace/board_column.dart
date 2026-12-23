@@ -376,6 +376,11 @@ class const HiddenColumns({
   required final BridgeGroupUnit unit,
   required final List<BridgeGroup> groups,
   required final ValueChanged<BridgeCell> onShow,
+  required final Widget Function(
+    BridgeGroup group,
+    Widget Function(bool over, String? refused) shown,
+  )
+  target,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -394,15 +399,22 @@ class const HiddenColumns({
             ),
           ),
           for (final group in groups)
-            HiddenGroup(
+            KeyedSubtree(
               key: ValueKey('hidden column ${groupKey(group.value)}'),
-              field: field,
-              group: group,
-              days: data.dayFormat,
-              numbers: data.numbers,
-              unit: unit,
-              tooltip: 'Show column',
-              onShow: () => onShow(group.value),
+              child: target(
+                group,
+                (over, refused) => HiddenGroup(
+                  field: field,
+                  group: group,
+                  days: data.dayFormat,
+                  numbers: data.numbers,
+                  unit: unit,
+                  tooltip: 'Show column',
+                  onShow: () => onShow(group.value),
+                  over: over,
+                  refused: refused,
+                ),
+              ),
             ),
         ],
       ),

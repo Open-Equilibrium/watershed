@@ -184,7 +184,7 @@ class TableRows({
           groupUnit: groupUnitOf(current.tab),
           totals: totals,
           sub: sub,
-          emptyGroups: current.tab.emptyGroups,
+          emptyGroups: emptyGroupsUnder(current.search, current.tab),
         ),
       );
       final wanted = setup().tab.totals;
