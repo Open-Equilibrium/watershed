@@ -443,6 +443,7 @@ fn purging_a_table_takes_proposals_that_refer_to_it_and_none_whose_words_only_lo
             marks: vec![TextMark::Value {
                 formula: format!("SUM({{{id}.{amount}}})"),
                 shown: "1".into(),
+                id: None,
             }],
         }),
     ];

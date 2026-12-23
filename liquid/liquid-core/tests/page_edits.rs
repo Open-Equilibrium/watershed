@@ -2,12 +2,15 @@
 
 mod common;
 
+use std::ops::Range;
+
+use automerge::AutoCommit;
 use common::*;
 use liquid_channel::Failure;
 use liquid_core::{
-    ActionId, Actor, Allows, BlockKind, Cell, Error, FieldKind, Found, Grant, MarkdownFile,
-    Mutation, PageId, Paragraph, PassageError, Permission, ProposalId, SectionEdit, Sensitive,
-    Target, Template, TextMark, TextStyle,
+    ActionId, Actor, Allows, BlockKind, Cell, Document, Error, FieldKind, Found, Grant,
+    MarkdownFile, MemoryStore, Mutation, PageId, Paragraph, PassageError, Permission, ProposalId,
+    SectionEdit, Sensitive, Store, Target, Template, TextMark, TextStyle, Write,
 };
 use serde_json::{Value, json};
 
@@ -298,21 +301,37 @@ fn a_passage_that_does_not_fit_exactly_changes_nothing() {
 }
 
 #[test]
-fn a_calculated_value_stays_while_the_text_around_it_changes() {
-    let mut desk = Desk::new("Total  euros in all.", Template::CanEdit);
-    let block = desk.sections().remove(0);
-    let formula = "40 + 2".into();
-    desk.edits(&block, vec![SectionEdit::Value { at: 7, formula }]);
+fn a_calculated_value_is_named_by_its_link_and_its_text_is_only_text() {
+    let (mut desk, pay) = payroll(true);
     let (version, before) = desk.read();
-    assert!(before.contains("Total 42 euros in all."), "{before}");
-    let failure = desk.edit(&version, &[("42", "43")]).unwrap_err();
-    assert_eq!(failure.code, "refused");
-    desk.edit(&version, &[("Total 42 euros in all", "Sum: 42 francs")])
-        .unwrap();
-    assert!(desk.read().1.contains("Sum: 42 francs."));
-    let section = desk.w.section(&desk.page, &block).unwrap().unwrap();
-    let kept = section[0].runs.iter().flat_map(|run| &run.marks);
-    assert_eq!(kept.count(), 1);
+    let total = link(&before, 0);
+    assert!(
+        before.contains(&format!("Total {total} euros in all.")),
+        "{before}"
+    );
+    assert!(total.starts_with("[4711]("), "{total}");
+    let around = [("Total ", "Sum: "), (" euros in all", " francs")];
+    let done = desk.edit(&version, &around).unwrap();
+    assert!(done.get("removed").is_none(), "{done}");
+    let (version, read) = desk.read();
+    assert_eq!(read, format!("# Plan\n\nSum: {total} francs.\n"));
+    pay(&mut desk, 5000.);
+    assert_eq!(desk.read().1, read.replace("4711", "5000"));
+    let other = total.replace("4711", "about 3");
+    let typed = [(
+        &*read[8..].replace("4711", "5000"),
+        &*format!("4711 or {other}"),
+    )];
+    let done = desk.edit(&version, &typed).unwrap();
+    assert!(done.get("removed").is_none(), "{done}");
+    let (version, read) = desk.read();
+    let total = total.replace("4711", "5000");
+    assert_eq!(read, format!("# Plan\n\n4711 or {total}\n"));
+    let done = desk.edit(&version, &[(&*total, "5000")]).unwrap();
+    assert_eq!(done["removed"], json!("1 calculated value"));
+    assert_eq!(desk.read().1, "# Plan\n\n4711 or 5000\n");
+    pay(&mut desk, 6000.);
+    assert_eq!(desk.read().1, "# Plan\n\n4711 or 5000\n");
 }
 
 #[test]
@@ -416,10 +435,11 @@ fn payroll_in(text: &str, role_reads_it: bool) -> (Desk, impl Fn(&mut Desk, f64)
 }
 
 #[test]
-fn a_calculated_value_the_role_cannot_read_stays_hidden_from_reading_and_guessing() {
+fn a_calculated_value_the_role_cannot_read_stays_hidden_and_can_still_be_moved() {
     let (mut desk, pay) = payroll(false);
     let (version, read) = desk.read();
-    assert!(read.contains("Total hidden euros in all."), "{read}");
+    let total = link(&read, 0);
+    assert!(total.starts_with("[hidden]("), "{read}");
     let answers = ["4711", "4712", "Total 4711 euros", "Total 4712 euros"].map(|guess| {
         let failure = desk.edit(&version, &[(guess, "0")]).unwrap_err();
         (failure.code, failure.error.replace(guess, "it"))
@@ -427,22 +447,26 @@ fn a_calculated_value_the_role_cannot_read_stays_hidden_from_reading_and_guessin
     assert!(answers.iter().all(|answer| *answer == answers[0]));
     assert_eq!(answers[0].0, "not_found");
     pay(&mut desk, 5000.);
-    desk.edit(&version, &[("Total hidden euros", "Sum: hidden francs")])
-        .unwrap();
-    assert!(desk.read().1.contains("Sum: hidden francs in all."));
-    let block = desk.sections().remove(0);
-    let section = desk.w.section(&desk.page, &block).unwrap().unwrap();
-    assert_eq!(section[0].text(), "Sum: 5000 francs in all.");
+    let whole = format!("Total {total} euros in all.");
+    let moved = format!("In all:\n\n- {total} francs");
+    desk.edit(&version, &[(&whole, &moved)]).unwrap();
+    assert_eq!(desk.read().1, format!("# Plan\n\n{moved}\n"));
+    assert_eq!(paragraphs(&mut desk)[1].text(), "5000 francs");
+    let (version, _) = desk.read();
+    let done = desk.edit(&version, &[(&*format!("- {total}"), "- hidden")]);
+    assert_eq!(done.unwrap()["removed"], json!("1 calculated value"));
+    assert_eq!(paragraphs(&mut desk)[1].text(), "hidden francs");
 }
 
 #[test]
 fn a_calculated_value_the_role_reads_is_no_typing_when_it_changes() {
     let (mut desk, pay) = payroll(true);
     let (version, read) = desk.read();
-    assert!(read.contains("Total 4711 euros"), "{read}");
+    let paid = link(&read, 0).replace("4711", "5000");
     pay(&mut desk, 5000.);
     desk.edit(&version, &[("in all", "this year")]).unwrap();
-    assert!(desk.read().1.contains("Total 5000 euros this year."));
+    let wanted = format!("Total {paid} euros this year.");
+    assert!(desk.read().1.contains(&wanted));
 }
 
 #[test]
@@ -542,34 +566,36 @@ Last words with [the plan](liquid://page/0123456789abcdef0123456789abcdef).
     assert!(!views.iter().any(|view| view.kind == BlockKind::Media));
 }
 
-fn formulas(desk: &mut Desk) -> usize {
-    let mut count = 0;
-    for block in desk.sections() {
-        let section = desk.w.section(&desk.page, &block).unwrap().unwrap();
-        let runs = section.iter().flat_map(|paragraph| &paragraph.runs);
-        let marks = runs.flat_map(|run| &run.marks);
-        count += marks
-            .filter(|mark| matches!(mark, TextMark::Value { .. }))
-            .count();
-    }
-    count
+fn formulas(desk: &mut Desk) -> Vec<String> {
+    let runs = paragraphs(desk).into_iter().flat_map(|known| known.runs);
+    let marks = runs.flat_map(|run| run.marks);
+    let found = marks.filter_map(|mark| match mark {
+        TextMark::Value { formula, .. } => Some(formula),
+        _ => None,
+    });
+    found.collect()
 }
 
 #[test]
 fn text_below_a_new_block_is_still_found_and_calculated() {
     let (mut desk, pay) = payroll(true);
-    let (version, _) = desk.read();
+    let (mut version, read) = desk.read();
+    let total = link(&read, 0);
+    let whole = format!("Total {total} euros");
     let passages = [
-        ("Total 4711", "Start.\n\nTotal 4711"),
-        ("Total 4711", "```sh\nls\n```\n\nTotal 4711"),
+        ("Total ", "Start.\n\nTotal "),
+        ("Total ", "```sh\nls\n```\n\nTotal "),
+        (&*whole, &*format!("Sum: {total} euros")),
+        ("Start.", "Begin."),
     ];
     for passage in passages {
-        desk.edit(&version, &[passage]).unwrap();
+        let done = desk.edit(&version, &[passage]).unwrap();
+        version = done["version"].as_str().unwrap().to_owned();
     }
     assert_eq!(desk.sections().len(), 2);
     assert_eq!(desk.w.search("euros", Found::Text, 9).unwrap().len(), 1);
     pay(&mut desk, 5000.);
-    assert!(desk.read().1.contains("Total 5000 euros in all."));
+    assert!(desk.read().1.contains("Sum: [5000]("));
 }
 
 #[test]
@@ -588,189 +614,196 @@ fn lines_after_a_new_block_keep_their_style_beside_an_empty_paragraph() {
     assert_eq!(desk.read().1, before.replace("One", new));
 }
 
-#[test]
-fn a_calculated_value_survives_or_refuses_what_happens_beside_it() {
-    let whole = "Intro.\n\nTotal hidden euros in all.";
-    let cases = [
-        ("Intro.\n\nTotal hidden euros in", "Total hidden euros over"),
-        ("Total ", "Sum: "),
-        ("Total ", ""),
-        (" euros in all.", ""),
-        (whole, "Total hidden euros in all.\n\nIntro."),
-        (whole, "One.\n\nTwo.\n\nThe hidden euros."),
-    ];
-    for (old, new) in cases {
-        let mut desk = payroll(false).0;
-        let (version, _) = desk.read();
-        let start = [("Total", "Intro.\n\nTotal")];
-        desk.edit(&version, &start).unwrap();
-        let (version, before) = desk.read();
-        desk.edit(&version, &[(old, new)]).unwrap();
-        assert_eq!(desk.read().1, before.replace(old, new), "{old}");
-        assert_eq!(formulas(&mut desk), 1, "{old}");
-    }
-}
-
 type Passages<'a> = &'a [(&'a str, &'a str)];
 
 #[test]
-fn a_calculated_value_goes_where_its_text_goes_and_still_calculates() {
-    let cases: [(&str, Passages, &str); 9] = [
+fn a_calculated_value_goes_where_its_link_goes_and_still_calculates() {
+    let cases: [(&str, Passages, &str); 12] = [
         (
             "Total @ euros in all.",
-            &[(
-                "Total 4711 euros in all.",
-                "Something quite different: the 4711 here.",
-            )],
-            "Something quite different: the 4711 here.",
+            &[("Total {0} euros in all.", "Quite different: the {0} here.")],
+            "Quite different: the {0} here.",
         ),
         (
-            "Plan @h.\n\nReal @h.",
-            &[("Plan 4711h.\n\nReal", "Plan 4711h. Real")],
-            "Plan 4711h. Real 4711h.",
+            "Plan @h.\n\nReal %h.",
+            &[("Plan {0}h.\n\nReal", "Plan {0}h. Real")],
+            "Plan {0}h. Real {1}h.",
         ),
         (
             "Total @ euros.\n\nEnd.",
-            &[("Total 4711 euros.\n\n", ""), ("", "Total 4711 euros.")],
-            "End.\n\nTotal 4711 euros.",
+            &[("Total {0} euros.\n\n", ""), ("", "Total {0} euros.")],
+            "End.\n\nTotal {0} euros.",
         ),
         (
             "Total @**h** in `all`.\n\n---\n\nEnd.",
             &[
-                ("Total 4711**h** in `all`.\n\n", ""),
-                ("End.", "---\n\nEnd.\n\nTotal 4711**h** in `all`."),
+                ("Total {0}**h** in `all`.\n\n", ""),
+                ("End.", "---\n\nEnd.\n\nTotal {0}**h** in `all`."),
             ],
-            "---\n\nEnd.\n\nTotal 4711**h** in `all`.",
+            "---\n\nEnd.\n\nTotal {0}**h** in `all`.",
         ),
         (
-            "End.\n\n```\nls\n```\n\n@ and @\n\nBye.",
-            &[("4711 and 4711\n\n", ""), ("End.", "4711 and 4711\n\nEnd.")],
-            "4711 and 4711\n\nEnd.\n\n```\nls\n```\n\nBye.",
+            "End.\n\n```\nls\n```\n\n@ and %\n\nBye.",
+            &[("{0} and {1}\n\n", ""), ("End.", "{1} and {0}\n\nEnd.")],
+            "{1} and {0}\n\nEnd.\n\n```\nls\n```\n\nBye.",
         ),
         (
-            "Pay @ now.\n\n```\nls\n```",
-            &[("Pay 4711 now.\n\n", "New.\n\n"), ("", "Pay 4711 now.")],
-            "New.\n\n```\nls\n```\n\nPay 4711 now.",
+            "- Costs @\n- Pay %",
+            &[("- Costs {0}\n- Pay {1}", "- Pay: {1}\n- Costs: {0}")],
+            "- Pay: {1}\n- Costs: {0}",
         ),
         (
-            "Pay @ now.\n\nOther.\n\nPay @ now.",
-            &[("Other.", "One.\n\nTwo.")],
-            "Pay 4711 now.\n\nOne.\n\nTwo.\n\nPay 4711 now.",
+            "Costs @, pay %",
+            &[("Costs {0}, pay {1}", "Pay {1}, costs {0}")],
+            "Pay {1}, costs {0}",
         ),
         (
-            "- Pay @ now\n- Other",
-            &[("- Pay 4711 now\n- Other", "- Other\n- Pay 4711 now")],
-            "- Other\n- Pay 4711 now",
+            "Costs @, pay %",
+            &[("Costs {0}", "Costs {1}"), ("pay {1}", "pay {0}")],
+            "Costs {1}, pay {0}",
         ),
         (
-            "Pay @ now.\n\nOther 4711.",
-            &[("Pay 4711 now.\n\n", "")],
-            "Other 4711.",
+            "Costs @ of 4711.\n\nTotal costs %.",
+            &[("Costs {0} of 4711.\n\n", "")],
+            "Total costs {1}.",
+        ),
+        (
+            "Costs @\n\nTotal costs %",
+            &[
+                ("Costs {0}\n\n", ""),
+                ("Total costs {1}", "All: Costs 4711. Total costs {1}"),
+            ],
+            "All: Costs 4711. Total costs {1}",
+        ),
+        ("Costs @%.", &[("{0}{1}", "{1} {0}")], "Costs {1} {0}."),
+        (
+            "**Costs @** now.",
+            &[("**Costs** {0} now", "~~Costs~~ {0} *now*")],
+            "~~Costs~~ {0} *now*.",
         ),
     ];
     for (text, passages, wanted) in cases {
-        for shown in ["4711", "hidden"] {
-            let (mut desk, pay) = payroll_in(text, shown == "4711");
-            let values = text.matches('@').count();
-            let read_as = |text: &str| {
-                let kept = text.replace("Other 4711", "Other #");
-                kept.replace("4711", shown).replace("Other #", "Other 4711")
-            };
-            let passages: Vec<(String, String)> = passages
+        for role_reads_it in [true, false] {
+            let (mut desk, pay) = payroll_in(text, role_reads_it);
+            let formulas = formulas(&mut desk);
+            let (version, before) = desk.read();
+            let links = links(&before);
+            let named = |text: &str| with_links(text, &links);
+            let named_passages: Vec<(String, String)> = passages
                 .iter()
-                .map(|(old, new)| (read_as(old), read_as(new)))
+                .map(|(old, new)| (named(old), named(new)))
                 .collect();
-            let passages: Vec<(&str, &str)> = passages
+            let given: Vec<(&str, &str)> = named_passages
                 .iter()
                 .map(|(old, new)| (old.as_str(), new.as_str()))
                 .collect();
-            let (version, _) = desk.read();
-            desk.edit(&version, &passages)
-                .unwrap_or_else(|failure| panic!("{text}: {failure:?}"));
-            let page =
-                |shown: &str| format!("# Plan\n\n{}\n", read_as(wanted).replace(shown, "5000"));
-            assert_eq!(
-                desk.read().1,
-                format!("# Plan\n\n{}\n", read_as(wanted)),
-                "{text}"
-            );
-            let left = if wanted == "Other 4711." { 0 } else { values };
-            assert_eq!(formulas(&mut desk), left, "{text}");
-            if left > 0 && shown == "4711" {
-                pay(&mut desk, 5000.);
-                assert_eq!(desk.read().1, page("4711"), "{text}");
-            }
+            let done = desk
+                .edit(&version, &given)
+                .unwrap_or_else(|failure| panic!("{text}: {failure:?} {before}"));
+            let wanted_order = order_of(wanted);
+            let gone = links.len() - wanted_order.len();
+            let removed = (gone > 0).then(|| json!("1 calculated value"));
+            assert_eq!(done.get("removed").cloned(), removed, "{text}");
+            let after = format!("# Plan\n\n{}\n", named(wanted));
+            assert_eq!(desk.read().1, after, "{text}");
+            let kept: Vec<String> = wanted_order
+                .iter()
+                .map(|at| formulas[*at].clone())
+                .collect();
+            assert_eq!(self::formulas(&mut desk), kept, "{text}");
+            pay(&mut desk, 5000.);
+            let after = match role_reads_it {
+                true => after.replace("[4711]", "[5000]"),
+                false => after,
+            };
+            assert_eq!(desk.read().1, after, "{text}");
         }
     }
 }
 
 #[test]
-fn an_edit_that_would_freeze_or_cut_a_calculated_value_is_refused() {
-    let total = "Total @ euros in all.\n\nEnd.";
-    let hours = "Real @h.\n\nEnd.";
-    let cases: [(&str, Passages); 12] = [
-        (total, &[("4711", "4712")]),
-        (total, &[("711 euros", "euros")]),
-        (total, &[("4711", "47\n\n11")]),
-        (total, &[("Total 4711", "Sum 4 7 1 1")]),
+fn a_link_of_a_calculated_value_that_names_none_or_stands_wrongly_is_refused() {
+    let text = "Total @ euros.\n\nPay % euros.\n\n```\nls\n```";
+    let unknown = "[4711](liquid://value/abcdefghij)";
+    let cases: [(Passages, &str); 13] = [
+        (&[("Total", "{0} Total")], "only once"),
+        (&[("Total", "{1} Total")], "only once"),
         (
-            total,
-            &[(
-                "Total 4711 euros in all.",
-                "```\nTotal 4711 euros in all.\n```",
-            )],
-        ),
-        (total, &[("Total 4711 euros in all.", "$$\n4711\n$$")]),
-        (
-            total,
-            &[(
-                "Total 4711 euros in all.",
-                "| Total | 4711 |\n| --- | --- |",
-            )],
+            &[("Total {0}", &format!("Total {unknown}"))],
+            "Read the Page again",
         ),
         (
-            total,
-            &[("Total 4711 euros in all.\n\n", ""), ("", "It was 4711.")],
+            &[("Total {0} euros.", "```\nTotal {0} euros.\n```")],
+            "plain text",
         ),
+        (&[("Total {0} euros.", "Total `{0}` euros.")], "plain text"),
+        (&[("Total {0} euros.", "$$\n{0}\n$$")], "plain text"),
+        (&[("Total {0} euros.", "It is ${0}$.")], "plain text"),
         (
-            total,
-            &[("Total 4711 euros in all.\n\n", ""), ("", "```\n4711\n```")],
+            &[("Total {0} euros.", "| Total |\n| --- |\n| {0} |")],
+            "plain text",
         ),
-        (hours, &[("Real 4711h.\n\n", ""), ("", "It took 4711h.")]),
-        (hours, &[("Real 4711h.", "```\nReal 4711h.\n```")]),
+        (&[("Total {0} euros.", "<div>{0}</div>")], "plain text"),
+        (&[("Total {0}", "Total !{0}")], "plain text"),
+        (&[("Total {0}", "Total \\{0}")], "plain text"),
+        (&[("ls", "ls {0}")], "plain text"),
         (
-            "Pay @ now.\n\nEnd.",
-            &[
-                ("Pay 4711 now.\n\n", ""),
-                ("End.", "Pay 4711 now.\n\nPay 4711 now."),
-            ],
+            &[("Total {0} euros.\n\n", ""), ("ls", "ls {0}")],
+            "plain text",
         ),
     ];
-    for (text, passages) in cases {
-        for shown in ["4711", "hidden"] {
-            let mut desk = payroll_in(text, shown == "4711").0;
-            let read_as = |text: &str| match shown {
-                "4711" => text.to_owned(),
-                _ => text
-                    .replace("4711", "hidden")
-                    .replace("711 euros", "dden euros")
-                    .replace("47\n\n11", "hid\n\nden"),
-            };
+    for (passages, why) in cases {
+        for role_reads_it in [true, false] {
+            let mut desk = payroll_in(text, role_reads_it).0;
+            let (version, before) = desk.read();
+            let links = links(&before);
             let passages: Vec<(String, String)> = passages
                 .iter()
-                .map(|(old, new)| (read_as(old), read_as(new)))
+                .map(|(old, new)| (with_links(old, &links), with_links(new, &links)))
                 .collect();
-            let passages: Vec<(&str, &str)> = passages
+            let given: Vec<(&str, &str)> = passages
                 .iter()
                 .map(|(old, new)| (old.as_str(), new.as_str()))
                 .collect();
-            let (version, before) = desk.read();
-            let failure = desk.edit(&version, &passages).unwrap_err();
-            assert_eq!(failure.code, "refused", "{passages:?}: {}", failure.error);
+            let failure = desk.edit(&version, &given).expect_err(why);
+            assert_eq!(failure.code, "refused", "{passages:?}");
+            assert!(
+                failure.error.contains(why),
+                "{passages:?}: {}",
+                failure.error
+            );
             assert_eq!(desk.read().1, before, "{passages:?}");
-            assert_eq!(formulas(&mut desk), 1, "{passages:?}");
+            assert_eq!(formulas(&mut desk).len(), 2, "{passages:?}");
         }
     }
+}
+
+fn links(read: &str) -> Vec<String> {
+    let ends = read.match_indices("](liquid://value/");
+    let links = ends.map(|(at, _)| {
+        let start = read[..at].rfind('[').unwrap();
+        let end = at + read[at..].find(')').unwrap();
+        read[start..=end].to_owned()
+    });
+    links.collect()
+}
+
+fn link(read: &str, at: usize) -> String {
+    links(read).swap_remove(at)
+}
+
+fn with_links(text: &str, links: &[String]) -> String {
+    let links = links.iter().enumerate();
+    links.fold(text.to_owned(), |text, (at, link)| {
+        text.replace(&format!("{{{at}}}"), link)
+    })
+}
+
+fn order_of(text: &str) -> Vec<usize> {
+    let places = text.match_indices('{');
+    places
+        .map(|(at, _)| text[at + 1..at + 2].parse().unwrap())
+        .collect()
 }
 
 fn paragraphs(desk: &mut Desk) -> Vec<Paragraph> {
@@ -938,142 +971,308 @@ fn an_edit_beside_newer_typing_gives_no_version_that_covers_it() {
 }
 
 #[test]
-fn a_calculated_value_never_changes_places_with_one_that_looks_the_same() {
-    type Cases<'a> = &'a [(&'a str, Passages<'a>)];
-    let refused: Cases = &[
-        (
-            "- Costs @\n- Pay %",
-            &[("- Costs 42\n- Pay 42", "- Pay: 42\n- Costs: 42")],
-        ),
-        (
-            "Costs @, pay %",
-            &[("Costs 42, pay 42", "Pay 42, costs 42")],
-        ),
-        (
-            "@ costs, % pay",
-            &[("42 costs, 42 pay", "42 pay, 42 costs")],
-        ),
-        (
-            "- Costs @\n- Pay %",
-            &[("Costs 42", "Pay: 42"), ("Pay 42", "Costs: 42")],
-        ),
-        (
-            "Costs @, paid 42",
-            &[("Costs 42, paid 42", "Paid 42, costs 42")],
-        ),
-        ("Costs @.", &[("Costs 42.", "All 42 of them cost 42.")]),
-        (
-            "Start.\n\n@\n\nThen.\n\n42 of pay %",
-            &[
-                ("Start.\n\n42\n", "Start.\n\n42: of pay\n"),
-                ("42 of pay", "42:"),
-            ],
-        ),
+fn the_id_of_a_calculated_value_stays_while_others_come_and_paragraphs_move() {
+    let (mut desk, _) = payroll_in("One.\n\nTotal @ euros.\n\nPay %.", true);
+    let (version, read) = desk.read();
+    let [total, pay] = [link(&read, 0), link(&read, 1)];
+    let block = desk.sections().remove(0);
+    let formula = "1 + 1".into();
+    desk.edits(&block, vec![SectionEdit::Value { at: 1, formula }]);
+    let style = TextStyle::Paragraph;
+    desk.edits(&block, vec![SectionEdit::Split { at: 6, style }]);
+    let view = desk.w.views(&desk.page, 0, 9).unwrap().remove(0).id;
+    let split = Mutation::BreakSection {
+        page: desk.page.clone(),
+        view,
+        at: 6,
+        id: None,
+    };
+    apply(&mut desk.w, split).unwrap();
+    assert_eq!(desk.sections().len(), 2);
+    let read = desk.read().1;
+    assert_eq!(links(&read)[1..], [total.clone(), pay.clone()], "{read}");
+    let below = desk.w.views(&desk.page, 0, 9).unwrap().remove(1).id;
+    let page = desk.page.clone();
+    apply(&mut desk.w, Mutation::JoinSection { page, view: below }).unwrap();
+    assert_eq!(links(&desk.read().1)[1..], [total.clone(), pay.clone()]);
+    let swapped = [
+        (&*format!("{total} euros"), &*pay),
+        (&*format!("Pay {pay}"), &*total),
     ];
-    for (text, passages) in refused {
-        let mut desk = look_alikes(text);
-        let (version, before) = desk.read();
-        let done = desk.edit(&version, passages);
-        assert!(done.is_err(), "{passages:?}: {}", desk.read().1);
-        assert_eq!(done.unwrap_err().code, "refused", "{passages:?}");
-        assert_eq!(desk.read().1, before, "{passages:?}");
-    }
-    let kept: Cases = &[
-        (
-            "Costs @, pay %, all in.",
-            &[("Costs 42, pay 42, all in.", "Costs 42, pay 42, all out.")],
-        ),
-        (
-            "- Costs @\n- Pay %",
-            &[("- Costs 42\n- Pay 42", "- Pay 42\n- Costs 42")],
-        ),
-        (
-            "Costs\n\n@\n\nPay\n\n%\n\nEnd.",
-            &[(
-                "Costs\n\n42\n\nPay\n\n42\n\nEnd",
-                "Costs\n\n42\n\nPay\n\n42\n\nBye",
-            )],
-        ),
-        ("Costs @, pay %.", &[("Costs", "Fees"), ("pay", "wages")]),
-        (
-            "Costs @ of 42.\n\nPay %.\n\nEnd.",
-            &[
-                ("Costs 42 of 42.\n\n", ""),
-                ("End.", "End.\n\nCosts 42 of 42."),
-            ],
-        ),
-    ];
-    for (text, passages) in kept {
-        let mut desk = look_alikes(text);
-        let (version, before) = desk.read();
-        desk.edit(&version, passages).unwrap();
-        let wanted = passages
-            .iter()
-            .fold(before, |text, (old, new)| text.replacen(old, new, 1));
-        assert_eq!(desk.read().1, wanted);
-        let beside = |desk: &mut Desk| {
-            let runs = paragraphs(desk).into_iter().flat_map(|known| known.runs);
-            let mut words = String::new();
-            let mut found = std::collections::BTreeMap::new();
-            for run in runs {
-                match run.marks.iter().find_map(|mark| match mark {
-                    TextMark::Value { formula, .. } => Some(formula.clone()),
-                    _ => None,
-                }) {
-                    Some(formula) => {
-                        found.insert(formula, std::mem::take(&mut words));
-                    }
-                    None => words = run.text.to_lowercase(),
-                }
-            }
-            found
-        };
-        let found = beside(&mut desk);
-        assert_eq!(found.len(), 2, "{passages:?}");
-        let costs = ["costs", "fees"]
-            .iter()
-            .any(|word| found["40 + 2"].contains(word));
-        let pay = ["pay", "wages"]
-            .iter()
-            .any(|word| found["6 * 7"].contains(word));
-        assert!(costs && pay, "{passages:?}: {found:?}");
-    }
-}
-
-fn look_alikes(text: &str) -> Desk {
-    let mut desk = Desk::new(text, Template::CanEdit);
-    desk.calculates('@', "40 + 2");
-    desk.calculates('%', "6 * 7");
-    desk
+    desk.edit(&version, &swapped).unwrap();
+    assert_eq!(links(&desk.read().1)[1..], [pay.clone(), total.clone()]);
+    let (version, _) = desk.read();
+    desk.edit(&version, &[(&*pay, ""), (&*total, &*pay)])
+        .unwrap();
+    assert_eq!(links(&desk.read().1)[1..], [pay]);
 }
 
 #[test]
-fn a_calculated_value_with_escaped_signs_is_not_written_down_elsewhere() {
-    for (formula, read, shown) in [
-        ("3 / 2", "1\\.5", "1.5"),
-        ("CONCAT(\"[urg\", \"ent]\")", "\\[urgent\\]", "[urgent]"),
-        ("CONCAT(\"a*\", \"b\")", "a\\*b", "a*b"),
-    ] {
-        for written in [read, shown] {
-            for new in [
-                format!("| Time |\n| --- |\n| {written} |"),
-                format!("```\n{written}\n```"),
-                format!("$$\n{written}\n$$"),
-                format!("<div>{written}</div>"),
-                format!("It took {written} so far."),
-            ] {
-                let mut desk = Desk::new("@ hours in all.\n\nEnd.", Template::CanEdit);
-                desk.calculates('@', formula);
-                let (version, before) = desk.read();
-                let gone = format!("{read} hours in all.\n\n");
-                assert!(before.contains(&gone), "{before}");
-                let done = desk.edit(&version, &[(&gone, ""), ("", &new)]);
-                assert!(done.is_err(), "{new}: {}", desk.read().1);
-                assert_eq!(done.unwrap_err().code, "refused", "{new}");
-                assert_eq!(desk.read().1, before, "{new}");
-            }
-        }
+fn a_value_that_two_replicas_moved_at_once_is_known_by_no_id_an_agent_read() {
+    let (mut desk, _) = payroll_in("One.\n\nTotal @ euros.\n\nTwo.", true);
+    let (version, read) = desk.read();
+    let total = link(&read, 0);
+    let base = desk.w.into_store();
+    desk.w = Workspace::open(base.clone()).unwrap();
+    let mut other = Desk {
+        w: Workspace::open(base).unwrap(),
+        page: desk.page.clone(),
+        agent: desk.agent.clone(),
+    };
+    let gone = format!("Total {total} euros");
+    desk.edit(&version, &[(&*gone, "Gone"), ("One", &*total)])
+        .unwrap();
+    other
+        .edit(&version, &[(&*gone, "Went"), ("Two", &*total)])
+        .unwrap();
+    for one in [&mut desk, &mut other] {
+        assert_eq!(links(&one.read().1), std::slice::from_ref(&total));
     }
+    let page = Document::Page(desk.page.clone());
+    let mut store = desk.w.into_store();
+    let mut theirs = other.w.into_store();
+    let load = |store: &mut MemoryStore| AutoCommit::load(&store.chunks(&page).unwrap().concat());
+    let mut doc = load(&mut store).unwrap();
+    doc.merge(&mut load(&mut theirs).unwrap()).unwrap();
+    let write = Write::Replace {
+        document: page.clone(),
+        snapshot: doc.save(),
+    };
+    store.migrate(&[write]).unwrap();
+    desk.w = Workspace::open(store).unwrap();
+    desk.types("Went", "It ");
+    let (version, read) = desk.read();
+    let both = links(&read);
+    assert_eq!(both.len(), 2, "{read}");
+    assert!(both[0] != both[1] && !both.contains(&total), "{both:?}");
+    let failure = desk.edit(&version, &[("Gone", &*total)]).unwrap_err();
+    assert_eq!(failure.code, "refused");
+    desk.edit(&version, &[(&*both[0], ""), ("Gone", &*both[0])])
+        .unwrap();
+    let left = links(&desk.read().1);
+    assert!(left.len() == 2 && left[0] == both[0], "{left:?}");
+}
+
+#[test]
+fn a_web_link_around_a_calculated_value_stays_whatever_an_agent_does_beside_it() {
+    let (mut desk, _) = payroll_in("[see @ here](https://a.example/x) now.", true);
+    let block = desk.sections().remove(0);
+    let url = TextMark::Link("https://a.example/x".into());
+    let mark = SectionEdit::Mark {
+        start: 5,
+        end: 6,
+        mark: url.clone(),
+    };
+    desk.edits(&block, vec![mark]);
+    let (_, read) = desk.read();
+    let total = link(&read, 0);
+    let around = "[see ](https://a.example/x)";
+    assert!(read.contains(&format!("{around}{total}[ here]")), "{read}");
+    let linked = |desk: &mut Desk| {
+        let runs = paragraphs(desk).into_iter().flat_map(|known| known.runs);
+        let mut values = runs.filter(|run| run.text == "\u{fffc}");
+        values.next().unwrap().marks.contains(&url)
+    };
+    for (old, new) in [
+        ("see ", "look at "),
+        (" now", " now, or never"),
+        (&*format!("{total}["), "["),
+    ] {
+        let version = desk.read().0;
+        let done = desk.edit(&version, &[(old, new)]).unwrap();
+        if new == "[" {
+            assert_eq!(done["removed"], json!("1 calculated value"));
+            let edited = ActionId::parse(done["version"].as_str().unwrap()).unwrap();
+            desk.w.revert(&owner(), &[edited]).unwrap();
+        }
+        assert!(linked(&mut desk), "{new}");
+        assert_eq!(formulas(&mut desk).len(), 1);
+    }
+    let (version, read) = desk.read();
+    let total = link(&read, 0);
+    desk.edit(
+        &version,
+        &[(&*total, ""), ("", &*format!("At last {total}"))],
+    )
+    .unwrap();
+    assert!(linked(&mut desk));
+}
+
+#[test]
+fn the_address_of_a_value_in_a_link_a_title_or_a_cell_never_makes_a_value() {
+    let (mut desk, _) = payroll_in("Total @ euros.\n\nSee this.", true);
+    let (_, read) = desk.read();
+    let total = link(&read, 0);
+    let address = total[total.find("liquid").unwrap()..total.len() - 1].to_owned();
+    let page = desk.page.clone();
+    let block = desk.sections().remove(0);
+    let at = 1 + "Total \u{fffc} euros.".encode_utf16().count() + 1;
+    let mark = TextMark::Link(address.clone());
+    let marked = SectionEdit::Mark {
+        start: at,
+        end: at + 3,
+        mark,
+    };
+    let typed = SectionEdit::Splice {
+        at: at + 9,
+        delete: 0,
+        insert: format!(" {total}"),
+    };
+    desk.edits(&block, vec![marked, typed]);
+    let title = format!("Plan {total}");
+    apply(
+        &mut desk.w,
+        Mutation::RenamePage {
+            page: page.clone(),
+            title,
+        },
+    )
+    .unwrap();
+    let (costs, _) = table(&mut desk.w, &page, "Costs");
+    let note = field(&mut desk.w, &costs, "Note", FieldKind::Text);
+    let first = row(&mut desk.w, &costs);
+    set_cell(
+        &mut desk.w,
+        &costs,
+        &first,
+        &note,
+        Cell::Text(total.clone()),
+    );
+    let (version, read) = desk.read();
+    assert_eq!(formulas(&mut desk).len(), 1);
+    let line = read.lines().find(|line| line.starts_with("See")).unwrap();
+    assert!(line.starts_with("See this. \\["), "{line}");
+    let passages = [(line, &*format!("{line} Done.")), ("Total", "Sum")];
+    let done = desk.edit(&version, &passages).unwrap();
+    assert!(done.get("removed").is_none());
+    let after = read.replace(line, passages[0].1).replace("Total", "Sum");
+    assert_eq!(desk.read().1, after);
+    assert_eq!(formulas(&mut desk).len(), 1);
+    let version = desk.read().0;
+    for new in [line.replace("\\[", "["), total.clone()] {
+        let failure = desk.edit(&version, &[("Sum", &*new)]).unwrap_err();
+        assert_eq!(failure.code, "refused");
+    }
+}
+
+#[test]
+fn a_link_to_a_value_brought_in_from_elsewhere_becomes_its_text() {
+    let (mut desk, _) = payroll(true);
+    let total = link(&desk.read().1, 0);
+    let text = format!("It was {total} then.");
+    let mut imported = Desk::new(&text, Template::CanEdit);
+    assert_eq!(imported.read().1, "# Plan\n\nIt was 4711 then.\n");
+    let runs = paragraphs(&mut imported).remove(0).runs;
+    assert!(runs.iter().all(|run| run.marks.is_empty()), "{runs:?}");
+    for items in [
+        liquid_core::pasted_markdown(&text, false),
+        liquid_core::pasted_markdown(&text, true),
+        liquid_core::chat_blocks(&text),
+    ] {
+        let [liquid_core::MarkdownItem::Line(line)] = &items[..] else {
+            panic!("{items:?}")
+        };
+        assert_eq!(line.runs, [("It was 4711 then.".into(), Vec::new())]);
+    }
+    let page = desk.page.clone();
+    let exported = desk.w.export_markdown(&page, false).unwrap().files;
+    assert_eq!(exported[0].text, "# Plan\n\nTotal 4711 euros in all.\n");
+}
+
+#[test]
+fn a_person_sees_which_parts_of_a_proposed_text_are_calculated() {
+    let mut desk = Desk::new("Ü @, pay %.", Template::CanSuggest);
+    desk.calculates('@', "40 + 2");
+    desk.calculates('%', "6 * 7");
+    let (version, read) = desk.read();
+    let [costs, pay] = [link(&read, 0), link(&read, 1)];
+    let passages = [
+        (format!("{costs}, pay"), "42, pay".to_owned()),
+        (format!("{pay}."), format!("{pay}!")),
+    ];
+    let given = passages.each_ref().map(|(old, new)| (&**old, &**new));
+    let done = desk.edit(&version, &given).unwrap();
+    assert_eq!(done["removed"], json!("1 calculated value"));
+    let id = ProposalId::parse(done["proposal"].as_str().unwrap()).unwrap();
+    let changes = desk.w.proposed_changes(&id).unwrap().changes;
+    let shown = changes.into_iter().map(|change| {
+        let (before, after) = (change.before.unwrap(), change.after.unwrap());
+        let parts = [change.values_before, change.values_after];
+        let ends = |values: Vec<Range<usize>>| -> Vec<(usize, usize)> {
+            values.iter().map(|part| (part.start, part.end)).collect()
+        };
+        (before, after, parts.map(ends))
+    });
+    let text = |text: &str| text.to_owned();
+    assert_eq!(
+        shown.collect::<Vec<_>>(),
+        [
+            (text("42, pay"), text("42, pay"), [vec![(0, 2)], vec![]]),
+            (text("42."), text("42!"), [vec![(0, 2)], vec![(0, 2)]]),
+        ]
+    );
+}
+
+#[test]
+fn a_value_with_signs_of_its_own_stays_when_its_paragraph_changes() {
+    for (formula, shown) in [
+        ("3 / 2", "[1.5]"),
+        ("CONCAT(\"[urg\", \"ent]\")", "[\\[urgent\\]]"),
+        ("CONCAT(\"a*\", \"b\")", "[a\\*b]"),
+        ("CONCAT(\"$x\", \"$ $$\")", "[$x$ \\$\\$]"),
+        ("CONCAT(\"$$x\", \"$$\")", "[$$x$$]"),
+        ("CONCAT(\"`\", \"\\\\\")", "[\\`\\\\\\\\]"),
+        ("CONCAT(\" \", \" \")", "[–]"),
+        ("CONCAT(\"&am\", \"p;\")", "[&amp;]"),
+    ] {
+        let mut desk = Desk::new("It took @ hours, $5.", Template::CanEdit);
+        desk.calculates('@', formula);
+        let (version, before) = desk.read();
+        assert!(before.contains(&format!("took {shown}(")), "{before}");
+        desk.edit(&version, &[("hours", "days")]).unwrap();
+        assert_eq!(desk.read().1, before.replace("hours", "days"));
+        assert_eq!(formulas(&mut desk), [formula]);
+    }
+}
+
+#[test]
+fn text_between_two_rules_is_text_and_no_front_matter() {
+    for (text, old, new) in [
+        ("One\n\nTwo", "One", "---\n\nNew\n\n---\n\nOne"),
+        ("One\n\nTwo", "One", "---\n\nNew: 1\n\n---\n\nOne"),
+        ("", "", "---\n\nNew\n\n---\n\nOne"),
+        ("```\nls\n```", "", "---\n\nNew\n\n---\n\nOne"),
+    ] {
+        let mut desk = Desk::new(text, Template::CanEdit);
+        let (version, _) = desk.read();
+        desk.edit(&version, &[(old, new)]).unwrap();
+        let shown: Vec<String> = paragraphs(&mut desk).iter().map(Paragraph::text).collect();
+        assert!(!shown.iter().any(|text| text.contains("---")), "{shown:?}");
+        assert!(shown.iter().any(|text| text.starts_with("New")));
+        assert!(shown.contains(&"One".to_owned()), "{shown:?}");
+    }
+}
+
+#[test]
+fn an_item_below_the_deepest_level_is_refused_and_never_stands_beside_its_parent() {
+    let mut desk = Desk::new("- A\n- B\n- C", Template::CanEdit);
+    let block = desk.sections().remove(0);
+    desk.edits(&block, vec![SectionEdit::Indent { at: 2, level: 6 }]);
+    let (version, before) = desk.read();
+    assert!(before.contains("- A\n  - B\n- C"), "{before}");
+    let failure = desk.edit(&version, &[("  - B", "  - B\n    - X")]);
+    let failure = failure.expect_err("too deep");
+    assert_eq!(failure.code, "refused");
+    assert!(failure.error.contains("“X”"), "{}", failure.error);
+    assert_eq!(desk.read().1, before);
+    let deep: Vec<String> = (0..8)
+        .map(|at| format!("{}- L{at}", "  ".repeat(at)))
+        .collect();
+    let failure = desk.edit(&version, &[("- C", &*deep.join("\n"))]);
+    assert_eq!(failure.expect_err("too deep").code, "refused");
+    desk.edit(&version, &[("- C", &*deep[..7].join("\n"))])
+        .unwrap();
+    assert_eq!(paragraphs(&mut desk)[8].indent, 6);
 }
 
 #[test]

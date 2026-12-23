@@ -4,61 +4,35 @@ use std::ops::Range;
 use crate::markdown::{self, Item, Line, Placed};
 use crate::page_edit::{Newer, PassageError, inexact, inserted, named, refused, width};
 use crate::page_sheet::{Kept, Sheet};
-use crate::page_values::VALUE_STAYS;
-use crate::section::{MAX_INDENT, SectionEdit, VALUE, shown_text};
-use crate::section_value::MAX_VALUES;
+use crate::section::{MAX_INDENT, SectionEdit};
+use crate::value_link::Values;
 use crate::{Error, TextMark, TextStyle};
 
-#[derive(Clone)]
-pub(crate) struct Landing {
-    pub(crate) text: Range<usize>,
-    pub(crate) from: Option<usize>,
-    pub(crate) mark: TextMark,
-}
-
-pub(crate) struct Held {
-    pub(crate) paragraph: usize,
-    pub(crate) text: Range<usize>,
-    pub(crate) source: Range<usize>,
-    pub(crate) mark: TextMark,
-    pub(crate) lands: bool,
-}
-
 #[derive(PartialEq)]
-pub(crate) struct Token {
-    pub(crate) ch: char,
-    pub(crate) value: Option<TextMark>,
-    pub(crate) marks: Vec<TextMark>,
-    pub(crate) from: Option<usize>,
+struct Token {
+    ch: char,
+    marks: Vec<TextMark>,
+    from: Option<usize>,
 }
 
-pub(crate) struct Stored {
-    pub(crate) token: Token,
-    pub(crate) at: usize,
-    pub(crate) width: usize,
-    pub(crate) text: Range<usize>,
+struct Stored {
+    token: Token,
+    at: usize,
 }
 
 pub(crate) struct Laid<'a> {
     pub(crate) sheet: &'a Sheet,
+    values: &'a Values,
     pub(crate) starts: Vec<usize>,
     pub(crate) total: usize,
     pub(crate) filled: Vec<usize>,
     pub(crate) sources: Vec<Option<usize>>,
-    pub(crate) read: Vec<Placed>,
+    read: Vec<Placed>,
     pub(crate) after: Vec<Placed>,
-    pub(crate) kept: Kept,
-    pub(crate) outside: Vec<bool>,
-    pub(crate) values: Vec<Held>,
-    pub(crate) landings: Vec<Vec<Landing>>,
-    pub(crate) moved: HashSet<usize>,
-    pub(crate) carried: HashSet<usize>,
-    pub(crate) levels: Vec<u8>,
-}
-
-pub(crate) fn calculated(marks: &[TextMark]) -> Option<&TextMark> {
-    let value = |mark: &&TextMark| matches!(mark, TextMark::Value { .. });
-    marks.iter().find(value)
+    kept: Kept,
+    outside: Vec<bool>,
+    moved: HashSet<usize>,
+    levels: Vec<u8>,
 }
 
 fn listed(style: TextStyle) -> bool {
@@ -104,17 +78,16 @@ fn marks_at(runs: &[(usize, Vec<TextMark>)], at: usize) -> Vec<TextMark> {
 }
 
 impl<'a> Laid<'a> {
-    pub(crate) fn new(sheet: &'a Sheet) -> Result<Self, Error> {
-        let paragraphs = &sheet.paragraphs;
-        let mut starts = Vec::with_capacity(paragraphs.len());
+    pub(crate) fn new(sheet: &'a Sheet, values: &'a Values) -> Result<Self, Error> {
+        let lines = &sheet.lines;
+        let mut starts = Vec::with_capacity(lines.len());
         let mut total = 0;
-        for paragraph in paragraphs {
+        for line in lines {
             starts.push(total);
-            let runs = paragraph.runs.iter();
-            total += 1 + runs.map(|run| width(&run.text)).sum::<usize>();
+            total += 1 + width(&line.text());
         }
-        let filled: Vec<usize> = (0..paragraphs.len())
-            .filter(|&at| !paragraphs[at].text().trim().is_empty())
+        let filled: Vec<usize> = (0..lines.len())
+            .filter(|&at| !lines[at].text().trim().is_empty())
             .collect();
         let read = markdown::text_items(sheet.read.as_deref().unwrap_or_default());
         if read.len() != filled.len() || !read.iter().all(|placed| line(placed).is_some()) {
@@ -123,27 +96,26 @@ impl<'a> Laid<'a> {
         let after = markdown::text_items(sheet.text.trim_end_matches('\n'));
         let mut laid = Self {
             sheet,
+            values,
             starts,
             total,
             filled,
             sources: vec![None; after.len()],
             outside: vec![false; read.len()],
-            landings: vec![Vec::new(); after.len()],
             read,
             after,
             kept: sheet.kept(),
-            values: Vec::new(),
             moved: HashSet::new(),
-            carried: HashSet::new(),
             levels: Vec::new(),
         };
         laid.keep_outside()?;
-        laid.land_values()?;
         laid.follow_text();
+        laid.follow_place();
+        laid.settle_levels()?;
         Ok(laid)
     }
 
-    pub(crate) fn source(&self) -> &str {
+    fn source(&self) -> &str {
         self.sheet.read.as_deref().unwrap_or_default()
     }
 
@@ -188,114 +160,34 @@ impl<'a> Laid<'a> {
         Ok(())
     }
 
-    pub(crate) fn stored(&self, old: usize) -> Result<Vec<Stored>, Error> {
-        let index = self.filled[old];
-        let (legible, stored) = (&self.sheet.paragraphs[index], &self.sheet.stored[index]);
-        let Some(line) = line(&self.read[old]) else {
+    fn stored(&self, old: usize) -> Result<Vec<Stored>, Error> {
+        let placed = &self.read[old];
+        let Some(line) = line(placed) else {
             return inexact();
         };
-        let (full, read) = (legible.text(), line.text());
+        let (full, read) = (self.sheet.lines[self.filled[old]].text(), line.text());
         if full.trim() != read.trim_end() {
             return inexact();
         }
         let lead = full.len() - full.trim_start().len();
         let marks = marks_by_byte(line);
-        let (mut found, mut at, mut place) = (Vec::new(), 0, 0);
-        for (run, real) in legible.runs.iter().zip(&stored.runs) {
-            let value = calculated(&real.marks);
-            for ch in run.text.chars() {
-                let value = value.filter(|_| VALUE.starts_with(ch));
-                let length = match value {
-                    Some(_) => shown_text(VALUE, &run.marks).len(),
-                    None => ch.len_utf8(),
-                };
-                let inside = at >= lead && at + length <= lead + read.len();
-                if inside && length > 0 {
-                    let text = at - lead..at - lead + length;
-                    found.push(Stored {
-                        token: Token {
-                            ch,
-                            value: value.cloned(),
-                            marks: marks_at(&marks, text.start),
-                            from: self.read[old].source_of(text.start),
-                        },
-                        at: place,
-                        width: ch.len_utf16(),
-                        text,
-                    });
-                } else if value.is_some() {
-                    return inexact();
-                }
-                at += length;
+        let mut place = width(&full[..lead]);
+        let shown = full[lead..].char_indices();
+        let shown = shown
+            .take_while(|(at, _)| *at < read.len())
+            .map(|(at, ch)| {
+                let start = place;
                 place += ch.len_utf16();
-            }
-        }
-        Ok(found)
-    }
-
-    fn land_values(&mut self) -> Result<(), Error> {
-        for old in 0..self.read.len() {
-            let runs = &self.sheet.paragraphs[self.filled[old]].runs;
-            if self.outside[old] || !runs.iter().any(|run| calculated(&run.marks).is_some()) {
-                continue;
-            }
-            let shown = line(&self.read[old]).map(Line::text).unwrap_or_default();
-            for Stored { token, text, .. } in self.stored(old)? {
-                let Some(mark) = token.value else {
-                    continue;
-                };
-                let last = shown[text.clone()].char_indices().next_back();
-                let Some((last, ch)) = last else {
-                    return inexact();
-                };
-                let placed = &self.read[old];
-                let ends = placed.source_of(text.start + last);
-                let Some((start, end)) = token.from.zip(ends) else {
-                    return inexact();
-                };
-                let source = start..end + ch.len_utf8();
-                let now = self.kept.forward(&source);
-                if now.is_none() && self.kept.meets(&source) {
-                    return refused(VALUE_STAYS);
+                Stored {
+                    token: Token {
+                        ch,
+                        marks: marks_at(&marks, at),
+                        from: placed.source_of(at),
+                    },
+                    at: start,
                 }
-                if let Some(now) = &now {
-                    let (item, text) = self.landing(now, &shown[text.clone()])?;
-                    self.landings[item].push(Landing {
-                        text,
-                        from: Some(source.start),
-                        mark: mark.clone(),
-                    });
-                }
-                self.values.push(Held {
-                    paragraph: old,
-                    text,
-                    source,
-                    mark,
-                    lands: now.is_some(),
-                });
-            }
-        }
-        Ok(())
-    }
-
-    fn landing(&self, at: &Range<usize>, shown: &str) -> Result<(usize, Range<usize>), Error> {
-        let next = self
-            .after
-            .partition_point(|placed| placed.at.end <= at.start);
-        let placed = self.after.get(next);
-        let found = placed.and_then(|placed| {
-            let text = line(placed)?.text();
-            let start = placed.text_from(at.start)?;
-            let whole = start..start + shown.len();
-            (text.get(whole.clone()) == Some(shown)).then_some((next, whole))
-        });
-        match found {
-            Some(found) => Ok(found),
-            None => refused(
-                "A calculated value stays one only in plain text, not in a code block, a formula \
-                 or a table.",
-            ),
-        }
+            });
+        Ok(shown.collect())
     }
 
     fn shared(&self) -> Vec<(usize, usize, usize)> {
@@ -346,20 +238,7 @@ impl<'a> Laid<'a> {
 
     fn follow_text(&mut self) {
         let mut shared = self.shared();
-        let first = |old: usize| self.values.partition_point(|held| held.paragraph < old);
-        let rank = |&(old, new, count): &(usize, usize, usize)| {
-            let values = &self.values[first(old)..first(old + 1)];
-            let from = self.read[old].at.clone();
-            let landed = self.landings[new].iter();
-            let landed = landed.filter(|landed| landed.from.is_some_and(|at| from.contains(&at)));
-            let kept = match landed.count() {
-                _ if values.is_empty() => 1,
-                0 => 0,
-                count => 1 + count,
-            };
-            std::cmp::Reverse((kept, count))
-        };
-        shared.sort_by_cached_key(rank);
+        shared.sort_by_key(|(_, _, count)| std::cmp::Reverse(*count));
         for (old, new, _) in shared {
             if !self.used(old) && self.sources[new].is_none() {
                 self.sources[new] = Some(old);
@@ -368,11 +247,11 @@ impl<'a> Laid<'a> {
         }
     }
 
-    pub(crate) fn used(&self, old: usize) -> bool {
+    fn used(&self, old: usize) -> bool {
         self.outside[old] || self.moved.contains(&old)
     }
 
-    pub(crate) fn follow_place(&mut self) {
+    fn follow_place(&mut self) {
         let mut free = 0;
         for new in 0..self.after.len() {
             if let Some(old) = self.sources[new] {
@@ -384,13 +263,6 @@ impl<'a> Laid<'a> {
                 free += 1;
             }
         }
-    }
-
-    pub(crate) fn is_fresh(&self, new: usize, at: &Range<usize>) -> bool {
-        let placed = &self.after[new];
-        let source = |at| placed.source_of(at).and_then(|at| self.kept.back(at));
-        let lands = |landed: &Landing| landed.text.start < at.end && at.start < landed.text.end;
-        at.clone().any(|at| source(at).is_none()) && !self.landings[new].iter().any(lands)
     }
 
     pub(crate) fn newer(&self, newer: &Newer) -> Option<PassageError> {
@@ -450,29 +322,13 @@ impl<'a> Laid<'a> {
             return Vec::new();
         };
         let marks = marks_by_byte(line);
-        let mut landings = self.landings[new].iter().peekable();
-        let mut found = Vec::new();
-        let mut until = 0;
-        for (at, ch) in line.text().char_indices() {
-            if at < until {
-                continue;
-            }
-            let landed = landings.next_if(|landed| landed.text.start == at);
-            if let Some(landed) = landed {
-                until = landed.text.end;
-            }
-            let from = placed.source_of(at).and_then(|at| self.kept.back(at));
-            found.push(Token {
-                ch: match landed {
-                    Some(_) => VALUE.chars().next().unwrap_or(ch),
-                    None => ch,
-                },
-                value: landed.map(|landed| landed.mark.clone()),
-                marks: marks_at(&marks, at),
-                from: landed.map_or(from, |landed| landed.from),
-            });
-        }
-        found
+        let text = line.text();
+        let tokens = text.char_indices().map(|(at, ch)| Token {
+            ch,
+            marks: marks_at(&marks, at),
+            from: placed.source_of(at).and_then(|at| self.kept.back(at)),
+        });
+        tokens.collect()
     }
 
     pub(crate) fn items(&self) -> usize {
@@ -482,9 +338,7 @@ impl<'a> Laid<'a> {
     pub(crate) fn item(&self, new: usize) -> Item {
         match self.after[new].item.clone() {
             Item::Line(mut line) => {
-                if !self.landings[new].is_empty() {
-                    line.runs = runs_of(&self.written(new));
-                }
+                line.runs = self.values.stored(line.runs);
                 line.indent = self.levels[new];
                 Item::Line(line)
             }
@@ -501,8 +355,7 @@ impl<'a> Laid<'a> {
         }
         let mut edits = Vec::new();
         let runs = |placed: &'_ Placed| line(placed).map(|line| line.runs.clone());
-        let landed = &self.landings[new];
-        if runs(&self.read[old]) != runs(&self.after[new]) || !landed.is_empty() {
+        if runs(&self.read[old]) != runs(&self.after[new]) {
             edits = self.typed(old, new)?;
         }
         let style = self.reshaped(old, new).0;
@@ -539,11 +392,15 @@ impl<'a> Laid<'a> {
         }
         hunks.push((was..stored.len(), now..written.len()));
         let start = self.starts[self.filled[old]] + 1;
-        let end = stored.last().map_or(0, |last| last.at + last.width);
+        let place = |known: &Stored| known.at + known.token.ch.len_utf16();
+        let end = stored.last().map_or(0, place);
         let mut edits = Vec::new();
         for (gone, added) in hunks.into_iter().rev() {
             let at = start + stored.get(gone.start).map_or(end, |known| known.at);
-            let delete = stored[gone].iter().map(|known| known.width).sum();
+            let delete = stored[gone]
+                .iter()
+                .map(|known| known.token.ch.len_utf16())
+                .sum();
             if delete > 0 {
                 edits.push(SectionEdit::Splice {
                     at,
@@ -551,7 +408,7 @@ impl<'a> Laid<'a> {
                     insert: String::new(),
                 });
             }
-            edits.extend(inserted(at, &runs_of(&written[added])));
+            edits.extend(inserted(at, &self.values.stored(runs_of(&written[added]))));
         }
         Ok(edits)
     }
@@ -585,8 +442,27 @@ impl<'a> Laid<'a> {
         (self.outside[old] || same || marked).then(|| self.level_of(old))
     }
 
-    pub(crate) fn settle_levels(&mut self) {
-        let mut open: Vec<(u8, usize)> = Vec::new();
+    fn parents(&self) -> Vec<Option<usize>> {
+        let mut open: Vec<usize> = Vec::new();
+        let parents = self.read.iter().enumerate().map(|(old, placed)| {
+            if !line(placed).is_some_and(|line| listed(line.style)) {
+                open.clear();
+                return None;
+            }
+            while open
+                .pop_if(|above| self.level_of(*above) >= self.level_of(old))
+                .is_some()
+            {}
+            let parent = open.last().copied();
+            open.push(old);
+            parent
+        });
+        parents.collect()
+    }
+
+    fn settle_levels(&mut self) -> Result<(), Error> {
+        let parents = self.parents();
+        let mut open: Vec<(u8, Option<usize>)> = Vec::new();
         let mut levels = Vec::with_capacity(self.after.len());
         for (new, placed) in self.after.iter().enumerate() {
             let kept = self.kept_level(new);
@@ -597,38 +473,39 @@ impl<'a> Laid<'a> {
                 continue;
             };
             let depth = usize::from(line.indent);
+            let old = self.sources[new];
             let fits = |level: &u8| {
                 let above = open.partition_point(|(open, _)| open < level);
-                let parent = above.checked_sub(1).map(|parent| open[parent].1);
+                let parent = above.checked_sub(1).and_then(|parent| open[parent].1);
                 open.is_empty()
                     || above == depth
-                    || parent.is_some_and(|parent| self.keeps_parent(new, parent))
+                    || parent.is_some() && old.is_some_and(|old| parents[old] == parent)
             };
             let level = kept.filter(fits).unwrap_or_else(|| {
                 let sibling = open.get(depth).map(|(level, _)| *level);
                 sibling.unwrap_or_else(|| match open.last() {
-                    Some((parent, _)) => (parent + 1).min(MAX_INDENT),
+                    Some((parent, _)) => parent + 1,
                     None => self.level_above(new, line.indent),
                 })
             });
+            if level > MAX_INDENT {
+                return refused(&format!(
+                    "“{}” would stand deeper than the {} levels a list can have.",
+                    named(&line.text()),
+                    MAX_INDENT + 1
+                ));
+            }
             open.retain(|(open, _)| *open < level);
-            open.push((level, new));
+            open.push((level, old.filter(|old| self.begins(new, *old))));
             levels.push(level);
         }
         self.levels = levels;
+        Ok(())
     }
 
-    fn keeps_parent(&self, new: usize, parent: usize) -> bool {
-        let first = self.first_kept(parent);
-        let (Some(old), Some(parent)) = (self.sources[new], self.sources[parent]) else {
-            return false;
-        };
-        if first.is_some_and(|first| !self.read[parent].at.contains(&first)) {
-            return false;
-        }
-        let is_listed = |old: &usize| line(&self.read[*old]).is_some_and(|line| listed(line.style));
-        let mut above = (0..old).rev().take_while(is_listed);
-        above.find(|above| self.level_of(*above) < self.level_of(old)) == Some(parent)
+    fn begins(&self, new: usize, old: usize) -> bool {
+        let first = self.first_kept(new);
+        first.is_none_or(|first| self.read[old].at.contains(&first))
     }
 
     fn first_kept(&self, new: usize) -> Option<usize> {
@@ -651,33 +528,14 @@ impl<'a> Laid<'a> {
             (level + shown).saturating_sub(below)
         })
     }
-
-    pub(crate) fn check_count(&self) -> Result<(), Error> {
-        let count = |index: usize| {
-            let runs = self.sheet.stored[index].runs.iter();
-            let values = runs.filter(|run| calculated(&run.marks).is_some());
-            values
-                .map(|run| run.text.matches(VALUE).count())
-                .sum::<usize>()
-        };
-        let before: usize = (0..self.sheet.stored.len()).map(count).sum();
-        let landed: usize = self.landings.iter().map(Vec::len).sum();
-        let after = before - self.values.len() + landed;
-        if after > MAX_VALUES.max(before) {
-            return Err(Error::TooLarge);
-        }
-        Ok(())
-    }
 }
 
 fn runs_of(tokens: &[Token]) -> Vec<(String, Vec<TextMark>)> {
     let mut runs: Vec<(String, Vec<TextMark>)> = Vec::new();
     for token in tokens {
-        let mut marks = token.marks.clone();
-        marks.extend(token.value.clone());
         match runs.last_mut() {
-            Some((text, same)) if *same == marks => text.push(token.ch),
-            _ => runs.push((token.ch.to_string(), marks)),
+            Some((text, same)) if *same == token.marks => text.push(token.ch),
+            _ => runs.push((token.ch.to_string(), token.marks.clone())),
         }
     }
     runs

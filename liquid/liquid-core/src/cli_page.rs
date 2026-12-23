@@ -143,6 +143,7 @@ impl<S: Store> Workspace<S> {
         }
         let newer = self.newer_than(&page, &read);
         let covered = newer.is_ok_and(|newer| newer.is_empty());
+        let removed = self.values_removed(&page, &passages, &hidden).unwrap_or(0);
         let edit = Mutation::EditPage {
             page,
             read,
@@ -151,6 +152,10 @@ impl<S: Store> Workspace<S> {
         };
         let applied = self.write_as(call, edit)?;
         let mut done = answer(&applied);
+        if removed > 0 {
+            let values = if removed == 1 { "value" } else { "values" };
+            done["removed"] = json!(format!("{removed} calculated {values}"));
+        }
         if done.get("proposal").is_some() {
             return Ok(done);
         }

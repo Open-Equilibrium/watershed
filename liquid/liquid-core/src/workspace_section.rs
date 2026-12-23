@@ -7,7 +7,7 @@ use crate::order::Order;
 use crate::section::{self, Gap, SectionEdit};
 use crate::section_value;
 use crate::store::Store;
-use crate::template::Names;
+use crate::value_link;
 use crate::workspace::{Workspace, Written};
 use crate::workspace_page::add_view;
 use crate::{
@@ -179,6 +179,7 @@ impl<S: Store> Workspace<S> {
             let hosted = if own_last { last } else { 0 };
             let hosts = written_lines(groups.get(hosted));
             let moved = if continues && !own_last && !(hosts && last == 0) {
+                value_link::carry(doc, &own, rest.0)?;
                 let spans: Vec<Span> = doc.spans(&own)?.collect();
                 cut(doc, &own, rest.0)?;
                 Some(spans)
@@ -252,7 +253,7 @@ impl<S: Store> Workspace<S> {
                         text
                     }
                 };
-                section::write_spans(doc, spans, rest, &text, &Names::default())?;
+                section::write_spans(doc, spans, rest, &text, None)?;
             } else if own_last && !hosts && !continues {
                 remove(doc, order, &shown)?;
             }
@@ -320,6 +321,7 @@ impl<S: Store> Workspace<S> {
                         marks: vec![TextMark::Value {
                             formula: formula.clone(),
                             shown,
+                            id: None,
                         }],
                     },
                 )?,

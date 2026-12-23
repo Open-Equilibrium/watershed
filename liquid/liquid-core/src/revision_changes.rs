@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet};
+use std::ops::Range;
 
 use automerge::legacy::{Key, ObjectId, OpId, OpType};
 use automerge::{AutoCommit, ChangeHash, ObjType, Prop, ROOT, ReadDoc, Value};
@@ -6,15 +7,16 @@ use automerge::{AutoCommit, ChangeHash, ObjType, Prop, ROOT, ReadDoc, Value};
 use crate::database::{self, Named};
 use crate::dry_run::{Staged, Staging};
 use crate::model::{self, AREAS, BLOCKS, KIND, NAME, PAGES, SORT, TABLES, TITLE};
+use crate::passage_change::replaced;
 use crate::store::Store;
 use crate::workspace::Workspace;
 use crate::{
     Action, ActionId, BlockId, Cell, Changed, Document, Error, FieldId, Mutation, Operation,
-    PageId, Passage, ProposalId, RowId, patch, values,
+    PageId, ProposalId, RowId, patch, values,
 };
 
-const LIMIT: usize = 300;
-const CONTEXT: usize = 40;
+pub(crate) const LIMIT: usize = 300;
+pub(crate) const CONTEXT: usize = 40;
 const SKIP: &[&str] = &[
     "sort",
     "deleted",
@@ -31,6 +33,8 @@ pub struct ObjectChange {
     pub name: String,
     pub before: Option<String>,
     pub after: Option<String>,
+    pub values_before: Vec<Range<usize>>,
+    pub values_after: Vec<Range<usize>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -395,50 +399,6 @@ fn named_by((table, field, row): &NameKey) -> Named<'_> {
     }
 }
 
-fn seen(ch: char) -> String {
-    match ch {
-        '\n' => "↵".into(),
-        ' ' => "␣".into(),
-        '\t' => "⇥".into(),
-        '\u{a0}' => "⍽".into(),
-        ch if ch.is_whitespace() => ch.escape_unicode().to_string(),
-        ch => ch.into(),
-    }
-}
-
-fn replaced(passage: &Passage) -> ObjectChange {
-    let (old, new) = (passage.old.as_str(), passage.new.as_str());
-    let spaces = old.split_whitespace().eq(new.split_whitespace());
-    let same = old.chars().zip(new.chars());
-    let same = same.take_while(|(old, new)| old == new).count();
-    let skipped = if same < LIMIT / 2 { 0 } else { same - CONTEXT };
-    let text = |text: &str, skipped: usize, spaces: bool| {
-        if text.is_empty() || !spaces && text.trim().is_empty() {
-            return None;
-        }
-        let rest = text.chars().skip(skipped);
-        let blank = rest.clone().take(CONTEXT).all(char::is_whitespace);
-        let shown: String = match blank || spaces {
-            true => rest.map(seen).collect(),
-            false => rest.collect(),
-        };
-        let lead = if skipped > 0 { "…" } else { "" };
-        Some(format!("{lead}{}", clip(shown)))
-    };
-    let both = |skipped, spaces| (text(old, skipped, spaces), text(new, skipped, spaces));
-    let (mut before, mut after) = both(skipped, spaces);
-    if before == after {
-        (before, after) = both(same.saturating_sub(CONTEXT), true);
-    }
-    let shown = after.as_ref().or(before.as_ref()).cloned();
-    ObjectChange {
-        kind: "Text".into(),
-        name: shown.unwrap_or_default().chars().take(60).collect(),
-        before,
-        after,
-    }
-}
-
 #[derive(Default)]
 struct Compared {
     changes: Vec<(Option<Shown>, Option<Shown>)>,
@@ -459,6 +419,8 @@ fn shown(compared: Compared) -> Vec<ObjectChange> {
                     .unwrap_or_default(),
                 after: after.map(|after| clip(after.since(before.as_ref()))),
                 before: before.map(|before| clip(before.text)),
+                values_before: Vec::new(),
+                values_after: Vec::new(),
             }
         })
         .collect()

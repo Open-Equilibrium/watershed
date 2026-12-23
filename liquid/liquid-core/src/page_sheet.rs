@@ -1,5 +1,6 @@
 use std::ops::Range;
 
+use crate::markdown::Line;
 use crate::page_edit::{PassageError, named, refused};
 use crate::text_diff::{Op, ops};
 use crate::{BlockKind, Error, Paragraph, View};
@@ -15,7 +16,7 @@ pub(crate) struct Change {
 pub(crate) struct Sheet {
     pub(crate) view: Option<View>,
     pub(crate) paragraphs: Vec<Paragraph>,
-    pub(crate) stored: Vec<Paragraph>,
+    pub(crate) lines: Vec<Line>,
     pub(crate) read: Option<String>,
     pub(crate) text: String,
     pub(crate) changes: Vec<Change>,
@@ -26,23 +27,6 @@ pub(crate) struct Sheet {
 pub(crate) struct Kept(Vec<(Range<usize>, usize)>);
 
 impl Kept {
-    pub(crate) fn piece(&self, at: &Range<usize>) -> Option<usize> {
-        let piece = self.0.partition_point(|(was, _)| was.start <= at.start);
-        let piece = piece.checked_sub(1)?;
-        (at.end <= self.0[piece].0.end).then_some(piece)
-    }
-
-    pub(crate) fn forward(&self, at: &Range<usize>) -> Option<Range<usize>> {
-        let (was, now) = &self.0[self.piece(at)?];
-        Some(at.start - was.start + now..at.end - was.start + now)
-    }
-
-    pub(crate) fn meets(&self, at: &Range<usize>) -> bool {
-        let next = self.0.partition_point(|(was, _)| was.end <= at.start);
-        let next = self.0.get(next);
-        next.is_some_and(|(was, _)| was.start < at.end)
-    }
-
     pub(crate) fn back(&self, at: usize) -> Option<usize> {
         let next = self.0.partition_point(|(_, now)| *now <= at);
         let (was, now) = &self.0[next.checked_sub(1)?];
@@ -59,7 +43,7 @@ impl Sheet {
         Self {
             view: None,
             paragraphs: Vec::new(),
-            stored: Vec::new(),
+            lines: Vec::new(),
             read: Some(String::new()),
             text: String::new(),
             changes: Vec::new(),
@@ -123,11 +107,6 @@ impl Sheet {
         let whole =
             |given: &Range<usize>| given.start <= text.start.min(start) && text.end <= given.end;
         self.given.iter().any(whole)
-    }
-
-    pub(crate) fn gives(&self, at: &Range<usize>) -> bool {
-        let meets = |given: &Range<usize>| given.start < at.end && at.start < given.end;
-        self.given.iter().any(meets)
     }
 
     fn change(&mut self, hunks: &[(Range<usize>, usize)]) {
@@ -203,15 +182,6 @@ impl Sheet {
         let above = start == 0 || self.text[..start].ends_with('\n');
         let below = now.end == self.text.len() || self.text[now.end..].starts_with('\n');
         (above && below).then_some(now)
-    }
-
-    pub(crate) fn is_new(&self, at: &Range<usize>) -> bool {
-        let next = self
-            .changes
-            .partition_point(|change| change.now.end <= at.start);
-        let next = self.changes[next..].iter();
-        let mut next = next.take_while(|change| change.now.start < at.end);
-        next.any(|change| !change.now.is_empty())
     }
 }
 

@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::markdown::{self, Item, Line};
 use crate::role::Scope;
 use crate::store::Store;
+use crate::value_link::linked;
 use crate::workspace::{Loaded, Workspace, Written};
 use crate::{
     AreaId, BlockId, BlockKind, Cell, Changed, Created, Document, Error, FieldKind, Layout, Media,
@@ -407,6 +408,12 @@ impl<S: Store> Workspace<S> {
             let mut left_out = Vec::new();
             let mut items = w.row_items(page, by, &mut None)?;
             items.extend(w.page_items(page, by, &mut left_out)?);
+            let mut ids = w.value_ids(page)?.into_iter();
+            let items = items.into_iter().map(|item| match item {
+                Item::Line(line) => Item::Line(linked(line, &mut ids)),
+                item => item,
+            });
+            let items: Vec<Item> = items.collect();
             let text = markdown::write(Some(&title), &items, &|url| url.to_string());
             Ok((text, left_out))
         })

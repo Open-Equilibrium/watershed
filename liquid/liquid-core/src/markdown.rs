@@ -2,7 +2,8 @@ use std::ops::Range;
 
 use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 
-use crate::section::MAX_INDENT;
+use crate::section::{MAX_INDENT, VALUE};
+use crate::value_link::{VALUE_LINK, id_in};
 use crate::{TextMark, TextStyle};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -79,6 +80,47 @@ pub fn images(text: &str) -> Vec<String> {
 }
 
 #[derive(Default)]
+struct Named {
+    marks: Vec<TextMark>,
+    url: String,
+    inside: usize,
+    seen: bool,
+}
+
+impl Named {
+    fn take(&mut self, event: &Event) -> bool {
+        match event {
+            Event::Start(tag) => {
+                self.inside += 1;
+                if let Some(mark) = mark_of(tag)
+                    && !self.seen
+                    && !self.marks.contains(&mark)
+                {
+                    self.marks.push(mark);
+                }
+            }
+            Event::End(_) if self.inside == 0 => return true,
+            Event::End(_) => self.inside -= 1,
+            Event::Code(_) if !self.seen => {
+                self.marks.push(TextMark::Code);
+                self.seen = true;
+            }
+            _ => self.seen = true,
+        }
+        false
+    }
+}
+
+fn mark_of(tag: &Tag) -> Option<TextMark> {
+    match tag {
+        Tag::Emphasis => Some(TextMark::Italic),
+        Tag::Strong => Some(TextMark::Bold),
+        Tag::Strikethrough => Some(TextMark::Strike),
+        _ => None,
+    }
+}
+
+#[derive(Default)]
 pub(crate) struct Reader {
     pasted: bool,
     literal: bool,
@@ -100,6 +142,7 @@ pub(crate) struct Reader {
     cell: Option<String>,
     code: Option<(String, String)>,
     image: Option<(String, String, Range<usize>)>,
+    named: Option<Named>,
     tasks: Vec<usize>,
 }
 
@@ -121,7 +164,32 @@ impl Reader {
             }
             return;
         }
-        read(self, body, event, range);
+        if let Some(named) = &mut self.named {
+            if named.take(&event)
+                && let Some(Named { mut marks, url, .. }) = self.named.take()
+            {
+                marks.push(TextMark::Link(url));
+                let outside = std::mem::replace(&mut self.marks, marks);
+                self.push(VALUE, None);
+                self.marks = outside;
+            }
+            return;
+        }
+        match &event {
+            Event::Start(Tag::Link { dest_url, .. })
+                if self.placed
+                    && dest_url.starts_with(VALUE_LINK)
+                    && self.cell.is_none()
+                    && self.image.is_none() =>
+            {
+                self.named = Some(Named {
+                    marks: self.marks.clone(),
+                    url: dest_url.to_string(),
+                    ..Named::default()
+                });
+            }
+            _ => read(self, body, event, range),
+        }
     }
 
     fn style(&self) -> TextStyle {
@@ -135,8 +203,9 @@ impl Reader {
     }
 
     fn depth(&self) -> u8 {
+        let deepest = if self.placed { u8::MAX } else { MAX_INDENT };
         let nested = self.lists.len().saturating_sub(1);
-        u8::try_from(nested).map_or(MAX_INDENT, |level| level.min(MAX_INDENT))
+        u8::try_from(nested).map_or(deepest, |level| level.min(deepest))
     }
 
     fn open(&mut self) {
@@ -209,6 +278,7 @@ impl Reader {
         }
         let mut marks = self.marks.clone();
         marks.extend(extra);
+        marks.retain(|mark| self.placed || id_in(mark).is_none());
         let line = self.line.as_mut().expect("an open line");
         match line.runs.last_mut() {
             Some((last, same)) if *same == marks => last.push_str(text),
@@ -255,13 +325,6 @@ impl Placed {
         let inside = text.checked_sub(part.text.start)?;
         (part.at.len() == part.text.len()).then_some(part.at.start + inside)
     }
-
-    pub(crate) fn text_from(&self, source: usize) -> Option<usize> {
-        let next = self.parts.partition_point(|part| part.at.end <= source);
-        let part = self.parts.get(next)?;
-        let inside = source.checked_sub(part.at.start)?;
-        (part.at.len() == part.text.len()).then_some(part.text.start + inside)
-    }
 }
 
 pub(crate) fn text_items(text: &str) -> Vec<Placed> {
@@ -269,7 +332,7 @@ pub(crate) fn text_items(text: &str) -> Vec<Placed> {
         placed: true,
         ..Reader::default()
     };
-    let Reader { items, spans, .. } = read_exact(text, reader);
+    let Reader { items, spans, .. } = read_from(text, 0, reader);
     let items = items.into_iter().zip(spans);
     let items = items.map(|(item, (at, mut parts))| {
         let item = without_image(item);
@@ -278,6 +341,10 @@ pub(crate) fn text_items(text: &str) -> Vec<Placed> {
             for part in &mut parts {
                 let shown = &shown[part.text.clone()];
                 let source = &text[part.at.clone()];
+                if shown == VALUE && source.len() > VALUE.len() {
+                    part.at.end = part.at.start + VALUE.len();
+                    continue;
+                }
                 let inside = source.find(shown).or_else(|| code_inside(source, shown));
                 if let Some(start) = inside.map(|start| part.at.start + start) {
                     part.at = start..start + shown.len();
@@ -363,19 +430,16 @@ pub fn chat_task_markers(text: &str) -> Vec<usize> {
     markers
 }
 
-fn read_all(text: &str, reader: Reader) -> Reader {
-    read_exact(&text.replace("\r\n", "\n"), reader)
+fn read_all(text: &str, mut reader: Reader) -> Reader {
+    let text = text.replace("\r\n", "\n");
+    let start = front_matter(&text).unwrap_or(0);
+    if start > 0 {
+        reader.raw(&text[..start]);
+    }
+    read_from(&text, start, reader)
 }
 
-fn read_exact(text: &str, mut reader: Reader) -> Reader {
-    let start = match front_matter(text) {
-        Some(end) => {
-            reader.at = 0..end;
-            reader.raw(&text[..end]);
-            end
-        }
-        None => 0,
-    };
+fn read_from(text: &str, start: usize, mut reader: Reader) -> Reader {
     let body = &text[start..];
     for (event, range) in Parser::new_ext(body, options()).into_offset_iter() {
         reader.at = start + range.start..start + range.end;
@@ -530,9 +594,7 @@ fn start(reader: &mut Reader, body: &str, tag: Tag, range: Range<usize>) {
             }
         }
         Tag::TableCell => reader.cell = Some(String::new()),
-        Tag::Emphasis => reader.marks.push(TextMark::Italic),
-        Tag::Strong => reader.marks.push(TextMark::Bold),
-        Tag::Strikethrough => reader.marks.push(TextMark::Strike),
+        Tag::Emphasis | Tag::Strong | Tag::Strikethrough => reader.marks.extend(mark_of(&tag)),
         Tag::Link { dest_url, .. } => reader.marks.push(TextMark::Link(dest_url.to_string())),
         Tag::Image { dest_url, .. } => {
             reader.image = Some((dest_url.to_string(), String::new(), range));

@@ -995,10 +995,12 @@ fn a_section_value_stored_as_marked_text_opens_as_one_character_per_value() {
         vec![crate::TextMark::Value {
             formula: "1284.5".into(),
             shown: "1284.5".into(),
+            id: None,
         }],
         vec![crate::TextMark::Value {
             formula: "3".into(),
             shown: "3".into(),
+            id: None,
         }],
     ];
     let mut opened = Workspace::open(legacy).unwrap();

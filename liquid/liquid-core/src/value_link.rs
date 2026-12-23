@@ -1,0 +1,269 @@
+use std::collections::HashMap;
+
+use automerge::{AutoCommit, ObjId, ReadDoc};
+use sha2::{Digest, Sha256};
+
+use crate::markdown::Line;
+use crate::page_edit::refused;
+use crate::page_lines::{Laid, line};
+use crate::page_sheet::Sheet;
+use crate::section::{self, VALUE, ValueRun, shown_text};
+use crate::section_value::{EMPTY, MAX_VALUES};
+use crate::{BlockId, Error, Paragraph, TextMark, model};
+
+pub(crate) const VALUE_LINK: &str = "liquid://value/";
+
+const LETTERS: &[u8; 32] = b"abcdefghijkmnpqrstuvwxyz23456789";
+const LENGTH: usize = 10;
+
+struct Named {
+    run: ValueRun,
+    own: String,
+}
+
+fn short(text: &str) -> String {
+    let hash = Sha256::digest(text);
+    let letters = hash.iter().take(LENGTH);
+    let letters = letters.map(|byte| char::from(LETTERS[usize::from(byte % 32)]));
+    letters.collect()
+}
+
+fn own_id(doc: &AutoCommit, text: &ObjId, at: usize) -> Result<String, Error> {
+    let (_, element) = doc.get(text, at)?.ok_or(Error::OutOfRange)?;
+    Ok(short(&element.to_string()))
+}
+
+fn values_from(doc: &AutoCommit, text: &ObjId, from: usize) -> Result<Vec<Named>, Error> {
+    let runs = section::value_runs(doc, text)?;
+    if runs.is_empty() {
+        return Ok(Vec::new());
+    }
+    let units: Vec<u16> = doc.text(text)?.encode_utf16().collect();
+    let sign = VALUE.encode_utf16().next();
+    let is_value =
+        |at: &usize| units.get(*at).copied() == sign && section::marker(doc, text, *at).is_none();
+    let mut found = Vec::new();
+    for run in runs {
+        for at in (run.start.max(from)..run.end).filter(is_value) {
+            found.push(Named {
+                own: own_id(doc, text, at)?,
+                run: ValueRun {
+                    start: at,
+                    end: at + 1,
+                    ..run.clone()
+                },
+            });
+        }
+    }
+    Ok(found)
+}
+
+pub(crate) fn ids_of(doc: &AutoCommit, sections: &[BlockId]) -> Result<Vec<String>, Error> {
+    let mut found = Vec::new();
+    let mut claims: HashMap<String, usize> = HashMap::new();
+    for block in sections {
+        let Some(text) = model::section_object(doc, block.as_str()) else {
+            continue;
+        };
+        let mut units = 0..doc.length(&text);
+        let Some(first) = units.find(|at| section::marker(doc, &text, *at).is_some()) else {
+            continue;
+        };
+        for Named { run, own } in values_from(doc, &text, first)? {
+            let claim = run.id.unwrap_or_else(|| own.clone());
+            *claims.entry(claim.clone()).or_default() += 1;
+            found.push((claim, own));
+        }
+    }
+    let ids = found.into_iter().map(|(claim, own)| match claims[&claim] {
+        1 => claim,
+        _ => short(&own),
+    });
+    Ok(ids.collect())
+}
+
+pub(crate) fn carry(doc: &mut AutoCommit, text: &ObjId, from: usize) -> Result<(), Error> {
+    for Named { mut run, own } in values_from(doc, text, from)? {
+        if run.id.is_none() {
+            run.id = Some(own);
+            let shown = run.stored.clone();
+            section::set_value(doc, text, &run, &shown)?;
+        }
+    }
+    Ok(())
+}
+
+type Runs = Vec<(String, Vec<TextMark>)>;
+
+pub(crate) fn id_in(mark: &TextMark) -> Option<&str> {
+    match mark {
+        TextMark::Link(url) => url.strip_prefix(VALUE_LINK),
+        _ => None,
+    }
+}
+
+fn is_value(mark: &TextMark) -> bool {
+    matches!(mark, TextMark::Value { .. })
+}
+
+fn is_link(mark: &TextMark) -> bool {
+    matches!(mark, TextMark::Link(_))
+}
+
+pub(crate) fn linked(line: Line, ids: &mut impl Iterator<Item = String>) -> Line {
+    let mut runs: Runs = Vec::new();
+    for (text, mut marks) in line.runs {
+        marks.retain(|mark| id_in(mark).is_none());
+        let Some(value) = marks.iter().position(is_value) else {
+            runs.push((text, marks));
+            continue;
+        };
+        let value = marks.remove(value);
+        for ch in text.chars() {
+            let id = ids.by_ref().take(usize::from(VALUE.starts_with(ch))).next();
+            let mut marks = marks.clone();
+            if let (Some(id), TextMark::Value { formula, .. }) = (id, &value) {
+                let shown = shown_text(VALUE, std::slice::from_ref(&value));
+                let shown = shown.replace(['\n', '\r'], " ");
+                let shown = Some(shown).filter(|shown| !shown.trim().is_empty());
+                marks.retain(|mark| !is_link(mark));
+                marks.push(TextMark::Link(format!("{VALUE_LINK}{id}")));
+                marks.push(TextMark::Value {
+                    formula: formula.clone(),
+                    shown: shown.unwrap_or_else(|| EMPTY.into()),
+                    id: None,
+                });
+            }
+            match runs.last_mut() {
+                Some((text, same)) if *same == marks => text.push(ch),
+                _ => runs.push((ch.into(), marks)),
+            }
+        }
+    }
+    Line { runs, ..line }
+}
+
+pub(crate) fn as_shown(text: &str) -> Vec<(char, bool)> {
+    let mut shown: Vec<(char, bool)> = Vec::new();
+    let mut rest = text;
+    let address = format!("]({VALUE_LINK}");
+    while let Some((before, after)) = rest.split_once(address.as_str())
+        && let Some((_, below)) = after.split_once(')')
+    {
+        shown.extend(before.chars().map(|ch| (ch, false)));
+        let opens = |at: &usize| shown[*at].0 == '[' && (*at == 0 || shown[at - 1].0 != '\\');
+        let open = (0..shown.len()).rev().find(opens);
+        let from = open.unwrap_or(shown.len() - before.chars().count());
+        for (_, value) in &mut shown[from..] {
+            *value = true;
+        }
+        if open.is_some() {
+            shown.remove(from);
+        }
+        rest = below;
+    }
+    shown.extend(rest.chars().map(|ch| (ch, false)));
+    shown
+}
+
+fn ids_in(line: &Line) -> impl Iterator<Item = &str> {
+    let marks = line.runs.iter().flat_map(|(_, marks)| marks);
+    marks.filter_map(id_in)
+}
+
+#[derive(Default)]
+pub(crate) struct Values(HashMap<String, Vec<TextMark>>);
+
+impl Values {
+    pub(crate) fn add(
+        &mut self,
+        paragraphs: &[Paragraph],
+        ids: &mut impl Iterator<Item = String>,
+    ) -> Vec<String> {
+        let runs = paragraphs.iter().flat_map(|paragraph| &paragraph.runs);
+        let runs = runs.filter(|run| run.marks.iter().any(is_value));
+        let values = runs.flat_map(|run| run.text.matches(VALUE).map(|_| &run.marks));
+        let known = values.zip(ids).map(|(marks, id)| {
+            let kept = marks.iter().filter(|mark| is_value(mark) || is_link(mark));
+            let mut kept: Vec<TextMark> = kept.cloned().collect();
+            for mark in &mut kept {
+                if let TextMark::Value { id: named, .. } = mark {
+                    *named = Some(id.clone());
+                }
+            }
+            self.0.insert(id.clone(), kept);
+            id
+        });
+        known.collect()
+    }
+
+    pub(crate) fn stored(&self, runs: Runs) -> Runs {
+        let runs = runs.into_iter().map(|(text, mut marks)| {
+            if let Some(kept) = marks.iter().find_map(id_in).and_then(|id| self.0.get(id)) {
+                let kept = kept.clone();
+                marks.retain(|mark| !is_link(mark));
+                marks.extend(kept);
+            }
+            (text, marks)
+        });
+        runs.collect()
+    }
+
+    fn mentions(&self, text: &str) -> usize {
+        let after = text.split(VALUE_LINK).skip(1);
+        let id = |rest: &&str| {
+            let end = rest.find(|ch: char| !ch.is_ascii_alphanumeric());
+            self.0.contains_key(&rest[..end.unwrap_or(rest.len())])
+        };
+        after.filter(id).count()
+    }
+
+    pub(crate) fn check(&self, laid: &[Laid], sheets: &[Sheet]) -> Result<(), Error> {
+        let mut standing: HashMap<&str, usize> = HashMap::new();
+        let still = sheets.iter().filter(|sheet| sheet.passages.is_empty());
+        let still = still.flat_map(|sheet| &sheet.lines);
+        let after = laid.iter().flat_map(|laid| laid.after.iter());
+        for id in still.chain(after.filter_map(line)).flat_map(ids_in) {
+            if !self.0.contains_key(id) {
+                return refused(&format!(
+                    "This Page holds no calculated value “{id}”. Read the Page again."
+                ));
+            }
+            *standing.entry(id).or_default() += 1;
+        }
+        if standing.values().any(|count| *count > 1) {
+            return refused(
+                "The link of a calculated value stands for that one value, so it can stand in \
+                 the Page only once.",
+            );
+        }
+        for sheet in sheets.iter().filter(|sheet| !sheet.passages.is_empty()) {
+            let before: usize = sheet.lines.iter().map(|line| ids_in(line).count()).sum();
+            let laid = laid.iter().find(|laid| std::ptr::eq(laid.sheet, sheet));
+            let after = laid.into_iter().flat_map(|laid| laid.after.iter());
+            let after: usize = after
+                .filter_map(line)
+                .map(|line| ids_in(line).count())
+                .sum();
+            let read = self.mentions(sheet.read.as_deref().unwrap_or_default());
+            if self.mentions(&sheet.text) + before > read + after {
+                return refused(
+                    "A calculated value stands only in plain text, not in code, a formula, an \
+                     image or a table.",
+                );
+            }
+            if after > MAX_VALUES.max(before) {
+                return Err(Error::TooLarge);
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn removed(&self, sheets: &[Sheet]) -> usize {
+        let gone = |id: &&String| {
+            let link = format!("{VALUE_LINK}{id}");
+            !sheets.iter().any(|sheet| sheet.text.contains(&link))
+        };
+        self.0.keys().filter(gone).count()
+    }
+}

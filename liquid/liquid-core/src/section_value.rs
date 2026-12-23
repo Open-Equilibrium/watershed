@@ -8,12 +8,13 @@ use crate::model;
 use crate::order::Order;
 use crate::section::{self, ValueRun};
 use crate::store::{Store, Write};
+use crate::value_link;
 use crate::workspace::{Workspace, Written};
 use crate::workspace_index::unindexed;
 use crate::{BlockId, BlockKind, Changed, Document, Error, Found, IndexWrite, PageId, Paragraph};
 
 pub(crate) const REGISTRY: &str = "section-values";
-const EMPTY: &str = "–";
+pub(crate) const EMPTY: &str = "–";
 pub(crate) const HIDDEN: &str = "hidden";
 const NO_READS: &str = "-";
 pub(crate) const MAX_VALUES: usize = 200;
@@ -100,6 +101,13 @@ impl<S: Store> Workspace<S> {
             hidden.then(|| HIDDEN.to_owned())
         });
         Ok(paragraphs)
+    }
+
+    pub(crate) fn value_ids(&mut self, page: &PageId) -> Result<Vec<String>, Error> {
+        let views = self.views(page, 0, usize::MAX)?.into_iter();
+        let sections = views.filter(|view| view.kind == BlockKind::Section);
+        let sections: Vec<BlockId> = sections.map(|view| view.block).collect();
+        value_link::ids_of(self.page_doc(page)?, &sections)
     }
 
     fn known(&mut self) -> Result<Vec<Known>, Error> {

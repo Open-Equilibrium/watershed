@@ -7,9 +7,9 @@ use crate::markdown::{self, Item, Line};
 use crate::order::Order;
 use crate::page_lines::Laid;
 use crate::page_sheet::{MANY, Sheet, place_of, places_of};
-use crate::page_values;
 use crate::section::{self, SectionEdit};
 use crate::store::Store;
+use crate::value_link::{Values, linked};
 use crate::workspace::Written;
 use crate::{
     ActionId, BlockId, BlockKind, Changed, Document, Error, Mutation, PageId, Paragraph, TextMark,
@@ -81,7 +81,13 @@ impl Newer {
 
 fn typed_in(paragraphs: Option<Vec<Paragraph>>) -> Vec<Paragraph> {
     let mut paragraphs = paragraphs.unwrap_or_default();
-    section::show_values(&mut paragraphs, |_| Some(String::new()));
+    let runs = paragraphs.iter_mut().flat_map(|known| &mut known.runs);
+    for mark in runs.flat_map(|run| &mut run.marks) {
+        if let TextMark::Value { shown, id, .. } = mark {
+            shown.clear();
+            *id = None;
+        }
+    }
     paragraphs
 }
 
@@ -247,13 +253,20 @@ impl<S: Store> Workspace<S> {
         Ok(newer)
     }
 
-    fn sheet(&mut self, page: &PageId, view: View, hidden: &[String]) -> Result<Sheet, Error> {
-        let (mut paragraphs, mut stored) = (Vec::new(), Vec::new());
+    fn sheet(
+        &mut self,
+        page: &PageId,
+        view: View,
+        hidden: &[String],
+        (values, ids): (&mut Values, &mut impl Iterator<Item = String>),
+    ) -> Result<Sheet, Error> {
+        let (mut paragraphs, mut lines) = (Vec::new(), Vec::new());
         let item = match view.kind {
             BlockKind::Section => {
-                stored = self.section(page, &view.block)?.unwrap_or_default();
-                paragraphs = self.legible_section(page, &view.block, hidden)?;
-                let lines: Vec<Line> = paragraphs.iter().cloned().map(line_of).collect();
+                paragraphs = self.section(page, &view.block)?.unwrap_or_default();
+                let mut ids = values.add(&paragraphs, ids).into_iter();
+                let shown = self.legible_section(page, &view.block, hidden)?.into_iter();
+                lines.extend(shown.map(|known| linked(line_of(known), &mut ids)));
                 Some(markdown::copy(&lines))
             }
             BlockKind::Code => self.code(page, &view.block)?.map(|code| {
@@ -272,7 +285,7 @@ impl<S: Store> Workspace<S> {
         Ok(Sheet {
             view: Some(view),
             paragraphs,
-            stored,
+            lines,
             text: read.clone().unwrap_or_default(),
             read,
             changes: Vec::new(),
@@ -281,9 +294,18 @@ impl<S: Store> Workspace<S> {
         })
     }
 
-    pub(crate) fn sheets(&mut self, page: &PageId, hidden: &[String]) -> Result<Vec<Sheet>, Error> {
-        let views = self.views(page, 0, usize::MAX)?.into_iter();
-        views.map(|view| self.sheet(page, view, hidden)).collect()
+    pub(crate) fn sheets(
+        &mut self,
+        page: &PageId,
+        hidden: &[String],
+    ) -> Result<(Vec<Sheet>, Values), Error> {
+        let mut ids = self.value_ids(page)?.into_iter();
+        let mut values = Values::default();
+        let mut sheets = Vec::new();
+        for view in self.views(page, 0, usize::MAX)? {
+            sheets.push(self.sheet(page, view, hidden, (&mut values, &mut ids))?);
+        }
+        Ok((sheets, values))
     }
 
     pub(crate) fn page_version(&mut self, page: &PageId) -> Result<Option<ActionId>, Error> {
@@ -306,7 +328,30 @@ impl<S: Store> Workspace<S> {
             return Err(Error::TooMany);
         }
         let newer = self.newer_than(page, read)?;
-        let mut sheets = self.sheets(page, hidden)?;
+        let (sheets, values) = self.sheets_with(page, passages, hidden)?;
+        self.write_sheets(page, &sheets, &values, &newer)
+    }
+
+    pub(crate) fn values_removed(
+        &mut self,
+        page: &PageId,
+        passages: &[Passage],
+        hidden: &[String],
+    ) -> Result<usize, Error> {
+        if self.value_ids(page)?.is_empty() {
+            return Ok(0);
+        }
+        let (sheets, values) = self.sheets_with(page, passages, hidden)?;
+        Ok(values.removed(&sheets))
+    }
+
+    fn sheets_with(
+        &mut self,
+        page: &PageId,
+        passages: &[Passage],
+        hidden: &[String],
+    ) -> Result<(Vec<Sheet>, Values), Error> {
+        let (mut sheets, values) = self.sheets(page, hidden)?;
         let mut above = markdown::write(Some(&self.title_as_read(page)?), &[], &|url| url.into());
         above.push_str(if self.row_of(page)?.is_some() {
             "\n\0\n\n"
@@ -328,13 +373,14 @@ impl<S: Store> Workspace<S> {
             let (index, at) = place_of(&above, &sheets, &old)?;
             sheets[index].replace(at, &new);
         }
-        self.write_sheets(page, &sheets, &newer)
+        Ok((sheets, values))
     }
 
     fn write_sheets(
         &mut self,
         page: &PageId,
         sheets: &[Sheet],
+        values: &Values,
         newer: &Newer,
     ) -> Result<Written, Error> {
         let changed = sheets.iter().filter(|sheet| !sheet.passages.is_empty());
@@ -347,13 +393,12 @@ impl<S: Store> Workspace<S> {
                 return Err(Error::Passage(PassageError::Newer(passage)));
             }
         }
-        let laid = lines.into_iter().map(Laid::new);
-        let mut laid = laid.collect::<Result<Vec<_>, _>>()?;
-        page_values::move_values(&mut laid)?;
+        let laid = lines.into_iter().map(|sheet| Laid::new(sheet, values));
+        let laid = laid.collect::<Result<Vec<_>, _>>()?;
         if let Some(error) = laid.iter().find_map(|laid| laid.newer(newer)) {
             return Err(Error::Passage(error));
         }
-        page_values::check_values(&laid, &sources)?;
+        values.check(&laid, sheets)?;
         let mut written = Written::views(page);
         for laid in &laid {
             match &laid.sheet.view {
