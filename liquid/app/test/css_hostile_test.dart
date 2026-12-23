@@ -24,7 +24,8 @@ void main() {
   setUpAll(() async => worker = await AppWorker.start());
   tearDownAll(() => worker.stop());
   for (final item in casesIn('$folder/hostile.txt', 'hostile')) {
-    testWidgets('${item.name} is refused or drawn within its bounds', (
+    final end = item.options['end']!;
+    testWidgets('${item.name} ends within its bounds with $end', (
       tester,
     ) async {
       final files = filesOf(item);
@@ -33,17 +34,21 @@ void main() {
       final loaded = await tester.runAsync(
         () => worker.ask({'op': 'load', 'entry': 'app.ts', 'files': files}),
       );
-      if (loaded!['status'] == 'loaded') {
+      Object? refusal = loaded!['status'] == 'loaded' ? null : loaded;
+      if (refusal == null) {
         final page = CasePage(tester, worker, item, 400, dark: false, scale: 1);
         await page.open(files);
-        if (page.refusal == null) await _drawn(tester);
-        if (Platform.environment.containsKey('HOSTILE')) {
-          stdout.writeln('${item.name}: ${watch.elapsed} ${page.refusal}');
-        }
+        refusal = page.refusal;
+        if (refusal == null) await _drawn(tester);
         await page.close();
       }
-      expect(watch.elapsed, lessThan(_most));
-      expect(ProcessInfo.currentRss - before, lessThan(_room));
+      final (spent, grown) = (watch.elapsed, ProcessInfo.currentRss - before);
+      if (Platform.environment.containsKey('HOSTILE')) {
+        stdout.writeln('${item.name}: $spent ${grown >> 20} MB $refusal');
+      }
+      expect(end == 'drawn' ? refusal ?? end : '$refusal', contains(end));
+      expect(spent, lessThan(_most));
+      expect(grown, lessThan(_room));
       expect(tester.takeException(), isNull);
     });
   }
