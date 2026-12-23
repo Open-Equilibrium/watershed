@@ -10,7 +10,9 @@ use super::thread::attach;
 use super::{until, within};
 use crate::backlog;
 use crate::event::{AgentEvent, PendingRequest};
-use crate::harness::there::{Asked, SETUP, Staged, There, WINDOW, act, at, is_hidden};
+use crate::harness::fake_t3::chunk;
+use crate::harness::there::{Asked, SETUP, Staged, TURN, There, WINDOW, act, at, is_hidden};
+use crate::harness::{SUBSCRIBE, run};
 use crate::service::sets::{set_missing, tell_missing};
 use crate::thread::{EarlierItems, Reach, Snapshot, Thread, ThreadActivity, ThreadEvent, Turn};
 use crate::{ChatItem, ItemId};
@@ -196,7 +198,7 @@ impl Client {
             }
         }
         if let Some(page) = finished(&mut self.page, wait).await {
-            self.reach = page.from.map_or(self.reach.clone(), Reach::Item);
+            self.reach = page.from.unwrap_or(self.reach.clone());
             let known = |item: &ChatItem| self.views.iter().any(|view| view.item.id == item.id);
             let unknown = page.items.into_iter().filter(|item| !known(item));
             let read_at = page.sequence;
@@ -271,7 +273,7 @@ impl Client {
             AgentEvent::ItemStarted {
                 turn,
                 item,
-                place: _,
+                place,
                 kind,
                 detail,
                 at_ms,
@@ -292,8 +294,12 @@ impl Client {
                     duration_ms: None,
                     at_ms,
                     attached,
+                    place: Some(place),
                 };
-                self.views.push(View { item, read_at: 0 });
+                let is_later = |view: &View| view.item.place > Some(place);
+                let later = self.views.iter().position(is_later);
+                let at = later.unwrap_or(self.views.len());
+                self.views.insert(at, View { item, read_at: 0 });
             }
             AgentEvent::ItemUpdated {
                 item,
@@ -364,11 +370,11 @@ impl Client {
             activity: self.activity.clone(),
             ..whole.clone()
         });
-        let first = self.views.first().map(|view| view.item.id);
-        let all = &whole.transcript;
-        let from = all.iter().position(|item| Some(item.id) == first);
-        let from = if self.cursor.is_none() { Some(0) } else { from };
-        let all = &all[from.unwrap_or(all.len())..];
+        let start = self.cursor.as_ref().map(|cursor| cursor.parse::<u64>());
+        let start = start.map_or(0, Result::unwrap);
+        let mut all = whole.transcript.iter().zip(1..);
+        let from = all.position(|(item, at)| item.place.unwrap_or(at) >= start);
+        let all = &whole.transcript[from.unwrap_or(whole.transcript.len())..];
         for (shown, item) in now.transcript.iter().zip(all) {
             assert_eq!(shown, item, "{when}");
         }
@@ -390,7 +396,6 @@ fn in_order(mut snapshot: Snapshot) -> Snapshot {
     requests.sort_by(|one, other| one.id.0.cmp(&other.id.0));
     let tasks = &mut snapshot.activity.background;
     tasks.sort_by(|one, other| one.id.cmp(&other.id));
-    snapshot.transcript.sort_by_key(|item| item.turn.0);
     snapshot
 }
 
@@ -420,88 +425,165 @@ async fn assert_same(host: &Host, when: &str) -> Snapshot {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_client_shows_what_t3_holds_whatever_is_told_during_its_reads() {
     for seed in (0..20).chain([181, 188, 238]) {
-        let mut chance = Chance(seed);
-        let mut there = There::new();
-        for _ in 0..1 + chance.below(6) {
-            there.begin();
-            let run = there.runs.len() - 1;
-            for _ in 0..chance.below(5) {
-                match chance.below(4) {
-                    0 => _ = there.command(run, "running"),
-                    1 => _ = there.answer(run),
-                    2 if chance.below(3) == 0 => _ = there.ask(run),
-                    _ => _ = there.command(run, "completed"),
-                }
+        assert_shown(seed, false).await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_client_shows_what_t3_holds_when_its_reads_end_before_the_news() {
+    let seeds = (1_000..1_004).map(|seed| tokio::spawn(assert_shown(seed, true)));
+    for seed in seeds.collect::<Vec<_>>() {
+        seed.await.unwrap();
+    }
+}
+
+async fn let_a_read_end_before_the_news(host: &Host, chance: &mut Chance, client: &mut Client) {
+    let some = chance.below(1_000);
+    host.change(|there| {
+        let mut events = Vec::new();
+        while let Some(id) = there.writing().map(|item| item["id"].clone()) {
+            events.push(there.end(&id, 0));
+        }
+        let oldest = there.runs.iter().position(|run| !is_hidden(run));
+        if let Some(oldest) = oldest {
+            events.extend(there.answer(oldest));
+        }
+        events
+    });
+    host.change(|there| act(there, 8, some));
+    if some.is_multiple_of(3) {
+        client.read_page(host);
+    } else {
+        client.reach = Reach::Start;
+        client.reload(host);
+    }
+    let ended = async {
+        while client.is_waiting() {
+            client.take_answers(host, false).await;
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+    };
+    within("a read without the news", ended).await;
+    host.change(|there| act(there, 8, some));
+}
+
+fn revert_past_the_reach(host: &Host, client: &mut Client) {
+    let named = match client.reach {
+        Reach::Place(place) => place / TURN,
+        _ => return,
+    };
+    loop {
+        let undone = |there: &mut There| there.undo().into_iter().collect();
+        let newest = {
+            let there = host.there.lock().unwrap();
+            there.runs.iter().rposition(|run| !is_hidden(run))
+        };
+        if newest.is_none_or(|run| (run as u64) + 1 < named) {
+            break;
+        }
+        host.change(undone);
+    }
+    host.send(usize::MAX);
+    client.reload(host);
+}
+
+async fn assert_shown(seed: u64, is_aimed: bool) {
+    let mut chance = Chance(seed);
+    let mut there = There::new();
+    for _ in 0..1 + chance.below(6) {
+        there.begin();
+        let run = there.runs.len() - 1;
+        for _ in 0..chance.below(5) {
+            match chance.below(4) {
+                0 => _ = there.command(run, "running"),
+                1 => _ = there.answer(run),
+                2 if chance.below(3) == 0 => _ = there.ask(run),
+                _ => _ = there.command(run, "completed"),
             }
         }
-        let host = Host::attach(there).await;
-        let mut pages = host.hold_pages();
-        let mut waiting: Vec<Asked> = Vec::new();
-        let mut drops = 0;
-        let mut clients = [Client::default(), Client::default()];
-        for client in &mut clients {
-            client.open(&host);
-        }
-        for round in 0..6 {
-            let when = format!("seed {seed}, round {round}");
-            for _ in 0..24 {
-                waiting.extend(std::iter::from_fn(|| pages.try_recv().ok()));
-                let some = chance.below(1_000);
-                let client = &mut clients[some % 2];
-                match chance.below(24) {
-                    0..=7 => host.change(|there| act(there, chance.below(12), some)),
-                    8..=10 => host.send(1 + some % 3),
-                    11 | 12 => client.read_page(&host),
-                    13 | 14 if !waiting.is_empty() => {
-                        let at = some % waiting.len();
-                        host.read(&mut waiting[at]);
-                    }
-                    15 | 16 if !waiting.is_empty() => {
-                        host.answer(waiting.swap_remove(some % waiting.len()));
-                    }
-                    17 | 18 => client.catch_up(&host, some % 6),
-                    19 | 20 => client.take_answers(&host, false).await,
-                    21 if some.is_multiple_of(5) => client.drop_pages(&host),
-                    22 if some.is_multiple_of(5) => client.reload(&host),
-                    23 if some.is_multiple_of(7) && host.there.lock().unwrap().windows > drops => {
-                        drops += 1;
-                        host.fake.drop_connection();
-                    }
-                    _ => tokio::time::sleep(Duration::from_millis(1)).await,
+    }
+    let host = Host::attach(there).await;
+    let mut pages = host.hold_pages();
+    let mut waiting: Vec<Asked> = Vec::new();
+    let mut drops = 0;
+    let mut clients = [Client::default(), Client::default()];
+    if is_aimed {
+        clients[1].reach = Reach::Start;
+    }
+    for client in &mut clients {
+        client.open(&host);
+    }
+    for round in 0..6 {
+        let when = format!("seed {seed}, round {round}");
+        for _ in 0..24 {
+            waiting.extend(std::iter::from_fn(|| pages.try_recv().ok()));
+            let some = chance.below(1_000);
+            let client = &mut clients[some % 2];
+            match chance.below(24) {
+                0..=7 => host.change(|there| act(there, chance.below(12), some)),
+                8..=10 => host.send(1 + some % 3),
+                11 | 12 => client.read_page(&host),
+                13 | 14 if !waiting.is_empty() => {
+                    let at = some % waiting.len();
+                    host.read(&mut waiting[at]);
                 }
+                15 | 16 if !waiting.is_empty() => {
+                    host.answer(waiting.swap_remove(some % waiting.len()));
+                }
+                17 | 18 => client.catch_up(&host, some % 6),
+                19 | 20 => client.take_answers(&host, false).await,
+                21 if some.is_multiple_of(5) => client.drop_pages(&host),
+                22 if some.is_multiple_of(5) => client.reload(&host),
+                23 if some.is_multiple_of(7) && host.there.lock().unwrap().windows > drops => {
+                    drops += 1;
+                    host.fake.drop_connection();
+                }
+                _ => tokio::time::sleep(Duration::from_millis(1)).await,
             }
-            let mut settled = async || {
-                loop {
-                    host.send(usize::MAX);
-                    waiting.extend(std::iter::from_fn(|| pages.try_recv().ok()));
-                    for asked in waiting.drain(..) {
-                        host.answer(asked);
-                    }
-                    let is_settled = {
-                        let there = host.there.lock().unwrap();
-                        there.windows > drops && host.thread.applied() == there.sequence
-                    };
-                    for client in &mut clients {
-                        client.catch_up(&host, usize::MAX);
-                        client.take_answers(&host, false).await;
-                    }
-                    if is_settled && !clients.iter().any(Client::is_waiting) {
-                        break;
-                    }
-                    tokio::time::sleep(Duration::from_millis(1)).await;
-                }
-            };
-            within(&when, settled()).await;
+        }
+        if is_aimed {
             host.there.lock().unwrap().asked = None;
-            within(&when, settled()).await;
-            let whole = assert_same(&host, &when).await;
-            within(&when, settled()).await;
-            for client in &clients {
-                client.assert_true(&whole, &when);
+            waiting.extend(std::iter::from_fn(|| pages.try_recv().ok()));
+            for asked in waiting.drain(..) {
+                host.answer(asked);
             }
-            assert_eq!(host.there.lock().unwrap().windows, drops + 1, "{when}");
-            pages = host.hold_pages();
+            if chance.below(3) == 0 {
+                revert_past_the_reach(&host, &mut clients[0]);
+            } else {
+                let_a_read_end_before_the_news(&host, &mut chance, &mut clients[0]).await;
+            }
         }
+        let mut settled = async || {
+            loop {
+                host.send(usize::MAX);
+                waiting.extend(std::iter::from_fn(|| pages.try_recv().ok()));
+                for asked in waiting.drain(..) {
+                    host.answer(asked);
+                }
+                let is_settled = {
+                    let there = host.there.lock().unwrap();
+                    there.windows > drops && host.thread.applied() == there.sequence
+                };
+                for client in &mut clients {
+                    client.catch_up(&host, usize::MAX);
+                    client.take_answers(&host, false).await;
+                }
+                if is_settled && !clients.iter().any(Client::is_waiting) {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+        };
+        within(&when, settled()).await;
+        host.there.lock().unwrap().asked = None;
+        within(&when, settled()).await;
+        let whole = assert_same(&host, &when).await;
+        within(&when, settled()).await;
+        for client in &clients {
+            client.assert_true(&whole, &when);
+        }
+        assert_eq!(host.there.lock().unwrap().windows, drops + 1, "{when}");
+        pages = host.hold_pages();
     }
 }
 
@@ -514,6 +596,20 @@ fn long(turns: usize, commands: usize) -> There {
         }
     }
     there
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_host_that_is_gone_listens_no_more() {
+    let t3 = Staged::start(long(1, 1)).await;
+    let address = t3.fake.origin.replace("http://", "");
+    tokio::net::TcpStream::connect(&address).await.unwrap();
+    drop(t3);
+    let refused = async {
+        while tokio::net::TcpStream::connect(&address).await.is_ok() {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+    };
+    within("a refused connection", refused).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -583,6 +679,38 @@ async fn what_is_written_while_an_older_message_is_read_belongs_to_it() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn what_was_written_before_an_older_message_was_read_as_ended_is_passed_over() {
+    let mut there = long(1, 0);
+    there.deltas = true;
+    there.answer(0);
+    there.write("one ");
+    there.begin();
+    for _ in 0..WINDOW {
+        there.command(1, "completed");
+    }
+    let t3 = Staged::start(there).await;
+    let mut pages = t3.hold_pages();
+    let thread = attach(&t3.fake).await;
+    let host = Host { t3, thread };
+    let asked = within("the page", pages.recv()).await.unwrap();
+    host.change(|there| {
+        let mut events = there.write("two ");
+        let id = there.writing().unwrap()["id"].clone();
+        events.push(there.end(&id, 0));
+        events
+    });
+    host.there.lock().unwrap().asked = None;
+    host.answer(asked);
+    let older = host.thread.send_once("new", "go on", true);
+    within("the older messages", older).await.unwrap();
+    host.send(usize::MAX);
+    host.settled().await;
+    let whole = host.complete().await.transcript;
+    assert!(whole.iter().any(|item| item.text == "one two "));
+    assert_eq!(host.there.lock().unwrap().windows, 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_page_from_an_old_cursor_hides_nothing_between_it_and_the_window() {
     let mut there = long(2, 0);
     there.deltas = true;
@@ -607,6 +735,8 @@ async fn a_page_from_an_old_cursor_hides_nothing_between_it_and_the_window() {
     host.answer(recall);
     host.settled().await;
     host.tell(|there| there.write("two ")).await;
+    let whole = host.complete().await.transcript;
+    assert!(whole.iter().any(|item| item.text == "one two "));
     assert_eq!(host.there.lock().unwrap().windows, 1);
 }
 
@@ -633,19 +763,44 @@ async fn an_item_only_a_page_brings_is_told_to_everyone_who_holds_its_turn() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn an_older_page_holds_what_a_newer_one_already_brought() {
+    for is_told in [true, false] {
+        let host = Host::open(long(4, 3)).await;
+        let cursor = host.thread.snapshot().earlier.unwrap();
+        let mut pages = host.hold_pages();
+        let read = || {
+            let (thread, cursor) = (host.thread.clone(), cursor.clone());
+            tokio::spawn(async move { thread.earlier(&cursor).await.unwrap().0.items })
+        };
+        let old = read();
+        let mut asked = within("the old page", pages.recv()).await.unwrap();
+        host.read(&mut asked);
+        host.change(|there| vec![there.command(1, "completed")]);
+        let new = read();
+        host.answer(within("the new page", pages.recv()).await.unwrap());
+        let new = within("the new page", new).await.unwrap();
+        if is_told {
+            host.send(1);
+            host.settled().await;
+        }
+        host.answer(asked);
+        let old = within("the old page", old).await.unwrap();
+        let late = |item: &&ChatItem| item.place == Some(2 * TURN + 5);
+        let (told, brought) = (old.iter().find(late), new.iter().find(late));
+        assert!(brought.is_some());
+        assert_eq!(told, brought, "told: {is_told}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_thread_is_read_from_the_item_a_client_names() {
     let host = Host::open(long(8, 3)).await;
     let whole = plain(&host.complete().await.transcript);
     let window = plain(&host.thread.snapshot().transcript);
     let mut lengths = Vec::new();
-    let first = "turn-item:provider:i";
     let reaches = [Reach::Window]
         .into_iter()
-        .chain(
-            (1..=8)
-                .rev()
-                .map(|turn| Reach::Item(format!("{first}{turn}001"))),
-        )
+        .chain((1..=8).rev().map(|turn| Reach::Place(turn * TURN + 1)))
         .chain([Reach::Item("source-1".to_owned()), Reach::Start]);
     for reach in reaches {
         let read = host.thread.snapshot_through(&reach).await.unwrap();
@@ -662,6 +817,177 @@ async fn a_thread_is_read_from_the_item_a_client_names() {
     assert!(lengths.is_sorted());
     assert_eq!(lengths.last(), Some(&whole.len()));
     assert!(lengths[8] < whole.len());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_revert_of_what_a_client_names_does_not_read_the_whole_thread() {
+    let host = Host::open(long(8, 3)).await;
+    let cursor = host.thread.snapshot().earlier.unwrap();
+    let read = host.thread.earlier(&cursor).await.unwrap().0;
+    let named = read.items[0].turn.0;
+    while host.thread.snapshot().turns.len() as u64 >= named {
+        host.tell(|there| there.undo().into_iter().collect()).await;
+    }
+    let whole = plain(&host.complete().await.transcript);
+    let reach = read.from.unwrap();
+    let again = host.thread.snapshot_through(&reach).await.unwrap();
+    assert!(again.earlier.is_some());
+    assert!(again.transcript.len() < whole.len());
+    assert!(whole.ends_with(&plain(&again.transcript)));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_open_message_a_page_brings_first_is_told_with_its_text() {
+    let mut there = long(4, 3);
+    there.deltas = true;
+    let host = Host::open(there).await;
+    let mut other = Client {
+        reach: Reach::Start,
+        ..Client::default()
+    };
+    other.open(&host);
+    other.take_answers(&host, true).await;
+    host.change(|there| there.answer(0));
+    host.change(|there| there.write("one "));
+    host.complete().await;
+    host.change(|there| there.write("two "));
+    host.send(usize::MAX);
+    host.settled().await;
+    other.catch_up(&host, usize::MAX);
+    let whole = in_order(host.complete().await);
+    let written = |item: &ChatItem| item.text == "one two ";
+    assert!(whole.transcript.iter().any(written));
+    other.assert_true(&whole, "told");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_older_prompt_from_a_page_never_replaces_a_newer_one() {
+    for recall_is_first in [true, false] {
+        assert_newer_prompt_stays(recall_is_first).await;
+    }
+}
+
+async fn assert_newer_prompt_stays(recall_is_first: bool) {
+    let t3 = Staged::start(long(4, 3)).await;
+    let mut pages = t3.hold_pages();
+    let thread = attach(&t3.fake).await;
+    let host = Host { t3, thread };
+    let mut recall = within("the first page", pages.recv()).await.unwrap();
+    while !recall.path.contains("cursor=1") {
+        host.answer(recall);
+        recall = within("the next page", pages.recv()).await.unwrap();
+    }
+    host.read(&mut recall);
+    let reading = tokio::spawn({
+        let thread = host.thread.clone();
+        async move { thread.snapshot_through(&Reach::Start).await }
+    });
+    let mut asked = within("a page of the reader", pages.recv()).await.unwrap();
+    while !asked.path.contains("cursor=1") {
+        host.answer(asked);
+        asked = within("a page of the reader", pages.recv()).await.unwrap();
+    }
+    host.read(&mut asked);
+    let mut next = [recall, asked];
+    if !recall_is_first {
+        next.reverse();
+    }
+    host.change(|there| {
+        let mut prompt = there.own().next().unwrap().clone();
+        prompt["text"] = json!("asked anew");
+        vec![there.put(prompt)]
+    });
+    host.send(usize::MAX);
+    let sequence = host.there.lock().unwrap().sequence;
+    until("the prompt".to_owned(), || {
+        host.thread.applied() == sequence
+    })
+    .await;
+    host.there.lock().unwrap().asked = None;
+    let first = || host.thread.snapshot().turns[0].prompt.clone();
+    for asked in next {
+        host.answer(asked);
+        until("a prompt".to_owned(), || !first().is_empty()).await;
+        assert_eq!(first(), "asked anew");
+    }
+    let whole = reading.await.unwrap().unwrap();
+    assert_eq!(whole.turns[0].prompt, "asked anew");
+    assert_eq!(first(), "asked anew");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_broken_page_ends_a_read_and_never_the_thread() {
+    let mut there = long(2, 0);
+    there.deltas = true;
+    there.answer(0);
+    there.write("one ");
+    there.begin();
+    for _ in 0..WINDOW {
+        there.command(2, "completed");
+    }
+    let t3 = Staged::start(there).await;
+    let mut pages = t3.hold_pages();
+    let thread = attach(&t3.fake).await;
+    let host = Host { t3, thread };
+    let recall = within("the first page", pages.recv()).await.unwrap();
+    host.change(|there| there.write("two "));
+    host.send(usize::MAX);
+    let broken = |cursor: Option<&str>| {
+        json!({"snapshotSequence": host.there.lock().unwrap().sequence, "items": [],
+            "hasMoreHistory": true, "nextCursor": cursor})
+    };
+    let reads = |reach: Reach| {
+        let thread = host.thread.clone();
+        tokio::spawn(async move { thread.snapshot_through(&reach).await })
+    };
+    let read = reads(Reach::Start);
+    let asked = within("a page", pages.recv()).await.unwrap();
+    asked.answer.send(broken(None)).unwrap();
+    let error = read.await.unwrap().unwrap_err();
+    assert!(error.contains("cursor"), "{error}");
+    let read = reads(Reach::Start);
+    let circle = async {
+        for next in ["1500", "1400", "1300"].iter().cycle() {
+            let asked = pages.recv().await.unwrap();
+            if asked.answer.send(broken(Some(next))).is_err() || read.is_finished() {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(1)).await;
+            if read.is_finished() {
+                return;
+            }
+        }
+    };
+    within("the end of a circle", circle).await;
+    let error = read.await.unwrap().unwrap_err();
+    assert!(error.contains("same page"), "{error}");
+    host.there.lock().unwrap().asked = None;
+    let _ = recall.answer.send(broken(None));
+    host.settled().await;
+    let written = |item: &ChatItem| item.text == "one two ";
+    let whole = host.complete().await.transcript;
+    assert!(whole.iter().any(written));
+    assert_eq!(host.there.lock().unwrap().windows, 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failed_setup_is_hidden_only_by_a_message_sent_after_the_first() {
+    for (turns, untold, hidden) in [(1, 0, false), (1, 1, false), (2, 0, true)] {
+        let mut there = long(turns, 2 * WINDOW);
+        if untold > 0 {
+            there.runs.push(run("r2", 2, "starting", "m2"));
+        }
+        there.setup = Some(json!({"threadId": "thread-1", "phase": "failed",
+            "startedAt": at(0), "endedAt": null, "stages": [], "sequence": 1, "attemptId": "one"}));
+        let host = Host::attach(there).await;
+        host.fake.received(SETUP, 1).await;
+        let is_hidden = || host.thread.snapshot().activity.setup.is_none();
+        let when = format!("the setup of {turns} and {untold}");
+        until(when, || is_hidden() == hidden).await;
+        let recalled = host.thread.send_once("new", "go on", true);
+        within("the older messages", recalled).await.unwrap();
+        assert_eq!(is_hidden(), hidden);
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -744,6 +1070,38 @@ async fn statistics_count_again_what_changed_while_the_thread_was_read() {
     let ((), first) = tokio::join!(change, calls());
     assert!([12, 13].contains(&first));
     assert_eq!(calls().await, 13);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn statistics_hold_what_was_told_before_they_were_asked_for() {
+    let host = Host::open(long(4, 3)).await;
+    let calls = async || host.thread.statistics().await.unwrap().tools[0].succeeded;
+    let more = |there: &mut There| vec![there.command(0, "completed")];
+    let old = host.there.lock().unwrap().whole();
+    host.tell(more).await;
+    let (unsent, mut wholes) = mpsc::unbounded_channel();
+    host.there.lock().unwrap().held_whole = Some(unsent);
+    let outdated = async {
+        wholes.recv().await.unwrap();
+        let id = host.fake.request_id(SUBSCRIBE);
+        host.fake.answer(chunk(&id, vec![old]));
+    };
+    assert_eq!(tokio::join!(outdated, calls()).1, 13);
+
+    host.tell(more).await;
+    let (unsent, mut wholes) = mpsc::unbounded_channel();
+    host.there.lock().unwrap().held_whole = Some(unsent);
+    let later = async {
+        let first = wholes.recv().await.unwrap();
+        host.tell(more).await;
+        assert_eq!(calls().await, 15);
+        host.fake.answer(first);
+    };
+    let ((), first) = tokio::join!(later, calls());
+    assert!([14, 15].contains(&first));
+    let read = host.there.lock().unwrap().wholes;
+    assert_eq!(calls().await, 15);
+    assert_eq!(host.there.lock().unwrap().wholes, read);
 }
 
 #[tokio::test(flavor = "multi_thread")]

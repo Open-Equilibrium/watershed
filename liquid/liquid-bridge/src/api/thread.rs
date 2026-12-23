@@ -85,6 +85,7 @@ pub struct BridgeQueuedMessage {
 pub struct BridgeTranscriptItem {
     pub item: BridgeItem,
     pub turn: i64,
+    pub place: Option<i64>,
     pub text: String,
 }
 

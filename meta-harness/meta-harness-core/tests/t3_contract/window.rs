@@ -216,7 +216,7 @@ async fn assert_pages_are_the_thread(thread: &remote::Thread) {
     );
     assert_eq!(window.turns, whole.turns);
 
-    let reach = Reach::Item(from_first.unwrap());
+    let reach = from_first.unwrap();
     let again = thread.snapshot_through(&reach).await.unwrap();
     assert!(whole.transcript.ends_with(&again.transcript));
     let read = pages[0].len() + pages[1].len();

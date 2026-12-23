@@ -252,10 +252,18 @@ mod chat {
     #[unsafe(no_mangle)]
     pub extern "C" fn liquid_test_session(port: i64) -> usize {
         let stages = locked(&STAGES);
-        let thread = RUNTIME.block_on(stages[&port].thread());
-        let session = AgentSession::follow(thread.expect("a thread"), "/repo".to_owned());
-        rust_auto_opaque_encode::<_, MoiArc<_>>(session)
-            .sse_encode_raw()
-            .0
+        let stage = stages.get(&port).ok_or("no stage".to_owned());
+        match stage.and_then(|stage| RUNTIME.block_on(stage.thread())) {
+            Ok(thread) => {
+                let session = AgentSession::follow(thread, "/repo".to_owned());
+                rust_auto_opaque_encode::<_, MoiArc<_>>(session)
+                    .sse_encode_raw()
+                    .0
+            }
+            Err(reason) => {
+                keep_for(port, reason.into_bytes());
+                0
+            }
+        }
     }
 }

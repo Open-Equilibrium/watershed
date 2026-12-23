@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{Notify, mpsc};
+use tokio::task::AbortHandle;
 use tokio_tungstenite::accept_async;
 use tokio_tungstenite::tungstenite::Message;
 
@@ -50,6 +51,15 @@ pub struct Fake {
     hung_up: Arc<AtomicUsize>,
     out: mpsc::UnboundedSender<Out>,
     stop: Arc<Notify>,
+    listeners: Listeners,
+}
+
+struct Listeners(Vec<AbortHandle>);
+
+impl Drop for Listeners {
+    fn drop(&mut self) {
+        self.0.iter().for_each(AbortHandle::abort);
+    }
 }
 
 type Pages = dyn Fn(String) -> BoxFuture<'static, Value> + Send + Sync;
@@ -89,12 +99,13 @@ impl Fake {
         let behind = fake.origin.replace("http://", "");
         fake.origin = format!("http://{}", front.local_addr().unwrap());
         let page: Arc<Pages> = Arc::new(page);
-        tokio::spawn(async move {
+        let front = tokio::spawn(async move {
             while let Ok((connection, _)) = front.accept().await {
                 let (behind, page) = (behind.clone(), page.clone());
                 tokio::spawn(async move { serve(connection, behind, &*page).await });
             }
         });
+        fake.listeners.0.push(front.abort_handle());
         fake
     }
 
@@ -110,7 +121,7 @@ impl Fake {
         let stop = Arc::new(Notify::new());
         let (shared, counter, stop_task) = (log.clone(), accepted.clone(), stop.clone());
         let hung_up_task = hung_up.clone();
-        tokio::spawn(async move {
+        let listening = tokio::spawn(async move {
             let mut handle_open = true;
             'connections: loop {
                 let connection = tokio::select! {
@@ -183,6 +194,7 @@ impl Fake {
             hung_up,
             out,
             stop,
+            listeners: Listeners(vec![listening.abort_handle()]),
         }
     }
 

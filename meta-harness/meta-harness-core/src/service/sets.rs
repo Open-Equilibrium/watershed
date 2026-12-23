@@ -621,6 +621,7 @@ pub(crate) fn set_missing(turn: u64) -> ChatItem {
         duration_ms: None,
         at_ms: None,
         attached: Default::default(),
+        place: None,
     }
 }
 

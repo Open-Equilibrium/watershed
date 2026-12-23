@@ -150,6 +150,24 @@ fn the_newest_items_stay_with_the_records_they_name_and_what_must_stay() {
 }
 
 #[test]
+fn the_prompt_of_a_turn_taken_back_is_no_longer_held() {
+    let run = |status| json!({"id": "r1", "status": status, "userMessageId": "m1"});
+    let mut projection = Projection::from_snapshot(json!({"runs": [run("completed")]}));
+    let before = projection.weight();
+    let long = "x".repeat(1_000);
+    projection.say([
+        ("m1".to_owned(), long.clone()),
+        ("other".to_owned(), long.clone()),
+    ]);
+    assert_eq!(projection.prompts()["m1"], long);
+    let held = projection.weight() - before;
+    assert!((1_000..1_100).contains(&held), "{held}");
+    projection.apply(json!({"type": "run.updated", "payload": run("rolled_back")}));
+    assert!(projection.weight() - before < 100);
+    assert!(projection.prompts().contains_key("m1"));
+}
+
+#[test]
 fn a_subagent_keeps_its_prompt_and_result_across_consecutive_omitted_updates() {
     let mut projection = Projection::default();
     let update = |payload| json!({"type": "subagent.updated", "payload": payload});
@@ -186,7 +204,7 @@ fn text_streams_on_after_its_step_has_moved_in_the_list() {
         |projection| {
             let late = json!({"id": "late", "ordinal": 2});
             projection.apply(json!({"type": "turn-item.updated", "payload": late}));
-            assert!(projection.arrange());
+            assert_eq!(projection.turn_items[0]["id"], "late");
         },
     ];
     for (at, moves) in moves.into_iter().enumerate() {

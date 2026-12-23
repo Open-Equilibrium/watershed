@@ -35,7 +35,7 @@ pub struct EarlierItems {
     pub items: Vec<ChatItem>,
     pub cursor: Option<String>,
     pub sequence: u64,
-    pub from: Option<String>,
+    pub from: Option<Reach>,
     pub start: Option<u64>,
 }
 
@@ -44,6 +44,7 @@ pub struct EarlierItems {
 pub enum Reach {
     #[default]
     Window,
+    Place(u64),
     Item(String),
     Start,
 }
@@ -57,7 +58,7 @@ pub(super) struct Edge {
     since: u64,
     missed: u64,
     work: Option<Counted>,
-    recalled: bool,
+    recalled: Option<u64>,
 }
 
 struct Counted {
@@ -134,7 +135,7 @@ impl Edge {
             since: sequence,
             missed: sequence,
             work: None,
-            recalled: false,
+            recalled: None,
         }
     }
 
@@ -143,7 +144,7 @@ impl Edge {
     }
 
     fn is_recalled(&self) -> bool {
-        self.recalled || self.cursor.is_none()
+        self.recalled.is_some() || self.cursor.is_none()
     }
 
     fn is_counted(&self) -> bool {
@@ -152,6 +153,10 @@ impl Edge {
     }
 
     fn count(&mut self, whole: &Projection, sequence: u64) {
+        let counted = self.work.as_ref().map(|work| work.sequence);
+        if counted >= Some(sequence) {
+            return;
+        }
         let mut runs: HashMap<String, Work> = HashMap::new();
         for item in whole.turn_items.iter().filter(|item| self.is_above(item)) {
             if let Some(run) = item["runId"].as_str() {
@@ -215,10 +220,7 @@ pub(super) fn beyond(state: &mut State, event: &Value, sequence: u64) -> Option<
         remembered(state, vec![item.clone()], None);
         return Some(Vec::new());
     }
-    if state.reads.running > 0 {
-        let late = (sequence, item.clone());
-        state.reads.late.insert(id.to_owned(), late);
-    }
+    state.reads.keep(item, sequence);
     Some(news(state, item))
 }
 
@@ -263,8 +265,39 @@ pub(super) fn news(state: &mut State, item: &Value) -> Vec<AgentEvent> {
             at_ms: at(item),
             attached,
         });
+    } else if new && !text_of(item).is_empty() {
+        let delta = text_of(item).into_owned();
+        events.push(AgentEvent::ContentDelta { item: id, delta });
     }
     events
+}
+
+pub(super) fn cursor_of(read: &Value, key: &str) -> Result<Option<String>, String> {
+    if read["hasMoreHistory"] != true {
+        return Ok(None);
+    }
+    let cursor = read[key].as_str().map(str::to_owned);
+    let cursor = cursor.ok_or("T3 names no cursor for the rest of a thread.")?;
+    Ok(Some(cursor))
+}
+
+#[derive(Default)]
+struct Trail {
+    read: usize,
+    marked: String,
+}
+
+impl Trail {
+    fn goes_on(&mut self, cursor: &str) -> Result<(), String> {
+        if self.marked == cursor {
+            return Err("T3 sent the same page of a thread again.".to_owned());
+        }
+        self.read += 1;
+        if self.read.is_power_of_two() {
+            cursor.clone_into(&mut self.marked);
+        }
+        Ok(())
+    }
 }
 
 struct Page {
@@ -284,24 +317,24 @@ async fn page(
     let Value::Array(rows) = read["items"].take() else {
         return Err("T3 sent a page of a thread unexpectedly.".to_owned());
     };
-    let next = read["nextCursor"].as_str().map(str::to_owned);
+    let next = cursor_of(&read, "nextCursor")?;
     if next.as_deref() == Some(cursor) {
         return Err("T3 sent the same page of a thread again.".to_owned());
     }
     Ok(Page {
         sequence: sequence.unwrap_or_default(),
         items: items_of(rows),
-        cursor: next.filter(|_| read["hasMoreHistory"] == true),
+        cursor: next,
     })
 }
 
-fn say(projection: &mut Projection, items: &[Value]) {
-    let prompts = items.iter().filter(|item| item["type"] == "user_message");
+fn say<'a>(projection: &mut Projection, items: impl Iterator<Item = &'a Value>) {
+    let prompts = items.filter(|item| item["type"] == "user_message");
     let said = prompts.filter_map(|item| {
         let id = item["messageId"].as_str()?.to_owned();
         Some((id, item["text"].as_str()?.to_owned()))
     });
-    projection.said.extend(said);
+    projection.say(said);
 }
 
 fn grows(delta: &Value) -> &Value {
@@ -314,10 +347,13 @@ fn grows(delta: &Value) -> &Value {
 pub(super) fn keep_unheld(state: &mut State, delta: &Value, sequence: u64) -> bool {
     let mut held = state.projection.turn_items.iter();
     let item = grows(delta);
-    if state.edge.is_recalled()
-        || state.reads.unheld.len() == MOST_UNHELD
-        || held.any(|held| held["id"] == *item)
-    {
+    if held.any(|held| held["id"] == *item) {
+        return false;
+    }
+    if state.edge.recalled >= Some(sequence) {
+        return true;
+    }
+    if state.edge.is_recalled() || state.reads.unheld.len() == MOST_UNHELD {
         return false;
     }
     state.reads.unheld.push((sequence, delta.clone()));
@@ -336,7 +372,17 @@ fn grow(item: &mut Value, unheld: &[(u64, Value)], sequence: Option<u64>) {
 }
 
 fn hold(state: &mut State, mut items: Vec<Value>, sequence: Option<u64>) {
-    say(&mut state.projection, &items);
+    let newer = |item: &Value| {
+        let late = state
+            .reads
+            .late
+            .get(item["id"].as_str().unwrap_or_default());
+        late.filter(|(late, _)| Some(*late) > sequence)
+    };
+    let shown = items
+        .iter()
+        .map(|item| newer(item).map_or(item, |(_, late)| late));
+    say(&mut state.projection, shown);
     for item in items.iter_mut().filter(|item| is_open(item)) {
         grow(item, &state.reads.unheld, sequence);
     }
@@ -373,12 +419,16 @@ async fn recall(client: &Client, thread: &str, state: &Mutex<State>) -> Result<(
         }
         is_current
     };
+    let mut trail = Trail::default();
+    let mut read = since;
     while let Some(from) = cursor {
+        trail.goes_on(&from)?;
         let page = page(client, thread, &from, Some("conversation")).await?;
         if page.sequence < since {
             return Err(UNSETTLED.to_owned());
         }
         cursor = page.cursor;
+        read = read.max(page.sequence);
         if !hold(page.items, Some(page.sequence)) {
             return Ok(());
         }
@@ -391,9 +441,8 @@ async fn recall(client: &Client, thread: &str, state: &Mutex<State>) -> Result<(
         }
     }
     let state = &mut *lock(state);
-    let edge = &mut state.edge;
-    edge.recalled |= edge.since == since;
-    if edge.recalled {
+    if state.edge.since == since {
+        state.edge.recalled = state.edge.recalled.max(Some(read));
         state.reads.unheld.clear();
     }
     Ok(())
@@ -447,7 +496,9 @@ impl Thread {
                 (since, cursor, state.shows(reach))
             };
             let mut pages = Vec::new();
+            let mut trail = Trail::default();
             while let Some(from) = cursor.take_if(|_| !reached) {
+                trail.goes_on(&from)?;
                 let page = page(&self.client, &self.id, &from, None).await?;
                 reached = page.items.iter().any(|item| is_at(reach, item));
                 cursor.clone_from(&page.cursor);
@@ -508,6 +559,7 @@ impl Thread {
     }
 
     pub async fn statistics(&self) -> Result<crate::Statistics, String> {
+        let asked = self.state().edge.missed;
         loop {
             let since = {
                 let state = self.state();
@@ -518,7 +570,7 @@ impl Thread {
             };
             let (whole, sequence) = self.read_whole().await?;
             let state = &mut *self.state();
-            if state.edge.since == since {
+            if state.edge.since == since && sequence >= asked {
                 state.edge.count(&whole, sequence);
                 return Ok(state.edge.statistics(&state.projection));
             }
@@ -537,15 +589,15 @@ impl State {
     }
 
     fn shows(&self, reach: &Reach) -> bool {
-        let own = self.projection.turn_items.iter();
-        let own = own.filter(|item| !self.edge.is_above(item));
-        *reach == Reach::Window
-            || self
+        match reach {
+            Reach::Window => true,
+            Reach::Place(place) => self.edge.start() <= Some(*place),
+            _ => self
                 .projection
                 .inherited
                 .iter()
-                .chain(own)
-                .any(|item| is_at(reach, item))
+                .any(|item| is_at(reach, item)),
+        }
     }
 
     fn start_of(&self, cursor: &str) -> Option<Start> {
@@ -564,7 +616,19 @@ impl State {
 }
 
 fn is_at(reach: &Reach, item: &Value) -> bool {
-    matches!(reach, Reach::Item(id) if item["id"].as_str() == Some(id))
+    match reach {
+        Reach::Window => true,
+        Reach::Place(place) => !is_own(item) || ordinal(item) <= Some(*place),
+        Reach::Item(id) => item["id"].as_str() == Some(id),
+        Reach::Start => false,
+    }
+}
+
+fn reach_of(item: &Value) -> Option<Reach> {
+    if is_own(item) {
+        return ordinal(item).map(Reach::Place);
+    }
+    item["id"].as_str().map(|id| Reach::Item(id.to_owned()))
 }
 
 fn is_own(item: &Value) -> bool {
@@ -577,9 +641,7 @@ fn lay(state: &mut State, cursor: &str, page: Page) -> (EarlierItems, u64) {
         items: mut rows,
         cursor: next,
     } = page;
-    say(&mut state.projection, &rows);
-    let from = rows.first().and_then(|item| item["id"].as_str());
-    let from = from.map(str::to_owned);
+    let from = rows.first().and_then(reach_of);
     let places = || rows.iter().filter(|item| is_own(item)).filter_map(ordinal);
     let start = state.start_of(cursor).unwrap_or(Start {
         place: places().max().map_or(0, |place| place + 1),
@@ -613,6 +675,12 @@ fn lay(state: &mut State, cursor: &str, page: Page) -> (EarlierItems, u64) {
         let mut others = rows.iter();
         let after = others.position(|other| is_own(other) && ordinal(other) > ordinal(item));
         rows.insert(after.unwrap_or(rows.len()), item.clone());
+    }
+    say(&mut state.projection, rows.iter());
+    if state.reads.running > 1 {
+        for item in rows.iter().filter(|item| is_own(item) && !is_open(item)) {
+            state.reads.keep(item, sequence);
+        }
     }
     remembered(state, open, Some(sequence));
     let is_new = |item: &&Value| {
@@ -652,6 +720,14 @@ fn lay(state: &mut State, cursor: &str, page: Page) -> (EarlierItems, u64) {
 }
 
 impl Reads {
+    fn keep(&mut self, item: &Value, sequence: u64) {
+        let id = item["id"].as_str().unwrap_or_default();
+        let known = self.late.get(id).map(|(known, _)| *known);
+        if self.running > 0 && known < Some(sequence) {
+            self.late.insert(id.to_owned(), (sequence, item.clone()));
+        }
+    }
+
     fn pass(&mut self, items: &[Value]) {
         for item in items {
             if item["type"] == "command_execution" || mcp_sign_in(item).is_some() {

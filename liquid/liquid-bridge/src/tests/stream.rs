@@ -6,9 +6,10 @@ use meta_harness_core::{
 };
 
 use crate::api::events::{BridgeEvent, BridgeEventKind};
+use crate::state::locked;
 use crate::stream::{
-    Acknowledged, Credit, Generation, Items, Missed, Opened, Outbox, Sink, Unread, WINDOW, attach,
-    follow_items, forward,
+    Acknowledged, Credit, Generation, Items, MOST_ANSWERED, Missed, Opened, Outbox, Sink, Unread,
+    WINDOW, attach, follow_items, forward,
 };
 
 fn ev(event: AgentEvent) -> ThreadEvent {
@@ -154,6 +155,22 @@ fn deltas_before_during_and_after_a_recovery_snapshot_stay_apart() {
     let pending = outbox.pending.iter();
     let pending: Vec<_> = pending.filter_map(|event| event.text.as_deref()).collect();
     assert_eq!(pending, ["A", "B", "CDE", "FG", "HI"]);
+}
+
+#[test]
+fn answers_without_events_are_kept_in_little_and_still_part_the_deltas() {
+    let credit = Credit::default();
+    for sequence in 1..=1_000 {
+        let read = credit.read(|| Ok(sequence), |sequence| *sequence);
+        assert_eq!(read, Ok(sequence));
+    }
+    assert!(locked(&credit.reads).answered.len() <= MOST_ANSWERED);
+    let mut outbox = Outbox::default();
+    for sequence in [1, 2, 999, 1_000, 1_001, 1_002] {
+        outbox.admit(delta_at(sequence, "x"), &credit);
+    }
+    let pending = outbox.pending.iter().map(|event| event.sequence);
+    assert_eq!(pending.collect::<Vec<_>>(), [1, 2, 999, 1_000, 1_002]);
 }
 
 #[test]

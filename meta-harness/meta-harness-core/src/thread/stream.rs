@@ -28,10 +28,10 @@ pub(super) fn restore(state: &mut State, snapshot: &mut Value, records: Value) {
     state.reads.unheld.clear();
     let said = state.projection.prompts().into_iter();
     let said = said.map(|(id, text)| (id.to_owned(), text.to_owned()));
-    let said = said.collect();
+    let said: Vec<_> = said.collect();
     state.projection = Projection::from_snapshot(snapshot["projection"].take());
-    state.projection.said = said;
     state.projection.complete(records);
+    state.projection.say(said);
     if state.edge.cursor.is_some() {
         state.projection.arrange();
     }
@@ -483,6 +483,7 @@ pub(super) fn chat_item(
         duration_ms: duration(item),
         at_ms: at(item),
         attached: attached_to(item),
+        place: (item["inherited"] != true).then(|| place_of(item)),
     })
 }
 

@@ -43,6 +43,7 @@ fn shown(there: &There) -> Vec<Value> {
         let text = text.into_iter().find_map(Value::as_str);
         let number = turn(&item).map_or(0, |at| at + 1);
         json!([
+            item["ordinal"],
             number,
             (item["type"] == "command_execution")
                 .then(|| item["input"].as_str().unwrap_or_default()),
@@ -117,7 +118,17 @@ impl Stage {
                 let asked = self.waiting.swap_remove(some % waiting);
                 self.staged.answer(asked);
             }
-            "hold" => self.pages = Some(self.staged.hold_pages()),
+            "break" if waiting > 0 => {
+                let asked = self.waiting.swap_remove(some % waiting);
+                let _ = asked.answer.send(Value::Null);
+            }
+            "hold" => {
+                assert!(
+                    self.pages.is_none(),
+                    "the pages of the stage are held already"
+                );
+                self.pages = Some(self.staged.hold_pages());
+            }
             "release" => {
                 self.pages = None;
                 for asked in std::mem::take(&mut self.waiting) {

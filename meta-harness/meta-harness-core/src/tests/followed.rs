@@ -178,7 +178,7 @@ impl Shown {
             AgentEvent::ItemStarted {
                 turn,
                 item,
-                place: _,
+                place,
                 kind,
                 detail,
                 at_ms,
@@ -195,6 +195,7 @@ impl Shown {
                     duration_ms: None,
                     at_ms,
                     attached,
+                    place: Some(place),
                 });
             }
             AgentEvent::ContentDelta { item, delta } => {

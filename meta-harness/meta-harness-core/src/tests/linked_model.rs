@@ -164,6 +164,7 @@ impl There {
 pub(super) struct Shown {
     pub title: String,
     pub transcript: Vec<(u64, String, Option<ItemStatus>)>,
+    places: HashMap<u64, u64>,
     turns: Vec<Turn>,
     requests: Vec<String>,
     earlier: Option<EarlierTurns>,
@@ -183,7 +184,11 @@ impl Shown {
         match frame {
             LinkedThreadFrame::View(view) => {
                 let transcript = view.snapshot.transcript.into_iter();
+                let placed = transcript.clone();
                 let next = Self {
+                    places: placed
+                        .filter_map(|item| Some((item.id.0, item.place?)))
+                        .collect(),
                     title: view.title,
                     transcript: transcript
                         .map(|item| (item.id.0, item.text, item.status))
@@ -214,8 +219,15 @@ impl Shown {
 
     fn apply(&mut self, event: AgentEvent) {
         match event {
-            AgentEvent::ItemStarted { item, .. } => {
-                self.transcript.push((item.0, String::new(), None));
+            AgentEvent::ItemStarted {
+                item, place: new, ..
+            } => {
+                self.places.insert(item.0, new);
+                let is_later = |held: &(u64, _, _)| self.places.get(&held.0) > Some(&new);
+                let later = self.transcript.iter().position(is_later);
+                let place = later.unwrap_or(self.transcript.len());
+                let started = (item.0, String::new(), None);
+                self.transcript.insert(place, started);
             }
             AgentEvent::ContentDelta { item, delta } => {
                 if let Some(held) = self.held(item.0) {

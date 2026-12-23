@@ -199,6 +199,11 @@ impl There {
         let of_run = self.own().filter(|item| item["runId"] == *id);
         let last = of_run.filter_map(|item| item["ordinal"].as_u64()).max();
         let ordinal = last.unwrap_or((run as u64 + 1) * TURN) + 1;
+        let turn = run + 1;
+        assert!(
+            ordinal / TURN == turn as u64,
+            "turn {turn} of the stage holds no more than {TURN} items"
+        );
         json!({"id": format!("turn-item:provider:i{ordinal}"), "input": format!("make {ordinal}"), "threadId": "thread-1", "runId": id, "type": kind,
             "ordinal": ordinal, "status": status, "startedAt": at(ordinal as usize % 60)})
     }

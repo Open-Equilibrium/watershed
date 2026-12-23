@@ -467,6 +467,7 @@ pub(crate) fn transcript_item(chat: ChatItem) -> BridgeTranscriptItem {
             chat.attached,
         ),
         turn: int(chat.turn.0),
+        place: chat.place.map(int),
         text: chat.text,
     }
 }

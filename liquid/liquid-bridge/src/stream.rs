@@ -34,17 +34,19 @@ const WINDOW_BYTES: usize = 8 * 1024 * 1024;
 
 pub(crate) const PENDING_LIMIT: usize = 256;
 
+pub(crate) const MOST_ANSWERED: usize = 64;
+
 pub(crate) struct Credit {
     applied: AtomicU64,
-    reads: Mutex<Reads>,
+    pub(crate) reads: Mutex<Reads>,
     closed: watch::Sender<bool>,
     notify: Notify,
 }
 
 #[derive(Default)]
-struct Reads {
+pub(crate) struct Reads {
     running: u64,
-    answered: Vec<i64>,
+    pub(crate) answered: Vec<(i64, i64)>,
 }
 
 impl Default for Credit {
@@ -81,14 +83,21 @@ impl Credit {
         let answer = read();
         let reads = &mut *locked(&self.reads);
         reads.running -= 1;
-        reads.answered.extend(answer.as_ref().ok().map(sequence));
+        if let Some(sequence) = answer.as_ref().ok().map(sequence) {
+            reads.answered.push((sequence, sequence));
+        }
+        if reads.answered.len() > MOST_ANSWERED {
+            let (first, last) = reads.answered.remove(0);
+            let next = &mut reads.answered[0];
+            *next = (next.0.min(first), next.1.max(last));
+        }
         answer
     }
 
     fn may_merge(&self, last: i64, next: i64) -> bool {
         let reads = &mut *locked(&self.reads);
-        reads.answered.retain(|answered| *answered >= last);
-        reads.running == 0 && reads.answered.iter().all(|answered| *answered >= next)
+        reads.answered.retain(|(_, latest)| *latest >= last);
+        reads.running == 0 && reads.answered.iter().all(|(first, _)| *first >= next)
     }
 
     fn is_closed(&self) -> bool {
@@ -388,6 +397,28 @@ pub(crate) async fn follow_watch<S, T: Clone, Fut: Future<Output = Result<Watch<
 pub(crate) struct Loaded {
     pub(crate) reach: Reach,
     pub(crate) drops: u64,
+}
+
+impl Loaded {
+    pub(crate) fn drop_earlier(&mut self) {
+        self.reach = Reach::Window;
+        self.drops += 1;
+    }
+}
+
+pub(crate) async fn through<T, Read: Future<Output = Result<T, String>>>(
+    loaded: &Mutex<Loaded>,
+    read: impl Fn(Reach) -> Read,
+) -> Result<T, String> {
+    let reach = locked(loaded).reach.clone();
+    let is_window = reach == Reach::Window;
+    match read(reach).await {
+        Err(error) if !is_window && !connection_lost(&error) => {
+            locked(loaded).drop_earlier();
+            read(Reach::Window).await
+        }
+        answer => answer,
+    }
 }
 
 pub(crate) struct Opened {

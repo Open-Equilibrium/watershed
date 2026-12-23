@@ -148,6 +148,8 @@ pub struct ChatItem {
     pub at_ms: Option<u64>,
     #[serde(default, skip_serializing_if = "Attached::is_empty")]
     pub attached: Attached,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<u64>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -283,6 +285,7 @@ fn window(thread: &str, deltas: bool) -> Value {
 impl Thread {
     pub(crate) async fn follow(client: Client, id: String, root: String) -> Result<Self, String> {
         let (mut stream, mut first) = subscribe(&client, window(&id, true)).await?;
+        earlier::cursor_of(&first, "historyCursor")?;
         let records = earlier::records(&client, &id).await?;
         let mut opened = State::new(Projection::default(), 0);
         restore(&mut opened, &mut first, records);
@@ -308,6 +311,9 @@ impl Thread {
                     match subscribe(&again, window(&thread, false)).await {
                         Ok(whole) => (stream, message) = whole,
                         Err(_) => break,
+                    }
+                    if earlier::cursor_of(&message, "historyCursor").is_err() {
+                        break;
                     }
                 }
                 let Some(records) = earlier::records_again(&again, &thread).await else {

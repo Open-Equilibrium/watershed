@@ -25,7 +25,7 @@ pub(crate) struct Projection {
     #[serde(skip_serializing, rename = "visibleTurnItems")]
     pub inherited: Vec<Value>,
     #[serde(skip)]
-    pub said: HashMap<String, String>,
+    said: HashMap<String, String>,
     #[serde(skip)]
     lengths: HashMap<Place, usize>,
 }
@@ -189,6 +189,20 @@ impl Projection {
         !arranged
     }
 
+    fn settle(&mut self, new: usize) -> usize {
+        let ordinal = |item: &Value| item["ordinal"].as_u64();
+        let placed = ordinal(&self.turn_items[new]);
+        let mut earlier = self.turn_items[..new].iter();
+        let before = earlier.rposition(|item| ordinal(item) <= placed);
+        let place = before.map_or(0, |at| at + 1);
+        if placed.is_none() || place == new {
+            return new;
+        }
+        self.turn_items[place..].rotate_right(1);
+        self.lengths.clear();
+        place
+    }
+
     fn list(&mut self, event: &str) -> Option<&mut Vec<Value>> {
         Some(match event {
             "run.created" | "run.updated" => &mut self.runs,
@@ -239,7 +253,10 @@ impl Projection {
             &self.provider_sessions,
             &self.context_transfers,
         ];
-        size(&self.thread) + lists.map(|list| weigh(list)).iter().sum::<usize>()
+        let said = self.said.iter().map(|(id, text)| id.len() + text.len());
+        size(&self.thread)
+            + lists.map(|list| weigh(list)).iter().sum::<usize>()
+            + said.sum::<usize>()
     }
 
     pub fn keep_newest(
@@ -306,10 +323,19 @@ impl Projection {
         let payload = take(&mut event, "payload");
         let kind = event["type"].as_str().unwrap_or_default();
         let list = match kind {
-            "run.created" | "run.updated" => return Change::Run(upsert(&mut self.runs, payload)),
+            "run.created" | "run.updated" => {
+                let run = upsert(&mut self.runs, payload);
+                if self.runs[run.index]["status"] == "rolled_back" {
+                    self.say([]);
+                }
+                return Change::Run(run);
+            }
             "turn-item.updated" => {
-                let update = upsert(&mut self.turn_items, payload);
+                let mut update = upsert(&mut self.turn_items, payload);
                 self.lengths.remove(&Place::TurnItem(update.index));
+                if update.before.is_none() {
+                    update.index = self.settle(update.index);
+                }
                 return Change::TurnItem(update);
             }
             "runtime-request.updated" => {
@@ -472,6 +498,20 @@ impl Projection {
         match list.iter_mut().find(|other| same(other)) {
             Some(other) => *other = link,
             None => list.push(link),
+        }
+    }
+
+    pub fn say(&mut self, prompts: impl IntoIterator<Item = (String, String)>) {
+        self.said.extend(prompts);
+        let runs = self.runs.iter();
+        let shown = runs.filter(|run| run["status"] != "rolled_back");
+        let named: HashSet<_> = shown
+            .filter_map(|run| run["userMessageId"].as_str())
+            .collect();
+        for (id, text) in &mut self.said {
+            if !named.contains(&**id) {
+                *text = String::new();
+            }
         }
     }
 

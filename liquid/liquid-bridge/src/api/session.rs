@@ -1137,8 +1137,8 @@ fn pump(mut events: Stream<ThreadEvent>) -> tokio::sync::mpsc::Receiver<ThreadEv
     receiver
 }
 
-async fn open_stream(thread: &Thread, reach: &Reach) -> Result<(BridgeSnapshot, Opened), String> {
-    let (mut snapshot, events) = thread.subscribe_through(reach).await?;
+async fn open_stream(thread: &Thread, reach: Reach) -> Result<(BridgeSnapshot, Opened), String> {
+    let (mut snapshot, events) = thread.subscribe_through(&reach).await?;
     let point = snapshot.point.take();
     let opened = Opened {
         point,
@@ -1150,7 +1150,7 @@ async fn open_stream(thread: &Thread, reach: &Reach) -> Result<(BridgeSnapshot, 
 async fn open_again(
     thread: &Thread,
     point: Option<&StreamPoint>,
-    reach: &Reach,
+    reach: Reach,
 ) -> Result<Option<(Missed, Opened)>, String> {
     if thread.ended().await? {
         return Ok(None);
@@ -1159,7 +1159,7 @@ async fn open_again(
         let (snapshot, opened) = open_stream(thread, reach).await?;
         return Ok(Some((Missed::Everything(Box::new(snapshot)), opened)));
     };
-    let (resumed, events) = thread.resume(point, reach).await?;
+    let (resumed, events) = thread.resume(point, &reach).await?;
     let (missed, point) = match resumed {
         Resumed::Missed { events, point } => (Missed::Events(events), Some(point)),
         Resumed::Snapshot(mut snapshot) => {
@@ -1179,8 +1179,8 @@ async fn resubscribe(
     mut ended: tokio::sync::watch::Receiver<()>,
 ) -> Option<(Missed, Opened)> {
     stream::reconnect(&mut ended, || {
-        let (thread, point, reach) = (&thread, point.as_ref(), locked(&loaded).reach.clone());
-        async move { open_again(thread, point, &reach).await }
+        let (thread, point, loaded) = (&thread, point.as_ref(), &loaded);
+        stream::through(loaded, move |reach| open_again(thread, point, reach))
     })
     .await?
     .ok()
@@ -1304,7 +1304,7 @@ impl AgentSession {
     }
 
     pub fn subscribe(&self) -> Result<BridgeSubscription, String> {
-        let (snapshot, opened) = run(open_stream(&self.thread, &self.reach()))?;
+        let (snapshot, opened) = self.open()?;
         let id = self.last_subscription.fetch_add(1, Ordering::Relaxed) + 1;
         let mut subscriptions = self
             .subscriptions
@@ -1348,7 +1348,7 @@ impl AgentSession {
         &self,
         deliver: impl FnMut(BridgeEvent) -> bool + Send + 'static,
     ) -> Result<BridgeSnapshot, String> {
-        let (snapshot, opened) = run(open_stream(&self.thread, &self.reach()))?;
+        let (snapshot, opened) = self.open()?;
         self.spawn_stream(opened, deliver, None);
         Ok(snapshot)
     }
@@ -1383,12 +1383,15 @@ impl AgentSession {
     }
 
     pub fn snapshot(&self) -> Result<BridgeSnapshot, String> {
-        let read = || run(self.thread.snapshot_through(&self.reach())).map(convert::snapshot);
+        let thread = &self.thread;
+        let through = |reach| async move { thread.snapshot_through(&reach).await };
+        let read = || run(stream::through(&self.loaded, through)).map(convert::snapshot);
         self.credit.read(read, |snapshot| snapshot.sequence)
     }
 
-    fn reach(&self) -> Reach {
-        locked(&self.loaded).reach.clone()
+    fn open(&self) -> Result<(BridgeSnapshot, Opened), String> {
+        let open = |reach| open_stream(&self.thread, reach);
+        run(stream::through(&self.loaded, open))
     }
 
     pub fn earlier(&self, cursor: String) -> Result<BridgeEarlierItems, String> {
@@ -1397,7 +1400,7 @@ impl AgentSession {
         let page = self.credit.read(read, |page| convert::int(page.sequence))?;
         let mut loaded = locked(&self.loaded);
         if let Some(from) = page.from.clone().filter(|_| loaded.drops == drops) {
-            loaded.reach = Reach::Item(from);
+            loaded.reach = from;
         }
         drop(loaded);
         Ok(convert::earlier_items(page))
@@ -1405,9 +1408,7 @@ impl AgentSession {
 
     #[flutter_rust_bridge::frb(sync)]
     pub fn drop_earlier(&self) {
-        let loaded = &mut *locked(&self.loaded);
-        loaded.reach = Reach::Window;
-        loaded.drops += 1;
+        locked(&self.loaded).drop_earlier();
     }
 
     #[allow(clippy::too_many_arguments)]
