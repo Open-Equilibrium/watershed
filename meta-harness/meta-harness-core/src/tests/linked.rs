@@ -746,6 +746,11 @@ async fn a_thread_with_more_than_fits_that_must_stay_ends_the_read_and_says_so()
         assert!(thread.linked_thread_earlier("studio", "there").is_ok());
 
         let mut again = open(&thread, None);
+        let ended = [
+            LinkedThreadFrame::Earlier(EarlierTurns::Full),
+            LinkedThreadFrame::Failure(Some(failure)),
+        ];
+        assert_eq!([next(&mut again).await, next(&mut again).await], ended);
         let read = view(&mut again).await;
         assert_eq!(texts(&read), ["Hi"]);
     }

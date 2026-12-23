@@ -292,8 +292,11 @@ class const ClosedTablesNote({super.key}) extends StatelessWidget {
   }
 }
 
-class const TablePlaceholder(final String text, {super.key})
-    extends StatelessWidget {
+class const TablePlaceholder(
+  final String text, {
+  super.key,
+  final Widget? action,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -303,7 +306,16 @@ class const TablePlaceholder(final String text, {super.key})
       padding: const .all(WsMetrics.space4),
       alignment: .center,
       decoration: roundedBox(ws.subtle),
-      child: Text(text, textAlign: .center, style: compactStyle(ws.textMuted)),
+      child: Wrap(
+        alignment: .center,
+        crossAxisAlignment: .center,
+        spacing: WsMetrics.space3,
+        runSpacing: WsMetrics.space2,
+        children: [
+          Text(text, textAlign: .center, style: compactStyle(ws.textMuted)),
+          ?action,
+        ],
+      ),
     );
   }
 }

@@ -5,7 +5,8 @@ mod common;
 use common::*;
 use liquid_channel::Failure;
 use liquid_core::{
-    Actor, Allows, BlockId, Changed, Grant, Mutation, PageId, Sensitive, Target, Template,
+    Actor, Allows, BlockId, Changed, Created, Error, Grant, Mutation, PageId, Sensitive, Target,
+    Template,
 };
 use serde_json::{Value, json};
 
@@ -85,6 +86,73 @@ fn failed_checks_cannot_be_recorded_or_resumed_after_revocation() {
     .unwrap();
     allow_grant(&mut s.w, "t", Template::CanManage, None, None);
     assert_eq!(s.run("app press", button).unwrap_err().code, "no_check");
+}
+
+#[test]
+fn an_app_an_agent_adds_or_drafts_is_marked_on_its_page() {
+    let mut s = Session::new();
+    let latest = |s: &mut Session, pages: &[PageId]| {
+        let newest = s.w.to_review().unwrap().remove(0);
+        let mut shown = newest.pages.clone();
+        shown.sort_unstable();
+        assert_eq!(shown, pages);
+        for page in pages {
+            let marks = s.w.review_marks(page).unwrap();
+            assert_eq!(marks.blocks, [(s.app.clone(), newest.action.clone())]);
+        }
+        newest.action
+    };
+    let mut pages = vec![s.page.clone()];
+    let added = latest(&mut s, &pages);
+    s.write("notes.ts", "export const x = 1;").unwrap();
+    let drafted = latest(&mut s, &pages);
+    assert_ne!(drafted, added);
+
+    let area = s.w.areas().unwrap()[0].id.clone();
+    let today = page(&mut s.w, &area, "Today");
+    let view = Mutation::AddAppView {
+        page: today.clone(),
+        after: None,
+        app: s.app.clone(),
+        title: "Habits".into(),
+    };
+    apply(&mut s.w, view).unwrap();
+    pages.push(today);
+    pages.sort_unstable();
+    assert_eq!(latest(&mut s, &pages), drafted);
+    s.w.keep(&owner(), &[added, drafted]).unwrap();
+    assert!(s.w.to_review().unwrap().is_empty());
+    assert!(s.w.review_marks(&s.page).unwrap().blocks.is_empty());
+}
+
+#[test]
+fn a_refused_draft_connection_leaves_running_checks_alone() {
+    let mut s = Session::new();
+    s.write("app.ts",r#"import {action, app, connection} from "liquid:app";
+        export default app({connections:{tasks:connection()},queries:{},actions:{hello:action({description:"Say hi",args:{}},()=>"hi")}});"#).unwrap();
+    s.write("ui.tsx",r#"import {Button, useAction} from "liquid:app";
+        export default function UI(){const hello=useAction("hello");return <Button label="Hello" onPress={()=>hello({})}/>;}"#).unwrap();
+    let button = s.button();
+    let area = s.w.areas().unwrap()[0].id.clone();
+    let notes = page(&mut s.w, &area, "Notes");
+    let save = Mutation::DuplicatePage {
+        page: notes,
+        template: true,
+        with: Default::default(),
+        id: None,
+    };
+    let Created::Page(template) = created(&mut s.w, save) else {
+        panic!("a template")
+    };
+    let (own, _) = table(&mut s.w, &template, "Own");
+    let bind = Mutation::SetAppDraftConnection {
+        page: s.page.clone(),
+        block: s.app.clone(),
+        alias: "tasks".into(),
+        table: own,
+    };
+    assert_eq!(apply(&mut s.w, bind).unwrap_err(), Error::NotAllowed);
+    s.run("app press", button).unwrap();
 }
 
 #[test]

@@ -1,4 +1,4 @@
-export interface Field { kind: string; options?: string[]; formula?: string; table?: string }
+export interface Field { kind: string; options?: string[]; formula?: string; table?: string; several?: boolean }
 export interface AppTable { name: string; fields: Record<string, Field> }
 export interface Row { id: string; fields: Record<string, unknown> }
 export interface TableRef {
@@ -15,9 +15,9 @@ export declare function date(): Field;
 export declare function checkbox(): Field;
 export declare function file(): Field;
 export declare function button(): Field;
-export declare function select(options: string[]): Field;
+export declare function select(options: string[], holds?: { several?: boolean }): Field;
 export declare function formula(expression: string): Field;
-export declare function link(target: AppTable): Field;
+export declare function link(target: AppTable, holds?: { several?: boolean }): Field;
 export declare function connection(): { kind: "connection" };
 export declare function table(name: string, fields: Record<string, Field>): AppTable;
 export declare function query<A = Record<string, unknown>, R = unknown>(fn: (db: Database, args: A) => R): unknown;

@@ -7,7 +7,8 @@ import 'package:liquid/src/rust/api/thread_tools.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/icons.dart';
 
-import 'capabilities_workspace_fake.dart';
+import 'capabilities_kit.dart';
+import 'core_workspace.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'sets_kit.dart';
@@ -98,31 +99,38 @@ void main() {
   group('a source opens', () {
     final kit = CapsKit();
 
-    Future<SessionState> showIn(WidgetTester tester, String workspace) async {
+    Future<SessionState> showIn(
+      WidgetTester tester, {
+      required bool followed,
+    }) async {
+      final core = CoreWorkspace();
       final host = SetsHost()
         ..threadList = [threadOf('thread-1')]
-        ..follows = BridgeFollows(workspace: workspace, name: 'Studio');
+        ..follows = BridgeFollows(
+          workspace: followed ? core.tree.area : 'another-workspace',
+          name: 'Studio',
+        );
       host.session
         ..tools = toolsOf()
         ..instructionSources = _sources.take(1).toList();
       final session = SessionState(host);
       await session.loadStart();
       await session.openThread('thread-1', root: acmeRoot);
-      await kit.show(tester, open: false, session: session);
+      await kit.show(tester, open: false, session: session, on: core);
       kit.workspace.open.value = null;
       await tester.pumpAndSettle();
       return session;
     }
 
     testWidgets('in the Capabilities the host follows', (tester) async {
-      await showIn(tester, capsArea);
+      await showIn(tester, followed: true);
       await tap(tester, find.text('Code review'));
       expectOne(find.byKey(const Key('capability header')));
     });
 
     testWidgets('only there: another Workspace may hold another one of that '
         'name', (tester) async {
-      await showIn(tester, 'another-workspace');
+      await showIn(tester, followed: false);
       await tap(tester, find.text('Code review'));
       expectNone(find.byKey(const Key('capability header')));
     });

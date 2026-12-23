@@ -35,6 +35,7 @@ pub fn page(db: &mut Replica) -> PageId {
         panic!("area")
     };
     let add = Mutation::CreatePage {
+        table: None,
         id: None,
         area,
         parent: None,

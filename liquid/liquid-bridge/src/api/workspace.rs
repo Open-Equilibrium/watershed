@@ -17,6 +17,7 @@ use super::role::{
     BridgeAgentRole, BridgeRole, BridgeRoleAllows, BridgeRoleSetup, BridgeSensitive,
 };
 use super::section::{BridgeParagraph, BridgeSectionEdit};
+use super::templates::BridgeCopied;
 
 pub const MAX_WINDOW: i64 = 500;
 
@@ -95,6 +96,7 @@ pub enum BridgeMutationKind {
     RenameField,
     SetFieldFormula,
     SetFieldKind,
+    SetFieldSeveral,
     SetFieldFormat,
     RemoveField,
     SetFieldLink,
@@ -105,6 +107,7 @@ pub enum BridgeMutationKind {
     RemoveRow,
     MoveRow,
     SetCell,
+    ChangeValues,
     LinkRow,
     SetFirstCell,
     CreateAutomation,
@@ -126,6 +129,10 @@ pub enum BridgeMutationKind {
     DuplicatePage,
     CreatePageFrom,
     InsertTemplate,
+    EditTemplate,
+    SetTemplateTables,
+    SetTemplateRemoved,
+    LeaveAutomationsOff,
     DeletePage,
     MovePage,
     CopyBlock,
@@ -182,6 +189,7 @@ pub struct BridgeMutation {
     pub color: i64,
     pub option: Option<String>,
     pub cell: Option<BridgeCell>,
+    pub from: Option<BridgeCell>,
     pub sorts: Vec<BridgeSort>,
     pub filters: Vec<BridgeFilter>,
     pub tab: Option<String>,
@@ -209,6 +217,7 @@ pub struct BridgeMutation {
     pub role_setup: Option<BridgeRoleSetup>,
     pub roles: Vec<String>,
     pub template: Option<String>,
+    pub copied: Option<BridgeCopied>,
     pub source: Option<String>,
     pub table: Option<String>,
     pub agent: Option<String>,
@@ -228,6 +237,7 @@ pub struct BridgeApplied {
     pub page: Option<String>,
     pub block: Option<String>,
     pub view: Option<String>,
+    pub at: Option<i64>,
     pub field: Option<String>,
     pub row: Option<String>,
     pub option: Option<String>,
@@ -256,6 +266,7 @@ pub enum BridgeQueryKind {
     Database,
     JoinedTables,
     Conversion,
+    Surplus,
     Rows,
     Groups,
     Search,
@@ -273,6 +284,7 @@ pub enum BridgeQueryKind {
     Proposals,
     AgentRoles,
     AgentGrants,
+    AppDraft,
     IdAtEnd,
     IdOffer,
 }
@@ -313,6 +325,8 @@ pub struct BridgeQuery {
     #[frb(default = "const []")]
     pub tables: Vec<String>,
     pub field_kind: Option<BridgeFieldKind>,
+    #[frb(default = false)]
+    pub several: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -340,6 +354,11 @@ pub struct BridgeProposal {
     pub sensitive: Option<BridgeSensitive>,
     pub at: i64,
     pub description: String,
+    pub template: Option<String>,
+    pub title: Option<String>,
+    pub area: Option<String>,
+    pub under: Option<String>,
+    pub joins: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -368,6 +387,7 @@ pub struct BridgeTable {
     pub name: String,
     pub icon: String,
     pub protected: bool,
+    pub template: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -596,6 +616,7 @@ pub enum BridgeResourceKind {
     Starts,
     Roles,
     Proposals,
+    Templates,
     Reviews,
     Capabilities,
 }

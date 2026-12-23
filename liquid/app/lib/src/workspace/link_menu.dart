@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../rust/api/database.dart';
+import '../rust/api/workspace.dart';
 import 'link_cells.dart';
 import 'lookup.dart';
 import 'pending_setup.dart';
@@ -42,7 +43,9 @@ class _LinkMenuState() extends State<LinkMenu> {
     final read = ++_reads;
     final choices = table == null
         ? [
-            for (final known in (await widget.data.read(query(.tables))).tables)
+            for (final known in _offered(
+              (await widget.data.read(query(.tables))).tables,
+            ))
               (id: known.id, name: known.name, shownId: null),
           ]
         : await _rows(table);
@@ -50,6 +53,13 @@ class _LinkMenuState() extends State<LinkMenu> {
       _known[choice.id] = choice;
     }
     if (mounted && read == _reads) setState(() => _choices = choices);
+  }
+
+  Iterable<BridgeTable> _offered(List<BridgeTable> tables) {
+    final own = tables.byId(widget.data.block)?.template;
+    return tables.where(
+      (known) => known.template == null || known.template == own,
+    );
   }
 
   Future<List<LinkChoice>> _rows(String table) async {
@@ -92,8 +102,9 @@ class _LinkMenuState() extends State<LinkMenu> {
 
   void _toggle(String id) {
     final (data, links) = (widget.data, _links);
-    final others = links.where((link) => link.id != id).toList();
-    final on = others.length == links.length;
+    final left = links.where((link) => link.id != id).toList();
+    final on = left.length == links.length;
+    final others = widget.field.several ? left : const <BridgeLinkedRow>[];
     final change = data.change(
       .linkRow,
       row: widget.row.id,
@@ -123,7 +134,7 @@ class _LinkMenuState() extends State<LinkMenu> {
         )
         .onError((Object _, _) {})
         .whenComplete(_changed);
-    _changed();
+    widget.field.several ? _changed() : widget.done();
   }
 
   void _changed() {
@@ -136,7 +147,11 @@ class _LinkMenuState() extends State<LinkMenu> {
     if (choices == null) return const SizedBox(width: 280, height: 40);
     final linked = _table != null;
     return LinkPicker(
-      heading: linked ? 'Linked rows' : 'Link to a table',
+      heading: !linked
+          ? 'Link to a table'
+          : widget.field.several
+          ? 'Linked rows'
+          : 'Linked row',
       choices: choices,
       chosen: linked ? {for (final link in _links) link.id} : const {},
       onChoose: (id) {

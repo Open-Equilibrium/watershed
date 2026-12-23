@@ -1,11 +1,13 @@
 use automerge::AutoCommit;
 use automerge::transaction::Transactable;
 
+use crate::drawing;
 use crate::id::taken;
 use crate::model::{
-    self, APP, AREAS, BLOCK, BLOCKS, KIND, LANGUAGE, NAME, PAGES, SORT, TEXT, TITLE, VIEWS,
+    self, APP, AREAS, BLOCK, BLOCKS, KIND, LANGUAGE, NAME, PAGES, SORT, TABLE, TEXT, TITLE, VIEWS,
 };
 use crate::order::Order;
+use crate::root_map;
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::{
@@ -33,7 +35,11 @@ pub(crate) fn add_view(
     requested: Option<&ViewId>,
 ) -> Result<ViewId, Error> {
     let view = fresh_view(order, requested)?;
-    let field = if kind == BlockKind::App { APP } else { BLOCK };
+    let field = match kind {
+        BlockKind::App => APP,
+        BlockKind::Database => TABLE,
+        _ => BLOCK,
+    };
     model::insert(
         doc,
         VIEWS,
@@ -67,8 +73,7 @@ impl<S: Store> Workspace<S> {
         id: Option<&AreaId>,
     ) -> Result<Written, Error> {
         let id = self.fresh_id(id, Document::Area, AreaId::new)?;
-        let mut doc = model::document(&self.device);
-        model::create_maps(&mut doc, &[PAGES])?;
+        let doc = root_map::document(root_map::AREA, &self.device);
         let workspace = self.doc(&Document::Workspace)?;
         let map = model::top(workspace, AREAS)?;
         let fields = [(NAME, name)];
@@ -139,8 +144,7 @@ impl<S: Store> Workspace<S> {
         area: &AreaId,
         id: PageId,
     ) -> Result<(PageId, AutoCommit, Written), Error> {
-        let mut doc = model::document(&self.device);
-        model::create_maps(&mut doc, &[BLOCKS, VIEWS])?;
+        let doc = root_map::document(root_map::PAGE, &self.device);
         let mut written = Written::pages(area);
         written.touched.push(Document::Page(id.clone()));
         written.created = Some(Created::Page(id.clone()));
@@ -252,6 +256,7 @@ impl<S: Store> Workspace<S> {
         };
         self.add_block(page, after, BlockKind::Media, id, |doc, block| {
             let entry = model::insert(doc, BLOCKS, block.as_str(), &[(KIND, "media")])?;
+            drawing::begin(doc, &entry)?;
             model::put_file(doc, &entry, &file)
         })
     }

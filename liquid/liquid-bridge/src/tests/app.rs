@@ -3,7 +3,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use liquid_app_runtime::Confinement;
-use liquid_core::{AppRuntime, BlockId};
+use liquid_core::{AppRuntime, BlockId, Mutation};
 
 use super::access::{EDIT, every_kind, setup};
 use super::app_view::{TODO_UI, todo_fixture};
@@ -343,6 +343,7 @@ fn a_change_that_drops_rows_is_applied_and_restored_only_once_confirmed() {
 fn a_live_app_query_reruns_for_its_read_set_and_releases_everything_when_closed() {
     let live = Live::new("app-live-query");
     let space = &live.space;
+    space.rest_nothing();
     let other = space.table("Other");
     let (names, rows) = (live.watch(1, "names"), live.watch(2, "rows"));
     let latest = || {
@@ -386,6 +387,38 @@ fn a_live_app_query_reruns_for_its_read_set_and_releases_everything_when_closed(
     assert_eq!(latest(), closed, "a closed subscription hears nothing");
     assert!(!space.is_loaded(&page) && !space.is_table_loaded(&table));
     assert!(!space.app_hosted(&block));
+}
+
+#[test]
+fn an_app_nothing_follows_leaves_no_process_and_its_draft_is_read_without_one() {
+    let live = Live::new("app-draft");
+    let (space, block) = (&live.space, BlockId::parse(&live.app).unwrap());
+    live.summary();
+    assert!(!space.app_hosted(&block), "after a read nothing follows");
+    let drafted = || {
+        let asked = query!(AppDraft, page = &space.page, block = &live.app);
+        space.find(asked).app
+    };
+    assert_eq!(drafted(), None);
+    live.make(mutation!(SetAppDraftFile, path = "app.ts", text = "1"));
+    assert_eq!(drafted(), None, "a draft no agent wrote");
+    let none = || Err(liquid_core::Error::App("no process".into()));
+    space
+        .with_core(|core| core.set_app_runtime_source(none))
+        .unwrap();
+    let by_agent = Mutation::SetAppDraftFile {
+        page: space.page_id(),
+        block,
+        path: "app.ts".into(),
+        text: LIVE.into(),
+    };
+    space.as_scribe(by_agent);
+    let shown = drafted().unwrap();
+    assert_eq!(
+        shown.draft.unwrap().thread.as_deref(),
+        Some("thread-scribe")
+    );
+    assert_eq!(shown.versions.len(), 1);
 }
 
 #[test]

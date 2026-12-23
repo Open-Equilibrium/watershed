@@ -15,9 +15,10 @@ import 'package:liquid/src/whiteboard/ink_geometry.dart';
 import 'package:liquid/src/whiteboard/ink_text.dart';
 
 import 'package:liquid/src/workspace/paste.dart';
+import 'package:liquid/src/workspace/whiteboard_block.dart';
 
 import 'focus_kit.dart';
-import 'page_kit.dart';
+import 'core_kit.dart';
 
 List<Offset> across(double y, {double step = 5}) => [
   for (var x = 100.0; x <= 300; x += step) Offset(x, y),
@@ -47,7 +48,7 @@ Finder textSize(String label) =>
     inside(find.byKey(const Key('whiteboard text sizes')), find.text(label));
 
 void main() {
-  final kit = PageKit();
+  final kit = CoreKit();
 
   setUp(() {
     boardTools
@@ -63,11 +64,14 @@ void main() {
 
   Finder board() => find.byKey(const Key('whiteboard'));
 
-  List<BridgeElement> stored() => kit.fake.whiteboards.values.single.elements;
+  BridgeDrawing drawing() {
+    final board = kit.views.singleWhere((view) => view.kind == .whiteboard);
+    return kit.core.ask(.drawing, page: kit.page, block: board.block).drawing!;
+  }
 
-  List<BridgeBlockKind> kinds() => [
-    for (final view in kit.fake.views[kit.page]!) view.kind,
-  ];
+  List<BridgeElement> stored() => drawing().elements;
+
+  List<BridgeBlockKind> kinds() => [for (final view in kit.views) view.kind];
 
   BridgeDrawingEdit lastEdit() => kit.applied(.editDrawing).last.drawing!;
 
@@ -179,10 +183,7 @@ void main() {
       await tapKey(tester, 'color ${InkName.data3}');
       expect(stored().map((e) => e.color), everyElement(InkName.data3));
       await tap(tester, find.text('Clean'));
-      expect(
-        kit.fake.whiteboards.values.single.style,
-        BridgeDrawingStyle.clean,
-      );
+      expect(drawing().style, BridgeDrawingStyle.clean);
       await tapKey(tester, 'whiteboard delete');
       expect(stored(), isEmpty);
     },
@@ -208,7 +209,13 @@ void main() {
       }
       await tester.pumpAndSettle();
       final pasted = stored().single;
-      expect(kit.fake.attachments[pasted.media!.attachment], image);
+      expect(
+        kit.core.now(
+          (bridge) =>
+              bridge.readAttachment(attachment: pasted.media!.attachment),
+        ),
+        image,
+      );
       expect(frameOf(pasted), const Rect.fromLTWH(100, 100, 40, 30));
       await key(tester, .keyV);
       await clickAt(tester, const Offset(120, 115));
@@ -230,7 +237,7 @@ void main() {
       ..wholeEraser = true
       ..highlighterOnly = true;
     await draw(tester, [const Offset(200, 80), const Offset(200, 120)]);
-    expect(lastEdit().remove, ['element 1']);
+    expect(lastEdit().remove, [kit.id('element 1')]);
   });
 
   testWidgets('drawing and holding still snaps the stroke into a shape', (
@@ -322,12 +329,15 @@ void main() {
       expectOne(find.byKey(const Key('whiteboard delete')));
       await draw(tester, [const Offset(140, 125), const Offset(160, 145)]);
       final [moved] = lastEdit().change;
-      expect(moved.id, 'element 0');
+      expect(moved.id, kit.id('element 0'));
       expect((moved.x, moved.y), (120.0, 120.0));
 
       await key(tester, .backspace);
-      expect(lastEdit().remove, ['element 0']);
-      expect([for (final element in stored()) element.id], ['element 1']);
+      expect(lastEdit().remove, [kit.id('element 0')]);
+      expect(
+        [for (final element in stored()) element.id],
+        [kit.id('element 1')],
+      );
     },
   );
 
@@ -446,7 +456,7 @@ void main() {
       ]);
       await draw(tester, loopAround(const Offset(200, 150), 120));
       await clickAt(tester, const Offset(200, 150));
-      expect(kit.boardOf(tester).selected, {'element 0'});
+      expect(kit.boardOf(tester).selected, {kit.id('element 0')});
       expect(kit.applied(.editDrawing), isEmpty, reason: 'the loop is gone');
     },
   );
@@ -480,7 +490,7 @@ void main() {
     expect(recognized, hasLength(1));
     expect(recognized.single.take(4), [137, 80, 78, 71], reason: 'a PNG');
     final edit = lastEdit();
-    expect(edit.remove, ['element 0', 'element 1']);
+    expect(edit.remove, [kit.id('element 0'), kit.id('element 1')]);
     final [text] = edit.add;
     expect(text.kind, BridgeElementKind.text);
     expect(text.text, 'Lisbon');
@@ -493,7 +503,7 @@ void main() {
     'a stylus stroke on a blank Page starts a Whiteboard that keeps it',
     (tester) async {
       await kit.show(tester, const []);
-      final start = tester.getCenter(sectionText('Type to write.'));
+      final start = tester.getCenter(find.byType(BlankLineInk));
       final pen = await tester.startGesture(start, kind: .stylus);
       for (var step = 1; step <= 10; step++) {
         await pen.moveTo(start + Offset(step * 10.0, step * 3.0));
@@ -514,9 +524,9 @@ void main() {
   testWidgets('a stylus Whiteboard whose creation ends after a person input '
       'keeps the drawing tool chosen since', (tester) async {
     await kit.show(tester, const []);
-    kit.fake.gate = Completer<void>();
-    kit.fake.gatedKinds = {.addWhiteboardBlock};
-    final start = tester.getCenter(sectionText('Type to write.'));
+    kit.core.gate = Completer<void>();
+    kit.core.gatedKinds = {.addWhiteboardBlock};
+    final start = tester.getCenter(find.byType(BlankLineInk));
     final pen = await tester.startGesture(start, kind: .stylus);
     for (var step = 1; step <= 10; step++) {
       await pen.moveTo(start + Offset(step * 10.0, step * 3.0));
@@ -526,11 +536,11 @@ void main() {
     await tester.pumpAndSettle();
     kit.workspace.dropPendingPlacements();
     boardTools.tool = .eraser;
-    kit.fake.gate!.complete();
+    kit.core.gate!.complete();
     await decoded(tester);
     expect(boardTools.tool, BoardTool.eraser);
-    kit.fake.gate = null;
-    kit.fake.gatedKinds = null;
+    kit.core.gate = null;
+    kit.core.gatedKinds = null;
   });
 
   testWidgets('⋯ › Delete removes the Whiteboard', (tester) async {
@@ -539,16 +549,18 @@ void main() {
       const WhiteboardPart(),
       const TextPart('After'),
     ]);
+    final board = kit.blockAt(1);
+    expect(
+      kit.core.followed.map((resource) => resource.block),
+      contains(board),
+    );
     await hover(tester);
     await tap(tester, find.byKey(const Key('whiteboard more')));
     await tap(tester, find.byKey(const ValueKey('whiteboard Delete')));
-    expect(kinds(), [BridgeBlockKind.section, BridgeBlockKind.section]);
+    expect(kinds(), [BridgeBlockKind.section]);
+    expect(kit.texts, ['Intro', 'After']);
     expect(
-      kit.fake.followed.where(
-        (resource) =>
-            resource.kind == .block &&
-            kit.fake.whiteboards.containsKey(resource.block),
-      ),
+      kit.core.followed.where((resource) => resource.block == board),
       isEmpty,
       reason: 'the board no longer follows its Block',
     );
@@ -565,11 +577,7 @@ void main() {
     await hover(tester);
     await tap(tester, find.byKey(const Key('whiteboard full screen')));
     expectOne(find.byKey(const Key('whiteboard done')));
-    final block = kit.fake.whiteboards.keys.single;
-    kit.fake.whiteboards.remove(block);
-    kit.fake.followed
-        .where((resource) => resource.kind == .block && resource.block == block)
-        .forEach(kit.fake.announce);
+    kit.change(mutation(.removeView, page: kit.page, view: kit.views[1].id));
     await tester.pumpAndSettle();
     expectNone(find.byKey(const Key('whiteboard done')));
   });

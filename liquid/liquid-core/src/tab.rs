@@ -9,7 +9,7 @@ use crate::{
 
 pub const MAX_TABS: usize = 50;
 
-const TABS: &str = "tabs";
+pub(crate) const TABS: &str = "tabs";
 const LAYOUT: &str = "layout";
 const GROUP: &str = "group";
 const DATE: &str = "date";
@@ -132,7 +132,7 @@ fn stored_before_tabs(doc: &AutoCommit, view: &ObjId, id: &str) -> Tab {
     }
 }
 
-fn tabs_map(doc: &mut AutoCommit, view: &ObjId) -> Result<ObjId, Error> {
+pub(crate) fn begin(doc: &mut AutoCommit, view: &ObjId) -> Result<ObjId, Error> {
     match model::child(doc, view, TABS) {
         Some(tabs) => Ok(tabs),
         None => Ok(doc.put_object(view, TABS, ObjType::Map)?),
@@ -145,7 +145,7 @@ pub(crate) fn start(
     id: &str,
     setup: &TabSetup,
 ) -> Result<(), Error> {
-    let tabs = tabs_map(doc, view)?;
+    let tabs = begin(doc, view)?;
     let sort = model::sort_at(&[], Place::First)?;
     let entry = model::insert_in(doc, &tabs, id, &[(SORT, &sort)])?;
     write(doc, &entry, None, setup)
@@ -208,8 +208,8 @@ pub(crate) fn live(database: &Database, setup: &TabSetup) -> TabSetup {
         filters: setup
             .filters
             .iter()
+            .map(|filter| crate::database_query::trimmed(database, filter))
             .filter(|filter| !gone(crate::database_query::check_filter(database, filter)))
-            .cloned()
             .collect(),
         totals: setup
             .totals
@@ -305,7 +305,7 @@ pub(crate) fn add(
     place: Place<&TabId>,
     setup: &TabSetup,
 ) -> Result<TabId, Error> {
-    let tabs = tabs_map(doc, view)?;
+    let tabs = model::child(doc, view, TABS).ok_or(Error::NotFound)?;
     let siblings = model::sorted_in(doc, &tabs);
     if siblings.len() >= MAX_TABS {
         return Err(Error::TooMany);
@@ -432,8 +432,7 @@ mod tests {
 
     #[test]
     fn a_view_stored_before_tabs_reads_as_one_table_tab_and_keeps_it_on_write() {
-        let mut doc = model::document(&ActorId::random());
-        model::create_maps(&mut doc, &[VIEWS]).unwrap();
+        let mut doc = crate::root_map::document(crate::root_map::PAGE, &ActorId::random());
         let sort = Sort {
             field: FieldId::stored("f"),
             descending: true,

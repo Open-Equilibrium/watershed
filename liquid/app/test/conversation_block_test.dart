@@ -35,12 +35,11 @@ import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/page_view.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
-import 'capabilities_workspace_fake.dart' show FakeCapabilities;
 import 'chat_kit.dart';
 import 'fake_backend.dart';
-import 'fake_workspace.dart';
 import 'focus_kit.dart';
-import 'page_kit.dart' show section, typeIn;
+import 'core_kit.dart' show mutation, section, typeIn;
+import 'core_workspace.dart';
 import 'pasted_keys_kit.dart';
 import 'usage_kit.dart';
 
@@ -86,7 +85,7 @@ class _Kit(final WidgetTester tester, {FakeAgentHost? host}) {
   }
 
   final FakeAgentHost host;
-  final fake = FakeWorkspace();
+  final core = CoreWorkspace();
   late final SessionState session;
   late final WorkspaceState workspace;
   late final String page;
@@ -119,7 +118,7 @@ class _Kit(final WidgetTester tester, {FakeAgentHost? host}) {
     await tester.binding.setSurfaceSize(const Size(1400, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     session = SessionState(connected ? host : null)..chooseStartRoot(acmeRoot);
-    workspace = WorkspaceState(fake);
+    workspace = WorkspaceState(core.bridge);
     workspace.open.value = await workspace.start();
     page = workspace.open.value!.page;
     area = workspace.open.value!.area;
@@ -139,7 +138,7 @@ class _Kit(final WidgetTester tester, {FakeAgentHost? host}) {
         ),
       )).view;
     }
-    fake.applied.clear();
+    core.applied.clear();
     reopen();
     await tester.pumpWidget(
       MaterialApp(
@@ -148,7 +147,7 @@ class _Kit(final WidgetTester tester, {FakeAgentHost? host}) {
           state: session,
           workspace: workspace,
           capabilities: capabilities
-              ? CapabilitiesState(FakeCapabilities(fake), workspace)
+              ? CapabilitiesState(core.bridge, workspace)
               : null,
         ),
       ),
@@ -158,13 +157,13 @@ class _Kit(final WidgetTester tester, {FakeAgentHost? host}) {
     addTearDown(session.dispose);
   }
 
-  String blockAt(int index) => fake.views[page]![index].block;
+  String blockAt(int index) => core.viewsOf(page)[index].block;
 
   BridgeConversation conversationOn(int index) =>
-      fake.conversations[blockAt(index)]!;
+      core.ask(.conversation, page: page, block: blockAt(index)).conversation!;
 
   List<BridgeMutationKind> get kinds => [
-    for (final change in fake.applied) change.kind,
+    for (final change in core.applied) change.kind,
   ];
 
   void reopen() => workspace.open.value = OpenPage(area, page);
@@ -233,7 +232,7 @@ void main() {
       await tester.pumpAndSettle();
       await tap(tester, find.text('Approve'));
       expect(login.calls, contains('respond a1 accept'));
-      expect(kit.fake.applied, isEmpty);
+      expect(kit.core.applied, isEmpty);
     },
   );
 
@@ -251,7 +250,7 @@ void main() {
     await tester.pump();
     kit.workspace.open.value = null;
     await tester.pump();
-    expect(kit.fake.applied, isEmpty);
+    expect(kit.core.applied, isEmpty);
 
     final started = kit.host.startThreads.single;
     kit.host.threadList = [
@@ -459,7 +458,7 @@ void main() {
     expect(find.text('Line 0 of thread-1'), findsNothing);
     await choose('thread-1');
     expect(find.text('Line 0 of thread-1'), findsOneWidget);
-    expect(kit.fake.applied, isEmpty);
+    expect(kit.core.applied, isEmpty);
   });
 
   testWidgets('a deleted, an archived and a restored thread say so', (
@@ -640,6 +639,7 @@ void main() {
 
     await wheel(-120);
     expect((page.pixels, conversation.pixels), (0, 120));
+    await wheel(-1000000);
     await wheel(-1000000);
     final top = conversation.pixels;
     expect(top, conversation.maxScrollExtent);
@@ -865,7 +865,7 @@ void main() {
     await tester.pumpAndSettle();
     await tap(tester, find.byKey(const ValueKey('conversation new')));
     expect(find.textContaining('What should we build'), findsWidgets);
-    expect(kit.fake.applied, isEmpty);
+    expect(kit.core.applied, isEmpty);
   });
 
   testWidgets('an earlier version shows the reference and opens no thread', (

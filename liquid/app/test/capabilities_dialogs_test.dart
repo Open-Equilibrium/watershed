@@ -5,7 +5,7 @@ import 'package:liquid/src/capabilities/area_state.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
 
-import 'capabilities_workspace_fake.dart';
+import 'capabilities_kit.dart';
 
 const _serverRule =
     'Up to 48 lowercase letters, numbers, - or _, starting with a letter';
@@ -50,7 +50,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(create);
     await tester.pumpAndSettle();
-    expect(kit.api.calls, ['new skill cost-check: Checks budgets.']);
+    expect(kit.core.skillNamed('cost-check').description, 'Checks budgets.');
     expect(find.text('New skill'), findsNothing);
     expect(inSidebar('cost-check'), findsOneWidget);
   });
@@ -77,9 +77,9 @@ void main() {
     expect(inSidebar('/ship'), findsOneWidget);
 
     await _pick(tester, 'I call it with /ship');
-    expect(kit.api.calls, ['new skill ship: Ships it.']);
+    expect(kit.core.changes, ['capabilities_new_skill']);
     await _pick(tester, 'Agent uses it when needed');
-    expect(kit.api.calls.last, 'ship when needed');
+    expect(kit.core.skillNamed('ship').byName, isFalse);
     expect(inSidebar('ship'), findsOneWidget);
   });
 
@@ -117,7 +117,7 @@ void main() {
     await _pick(tester, 'URL');
     await tester.tap(find.widgetWithText(PrimaryButton, 'Create MCP server'));
     await tester.pumpAndSettle();
-    expect(kit.api.calls, ['new MCP server linear URL']);
+    expect(kit.core.codeOf('linear.json'), contains('"url"'));
     expect(inSidebar('linear'), findsOneWidget);
   });
 
@@ -135,7 +135,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(PrimaryButton, 'Add file'));
     await tester.pumpAndSettle();
-    expect(kit.api.calls, ['add file scripts/report.py to budget-check']);
+    expect(
+      kit.core.skillNamed('budget-check').files.map((file) => file.name),
+      contains('scripts/report.py'),
+    );
     expect(inSidebar('report.py'), findsOneWidget);
   });
 
@@ -170,7 +173,7 @@ void main() {
       await tester.sendKeyEvent(.escape);
       await tester.pumpAndSettle();
     }
-    expect(kit.api.calls, isEmpty);
+    expect(kit.core.changes, isEmpty);
   });
 
   testWidgets('deleting asks in the shared danger dialog and names the hosts', (
@@ -182,7 +185,6 @@ void main() {
         hosts: () => const ['This Mac', 'Build server', 'Laptop'],
       ),
     );
-    final writing = kit.api.idOf('Writing style');
     await tester.tap(inSidebar('Writing style'));
     await tester.pumpAndSettle();
     Future<void> deleteInstruction() async {
@@ -210,12 +212,12 @@ void main() {
     );
     await tester.sendKeyEvent(.escape);
     await tester.pumpAndSettle();
-    expect(kit.api.calls, isEmpty);
+    expect(kit.core.changes, isEmpty);
 
     await deleteInstruction();
     await tester.tap(find.widgetWithText(DangerButton, 'Delete'));
     await tester.pumpAndSettle();
-    expect(kit.api.calls, ['delete $writing']);
+    expect(kit.core.changes, ['capabilities_delete']);
     expect(inSidebar('Writing style'), findsNothing);
   });
 
@@ -235,6 +237,6 @@ void main() {
       find.descendant(of: header, matching: find.text('Ask Tide')),
       findsNothing,
     );
-    expect(find.text('# liquid-apps'), findsOneWidget);
+    expect(find.textContaining('# Liquid Apps'), findsOneWidget);
   });
 }
