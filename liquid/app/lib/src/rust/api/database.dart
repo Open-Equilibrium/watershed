@@ -286,17 +286,23 @@ class BridgeLinkedRow {
   final String name;
   final bool page;
   final String? shownId;
+  final String? table;
 
   const BridgeLinkedRow({
     required this.id,
     required this.name,
     this.page = false,
     this.shownId,
+    this.table,
   });
 
   @override
   int get hashCode =>
-      id.hashCode ^ name.hashCode ^ page.hashCode ^ shownId.hashCode;
+      id.hashCode ^
+      name.hashCode ^
+      page.hashCode ^
+      shownId.hashCode ^
+      table.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -306,7 +312,8 @@ class BridgeLinkedRow {
           id == other.id &&
           name == other.name &&
           page == other.page &&
-          shownId == other.shownId;
+          shownId == other.shownId &&
+          table == other.table;
 }
 
 enum BridgeMatch {

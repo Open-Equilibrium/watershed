@@ -2,6 +2,7 @@ use flutter_rust_bridge::frb;
 
 use liquid_core::{ActionId, Error, PageId, Purge, Workspace};
 
+use super::moving::BridgeMovedSince;
 use super::replica::LiquidWorkspace;
 use crate::given::{each_given, given};
 use crate::message::message;
@@ -140,6 +141,7 @@ pub struct BridgeReverted {
     pub later_action: Option<String>,
     pub later_title: Option<String>,
     pub page: Option<String>,
+    pub moved: Option<BridgeMovedSince>,
 }
 
 impl LiquidWorkspace {
@@ -165,6 +167,7 @@ impl LiquidWorkspace {
             later_action: None,
             later_title: None,
             page: None,
+            moved: None,
         };
         match self.change(|workspace, owner| workspace.revert(owner, &actions)) {
             Ok(applied) => answer.action = Some(applied.action.mirror()),
@@ -177,6 +180,7 @@ impl LiquidWorkspace {
                     answer.later_title = Some(title);
                 }
             }
+            Err(Error::MovedSince(since)) => answer.moved = Some((*since).mirror()),
             Err(Error::Purged) => answer.purged = true,
             Err(error) => return Err(message(error)),
         }

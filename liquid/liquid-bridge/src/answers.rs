@@ -172,6 +172,7 @@ impl<'a> Asked<'a> {
                     if place.written {
                         answer.text = workspace.page_excerpt(&place.page)?;
                     }
+                    answer.earlier_page = workspace.earlier_page(&place.page)?.mirror();
                     answer.row_page = Some(place.mirror());
                 }
             }
@@ -464,6 +465,7 @@ fn nothing() -> BridgeAnswer {
         incomplete: false,
         rows: Vec::new(),
         row_page: None,
+        earlier_page: None,
         groups: Vec::new(),
         hits: Vec::new(),
         tables: Vec::new(),

@@ -3,6 +3,7 @@ use liquid_core::{Cell, FieldId, FieldKind, Mutation, Place, RowId, TabSetup, Vi
 use super::Mirror;
 use super::database::{filters, optional_fields, sorts};
 use crate::api::database::BridgeTab;
+use crate::api::moving::BridgeFieldMove;
 use crate::api::section::BridgeSectionEdit;
 use crate::api::workspace::{BridgeMutation, BridgeMutationKind};
 use crate::given::{after_or, each, each_given, given, needed, place, units};
@@ -182,6 +183,10 @@ impl BridgeMutation {
             MoveRow {
                 block, row, place: place(self.last, &self.after)?,
                 group: group()?
+            }
+            MoveRows {
+                from = block, rows: each_given(&self.rows, "row")?, to = table,
+                fields: each(&self.moves, BridgeFieldMove::to_core)?, apart: self.on
             }
             SetCell { block, row, field, value: cell()? }
             SetFirstCell { block, row, field, kind: kind()?, value: cell()? }

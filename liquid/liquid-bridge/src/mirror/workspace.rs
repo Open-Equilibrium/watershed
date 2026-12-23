@@ -68,7 +68,10 @@ mirrors! {
         id, actor, at, description,
     }
     (offer: IdOffer) -> BridgeIdOffer { prefix, numbered, column, from_column, new_numbers }
-    (place: RowPlace) -> BridgeRowPage { page, area, table, row, title, written }
+    (place: RowPlace) -> BridgeRowPage {
+        moved_to: place.moved_to.map(|(table, _)| table.to_string()),
+        page, area, table, row, title, written,
+    }
     (app: AppEntry) -> BridgeAppEntry { id, page, name }
     (summary: AppSummary) -> BridgeApp { actions, connections, draft, versions }
     (action: AppAction) -> BridgeAppAction { name, description }
@@ -184,6 +187,7 @@ impl Mirror<BridgeApplied> for Applied {
             view: None,
             field: None,
             row: None,
+            rows: Vec::new(),
             option: None,
             tab: None,
             elements: Vec::new(),
@@ -205,6 +209,7 @@ impl Mirror<BridgeApplied> for Applied {
             }
             Some(Created::Field(field)) => answer.field = Some(field.mirror()),
             Some(Created::Row(row)) => answer.row = Some(row.mirror()),
+            Some(Created::Rows(rows)) => answer.rows = rows.mirror(),
             Some(Created::Option(option)) => answer.option = Some(option.mirror()),
             Some(Created::Tab(tab)) => answer.tab = Some(tab.mirror()),
             Some(Created::Line(line)) => answer.line = Some(line.mirror()),

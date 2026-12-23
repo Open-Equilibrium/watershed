@@ -41,6 +41,7 @@ pub struct BridgeLinkedRow {
     #[frb(default = false)]
     pub page: bool,
     pub shown_id: Option<String>,
+    pub table: Option<String>,
 }
 
 #[frb]

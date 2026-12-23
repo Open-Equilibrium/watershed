@@ -117,6 +117,7 @@ fn linked(cell: Cell, names: Option<&(FieldId, Vec<LinkedRow>)>) -> BridgeCell {
                     name: known.name.clone(),
                     page: known.page,
                     shown_id: known.shown_id.clone(),
+                    table: known.table.clone().mirror(),
                 })
             })
             .collect(),
@@ -161,6 +162,7 @@ impl Mirror<BridgeCell> for Cell {
                         name: String::new(),
                         page: false,
                         shown_id: None,
+                        table: None,
                     })
                     .collect(),
                 ..empty(BridgeCellKind::Links)

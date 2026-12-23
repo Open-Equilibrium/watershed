@@ -14,6 +14,7 @@ use super::drawing::{BridgeDrawing, BridgeDrawingEdit, BridgeDrawingStyle};
 use super::history::BridgeActor;
 use super::joined::{BridgeConversion, BridgeJoinedTables};
 use super::media::BridgeMedia;
+use super::moving::BridgeFieldMove;
 use super::role::{
     BridgeAgentRole, BridgeRole, BridgeRoleAllows, BridgeRoleSetup, BridgeSensitive,
 };
@@ -105,6 +106,7 @@ pub enum BridgeMutationKind {
     AddRow,
     RemoveRow,
     MoveRow,
+    MoveRows,
     SetCell,
     LinkRow,
     SetFirstCell,
@@ -162,6 +164,7 @@ pub enum BridgeTextStyle {
     Folded,
 }
 
+#[frb]
 #[derive(Debug, Clone, PartialEq)]
 pub struct BridgeMutation {
     pub kind: BridgeMutationKind,
@@ -225,6 +228,10 @@ pub struct BridgeMutation {
     pub cells: Vec<BridgeFieldCell>,
     pub prefix: Option<String>,
     pub comment: Option<String>,
+    #[frb(default = "const []")]
+    pub rows: Vec<String>,
+    #[frb(default = "const []")]
+    pub moves: Vec<BridgeFieldMove>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -236,6 +243,7 @@ pub struct BridgeApplied {
     pub view: Option<String>,
     pub field: Option<String>,
     pub row: Option<String>,
+    pub rows: Vec<String>,
     pub option: Option<String>,
     pub tab: Option<String>,
     pub elements: Vec<String>,
@@ -541,6 +549,7 @@ pub struct BridgeRowPage {
     pub row: String,
     pub title: String,
     pub written: bool,
+    pub moved_to: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -569,6 +578,7 @@ pub struct BridgeAnswer {
     pub incomplete: bool,
     pub rows: Vec<BridgeRow>,
     pub row_page: Option<BridgeRowPage>,
+    pub earlier_page: Option<BridgeRowPage>,
     pub groups: Vec<BridgeGroup>,
     pub hits: Vec<BridgeHit>,
     pub tables: Vec<BridgeTable>,

@@ -13,6 +13,7 @@ mod host_notices;
 mod joined;
 mod linked_thread;
 pub(crate) mod markdown;
+mod moving;
 mod mutation;
 mod provider_setup;
 mod resource;

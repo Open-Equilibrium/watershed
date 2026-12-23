@@ -14,6 +14,7 @@ import 'drawing.dart';
 import 'history.dart';
 import 'joined.dart';
 import 'media.dart';
+import 'moving.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
@@ -85,6 +86,7 @@ class BridgeAnswer {
   final bool incomplete;
   final List<BridgeRow> rows;
   final BridgeRowPage? rowPage;
+  final BridgeRowPage? earlierPage;
   final List<BridgeGroup> groups;
   final List<BridgeHit> hits;
   final List<BridgeTable> tables;
@@ -125,6 +127,7 @@ class BridgeAnswer {
     required this.incomplete,
     required this.rows,
     this.rowPage,
+    this.earlierPage,
     required this.groups,
     required this.hits,
     required this.tables,
@@ -167,6 +170,7 @@ class BridgeAnswer {
       incomplete.hashCode ^
       rows.hashCode ^
       rowPage.hashCode ^
+      earlierPage.hashCode ^
       groups.hashCode ^
       hits.hashCode ^
       tables.hashCode ^
@@ -211,6 +215,7 @@ class BridgeAnswer {
           incomplete == other.incomplete &&
           rows == other.rows &&
           rowPage == other.rowPage &&
+          earlierPage == other.earlierPage &&
           groups == other.groups &&
           hits == other.hits &&
           tables == other.tables &&
@@ -479,6 +484,7 @@ class BridgeApplied {
   final String? view;
   final String? field;
   final String? row;
+  final List<String> rows;
   final String? option;
   final String? tab;
   final List<String> elements;
@@ -496,6 +502,7 @@ class BridgeApplied {
     this.view,
     this.field,
     this.row,
+    required this.rows,
     this.option,
     this.tab,
     required this.elements,
@@ -515,6 +522,7 @@ class BridgeApplied {
       view.hashCode ^
       field.hashCode ^
       row.hashCode ^
+      rows.hashCode ^
       option.hashCode ^
       tab.hashCode ^
       elements.hashCode ^
@@ -536,6 +544,7 @@ class BridgeApplied {
           view == other.view &&
           field == other.field &&
           row == other.row &&
+          rows == other.rows &&
           option == other.option &&
           tab == other.tab &&
           elements == other.elements &&
@@ -784,6 +793,8 @@ class BridgeMutation {
   final List<BridgeFieldCell> cells;
   final String? prefix;
   final String? comment;
+  final List<String> rows;
+  final List<BridgeFieldMove> moves;
 
   const BridgeMutation({
     required this.kind,
@@ -847,6 +858,8 @@ class BridgeMutation {
     required this.cells,
     this.prefix,
     this.comment,
+    this.rows = const [],
+    this.moves = const [],
   });
 
   @override
@@ -911,7 +924,9 @@ class BridgeMutation {
       afterTable.hashCode ^
       cells.hashCode ^
       prefix.hashCode ^
-      comment.hashCode;
+      comment.hashCode ^
+      rows.hashCode ^
+      moves.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -978,7 +993,9 @@ class BridgeMutation {
           afterTable == other.afterTable &&
           cells == other.cells &&
           prefix == other.prefix &&
-          comment == other.comment;
+          comment == other.comment &&
+          rows == other.rows &&
+          moves == other.moves;
 }
 
 enum BridgeMutationKind {
@@ -1064,6 +1081,7 @@ enum BridgeMutationKind {
   addRow,
   removeRow,
   moveRow,
+  moveRows,
   setCell,
   linkRow,
   setFirstCell,
@@ -1358,6 +1376,7 @@ class BridgeRowPage {
   final String row;
   final String title;
   final bool written;
+  final String? movedTo;
 
   const BridgeRowPage({
     required this.page,
@@ -1366,6 +1385,7 @@ class BridgeRowPage {
     required this.row,
     required this.title,
     required this.written,
+    this.movedTo,
   });
 
   @override
@@ -1375,7 +1395,8 @@ class BridgeRowPage {
       table.hashCode ^
       row.hashCode ^
       title.hashCode ^
-      written.hashCode;
+      written.hashCode ^
+      movedTo.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1387,7 +1408,8 @@ class BridgeRowPage {
           table == other.table &&
           row == other.row &&
           title == other.title &&
-          written == other.written;
+          written == other.written &&
+          movedTo == other.movedTo;
 }
 
 class BridgeShown {

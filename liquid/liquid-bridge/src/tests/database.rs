@@ -97,6 +97,7 @@ fn every_kind_of_cell_comes_back_as_it_was_set() {
             name: name.into(),
             page: false,
             shown_id: None,
+            table: None,
         }],
         ..cell(BridgeCellKind::Links)
     };

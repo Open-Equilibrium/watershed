@@ -28,6 +28,7 @@ pub mod joined;
 pub mod linked_thread;
 pub mod markdown;
 pub mod media;
+pub mod moving;
 pub mod private_text;
 pub mod project_settings;
 pub mod provider_setup;

@@ -47,6 +47,8 @@ pub(super) fn mutation(kind: BridgeMutationKind) -> BridgeMutation {
         agent: None,
         prefix: None,
         comment: None,
+        rows: Vec::new(),
+        moves: Vec::new(),
         area: None,
         page: None,
         parent: None,

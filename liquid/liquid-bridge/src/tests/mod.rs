@@ -20,6 +20,7 @@ mod host;
 mod hosts;
 mod joined;
 mod markdown;
+mod moving;
 mod opening;
 mod private_text;
 mod provider_setup;
