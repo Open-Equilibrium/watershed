@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::io::Read;
+use std::path::Path;
 use std::str::FromStr;
 
 use aws_lc_rs::signature::{ED25519, UnparsedPublicKey};
@@ -13,6 +14,7 @@ use sha2::{Digest, Sha256};
 use crate::util::hex;
 
 const PRODUCT: &str = "meta-harness";
+const NOTICE_FILE: &str = "recovery-notice.json";
 
 pub type PublicKey = [u8; 32];
 
@@ -109,6 +111,28 @@ impl ReleaseKeys {
         }
         Ok(notice)
     }
+
+    pub fn newest_recovery_notice(
+        &self,
+        home: &Path,
+        sent: Option<&[u8]>,
+    ) -> Result<Option<RecoveryNotice>, String> {
+        let path = home.join(NOTICE_FILE);
+        let known = match std::fs::read(&path) {
+            Ok(known) => Some(self.recovery_notice(&known)?),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+            Err(error) => return Err(format!("Could not read {}: {error}", path.display())),
+        };
+        let Some(sent) = sent else {
+            return Ok(known);
+        };
+        let new = self.recovery_notice(sent)?;
+        if let Some(known) = known.filter(|known| known.number >= new.number) {
+            return Ok(Some(known));
+        }
+        crate::store::write_private(&path, &String::from_utf8_lossy(sent))?;
+        Ok(Some(new))
+    }
 }
 
 impl ReleaseStatement {
@@ -146,16 +170,6 @@ impl ReleaseFile {
             return Err(format!("{} is not the file that was released.", self.name));
         }
         Ok(())
-    }
-}
-
-impl RecoveryNotice {
-    pub fn or_newer(self, sent: Self) -> Self {
-        if sent.number > self.number {
-            sent
-        } else {
-            self
-        }
     }
 }
 

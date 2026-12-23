@@ -357,17 +357,28 @@ fn only_the_recovery_key_signs_a_recovery_notice() {
 }
 
 #[test]
-fn an_older_recovery_notice_never_undoes_a_newer_one() {
-    let keys = Keys::new();
+fn a_host_keeps_the_highest_recovery_notice_it_has_seen() {
+    let (keys, home) = (Keys::new(), super::Dir::new());
     let numbered = |number: u64, withdrawn: &str| {
         let mut statement = recovery(number, &keys.release);
         statement["withdrawn"] = json!([withdrawn]);
-        keys.notice(&statement)
+        (
+            signed(&statement, &keys.recovery),
+            Some(keys.notice(&statement)),
+        )
     };
-    let known = numbered(2, "1.4.0");
-    for sent in [numbered(1, "1.0.0"), numbered(2, "1.0.0")] {
-        assert_eq!(known.clone().or_newer(sent), known);
+    let seen = |sent: Option<&[u8]>| keys.built_in().newest_recovery_notice(&home, sent);
+    assert_eq!(seen(None), Ok(None));
+    let (second, known) = numbered(2, "1.4.0");
+    for sent in [&second, &numbered(1, "1.0.0").0, &numbered(2, "1.0.0").0] {
+        assert_eq!(seen(Some(sent)), Ok(known.clone()));
+        assert_eq!(seen(None), Ok(known.clone()));
     }
-    let newer = numbered(3, "1.0.0");
-    assert_eq!(known.or_newer(newer.clone()), newer);
+    assert!(seen(Some(b"{}")).is_err());
+    assert_eq!(seen(None), Ok(known));
+    let (third, newer) = numbered(3, "1.0.0");
+    assert_eq!(seen(Some(&third)), Ok(newer.clone()));
+    assert_eq!(seen(None), Ok(newer));
+    super::put(home.join("recovery-notice.json"), "damaged");
+    assert!(seen(None).is_err() && seen(Some(&third)).is_err());
 }
