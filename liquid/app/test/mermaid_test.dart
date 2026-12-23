@@ -197,6 +197,26 @@ void main() {
     expectNone(find.text('Retry'));
   });
 
+  testDiagrams('a diagram that gave no picture keeps its code and is drawn by '
+      'a new page on Retry', (tester) async {
+    await show(tester, _fenced(_flow));
+    await say(tester, pages.single, {
+      'type': 'failed',
+      'message': 'The diagram gave no picture.',
+      'again': true,
+    });
+    expectOne(find.textContaining('The diagram gave no picture.'));
+    expectOne(_code);
+    expect(pages.single.closed, isTrue);
+    await tap(tester, find.text('Retry'));
+    await say(tester, pages.last, {..._drawn(), 'image': ''});
+    expectNone(_diagram);
+    expectOne(_code);
+    await tap(tester, find.text('Retry'));
+    await say(tester, pages.last, _drawn());
+    expectOne(_diagram);
+  });
+
   testDiagrams('a page that stops is opened again on Retry', (tester) async {
     await show(tester, _fenced(_flow));
     pages.single.gone('');
