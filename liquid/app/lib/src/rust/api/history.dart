@@ -11,7 +11,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'workspace.dart';
 
 // These functions are ignored because they are not marked as `pub`: `version_at`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeActor {
   final BridgeActorKind kind;
@@ -336,6 +336,7 @@ class BridgeReverted {
   final String? laterTitle;
   final String? page;
   final PlatformInt64 left;
+  final BridgeWorkTaken? work;
 
   const BridgeReverted({
     this.action,
@@ -345,6 +346,7 @@ class BridgeReverted {
     this.laterTitle,
     this.page,
     this.left = 0,
+    this.work,
   });
 
   @override
@@ -355,7 +357,8 @@ class BridgeReverted {
       laterAction.hashCode ^
       laterTitle.hashCode ^
       page.hashCode ^
-      left.hashCode;
+      left.hashCode ^
+      work.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -368,7 +371,8 @@ class BridgeReverted {
           laterAction == other.laterAction &&
           laterTitle == other.laterTitle &&
           page == other.page &&
-          left == other.left;
+          left == other.left &&
+          work == other.work;
 }
 
 class BridgeRevertedAll {
@@ -612,4 +616,33 @@ class BridgeWork {
           by == other.by;
 }
 
-enum BridgeWorkedOn { field, option, row, table, block, page }
+class BridgeWorkTaken {
+  final List<BridgeWork> work;
+  final String mark;
+
+  const BridgeWorkTaken({required this.work, required this.mark});
+
+  @override
+  int get hashCode => work.hashCode ^ mark.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeWorkTaken &&
+          runtimeType == other.runtimeType &&
+          work == other.work &&
+          mark == other.mark;
+}
+
+enum BridgeWorkedOn {
+  field,
+  kind,
+  option,
+  row,
+  table,
+  block,
+  view,
+  tab,
+  app,
+  page,
+}

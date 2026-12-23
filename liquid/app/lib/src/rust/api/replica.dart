@@ -377,7 +377,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<bool> retryStart({required String start});
 
-  Future<BridgeReverted> revert({required List<String> actions});
+  Future<BridgeReverted> revert({required List<String> actions, String? told});
 
   Future<BridgeRevertedAll> revertAll({required List<String> actions});
 
@@ -495,5 +495,5 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<List<BridgeVersion>> versions({required String page});
 
-  Future<List<BridgeWork>> workRevertedWith({required List<String> actions});
+  Future<BridgeWorkTaken?> workRevertedWith({required List<String> actions});
 }
