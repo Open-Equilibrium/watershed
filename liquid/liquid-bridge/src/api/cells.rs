@@ -346,6 +346,21 @@ impl LiquidWorkspace {
         })
     }
 
+    pub fn choose_found_kind(
+        &self,
+        table: String,
+        field: String,
+        kind: BridgeFieldKind,
+    ) -> Result<BridgeApplied, String> {
+        let (table, field) = (given(&table, "table")?, given(&field, "field")?);
+        self.change(|workspace, owner| {
+            let (actor, kind) = (owner.clone(), kind.mirror());
+            workspace.choose_found_kind(actor, Origin::Ui, &table, &field, kind)
+        })
+        .map(Mirror::mirror)
+        .map_err(message)
+    }
+
     pub fn type_found(
         &self,
         typed: BridgeTypedCell,
