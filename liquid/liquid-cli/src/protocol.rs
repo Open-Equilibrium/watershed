@@ -22,6 +22,9 @@ pub(super) fn failed(error: impl std::fmt::Display) -> Failure {
 
 impl Connection {
     pub(super) fn answer(&mut self) -> Result<String, Failure> {
+        while self.reader.fill_buf().map_err(failed)?.first() == Some(&b' ') {
+            self.reader.consume(1);
+        }
         let mut line = Vec::new();
         (&mut self.reader)
             .take(MAX_RESPONSE_BYTES as u64 + 1)

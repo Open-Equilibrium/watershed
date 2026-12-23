@@ -345,6 +345,26 @@ read -r end
 }
 
 #[test]
+fn signs_of_life_before_an_answer_do_not_count_as_part_of_it() {
+    let home = Home::new();
+    let answer = |result: &str| json!({"ok": true, "result": result}).to_string() + "\n";
+    let most = "x".repeat(MAX_RESPONSE_BYTES - answer("").len());
+    fs::write(home.0.join("answer"), answer(&most)).unwrap();
+    home.meta(
+        r#"echo '{"state":"open"}'
+read -r asked
+printf ' '; sleep 0.2; printf '  '
+cat answer"#,
+        &device_thread(),
+    );
+    assert_eq!(home.call("status", "", true), most.as_str());
+
+    fs::write(home.0.join("answer"), answer(&format!("{most}x"))).unwrap();
+    let error = home.call("status", "", false);
+    assert_eq!(error["code"], "too_large");
+}
+
+#[test]
 fn only_a_thread_that_surely_belongs_here_reaches_the_liquid_of_this_computer() {
     let home = Home::new();
     let socket = socket_path_in(&home.0);
