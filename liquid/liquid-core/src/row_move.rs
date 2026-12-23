@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
 use automerge::legacy::Key;
 use automerge::transaction::Transactable;
@@ -165,13 +165,7 @@ pub(crate) fn came_in(doc: &AutoCommit, table: &BlockId) -> Vec<RowId> {
         .collect()
 }
 
-fn point(
-    doc: &mut AutoCommit,
-    index: &mut Index,
-    table: &BlockId,
-    row: &RowId,
-    moved: &Moved,
-) -> Result<(), Error> {
+fn point(doc: &mut AutoCommit, table: &BlockId, row: &RowId, moved: &Moved) -> Result<(), Error> {
     let entry = database::any_entry(doc, table).ok_or(Error::NotFound)?;
     let stored = serde_json::to_string(moved).map_err(|_| Error::WrongKind)?;
     doc.put(&entry, moved_key(row), stored)?;
@@ -180,7 +174,7 @@ fn point(
     {
         model::mark_deleted(doc, &entry)?;
     }
-    index.reread(doc, table, std::slice::from_ref(row))
+    Ok(())
 }
 
 fn set_or_clear(
@@ -537,8 +531,18 @@ impl<S: Store> Workspace<S> {
             apart,
         };
         let mut made = Vec::new();
-        for row in rows {
-            made.push(self.move_row_over((from, row), &over, &mut written)?);
+        let mut pointed = BTreeMap::new();
+        for (at, row) in rows.iter().enumerate() {
+            if rows[..at].contains(row) {
+                return Err(Error::NotFound);
+            }
+            made.push(self.move_row_over((from, row), &over, &mut pointed, &mut written)?);
+        }
+        for (table, rows) in pointed {
+            let (doc, index) = self.database_index(&table)?;
+            index.reread(doc, &table, &rows)?;
+            written.touched.push(Document::Table(table.clone()));
+            written.changed.push(Changed::Table(table));
         }
         self.relink_table(to)?;
         written.touched.push(Document::Workspace);
@@ -566,6 +570,7 @@ impl<S: Store> Workspace<S> {
         &mut self,
         (from, row): (&BlockId, &RowId),
         over: &Over,
+        pointed: &mut BTreeMap<BlockId, Vec<RowId>>,
         written: &mut Written,
     ) -> Result<RowId, Error> {
         let Over {
@@ -656,7 +661,7 @@ impl<S: Store> Workspace<S> {
         let made = take_in(doc, index, to, known.as_ref(), &keeping, had_text && !apart)?;
         for (table, row) in &trail {
             let at = (to.clone(), made.clone());
-            let (doc, index) = match self.database_index(table) {
+            let (doc, _) = match self.database_index(table) {
                 Ok(found) => found,
                 Err(Error::NotFound) => continue,
                 Err(error) => return Err(error),
@@ -673,9 +678,8 @@ impl<S: Store> Workspace<S> {
                     closed: apart.then(|| page.clone()),
                 },
             };
-            point(doc, index, table, row, &moved)?;
-            written.touched.push(Document::Table(table.clone()));
-            written.changed.push(Changed::Table(table.clone()));
+            point(doc, table, row, &moved)?;
+            pointed.entry(table.clone()).or_default().push(row.clone());
         }
         for (field, cell) in cells {
             let (doc, index) = self.table_index(to)?;

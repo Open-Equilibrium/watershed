@@ -61,6 +61,17 @@ fn give_ids(w: &mut Workspace, table: &BlockId, prefix: &str) -> FieldId {
     field
 }
 
+fn linking(w: &mut Workspace, table: &BlockId, name: &str, to: &BlockId) -> FieldId {
+    let link = field(w, table, name, FieldKind::Link);
+    let target = Mutation::SetFieldLink {
+        block: table.clone(),
+        field: link.clone(),
+        table: Some(to.clone()),
+    };
+    apply(w, target).unwrap();
+    link
+}
+
 fn moving(
     from: &BlockId,
     rows: &[RowId],
@@ -237,13 +248,7 @@ fn a_moved_row_keeps_its_id_and_is_found_by_it() {
 fn links_to_a_moved_row_show_where_it_is_now() {
     let mut s = support();
     let (epics, _) = table(&mut s.w, &s.page, "Epics");
-    let link = field(&mut s.w, &epics, "Tickets", FieldKind::Link);
-    let target = Mutation::SetFieldLink {
-        block: epics.clone(),
-        field: link.clone(),
-        table: Some(s.tickets.clone()),
-    };
-    apply(&mut s.w, target).unwrap();
+    let link = linking(&mut s.w, &epics, "Tickets", &s.tickets);
     let row = named(&mut s.w, &s.tickets, "CSV export breaks");
     let epic = named(&mut s.w, &epics, "Import and export");
     let linked = Cell::Links(vec![row.clone()]);
@@ -816,13 +821,7 @@ fn a_move_offers_what_fits_and_the_way_back_what_it_was() {
     let page = s.w.row_page(&s.tickets, &row).unwrap();
     comment(&mut s.w, &page, "Seen it too").unwrap();
     let (epics, _) = table(&mut s.w, &s.page, "Epics");
-    let link = field(&mut s.w, &epics, "Tickets", FieldKind::Link);
-    let target = Mutation::SetFieldLink {
-        block: epics.clone(),
-        field: link.clone(),
-        table: Some(s.tickets.clone()),
-    };
-    apply(&mut s.w, target).unwrap();
+    let link = linking(&mut s.w, &epics, "Tickets", &s.tickets);
     let epic = named(&mut s.w, &epics, "Export");
     set_cell(
         &mut s.w,
@@ -862,4 +861,29 @@ fn a_move_offers_what_fits_and_the_way_back_what_it_was() {
     let field = status;
     assert!(how.contains(&FieldMove::Into { field, options }));
     assert!(how.contains(&into(&points)));
+}
+
+#[test]
+fn rows_that_link_to_each_other_move_together_and_none_moves_twice() {
+    let mut s = support();
+    let blocks = linking(&mut s.w, &s.tickets, "Blocks", &s.tickets);
+    let first = named(&mut s.w, &s.tickets, "First");
+    let second = named(&mut s.w, &s.tickets, "Second");
+    let link = Cell::Links(vec![first.clone()]);
+    set_cell(&mut s.w, &s.tickets, &second, &blocks, link);
+    let twice = [first.clone(), first.clone()];
+    let refused = apply(
+        &mut s.w,
+        moving(&s.tickets, &twice, &s.requests, Vec::new()),
+    );
+    assert_eq!(refused.unwrap_err(), Error::NotFound);
+    assert_eq!(titles(&mut s.w, &s.tickets), ["First", "Second"]);
+
+    let page = s.w.row_page(&s.tickets, &second).unwrap();
+    let both = [first, second];
+    move_rows(&mut s.w, &s.tickets, &both, &s.requests, Vec::new());
+
+    assert!(titles(&mut s.w, &s.tickets).is_empty());
+    assert_eq!(titles(&mut s.w, &s.requests), ["First", "Second"]);
+    assert_eq!(texts(&mut s.w, &page), [["Blocks: First"]]);
 }
