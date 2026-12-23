@@ -6,17 +6,12 @@ import 'package:flutter/widgets.dart';
 
 import 'line_heights.dart';
 
-class LineList extends SliverMultiBoxAdaptorWidget {
-  const LineList({
-    super.key,
-    required super.delegate,
-    required this.heights,
-    required this.resized,
-  });
-
-  final LineHeights heights;
-  final ValueChanged<double> resized;
-
+class const LineList({
+  super.key,
+  required super.delegate,
+  required final LineHeights heights,
+  required final ValueChanged<double> resized,
+}) extends SliverMultiBoxAdaptorWidget {
   @override
   RenderLineList createRenderObject(BuildContext context) => RenderLineList(
     childManager: context as SliverMultiBoxAdaptorElement,
@@ -29,15 +24,11 @@ class LineList extends SliverMultiBoxAdaptorWidget {
       renderObject.refresh();
 }
 
-class RenderLineList extends RenderSliverMultiBoxAdaptor {
-  RenderLineList({
-    required super.childManager,
-    required this.heights,
-    required this.resized,
-  });
-
-  final LineHeights heights;
-  final ValueChanged<double> resized;
+class RenderLineList({
+  required super.childManager,
+  required final LineHeights heights,
+  required final ValueChanged<double> resized,
+}) extends RenderSliverMultiBoxAdaptor {
   double? _width;
   var _resets = -1;
 
@@ -80,7 +71,7 @@ class RenderLineList extends RenderSliverMultiBoxAdaptor {
       }
       if (firstChild == null &&
           !addInitialChild(index: first, layoutOffset: heights.top(first))) {
-        geometry = SliverGeometry.zero;
+        geometry = .zero;
         childManager.didFinishLayout();
         return;
       }
@@ -137,14 +128,13 @@ class RenderLineList extends RenderSliverMultiBoxAdaptor {
   }
 }
 
-class LineSolid extends SingleChildRenderObjectWidget {
-  const LineSolid({super.key, required super.child});
-
+class const LineSolid({super.key, required super.child})
+    extends SingleChildRenderObjectWidget {
   @override
   RenderObject createRenderObject(BuildContext context) => _RenderSolid();
 }
 
-class _RenderSolid extends RenderProxyBox {
+class _RenderSolid() extends RenderProxyBox {
   @override
   bool hitTest(BoxHitTestResult result, {required Offset position}) {
     if (!super.hitTest(result, position: position)) return false;
@@ -156,14 +146,13 @@ class _RenderSolid extends RenderProxyBox {
   bool hitTestSelf(Offset position) => true;
 }
 
-class LineThrough extends SingleChildRenderObjectWidget {
-  const LineThrough({super.key, required super.child});
-
+class const LineThrough({super.key, required super.child})
+    extends SingleChildRenderObjectWidget {
   @override
   RenderObject createRenderObject(BuildContext context) => _RenderThrough();
 }
 
-class _RenderThrough extends RenderProxyBox {
+class _RenderThrough() extends RenderProxyBox {
   static var _solid = false;
 
   @override

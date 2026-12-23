@@ -25,10 +25,7 @@ const _pieces = [
   '  x = 1;\r\n',
 ];
 
-class _Plain {
-  _Plain(this.text);
-
-  String text;
+class _Plain(var String text) {
   var selection = const TextSelection.collapsed(offset: 0);
   final _done = <String>[];
   final _undone = <String>[];
@@ -293,20 +290,16 @@ void main() {
             case 4 || 5:
               did = 'backspace';
               plain.delete(forward: false);
-              await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+              await tester.sendKeyEvent(.backspace);
             case 6:
               did = 'delete';
               plain.delete(forward: true);
-              await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+              await tester.sendKeyEvent(.delete);
             case 7:
               did = 'paste';
               clipboard = mixed(random, random.nextInt(window) + 1);
               plain.type(clipboard);
-              await chord(
-                tester,
-                LogicalKeyboardKey.metaLeft,
-                LogicalKeyboardKey.keyV,
-              );
+              await chord(tester, .metaLeft, .keyV);
             case 8:
               did = 'undo';
               final can = plain.undo();
@@ -315,9 +308,9 @@ void main() {
             case 9:
               did = 'redo';
               final can = plain.redo();
-              await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+              await tester.sendKeyDownEvent(.shiftLeft);
               await undo(tester);
-              await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+              await tester.sendKeyUpEvent(.shiftLeft);
               if (can) plain.selection = kit.text.selection;
             case 10:
               did = 'a change from outside';
@@ -411,7 +404,7 @@ void main() {
               if (ends[1] <= at) at += inserted.length - ends[1] + ends[0];
               final value = TextEditingValue(
                 text: plain.text,
-                selection: TextSelection.collapsed(offset: at + word.length),
+                selection: .collapsed(offset: at + word.length),
                 composing: TextRange(start: at, end: at + word.length),
               );
               final change = changeBetween(
@@ -505,7 +498,7 @@ void main() {
           check('$did at step $step');
           await tester.pump();
         }
-      }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+      }, variant: TargetPlatformVariant.only(.macOS));
     }
   }
 
@@ -515,7 +508,7 @@ void main() {
     final before = mixed(random, 3000);
     final after = mixed(random, 3000);
     final kit = LineKit('$before$after');
-    kit.text.selection = TextSelection.collapsed(offset: before.length);
+    kit.text.selection = .collapsed(offset: before.length);
     final system = MacInput(tester);
     await kit.show(tester, lineApp(kit.field(window: 120)));
     system.hear();
@@ -541,14 +534,14 @@ void main() {
       [for (var line = 0; line < 500; line++) 'line $line of a file']
           .join('\n'),
     );
-    kit.text.selection = const TextSelection.collapsed(offset: 100);
+    kit.text.selection = const .collapsed(offset: 100);
     final system = MacInput(tester);
     await kit.show(tester, lineApp(kit.field(window: 120)));
     system.hear();
     final before = kit.text.text;
     kit.text.value = TextEditingValue(
       text: before.replaceRange(90, 95, ''),
-      selection: const TextSelection.collapsed(offset: 6000),
+      selection: const .collapsed(offset: 6000),
     );
     await tester.pump();
     final now = kit.text.text;
@@ -603,7 +596,7 @@ void main() {
         ]) {
           kit.text.value = TextEditingValue(
             text: '$before$after',
-            selection: TextSelection.collapsed(offset: before.length),
+            selection: .collapsed(offset: before.length),
           );
           system.hear();
           for (var at = 1 + length % 3; at < length; at += 1 + length ~/ 8) {
@@ -645,7 +638,7 @@ void main() {
         final text = mixed(random, 100000);
         final at = _edge(text, caret < 0 ? text.length : caret);
         final kit = LineKit(text);
-        kit.text.selection = TextSelection.collapsed(offset: at);
+        kit.text.selection = .collapsed(offset: at);
         final system = MacInput(tester);
         await kit.show(tester, lineApp(kit.field()));
         system.hear();
@@ -667,7 +660,7 @@ void main() {
           text: now,
           selection: action == 'Select All' || action == 'a jump'
               ? selection
-              : TextSelection.collapsed(offset: min(here, now.length)),
+              : .collapsed(offset: min(here, now.length)),
         );
         await tester.pump();
 
@@ -709,7 +702,7 @@ void main() {
       await system.compose('かんじ');
       kit.text.value = const TextEditingValue(
         text: '1 かんじ',
-        selection: TextSelection.collapsed(offset: 5),
+        selection: .collapsed(offset: 5),
         composing: TextRange(start: 2, end: 5),
       );
       await tester.pump();
@@ -742,7 +735,7 @@ void main() {
     system.hear();
     kit.text.value = TextEditingValue(
       text: text,
-      selection: const TextSelection.collapsed(offset: 20),
+      selection: const .collapsed(offset: 20),
       composing: const TextRange(start: 15, end: 19),
     );
     await tester.pump();
@@ -758,7 +751,7 @@ void main() {
       'a change elsewhere are kept', (tester) async {
     final far = [for (var line = 0; line < 500; line++) 'line $line\n'].join();
     final kit = LineKit('one $far');
-    kit.text.selection = const TextSelection.collapsed(offset: 4);
+    kit.text.selection = const .collapsed(offset: 4);
     final system = MacInput(tester);
     await kit.show(tester, lineApp(kit.field(window: 120)));
     system.hear();
@@ -766,7 +759,7 @@ void main() {
     kit.swap(
       TextEditingValue(
         text: '${far}one かんじ$far',
-        selection: TextSelection.collapsed(offset: far.length + 7),
+        selection: .collapsed(offset: far.length + 7),
         composing: TextRange(start: far.length + 4, end: far.length + 7),
       ),
     );
@@ -780,12 +773,12 @@ void main() {
     'a caret that came back does not make typing send the text back',
     (tester) async {
       final kit = LineKit('one two');
-      kit.text.selection = const TextSelection.collapsed(offset: 3);
+      kit.text.selection = const .collapsed(offset: 3);
       final system = MacInput(tester);
       await kit.show(tester, lineApp(kit.field()));
       for (final hears in [true, false]) {
         for (final offset in [4, 3, 4, 3]) {
-          kit.text.selection = TextSelection.collapsed(offset: offset);
+          kit.text.selection = .collapsed(offset: offset);
           await tester.pump();
           if (hears) system.hear();
         }
@@ -801,7 +794,7 @@ void main() {
           expect(system.waiting, isFalse, reason: key);
         }
         expect(system.text, kit.text.text);
-        kit.text.selection = const TextSelection.collapsed(offset: 3);
+        kit.text.selection = const .collapsed(offset: 3);
         await tester.pump();
         system.hear();
         await tester.pump();
@@ -813,12 +806,12 @@ void main() {
   testWidgets('keys that outrun the answer to an unclear one leave the system '
       'and the text alike', (tester) async {
     final kit = LineKit('one two');
-    kit.text.selection = const TextSelection.collapsed(offset: 3);
+    kit.text.selection = const .collapsed(offset: 3);
     final system = MacInput(tester);
     await kit.show(tester, lineApp(kit.field()));
     system.hear();
     for (final offset in [4, 3]) {
-      kit.text.selection = TextSelection.collapsed(offset: offset);
+      kit.text.selection = .collapsed(offset: offset);
       await tester.pump();
     }
     system.hear(1);
@@ -839,11 +832,11 @@ void main() {
   testWidgets('a key that crossed a jump between equal lines lands on its own '
       'line', (tester) async {
     final kit = LineKit('same\n' * 2000);
-    kit.text.selection = const TextSelection.collapsed(offset: 2500);
+    kit.text.selection = const .collapsed(offset: 2500);
     final system = MacInput(tester);
     await kit.show(tester, lineApp(kit.field(window: 120)));
     system.hear();
-    kit.text.selection = const TextSelection.collapsed(offset: 7500);
+    kit.text.selection = const .collapsed(offset: 7500);
     await tester.pump();
     await system.type('x');
     expect(kit.text.text.indexOf('x'), 2500);
@@ -858,7 +851,7 @@ void main() {
     final before = mixed(random, 3000);
     final after = mixed(random, 3000);
     final kit = LineKit('$before$after');
-    kit.text.selection = TextSelection.collapsed(offset: before.length);
+    kit.text.selection = .collapsed(offset: before.length);
     final system = MacInput(tester);
     await kit.show(tester, lineApp(kit.field(window: 120)));
     system.hear();
@@ -910,13 +903,13 @@ void main() {
       await undo(tester);
       expect(kit.text.text, left);
     }
-  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+  }, variant: TargetPlatformVariant.only(.macOS));
 
   testWidgets('a whole text from a system without deltas lands in a field '
       'that has no caret yet', (tester) async {
     final kit = LineKit('');
     await kit.show(tester, lineApp(kit.field()));
-    kit.text.value = TextEditingValue.empty;
+    kit.text.value = .empty;
     await tester.pump();
     tester.testTextInput.updateEditingValue(
       const TextEditingValue(text: 'Follow up'),
@@ -937,7 +930,7 @@ void main() {
       kit.text.selection,
       const TextSelection(baseOffset: 4, extentOffset: 7),
     );
-    kit.text.selection = const TextSelection.collapsed(offset: 7);
+    kit.text.selection = const .collapsed(offset: 7);
     await tester.pump();
     system.hear();
     await system.type('x');

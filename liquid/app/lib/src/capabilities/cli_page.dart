@@ -17,18 +17,12 @@ import 'entry_menus.dart';
 import 'sync_report.dart' show listed;
 import 'tide_skill.dart';
 
-class CliPage extends StatelessWidget {
-  const CliPage({
-    super.key,
-    required this.caps,
-    required this.cli,
-    required this.agents,
-  });
-
-  final CapabilitiesState caps;
-  final BridgeCliEntry cli;
-  final List<HostAgent> agents;
-
+class const CliPage({
+  super.key,
+  required final CapabilitiesState caps,
+  required final BridgeCliEntry cli,
+  required final List<HostAgent> agents,
+}) extends StatelessWidget {
   String get _taught => switch (caps.notes.value.naming(cli)) {
     _ when cli.id == liqId => 'CLI · Taught by Liquid’s skills',
     null => 'CLI',
@@ -58,7 +52,7 @@ class CliPage extends StatelessWidget {
         const SizedBox(height: WsMetrics.space4),
         if (cli.description.isNotEmpty)
           Padding(
-            padding: const EdgeInsets.only(bottom: WsMetrics.space3),
+            padding: const .only(bottom: WsMetrics.space3),
             child: Text(
               cli.description,
               style: TextStyle(
@@ -69,7 +63,7 @@ class CliPage extends StatelessWidget {
             ),
           ),
         Container(
-          padding: const EdgeInsets.symmetric(
+          padding: const .symmetric(
             horizontal: WsMetrics.space3,
             vertical: WsMetrics.space2,
           ),
@@ -87,7 +81,7 @@ class CliPage extends StatelessWidget {
         ),
         if (!own)
           Padding(
-            padding: const EdgeInsets.only(top: WsMetrics.space4),
+            padding: const .only(top: WsMetrics.space4),
             child: Transform.translate(
               offset: const Offset(-buttonPadding, 0),
               child: Wrap(

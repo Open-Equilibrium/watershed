@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/capabilities/value_chips.dart';
 import 'package:liquid/src/capabilities/value_slots.dart';
@@ -18,7 +17,7 @@ void main() {
 
   TextEditingValue at(String text, int offset) => TextEditingValue(
     text: text,
-    selection: TextSelection.collapsed(offset: offset),
+    selection: .collapsed(offset: offset),
   );
 
   test('stored nulls under env show as chips and store back unchanged', () {
@@ -67,7 +66,7 @@ void main() {
     ChipStatus of(List<String> withValue) => chipStatus(
       hosts(withValue),
       server: 'github',
-      section: ValueSection.env,
+      section: .env,
       key: 'GITHUB_TOOLSETS',
     );
 

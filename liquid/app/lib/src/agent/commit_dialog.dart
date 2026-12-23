@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import '../controls.dart';
 import '../owned_subtree.dart';
 import '../rust/api/events.dart';
-import '../rust/api/git.dart';
 import '../session/session_state.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -16,16 +15,13 @@ Future<void> showCommitDialog(BuildContext context, GitState git) =>
       builder: (_) => _CommitDialog(git: git),
     );
 
-class _CommitDialog extends StatefulWidget {
-  const _CommitDialog({required this.git});
-
-  final GitState git;
-
+class const _CommitDialog({required final GitState git})
+    extends StatefulWidget {
   @override
   State<_CommitDialog> createState() => _CommitDialogState();
 }
 
-class _CommitDialogState extends State<_CommitDialog> {
+class _CommitDialogState() extends State<_CommitDialog> {
   final _message = TextEditingController();
   final _excluded = <String>{};
   bool _editing = false;
@@ -46,7 +42,7 @@ class _CommitDialogState extends State<_CommitDialog> {
     Navigator.of(context).pop();
     unawaited(
       widget.git.run(
-        BridgeGitAction.commit,
+        .commit,
         message: text.isEmpty ? null : text,
         files: chosen.length == files.length ? null : chosen,
         featureBranch: onNewBranch,
@@ -89,10 +85,10 @@ class _CommitDialogState extends State<_CommitDialog> {
             style: DangerDialog.text(context),
           ),
           Container(
-            padding: const EdgeInsets.all(WsMetrics.space4),
+            padding: const .all(WsMetrics.space4),
             decoration: roundedBox(ws.subtle),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+              crossAxisAlignment: .stretch,
               spacing: WsMetrics.space3,
               children: [
                 Row(
@@ -103,7 +99,7 @@ class _CommitDialogState extends State<_CommitDialog> {
                       child: Text(
                         status?.branch ?? '(detached HEAD)',
                         maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                        overflow: .ellipsis,
                         style: compactStyle(ws.text, WsMetrics.fwMedium),
                       ),
                     ),
@@ -144,22 +140,19 @@ class _CommitDialogState extends State<_CommitDialog> {
                   Text('none', style: TextStyle(fontSize: WsMetrics.fsCompact))
                 else
                   Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    crossAxisAlignment: .stretch,
                     children: [
                       Container(
                         height: 176,
                         decoration: roundedBox(ws.surface),
                         child: ListView(
-                          padding: const EdgeInsets.all(WsMetrics.space2),
+                          padding: const .all(WsMetrics.space2),
                           children: [
                             for (final file in files) _row(context, file),
                           ],
                         ),
                       ),
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: _counts(chosen),
-                      ),
+                      Align(alignment: .centerRight, child: _counts(chosen)),
                     ],
                   ),
               ],
@@ -225,7 +218,7 @@ class _CommitDialogState extends State<_CommitDialog> {
           child: Text(
             file.shown,
             maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+            overflow: .ellipsis,
             style: monoStyle(context, color: excluded ? ws.textMuted : null),
           ),
         ),

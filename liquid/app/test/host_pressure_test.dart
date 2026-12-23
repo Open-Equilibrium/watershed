@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/host_pressure_text.dart';
 import 'package:liquid/src/controls.dart' show DangerDialog;
@@ -71,7 +70,7 @@ void main() {
       tester,
       bench.host,
       _strained(
-        [_warning(BridgePressureKind.io, 1)],
+        [_warning(.io, 1)],
         agents: const [
           BridgePressureAgent(
             threadId: 'one',
@@ -110,9 +109,7 @@ void main() {
       ),
       BridgePressureAgent(agent: 'Claude', memoryBytes: 200 * _mb),
     ];
-    final strained = _strained([
-      _warning(BridgePressureKind.memory, 1),
-    ], agents: agents);
+    final strained = _strained([_warning(.memory, 1)], agents: agents);
 
     Future<ChatBench> open(WidgetTester tester, {bool running = false}) async {
       final bench = await showChat(
@@ -145,7 +142,7 @@ void main() {
       final bench = await open(tester, running: true);
       await tap(tester, find.text('Force stop').first);
       expectOne(find.text('Force stop “Fix login”?'));
-      await key(tester, LogicalKeyboardKey.escape);
+      await key(tester, .escape);
       expect(bench.host.calls, isNot(contains('force stop one')));
 
       await tap(tester, _row);
@@ -180,7 +177,7 @@ void main() {
       }
 
       bench.host.forceStopped = const BridgeForceStop(
-        end: BridgeForceStopEnd.shared,
+        end: .shared,
         sharedWith: 1,
       );
       await stop();
@@ -191,7 +188,7 @@ void main() {
         ),
       );
       bench.host.forceStopped = const BridgeForceStop(
-        end: BridgeForceStopEnd.shuttingDown,
+        end: .shuttingDown,
         sharedWith: 0,
       );
       await tap(tester, _row);
@@ -221,13 +218,13 @@ void main() {
     await tell(
       tester,
       bench.host,
-      _strained([_warning(BridgePressureKind.disk, 1)], agents: agents),
+      _strained([_warning(.disk, 1)], agents: agents),
     );
     expectNone(inside(card, find.byTooltip(note)));
     await tell(
       tester,
       bench.host,
-      _strained([_warning(BridgePressureKind.memory, 1)], agents: agents),
+      _strained([_warning(.memory, 1)], agents: agents),
     );
     expectOne(inside(card, find.byTooltip(note)));
     await tap(tester, _row);
@@ -242,28 +239,20 @@ void main() {
     tester,
   ) async {
     final bench = await show(tester);
-    final low = _strained([_warning(BridgePressureKind.memory, 1)]);
+    final low = _strained([_warning(.memory, 1)]);
     await tell(tester, bench.host, low);
     await tap(tester, _row);
     await tap(tester, find.text('Until it clears'));
     expectNone(_row);
     await tell(tester, bench.host, low);
     expectNone(_row);
-    await tell(
-      tester,
-      bench.host,
-      _strained([_warning(BridgePressureKind.memory, 2)]),
-    );
+    await tell(tester, bench.host, _strained([_warning(.memory, 2)]));
     expectOne(_row);
   });
 
   testWidgets('a notice hidden for an hour returns by itself', (tester) async {
     final bench = await show(tester);
-    await tell(
-      tester,
-      bench.host,
-      _strained([_warning(BridgePressureKind.cpu)]),
-    );
+    await tell(tester, bench.host, _strained([_warning(.cpu)]));
     await tap(tester, _row);
     expectNone(find.text('Until it clears'));
     await tap(tester, find.text('For 1 hour'));
@@ -280,15 +269,11 @@ void main() {
       ..environment = 'env-box'
       ..hostName = 'Build box';
     await bench.state.addHost('build-box', box);
-    await tell(
-      tester,
-      bench.host,
-      _strained([_warning(BridgePressureKind.memory, 1)]),
-    );
+    await tell(tester, bench.host, _strained([_warning(.memory, 1)]));
     await tell(
       tester,
       box,
-      _strained([_warning(BridgePressureKind.disk, 1)], diskFree: 900 * _mb),
+      _strained([_warning(.disk, 1)], diskFree: 900 * _mb),
     );
     expectOne(inside(_row, find.text('2 machines need attention')));
     await tap(tester, _row);
@@ -301,7 +286,7 @@ void main() {
   });
 
   test('hiding until tomorrow ends at nine and replaces an older choice', () {
-    final warning = _warning(BridgePressureKind.disk, 5);
+    final warning = _warning(.disk, 5);
     final notices = _strained([warning]).pressure!;
     final hidden = hidePressure(
       const [
@@ -318,7 +303,7 @@ void main() {
           warnings: [warning],
         ),
       ],
-      PressureHideFor.tomorrow,
+      .tomorrow,
       now,
     );
     final nine = DateTime(2026, 12, 23, 9).millisecondsSinceEpoch;

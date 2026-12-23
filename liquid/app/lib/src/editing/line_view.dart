@@ -1,19 +1,14 @@
 part of 'line_field.dart';
 
-class _Built {
-  const _Built(this.line, this.text, this.look, this.widget);
+class const _Built(
+  final int line,
+  final String text,
+  final LineLook look,
+  final Widget widget,
+);
 
-  final int line;
-  final String text;
-  final LineLook look;
-  final Widget widget;
-}
-
-class _LineDelegate extends SliverChildDelegate {
-  const _LineDelegate(this.field);
-
-  final LineFieldState field;
-
+class const _LineDelegate(final LineFieldState field)
+    extends SliverChildDelegate {
   @override
   Widget? build(BuildContext context, int index) {
     if (index < 0 || index >= field._lines.count) return null;
@@ -53,26 +48,19 @@ class _LineDelegate extends SliverChildDelegate {
   bool shouldRebuild(_LineDelegate oldDelegate) => true;
 }
 
-class _LineView extends StatefulWidget {
-  const _LineView({
-    required this.field,
-    required this.id,
-    required this.line,
-    required this.look,
-    required this.map,
-  });
-
-  final LineFieldState field;
-  final int id;
-  final int line;
-  final LineLook look;
-  final LineMap map;
-
+class const _LineView({
+  required final LineFieldState field,
+  required final int id,
+  required final int line,
+  required final LineLook look,
+  required final LineMap map,
+}) extends StatefulWidget {
   @override
   State<_LineView> createState() => _LineViewState();
 }
 
-class _LineViewState extends State<_LineView>
+class _LineViewState()
+    extends State<_LineView>
     with AutomaticKeepAliveClientMixin {
   var _row = false;
 
@@ -126,12 +114,12 @@ class _LineViewState extends State<_LineView>
       ),
     );
     if (look.frame case final frame?) text = frame(text);
-    if (look.padding != EdgeInsets.zero) {
+    if (look.padding != .zero) {
       text = Padding(padding: look.padding, child: text);
     }
     if (host.gutter case final gutter?) {
       text = Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: .start,
         children: [
           LineSolid(child: gutter(context, line)),
           Expanded(child: text),
@@ -143,7 +131,7 @@ class _LineViewState extends State<_LineView>
     }
     return LineThrough(
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         children: [
           text,
           if (row != null) LineSolid(child: row),
@@ -153,11 +141,7 @@ class _LineViewState extends State<_LineView>
   }
 }
 
-class _LineFieldView extends StatelessWidget {
-  const _LineFieldView(this.field);
-
-  final LineFieldState field;
-
+class const _LineFieldView(final LineFieldState field) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final host = field.widget;
@@ -165,7 +149,7 @@ class _LineFieldView extends StatelessWidget {
     final padding = host.padding;
     Widget layers(Widget lines) => Stack(
       key: field._view,
-      fit: StackFit.passthrough,
+      fit: .passthrough,
       children: [
         Positioned.fill(child: _LineSurface(field)),
         if (field._value.text.isEmpty && host.hint != null)
@@ -201,7 +185,7 @@ class _LineFieldView extends StatelessWidget {
             key: field._scrollable,
             controller: field._scroll,
             viewportBuilder: (context, offset) => layers(
-              host.height == LineHeight.fill
+              host.height == .fill
                   ? Viewport(offset: offset, slivers: slivers)
                   : ShrinkWrappingViewport(offset: offset, slivers: slivers),
             ),
@@ -211,11 +195,11 @@ class _LineFieldView extends StatelessWidget {
       lines = Scrollbar(
         controller: field._across,
         notificationPredicate: (notification) =>
-            notification.metrics.axis == Axis.horizontal,
+            notification.metrics.axis == .horizontal,
         child: Scrollable(
           key: field._scrollableAcross,
           controller: field._across,
-          axisDirection: AxisDirection.right,
+          axisDirection: .right,
           viewportBuilder: (context, offset) =>
               _Sideways(field: field, offset: offset, child: column),
         ),
@@ -240,7 +224,7 @@ class _LineFieldView extends StatelessWidget {
         },
         child: ConstrainedBox(
           constraints: BoxConstraints(
-            minHeight: host.height == LineHeight.fill
+            minHeight: host.height == .fill
                 ? 0
                 : host.minLines * field._lineHeight + padding.vertical,
           ),
@@ -251,16 +235,11 @@ class _LineFieldView extends StatelessWidget {
   }
 }
 
-class _Sideways extends SingleChildRenderObjectWidget {
-  const _Sideways({
-    required this.field,
-    required this.offset,
-    required super.child,
-  });
-
-  final LineFieldState field;
-  final ViewportOffset offset;
-
+class const _Sideways({
+  required final LineFieldState field,
+  required final ViewportOffset offset,
+  required super.child,
+}) extends SingleChildRenderObjectWidget {
   @override
   RenderObject createRenderObject(BuildContext context) {
     field._follow(offset);
@@ -279,11 +258,7 @@ class _Sideways extends SingleChildRenderObjectWidget {
   }
 }
 
-class _RenderSideways extends RenderProxyBox {
-  _RenderSideways(this.field);
-
-  final LineFieldState field;
-
+class _RenderSideways(final LineFieldState field) extends RenderProxyBox {
   @override
   void performLayout() {
     super.performLayout();
@@ -291,17 +266,15 @@ class _RenderSideways extends RenderProxyBox {
   }
 }
 
-class _Whole extends StatefulWidget {
-  const _Whole({required this.field, required this.slivers});
-
-  final LineFieldState field;
-  final List<Widget> slivers;
-
+class const _Whole({
+  required final LineFieldState field,
+  required final List<Widget> slivers,
+}) extends StatefulWidget {
   @override
   State<_Whole> createState() => _WholeState();
 }
 
-class _WholeState extends State<_Whole> {
+class _WholeState() extends State<_Whole> {
   final _offset = _WindowOffset();
   final _box = GlobalKey();
   ScrollPosition? _outer;
@@ -314,7 +287,7 @@ class _WholeState extends State<_Whole> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final outer = Scrollable.maybeOf(context, axis: Axis.vertical)?.position;
+    final outer = Scrollable.maybeOf(context, axis: .vertical)?.position;
     if (outer == _outer) return;
     _outer?.removeListener(_scrolled);
     _outer = outer?..addListener(_scrolled);
@@ -369,7 +342,7 @@ class _WholeState extends State<_Whole> {
     offset: _offset,
     window: () {
       final outer = _outer;
-      if (outer == null) return double.infinity;
+      if (outer == null) return .infinity;
       return outer.hasViewportDimension
           ? outer.viewportDimension
           : MediaQuery.sizeOf(context).height;
@@ -379,7 +352,7 @@ class _WholeState extends State<_Whole> {
   );
 }
 
-class _WindowOffset extends ViewportOffset {
+class _WindowOffset() extends ViewportOffset {
   var _pixels = 0.0;
   var _late = 0.0;
 
@@ -427,27 +400,20 @@ class _WindowOffset extends ViewportOffset {
   }) async => slide(to);
 
   @override
-  ScrollDirection get userScrollDirection => ScrollDirection.idle;
+  ScrollDirection get userScrollDirection => .idle;
 
   @override
   bool get allowImplicitScrolling => false;
 }
 
-class _WholeBox extends SingleChildRenderObjectWidget {
-  const _WholeBox({
-    super.key,
-    required this.field,
-    required this.offset,
-    required this.window,
-    required this.settle,
-    required super.child,
-  });
-
-  final LineFieldState field;
-  final _WindowOffset offset;
-  final double Function() window;
-  final VoidCallback settle;
-
+class const _WholeBox({
+  super.key,
+  required final LineFieldState field,
+  required final _WindowOffset offset,
+  required final double Function() window,
+  required final VoidCallback settle,
+  required super.child,
+}) extends SingleChildRenderObjectWidget {
   @override
   _RenderWhole createRenderObject(BuildContext context) =>
       _RenderWhole(field, offset, window, settle);
@@ -457,14 +423,12 @@ class _WholeBox extends SingleChildRenderObjectWidget {
       renderObject.markNeedsLayout();
 }
 
-class _RenderWhole extends RenderProxyBox {
-  _RenderWhole(this.field, this.offset, this.window, this.settle);
-
-  final LineFieldState field;
-  final _WindowOffset offset;
-  final double Function() window;
-  final VoidCallback settle;
-
+class _RenderWhole(
+  final LineFieldState field,
+  final _WindowOffset offset,
+  final double Function() window,
+  final VoidCallback settle,
+) extends RenderProxyBox {
   double get _total => field._heights.total + field.widget.padding.vertical;
 
   void refit() {

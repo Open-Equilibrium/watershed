@@ -31,29 +31,27 @@ extension _ValueEditing on _AutomationEditorState {
   }
 
   BridgeCell? _typed(BridgeField field, String typed) => switch (field.kind) {
-    BridgeFieldKind.number => switch (double.tryParse(
-      typed.trim().replaceAll(',', '.'),
-    )) {
+    .number => switch (double.tryParse(typed.trim().replaceAll(',', '.'))) {
       final number? => numberValue(number),
       null => null,
     },
-    BridgeFieldKind.date => switch (DateTime.tryParse(typed.trim())) {
+    .date => switch (DateTime.tryParse(typed.trim())) {
       final day? when storedDays.format(day) == typed.trim() => textValue(
-        BridgeCellKind.date,
+        .date,
         storedDays.format(day),
       ),
       _ => null,
     },
-    _ => textValue(BridgeCellKind.text, typed),
+    _ => textValue(.text, typed),
   };
 
   String _cellText(BridgeCell? cell) => switch (cell?.kind) {
-    BridgeCellKind.number when cell!.number == cell.number.truncateToDouble() =>
+    .number when cell!.number == cell.number.truncateToDouble() =>
       cell.number.isFinite
           ? BigInt.from(cell.number).toString()
           : cell.number.toString(),
-    BridgeCellKind.number => cell!.number.toString(),
-    BridgeCellKind.text || BridgeCellKind.date => cell!.text ?? '',
+    .number => cell!.number.toString(),
+    .text || .date => cell!.text ?? '',
     _ => '',
   };
 
@@ -66,7 +64,7 @@ extension _ValueEditing on _AutomationEditorState {
   }) {
     if (field == null) return const SizedBox.shrink();
     switch (field.kind) {
-      case BridgeFieldKind.select:
+      case .select:
         return Token(
           name: key,
           label:
@@ -77,20 +75,16 @@ extension _ValueEditing on _AutomationEditorState {
               (clear ? 'empty' : 'an option'),
           choices: [
             if (clear)
-              (
-                'empty',
-                value?.kind == BridgeCellKind.empty,
-                () => onSet(emptyValue),
-              ),
+              ('empty', value?.kind == .empty, () => onSet(emptyValue)),
             for (final option in field.options)
               (
                 option.name,
                 option.id == value?.text,
-                () => onSet(textValue(BridgeCellKind.select, option.id)),
+                () => onSet(textValue(.select, option.id)),
               ),
           ],
         );
-      case BridgeFieldKind.checkbox:
+      case .checkbox:
         return Token(
           name: key,
           label: value?.checked ?? false ? 'checked' : 'not checked',
@@ -112,8 +106,8 @@ extension _ValueEditing on _AutomationEditorState {
           key,
           _cellText(value),
           switch (field.kind) {
-            BridgeFieldKind.number => '0',
-            BridgeFieldKind.date => '2026-11-30',
+            .number => '0',
+            .date => '2026-11-30',
             _ => clear ? 'empty' : 'text',
           },
           (typed) {
@@ -122,7 +116,7 @@ extension _ValueEditing on _AutomationEditorState {
             final cell = _typed(field, typed);
             if (cell != null) return onSet(cell);
             _state.report(
-              field.kind == BridgeFieldKind.date
+              field.kind == .date
                   ? 'Type a date as 2026-11-30.'
                   : 'Type a number.',
             );

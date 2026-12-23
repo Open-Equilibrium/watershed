@@ -30,46 +30,28 @@ double _gutter(BuildContext context) =>
 
 double _textStart(BuildContext context) => _gutter(context) + WsMetrics.space3;
 
-class FileEditor extends StatefulWidget {
-  const FileEditor({
-    super.key,
-    required this.path,
-    required this.text,
-    this.edit,
-    required this.line,
-    required this.opens,
-    required this.write,
-    required this.unsaved,
-    required this.register,
-    required this.unregister,
-    required this.find,
-    required this.wrap,
-    this.readOnly = false,
-    this.markLine = false,
-    this.comments,
-  });
-
-  final FileFind find;
-  final bool wrap;
-  final bool readOnly;
-  final bool markLine;
-  final ValueNotifier<List<BridgeReviewComment>>? comments;
-
-  final String path;
-  final String text;
-  final FileEdit? edit;
-  final int? line;
-  final int opens;
-  final Future<FileWrite> Function(String text, String baseline) write;
-  final ValueNotifier<bool> unsaved;
-  final ValueChanged<OpenEditor> register;
-  final ValueChanged<OpenEditor> unregister;
-
+class const FileEditor({
+  super.key,
+  required final String path,
+  required final String text,
+  final FileEdit? edit,
+  required final int? line,
+  required final int opens,
+  required final Future<FileWrite> Function(String text, String baseline) write,
+  required final ValueNotifier<bool> unsaved,
+  required final ValueChanged<OpenEditor> register,
+  required final ValueChanged<OpenEditor> unregister,
+  required final FileFind find,
+  required final bool wrap,
+  final bool readOnly = false,
+  final bool markLine = false,
+  final ValueNotifier<List<BridgeReviewComment>>? comments,
+}) extends StatefulWidget {
   @override
   State<FileEditor> createState() => _FileEditorState();
 }
 
-class _FileEditorState extends State<FileEditor> {
+class _FileEditorState() extends State<FileEditor> {
   late final _text = TextEditingController(
     text: widget.edit?.text ?? widget.text,
   );
@@ -142,7 +124,7 @@ class _FileEditorState extends State<FileEditor> {
     final field = _field.currentState;
     if (field == null) return;
     final at = (line - 1).clamp(0, field.lines.count - 1);
-    field.reveal(TextRange.collapsed(field.lines.startOf(at)), alignment: 0);
+    field.reveal(.collapsed(field.lines.startOf(at)), alignment: 0);
   }
 
   void _found() {
@@ -268,14 +250,12 @@ class _FileEditorState extends State<FileEditor> {
       ...comments.value,
       fileReviewComment(widget.path, _linesOf(_text.text), range, text),
     ];
-    _text.selection = TextSelection.collapsed(
-      offset: _text.selection.extentOffset,
-    );
+    _text.selection = .collapsed(offset: _text.selection.extentOffset);
     setState(() => _commenting = null);
   }
 
   Widget _overText(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([_text, _vertical, _pointer]),
+    listenable: .merge([_text, _vertical, _pointer]),
     builder: (context, _) {
       final range = _selected;
       if (range == null ||
@@ -306,16 +286,16 @@ class _FileEditorState extends State<FileEditor> {
     onFocusChange: (within) => setState(() => _within = within),
     onKeyEvent: (_, event) {
       if (event is! KeyDownEvent ||
-          event.logicalKey != LogicalKeyboardKey.escape ||
+          event.logicalKey != .escape ||
           _selected == null ||
           _dismissed == _text.selection) {
-        return KeyEventResult.ignored;
+        return .ignored;
       }
       setState(() => _dismissed = _text.selection);
-      return KeyEventResult.handled;
+      return .handled;
     },
     child: Stack(
-      fit: StackFit.expand,
+      fit: .expand,
       children: [
         Listener(
           onPointerDown: (_) => _pointer.value = true,
@@ -343,7 +323,7 @@ class _FileEditorState extends State<FileEditor> {
       style: style,
       readOnly: widget.readOnly,
       wrap: widget.wrap,
-      height: LineHeight.fill,
+      height: .fill,
       scrollController: _vertical,
       onLines: _colours.follow,
       look: (line, lines) => LineLook(
@@ -360,12 +340,12 @@ class _FileEditorState extends State<FileEditor> {
           ),
       ],
       gutter: (context, line) => Padding(
-        padding: const EdgeInsets.only(right: WsMetrics.space3),
+        padding: const .only(right: WsMetrics.space3),
         child: SizedBox(
           width: _gutter(context),
           child: Text(
             '${line + 1}',
-            textAlign: TextAlign.right,
+            textAlign: .right,
             softWrap: false,
             style: numbers,
           ),
@@ -387,14 +367,14 @@ class _FileEditorState extends State<FileEditor> {
     final draft = _commenting?.end == end ? _commenting : null;
     if (comments.isEmpty && draft == null) return null;
     return Padding(
-      padding: EdgeInsets.fromLTRB(
+      padding: .fromLTRB(
         _textStart(context),
         WsMetrics.space1,
         WsMetrics.space3,
         WsMetrics.space1,
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         spacing: WsMetrics.space1,
         children: [
           for (final comment in comments)

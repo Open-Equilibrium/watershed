@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/capabilities/check.dart';
 import 'package:liquid/src/capabilities/code_editor.dart';
@@ -14,7 +13,7 @@ import 'package:liquid/src/workspace/workspace_state.dart';
 import 'fake_workspace.dart';
 import 'focus_kit.dart';
 
-class CodeWorkspace extends FakeWorkspace {
+class CodeWorkspace() extends FakeWorkspace {
   final codes = <String, String>{};
   final unkept = <(BridgeCodeReview, String)>[];
 
@@ -45,12 +44,12 @@ class CodeWorkspace extends FakeWorkspace {
       BridgePending(
         action: 'a1',
         at: DateTime(2026, 12, 19, 11, 26).millisecondsSinceEpoch,
-        actor: BridgeActor(kind: BridgeActorKind.agent, id: builtInAgent()),
+        actor: BridgeActor(kind: .agent, id: builtInAgent()),
         title: 'Changed budget_check.py',
         pages: const [],
       ),
     );
-    announce(const BridgeResource(kind: BridgeResourceKind.reviews));
+    announce(const BridgeResource(kind: .reviews));
   }
 
   @override
@@ -66,7 +65,7 @@ class CodeWorkspace extends FakeWorkspace {
     }
     unkept.removeWhere((held) => actions.contains(held.$1.action));
     pending.removeWhere((item) => actions.contains(item.action));
-    announce(const BridgeResource(kind: BridgeResourceKind.reviews));
+    announce(const BridgeResource(kind: .reviews));
     return super.revert(actions: actions);
   }
 }
@@ -169,7 +168,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('fix with tide')), findsOneWidget);
 
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(.enter);
     await tester.pumpAndSettle();
     expect(asked, [
       "[budget_check.py](liquid://code/f1) line 3: expected ':'\n\n```\n$broken\n```",
@@ -203,7 +202,7 @@ void main() {
     );
 
     final before = checked.length;
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(.enter);
     await tester.pumpAndSettle();
     expect(fake.kept, [
       ['a1'],
@@ -225,7 +224,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(shown(tester), fixed);
 
-    await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+    await tester.sendKeyEvent(.backspace);
     await tester.pumpAndSettle();
     expect(fake.reverted, [
       ['a1'],

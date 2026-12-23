@@ -25,10 +25,10 @@ void main() {
   ) async {
     await tester.pumpWidget(
       MaterialApp(
-        theme: liquidTheme(Brightness.light),
+        theme: liquidTheme(.light),
         home: Scaffold(
           body: Align(
-            alignment: Alignment.topLeft,
+            alignment: .topLeft,
             child: Directionality(
               textDirection: direction,
               child: SizedBox(width: 150, height: 300, child: field),
@@ -54,7 +54,7 @@ void main() {
     controller: text,
     focusNode: focus,
     style: _style,
-    height: LineHeight.fit,
+    height: .fit,
   );
 
   Offset nativeCaret(WidgetTester tester, int offset) {
@@ -68,7 +68,7 @@ void main() {
 
   Offset linesCaret(WidgetTester tester, int offset) => tester
       .state<LineFieldState>(find.byType(LineField))
-      .rectAt(offset, TextAffinity.downstream)!
+      .rectAt(offset, .downstream)!
       .center;
 
   Future<(List<Offset>, List<int>, List<(int, int)>)> play(
@@ -85,7 +85,7 @@ void main() {
     final taps = <int>[];
     for (var y = 10.0; y < 120; y += 20) {
       for (var x = 7.0; x < 150; x += 20) {
-        await tester.tapAt(Offset(x, y), kind: ui.PointerDeviceKind.mouse);
+        await tester.tapAt(Offset(x, y), kind: .mouse);
         await tester.pump(const Duration(milliseconds: 600));
         taps.add(text.selection.extentOffset);
       }
@@ -101,7 +101,7 @@ void main() {
         LogicalKeyboardKey.altLeft,
       ]) {
         for (final from in [3, 12, 20, 38]) {
-          text.selection = TextSelection.collapsed(offset: from);
+          text.selection = .collapsed(offset: from);
           await tester.pump();
           for (var step = 0; step < 4; step++) {
             if (held != null) await tester.sendKeyDownEvent(held);
@@ -155,7 +155,7 @@ void main() {
         }
         expect(ourKeys, keys);
       },
-      variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+      variant: TargetPlatformVariant.only(.macOS),
     );
   }
 }

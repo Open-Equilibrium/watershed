@@ -6,9 +6,16 @@ import '../owned_subtree.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
-enum _Mode { date, duration }
+enum _Mode() {
+  date,
+  duration,
+}
 
-enum _Unit { minutes, hours, days }
+enum _Unit() {
+  minutes,
+  hours,
+  days,
+}
 
 Future<DateTime?> showCustomSnooze(BuildContext context, DateTime now) =>
     showOwnedDialog<DateTime>(
@@ -16,16 +23,13 @@ Future<DateTime?> showCustomSnooze(BuildContext context, DateTime now) =>
       builder: (context) => _CustomSnoozeDialog(now: now),
     );
 
-class _CustomSnoozeDialog extends StatefulWidget {
-  const _CustomSnoozeDialog({required this.now});
-
-  final DateTime now;
-
+class const _CustomSnoozeDialog({required final DateTime now})
+    extends StatefulWidget {
   @override
   State<_CustomSnoozeDialog> createState() => _CustomSnoozeDialogState();
 }
 
-class _CustomSnoozeDialogState extends State<_CustomSnoozeDialog> {
+class _CustomSnoozeDialogState() extends State<_CustomSnoozeDialog> {
   var _mode = _Mode.date;
   var _unit = _Unit.hours;
   late var _day = DateUtils.dateOnly(widget.now.add(const Duration(hours: 1)));
@@ -90,10 +94,7 @@ class _CustomSnoozeDialogState extends State<_CustomSnoozeDialog> {
       children: [
         Text('Choose when snoozed threads return to your inbox.', style: muted),
         Segments<_Mode>(
-          options: const [
-            (_Mode.date, 'Date and time'),
-            (_Mode.duration, 'Duration'),
-          ],
+          options: const [(.date, 'Date and time'), (.duration, 'Duration')],
           selected: _mode,
           onSelect: (mode) => setState(() {
             _mode = mode;
@@ -127,7 +128,7 @@ class _CustomSnoozeDialogState extends State<_CustomSnoozeDialog> {
                 child: TextField(
                   key: const Key('snooze amount'),
                   controller: _amount,
-                  keyboardType: TextInputType.number,
+                  keyboardType: .number,
                   inputFormatters: [
                     FilteringTextInputFormatter.digitsOnly,
                     LengthLimitingTextInputFormatter(6),
@@ -138,9 +139,9 @@ class _CustomSnoozeDialogState extends State<_CustomSnoozeDialog> {
               Segments<_Unit>(
                 dense: true,
                 options: const [
-                  (_Unit.minutes, 'Minutes'),
-                  (_Unit.hours, 'Hours'),
-                  (_Unit.days, 'Days'),
+                  (.minutes, 'Minutes'),
+                  (.hours, 'Hours'),
+                  (.days, 'Days'),
                 ],
                 selected: _unit,
                 onSelect: (unit) => setState(() => _unit = unit),

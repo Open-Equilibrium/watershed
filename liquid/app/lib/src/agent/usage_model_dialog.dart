@@ -33,26 +33,18 @@ Future<bool> showUsageModel(
     ) ??
     false;
 
-class _ModelDialog extends StatelessWidget {
-  const _ModelDialog({
-    required this.model,
-    required this.metric,
-    required this.period,
-    required this.usage,
-    required this.share,
-  });
-
-  final ModelUsage model;
-  final UsageMetric metric;
-  final BridgeUsagePeriod period;
-  final MergedUsage usage;
-  final double? share;
-
+class const _ModelDialog({
+  required final ModelUsage model,
+  required final UsageMetric metric,
+  required final BridgeUsagePeriod period,
+  required final MergedUsage usage,
+  required final double? share,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     final muted = smallStyle(ws.textMuted);
-    final cost = metric == UsageMetric.cost && !model.costUnknown;
+    final cost = metric == .cost && !model.costUnknown;
     final hourly = period.sinceTime != null;
     final slots = hourly
         ? enumerateHours(period.sinceTime!, period.untilTime ?? '')
@@ -71,12 +63,12 @@ class _ModelDialog extends StatelessWidget {
       elevation: 0,
       child: FloatingPanel(
         constraints: const BoxConstraints(maxWidth: 720),
-        padding: const EdgeInsets.all(WsMetrics.space5),
+        padding: const .all(WsMetrics.space5),
         child: Material(
-          type: MaterialType.transparency,
+          type: .transparency,
           child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: .min,
+            crossAxisAlignment: .stretch,
             spacing: WsMetrics.space3,
             children: [
               Row(
@@ -87,7 +79,7 @@ class _ModelDialog extends StatelessWidget {
                     height: 8,
                     decoration: BoxDecoration(
                       color: providerColor(context, model.provider),
-                      shape: BoxShape.circle,
+                      shape: .circle,
                     ),
                   ),
                   Expanded(
@@ -110,7 +102,7 @@ class _ModelDialog extends StatelessWidget {
               Flexible(
                 child: SingleChildScrollView(
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    crossAxisAlignment: .stretch,
                     spacing: WsMetrics.space5,
                     children: [
                       Wrap(
@@ -119,7 +111,7 @@ class _ModelDialog extends StatelessWidget {
                         children: [
                           for (final (label, value) in stats)
                             Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                              crossAxisAlignment: .start,
                               children: [
                                 Text(label, style: muted),
                                 Text(

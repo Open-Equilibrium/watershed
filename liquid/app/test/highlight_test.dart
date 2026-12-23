@@ -16,7 +16,7 @@ void main() {
     late TextSpan span;
     await tester.pumpWidget(
       MaterialApp(
-        theme: liquidTheme(Brightness.light),
+        theme: liquidTheme(.light),
         home: Builder(
           builder: (context) {
             span = highlight(context, code, language: language);

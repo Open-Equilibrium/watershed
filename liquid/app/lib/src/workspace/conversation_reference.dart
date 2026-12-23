@@ -2,25 +2,18 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'page_block.dart';
 import 'workspace_state.dart';
 
-class ConversationHeading extends StatelessWidget {
-  const ConversationHeading({
-    super.key,
-    required this.title,
-    this.detail,
-    this.action,
-  });
-
-  final String title;
-  final String? detail;
-  final Widget? action;
-
+class const ConversationHeading({
+  super.key,
+  required final String title,
+  final String? detail,
+  final Widget? action,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -53,7 +46,7 @@ class ConversationHeading extends StatelessWidget {
                 ],
               ),
               maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+              overflow: .ellipsis,
             ),
           ),
           ?action,
@@ -63,18 +56,16 @@ class ConversationHeading extends StatelessWidget {
   }
 }
 
-class ConversationReference extends PageBlock {
-  const ConversationReference({
-    super.key,
-    required super.views,
-    required super.view,
-  });
-
+class const ConversationReference({
+  super.key,
+  required super.views,
+  required super.view,
+}) extends PageBlock {
   @override
   State<ConversationReference> createState() => _ConversationReferenceState();
 }
 
-class _ConversationReferenceState extends State<ConversationReference> {
+class _ConversationReferenceState() extends State<ConversationReference> {
   late final BlockWatch _watch;
   var _title = '';
 
@@ -99,11 +90,7 @@ class _ConversationReferenceState extends State<ConversationReference> {
     final state = widget.views.state;
     try {
       final answer = await state.read(
-        query(
-          BridgeQueryKind.conversation,
-          page: widget.views.page,
-          block: widget.view.block,
-        ),
+        query(.conversation, page: widget.views.page, block: widget.view.block),
       );
       if (!mounted) return;
       setState(() => _title = answer.conversation?.thread?.title ?? '');
@@ -116,7 +103,7 @@ class _ConversationReferenceState extends State<ConversationReference> {
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Container(
-      margin: const EdgeInsets.symmetric(vertical: WsMetrics.space1),
+      margin: const .symmetric(vertical: WsMetrics.space1),
       decoration: roundedBox(ws.card, border: ws.border),
       child: ConversationHeading(
         title: _title.isEmpty ? 'Conversation' : _title,

@@ -3,7 +3,12 @@ import 'package:flutter/widgets.dart';
 import 'theme/theme.dart';
 import 'theme/tokens.g.dart';
 
-enum CodeTone { comment, string, keyword, number }
+enum CodeTone() {
+  comment,
+  string,
+  keyword,
+  number,
+}
 
 typedef _Rule = (String, CodeTone);
 
@@ -37,47 +42,45 @@ const _triples = [
 const _digits = r'\b\d[\d_.]*\b';
 
 final _clike = <_Rule>[
-  (_lineSlash, CodeTone.comment),
-  (_double, CodeTone.string),
-  (_single, CodeTone.string),
+  (_lineSlash, .comment),
+  (_double, .string),
+  (_single, .string),
 ];
 final _javascript = <_Rule>[
   ..._clike,
   _words(
     'async await break case catch class const continue debugger default delete do else export extends false finally for from function if import in instanceof let new null return static super switch this throw true try typeof undefined var void while with yield',
   ),
-  (_digits, CodeTone.number),
+  (_digits, .number),
 ];
 
 _Rule _words(String words) =>
-    ('\\b(?:${words.split(' ').join('|')})\\b', CodeTone.keyword);
+    ('\\b(?:${words.split(' ').join('|')})\\b', .keyword);
 
-class CodeLexer {
-  CodeLexer._(
-    this._rules, {
-    List<_Span> spans = const [],
-    bool caseless = false,
-  }) : _spans = spans,
-       _pattern = RegExp(
-         [
-           for (final span in spans) '(${RegExp.escape(span.open)})',
-           for (final (source, _) in _rules) '($source)',
-         ].join('|'),
-         multiLine: true,
-         caseSensitive: !caseless,
-       ),
-       _ends = [
-         for (final (:close, :escapes, open: _, tone: _) in spans)
-           RegExp('${escapes ? r'\\.|' : ''}(${RegExp.escape(close)})'),
-       ];
+class CodeLexer._(
+  final List<_Rule> _rules, {
+  final List<_Span> _spans = const [],
+  bool caseless = false,
+}) {
+  this
+    : _pattern = RegExp(
+        [
+          for (final span in _spans) '(${RegExp.escape(span.open)})',
+          for (final (source, _) in _rules) '($source)',
+        ].join('|'),
+        multiLine: true,
+        caseSensitive: !caseless,
+      ),
+      _ends = [
+        for (final (:close, :escapes, open: _, tone: _) in _spans)
+          RegExp('${escapes ? r'\\.|' : ''}(${RegExp.escape(close)})'),
+      ];
 
   static const none = -1;
 
   static CodeLexer? of(String language) => _lexers[language];
 
   final RegExp _pattern;
-  final List<_Rule> _rules;
-  final List<_Span> _spans;
   final List<RegExp> _ends;
 
   int after(String line, int open) =>
@@ -131,184 +134,184 @@ class CodeLexer {
 }
 
 final _lexers = <String, CodeLexer>{
-  'bash': CodeLexer._([
-    (_hash, CodeTone.comment),
-    (_double, CodeTone.string),
-    (_single, CodeTone.string),
-    (r'\$(?:\w+|\{[^}\n]*\}|[@*#?!$0-9])', CodeTone.number),
+  'bash': ._([
+    (_hash, .comment),
+    (_double, .string),
+    (_single, .string),
+    (r'\$(?:\w+|\{[^}\n]*\}|[@*#?!$0-9])', .number),
     _words(
       'if then else elif fi for while until do done case esac in function select return local export readonly declare unset exit',
     ),
-    (_digits, CodeTone.number),
+    (_digits, .number),
   ]),
-  'c': CodeLexer._(
+  'c': ._(
     [
       ..._clike,
-      (r'#\w+', CodeTone.keyword),
+      (r'#\w+', .keyword),
       _words(
         'auto break case char const continue default do double else enum extern float for goto if inline int long register return short signed sizeof static struct switch typedef union unsigned void volatile while',
       ),
-      (_digits, CodeTone.number),
+      (_digits, .number),
     ],
     spans: const [_block],
   ),
-  'cpp': CodeLexer._(
+  'cpp': ._(
     [
       ..._clike,
-      (r'#\w+', CodeTone.keyword),
+      (r'#\w+', .keyword),
       _words(
         'auto bool break case catch char class const constexpr continue default delete do double else enum explicit extern false final float for friend goto if inline int long namespace new nullptr operator override private protected public register return short signed sizeof static struct switch template this throw true try typedef typename union unsigned using virtual void volatile while',
       ),
-      (_digits, CodeTone.number),
+      (_digits, .number),
     ],
     spans: const [_block],
   ),
-  'csharp': CodeLexer._(
+  'csharp': ._(
     [
       ..._clike,
       _words(
         'abstract as async await base bool break byte case catch char class const continue decimal default delegate do double else enum event explicit extern false finally fixed float for foreach if implicit in int interface internal is lock long namespace new null object operator out override params private protected public readonly ref return sbyte sealed short static string struct switch this throw true try typeof uint ulong unchecked unsafe ushort using var virtual void volatile while yield',
       ),
-      (_digits, CodeTone.number),
+      (_digits, .number),
     ],
     spans: const [_block],
   ),
-  'css': CodeLexer._(
+  'css': ._(
     [
-      (_double, CodeTone.string),
-      (_single, CodeTone.string),
-      (r'[^\s{};/][^{};\n]*?(?=\s*\{)', CodeTone.keyword),
-      (r'[\w-]+(?=\s*:)', CodeTone.string),
-      (r'#[0-9a-fA-F]{3,8}\b|-?\b\d+(?:\.\d+)?[a-zA-Z%]*', CodeTone.number),
+      (_double, .string),
+      (_single, .string),
+      (r'[^\s{};/][^{};\n]*?(?=\s*\{)', .keyword),
+      (r'[\w-]+(?=\s*:)', .string),
+      (r'#[0-9a-fA-F]{3,8}\b|-?\b\d+(?:\.\d+)?[a-zA-Z%]*', .number),
     ],
     spans: const [_block],
   ),
-  'dart': CodeLexer._(
+  'dart': ._(
     [
       ..._clike,
       _words(
         'abstract as assert async await break case catch class const continue covariant default deferred do dynamic else enum export extends extension external factory false final finally for if implements import in interface is late library mixin new null operator part required rethrow return static super switch sync this throw true try typedef var void while with yield',
       ),
-      (_digits, CodeTone.number),
+      (_digits, .number),
     ],
     spans: const [_block, ..._triples],
   ),
-  'go': CodeLexer._(
+  'go': ._(
     [
       ..._clike,
       _words(
         'break case chan const continue default defer else fallthrough for func go goto if import interface map package range return select struct switch type var nil true false',
       ),
-      (_digits, CodeTone.number),
+      (_digits, .number),
     ],
     spans: const [_block, _raw],
   ),
-  'html': CodeLexer._(
+  'html': ._(
     [
-      (r'</?[A-Za-z][\w:-]*|/?>', CodeTone.keyword),
-      (r'[\w:-]+(?==)', CodeTone.number),
-      (_double, CodeTone.string),
-      (_single, CodeTone.string),
+      (r'</?[A-Za-z][\w:-]*|/?>', .keyword),
+      (r'[\w:-]+(?==)', .number),
+      (_double, .string),
+      (_single, .string),
     ],
     spans: const [_markup],
   ),
-  'java': CodeLexer._(
+  'java': ._(
     [
       ..._clike,
       _words(
         'abstract boolean break byte case catch char class continue default do double else enum extends final finally float for if implements import instanceof int interface long new package private protected public return short static super switch this throw throws try void volatile while true false null',
       ),
-      (_digits, CodeTone.number),
+      (_digits, .number),
     ],
     spans: const [_block],
   ),
-  'javascript': CodeLexer._(_javascript, spans: const [_block, _backtick]),
-  'json': CodeLexer._([
-    (r'"(?:[^"\\\n]|\\.)*"(?=\s*:)', CodeTone.keyword),
-    (_double, CodeTone.string),
-    (r'-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?', CodeTone.number),
+  'javascript': ._(_javascript, spans: const [_block, _backtick]),
+  'json': ._([
+    (r'"(?:[^"\\\n]|\\.)*"(?=\s*:)', .keyword),
+    (_double, .string),
+    (r'-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?', .number),
     _words('true false null'),
   ]),
-  'kotlin': CodeLexer._(
+  'kotlin': ._(
     [
-      (_lineSlash, CodeTone.comment),
-      (_double, CodeTone.string),
+      (_lineSlash, .comment),
+      (_double, .string),
       _words(
         'abstract as break class companion const continue data do else enum false fun for if import in interface is null object override package private return sealed super this throw true try typealias val var when while',
       ),
-      (_digits, CodeTone.number),
+      (_digits, .number),
     ],
     spans: const [_block, ..._triples],
   ),
-  'markdown': CodeLexer._([
-    (r'^#{1,6}[ \t].*$', CodeTone.keyword),
-    (r'^[ \t]*(?:[-*+]|\d+\.)(?=[ \t])', CodeTone.number),
-    (r'`[^`\n]*`', CodeTone.string),
-    (r'\[[^\]\n]*\]\([^)\n]*\)', CodeTone.string),
-    (r'\*\*[^*\n]+\*\*|\*[^*\s][^*\n]*\*|\b_[^_\n]+_\b', CodeTone.keyword),
+  'markdown': ._([
+    (r'^#{1,6}[ \t].*$', .keyword),
+    (r'^[ \t]*(?:[-*+]|\d+\.)(?=[ \t])', .number),
+    (r'`[^`\n]*`', .string),
+    (r'\[[^\]\n]*\]\([^)\n]*\)', .string),
+    (r'\*\*[^*\n]+\*\*|\*[^*\s][^*\n]*\*|\b_[^_\n]+_\b', .keyword),
   ]),
-  'python': CodeLexer._([
-    (_hash, CodeTone.comment),
-    (_double, CodeTone.string),
-    (_single, CodeTone.string),
+  'python': ._([
+    (_hash, .comment),
+    (_double, .string),
+    (_single, .string),
     _words(
       'False None True and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield',
     ),
-    (_digits, CodeTone.number),
+    (_digits, .number),
   ], spans: _triples),
-  'ruby': CodeLexer._([
-    (_hash, CodeTone.comment),
-    (_double, CodeTone.string),
-    (_single, CodeTone.string),
+  'ruby': ._([
+    (_hash, .comment),
+    (_double, .string),
+    (_single, .string),
     _words(
       'alias and begin break case class def defined do else elsif end ensure false for if in module next nil not or redo rescue retry return self super then true undef unless until when while yield require include',
     ),
-    (_digits, CodeTone.number),
+    (_digits, .number),
   ]),
-  'rust': CodeLexer._(
+  'rust': ._(
     [
-      (_lineSlash, CodeTone.comment),
-      (_double, CodeTone.string),
+      (_lineSlash, .comment),
+      (_double, .string),
       _words(
         'as async await break const continue crate dyn else enum extern false fn for if impl in let loop match mod move mut pub ref return self Self static struct super trait true type unsafe use where while',
       ),
-      (_digits, CodeTone.number),
+      (_digits, .number),
     ],
     spans: const [_block],
   ),
-  'sql': CodeLexer._(
+  'sql': ._(
     [
-      (_dashes, CodeTone.comment),
-      (_single, CodeTone.string),
+      (_dashes, .comment),
+      (_single, .string),
       _words(
         'select from where and or not insert into values update set delete create table alter drop join left right inner outer full on group by order having limit offset as distinct union all in is null like between exists case when then else end primary key foreign references default index view with returning true false',
       ),
-      (_digits, CodeTone.number),
+      (_digits, .number),
     ],
     spans: const [_block],
     caseless: true,
   ),
-  'swift': CodeLexer._(
+  'swift': ._(
     [
-      (_lineSlash, CodeTone.comment),
-      (_double, CodeTone.string),
+      (_lineSlash, .comment),
+      (_double, .string),
       _words(
         'actor as async await break case catch class continue default defer do else enum extension false fileprivate for func guard if import in init inout internal is let nil operator private protocol public return self static struct subscript super switch throw throws true try typealias var where while',
       ),
-      (_digits, CodeTone.number),
+      (_digits, .number),
     ],
     spans: const [_block, ..._triples],
   ),
-  'toml': CodeLexer._([
-    (_hash, CodeTone.comment),
-    (_double, CodeTone.string),
-    (_single, CodeTone.string),
-    (r'^\s*\[{1,2}[^\]\n]*\]{1,2}', CodeTone.keyword),
-    (r'^\s*[\w.-]+(?=\s*=)', CodeTone.keyword),
+  'toml': ._([
+    (_hash, .comment),
+    (_double, .string),
+    (_single, .string),
+    (r'^\s*\[{1,2}[^\]\n]*\]{1,2}', .keyword),
+    (r'^\s*[\w.-]+(?=\s*=)', .keyword),
     _words('true false inf nan'),
-    (_digits, CodeTone.number),
+    (_digits, .number),
   ], spans: _triples),
-  'typescript': CodeLexer._(
+  'typescript': ._(
     [
       ..._javascript,
       _words(
@@ -317,13 +320,13 @@ final _lexers = <String, CodeLexer>{
     ],
     spans: const [_block, _backtick],
   ),
-  'yaml': CodeLexer._([
-    (_hash, CodeTone.comment),
-    (_double, CodeTone.string),
-    (_single, CodeTone.string),
-    (r'[\w.-]+(?=\s*:(?:\s|$))', CodeTone.keyword),
+  'yaml': ._([
+    (_hash, .comment),
+    (_double, .string),
+    (_single, .string),
+    (r'[\w.-]+(?=\s*:(?:\s|$))', .keyword),
     _words('true false null yes no on off'),
-    (_digits, CodeTone.number),
+    (_digits, .number),
   ]),
 };
 
@@ -369,10 +372,10 @@ String languageOf(String path) {
 }
 
 Color codeColour(WsPalette ws, CodeTone tone) => switch (tone) {
-  CodeTone.comment => ws.synCom,
-  CodeTone.string => ws.synStr,
-  CodeTone.keyword => ws.synKw,
-  CodeTone.number => ws.synNum,
+  .comment => ws.synCom,
+  .string => ws.synStr,
+  .keyword => ws.synKw,
+  .number => ws.synNum,
 };
 
 TextSpan highlight(BuildContext context, String code, {String language = ''}) {

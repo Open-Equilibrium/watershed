@@ -38,7 +38,7 @@ TextEditingValue newLine(TextEditingValue value) {
   final insert = '\n$indent';
   return TextEditingValue(
     text: text.replaceRange(selection.start, selection.end, insert),
-    selection: TextSelection.collapsed(offset: selection.start + insert.length),
+    selection: .collapsed(offset: selection.start + insert.length),
   );
 }
 
@@ -79,22 +79,18 @@ TextEditingValue indentLines(TextEditingValue value, {required bool out}) {
   );
 }
 
-class CodeBlock extends PageBlock {
-  const CodeBlock({
-    super.key,
-    required super.views,
-    required super.view,
-    required this.index,
-  });
-
-  final int index;
-
+class const CodeBlock({
+  super.key,
+  required super.views,
+  required super.view,
+  required final int index,
+}) extends PageBlock {
   @override
   State<CodeBlock> createState() => _CodeBlockState();
 }
 
-class _CodeBlockState extends TextBlockState<CodeBlock> {
-  _CodeBlockState() : super(BridgeQueryKind.code, 'Code Block');
+class _CodeBlockState() extends TextBlockState<CodeBlock> {
+  this : super(.code, 'Code Block');
 
   String _language = '';
   String? _coloured;
@@ -139,7 +135,7 @@ class _CodeBlockState extends TextBlockState<CodeBlock> {
     final caret = widget.views.caret.value;
     if (caret == null ||
         caret.view != widget.view.id ||
-        caret.kind != BridgeBlockKind.code ||
+        caret.kind != .code ||
         !loaded) {
       return;
     }
@@ -150,7 +146,7 @@ class _CodeBlockState extends TextBlockState<CodeBlock> {
     }
     widget.views.caret.value = null;
     focus.requestFocus();
-    controller.selection = TextSelection.collapsed(
+    controller.selection = .collapsed(
       offset: caret.offset.clamp(0, controller.text.length),
     );
     _field.currentState?.revealCaret();
@@ -161,37 +157,37 @@ class _CodeBlockState extends TextBlockState<CodeBlock> {
   @override
   KeyEventResult onKey(KeyEvent event) {
     if (event is KeyUpEvent || composing || !loaded) {
-      return KeyEventResult.ignored;
+      return .ignored;
     }
-    if (!widget.views.ready.value) return KeyEventResult.handled;
+    if (!widget.views.ready.value) return .handled;
     final keys = HardwareKeyboard.instance;
     if (keys.isMetaPressed ||
         keys.isControlPressed ||
         keys.isAltPressed ||
         keys.logicalKeysPressed.contains(liquidKey)) {
-      return KeyEventResult.ignored;
+      return .ignored;
     }
     final value = controller.value;
     final selection = value.selection;
-    if (!selection.isValid) return KeyEventResult.ignored;
+    if (!selection.isValid) return .ignored;
     final key = event.logicalKey;
-    if (key == LogicalKeyboardKey.tab) {
+    if (key == .tab) {
       _edit(indentLines(value, out: keys.isShiftPressed));
-      return KeyEventResult.handled;
+      return .handled;
     }
-    if (keys.isShiftPressed) return KeyEventResult.ignored;
+    if (keys.isShiftPressed) return .ignored;
     final text = value.text;
     switch (key) {
-      case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
+      case .enter || .numpadEnter:
         _edit(newLine(value));
-      case LogicalKeyboardKey.escape:
+      case .escape:
         _leave();
-      case LogicalKeyboardKey.backspace when text.isEmpty:
+      case .backspace when text.isEmpty:
         widget.views.turnIntoSection(widget.view, widget.index).ignore();
       default:
         return moveAtEdge(key, widget.index);
     }
-    return KeyEventResult.handled;
+    return .handled;
   }
 
   void _edit(TextEditingValue value) {
@@ -214,7 +210,7 @@ class _CodeBlockState extends TextBlockState<CodeBlock> {
     setState(() => _language = language);
     widget.views.write(
       mutation(
-        BridgeMutationKind.setCodeLanguage,
+        .setCodeLanguage,
         page: widget.views.page,
         block: widget.view.block,
         text: language,
@@ -246,7 +242,7 @@ class _CodeBlockState extends TextBlockState<CodeBlock> {
             child: Text(
               '· snippet, never runs',
               maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+              overflow: .ellipsis,
               style: compactStyle(ws.textFaint),
             ),
           ),
@@ -290,20 +286,20 @@ class _CodeBlockState extends TextBlockState<CodeBlock> {
             ),
           );
     return Container(
-      margin: const EdgeInsets.symmetric(vertical: WsMetrics.space1),
-      clipBehavior: Clip.antiAlias,
+      margin: const .symmetric(vertical: WsMetrics.space1),
+      clipBehavior: .antiAlias,
       decoration: BoxDecoration(
         color: ws.recess,
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
-        border: Border.all(color: ws.border),
+        borderRadius: .circular(WsMetrics.radius),
+        border: .all(color: ws.border),
         boxShadow: focus.hasFocus ? focusRing(ws) : null,
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         children: [
           header,
           Padding(
-            padding: const EdgeInsets.fromLTRB(14, 10, 14, WsMetrics.space4),
+            padding: const .fromLTRB(14, 10, 14, WsMetrics.space4),
             child: code,
           ),
         ],

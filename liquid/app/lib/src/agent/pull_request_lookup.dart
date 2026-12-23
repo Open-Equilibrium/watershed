@@ -20,16 +20,17 @@ String? pullRequestReference(String input) {
   return argument.startsWith('https://') ? argument : null;
 }
 
-class PullRequestLookup extends ChangeNotifier {
-  PullRequestLookup(this.git, {required this.singular, String? reference})
-    : input = TextEditingController(text: reference) {
+class PullRequestLookup(
+  final GitBackend git, {
+  required final String singular,
+  String? reference,
+}) extends ChangeNotifier {
+  this : input = TextEditingController(text: reference) {
     if (reference != null) _look(reference);
   }
 
   static const _wait = Duration(milliseconds: 450);
 
-  final GitBackend git;
-  final String singular;
   final TextEditingController input;
 
   Timer? _timer;
@@ -86,25 +87,17 @@ class PullRequestLookup extends ChangeNotifier {
   }
 }
 
-class PullRequestLookupField extends StatelessWidget {
-  const PullRequestLookupField({
-    super.key,
-    required this.lookup,
-    required this.hint,
-    required this.enabled,
-    required this.onSubmitted,
-    this.error,
-  });
-
-  final PullRequestLookup lookup;
-  final String hint;
-  final bool enabled;
-  final VoidCallback onSubmitted;
-  final String? error;
-
+class const PullRequestLookupField({
+  super.key,
+  required final PullRequestLookup lookup,
+  required final String hint,
+  required final bool enabled,
+  required final VoidCallback onSubmitted,
+  final String? error,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
+    crossAxisAlignment: .stretch,
     spacing: WsMetrics.space3,
     children: [
       TextField(
@@ -136,34 +129,31 @@ class PullRequestLookupField extends StatelessWidget {
   );
 }
 
-class _Found extends StatelessWidget {
-  const _Found({required this.pr});
-
-  final BridgeResolvedPullRequest pr;
-
+class const _Found({required final BridgeResolvedPullRequest pr})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Container(
-      padding: const EdgeInsets.all(WsMetrics.space4),
+      padding: const .all(WsMetrics.space4),
       decoration: roundedBox(ws.subtle),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: .start,
         children: [
           Expanded(
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: .start,
               children: [
                 Text(
                   pr.title,
                   maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  overflow: .ellipsis,
                   style: compactStyle(ws.text, WsMetrics.fwMedium),
                 ),
                 Text(
                   '#${pr.number} · ${pr.head} to ${pr.base}',
                   maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  overflow: .ellipsis,
                   style: smallStyle(ws.textMuted),
                 ),
               ],

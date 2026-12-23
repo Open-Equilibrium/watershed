@@ -33,29 +33,17 @@ class LinePiece {
 }
 
 @immutable
-class LineLook {
-  const LineLook({
-    this.pieces = const [],
-    this.lead = 0,
-    this.style,
-    this.direction,
-    this.color,
-    this.padding = EdgeInsets.zero,
-    this.frame,
-    this.wrap,
-    this.caret = true,
-  });
-
-  final List<LinePiece> pieces;
-  final int lead;
-  final TextStyle? style;
-  final TextDirection? direction;
-  final Color? color;
-  final EdgeInsetsGeometry padding;
-  final Widget Function(Widget text)? frame;
-  final bool? wrap;
-  final bool caret;
-
+class const LineLook({
+  final List<LinePiece> pieces = const [],
+  final int lead = 0,
+  final TextStyle? style,
+  final TextDirection? direction,
+  final Color? color,
+  final EdgeInsetsGeometry padding = .zero,
+  final Widget Function(Widget text)? frame,
+  final bool? wrap,
+  final bool caret = true,
+}) {
   @override
   bool operator ==(Object other) =>
       other is LineLook &&
@@ -92,8 +80,8 @@ class LineLook {
   );
 }
 
-class LineMap {
-  LineMap(LineLook look, this.text) : lead = look.lead, caret = look.caret {
+class LineMap(LineLook look, final String text) {
+  this : lead = look.lead, caret = look.caret {
     var start = 0;
     var at = 0;
     void put(LinePiece piece) {
@@ -113,7 +101,6 @@ class LineMap {
     drawn = at;
   }
 
-  final String text;
   final int lead;
   final bool caret;
   final _pieces = <({LinePiece piece, int start, int end, int at})>[];
@@ -165,7 +152,7 @@ class LineMap {
     children: [
       for (final (:piece, :start, :end, at: _) in _pieces)
         if (piece.chip case final chip?)
-          WidgetSpan(alignment: PlaceholderAlignment.middle, child: chip)
+          WidgetSpan(alignment: .middle, child: chip)
         else if (!piece.hidden)
           TextSpan(text: text.substring(start, end), style: piece.style),
     ],

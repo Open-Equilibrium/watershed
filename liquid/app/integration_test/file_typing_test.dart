@@ -22,7 +22,7 @@ String _file(int lines) => [
 
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
-  binding.framePolicy = LiveTestWidgetsFlutterBindingFramePolicy.fullyLive;
+  binding.framePolicy = .fullyLive;
 
   testWidgets('typing in a file', (tester) async {
     preventAppNap();
@@ -37,7 +37,7 @@ void main() {
         OpenEditor? open;
         await tester.pumpWidget(
           MaterialApp(
-            theme: liquidTheme(Brightness.light),
+            theme: liquidTheme(.light),
             home: Scaffold(
               body: SizedBox(
                 width: 600,
@@ -75,7 +75,7 @@ void main() {
           final at = value.selection.extentOffset;
           value = TextEditingValue(
             text: value.text.replaceRange(at, at, 'a'),
-            selection: TextSelection.collapsed(offset: at + 1),
+            selection: .collapsed(offset: at + 1),
           );
           final watch = Stopwatch()..start();
           tester.testTextInput.updateEditingValue(value);

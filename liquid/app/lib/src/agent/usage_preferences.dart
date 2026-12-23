@@ -1,6 +1,10 @@
 import 'usage_providers.dart';
 
-enum UsageMetric { cost, tokens, limits }
+enum UsageMetric() {
+  cost,
+  tokens,
+  limits,
+}
 
 const usageWindows = [1, 7, 30, 90];
 
@@ -10,11 +14,11 @@ typedef UsagePagePreferences = ({
   Set<String> hidden,
 });
 
-class UsagePreferences {
+class UsagePreferences() {
   Future<void> Function(Map<String, Object?> json)? saveTo;
 
   static const UsagePagePreferences _initial = (
-    metric: UsageMetric.limits,
+    metric: .limits,
     days: 30,
     hidden: {},
   );
@@ -27,8 +31,7 @@ class UsagePreferences {
     final days = json?['days'];
     final hidden = json?['hidden'];
     _value = (
-      metric:
-          UsageMetric.values.asNameMap()[json?['metric']] ?? _initial.metric,
+      metric: .values.asNameMap()[json?['metric']] ?? _initial.metric,
       days: days is int && usageWindows.contains(days) ? days : _initial.days,
       hidden: {
         if (hidden is List)

@@ -141,26 +141,21 @@ List<BridgeReviewComment> movedComments(
   );
 }
 
-class FileSelectionBar extends StatelessWidget {
-  const FileSelectionBar({
-    super.key,
-    required this.onQuote,
-    required this.onComment,
-  });
-
+class const FileSelectionBar({
+  super.key,
+  required final VoidCallback onQuote,
+  required final VoidCallback onComment,
+}) extends StatelessWidget {
   static const height = 40.0;
-
-  final VoidCallback onQuote;
-  final VoidCallback onComment;
 
   @override
   Widget build(BuildContext context) => Semantics(
     container: true,
     label: 'Selection actions',
     child: FloatingPanel(
-      padding: const EdgeInsets.all(WsMetrics.space1),
+      padding: const .all(WsMetrics.space1),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: .min,
         children: [
           Tooltip(
             message: 'Quote selection in composer',

@@ -1,37 +1,21 @@
 part of 'explorer.dart';
 
-class _SourceRow extends StatelessWidget {
-  const _SourceRow({
-    super.key,
-    required this.name,
-    required this.icon,
-    required this.depth,
-    required this.folder,
-    required this.expanded,
-    required this.selected,
-    required this.onOpen,
-    required this.onToggle,
-    this.drag,
-    this.onDropped,
-    this.note,
-    this.kind,
-    this.menu,
-  });
-
-  final String name;
-  final IconData icon;
-  final int depth;
-  final bool folder;
-  final bool expanded;
-  final bool selected;
-  final VoidCallback onOpen;
-  final VoidCallback onToggle;
-  final _RowDrag? drag;
-  final ValueChanged<_RowDrag>? onDropped;
-  final String? note;
-  final String? kind;
-  final Widget? menu;
-
+class const _SourceRow({
+  super.key,
+  required final String name,
+  required final IconData icon,
+  required final int depth,
+  required final bool folder,
+  required final bool expanded,
+  required final bool selected,
+  required final VoidCallback onOpen,
+  required final VoidCallback onToggle,
+  final _RowDrag? drag,
+  final ValueChanged<_RowDrag>? onDropped,
+  final String? note,
+  final String? kind,
+  final Widget? menu,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -50,7 +34,7 @@ class _SourceRow extends StatelessWidget {
                   child: InkWell(
                     key: const Key('source disclosure'),
                     onTap: onToggle,
-                    borderRadius: BorderRadius.circular(WsMetrics.radius),
+                    borderRadius: .circular(WsMetrics.radius),
                     child: Icon(
                       expanded
                           ? LucideIcons.chevronDown
@@ -74,7 +58,7 @@ class _SourceRow extends StatelessWidget {
             child: Text(
               name,
               maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+              overflow: .ellipsis,
               style: _rowText(context, selected: selected),
             ),
           ),
@@ -86,7 +70,7 @@ class _SourceRow extends StatelessWidget {
               child: Text(
                 note,
                 maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                overflow: .ellipsis,
                 style: compactStyle(ws.warning),
               ),
             ),
@@ -124,31 +108,21 @@ class _SourceRow extends StatelessWidget {
   }
 }
 
-class _RepositorySourceRow extends StatefulWidget {
-  const _RepositorySourceRow({
-    super.key,
-    required this.state,
-    required this.sessions,
-    required this.area,
-    required this.source,
-    required this.depth,
-    required this.expanded,
-    required this.onToggle,
-  });
-
-  final WorkspaceState state;
-  final SessionState? sessions;
-  final String area;
-  final BridgeSource source;
-  final int depth;
-  final bool expanded;
-  final VoidCallback onToggle;
-
+class const _RepositorySourceRow({
+  super.key,
+  required final WorkspaceState state,
+  required final SessionState? sessions,
+  required final String area,
+  required final BridgeSource source,
+  required final int depth,
+  required final bool expanded,
+  required final VoidCallback onToggle,
+}) extends StatefulWidget {
   @override
   State<_RepositorySourceRow> createState() => _RepositorySourceRowState();
 }
 
-class _RepositorySourceRowState extends State<_RepositorySourceRow> {
+class _RepositorySourceRowState() extends State<_RepositorySourceRow> {
   List<CheckoutHost>? _hosts;
   String? _readThrough;
   var _loading = false;
@@ -197,7 +171,7 @@ class _RepositorySourceRowState extends State<_RepositorySourceRow> {
             ),
           ),
         ),
-        RowAction.submenu('Read through', [
+        .submenu('Read through', [
           if (hosts == null)
             const RowAction('Loading…', _noAction, enabled: false)
           else if (hosts.isEmpty)
@@ -277,7 +251,7 @@ List<Widget> repositoryListRows({
       folder: false,
       expanded: false,
       selected: opened?.source == source.id && opened?.list == list,
-      onOpen: () => open(OpenPage.repository(area, source.id, list)),
+      onOpen: () => open(.repository(area, source.id, list)),
       onToggle: () {},
     ),
 ];

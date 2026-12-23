@@ -191,7 +191,7 @@ void main() {
       await show(tester);
       kit.api.githubLinks.add(kit.api.idOf('Code review'));
       kit.links.githubStatuses[null] = const BridgeGitHubStatus(
-        state: BridgeGitHubState.signedOut,
+        state: .signedOut,
       );
       await kit.connected.state.load();
       await settle(tester);

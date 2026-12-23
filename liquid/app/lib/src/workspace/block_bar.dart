@@ -6,31 +6,19 @@ import '../theme/icons.dart';
 import '../theme/tokens.g.dart';
 import 'block_handle.dart';
 
-class BlockBar extends StatefulWidget {
-  const BlockBar({
-    super.key,
-    required this.name,
-    required this.more,
-    required this.hovered,
-    this.buttons = const [],
-    required this.rows,
-  });
-
-  final String name;
-
-  final OverlayPortalController more;
-
-  final bool hovered;
-
-  final List<Widget> buttons;
-
-  final List<MenuEntry> rows;
-
+class const BlockBar({
+  super.key,
+  required final String name,
+  required final OverlayPortalController more,
+  required final bool hovered,
+  final List<Widget> buttons = const [],
+  required final List<MenuEntry> rows,
+}) extends StatefulWidget {
   @override
   State<BlockBar> createState() => _BlockBarState();
 }
 
-class _BlockBarState extends State<BlockBar> {
+class _BlockBarState() extends State<BlockBar> {
   void _changed() {
     if (mounted) setState(() {});
   }
@@ -51,9 +39,9 @@ class _BlockBarState extends State<BlockBar> {
       ...widget.rows,
     ];
     return FloatingPanel(
-      padding: const EdgeInsets.all(WsMetrics.space1),
+      padding: const .all(WsMetrics.space1),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: .min,
         children: [
           ...widget.buttons,
           MenuButton<void>(

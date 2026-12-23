@@ -16,20 +16,20 @@ LineFieldState lineField(WidgetTester tester) =>
 Widget lineApp(
   Widget field, {
   Size size = const Size(200, 100),
-  Brightness brightness = Brightness.light,
+  Brightness brightness = .light,
 }) => MaterialApp(
   theme: liquidTheme(brightness),
-  themeAnimationDuration: Duration.zero,
+  themeAnimationDuration: .zero,
   home: Scaffold(
     body: Align(
-      alignment: Alignment.topLeft,
+      alignment: .topLeft,
       child: SizedBox.fromSize(size: size, child: field),
     ),
   ),
 );
 
-class LineKit {
-  LineKit(String text) : text = TextEditingController(text: text) {
+class LineKit(String text) {
+  this : text = TextEditingController(text: text) {
     final first = this.text;
     addTearDown(first.dispose);
     addTearDown(focus.dispose);
@@ -42,7 +42,7 @@ class LineKit {
     bool wrap = true,
     bool readOnly = false,
     int? window = 4000,
-    LineHeight height = LineHeight.fill,
+    LineHeight height = .fill,
     Widget? Function(BuildContext, int)? row,
   }) => LineField(
     controller: text,

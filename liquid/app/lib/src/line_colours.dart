@@ -7,8 +7,8 @@ import 'editing/lines.dart';
 import 'highlight.dart';
 import 'theme/theme.dart';
 
-class LineColours {
-  LineColours(String language) : _lexer = CodeLexer.of(language);
+class LineColours(String language) {
+  this : _lexer = CodeLexer.of(language);
 
   final CodeLexer? _lexer;
   var _open = <int>[];
@@ -20,7 +20,7 @@ class LineColours {
     final lexer = _lexer;
     if (lexer == null) return;
     if (splice == null) {
-      _open = List.filled(lines.count, CodeLexer.none, growable: true);
+      _open = .filled(lines.count, CodeLexer.none, growable: true);
     }
     final (:line, :removed, :added) =
         splice ?? (line: 0, removed: 0, added: lines.count - 1);
@@ -28,7 +28,7 @@ class LineColours {
       _open.replaceRange(
         line + 1,
         line + 1 + removed,
-        Iterable.generate(added, (_) => CodeLexer.none),
+        .generate(added, (_) => CodeLexer.none),
       );
     }
     var open = _open[line];

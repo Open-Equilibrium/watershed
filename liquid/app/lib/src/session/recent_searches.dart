@@ -2,8 +2,8 @@ import 'package:flutter/foundation.dart';
 
 const _limit = 10;
 
-class RecentSearches extends ValueNotifier<List<String>> {
-  RecentSearches() : super(const []);
+class RecentSearches() extends ValueNotifier<List<String>> {
+  this : super(const []);
 
   VoidCallback? save;
   VoidCallback? clear;

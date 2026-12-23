@@ -16,7 +16,6 @@ import '../menu.dart';
 import '../rust/api/capabilities.dart';
 import '../rust/api/replica.dart';
 import '../theme/icons.dart';
-import '../theme/look.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/code_block.dart';
@@ -28,17 +27,14 @@ import 'tide_fix.dart';
 import 'value_chips.dart';
 import 'value_slots.dart';
 
-abstract interface class CodeDocuments {
+abstract interface class CodeDocuments() {
   Future<String> codeText(String code);
 
   Future<void> setCodeText(String code, String text);
 }
 
-class WorkspaceCodeDocuments implements CodeDocuments {
-  const WorkspaceCodeDocuments(this.workspace);
-
-  final LiquidWorkspace workspace;
-
+class const WorkspaceCodeDocuments(final LiquidWorkspace workspace)
+    implements CodeDocuments {
   @override
   Future<String> codeText(String code) =>
       workspace.capabilitiesCodeText(code: code);
@@ -107,37 +103,24 @@ int _shown(String stored, int offset) {
   return shown;
 }
 
-class CodeEditor extends StatefulWidget {
-  const CodeEditor({
-    super.key,
-    required this.documents,
-    required this.checks,
-    required this.code,
-    required this.fileName,
-    this.mcpServer = false,
-    this.values,
-    this.statusNotice,
-    this.workspace,
-    this.askTide,
-    this.revision,
-  });
-
-  final CodeDocuments documents;
-  final CodeChecks checks;
-  final String code;
-  final String fileName;
-  final bool mcpServer;
-  final ValueListenable<List<HostValueKeys>>? values;
-  final void Function(String text)? statusNotice;
-  final WorkspaceState? workspace;
-  final AskTide? askTide;
-  final Object? revision;
-
+class const CodeEditor({
+  super.key,
+  required final CodeDocuments documents,
+  required final CodeChecks checks,
+  required final String code,
+  required final String fileName,
+  final bool mcpServer = false,
+  final ValueListenable<List<HostValueKeys>>? values,
+  final void Function(String text)? statusNotice,
+  final WorkspaceState? workspace,
+  final AskTide? askTide,
+  final Object? revision,
+}) extends StatefulWidget {
   @override
   State<CodeEditor> createState() => _CodeEditorState();
 }
 
-class _CodeEditorState extends State<CodeEditor> {
+class _CodeEditorState() extends State<CodeEditor> {
   final _text = TextEditingController();
   late final _colours = LineColours(languageOf(widget.fileName));
   final _field = GlobalKey<LineFieldState>();
@@ -247,7 +230,7 @@ class _CodeEditorState extends State<CodeEditor> {
       _last = shown;
       _text.value = TextEditingValue(
         text: shown,
-        selection: TextSelection.collapsed(offset: at.clamp(0, shown.length)),
+        selection: .collapsed(offset: at.clamp(0, shown.length)),
       );
       _checked();
       unawaited(_check());
@@ -436,7 +419,7 @@ class _CodeEditorState extends State<CodeEditor> {
           piece.length,
           (piece.style ?? const TextStyle()).copyWith(
             backgroundColor: ws.tideUnder,
-            decoration: TextDecoration.underline,
+            decoration: .underline,
             decorationColor: ws.tide,
             decorationThickness: 2,
           ),
@@ -453,7 +436,7 @@ class _CodeEditorState extends State<CodeEditor> {
           pieces = replaced(
             pieces,
             TextRange(start: at, end: at + 1),
-            (_) => LinePiece.chip(1, chip),
+            (_) => .chip(1, chip),
           );
         }
       }
@@ -462,35 +445,35 @@ class _CodeEditorState extends State<CodeEditor> {
   }
 
   KeyEventResult _key(KeyEvent event) {
-    if (event is KeyUpEvent || _stored == null) return KeyEventResult.ignored;
+    if (event is KeyUpEvent || _stored == null) return .ignored;
     final value = _text.value;
-    if (!value.composing.isCollapsed) return KeyEventResult.ignored;
+    if (!value.composing.isCollapsed) return .ignored;
     final keys = HardwareKeyboard.instance;
     final key = event.logicalKey;
-    if (key == LogicalKeyboardKey.f8) {
+    if (key == .f8) {
       _step(keys.isShiftPressed ? -1 : 1);
-      return KeyEventResult.handled;
+      return .handled;
     }
     if (keys.isMetaPressed || keys.isControlPressed || keys.isAltPressed) {
-      return KeyEventResult.ignored;
+      return .ignored;
     }
     final selection = value.selection;
-    if (!selection.isValid) return KeyEventResult.ignored;
-    if (key == LogicalKeyboardKey.tab) {
+    if (!selection.isValid) return .ignored;
+    if (key == .tab) {
       _edit(indentLines(value, out: keys.isShiftPressed));
-      return KeyEventResult.handled;
+      return .handled;
     }
-    if (keys.isShiftPressed) return KeyEventResult.ignored;
+    if (keys.isShiftPressed) return .ignored;
     final text = value.text;
     final at = selection.baseOffset;
     switch (key) {
-      case LogicalKeyboardKey.escape:
+      case .escape:
         if (_open != null) {
           _closePopup();
         } else {
           _focus.unfocus();
         }
-      case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
+      case .enter || .numpadEnter:
         final chip = widget.mcpServer && selection.isCollapsed
             ? chipAfter(text, at)
             : null;
@@ -501,23 +484,23 @@ class _CodeEditorState extends State<CodeEditor> {
               .indexWhere((slot) => slot.start == chip.start);
           _chipKey(ordinal).currentState?.open();
         }
-      case LogicalKeyboardKey.backspace when widget.mcpServer:
+      case .backspace when widget.mcpServer:
         if (selection.isCollapsed) {
           final chip = chipBefore(text, at);
-          if (chip == null) return KeyEventResult.ignored;
+          if (chip == null) return .ignored;
           _text.selection = TextSelection(
             baseOffset: chip.keyStart,
             extentOffset: chip.end,
           );
         } else {
           final removed = removeEntry(value);
-          if (removed == null) return KeyEventResult.ignored;
+          if (removed == null) return .ignored;
           _edit(removed);
         }
       default:
-        return KeyEventResult.ignored;
+        return .ignored;
     }
-    return KeyEventResult.handled;
+    return .handled;
   }
 
   void _step(int by) {
@@ -529,13 +512,12 @@ class _CodeEditorState extends State<CodeEditor> {
         ? ranges.indexWhere((range) => range.start > caret)
         : ranges.lastIndexWhere((range) => range.start < caret);
     if (index < 0) index = by > 0 ? 0 : count - 1;
-    _text.selection = TextSelection.collapsed(offset: ranges[index].start);
+    _text.selection = .collapsed(offset: ranges[index].start);
     _openPopup(index);
   }
 
   double _lineHeight(BuildContext context) =>
-      MediaQuery.textScalerOf(context)
-          .scale(context.look.used(LookFont.code).size) *
+      MediaQuery.textScalerOf(context).scale(context.look.used(.code).size) *
       (WsMetrics.lhCode / WsMetrics.fsCode);
 
   Widget _marker(BuildContext context, int index, BridgeDiagnostic error) {
@@ -546,8 +528,7 @@ class _CodeEditorState extends State<CodeEditor> {
       onTapOutside: (_) => _closePopup(),
       menu: (context) => CallbackShortcuts(
         bindings: {
-          const SingleActivator(LogicalKeyboardKey.escape): () =>
-              _closePopup(back: true),
+          const SingleActivator(.escape): () => _closePopup(back: true),
         },
         child: _ErrorPopup(
           error: error,
@@ -564,9 +545,7 @@ class _CodeEditorState extends State<CodeEditor> {
         child: FocusableActionDetector(
           focusNode: _markers[index],
           mouseCursor: SystemMouseCursors.click,
-          shortcuts: const {
-            SingleActivator(LogicalKeyboardKey.escape): DismissIntent(),
-          },
+          shortcuts: const {SingleActivator(.escape): DismissIntent()},
           actions: {
             DismissIntent: CallbackAction<DismissIntent>(
               onInvoke: (_) {
@@ -589,9 +568,9 @@ class _CodeEditorState extends State<CodeEditor> {
               builder: (context, _) => Container(
                 width: 24,
                 height: 24,
-                alignment: Alignment.center,
+                alignment: .center,
                 decoration: BoxDecoration(
-                  shape: BoxShape.circle,
+                  shape: .circle,
                   color: _open == index ? ws.hoverCard : null,
                   boxShadow: _markers[index].hasFocus ? focusRing(ws) : null,
                 ),
@@ -621,14 +600,14 @@ class _CodeEditorState extends State<CodeEditor> {
               .map((error) => 'Line ${error.line}: ${error.message}')
               .join('. ');
     final field = ListenableBuilder(
-      listenable: Listenable.merge([widget.values]),
+      listenable: .merge([widget.values]),
       builder: (context, _) => LineField(
         key: _field,
         controller: _text,
         focusNode: _focus,
         style: mono,
         wrap: false,
-        height: LineHeight.whole,
+        height: .whole,
         inputFormatters: [if (widget.mcpServer) _chips],
         onLines: _colours.follow,
         look: _look,
@@ -638,15 +617,13 @@ class _CodeEditorState extends State<CodeEditor> {
         ],
         hint: 'Code',
         semanticHint: described,
-        validation: errors.isEmpty
-            ? SemanticsValidationResult.none
-            : SemanticsValidationResult.invalid,
+        validation: errors.isEmpty ? .none : .invalid,
       ),
     );
     final review = _review;
     final changed = review?.line;
     return Stack(
-      clipBehavior: Clip.none,
+      clipBehavior: .none,
       children: [
         Padding(
           padding: const EdgeInsetsDirectional.only(start: _lane),
@@ -675,21 +652,13 @@ class _CodeEditorState extends State<CodeEditor> {
   }
 }
 
-class _Read {
-  _Read(this.code, this.typed, this.stored);
+class _Read(final String code, final String? typed, final String stored);
 
-  final String code;
-  final String? typed;
-  final String stored;
-}
-
-class _ErrorPopup extends StatelessWidget {
-  const _ErrorPopup({required this.error, required this.fixFocus, this.onFix});
-
-  final BridgeDiagnostic error;
-  final FocusNode fixFocus;
-  final VoidCallback? onFix;
-
+class const _ErrorPopup({
+  required final BridgeDiagnostic error,
+  required final FocusNode fixFocus,
+  final VoidCallback? onFix,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -700,14 +669,14 @@ class _ErrorPopup extends StatelessWidget {
       label: 'Syntax error, line ${error.line}',
       child: FloatingPanel(
         key: const Key('error popup'),
-        padding: const EdgeInsetsDirectional.fromSTEB(
+        padding: const .fromSTEB(
           WsMetrics.space3,
           WsMetrics.space2,
           WsMetrics.space3,
           WsMetrics.space2,
         ),
         child: Row(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisSize: .min,
           spacing: WsMetrics.space2,
           children: [
             Icon(

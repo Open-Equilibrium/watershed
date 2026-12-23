@@ -7,7 +7,6 @@ import 'package:liquid/src/rust/api/capabilities.dart';
 import 'package:liquid/src/rust/api/capabilities_area.dart';
 import 'package:liquid/src/rust/api/capability_sets.dart';
 import 'package:liquid/src/rust/api/github.dart';
-import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/hosts.dart';
 import 'package:liquid/src/rust/api/thread_tools.dart';
 
@@ -18,12 +17,9 @@ const folder = 'Workspace';
 const studio = BridgeFollows(workspace: area, name: 'Studio North');
 const other = BridgeFollows(workspace: 'area-2', name: 'Hiring team');
 
-CapabilityBlock instruction(String name) =>
-    (kind: BridgeConfigKind.instruction, name: name);
-CapabilityBlock server(String name) =>
-    (kind: BridgeConfigKind.mcpServer, name: name);
-CapabilityBlock skill(String name) =>
-    (kind: BridgeConfigKind.skill, name: name);
+CapabilityBlock instruction(String name) => (kind: .instruction, name: name);
+CapabilityBlock server(String name) => (kind: .mcpServer, name: name);
+CapabilityBlock skill(String name) => (kind: .skill, name: name);
 
 final codeReview = instruction('Code review');
 final github = server('github');
@@ -37,8 +33,8 @@ const liquidSkill = BridgeSkill(
 CapabilityBlock blockAt(BridgeBlock block) =>
     (kind: block.kind, name: block.name);
 
-class FakeHost {
-  FakeHost([Map<CapabilityBlock, Object>? blocks]) : blocks = blocks ?? {};
+class FakeHost([Map<CapabilityBlock, Object>? blocks]) {
+  this : blocks = blocks ?? {};
 
   Map<CapabilityBlock, Object> blocks;
   Map<CapabilityBlock, Object> baseline = {};
@@ -67,18 +63,18 @@ class FakeHost {
       final BridgeBlockState state;
       if (sameVersion(h, d)) {
         put(next, block, d);
-        state = BridgeBlockState.applied;
+        state = .applied;
       } else if (overwrite.contains(block) ||
           sameVersion(h, b) && !leave.contains(block)) {
         put(target, block, d);
         put(next, block, d);
         state = !write
-            ? BridgeBlockState.pending
+            ? .pending
             : writeError == null
-            ? BridgeBlockState.applied
-            : BridgeBlockState.failed;
+            ? .applied
+            : .failed;
       } else {
-        state = BridgeBlockState.differs;
+        state = .differs;
         differing.add(block);
         if (leave.contains(block)) next.remove(block);
       }
@@ -88,10 +84,9 @@ class FakeHost {
           kind: block.kind,
           name: block.name,
           state: state,
-          error: state == BridgeBlockState.failed ? writeError : null,
-          hostText: state == BridgeBlockState.differs && h is String ? h : null,
-          hostFiles:
-              state == BridgeBlockState.differs && h is Map<String, String>
+          error: state == .failed ? writeError : null,
+          hostText: state == .differs && h is String ? h : null,
+          hostFiles: state == .differs && h is Map<String, String>
               ? [
                   for (final MapEntry(:key, :value) in h.entries)
                     BridgeCapabilityText(name: key, text: value),
@@ -141,7 +136,7 @@ class FakeHost {
 
 final _noCommand = RegExp(r'"command":\s*""');
 
-class FakeHostLinks implements AgentHostLinks {
+class FakeHostLinks() implements AgentHostLinks {
   final hosts = <String?, FakeHost>{};
   final up = <String?>{};
   final environments = <String?, String>{};
@@ -161,10 +156,7 @@ class FakeHostLinks implements AgentHostLinks {
   @override
   Future<BridgeGitHubStatus> githubStatus(String? address) async =>
       githubStatuses[address] ??
-      const BridgeGitHubStatus(
-        state: BridgeGitHubState.signedIn,
-        login: 'akim',
-      );
+      const BridgeGitHubStatus(state: .signedIn, login: 'akim');
 
   void reach(String? address, {bool online = true}) {
     if (online) {
@@ -400,8 +392,9 @@ class FakeHostLinks implements AgentHostLinks {
   Future<String?> startOn(String? address) async => null;
 }
 
-class FakeArea implements CapabilitiesModel {
-  FakeArea([Map<CapabilityBlock, Object>? config]) : config = config ?? {};
+class FakeArea([Map<CapabilityBlock, Object>? config])
+    implements CapabilitiesModel {
+  this : config = config ?? {};
 
   Map<CapabilityBlock, Object> config;
   BridgeHostSets? sets;
@@ -441,7 +434,7 @@ class FakeArea implements CapabilitiesModel {
             block,
             shownName(block),
             files: files[block] ?? const {},
-            code: {if (block.kind == BridgeConfigKind.mcpServer) idAt(block)},
+            code: {if (block.kind == .mcpServer) idAt(block)},
           ),
       ],
       liquidSkills: const [liquidSkill],
@@ -568,7 +561,7 @@ class FakeArea implements CapabilitiesModel {
   }
 }
 
-class FakeBridge implements AgentHostBridge {
+class FakeBridge() implements AgentHostBridge {
   @override
   Future<void> forget(String address) async {}
 
@@ -577,7 +570,7 @@ class FakeBridge implements AgentHostBridge {
       throw UnimplementedError();
 
   @override
-  Future<BridgeReach> reach(String? address) async => BridgeReach.connected;
+  Future<BridgeReach> reach(String? address) async => .connected;
 }
 
 SavedAgentHost saved(String name, String address, {BridgeFollows? follows}) =>

@@ -47,7 +47,12 @@ async fn an_mcp_server_file_is_checked_for_its_shape_and_for_values() {
         (
             "{\"command\": \"gh-mcp\",\n \"env\": {\"GITHUB_TOKEN\": \"ghp-123\"}}",
             2,
-            "set-env",
+            "a person sets it there with meta config mcp set-env",
+        ),
+        (
+            "{\"command\": \"x\", \"env\": [\"GITHUB_TOKEN\"]}",
+            1,
+            "a person sets them there with meta config mcp set-env",
         ),
         ("{\"command\": \"x\", \"cwd\": \"/\"}", 1, "unknown field"),
         ("{\"url\": \"ftp://x\"}", 1, "http"),

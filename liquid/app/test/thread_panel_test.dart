@@ -1,9 +1,7 @@
 import 'dart:async';
 
 import 'package:flterm/flterm.dart' show TerminalView;
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/agent/chat_view.dart';
 import 'package:liquid/src/agent/files_panel.dart';
 import 'package:liquid/src/agent/issues_page.dart';
@@ -45,7 +43,7 @@ void main() {
     await tap(tester, menu);
     await tap(tester, initialize);
     expect(chat.git.calls, isNot(contains('init')));
-    await tester.tapAt(Offset.zero);
+    await tester.tapAt(.zero);
     chat.state.thread.status.value = RunStatus.idle;
     await tester.pumpAndSettle();
 
@@ -78,7 +76,7 @@ void main() {
   testWidgets('the permission menu of a running thread says when a change '
       'applies and that some providers must stop first', (tester) async {
     final chat = await showChat(tester);
-    chat.state.thread.permissions.value = BridgePermissions.autoAcceptEdits;
+    chat.state.thread.permissions.value = .autoAcceptEdits;
     for (final status in [RunStatus.idle, RunStatus.running]) {
       chat.state.thread.status.value = status;
       await tester.pumpAndSettle();
@@ -93,7 +91,7 @@ void main() {
             .isNotEmpty,
         status == RunStatus.running,
       );
-      await tester.tapAt(Offset.zero);
+      await tester.tapAt(.zero);
       await tester.pumpAndSettle();
     }
   });
@@ -123,12 +121,12 @@ void main() {
       'Git, and the launcher does not offer it', (tester) async {
     final chat = await showChat(tester);
     await chat.openPanel('Files');
-    await chat.press(LogicalKeyboardKey.keyD);
+    await chat.press(.keyD);
     expectOne(find.byType(DiffView));
     await chat.setGit(_noGit);
     expectNone(chat.tab('Diff'));
     expectOne(find.byType(FilesPanel));
-    await chat.press(LogicalKeyboardKey.keyD);
+    await chat.press(.keyD);
     expectNone(find.byType(DiffView));
     await chat.setGit(gitStatusOf());
     expectOne(find.byType(DiffView));
@@ -153,7 +151,7 @@ void main() {
     await tap(tester, find.byTooltip('Close'));
     expectNone(find.byType(IssuesPage));
     await tap(tester, usage);
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.sendKeyEvent(.escape);
     await tester.pumpAndSettle();
     expectNone(find.byType(UsagePage));
     expectOne(find.byType(ChatView));
@@ -176,7 +174,7 @@ void main() {
     second.emitTerminal(
       'term-1',
       BridgeTerminalEvent(
-        kind: BridgeTerminalKind.output,
+        kind: .output,
         text: '% ',
         status: '',
         hasRunningSubprocess: false,

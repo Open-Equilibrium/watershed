@@ -57,22 +57,14 @@ Color? labelColor(String? hex) {
   return value == null ? null : Color(0xff000000 | value);
 }
 
-class PullRequestPeople extends StatelessWidget {
-  const PullRequestPeople({
-    super.key,
-    required this.state,
-    required this.git,
-    required this.detail,
-    required this.activity,
-    required this.onChanged,
-  });
-
-  final SessionState state;
-  final GitBackend git;
-  final BridgePullRequestDetail detail;
-  final BridgePullRequestActivity? activity;
-  final Future<void> Function() onChanged;
-
+class const PullRequestPeople({
+  super.key,
+  required final SessionState state,
+  required final GitBackend git,
+  required final BridgePullRequestDetail detail,
+  required final BridgePullRequestActivity? activity,
+  required final Future<void> Function() onChanged,
+}) extends StatelessWidget {
   String _names(List<Candidate> people) =>
       people.map((person) => person.label).join(', ');
 
@@ -154,12 +146,12 @@ class PullRequestPeople extends StatelessWidget {
     final labels = detail.labels ?? const <BridgePullRequestLabel>[];
     final decision = detail.reviewDecision;
     Widget row(String name, List<Widget> children) => Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         SizedBox(
           width: 88,
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: WsMetrics.space1),
+            padding: const .symmetric(vertical: WsMetrics.space1),
             child: Text(name, style: muted),
           ),
         ),
@@ -167,14 +159,14 @@ class PullRequestPeople extends StatelessWidget {
           child: Wrap(
             spacing: WsMetrics.space2,
             runSpacing: WsMetrics.space1,
-            crossAxisAlignment: WrapCrossAlignment.center,
+            crossAxisAlignment: .center,
             children: children,
           ),
         ),
       ],
     );
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       spacing: WsMetrics.space1,
       children: [
         if (detail.reviewers != null || may.requestReviewers != null)
@@ -227,15 +219,12 @@ class PullRequestPeople extends StatelessWidget {
   }
 }
 
-class _Reviewer extends StatelessWidget {
-  const _Reviewer({required this.entry});
-
-  final ReviewerOutcome entry;
-
+class const _Reviewer({required final ReviewerOutcome entry})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final approved = entry.outcome == ReviewOutcome.approved;
+    final approved = entry.outcome == .approved;
     final (icon, tone) = approved
         ? (LucideIcons.check, ws.success)
         : (LucideIcons.x, ws.danger);
@@ -248,7 +237,7 @@ class _Reviewer extends StatelessWidget {
       child: Opacity(
         opacity: entry.stale ? 0.6 : 1,
         child: Row(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisSize: .min,
           spacing: WsMetrics.space1,
           children: [
             Text(name, style: smallStyle(ws.text)),
@@ -260,36 +249,30 @@ class _Reviewer extends StatelessWidget {
   }
 }
 
-class _Label extends StatelessWidget {
-  const _Label({required this.label});
-
-  final BridgePullRequestLabel label;
-
+class const _Label({required final BridgePullRequestLabel label})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Container(
       constraints: const BoxConstraints(maxWidth: 192),
-      padding: const EdgeInsets.symmetric(
-        horizontal: WsMetrics.space2,
-        vertical: 2,
-      ),
+      padding: const .symmetric(horizontal: WsMetrics.space2, vertical: 2),
       decoration: roundedBox(ws.subtle),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: .min,
         spacing: WsMetrics.space1,
         children: [
           if (labelColor(label.color) case final color?)
             Container(
               width: 8,
               height: 8,
-              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+              decoration: BoxDecoration(color: color, shape: .circle),
             ),
           Flexible(
             child: Text(
               label.name,
               maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+              overflow: .ellipsis,
               style: smallStyle(ws.text),
             ),
           ),

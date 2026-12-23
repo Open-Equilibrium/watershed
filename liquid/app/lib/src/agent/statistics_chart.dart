@@ -6,33 +6,22 @@ import '../theme/text_figures.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
-class ChartColumn {
-  const ChartColumn({required this.parts, required this.tip});
+class const ChartColumn({
+  required final List<int> parts,
+  required final ChartTip tip,
+});
 
-  final List<int> parts;
-  final ChartTip tip;
-}
+class const ChartTip({
+  required final String title,
+  final List<ChartTipRow> rows = const [],
+  final List<String> notes = const [],
+});
 
-class ChartTip {
-  const ChartTip({
-    required this.title,
-    this.rows = const [],
-    this.notes = const [],
-  });
-
-  final String title;
-  final List<ChartTipRow> rows;
-
-  final List<String> notes;
-}
-
-class ChartTipRow {
-  const ChartTipRow(this.color, this.label, this.value);
-
-  final Color color;
-  final String label;
-  final String value;
-}
+class const ChartTipRow(
+  final Color color,
+  final String label,
+  final String value,
+);
 
 int niceTop(int max) {
   if (max <= 0) return 0;
@@ -49,25 +38,17 @@ const _axisWidth = 54.0;
 const _top = 8.0;
 const _labelsTop = 150.0;
 
-class TurnChart extends StatefulWidget {
-  const TurnChart({
-    super.key,
-    required this.columns,
-    required this.colors,
-    required this.axis,
-  });
-
-  final List<ChartColumn> columns;
-
-  final List<Color> colors;
-
-  final String Function(int value) axis;
-
+class const TurnChart({
+  super.key,
+  required final List<ChartColumn> columns,
+  required final List<Color> colors,
+  required final String Function(int value) axis,
+}) extends StatefulWidget {
   @override
   State<TurnChart> createState() => _TurnChartState();
 }
 
-class _TurnChartState extends State<TurnChart> {
+class _TurnChartState() extends State<TurnChart> {
   int? _hovered;
 
   @override
@@ -103,7 +84,7 @@ class _TurnChartState extends State<TurnChart> {
             height: _height,
             width: width,
             child: Stack(
-              clipBehavior: Clip.none,
+              clipBehavior: .none,
               children: [
                 Positioned.fill(
                   child: CustomPaint(
@@ -150,12 +131,8 @@ const statisticsTipPadding = EdgeInsets.symmetric(
 
 TextStyle statisticsTipStyle(WsPalette ws) => smallStyle(ws.card).tabular;
 
-class _Tip extends StatelessWidget {
-  const _Tip({required this.tip, required this.ws});
-
-  final ChartTip tip;
-  final WsPalette ws;
-
+class const _Tip({required final ChartTip tip, required final WsPalette ws})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final style = statisticsTipStyle(ws);
@@ -166,8 +143,8 @@ class _Tip extends StatelessWidget {
       child: DefaultTextStyle.merge(
         style: style,
         child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: .min,
+          crossAxisAlignment: .start,
           spacing: 2,
           children: [
             Text(
@@ -183,15 +160,11 @@ class _Tip extends StatelessWidget {
                     height: 8,
                     decoration: BoxDecoration(
                       color: row.color,
-                      borderRadius: BorderRadius.circular(2),
+                      borderRadius: .circular(2),
                     ),
                   ),
                   Expanded(
-                    child: Text(
-                      row.label,
-                      overflow: TextOverflow.ellipsis,
-                      maxLines: 1,
-                    ),
+                    child: Text(row.label, overflow: .ellipsis, maxLines: 1),
                   ),
                   Text(row.value),
                 ],
@@ -208,25 +181,15 @@ class _Tip extends StatelessWidget {
   }
 }
 
-class _ChartPainter extends CustomPainter {
-  _ChartPainter({
-    required this.columns,
-    required this.colors,
-    required this.axis,
-    required this.hovered,
-    required this.ink,
-    required this.grid,
-    required this.hover,
-  });
-
-  final List<ChartColumn> columns;
-  final List<Color> colors;
-  final String Function(int value) axis;
-  final int? hovered;
-  final Color ink;
-  final Color grid;
-  final Color hover;
-
+class _ChartPainter({
+  required final List<ChartColumn> columns,
+  required final List<Color> colors,
+  required final String Function(int value) axis,
+  required final int? hovered,
+  required final Color ink,
+  required final Color grid,
+  required final Color hover,
+}) extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final totals = [
@@ -259,14 +222,14 @@ class _ChartPainter extends CustomPainter {
       final centre = plotLeft + slot * (index + 0.5);
       if (hovered == index) {
         canvas.drawRRect(
-          RRect.fromRectAndRadius(
-            Rect.fromLTWH(
+          .fromRectAndRadius(
+            .fromLTWH(
               plotLeft + slot * index + 3,
               _top - 2,
               slot - 6,
               baseline - _top + 2,
             ),
-            const Radius.circular(6),
+            const .circular(6),
           ),
           Paint()..color = hover,
         );
@@ -283,7 +246,7 @@ class _ChartPainter extends CustomPainter {
           height,
         );
         canvas.drawRRect(
-          RRect.fromRectAndRadius(rect, const Radius.circular(3)),
+          .fromRectAndRadius(rect, const .circular(3)),
           Paint()..color = colors[part],
         );
         bottom -= height;
@@ -306,7 +269,7 @@ class _ChartPainter extends CustomPainter {
         text: text,
         style: TextStyle(fontSize: WsMetrics.fsCaption, color: ink).tabular,
       ),
-      textDirection: TextDirection.ltr,
+      textDirection: .ltr,
     )..layout();
     final dx = alignRight
         ? at.dx - painter.width

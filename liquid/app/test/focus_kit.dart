@@ -6,15 +6,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/editing/line_field.dart';
 import 'package:liquid/src/theme/theme.dart';
 
-Future<void> undo(WidgetTester tester) =>
-    chord(tester, LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.keyZ);
+Future<void> undo(WidgetTester tester) => chord(tester, .metaLeft, .keyZ);
 
 Future<void> tabTo(WidgetTester tester, Finder target) async {
   final inside = find.descendant(of: target, matching: find.byType(Focus));
   for (var press = 0; press < 30; press++) {
     final focus = FocusManager.instance.primaryFocus?.context;
     if (focus != null && inside.evaluate().contains(focus)) return;
-    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyEvent(.tab);
     await tester.pumpAndSettle();
   }
   fail('Tab never reached $target');
@@ -109,7 +108,7 @@ Future<void> pumpApp(
   if (size != null) await tester.binding.setSurfaceSize(size);
   await tester.pumpWidget(
     MaterialApp(
-      theme: liquidTheme(Brightness.light),
+      theme: liquidTheme(.light),
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context).copyWith(disableAnimations: !motion),
         child: child ?? const SizedBox.shrink(),
@@ -142,8 +141,8 @@ Future<int> linesLaidOutByKey(
   final field = linesIn(tester, at);
   final start = field.lines.startOf(line);
   field.widget.focusNode.requestFocus();
-  field.widget.controller.selection = TextSelection.collapsed(offset: start);
-  field.reveal(TextRange.collapsed(start));
+  field.widget.controller.selection = .collapsed(offset: start);
+  field.reveal(.collapsed(start));
   await tester.pumpAndSettle();
   final before = field.linesLaidOut;
   final known = TextEditingValue.fromJSON(tester.testTextInput.editingState!);

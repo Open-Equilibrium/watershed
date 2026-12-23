@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../diff/diff_settings.dart';
 import '../session/turn_scope.dart';
@@ -15,7 +14,7 @@ import 'session_card.dart';
 import 'session_card_layout.dart';
 import 'session_card_settings.dart';
 
-class CardVisibility extends ChangeNotifier {
+class CardVisibility() extends ChangeNotifier {
   bool _inline = true;
   bool _popover = false;
   bool _beside = true;
@@ -74,52 +73,26 @@ class CardVisibility extends ChangeNotifier {
   }
 }
 
-class SessionCardArea extends StatelessWidget {
-  const SessionCardArea({
-    super.key,
-    required this.state,
-    required this.settings,
-    required this.visibility,
-    required this.diffSettings,
-    required this.viewportWidth,
-    required this.onChanges,
-    required this.onRunScript,
-    required this.onPullRequest,
-    required this.onDismiss,
-    required this.child,
-    this.workspace,
-    this.sourceOpener,
-    this.panel,
-    this.maximized = false,
-  });
-
-  final SessionState state;
-  final WorkspaceState? workspace;
-  final SourceOpener? sourceOpener;
-  final SessionCardSettingsController settings;
-  final CardVisibility visibility;
-
-  final DiffSettingsController diffSettings;
-
-  final double viewportWidth;
-
-  final ValueChanged<DiffScope> onChanges;
-
-  final ValueChanged<BridgeProjectScript> onRunScript;
-
-  final VoidCallback onPullRequest;
-
-  final VoidCallback onDismiss;
-
-  final Widget child;
-
-  final Widget? panel;
-
-  final bool maximized;
-
+class const SessionCardArea({
+  super.key,
+  required final SessionState state,
+  required final SessionCardSettingsController settings,
+  required final CardVisibility visibility,
+  required final DiffSettingsController diffSettings,
+  required final double viewportWidth,
+  required final ValueChanged<DiffScope> onChanges,
+  required final ValueChanged<BridgeProjectScript> onRunScript,
+  required final VoidCallback onPullRequest,
+  required final VoidCallback onDismiss,
+  required final Widget child,
+  final WorkspaceState? workspace,
+  final SourceOpener? sourceOpener,
+  final Widget? panel,
+  final bool maximized = false,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([visibility, diffSettings]),
+    listenable: .merge([visibility, diffSettings]),
     builder: (context, _) => CustomMultiChildLayout(
       key: const Key('chat-column'),
       delegate: _CardArea(
@@ -148,8 +121,7 @@ class SessionCardArea extends StatelessWidget {
 
   Widget _card() => CallbackShortcuts(
     bindings: {
-      if (!visibility.beside)
-        const Keys(LogicalKeyboardKey.escape).activator: onDismiss,
+      if (!visibility.beside) const Keys(.escape).activator: onDismiss,
     },
     child: Focus(
       focusNode: visibility.card,
@@ -170,27 +142,21 @@ class SessionCardArea extends StatelessWidget {
   );
 }
 
-enum _Area { chat, card, panel }
+enum _Area() {
+  chat,
+  card,
+  panel,
+}
 
-class _CardArea extends MultiChildLayoutDelegate {
-  _CardArea({
-    required this.shown,
-    required this.hasPanel,
-    required this.maximized,
-    required this.panelWidth,
-    required this.viewportWidth,
-    required this.visibility,
-    required this.widest,
-  });
-
-  final double widest;
-  final bool shown;
-  final bool hasPanel;
-  final bool maximized;
-  final double? panelWidth;
-  final double viewportWidth;
-  final CardVisibility visibility;
-
+class _CardArea({
+  required final bool shown,
+  required final bool hasPanel,
+  required final bool maximized,
+  required final double? panelWidth,
+  required final double viewportWidth,
+  required final CardVisibility visibility,
+  required final double widest,
+}) extends MultiChildLayoutDelegate {
   @override
   void performLayout(Size size) {
     var areaWidth = size.width;
@@ -202,10 +168,7 @@ class _CardArea extends MultiChildLayoutDelegate {
               RightPanel.minWidth,
               max,
             );
-      layoutChild(
-        _Area.panel,
-        BoxConstraints.tightFor(width: width, height: size.height),
-      );
+      layoutChild(_Area.panel, .tightFor(width: width, height: size.height));
       positionChild(_Area.panel, Offset(size.width - width, 0));
       if (!maximized) areaWidth = size.width - width;
     }
@@ -215,10 +178,7 @@ class _CardArea extends MultiChildLayoutDelegate {
     final lane = chatLane(area.width, beside: beside, widest: widest);
     layoutChild(
       _Area.chat,
-      BoxConstraints.tightFor(
-        width: lane.width + 2 * WsMetrics.space4,
-        height: size.height,
-      ),
+      .tightFor(width: lane.width + 2 * WsMetrics.space4, height: size.height),
     );
     positionChild(_Area.chat, Offset(lane.left - WsMetrics.space4, 0));
     if (!shown || !hasChild(_Area.card)) return;

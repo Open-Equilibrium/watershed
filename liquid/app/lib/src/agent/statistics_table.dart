@@ -5,19 +5,12 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/row_menu.dart';
 
-class StatisticsTable extends StatelessWidget {
-  const StatisticsTable({
-    super.key,
-    required this.headers,
-    required this.rows,
-    this.onSelect,
-  });
-
-  final List<String> headers;
-  final List<List<Widget>> rows;
-
-  final ValueChanged<int>? onSelect;
-
+class const StatisticsTable({
+  super.key,
+  required final List<String> headers,
+  required final List<List<Widget>> rows,
+  final ValueChanged<int>? onSelect,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -25,11 +18,11 @@ class StatisticsTable extends StatelessWidget {
         ? SizedBox(width: 22, child: child)
         : column == 1
         ? Expanded(
-            child: Align(alignment: Alignment.centerLeft, child: child),
+            child: Align(alignment: .centerLeft, child: child),
           )
         : SizedBox(
             width: 72,
-            child: Align(alignment: Alignment.centerRight, child: child),
+            child: Align(alignment: .centerRight, child: child),
           );
     Widget row(
       List<Widget> cells, {
@@ -37,10 +30,10 @@ class StatisticsTable extends StatelessWidget {
       VoidCallback? onTap,
     }) {
       final content = Container(
-        padding: const EdgeInsets.symmetric(vertical: 7),
+        padding: const .symmetric(vertical: 7),
         decoration: ruledBox(ws),
         child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: .start,
           children: [
             for (final (column, child) in cells.indexed) cell(column, child),
           ],
@@ -50,7 +43,7 @@ class StatisticsTable extends StatelessWidget {
     }
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         row([
           for (final label in headers)
@@ -67,11 +60,10 @@ class StatisticsTable extends StatelessWidget {
   }
 }
 
-class StatisticsLegend extends StatelessWidget {
-  const StatisticsLegend(this.items, {super.key});
-
-  final List<(String, Color, String)> items;
-
+class const StatisticsLegend(
+  final List<(String, Color, String)> items, {
+  super.key,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -81,7 +73,7 @@ class StatisticsLegend extends StatelessWidget {
       children: [
         for (final (label, colour, value) in items)
           Row(
-            mainAxisSize: MainAxisSize.min,
+            mainAxisSize: .min,
             spacing: 5,
             children: [
               ColourDot(colour, size: 8, radius: 2),
@@ -95,35 +87,29 @@ class StatisticsLegend extends StatelessWidget {
   }
 }
 
-class ColourDot extends StatelessWidget {
-  const ColourDot(this.colour, {super.key, this.size = 8, this.radius = 4});
-
-  final Color colour;
-  final double size;
-  final double radius;
-
+class const ColourDot(
+  final Color colour, {
+  super.key,
+  final double size = 8,
+  final double radius = 4,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     width: size,
     height: size,
-    decoration: BoxDecoration(
-      color: colour,
-      borderRadius: BorderRadius.circular(radius),
-    ),
+    decoration: BoxDecoration(color: colour, borderRadius: .circular(radius)),
   );
 }
 
-class _BreakdownRow extends StatefulWidget {
-  const _BreakdownRow({required this.onTap, required this.child});
-
-  final VoidCallback? onTap;
-  final Widget child;
-
+class const _BreakdownRow({
+  required final VoidCallback? onTap,
+  required final Widget child,
+}) extends StatefulWidget {
   @override
   State<_BreakdownRow> createState() => _BreakdownRowState();
 }
 
-class _BreakdownRowState extends State<_BreakdownRow> {
+class _BreakdownRowState() extends State<_BreakdownRow> {
   bool _hovered = false;
   bool _focused = false;
 
@@ -138,9 +124,7 @@ class _BreakdownRowState extends State<_BreakdownRow> {
       onFocusChange: (focused) {
         if (mounted) setState(() => _focused = focused);
       },
-      mouseCursor: widget.onTap == null
-          ? MouseCursor.defer
-          : SystemMouseCursors.click,
+      mouseCursor: widget.onTap == null ? .defer : SystemMouseCursors.click,
       hoverColor: Colors.transparent,
       focusColor: Colors.transparent,
       highlightColor: Colors.transparent,

@@ -37,6 +37,7 @@ pub(crate) const PAGE: &str = "page";
 pub(crate) const ICON: &str = "icon";
 pub(crate) const TILE: &str = "tile";
 pub(crate) const TEMPLATE: &str = "template";
+pub(crate) const WRITTEN: &str = "written";
 pub const GRID_COLUMNS: u8 = 12;
 pub const MAX_TILE_ROWS: u16 = 500;
 
@@ -152,7 +153,7 @@ pub struct Code {
 }
 
 #[allow(deprecated, reason = "One session writes every document as one actor")]
-fn written_by(device: &ActorId, doc: AutoCommit) -> Result<AutoCommit, AutomergeError> {
+pub(crate) fn written_by(device: &ActorId, doc: AutoCommit) -> Result<AutoCommit, AutomergeError> {
     doc.with_actor(device.clone())
 }
 

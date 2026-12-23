@@ -1,22 +1,13 @@
 import 'package:flutter/material.dart';
 
-class FillBar extends StatelessWidget {
-  const FillBar({
-    super.key,
-    required this.fraction,
-    this.tick,
-    required this.track,
-    required this.fill,
-    required this.mark,
-  });
-
-  final double? fraction;
-
-  final double? tick;
-  final Color track;
-  final Color fill;
-  final Color mark;
-
+class const FillBar({
+  super.key,
+  required final double? fraction,
+  final double? tick,
+  required final Color track,
+  required final Color fill,
+  required final Color mark,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SizedBox(
     height: 9,
@@ -32,34 +23,23 @@ class FillBar extends StatelessWidget {
   );
 }
 
-class _FillPainter extends CustomPainter {
-  _FillPainter({
-    required this.fraction,
-    required this.tick,
-    required this.track,
-    required this.fill,
-    required this.mark,
-  });
-
-  final double? fraction;
-  final double? tick;
-  final Color track;
-  final Color fill;
-  final Color mark;
-
+class _FillPainter({
+  required final double? fraction,
+  required final double? tick,
+  required final Color track,
+  required final Color fill,
+  required final Color mark,
+}) extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final bar = Rect.fromLTWH(0, (size.height - 3) / 2, size.width, 3);
     final radius = const Radius.circular(2);
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(bar, radius),
-      Paint()..color = track,
-    );
+    canvas.drawRRect(.fromRectAndRadius(bar, radius), Paint()..color = track);
     final used = fraction;
     if (used != null) {
       canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(bar.left, bar.top, size.width * used.clamp(0, 1), 3),
+        .fromRectAndRadius(
+          .fromLTWH(bar.left, bar.top, size.width * used.clamp(0, 1), 3),
           radius,
         ),
         Paint()..color = fill,
@@ -68,7 +48,7 @@ class _FillPainter extends CustomPainter {
     final at = tick;
     if (at != null) {
       canvas.drawRect(
-        Rect.fromLTWH(size.width * at.clamp(0, 1), 0, 1, size.height),
+        .fromLTWH(size.width * at.clamp(0, 1), 0, 1, size.height),
         Paint()..color = mark,
       );
     }

@@ -7,6 +7,7 @@ use automerge::{
 };
 
 use crate::Error;
+use crate::model::WRITTEN;
 
 #[derive(Default)]
 pub(crate) struct Ids(HashMap<ObjId, ObjId>);
@@ -110,9 +111,17 @@ pub(crate) fn apply(doc: &mut AutoCommit, ids: &mut Ids, patches: Vec<Patch>) ->
     Ok(())
 }
 
+pub(crate) fn is_mark(patch: &Patch) -> bool {
+    matches!(
+        &patch.action,
+        PatchAction::PutMap { key, .. } | PatchAction::DeleteMap { key } if key == WRITTEN
+    )
+}
+
 pub(crate) fn touched(patches: &[Patch]) -> Vec<(ObjId, String)> {
     patches
         .iter()
+        .filter(|patch| !is_mark(patch))
         .filter_map(|patch| match &patch.action {
             PatchAction::PutMap { key, .. } | PatchAction::DeleteMap { key } => {
                 Some((patch.obj.clone(), key.clone()))

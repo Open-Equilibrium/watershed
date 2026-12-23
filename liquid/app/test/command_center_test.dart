@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/pull_request_tab.dart';
 import 'package:liquid/src/agent/pull_requests_page.dart';
@@ -12,7 +11,6 @@ import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/shortcuts/keymap.dart';
-import 'package:liquid/src/shortcuts/shortcut_store.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
@@ -40,7 +38,7 @@ Finder bar() => find.byKey(const Key('command center'));
 Finder inBar(String text) => inside(bar(), find.text(text));
 
 Future<void> open(WidgetTester tester) async {
-  await chord(tester, LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.keyK);
+  await chord(tester, .metaLeft, .keyK);
   expectOne(bar());
 }
 
@@ -96,7 +94,7 @@ void _actions() {
       for (final entry in left) {
         expectNone(inBar(entry));
       }
-      await key(tester, LogicalKeyboardKey.escape);
+      await key(tester, .escape);
     }
   });
 
@@ -139,7 +137,7 @@ void _actions() {
     expect(host.session.gitBackend.calls, isNot(contains('init')));
 
     state.thread.status.value = RunStatus.idle;
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .escape);
     await actions(tester, 'git');
     await tap(tester, inBar('Initialize Git'));
     expect(host.session.gitBackend.calls, contains('init'));
@@ -155,9 +153,9 @@ void _actions() {
     host.session.gitBackend.gates['init'] = init;
     unawaited(state.thread.git.value.initialize());
     await tester.pump();
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyDownEvent(.metaLeft);
+    await tester.sendKeyEvent(.keyK);
+    await tester.sendKeyUpEvent(.metaLeft);
     await tester.pump();
     await tester.enterText(inside(bar(), find.byType(TextField)), '>git');
     await tester.pump();
@@ -179,7 +177,7 @@ void _search() {
   }
 
   Future<void> enter(WidgetTester tester) async {
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
   }
 
   testWidgets('the empty query teaches the prefixes', (tester) async {
@@ -196,7 +194,7 @@ void _search() {
     await place(tester, 0, (para: 0, offset: 2));
     await open(tester);
     expect(editorOf(tester, 0).focus.hasFocus, isFalse);
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .escape);
     expectNone(bar());
     expect(editorOf(tester, 0).focus.hasFocus, isTrue);
 
@@ -242,7 +240,7 @@ void _search() {
     await kit.show(tester, const [], session: state);
     await open(tester);
     await type(tester, 'log');
-    await key(tester, LogicalKeyboardKey.arrowDown);
+    await key(tester, .arrowDown);
     await enter(tester);
     expect(host.calls, contains('open two'));
     expect(host.calls, isNot(contains('open one')));
@@ -356,7 +354,7 @@ void _search() {
       ]);
       final page = kit.workspace.open.value!.page;
       final media = kit.fake.views[page]!.singleWhere(
-        (view) => view.kind == BridgeBlockKind.media,
+        (view) => view.kind == .media,
       );
       await open(tester);
       await type(tester, 'rental');
@@ -384,7 +382,7 @@ void _search() {
     expectOne(inBar('Whiteboard'));
     expectNone(inBar('Text'));
     await enter(tester);
-    final added = kit.applied(BridgeMutationKind.addWhiteboardBlock).single;
+    final added = kit.applied(.addWhiteboardBlock).single;
     expect(
       (added.page, added.after),
       (kit.page, kit.fake.views[kit.page]!.first.id),
@@ -404,7 +402,7 @@ void _search() {
       expectNone(bar());
       expectOne(find.byKey(const Key('app picker')));
       await enter(tester);
-      final added = kit.applied(BridgeMutationKind.addAppView).single;
+      final added = kit.applied(.addAppView).single;
       expect((added.page, added.block), (kit.page, kit.fake.apps.single.id));
     },
   );
@@ -414,16 +412,16 @@ void _search() {
   ) async {
     await kit.show(tester, [
       TablePart(expenses),
-    ], shortcuts: ShortcutController.memory(ShortcutSettings.liquidKey()));
+    ], shortcuts: .memory(.liquidKey()));
     expect(find.text('⇪K'), findsOneWidget, reason: 'the hint follows keys');
     await tester.sendKeyDownEvent(liquidKey, platform: 'macos');
     await tester.sendKeyUpEvent(liquidKey, platform: 'macos');
     await tester.pumpAndSettle();
     expectOne(bar());
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape, platform: 'macos');
+    await tester.sendKeyEvent(.escape, platform: 'macos');
     await tester.pumpAndSettle();
     await tester.sendKeyDownEvent(liquidKey, platform: 'macos');
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyL, platform: 'macos');
+    await tester.sendKeyEvent(.keyL, platform: 'macos');
     await tester.sendKeyUpEvent(liquidKey, platform: 'macos');
     await tester.pumpAndSettle();
     expect(bar(), findsNothing, reason: 'the Liquid key held with another');
@@ -469,21 +467,17 @@ void _search() {
         .value
         .firstWhere((page) => page.id != kit.page);
     await kit.workspace.apply(
-      mutation(
-        BridgeMutationKind.addSection,
-        page: other.id,
-        text: 'Book the flat in Alfama',
-      ),
+      mutation(.addSection, page: other.id, text: 'Book the flat in Alfama'),
     );
     return (area, other);
   }
 
   Future<String> textHitStillOpening(WidgetTester tester) async {
     final (_, other) = await pageWithTextHit(tester);
-    kit.fake.deferReads(BridgeQueryKind.views);
+    kit.fake.deferReads(.views);
     await open(tester);
     await type(tester, 'alfa');
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(.enter);
     await tester.pump();
     return other.id;
   }
@@ -511,11 +505,11 @@ void _search() {
     'choosing the open Page from Recent with ⏎ cancels a text hit still opening it',
     (tester) async {
       final other = await textHitStillOpening(tester);
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-      await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+      await tester.sendKeyDownEvent(.metaLeft);
+      await tester.sendKeyEvent(.keyK);
+      await tester.sendKeyUpEvent(.metaLeft);
       await tester.pump();
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyEvent(.enter);
       expect(kit.workspace.open.value?.page, other);
       await releaseReads(tester);
       expect(
@@ -531,7 +525,7 @@ void _search() {
     'a click on the name of a Table opened by a row hit keeps the focus while its rows load',
     (tester) async {
       await kit.show(tester, [TablePart(expenses)]);
-      kit.fake.deferReads(BridgeQueryKind.rows);
+      kit.fake.deferReads(.rows);
       await open(tester);
       await type(tester, 'electric');
       await enter(tester);
@@ -554,7 +548,7 @@ void _search() {
       'reselecting a row hit ${delayed ? "during" : "after"} loading selects the cell without editing it',
       (tester) async {
         await kit.show(tester, [TablePart(expenses)]);
-        if (delayed) kit.fake.deferReads(BridgeQueryKind.rows);
+        if (delayed) kit.fake.deferReads(.rows);
         for (var attempt = 0; attempt < 2; attempt++) {
           await open(tester);
           await type(tester, 'electric');
@@ -573,9 +567,7 @@ void _search() {
     final (area, other) = await pageWithTextHit(tester);
     await open(tester);
     await type(tester, 'alfa');
-    await kit.workspace.apply(
-      mutation(BridgeMutationKind.deletePage, page: other.id),
-    );
+    await kit.workspace.apply(mutation(.deletePage, page: other.id));
     await kit.workspace.readPages(area);
     await enter(tester);
     expect(kit.workspace.reveal.value, isNull);

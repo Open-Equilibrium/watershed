@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 
 import '../after_build.dart';
 import '../menu.dart';
-import '../rust/api/markdown.dart';
 import '../rust/api/section.dart';
 import '../rust/api/workspace.dart';
 import '../shortcuts/keymap.dart';
@@ -31,31 +30,20 @@ import 'workspace_state.dart';
 
 typedef _Write = Future<void> Function(String block, String view);
 
-class SectionBlock extends StatefulWidget {
-  const SectionBlock({
-    super.key,
-    required this.views,
-    required this.view,
-    required this.index,
-    this.onCreated,
-    this.placeholder,
-  });
-
-  final PageViews views;
-
-  final BridgeView? view;
-
-  final int index;
-
-  final void Function(String view)? onCreated;
-
-  final String? placeholder;
-
+class const SectionBlock({
+  super.key,
+  required final PageViews views,
+  required final BridgeView? view,
+  required final int index,
+  final void Function(String view)? onCreated,
+  final String? placeholder,
+}) extends StatefulWidget {
   @override
   State<SectionBlock> createState() => SectionBlockState();
 }
 
-class SectionBlockState extends State<SectionBlock>
+class SectionBlockState()
+    extends State<SectionBlock>
     with AutomaticKeepAliveClientMixin<SectionBlock>
     implements CaretRect, ParagraphTail {
   late final model = SectionModel(const [], send: _send);
@@ -170,9 +158,7 @@ class SectionBlockState extends State<SectionBlock>
     final sent = widget.views.sent(block);
     final BridgeAnswer answer;
     try {
-      answer = await _state.read(
-        query(BridgeQueryKind.section, page: _page, block: block),
-      );
+      answer = await _state.read(query(.section, page: _page, block: block));
     } on Object catch (error) {
       _report(error);
       return;
@@ -217,7 +203,7 @@ class SectionBlockState extends State<SectionBlock>
       while (_queue.isNotEmpty) {
         if (_block == null) {
           final added = await views.write(
-            mutation(BridgeMutationKind.addSection, page: _page, text: ''),
+            mutation(.addSection, page: _page, text: ''),
             const [],
           );
           _view = added.view;
@@ -240,12 +226,7 @@ class SectionBlockState extends State<SectionBlock>
           edits.addAll(_queue.removeAt(0) as List<BridgeSectionEdit>);
         }
         await views.write(
-          mutation(
-            BridgeMutationKind.editSection,
-            page: _page,
-            block: block,
-            edits: edits,
-          ),
+          mutation(.editSection, page: _page, block: block, edits: edits),
           [block],
           chain: _chain,
         );
@@ -266,7 +247,7 @@ class SectionBlockState extends State<SectionBlock>
     if (editor == null) return;
     final caret = widget.views.caret.value;
     if (caret != null) {
-      if (caret.view != _view || caret.kind != BridgeBlockKind.section) {
+      if (caret.view != _view || caret.kind != .section) {
         _wanted = null;
         return;
       }
@@ -321,11 +302,11 @@ class SectionBlockState extends State<SectionBlock>
   bool _joinAbove() {
     if (widget.index == 0 || _view == null) return false;
     final above = widget.views.peek(widget.index - 1);
-    if (above == null || above.kind != BridgeBlockKind.section) return false;
+    if (above == null || above.kind != .section) return false;
     _then((block, view) async {
       final length = await widget.views.sectionLength(above.block);
       await widget.views.write(
-        mutation(BridgeMutationKind.joinSection, page: _page, view: view),
+        mutation(.joinSection, page: _page, view: view),
         [above.block, block],
       );
       widget.views.seekTo(Caret(above.id, length + 1));
@@ -341,13 +322,7 @@ class SectionBlockState extends State<SectionBlock>
     widget.views.seekTo(Caret(id, 0), window: window);
     _then((block, view) async {
       await widget.views.write(
-        mutation(
-          BridgeMutationKind.breakSection,
-          page: _page,
-          view: view,
-          at: at,
-          id: id,
-        ),
+        mutation(.breakSection, page: _page, view: view, at: at, id: id),
         [block],
       );
     });
@@ -367,9 +342,7 @@ class SectionBlockState extends State<SectionBlock>
       final views = widget.views;
       final applied = await views.write(
         mutation(
-          kind == BridgeBlockKind.code
-              ? BridgeMutationKind.turnIntoCode
-              : BridgeMutationKind.turnIntoMath,
+          kind == .code ? .turnIntoCode : .turnIntoMath,
           page: _page,
           view: view,
           at: at,
@@ -380,23 +353,13 @@ class SectionBlockState extends State<SectionBlock>
       final made = applied.block!;
       if (code != null) {
         await views.write(
-          mutation(
-            BridgeMutationKind.editText,
-            page: _page,
-            block: made,
-            text: code,
-          ),
+          mutation(.editText, page: _page, block: made, text: code),
           [made],
         );
       }
       if (language != null && language.isNotEmpty) {
         await views.write(
-          mutation(
-            BridgeMutationKind.setCodeLanguage,
-            page: _page,
-            block: made,
-            text: language,
-          ),
+          mutation(.setCodeLanguage, page: _page, block: made, text: language),
           [made],
         );
       }
@@ -425,12 +388,7 @@ class SectionBlockState extends State<SectionBlock>
         after = index == 0 ? null : (await views.viewAt(index - 1))?.id;
       }
       final broken = await views.write(
-        mutation(
-          BridgeMutationKind.breakSection,
-          page: _page,
-          view: view,
-          at: at,
-        ),
+        mutation(.breakSection, page: _page, view: view, at: at),
         [block],
       );
       await add(after);
@@ -441,7 +399,7 @@ class SectionBlockState extends State<SectionBlock>
           : _blankLine;
       if (blank && left != null) {
         await views.write(
-          mutation(BridgeMutationKind.removeView, page: _page, view: left),
+          mutation(.removeView, page: _page, view: left),
           const [],
         );
       }
@@ -449,19 +407,17 @@ class SectionBlockState extends State<SectionBlock>
   }
 
   bool get _blankLine => switch (model.paras) {
-    [final only] =>
-      only.style == BridgeTextStyle.paragraph && only.text.isEmpty,
+    [final only] => only.style == .paragraph && only.text.isEmpty,
     _ => false,
   };
 
   Future<bool> _blankSection(String block) async {
     final answer = await _state.read(
-      query(BridgeQueryKind.section, page: _page, block: block),
+      query(.section, page: _page, block: block),
     );
     return switch (answer.section) {
       [final only] =>
-        only.style == BridgeTextStyle.paragraph &&
-            only.runs.every((run) => run.text.isEmpty),
+        only.style == .paragraph && only.runs.every((run) => run.text.isEmpty),
       _ => false,
     };
   }
@@ -498,25 +454,23 @@ class SectionBlockState extends State<SectionBlock>
     final keys = HardwareKeyboard.instance;
     final key = event.logicalKey;
     final handled = KeyEventResult.handled;
-    if (key == LogicalKeyboardKey.backspace ||
-        key == LogicalKeyboardKey.delete) {
+    if (key == .backspace || key == .delete) {
       _state.track(_deleteRange());
       return handled;
     }
-    if (key == LogicalKeyboardKey.escape) {
+    if (key == .escape) {
       views.blockRange.value = null;
       final editor = this.editor;
       if (editor != null) editor.select(editor.caret);
       return handled;
     }
-    if ((keys.isMetaPressed || keys.isControlPressed) &&
-        key == LogicalKeyboardKey.keyC) {
+    if ((keys.isMetaPressed || keys.isControlPressed) && key == .keyC) {
       _state.track(_copyRange());
       return handled;
     }
     final by = switch (key) {
-      LogicalKeyboardKey.arrowUp => -1,
-      LogicalKeyboardKey.arrowDown => 1,
+      .arrowUp => -1,
+      .arrowDown => 1,
       _ => null,
     };
     if (by == null) return null;
@@ -535,7 +489,7 @@ class SectionBlockState extends State<SectionBlock>
     views.blockRange.value = null;
     await views.write(
       mutation(
-        BridgeMutationKind.removeViews,
+        .removeViews,
         page: _page,
         view: ends.first,
         lastView: ends.last,
@@ -604,13 +558,13 @@ class SectionBlockState extends State<SectionBlock>
       return _insert(para, (after) => views.insertTemplate(template, after));
     }
     switch (choice.block) {
-      case BridgeBlockKind.code || BridgeBlockKind.math:
+      case .code || .math:
         return _turnInto(para, choice.block!);
-      case BridgeBlockKind.media:
+      case .media:
         final picked = await _pickFiles();
         if (picked.isEmpty || !mounted) return;
         return _insert(para, (after) => addMedia(views, picked, after: after));
-      case BridgeBlockKind.whiteboard || BridgeBlockKind.conversation:
+      case .whiteboard || .conversation:
         final added = newId();
         views.focusBlock.value = added;
         return _insert(
@@ -618,19 +572,19 @@ class SectionBlockState extends State<SectionBlock>
           (after) =>
               views.addBlock(addedBlocks[choice.block]!, after, id: added),
         );
-      case BridgeBlockKind.chart || BridgeBlockKind.calculation:
+      case .chart || .calculation:
         return _insert(
           para,
           (after) => views.addBlock(addedBlocks[choice.block]!, after),
         );
-      case BridgeBlockKind.app:
+      case .app:
         final app = await pickApp(context, _state, page: _page);
         if (app == null || !mounted) return;
         return _insert(para, (after) => views.addAppView(app, after));
       default:
     }
     TableChoice? picked;
-    if (choice.block == BridgeBlockKind.database) {
+    if (choice.block == .database) {
       picked = await pickTable(context, _state, choice.layout);
       if (picked == null || !mounted) return;
     }
@@ -654,19 +608,19 @@ class SectionBlockState extends State<SectionBlock>
   }
 
   KeyEventResult _key(KeyEvent event) {
-    if (!widget.views.ready.value) return KeyEventResult.handled;
+    if (!widget.views.ready.value) return .handled;
     if (isPaste(event)) {
       _state.track(_paste());
-      return KeyEventResult.handled;
+      return .handled;
     }
     if (widget.views.blockRange.value != null) {
       final handled = _rangeKey(event);
       if (handled != null) return handled;
     }
-    if (!_menu.isShowing) return KeyEventResult.ignored;
-    if (event.logicalKey == LogicalKeyboardKey.escape) {
+    if (!_menu.isShowing) return .ignored;
+    if (event.logicalKey == .escape) {
       _closeMenu();
-      return KeyEventResult.handled;
+      return .handled;
     }
     return Picker(
       count: _choices.length,
@@ -703,7 +657,7 @@ class SectionBlockState extends State<SectionBlock>
     if (pasted.code case final code?) {
       return _turnInto(
         _emptyAt(editor.caret.para),
-        BridgeBlockKind.code,
+        .code,
         code: code,
         language: pasted.language,
       );
@@ -727,18 +681,15 @@ class SectionBlockState extends State<SectionBlock>
     }
     if (text == null || text.isEmpty || !mounted) return;
     final items = SectionMarkdown.pasted(text.replaceAll('\r\n', '\n'));
-    if (items case [final only] when only.kind != BridgePastedKind.paragraph) {
+    if (items case [final only] when only.kind != .paragraph) {
       return _turnInto(
         _emptyAt(editor.caret.para),
-        only.kind == BridgePastedKind.code
-            ? BridgeBlockKind.code
-            : BridgeBlockKind.math,
+        only.kind == .code ? .code : .math,
         code: only.text,
         language: only.language,
       );
     }
-    if (items.length > 1 &&
-        items.any((item) => item.kind != BridgePastedKind.paragraph)) {
+    if (items.length > 1 && items.any((item) => item.kind != .paragraph)) {
       return _pasteBlocks(editor, text);
     }
     final page = liquidReference(text.trim())?.page;
@@ -767,13 +718,7 @@ class SectionBlockState extends State<SectionBlock>
     final window = widget.index + 1;
     _then((block, view) async {
       final applied = await widget.views.write(
-        mutation(
-          BridgeMutationKind.pasteMarkdown,
-          page: _page,
-          view: view,
-          at: at,
-          text: text,
-        ),
+        mutation(.pasteMarkdown, page: _page, view: view, at: at, text: text),
         [block],
       );
       widget.views.seekTo(Caret(applied.view!, 0), window: window);
@@ -836,7 +781,7 @@ class SectionBlockState extends State<SectionBlock>
       if (run != null) {
         model.send([
           edit(
-            BridgeSectionEditKind.splice,
+            .splice,
             at: model.flat((para: run.para, offset: run.start)),
             end: model.flat((para: run.para, offset: run.end)),
           ),
@@ -847,20 +792,24 @@ class SectionBlockState extends State<SectionBlock>
     model.send([
       if (run != null)
         edit(
-          BridgeSectionEditKind.splice,
+          .splice,
           at: model.flat((para: run.para, offset: run.start)),
           end: model.flat((para: run.para, offset: run.end)),
         ),
-      edit(BridgeSectionEditKind.value, at: model.flat(at), text: formula),
+      edit(.value, at: model.flat(at), text: formula),
     ]);
     _valueAt = at;
   }
 
+  Future<void> _openPage(String page) async {
+    if (!await _state.openPageById(page)) {
+      _state.report('This Page is no longer in the Workspace.');
+    }
+  }
+
   void _openLink(String url) {
     if (liquidReference(url) case (:final page, block: _)) {
-      if (!_state.openPageById(page)) {
-        _state.report('This Page is no longer in the Workspace.');
-      }
+      unawaited(_openPage(page));
       return;
     }
     if (sourceReference(url) case (:final source, :final list, :final tab)) {
@@ -884,13 +833,8 @@ class SectionBlockState extends State<SectionBlock>
     if (editor == null) return;
     final para = editor.caret.para;
     final style = model.paras[para].style;
-    if (style == BridgeTextStyle.todo || style == BridgeTextStyle.done) {
-      model.restyle(
-        para,
-        style == BridgeTextStyle.done
-            ? BridgeTextStyle.todo
-            : BridgeTextStyle.done,
-      );
+    if (style == .todo || style == .done) {
+      model.restyle(para, style == .done ? .todo : .done);
     }
   }
 
@@ -940,7 +884,7 @@ class SectionBlockState extends State<SectionBlock>
       child: editor,
     );
     editor = CallbackShortcuts(
-      bindings: Keymap.of(context).bind({Command.toggleToDo: _toggleToDo}),
+      bindings: Keymap.of(context).bind({.toggleToDo: _toggleToDo}),
       child: editor,
     );
     return AnchoredMenu(
@@ -954,7 +898,7 @@ class SectionBlockState extends State<SectionBlock>
         onHover: (index) => setState(() => _chosen = index),
       ),
       child: Padding(
-        padding: const EdgeInsets.only(bottom: WsMetrics.space1),
+        padding: const .only(bottom: WsMetrics.space1),
         child: Stack(
           children: [
             editor,
@@ -970,31 +914,20 @@ class SectionBlockState extends State<SectionBlock>
   }
 }
 
-class _FormulaEdit {
-  const _FormulaEdit({required this.at, required this.rect, this.run});
+class const _FormulaEdit({
+  required final Pos at,
+  required final Rect rect,
+  final ValueRun? run,
+});
 
-  final Pos at;
-  final Rect rect;
-  final ValueRun? run;
-}
-
-class _FormulaCard extends StatelessWidget {
-  const _FormulaCard({
-    required this.edit,
-    required this.references,
-    required this.onCommit,
-    required this.onDone,
-    required this.onBack,
-    this.onSpace,
-  });
-
-  final _FormulaEdit edit;
-  final FormulaReferences? references;
-  final void Function(String formula) onCommit;
-  final VoidCallback onDone;
-  final VoidCallback onBack;
-  final VoidCallback? onSpace;
-
+class const _FormulaCard({
+  required final _FormulaEdit edit,
+  required final FormulaReferences? references,
+  required final void Function(String formula) onCommit,
+  required final VoidCallback onDone,
+  required final VoidCallback onBack,
+  final VoidCallback? onSpace,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -1002,7 +935,7 @@ class _FormulaCard extends StatelessWidget {
     final formula = edit.run?.formula ?? '';
     return Container(
       width: 320,
-      padding: const EdgeInsets.all(WsMetrics.space2),
+      padding: const .all(WsMetrics.space2),
       decoration: roundedBox(ws.card, border: ws.border),
       child: FormulaField(
         key: ValueKey('section formula ${edit.at.para} ${edit.at.offset}'),
@@ -1029,13 +962,12 @@ class _FormulaCard extends StatelessWidget {
   }
 }
 
-class SectionDivider extends StatelessWidget {
-  const SectionDivider({super.key = const Key('section-divider')});
-
+class const SectionDivider({super.key = const Key('section-divider')})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     height: 1,
-    margin: const EdgeInsets.symmetric(vertical: WsMetrics.space4),
+    margin: const .symmetric(vertical: WsMetrics.space4),
     color: context.ws.border,
   );
 }

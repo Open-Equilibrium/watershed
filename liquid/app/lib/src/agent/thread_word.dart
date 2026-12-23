@@ -7,7 +7,7 @@ import '../settings/snooze_options.dart';
 import '../theme/theme.dart';
 import 'thread_list.dart';
 
-enum ThreadWord {
+enum ThreadWord() {
   none,
   working,
   approval,
@@ -26,9 +26,7 @@ enum ThreadWord {
 }
 
 bool waitsOnYou(BridgeThreadSummary thread) => switch (thread.state) {
-  BridgeThreadState.pendingApproval ||
-  BridgeThreadState.awaitingInput ||
-  BridgeThreadState.needsYou => true,
+  .pendingApproval || .awaitingInput || .needsYou => true,
   _ => false,
 };
 
@@ -49,17 +47,13 @@ bool wokeUnseen(BridgeThreadSummary thread, DateTime now) {
 
 ThreadWord threadWord(SessionState state, HostThread listed) =>
     switch (_threadWord(state, listed)) {
-      ThreadWord.working ||
-      ThreadWord.settingUp ||
-      ThreadWord.connecting ||
-      ThreadWord.waiting when !state.answers(listed.address) =>
-        state.reconnects(listed.address)
-            ? ThreadWord.reconnecting
-            : ThreadWord.offline,
-      ThreadWord.none || ThreadWord.done
+      .working || .settingUp || .connecting || .waiting
+          when !state.answers(listed.address) =>
+        state.reconnects(listed.address) ? .reconnecting : .offline,
+      .none || .done
           when !state.isOpenThread(listed) &&
               wokeUnseen(listed.thread, state.clock()) =>
-        ThreadWord.woke,
+        .woke,
       final word => word,
     };
 
@@ -67,30 +61,30 @@ ThreadWord _threadWord(SessionState state, HostThread listed) {
   final open = state.isOpenThread(listed);
   if (open) {
     final request = state.thread.request.value;
-    if (request?.approval != null) return ThreadWord.approval;
-    if (request != null) return ThreadWord.input;
+    if (request?.approval != null) return .approval;
+    if (request != null) return .input;
     if (state.thread.status.value == RunStatus.running) {
       return switch (listed.thread.state) {
-        BridgeThreadState.connecting => ThreadWord.connecting,
-        BridgeThreadState.waiting => ThreadWord.waiting,
-        _ => ThreadWord.working,
+        .connecting => .connecting,
+        .waiting => .waiting,
+        _ => .working,
       };
     }
   }
   return switch (listed.thread.state) {
-    BridgeThreadState.pendingApproval => ThreadWord.approval,
-    BridgeThreadState.awaitingInput => ThreadWord.input,
-    BridgeThreadState.working => ThreadWord.working,
-    BridgeThreadState.needsYou => ThreadWord.needsYou,
-    BridgeThreadState.settingUp => ThreadWord.settingUp,
-    BridgeThreadState.connecting => ThreadWord.connecting,
-    BridgeThreadState.waiting => ThreadWord.waiting,
-    BridgeThreadState.limited => ThreadWord.limited,
-    BridgeThreadState.failed => ThreadWord.failed,
-    BridgeThreadState.planReady => ThreadWord.planReady,
-    BridgeThreadState.completed => ThreadWord.done,
-    null when listed.thread.running => ThreadWord.working,
-    null => ThreadWord.none,
+    .pendingApproval => .approval,
+    .awaitingInput => .input,
+    .working => .working,
+    .needsYou => .needsYou,
+    .settingUp => .settingUp,
+    .connecting => .connecting,
+    .waiting => .waiting,
+    .limited => .limited,
+    .failed => .failed,
+    .planReady => .planReady,
+    .completed => .done,
+    null when listed.thread.running => .working,
+    null => .none,
   };
 }
 
@@ -104,25 +98,25 @@ ThreadWord _threadWord(SessionState state, HostThread listed) {
   final thread = listed.thread;
   final placement = thread.placement;
   return switch (threadWord(state, listed)) {
-    ThreadWord.working => (_working(state, placement), ws.accent),
-    ThreadWord.approval => ('Pending Approval', ws.warning),
-    ThreadWord.input => ('Awaiting Input', ws.warning),
-    ThreadWord.needsYou => ('Needs you', ws.warning),
-    ThreadWord.settingUp => ('Setting up', ws.textMuted),
-    ThreadWord.connecting => ('Connecting', ws.textMuted),
-    ThreadWord.waiting => ('Waiting', ws.textMuted),
-    ThreadWord.limited => ('Limited', ws.warning),
-    ThreadWord.failed => ('Failed', ws.danger),
-    ThreadWord.planReady => ('Plan Ready', ws.accent),
-    ThreadWord.woke => ('Woke', ws.accent),
-    ThreadWord.done => ('Completed', ws.success),
-    ThreadWord.reconnecting => ('Reconnecting', ws.textMuted),
-    ThreadWord.offline => ('Offline', ws.textMuted),
-    ThreadWord.none when isSnoozed(placement, now) => (
+    .working => (_working(state, placement), ws.accent),
+    .approval => ('Pending Approval', ws.warning),
+    .input => ('Awaiting Input', ws.warning),
+    .needsYou => ('Needs you', ws.warning),
+    .settingUp => ('Setting up', ws.textMuted),
+    .connecting => ('Connecting', ws.textMuted),
+    .waiting => ('Waiting', ws.textMuted),
+    .limited => ('Limited', ws.warning),
+    .failed => ('Failed', ws.danger),
+    .planReady => ('Plan Ready', ws.accent),
+    .woke => ('Woke', ws.accent),
+    .done => ('Completed', ws.success),
+    .reconnecting => ('Reconnecting', ws.textMuted),
+    .offline => ('Offline', ws.textMuted),
+    .none when isSnoozed(placement, now) => (
       snoozeWakeLabel(placement.snoozedUntilMs!, now),
       ws.textFaint,
     ),
-    ThreadWord.none => (
+    .none => (
       thread.updatedMs == null ? '' : formatAgo(thread.updatedMs!, now),
       ws.textFaint,
     ),

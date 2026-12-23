@@ -63,14 +63,7 @@ void main() {
   test('a new price needs input and output, keeps blank cache rates on the '
       'input price and takes zero as free', () {
     final plan = priceChanges(target('mac'), [
-      row(
-        'gpt',
-        values: {
-          PriceField.input: '2',
-          PriceField.output: '8',
-          PriceField.cacheRead: '0',
-        },
-      ),
+      row('gpt', values: {.input: '2', .output: '8', .cacheRead: '0'}),
     ]);
     expect(plan.errors, isEmpty);
     expect(plan.changes.prices.single.model, 'gpt');
@@ -78,13 +71,13 @@ void main() {
     expect(plan.changes.prices.single.cacheWrite, isNull);
     expect(
       priceChanges(target('mac'), [
-        row('gpt', values: {PriceField.input: '2'}),
+        row('gpt', values: {.input: '2'}),
       ]).errors.values.single,
       'Output is required on mac.',
     );
     expect(
       priceChanges(target('mac'), [
-        row('gpt', values: {PriceField.input: 'x', PriceField.output: '1'}),
+        row('gpt', values: {.input: 'x', .output: '1'}),
       ]).errors.values.single,
       'Use non-negative numbers for prices.',
     );
@@ -98,7 +91,7 @@ void main() {
       aliases: {'fable': 'gpt'},
     );
     final same = priceChanges(mac, [
-      row('gpt', isNew: false, values: {PriceField.input: '1'}),
+      row('gpt', isNew: false, values: {.input: '1'}),
     ]);
     expect(same.changes.prices, isEmpty);
     final removed = priceChanges(mac, [
@@ -129,7 +122,7 @@ void main() {
     );
     expect(
       priceChanges(target('mac', aliases: {'b': 'a'}), [
-        row('b', isNew: false, values: {PriceField.input: '1'}),
+        row('b', isNew: false, values: {.input: '1'}),
       ]).errors.values.single,
       'mac maps this model. Remove it from "Apply to" or clear its mapping '
       'first.',
@@ -140,24 +133,17 @@ void main() {
       'means', () {
     final one = target('one', prices: {'gpt': price('gpt', input: 1.5)});
     final two = target('two', prices: {'gpt': price('gpt', input: 2)});
-    expect(priceCell([one, two], 'gpt', PriceField.input), (
+    expect(priceCell([one, two], 'gpt', .input), (
       value: '',
       placeholder: 'Mixed',
     ));
-    expect(priceCell([one], 'gpt', PriceField.input).value, '1.5');
-    expect(priceCell([one], 'gpt', PriceField.output).value, '10');
-    expect(
-      priceCell([one], 'gpt', PriceField.cacheRead).placeholder,
-      'Input rate',
-    );
-    expect(priceCell([one], 'new', PriceField.input).placeholder, 'Automatic');
+    expect(priceCell([one], 'gpt', .input).value, '1.5');
+    expect(priceCell([one], 'gpt', .output).value, '10');
+    expect(priceCell([one], 'gpt', .cacheRead).placeholder, 'Input rate');
+    expect(priceCell([one], 'new', .input).placeholder, 'Automatic');
     expect(aliasCell([one], 'gpt').placeholder, 'None');
     expect(
-      priceCell(
-        [target('off', prices: null)],
-        'gpt',
-        PriceField.input,
-      ).placeholder,
+      priceCell([target('off', prices: null)], 'gpt', .input).placeholder,
       'Unavailable',
     );
   });

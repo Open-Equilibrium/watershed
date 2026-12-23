@@ -21,15 +21,8 @@ PendingLineComment pendingOf(String body, {String diff = '+new'}) => (
   ),
   sent: BridgeLineComment(
     key: 'src/a.rs',
-    position: const BridgeReviewPosition(
-      side: BridgeLineSide.added,
-      newLine: 2,
-    ),
-    start: const BridgeReviewPosition(
-      side: BridgeLineSide.context,
-      oldLine: 1,
-      newLine: 1,
-    ),
+    position: const BridgeReviewPosition(side: .added, newLine: 2),
+    start: const BridgeReviewPosition(side: .context, oldLine: 1, newLine: 1),
     body: body,
   ),
 );

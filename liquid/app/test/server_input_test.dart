@@ -42,7 +42,7 @@ void main() {
         physicalKey: physical,
         logicalKey: logical,
         character: char,
-        timeStamp: Duration.zero,
+        timeStamp: .zero,
       );
       expect(keyMessage(event, modifiers: modifiers), {
         'type': 'key',
@@ -57,9 +57,9 @@ void main() {
     expect(
       keyMessage(
         const KeyUpEvent(
-          physicalKey: PhysicalKeyboardKey.arrowLeft,
-          logicalKey: LogicalKeyboardKey.arrowLeft,
-          timeStamp: Duration.zero,
+          physicalKey: .arrowLeft,
+          logicalKey: .arrowLeft,
+          timeStamp: .zero,
         ),
         modifiers: 0,
       ),

@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/editing/lines.dart';
@@ -50,9 +49,9 @@ void main() {
       tester,
       AgentShell(state: state, parseDiff: parse, diffSettings: diffSettings),
     );
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyD);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyDownEvent(.metaLeft);
+    await tester.sendKeyEvent(.keyD);
+    await tester.sendKeyUpEvent(.metaLeft);
     await tester.pumpAndSettle();
   }
 
@@ -495,9 +494,9 @@ void main() {
       patches: {'a.txt': '@@ -1 +1,3 @@\n a\n+b\n+c\n'},
     );
     await tester.tap(find.bySemanticsLabel('Comment on line 2'));
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyDownEvent(.shiftLeft);
     await tester.tap(find.bySemanticsLabel('Comment on line 3'));
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyUpEvent(.shiftLeft);
     await tester.pumpAndSettle();
 
     await tester.enterText(

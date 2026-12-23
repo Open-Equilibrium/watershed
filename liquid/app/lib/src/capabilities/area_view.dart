@@ -22,19 +22,14 @@ import 'sets_popover.dart';
 const _propertyName = 88.0;
 const _settle = Duration(milliseconds: 600);
 
-class CapabilitiesContent extends StatelessWidget {
-  const CapabilitiesContent({
-    super.key,
-    required this.caps,
-    this.agents = const [],
-  });
-
-  final CapabilitiesState caps;
-  final List<HostAgent> agents;
-
+class const CapabilitiesContent({
+  super.key,
+  required final CapabilitiesState caps,
+  final List<HostAgent> agents = const [],
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([
+    listenable: .merge([
       caps.tree,
       caps.selected,
       caps.notes,
@@ -75,14 +70,13 @@ class CapabilitiesContent extends StatelessWidget {
         agents: agents,
         header: AreaHeader.item(context, caps, item),
         meta: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: .stretch,
           children: [
             _TitleRefusal(caps: caps, item: item),
             AreaMeta(caps: caps, item: item, agents: agents),
-            if (item.kind != BridgeCapabilityKind.skillPage)
-              SetsBar(caps: caps, item: item),
+            if (item.kind != .skillPage) SetsBar(caps: caps, item: item),
             ?caps.seams.githubNotice(item.id),
-            if (item.kind == BridgeCapabilityKind.skill) ...[
+            if (item.kind == .skill) ...[
               _Description(
                 key: ValueKey('description ${item.id}'),
                 caps: caps,
@@ -98,12 +92,10 @@ class CapabilitiesContent extends StatelessWidget {
   );
 }
 
-class _TitleRefusal extends StatelessWidget {
-  const _TitleRefusal({required this.caps, required this.item});
-
-  final CapabilitiesState caps;
-  final CapabilityItem item;
-
+class const _TitleRefusal({
+  required final CapabilitiesState caps,
+  required final CapabilityItem item,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
     valueListenable: caps.titleRefusal,
@@ -112,7 +104,7 @@ class _TitleRefusal extends StatelessWidget {
         return const SizedBox.shrink();
       }
       return Padding(
-        padding: const EdgeInsets.only(top: WsMetrics.space2),
+        padding: const .only(top: WsMetrics.space2),
         child: Text(
           refusal.text,
           key: const Key('title refusal'),
@@ -126,12 +118,11 @@ class _TitleRefusal extends StatelessWidget {
   );
 }
 
-class _Description extends StatefulWidget {
-  const _Description({super.key, required this.caps, required this.skill});
-
-  final CapabilitiesState caps;
-  final BridgeSkillEntry skill;
-
+class const _Description({
+  super.key,
+  required final CapabilitiesState caps,
+  required final BridgeSkillEntry skill,
+}) extends StatefulWidget {
   @override
   State<_Description> createState() => _DescriptionState();
 }
@@ -142,7 +133,7 @@ TextStyle _propertyStyle(WsPalette ws) => TextStyle(
   color: ws.textMuted,
 );
 
-class _DescriptionState extends State<_Description> {
+class _DescriptionState() extends State<_Description> {
   late final _text = TextEditingController(text: widget.skill.description);
   late String _saved = widget.skill.description;
   Timer? _timer;
@@ -172,9 +163,9 @@ class _DescriptionState extends State<_Description> {
     final ws = context.ws;
     final style = _propertyStyle(ws);
     return Padding(
-      padding: const EdgeInsets.only(top: WsMetrics.space3),
+      padding: const .only(top: WsMetrics.space3),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: .start,
         spacing: WsMetrics.space3,
         children: [
           SizedBox(
@@ -189,7 +180,7 @@ class _DescriptionState extends State<_Description> {
               onChanged: _typed,
               onTapOutside: (_) => _save(),
               style: style.copyWith(color: ws.text),
-              decoration: InputDecoration.collapsed(
+              decoration: .collapsed(
                 hintText: 'What it does and when to use it',
                 hintStyle: TextStyle(color: ws.textFaint),
               ).copyWith(isDense: true),
@@ -201,15 +192,13 @@ class _DescriptionState extends State<_Description> {
   }
 }
 
-class _Use extends StatelessWidget {
-  const _Use({required this.caps, required this.skill});
-
-  final CapabilitiesState caps;
-  final BridgeSkillEntry skill;
-
+class const _Use({
+  required final CapabilitiesState caps,
+  required final BridgeSkillEntry skill,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: WsMetrics.space2),
+    padding: const .only(top: WsMetrics.space2),
     child: Row(
       spacing: WsMetrics.space3,
       children: [
@@ -235,17 +224,11 @@ class _Use extends StatelessWidget {
   );
 }
 
-class _CodeSurface extends StatelessWidget {
-  const _CodeSurface({
-    required this.caps,
-    required this.item,
-    required this.agents,
-  });
-
-  final CapabilitiesState caps;
-  final CapabilityItem item;
-  final List<HostAgent> agents;
-
+class const _CodeSurface({
+  required final CapabilitiesState caps,
+  required final CapabilityItem item,
+  required final List<HostAgent> agents,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -263,13 +246,12 @@ class _CodeSurface extends StatelessWidget {
       ),
     };
     return AreaPage(
-      header: AreaHeader.item(context, caps, item),
+      header: .item(context, caps, item),
       title: item.title,
       muted: item.hostOnly,
       children: [
         AreaMeta(caps: caps, item: item, agents: agents),
-        if (item.inSets ||
-            (item.liquid != null && item.kind == BridgeCapabilityKind.skill))
+        if (item.inSets || (item.liquid != null && item.kind == .skill))
           SetsBar(caps: caps, item: item)
         else
           const SizedBox(height: WsMetrics.space4),
@@ -279,17 +261,16 @@ class _CodeSurface extends StatelessWidget {
   }
 }
 
-class _PlainCode extends StatefulWidget {
-  const _PlainCode({super.key, required this.caps, required this.code});
-
-  final CapabilitiesState caps;
-  final String code;
-
+class const _PlainCode({
+  super.key,
+  required final CapabilitiesState caps,
+  required final String code,
+}) extends StatefulWidget {
   @override
   State<_PlainCode> createState() => _PlainCodeState();
 }
 
-class _PlainCodeState extends State<_PlainCode> {
+class _PlainCodeState() extends State<_PlainCode> {
   final _focus = FocusNode(debugLabel: 'Capability code');
   TextEditingController? _text;
   String _saved = '';
@@ -357,16 +338,16 @@ class _PlainCodeState extends State<_PlainCode> {
     if (text == null) return const SizedBox.shrink();
     final ws = context.ws;
     return Container(
-      padding: const EdgeInsets.all(WsMetrics.space3),
+      padding: const .all(WsMetrics.space3),
       decoration: BoxDecoration(
         color: ws.subtle,
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
+        borderRadius: .circular(WsMetrics.radius),
       ),
       child: LineField(
         key: const Key('capability code'),
         controller: text,
         focusNode: _focus,
-        height: LineHeight.whole,
+        height: .whole,
         onChanged: _typed,
         style: codeStyle(context),
       ),

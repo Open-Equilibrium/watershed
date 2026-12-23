@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/shortcuts/shortcut_reveal.dart';
@@ -44,7 +43,7 @@ void main() {
         body: Column(
           children: [
             FloatingPanel(width: 120, child: Text('Menu')),
-            FloatingPanel(rim: GlassRim.tide, child: Text('Tide')),
+            FloatingPanel(rim: .tide, child: Text('Tide')),
           ],
         ),
       ),
@@ -66,7 +65,7 @@ void main() {
         ShortcutReveal(
           liquid: false,
           child: MaterialApp(
-            theme: liquidTheme(Brightness.light),
+            theme: liquidTheme(.light),
             home: Builder(
               builder: (context) => TextButton(
                 onPressed: () => showDialog<void>(
@@ -88,10 +87,10 @@ void main() {
         find.ancestor(of: find.text('Merge?'), matching: find.byType(Glass)),
         findsOneWidget,
       );
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+      await tester.sendKeyDownEvent(.metaLeft);
       await tester.pump(revealDelay);
       expectOne(find.text('⏎'));
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+      await tester.sendKeyUpEvent(.metaLeft);
       await tester.pumpAndSettle();
       expectNone(find.text('⏎'));
     },
