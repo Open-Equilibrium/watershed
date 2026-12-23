@@ -10,6 +10,7 @@ use super::within;
 use crate::event::{AgentEvent, ItemDetail, ItemKind, ItemStatus, RequestId};
 use crate::service::followed::Followed;
 use crate::thread::{RESUME, Resumed, StreamPoint, Thread, ThreadEvent};
+use crate::util::IDLE;
 use crate::{ModelChoice, Permissions};
 
 pub(super) const SUBSCRIBE: &str = "orchestration.subscribeThread";
@@ -135,6 +136,12 @@ async fn a_client_keeps_the_threads_it_watches_and_only_the_last_few_it_left() {
         }
         followed.keep(thread, start);
     }
+    assert_eq!(
+        followed.ids(),
+        ["thread-1", "thread-2", "thread-9", "thread-10", "thread-11"],
+        "a watch that ends may be a connection that breaks"
+    );
+    followed.trim(start + IDLE);
     assert_eq!(
         followed.ids(),
         ["thread-1", "thread-9", "thread-10", "thread-11"]

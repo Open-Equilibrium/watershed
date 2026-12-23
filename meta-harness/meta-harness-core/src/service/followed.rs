@@ -2,13 +2,30 @@ use std::time::Instant;
 
 use crate::Thread;
 use crate::thread::RESUME;
+use crate::util::IDLE;
 
 const FOLLOWED: usize = 32;
 const RESTING: usize = 3;
 
 struct Entry {
     thread: Thread,
-    until: Option<Instant>,
+    left: Option<Instant>,
+    lost: bool,
+}
+
+impl Entry {
+    fn look(&mut self, now: Instant) {
+        if self.thread.watched() {
+            (self.left, self.lost) = (None, false);
+        } else if self.thread.resumes() {
+            self.left.get_or_insert(now);
+        }
+    }
+
+    fn waits(&self, now: Instant) -> bool {
+        let wait = if self.lost { RESUME } else { IDLE };
+        self.left.is_some_and(|left| now < left + wait)
+    }
 }
 
 #[derive(Default)]
@@ -26,12 +43,11 @@ impl Followed {
         self.clients = self.clients.saturating_sub(1);
         self.threads.retain(|entry| !entry.thread.ended());
         for entry in &mut self.threads {
-            if entry.until.is_none() && !entry.thread.watched() && entry.thread.resumes() {
-                entry.until = Some(now + RESUME);
-            }
+            entry.look(now);
+            entry.lost |= entry.waits(now);
         }
         self.trim(now);
-        self.threads.iter().any(|entry| entry.until.is_some())
+        self.threads.iter().any(|entry| entry.waits(now))
     }
 
     pub(crate) fn find(&mut self, matches: impl Fn(&Thread) -> bool) -> Option<Thread> {
@@ -49,7 +65,8 @@ impl Followed {
         self.forget(thread.id());
         self.threads.push(Entry {
             thread,
-            until: None,
+            left: None,
+            lost: false,
         });
         self.trim(now);
     }
@@ -65,11 +82,9 @@ impl Followed {
 
     pub(crate) fn trim(&mut self, now: Instant) {
         for entry in &mut self.threads {
-            if entry.until.is_some_and(|until| until <= now) || entry.thread.watched() {
-                entry.until = None;
-            }
+            entry.look(now);
         }
-        let rests = |entry: &Entry| entry.until.is_none() && !entry.thread.watched();
+        let rests = |entry: &Entry| !entry.waits(now) && !entry.thread.watched();
         let allowed = if self.clients == 0 { 0 } else { RESTING };
         let resting = self.threads.iter().filter(|entry| rests(entry)).count();
         let mut excess = resting.saturating_sub(allowed);
