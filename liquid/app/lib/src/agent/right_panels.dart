@@ -1036,6 +1036,7 @@ class const ThreadRightPanel({
           state: state,
           settings: diffSettings,
           onOpenUrl: (url) => unawaited(openInBrowser(state, url)),
+          onOpenFile: panels.openFile,
           parse: parseDiff,
         );
       case SinglePanelTab():

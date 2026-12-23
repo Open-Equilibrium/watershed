@@ -1,3 +1,5 @@
+use std::time::Instant;
+
 use crate::api::ThreadCall;
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
@@ -6,7 +8,9 @@ use tokio_tungstenite::tungstenite::Message;
 use super::fake_t3::{Fake, chunk, fail, ok};
 use super::within;
 use crate::event::{AgentEvent, ItemDetail, ItemKind, ItemStatus, RequestId};
-use crate::thread::{Thread, ThreadEvent};
+use crate::service::followed::Followed;
+use crate::thread::{RESUME, Resumed, StreamPoint, Thread, ThreadEvent};
+use crate::util::IDLE;
 use crate::{ModelChoice, Permissions};
 
 pub(super) const SUBSCRIBE: &str = "orchestration.subscribeThread";
@@ -115,7 +119,9 @@ async fn a_client_keeps_the_threads_it_watches_and_only_the_last_few_it_left() {
     })
     .await;
     let client = fake.client().await;
-    let mut threads = Vec::new();
+    let start = Instant::now();
+    let mut followed = Followed::default();
+    followed.join();
     let mut watched = Vec::new();
     let mut left = String::new();
     for n in 0..12 {
@@ -128,15 +134,140 @@ async fn a_client_keeps_the_threads_it_watches_and_only_the_last_few_it_left() {
             }
             _ => {}
         }
-        crate::service::keep(&mut threads, thread);
+        followed.keep(thread, start);
     }
-    let kept: Vec<&str> = threads.iter().map(|(id, _)| id.as_str()).collect();
-    assert_eq!(kept, ["thread-1", "thread-9", "thread-10", "thread-11"]);
+    assert_eq!(
+        followed.ids(),
+        ["thread-1", "thread-2", "thread-9", "thread-10", "thread-11"],
+        "a watch that ends may be a connection that breaks"
+    );
+    followed.trim(start + IDLE);
+    assert_eq!(
+        followed.ids(),
+        ["thread-1", "thread-9", "thread-10", "thread-11"]
+    );
     within(
         "the end of the thread that was left",
         fake.interrupted(&left),
     )
     .await;
+
+    followed.join();
+    watched.clear();
+    followed.leave(start);
+    let opened = attach_as(client.clone(), "thread-12").await;
+    followed.keep(opened, start);
+    assert_eq!(
+        followed.ids(),
+        ["thread-1", "thread-10", "thread-11", "thread-12"],
+        "a lost connection may come back for what it watched"
+    );
+    followed.leave(start);
+    assert_eq!(followed.ids(), ["thread-1"]);
+    followed.trim(start + RESUME);
+    assert!(followed.ids().is_empty());
+}
+
+fn missed(resumed: Resumed) -> (Vec<ThreadEvent>, StreamPoint) {
+    match resumed {
+        Resumed::Missed { events, point } => (events, point),
+        Resumed::Snapshot(snapshot) => panic!("{snapshot:?} instead of the missed events"),
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_client_that_comes_back_gets_what_it_missed_and_nothing_else() {
+    let written: Vec<_> = (0..200)
+        .map(|n| {
+            let mut item = written(&format!("old-{n}"), "assistant_message", &"x".repeat(1_000));
+            item["status"] = json!("completed");
+            item
+        })
+        .collect();
+    let runs = json!([run("r", 1, "running", "m")]);
+    let (fake, thread) = follow(projection(json!({"runs": runs, "turnItems": written})), 0).await;
+    let (snapshot, mut events) = thread.subscribe();
+    let mut point = snapshot.point.clone().expect("a stream has a point");
+    let reply = |sequence, text: &str| {
+        event(
+            sequence,
+            "turn-item.updated",
+            self::written("new", "assistant_message", text),
+        )
+    };
+    fake.push(SUBSCRIBE, vec![reply(1, "One")]);
+    let first = until_sequence(&fake, &mut events, 2).await;
+    point.count += first.len() as u64 + 1;
+    drop(events);
+    fake.push(
+        SUBSCRIBE,
+        vec![reply(3, "One two"), reply(4, "One two three")],
+    );
+    let (_, mut other) = thread.subscribe();
+    until_sequence(&fake, &mut other, 5).await;
+
+    let (resumed, mut events) = thread.resume(&point);
+    let sent = json!(resumed).to_string().len();
+    let whole = json!(snapshot).to_string().len();
+    assert!(sent < 1_000 && whole > 200_000, "{sent} of {whole} bytes");
+    let (told, point) = missed(resumed);
+    let texts: Vec<_> = told
+        .iter()
+        .filter_map(|told| match &told.event {
+            AgentEvent::ContentDelta { delta, .. } => Some((told.sequence, delta.as_str())),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(texts, [(3, " two"), (4, " three")]);
+    let (told, _) = missed(thread.resume(&point).0);
+    assert_eq!(told, []);
+
+    fake.push(SUBSCRIBE, vec![reply(6, "One two three four")]);
+    let live = until_sequence(&fake, &mut events, 7).await;
+    assert!(
+        matches!(&live[..], [AgentEvent::ContentDelta { delta, .. }] if delta == " four"),
+        "{live:?}"
+    );
+    let unknown = StreamPoint {
+        stream: "another".to_owned(),
+        ..point.clone()
+    };
+    let ahead = StreamPoint {
+        count: point.count + 1_000,
+        ..point
+    };
+    for since in [unknown, ahead] {
+        let Resumed::Snapshot(now) = thread.resume(&since).0 else {
+            panic!("{since:?} names nothing the host told")
+        };
+        assert_eq!(now.transcript.last().unwrap().text, "One two three four");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_client_away_for_too_long_a_text_gets_the_thread_as_it_is() {
+    let runs = json!([run("r", 1, "running", "m")]);
+    let (fake, thread) = follow(projection(json!({"runs": runs})), 0).await;
+    let (snapshot, events) = thread.subscribe();
+    let point = snapshot.point.expect("a stream has a point");
+    drop(events);
+    let (_, mut other) = thread.subscribe();
+    let mut text = String::new();
+    let mut updates = Vec::new();
+    for sequence in 1..=2_000 {
+        text.push_str("ab ");
+        updates.push(event(
+            sequence,
+            "turn-item.updated",
+            written("new", "assistant_message", &text),
+        ));
+    }
+    fake.push(SUBSCRIBE, updates);
+    until_sequence(&fake, &mut other, 2_001).await;
+    let Resumed::Snapshot(now) = thread.resume(&point).0 else {
+        panic!("2,000 events cost more than the thread itself")
+    };
+    assert_eq!(now.transcript.last().unwrap().text, text);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -208,13 +339,24 @@ async fn live_changes_become_the_agent_events_liquid_shows() {
         ],
     );
     let seen = until_sequence(&fake, &mut events, 32).await;
+    let mut seen = json!(seen);
+    for told in seen.as_array_mut().unwrap() {
+        for turn in told
+            .pointer_mut("/TurnsChanged/turns")
+            .and_then(Value::as_array_mut)
+            .into_iter()
+            .flatten()
+        {
+            *turn = turn["number"].take();
+        }
+    }
     assert_eq!(
-        json!(seen),
+        seen,
         json!([
-            "TurnsChanged",
+            {"TurnsChanged":{"turns":[1]}},
             {"TurnCompleted":{"turn":1,"checkpoint":"1"}},
+            {"TurnsChanged":{"turns":[2]}},
             {"TurnStarted":{"turn":2}},
-            "TurnsChanged",
             {"ItemStarted":{"turn":2,"item":1,"kind":"CommandExecution",
                 "detail":{"Tool":{"name":"bash","target":"npm test",
                     "used":{"action":"Command","program":"npm"}}},"at_ms":1794736920000_u64}},
@@ -235,10 +377,14 @@ async fn live_changes_become_the_agent_events_liquid_shows() {
             {"RequestResolved":{"request":"req-9"}},
             {"ModelRequestCompleted":{"turn":2,"usage":{"input":60,"output":20,
                 "cache_read":30,"cache_write":10,"reasoning":5}}},
-            "TurnsChanged",
+            {"TurnsChanged":{}},
+            {"TurnsChanged":{"turns":[3]}},
             {"TurnAborted":{"turn":3,"checkpoint":"3"}},
+            {"TurnsChanged":{"order":[1, 2]}},
             "RolledBack", "ThreadChanged", "ThreadChanged", "ThreadChanged", "ThreadChanged",
-            {"TurnCompleted":{"turn":2,"checkpoint":"2"}}
+            {"TurnsChanged":{"turns":[2]}},
+            {"TurnCompleted":{"turn":2,"checkpoint":"2"}},
+            {"TurnsChanged":{"turns":[2]}}
         ])
     );
     assert_eq!(thread.title(), "Renamed");
@@ -273,8 +419,65 @@ async fn only_a_prompt_and_no_streamed_reply_tells_that_turns_changed() {
     ));
     fake.push(SUBSCRIBE, pieces);
     let seen = until_sequence(&fake, &mut events, 52).await;
-    assert_eq!(seen, [AgentEvent::TurnsChanged]);
-    assert_eq!(thread.turns()[0].prompt, "go");
+    let turns = thread.turns();
+    assert_eq!(turns[0].prompt, "go");
+    assert_eq!(seen, [AgentEvent::TurnsChanged { turns, order: None }]);
+}
+
+#[tokio::test]
+async fn the_end_of_a_turn_tells_that_turn_alone_with_the_totals_of_its_checkpoint() {
+    let runs: Vec<_> = (1..=40)
+        .map(|n| {
+            let status = if n == 40 { "running" } else { "completed" };
+            run(&format!("r{n}"), n, status, &format!("m{n}"))
+        })
+        .collect();
+    let (fake, thread) = follow(projection(json!({"runs": runs})), 0).await;
+    let (_, mut events) = thread.subscribe();
+    let files: Vec<_> = (0..200)
+        .map(|n| json!({"path": format!("src/file-{n}.rs"), "kind": "modified", "additions": 1, "deletions": 0}))
+        .collect();
+    fake.push(
+        SUBSCRIBE,
+        vec![
+            event(1, "run.updated", run("r40", 40, "completed", "m40")),
+            event(
+                2,
+                "checkpoint.captured",
+                json!({"id": "cp40", "runId": "r40", "appRunOrdinal": 40, "status": "ready",
+                    "files": files, "filesTotal": {"count": 350, "additions": 900, "deletions": 7}}),
+            ),
+        ],
+    );
+    let seen = until_sequence(&fake, &mut events, 3).await;
+    let sent: usize = seen
+        .iter()
+        .map(|event| json!(event).to_string().len())
+        .sum();
+    assert!(sent < 1_000, "{sent} bytes tell the end of one turn");
+    let [
+        _,
+        AgentEvent::TurnCompleted { .. },
+        AgentEvent::TurnsChanged { turns, order: None },
+    ] = &seen[..]
+    else {
+        panic!("{seen:?}")
+    };
+    let [turn] = &turns[..] else {
+        panic!("{turns:?}")
+    };
+    assert_eq!(
+        (turn.number, turn.files, turn.added, turn.removed),
+        (40, 350, 900, 7)
+    );
+    let [(40, listed)] = &thread.turn_files()[..] else {
+        panic!("one turn changed files")
+    };
+    assert_eq!(listed.len(), 200);
+    assert_eq!(
+        (&*listed[0].path, &*listed[0].kind, listed[0].added),
+        ("src/file-0.rs", "modified", 1)
+    );
 }
 
 fn delta(sequence: u64, target: &str, id: &str, offset: usize, chunk: &str) -> Value {
@@ -409,7 +612,7 @@ async fn a_delta_that_does_not_fit_the_text_reads_the_thread_again_without_delta
     .await;
     let thread = attach(&fake).await;
     let (_, mut events) = thread.subscribe();
-    fake.push(SUBSCRIBE, vec![delta(5, "turn-item", "a1", 9, " all")]);
+    fake.push(SUBSCRIBE, vec![delta(1, "turn-item", "a1", 9, " all")]);
     assert!(
         within("the end of the old events", events.recv())
             .await

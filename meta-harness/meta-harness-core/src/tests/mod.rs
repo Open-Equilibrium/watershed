@@ -12,6 +12,7 @@ mod command_output;
 mod composer;
 mod config;
 mod details;
+mod diff;
 pub(crate) mod fake_t3;
 mod git;
 mod github_accounts;
