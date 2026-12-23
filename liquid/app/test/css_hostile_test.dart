@@ -32,9 +32,7 @@ void main() {
       final files = filesOf(item);
       final before = ProcessInfo.currentRss;
       final watch = Stopwatch()..start();
-      final loaded = await tester.runAsync(
-        () => worker.ask({'op': 'load', 'entry': 'app.ts', 'files': files}),
-      );
+      final loaded = await tester.runAsync(() => worker.load(files));
       Object? refusal = loaded!['status'] == 'loaded' ? null : loaded;
       if (refusal == null) {
         final page = CasePage(tester, worker, item, 400, dark: false, scale: 1);

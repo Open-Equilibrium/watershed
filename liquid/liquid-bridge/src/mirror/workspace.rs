@@ -78,6 +78,7 @@ mirrors! {
         host: draft.author.as_ref().and_then(agent_host),
         files: draft
             .files
+            .described()
             .into_iter()
             .map(|(path, text)| BridgeAppFile { path, text })
             .collect(),

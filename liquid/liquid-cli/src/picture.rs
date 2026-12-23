@@ -10,13 +10,19 @@ use serde_json::{Value, json};
 
 use crate::protocol::{copied, failed, usage};
 
+const LIMIT: (&str, usize) = ("MAX_RENDER_FILE_BYTES", MAX_RENDER_FILE_BYTES as usize);
+
 pub(super) struct Given {
     disk: PathBuf,
     file: File,
-    bytes: u64,
+    pub(super) bytes: u64,
 }
 
-fn opened(path: &str) -> Result<Given, Failure> {
+pub(super) fn opened(
+    path: &str,
+    (name, most): (&str, usize),
+    command: &str,
+) -> Result<Given, Failure> {
     let disk = PathBuf::from(path);
     let wrong = |error| usage(&format!("{path}: {error}"));
     let seen = disk.symlink_metadata().map_err(wrong)?;
@@ -30,11 +36,9 @@ fn opened(path: &str) -> Result<Given, Failure> {
         return Err(plain());
     }
     let bytes = meta.len();
-    if bytes > MAX_RENDER_FILE_BYTES {
-        let most = format!(
-            "{path} is over {MAX_RENDER_FILE_BYTES} bytes, the most an App takes (MAX_RENDER_FILE_BYTES)."
-        );
-        return Err(over(most, MAX_RENDER_FILE_BYTES as usize));
+    if bytes > most as u64 {
+        let text = format!("{path} is over {most} bytes, the most an App takes ({name}).");
+        return Err(Failure::limit("limit", text, most, Some(command)));
     }
     Ok(Given { disk, file, bytes })
 }
@@ -60,7 +64,7 @@ pub(super) fn given(args: &mut Value) -> Result<Vec<Given>, Failure> {
                 );
                 return Err(over(most, MAX_RENDER_FILES));
             }
-            files.push(opened(path)?);
+            files.push(opened(path, LIMIT, "app render")?);
             let name = Path::new(path).file_name().unwrap_or_default();
             named.push('>');
             named.push_str(&name.to_string_lossy());
@@ -80,14 +84,18 @@ pub(super) fn send(stream: &UnixStream, files: Vec<Given>) -> Result<(), Failure
     Ok(())
 }
 
+pub(super) fn has_folder(file: &Path) -> bool {
+    let folder = file.parent().unwrap_or(Path::new(""));
+    folder.as_os_str().is_empty() || folder.is_dir()
+}
+
 pub(super) fn target(args: &mut Value) -> Result<PathBuf, Failure> {
     let file = args["file"].as_str().map(PathBuf::from).unwrap_or_default();
     if let Some(args) = args.as_object_mut() {
         args.remove("file");
     }
     let png = file.extension().is_some_and(|end| end == "png");
-    let folder = file.parent().unwrap_or(Path::new(""));
-    if !png || !(folder.as_os_str().is_empty() || folder.is_dir()) {
+    if !png || !has_folder(&file) {
         let wanted = "app render takes a .png file in a folder that exists";
         return Err(usage(wanted));
     }
@@ -105,17 +113,19 @@ pub(super) fn keep(mut response: Response, file: &Path) -> Result<Response, Fail
     let bytes = STANDARD
         .decode(picture.ok_or_else(|| failed("Liquid sent no picture."))?)
         .map_err(failed)?;
+    placed(file, &bytes)?;
+    result.insert("file".into(), json!(file));
+    Ok(response)
+}
+
+pub(super) fn placed(file: &Path, bytes: &[u8]) -> Result<(), Failure> {
     let wrong = |error| failed(format!("{}: {error}", file.display()));
     let (part, mut open) = beside(file).map_err(wrong)?;
-    let kept = open
-        .write_all(&bytes)
-        .and_then(|()| fs::rename(&part, file));
+    let kept = open.write_all(bytes).and_then(|()| fs::rename(&part, file));
     kept.map_err(|error| {
         let _ = fs::remove_file(&part);
         wrong(error)
-    })?;
-    result.insert("file".into(), json!(file));
-    Ok(response)
+    })
 }
 
 fn beside(file: &Path) -> io::Result<(PathBuf, File)> {

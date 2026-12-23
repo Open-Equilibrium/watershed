@@ -1,5 +1,6 @@
 #[cfg(feature = "worker")]
 mod asks;
+mod asset;
 #[cfg(feature = "worker")]
 mod bridge;
 #[cfg(feature = "worker")]
@@ -43,6 +44,7 @@ mod worker;
 #[cfg(feature = "worker")]
 mod written;
 
+pub use asset::{AppSource, Asset, FontFacts, Measures, inspect, is_asset, is_font, is_picture};
 pub use error::{AppError, AppErrorKind};
 pub use font_check::{Dropped, RebuiltFont, rebuild_font};
 pub use host::{AppWorker, Host, LoadReport, Review, ViewRequest, worker_program};

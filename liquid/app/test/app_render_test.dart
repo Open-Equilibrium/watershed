@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -374,6 +375,31 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect((asks.length, done), (4, true));
+  });
+
+  testWidgets('a picture of the App comes by its name once it is asked for', (
+    tester,
+  ) async {
+    final (asks, lines) = (<String>[], StreamController<String>());
+    final link = RenderLink(lines.stream, asks.add);
+    Future<Object?> ask(String path) => link
+        .appPicture(page: '', block: '', path: path)
+        .then<Object?>((bytes) => bytes, onError: (Object error) => '$error');
+    final asked = [ask('a.png'), ask('none.png'), ask('late.png')];
+    expect(jsonDecode(asks.first), [
+      0,
+      {'op': 'picture', 'file': 'a.png'},
+    ]);
+    final first = {'bytes': 'AQI=', 'width': 4, 'height': 3};
+    for (final text in [jsonEncode(first), 'null']) {
+      lines.add(jsonEncode({'kind': 'picture', 'text': text}));
+    }
+    await lines.close();
+    final [held, none, late] = await Future.wait(asked);
+    final (width, height, bytes) = held! as (int, int, Uint8List);
+    expect((width, height), (4, 3));
+    expect(bytes, [1, 2]);
+    expect((none, late), (null, 'Liquid closed the App.'));
   });
 
   testWidgets('the picture holds the whole App and names what overflows', (

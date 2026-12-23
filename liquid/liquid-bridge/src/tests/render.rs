@@ -3,6 +3,7 @@ use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 
 use liquid_channel::Failure;
+use liquid_core::{AppAsset, Error};
 use serde_json::{Value, json};
 
 use super::app_view::todo_fixture;
@@ -10,12 +11,12 @@ use crate::api::replica::LiquidWorkspace;
 use crate::render::picture;
 
 const DRAWN: &str = r#"
-read -r options; read -r first; read -r second; read -r files; read -r tree
+read -r options; read -r first; read -r second; read -r tree
 echo 'flutter: a word of the engine'
 echo '[2,null]'
 read -r after || exit 1
-case "$options$first$second$files$tree after $after" in
-  *'"width":340'*'"file"'*'"YSxi"'*'"file"'*'"Yw=="'*ui.tsx*Add*' after '*'"kind":"tree"'*) said=right;;
+case "$options$first$second$tree after $after" in
+  *'"width":340'*'"file"'*'"YSxi"'*'"file"'*'"Yw=="'*Add*' after '*'"kind":"tree"'*) said=right;;
   *) said=wrong;;
 esac
 printf '{"picture":"cG5n","notes":["%s"]}\n' "$said"
@@ -39,8 +40,16 @@ fn drawn_by(
         inner.workspace.app_render(&owner, app)?
     };
     let options = json!({"width": 340, "do": ["x".repeat(100_000)]});
+    let read = Box::new(|_: &AppAsset| Err(Error::NotFound));
     render.give(vec![b"a,b".to_vec(), b"c".to_vec()]);
-    let drawn = picture(render, &options, program, wait, &AtomicBool::new(stop));
+    let drawn = picture(
+        render,
+        read,
+        &options,
+        program,
+        wait,
+        &AtomicBool::new(stop),
+    );
     if let Ok(process) = std::fs::read_to_string(&id) {
         std::fs::remove_file(&id).unwrap();
         let mut check = Command::new("/bin/kill");

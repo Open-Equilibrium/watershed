@@ -1,5 +1,5 @@
 use crate::{
-    AppError, AppErrorKind, BUILD_CACHE_BYTES, Confinement, MAX_WORKER_RESPONSE_BYTES,
+    AppError, AppErrorKind, AppSource, BUILD_CACHE_BYTES, Confinement, MAX_WORKER_RESPONSE_BYTES,
     WORKER_MEMORY_LIMIT_BYTES,
     bridge::Channel,
     cache::BuildCache,
@@ -106,7 +106,7 @@ impl Session {
         let resets_app = matches!(request, Request::Load { .. } | Request::Call { .. });
         self.channel.borrow_mut().begin_call();
         let outcome = match request {
-            Request::Load { entry, files } => match self.load(entry, &files) {
+            Request::Load { entry, app } => match self.load(entry, &app) {
                 Ok((declaration, notes)) => return Response::Loaded { declaration, notes },
                 Err(error) => Err(error),
             },
@@ -138,13 +138,9 @@ impl Session {
         }
     }
 
-    fn load(
-        &mut self,
-        entry: String,
-        files: &BTreeMap<String, String>,
-    ) -> Result<(Value, Vec<String>), AppError> {
-        let modules = transform::link(files, |name, source| self.cache.build(name, source))?;
-        let look = Rc::new(Look::new(files, &modules, UI_ENTRY)?);
+    fn load(&mut self, entry: String, app: &AppSource) -> Result<(Value, Vec<String>), AppError> {
+        let modules = transform::link(app, |name, source| self.cache.build(name, source))?;
+        let look = Rc::new(Look::new(app, &modules, UI_ENTRY)?);
         let modules = Rc::new(modules);
         let declaration = Engine::new(modules.clone(), &entry, self.channel.clone())?.declaration;
         let notes = look.notes().to_vec();

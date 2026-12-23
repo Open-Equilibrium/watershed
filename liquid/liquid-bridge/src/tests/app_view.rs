@@ -2,8 +2,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use base64::Engine;
-use base64::engine::general_purpose::STANDARD;
+use liquid_app_runtime::{Asset, FontFacts};
 use liquid_core::{BlockId, Mutation, PageId};
 use serde_json::{Value, json};
 
@@ -12,7 +11,7 @@ use super::app::{app_on_new_page, test_app_runtime};
 use super::workspace::{Folder, mutation, open};
 use crate::api::replica::LiquidWorkspace;
 use crate::api::role::{BridgeAllows, BridgeGrant, BridgeRoleSetup, BridgeTargetKind};
-use crate::api::workspace::{BridgeMutation, BridgeMutationKind};
+use crate::api::workspace::{BridgeAppPicture, BridgeMutation, BridgeMutationKind};
 use crate::app_view::{joined, merged};
 use crate::subscriptions::ViewOutcome;
 
@@ -502,21 +501,89 @@ fn a_view_without_query_watches_fails_when_a_change_removes_its_app() {
     workspace.close_app_view(2);
 }
 
+fn held(workspace: &LiquidWorkspace, page: &str, app: &str, assets: &[(&str, Asset, &[u8])]) {
+    let (page, block) = (PageId::parse(page).unwrap(), BlockId::parse(app).unwrap());
+    for (path, facts, bytes) in assets {
+        let asset = workspace.with_core(|core| core.keep_asset(facts.clone(), bytes));
+        let asset = Mutation::SetAppDraftAsset {
+            page: page.clone(),
+            block: block.clone(),
+            path: (*path).into(),
+            asset: asset.unwrap().unwrap(),
+        };
+        workspace.done(asset).unwrap();
+    }
+    let checked = Mutation::SetAppDraftCheck {
+        page: page.clone(),
+        block: block.clone(),
+        summary: "Checked".into(),
+    };
+    workspace.done(checked).unwrap();
+    let applied = Mutation::ApplyAppDraft {
+        page,
+        block,
+        number: 2,
+        confirm: false,
+    };
+    workspace.done(applied).unwrap();
+}
+
+#[test]
+fn a_picture_is_read_by_its_path_and_described_beside_the_code() {
+    let (_folder, workspace, page, app) = todo_fixture("app-view-picture");
+    let (picture, font) = (vec![7; 1_500_000], b"a font".to_vec());
+    let size = Asset::Picture {
+        width: 40,
+        height: 30,
+    };
+    let assets = [
+        ("img/hero.png", size, &picture[..]),
+        ("own.ttf", font_facts(), &font[..]),
+    ];
+    held(&workspace, &page, &app, &assets);
+    let read = |path: &str| workspace.app_picture(page.clone(), app.clone(), path.into());
+    let read_back = BridgeAppPicture {
+        bytes: picture,
+        width: 40,
+        height: 30,
+    };
+    assert_eq!(read("img/hero.png").unwrap(), Some(read_back));
+    for other in ["own.ttf", "ui.tsx", "none.png"] {
+        assert_eq!(read(other).unwrap(), None, "{other}");
+    }
+
+    let listed: Value =
+        serde_json::from_str(&workspace.app_files(page.clone(), app.clone()).unwrap()).unwrap();
+    let told = listed["files"]["img/hero.png"].as_str().unwrap();
+    assert!(
+        told.starts_with("Picture, 40 × 30, 1.5 MB\nSHA-256 "),
+        "{told}"
+    );
+    assert!(
+        listed["files"]["own.ttf"]
+            .as_str()
+            .unwrap()
+            .starts_with("Font, 6 bytes")
+    );
+}
+
+fn font_facts() -> Asset {
+    Asset::Font(FontFacts {
+        bytes: 1,
+        dropped: Vec::new(),
+        measures: None,
+    })
+}
+
 #[test]
 fn a_font_leaves_the_workspace_only_rebuilt_and_only_once() {
     let ahem = include_bytes!("../../../app/test/css_conformance/Ahem.ttf");
-    let texts = [&ahem[..], b"wOF2 but nothing else"].map(|font| STANDARD.encode(font));
-    let (_folder, workspace) = open("app-view-fonts");
-    workspace
-        .with_core(|core| core.set_app_runtime(test_app_runtime()))
-        .unwrap();
-    let files = [
-        ("app.ts", TODO_APP),
-        ("ui.tsx", TODO_UI),
-        ("good.ttf", &texts[0]),
-        ("bad.woff2", &texts[1]),
+    let (_folder, workspace, page, app) = todo_fixture("app-view-fonts");
+    let assets = [
+        ("good.ttf", font_facts(), &ahem[..]),
+        ("bad.woff2", font_facts(), b"wOF2 but nothing else"),
     ];
-    let (_, page, app) = app_on_new_page(&workspace, "Todos", &files);
+    held(&workspace, &page, &app, &assets);
     let fonts = |files: &[&str], held: &[&String]| {
         let files = files.iter().map(ToString::to_string).collect();
         let held = held.iter().map(ToString::to_string).collect();

@@ -3,23 +3,27 @@ use std::fs;
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::{Mutex, PoisonError};
 
-use base64::Engine;
-use base64::engine::general_purpose::STANDARD;
-use liquid_app_runtime::Confinement;
+use liquid_app_runtime::{Confinement, is_asset};
 use liquid_core::{
-    Actor, AgentProfileId, AppCall, AppRuntime, BlockId, Created, MemoryStore, Mutation, Origin,
-    PageId, Permission, PersonId, Request, Template, Workspace,
+    Actor, AgentProfileId, AppAsset, AppCall, AppRuntime, BlockId, Created, MemoryStore, Mutation,
+    Origin, PageId, Permission, PersonId, Request, Template, Workspace,
 };
 use serde_json::{Value, json};
 
 type Failure = Box<dyn std::error::Error>;
 
-const BINARY: &[&str] = &[
-    "png", "jpg", "jpeg", "gif", "webp", "ttf", "otf", "woff", "woff2",
-];
+const EMPTY: &str = r#"import { app } from "liquid:app";
+export default app({ tables: {}, queries: {}, actions: {} });"#;
 
-fn read(folder: &Path, root: &Path, files: &mut BTreeMap<String, String>) -> Result<(), Failure> {
+#[derive(Default)]
+struct Files {
+    texts: BTreeMap<String, String>,
+    assets: BTreeMap<String, Vec<u8>>,
+}
+
+fn read(folder: &Path, root: &Path, files: &mut Files) -> Result<(), Failure> {
     for entry in fs::read_dir(folder)? {
         let path = entry?.path();
         let name = path.strip_prefix(root)?.to_string_lossy().into_owned();
@@ -29,10 +33,10 @@ fn read(folder: &Path, root: &Path, files: &mut BTreeMap<String, String>) -> Res
         }
         if path.is_dir() {
             read(&path, root, files)?;
-        } else if BINARY.contains(&ending) {
-            files.insert(name, STANDARD.encode(fs::read(&path)?));
+        } else if is_asset(&name) {
+            files.assets.insert(name, fs::read(&path)?);
         } else {
-            files.insert(name, fs::read_to_string(&path)?);
+            files.texts.insert(name, fs::read_to_string(&path)?);
         }
     }
     Ok(())
@@ -51,8 +55,8 @@ struct Bench {
 }
 
 impl Bench {
-    fn holding(folder: &Path) -> Result<(Self, BlockId, BTreeMap<String, String>), Failure> {
-        let mut files = BTreeMap::new();
+    fn holding(folder: &Path) -> Result<(Self, BlockId, Files), Failure> {
+        let mut files = Files::default();
         read(folder, folder, &mut files)?;
         let mut bench = Self::new()?;
         let block = bench.seeded("Draft", &files)?;
@@ -104,18 +108,54 @@ impl Bench {
         Ok(applied.map_err(shown)?.created)
     }
 
-    fn seeded(&mut self, name: &str, files: &BTreeMap<String, String>) -> Result<BlockId, Failure> {
+    fn seeded(&mut self, name: &str, files: &Files) -> Result<BlockId, Failure> {
+        let page = self.page.clone();
         let app = Mutation::CreateApp {
-            page: self.page.clone(),
+            page: page.clone(),
             after: None,
             name: name.into(),
             entry: "app.ts".into(),
-            files: files.clone(),
+            files: BTreeMap::from([("app.ts".into(), EMPTY.into())]),
         };
         let Some(Created::Block { block, .. }) = Self::apply(&mut self.workspace, app)? else {
             return Err("no App".into());
         };
+        let runtime = self.workspace.app_runtime().map_err(shown)?;
+        for (path, bytes) in &files.assets {
+            let facts = runtime.inspect(path, bytes).map_err(shown)?;
+            let asset = self.workspace.keep_asset(facts, bytes).map_err(shown)?;
+            let asset = Mutation::SetAppDraftAsset {
+                page: page.clone(),
+                block: block.clone(),
+                path: path.clone(),
+                asset,
+            };
+            Self::apply(&mut self.workspace, asset)?;
+        }
+        for (path, text) in &files.texts {
+            let text = Mutation::SetAppDraftFile {
+                page: page.clone(),
+                block: block.clone(),
+                path: path.clone(),
+                text: text.clone(),
+            };
+            Self::apply(&mut self.workspace, text)?;
+        }
+        let checked = Mutation::SetAppDraftCheck {
+            page: page.clone(),
+            block: block.clone(),
+            summary: "Checked".into(),
+        };
+        Self::apply(&mut self.workspace, checked)?;
+        let applied = Mutation::ApplyAppDraft {
+            page,
+            block: block.clone(),
+            number: 2,
+            confirm: false,
+        };
+        Self::apply(&mut self.workspace, applied)?;
         if files
+            .texts
             .get("app.ts")
             .is_some_and(|text| text.contains("seed:"))
         {
@@ -154,7 +194,7 @@ impl Bench {
 
     fn check(
         &mut self,
-        files: &BTreeMap<String, String>,
+        files: &Files,
         block: &BlockId,
         presses: &[String],
     ) -> Result<Value, Failure> {
@@ -166,7 +206,7 @@ impl Bench {
                 .map(|(value, _)| value)
                 .map_err(|failure| failure.error)
         };
-        let entry = files.get("app.ts").cloned().unwrap_or_default();
+        let entry = files.texts.get("app.ts").cloned().unwrap_or_default();
         run("app draft write", json!({"path": "app.ts", "text": entry}))?;
         let mut report = run("app check", json!({}))?;
         for press in presses {
@@ -238,7 +278,12 @@ fn serve(folder: &Path) -> Result<bool, Failure> {
     let owner = Actor::Person(bench.workspace.owner().clone());
     let render = bench.workspace.app_render(&owner, &block.to_string());
     let render = render.map_err(|failure| failure.error)?;
-    let open = match render.open() {
+    let workspace = Mutex::new(bench.workspace);
+    let read = move |asset: &AppAsset| {
+        let mut workspace = workspace.lock().unwrap_or_else(PoisonError::into_inner);
+        workspace.asset_bytes(asset)
+    };
+    let open = match render.open(Box::new(read)) {
         Ok(open) => open,
         Err(failure) => {
             say("crashed", &failure.error)?;

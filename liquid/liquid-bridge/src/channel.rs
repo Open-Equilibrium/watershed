@@ -247,6 +247,9 @@ fn call(
     if request.command == "app render" {
         return workspace.render_for(&actor, &request.args, &mut reader, stop);
     }
+    if request.command == "app draft write" && !request.args["size"].is_null() {
+        return workspace.write_asset_for(&actor, &request.args, &mut reader, stop);
+    }
     let mut inner = state_of(&workspace.inner).map_err(|error| Failure::new("stopped", error))?;
     let check = inner
         .workspace

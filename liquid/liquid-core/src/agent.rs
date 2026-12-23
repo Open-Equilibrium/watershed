@@ -81,6 +81,7 @@ pub(crate) fn scope_of(mutation: &Mutation) -> Option<Scope> {
         | Mutation::UnprotectTable { table } => Scope::Table(table.clone()),
         Mutation::CreateApp { .. }
         | Mutation::SetAppDraftFile { .. }
+        | Mutation::SetAppDraftAsset { .. }
         | Mutation::RemoveAppDraftFile { .. }
         | Mutation::SetAppDraftConnection { .. }
         | Mutation::RemoveAppDraftConnection { .. }
@@ -624,6 +625,7 @@ impl<S: Store> Workspace<S> {
     fn app_gate(&mut self, permission: &Permission, mutation: &Mutation) -> Result<Gate, Error> {
         let allowed = match mutation {
             Mutation::SetAppDraftFile { block, .. }
+            | Mutation::SetAppDraftAsset { block, .. }
             | Mutation::RemoveAppDraftFile { block, .. }
             | Mutation::SetAppDraftConnection { block, .. }
             | Mutation::RemoveAppDraftConnection { block, .. }

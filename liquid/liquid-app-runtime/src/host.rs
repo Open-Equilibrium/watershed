@@ -1,5 +1,5 @@
 use crate::{
-    AppError, AppErrorKind, MAX_WORKER_REQUEST_BYTES, MAX_WORKER_RESPONSE_BYTES,
+    AppError, AppErrorKind, AppSource, MAX_WORKER_REQUEST_BYTES, MAX_WORKER_RESPONSE_BYTES,
     WALL_CLOCK_LIMIT_MS,
     error::{limit, run, worker},
     protocol::{Request, Response, frame, read_frame},
@@ -8,7 +8,7 @@ use crate::{
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::BTreeSet,
     ffi::OsStr,
     io::{BufReader, Write},
     path::{Path, PathBuf},
@@ -63,7 +63,7 @@ pub struct AppWorker {
     program: PathBuf,
     confinement: Confinement,
     process: Option<Process>,
-    app: Option<(String, BTreeMap<String, String>)>,
+    app: Option<(String, AppSource)>,
     ready: bool,
     views: BTreeSet<u64>,
 }
@@ -100,19 +100,15 @@ impl AppWorker {
         self.process.as_ref().map(|process| process.child.id())
     }
 
-    pub fn load(
-        &mut self,
-        entry: &str,
-        files: BTreeMap<String, String>,
-    ) -> Result<LoadReport, AppError> {
-        let previous = self.app.replace((entry.to_owned(), files));
+    pub fn load(&mut self, entry: &str, app: impl Into<AppSource>) -> Result<LoadReport, AppError> {
+        let previous = self.app.replace((entry.to_owned(), app.into()));
         self.ready = false;
         self.reload(wall_clock_deadline())
             .inspect_err(|_| self.app = previous)
     }
 
-    pub fn loads(&self, entry: &str, files: &BTreeMap<String, String>) -> bool {
-        matches!(&self.app, Some((loaded, held)) if loaded == entry && held == files)
+    pub fn loads(&self, entry: &str, app: &AppSource) -> bool {
+        matches!(&self.app, Some((loaded, held)) if loaded == entry && held == app)
     }
 
     pub fn call_with(
@@ -163,7 +159,7 @@ impl AppWorker {
 
     pub fn review(&mut self, view: u64, host: &mut dyn Host) -> Result<Review, AppError> {
         let app = self.app.as_ref();
-        let files = app.map(|(_, files)| files.clone()).unwrap_or_default();
+        let files = app.map(|(_, app)| app.texts.clone()).unwrap_or_default();
         let found = self.request(Request::Review { view, files }, host)?;
         serde_json::from_value(found).map_err(|_| worker(UNEXPECTED))
     }
@@ -225,11 +221,11 @@ impl AppWorker {
     }
 
     fn reload(&mut self, deadline: Instant) -> Result<LoadReport, AppError> {
-        let (entry, files) = self.app.clone().ok_or_else(|| worker("no App is loaded"))?;
+        let (entry, app) = self.app.clone().ok_or_else(|| worker("no App is loaded"))?;
         if !self.running() {
             self.start()?;
         }
-        match self.exchange(&Request::Load { entry, files }, deadline)? {
+        match self.exchange(&Request::Load { entry, app }, deadline)? {
             Response::Loaded { declaration, notes } => {
                 self.ready = true;
                 Ok(LoadReport { declaration, notes })

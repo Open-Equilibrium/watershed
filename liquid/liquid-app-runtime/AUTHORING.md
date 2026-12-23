@@ -7,7 +7,7 @@ Write TSX and CSS as for a web page. Liquid draws them itself, with the look of 
 - `app.ts` holds the data, `ui.tsx` exports the view as default. Import from `liquid:app` only, never from `react`. Start from the files `app new` makes.
 - An action's arguments are never optional: pass each one it declares, with `""` or `-1` for none.
 - Import every stylesheet (`import "./styles.css"`) and picture (`import photo from "./photo.png"`). In CSS write `url("./paper.png")`.
-- A picture or font is stored as base64 text: `base64 -i photo.png | liq app draft write <app> photo.png`. One write is at most 256 KB.
+- Write a picture or font from its file: `liq app draft write <app> photo.png --file photo.png`. SVG and code are text, at most 256 KB per write. `liq app read <app> --save photo.png=copy.png` saves one from the App.
 - System fonts exist only on some computers: add the font file, or name a fallback.
 
 ## The App is the window

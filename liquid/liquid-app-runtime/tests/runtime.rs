@@ -130,7 +130,7 @@ fn a_lost_worker_restarts_with_its_app_and_an_unresponsive_one_is_killed_at_the_
     let mut worker = loaded();
     let broken = files(&[("app.ts", "export const = ;")]);
     fails(worker.load("app.ts", broken.clone()), "app.ts:1:", Build);
-    assert!(!worker.loads("app.ts", &broken));
+    assert!(!worker.loads("app.ts", &broken.into()));
     let oversize = answer(json!("x".repeat(MAX_WORKER_REQUEST_BYTES)));
     let outcome = worker.call_with("queries.guarded", &[], &mut { oversize });
     fails(outcome, &MAX_WORKER_REQUEST_BYTES.to_string(), Limit);

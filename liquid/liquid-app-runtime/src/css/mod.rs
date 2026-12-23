@@ -36,7 +36,7 @@ mod tests;
 
 use serde_json::{Map, Value};
 
-pub use assets::{check as check_asset, is_asset};
+pub use assets::is_asset;
 pub use cascade::{Surroundings, page, style};
 pub use media::Screen;
 pub use styles::Styles;

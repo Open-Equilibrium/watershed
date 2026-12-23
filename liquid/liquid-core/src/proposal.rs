@@ -11,8 +11,9 @@ use crate::store::Store;
 use crate::workspace::Written;
 use crate::workspace_commit::Turn;
 use crate::{
-    Action, ActionId, Actor, Applied, BlockId, Capability, Changed, Created, Document, Error,
-    Mutation, Operation, Origin, Permission, Place, ProposalId, RowId, Sensitive, Workspace,
+    Action, ActionId, Actor, Applied, AttachmentId, BlockId, Capability, Changed, Created,
+    Document, Error, Mutation, Operation, Origin, Permission, Place, ProposalId, RowId, Sensitive,
+    Workspace,
 };
 
 const PROPOSALS: &str = "proposals";
@@ -117,6 +118,17 @@ fn collect(value: &serde_json::Value, found: &mut Vec<String>) {
         serde_json::Value::Array(items) => items.iter().for_each(|item| collect(item, found)),
         serde_json::Value::Object(fields) => {
             fields.values().for_each(|field| collect(field, found));
+        }
+        _ => {}
+    }
+}
+
+pub(crate) fn attached(value: &serde_json::Value, found: &mut Vec<AttachmentId>) {
+    match value {
+        serde_json::Value::String(text) => found.extend(AttachmentId::parse(text)),
+        serde_json::Value::Array(items) => items.iter().for_each(|item| attached(item, found)),
+        serde_json::Value::Object(fields) => {
+            fields.values().for_each(|field| attached(field, found));
         }
         _ => {}
     }
@@ -293,11 +305,15 @@ impl<S: Store> Workspace<S> {
         Ok(Written::new(Document::Workspace, Changed::Proposals))
     }
 
-    pub(crate) fn forget_about(&mut self, ids: &[&str]) -> Result<bool, Error> {
+    pub(crate) fn forget_about(
+        &mut self,
+        ids: &[&str],
+    ) -> Result<Option<Vec<AttachmentId>>, Error> {
         let doc = self.doc(&Document::Workspace)?;
         let Some(map) = model::child(doc, &ROOT, PROPOSALS) else {
-            return Ok(false);
+            return Ok(None);
         };
+        let mut named = Vec::new();
         let stale: Vec<String> = model::sorted_in(doc, &map)
             .into_iter()
             .filter(|listed| {
@@ -306,14 +322,20 @@ impl<S: Store> Workspace<S> {
                     .filter_map(|key| listed.get(key))
                     .any(|json| ids.iter().any(|id| json.contains(id)))
             })
-            .map(|listed| listed.id)
+            .map(|listed| {
+                let steps = listed.get(MUTATION).unwrap_or_default();
+                if let Ok(steps) = serde_json::from_str(steps) {
+                    attached(&steps, &mut named);
+                }
+                listed.id
+            })
             .collect();
         for id in &stale {
             if let Some(entry) = model::live_in(doc, &map, id) {
                 retire(doc, &entry)?;
             }
         }
-        Ok(!stale.is_empty())
+        Ok((!stale.is_empty()).then_some(named))
     }
 
     fn authorize(
@@ -409,6 +431,13 @@ impl<S: Store> Workspace<S> {
             quiet: false,
         };
         self.record(action, &written.touched, Vec::new(), Vec::new())?;
+        let mut named = Vec::new();
+        if let Ok(steps) = serde_json::to_value(&stored.steps) {
+            attached(&steps, &mut named);
+        }
+        if !named.is_empty() {
+            self.forget_unused(named).ok();
+        }
         Ok(Applied {
             action: id,
             created: None,

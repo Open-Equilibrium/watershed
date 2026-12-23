@@ -7,8 +7,8 @@ use automerge::{ObjType, ROOT};
 
 use crate::app::{
     CONNECTIONS, Declaration, DeclaredTable, ENTRY, OWNING_APP, kind_of, read_connections,
-    read_files,
 };
+use crate::app_files::read_files;
 use crate::assign::agent_name;
 use crate::model::{self, TABLES};
 use crate::store::Store;

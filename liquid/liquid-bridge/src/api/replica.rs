@@ -20,8 +20,8 @@ use crate::threads;
 
 use super::automation::BridgeRan;
 use super::workspace::{
-    BridgeAnswer, BridgeAppFonts, BridgeAppView, BridgeApplied, BridgeChange, BridgeMutation,
-    BridgeMutationKind, BridgeQuery, BridgeResource,
+    BridgeAnswer, BridgeAppFonts, BridgeAppPicture, BridgeAppView, BridgeApplied, BridgeChange,
+    BridgeMutation, BridgeMutationKind, BridgeQuery, BridgeResource,
 };
 
 #[flutter_rust_bridge::frb(opaque)]
@@ -256,7 +256,7 @@ impl LiquidWorkspace {
     pub fn app_files(&self, page: String, block: String) -> Result<String, String> {
         let (page, block) = app_at(&page, &block)?;
         let app = self.ask(|workspace| workspace.app(&page, &block))?;
-        Ok(json!({"entry": app.entry, "files": app.files}).to_string())
+        Ok(json!({"entry": app.entry, "files": app.files.described()}).to_string())
     }
 
     pub fn app_fonts(
@@ -269,10 +269,27 @@ impl LiquidWorkspace {
         let (page, block) = app_at(&page, &block)?;
         let app = self.ask(|workspace| workspace.app(&page, &block))?;
         let runtime = self.ask(|workspace| workspace.app_runtime())?;
-        let family = runtime.font_family(&app, &files, &held);
-        family
-            .map(|family| family.mirror())
-            .map_err(|error| error.to_string())
+        let family = runtime.font_family(&app, &files, &held, |font| self.asset_bytes(font));
+        family.map(|family| family.mirror()).map_err(message)
+    }
+
+    pub fn app_picture(
+        &self,
+        page: String,
+        block: String,
+        path: String,
+    ) -> Result<Option<BridgeAppPicture>, String> {
+        let (page, block) = app_at(&page, &block)?;
+        let app = self.ask(|workspace| workspace.app(&page, &block))?;
+        let Some((asset, (width, height))) = app.files.picture(&path) else {
+            return Ok(None);
+        };
+        let bytes = self.asset_bytes(asset).map_err(message)?;
+        Ok(Some(BridgeAppPicture {
+            bytes,
+            width: width.into(),
+            height: height.into(),
+        }))
     }
 
     pub fn app_drops(

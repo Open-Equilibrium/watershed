@@ -1,11 +1,7 @@
 use super::font_face::{Descriptors, NORMAL_WEIGHT};
 use super::installed;
 use super::value::Metrics;
-use crate::font::unpack;
-use read_fonts::{
-    FontRef, TableProvider,
-    types::{Fixed, Tag},
-};
+use crate::Measures;
 use serde_json::{Value as Json, json};
 
 const BOLD: f64 = 600.0;
@@ -88,58 +84,22 @@ impl Face {
 
 type Axes = [Option<[f64; 2]>; 3];
 
-fn axes(font: &FontRef) -> Axes {
-    let table = font.fvar().ok();
-    let axes = table.as_ref().and_then(|table| table.axes().ok());
-    [b"wght", b"wdth", b"slnt"].map(|tag| {
-        let mut found = axes.iter().flat_map(|axes| axes.iter());
-        let axis = found.find(|axis| axis.axis_tag() == Tag::new(tag))?;
-        let ends = [axis.min_value(), axis.max_value()].map(Fixed::to_f64);
-        Some(match tag {
-            b"slnt" => [-ends[1], -ends[0]],
-            _ => ends,
-        })
-        .filter(|[low, high]| low <= high)
-    })
-}
-
-fn measured(bytes: &[u8]) -> Option<(Face, Axes)> {
-    let bytes = unpack::sfnt(bytes).ok()?;
-    let font = FontRef::new(&bytes).ok()?;
-    let units = f64::from(font.head().ok()?.units_per_em());
-    let share = |high: f64| (high / units).clamp(0.0, 10.0);
-    let glyph = |letter: char| font.cmap().ok()?.map_codepoint(letter);
-    let advance = |letter: char| font.hmtx().ok()?.advance(glyph(letter)?);
-    let (zero, wide) = (advance('0'), advance('水').filter(|wide| *wide > 0));
-    let cap = font.os2().ok().and_then(|shape| shape.s_cap_height());
-    let written = font.os2().ok().and_then(|shape| shape.sx_height());
-    let drawn = || {
-        let shape = font
-            .loca(None)
-            .ok()?
-            .get_glyf(glyph('x')?, &font.glyf().ok()?);
-        Some(shape.ok()??.y_max())
-    };
-    let ex = drawn().or(written).filter(|high| *high > 0);
-    let line = font.post().ok().map(|post| post.underline_thickness());
-    let lines = font.hhea().ok()?;
-    let [up, down, gap] = [lines.ascender(), lines.descender(), lines.line_gap()]
-        .map(|part| f64::from(part.to_i16()));
+fn held(measures: &Measures) -> (Face, Axes) {
+    let share = |part: f64| part.clamp(0.0, 10.0);
     let face = Face {
-        zero: zero.map_or(UNKNOWN.zero, |wide| share(wide.into())),
-        ex: ex.map_or(UNKNOWN.ex, |high| share(high.into())),
-        cap: cap
-            .filter(|high| *high > 0)
-            .map_or(share(up), |high| share(high.into())),
-        wide: wide.map_or(UNKNOWN.wide, |wide| share(wide.into())),
-        ascent: share(up),
-        descent: share(-down),
-        gap: share(gap),
-        underline: line.map_or(UNKNOWN.underline, |high| share(high.to_i16().into())),
+        zero: share(measures.zero),
+        ex: share(measures.ex),
+        cap: share(measures.cap),
+        wide: share(measures.wide),
+        ascent: share(measures.ascent),
+        descent: share(measures.descent),
+        gap: share(measures.gap),
+        underline: share(measures.underline),
         raise: 0.0,
         optical: false,
     };
-    (units > 0.0).then(|| (face, axes(&font)))
+    let ordered = |ends: &[f64; 2]| ends[0] <= ends[1];
+    (face, measures.axes.map(|axis| axis.filter(ordered)))
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -226,9 +186,9 @@ impl Own {
 pub struct Faces(Vec<Own>);
 
 impl Faces {
-    pub fn learn(&mut self, index: usize, by: Descriptors, bytes: Option<&[u8]>) {
-        let found = match (&by.local, bytes) {
-            (_, Some(bytes)) => measured(bytes),
+    pub fn learn(&mut self, index: usize, by: Descriptors, measures: Option<&Measures>) {
+        let found = match (&by.local, measures) {
+            (_, Some(measures)) => Some(held(measures)),
             (Some((family, weight, leaning)), _) => {
                 installed::face(family, f64::from(*weight), *leaning).map(|face| (face, [None; 3]))
             }

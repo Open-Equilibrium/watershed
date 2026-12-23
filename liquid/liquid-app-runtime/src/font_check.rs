@@ -1,6 +1,7 @@
 use crate::{
     AppError, Confinement, FONT_CHECK_LIMIT_MS, MAX_FONT_BYTES, MAX_FONT_REBUILT_BYTES,
     MAX_FONT_VERDICT_BYTES,
+    asset::Measures,
     error::{build, limit, worker},
     protocol::{frame_bytes, read_frame},
     sandbox,
@@ -43,14 +44,20 @@ impl Dropped {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RebuiltFont {
     pub bytes: Vec<u8>,
+    pub measures: Option<Measures>,
     pub dropped: Vec<Dropped>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub(crate) enum Verdict {
-    Rebuilt { dropped: Vec<Dropped> },
-    Refused { reason: String },
+    Rebuilt {
+        dropped: Vec<Dropped>,
+        measures: Option<Measures>,
+    },
+    Refused {
+        reason: String,
+    },
 }
 
 struct Running(Child);
@@ -92,8 +99,12 @@ pub fn rebuild_font(
         let _ = answers.send(answer(&mut stdout));
     });
     match answered.recv_timeout(Duration::from_millis(FONT_CHECK_LIMIT_MS)) {
-        Ok(Some((Verdict::Rebuilt { dropped }, bytes))) if !bytes.is_empty() => {
-            Ok(RebuiltFont { bytes, dropped })
+        Ok(Some((Verdict::Rebuilt { dropped, measures }, bytes))) if !bytes.is_empty() => {
+            Ok(RebuiltFont {
+                bytes,
+                measures,
+                dropped,
+            })
         }
         Ok(Some((Verdict::Refused { reason }, _))) => Err(build(reason)),
         Ok(_) | Err(RecvTimeoutError::Disconnected) => Err(build(STOPPED)),

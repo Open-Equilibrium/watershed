@@ -1,8 +1,8 @@
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 
-use automerge::legacy::OpType;
+use automerge::legacy::{Key, ObjectId, OpId, OpType};
 use automerge::transaction::{CommitOptions, Transactable};
-use automerge::{AutoCommit, ROOT, ReadDoc, ScalarValue};
+use automerge::{AutoCommit, ObjId, ROOT, ScalarValue};
 
 use crate::model::{self, APPS, AREAS, NAME, PAGES, TABLES};
 use crate::revision_undo::commit_step;
@@ -111,12 +111,20 @@ fn attachments(
     found
 }
 
-fn keys(doc: &AutoCommit, map: &str) -> Vec<String> {
-    model::child(doc, &ROOT, map).map_or_else(Vec::new, |top| {
-        doc.map_range(&top, ..)
-            .map(|item| item.key.to_string())
-            .collect()
-    })
+fn ever_held(doc: &mut AutoCommit, map: &str) -> BTreeSet<String> {
+    let Some(ObjId::Id(counter, actor, _)) = model::child(doc, &ROOT, map) else {
+        return BTreeSet::new();
+    };
+    let map = ObjectId::Id(OpId(counter, actor));
+    let mut held = BTreeSet::new();
+    for change in doc.get_changes(&[]) {
+        for op in change.decode().operations {
+            if let (true, Key::Map(key), OpType::Make(_)) = (op.obj == map, op.key, op.action) {
+                held.insert(key.to_string());
+            }
+        }
+    }
+    held
 }
 
 fn blank_name(doc: &mut AutoCommit, map: &str, id: &str) -> Result<(), Error> {
@@ -128,12 +136,15 @@ fn blank_name(doc: &mut AutoCommit, map: &str, id: &str) -> Result<(), Error> {
 impl<S: Store> Workspace<S> {
     fn documents(&mut self) -> Result<Vec<Document>, Error> {
         let workspace = self.doc(&Document::Workspace)?;
-        let tables = keys(workspace, TABLES);
-        let areas = keys(workspace, AREAS);
+        let tables = ever_held(workspace, TABLES);
+        let areas = ever_held(workspace, AREAS);
+        let apps = ever_held(workspace, APPS);
         let mut documents = vec![Document::Workspace];
+        let app = |app: &String| Document::App(BlockId::stored(app));
+        documents.extend(apps.iter().map(app));
         for area in areas {
             let area = Document::Area(AreaId::stored(&area));
-            let pages = keys(self.doc(&area)?, PAGES);
+            let pages = ever_held(self.doc(&area)?, PAGES);
             documents.push(area);
             documents.extend(
                 pages
@@ -403,9 +414,17 @@ impl<S: Store> Workspace<S> {
         };
         marks.anywhere.extend(sources.iter().map(SourceId::as_str));
         let ids: Vec<&str> = marks.anywhere.iter().chain(&marks.pages).copied().collect();
-        let mut proposals = vanished && self.forget_about(&ids)?;
         let own: Vec<&str> = row_pages.iter().map(PageId::as_str).collect();
-        proposals |= !own.is_empty() && self.forget_about(&own)?;
+        let mut proposals = false;
+        for ids in [vanished.then_some(ids), Some(own.clone())]
+            .into_iter()
+            .flatten()
+        {
+            if let Some(named) = self.forget_about(&ids)? {
+                candidates.extend(named);
+                proposals = true;
+            }
+        }
         marks.pages.extend(own);
         let scanned = match target {
             Purge::Table(_) if !removed => {

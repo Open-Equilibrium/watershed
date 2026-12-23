@@ -2,15 +2,17 @@
 
 mod common;
 
-use base64::Engine;
-use base64::engine::general_purpose::STANDARD;
 use common::*;
 use liquid_channel::Failure;
 use liquid_core::{
-    Actor, Allows, AutomationSetup, BlockId, Grant, Mutation, PageId, Sensitive, Step, Target,
-    Template, Trigger,
+    Actor, Allows, AutomationSetup, BlockId, Grant, Mutation, PageId, ReadAsset, Sensitive, Step,
+    Target, Template, Trigger,
 };
 use serde_json::{Value, json};
+
+fn no_assets() -> ReadAsset {
+    Box::new(|_| Err(liquid_core::Error::NotFound))
+}
 
 struct Session {
     w: Workspace,
@@ -222,7 +224,7 @@ export default () => {
     let lines = ["[1,null]", r#"{"picture":"png"}"#, "[1,null]"];
     let mut said = Vec::new();
     let answer = render
-        .open()
+        .open(no_assets())
         .unwrap()
         .serve(
             lines.map(|line| Ok(line.into())).into_iter(),
@@ -234,8 +236,8 @@ export default () => {
         .unwrap();
     assert_eq!(answer.unwrap()["picture"], "png");
     let kinds: Vec<&str> = said.iter().map(|(kind, _)| kind.as_str()).collect();
-    assert_eq!(kinds[..2], ["files", "tree"], "{said:?}");
-    assert!(said[1].1.contains("Draft words") && !said[1].1.contains("New item"));
+    assert_eq!(kinds[0], "tree", "{said:?}");
+    assert!(said[0].1.contains("Draft words") && !said[0].1.contains("New item"));
     assert!(said.last().unwrap().1.contains("New item"), "{said:?}");
     let items = table_id(&mut s.w, "Items");
     assert_eq!(s.w.rows(&items, &all()).unwrap().count, 0);
@@ -336,7 +338,9 @@ export default () => {
 fn with_fonts(css: &str, fonts: &[(&str, &[u8])]) -> Value {
     let mut s = Session::new();
     for (name, bytes) in fonts {
-        s.write(name, &STANDARD.encode(bytes)).unwrap();
+        let font = asset(&mut s.w, name, bytes);
+        let args = json!({"app": "Habits", "path": name});
+        s.w.write_asset(&s.actor, &args, font).unwrap();
     }
     s.write("styles.css", css).unwrap();
     let ui = r#"import "./styles.css"; export default function UI(){return <p>Hello</p>}"#;
@@ -345,41 +349,28 @@ fn with_fonts(css: &str, fonts: &[(&str, &[u8])]) -> Value {
 }
 
 #[test]
-fn the_check_names_the_line_of_a_font_it_refuses_and_of_a_feature_it_drops() {
+fn a_broken_font_is_refused_and_the_check_names_the_line_of_a_feature_it_drops() {
     let ahem = include_bytes!("../../app/test/css_conformance/Ahem.ttf");
     let mut coloured = ahem.to_vec();
     let gasp = coloured.windows(4).position(|tag| tag == b"gasp").unwrap();
     coloured[gasp..gasp + 4].copy_from_slice(b"COLR");
     let css = "@font-face { font-family: A; src: url(good.ttf) }\n\
-        @font-face { font-family: B; src: url(bad.woff2) format(\"woff2\") }\n\
         @font-face { font-family: C; src: url(old.eot), url(colour.ttf) }\n\
         p { font-family: A }";
-    let check = with_fonts(
-        css,
-        &[
-            ("good.ttf", ahem),
-            ("bad.woff2", b"wOF2 but nothing else"),
-            ("colour.ttf", &coloured),
-        ],
-    );
-    let [error] = check["errors"].as_array().unwrap().as_slice() else {
-        panic!("{check}");
-    };
+    let check = with_fonts(css, &[("good.ttf", ahem), ("colour.ttf", &coloured)]);
+    assert_eq!(check["errors"], json!([]));
+    let runtime = Session::new().w.app_runtime().unwrap();
+    let refused = runtime.inspect("bad.woff2", b"wOF2 but nothing else");
+    let refused = Failure::from(refused.unwrap_err()).error;
     assert!(
-        error.as_str().unwrap().starts_with("styles.css:2:"),
-        "{error}"
-    );
-    assert!(
-        error
-            .as_str()
-            .unwrap()
-            .contains("bad.woff2: it unpacks to more than")
+        refused.starts_with("bad.woff2: it unpacks to more than"),
+        "{refused}"
     );
     let [note] = check["notes"].as_array().unwrap().as_slice() else {
         panic!("{check}");
     };
     assert!(
-        note.as_str().unwrap().starts_with("styles.css:3:"),
+        note.as_str().unwrap().starts_with("styles.css:2:"),
         "{note}"
     );
     assert!(note.as_str().unwrap().contains("colours are not drawn"));
@@ -675,10 +666,13 @@ fn what_a_draft_does_on_its_copy_reaches_no_real_row_automation_or_notification(
     let render = s.w.app_render(&s.actor, &s.app.to_string()).unwrap();
     let lines = ["[1,null]", "[2,null]", "{}"].map(|line| Ok(line.into()));
     let mut said: Vec<String> = Vec::new();
-    let drawn = render.open().unwrap().serve(lines.into_iter(), |_, text| {
-        said.push(text.to_owned());
-        Ok(())
-    });
+    let drawn = render
+        .open(no_assets())
+        .unwrap()
+        .serve(lines.into_iter(), |_, text| {
+            said.push(text.to_owned());
+            Ok(())
+        });
     assert_eq!(
         drawn.unwrap().unwrap()["on"],
         "the draft's copy, no real data"
