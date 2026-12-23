@@ -40,8 +40,9 @@ pub struct BridgeComments {
 }
 
 #[flutter_rust_bridge::frb(sync)]
-pub fn mentioned_name(text: String) -> Option<String> {
-    liquid_core::mentioned_name(&text).map(str::to_owned)
+pub fn mentioned_names(text: String) -> Vec<String> {
+    let names = liquid_core::mentioned_names(&text);
+    names.into_iter().map(str::to_owned).collect()
 }
 
 impl LiquidWorkspace {

@@ -188,7 +188,7 @@ pub use markdown::{
     copy as markdown_of, images as markdown_images, parse as parse_markdown,
     paste as pasted_markdown,
 };
-pub use mention::{KnownAgents, MAX_MENTIONS, Mentioned, mentioned_name};
+pub use mention::{KnownAgents, MAX_MENTIONS, Mentioned, mentioned_names};
 pub use model::{
     Area, BlockKind, Code, GRID_COLUMNS, MAX_TILE_ROWS, PageEntry, TableEntry, Tile, View,
 };

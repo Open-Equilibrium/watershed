@@ -1,7 +1,7 @@
 use liquid_core::{
     Actor, AgentProfileId, AreaId, CommentId, Created, Error, KeptKind, KnownAgents, MAX_MENTIONS,
     MemoryStore, Mentioned, Mutation, NamedAgent, Origin, PageId, PersonId, Purge, Request, RoleId,
-    StartFor, StartState, Store, Template, mentioned_name,
+    StartFor, StartState, Store, Template, mentioned_names,
 };
 
 use crate::common::*;
@@ -206,8 +206,14 @@ fn only_a_person_starts_agents_and_only_those_the_comment_names() {
         "@Builders",
         "@Builder-2",
         "@builder",
-        "@Builderดี",
+        "josé@Builder",
+        "jose\u{301}@Builder",
         "जी@Builder देखो",
+        "नमस्@Builder",
+        "привет@Builder",
+        "도와줘@Builder",
+        "@Builderé",
+        "@Builderदेखो",
     ];
     for text in texts {
         asked.say(text, &builder);
@@ -257,16 +263,37 @@ fn the_last_known_agents_of_this_computer_outlive_a_restart() {
 }
 
 #[test]
-fn the_first_name_after_an_at_sign_is_found_as_an_agent_is() {
-    for (text, name) in [
-        ("fix it", None),
-        ("me@builder", None),
-        ("a @ b", None),
-        ("@builder-2, fix it", Some("builder-2")),
-        ("me@home or (@builder)", Some("builder")),
-        ("ช่วย @builder", Some("builder")),
+fn a_script_without_spaces_names_an_agent_without_them() {
+    for text in [
+        "请@Builder看一下",
+        "これは@Builderに聞いて",
+        "テスト@Builderテスト",
+        "สวัสดี@Builderช่วยแก้",
+        "ດີ@Builderຊ່ວຍ",
+        "សូម@Builderជួយ",
+        "ကူညီ@Builderပါ",
+        "(@Builder)",
+        "שלום \u{200f}@Builder\u{200f}",
+        "😀@Builder😀",
     ] {
-        assert_eq!(mentioned_name(text), name, "{text}");
+        let mut asked = Asked::new();
+        asked.say(text, &[named("Builder")]);
+        assert_eq!(asked.w.starts().unwrap().len(), 1, "{text}");
+    }
+}
+
+#[test]
+fn each_name_after_an_at_sign_is_found_once_as_an_agent_is() {
+    let found: [(&str, &[&str]); 6] = [
+        ("fix it, me@builder, a @ b", &[]),
+        ("@builder-2, fix it", &["builder-2"]),
+        ("me@home or (@builder)", &["builder"]),
+        ("@writer, @builder and @writer", &["writer", "builder"]),
+        ("请@builder看@writer", &["builder", "writer"]),
+        ("ask @josé", &["josé"]),
+    ];
+    for (text, names) in found {
+        assert_eq!(mentioned_names(text), names, "{text}");
     }
 }
 

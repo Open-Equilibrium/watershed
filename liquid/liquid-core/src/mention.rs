@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 
 use serde::{Deserialize, Serialize};
+use unicode_segmentation::UnicodeSegmentation;
 
 use crate::assign::{MAX_NAME, known, on_one_line};
 use crate::automation::encode;
@@ -68,27 +69,32 @@ pub(crate) fn place(page: &PageId, comment: &CommentId, to: &Assign) -> String {
     format!("{}{comment} {} {agent}", of_page(page), to.host)
 }
 
-fn inside(letter: char) -> bool {
-    letter.is_alphanumeric() || matches!(letter, '-' | '_')
+fn inside(cluster: &str) -> bool {
+    let Some(letter) = cluster.chars().next() else {
+        return false;
+    };
+    let joins = || String::from_iter(['a', letter]).split_word_bounds().count() == 1;
+    matches!(letter, '-' | '_') || letter.is_alphanumeric() && joins()
 }
 
-fn after_signs(text: &str) -> impl Iterator<Item = &str> {
+fn named_in(text: &str) -> impl Iterator<Item = &str> {
     text.match_indices('@')
-        .filter(|(at, _)| !text[..*at].ends_with(inside))
-        .map(|(at, sign)| &text[at + sign.len()..])
+        .filter(|(at, _)| !text[..*at].graphemes(true).next_back().is_some_and(inside))
+        .map(|(at, sign)| {
+            let rest = &text[at + sign.len()..];
+            let name = rest.graphemes(true).take_while(|cluster| inside(cluster));
+            &rest[..name.map(str::len).sum()]
+        })
+        .filter(|name| !name.is_empty())
 }
 
 fn names(text: &str, agent: &str) -> bool {
-    after_signs(text).any(|rest| {
-        rest.strip_prefix(agent)
-            .is_some_and(|rest| !rest.starts_with(inside))
-    })
+    named_in(text).any(|name| name == agent)
 }
 
-pub fn mentioned_name(text: &str) -> Option<&str> {
-    after_signs(text)
-        .filter_map(|rest| rest.split(|letter| !inside(letter)).next())
-        .find(|name| !name.is_empty())
+pub fn mentioned_names(text: &str) -> Vec<&str> {
+    let mut seen = HashSet::new();
+    named_in(text).filter(|name| seen.insert(*name)).collect()
 }
 
 impl<S: Store> Workspace<S> {
