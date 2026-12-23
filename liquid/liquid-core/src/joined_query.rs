@@ -255,6 +255,16 @@ impl Source {
             .any(|column| self.computes(column) && !self.withholds(column))
     }
 
+    pub(crate) fn own_filters(&self, asked: &Asked) -> Vec<Filter> {
+        let own = |filter: &Filter| {
+            Some(Filter {
+                field: self.native(&filter.field)?.clone(),
+                matches: filter.matches.clone(),
+            })
+        };
+        asked.filters.iter().filter_map(own).collect()
+    }
+
     pub(crate) fn cell<'a>(
         &'a self,
         column: &FieldId,

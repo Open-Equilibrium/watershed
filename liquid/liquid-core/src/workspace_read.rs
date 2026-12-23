@@ -250,7 +250,7 @@ impl<S: Store> Workspace<S> {
     ) -> Result<database_query::Rows, Error> {
         let database = self.database(table)?.ok_or(Error::NotFound)?;
         database_query::fits(&database, query)?;
-        if database_query::by_formula(&database, query) {
+        if self.needs_filled(table, &database, query)? {
             return self.formula_page(table, &database, query);
         }
         let (doc, index) = self.table_index(table)?;
@@ -286,7 +286,7 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Vec<database_query::Group>, Error> {
         let database = self.database(table)?.ok_or(Error::NotFound)?;
         database_query::fits(&database, query)?;
-        if database_query::by_formula(&database, query)
+        if self.needs_filled(table, &database, query)?
             || database_query::is_formula(&database, field)
         {
             let (rows, _) = self.formula_rows(table, &database, query)?;
@@ -338,21 +338,20 @@ impl<S: Store> Workspace<S> {
             if !rows.iter().any(linked) {
                 continue;
             }
-            let Some(target) = field.link.clone() else {
-                continue;
-            };
-            if !names.contains_key(&target) {
-                let found = self.row_names(&target)?;
+            if let Some(target) = &field.link
+                && !names.contains_key(target)
+            {
+                let found = self.row_names(target)?;
                 names.insert(target.clone(), found);
             }
-            let known = &names[&target];
+            let known = field.link.as_ref().and_then(|target| names.get(target));
             for row in rows.iter_mut() {
                 let Some(Cell::Links(linked)) = row.cell(&field.id).cloned() else {
                     continue;
                 };
                 let mut shown = Vec::new();
                 for id in linked {
-                    let Some((name, page)) = known.get(&id) else {
+                    let Some((name, page)) = known.and_then(|known| known.get(&id)) else {
                         continue;
                     };
                     if *page && !row.linked.contains(&id) {
@@ -405,13 +404,27 @@ impl<S: Store> Workspace<S> {
             .collect())
     }
 
+    fn needs_filled(
+        &mut self,
+        table: &BlockId,
+        database: &Database,
+        query: &database_query::RowQuery,
+    ) -> Result<bool, Error> {
+        Ok(database_query::by_formula(database, query)
+            || self.asks_for_gone_links(table, database, &query.filters)?)
+    }
+
     fn formula_rows(
         &mut self,
         table: &BlockId,
         database: &Database,
         query: &database_query::RowQuery,
     ) -> Result<(Vec<database::Row>, Vec<Used>), Error> {
-        let all = self.all_rows(table, query, false)?;
+        let mut stored = query.clone();
+        stored
+            .filters
+            .retain(|filter| !database_query::asks_for_links(database, filter));
+        let all = self.all_rows(table, &stored, false)?;
         Ok((
             database_query::matching(database, query, all.rows.into_iter()),
             all.uses,

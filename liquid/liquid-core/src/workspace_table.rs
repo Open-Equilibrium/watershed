@@ -522,6 +522,49 @@ impl<S: Store> Workspace<S> {
         Ok(found)
     }
 
+    fn linking(
+        &mut self,
+        table: &BlockId,
+        field: &database::Field,
+    ) -> Result<(Option<&database::Index>, Option<&database::Index>), Error> {
+        let mut target = field.link.as_ref();
+        if let Some(linked) = target {
+            if self.database(linked)?.is_some() {
+                self.table_index(linked)?;
+            } else {
+                target = None;
+            }
+        }
+        self.table_index(table)?;
+        let target = target.and_then(|target| self.held_index(target));
+        Ok((self.held_index(table), target))
+    }
+
+    pub(crate) fn asks_for_gone_links<'a>(
+        &mut self,
+        table: &BlockId,
+        database: &database::Database,
+        filters: impl IntoIterator<Item = &'a crate::Filter>,
+    ) -> Result<bool, Error> {
+        for filter in filters {
+            if !crate::database_query::asks_for_links(database, filter) {
+                continue;
+            }
+            let field = database.field(&filter.field)?;
+            let (Some(own), target) = self.linking(table, field)? else {
+                continue;
+            };
+            let gone = |id| target.is_none_or(|target| !target.positions.contains_key(id));
+            let mut cells = own
+                .entries()
+                .filter_map(|(_, cells)| cells.get(field.id.as_str()));
+            if cells.any(|cell| matches!(cell, Cell::Links(linked) if linked.iter().all(gone))) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     pub(crate) fn live_links(
         &mut self,
         table: &BlockId,
@@ -531,15 +574,7 @@ impl<S: Store> Workspace<S> {
             return Ok(None);
         }
         let mut live = HashSet::new();
-        let Some(target) = &field.link else {
-            return Ok(Some(live));
-        };
-        if self.database(target)?.is_none() {
-            return Ok(Some(live));
-        }
-        self.table_index(target)?;
-        self.table_index(table)?;
-        let (Some(own), Some(target)) = (self.held_index(table), self.held_index(target)) else {
+        let (Some(own), Some(target)) = self.linking(table, field)? else {
             return Ok(Some(live));
         };
         for (_, cells) in own.entries() {

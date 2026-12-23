@@ -232,7 +232,13 @@ impl<S: Store> Workspace<S> {
         let sorted = asked.sorted();
         let mut stamps = Vec::new();
         for member in &plan.members {
-            stamps.push(if member.needs_values(&asked) {
+            let filled = member.needs_values(&asked)
+                || self.asks_for_gone_links(
+                    &member.id,
+                    &member.database,
+                    &member.own_filters(&asked),
+                )?;
+            stamps.push(if filled {
                 None
             } else {
                 Some(self.table_index(&member.id)?.1.stamp)
