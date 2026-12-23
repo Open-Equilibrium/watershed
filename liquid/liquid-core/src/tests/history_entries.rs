@@ -50,6 +50,10 @@ fn computed(
         .map(|action| (action.id.clone(), action.clone()))
         .collect();
     let titles = w.page_titles().unwrap();
+    let page = query
+        .page
+        .as_ref()
+        .filter(|page| w.page_lives(page).unwrap());
     let pending = w.store.review_ids().unwrap();
     let mut told: Vec<Told> = Vec::new();
     let mut newer: Option<&Action> = None;
@@ -60,10 +64,7 @@ fn computed(
         let on_page = documents.as_ref().is_none_or(|documents| {
             let mut changed = action.changes.iter();
             changed.any(|(document, _)| documents.contains(document))
-        }) || query
-            .page
-            .as_ref()
-            .is_some_and(|page| renames(action, page, &known));
+        }) || page.is_some_and(|page| renames(action, page, &known));
         let by_agent = !matches!(action.actor, Actor::Person(_));
         if !on_page || query.agents && !by_agent || query.to_review && !pending.contains(&action.id)
         {

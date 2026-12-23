@@ -205,14 +205,18 @@ impl<S: Store> Workspace<S> {
             Some(page) => {
                 let (mut documents, row) = self.page_history(page)?;
                 let own = match row {
-                    Some(row) => Own::Row(row),
-                    None => {
-                        let content = documents.clone();
-                        documents.push(Document::Area(self.area_of(page)?));
-                        Own::Title(page, content)
-                    }
+                    Some(row) => Some(Own::Row(row)),
+                    None => match self.area_of(page) {
+                        Ok(area) => {
+                            let content = documents.clone();
+                            documents.push(Document::Area(area));
+                            Some(Own::Title(page, content))
+                        }
+                        Err(Error::NotFound) => None,
+                        Err(error) => return Err(error),
+                    },
                 };
-                (Some(documents), Some(own))
+                (Some(documents), own)
             }
             None => (None, None),
         };
