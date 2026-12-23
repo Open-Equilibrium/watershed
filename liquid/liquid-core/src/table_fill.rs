@@ -1,0 +1,319 @@
+use crate::clipboard_cells::{Copied, MAX_PASTED_CELLS, MAX_PASTED_ROWS, limit};
+use crate::database::valid_date;
+use crate::database_query::{civil, civil_from_days, days_from_civil};
+use crate::store::Store;
+use crate::table_range::{OwnColumn, Shown, told, writable};
+use crate::{
+    Actor, Answers, Cell, CellRange, Error, Field, FieldId, FieldKind, Given, Origin, PasteTarget,
+    Pasted, RangeRow, Region, Workspace,
+};
+
+pub const MAX_FILL_SHOWN: usize = 500;
+
+#[derive(Clone, Debug)]
+pub struct Fill {
+    pub from: CellRange,
+    pub onto: Vec<RangeRow>,
+    pub added: usize,
+    pub up: bool,
+    pub repeat: bool,
+    pub values: Vec<(FieldId, Cell)>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Filled {
+    pub continues: bool,
+    pub written: Pasted,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct FilledCell {
+    pub text: String,
+    pub cell: Cell,
+}
+
+enum Series {
+    Repeat,
+    Numbers {
+        from: f64,
+        step: f64,
+        decimals: usize,
+    },
+    Days {
+        from: i64,
+        step: i64,
+    },
+    Months {
+        from: i64,
+        step: i64,
+        day: i64,
+    },
+}
+
+struct Source {
+    column: OwnColumn,
+    cells: Vec<Given>,
+    series: Series,
+}
+
+fn decimals(number: f64) -> usize {
+    let text = number.to_string();
+    text.split_once('.').map_or(0, |(_, places)| places.len())
+}
+
+fn rounded(number: f64, decimals: usize) -> f64 {
+    format!("{number:.decimals$}").parse().unwrap_or(number)
+}
+
+fn even<T: PartialEq>(steps: impl IntoIterator<Item = T>) -> Option<T> {
+    let mut steps = steps.into_iter();
+    let first = steps.next()?;
+    steps.all(|step| step == first).then_some(first)
+}
+
+fn month_days(month: i64) -> i64 {
+    let first = |month: i64| days_from_civil(month.div_euclid(12), month.rem_euclid(12) + 1, 1);
+    first(month + 1) - first(month)
+}
+
+impl Series {
+    fn of(cells: &[Given]) -> Self {
+        let own = |cell: &Given| cell.own.clone();
+        let Some(cells) = cells.iter().map(own).collect::<Option<Vec<Cell>>>() else {
+            return Self::Repeat;
+        };
+        let numbers = cells.iter().map(|cell| match cell {
+            Cell::Number(number) => Some(*number),
+            _ => None,
+        });
+        if let Some(numbers) = numbers.collect::<Option<Vec<f64>>>() {
+            return Self::numbers(&numbers);
+        }
+        let days = cells.iter().map(|cell| match cell {
+            Cell::Date(day) => Some(civil(day)),
+            _ => None,
+        });
+        days.collect::<Option<Vec<_>>>()
+            .map_or(Self::Repeat, |days| Self::days(&days))
+    }
+
+    fn numbers(numbers: &[f64]) -> Self {
+        let decimals = numbers.iter().copied().map(decimals).max().unwrap_or(0);
+        let steps = numbers.windows(2);
+        let steps = steps.map(|pair| rounded(pair[1] - pair[0], decimals));
+        match even(steps) {
+            Some(step) if step != 0.0 => Self::Numbers {
+                from: numbers[0],
+                step,
+                decimals,
+            },
+            _ => Self::Repeat,
+        }
+    }
+
+    fn days(days: &[(i64, i64, i64)]) -> Self {
+        let number = |&(year, month, day): &(i64, i64, i64)| days_from_civil(year, month, day);
+        if let [day] = days {
+            return Self::Days {
+                from: number(day),
+                step: 1,
+            };
+        }
+        let month = |&(year, month, _): &(i64, i64, i64)| year * 12 + month - 1;
+        let steps = days.windows(2);
+        let months = even(steps.map(|pair| month(&pair[1]) - month(&pair[0])));
+        let latest = days.iter().map(|day| day.2).max().unwrap_or(1);
+        let same_day = |day: &(i64, i64, i64)| day.2 == latest.min(month_days(month(day)));
+        if let Some(step) = months.filter(|step| *step != 0)
+            && days.iter().all(same_day)
+        {
+            return Self::Months {
+                from: month(&days[0]),
+                step,
+                day: latest,
+            };
+        }
+        match even(
+            days.windows(2)
+                .map(|pair| number(&pair[1]) - number(&pair[0])),
+        ) {
+            Some(step) if step != 0 => Self::Days {
+                from: number(&days[0]),
+                step,
+            },
+            _ => Self::Repeat,
+        }
+    }
+
+    fn at(&self, place: i64) -> Option<Cell> {
+        let date = |(year, month, day): (i64, i64, i64)| {
+            let day = format!("{year:04}-{month:02}-{day:02}");
+            match valid_date(&day) {
+                true => Cell::Date(day),
+                false => Cell::Empty,
+            }
+        };
+        Some(match self {
+            Self::Repeat => return None,
+            Self::Numbers {
+                from,
+                step,
+                decimals,
+            } => match rounded(from + step * place as f64, *decimals) {
+                number if number.is_finite() => Cell::Number(number),
+                _ => Cell::Empty,
+            },
+            Self::Days { from, step } => date(civil_from_days(from + step * place)),
+            Self::Months { from, step, day } => {
+                let month = from + step * place;
+                let day = (*day).min(month_days(month));
+                date((month.div_euclid(12), month.rem_euclid(12) + 1, day))
+            }
+        })
+    }
+}
+
+impl Source {
+    fn given(&self, place: i64, repeat: bool) -> Given {
+        if let Some(cell) = self.series.at(place).filter(|_| !repeat) {
+            return Given {
+                own: Some(cell),
+                ..Given::default()
+            };
+        }
+        self.cells[place.rem_euclid(self.cells.len() as i64) as usize].clone()
+    }
+}
+
+impl Fill {
+    fn count(&self) -> Result<usize, Error> {
+        self.from.check()?;
+        let count = self.onto.len().saturating_add(self.added);
+        if count > MAX_PASTED_ROWS {
+            return Err(limit("rows", MAX_PASTED_ROWS));
+        }
+        if count * self.from.width() > MAX_PASTED_CELLS {
+            return Err(limit("cells", MAX_PASTED_CELLS));
+        }
+        let new_above = self.up && self.added > 0;
+        if self.from.rows.is_empty() || new_above {
+            return Err(Error::OutOfRange);
+        }
+        Ok(count)
+    }
+
+    fn place(&self, step: usize) -> i64 {
+        match self.up {
+            true => -(step as i64) - 1,
+            false => (self.from.distinct().len() + step) as i64,
+        }
+    }
+}
+
+impl<S: Store> Workspace<S> {
+    pub fn fill_cells(
+        &mut self,
+        actor: Actor,
+        origin: Origin,
+        fill: &Fill,
+        region: &Region,
+        answers: Option<&Answers>,
+    ) -> Result<Filled, Error> {
+        let count = fill.count()?;
+        if count == 0 {
+            return Err(Error::NoChange);
+        }
+        let sources = self.fill_sources(fill, region)?;
+        let first = fill.place(0);
+        let step = if fill.up { -1 } else { 1 };
+        let places = (0..count as i64).map(|at| first + step * at);
+        let given = |place| sources.iter().map(move |it| it.given(place, fill.repeat));
+        let copied = Copied {
+            rows: places.map(|place| given(place).collect()).collect(),
+            columns: sources.iter().map(|it| it.column.clone()).collect(),
+            named: Some(false),
+        };
+        let target = PasteTarget {
+            range: CellRange {
+                tables: fill.from.tables.clone(),
+                rows: fill.onto.clone(),
+            },
+            height: fill.onto.len().max(1),
+            width: fill.from.width(),
+            grows: fill.added > 0,
+            fill: fill.values.clone(),
+        };
+        let continues = sources
+            .iter()
+            .any(|it| !matches!(it.series, Series::Repeat));
+        let written = self.place_cells(actor, origin, copied, &target, region, answers)?;
+        Ok(Filled { continues, written })
+    }
+
+    pub fn fill_shown(
+        &mut self,
+        fill: &Fill,
+        region: &Region,
+        start: usize,
+        limit: usize,
+    ) -> Result<Vec<Vec<Option<FilledCell>>>, Error> {
+        let end = fill
+            .count()?
+            .min(start.saturating_add(limit.min(MAX_FILL_SHOWN)));
+        let sources = self.fill_sources(fill, region)?;
+        let first = fill.place(0);
+        let step = if fill.up { -1 } else { 1 };
+        let row = |at: usize| {
+            let place = first + step * at as i64;
+            let shown = sources.iter().map(|source| {
+                let given = source.given(place, fill.repeat);
+                writable(source.column.kind).then(|| FilledCell {
+                    text: given.text,
+                    cell: given.own.unwrap_or(Cell::Empty),
+                })
+            });
+            shown.collect()
+        };
+        Ok((start..end).map(row).collect())
+    }
+
+    fn fill_sources(&mut self, fill: &Fill, region: &Region) -> Result<Vec<Source>, Error> {
+        let range = &fill.from;
+        let shown = self.shown_in(range, true)?;
+        let rows = range.distinct();
+        let sources = (0..range.width()).map(|at| {
+            let field = |table: usize| -> Option<&Field> {
+                let Shown { database, .. } = &shown[table];
+                database
+                    .field(range.tables[table].fields[at].as_ref()?)
+                    .ok()
+            };
+            let first = field(rows[0].table);
+            let column = OwnColumn::of(first, None);
+            let cells = rows.iter().map(|RangeRow { table, row }| {
+                let Some(field) = field(*table) else {
+                    return Given::default();
+                };
+                let row = &shown[*table].rows[row];
+                let alike = field.kind == column.kind
+                    && field.link == column.link
+                    && field.format == column.format;
+                Given {
+                    text: told(field, row, region).0,
+                    exact: None,
+                    own: row.cell(&field.id).filter(|_| alike).cloned(),
+                }
+            });
+            let cells: Vec<Given> = cells.collect();
+            Source {
+                series: match column.kind {
+                    FieldKind::Number | FieldKind::Date => Series::of(&cells),
+                    _ => Series::Repeat,
+                },
+                column,
+                cells,
+            }
+        });
+        Ok(sources.collect())
+    }
+}

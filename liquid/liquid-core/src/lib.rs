@@ -90,6 +90,7 @@ mod step_condition;
 mod store;
 mod tab;
 mod table_change;
+mod table_fill;
 mod table_paste;
 mod table_range;
 mod template;
@@ -239,6 +240,7 @@ pub use store::{
 };
 pub use tab::{GroupLimit, Layout, MAX_TABS, Tab, TabSetup};
 pub use table_change::{FieldChange, NewOption, RowChange, RowCount, TableChange};
+pub use table_fill::{Fill, Filled, FilledCell, MAX_FILL_SHOWN};
 pub use table_paste::{
     Answers, Misfit, Paste, PasteAnswer, PasteReport, PasteTarget, Pasted, Question,
 };
