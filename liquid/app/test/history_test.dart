@@ -10,7 +10,7 @@ import 'package:liquid/src/settings_page.dart';
 import 'package:liquid/src/workspace/field_panel.dart' show fieldKindName;
 import 'package:liquid/src/workspace/section/section_model.dart';
 
-import 'automations_test.dart' show flagLarge;
+import 'automations_test.dart' show addAutomation;
 import 'core_kit.dart';
 import 'focus_kit.dart';
 
@@ -115,9 +115,16 @@ void main() {
     final kit = CoreKit();
     await kit.show(tester, [TablePart(expenses)]);
     final (table, amount) = (kit.core.tables.single.id, kit.id('amount'));
-    final setup = flagLarge(
-      table,
-      field: amount,
+    addAutomation(
+      kit,
+      'Flag large expenses',
+      conditions: [
+        BridgeFilter(
+          field: amount,
+          matches: .above,
+          value: cell(.number, number: 500),
+        ),
+      ],
       steps: [
         const BridgeStep(kind: .notify, cells: [], message: 'Large'),
         BridgeStep(
@@ -134,7 +141,6 @@ void main() {
         ),
       ],
     );
-    kit.change(mutation(.createAutomation, automationSetup: setup));
     if (typeChanged) {
       kit.change(
         mutation(.setFieldKind, block: table, field: amount, fieldKind: .text),
@@ -196,8 +202,7 @@ void main() {
     final kit = CoreKit();
     await kit.show(tester, [TablePart(expenses)]);
     final table = kit.core.tables.single.id;
-    final setup = flagLarge(table, field: kit.id('amount'));
-    kit.change(mutation(.createAutomation, automationSetup: setup));
+    addAutomation(kit, 'Flag expenses');
     kit.core
       ..allowAgent()
       ..agent('row set', {

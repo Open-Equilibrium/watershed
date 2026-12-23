@@ -11,11 +11,11 @@ import 'package:liquid/src/workspace/repository_rows.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
-import 'page_kit.dart';
+import 'core_kit.dart';
 import 'repository_kit.dart';
 
 void main() {
-  final kit = PageKit(statusBar: true);
+  final kit = CoreKit(statusBar: true);
 
   Finder inSidebar(String text) =>
       inside(find.byType(Sidebar), find.text(text));
@@ -24,11 +24,8 @@ void main() {
       'expanded', (tester) async {
     final handle = tester.ensureSemantics();
     await kit.show(tester, const [], fresh: true);
-    final area = kit.fake.areas.single.id;
-    await kit.fake.addRepositories(
-      area: area,
-      repositories: const [watershedRepository],
-    );
+    final area = kit.core.areas.single.id;
+    kit.core.addRepository(area, watershedRepository);
     await tester.pumpAndSettle();
     expectOne(find.bySemanticsLabel('watershed, GitHub repository, collapsed'));
     await tap(tester, inSidebar('watershed'));
@@ -40,11 +37,8 @@ void main() {
     tester,
   ) async {
     await kit.show(tester, const [], fresh: true);
-    final area = kit.fake.areas.single.id;
-    await kit.fake.addRepositories(
-      area: area,
-      repositories: const [watershedRepository],
-    );
+    final area = kit.core.areas.single.id;
+    kit.core.addRepository(area, watershedRepository);
     await tester.pumpAndSettle();
     expectNone(inSidebar('Pull requests'));
 
@@ -76,12 +70,9 @@ void main() {
         ..gitProjectList = [project],
     );
     await kit.show(tester, const [], fresh: true, session: session);
-    final area = kit.fake.areas.single.id;
-    final [source] = await kit.fake.addRepositories(
-      area: area,
-      repositories: const [watershedRepository],
-    );
-    kit.fake.readThroughs[source] = 'env-fake';
+    final area = kit.core.areas.single.id;
+    final source = kit.core.addRepository(area, watershedRepository);
+    await kit.workspace.setReadThrough(source, 'env-fake');
     await tester.pumpAndSettle();
 
     final row = find.byKey(ValueKey('repository:$source'));
@@ -101,13 +92,13 @@ void main() {
     await tap(tester, inside(row, find.byTooltip('More actions')));
     await tap(tester, find.text('Read through'));
     await tap(tester, find.text('Build box'));
-    expect(kit.fake.readThroughs[source], 'env-build');
+    expect(kit.core.readThroughOf(source), 'env-build');
 
     await tester.tap(inSidebar('watershed'), buttons: kSecondaryButton);
     await tester.pumpAndSettle();
     await tap(tester, find.text('Remove Source…'));
     await tap(tester, find.widgetWithText(DangerButton, 'Remove Source'));
-    expect(kit.fake.sourceList[area], isEmpty);
+    expect(kit.core.sourcesOf(area), isEmpty);
   });
 
   testWidgets('Refresh in a repository Source row’s menu re-reads its lists '
@@ -124,9 +115,9 @@ void main() {
     final session = SessionState(mac);
     addTearDown(session.dispose);
     await kit.show(tester, const [], fresh: true, session: session);
-    final [source] = await kit.fake.addRepositories(
-      area: kit.fake.areas.single.id,
-      repositories: const [watershedRepository],
+    final source = kit.core.addRepository(
+      kit.core.areas.single.id,
+      watershedRepository,
     );
     final list = kit.workspace.repositoryLists.of('$source/pullRequests/open')
       ..bind(

@@ -61,6 +61,7 @@ impl Touch {
     fn of(document: &Document, path: &[String]) -> Option<Self> {
         let path: Vec<&str> = path.iter().map(String::as_str).collect();
         match (document, path.as_slice()) {
+            (Document::App(block), _) => Some(Self::Block(block.clone())),
             (Document::Area(_), [PAGES, page]) => Some(Self::Page(PageId::stored(page))),
             (Document::Page(_), [BLOCKS, block, ..]) => Some(Self::Block(BlockId::stored(block))),
             (Document::Table(_), [BLOCKS, table, ROWS, row, rest @ ..]) => {
@@ -250,6 +251,17 @@ impl<S: Store> Workspace<S> {
                             showing.insert(table.clone(), pages);
                         }
                         &showing[table]
+                    }
+                    Document::App(app) => {
+                        if !showing.contains_key(app) {
+                            let views = match self.app_views(app) {
+                                Err(Error::NotFound) => Vec::new(),
+                                views => views?,
+                            };
+                            let pages = views.into_iter().map(|(_, page)| page).collect();
+                            showing.insert(app.clone(), pages);
+                        }
+                        &showing[app]
                     }
                     _ => &[],
                 };

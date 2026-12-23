@@ -73,6 +73,8 @@ abstract interface class CoreCalls() {
     T Function() run,
   );
 
+  void begins(String name, Map<String, dynamic> args);
+
   Completer<void>? get uploadGate;
 }
 
@@ -180,8 +182,18 @@ class CoreLibrary._() {
   }
 
   Future<S> _execute<S, E extends Object>(NormalTask<S, E> task) {
+    final (:calls, :name, :args) = switch (task.argValues.firstOrNull) {
+      final BridgeReader reader => _readers[reader]!,
+      final LiquidWorkspace workspace => (
+        calls: _calls[workspace],
+        name: task.constMeta.debugName,
+        args: task.argMap,
+      ),
+      _ => (calls: null, name: '', args: const <String, dynamic>{}),
+    };
     if (task.argValues.lastOrNull case final RustStreamSink<dynamic> sink) {
       _sink = sink;
+      calls?.begins(name, args);
       return Future.sync(() => _run(task));
     }
     if (_direct) {
@@ -192,15 +204,6 @@ class CoreLibrary._() {
       }
       return Completer<S>().future;
     }
-    final (:calls, :name, :args) = switch (task.argValues.firstOrNull) {
-      final BridgeReader reader => _readers[reader]!,
-      final LiquidWorkspace workspace => (
-        calls: _calls[workspace],
-        name: task.constMeta.debugName,
-        args: task.argMap,
-      ),
-      _ => (calls: null, name: '', args: const <String, dynamic>{}),
-    };
     return calls == null
         ? Future.sync(() => _run(task))
         : calls.through(name, args, () => _run(task));

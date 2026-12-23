@@ -10,7 +10,7 @@ import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 
-import 'capabilities_workspace_fake.dart';
+import 'capabilities_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 
@@ -30,7 +30,7 @@ void main() {
     final session = SessionState(host);
     await session.loadStart();
     await kit.show(tester, open: false, session: session);
-    final github = kit.api.idOf('github.json');
+    final github = kit.core.idOf('github.json');
     host.session.current = snapshotOf(transcript: transcript(github));
     await session.openThread('thread-1', root: acmeRoot);
     kit.workspace.open.value = null;
