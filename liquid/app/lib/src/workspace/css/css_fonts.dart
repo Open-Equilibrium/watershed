@@ -53,7 +53,10 @@ typedef FontPick = ({
   double scale,
 });
 
-final class const CssFonts([final Map<int, CssFace> _own = const {}]) {
+final class const CssFonts([
+  final Map<int, CssFace> _own = const {},
+  final Map<int, String> _lent = const {},
+]) {
   static final _single = Float32List(1);
 
   static double _short(double value) => (_single..[0] = value)[0];
@@ -237,8 +240,12 @@ final class const CssFonts([final Map<int, CssFace> _own = const {}]) {
   static const _sampled = 100.0;
   static const _sample = 'mmmmiiiiilW0';
 
-  static (double, double, double) _boxed(String family, String sample) {
-    final made = _made(family, last, sample: sample);
+  static (double, double, double) _boxed(
+    String family,
+    String sample, [
+    String other = last,
+  ]) {
+    final made = _made(family, other, sample: sample);
     final line = made.computeLineMetrics().first;
     made.dispose();
     return (line.width, line.ascent, line.descent);
@@ -336,6 +343,84 @@ final class const CssFonts([final Map<int, CssFace> _own = const {}]) {
         _boxed(first, .fromCharCode(code)) == _boxed(first, '\uffff');
   }
 
+  static const _lenders = [
+    'Hiragino Sans',
+    'Hiragino Mincho ProN',
+    'PingFang SC',
+    'Apple SD Gothic Neo',
+    'Lucida Grande',
+    'Apple Symbols',
+    'Zapf Dingbats',
+    'STIX Two Math',
+    'Menlo',
+  ];
+
+  static final _homes = <(String, int), String?>{};
+
+  static final _held = <(String, int), bool>{};
+
+  static bool _holds(String family, int code) {
+    if (_held.length > maxShapes) _held.clear();
+    return _held[(family, code)] ??= () {
+      final sign = String.fromCharCode(code);
+      final (_, up, down) = _boxed(family, ' ');
+      final (wide, above, below) = _boxed(family, sign);
+      return up == above &&
+          down == below &&
+          _others.every((other) => _boxed(family, sign, other).$1 == wide);
+    }();
+  }
+
+  static String? _homeOf(int code, String base) {
+    if (_homes.length > maxShapes) _homes.clear();
+    return _homes[(base, code)] ??=
+        symbolFont(code, base, system: base == system) ??
+        _lenders
+            .where(
+              (font) =>
+                  _boxed(font, .fromCharCode(code)) ==
+                      _boxed(base, .fromCharCode(code)) &&
+                  _holds(font, code),
+            )
+            .firstOrNull;
+  }
+
+  bool _borrows(List<Object?> faces, int code) {
+    final families = pick(faces, code).families;
+    final base = families.first;
+    if (base == system && symbolFont(code, base, system: true) != null) {
+      return true;
+    }
+    return !families
+        .take(math.max(1, families.length - 1))
+        .takeWhile((family) => family != symbolFont(code, base, system: false))
+        .any((family) => _holds(family, code));
+  }
+
+  CssFonts lending(List<Object?> faces, String text) {
+    final lent = <int, String>{};
+    for (final run in scriptRuns(text)) {
+      var waiting = [
+        for (final code in run)
+          if (_borrows(faces, code)) code,
+      ];
+      while (waiting.length > 1) {
+        final base = pick(faces, waiting.first).families.first;
+        final home = _homeOf(waiting.first, base);
+        final rest = <int>[];
+        for (final code in waiting.skip(1)) {
+          if (home != null && isSign(code) && _holds(home, code)) {
+            lent.putIfAbsent(code, () => home);
+          } else {
+            rest.add(code);
+          }
+        }
+        waiting = rest;
+      }
+    }
+    return lent.isEmpty ? this : CssFonts(_own, lent);
+  }
+
   String? tracksFor(int code) =>
       tracksOf(code) ?? (_lettered(code) && _covers(system, code) ? '' : null);
 
@@ -381,6 +466,7 @@ final class const CssFonts([final Map<int, CssFace> _own = const {}]) {
   String _named(String family) => _spelled[family.toLowerCase()] ?? family;
 
   bool varies(List<Object?> faces, String text) =>
+      _lent.isNotEmpty ||
       text.runes.any(isSymbol) ||
       ranged(faces) ||
       _defers(faces, text) ||
@@ -476,7 +562,7 @@ final class const CssFonts([final Map<int, CssFace> _own = const {}]) {
     if (!emoji) {
       final base = families.firstOrNull ?? last;
       final own = base == system;
-      final symbol = symbolFont(code, base, system: own);
+      final symbol = _lent[code] ?? symbolFont(code, base, system: own);
       if (symbol != null) families.insert(own ? 0 : families.length, symbol);
       if (own && symbol == interfaceFont) scale = interfaceScale;
     }

@@ -146,7 +146,7 @@ final class TextShaper(final AppInk ink) {
       ink.fonts.hyphen(ink.fonts.pick(style.faces, 0x2010).families.first);
 
   final _metrics =
-      <(String?, ui.FontWeight?, ui.FontStyle?, String), Metrics>{};
+      <(String?, String?, ui.FontWeight?, ui.FontStyle?, String), Metrics>{};
   final _drifts = <(double, double, ui.FontStyle?, String), double>{};
 
   void clear() {
@@ -177,6 +177,7 @@ final class TextShaper(final AppInk ink) {
   Metrics _measured(TextStyle font, [String sample = ' ']) =>
       _metrics[(
         font.fontFamily,
+        font.fontFamilyFallback?.join(),
         font.fontWeight,
         font.fontStyle,
         sample,
@@ -198,23 +199,27 @@ final class TextShaper(final AppInk ink) {
         }
         final tall = whole.ascent + whole.descent;
         final all = (tall - letters.bottom + letters.top) / _probe;
-        final gap = all < 1e-3 ? 0.0 : all;
+        final gap = all < 1e-3 ? 0.0 : _share(all);
         return (
-          ascent: whole.ascent / _probe - gap / 2,
-          descent: whole.descent / _probe - gap / 2,
+          ascent: _share(whole.ascent / _probe - gap / 2),
+          descent: _share(whole.descent / _probe - gap / 2),
           gap: gap,
           raised: CssFonts.raised.contains(font.fontFamily),
         );
       }();
 
+  static double _share(double part) => (part * 1e5).roundToDouble() / 1e5;
+
   Metrics _metricsOf(
     CssStyle style, {
+    CssFonts? lent,
     int code = 0x20,
     bool emoji = false,
     String sample = ' ',
   }) {
-    final font = style.text(ink.fonts, code: code, emoji: emoji);
-    final face = ink.fonts.pick(style.faces, code, emoji: emoji).face;
+    final fonts = lent ?? ink.fonts;
+    final font = style.text(fonts, code: code, emoji: emoji);
+    final face = fonts.pick(style.faces, code, emoji: emoji).face;
     final own = _measured(font, sample);
     if (face == null) return own;
     double given(double? value, double measured) =>
@@ -236,12 +241,17 @@ final class TextShaper(final AppInk ink) {
     _ => .fromCharCode(code),
   };
 
-  Map<int, (Metrics, double)> _strangers(String text, CssStyle style) {
+  Map<int, (Metrics, double)> _strangers(
+    String text,
+    CssStyle style,
+    CssFonts fonts,
+  ) {
     final found = <int, (Metrics, double)>{};
-    final ranged = ink.fonts.ranged(style.faces);
+    final ranged = fonts.ranged(style.faces);
     if (!ranged && !text.codeUnits.any((code) => code >= 0x300)) return found;
     if (_metrics.length > maxShapes) _metrics.clear();
     final own = _metricsOf(style);
+    final home = fonts.pick(style.faces, 0x20).families.first;
     final codes = text.runes.toList();
     for (final (index, code) in codes.indexed) {
       final emoji = index + 1 < codes.length && codes[index + 1] == 0xfe0f;
@@ -249,19 +259,29 @@ final class TextShaper(final AppInk ink) {
         continue;
       }
       if (found.containsKey(code)) continue;
-      final pick = ink.fonts.pick(style.faces, code, emoji: emoji);
-      if (ink.fonts.misses(pick.families, code)) continue;
+      final pick = fonts.pick(style.faces, code, emoji: emoji);
+      if (fonts.misses(pick.families, code)) continue;
       final metrics = _metricsOf(
         style,
+        lent: fonts,
         code: code,
         emoji: emoji,
         sample: pick.face != null ? ' ' : _sample(code),
       );
       if (pick.families.first == CssFonts.system &&
-              (isPolytonic(code) || ink.fonts.tracksFor(code) != '') ||
+              (isPolytonic(code) || fonts.tracksFor(code) != '') ||
           (metrics.ascent - own.ascent).abs() > 1e-3 ||
           (metrics.descent - own.descent).abs() > 1e-3) {
-        found[code] = (metrics, pick.scale);
+        final borrowed = pick.families.first == home;
+        found[code] = (
+          (
+            ascent: metrics.ascent,
+            descent: metrics.descent,
+            gap: metrics.gap,
+            raised: metrics.raised && !borrowed,
+          ),
+          pick.scale,
+        );
       }
     }
     return found;
@@ -313,13 +333,14 @@ final class TextShaper(final AppInk ink) {
   static double _whole(double units) => (units + 1 / 64).roundToDouble();
 
   TextSpan written(String text, CssStyle style, TextStyle look) {
-    final strangers = _strangers(text, style).keys.toSet();
+    final fonts = ink.fonts.lending(style.faces, text);
+    final strangers = _strangers(text, style, fonts).keys.toSet();
     return TextSpan(
       style: look,
       children: [
         for (final (part, font) in style.spans(
           text,
-          ink.fonts,
+          fonts,
           drift: _drift(text, style, strangers),
           strangers: strangers,
         ))
@@ -363,7 +384,8 @@ final class TextShaper(final AppInk ink) {
       return _standing[(text, style, spread, colour, stroked, rtl)] ??= stand();
     }
     Shaped made() {
-      final others = _strangers(text, style);
+      final fonts = ink.fonts.lending(style.faces, text);
+      final others = _strangers(text, style, fonts);
       final strangers = others.keys.toSet();
       final drift = _drift(text, style, strangers);
       final inks = brush != null || stroked
@@ -372,7 +394,7 @@ final class TextShaper(final AppInk ink) {
       List<(String, TextStyle)> spansIn(ui.Color? colour, ui.Paint? brush) => [
         ...style.spans(
           rtl ? '$text\u200f' : text,
-          ink.fonts,
+          fonts,
           ink: colour,
           spread: spread,
           stroked: stroked,
@@ -469,7 +491,8 @@ final class TextShaper(final AppInk ink) {
 
   Reach reach(String text, CssStyle style) {
     final own = strut(style);
-    final strangers = _strangers(text, style);
+    final fonts = ink.fonts.lending(style.faces, text);
+    final strangers = _strangers(text, style, fonts);
     var (up, down) = (0.0, 0.0);
     void hold(int code, Metrics font, double scale) {
       final family = ink.fonts.pick(style.faces, code).families.first;
