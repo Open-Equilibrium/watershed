@@ -4,7 +4,7 @@ use oxc_codegen::{Codegen, CodegenOptions};
 use oxc_diagnostics::Diagnostic;
 use oxc_parser::Parser;
 use oxc_semantic::{Scoping, SemanticBuilder};
-use oxc_span::SourceType;
+use oxc_span::{SourceType, Span};
 use oxc_syntax::module_record::{ExportExportName, ImportImportName};
 use oxc_transformer::{JsxOptions, JsxRuntime, TransformOptions, Transformer};
 use std::{
@@ -45,11 +45,19 @@ const ORDER: &str = concat!(include_str!("sdk/order.js"), include_str!("sdk/coll
 
 pub type Modules = BTreeMap<String, Rc<Built>>;
 
+#[derive(Clone, Debug)]
+pub struct Import {
+    pub name: String,
+    pub at: usize,
+    pub bound: bool,
+    pub erased: bool,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Built {
     pub code: String,
     pub map: String,
-    pub imports: Vec<(String, usize)>,
+    pub imports: Vec<Import>,
 }
 
 pub fn sdk_for(modules: &Modules) -> Cow<'static, str> {
@@ -108,12 +116,6 @@ pub fn build(path: &str, source: &str) -> Result<Built, AppError> {
         let message = "import() is not supported in Apps; import the file statically";
         return fail(dynamic.span.start, message);
     }
-    for entry in &record.import_entries {
-        if entry.module_request.name.ends_with(".css") {
-            let message = "a stylesheet exports nothing; write import \"./styles.css\" and use className=\"card\"";
-            return fail(entry.statement_span.start, message);
-        }
-    }
     for entry in record
         .import_entries
         .iter()
@@ -141,16 +143,23 @@ pub fn build(path: &str, source: &str) -> Result<Built, AppError> {
             _ => {}
         }
     }
-    let mut imports: Vec<(String, usize)> = record
+    let bound = |at: Span| {
+        let mut entries = record.import_entries.iter();
+        entries.any(|entry| entry.statement_span == at)
+    };
+    let mut imports: Vec<Import> = record
         .requested_modules
         .iter()
         .flat_map(|(specifier, requests)| {
-            requests
-                .iter()
-                .map(|request| (specifier.to_string(), request.span.start as usize))
+            requests.iter().map(|request| Import {
+                name: specifier.to_string(),
+                at: request.span.start as usize,
+                bound: bound(request.statement_span),
+                erased: request.is_type,
+            })
         })
         .collect();
-    imports.sort_by_key(|(_, offset)| *offset);
+    imports.sort_by_key(|import| import.at);
     let mut program = parsed.program;
     let scoping = SemanticBuilder::new()
         .build(&program)
@@ -208,8 +217,16 @@ pub fn link(
         modules.insert(name.clone(), build(name, source)?);
     }
     for (name, built) in &modules {
-        for (specifier, offset) in &built.imports {
-            if resolve(|file| modules.contains_key(file), name, specifier).is_none() {
+        for import in &built.imports {
+            let specifier = &import.name;
+            let fail = |message: &str| Err(error_at(name, &files[name], import.at, message));
+            let file = resolve(|file| modules.contains_key(file), name, specifier);
+            if import.bound && file.as_ref().is_some_and(|file| file.ends_with(".css")) {
+                return fail(
+                    "a stylesheet exports nothing; write import \"./styles.css\" and use className=\"card\"",
+                );
+            }
+            if file.is_none() {
                 let instead = if names::is_react(specifier) {
                     format!("import useState and the other names from \"{SDK_MODULE}\"")
                 } else {
@@ -217,7 +234,7 @@ pub fn link(
                 };
                 let message =
                     format!("'{specifier}' is not an App file or '{SDK_MODULE}'; {instead}");
-                return Err(error_at(name, &files[name], *offset, &message));
+                return fail(&message);
             }
         }
     }
@@ -289,8 +306,8 @@ fn visit(modules: &Modules, name: &str, seen: &mut BTreeSet<String>, found: &mut
         .get(name)
         .map(|built| built.imports.as_slice())
         .unwrap_or_default();
-    for (specifier, _) in imports {
-        if let Some(file) = resolve(|file| modules.contains_key(file), name, specifier) {
+    for import in imports.iter().filter(|import| !import.erased) {
+        if let Some(file) = resolve(|file| modules.contains_key(file), name, &import.name) {
             visit(modules, &file, seen, found);
         }
     }

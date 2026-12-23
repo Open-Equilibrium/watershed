@@ -85,11 +85,14 @@ impl Reader<'_> {
 
     fn paints(&self, node: &Value) -> bool {
         let style = self.style(node);
+        if node["off"] == true || style["display"] == "none" || style["opacity"] == 0.0 {
+            return false;
+        }
         let filled = colour(&style["background-color"]).is_some_and(|(_, alpha)| alpha > 0.0);
-        filled
+        let own = filled
             || pictured(style)
-            || matches!(node["type"].as_str(), Some("img" | "svg" | "canvas"))
-            || children(node).any(|child| self.paints(child))
+            || matches!(node["type"].as_str(), Some("img" | "svg" | "canvas"));
+        own && style["visibility"] != "hidden" || children(node).any(|child| self.paints(child))
     }
 
     fn read(&mut self, node: &Value, around: Option<Colour>) {

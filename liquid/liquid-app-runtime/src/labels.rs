@@ -32,34 +32,57 @@ pub fn unseen(node: &Value) -> bool {
     props["hidden"] == true || props["aria-hidden"] == true || props["aria-hidden"] == "true"
 }
 
-fn called(node: &Value) -> bool {
+#[derive(Default)]
+struct Names<'t> {
+    labelled: BTreeSet<&'t str>,
+    worded: BTreeSet<&'t str>,
+}
+
+impl<'t> Names<'t> {
+    fn read(&mut self, node: &'t Value) {
+        let props = &node["props"];
+        if let Some(id) = props["id"].as_str()
+            && (titled(node) || children(node).any(|child| self.speaks(child)))
+        {
+            self.worded.insert(id);
+        }
+        children(node).for_each(|child| self.read(child));
+    }
+
+    fn label(&mut self, node: &'t Value) {
+        if node["type"] == "label"
+            && let Some(id) = node["props"]["htmlFor"].as_str()
+            && self.speaks(node)
+        {
+            self.labelled.insert(id);
+        }
+        children(node).for_each(|child| self.label(child));
+    }
+
+    fn called(&self, node: &Value) -> bool {
+        let named = node["props"]["aria-labelledby"].as_str().unwrap_or("");
+        let mut named = named.split_whitespace();
+        titled(node) || named.any(|id| self.worded.contains(id))
+    }
+
+    fn speaks(&self, node: &Value) -> bool {
+        if worded(node) {
+            return true;
+        }
+        if !node.is_object() || unseen(node) {
+            return false;
+        }
+        self.called(node) || children(node).any(|child| self.speaks(child))
+    }
+}
+
+fn titled(node: &Value) -> bool {
     let props = &node["props"];
-    ["aria-label", "aria-labelledby", "title"]
-        .iter()
-        .any(|name| worded(&props[*name]))
+    let names = ["aria-label", "title", "alt"];
+    names.iter().any(|name| worded(&props[*name]))
 }
 
-fn speaks(node: &Value) -> bool {
-    if worded(node) {
-        return true;
-    }
-    if !node.is_object() || unseen(node) {
-        return false;
-    }
-    called(node) || worded(&node["props"]["alt"]) || children(node).any(speaks)
-}
-
-fn labelled<'t>(node: &'t Value, ids: &mut BTreeSet<&'t str>) {
-    if node["type"] == "label"
-        && let Some(id) = node["props"]["htmlFor"].as_str()
-        && speaks(node)
-    {
-        ids.insert(id);
-    }
-    children(node).for_each(|child| labelled(child, ids));
-}
-
-fn look<'t>(node: &'t Value, inside: bool, ids: &BTreeSet<&str>, missing: &mut Missing<'t>) {
+fn look<'t>(node: &'t Value, inside: bool, names: &Names<'t>, missing: &mut Missing<'t>) {
     let tag = node["type"].as_str().unwrap_or_default();
     if tag.is_empty() || is_part(tag) || unseen(node) {
         return;
@@ -67,8 +90,9 @@ fn look<'t>(node: &'t Value, inside: bool, ids: &BTreeSet<&str>, missing: &mut M
     let props = &node["props"];
     let kind = props["type"].as_str().unwrap_or_default();
     let label = || {
-        let own = props["id"].as_str().is_some_and(|id| ids.contains(id));
-        inside || own || called(node) || worded(&props["placeholder"])
+        let own = props["id"].as_str();
+        let own = own.is_some_and(|id| names.labelled.contains(id));
+        inside || own || names.called(node) || worded(&props["placeholder"])
     };
     match (tag, kind) {
         ("input", "hidden" | "submit" | "reset") => {}
@@ -76,18 +100,20 @@ fn look<'t>(node: &'t Value, inside: bool, ids: &BTreeSet<&str>, missing: &mut M
         ("input" | "select" | "textarea", _) if kind != "button" && !label() => {
             missing.fields.push(node);
         }
-        ("button" | "summary", _) if !speaks(node) => missing.pressed.push(node),
-        ("a", _) if props["href"].is_string() && !speaks(node) => missing.pressed.push(node),
-        ("img", _) if !props["alt"].is_string() && !called(node) => missing.pictures.push(node),
-        ("canvas", _) if !speaks(node) => missing.drawings.push(node),
-        ("svg", _) if props["role"] == "img" && !speaks(node) => missing.drawings.push(node),
+        ("button" | "summary", _) if !names.speaks(node) => missing.pressed.push(node),
+        ("a", _) if props["href"].is_string() && !names.speaks(node) => missing.pressed.push(node),
+        ("img", _) if !props["alt"].is_string() && !names.called(node) => {
+            missing.pictures.push(node)
+        }
+        ("canvas", _) if !names.speaks(node) => missing.drawings.push(node),
+        ("svg", _) if props["role"] == "img" && !names.speaks(node) => missing.drawings.push(node),
         _ => {}
     }
     if tag == "img" {
         return;
     }
-    let inside = inside || tag == "label" && speaks(node);
-    children(node).for_each(|child| look(child, inside, ids, missing));
+    let inside = inside || tag == "label" && names.speaks(node);
+    children(node).for_each(|child| look(child, inside, names, missing));
 }
 
 fn written(node: &Value) -> String {
@@ -114,9 +140,10 @@ fn told(found: &[&Value], what: &str, hint: &str) -> Option<String> {
 }
 
 pub fn notes(tree: &Value) -> Vec<String> {
-    let (mut ids, mut missing) = (BTreeSet::new(), Missing::default());
-    labelled(tree, &mut ids);
-    look(tree, false, &ids, &mut missing);
+    let (mut names, mut missing) = (Names::default(), Missing::default());
+    names.read(tree);
+    names.label(tree);
+    look(tree, false, &names, &mut missing);
     [
         told(&missing.fields, "label", FIELDS),
         told(&missing.pressed, "words", PRESSED),

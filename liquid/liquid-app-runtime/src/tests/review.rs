@@ -58,17 +58,19 @@ fn what_a_screen_reader_could_not_name_is_noted() {
   <button><svg aria-label=\"Close\" /></button><button>Go</button><a href=\"#x\">there</a>
   <canvas aria-hidden draw={() => {}} /><canvas aria-label=\"Game\" draw={() => {}} /><svg />
   <div aria-hidden=\"true\"><button /></div><label>Pick <input type=\"file\" hidden /></label>
+  <h2 id=\"what\" hidden>Weight</h2><input aria-labelledby=\"nowhere what\" /><button aria-labelledby=\"what\" />
 </main>;";
     assert_eq!(reviewed(named, "").1, Vec::<String>::new());
     let nameless = "export default () => <main>
   <input type=\"date\" className=\"due\" /><label><textarea /></label>
   <button className=\"x\"><svg /></button><a href=\"#x\" />
   <canvas draw={() => {}} /><svg role=\"img\" />
+  <input id=\"gone\" aria-labelledby=\"nowhere empty\" /><i id=\"empty\" />
 </main>;";
     let (_, notes) = reviewed(nameless, "");
     let found = [
         (
-            "2 elements have no label",
+            "3 elements have no label",
             "<input type=\"date\" className=\"due\">",
         ),
         ("2 elements have no words", "<button className=\"x\">"),
@@ -86,11 +88,13 @@ fn poor_contrast_is_noted_for_light_and_dark_where_the_ground_is_known() {
   <p className=\"pale\">Pale words</p><h1 className=\"pale\">Large words</h1><p>Plain words</p>
   <div className=\"glow\"><p className=\"pale\">On a gradient</p></div>
   <div className=\"stack\"><i className=\"back\" /><p className=\"pale\">On a layer</p></div>
+  <div className=\"stack\"><i className=\"back away\" /><p className=\"faint\">Under nothing</p></div>
   <button className=\"pale\" disabled>Off</button><p className=\"night\">Themed words</p>
 </main>;";
     let css = "main { background: #fff } .pale { color: #8a8a8a } h1 { font-size: 40px }
       .glow { background: linear-gradient(red, blue) }
       .stack { position: relative } .back { position: absolute; inset: 0; background: #000 }
+      .away { display: none } .faint { color: #999 }
       .night { color: #333; background: #fff }
       @media (prefers-color-scheme: dark) { main { background: #111; color: #eee } .night { background: #222 } }";
     let (_, notes) = reviewed(ui, css);
@@ -112,6 +116,7 @@ fn poor_contrast_is_noted_for_light_and_dark_where_the_ground_is_known() {
         "{notes:?}"
     );
     assert!(!notes.concat().contains("Large"), "{notes:?}");
+    assert!(notes[0].contains("“Under nothing”"), "{notes:?}");
 }
 
 #[test]
@@ -158,4 +163,29 @@ fn a_file_of_many_elements_on_one_line_is_reviewed_in_time() {
     assert!(errors[0].starts_with("ui.tsx:1:80"), "{errors:?}");
     let took = start.elapsed();
     assert!(took < std::time::Duration::from_secs(30), "{took:?}");
+}
+
+#[test]
+fn a_module_named_after_a_stylesheet_is_a_module_and_a_type_brings_no_styles() {
+    let view = "import theme from \"./theme.css\";
+import type { Kind } from \"./kind\";
+const kind: Kind = \"a\";
+export default () => <main title={kind}>{theme.word}</main>;";
+    let mut files = vec![
+        ("app.ts", BARE),
+        ("ui.tsx", view),
+        ("theme.css.ts", "export default { word: \"calm\" };"),
+        ("kind.ts", "export type Kind = \"a\";"),
+    ];
+    let open = json!({"op": "open_view", "view": 1});
+    let seen = exchange_values(&[load("app.ts", &files), open]);
+    assert!(seen[1].to_string().contains("calm"), "{}", seen[1]);
+    files[3].1 = "import \"./look.css\"; export type Kind = \"a\";";
+    files.push(("look.css", "main { color: red }"));
+    let seen = exchange_values(&[load("app.ts", &files)]);
+    assert!(
+        seen[0].to_string().contains("no file imports it"),
+        "{}",
+        seen[0]
+    );
 }
