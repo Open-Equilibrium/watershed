@@ -605,7 +605,7 @@ async fn a_delta_that_does_not_fit_the_text_reads_the_thread_again_without_delta
     .await;
     let thread = attach(&fake).await;
     let (_, mut events) = thread.subscribe();
-    fake.push(SUBSCRIBE, vec![delta(5, "turn-item", "a1", 9, " all")]);
+    fake.push(SUBSCRIBE, vec![delta(1, "turn-item", "a1", 9, " all")]);
     assert!(
         within("the end of the old events", events.recv())
             .await
