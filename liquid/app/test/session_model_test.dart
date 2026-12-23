@@ -34,7 +34,7 @@ class _Host(final Random dice) extends FakeSession {
 
   List<BridgeTranscriptItem> _read(Iterable<int> ids) => [
     for (final id in ids)
-      chatItem(item(id, .assistantMessage), id ~/ 1000, texts[id]!),
+      chatItem(item(id, .assistantMessage), id ~/ 1000, texts[id]!, place: id),
   ];
 
   Iterable<int> _lastOf(List<int> ids) => ids.skip(max(0, ids.length - 3));
@@ -293,11 +293,14 @@ void main() {
         }
         final reason = 'seed $seed, round $round';
         expect(
-          {
+          [
             for (final row in thread.items.value)
-              if (row.turnEnd == null) row.id: row.text.value,
-          },
-          host.texts,
+              if (row.turnEnd == null) (row.id, row.text.value),
+          ],
+          [
+            for (final MapEntry(:key, :value) in host.texts.entries)
+              (key, value),
+          ],
           reason: reason,
         );
         expect(thread.turns.value, host.turnList, reason: reason);

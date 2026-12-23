@@ -3374,8 +3374,12 @@ BridgeItem item(
 BridgeTaskStep step(String text, BridgeStepStatus status) =>
     BridgeTaskStep(text: text, status: status);
 
-BridgeTranscriptItem chatItem(BridgeItem item, int turn, String text) =>
-    BridgeTranscriptItem(item: item, turn: turn, text: text);
+BridgeTranscriptItem chatItem(
+  BridgeItem item,
+  int turn,
+  String text, {
+  int? place,
+}) => BridgeTranscriptItem(item: item, turn: turn, text: text, place: place);
 
 BridgeTranscriptItem userMessage(int turn, String text) =>
     chatItem(item(turn * 10 + 1, .userMessage, ended: true), turn, text);

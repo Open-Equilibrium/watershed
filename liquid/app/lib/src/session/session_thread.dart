@@ -110,8 +110,11 @@ class ThreadSession._(
   final _requestsById = <String, BridgeRequest>{};
   List<BridgeEvent>? _held;
   String? _cursor;
+  @visibleForTesting
+  String? get cursor => _cursor;
   int? _start;
   List<BridgeEvent>? _late;
+  Completer<bool>? _page;
   var _paged = false;
   int _sequence = 0;
   late final _confirmations = Confirmations(

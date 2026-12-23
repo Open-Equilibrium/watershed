@@ -13,24 +13,25 @@ extension EarlierItems on ThreadSession {
 
   Future<bool> loadEarlier() async {
     if (!canLoadEarlier) return false;
+    final page = _page ??= Completer();
     unawaited(linked == null ? _readEarlier() : linked!.readEarlier());
-    if (earlier.value != .loading) return false;
-    final settled = Completer<void>();
-    void look() {
-      if (earlier.value != .loading && !settled.isCompleted) settled.complete();
-    }
+    if (earlier.value == .loading) return page.future;
+    _page = null;
+    return false;
+  }
 
-    earlier.addListener(look);
-    await settled.future;
-    earlier.removeListener(look);
-    return earlier.value != .failed;
+  void _settleEarlier(BridgeEarlierTurns value) {
+    final page = value == .loading ? null : _page;
+    if (page != null) _page = null;
+    earlier.value = value;
+    page?.complete(value != .failed);
   }
 
   void _startsAt(String? cursor, int? place) {
     _cursor = cursor;
     _start = place;
     _late = null;
-    earlier.value = cursor == null ? .none : .more;
+    _settleEarlier(cursor == null ? .none : .more);
     if (items.value.isEmpty) unawaited(_readEarlier());
   }
 
@@ -46,14 +47,14 @@ extension EarlierItems on ThreadSession {
     if (!identical(_late, late)) return;
     _late = null;
     if (page == null) {
-      earlier.value = .failed;
+      _settleEarlier(.failed);
       return;
     }
     _place(page);
     for (final event in late) {
       if (event.sequence > page.sequence) _apply(event);
     }
-    earlier.value = _cursor == null ? .none : .more;
+    _settleEarlier(_cursor == null ? .none : .more);
   }
 
   void _place(BridgeEarlierItems page) {

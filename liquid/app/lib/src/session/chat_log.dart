@@ -1,4 +1,5 @@
 import 'dart:collection';
+import 'dart:math';
 
 import '../rust/api/thread.dart';
 import 'chat_items.dart';
@@ -60,9 +61,7 @@ class ChatLog([
 ]) {
   this {
     _keepEnds(turns);
-    for (final view in views) {
-      _append(view);
-    }
+    views.forEach(_insert);
     _spans.forEach(_showEnds);
   }
 
@@ -71,7 +70,7 @@ class ChatLog([
 
   Joined<ItemView> get items => Joined(_spans.map((span) => span.shown));
 
-  void add(ItemView view) => _showEnds(_append(view));
+  void add(ItemView view) => _insert(view).forEach(_showEnds);
 
   void addEarlier(List<ItemView> views) {
     final later = [..._spans];
@@ -106,6 +105,47 @@ class ChatLog([
     for (final turn in turns)
       if (turn.checkpoint) turn.number: turn,
   };
+
+  List<_Span> _insert(ItemView view) {
+    final at = _placeOf(view);
+    if (at == null) return [_append(view)];
+    final known = _spans.indexWhere((span) => span.turns.contains(view.turn));
+    final first = known < 0 ? at.span : min(known, at.span);
+    final last = max(known, at.span);
+    final views = [
+      for (final (index, span) in _spans.sublist(first, last + 1).indexed)
+        if (first + index == at.span) ...[
+          ...span.views.take(at.index),
+          view,
+          ...span.views.skip(at.index),
+        ] else
+          ...span.views,
+    ];
+    final later = _spans.sublist(last + 1);
+    _spans.length = first;
+    views.forEach(_append);
+    final placed = _spans.sublist(first);
+    _spans.addAll(later);
+    return placed;
+  }
+
+  ({int span, int index})? _placeOf(ItemView view) {
+    final place = view.place;
+    if (place == null) return null;
+    ({int span, int index})? later;
+    for (var span = _spans.length - 1; span >= 0; span--) {
+      final views = _spans[span].views;
+      for (var index = views.length - 1; index >= 0; index--) {
+        final other = views[index].place;
+        if (other == null) continue;
+        if (other <= place) {
+          return later == null ? null : (span: span, index: index + 1);
+        }
+        later = (span: span, index: index);
+      }
+    }
+    return later;
+  }
 
   _Span _append(ItemView view) {
     final known = _spans.lastIndexWhere(

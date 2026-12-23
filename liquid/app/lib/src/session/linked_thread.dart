@@ -60,7 +60,7 @@ class LinkedThread(
       _oldest = view.oldest ?? _oldest;
       shown.sessionTitle.value = view.title;
       shown._restore(view.snapshot);
-      earlier.value = view.earlier;
+      shown._settleEarlier(view.earlier);
       failure.value = null;
       read.value = true;
     } else if (frame.title case final title?) {
@@ -72,7 +72,7 @@ class LinkedThread(
     } else if (frame.event case final event?) {
       shown._apply(event);
     } else if (frame.earlier case final next?) {
-      earlier.value = next;
+      shown._settleEarlier(next);
     } else {
       failure.value = frame.failure;
     }
@@ -93,7 +93,7 @@ class LinkedThread(
     try {
       await source.linkedThreadEarlier(environment, thread);
     } on Object catch (_) {
-      earlier.value = BridgeEarlierTurns.failed;
+      state.thread._settleEarlier(.failed);
     }
   }
 

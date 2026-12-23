@@ -166,8 +166,11 @@ class CoreLibrary._() {
     return _answered(port);
   }
 
-  AgentSession session(int stage) =>
-      AgentSessionImpl.frbInternalSseDecode(.from(_session(stage)), 0);
+  AgentSession session(int stage) {
+    final opened = _session(stage);
+    if (opened == 0) throw StateError(utf8.decode(_receive(stage)!));
+    return AgentSessionImpl.frbInternalSseDecode(.from(opened), 0);
+  }
 
   Duration _passed = .zero;
 

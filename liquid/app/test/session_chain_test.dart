@@ -67,31 +67,30 @@ Future<void> _until(bool Function() done) async {
   }
 }
 
+Future<void> _within(Future<Object?> work) async {
+  var done = false;
+  unawaited(work.whenComplete(() => done = true));
+  await _until(() => done);
+}
+
 Future<ThreadSession> _open(_Stage stage) async {
   final client = stage.client();
   final state = SessionState(FakeAgentHost(session: client));
   await pumpEventQueue();
-  final opening = state.openThread(client.id, root: acmeRoot);
-  var open = false;
-  unawaited(opening.whenComplete(() => open = true));
-  await _until(() => open);
+  await _within(state.openThread(client.id, root: acmeRoot));
   return state.thread;
 }
 
-List<Object?> _shown(ThreadSession thread) {
-  final rows = thread.items.value.where((row) => row.turnEnd == null);
-  final turns = {for (final row in rows) row.turn}.toList()..sort();
-  return [
-    for (final turn in turns)
-      for (final row in rows.where((row) => row.turn == turn))
-        [
-          turn,
-          row.facts.value.target,
-          row.text.value,
-          row.outcome.value != null,
-        ],
-  ];
-}
+List<Object?> _shown(ThreadSession thread) => [
+  for (final row in thread.items.value)
+    if (row.turnEnd == null)
+      [
+        row.turn,
+        row.facts.value.target,
+        row.text.value,
+        row.outcome.value != null,
+      ],
+];
 
 void main() {
   test('two clients show what T3 holds, whatever happens during their '
@@ -105,8 +104,19 @@ void main() {
       for (var count = 0; count < 2; count++) {
         threads.add(await _open(stage));
       }
+      final finding = <ThreadSession>{};
+      for (final thread in threads) {
+        void readOn() {
+          if (thread.earlier.value == .more && finding.contains(thread)) {
+            unawaited(thread.loadEarlier());
+          }
+        }
+
+        thread.earlier.addListener(readOn);
+      }
       for (var round = 0; round < 8; round++) {
         stage.tell('hold');
+        var broken = false;
         for (var step = 0; step < 60; step++) {
           final some = dice.nextInt(1000);
           final thread = threads[some % 2];
@@ -121,7 +131,14 @@ void main() {
               stage.tell('read', some: some);
             case < 17:
               stage.tell('answer', some: some);
+            case 17 when some % 5 == 1:
+              finding.add(thread);
+              unawaited(thread.loadEarlier());
+            case 17 when some % 5 == 2:
+              broken = true;
+              stage.tell('break', some: some);
             case 17 when some % 5 == 0:
+              finding.remove(thread);
               unawaited(thread.dropEarlier());
             case 18 when some % 7 == 0:
               stage.tell('drop');
@@ -130,6 +147,13 @@ void main() {
           }
         }
         stage.tell('release');
+        if (broken) {
+          await _until(() {
+            stage.tell('look');
+            return stage.now['reconnected']! as bool;
+          });
+          stage.tell('drop');
+        }
         final reason = 'seed $seed, round $round';
         List<Object?> client(ThreadSession thread) => [
           thread.isWhole,
@@ -138,12 +162,12 @@ void main() {
         ];
         List<Object?> truth(ThreadSession thread) {
           stage.tell('send', some: 1 << 20);
-          final all = stage.now['shown']! as List;
-          final from = max<int>(
-            0,
-            all.length - max<int>(1, _shown(thread).length),
-          );
-          return [from == 0, all.sublist(from), stage.now['requests']];
+          final from = int.parse(thread.cursor ?? '0');
+          final shown = [
+            for (final [place as int, ...row] in stage.now['shown']! as List)
+              if (place >= from) row,
+          ];
+          return [thread.cursor == null, shown, stage.now['requests']];
         }
 
         bool differs() => threads.any(
@@ -159,6 +183,55 @@ void main() {
       }
       stage.stop();
     }
+  });
+
+  test('a page that fails during a reconnect or a reload leaves the Chat at '
+      'its newest turns and up to date', () async {
+    for (final way in ['reconnect', 'reload']) {
+      final folder = Directory.systemTemp.createTempSync('chain');
+      addTearDown(() => folder.deleteSync(recursive: true));
+      final stage = _Stage(folder, 5);
+      final thread = await _open(stage);
+      final window = _shown(thread).length;
+      await _within(thread.loadEarlier());
+      expect(_shown(thread).length, greaterThan(window));
+      stage.tell('hold');
+      if (way == 'reconnect') {
+        stage.tell('drop');
+      } else {
+        stage
+          ..tell('act', act: 1)
+          ..tell('send', some: 9);
+      }
+      await _until(() {
+        if (stage.now['waiting'] as int > 0) stage.tell('break');
+        stage.tell('look');
+        return _shown(thread).length <= window;
+      });
+      stage
+        ..tell('release')
+        ..tell('act')
+        ..tell('send', some: 9);
+      await _until(
+        () => _shown(thread).any((row) => (row! as List)[2] == 'ask 7'),
+      );
+      final shown = [
+        for (final [place as int, ...row] in stage.now['shown']! as List)
+          if (place >= int.parse(thread.cursor!)) row,
+      ];
+      expect(_shown(thread), shown, reason: way);
+      thread.leave();
+      stage.stop();
+    }
+  });
+
+  test('a stage that is not open says so', () {
+    final port = _core.newStage();
+    final isSaid = throwsA(
+      isA<StateError>().having((error) => error.message, 'message', 'no stage'),
+    );
+    expect(() => _core.session(port), isSaid);
+    expect(() => _core.stage(port, {'do': 'send'}), isSaid);
   });
 
   test('a page that is still being read when the earlier turns are dropped '

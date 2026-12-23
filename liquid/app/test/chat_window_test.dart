@@ -210,6 +210,34 @@ void main() {
     expect(chat.state.thread.items.value.first.turn, _turns - _page + 1);
   });
 
+  testWidgets('a link waits only for the page that holds its message while '
+      'find reads on, whatever becomes of the next', (tester) async {
+    for (final fails in [false, true]) {
+      final chat = await showLong(tester);
+      final first = chat.session.gates['earlier'] = Completer<void>();
+      await search(chat, 'Answer');
+      final message = _turns - _page - 5;
+      chat.state.messageAsked.value = (
+        thread: chat.state.thread.key,
+        message: 'm$message',
+      );
+      await tester.pump();
+      final next = chat.session.gates['earlier'] = Completer<void>();
+      if (fails) {
+        next
+          ..future.ignore()
+          ..completeError(StateError('Not now.'));
+      }
+      first.complete();
+      await tester.pump();
+      await turnPage(tester);
+      expect(reads(chat), 2);
+      expectSeen(tester, 'Message $message');
+      if (!fails) next.complete();
+      await tester.pumpAndSettle();
+    }
+  });
+
   testWidgets('leaving the thread ends what find reads', (tester) async {
     final chat = await showLong(tester);
     final left = chat.session;

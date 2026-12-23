@@ -47,15 +47,17 @@ extension ThreadEvents on ThreadSession {
   }
 
   ItemView _viewOf(BridgeTranscriptItem read) {
-    final view = _view(read.item, read.turn)..text.value = read.text;
+    final view = _view(read.item, read.turn, read.place)
+      ..text.value = read.text;
     if (read.item.ended) view.end(read.item);
     return view;
   }
 
-  ItemView _view(BridgeItem item, int turn) => ItemView(
+  ItemView _view(BridgeItem item, int turn, int? place) => ItemView(
     id: item.id,
     kind: item.kind,
     turn: turn,
+    place: place,
     routine: item.routine,
     messageId: item.messageId,
     warning: item.warning,
@@ -157,7 +159,7 @@ extension ThreadEvents on ThreadSession {
       case .turnAborted:
         unawaited(_turnEndRead());
       case .itemStarted:
-        final view = _view(event.item!, event.turn ?? 0);
+        final view = _view(event.item!, event.turn ?? 0, event.place);
         final known = _byId.containsKey(view.id);
         _byId[view.id] = view;
         if (known) {

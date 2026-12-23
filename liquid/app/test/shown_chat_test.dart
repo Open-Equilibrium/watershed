@@ -167,6 +167,34 @@ void main() {
     }
   });
 
+  test('a late item stands where a whole read has it', () {
+    final dice = Random(5);
+    List<int> ids(ChatLog log) => [for (final item in log.items) item.id];
+    final turns = [for (var turn = 1; turn <= 8; turn++) turnOf(turn)];
+    for (var round = 0; round < 300; round++) {
+      final views = [
+        for (var place = -3; place < 30; place++)
+          ItemView(
+            id: place + 4,
+            kind: .assistantMessage,
+            turn: max(1, place ~/ 4 - dice.nextInt(12) ~/ 9),
+            place: place < 0 ? null : place,
+          ),
+      ];
+      final late = [
+        for (final view in views.skip(3))
+          if (dice.nextInt(3) == 0) view,
+      ]..shuffle(dice);
+      final read = views.where((view) => !late.contains(view)).toList();
+      final log = ChatLog(read, turns);
+      late.forEach(log.add);
+      final whole = ids(ChatLog(views, turns));
+      expect(ids(log), whole, reason: 'round $round');
+      final again = ChatLog([...read, ...late], turns);
+      expect(ids(again), whole, reason: 'round $round');
+    }
+  });
+
   test('a window marks the last visit and places mentions only in what is '
       'read', () {
     final turns = [

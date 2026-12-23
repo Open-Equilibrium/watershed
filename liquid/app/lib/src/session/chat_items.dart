@@ -10,6 +10,7 @@ class ItemView({
   required final int id,
   required final BridgeItemKind kind,
   required final int turn,
+  final int? place,
   final BridgeTurn? turnEnd,
   final String? routine,
   var String? requestId,
