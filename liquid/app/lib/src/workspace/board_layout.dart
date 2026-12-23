@@ -4,57 +4,87 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../rust/api/database.dart';
+import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'agent_cell.dart';
 import 'agent_review.dart';
-import 'cell_values.dart';
+import 'board_card.dart';
+import 'board_column.dart';
 import 'card_layout.dart';
+import 'cell_values.dart';
 import 'joined_data.dart';
 import 'lookup.dart';
 import 'new_row_entry.dart';
-import 'row_page_mark.dart';
 import 'table_data.dart';
-import 'table_cells.dart';
 import 'table_groups.dart';
 import 'table_tabs.dart';
+import 'table_view_parts.dart' show touchFirst;
 import 'workspace_state.dart';
 
-const _columnWidth = 224.0;
 const _cardsShown = 50;
+const _cardsPerCell = 10;
+const _lanesShown = 20;
 
 class const BoardLayout({
   super.key,
   required super.data,
   required super.tab,
   required final BridgeField? group,
+  required final BridgeField? subGroup,
   required final String? search,
   required super.revision,
   required final VoidCallback onAddGroup,
+  required final ValueChanged<BridgeCell> onHide,
+  required final ValueChanged<BridgeCell> onFold,
+  required final void Function(BridgeCell group, int? rows) onLimit,
   required super.inputs,
   super.height,
 }) extends CardLayout {
   @override
   BridgeField? get field => group;
   @override
+  Set<String> get split => {?group?.id, ?subGroup?.id};
+  @override
   State<BoardLayout> createState() => _BoardLayoutState();
 }
 
-typedef _Column = ({BridgeGroup group, List<BridgeRow> rows});
+class const _Cell(
+  final BridgeGroup group,
+  final BridgeGroup? sub,
+  final int count,
+  final List<BridgeRow> rows,
+) {
+  RowGroup get at => (group: group.value, sub: sub?.value);
 
-typedef _Carried = ({BridgeRow row, BridgeCell from});
+  String get key => _keyOf(at);
+}
 
-Widget _scrolled(double? height, Widget child) =>
-    height == null ? child : SingleChildScrollView(child: child);
+String _keyOf(RowGroup at) =>
+    [groupKey(at.group), if (at.sub case final sub?) groupKey(sub)].join('/');
+
+typedef _Lane = ({BridgeGroup? sub, List<_Cell> cells});
+
+typedef _Shown = ({
+  BridgeField? split,
+  List<BridgeGroup> groups,
+  List<_Lane> lanes,
+  int left,
+  Map<String, int>? unsearched,
+});
+
+typedef _Carried = ({BridgeRow row, RowGroup from});
 
 class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
-  List<_Column>? _columns;
-  final _limits = <String, int>{};
+  _Shown? _shown;
+  final _more = <String, int>{};
+  int _most = _lanesShown;
   int _reads = 0;
   _Carried? _dragged;
   String? _focused;
   String? _entering;
+  final _entered = ValueNotifier<String?>(null);
+  final _across = ScrollController();
 
   @override
   void initState() {
@@ -63,142 +93,189 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
   }
 
   @override
+  void dispose() {
+    _entered.dispose();
+    _across.dispose();
+    super.dispose();
+  }
+
+  @override
   void didUpdateWidget(BoardLayout old) {
     super.didUpdateWidget(old);
     if (old.revision != widget.revision ||
         old.search != widget.search ||
         old.group?.id != widget.group?.id ||
+        old.subGroup?.id != widget.subGroup?.id ||
         !sameSetup(old.tab, widget.tab)) {
       unawaited(load());
     }
   }
 
-  String _key(BridgeCell value) =>
-      '${value.kind.name} ${value.text} ${value.checked}';
+  int get _page => widget.subGroup == null ? _cardsShown : _cardsPerCell;
+
+  Future<BridgeAnswer> _groups(int limit, {bool all = false}) {
+    final (data, tab, sub) = (widget.data, widget.tab, widget.subGroup);
+    return data.read(
+      query(
+        .groups,
+        block: data.block,
+        page: data.onPage,
+        view: data.view,
+        limit: limit,
+        field: widget.group!.id,
+        sorts: tab.sorts,
+        filters: tab.filters,
+        search: all ? null : widget.search,
+        groupUnit: groupUnitOf(tab),
+        sub: sub == null || all
+            ? null
+            : BridgeSubGrouping(
+                field: sub.id,
+                folded: tab.subFolded,
+                hidden: tab.folded,
+                most: _most,
+              ),
+      ),
+    );
+  }
+
+  _Cell _cell(
+    BridgeGroup group,
+    BridgeGroup? sub,
+    int count,
+    List<BridgeRow> rows,
+  ) {
+    final key = _keyOf((group: group.value, sub: sub?.value));
+    return .new(group, sub, count, rows.take(_more[key] ?? _page).toList());
+  }
+
+  _Lane _laneOf(BridgeSubGroup sub, List<BridgeGroup> groups) {
+    final held = {for (final cell in sub.cells) cell.at: cell};
+    return (
+      sub: sub.group,
+      cells: [
+        for (final (at, group) in groups.indexed)
+          _cell(
+            group,
+            sub.group,
+            held[at]?.count ?? 0,
+            held[at]?.rows ?? const [],
+          ),
+      ],
+    );
+  }
 
   @override
   Future<void> load() async {
     final group = widget.group;
     final read = ++_reads;
     if (group == null) {
-      setState(() => _columns = const []);
+      setState(() => _shown = null);
       return;
     }
-    final data = widget.data;
-    final tab = widget.tab;
+    final counts =
+        widget.search != null &&
+        widget.tab.limits.any((limit) => limit.field == group.id);
     try {
-      final answer = await data.read(
-        query(
-          .groups,
-          block: data.block,
-          page: data.onPage,
-          view: data.view,
-          limit: _limits.values.fold(_cardsShown, math.max),
-          field: group.id,
-          sorts: tab.sorts,
-          filters: tab.filters,
-          search: widget.search,
-          groupUnit: groupUnitOf(tab),
-        ),
-      );
-      final columns = [
-        for (final shown in answer.groups)
-          (
-            group: shown,
-            rows: shown.rows
-                .take(_limits[_key(shown.value)] ?? _cardsShown)
-                .toList(),
-          ),
-      ];
-      if (mounted && read == _reads) {
-        follow([answer]);
-        setState(() {
-          _columns = columns;
-          showAdded();
-        });
-      }
+      final answer = await _groups(_more.values.fold(_page, math.max));
+      final whole = counts ? await _groups(0, all: true) : null;
+      if (!mounted || read != _reads) return;
+      final groups = answer.groups;
+      final split = answer.subs.isEmpty ? null : widget.subGroup;
+      follow([answer]);
+      setState(() {
+        _shown = (
+          split: split,
+          groups: groups,
+          lanes: [
+            if (split != null)
+              for (final sub in answer.subs) _laneOf(sub, groups)
+            else
+              (
+                sub: null,
+                cells: [
+                  for (final group in groups)
+                    _cell(group, null, group.count, group.rows),
+                ],
+              ),
+          ],
+          left: split == null ? 0 : answer.count,
+          unsearched: whole == null
+              ? null
+              : {
+                  for (final group in whole.groups)
+                    groupKey(group.value): group.count,
+                },
+        );
+        showAdded();
+      });
     } on Object {
       return;
     }
   }
 
+  Iterable<_Cell> get _cells =>
+      _shown?.lanes.expand((lane) => lane.cells) ?? const [];
+
   @override
   bool shows(String id) =>
-      _columns?.any((column) => column.rows.any((row) => rowKey(row) == id)) ??
-      false;
+      _cells.any((cell) => cell.rows.any((row) => rowKey(row) == id));
 
-  String? _refusal(_Carried carried, _Column onto) =>
-      sameGroup(carried.from, onto.group.value)
-      ? null
-      : widget.data.refusal(
-          carried.row,
-          widget.group!,
-          onto.group.value,
-          from: carried.from,
-        );
+  bool get _repeats =>
+      (widget.group?.several ?? false) || (widget.subGroup?.several ?? false);
 
-  @override
-  String cardKey(BridgeRow row, [BridgeCell? group]) =>
-      group == null || !(widget.group?.several ?? false)
-      ? rowKey(row)
-      : '${_key(group)} ${rowKey(row)}';
+  String _cardKey(BridgeRow row, _Cell cell) =>
+      _repeats ? '${cell.key} ${rowKey(row)}' : rowKey(row);
 
   @override
   String? cardOf(String row) {
-    for (final column in _columns ?? const <_Column>[]) {
-      for (final shown in column.rows) {
-        if (rowKey(shown) == row) return cardKey(shown, column.group.value);
+    for (final cell in _cells) {
+      for (final shown in cell.rows) {
+        if (rowKey(shown) == row) return _cardKey(shown, cell);
       }
     }
     return null;
   }
 
-  void _dropped(_Carried carried, _Column onto, BridgeRow? before) {
-    final (:row, :from) = carried;
-    final group = widget.group!;
-    final same = sameGroup(from, onto.group.value);
-    if (joined case final joined?) {
-      _droppedInView(joined, carried, onto, before, same: same);
-      return;
+  List<Regrouping> _changes(_Carried carried, _Cell onto) => [
+    for (final (field, from, value) in [
+      (widget.group, carried.from.group, onto.at.group),
+      (widget.subGroup, carried.from.sub, onto.at.sub),
+    ])
+      if (field != null && from != null && value != null)
+        if (!sameGroup(from, value))
+          (field: field, value: value, from: field.several ? from : null),
+  ];
+
+  String? _refusal(_Carried carried, _Cell onto) =>
+      widget.data.refusalOf(carried.row, _changes(carried, onto));
+
+  bool _enters(_Carried carried, _Cell onto) =>
+      !sameGroup(carried.from.group, onto.group.value) &&
+      !(widget.group!.several &&
+          standsIn(
+            widget.data.groupIn(carried.row, widget.group!),
+            onto.group.value,
+          ));
+
+  bool _offered(_Carried carried, _Cell onto) {
+    final taken = _refusal(carried, onto) == null;
+    if (taken && _enters(carried, onto)) {
+      _entered.value = groupKey(onto.group.value);
     }
-    if (!same) {
-      if (_refusal(carried, onto) != null) return;
-      widget.data.regroup(row, group, onto.group.value, from: from).ignore();
-      return;
-    }
-    if (widget.tab.sorts.isNotEmpty || before == null || before.id == row.id) {
-      return;
-    }
-    final rows = [
-      for (final shown in onto.rows)
-        if (shown.id != row.id) shown,
-    ];
-    final at = rows.indexWhere((shown) => shown.id == before.id);
-    widget.data
-        .write(
-          widget.data.change(
-            .moveRow,
-            row: row.id,
-            after: at <= 0 ? null : rows[at - 1].id,
-          ),
-        )
-        .ignore();
+    return taken;
   }
 
-  void _droppedInView(
-    JoinedData joined,
-    _Carried carried,
-    _Column onto,
-    BridgeRow? before, {
-    required bool same,
-  }) {
-    final (:row, :from) = carried;
-    final (group, value, key) = (widget.group!, onto.group.value, rowKey(row));
-    if (!same && _refusal(carried, onto) != null) return;
+  void _dropped(_Carried carried, _Cell onto, BridgeRow? before) {
+    _entered.value = null;
+    final row = carried.row;
+    final changes = _changes(carried, onto);
+    if (widget.data.refusalOf(row, changes) != null) return;
+    final key = rowKey(row);
     final placed =
         widget.tab.sorts.isEmpty && before != null && rowKey(before) != key;
-    if (!placed) {
-      if (!same) joined.regroup(row, group, value, from: from).ignore();
+    if (!placed || joined == null && changes.isNotEmpty) {
+      widget.data.regroup(row, changes).ignore();
       return;
     }
     final rows = [
@@ -206,141 +283,61 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
         if (rowKey(shown) != key) shown,
     ];
     final at = rows.indexWhere((shown) => rowKey(shown) == rowKey(before));
-    joined
-        .move(
-          row,
-          after: at <= 0 ? null : rows[at - 1],
-          column: same ? null : group,
-          group: same ? null : value,
-          from: same ? null : from,
-        )
+    widget.data
+        .move(row, after: at <= 0 ? null : rows[at - 1], changes: changes)
         .ignore();
   }
 
-  Future<void> _add(_Column column) async {
-    final value = column.group.value;
+  Map<String, BridgeCell> _valuesOf(_Cell cell) => {
+    widget.group!.id: cell.at.group,
+    if ((widget.subGroup, cell.at.sub) case (final field?, final value?))
+      field.id: value,
+  };
+
+  void _add(_Cell cell) {
     if (joined != null) {
-      setState(() => _entering = _key(value));
+      setState(() => _entering = cell.key);
       return;
     }
-    return addRow(
-      value.kind == .empty || value.kind == .checkbox && !value.checked
-          ? null
-          : value,
+    unawaited(
+      addRow({
+        for (final MapEntry(:key, :value) in _valuesOf(cell).entries)
+          key: value.kind == .empty || value.kind == .checkbox && !value.checked
+              ? null
+              : value,
+      }),
     );
   }
 
-  List<String> _elsewhere(BridgeRow row, BridgeCell group) {
+  List<String> _elsewhere(BridgeRow row, _Cell cell) {
     final field = widget.group!;
     if (!field.several) return const [];
-    final held = heldValues(widget.data.groupIn(row, field));
+    final held = widget.data.groupIn(row, field);
+    final here = heldValues(cell.group.value);
+    final ids = heldValues(held).where((id) => !here.contains(id)).toSet();
     return [
-      for (final option in field.options)
-        if (option.id != group.text && held.contains(option.id))
-          titled(option.name),
+      if (field.kind == .link)
+        for (final id in ids) titled(heldName(field, held, id))
+      else
+        for (final option in field.options)
+          if (ids.contains(option.id)) titled(option.name),
     ];
   }
 
-  Widget _card(BridgeRow row, _Column column) {
-    final ws = context.ws;
+  Widget _card(BridgeRow row, _Cell cell, {required bool last}) {
     final data = widget.data;
-    final days = data.dayFormat;
-    final own = data.of(row);
-    final title = rowTitle(row, own.database);
-    final value = column.group.value;
-    final card = cardKey(row, value);
-    final carried = (row: row, from: value);
-    final elsewhere = _elsewhere(row, value);
-    final options = own.options;
-    final shownFields = [
-      for (final column in cardFields)
-        if (data.fieldIn(row, column) case final field?)
-          if (field.kind == .button ||
-              field.kind == .agent ||
-              cellOf(row, field.id) != null)
-            field,
-    ];
-    Widget face({bool lifted = false}) => Container(
-      width: _columnWidth - 2 * WsMetrics.space2,
-      padding: const .all(WsMetrics.space2),
-      decoration: BoxDecoration(
-        color: ws.surface,
-        border: .all(color: ws.border),
-        borderRadius: .circular(WsMetrics.radius),
-        boxShadow: lifted ? ws.shadow : null,
-      ),
-      child: Column(
-        crossAxisAlignment: .start,
-        mainAxisSize: .min,
-        children: [
-          Row(
-            crossAxisAlignment: .start,
-            children: [
-              Flexible(
-                child: Text(
-                  title,
-                  semanticsLabel: spokenTitle(row, title),
-                  maxLines: 2,
-                  overflow: .ellipsis,
-                  style: compactStyle(ws.text, WsMetrics.fwMedium),
-                ),
-              ),
-              if (row.page)
-                const Padding(
-                  padding: .only(left: WsMetrics.space1, top: 2),
-                  child: ExcludeSemantics(child: RowPageMark(size: 12)),
-                ),
-            ],
-          ),
-          for (final field in shownFields)
-            if (field.kind == .agent)
-              DefaultTextStyle.merge(
-                style: const TextStyle(fontSize: WsMetrics.fsSmall),
-                child: AgentCell(
-                  gap: const .only(top: WsMetrics.space1),
-                  state: data.views.state,
-                  table: own.block,
-                  row: row.id,
-                  title: title,
-                  worker: workerOn(row),
-                  onRemove: () =>
-                      unawaited(own.setCell(row.id, field.id, emptyValue)),
-                ),
-              )
-            else if (field.kind != .button)
-              Padding(
-                padding: const .only(top: WsMetrics.space1),
-                child: DefaultTextStyle.merge(
-                  style: TextStyle(fontSize: WsMetrics.fsSmall),
-                  child: CellView(
-                    cell: cellOf(row, field.id),
-                    kind: field.kind,
-                    options: options,
-                    numbers: data.numbers,
-                    days: days,
-                    wrap: true,
-                  ),
-                ),
-              ),
-          for (final field in shownFields)
-            if (field.kind == .button)
-              Align(
-                alignment: .centerLeft,
-                child: RowButton(
-                  gap: const .only(top: WsMetrics.space1),
-                  state: data.views.state,
-                  table: own.block,
-                  row: row,
-                  field: field,
-                ),
-              ),
-          if (joined case final joined? when joined.namesTables)
-            Padding(
-              padding: const .only(top: WsMetrics.space1),
-              child: TableChip(joined.nameOf(row.table)),
-            ),
-        ],
-      ),
+    final card = _cardKey(row, cell);
+    final carried = (row: row, from: cell.at);
+    final elsewhere = _elsewhere(row, cell);
+    Widget face({bool lifted = false}) => BoardCard(
+      data: data,
+      row: row,
+      fields: cardFields,
+      table: switch (joined) {
+        final joined? when joined.namesTables => joined.nameOf(row.table),
+        _ => null,
+      },
+      lifted: lifted,
     );
     Widget shown = GestureDetector(
       key: const Key('board card'),
@@ -367,11 +364,11 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
       shown = withPopover(row, shown, key: ValueKey('open $card'));
     }
     return Padding(
-      padding: const .only(bottom: WsMetrics.space2),
+      padding: .only(bottom: last ? 0 : WsMetrics.space2),
       child: DragTarget<_Carried>(
-        onWillAcceptWithDetails: (offered) =>
-            _refusal(offered.data, column) == null,
-        onAcceptWithDetails: (dropped) => _dropped(dropped.data, column, row),
+        onWillAcceptWithDetails: (offered) => _offered(offered.data, cell),
+        onLeave: (_) => _entered.value = null,
+        onAcceptWithDetails: (dropped) => _dropped(dropped.data, cell, row),
         builder: (context, offered, _) => Column(
           mainAxisSize: .min,
           children: [
@@ -379,7 +376,7 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
               Container(
                 height: 2,
                 margin: const .only(bottom: WsMetrics.space1),
-                color: ws.accent,
+                color: context.ws.accent,
               ),
             Draggable<_Carried>(
               data: carried,
@@ -402,123 +399,299 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
     );
   }
 
-  bool get _refuses => joined != null || widget.group!.several;
+  bool get _refuses => joined != null || _repeats;
 
-  double _strength(String? refused) => refused == null ? 1 : 0.45;
+  Widget _stepping(String? refused, Widget child) => _refuses
+      ? Opacity(opacity: refused == null ? 1 : 0.45, child: child)
+      : child;
 
-  Widget _foot(JoinedData joined, _Column column) {
-    final offered = joined.offered({
-      ...JoinedData.wanted(widget.tab.filters),
-      widget.group!.id: [column.group.value],
-    });
-    if (_entering == _key(column.group.value) && offered.isNotEmpty) {
-      return NewRowEntry(
-        data: joined,
-        offered: offered,
-        filters: widget.tab.filters,
-        onClose: () => setState(() => _entering = null),
+  Widget _new(_Cell cell) {
+    if (joined case final joined?) {
+      final offered = joined.offered({
+        ...JoinedData.wanted(widget.tab.filters),
+        for (final MapEntry(:key, :value) in _valuesOf(cell).entries)
+          key: [value],
+      });
+      if (_entering == cell.key && offered.isNotEmpty) {
+        return NewRowEntry(
+          data: joined,
+          offered: offered,
+          filters: widget.tab.filters,
+          onClose: () => setState(() => _entering = null),
+        );
+      }
+      return _newButton(
+        offered.isEmpty ? null : () => _add(cell),
+        NewRowButton(data: joined, offered: offered.keys),
       );
     }
-    return InkWell(
-      borderRadius: .circular(WsMetrics.radius),
-      onTap: offered.isEmpty ? null : () => unawaited(_add(column)),
-      child: SizedBox(
-        height: 28,
-        child: NewRowButton(data: joined, offered: offered.keys),
+    final ws = context.ws;
+    return _newButton(
+      () => _add(cell),
+      Row(
+        children: [
+          Icon(LucideIcons.plus, size: 14, color: ws.textFaint),
+          const SizedBox(width: WsMetrics.space2),
+          Text('New', style: compactStyle(ws.textFaint)),
+        ],
       ),
     );
   }
 
-  Widget _column(_Column column, double? height) {
+  Widget _newButton(VoidCallback? onTap, Widget label) => InkWell(
+    borderRadius: .circular(WsMetrics.radius),
+    onTap: onTap,
+    child: SizedBox(height: 28, child: label),
+  );
+
+  Widget _moreCards(_Cell cell) => TextButton(
+    onPressed: () {
+      _more[cell.key] = (_more[cell.key] ?? _page) + _page;
+      unawaited(load());
+    },
+    child: Text(
+      '${widget.data.numbers.format(cell.count - cell.rows.length)} more',
+    ),
+  );
+
+  Widget _refused(String refused) => Padding(
+    padding: const .symmetric(vertical: WsMetrics.space1),
+    child: Text(refused, style: smallStyle(context.ws.textMuted)),
+  );
+
+  String? _refusedNow(_Cell cell) => switch (_dragged) {
+    final dragged? => _refusal(dragged, cell),
+    null => null,
+  };
+
+  List<Widget> _cards(_Cell cell, String? refused, {bool lane = false}) => [
+    for (final row in cell.rows)
+      _stepping(
+        refused,
+        _card(row, cell, last: lane && identical(row, cell.rows.last)),
+      ),
+    if (cell.count > cell.rows.length) _moreCards(cell),
+  ];
+
+  Widget _head(BridgeGroup group) {
+    final field = widget.group!;
+    return ColumnHead(
+      key: ValueKey('head ${groupKey(group.value)}'),
+      data: widget.data,
+      field: field,
+      unit: groupUnitOf(widget.tab),
+      group: group,
+      counted: switch (_shown?.unsearched) {
+        final counts? => counts[groupKey(group.value)] ?? 0,
+        null => group.count,
+      },
+      limit: limitOf(widget.tab, field.id, group.value),
+      entered: _entered,
+      onHide: () => widget.onHide(group.value),
+      onLimit: (rows) => widget.onLimit(group.value, rows),
+    );
+  }
+
+  Widget _target(_Cell cell, Widget Function(bool over) shown) =>
+      DragTarget<_Carried>(
+        onWillAcceptWithDetails: (offered) => _offered(offered.data, cell),
+        onLeave: (_) => _entered.value = null,
+        onAcceptWithDetails: (dropped) => _dropped(dropped.data, cell, null),
+        builder: (context, offered, _) => shown(offered.isNotEmpty),
+      );
+
+  Widget _column(_Cell cell) {
     final ws = context.ws;
-    final group = widget.group!;
-    final data = widget.data;
-    final more = column.group.count - column.rows.length;
-    final refused = switch (_dragged) {
-      final dragged? => _refusal(dragged, column),
-      null => null,
-    };
-    Widget stepping(Widget child) =>
-        _refuses ? Opacity(opacity: _strength(refused), child: child) : child;
-    return DragTarget<_Carried>(
-      onWillAcceptWithDetails: (offered) =>
-          _refusal(offered.data, column) == null,
-      onAcceptWithDetails: (dropped) => _dropped(dropped.data, column, null),
-      builder: (context, offered, _) => Container(
+    final height = widget.height;
+    final refused = _refusedNow(cell);
+    final content = Column(
+      crossAxisAlignment: .start,
+      mainAxisSize: .min,
+      children: [
+        _stepping(
+          refused,
+          SizedBox(
+            key: const Key('column header'),
+            height: 28,
+            child: _head(cell.group),
+          ),
+        ),
+        const SizedBox(height: WsMetrics.space1),
+        ..._cards(cell, refused),
+        refused == null ? _new(cell) : _refused(refused),
+      ],
+    );
+    return _target(
+      cell,
+      (over) => Container(
         key: const Key('board column'),
-        width: _columnWidth,
+        width: boardColumnWidth,
         height: height,
         margin: const .only(right: WsMetrics.space2),
         padding: const .all(WsMetrics.space2),
-        decoration: roundedBox(
-          offered.isNotEmpty ? ws.accentSubtle : ws.subtle,
-        ),
-        child: _scrolled(
-          height,
-          Column(
-            crossAxisAlignment: .start,
+        decoration: roundedBox(over ? ws.accentSubtle : ws.subtle),
+        child: height == null ? content : SingleChildScrollView(child: content),
+      ),
+    );
+  }
+
+  Widget _laneCell(_Cell cell) {
+    final refused = _refusedNow(cell);
+    return _LaneCell(
+      shows:
+          cell.rows.isEmpty ||
+          touchFirst ||
+          refused != null ||
+          _entering == cell.key,
+      foot: refused == null ? _new(cell) : _refused(refused),
+      children: _cards(cell, refused, lane: true),
+    );
+  }
+
+  Widget _stuck(Widget child) => ListenableBuilder(
+    listenable: _across,
+    builder: (context, child) => Padding(
+      padding: .only(left: _across.hasClients ? _across.offset : 0),
+      child: child,
+    ),
+    child: child,
+  );
+
+  Widget _laneHead(BridgeField field, BridgeGroup sub) {
+    final ws = context.ws;
+    final shut = folds(widget.tab.subFolded, sub.value);
+    return Semantics(
+      button: true,
+      expanded: !shut,
+      child: InkWell(
+        key: const Key('lane header'),
+        borderRadius: .circular(WsMetrics.radius),
+        onTap: () => widget.onFold(sub.value),
+        child: SizedBox(
+          height: 32,
+          child: Row(
             mainAxisSize: .min,
             children: [
-              stepping(
-                SizedBox(
-                  key: const Key('column header'),
-                  height: 28,
-                  child: Row(
-                    children: [
-                      Flexible(
-                        child: GroupLabel(
-                          field: group,
-                          value: column.group.value,
-                          days: data.dayFormat,
-                          numbers: data.numbers,
-                          unit: groupUnitOf(widget.tab),
-                        ),
-                      ),
-                      const SizedBox(width: WsMetrics.space2),
-                      Text(
-                        data.numbers.format(column.group.count),
-                        style: compactStyle(ws.textFaint),
-                      ),
-                    ],
-                  ),
+              Icon(
+                shut ? LucideIcons.chevronRight : LucideIcons.chevronDown,
+                size: 14,
+                color: ws.textFaint,
+              ),
+              const SizedBox(width: WsMetrics.space3),
+              Flexible(
+                child: GroupLabel(
+                  field: field,
+                  value: sub.value,
+                  days: widget.data.dayFormat,
+                  numbers: widget.data.numbers,
+                  unit: groupUnitOf(widget.tab),
+                  weight: WsMetrics.fwMedium,
                 ),
               ),
-              const SizedBox(height: WsMetrics.space1),
-              for (final row in column.rows) stepping(_card(row, column)),
-              if (more > 0)
-                TextButton(
-                  onPressed: () {
-                    final key = _key(column.group.value);
-                    _limits[key] = (_limits[key] ?? _cardsShown) + _cardsShown;
-                    unawaited(load());
-                  },
-                  child: Text('${data.numbers.format(more)} more'),
-                ),
-              if (refused != null)
-                Padding(
-                  padding: const .symmetric(vertical: WsMetrics.space1),
-                  child: Text(refused, style: smallStyle(ws.textMuted)),
-                )
-              else if (joined case final joined?)
-                _foot(joined, column)
-              else
-                InkWell(
-                  borderRadius: .circular(WsMetrics.radius),
-                  onTap: () => unawaited(_add(column)),
-                  child: SizedBox(
-                    height: 28,
-                    child: Row(
-                      children: [
-                        Icon(LucideIcons.plus, size: 14, color: ws.textFaint),
-                        const SizedBox(width: WsMetrics.space2),
-                        Text('New', style: compactStyle(ws.textFaint)),
-                      ],
-                    ),
-                  ),
-                ),
+              const SizedBox(width: WsMetrics.space3),
+              Text(
+                widget.data.numbers.format(sub.count),
+                style: compactStyle(ws.textFaint),
+              ),
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _lane(BridgeField split, _Lane lane) {
+    final ws = context.ws;
+    final cells = _visible(lane.cells, (cell) => cell.group);
+    return Column(
+      key: const Key('board lane'),
+      crossAxisAlignment: .start,
+      mainAxisSize: .min,
+      children: [
+        _stuck(_laneHead(split, lane.sub!)),
+        if (!folds(widget.tab.subFolded, lane.sub!.value))
+          Stack(
+            children: [
+              Positioned.fill(
+                child: Row(
+                  crossAxisAlignment: .stretch,
+                  children: [
+                    for (final cell in cells)
+                      _target(
+                        cell,
+                        (over) => Container(
+                          key: const Key('board cell'),
+                          width: boardColumnWidth,
+                          margin: const .only(right: WsMetrics.space2),
+                          decoration: roundedBox(
+                            over ? ws.accentSubtle : ws.subtle,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              Row(
+                crossAxisAlignment: .start,
+                children: [for (final cell in cells) _laneCell(cell)],
+              ),
+            ],
+          ),
+      ],
+    );
+  }
+
+  List<T> _visible<T>(List<T> of, BridgeGroup Function(T) group) => [
+    for (final each in of)
+      if (!folds(widget.tab.folded, group(each).value)) each,
+  ];
+
+  Widget _lanes(BridgeField split, _Shown shown) {
+    final ws = context.ws;
+    final groups = _visible(shown.groups, (group) => group);
+    final lanes = Column(
+      crossAxisAlignment: .start,
+      mainAxisSize: .min,
+      children: [
+        for (final lane in shown.lanes) _lane(split, lane),
+        if (shown.left > 0)
+          _stuck(
+            TextButton(
+              onPressed: () {
+                _most += _lanesShown;
+                unawaited(load());
+              },
+              child: Text('${widget.data.numbers.format(shown.left)} more'),
+            ),
+          ),
+      ],
+    );
+    return SizedBox(
+      width: math.max(1, groups.length) * (boardColumnWidth + WsMetrics.space2),
+      height: widget.height,
+      child: Column(
+        crossAxisAlignment: .start,
+        mainAxisSize: .min,
+        children: [
+          Row(
+            children: [
+              for (final group in groups)
+                Container(
+                  key: const Key('column header'),
+                  width: boardColumnWidth,
+                  height: 34,
+                  margin: const .only(right: WsMetrics.space2),
+                  padding: const .symmetric(horizontal: WsMetrics.space3),
+                  decoration: roundedBox(ws.subtle),
+                  child: _head(group),
+                ),
+            ],
+          ),
+          if (widget.height == null)
+            lanes
+          else
+            Expanded(child: SingleChildScrollView(child: lanes)),
+        ],
       ),
     );
   }
@@ -534,15 +707,35 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
         widget.onAddGroup,
       );
     }
-    final columns = _columns;
-    if (columns == null) return const SizedBox(height: 120);
+    final shown = _shown;
+    if (shown == null) return const SizedBox(height: 120);
+    final hidden = [
+      for (final group in shown.groups)
+        if (folds(widget.tab.folded, group.value)) group,
+    ];
     final board = SingleChildScrollView(
       key: const Key('board columns'),
+      controller: _across,
       scrollDirection: .horizontal,
       child: Row(
         crossAxisAlignment: .start,
         children: [
-          for (final column in columns) _column(column, widget.height),
+          if (shown.split case final split?)
+            _lanes(split, shown)
+          else
+            for (final cell in _visible(
+              shown.lanes.expand((lane) => lane.cells).toList(),
+              (cell) => cell.group,
+            ))
+              _column(cell),
+          if (hidden.isNotEmpty)
+            HiddenColumns(
+              data: widget.data,
+              field: widget.group!,
+              unit: groupUnitOf(widget.tab),
+              groups: hidden,
+              onShow: widget.onHide,
+            ),
         ],
       ),
     );
@@ -554,9 +747,7 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
         Padding(
           padding: const .only(bottom: WsMetrics.space2),
           child: Text(
-            spreadText(widget.data.numbers, [
-              for (final column in columns) column.group,
-            ]),
+            spreadText(widget.data.numbers, shown.groups),
             key: const Key('board rows'),
             style: compactStyle(context.ws.textFaint),
           ),
@@ -565,4 +756,46 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
       ],
     );
   }
+}
+
+class const _LaneCell({
+  required final bool shows,
+  required final Widget foot,
+  required final List<Widget> children,
+}) extends StatefulWidget {
+  @override
+  State<_LaneCell> createState() => _LaneCellState();
+}
+
+class _LaneCellState() extends State<_LaneCell> {
+  bool _hovered = false;
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) => MouseRegion(
+    opaque: false,
+    onEnter: (_) => setState(() => _hovered = true),
+    onExit: (_) => setState(() => _hovered = false),
+    child: Container(
+      width: boardColumnWidth,
+      margin: const .only(right: WsMetrics.space2),
+      padding: const .all(WsMetrics.space2),
+      child: Column(
+        crossAxisAlignment: .start,
+        mainAxisSize: .min,
+        children: [
+          ...widget.children,
+          Focus(
+            canRequestFocus: false,
+            skipTraversal: true,
+            onFocusChange: (focused) => setState(() => _focused = focused),
+            child: Opacity(
+              opacity: widget.shows || _hovered || _focused ? 1 : 0,
+              child: widget.foot,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }

@@ -690,7 +690,7 @@ extension _FakeQueries on FakeWorkspace {
       for (final row in rows[query.block] ?? const <BridgeRow>[])
         if ((query.row == null || row.id == query.row) &&
             query.filters.every((filter) => passes(row, filter)) &&
-            (query.within == null || passes(row, query.within!)) &&
+            query.within.every((filter) => passes(row, filter)) &&
             (search.isEmpty || found(row)))
           row,
     ];

@@ -37,8 +37,12 @@ List<Object?>? _parts(Object? of) => switch (of) {
     of.cards,
     of.sorts,
     of.filters,
-    if (of.group != null) of.folded,
+    if (of.group != null || of.layout == .board) of.folded,
+    of.subGroup,
+    if (of.subGroup != null) of.subFolded,
+    of.limits,
   ],
+  BridgeGroupLimit() => [of.field, of.value, of.rows],
   BridgeFilter() => [of.field, of.matches, of.value, of.until],
   BridgeCell() => [
     (of.kind, of.text, of.number, of.checked, of.worker),
