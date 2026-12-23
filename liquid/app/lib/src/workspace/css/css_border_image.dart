@@ -184,7 +184,11 @@ bool paintBorderImage(Canvas canvas, AppInk ink, CssStyle style, Rect rect) {
         target.height,
         tile.height,
       );
-      if (h.count * v.count > 1) {
+      final cropped =
+          h.count * v.count > 1 ||
+          h.size > target.width ||
+          v.size > target.height;
+      if (cropped) {
         canvas
           ..save()
           ..clipRect(target);
@@ -202,7 +206,7 @@ bool paintBorderImage(Canvas canvas, AppInk ink, CssStyle style, Rect rect) {
           );
         }
       }
-      if (h.count * v.count > 1) canvas.restore();
+      if (cropped) canvas.restore();
     }
   }
   return true;
