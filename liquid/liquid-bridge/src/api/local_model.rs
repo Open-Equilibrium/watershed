@@ -1,9 +1,6 @@
 use std::sync::Arc;
 
-use liquid_core::{
-    Answer, Ask, AskState, Asking, BlockId, Changed, Error, LocalModel, ModelFailure, ModelState,
-    RowId, Trial,
-};
+use liquid_core::{Changed, Decided, LocalModel, ModelFailure, ModelState, Trial, Work};
 
 use super::automation::{BridgeFill, BridgeRan};
 use super::database::BridgeFieldCell;
@@ -12,7 +9,7 @@ use super::workspace::BridgeResourceKind;
 use crate::given::given;
 use crate::message::message;
 use crate::mirror::Mirror;
-use crate::state::{Inner, locked};
+use crate::state::locked;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeModelStage {
@@ -72,6 +69,7 @@ pub struct BridgeWaiting {
     pub row: String,
     pub title: String,
     pub confirmed: bool,
+    pub failed: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -95,23 +93,19 @@ pub struct BridgeTried {
     pub reason: Option<String>,
 }
 
+#[flutter_rust_bridge::frb]
 #[derive(Debug, Clone, PartialEq)]
 pub struct BridgeHeldRow {
     pub row: String,
     pub at: i64,
     pub checked: bool,
+    #[frb(default = true)]
+    pub readable: bool,
     pub cells: Vec<BridgeFieldCell>,
 }
 
 pub(crate) fn built_in_model() -> Option<Arc<dyn LocalModel>> {
     None
-}
-
-enum Work {
-    Idle,
-    Ran(Box<BridgeRan>),
-    Check(BlockId, RowId, Ask),
-    Fill(String, Ask),
 }
 
 impl BridgeModelTurn {
@@ -242,75 +236,43 @@ impl LiquidWorkspace {
 
     pub fn work_on_next(&self) -> Result<BridgeModelTurn, String> {
         let model = self.ready_model();
-        match self.next_work(model.is_some())? {
-            Work::Idle => Ok(BridgeModelTurn::of(BridgeModelTurnKind::Idle)),
-            Work::Ran(ran) => Ok(BridgeModelTurn::done(vec![*ran])),
-            Work::Check(table, row, ask) => self.decided(&ask, |inner, answers| {
-                let checked = inner.workspace.checked(&table, &row, &ask, answers);
-                let Some(applied) = checked? else {
-                    return Ok(Vec::new());
-                };
-                inner
-                    .settle(Ok(applied))
-                    .map(|applied| applied.ran.mirror())
-            }),
-            Work::Fill(id, ask) => self.decided(&ask, |inner, answers| {
-                match inner.workspace.answer(&id, answers)? {
-                    Asking::Ran(ran) => inner.settle(Ok(*ran)).map(|ran| vec![ran.mirror()]),
-                    Asking::Ask(_) | Asking::Gone => Ok(Vec::new()),
-                }
-            }),
-        }
-    }
-
-    fn next_work(&self, ready: bool) -> Result<Work, String> {
-        let mut inner = self.writable().map_err(message)?;
-        if ready {
-            let unchecked = inner.workspace.unchecked_rows().map_err(message)?;
-            for (table, row) in unchecked {
-                let ask = inner.workspace.check_ask(&table, &row).map_err(message)?;
-                if let Some(ask) = ask {
-                    return Ok(Work::Check(table, row, ask));
-                }
-            }
-        }
-        for waiting in inner.workspace.asks().map_err(message)? {
-            let due = match waiting.state {
-                AskState::Over => true,
-                AskState::Ready => ready,
-                AskState::Unconfirmed => false,
-            };
-            if !due {
-                continue;
-            }
-            match inner.workspace.ask(&waiting.id).map_err(message)? {
-                Asking::Ask(ask) => return Ok(Work::Fill(waiting.id, ask)),
-                Asking::Ran(ran) => {
+        let work = {
+            let mut inner = self.writable().map_err(message)?;
+            let work = inner.workspace.next_work(model.is_some());
+            match work.map_err(message)? {
+                Work::Idle => return Ok(BridgeModelTurn::of(BridgeModelTurnKind::Idle)),
+                Work::Ran(ran) => {
                     let ran = inner.settle(Ok(*ran)).map_err(message)?;
-                    return Ok(Work::Ran(Box::new(ran.mirror())));
+                    return Ok(BridgeModelTurn::done(vec![ran.mirror()]));
                 }
-                Asking::Gone => {}
+                Work::Decide(task, ask) => (task, ask),
             }
-        }
-        Ok(Work::Idle)
-    }
-
-    fn decided(
-        &self,
-        ask: &Ask,
-        write: impl FnOnce(&mut Inner, &[Answer]) -> Result<Vec<BridgeRan>, Error>,
-    ) -> Result<BridgeModelTurn, String> {
-        let Some(model) = self.ready_model() else {
+        };
+        let (task, ask) = work;
+        let Some(model) = model else {
             return Ok(BridgeModelTurn::of(BridgeModelTurnKind::Idle));
         };
-        let answers = match model.decide(ask) {
-            Ok(answers) => answers,
+        let given = model.decide(&ask);
+        let mut inner = self.writable().map_err(message)?;
+        let decided = match given {
+            Ok(answers) => inner.workspace.decided(&task, &ask, &answers),
+            Err(ModelFailure::Stopped(reason)) => inner.workspace.undecided(&task, &reason),
             Err(failure) => return Ok(BridgeModelTurn::failed(failure)),
         };
-        let mut inner = self.writable().map_err(message)?;
-        Ok(match write(&mut inner, &answers) {
-            Ok(ran) => BridgeModelTurn::done(ran),
-            Err(error) => BridgeModelTurn::failed(ModelFailure::Stopped(message(error))),
+        Ok(match decided.map_err(message)? {
+            Decided::Nothing => BridgeModelTurn::done(Vec::new()),
+            Decided::Ran(ran) => {
+                let ran = inner.settle(Ok(*ran)).map_err(message)?;
+                BridgeModelTurn::done(vec![ran.mirror()])
+            }
+            Decided::Checked(applied) => {
+                let applied = inner.settle(Ok(*applied)).map_err(message)?;
+                BridgeModelTurn::done(applied.ran.mirror())
+            }
+            Decided::Failed(reason) => {
+                inner.notify(&[Changed::Asks]);
+                BridgeModelTurn::failed(ModelFailure::Stopped(reason))
+            }
         })
     }
 
@@ -339,7 +301,7 @@ impl LiquidWorkspace {
         };
         let mut trial = Trial::default();
         let tried = model.decide(&ask).and_then(|answers| {
-            let added = trial.add(&own, &answers);
+            let added = trial.add(&ask, &own, &answers);
             added.map_err(|error| ModelFailure::Stopped(message(error)))
         });
         Ok(match tried {

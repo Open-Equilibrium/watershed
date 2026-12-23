@@ -21,6 +21,7 @@ struct FakeModel {
     failure: Mutex<Option<ModelFailure>>,
     watchers: Mutex<Vec<Watcher>>,
     canceled: Mutex<bool>,
+    sure: Mutex<u8>,
 }
 
 impl FakeModel {
@@ -30,6 +31,7 @@ impl FakeModel {
             failure: Mutex::default(),
             watchers: Mutex::default(),
             canceled: Mutex::default(),
+            sure: Mutex::new(90),
         })
     }
 
@@ -92,12 +94,13 @@ impl LocalModel for FakeModel {
         if let Some(failure) = self.failure.lock().unwrap().clone() {
             return Err(failure);
         }
+        let sure = *self.sure.lock().unwrap();
         let first = ask.row.iter().any(|(_, text)| text.contains("urgent"));
         let answers = ask.questions.iter().map(|question| {
             let mut percents = vec![0; question.options.len()];
             let (chosen, other) = if first { (0, 1) } else { (1, 0) };
-            percents[chosen] = 90;
-            percents[other] = 10;
+            percents[chosen] = sure;
+            percents[other] = 100 - sure;
             Answer {
                 percents,
                 unsure: None,
@@ -302,7 +305,7 @@ fn a_row_waits_for_the_model_and_gets_its_value_with_the_mark() {
         chances,
         [(Some(d.high.clone()), 90), (Some(d.low.clone()), 10)]
     );
-    assert_eq!(asks.lock().unwrap().len(), 2);
+    assert_eq!(asks.lock().unwrap().len(), 3);
     assert_eq!(
         d.space.work_on_next().unwrap().kind,
         BridgeModelTurnKind::Idle
@@ -316,7 +319,9 @@ fn the_rows_that_were_empty_before_are_filled_on_request() {
     let automation = d.automation();
     assert_eq!(d.space.rows_to_fill(automation.clone()), Ok(2));
     assert_eq!(d.space.fill_empty_rows(automation), Ok(2));
-    while d.space.work_on_next().unwrap().kind == BridgeModelTurnKind::Done {}
+    let turns = [(); 3].map(|()| d.space.work_on_next().unwrap().kind);
+    let done = BridgeModelTurnKind::Done;
+    assert_eq!(turns, [done, done, BridgeModelTurnKind::Idle]);
     assert_eq!(
         rows.map(|row| d.chosen(&row)),
         [Some(d.high.clone()), Some(d.low.clone())]
@@ -393,6 +398,29 @@ fn the_try_counts_a_sorted_row_for_each_limit_and_writes_nothing() {
     };
     assert_eq!(counts(&right), [(1, 0); 3]);
     assert_eq!(counts(&wrong), [(1, 1); 3]);
+    *d.model.sure.lock().unwrap() = 70;
+    assert_eq!(counts(&right), [(1, 0), (1, 0), (0, 0)]);
+    assert_eq!(counts(&wrong), [(1, 1), (1, 1), (0, 0)]);
     assert_eq!(d.chosen(&wrong), Some(d.low.clone()));
     assert_eq!(d.row(&wrong).marks, []);
+}
+
+#[test]
+fn a_row_the_model_fails_on_is_shown_as_failed_and_tried_again_on_request() {
+    let d = Desk::new("failing", ModelState::Ready);
+    d.automation();
+    let row = d.ticket("urgent");
+    d.confirm();
+    let stopped = ModelFailure::Stopped("out of memory".into());
+    d.model.fail(Some(stopped));
+    let turns = [(); 4].map(|()| d.space.work_on_next().unwrap().kind);
+    let failed = BridgeModelTurnKind::Stopped;
+    assert_eq!(turns, [failed, failed, failed, BridgeModelTurnKind::Idle]);
+    let waiting = d.space.asks().unwrap().remove(0);
+    assert_eq!(waiting.failed.as_deref(), Some("out of memory"));
+    d.model.fail(None);
+    d.confirm();
+    assert_eq!(d.space.asks().unwrap()[0].failed, None);
+    d.space.work_on_next().unwrap();
+    assert_eq!(d.chosen(&row), Some(d.high.clone()));
 }

@@ -12,11 +12,15 @@ mirrors! {
     (waiting: Waiting) -> BridgeWaiting {
         id, automation, name, table, row, title,
         confirmed: waiting.state != AskState::Unconfirmed,
+        failed: match waiting.state {
+            AskState::Failed(reason) => Some(reason),
+            _ => None,
+        },
     }
     (row: OpenRow) -> BridgeOpenRow { automation, table, row, needs }
     (count: TrialCount) -> BridgeTrialCount { filled, wrong }
     (held: HeldRow) -> BridgeHeldRow {
-        row, at,
+        row, at, readable,
         checked: held.state == OutsideState::Held,
         cells: held
             .cells
