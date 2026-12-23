@@ -440,6 +440,8 @@ extension _FakeQueries on FakeWorkspace {
               ),
     ],
     computed: row.computed,
+    marks: row.marks,
+    outside: row.outside,
     page: rowWritten(row.id),
   );
 

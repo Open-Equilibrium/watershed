@@ -10,6 +10,7 @@ BridgeStep _onlyIf(BridgeStep step, List<BridgeFilter> onlyIf) => BridgeStep(
   template: step.template,
   area: step.area,
   parent: step.parent,
+  row: step.row,
   assign: step.assign,
   fill: step.fill,
   onlyIf: onlyIf,
