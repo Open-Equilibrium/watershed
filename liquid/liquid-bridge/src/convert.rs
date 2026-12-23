@@ -1,13 +1,14 @@
 use meta_harness_core::{
-    AgentEvent, Attached, Automation, ChatItem, ChecksState, Context, FileAsset, GitStatus, Group,
-    GuideRun, GuideStop, HostResources, ItemDetail, ItemKind, ItemStatus, Lineage, LineageRow,
-    LocalServer, ModelChoice, OptionValue, Pace, PendingRequest, Placement, ProjectScript,
-    Provider, PullRequestCheck, PullRequestDetail, PullRequestFile, PullRequestState,
-    PullRequestSummary, Question, QueuedMessage, QueuedSource, Relation, Repository, Request,
-    ReviewGuideState, ReviewThread, RunStatus, ScheduleKind, Signals, Snapshot, Statistics,
-    StepStatus, SubagentAsk, SubagentRow, SubagentState, ThreadChange, ThreadComment, ThreadEvent,
-    ThreadPullRequest, ThreadState, ThreadSummary, TimelineEvent, Turn, TurnDiff, TurnStatus,
-    Undoable, Usage, UsageLimits, visible, visible_lines, visible_name,
+    AgentEvent, Attached, Automation, ChatItem, ChecksState, Context, DiffFile, DiffSource,
+    FileAsset, FilePatch, GitStatus, Group, GuideRun, GuideStop, HostResources, ItemDetail,
+    ItemKind, ItemStatus, Lineage, LineageRow, LocalServer, ModelChoice, OptionValue, Pace,
+    PendingRequest, Placement, ProjectScript, Provider, PullRequestCheck, PullRequestDetail,
+    PullRequestFile, PullRequestState, PullRequestSummary, Question, QueuedMessage, QueuedSource,
+    Relation, Repository, Request, ReviewGuideState, ReviewThread, RunStatus, ScheduleKind,
+    Signals, Snapshot, Statistics, StepStatus, SubagentAsk, SubagentRow, SubagentState,
+    ThreadChange, ThreadComment, ThreadEvent, ThreadPullRequest, ThreadState, ThreadSummary,
+    TimelineEvent, Turn, TurnDiff, TurnStatus, Undoable, Usage, UsageLimits, visible,
+    visible_lines, visible_name,
 };
 
 use crate::api::details::{
@@ -17,10 +18,11 @@ use crate::api::details::{
     BridgeSubagentAsk, BridgeSubagentState, BridgeUsageLimits, BridgeUsageWindow,
 };
 use crate::api::events::{
-    BridgeApproval, BridgeApprovalOption, BridgeChangeStatus, BridgeDiffSection, BridgeEvent,
-    BridgeEventKind, BridgeFileChange, BridgeHtmlRender, BridgeItem, BridgeItemKind, BridgeOpening,
-    BridgeQuestion, BridgeRenderHeight, BridgeRequest, BridgeSecretField, BridgeSecretRequest,
-    BridgeSteer, BridgeStepStatus, BridgeTaskStep, BridgeUsage,
+    BridgeApproval, BridgeApprovalOption, BridgeChangeStatus, BridgeDiffKind, BridgeDiffSection,
+    BridgeDiffSource, BridgeEvent, BridgeEventKind, BridgeFileChange, BridgeFilePatch,
+    BridgeHtmlRender, BridgeItem, BridgeItemKind, BridgeMcpSignIn, BridgeOpening, BridgeQuestion,
+    BridgeRenderHeight, BridgeRequest, BridgeSecretField, BridgeSecretRequest, BridgeSteer,
+    BridgeStepStatus, BridgeTaskStep, BridgeTurnDiff, BridgeUsage,
 };
 use crate::api::files::BridgeFileAsset;
 use crate::api::git::{
@@ -41,7 +43,7 @@ use crate::api::thread::{
 };
 use crate::mirror::Mirror;
 
-fn int(value: impl TryInto<i64>) -> i64 {
+pub(crate) fn int(value: impl TryInto<i64>) -> i64 {
     value.try_into().unwrap_or(i64::MAX)
 }
 
@@ -56,6 +58,9 @@ pub(crate) fn event(kind: BridgeEventKind, sequence: i64) -> BridgeEvent {
         request: None,
         request_id: None,
         activity: None,
+        turns: Vec::new(),
+        turn_order: None,
+        snapshot: None,
     }
 }
 
@@ -160,7 +165,18 @@ fn item(
             ItemDetail::Message { message_id } => Some(message_id.clone()),
             _ => None,
         },
-        warning: matches!(detail, ItemDetail::Notice { warning: true }),
+        warning: matches!(detail, ItemDetail::Notice { warning: true, .. }),
+        mcp_sign_in: match detail {
+            ItemDetail::Notice {
+                sign_in: Some(sign_in),
+                ..
+            } => Some(BridgeMcpSignIn {
+                server: visible_name(&sign_in.server),
+                requested: sign_in.requested,
+                at_ms: sign_in.at_ms.map(int),
+            }),
+            _ => None,
+        },
         steer: match detail {
             ItemDetail::Steer { waiting, promoted } => Some(BridgeSteer {
                 waiting: *waiting,
@@ -314,7 +330,16 @@ impl From<ThreadEvent> for BridgeEvent {
             AgentEvent::TurnAborted { turn, .. } => {
                 with(BridgeEventKind::TurnAborted, Some(turn.0))
             }
-            AgentEvent::TurnsChanged => with(BridgeEventKind::TurnsChanged, None),
+            AgentEvent::TurnsChanged { turns, order } => BridgeEvent {
+                turns: turns.into_iter().map(self::turn).collect(),
+                turn_order: order.map(|order| {
+                    order
+                        .into_iter()
+                        .map(|turn| u32::try_from(turn).unwrap_or(u32::MAX))
+                        .collect()
+                }),
+                ..with(BridgeEventKind::TurnsChanged, None)
+            },
             AgentEvent::ThreadChanged => with(BridgeEventKind::ThreadChanged, None),
             AgentEvent::ActivityChanged { activity } => BridgeEvent {
                 activity: Some((*activity).mirror()),
@@ -444,7 +469,7 @@ pub(crate) fn turn(turn: Turn) -> BridgeTurn {
         prompt: turn.prompt,
         started_ms: turn.started_ms.map(int),
         ended_ms: turn.ended_ms.map(int),
-        files: int(turn.files.len()),
+        files: int(turn.files),
         added: int(turn.added),
         removed: int(turn.removed),
         checkpoint: turn.checkpoint,
@@ -790,6 +815,7 @@ pub(crate) fn git_status(status: GitStatus) -> BridgeGitStatus {
             .map(|f| BridgeFileChange {
                 shown: visible_name(&f.path),
                 path: f.path,
+                previous_path: None,
                 status: BridgeChangeStatus::Modified,
                 added: int(f.added),
                 removed: int(f.removed),
@@ -1054,89 +1080,64 @@ fn pull_request_check(check: PullRequestCheck) -> BridgePullRequestCheck {
     }
 }
 
-pub(crate) fn diff_files(diff: &str) -> Vec<(BridgeFileChange, String)> {
-    let starts: Vec<usize> = diff
-        .match_indices("diff --git ")
-        .map(|(at, _)| at)
-        .filter(|&at| at == 0 || diff.as_bytes()[at - 1] == b'\n')
-        .collect();
-    starts
-        .iter()
-        .enumerate()
-        .map(|(index, &start)| {
-            let end = starts.get(index + 1).copied().unwrap_or(diff.len());
-            let patch = &diff[start..end];
-            let section = &patch["diff --git ".len()..];
-            let header = section.lines().next().unwrap_or_default();
-            let path = path_of(header, section);
-            let status = if section.contains("\nnew file mode") {
-                BridgeChangeStatus::Added
-            } else if section.contains("\ndeleted file mode") {
-                BridgeChangeStatus::Deleted
-            } else if section.contains("\nrename from ") {
-                BridgeChangeStatus::Renamed
-            } else {
-                BridgeChangeStatus::Modified
-            };
-            let lines = section.lines().skip_while(|l| !l.starts_with("@@"));
-            let (mut added, mut removed) = (0, 0);
-            for line in lines {
-                if line.starts_with('+') {
-                    added += 1;
-                } else if line.starts_with('-') {
-                    removed += 1;
-                }
-            }
-            (
-                BridgeFileChange {
-                    shown: visible_name(&path),
-                    path,
-                    status,
-                    added,
-                    removed,
-                },
-                visible_lines(patch),
-            )
-        })
-        .collect()
+pub(crate) fn file_change(file: DiffFile) -> BridgeFileChange {
+    BridgeFileChange {
+        shown: visible_name(&file.path),
+        path: file.path,
+        previous_path: file.previous_path,
+        status: file.change.mirror(),
+        added: int(file.added),
+        removed: int(file.removed),
+    }
 }
 
-pub(crate) fn diff_sections(diff: TurnDiff) -> Vec<(BridgeDiffSection, Vec<String>)> {
-    let own = BridgeDiffSection {
-        repository_path: None,
-        name: String::new(),
-        folder: String::new(),
-        files: Vec::new(),
-    };
-    let others = diff.repositories.into_iter().map(|repository| {
-        let folder = match repository.relative_path.as_str() {
-            "." => String::new(),
-            folder => folder.to_owned(),
-        };
-        let section = BridgeDiffSection {
-            repository_path: Some(repository.repository_path),
-            name: visible_name(&repository.name),
-            folder,
-            files: Vec::new(),
-        };
-        (section, repository.diff)
-    });
-    std::iter::once((own, diff.diff))
-        .chain(others)
-        .filter_map(|(mut section, diff)| {
-            let mut patches = Vec::new();
-            for (mut file, patch) in diff_files(&diff) {
-                if !section.folder.is_empty() {
-                    file.path = format!("{}/{}", section.folder, file.path);
-                    file.shown = visible_name(&file.path);
-                }
-                section.files.push(file);
-                patches.push(patch);
-            }
-            section.folder = visible_name(&section.folder);
-            (!section.files.is_empty()).then_some((section, patches))
-        })
-        .collect()
+pub(crate) fn asked_file(file: BridgeFileChange) -> DiffFile {
+    let count = |lines: i64| u32::try_from(lines).unwrap_or_default();
+    DiffFile {
+        path: file.path,
+        previous_path: file.previous_path,
+        change: file.status.mirror(),
+        added: count(file.added),
+        removed: count(file.removed),
+    }
+}
+
+pub(crate) fn diff_source(source: BridgeDiffSource) -> Result<DiffSource, String> {
+    Ok(match source.kind {
+        BridgeDiffKind::WorkingTree => DiffSource::WorkingTree,
+        BridgeDiffKind::Branch => DiffSource::Branch {
+            base: source.reference,
+            merge_base: source.merge_base,
+        },
+        BridgeDiffKind::Commit => DiffSource::Commit(
+            source
+                .reference
+                .ok_or_else(|| "Name the commit to show.".to_owned())?,
+        ),
+    })
+}
+
+pub(crate) fn turn_diff(diff: TurnDiff) -> BridgeTurnDiff {
+    BridgeTurnDiff {
+        sections: diff
+            .sections
+            .into_iter()
+            .map(|section| BridgeDiffSection {
+                repository_path: section.repository_path,
+                name: visible_name(&section.name),
+                folder: visible_name(&section.folder),
+                files: section.files.into_iter().map(file_change).collect(),
+            })
+            .collect(),
+        incomplete: diff.incomplete,
+    }
+}
+
+pub(crate) fn file_patch(patch: FilePatch) -> BridgeFilePatch {
+    BridgeFilePatch {
+        text: visible_lines(&patch.text),
+        cut: patch.cut,
+    }
 }
 
 pub(crate) fn local_servers(servers: Vec<LocalServer>) -> Vec<BridgeLocalServer> {
@@ -1329,69 +1330,4 @@ pub(crate) fn host_resources(load: HostResources) -> BridgeHostResources {
         disk_free_bytes: load.disk_free_bytes.map(int),
         disk_total_bytes: load.disk_total_bytes.map(int),
     }
-}
-
-fn path_of(header: &str, section: &str) -> String {
-    let moved = section.lines().find_map(|l| {
-        l.strip_prefix("rename to ")
-            .or_else(|| l.strip_prefix("copy to "))
-    });
-    if let Some(to) = moved {
-        return unquote(to).map_or_else(|| to.to_owned(), |(path, _)| path);
-    }
-    let second = match unquote(header) {
-        Some((_, rest)) => rest.strip_prefix(' '),
-        None => header.find('"').and_then(|at| header.get(at..)),
-    };
-    if let Some(second) = second {
-        let decoded = unquote(second).map_or_else(|| second.to_owned(), |(path, _)| path);
-        return decoded.strip_prefix("b/").unwrap_or(&decoded).to_owned();
-    }
-    let half = header.len().saturating_sub(1) / 2;
-    match (header.get(..half), header.get(half + 1..)) {
-        (Some(a), Some(b)) if a.strip_prefix("a/") == b.strip_prefix("b/") => {
-            b.get(2..).unwrap_or_default().to_owned()
-        }
-        _ => header
-            .rsplit_once(" b/")
-            .map(|(_, b)| b.to_owned())
-            .unwrap_or_default(),
-    }
-}
-
-fn unquote(text: &str) -> Option<(String, &str)> {
-    let body = text.strip_prefix('"')?.as_bytes();
-    let mut decoded = Vec::with_capacity(body.len());
-    let mut index = 0;
-    while let Some(&byte) = body.get(index) {
-        index += 1;
-        match byte {
-            b'"' => {
-                let rest = &text[index + 1..];
-                return Some((String::from_utf8_lossy(&decoded).into_owned(), rest));
-            }
-            b'\\' => {
-                let escaped = *body.get(index)?;
-                index += 1;
-                decoded.push(match escaped {
-                    b'a' => 0x07,
-                    b'b' => 0x08,
-                    b'f' => 0x0c,
-                    b'n' => b'\n',
-                    b'r' => b'\r',
-                    b't' => b'\t',
-                    b'v' => 0x0b,
-                    b'"' | b'\\' => escaped,
-                    b'0'..=b'3' => {
-                        let digits = body.get(index - 1..index + 2)?;
-                        index += 2;
-                        u8::from_str_radix(std::str::from_utf8(digits).ok()?, 8).ok()?
-                    }
-                    _ => return None,
-                });
-            }
-            _ => decoded.push(byte),
-        }
-    }
-    None
 }

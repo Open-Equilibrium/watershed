@@ -11,6 +11,10 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+# Lets a test replica skip waiting for the disk.
+test-unsynced = []
+
 [dependencies]
 flate2.workspace = true
 liquid-core.workspace = true

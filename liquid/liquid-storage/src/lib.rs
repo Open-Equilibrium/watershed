@@ -162,6 +162,14 @@ impl Sqlite {
         done
     }
 
+    #[cfg(feature = "test-unsynced")]
+    pub fn unsynced(self) -> Result<Self, Error> {
+        self.connection
+            .execute_batch("PRAGMA synchronous = OFF;")
+            .map_err(failed)?;
+        Ok(self)
+    }
+
     pub fn snapshot(source: &Path, key: &[u8; 32], target: &Path) -> Result<(), Error> {
         let db = Connection::open_with_flags(source, OpenFlags::SQLITE_OPEN_READ_ONLY)
             .map_err(failed)?;
@@ -386,7 +394,7 @@ fn action_of(db: &Connection, id: &ActionId) -> Result<Option<Action>, Error> {
     Ok(record.and_then(|record| serde_json::from_str(&record).ok()))
 }
 
-const PAGES_A_STEP: i64 = 256;
+const PAGES_A_STEP: i64 = 128;
 
 const MOST_REWRITTEN: i64 = 16 * 1024;
 

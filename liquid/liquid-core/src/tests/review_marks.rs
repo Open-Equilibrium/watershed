@@ -110,7 +110,7 @@ fn review_marks_stay_what_computing_them_from_all_changes_gives() {
     let mut marked = 0;
     for seed in 0..12 {
         let mut wander = Wander::new(seed);
-        for _ in 0..150 {
+        for _ in 0..200 {
             wander.step();
             for page in wander.known.pages.clone() {
                 let marks = wander.here.review_marks(&page);

@@ -162,7 +162,7 @@ fn a_tidied_workspace_takes_less_space() {
     assert!(packed >= 1_024, "{packed}");
     assert!(bytes < 200 * packed, "{bytes} bytes for {packed} Actions");
     let given_back = (before - after) / 4_096;
-    let expected = 2 * (1 + 1_500 / 256 + given_back / 256 + 2);
+    let expected = 2 * (1 + 1_500 / 128 + given_back / 128 + 2);
     assert!(
         steps <= expected,
         "{steps} steps to give back {given_back} pages"

@@ -3,6 +3,7 @@ import 'dart:typed_data' show BytesBuilder;
 
 import 'package:flutter/foundation.dart';
 
+import '../pasted_keys/pasted_keys.dart';
 import '../random_hex.dart';
 import '../rust/api/private_text.dart';
 import '../rust/api/session.dart';
@@ -14,12 +15,16 @@ typedef StashedFile = ({String name, bool image, Uint8List bytes});
 class StashedPrompt({
   required final int stashedMs,
   required final String prompt,
+  String? environment,
   final List<StashedFile> files = const [],
   final AssistantCitation? reply,
   final List<BridgeReviewComment> reviews = const [],
   final List<PageAnnotation> annotations = const [],
   final List<BridgeThreadReference> threads = const [],
 }) {
+  this : environment = securedKeysIn(prompt).isEmpty ? null : environment;
+
+  final String? environment;
   Iterable<Uint8List> get _contents => [
     for (final file in files) file.bytes,
     for (final entry in annotations) ?entry.screenshot,
@@ -39,6 +44,7 @@ class StashedPrompt({
       jsonEncode({
         'stashedMs': stashedMs,
         'prompt': prompt,
+        'environment': ?environment,
         'files': [
           for (final file in files)
             {'name': file.name, 'image': file.image, 'size': file.bytes.length},
@@ -98,6 +104,10 @@ class StashedPrompt({
         return StashedPrompt(
           stashedMs: stashedMs,
           prompt: prompt,
+          environment: switch (head['environment']) {
+            final String environment => environment,
+            _ => null,
+          },
           files: files,
           reply: switch (head['reply']) {
             final String link => assistantCitationsIn(

@@ -27,10 +27,16 @@ pub enum Operation {
     Revert {
         reverted: Vec<ActionId>,
         kind: RevertKind,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        copied: Vec<Copied>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        passed: Vec<ActionId>,
     },
     Restore {
         page: PageId,
         to: ActionId,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        copied: Vec<Copied>,
     },
     Purge {
         target: Purge,
@@ -57,6 +63,14 @@ pub enum Operation {
     Keep {
         kept: Vec<ActionId>,
     },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Copied {
+    pub(crate) document: Document,
+    pub(crate) from: (u64, String),
+    pub(crate) made: (u64, String),
+    pub(crate) count: u64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

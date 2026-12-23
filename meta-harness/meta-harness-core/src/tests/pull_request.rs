@@ -954,16 +954,28 @@ fn a_thread_lists_its_pull_requests_newest_first_without_the_dismissed_ones() {
     let snapshot = json!({"state": "open", "title": "Add it", "headBranch": "two",
         "baseBranch": "one", "isDraft": true, "updatedAt": "2026-12-02", "syncedAt": "2026-12-03",
         "author": {"login": "ann"}, "additions": 3, "deletions": 0, "checksState": "passing"});
+    let mut watched = link(1, "manual", "2026-12-01T00:00:00Z", Value::Null);
+    watched["watch"] = json!({"passed": false});
     let thread = json!({"pullRequests": [
-        link(1, "manual", "2026-12-01T00:00:00Z", Value::Null),
+        watched,
         link(2, "stack-dismissed", "2026-12-04T00:00:00Z", Value::Null),
         link(3, "agent", "2026-12-02T00:00:00Z", snapshot)]});
     let links = links_of(&thread);
     let shown: Vec<_> = links
         .iter()
-        .map(|link| (link.key.number, link.source.as_str(), link.read))
+        .map(|link| {
+            (
+                link.key.number,
+                link.source.as_str(),
+                link.read,
+                link.watching,
+            )
+        })
         .collect();
-    assert_eq!(shown, [(3, "agent", true), (1, "manual", false)]);
+    assert_eq!(
+        shown,
+        [(3, "agent", true, false), (1, "manual", false, true)]
+    );
     let pull = &links[0].pull_request;
     assert_eq!(
         (

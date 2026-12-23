@@ -4,7 +4,7 @@ use liquid_channel::{Failure, ROWS_DEFAULT, ROWS_MAX};
 use serde_json::{Value, json};
 
 use crate::agent::Gate;
-use crate::cli::{Answer, Call, answer, missing, pick, usage};
+use crate::cli::{Answer, Call, answer, missing, pick, sorting, usage};
 use crate::database::{self, Database, Field};
 use crate::database_query::{Filter, GroupUnit, Match, RowQuery, Sort};
 use crate::role::Scope;
@@ -16,7 +16,7 @@ use crate::{
     TableEntry, Workspace,
 };
 
-fn cell_of(field: &Field, text: &str) -> Result<Cell, Failure> {
+pub(crate) fn cell_of(field: &Field, text: &str) -> Result<Cell, Failure> {
     let wrong = || {
         Failure::new(
             "bad_value",
@@ -40,13 +40,16 @@ fn cell_of(field: &Field, text: &str) -> Result<Cell, Failure> {
                 .ok_or_else(wrong)?;
             Cell::Select(option.id.clone())
         }
-        _ => {
-            return Err(Failure::new(
-                "unsupported",
-                format!("The field {} cannot be set from the CLI.", field.name),
-            ));
-        }
+        FieldKind::Id => Cell::Number(field.typed_number(text).ok_or_else(wrong)? as f64),
+        _ => return Err(unsettable(field)),
     })
+}
+
+fn unsettable(field: &Field) -> Failure {
+    Failure::new(
+        "unsupported",
+        format!("The field {} cannot be set from the CLI.", field.name),
+    )
 }
 
 fn row_json(table: &BlockId, database: &Database, row: &Row, hidden: &[FieldId]) -> Value {
@@ -99,6 +102,9 @@ fn assigned<'a>(
         Some(hidden) => readable_field(database, hidden, name)?,
         None => field_named(database, name)?,
     };
+    if hidden.is_none() && field.kind == FieldKind::Id {
+        return Err(unsettable(field));
+    }
     Ok((field, cell_of(field, value)?))
 }
 
@@ -109,12 +115,17 @@ fn set_cells(database: &Database, call: &Call) -> Result<Vec<(FieldId, Cell)>, F
         .collect()
 }
 
-fn row_id(call: &Call) -> Result<RowId, Failure> {
-    RowId::parse(call.required("row")?)
-        .ok_or_else(|| Failure::new("not_found", "No row with that id."))
-}
-
 impl<S: Store> Workspace<S> {
+    fn row_id(&mut self, call: &Call, table: &BlockId) -> Result<RowId, Failure> {
+        let given = call.required("row")?;
+        if let Some(row) = RowId::parse(given) {
+            return Ok(row);
+        }
+        let named = self.rows_named(table, given)?.into_iter();
+        let found = named.map(|row| (row, given.to_owned())).collect();
+        pick(given, "row", found)
+    }
+
     pub(crate) fn readable_tables(&mut self, call: &Call) -> Result<Vec<TableEntry>, Failure> {
         let mut found = Vec::new();
         for table in self.tables()? {
@@ -174,6 +185,9 @@ impl<S: Store> Workspace<S> {
                             .collect::<Vec<_>>()
                     );
                 }
+                if !field.prefix.is_empty() {
+                    value["prefix"] = json!(field.prefix);
+                }
                 if !field.formula.is_empty() {
                     value["formula"] = json!(field.formula);
                 }
@@ -183,7 +197,8 @@ impl<S: Store> Workspace<S> {
         let mut views = Vec::new();
         let mut seen: HashSet<PageId> = HashSet::new();
         let mut pages: Vec<PageId> = Vec::new();
-        for (page, _) in self.table_views(&table)? {
+        let joined = self.joined_views(&table)?;
+        for (page, _) in self.table_views(&table)?.into_iter().chain(joined) {
             if seen.insert(page.clone()) && self.readable_page(call, &page)? {
                 pages.push(page);
             }
@@ -191,7 +206,7 @@ impl<S: Store> Workspace<S> {
         for page in pages {
             let shown = Document::Page(page.clone());
             for view in self.visiting(shown, |w| w.views(&page, 0, usize::MAX))? {
-                if view.block != table {
+                if !view.tables().contains(&table) {
                     continue;
                 }
                 let tabs: Vec<Value> = view
@@ -199,12 +214,19 @@ impl<S: Store> Workspace<S> {
                     .iter()
                     .map(|tab| json!({"name": tab.setup.name, "layout": tab.setup.layout.key()}))
                     .collect();
-                views.push(json!({
+                let mut listed = json!({
                     "id": view.id.to_string(),
                     "page": page.to_string(),
                     "title": view.title,
                     "tabs": tabs,
-                }));
+                });
+                if view.joined.is_some() {
+                    let plan = self.joined_plan(call.permission, &page, &view.id)?;
+                    let names = plan.shown.tables.iter().map(|table| table.name.as_str());
+                    listed["tables"] = names.collect();
+                    listed["incomplete"] = json!(plan.shown.incomplete);
+                }
+                views.push(listed);
             }
         }
         Ok(json!({
@@ -238,10 +260,10 @@ impl<S: Store> Workspace<S> {
         }
         let mut sorts = Vec::new();
         for spec in call.strings("sort")? {
-            let (name, order) = spec.split_once(':').unwrap_or((spec, ""));
+            let (name, descending) = sorting(spec)?;
             sorts.push(Sort {
                 field: readable_field(&database, &hidden, name)?.id.clone(),
-                descending: order == "desc",
+                descending,
             });
         }
         let query = RowQuery {
@@ -292,7 +314,7 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn row_set(&mut self, call: &mut Call) -> Answer {
         let (block, database) = self.table_named(call)?;
-        let row = row_id(call)?;
+        let row = self.row_id(call, &block)?;
         let cells = set_cells(&database, call)?;
         if cells.is_empty() {
             return Ok(Value::Null);
@@ -303,7 +325,7 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn row_rm(&mut self, call: &mut Call) -> Answer {
         let block = self.table_id(call)?;
-        let row = row_id(call)?;
+        let row = self.row_id(call, &block)?;
         Ok(answer(
             &self.write_as(call, Mutation::RemoveRow { block, row })?,
         ))

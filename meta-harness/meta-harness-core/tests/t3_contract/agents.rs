@@ -1,10 +1,26 @@
 use super::*;
 
-async fn change_at(host: &remote::Host, key: &str, index: usize) -> AgentChange {
-    settle("the agent's change is noticed", async || {
-        host.agent_changes(key).await.unwrap().get(index).cloned()
-    })
-    .await
+async fn change_at(
+    host: &remote::Host,
+    thread: &remote::Thread,
+    key: &str,
+    index: usize,
+) -> AgentChange {
+    let noticed = tokio::time::timeout(Duration::from_secs(60), async {
+        loop {
+            if let Some(change) = host.agent_changes(key).await.unwrap().get(index) {
+                return change.clone();
+            }
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
+    });
+    if let Ok(change) = noticed.await {
+        return change;
+    }
+    let wait = Duration::from_secs(5);
+    let changes = tokio::time::timeout(wait, host.agent_changes(key)).await;
+    let turns = tokio::time::timeout(wait, thread.turns()).await;
+    panic!("change {index} is not noticed within a minute: {changes:?}, {turns:?}")
 }
 
 pub(super) async fn rollover(service: Service, host: &remote::Host, home: &Path) {
@@ -144,7 +160,7 @@ pub(super) async fn chat(host: &remote::Host) {
 
     thread.run_automation_now(&routine.id).await.unwrap();
     wait(&thread, completed(2)).await;
-    let held = change_at(host, &key, 2).await;
+    let held = change_at(host, &thread, &key, 2).await;
     assert_eq!(held.kind, AgentChangeKind::Instructions);
     assert!(held.held, "a change from a routine waits for approval");
     assert_eq!(
@@ -176,7 +192,7 @@ pub(super) async fn chat(host: &remote::Host) {
     )
     .await;
     thread.stop().await.unwrap();
-    let aborted = change_at(host, &key, 3).await;
+    let aborted = change_at(host, &thread, &key, 3).await;
     assert!(aborted.held, "a routine run that was stopped is held too");
     assert_eq!(
         host.agent_instructions(&key).await.unwrap(),
@@ -386,7 +402,7 @@ async fn edited_during_a_routine_run(host: &remote::Host, thread: &remote::Threa
     );
 
     thread.stop().await.unwrap();
-    let held = change_at(host, "news-bot", before).await;
+    let held = change_at(host, thread, "news-bot", before).await;
     assert_eq!(held.kind, AgentChangeKind::RoutineChanged);
     assert!(held.held, "the agent's own change still waits for approval");
     let kept = live().await;
@@ -478,7 +494,7 @@ async fn tasks(host: &remote::Host, thread: &remote::Thread) {
     let gone = host.change_task(&added.id, TaskChange::RunNow).await;
     assert_eq!(gone.unwrap_err(), "This scheduled task no longer exists.");
     tell(thread, "reinstruct").await;
-    change_at(host, "news-bot", before + 1).await;
+    change_at(host, thread, "news-bot", before + 1).await;
     let changes = host.agent_changes("news-bot").await.unwrap();
     let kinds: Vec<_> = changes[before..].iter().map(|change| change.kind).collect();
     assert_eq!(

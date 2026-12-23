@@ -1,12 +1,14 @@
+use std::sync::Arc;
+
 use crate::api::ThreadCall;
 use serde_json::{Value, json};
-use tokio::sync::mpsc;
 use tokio_tungstenite::tungstenite::Message;
 
 use super::fake_t3::{Fake, chunk, fail, ok};
 use super::within;
+use crate::backlog::Receiver;
 use crate::event::{AgentEvent, ItemDetail, ItemKind, ItemStatus, RequestId};
-use crate::thread::{Thread, ThreadEvent};
+use crate::thread::{Leaving, Resumed, StreamPoint, Thread, ThreadEvent};
 use crate::{ModelChoice, Permissions};
 
 pub(super) const SUBSCRIBE: &str = "orchestration.subscribeThread";
@@ -39,11 +41,8 @@ pub(super) fn run(id: &str, ordinal: u64, status: &str, message: &str) -> Value 
 }
 
 pub(super) async fn attach(fake: &Fake) -> Thread {
-    attach_as(fake.client().await, "thread-1").await
-}
-
-async fn attach_as(client: crate::t3::Client, id: &str) -> Thread {
-    Thread::follow(client, id.to_owned(), "/repo".to_owned())
+    let client = fake.client().await;
+    Thread::follow(client, "thread-1".to_owned(), "/repo".to_owned())
         .await
         .unwrap()
 }
@@ -74,7 +73,7 @@ pub(super) fn event(sequence: u64, kind: &str, payload: Value) -> Value {
 
 pub(super) async fn until_sequence(
     fake: &Fake,
-    events: &mut mpsc::Receiver<ThreadEvent>,
+    events: &mut Receiver<ThreadEvent>,
     sequence: u64,
 ) -> Vec<AgentEvent> {
     fake.push(
@@ -97,6 +96,29 @@ pub(super) async fn until_sequence(
     }
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_viewer_that_does_not_read_is_cut_off_and_starts_again_from_the_current_state() {
+    let item = |text: &str| {
+        json!({"id": "a", "runId": "r", "type": "assistant_message",
+        "status": "running", "ordinal": 1, "text": text})
+    };
+    let (fake, thread) = follow(projection(json!({"turnItems": [item("")]})), 1).await;
+    let (_, mut slow) = thread.subscribe();
+    let (_, mut quick) = thread.subscribe();
+    let mut text = String::new();
+    for at in 1..=4 {
+        text += &"x".repeat(3 * 1024 * 1024);
+        fake.push(
+            SUBSCRIBE,
+            vec![event(2 * at, "turn-item.updated", item(&text))],
+        );
+        until_sequence(&fake, &mut quick, 2 * at + 1).await;
+    }
+    assert!(slow.recv().await.is_none(), "what waited is dropped");
+    let (now, _) = thread.subscribe();
+    assert_eq!(now.transcript[0].text.len(), text.len());
+}
+
 pub(super) fn command(fake: &Fake) -> Value {
     let mut command = fake.payloads(COMMAND).pop().expect("a command was sent");
     for id in ["commandId", "messageId"] {
@@ -105,38 +127,135 @@ pub(super) fn command(fake: &Fake) -> Value {
     command
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn a_client_keeps_the_threads_it_watches_and_only_the_last_few_it_left() {
-    let snapshot =
-        json!({"kind": "snapshot", "snapshotSequence": 1, "projection": projection(json!({}))});
-    let fake = Fake::start(move |tag, _, id| match tag {
-        SUBSCRIBE => vec![chunk(id, vec![snapshot.clone()])],
-        _ => vec![ok(id, json!({}))],
-    })
-    .await;
-    let client = fake.client().await;
-    let mut threads = Vec::new();
-    let mut watched = Vec::new();
-    let mut left = String::new();
-    for n in 0..12 {
-        let thread = attach_as(client.clone(), &format!("thread-{n}")).await;
-        match n {
-            1 => watched.push(thread.subscribe().1),
-            2 => {
-                left = fake.request_id(SUBSCRIBE);
-                drop(thread.subscribe());
-            }
-            _ => {}
-        }
-        crate::service::keep(&mut threads, thread);
+fn missed(resumed: Resumed) -> (Vec<ThreadEvent>, StreamPoint) {
+    match resumed {
+        Resumed::Missed { events, point } => (events, point),
+        Resumed::Snapshot(snapshot) => panic!("{snapshot:?} instead of the missed events"),
     }
-    let kept: Vec<&str> = threads.iter().map(|(id, _)| id.as_str()).collect();
-    assert_eq!(kept, ["thread-1", "thread-9", "thread-10", "thread-11"]);
-    within(
-        "the end of the thread that was left",
-        fake.interrupted(&left),
-    )
-    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_client_that_comes_back_gets_what_it_missed_and_nothing_else() {
+    let written: Vec<_> = (0..200)
+        .map(|n| {
+            let mut item = written(&format!("old-{n}"), "assistant_message", &"x".repeat(1_000));
+            item["status"] = json!("completed");
+            item
+        })
+        .collect();
+    let runs = json!([run("r", 1, "running", "m")]);
+    let (fake, thread) = follow(projection(json!({"runs": runs, "turnItems": written})), 0).await;
+    let _watching = thread.watch(Leaving::default(), Arc::default());
+    let (snapshot, mut events) = thread.subscribe();
+    let mut point = snapshot.point.clone().expect("a stream has a point");
+    let reply = |sequence, text: &str| {
+        event(
+            sequence,
+            "turn-item.updated",
+            self::written("new", "assistant_message", text),
+        )
+    };
+    fake.push(SUBSCRIBE, vec![reply(1, "One")]);
+    let first = until_sequence(&fake, &mut events, 2).await;
+    point.count += first.len() as u64 + 1;
+    drop(events);
+    let left = point.count;
+    let (_, mut other) = thread.subscribe();
+    let captured = event(5, "checkpoint.captured", json!({"id": "captured"}));
+    fake.push(
+        SUBSCRIBE,
+        vec![reply(3, "One two"), reply(4, "One two three"), captured],
+    );
+    let mut heard = Vec::new();
+    while heard
+        .last()
+        .is_none_or(|told: &ThreadEvent| told.sequence < 5)
+    {
+        heard.push(within("the event", other.recv()).await.unwrap());
+    }
+
+    let (resumed, mut events) = thread.resume(&point);
+    let sent = json!(resumed).to_string().len();
+    let whole = json!(snapshot).to_string().len();
+    assert!(sent < 1_000 && whole > 200_000, "{sent} of {whole} bytes");
+    let (told, point) = missed(resumed);
+    assert_eq!(told, heard);
+    let texts: Vec<_> = told
+        .iter()
+        .filter_map(|told| match &told.event {
+            AgentEvent::ContentDelta { delta, .. } => Some((told.sequence, delta.as_str())),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(texts, [(3, " two"), (4, " three")]);
+    assert_eq!(told.last().map(|told| told.sequence), Some(5));
+    assert_eq!(point.count, left + told.len() as u64);
+    let (told, _) = missed(thread.resume(&point).0);
+    assert_eq!(told, []);
+
+    fake.push(SUBSCRIBE, vec![reply(6, "One two three four")]);
+    let live = until_sequence(&fake, &mut events, 7).await;
+    assert!(
+        matches!(&live[..], [AgentEvent::ContentDelta { delta, .. }] if delta == " four"),
+        "{live:?}"
+    );
+    let unknown = StreamPoint {
+        stream: "another".to_owned(),
+        ..point.clone()
+    };
+    let ahead = StreamPoint {
+        count: point.count + 1_000,
+        ..point.clone()
+    };
+    for _ in 0..3 {
+        drop(thread.resume(&point));
+    }
+    assert_eq!(thread.listeners(), 3, "two listen and one just left");
+    for since in [unknown, ahead] {
+        let Resumed::Snapshot(now) = thread.resume(&since).0 else {
+            panic!("{since:?} names nothing the host told")
+        };
+        assert_eq!(now.transcript.last().unwrap().text, "One two three four");
+    }
+}
+
+#[tokio::test]
+async fn a_thread_nobody_listens_to_records_nothing_not_even_its_text() {
+    let runs = json!([run("r", 1, "running", "m")]);
+    let items = json!([written("t", "reasoning", "Hm")]);
+    let (fake, thread) = follow(projection(json!({"runs": runs, "turnItems": items})), 0).await;
+    drop(thread.subscribe());
+    assert!(thread.recorded().is_some());
+    fake.push(SUBSCRIBE, vec![delta(1, "turn-item", "t", 2, ", so")]);
+    super::until("the text".to_owned(), || thread.snapshot().sequence == 1).await;
+    assert_eq!(thread.recorded(), None);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_client_away_for_too_long_a_text_gets_the_thread_as_it_is() {
+    let runs = json!([run("r", 1, "running", "m")]);
+    let (fake, thread) = follow(projection(json!({"runs": runs})), 0).await;
+    let _watching = thread.watch(Leaving::default(), Arc::default());
+    let (snapshot, events) = thread.subscribe();
+    let point = snapshot.point.expect("a stream has a point");
+    drop(events);
+    let (_, mut other) = thread.subscribe();
+    let mut text = String::new();
+    let mut updates = Vec::new();
+    for sequence in 1..=2_000 {
+        text.push_str("ab ");
+        updates.push(event(
+            sequence,
+            "turn-item.updated",
+            written("new", "assistant_message", &text),
+        ));
+    }
+    fake.push(SUBSCRIBE, updates);
+    until_sequence(&fake, &mut other, 2_001).await;
+    let Resumed::Snapshot(now) = thread.resume(&point).0 else {
+        panic!("2,000 events cost more than the thread itself")
+    };
+    assert_eq!(now.transcript.last().unwrap().text, text);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -208,13 +327,24 @@ async fn live_changes_become_the_agent_events_liquid_shows() {
         ],
     );
     let seen = until_sequence(&fake, &mut events, 32).await;
+    let mut seen = json!(seen);
+    for told in seen.as_array_mut().unwrap() {
+        for turn in told
+            .pointer_mut("/TurnsChanged/turns")
+            .and_then(Value::as_array_mut)
+            .into_iter()
+            .flatten()
+        {
+            *turn = turn["number"].take();
+        }
+    }
     assert_eq!(
-        json!(seen),
+        seen,
         json!([
-            "TurnsChanged",
+            {"TurnsChanged":{"turns":[1]}},
             {"TurnCompleted":{"turn":1,"checkpoint":"1"}},
+            {"TurnsChanged":{"turns":[2]}},
             {"TurnStarted":{"turn":2}},
-            "TurnsChanged",
             {"ItemStarted":{"turn":2,"item":1,"kind":"CommandExecution",
                 "detail":{"Tool":{"name":"bash","target":"npm test",
                     "used":{"action":"Command","program":"npm"}}},"at_ms":1794736920000_u64}},
@@ -235,10 +365,14 @@ async fn live_changes_become_the_agent_events_liquid_shows() {
             {"RequestResolved":{"request":"req-9"}},
             {"ModelRequestCompleted":{"turn":2,"usage":{"input":60,"output":20,
                 "cache_read":30,"cache_write":10,"reasoning":5}}},
-            "TurnsChanged",
+            {"TurnsChanged":{}},
+            {"TurnsChanged":{"turns":[3]}},
             {"TurnAborted":{"turn":3,"checkpoint":"3"}},
+            {"TurnsChanged":{"order":[1, 2]}},
             "RolledBack", "ThreadChanged", "ThreadChanged", "ThreadChanged", "ThreadChanged",
-            {"TurnCompleted":{"turn":2,"checkpoint":"2"}}
+            {"TurnsChanged":{"turns":[2]}},
+            {"TurnCompleted":{"turn":2,"checkpoint":"2"}},
+            {"TurnsChanged":{"turns":[2]}}
         ])
     );
     assert_eq!(thread.title(), "Renamed");
@@ -273,11 +407,68 @@ async fn only_a_prompt_and_no_streamed_reply_tells_that_turns_changed() {
     ));
     fake.push(SUBSCRIBE, pieces);
     let seen = until_sequence(&fake, &mut events, 52).await;
-    assert_eq!(seen, [AgentEvent::TurnsChanged]);
-    assert_eq!(thread.turns()[0].prompt, "go");
+    let turns = thread.turns();
+    assert_eq!(turns[0].prompt, "go");
+    assert_eq!(seen, [AgentEvent::TurnsChanged { turns, order: None }]);
 }
 
-fn delta(sequence: u64, target: &str, id: &str, offset: usize, chunk: &str) -> Value {
+#[tokio::test]
+async fn the_end_of_a_turn_tells_that_turn_alone_with_the_totals_of_its_checkpoint() {
+    let runs: Vec<_> = (1..=40)
+        .map(|n| {
+            let status = if n == 40 { "running" } else { "completed" };
+            run(&format!("r{n}"), n, status, &format!("m{n}"))
+        })
+        .collect();
+    let (fake, thread) = follow(projection(json!({"runs": runs})), 0).await;
+    let (_, mut events) = thread.subscribe();
+    let files: Vec<_> = (0..200)
+        .map(|n| json!({"path": format!("src/file-{n}.rs"), "kind": "modified", "additions": 1, "deletions": 0}))
+        .collect();
+    fake.push(
+        SUBSCRIBE,
+        vec![
+            event(1, "run.updated", run("r40", 40, "completed", "m40")),
+            event(
+                2,
+                "checkpoint.captured",
+                json!({"id": "cp40", "runId": "r40", "appRunOrdinal": 40, "status": "ready",
+                    "files": files, "filesTotal": {"count": 350, "additions": 900, "deletions": 7}}),
+            ),
+        ],
+    );
+    let seen = until_sequence(&fake, &mut events, 3).await;
+    let sent: usize = seen
+        .iter()
+        .map(|event| json!(event).to_string().len())
+        .sum();
+    assert!(sent < 1_000, "{sent} bytes tell the end of one turn");
+    let [
+        _,
+        AgentEvent::TurnCompleted { .. },
+        AgentEvent::TurnsChanged { turns, order: None },
+    ] = &seen[..]
+    else {
+        panic!("{seen:?}")
+    };
+    let [turn] = &turns[..] else {
+        panic!("{turns:?}")
+    };
+    assert_eq!(
+        (turn.number, turn.files, turn.added, turn.removed),
+        (40, 350, 900, 7)
+    );
+    let [(40, listed)] = &thread.turn_files()[..] else {
+        panic!("one turn changed files")
+    };
+    assert_eq!(listed.len(), 200);
+    assert_eq!(
+        (&*listed[0].path, &*listed[0].kind, listed[0].added),
+        ("src/file-0.rs", "modified", 1)
+    );
+}
+
+pub(super) fn delta(sequence: u64, target: &str, id: &str, offset: usize, chunk: &str) -> Value {
     json!({"kind": "text-delta", "sequence": sequence, "target": target, "id": id,
         "offset": offset, "chunk": chunk, "occurredAt": "2026-11-15T10:00:05.000Z"})
 }
@@ -289,7 +480,7 @@ fn with(mut delta: Value, more: Value) -> Value {
     delta
 }
 
-fn written(id: &str, kind: &str, text: &str) -> Value {
+pub(super) fn written(id: &str, kind: &str, text: &str) -> Value {
     let field = if kind == "proposed_plan" {
         "markdown"
     } else {
@@ -409,7 +600,7 @@ async fn a_delta_that_does_not_fit_the_text_reads_the_thread_again_without_delta
     .await;
     let thread = attach(&fake).await;
     let (_, mut events) = thread.subscribe();
-    fake.push(SUBSCRIBE, vec![delta(5, "turn-item", "a1", 9, " all")]);
+    fake.push(SUBSCRIBE, vec![delta(1, "turn-item", "a1", 9, " all")]);
     assert!(
         within("the end of the old events", events.recv())
             .await
@@ -521,7 +712,11 @@ async fn stopped_commands_steers_and_notices_match_their_live_updates() {
     };
     assert_eq!(initial[0].status, Some(ItemStatus::Stopped));
     assert_eq!(initial[1].detail, steer(true));
-    assert_eq!(initial[2].detail, ItemDetail::Notice { warning: true });
+    let notice = ItemDetail::Notice {
+        warning: true,
+        sign_in: None,
+    };
+    assert_eq!(initial[2].detail, notice);
     assert_eq!(initial[2].text, "Rate limit");
     fake.push(SUBSCRIBE,vec![
         event(1,"turn-item.updated",json!({"id":"c","runId":"r","type":"command_execution","status":"cancelled","input":"npm test"})),
@@ -735,7 +930,7 @@ async fn a_reply_whose_run_was_reverted_is_ended_and_a_running_one_is_not() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn server_tab_commands_keep_the_tab_identity_and_a_failed_refresh_retries() {
-    use crate::{BrowserAdjust, BrowserViewport};
+    use crate::{BrowserAdjust, BrowserLook, BrowserViewport};
     let lists = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let counted = lists.clone();
     let (fake, thread) = follow_answering(projection(json!({})), 1, move |tag, _, id| match tag {
@@ -754,7 +949,14 @@ async fn server_tab_commands_keep_the_tab_identity_and_a_failed_refresh_retries(
         height: 600,
     };
     let tab = thread
-        .browser_open(Some("http://localhost/"), Some(&viewport))
+        .browser_open(
+            Some("http://localhost/"),
+            Some(&viewport),
+            &BrowserLook {
+                color_scheme: Some("dark".to_owned()),
+                zoom_factor: Some(1.25),
+            },
+        )
         .await
         .unwrap()
         .tab;
@@ -783,7 +985,8 @@ async fn server_tab_commands_keep_the_tab_identity_and_a_failed_refresh_retries(
         (
             "preview.open",
             json!({"threadId":"thread-1","runtime":"server","url":"http://localhost/",
-            "viewport":{"_tag":"freeform","width":800,"height":600}}),
+            "viewport":{"_tag":"freeform","width":800,"height":600},
+            "colorScheme":"dark","zoomFactor":1.25}),
         ),
         (
             "preview.adjust",

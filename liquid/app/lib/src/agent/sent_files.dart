@@ -1,6 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
@@ -23,15 +21,6 @@ const _tile = Size(160, 120);
 const _cardWidth = 256.0;
 const _foldAt = 4;
 const _previewBytes = 128 * 1024;
-
-String _startOf(Uint8List bytes) {
-  if (bytes.length <= _previewBytes) return utf8.decode(bytes);
-  var end = _previewBytes;
-  while (end > _previewBytes - 4 && bytes[end] & 0xC0 == 0x80) {
-    end--;
-  }
-  return utf8.decode(Uint8List.sublistView(bytes, 0, end));
-}
 
 class const SentFiles({
   super.key,
@@ -66,7 +55,9 @@ class _SentFilesState() extends State<SentFiles> {
     final files = <BridgeAttachment>[];
     for (final file in widget.files) {
       if (file.kind == .image) continue;
-      final type = playableType(file.name, file.mimeType);
+      final type = widget.state.thread.readOnly
+          ? null
+          : playableType(file.name, file.mimeType);
       if (type == null) {
         files.add(file);
       } else {
@@ -197,12 +188,14 @@ class const _FileCard({
         children: [
           Expanded(
             child: Semantics(
-              button: true,
-              label: 'Preview ${file.shown}',
+              button: !state.thread.readOnly,
+              label: state.thread.readOnly
+                  ? file.shown
+                  : 'Preview ${file.shown}',
               excludeSemantics: true,
               child: InkWell(
                 borderRadius: .circular(WsMetrics.radius),
-                onTap: () => _preview(context),
+                onTap: state.thread.readOnly ? null : () => _preview(context),
                 child: Row(
                   spacing: WsMetrics.space3,
                   children: [
@@ -230,7 +223,7 @@ class const _FileCard({
               ),
             ),
           ),
-          _download(),
+          if (!state.thread.readOnly) _download(),
         ],
       ),
     );
@@ -251,7 +244,7 @@ class const _FilePreview({required final Future<BridgeFileAsset> asset})
       }
       final String text;
       try {
-        text = _startOf(file.bytes);
+        text = startOfText(file.bytes, _previewBytes);
       } on FormatException {
         return const Center(child: Text('No preview for this file'));
       }

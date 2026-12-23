@@ -8,7 +8,8 @@ import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
 import 'package:liquid/src/workspace/windowed_list.dart' show windowItems;
 
-import 'history_test.dart' show entry, inHistory, you;
+import 'fake_entries.dart';
+import 'history_test.dart' show inHistory;
 import 'page_kit.dart';
 
 BridgeActor liquidAi(PageKit kit) =>

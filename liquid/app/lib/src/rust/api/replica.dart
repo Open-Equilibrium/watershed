@@ -15,11 +15,13 @@ import 'database.dart';
 import 'drawing.dart';
 import 'handoff.dart';
 import 'history.dart';
+import 'joined.dart';
 import 'markdown.dart';
 import 'media.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+import 'reader.dart';
 import 'role.dart';
 import 'section.dart';
 import 'session.dart';
@@ -90,6 +92,11 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<BridgeCapabilityTree> capabilities();
 
+  Future<BridgeTakenOver> capabilitiesAddSets({
+    required String host,
+    required BridgeCapabilities desired,
+  });
+
   Future<String> capabilitiesAddSkillFile({
     required String skill,
     required String path,
@@ -120,10 +127,11 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   Future<BridgeForHost> capabilitiesForHost({
     required List<BridgeBlock> held,
     BridgeSent? sent,
-    required List<BridgeSentBlock> sending,
+    required BridgeSent sending,
+    required List<BridgeBlock> overwritten,
   });
 
-  Future<List<BridgeSetLeft>> capabilitiesImport({
+  Future<BridgeTakenOver> capabilitiesImport({
     required String host,
     required BridgeCapabilities desired,
   });
@@ -201,13 +209,15 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required String version,
   });
 
+  Future<void> capabilitiesStartEmpty();
+
   Future<void> capabilitiesSwitchInSet({
     required String setId,
     required String item,
     required bool enabled,
   });
 
-  Future<void> capabilitiesTakeOver({
+  Future<String?> capabilitiesTakeOver({
     required String host,
     required BridgeBlockReport block,
   });
@@ -307,6 +317,10 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     String? role,
   });
 
+  BridgeReader pagesReader({required String area});
+
+  BridgeReader pendingReader();
+
   Future<List<BridgeRan>> press({
     required String table,
     required String row,
@@ -387,6 +401,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required String attachment,
     required String path,
   });
+
+  BridgeReader sectionReader({required String page, required String block});
 
   Future<void> sendAppEvent({
     required PlatformInt64 view,

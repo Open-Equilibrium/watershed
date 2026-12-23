@@ -20,6 +20,11 @@ pub(crate) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+pub(crate) fn echoes(text: &str, secret: &str) -> bool {
+    let quoted = serde_json::Value::from(secret).to_string();
+    text.contains(secret) || text.contains(&quoted[1..quoted.len() - 1])
+}
+
 pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
@@ -41,6 +46,14 @@ pub(crate) fn prefix(text: &str, max: usize) -> &str {
 
 pub(crate) fn clamp(text: &str, max: usize) -> String {
     truncated(text, max, "…")
+}
+
+pub(crate) fn without_echo(error: String, secrets: &[&str], instead: &str) -> String {
+    let echoed = secrets.iter().any(|secret| {
+        let quoted = serde_json::json!(secret).to_string();
+        error.contains(secret) || error.contains(&quoted[1..quoted.len() - 1])
+    });
+    if echoed { instead.to_owned() } else { error }
 }
 
 pub(crate) const TRUNCATED: &str = "\n… truncated …";
@@ -85,6 +98,14 @@ pub fn rfc3339_millis(text: &str) -> Option<i64> {
 }
 
 pub(crate) fn json_fits(value: &impl serde::Serialize, limit: usize) -> bool {
+    measured(value, limit).is_some()
+}
+
+pub fn json_size(value: &impl serde::Serialize) -> usize {
+    measured(value, usize::MAX).unwrap_or(usize::MAX)
+}
+
+fn measured(value: &impl serde::Serialize, limit: usize) -> Option<usize> {
     struct SizeLimit(usize);
 
     impl std::io::Write for SizeLimit {
@@ -100,7 +121,9 @@ pub(crate) fn json_fits(value: &impl serde::Serialize, limit: usize) -> bool {
             Ok(())
         }
     }
-    serde_json::to_writer(SizeLimit(limit), value).is_ok()
+    let mut left = SizeLimit(limit);
+    serde_json::to_writer(&mut left, value).ok()?;
+    Some(limit - left.0)
 }
 
 pub(crate) async fn accept_each<F, Fut>(listener: TcpListener, serve: F)

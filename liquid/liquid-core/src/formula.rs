@@ -4,6 +4,8 @@ use std::collections::HashMap;
 use std::fmt;
 use std::rc::Rc;
 
+use crate::FieldKind;
+
 pub const MAX_FORMULA: usize = 8_192;
 pub const MAX_NESTING: usize = 64;
 pub const MAX_TEXT: usize = 32_767;
@@ -144,6 +146,62 @@ impl Formula {
 
     pub fn above(&self) -> bool {
         self.above
+    }
+
+    pub(crate) fn kind(&self, field: &dyn Fn(&str) -> Option<FieldKind>) -> Option<FieldKind> {
+        self.kind_of(&self.expr, field)
+    }
+
+    fn kind_of(&self, expr: &Expr, field: &dyn Fn(&str) -> Option<FieldKind>) -> Option<FieldKind> {
+        Some(match expr {
+            Expr::Value(Value::Number(_)) | Expr::Sign { .. } | Expr::Percent { .. } => {
+                FieldKind::Number
+            }
+            Expr::Value(Value::Text(_)) => FieldKind::Text,
+            Expr::Value(Value::Bool(_)) => FieldKind::Checkbox,
+            Expr::Value(_) | Expr::Linked { .. } | Expr::Above | Expr::Name => return None,
+            Expr::Ref(at) => match self.references[*at].ids() {
+                [id] => match field(id)? {
+                    kind @ (FieldKind::Number | FieldKind::Checkbox | FieldKind::Text) => kind,
+                    FieldKind::Select | FieldKind::File => FieldKind::Text,
+                    _ => return None,
+                },
+                _ => return None,
+            },
+            Expr::Chain(_, rest) => match rest.last()?.0 {
+                Op::Eq | Op::Ne | Op::Lt | Op::Le | Op::Gt | Op::Ge => FieldKind::Checkbox,
+                Op::Concat => FieldKind::Text,
+                Op::Add | Op::Sub | Op::Mul | Op::Div | Op::Pow => FieldKind::Number,
+            },
+            Expr::Call(name, args) => match name.as_str() {
+                "IF" if args.len() == 2 => {
+                    let kind = self.kind_of(&args[1], field)?;
+                    (kind == FieldKind::Checkbox).then_some(kind)?
+                }
+                "IF" => self.one_kind(args.get(1..)?, field)?,
+                "IFERROR" => self.one_kind(args, field)?,
+                "AND" | "OR" | "NOT" | "ISBLANK" | "ISNUMBER" | "ISTEXT" | "ISERROR" => {
+                    FieldKind::Checkbox
+                }
+                "CONCAT" | "TEXTJOIN" | "UPPER" | "LOWER" | "TRIM" | "LEFT" | "RIGHT" | "MID" => {
+                    FieldKind::Text
+                }
+                "INDEX" => return None,
+                name => arity(name).map(|_| FieldKind::Number)?,
+            },
+        })
+    }
+
+    fn one_kind(
+        &self,
+        parts: &[Expr],
+        field: &dyn Fn(&str) -> Option<FieldKind>,
+    ) -> Option<FieldKind> {
+        let first = self.kind_of(parts.first()?, field)?;
+        parts[1..]
+            .iter()
+            .all(|part| self.kind_of(part, field) == Some(first))
+            .then_some(first)
     }
 
     pub fn evaluate(&self, resolver: &mut dyn Resolve) -> Value {

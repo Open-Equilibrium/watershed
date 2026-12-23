@@ -127,7 +127,7 @@ impl<S: Store> Workspace<S> {
             .into_iter()
             .find(|candidate| candidate.id == *view)
             .ok_or(Error::NotFound)?;
-        if shown.kind == BlockKind::Database {
+        if shown.kind == BlockKind::Database && shown.joined.is_none() {
             return Err(Error::WrongKind);
         }
         if shown.kind == BlockKind::App {

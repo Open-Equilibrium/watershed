@@ -1,5 +1,29 @@
 part of 'session_state.dart';
 
+class Confirmations(final Future<void>? Function(int applied) _confirm) {
+  var _applied = 0;
+  var _confirmed = 0;
+  var _confirming = false;
+
+  Future<void> add() async {
+    _applied++;
+    if (_confirming) return;
+    _confirming = true;
+    try {
+      while (_confirmed < _applied) {
+        final applied = _applied;
+        final told = _confirm(applied);
+        if (told == null) return;
+        await told;
+        _confirmed = applied;
+      }
+    } on Object catch (_) {
+    } finally {
+      _confirming = false;
+    }
+  }
+}
+
 extension ThreadEvents on ThreadSession {
   void _restore(BridgeSnapshot snapshot) {
     readingChat.value = false;
@@ -18,6 +42,7 @@ extension ThreadEvents on ThreadSession {
       ..clear()
       ..addEntries(snapshot.requests.map((r) => MapEntry(r.id, r)));
     requests.value = _asked;
+    _log = ChatLog(_byId.values, snapshot.turns);
     _setTurns(snapshot.turns);
     _status();
   }
@@ -39,30 +64,8 @@ extension ThreadEvents on ThreadSession {
       for (final turn in read)
         if (turn.status == .queued && turn.queued?.source != .completion) turn,
     ];
-    final ends = {
-      for (final turn in read)
-        if (turn.checkpoint) turn.number: turn,
-    };
-    final rows = <ItemView>[];
-    final views = _byId.values.toList();
-    for (var index = 0; index < views.length; index++) {
-      final view = views[index];
-      rows.add(view);
-      final last =
-          index == views.length - 1 || views[index + 1].turn != view.turn;
-      final end = ends[view.turn];
-      if (last && end != null) {
-        rows.add(
-          ItemView(
-            id: -end.number,
-            kind: .assistantMessage,
-            turn: end.number,
-            turnEnd: end,
-          ),
-        );
-      }
-    }
-    items.value = rows;
+    _log.showTurns(read);
+    items.value = _log.items;
   }
 
   List<BridgeRequest> get _asked => [
@@ -101,25 +104,7 @@ extension ThreadEvents on ThreadSession {
     try {
       _apply(event);
     } finally {
-      _applied++;
-      if (!_confirming) unawaited(_confirm());
-    }
-  }
-
-  Future<void> _confirm() async {
-    final session = _session;
-    if (session == null) return;
-    _confirming = true;
-    try {
-      while (!_left && _confirmed < _applied) {
-        final applied = _applied;
-        await session.confirmApplied(applied);
-        if (_left) return;
-        _confirmed = applied;
-      }
-    } on Object catch (_) {
-    } finally {
-      _confirming = false;
+      unawaited(_confirmations.add());
     }
   }
 
@@ -129,23 +114,44 @@ extension ThreadEvents on ThreadSession {
       unawaited(tools.read());
       unawaited(readHandoff());
       unawaited(_readTitle());
+      _readOwed();
       return;
     }
     if (event.kind == .fellBehind || event.kind == .rolledBack) {
-      unawaited(_reload());
+      if (event.snapshot case final snapshot?) {
+        _startOver(snapshot);
+      } else {
+        unawaited(_reload());
+      }
       return;
     }
     if (event.sequence <= _sequence && !_newerActivity(event)) return;
     switch (event.kind) {
-      case .turnStarted || .turnsChanged || .turnCompleted || .turnAborted:
-        unawaited(_readTurns(ended: event.kind != .turnStarted));
-        if (event.kind == .turnCompleted) {
-          unawaited(_state.agents.turnEnded());
+      case .turnStarted:
+        break;
+      case .turnsChanged:
+        _setTurns(_turnsWith(event));
+        final ended = event.turns.any(
+          (turn) => turn.status == .completed || turn.status == .aborted,
+        );
+        if (ended || event.turns.isEmpty) {
+          unawaited(_turnEndRead());
         }
+      case .turnCompleted:
+        unawaited(_turnEndRead());
+        unawaited(_state.agents.turnEnded());
+      case .turnAborted:
+        unawaited(_turnEndRead());
       case .itemStarted:
         final view = _view(event.item!, event.turn ?? 0);
+        final known = _byId.containsKey(view.id);
         _byId[view.id] = view;
-        _setTurns(turns.value);
+        if (known) {
+          _log = ChatLog(_byId.values, turns.value);
+        } else {
+          _log.add(view);
+        }
+        items.value = _log.items;
       case .contentDelta:
         final view = _byId[event.item!.id];
         if (view != null) view.text.value += event.text ?? '';
@@ -153,7 +159,8 @@ extension ThreadEvents on ThreadSession {
         final view = _byId[event.item!.id];
         if (view != null) {
           view.update(event.item!);
-          items.value = [...items.value];
+          _log.touch(view);
+          items.value = _log.items;
         }
       case .agentChanged || .threadsChanged:
         return;
@@ -166,11 +173,12 @@ extension ThreadEvents on ThreadSession {
           view
             ..end(event.item!)
             ..text.value = event.text ?? view.text.value;
-          items.value = [...items.value];
+          _log.touch(view);
+          items.value = _log.items;
         }
       case .modelRequestCompleted:
         totals.value = totals.value.add(event.usage!);
-        unawaited(readStatistics());
+        unawaited(readUsage());
       case .activityChanged:
         activity.value = event.activity ?? idleActivity;
       case .threadChanged:
@@ -190,37 +198,43 @@ extension ThreadEvents on ThreadSession {
       event.kind == .activityChanged &&
       (event.activity?.revision ?? 0) > activity.value.revision;
 
-  Future<void> _readTurns({required bool ended}) async {
-    final session = _session;
-    if (session == null) return;
-    final turnRead = ++_turnReads;
-    try {
-      final read = await session.turns();
-      if (_left) return;
-      if (turnRead == _turnReads) {
-        _setTurns(read);
-        _status();
-      }
-      if (ended) {
-        unawaited(
-          _fill('the repositories', session.repositories, repositories),
-        );
-        await _readTitle();
-        if (_left) return;
-        unawaited(readChanges());
-        unawaited(readStatistics());
-        unawaited(_state.loadStart());
-      }
-    } on Object catch (error) {
-      _warn('Could not read the turns: $error');
-    }
+  List<BridgeTurn> _turnsWith(BridgeEvent event) {
+    final byNumber = {
+      for (final turn in turns.value) turn.number: turn,
+      for (final turn in event.turns) turn.number: turn,
+    };
+    return switch (event.turnOrder) {
+      null => byNumber.values.toList(),
+      final order => [for (final number in order) ?byNumber[number]],
+    };
   }
 
-  Future<void> _readTitle() async {
+  void _readOwed() {
+    unawaited(_reload.again());
+    unawaited(_turnEndRead.again());
+    unawaited(_usageRead.again());
+    if (statistics.watched) unawaited(_statisticsRead.again());
+    if (_changesOwed) _refreshChanges();
+  }
+
+  Future<bool> _readTurnEnd() async {
     final session = _session;
-    if (session == null) return;
+    if (session == null) return true;
+    unawaited(_state.loadStart());
+    unawaited(readUsage());
+    _refreshChanges();
+    final read = await Future.wait([
+      _fill('the repositories', session.repositories, repositories),
+      _readTitle(),
+    ]);
+    return !read.contains(false);
+  }
+
+  Future<bool> _readTitle() async {
+    final session = _session;
+    if (session == null) return true;
     final titleRead = ++_titleReads;
-    await _read('the title', session.title, (title) {
+    return _read('the title', session.title, (title) {
       if (titleRead == _titleReads) sessionTitle.value = title;
     });
   }
@@ -236,26 +250,29 @@ extension ThreadEvents on ThreadSession {
     }
   }
 
-  Future<void> _reload() async {
+  void _startOver(BridgeSnapshot snapshot) {
+    final held = _held ?? const <BridgeEvent>[];
+    _reload.settle();
+    _restore(snapshot);
+    _replay(held, snapshot.sequence);
+    unawaited(_turnEndRead());
+    unawaited(_state.agents.load());
+  }
+
+  Future<bool> _readSnapshot() async {
     final session = _session;
-    if (session == null) return;
-    final reload = ++_reloads;
+    if (session == null) return true;
     _held ??= [];
     try {
       final snapshot = await session.snapshot();
-      if (_left || reload != _reloads) return;
-      final held = _held ?? const <BridgeEvent>[];
-      _restore(snapshot);
-      _replay(held, snapshot.sequence);
-      unawaited(_readTitle());
-      unawaited(_state.agents.load());
-      unawaited(readChanges());
-      unawaited(readStatistics());
+      if (!_left && _reload.awaited) _startOver(snapshot);
+      return true;
     } on Object catch (error) {
-      if (!_left && reload == _reloads) {
+      if (!_left && _reload.awaited) {
         _replay(_held ?? const [], _sequence);
         _state.notify(.warning, 'Could not reload the Chat: $error');
       }
+      return false;
     }
   }
 }

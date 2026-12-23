@@ -8,24 +8,13 @@ import 'events.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `changed_files`, `core_ref`, `count`, `file_patch`, `new`, `unsigned`
+// These functions are ignored because they are not marked as `pub`: `core_ref`, `count`, `new`, `unsigned`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 // These functions are ignored (category: IgnoreBecauseExplicitAttribute): `run_with`, `watch_with`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<GitCheckout>>
 abstract class GitCheckout implements RustOpaqueInterface {
   Future<BridgeBranchCommits> branchCommits({String? baseRef});
-
-  Future<List<BridgeFileChange>> branchFiles({
-    required bool hideWhitespace,
-    String? baseRef,
-  });
-
-  Future<String> branchPatch({
-    required String path,
-    required bool hideWhitespace,
-    String? baseRef,
-  });
 
   Future<BridgeCheckedOut> checkOutPullRequest({
     required String reference,
@@ -43,18 +32,18 @@ abstract class GitCheckout implements RustOpaqueInterface {
     required String body,
   });
 
-  Future<List<BridgeFileChange>> commitFiles({
-    required String commit,
-    required bool hideWhitespace,
-  });
-
-  Future<String> commitPatch({
-    required String commit,
-    required String path,
-    required bool hideWhitespace,
-  });
-
   Future<void> createBranch({required String name});
+
+  Future<BridgeDiffFiles> diffFiles({
+    required BridgeDiffSource source,
+    required bool hideWhitespace,
+  });
+
+  Future<BridgeFilePatch> filePatch({
+    required BridgeDiffSource source,
+    required BridgeFileChange file,
+    required bool hideWhitespace,
+  });
 
   Future<void> forgetPullRequest({required PlatformInt64 number});
 
@@ -244,15 +233,6 @@ abstract class GitCheckout implements RustOpaqueInterface {
   });
 
   Future<void> switch_({required String name});
-
-  Future<List<BridgeFileChange>> uncommittedChanges({
-    required bool hideWhitespace,
-  });
-
-  Future<String> uncommittedPatch({
-    required String path,
-    required bool hideWhitespace,
-  });
 
   Future<void> updateIssue({
     required BridgeIssueRef reference,
@@ -1528,17 +1508,23 @@ class BridgeLinkedPullRequest {
   final String source;
   final bool read;
   final BridgePullRequestSummary pullRequest;
+  final bool watching;
 
   const BridgeLinkedPullRequest({
     required this.key,
     required this.source,
     required this.read,
     required this.pullRequest,
+    this.watching = false,
   });
 
   @override
   int get hashCode =>
-      key.hashCode ^ source.hashCode ^ read.hashCode ^ pullRequest.hashCode;
+      key.hashCode ^
+      source.hashCode ^
+      read.hashCode ^
+      pullRequest.hashCode ^
+      watching.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1548,7 +1534,8 @@ class BridgeLinkedPullRequest {
           key == other.key &&
           source == other.source &&
           read == other.read &&
-          pullRequest == other.pullRequest;
+          pullRequest == other.pullRequest &&
+          watching == other.watching;
 }
 
 class BridgeListCursor {

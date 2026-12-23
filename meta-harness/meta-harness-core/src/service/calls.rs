@@ -18,6 +18,7 @@ pub(super) async fn thread_call(thread: &Thread, call: ThreadCall) -> Result<Val
         ThreadCall::Model => to(thread.model()),
         ThreadCall::Permissions => to(thread.permissions()),
         ThreadCall::Record => to(thread.record()),
+        ThreadCall::TurnFiles => to(thread.turn_files()),
         ThreadCall::Send {
             text,
             steer,
@@ -29,6 +30,14 @@ pub(super) async fn thread_call(thread: &Thread, call: ThreadCall) -> Result<Val
             to: until,
             ignore_whitespace,
         } => to(thread.diff(from, until, ignore_whitespace).await?),
+        ThreadCall::FilePatch {
+            from,
+            to: until,
+            ignore_whitespace,
+            path,
+        } => to(thread
+            .file_patch(from, until, &path, ignore_whitespace)
+            .await?),
         ThreadCall::Revert {
             turn,
             restore_files,
@@ -47,11 +56,23 @@ pub(super) async fn thread_call(thread: &Thread, call: ThreadCall) -> Result<Val
         ThreadCall::DeclineSecret(request) => {
             to(thread.decline_secret(&RequestId(request)).await?)
         }
+        ThreadCall::StartMcpSignIn(server) => to(thread.start_mcp_sign_in(&server).await?),
+        ThreadCall::FinishMcpSignIn {
+            server,
+            provider_thread,
+            address,
+        } => to(thread
+            .finish_mcp_sign_in(&server, &provider_thread, &address)
+            .await?),
         ThreadCall::SetBranch { branch, worktree } => to(thread
             .set_branch(&branch, worktree.as_deref().map(Path::new))
             .await?),
-        ThreadCall::BrowserOpen { url, viewport } => to(thread
-            .browser_open(url.as_deref(), viewport.as_ref())
+        ThreadCall::BrowserOpen {
+            url,
+            viewport,
+            look,
+        } => to(thread
+            .browser_open(url.as_deref(), viewport.as_ref(), &look)
             .await?),
         ThreadCall::BrowserDownload { tab, id } => to(thread.browser_download(&tab, &id).await?),
         ThreadCall::BrowserUpload {
@@ -77,6 +98,11 @@ pub(super) async fn thread_call(thread: &Thread, call: ThreadCall) -> Result<Val
             reveal,
         } => to(thread.open_path(&path, &editor, reveal).await?),
         ThreadCall::ReadAsset(path) => to(thread.read_asset(&path).await?),
+        ThreadCall::ReadAssetPart {
+            path,
+            offset,
+            length,
+        } => to(thread.read_asset_part(&path, offset, length).await?),
         ThreadCall::ReadMedia(media) => to(thread.read_media(&media).await?),
         ThreadCall::CancelSetup => to(thread.cancel_setup().await?),
         ThreadCall::RetrySetup(turn) => to(thread.retry_setup(turn).await?),
@@ -86,12 +112,24 @@ pub(super) async fn thread_call(thread: &Thread, call: ThreadCall) -> Result<Val
         }
         ThreadCall::SearchFiles(query) => to(thread.search_files(&query).await?),
         ThreadCall::UsageLimits => to(thread.usage_limits().await?),
+        ThreadCall::SourceLimits => to(thread.source_limits().await?),
         ThreadCall::Repositories => to(thread.repositories().await?),
         ThreadCall::ProjectScripts => to(thread.project_scripts().await?),
         ThreadCall::Lineage => to(thread.lineage().await?),
         ThreadCall::MergeBack => to(thread.merge_back().await?),
         ThreadCall::Disconnect => to(thread.disconnect().await?),
         ThreadCall::RestartSession => to(thread.restart_session().await?),
+        ThreadCall::LinkedThreadEarlier {
+            environment,
+            thread: linked,
+        } => to(thread.linked_thread_earlier(&environment, &linked)?),
+        ThreadCall::LinkedCommandOutput {
+            environment,
+            thread: linked,
+            item,
+        } => to(thread
+            .linked_command_output(&environment, &linked, item)
+            .await?),
         ThreadCall::StopSubagent(id) => to(thread.stop_subagent(&id).await?),
         ThreadCall::Snapshot
         | ThreadCall::Fork { .. }
@@ -121,10 +159,16 @@ pub(super) async fn git_call(git: &crate::Git, call: GitCall) -> Result<Value, S
         GitCall::CreateBranch(name) => to(git.create_branch(&name).await?),
         GitCall::Init => to(git.init().await?),
         GitCall::Pull => to(git.pull().await?),
-        GitCall::BranchDiff(ignore, base) => to(git.branch_diff(ignore, base.as_deref()).await?),
-        GitCall::UncommittedDiff(ignore) => to(git.uncommitted_diff(ignore).await?),
+        GitCall::DiffFiles {
+            source,
+            ignore_whitespace,
+        } => to(git.diff_files(&source, ignore_whitespace).await?),
+        GitCall::FilePatch {
+            source,
+            file,
+            ignore_whitespace,
+        } => to(git.file_patch(&source, &file, ignore_whitespace).await?),
         GitCall::BranchCommits(base) => to(git.branch_commits(base.as_deref()).await?),
-        GitCall::CommitDiff(ignore, commit) => to(git.commit_diff(ignore, &commit).await?),
         GitCall::ResolvePullRequest(reference) => to(git.resolve_pull_request(&reference).await?),
         GitCall::CheckOutPullRequest {
             reference,

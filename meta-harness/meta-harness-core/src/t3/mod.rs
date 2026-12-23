@@ -13,8 +13,8 @@ pub(crate) use cli::{
     sessions, unlink,
 };
 pub(crate) use client::{Client, Failure, LOST_CALL, Pause, Subscription, thread_id_taken};
-pub(crate) use http::Socket;
-pub(crate) use projection::{Change, Projection, prompt_of};
+pub(crate) use http::{FilePart, Socket};
+pub(crate) use projection::{Change, Projection, prompt_of, size, unfinished};
 pub(crate) use server::Server;
 pub use server::t3_version;
 pub(crate) use shell::SHELL;

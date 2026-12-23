@@ -75,7 +75,7 @@ Watershed-authored files remain licensed under `AGPL-3.0-only` unless otherwise 
 
 ## webview_flutter
 
-- Purpose: the macOS WebKit view of Liquid's Browser tab (ADR-0350): `webview_flutter` 4.14.1 with `webview_flutter_wkwebview` 3.27.2, and their transitive `webview_flutter_platform_interface` 2.15.1 and `webview_flutter_android` 4.14.1; pub packages, not vendored.
+- Purpose: the macOS WebKit view of agent-written HTML, artifacts and notebooks: `webview_flutter` 4.14.1 with `webview_flutter_wkwebview` 3.27.2, and their transitive `webview_flutter_platform_interface` 2.15.1 and `webview_flutter_android` 4.14.1; pub packages, not vendored.
 - License: BSD-3-Clause; the `LICENSE` file of each package.
 - Copyright notice: `Copyright 2013 The Flutter Authors`.
 - Upstream/source: `flutter/packages`, the `webview_flutter` directory.
@@ -87,6 +87,28 @@ Watershed-authored files remain licensed under `AGPL-3.0-only` unless otherwise 
 - License text: `meta-harness/LICENSE-t3code`, shipped in the bundle.
 - Copyright notice: `Copyright (c) 2026 T3 Tools Inc.`
 - Upstream/source: `pingdotgg/t3code`, the release that `meta-harness/t3.lock` pins.
+
+## BetterOffice
+
+- Purpose: the engines of Liquid's Office previews (ADR-0379): files of `@betteroffice/docx`, `xlsx` and `pptx` 0.6.1 and `@betteroffice/fonts` 0.5.0, unchanged, repacked by `scripts/install-office-viewer.mjs`.
+- License: Apache-2.0; the WebAssembly includes ruzstd, twox-hash and wuff (MIT), lol_alloc (MIT) and Zstandard (BSD-3-Clause).
+- License text: `liquid/app/assets/office/engine/LICENSE`, shipped as an app asset and shown in Settings → General → Licenses.
+- Upstream/source: `openooxml/betteroffice`, the versions that `liquid/office.lock` pins.
+
+## Office fonts
+
+- Purpose: the faces Office previews draw with: the assets of `@betteroffice/fonts`, `fonts-latin` and `fonts-cjk` 0.5.0 without Noto Serif SC, unchanged.
+- License: SIL Open Font License 1.1; several with Reserved Font Names.
+- License text and every copyright notice: `liquid/app/assets/office/fonts/LICENSE`, shipped as an app asset and shown in Settings → General → Licenses.
+- Upstream/source: `openooxml/betteroffice`; each font's own project is named in that file.
+
+## T3 Code and opencode preview code
+
+- Purpose: `liquid/app/assets/office/viewer/` and parts of `liquid/app/assets/previews/`, adapted from T3 Code 0.1.17, whose Office viewer is adapted from opencode.
+- License: MIT.
+- License text: the `LICENSE` file of both folders, shipped as app assets and shown in Settings → General → Licenses.
+- Copyright notice: `Copyright (c) 2026 T3 Tools Inc.`; `Copyright (c) 2025 opencode`.
+- Upstream/source: `pingdotgg/t3code`, `apps/web/src/components/files`.
 
 ## Provider logos
 

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../controls.dart';
 import '../format.dart';
+import '../pasted_keys/pasted_keys.dart';
 import '../session/projects.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
@@ -72,10 +73,13 @@ class const _DraftRow({
     final root = draft.startRoot.value;
     final path = draft.worktree.value ?? root;
     final branch = draft.base.value;
-    final firstLine = unsent.preview.text.trim().split('\n').first;
-    final preview = firstLine.isEmpty
-        ? plural(unsent.preview.attachments, 'attachment')
-        : firstLine;
+    final (:text, :attachments, :keys) = unsent.preview;
+    final firstLine = withSecuredKeyNames(text.trim()).split('\n').first;
+    final preview = firstLine.isNotEmpty
+        ? firstLine
+        : keys > 0
+        ? 'API key'
+        : plural(attachments, 'attachment');
     void open() {
       state.openDraft(draft);
       onShow();

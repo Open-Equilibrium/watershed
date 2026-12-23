@@ -41,6 +41,7 @@ import 'fake_backend.dart';
 import 'fake_workspace.dart';
 import 'focus_kit.dart';
 import 'page_kit.dart' show section, typeIn;
+import 'pasted_keys_kit.dart';
 import 'usage_kit.dart';
 
 BridgeConversationThread conversationAt(
@@ -220,7 +221,7 @@ void main() {
       expect(find.text('Line 0 of thread-1'), findsOneWidget);
       expect(find.text('Fix login  acme-api · This Mac'), findsOneWidget);
 
-      await tester.enterText(composerIn(tiles), 'Go on');
+      await writeIn(tester, composerIn(tiles), 'Go on');
       await tester.sendKeyEvent(.enter);
       await tester.pumpAndSettle();
       expect(login.calls, contains('send Go on'));
@@ -245,7 +246,7 @@ void main() {
     expect(find.textContaining('What should we build'), findsWidgets);
 
     final gate = kit.host.gates['start'] = Completer();
-    await tester.enterText(composerIn(tiles), 'Ship it');
+    await writeIn(tester, composerIn(tiles), 'Ship it');
     await tester.sendKeyEvent(.enter);
     await tester.pump();
     kit.workspace.open.value = null;
@@ -270,7 +271,7 @@ void main() {
     final login = kit.on('thread-1', title: 'Fix login', messages: 1);
     await kit.show([conversationAt('thread-1', 'Fix login')]);
     final gate = login.gates['permissions'] = Completer();
-    await tester.enterText(composerIn(tiles), 'Go on');
+    await writeIn(tester, composerIn(tiles), 'Go on');
     await tester.sendKeyEvent(.enter);
     await tester.pump();
     kit.workspace.open.value = null;
@@ -287,7 +288,7 @@ void main() {
     final login = kit.on('thread-1', title: 'Fix login', messages: 1);
     await kit.show([conversationAt('thread-1', 'Fix login')]);
     final forks = login.gates['sideChat'] = Completer();
-    await tester.enterText(composerIn(tiles), '/side why?');
+    await writeIn(tester, composerIn(tiles), '/side why?');
     await tester.sendKeyEvent(.enter);
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
@@ -318,13 +319,13 @@ void main() {
     final kit = _Kit(tester);
     final login = kit.on('thread-1', title: 'Fix login', messages: 1);
     await kit.show([conversationAt('thread-1', 'Fix login')]);
-    await tester.enterText(composerIn(tiles), 'Go on');
+    await writeIn(tester, composerIn(tiles), 'Go on');
     await commandEnter(tester);
     expect(login.calls, contains('send Go on'));
     expect(kit.workspace.open.value?.page, kit.page);
     expect(kit.conversationOn(0).thread!.thread, 'thread-1');
 
-    await tester.enterText(composerIn(tiles), 'Ship it');
+    await writeIn(tester, composerIn(tiles), 'Ship it');
     await commandEnter(tester, option: true);
     expect(login.calls, contains('send Ship it'));
     expect(kit.host.startThreads, isEmpty);
@@ -339,7 +340,7 @@ void main() {
         '${option ? '⌘⌥⏎' : '⌘⏎'}', (tester) async {
       final kit = _Kit(tester);
       await kit.show([null]);
-      await tester.enterText(composerIn(tiles), 'Ship it');
+      await writeIn(tester, composerIn(tiles), 'Ship it');
       await commandEnter(tester, option: option);
       expect(kit.workspace.open.value?.page, kit.page);
       expect(
@@ -355,7 +356,7 @@ void main() {
     final kit = _Kit(tester);
     kit.on('thread-1', title: 'Fix login', messages: 1);
     await kit.show([conversationAt('thread-1', 'Fix login')]);
-    await tester.enterText(composerIn(tiles), 'Plan the release');
+    await writeIn(tester, composerIn(tiles), 'Plan the release');
     await chord(tester, .meta, .keyS);
     await tester.pumpAndSettle();
     expect(kit.session.stash.value.single.prompt, 'Plan the release');
@@ -407,15 +408,12 @@ void main() {
   ) async {
     final kit = _Kit(tester);
     await kit.show([null]);
-    await tester.enterText(composerIn(tiles), 'Half a thought');
+    await writeIn(tester, composerIn(tiles), 'Half a thought');
     kit.workspace.open.value = null;
     await tester.pumpAndSettle();
     kit.reopen();
     await tester.pumpAndSettle();
-    expect(
-      find.descendant(of: tiles, matching: find.text('Half a thought')),
-      findsOneWidget,
-    );
+    expect(textIn(tester, composerIn(tiles)).controller.text, 'Half a thought');
   });
 
   testWidgets('choosing an existing thread stores only its reference', (
@@ -424,7 +422,8 @@ void main() {
     final kit = _Kit(tester);
     kit.on('thread-2', title: 'Add tests', messages: 1);
     await kit.show([null]);
-    await tester.enterText(composerIn(tiles), 'Look here first');
+    await writeIn(tester, composerIn(tiles), 'Look here first');
+    await writeIn(tester, composerIn(tiles), 'Look here first\n${fakeKey()}');
     await tap(tester, find.byKey(const Key('choose thread')));
     expect(find.byKey(const ValueKey('conversation thread-3')), findsNothing);
     await tap(tester, find.byKey(const ValueKey('conversation thread-2')));
@@ -434,7 +433,11 @@ void main() {
     );
     expect(kit.kinds, [BridgeMutationKind.setConversation]);
     expect(find.text('Line 0 of thread-2'), findsOneWidget);
-    expect(find.text('Look here first'), findsOneWidget);
+    expect(
+      textIn(tester, composerIn(tiles)).controller.text,
+      'Look here first',
+    );
+    expect(keyChip('GITHUB_TOKEN'), findsOneWidget);
   });
 
   testWidgets('choosing the thread already shown changes nothing', (
@@ -574,9 +577,11 @@ void main() {
       conversationAt('thread-1', 'Fix login'),
       conversationAt('thread-1', 'Fix login'),
     ]);
-    await tester.enterText(composerIn(tiles).first, 'Once');
+    await writeIn(tester, composerIn(tiles).first, 'Once');
     await tester.pump();
-    expect(find.text('Once'), findsNWidgets(2));
+    for (final at in [0, 1]) {
+      expect(textIn(tester, composerIn(tiles).at(at)).controller.text, 'Once');
+    }
     await tester.sendKeyEvent(.enter);
     await tester.pumpAndSettle();
     expect(login.calls.where((call) => call == 'send Once'), hasLength(1));
@@ -636,6 +641,7 @@ void main() {
     await wheel(-120);
     expect((page.pixels, conversation.pixels), (0, 120));
     await wheel(-1000000);
+    await wheel(-1000000);
     final top = conversation.pixels;
     expect(top, conversation.maxScrollExtent);
     await wheel(-60);
@@ -659,10 +665,7 @@ void main() {
       final kit = _Kit(tester);
       kit.on('thread-1', title: 'Fix login', messages: 1);
       await kit.show([conversationAt('thread-1', 'Fix login')]);
-      bool typing() => tester
-          .widget<TextField>(composerIn(tiles))
-          .focusNode!
-          .hasPrimaryFocus;
+      bool typing() => textIn(tester, composerIn(tiles)).focus.hasPrimaryFocus;
       String? focused() => FocusManager.instance.primaryFocus?.debugLabel;
       expect(find.bySemanticsLabel('Conversation, Fix login'), findsOneWidget);
 
@@ -915,10 +918,7 @@ void main() {
       await key(tester, .enter);
       expect(kit.kinds, contains(BridgeMutationKind.addConversationBlock));
       expect(tiles, findsOneWidget);
-      expect(
-        tester.widget<TextField>(composerIn(tiles)).focusNode!.hasPrimaryFocus,
-        isTrue,
-      );
+      expect(textIn(tester, composerIn(tiles)).focus.hasPrimaryFocus, isTrue);
     },
   );
 
@@ -1044,7 +1044,7 @@ void main() {
         await mouse.removePointer();
         expectOne(find.text('Replying to'));
         expectOne(inTile(find.text('Replying to')));
-        await tester.enterText(composerIn(tile), 'Why $index?');
+        await writeIn(tester, composerIn(tile), 'Why $index?');
         await tester.sendKeyEvent(.enter);
         await tester.pumpAndSettle();
         expect(
@@ -1082,7 +1082,7 @@ void main() {
 
   Future<void> showLimits(WidgetTester tester, Finder tile) async {
     await tester.ensureVisible(composerIn(tile));
-    await tester.enterText(composerIn(tile), '/usage-limits ');
+    await writeIn(tester, composerIn(tile), '/usage-limits ');
     await tester.sendKeyEvent(.enter);
     await tester.pumpAndSettle();
   }
@@ -1200,7 +1200,7 @@ void main() {
     ]);
     final first = tiles.first;
     bool typingIn(Finder tile) =>
-        tester.widget<TextField>(composerIn(tile)).focusNode!.hasPrimaryFocus;
+        textIn(tester, composerIn(tile)).focus.hasPrimaryFocus;
     final mouse = await tester.createGesture(kind: .mouse);
     addTearDown(mouse.removePointer);
     await mouse.addPointer(
@@ -1222,14 +1222,14 @@ void main() {
     expect(find.text('Replying to'), findsNWidgets(2));
     expect((typingIn(first), typingIn(tiles.last)), (true, false));
 
-    await tester.enterText(composerIn(first), 'Why?');
+    await writeIn(tester, composerIn(first), 'Why?');
     await tester.sendKeyEvent(.enter);
     await tester.pumpAndSettle();
     final sent = login.calls.where((call) => call.startsWith('send '));
     expect(sent.single, allOf(contains('msg-12'), endsWith('Why?')));
     expectNone(find.text('Replying to'));
 
-    await tester.enterText(composerIn(tiles.last), 'And then?');
+    await writeIn(tester, composerIn(tiles.last), 'And then?');
     await tester.sendKeyEvent(.enter);
     await tester.pumpAndSettle();
     expect(login.calls, contains('send And then?'));

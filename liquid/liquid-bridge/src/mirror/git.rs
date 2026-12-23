@@ -1,20 +1,21 @@
 use std::path::PathBuf;
 
 use meta_harness_core::{
-    ArtifactPage, BranchCommit, BranchCommits, FileEntry, FileViewed, GitAction, GitHubRepository,
-    GitHubRepositoryLookup, GitHubStatus, GitProgress, IssueCandidates, IssueComment, IssueDetail,
-    IssueEdit, IssueEvent, IssueLinkedPullRequest, IssueListing, IssueQuery, IssueRef, IssueScope,
-    IssueSummary, IssueThread, IssueTracker, LabelCandidate, LineComment, LineCount, LinkedIssue,
-    LinkedPullRequest, PullRequestAbilities, PullRequestActivity, PullRequestArtifact,
-    PullRequestArtifacts, PullRequestAt, PullRequestDiff, PullRequestEdit, PullRequestFile,
-    PullRequestKey, PullRequestLabel, PullRequestListing, PullRequestQuery, PullRequestStack,
-    PullRequestSummary, Reaction, ReadProblem, Ref, Refs, RemoteBranch, RemoteBranches,
-    ResolvedPullRequest, ReviewPosition, ReviewVerdict, ReviewerCandidate, StackHeads, StackLayer,
-    ThreadComment, TimelineEvent,
+    ArtifactPage, BranchCommit, BranchCommits, FileChange, FileEntry, FileViewed, GitAction,
+    GitHubRepository, GitHubRepositoryLookup, GitHubStatus, GitProgress, IssueCandidates,
+    IssueComment, IssueDetail, IssueEdit, IssueEvent, IssueLinkedPullRequest, IssueListing,
+    IssueQuery, IssueRef, IssueScope, IssueSummary, IssueThread, IssueTracker, LabelCandidate,
+    LineComment, LineCount, LinkedIssue, LinkedPullRequest, PullRequestAbilities,
+    PullRequestActivity, PullRequestArtifact, PullRequestArtifacts, PullRequestAt, PullRequestDiff,
+    PullRequestEdit, PullRequestFile, PullRequestKey, PullRequestLabel, PullRequestListing,
+    PullRequestQuery, PullRequestStack, PullRequestSummary, Reaction, ReadProblem, Ref, Refs,
+    RemoteBranch, RemoteBranches, ResolvedPullRequest, ReviewPosition, ReviewVerdict,
+    ReviewerCandidate, StackHeads, StackLayer, ThreadComment, TimelineEvent,
 };
 
 use super::visible::Visible;
 use super::{Mirror, fitting, mirrors, same_fields, same_kinds};
+use crate::api::events::BridgeChangeStatus;
 use crate::api::git::{
     BridgeArtifactPage, BridgeBranchCommit, BridgeBranchCommits, BridgeCheckedOut,
     BridgeFileViewed, BridgeGitAction, BridgeGitProgress, BridgeGitProgressKind,
@@ -39,6 +40,7 @@ use crate::api::github::{
 use crate::convert;
 
 same_kinds! {
+    BridgeChangeStatus = FileChange { Added, Modified, Deleted, Renamed }
     BridgeReadProblem = ReadProblem {
         SignedOut, CliMissing, RateLimited, NotFound, NoAccess, Unreachable, Other,
     }
@@ -100,7 +102,9 @@ mirrors! {
         reference, source, url: link.url.name(), display_key: link.display_key.name(),
         title: link.title.name(),
     }
-    (link: LinkedPullRequest) -> BridgeLinkedPullRequest { key, source, read, pull_request }
+    (link: LinkedPullRequest) -> BridgeLinkedPullRequest {
+        key, source, read, pull_request, watching,
+    }
     (label: PullRequestLabel) -> BridgePullRequestLabel {
         name: label.name.name(), color,
     }

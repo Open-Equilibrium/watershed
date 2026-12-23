@@ -20,8 +20,10 @@ import '../rust/api/drawing.dart';
 import '../rust/api/history.dart';
 import '../rust/api/workspace.dart';
 import '../session/session_state.dart';
+import '../theme/seam_lights.dart';
 import 'agent_work.dart';
 import 'follow.dart';
+import 'kept_read.dart';
 import 'kept_tabs.dart';
 import 'page_views.dart';
 import 'pending_setup.dart';
@@ -30,6 +32,8 @@ import 'row_agents.dart';
 import 'row_pages.dart';
 
 const window = 500;
+
+const _seenChanges = 'seen changes';
 
 typedef Reveal = ({String page, String block, bool caret});
 
@@ -43,6 +47,12 @@ typedef NoticeSink = void Function(
 typedef HistoryShown = ({String? block, String name, String? page});
 
 String newId() => randomHex(16);
+
+String conflictOf(BridgeReverted reverted) => switch (reverted.laterTitle) {
+  final title? => 'It cannot be reverted cleanly: “$title” changed it later.',
+  null =>
+    'It cannot be reverted cleanly: a later change touched the same thing.',
+};
 
 BridgeMutation mutation(
   BridgeMutationKind kind, {
@@ -96,8 +106,15 @@ BridgeMutation mutation(
   String? template,
   String? source,
   String? table,
+  String? prefix,
   BridgeConversationThread? conversation,
   int? height,
+  List<String> tables = const [],
+  String? column,
+  String? value,
+  List<String> values = const [],
+  String? afterTable,
+  List<BridgeFieldCell> cells = const [],
 }) => BridgeMutation(
   kind: kind,
   area: area,
@@ -150,8 +167,15 @@ BridgeMutation mutation(
   template: template,
   source: source,
   table: table,
+  prefix: prefix,
   conversation: conversation,
   height: height,
+  tables: tables,
+  column: column,
+  value: value,
+  values: values,
+  afterTable: afterTable,
+  cells: cells,
 );
 
 BridgeQuery query(
@@ -169,6 +193,9 @@ BridgeQuery query(
   String? search,
   List<BridgeFieldTotal> totals = const [],
   BridgeGroupUnit? groupUnit,
+  String? view,
+  List<String> tables = const [],
+  BridgeFieldKind? fieldKind,
 }) => BridgeQuery(
   kind: kind,
   area: area,
@@ -184,6 +211,9 @@ BridgeQuery query(
   row: row,
   search: search,
   totals: totals,
+  view: view,
+  tables: tables,
+  fieldKind: fieldKind,
 );
 
 typedef CopiedView = ({
@@ -469,9 +499,14 @@ class WorkspaceState(
   final history = ValueNotifier<HistoryShown?>(null);
   final reviews = ValueNotifier<List<BridgePending>>(const []);
 
+  late final _pending = KeptRead(
+    workspace.pendingReader(),
+    (part) => part.pending,
+  );
+
   Future<void> _readReviews() async {
-    final read = await workspace.toReview();
-    if (!_disposed) reviews.value = read;
+    final read = await _pending();
+    if (!_disposed) reviews.value = [...read];
   }
 
   Future<void> keep(List<String> actions) => track(_keep(actions));
@@ -512,15 +547,12 @@ class WorkspaceState(
     return reverted;
   }
 
-  void reportConflict(BridgeReverted reverted) =>
-      report(switch (reverted.laterTitle) {
-        final title? =>
-          'It cannot be reverted cleanly: “$title” changed it later. '
-              'History can restore a version of the Page.',
-        null =>
-          'It cannot be reverted cleanly: a later change touched the same '
-              'thing. History can restore a version of the Page.',
-      });
+  void reportConflict(BridgeReverted reverted) => report(
+    [
+      conflictOf(reverted),
+      if (reverted.page != null) 'History can restore a version of the Page.',
+    ].join(' '),
+  );
 
   Future<void> purge(
     String what, {
@@ -616,6 +648,11 @@ class WorkspaceState(
   final open = ValueNotifier<OpenPage?>(null);
 
   late final keptTabs = KeptTabs(workspace);
+
+  late final seamLights = SeamLights(
+    read: () => workspace.remembered(key: _seenChanges),
+    write: (kept) => workspace.remember(key: _seenChanges, value: kept),
+  );
 
   void Function(VoidCallback open)? openAside;
 
@@ -738,6 +775,7 @@ class WorkspaceState(
 
   final _trees = <String, ValueNotifier<List<BridgePage>>>{};
   final _treeReads = <String, Reread>{};
+  final _keptPages = <String, KeptRead<BridgePage>>{};
   final _treeStale = <String>{};
   var _stamp = 0;
   final _touched = <String, int>{};
@@ -1184,6 +1222,7 @@ class WorkspaceState(
     await _loadLayout();
     await _loadRecent();
     await keptTabs.load();
+    unawaited(seamLights.load());
     await agentWork.start();
     final areas = Reread(_readAreas);
     _listen(const BridgeResource(kind: .areas), areas);
@@ -1560,16 +1599,12 @@ class WorkspaceState(
       return;
     }
     _renamedPages.remove(area);
-    final read = <BridgePage>[];
-    var count = 0;
-    do {
-      final answer = await this.read(
-        query(.pages, area: area, start: read.length),
-      );
-      count = answer.count;
-      if (answer.pages.isEmpty) break;
-      read.addAll(answer.pages);
-    } while (read.length < count);
+    final kept = _keptPages[area] ??= KeptRead(
+      workspace.pagesReader(area: area),
+      (part) => part.pages,
+    );
+    final read = await kept();
+    readSucceeded();
     final sources = await workspace.sources(area: area);
     if (_disposed) return;
     _trees[area]!.value = [

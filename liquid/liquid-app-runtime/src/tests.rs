@@ -266,3 +266,16 @@ worker: malformed request";
     }
     assert!(seen[8].ends_with("Error: the query broke"), "{seen:?}");
 }
+
+#[test]
+fn an_app_cannot_ask_to_install_or_sign_in_a_provider() {
+    for op in [
+        "install_provider",
+        "start_sign_in",
+        "sign_out",
+        "change_provider",
+    ] {
+        let request = json!({"op": op, "instance": "codex", "name": "codex"});
+        assert!(crate::ViewRequest::parse(&request).is_err(), "{op}");
+    }
+}

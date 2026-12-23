@@ -2,17 +2,17 @@ use meta_harness_core::{
     AddedRoutine, Agent, AgentChange, AgentChangeKind, Attachment, AttachmentKind,
     BranchNamingMode, CategoryCost, Change, ContentMatch, ContentSearch, DefaultMergeMethod,
     Delivery, Difference, Direction, ExternalUsage, FileContents, FilterTest, HandoffOption,
-    HostProject, HostSettings, HostSettingsPatch, KeepWhen, LimitsAccount, Listing, Mention,
-    ModelAlias, ModelFallback, ModelPrice, Permissions, ProjectChoice, ProjectFile,
-    ProjectFileStatus, ProjectScriptConfig, ProjectSettings, ProjectSettingsPatch, ProviderLimits,
-    ResetCreditOption, ResetCreditUse, ResetCredits, Retention, Schedule, ScheduleKind,
-    ScheduledTask, Secret, SettleAfter, SnoozeDay, SnoozePreset, Span, TaskDestination,
-    TaskProject, TaskSetup, TaskWorkspace, TokenSplit, UsageAccessRequest, UsageBucket,
-    UsageLimits, UsagePeriod, UsagePrices, UsageRead, UsageSource, UsageSummary, WebhookDelivery,
-    WebhookFilter, WebhookRequest, WebhookSettings, WebhookSignature, WorkflowChoice,
-    WorkflowDefinitions, WorkflowFile, WorkflowInbox, WorkflowProblem, WorkflowQuestion,
-    WorkflowRunDetail, WorkflowRunSummary, WorkflowStepEntry, WorkflowWrite, WorktreeSubmodules,
-    WritingMode, WritingStylePatch,
+    HostProject, HostSettings, HostSettingsPatch, KeepWhen, LimitSource, LimitSourceKind,
+    LimitsAccount, Listing, Mention, ModelAlias, ModelFallback, ModelPrice, Permissions,
+    ProjectChoice, ProjectFile, ProjectFileStatus, ProjectScriptConfig, ProjectSettings,
+    ProjectSettingsPatch, ProviderLimits, ResetCreditOption, ResetCreditUse, ResetCredits,
+    Retention, SavedLimitSource, Schedule, ScheduleKind, ScheduledTask, Secret, SettleAfter,
+    SnoozeDay, SnoozePreset, Span, TaskDestination, TaskProject, TaskSetup, TaskWorkspace,
+    TokenSplit, UsageAccessRequest, UsageBucket, UsageLimits, UsagePeriod, UsagePrices, UsageRead,
+    UsageSource, UsageSummary, WebhookDelivery, WebhookFilter, WebhookRequest, WebhookSettings,
+    WebhookSignature, WorkflowChoice, WorkflowDefinitions, WorkflowFile, WorkflowInbox,
+    WorkflowProblem, WorkflowQuestion, WorkflowRunDetail, WorkflowRunSummary, WorkflowStepEntry,
+    WorkflowWrite, WorktreeSubmodules, WritingMode, WritingStylePatch,
 };
 
 use super::visible::Visible;
@@ -45,10 +45,11 @@ use crate::api::scheduled_tasks::{
 };
 use crate::api::session::{BridgeModelFallback, BridgePermissions};
 use crate::api::usage::{
-    BridgeCategoryCost, BridgeExternalUsage, BridgeLimitsAccount, BridgeModelAlias,
-    BridgeModelPrice, BridgeProviderLimits, BridgeResetCreditOption, BridgeResetCreditUse,
-    BridgeResetCredits, BridgeTokenSplit, BridgeUsageAccessRequest, BridgeUsageBucket,
-    BridgeUsagePeriod, BridgeUsagePrices, BridgeUsageRead, BridgeUsageSource, BridgeUsageSummary,
+    BridgeCategoryCost, BridgeExternalUsage, BridgeLimitSource, BridgeLimitSourceKind,
+    BridgeLimitsAccount, BridgeModelAlias, BridgeModelPrice, BridgeProviderLimits,
+    BridgeResetCreditOption, BridgeResetCreditUse, BridgeResetCredits, BridgeSavedLimitSource,
+    BridgeTokenSplit, BridgeUsageAccessRequest, BridgeUsageBucket, BridgeUsagePeriod,
+    BridgeUsagePrices, BridgeUsageRead, BridgeUsageSource, BridgeUsageSummary,
 };
 use crate::api::workflows::{
     BridgeWorkflowChoice, BridgeWorkflowDefinitions, BridgeWorkflowDetail, BridgeWorkflowFile,
@@ -64,6 +65,7 @@ same_kinds! {
         Name, Instructions, RoutineAdded, RoutineRemoved, RoutineChanged,
     }
     BridgeAttachmentKind = AttachmentKind { Image, File }
+    BridgeLimitSourceKind = LimitSourceKind { CliProxy, Http }
     BridgeDirection = Direction { Add, Replace, Remove }
     BridgeWorktreeSubmodules = WorktreeSubmodules { Inherit, Recursive, TopLevel, Skip }
     BridgeBranchNamingMode = BranchNamingMode { Static, Semantic, Custom }
@@ -292,12 +294,19 @@ mirrors! {
     (prices: UsagePrices) -> BridgeUsagePrices { models, aliases }
     (used: ResetCreditUse) -> BridgeResetCreditUse { outcome, warning: used.warning.text() }
     (limits: ProviderLimits) -> BridgeProviderLimits {
-        provider: limits.provider.name(), limits, account: Some(limits.account.mirror()),
+        provider: limits.provider.name(), limits, account: Some(limits.account.mirror()), source,
+    }
+    (source: LimitSource) -> BridgeLimitSource {
+        id, kind, label: source.label.name(), origin, endpoint, failed, account, instance,
+        models,
+    }
+    (source: SavedLimitSource) -> BridgeSavedLimitSource {
+        id, kind, label: source.label.name(), url: source.url.text(), enabled,
     }
     (account: LimitsAccount) -> BridgeLimitsAccount {
         instance, driver: account.driver.name(), name: account.name.name(),
         email: account.email.name(), plan: account.plan.name(), workspace_id, accent_color,
-        credential_fingerprint, checked_at_ms, quiet, zero_spend_cap, external, reset_credits,
+        credential_fingerprint, endpoint, checked_at_ms, quiet, zero_spend_cap, external, reset_credits,
     }
     (usage: ExternalUsage) -> BridgeExternalUsage {
         label: usage.label.name(), url, message: usage.message.text(),

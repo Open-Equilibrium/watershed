@@ -8,10 +8,14 @@ use meta_harness_core::Service;
 use super::t3::{Home, scripted, start, stop, until};
 use crate::api::attachments::BridgeAttachmentKind;
 use crate::api::details::BridgeLineageRelation;
-use crate::api::events::{BridgeChangeStatus, BridgeEvent, BridgeEventKind, BridgeItemKind};
+use crate::api::events::{
+    BridgeChangeStatus, BridgeDiffKind, BridgeDiffSource, BridgeEvent, BridgeEventKind,
+    BridgeItemKind,
+};
 use crate::api::git::{BridgeGitAction, BridgeGitProgressKind, BridgeReviewVerdict};
 use crate::api::host_settings::BridgeHostSettingsPatch;
 use crate::api::project_settings::{BridgeProjectAction, BridgeProjectSettingsPatch};
+use crate::api::provider_setup::BridgeSignInPhase;
 use crate::api::session::{
     AgentHost, AgentProject, AgentSession, BridgeModelFavorite, BridgePermissions,
     BridgePreviewAnnotation, BridgeReviewComment, BridgeThreadChange, BridgeThreadReference,
@@ -19,6 +23,7 @@ use crate::api::session::{
 };
 use crate::api::thread::{BridgeSnapshot, BridgeTurnStatus};
 use crate::api::thread_tools::{BridgeSetChoice, BridgeToolChanges};
+use crate::state::locked;
 
 const STREAM_DEADLINE: Duration = Duration::from_secs(60);
 
@@ -329,7 +334,7 @@ fn a_session_streams_diffs_reverts_and_exports_through_the_bridge() {
     send(&session, "append second");
     follow_turns(&session, 2);
 
-    let sections = session.turn_changes(2, 2, false).expect("changes");
+    let sections = session.turn_diff(2, 2, false).expect("changes").sections;
     assert_eq!(sections.len(), 1);
     assert_eq!(sections[0].repository_path, None);
     let changes = &sections[0].files;
@@ -341,7 +346,8 @@ fn a_session_streams_diffs_reverts_and_exports_through_the_bridge() {
     assert_eq!(changes[0].status, BridgeChangeStatus::Modified);
     let patch = session
         .turn_patch(1, 2, "contract.txt".to_owned(), false)
-        .expect("patch");
+        .expect("patch")
+        .text;
     assert!(patch.contains("+first") && patch.contains("+second"));
     let statistics = session.statistics().expect("statistics");
     assert_eq!(statistics.turns.len(), 2);
@@ -357,6 +363,8 @@ fn a_session_streams_diffs_reverts_and_exports_through_the_bridge() {
         serde_json::from_str(&std::fs::read_to_string(folder.join("record.json")).expect("record"))
             .expect("json");
     assert_eq!(record["turns"].as_array().map(Vec::len), Some(2));
+    assert_eq!(record["turns"][1]["changedFiles"], 1);
+    assert_eq!(record["turns"][1]["files"][0]["path"], "contract.txt");
     assert!(folder.join("thread.json").is_file() && folder.join("README.txt").is_file());
 
     assert_eq!(session.revert(2, true).expect("reverted"), "append second");
@@ -688,6 +696,8 @@ fn the_details_card_reads_and_acts_on_a_session_through_the_bridge() {
             .is_empty()
     );
     session.usage_limits().expect("usage limits");
+    let sources = session.source_limits().expect("no usage providers");
+    assert!(sources.is_empty());
 
     let fork_id = fresh_thread();
     session.fork(1, fork_id.clone()).expect("forked");
@@ -1035,16 +1045,20 @@ fn git_switches_commits_pulls_pushes_and_initializes_through_the_bridge() {
         Some("main")
     );
     std::fs::write(repo.join("README.md"), "bridge\nchanged\n").expect("change");
-    assert!(
-        git.uncommitted_patch("README.md".to_owned(), false)
-            .expect("patch")
-            .contains("+changed")
-    );
-    let changes = git.uncommitted_changes(false).expect("changes");
-    assert_eq!(
-        changes.iter().map(|c| c.path.as_str()).collect::<Vec<_>>(),
-        ["README.md"]
-    );
+    let uncommitted = BridgeDiffSource {
+        kind: BridgeDiffKind::WorkingTree,
+        reference: None,
+        merge_base: None,
+    };
+    let listed = git.diff_files(uncommitted, false).expect("changes");
+    let [changed] = &listed.files[..] else {
+        panic!("one changed file: {listed:?}")
+    };
+    assert_eq!(changed.path, "README.md");
+    let patch = git
+        .file_patch(listed.source, changed.clone(), false)
+        .expect("patch");
+    assert!(patch.text.contains("+changed") && !patch.cut);
     assert_eq!(git.pull().expect("pulled").len(), 2);
 
     let (sender, receiver) = mpsc::channel();
@@ -1249,6 +1263,44 @@ fn a_host_keeps_its_settings_favorites_and_models_through_the_bridge() {
             .expect("provider statuses")
             .is_empty()
     );
+    let follow = |instance: &str| {
+        let (sender, setups) = std::sync::mpsc::channel();
+        host.provider_setup_with(instance.to_owned(), move |setup| sender.send(setup).is_ok())
+            .expect("the setup is followed");
+        setups
+            .recv_timeout(STREAM_DEADLINE)
+            .expect("the setup in time")
+    };
+    let sign_in = follow("scripted").expect("a setup").sign_in;
+    let sign_in = sign_in.expect("a way to sign in");
+    assert!(sign_in.phase == BridgeSignInPhase::Idle && sign_in.step.is_none());
+    host.provider_setup_stop("scripted".to_owned());
+    const GONE: &str = "This provider instance is no longer available.";
+    assert_eq!(follow("gone").err().as_deref(), Some(GONE));
+    assert!(host.install_provider("gone".to_owned()).is_err());
+    assert_eq!(
+        host.sign_out("gone".to_owned()).err().as_deref(),
+        Some(GONE)
+    );
+    host.provider_setup_stop("never followed".to_owned());
+    until(|| locked(&host.provider_setups).is_empty());
+    let watch = || {
+        let (sender, setups) = mpsc::channel();
+        host.provider_setup_with("scripted".to_owned(), move |setup| {
+            sender.send(setup).is_ok()
+        })
+        .expect("the setup is followed");
+        let first = setups.recv_timeout(STREAM_DEADLINE);
+        first.expect("the setup in time").expect("a setup");
+        setups
+    };
+    let ended = Err(mpsc::RecvTimeoutError::Disconnected);
+    let (first, second) = (watch(), watch());
+    assert_eq!(first.recv_timeout(STREAM_DEADLINE).map(drop), ended);
+    assert_eq!(locked(&host.provider_setups).len(), 1);
+    host.provider_setup_stop("scripted".to_owned());
+    assert_eq!(second.recv_timeout(STREAM_DEADLINE).map(drop), ended);
+    assert!(locked(&host.provider_setups).is_empty());
     host.catalog(
         fixture.repo().to_string_lossy().into_owned(),
         "scripted".to_owned(),

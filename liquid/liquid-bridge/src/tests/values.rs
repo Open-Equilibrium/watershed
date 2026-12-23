@@ -3,12 +3,13 @@ use std::fmt::Debug;
 use meta_harness_core::{
     Agent, AgentChange, AgentChangeKind, BrowserDownload, BrowserViewport, CategoryCost, ChatItem,
     ChecksState, GitHubStatus, Group, HostResources, IssueLinkedPullRequest, ItemDetail, ItemId,
-    ItemKind, LimitsAccount, Lineage, LineageRow, ModelAlias, ModelChoice, ModelPrice, Pace,
-    Permissions, Placement, PreviewAnnotation, ProjectScript, ProviderLimits, PullRequestState,
-    Refs, Relation, RemoteBranches, Repository, ServerBrowserTab, ServerBrowserTabState, Signals,
-    SubagentAsk, SubagentRow, SubagentState, ThreadChange, ThreadPullRequest, ThreadState,
-    ThreadSummary, TokenSplit, TurnId, Undoable, UsageAccessRequest, UsageBucket, UsageLimits,
-    UsagePriceChange, UsageSource, UsageSummary, UsageWindow, WorkflowStepEntry,
+    ItemKind, LimitSource, LimitsAccount, Lineage, LineageRow, ModelAlias, ModelChoice, ModelPrice,
+    Pace, Permissions, Placement, PreviewAnnotation, ProjectScript, ProviderLimits,
+    PullRequestState, Refs, Relation, RemoteBranches, Repository, SavedLimitSource,
+    ServerBrowserTab, ServerBrowserTabState, Signals, SubagentAsk, SubagentRow, SubagentState,
+    ThreadChange, ThreadPullRequest, ThreadState, ThreadSummary, TokenSplit, TurnId, Undoable,
+    UsageAccessRequest, UsageBucket, UsageLimits, UsagePriceChange, UsageSource, UsageSummary,
+    UsageWindow, WorkflowStepEntry,
 };
 use serde_json::json;
 
@@ -21,8 +22,8 @@ use crate::api::session::{
     BridgeThreadChange, BridgeThreadUndo,
 };
 use crate::api::usage::{
-    BridgeModelAlias, BridgeModelPrice, BridgeProviderLimits, BridgeUsagePriceChanges,
-    BridgeUsageSummary,
+    BridgeModelAlias, BridgeModelPrice, BridgeProviderLimits, BridgeSavedLimitSource,
+    BridgeUsagePriceChanges, BridgeUsageSummary,
 };
 use crate::api::workflows::BridgeWorkflowStep;
 use crate::convert;
@@ -474,12 +475,30 @@ fn account_names_and_prices_stay_out_of_the_bridges_debug_output() {
             credential_fingerprint: Some("secret-print".into()),
             ..Default::default()
         },
+        source: Some(LimitSource {
+            label: "Team hub".into(),
+            endpoint: Some("https://hub.example/v1".into()),
+            ..Default::default()
+        }),
     }
     .mirror();
     let account = shown.account.as_ref().expect("the account");
     assert_eq!(account.email.as_deref(), Some("person@example.com"));
-    let logged = format!("{shown:?} {account:?}");
-    for private in ["person@example.com", "Work Codex", "secret-print"] {
+    let source = shown.source.as_ref().expect("the source");
+    assert_eq!(source.label, "Team hub");
+    let saved: BridgeSavedLimitSource = SavedLimitSource {
+        url: "https://hub.example/v1".into(),
+        ..Default::default()
+    }
+    .mirror();
+    let logged = format!("{shown:?} {account:?} {source:?} {saved:?}");
+    for private in [
+        "person@example.com",
+        "Work Codex",
+        "secret-print",
+        "Team hub",
+        "hub.example",
+    ] {
         assert!(!logged.contains(private), "{private} is in {logged}");
     }
 

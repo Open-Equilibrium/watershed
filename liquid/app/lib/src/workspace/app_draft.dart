@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import '../controls.dart';
 import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
+import '../theme/light_seam.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'app_view.dart';
@@ -23,6 +24,20 @@ String draftWriter(
   null => 'Tide',
   final author => actorName(state, author, agents),
 };
+
+SeamChange? draftChange(BridgeAppDraft? draft) {
+  if (draft == null || draft.author?.kind == .person) return null;
+  var print = 0xcbf29ce484222325;
+  for (final text in [
+    for (final file in draft.files) ...[file.path, file.text],
+    for (final connection in draft.connections) connectionLine(connection),
+  ]) {
+    for (final unit in [...text.codeUnits, 0xffff]) {
+      print = (print ^ unit) * 0x100000001b3;
+    }
+  }
+  return (id: print.toRadixString(16), at: null);
+}
 
 int nextAppVersion(List<BridgeAppVersion> versions) =>
     1 +
@@ -180,100 +195,104 @@ class const AppDraftRow({
     final ws = context.ws;
     final check = draft.check;
     final who = title ?? 'Draft by ${draftWriter(state, draft, agents)}';
-    return Container(
-      key: const Key('app draft'),
-      padding: const .symmetric(
-        horizontal: WsMetrics.space4,
-        vertical: WsMetrics.space3,
-      ),
-      decoration: BoxDecoration(
-        color: ws.subtle,
-        borderRadius: .circular(WsMetrics.radius),
-      ),
-      child: Row(
-        spacing: WsMetrics.space4,
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: .start,
-              children: [
-                Row(
-                  spacing: WsMetrics.space2,
-                  children: [
-                    if (check != null)
-                      Icon(
-                        LucideIcons.checkCircle,
-                        size: WsMetrics.iconMd,
-                        color: ws.success,
+    return LightSeam(
+      lights: state.seamLights,
+      change: draftChange(draft),
+      child: Container(
+        key: const Key('app draft'),
+        padding: const .symmetric(
+          horizontal: WsMetrics.space4,
+          vertical: WsMetrics.space3,
+        ),
+        decoration: BoxDecoration(
+          color: ws.subtle,
+          borderRadius: .circular(WsMetrics.radius),
+        ),
+        child: Row(
+          spacing: WsMetrics.space4,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: .start,
+                children: [
+                  Row(
+                    spacing: WsMetrics.space2,
+                    children: [
+                      if (check != null)
+                        Icon(
+                          LucideIcons.checkCircle,
+                          size: WsMetrics.iconMd,
+                          color: ws.success,
+                        ),
+                      Flexible(
+                        child: Text(
+                          check == null ? who : '$who · checked',
+                          style: TextStyle(fontWeight: WsMetrics.fwMedium),
+                        ),
                       ),
-                    Flexible(
+                    ],
+                  ),
+                  if (check != null)
+                    Padding(
+                      padding: const .only(
+                        left: WsMetrics.iconMd + WsMetrics.space2,
+                      ),
                       child: Text(
-                        check == null ? who : '$who · checked',
-                        style: TextStyle(fontWeight: WsMetrics.fwMedium),
+                        check,
+                        style: appType(
+                          WsMetrics.fsSmall,
+                          WsMetrics.lhSmall,
+                          color: ws.textMuted,
+                        ),
                       ),
                     ),
-                  ],
-                ),
-                if (check != null)
-                  Padding(
-                    padding: const .only(
-                      left: WsMetrics.iconMd + WsMetrics.space2,
-                    ),
-                    child: Text(
-                      check,
-                      style: appType(
-                        WsMetrics.fsSmall,
-                        WsMetrics.lhSmall,
-                        color: ws.textMuted,
+                  for (final connection in draft.connections)
+                    Padding(
+                      key: Key('draft connection ${connection.alias}'),
+                      padding: const .only(
+                        left: WsMetrics.iconMd + WsMetrics.space2,
+                      ),
+                      child: Text(
+                        connectionLine(connection),
+                        style: appType(
+                          WsMetrics.fsSmall,
+                          WsMetrics.lhSmall,
+                          color: ws.textMuted,
+                        ),
                       ),
                     ),
-                  ),
-                for (final connection in draft.connections)
-                  Padding(
-                    key: Key('draft connection ${connection.alias}'),
-                    padding: const .only(
-                      left: WsMetrics.iconMd + WsMetrics.space2,
-                    ),
-                    child: Text(
-                      connectionLine(connection),
-                      style: appType(
-                        WsMetrics.fsSmall,
-                        WsMetrics.lhSmall,
-                        color: ws.textMuted,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          SecondaryButton(label: 'Review changes', onPressed: onReview),
-          GhostButton(
-            label: 'Discard',
-            onPressed: () => unawaited(
-              _settle(
-                () => discardDraft(context, state, page: page, block: block),
+                ],
               ),
             ),
-          ),
-          PrimaryButton(
-            label: 'Apply as v$next',
-            onPressed: check == null
-                ? null
-                : () => unawaited(
-                    _settle(
-                      () => applyDraft(
-                        context,
-                        state,
-                        page: page,
-                        block: block,
-                        draft: draft,
-                        version: next,
+            SecondaryButton(label: 'Review changes', onPressed: onReview),
+            GhostButton(
+              label: 'Discard',
+              onPressed: () => unawaited(
+                _settle(
+                  () => discardDraft(context, state, page: page, block: block),
+                ),
+              ),
+            ),
+            PrimaryButton(
+              label: 'Apply as v$next',
+              onPressed: check == null
+                  ? null
+                  : () => unawaited(
+                      _settle(
+                        () => applyDraft(
+                          context,
+                          state,
+                          page: page,
+                          block: block,
+                          draft: draft,
+                          version: next,
+                        ),
                       ),
                     ),
-                  ),
-            disabledReason: check == null ? 'Check this draft first.' : null,
-          ),
-        ],
+              disabledReason: check == null ? 'Check this draft first.' : null,
+            ),
+          ],
+        ),
       ),
     );
   }

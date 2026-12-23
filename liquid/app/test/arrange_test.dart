@@ -6,15 +6,14 @@ import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
 import 'package:liquid/src/workspace/table_rows.dart';
-import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'focus_kit.dart';
-import 'page_kit.dart' hide place;
+import 'core_kit.dart' hide place;
 
 void main() {
-  final kit = PageKit();
+  final kit = CoreKit();
 
-  List<BridgeView> views() => kit.fake.views[kit.page]!;
+  List<BridgeView> views() => kit.views;
 
   Future<void> setTile(
     WidgetTester tester,
@@ -198,7 +197,7 @@ void main() {
         para: 1,
         offset: 0,
       ));
-      expect(kit.fake.sectionsOf(kit.page).last, ['Plan', '']);
+      expect(kit.core.sectionsOf(kit.page).last, ['Plan', '']);
     },
   );
 }

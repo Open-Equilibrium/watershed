@@ -76,6 +76,35 @@ void main() {
     }
   });
 
+  test('a frame inside a sealed page loads only the document written for it, '
+      'and its links are numbers', () {
+    for (final (url, decision) in [
+      ('about:srcdoc', NavigationDecision.navigate),
+      ('about:srcdoc#x', NavigationDecision.prevent),
+      ('https://example.com', NavigationDecision.prevent),
+      ('data:text/html,x', NavigationDecision.prevent),
+    ]) {
+      expect(
+        sealedNavigation(url, loaded: true, inner: true),
+        decision,
+        reason: url,
+      );
+    }
+    expect(
+      sealedNavigation('about:srcdoc', loaded: true),
+      NavigationDecision.prevent,
+    );
+    expect(followedLink('about:blank#link-12'), 12);
+    for (final url in [
+      'about:blank',
+      'about:blank#link-',
+      'about:blank#link-1);evil(',
+      'https://example.com/#link-1',
+    ]) {
+      expect(followedLink(url), isNull, reason: url);
+    }
+  });
+
   test('the frame fits the page as T3 sizes it', () {
     const plain = BridgeHtmlRender(
       attachmentId: 'a',

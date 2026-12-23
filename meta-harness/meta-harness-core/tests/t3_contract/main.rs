@@ -21,6 +21,7 @@ use tokio::io::AsyncReadExt;
 mod common;
 use common::*;
 
+mod accounts;
 mod agents;
 mod annotations;
 mod deleted;
@@ -30,6 +31,7 @@ mod handoff;
 mod issues;
 mod links;
 mod preview;
+mod providers;
 mod queue;
 mod remote_access;
 mod scheduled_tasks;
@@ -52,12 +54,14 @@ async fn a_host_serves_independent_projects_then_applies_shared_changes_and_rest
         Box::pin(threads::revert_worktree(&host)),
         Box::pin(threads::placement(&host)),
         Box::pin(threads::streamed_reply(&host)),
+        Box::pin(threads::reconnect(&host, &service)),
         Box::pin(threads::move_project(&host)),
         Box::pin(threads::tools(&host)),
         Box::pin(threads::setup_and_fresh_session(&host)),
         Box::pin(files::checkout_and_terminal(&host, home)),
         Box::pin(annotations::stored_records(&host, home)),
         Box::pin(secrets::answer_and_decline(&host)),
+        Box::pin(secrets::store_pasted_key(&host)),
         Box::pin(git::project_operations(&host)),
         Box::pin(git::initial_branches(&host)),
         Box::pin(preview::relay(&host)),

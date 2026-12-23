@@ -8,18 +8,18 @@ import '../rust/api/details.dart';
 import '../rust/api/usage.dart';
 import '../session/session_state.dart';
 import '../theme/theme.dart';
+import 'card_limits.dart';
 import 'fill_bar.dart';
 import 'session_card_rows.dart';
 import 'session_card_statistics.dart';
 import 'usage_access.dart';
-
-bool showsLimits(BridgeUsageLimits limits) =>
-    limits.windows.isNotEmpty || limits.notice != null;
+import 'usage_limits.dart';
 
 class const UsageSection({
   super.key,
   required final SessionState state,
-  required final BridgeUsageLimits limits,
+  required final BridgeUsageLimits? limits,
+  required final List<CardLimit> rows,
   required final bool divided,
 }) extends StatelessWidget {
   void _setUp(BuildContext context) {
@@ -46,7 +46,7 @@ class const UsageSection({
       } on Object catch (error) {
         state.notify(.warning, 'Could not read limits: $error');
       }
-      await thread.readStatistics();
+      await thread.readUsage();
     }
 
     unawaited(
@@ -63,39 +63,40 @@ class const UsageSection({
   Widget build(BuildContext context) => CardSection(
     divided: divided,
     children: [
-      if (limits.needsAccess)
+      if (limits?.needsAccess ?? false)
         StatisticsRow(
           label: 'Limits',
           value: GhostButton(label: 'Set up', onPressed: () => _setUp(context)),
         )
-      else if (limits.windows.isEmpty)
+      else if (rows.isEmpty)
         StatisticsRow(
           label: 'Limits',
           value: const Text('Unavailable'),
-          tip: [?limits.notice],
+          tip: [?limits?.notice],
         ),
-      for (final window in limits.windows) _WindowRow(window: window),
+      for (final limit in rows) _LimitRow(limit),
     ],
   );
 }
 
-class const _WindowRow({required final BridgeUsageWindow window})
-    extends StatelessWidget {
+class const _LimitRow(final CardLimit limit) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final left = window.remainingPercent;
+    final left = limit.remaining;
     final tone = left <= 10
         ? ws.danger
         : left <= 20
         ? ws.warning
         : null;
-    final resetsAt = window.resetsAtMs;
+    final resetsAt = limit.resetsAt;
     final resets = formatUntil(resetsAt);
-    final pace = window.pace;
     final shown = shownUsage(left);
     return StatisticsRow(
-      label: window.label,
+      label: switch (limit.account) {
+        final account? => '${limit.label} · $account',
+        null => limit.label,
+      },
       bar: FillBar(
         fraction: shown / 100,
         track: ws.borderStrong,
@@ -107,16 +108,23 @@ class const _WindowRow({required final BridgeUsageWindow window})
         style: tone == null ? null : TextStyle(color: tone),
       ),
       tip: [
-        '${window.label}: $shown% $shownUsageWord',
-        if (resets != null) 'Resets in $resets · ${formatClockMs(resetsAt!)}',
-        if (pace != null) _paceLabel(pace),
+        '${limit.label}: $shown% $shownUsageWord'
+            '${limit.accounts > 1 ? ' across ${limit.accounts} accounts' : ''}',
+        ?limit.account,
+        if (resets != null)
+          '${switch (limit.restores) {
+            final restores? => '+$restores% in',
+            null => 'Resets in',
+          }} $resets · ${formatClockMs(resetsAt!)}',
+        if (limit.pace case final pace?) _paceLabel(pace),
+        if (limit.from.isNotEmpty) 'From ${limit.from.join(', ')}',
       ],
     );
   }
 
-  static String _paceLabel(BridgePace pace) => switch (pace) {
+  static String _paceLabel(UsagePace pace) => switch (pace) {
     .ahead => 'Ahead of pace',
-    .on_ => 'On pace',
+    .on => 'On pace',
     .under => 'Under pace',
   };
 }

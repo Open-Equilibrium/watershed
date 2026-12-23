@@ -12,11 +12,12 @@ use base64::Engine as _;
 
 use crate::{
     AccountRule, Attachment, AttachmentKind, GitHubAccountHost, GitHubRepositoryLookup,
-    GitHubStatus, HostProject, HostSettings, HostSettingsPatch, HostThread, ModelChoice,
-    ModelFallback, ModelFavorite, ProjectSettings, ProjectSettingsPatch, Provider, ProviderLimits,
-    ProviderStatus, ResetCreditUse, ThreadMatch, ToolApproval, ToolChanges, UsageAnswer,
-    UsagePeriod, UsagePriceChange, UsagePrices, UsageRead, UsageSummary, WorkflowDefinitions,
-    WorkflowInbox, WorkflowRunDetail, WorkflowWrite,
+    GitHubStatus, HostProject, HostSettings, HostSettingsPatch, HostThread, InstanceChange,
+    ModelChoice, ModelFallback, ModelFavorite, NewLimitSource, ProjectSettings,
+    ProjectSettingsPatch, Provider, ProviderLimits, ProviderStatus, ResetCreditUse,
+    SavedLimitSource, Secret, ThreadMatch, ToolApproval, ToolChanges, UsageAnswer, UsagePeriod,
+    UsagePriceChange, UsagePrices, UsageRead, UsageSummary, WorkflowDefinitions, WorkflowInbox,
+    WorkflowRunDetail, WorkflowWrite,
 };
 
 use super::Host;
@@ -28,6 +29,14 @@ impl Host {
 
     pub async fn thread_changes(&self) -> Result<crate::remote::Stream<()>, String> {
         self.items(api::Stream::ThreadChanges).await
+    }
+
+    pub async fn provider_setup(
+        &self,
+        instance: &str,
+    ) -> Result<crate::Watch<crate::ProviderSetup>, String> {
+        self.watch(api::Stream::ProviderSetup(instance.to_owned()))
+            .await
     }
 
     pub async fn notices(&self) -> Result<crate::Watch<crate::HostNotices>, String> {
@@ -91,6 +100,8 @@ impl Host {
             });
         discard_attachment(id: &str) -> () =>
             Call::Host(HostCall::DiscardAttachment(id.to_owned()));
+        store_pasted_key(thread: &str, value: Secret) -> Option<String> =>
+            Call::Host(HostCall::StorePastedKey { thread: thread.to_owned(), value });
         text_generation_model() -> Option<ModelChoice> => Call::Host(HostCall::TextGenerationModel);
         set_text_generation_model(choice: &ModelChoice) -> () =>
             Call::Host(HostCall::SetTextGenerationModel(choice.clone()));
@@ -126,6 +137,35 @@ impl Host {
         provider_statuses() -> Vec<ProviderStatus> => Call::Host(HostCall::ProviderStatuses);
         update_provider(instance: &str) -> () =>
             Call::Host(HostCall::UpdateProvider(instance.to_owned()));
+        change_provider(instance: &str, change: InstanceChange) -> () =>
+            Call::Host(HostCall::ChangeProvider { instance: instance.to_owned(), change });
+        install_provider(instance: &str) -> () =>
+            Call::Host(HostCall::InstallProvider(instance.to_owned()));
+        cancel_install(instance: &str, operation: &str) -> () =>
+            Call::Host(HostCall::CancelInstall {
+                instance: instance.to_owned(),
+                operation: operation.to_owned(),
+            });
+        start_sign_in(instance: &str, method: Option<&str>) -> () =>
+            Call::Host(HostCall::StartSignIn {
+                instance: instance.to_owned(),
+                method: method.map(str::to_owned),
+            });
+        accept_sign_in(instance: &str, flow: &str, step: &str) -> () =>
+            Call::Host(HostCall::AcceptSignIn {
+                instance: instance.to_owned(),
+                flow: flow.to_owned(),
+                step: step.to_owned(),
+            });
+        finish_sign_in(instance: &str, code: crate::SignInCode) -> () =>
+            Call::Host(HostCall::FinishSignIn { instance: instance.to_owned(), code });
+        cancel_sign_in(instance: &str, flow: &str) -> () =>
+            Call::Host(HostCall::CancelSignIn {
+                instance: instance.to_owned(),
+                flow: flow.to_owned(),
+            });
+        sign_out(instance: &str) -> () =>
+            Call::Host(HostCall::SignOut(instance.to_owned()));
         force_stop(thread: &str) -> crate::ForceStop =>
             Call::Host(HostCall::ForceStop(thread.to_owned()));
         tool_approvals() -> Vec<ToolApproval> => Call::Host(HostCall::ToolApprovals);
@@ -142,11 +182,21 @@ impl Host {
             Call::Host(HostCall::SetUsagePrices(changes.to_vec()));
         set_usage_access(instance: &str, allowed: bool, how: UsageAnswer) -> bool =>
             Call::Host(HostCall::SetUsageAccess { instance: instance.to_owned(), allowed, how });
-        use_reset_credit(instance: &str, credit_id: Option<&str>) -> ResetCreditUse =>
+        use_reset_credit(
+            instance: &str,
+            credit_id: Option<&str>,
+            source: Option<&str>
+        ) -> ResetCreditUse =>
             Call::Host(HostCall::UseResetCredit {
                 instance: instance.to_owned(),
                 credit_id: credit_id.map(str::to_owned),
+                source: source.map(str::to_owned),
             });
+        limit_sources() -> Vec<SavedLimitSource> => Call::Host(HostCall::LimitSources);
+        add_limit_source(source: &NewLimitSource) -> () =>
+            Call::Host(HostCall::AddLimitSource(source.clone()));
+        remove_limit_source(id: &str) -> () =>
+            Call::Host(HostCall::RemoveLimitSource(id.to_owned()));
         workflow_runs() -> WorkflowInbox => Call::Host(HostCall::Workflows);
         workflow_run(run_id: &str) -> WorkflowRunDetail =>
             Call::Host(HostCall::WorkflowRun(run_id.to_owned()));

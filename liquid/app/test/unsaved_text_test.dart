@@ -2,17 +2,19 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/editing/line_field.dart';
+import 'package:liquid/src/editing/text_change.dart';
 import 'package:liquid/src/rust/api/chart.dart';
-import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/calculation_block.dart';
 import 'package:liquid/src/workspace/chart_block.dart';
 import 'package:liquid/src/workspace/math_block.dart';
+import 'package:liquid/src/workspace/section/section_editor.dart';
 import 'package:liquid/src/workspace/table_block.dart';
 import 'package:liquid/src/workspace/text_edit.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'focus_kit.dart';
-import 'page_kit.dart';
+import 'core_kit.dart';
 
 typedef _Writing = ({
   List<Part> parts,
@@ -22,13 +24,28 @@ typedef _Writing = ({
 });
 
 void main() {
-  final kit = PageKit();
+  test('a change never splits a character in two', () {
+    expect(changeBetween('a😀b', 'a😁b'), (
+      start: 1,
+      removed: '😀',
+      inserted: '😁',
+    ));
+    expect(changeBetween('a😀b', 'a🨀b'), (
+      start: 1,
+      removed: '😀',
+      inserted: '🨀',
+    ));
+    expect(changeBetween('aa', 'aaa').start, 2);
+    expect(changeBetween('aa', 'aaa', 1).start, 0);
+  });
+
+  final kit = CoreKit();
 
   Finder titleIn(Type block) => find
       .descendant(of: find.byType(block), matching: find.byType(TextField))
       .first;
-  String textOf(int index) => kit.fake.texts[kit.blockAt(index)]!;
-  String titleOf(int index) => kit.fake.views[kit.page]![index].title;
+  String textOf(int index) => kit.codeText(kit.blockAt(index));
+  String titleOf(int index) => kit.views[index].title;
   Future<void> nothing(WidgetTester tester) async {}
   Future<void> openPage(WidgetTester tester, OpenPage open) async {
     kit.workspace.open.value = open;
@@ -37,6 +54,12 @@ void main() {
 
   final code = find.byKey(const Key('code'));
   final writings = <String, _Writing>{
+    'a Section': (
+      parts: const [TextPart('')],
+      open: nothing,
+      field: find.byType(SectionEditor),
+      stored: () => kit.texts.single,
+    ),
     'a Code Block': (
       parts: const [CodePart('x')],
       open: nothing,
@@ -47,17 +70,13 @@ void main() {
       parts: const [TextPart('x')],
       open: (tester) async {
         await kit.workspace.apply(
-          mutation(
-            .turnIntoMath,
-            page: kit.page,
-            view: kit.fake.views[kit.page]!.first.id,
-          ),
+          mutation(.turnIntoMath, page: kit.page, view: kit.views.first.id),
         );
         await tester.pumpAndSettle();
         await tap(tester, find.byType(MathBlock));
       },
       field: find.byKey(const Key('math source')),
-      stored: () => textOf(0),
+      stored: () => kit.mathText(kit.blockAt(0)),
     ),
     'a Table View title': (
       parts: const [TablePart([])],
@@ -81,25 +100,22 @@ void main() {
       parts: const [TextPart('x')],
       open: nothing,
       field: find.byKey(const Key('page-title')),
-      stored: () => kit.fake.pages.values.first
-          .firstWhere((page) => page.id == kit.page)
-          .title,
+      stored: () => kit.pages.firstWhere((page) => page.id == kit.page).title,
     ),
     'a Table name': (
       parts: const [TablePart([])],
-      open: (tester) => openPage(tester, .table(kit.fake.tables.single.id)),
+      open: (tester) => openPage(tester, .table(kit.core.tables.single.id)),
       field: find.byKey(const Key('table page name')),
-      stored: () => kit.fake.tables.single.name,
+      stored: () => kit.core.tables.single.name,
     ),
     'a Source name': (
       parts: const [TextPart('x')],
       open: (tester) async {
-        final area = kit.fake.areas.single.id;
-        final source = await kit.fake.addSource(area: area, path: '/docs');
-        await openPage(tester, .source(area, source));
+        final area = kit.core.areas.single.id;
+        await openPage(tester, .source(area, kit.core.addSource('docs')));
       },
       field: find.byKey(const Key('source name')),
-      stored: () => kit.fake.sourceList.values.first.single.name,
+      stored: () => kit.core.sourcesOf(kit.core.areas.single.id).single.name,
     ),
     'the Workspace name': (
       parts: const [TextPart('x')],
@@ -107,7 +123,7 @@ void main() {
         await tap(tester, find.byKey(const Key('current workspace')));
       },
       field: find.byKey(const Key('workspace name')),
-      stored: () => kit.fake.name,
+      stored: () => kit.core.name,
     ),
     'the Workspace name in Settings': (
       parts: const [TextPart('x')],
@@ -119,19 +135,30 @@ void main() {
         );
       },
       field: find.byKey(const Key('settings workspace name')),
-      stored: () => kit.fake.name,
+      stored: () => kit.core.name,
     ),
   };
 
   String shown(WidgetTester tester, Finder field) =>
-      tester.widget<TextField>(field).controller!.text;
+      find
+          .descendant(of: field, matching: find.byType(LineField))
+          .evaluate()
+          .isEmpty
+      ? tester.widget<TextField>(field).controller!.text
+      : codeIn(tester, field).text;
 
-  Future<void> composeText(WidgetTester tester, String text, int from) async {
+  Future<void> composeText(
+    WidgetTester tester,
+    String text,
+    int from, [
+    int? to,
+  ]) async {
+    final end = to ?? text.length;
     tester.testTextInput.updateEditingValue(
       TextEditingValue(
         text: text,
-        selection: .collapsed(offset: text.length),
-        composing: TextRange(start: from, end: text.length),
+        selection: .collapsed(offset: end),
+        composing: TextRange(start: from, end: end),
       ),
     );
     await tester.pump();
@@ -176,7 +203,7 @@ void main() {
         selection: .collapsed(offset: mine.length),
         composing: TextRange(start: 0, end: mine.length),
       );
-      final shown = joined(from, whole, theirs);
+      final shown = joined(from, whole, theirs).value;
       final reason = '$from: $mine and $theirs';
       expect(shown.text, both, reason: reason);
       expect(shown.selection.isValid, isTrue, reason: reason);
@@ -200,7 +227,7 @@ void main() {
           composing: TextRange(start: 0, end: mine.length),
         ),
         theirs,
-      );
+      ).value;
       expect(shown.text, both);
       for (final at in [
         shown.selection.baseOffset,
@@ -227,11 +254,76 @@ void main() {
           composing: TextRange(start: 0, end: 3),
         ),
         theirs,
-      );
+      ).value;
       expect(shown.text, text);
       expect(shown.composing.textInside(shown.text), composed);
       expect(shown.selection.baseOffset, text.indexOf('+1') + 2);
     }
+  });
+
+  test('edits made elsewhere in several lines leave the caret and the text '
+      'being composed in their own line', () {
+    (String, int) split(String marked) =>
+        (marked.replaceAll('|', ''), marked.indexOf('|'));
+    for (final (before, theirs, after) in [
+      ('aa\nb|b\ncc', 'aXa\nbb\ncYc', 'aXa\nb|b\ncYc'),
+      ('aa\nb|b\ncc', 'aXa\nbZb\ncYc', 'aXa\nb|Zb\ncYc'),
+      ('aa\n|bb\ncc', 'new\naa\nnew\nbb', 'new\naa\nnew\n|bb'),
+      ('aa|\nbb', 'aa\nnew\nbbY', 'aa|\nnew\nbbY'),
+      ('aa\nb|b\ncc', 'aa\ncc', 'aa\n|cc'),
+      ('aa\nb|b', 'aXa', 'aXa|'),
+      ('one\nabc|d', 'One\nab\ncd', 'One\nab\nc|d'),
+      ('one\nab\nc|d', 'One\nabcd', 'One\nabc|d'),
+      ('a|', '', '|'),
+    ]) {
+      final (from, caret) = split(before);
+      final (text, placed) = split(after);
+      expect(text, theirs);
+      final still = joined(
+        from,
+        TextEditingValue(
+          text: from,
+          selection: .collapsed(offset: caret),
+        ),
+        theirs,
+      ).value;
+      expect(still.text, theirs, reason: before);
+      expect(still.selection.baseOffset, placed, reason: before);
+      final composing = joined(
+        from,
+        TextEditingValue(
+          text: from.replaceRange(caret, caret, '日本'),
+          selection: .collapsed(offset: caret + 2),
+          composing: TextRange(start: caret, end: caret + 2),
+        ),
+        theirs,
+      ).value;
+      expect(composing.text, after.replaceAll('|', '日本'), reason: before);
+      expect(composing.composing.textInside(composing.text), '日本');
+      expect(composing.selection.baseOffset, placed + 2, reason: before);
+    }
+  });
+
+  testWidgets('edits elsewhere in two lines leave the caret of a Code Block '
+      'and what it composes in their line', (tester) async {
+    await kit.show(tester, const [CodePart('aa\nbb\ncc')]);
+    await tester.tap(code);
+    await tester.pump();
+    final field = codeIn(tester, code);
+    Future<void> elsewhere(String from, String to) async {
+      await kit.workspace.apply(textEdit(kit.page, kit.blockAt(0), from, to));
+      await tester.pumpAndSettle();
+    }
+
+    field.selection = const .collapsed(offset: 4);
+    await elsewhere('aa\nbb\ncc', 'aXa\nbb\ncYc');
+    expect(codeIn(tester, code).selection.baseOffset, 5);
+    await composeText(tester, 'aXa\nb日b\ncYc', 5, 6);
+    await elsewhere('aXa\nbb\ncYc', 'aXXa\nbb\ncYYc');
+    expect(codeIn(tester, code).text, 'aXXa\nb日b\ncYYc');
+    FocusManager.instance.primaryFocus!.unfocus();
+    await tester.pumpAndSettle();
+    expect(textOf(0), 'aXXa\nb日b\ncYYc');
   });
 
   for (final what in ['a Code Block', 'a Math Block']) {
@@ -250,7 +342,7 @@ void main() {
         await tester.pumpAndSettle();
         await tester.pumpWidget(const SizedBox());
         await tester.pumpAndSettle();
-        expect(textOf(0), 'ax+1', reason: how);
+        expect(writing.stored(), 'ax+1', reason: how);
       }
     });
   }
@@ -274,8 +366,7 @@ void main() {
   }
 
   Future<void> typeCode(WidgetTester tester, String text) async {
-    await tester.enterText(code, text);
-    await tester.pump();
+    await enterCode(tester, code, text);
   }
 
   String shownCode(WidgetTester tester) => shown(tester, code);
@@ -284,18 +375,23 @@ void main() {
     tester,
   ) async {
     await kit.show(tester, const [CodePart('x')]);
-    kit.fake.deferReads(.code);
-    kit.fake.announce(
-      BridgeResource(kind: .block, page: kit.page, block: kit.blockAt(0)),
+    kit.core.deferReads(.code);
+    kit.change(
+      mutation(
+        .setCodeLanguage,
+        page: kit.page,
+        block: kit.blockAt(0),
+        text: 'dart',
+      ),
     );
     await tester.pump();
-    expect(kit.fake.deferred, isNotEmpty);
-    kit.fake.gate = Completer();
+    expect(kit.core.deferred, isNotEmpty);
+    kit.core.gate = Completer();
     await typeCode(tester, 'xy');
-    kit.fake.resumeReads();
+    kit.core.resumeReads();
     await tester.pumpAndSettle();
     expect(shownCode(tester), 'xy');
-    kit.fake.gate!.complete();
+    kit.core.gate!.complete();
     await tester.pumpAndSettle();
     expect(shownCode(tester), 'xy');
     expect(textOf(0), 'xy');
@@ -305,7 +401,7 @@ void main() {
     tester,
   ) async {
     await kit.show(tester, const [CodePart('x')]);
-    kit.fake.refuseNext = 1;
+    kit.core.refuseNext = 1;
     await typeCode(tester, 'xy');
     await tester.pumpAndSettle();
     expect((shownCode(tester), textOf(0)), ('x', 'x'));
@@ -319,18 +415,18 @@ void main() {
   ) async {
     final chart = writings['a Chart title']!;
     await compose(tester, chart);
-    kit.fake.gate = Completer();
-    kit.fake.refuseNext = 1;
+    kit.core.gate = Completer();
+    kit.core.refuseNext = 1;
     await typeInto(tester, chart.field, 'draft');
     await composeText(tester, 'draft+1', 5);
-    kit.fake.gate!.complete();
+    kit.core.gate!.complete();
     await tester.pumpAndSettle();
     expect(shown(tester, chart.field), 'draft+1');
     FocusManager.instance.primaryFocus!.unfocus();
     await tester.pumpAndSettle();
     expect(chart.stored(), 'draft+1');
 
-    kit.fake.refuseNext = 1;
+    kit.core.refuseNext = 1;
     await typeInto(tester, chart.field, 'refused');
     expect(shown(tester, chart.field), 'draft+1');
   });
@@ -338,11 +434,11 @@ void main() {
   testWidgets('a refused title typed again is sent again', (tester) async {
     final chart = writings['a Chart title']!;
     await compose(tester, chart);
-    kit.fake.gate = Completer();
-    kit.fake.refuseNext = 1;
+    kit.core.gate = Completer();
+    kit.core.refuseNext = 1;
     await typeInto(tester, chart.field, 'draft');
     await composeText(tester, 'draft+1', 5);
-    kit.fake.gate!.complete();
+    kit.core.gate!.complete();
     await tester.pumpAndSettle();
     await typeInto(tester, chart.field, 'draft');
     expect((shown(tester, chart.field), chart.stored()), ('draft', 'draft'));
@@ -357,7 +453,7 @@ void main() {
       mutation(
         .renameView,
         page: kit.page,
-        view: kit.fake.views[kit.page]!.first.id,
+        view: kit.views.first.id,
         text: 'Elsewhere',
       ),
     );

@@ -62,6 +62,8 @@ pub(crate) fn scope_of(mutation: &Mutation) -> Option<Scope> {
         | Mutation::RenameDatabase { block: table, .. }
         | Mutation::SetTableIcon { block: table, .. }
         | Mutation::AddField { block: table, .. }
+        | Mutation::AddIdField { block: table, .. }
+        | Mutation::SetPrefix { block: table, .. }
         | Mutation::RenameField { block: table, .. }
         | Mutation::SetFieldFormula { block: table, .. }
         | Mutation::RemoveField { block: table, .. }
@@ -144,7 +146,7 @@ fn app_denied() -> Error {
     Error::App("the caller's Role does not allow changing that App".into())
 }
 
-fn unreadable() -> Error {
+pub(crate) fn unreadable() -> Error {
     Error::Denied {
         capability: Capability::Read,
         table: String::new(),
@@ -203,6 +205,23 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn derived_reads(&mut self, mutation: &Mutation) -> Result<Vec<Scope>, Error> {
         let root = match mutation {
+            Mutation::SetViewTables { page, view, tables } => {
+                let known = self
+                    .view(page, view)?
+                    .map_or_else(Vec::new, |view| view.tables().to_vec());
+                let mut scopes = Vec::new();
+                for table in known.iter().chain(tables) {
+                    if known.contains(table) != tables.contains(table)
+                        && self.table_name(table)?.is_some()
+                    {
+                        scopes.push(Scope::Table(table.clone()));
+                    }
+                }
+                return Ok(scopes);
+            }
+            Mutation::JoinField { table, .. } | Mutation::JoinValue { table, .. } => {
+                Root::Table(table.clone())
+            }
             Mutation::SetFieldFormula { block, formula, .. } => {
                 Root::Formula(Context::Row(block.clone()), formula.clone())
             }
@@ -561,7 +580,12 @@ impl<S: Store> Workspace<S> {
             self.check_derived_reads(permission, mutation)?;
             return Ok(gate);
         };
-        let gate = self.scope_gate(permission, &scope)?;
+        let mut gate = self.scope_gate(permission, &scope)?;
+        for table in mutation.writes_through_view() {
+            if self.scope_gate(permission, &Scope::Table(table.clone()))? == Gate::Propose {
+                gate = Gate::Propose;
+            }
+        }
         if let Some(copied) = copied_scope(mutation)
             && !self.permission_allows(permission, &copied)?.read
         {

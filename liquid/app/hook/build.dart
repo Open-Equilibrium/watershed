@@ -23,6 +23,7 @@ void main(List<String> args) async {
     await FlutterRustBridgeNativeAssetsBuilder(
       cratePath: '../liquid-bridge',
       buildMode: mode,
+      features: bridgeFeatures(mode),
       extraCargoBuildArgs: const ['--locked'],
       extraCargoEnvironmentVariables: {
         'CARGO_TARGET_DIR': input.packageRoot
@@ -36,6 +37,10 @@ void main(List<String> args) async {
     ]);
   });
 }
+
+List<String> bridgeFeatures(FlutterRustBridgeBuildMode mode) => [
+  if (mode == FlutterRustBridgeBuildMode.debug) 'test-harness',
+];
 
 FlutterRustBridgeBuildMode bridgeMode(
   Map<String, Object?> config,

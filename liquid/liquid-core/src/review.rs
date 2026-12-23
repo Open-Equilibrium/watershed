@@ -144,9 +144,12 @@ pub fn by_agent(actor: &Actor) -> bool {
 }
 
 pub fn reviewable(action: &Action) -> bool {
+    !action.changes.is_empty() && awaits_review(action)
+}
+
+pub(crate) fn awaits_review(action: &Action) -> bool {
     by_agent(&action.actor)
         && action.approver.is_none()
-        && !action.changes.is_empty()
         && matches!(
             action.operation,
             Operation::Mutation(_) | Operation::App { .. }
@@ -405,6 +408,7 @@ impl<S: Store> Workspace<S> {
             created: None,
             changed: vec![crate::Changed::Reviews],
             ran: Vec::new(),
+            left: crate::Left::default(),
         })
     }
 }

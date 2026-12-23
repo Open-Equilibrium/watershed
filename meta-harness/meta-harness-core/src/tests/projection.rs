@@ -1,6 +1,13 @@
-use serde_json::json;
+use std::collections::HashSet;
+
+use serde_json::{Value, json};
 
 use crate::t3::Projection;
+
+fn turn_back(projection: &mut Projection, mut page: Value) {
+    let older = projection.older(&mut page, 7);
+    projection.prepend(older);
+}
 
 #[test]
 fn a_malformed_inherited_row_is_dropped_and_the_others_stay() {
@@ -13,6 +20,110 @@ fn a_malformed_inherited_row_is_dropped_and_the_others_stay() {
         projection.inherited,
         [json!({"id": "kept", "inherited": true})]
     );
+}
+
+#[test]
+fn an_earlier_page_fills_what_a_live_update_of_a_subagent_left_out() {
+    let mut projection = Projection::default();
+    projection.apply(json!({"type": "subagent.updated", "payload": {
+        "id": "s1", "prompt": "", "promptOmitted": true, "result": "Now", "progress": "2"}}));
+    turn_back(
+        &mut projection,
+        json!({"subagents": [
+            {"id": "s0", "prompt": "Before"},
+            {"id": "s1", "prompt": "P", "result": "Then", "progress": "1"},
+        ]}),
+    );
+    assert_eq!(
+        projection.subagents,
+        [
+            json!({"id": "s0", "prompt": "Before", "readAt": 7}),
+            json!({"id": "s1", "prompt": "P", "result": "Now", "progress": "2"}),
+        ]
+    );
+}
+
+#[test]
+fn a_body_stays_marked_as_left_out_until_a_page_brings_it() {
+    let mut projection = Projection::default();
+    let left_out = json!({"id": "s1", "result": null, "resultOmitted": true});
+    projection.apply(json!({"type": "subagent.updated", "payload": left_out}));
+    turn_back(
+        &mut projection,
+        json!({"subagents": [{"id": "s1", "result": null}]}),
+    );
+    assert_eq!(projection.subagents, [left_out]);
+    turn_back(
+        &mut projection,
+        json!({"subagents": [{"id": "s1", "result": "Done"}]}),
+    );
+    assert_eq!(
+        projection.subagents,
+        [json!({"id": "s1", "result": "Done"})]
+    );
+}
+
+#[test]
+fn what_a_thread_weighs_counts_every_record_of_every_list_once() {
+    let mut projection = Projection::default();
+    let empty = projection.weight();
+    let mut before = empty;
+    for kind in [
+        "run.created",
+        "run-attempt.created",
+        "provider-thread.updated",
+        "provider-turn.updated",
+        "runtime-request.updated",
+        "message.updated",
+        "turn-item.updated",
+        "checkpoint.captured",
+        "checkpoint-scope.created",
+        "subagent.updated",
+        "provider-session.attached",
+        "context-transfer.created",
+        "thread.updated",
+    ] {
+        let payload = json!({"id": "x", "text": "x".repeat(1_000)});
+        let was = projection.weight_at(kind, &json!("x"));
+        projection.apply(json!({"type": kind, "payload": payload}));
+        let now = projection.weight();
+        assert!(now > before + 900, "{kind}");
+        assert_eq!(
+            before + projection.weight_at(kind, &json!("x")) - was,
+            now,
+            "{kind}"
+        );
+        before = now;
+    }
+}
+
+#[test]
+fn the_newest_items_stay_with_the_records_they_name_and_what_must_stay() {
+    let long = "x".repeat(1_000);
+    let mut projection = Projection::from_snapshot(json!({
+        "runs": [{"id": "r", "status": "queued", "userMessageId": "queued"}],
+        "turnItems": [
+            {"id": "open", "ordinal": 1},
+            {"id": "old", "ordinal": 2, "messageId": "gone"},
+            {"id": "one", "ordinal": 3, "subagentId": "same", "text": long},
+            {"id": "two", "ordinal": 4, "subagentId": "same", "text": long},
+        ],
+        "messages": [{"id": "gone"}, {"id": "same"}, {"id": "queued"}],
+        "subagents": [{"id": "same", "prompt": long}, {"id": "gone"}],
+    }));
+    let open = HashSet::from(["open".to_owned()]);
+    let edge = projection.keep_newest(3, 3_500, &open);
+    let ids = |list: &[Value]| -> Vec<String> {
+        list.iter()
+            .map(|it| it["id"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    assert_eq!(edge, Some(3));
+    assert_eq!(ids(&projection.turn_items), ["open", "one", "two"]);
+    assert_eq!(ids(&projection.messages), ["queued"]);
+    assert_eq!(ids(&projection.subagents), ["same"]);
+    projection.keep_newest(1, 3_500, &open);
+    assert_eq!(ids(&projection.turn_items), ["open", "two"]);
 }
 
 #[test]
@@ -31,5 +142,51 @@ fn a_subagent_keeps_its_prompt_and_result_across_consecutive_omitted_updates() {
             projection.subagents,
             vec![json!({"id": "s1", "prompt": "P", "result": "R", "progress": progress})]
         );
+    }
+}
+
+#[test]
+fn text_streams_on_after_its_step_has_moved_in_the_list() {
+    let step = |id: &str, ordinal: u64, text: &str| {
+        json!({"id": id, "type": "assistant_message", "status": "running", "streaming": true,
+            "ordinal": ordinal, "text": text})
+    };
+    let moves: [fn(&mut Projection); 3] = [
+        |projection| {
+            let rows = json!([{"visibility": "local", "item": {"id": "first", "ordinal": 1}}]);
+            let older = projection.older(&mut json!({"items": rows}), 1);
+            projection.prepend(older);
+        },
+        |projection| {
+            projection.keep_newest(2, usize::MAX, &HashSet::new());
+        },
+        |projection| {
+            let late = json!({"id": "late", "ordinal": 2});
+            projection.apply(json!({"type": "turn-item.updated", "payload": late}));
+            assert!(projection.arrange());
+        },
+    ];
+    for (at, moves) in moves.into_iter().enumerate() {
+        let steps = [
+            step("a", 3, "a"),
+            step("b", 4, "bbb"),
+            step("c", 5, "ccccc"),
+        ];
+        let mut projection = Projection::from_snapshot(json!({"turnItems": steps}));
+        let stream = |projection: &mut Projection, id: &str, offset: usize| {
+            let delta = json!({"kind": "text-delta", "target": "turn-item", "id": id,
+                "offset": offset, "chunk": "x", "occurredAt": "2026-12-23T10:00:00.000Z"});
+            assert!(projection.append(&delta).is_some(), "{id} after move {at}");
+        };
+        for (id, offset) in [("a", 1), ("b", 3), ("c", 5)] {
+            stream(&mut projection, id, offset);
+        }
+        moves(&mut projection);
+        for (id, offset) in [("b", 4), ("c", 6)] {
+            stream(&mut projection, id, offset);
+        }
+        let mut texts = projection.turn_items.iter().map(|item| &item["text"]);
+        assert!(texts.any(|text| text == "bbbxx"));
+        assert!(texts.any(|text| text == "cccccxx"));
     }
 }

@@ -19,7 +19,7 @@ pub(crate) const SCHEMA: &str = "
 
 const LOOSE: i64 = 256;
 
-const PACK: i64 = 256;
+const PACK: i64 = 128;
 
 const PACK_BYTES: i64 = 256 * 1024;
 

@@ -15,6 +15,7 @@ pub(crate) const DEFAULT_SET: &str = "default-set";
 const SKILLS: &str = "skills";
 pub(crate) const SERVERS: &str = "servers";
 const EVERYDAY: &str = "Everyday";
+const STARTED: &str = "started";
 
 pub(crate) const SETS: Named = Named {
     map: "sets",
@@ -149,6 +150,10 @@ pub(crate) fn default_set(doc: &AutoCommit) -> Option<SetId> {
     SETS.find(doc, &id).ok().map(|_| SetId::stored(&id))
 }
 
+pub(crate) fn started(doc: &AutoCommit) -> bool {
+    matches!(doc.get(ROOT, STARTED), Ok(Some(_)))
+}
+
 pub(crate) fn exported_sets(doc: &AutoCommit, content: &Content) -> Vec<ExportedSet> {
     let named = |id: &CapabilityRef| {
         let held = content.items.iter().find(|held| held.id == *id);
@@ -209,6 +214,17 @@ impl<S: Store> Workspace<S> {
         let known =
             |id: &String| (sets.as_ref()).is_some_and(|sets| model::child(doc, sets, id).is_some());
         Ok(ids.iter().filter(|id| !known(id)).cloned().collect())
+    }
+
+    pub(crate) fn write_start_capabilities(&mut self) -> Result<Written, Error> {
+        if !self.content()?.items.is_empty() {
+            return Err(Error::NoChange);
+        }
+        let (doc, written) = self.catalog_doc()?;
+        if !started(doc) {
+            doc.put(ROOT, STARTED, true)?;
+        }
+        Ok(written)
     }
 
     pub(crate) fn write_everyday(&mut self) -> Result<(), Error> {

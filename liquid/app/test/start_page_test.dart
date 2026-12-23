@@ -7,8 +7,10 @@ import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/permissions_menu.dart';
 import 'package:liquid/src/agent/provider_mark.dart';
 import 'package:liquid/src/agent/start_page.dart' show RunOnMenu;
+import 'package:liquid/src/agent_hosts/agent_hosts.dart';
 import 'package:liquid/src/controls.dart' show InputCard;
 import 'package:liquid/src/entry_switch.dart';
+import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/host_settings.dart';
@@ -17,6 +19,7 @@ import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings/host_settings_pane.dart';
 import 'package:liquid/src/workspace/workspace_state.dart' show SourcePlatform;
 
+import 'agent_hosts_test.dart' show FakeAgentHosts, FakeLinks, hiring;
 import 'chat_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
@@ -134,6 +137,48 @@ void main() {
       project.calls.single,
       'start Fix login claude-opus-5-5 base=develop worktree=null fullAccess',
     );
+  });
+
+  testWidgets('an agent host is pinned from the Run on menu, which keeps its '
+      'order until it closes', (tester) async {
+    final chat = await show(tester);
+    final state = chat.state;
+    await state.addHost('studio', FakeAgentHost()..environment = 'env-studio');
+    final saved = <AgentHostsSettings>[];
+    state.hostPins.follow(
+      AgentHostsController(
+        settings: const AgentHostsSettings(),
+        bridge: FakeAgentHosts(),
+        save: (next) async => saved.add(next),
+        links: FakeLinks([]),
+        workspaces: () => (all: const [], current: hiring),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final studio = state.hostNameOf('studio');
+    double top(String name) => tester
+        .getTopLeft(
+          find.descendant(of: find.byType(Menu), matching: find.text(name)),
+        )
+        .dy;
+
+    await tap(tester, find.byType(RunOnMenu));
+    expect(top(state.hostNameOf(null)), lessThan(top(studio)));
+    await key(tester, .arrowDown);
+    await key(tester, .arrowDown);
+    await tester.sendKeyDownEvent(.metaLeft);
+    await tester.sendKeyDownEvent(.shiftLeft);
+    await key(tester, .keyP);
+    await tester.sendKeyUpEvent(.shiftLeft);
+    await tester.sendKeyUpEvent(.metaLeft);
+    await tester.pumpAndSettle();
+    expect(saved.single.pinned, {'studio'});
+    expect(top(state.hostNameOf(null)), lessThan(top(studio)));
+    await key(tester, .escape);
+    await tap(tester, find.byType(RunOnMenu));
+    expect(top(studio), lessThan(top(state.hostNameOf(null))));
+    await tap(tester, find.bySemanticsLabel('Unpin $studio'));
+    expect(saved.last.pinned, isEmpty);
   });
 
   testWidgets('the project picker and a folder still being picked belong to '
@@ -772,7 +817,9 @@ void main() {
       );
       addTearDown(telling.cancel);
       await openSettings(tester, 'Providers');
-      final access = find.byType(EntrySwitch);
+      final access = find.byWidgetPredicate(
+        (widget) => widget is EntrySwitch && widget.name == 'Usage access',
+      );
       expectOne(access);
       expectOne(find.bySemanticsLabel('Usage access for Claude Work'));
       expectOne(find.textContaining('ask Anthropic for your reset credits'));

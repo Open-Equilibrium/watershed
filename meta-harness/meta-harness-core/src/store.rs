@@ -9,10 +9,10 @@ use serde::Deserialize;
 use crate::config::{
     Action, ApplyReport, Block, BlockState, Blocks, Catalog, Current, Follows, HostSets, LogEntry,
     MAX_ENTRIES, MAX_SUMMARY, Managed, Proposal, Proposed, ServerTools, Sets, ValueKind, Versions,
-    apply, check_blocks, check_change, check_size, check_text, desired, diff_blocks, json,
-    server_tools, sets, shared, tools, values, versions,
+    apply, check_blocks, check_change, check_size, check_text, desired, diff_blocks,
+    instance_homes, json, server_tools, sets, shared, tools, values, versions,
 };
-use crate::thread_sets::Offered;
+use crate::thread_sets::{self, Binding, Offered};
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS revision (number INTEGER PRIMARY KEY, blocks TEXT NOT NULL);
@@ -48,24 +48,26 @@ impl Store {
         }
         let tx = db.transaction().map_err(failed)?;
         tx.execute_batch(&format!(
-            "{SCHEMA} {} {} {} {} {} {} {} {} {} {} {} {}",
+            "{SCHEMA} {} {} {} {} {} {} {} {} {} {} {} {} {}",
             crate::hosts::SCHEMA,
             crate::agents::SCHEMA,
             crate::arrival::SCHEMA,
             values::SCHEMA,
             desired::SCHEMA,
             sets::SCHEMA,
+            instance_homes::SCHEMA,
             shared::SCHEMA,
             tools::SCHEMA,
             versions::SCHEMA,
             server_tools::SCHEMA,
             crate::instruction_sources::SCHEMA,
-            crate::thread_sets::SCHEMA
+            thread_sets::SCHEMA
         ))
         .map_err(failed)?;
         crate::agents::migrate(&tx)?;
         crate::hosts::migrate(&tx)?;
-        crate::thread_sets::migrate(&tx)?;
+        thread_sets::migrate(&tx)?;
+        desired::migrate(&tx)?;
         let version: i64 = tx
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .map_err(failed)?;
@@ -134,27 +136,25 @@ impl Store {
     }
 
     pub fn catalog(&self) -> Result<Catalog, String> {
-        let db = self.db();
-        let Current { blocks, sets, .. } = current(&db)?;
-        let values = values::load(&db)?;
-        let seen = server_tools::all(&db, &blocks, &values)?;
-        let limited = sets.as_ref().map(Sets::limited_servers).unwrap_or_default();
-        let mut direct = limited.clone();
-        direct.retain(|name, _| seen.get(name).is_some_and(|seen| seen.signs_in));
-        Ok(Catalog {
-            blocks,
-            values,
-            limited: limited.into_keys().collect(),
-            direct,
-            sets: sets.is_some(),
-            managed: tools::load(&db)?,
-        })
+        catalog(&self.db())
     }
 
     pub fn offered(&self) -> Result<Offered, String> {
-        let db = self.db();
-        let Current { blocks, sets, .. } = current(&db)?;
-        Ok(Offered::of(sets, &blocks, tools::load(&db)?))
+        offered(&self.db())
+    }
+
+    pub(crate) fn rebind(
+        &self,
+        thread: &str,
+        next: impl FnOnce(&Offered, Option<&Binding>) -> Result<Option<Binding>, String>,
+    ) -> Result<Option<Binding>, String> {
+        let mut db = self.db();
+        let tx = db.transaction().map_err(failed)?;
+        let earlier = thread_sets::bound(&tx, thread)?;
+        let binding = next(&offered(&tx)?, earlier.as_ref())?;
+        thread_sets::set(&tx, thread, binding.as_ref())?;
+        tx.commit().map_err(failed)?;
+        Ok(binding)
     }
 
     pub fn server_tools(&self) -> Result<BTreeMap<String, ServerTools>, String> {
@@ -253,13 +253,14 @@ impl Store {
         Ok(plan.report(base.revision, base.values, || BlockState::Pending))
     }
 
-    pub fn apply(
+    pub fn apply_placed(
         &self,
         workspace: &Follows,
         wanted: &Blocks,
         sets: Option<&Sets>,
         [overwrite, leave]: [&[Block]; 2],
         write: impl Fn(&Blocks) -> Result<(), String>,
+        placed: impl FnOnce(&Catalog) -> Managed,
     ) -> Result<ApplyReport, String> {
         desired::check(workspace, overwrite, leave)?;
         check_blocks(wanted)?;
@@ -272,15 +273,22 @@ impl Store {
         let plan = desired::plan(&base.blocks, &baseline, wanted, overwrite, leave);
         check_size(&plan.target)?;
         desired::follow(&tx, workspace)?;
+        if let Some(before) = sets::load(&tx)? {
+            let after = sets.unwrap_or(&before);
+            let left = before
+                .workspace()
+                .filter(|left| after.workspace() != Some(*left));
+            let placed = left.map(|left| desired::baseline(&tx, left)).transpose()?;
+            let placed = placed.as_ref().unwrap_or(&baseline);
+            let blocks = [placed, &base.blocks, &plan.target];
+            thread_sets::follow(&tx, [&before, after], blocks)?;
+        }
         desired::set_baseline(&tx, &workspace.workspace, &plan.baseline)?;
         if let Some(sets) = sets {
-            let before = sets::load(&tx)?;
-            if let Some(before) = &before {
-                crate::thread_sets::follow_names(&tx, before, sets)?;
-            }
-            let before = before.and_then(|before| before.sent);
+            let before = desired::sent(&tx, &workspace.workspace)?;
             let sent = sets.sent.clone();
             let sent = sent.map(|sent| sent.taken(&plan, before.as_ref()));
+            desired::set_sent(&tx, &workspace.workspace, sent.as_ref())?;
             sets::save(
                 &tx,
                 &Sets {
@@ -294,6 +302,7 @@ impl Store {
                 write(&base.blocks)?;
                 self.set_reconciled(true);
             }
+            tools::save(&tx, &placed(&catalog(&tx)?))?;
             tx.commit().map_err(failed)?;
             return Ok(plan.report(base.revision, base.values, || BlockState::Applied));
         }
@@ -305,7 +314,10 @@ impl Store {
         let summary = format!("Apply the Workspace {}", workspace.name);
         let recorded = file(&tx, &client, &summary, &Proposed::Changes(changes))
             .and_then(|number| record(&tx, &client, number, base.revision, &plan.target, &write))
-            .and_then(|current| tx.commit().map_err(failed).map(|()| current));
+            .and_then(|current| {
+                tools::save(&tx, &placed(&catalog(&tx)?))?;
+                tx.commit().map_err(failed).map(|()| current)
+            });
         Ok(match self.settle(recorded, || write(&base.blocks)) {
             Ok(current) => plan.report(current.revision, current.values, || BlockState::Applied),
             Err(error) => plan.report(base.revision, base.values, || {
@@ -442,11 +454,22 @@ fn record(
         revision,
         blocks: blocks.clone(),
         values: values::load(tx)?.keys(blocks),
-        sets: sets::load(tx)?,
+        sets: followed_sets(tx)?,
     })
 }
 
-fn current(db: &Connection) -> Result<Current, String> {
+fn followed_sets(db: &Connection) -> Result<Option<Sets>, String> {
+    let (sets, follows) = (sets::load(db)?, desired::follows(db)?);
+    let (Some(sets), Some(follows)) = (&sets, follows) else {
+        return Ok(sets);
+    };
+    Ok(Some(Sets {
+        sent: desired::sent(db, &follows.workspace)?,
+        ..sets.clone()
+    }))
+}
+
+pub(crate) fn current(db: &Connection) -> Result<Current, String> {
     let (revision, blocks): (i64, String) = db
         .query_row(
             "SELECT number, blocks FROM revision ORDER BY number DESC LIMIT 1",
@@ -458,9 +481,32 @@ fn current(db: &Connection) -> Result<Current, String> {
     Ok(Current {
         revision: count(revision),
         values: values::load(db)?.keys(&blocks),
-        sets: sets::load(db)?,
+        sets: followed_sets(db)?,
         blocks,
     })
+}
+
+fn catalog(db: &Connection) -> Result<Catalog, String> {
+    let Current { blocks, sets, .. } = current(db)?;
+    let values = values::load(db)?;
+    let seen = server_tools::all(db, &blocks, &values)?;
+    let limited = sets.as_ref().map(Sets::limited_servers).unwrap_or_default();
+    let mut direct = limited.clone();
+    direct.retain(|name, _| seen.get(name).is_some_and(|seen| seen.signs_in));
+    Ok(Catalog {
+        blocks,
+        values,
+        limited: limited.into_keys().collect(),
+        direct,
+        sets: sets.is_some(),
+        managed: tools::load(db)?,
+    })
+}
+
+fn offered(db: &Connection) -> Result<Offered, String> {
+    let Current { blocks, sets, .. } = current(db)?;
+    let ceilings = thread_sets::host_ceilings(db)?;
+    Ok(Offered::of(sets, &blocks, tools::load(db)?, ceilings))
 }
 
 fn blocks_of(db: &Connection, revision: u64) -> Result<Option<Blocks>, String> {

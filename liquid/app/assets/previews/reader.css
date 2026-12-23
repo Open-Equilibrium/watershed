@@ -1,0 +1,13 @@
+html, body, main { height: 100%; margin: 0; background: var(--surface); }
+main { overflow: auto; }
+main > div:not(.fixed) { height: 100%; }
+iframe { display: block; width: 100%; height: 100%; border: 0; }
+.fixed { margin: auto; overflow: hidden; }
+.fixed iframe { transform-origin: top left; }
+.paper { background: #fff; }
+dialog { box-sizing: border-box; width: min(720px, calc(100% - 32px)); padding: 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); color: var(--text); font: 13px system-ui; }
+dialog::backdrop { background: rgb(0 0 0 / 40%); }
+dialog header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+dialog button { min-height: 28px; padding: 0 10px; border: 1px solid var(--border); border-radius: 8px; background: transparent; color: inherit; font: inherit; }
+dialog video { display: block; width: 100%; max-height: 60vh; }
+dialog audio { width: 100%; }

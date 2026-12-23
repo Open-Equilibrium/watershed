@@ -1,5 +1,5 @@
 use std::cmp::Reverse;
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 
 use serde::{Deserialize, Serialize};
 
@@ -29,34 +29,86 @@ pub(crate) fn in_order(threads: &mut [HostThread]) {
     });
 }
 
-impl ThreadList {
-    pub fn revision(&self) -> Option<String> {
-        self.revision.clone()
-    }
+const REMOVED: usize = 1024;
 
+pub(crate) struct ThreadLedger {
+    ledger: String,
+    revision: u64,
+    threads: HashMap<String, (u64, HostThread)>,
+    removed: VecDeque<(u64, String)>,
+    covers: u64,
+}
+
+impl Default for ThreadLedger {
+    fn default() -> Self {
+        Self {
+            ledger: crate::t3::fresh_id("threads"),
+            revision: 0,
+            threads: HashMap::new(),
+            removed: VecDeque::new(),
+            covers: 0,
+        }
+    }
+}
+
+impl ThreadLedger {
     pub fn news(&mut self, now: Vec<HostThread>, since: Option<&str>) -> ThreadNews {
-        let partial = since.is_some() && since == self.revision.as_deref();
-        let before = std::mem::take(&mut self.threads);
-        let mut before: HashMap<&str, &HostThread> = before
-            .iter()
-            .filter(|_| partial)
-            .map(|listed| (listed.thread.id.as_str(), listed))
-            .collect();
+        self.record(&now);
+        let since = since.and_then(|since| self.at(since));
+        let after = |at: u64| since.is_none_or(|since| at > since);
         let threads = now
-            .iter()
-            .filter(|listed| before.remove(listed.thread.id.as_str()) != Some(*listed))
-            .cloned()
+            .into_iter()
+            .filter(|listed| after(self.threads[&listed.thread.id].0))
             .collect();
-        let removed = before.into_keys().map(str::to_owned).collect();
-        let revision = crate::t3::fresh_id("threads");
-        self.revision = Some(revision.clone());
-        self.threads = now;
+        let removed = self
+            .removed
+            .iter()
+            .filter(|(at, id)| {
+                since.is_some_and(|since| *at > since) && !self.threads.contains_key(id)
+            })
+            .map(|(_, id)| id.clone())
+            .collect();
         ThreadNews {
-            revision,
-            partial,
+            revision: format!("{}:{}", self.ledger, self.revision),
+            partial: since.is_some(),
             threads,
             removed,
         }
+    }
+
+    fn at(&self, revision: &str) -> Option<u64> {
+        let (ledger, at) = revision.split_once(':')?;
+        let at = at.parse().ok()?;
+        (ledger == self.ledger && (self.covers..=self.revision).contains(&at)).then_some(at)
+    }
+
+    fn record(&mut self, now: &[HostThread]) {
+        let next = self.revision + 1;
+        let mut before = std::mem::take(&mut self.threads);
+        for listed in now {
+            let id = &listed.thread.id;
+            let entry = match before.remove(id) {
+                Some(entry) if entry.1 == *listed => entry,
+                _ => {
+                    self.revision = next;
+                    (next, listed.clone())
+                }
+            };
+            self.threads.insert(id.clone(), entry);
+        }
+        for id in before.into_keys() {
+            self.revision = next;
+            self.removed.push_back((next, id));
+        }
+        while self.removed.len() > REMOVED {
+            self.covers = self.removed.pop_front().map_or(0, |(at, _)| at);
+        }
+    }
+}
+
+impl ThreadList {
+    pub fn revision(&self) -> Option<String> {
+        self.revision.clone()
     }
 
     pub fn take(&mut self, news: ThreadNews) -> Vec<HostThread> {

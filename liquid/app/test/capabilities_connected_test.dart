@@ -7,6 +7,7 @@ import 'package:liquid/src/theme/theme.dart';
 import 'capabilities_connected_kit.dart';
 import 'capabilities_host_fake.dart';
 import 'capabilities_workspace_fake.dart';
+import 'focus_kit.dart';
 
 const before = githubJson;
 const broken = '{"command":"gh" oops';
@@ -24,7 +25,7 @@ void main() {
   }
 
   Future<void> typeCode(WidgetTester tester, String text) async {
-    await tester.enterText(find.byKey(const Key('capability code')), text);
+    await enterCode(tester, find.byKey(const Key('capability code')), text);
     await settle(tester);
   }
 
@@ -152,6 +153,24 @@ void main() {
     expect(kit.connected.sync.firstOpen, isNull);
     expect(kit.api.code[kit.api.idOf('github.json')], before);
     expect(kit.links.applied, contains(null));
+  });
+
+  testWidgets('Start empty on the first open leaves the hosts as they are and '
+      'opens the Area for new items', (tester) async {
+    await show(
+      tester,
+      seed: false,
+      macBlocks: {github: before},
+      buildBlocks: {github: '{"command":"gh2"}'},
+    );
+    await tester.tap(find.text('Start empty'));
+    await settle(tester);
+
+    expect(kit.connected.sync.firstOpen, isNull);
+    expect(find.text('Start empty'), findsNothing);
+    expect(kit.api.mcp, isEmpty);
+    expect(kit.links.hosts[null]!.blocks[github], before);
+    expect(inSidebar('github'), findsOneWidget);
   });
 
   testWidgets('a skill’s Page and other files say why the skill waits, '

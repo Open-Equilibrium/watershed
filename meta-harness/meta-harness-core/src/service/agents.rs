@@ -446,17 +446,20 @@ fn assign(
     agent: &Agent,
     choice: &SetChoice,
 ) -> Result<Option<thread_sets::Binding>, String> {
-    let binding = sets::offered(shared)?.chosen(choice, Default::default());
+    let nothing = Default::default();
+    let binding = shared.store.rebind(&agent.thread, |offered, earlier| {
+        Ok(offered.switched(earlier, choice, Default::default(), &nothing))
+    })?;
     let set = binding.as_ref().and_then(|bound| bound.set.as_deref());
     agents::set_tools(&shared.store.db(), &agent.id, set)?;
-    thread_sets::set(&shared.store.db(), &agent.thread, binding.as_ref())?;
     shared.thread_sets.wake();
     Ok(binding)
 }
 
 async fn reassign(shared: &Shared, agent: &Agent, choice: &SetChoice) -> Result<(), String> {
     if let Some(thread) = existing(shared, &agent.root, &agent.thread).await? {
-        sets::switch(shared, &thread, choice, Default::default()).await?;
+        let nothing = Default::default();
+        sets::switch(shared, &thread, choice, nothing, &Default::default()).await?;
     }
     assign(shared, agent, choice).map(|_| ())
 }
@@ -930,6 +933,10 @@ async fn settled(
             && !project.is_listed(replaced).await?
         {
             return_routines(shared, agent, replaced, &thread).await?;
+            let left = crate::host::delete_without_project(&shared.host.client, replaced).await;
+            if let Err(error) = left {
+                eprintln!("meta: T3 keeps thread {replaced} of a deleted project: {error}");
+            }
         }
         agents::settle(&shared.store.db(), &agent.id)?;
     }
@@ -1240,12 +1247,19 @@ async fn follow(shared: &Shared, id: &str) -> Result<(), String> {
             }
         }
         let mut full = filled(&thread);
-        let mut ended = None;
-        while !full
-            && ended.is_none()
-            && !thread.deleted()
-            && let Some(event) = events.recv().await
-        {
+        let (mut ended, mut lost) = (None, false);
+        let mut gone = std::pin::pin!(thread.gone());
+        while !full && ended.is_none() && !thread.deleted() {
+            let event = tokio::select! {
+                event = events.recv() => event,
+                () = &mut gone => {
+                    lost = true;
+                    break;
+                }
+            };
+            let Some(event) = event else {
+                break;
+            };
             match event.event {
                 AgentEvent::TurnCompleted { turn, .. } | AgentEvent::TurnAborted { turn, .. } => {
                     ended = Some(turn.0);
@@ -1255,7 +1269,7 @@ async fn follow(shared: &Shared, id: &str) -> Result<(), String> {
             }
         }
         drop(events);
-        if thread.deleted() {
+        if lost || thread.deleted() {
             continue;
         }
         if let Some(turn) = ended {

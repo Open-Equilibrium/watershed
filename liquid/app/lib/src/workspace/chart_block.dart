@@ -126,7 +126,10 @@ class _ChartBlockState() extends NamedBlockState<ChartBlock> {
       final columns = chart?.columns ?? const <BridgeColumn>[];
       final users = await _usersOf(chart?.usedBy ?? const []);
       if (!mounted || read != _reads) return;
-      _sourcesFollowed.sync(answer.follows);
+      _sourcesFollowed.sync([
+        ...answer.follows,
+        if (_panel.isShowing) ...?chart?.usedBy,
+      ]);
       _follow(source);
       setState(() {
         _chart = chart;
@@ -265,6 +268,7 @@ class _ChartBlockState() extends NamedBlockState<ChartBlock> {
       return;
     }
     unawaited(_loadSources());
+    unawaited(_read());
     setState(_panel.show);
   }
 

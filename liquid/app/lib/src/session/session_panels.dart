@@ -32,44 +32,32 @@ extension ThreadPanels on ThreadSession {
     bool isLatest() => !_left && diffRequest == diff.requests;
     final session = _session;
     if (session == null && !draft) return;
-    diff.reading.value = true;
+    diff.reading.value = _changesOwed = true;
     try {
       final scope = diff.scope.value;
       final hideWhitespace = diff.hideWhitespace.value;
       final checkout = _diffGit;
       final repository = diffRepository;
-      final ofGit = switch (scope) {
-        BranchChanges() => await checkout.branchChanges(
+      final source = diffSource(scope, baseRef: diff.baseRef.value);
+      if (source != null) {
+        final listed = await checkout.diffFiles(
+          source,
           hideWhitespace: hideWhitespace,
-          baseRef: diff.baseRef.value,
-        ),
-        UncommittedChanges() => await checkout.uncommittedChanges(
-          hideWhitespace: hideWhitespace,
-        ),
-        OneCommit(:final sha) => await checkout.commitFiles(
-          sha,
-          hideWhitespace: hideWhitespace,
-        ),
-        LatestTurn() || OneTurn() || AllTurns() => null,
-      };
-      if (ofGit != null) {
+        );
         if (!isLatest()) return;
-        diff.shownGit = checkout;
+        diff.shownGit = (git: checkout, source: listed.source);
         diff.shownRepository = repository;
         diff.shownScope.value = scope;
         diff.shown.value = null;
         diff.changesProblem.value = null;
         diff.sections.value = const [];
-        diff.changed.value = ofGit;
+        diff.incomplete.value = listed.incomplete;
+        diff.changed.value = listed.files;
+        _changesOwed = false;
         return;
       }
-      final read = session == null
-          ? const <BridgeTurn>[]
-          : await session.turns();
-      if (!isLatest()) return;
       diff.shownRepository = null;
-      _setTurns(read);
-      final pair = compared(read, scope);
+      final pair = compared(turns.value, scope);
       if (pair == null || session == null) {
         diff.shownScope.value = scope;
         diff.shown.value = null;
@@ -78,20 +66,24 @@ extension ThreadPanels on ThreadSession {
           text: 'A turn’s changes appear here when it ends.',
         );
         diff.sections.value = const [];
+        diff.incomplete.value = false;
         diff.changed.value = const [];
+        _changesOwed = false;
         return;
       }
-      final sections = await session.turnChanges(
+      final read = await session.turnDiff(
         pair.from.number,
         pair.to.number,
-        hideWhitespace: diff.hideWhitespace.value,
+        hideWhitespace: hideWhitespace,
       );
       if (!isLatest()) return;
       diff.shownScope.value = scope;
       diff.shown.value = pair;
       diff.changesProblem.value = null;
-      diff.sections.value = sections;
+      diff.sections.value = read.sections;
+      diff.incomplete.value = read.incomplete;
       diff.showSections();
+      _changesOwed = false;
     } on Object catch (error) {
       if (!isLatest()) return;
       diff.changesProblem.value = (
@@ -99,6 +91,7 @@ extension ThreadPanels on ThreadSession {
         text: 'Could not show the changes: $error',
       );
       diff.sections.value = const [];
+      diff.incomplete.value = false;
       diff.changed.value = null;
     } finally {
       if (isLatest()) diff.reading.value = false;
@@ -157,49 +150,71 @@ extension ThreadPanels on ThreadSession {
     return readChanges();
   }
 
-  Future<String> patch(String path) {
-    final scope = diff.shownScope.value;
+  Future<BridgeFilePatch> patch(BridgeFileChange file) async {
     final hideWhitespace = diff.hideWhitespace.value;
-    final checkout = diff.shownGit ?? git.value.backend;
-    switch (scope) {
-      case BranchChanges():
-        return checkout.branchPatch(
-          path,
-          hideWhitespace: hideWhitespace,
-          baseRef: diff.baseRef.value,
-        );
-      case UncommittedChanges():
-        return checkout.uncommittedPatch(path, hideWhitespace: hideWhitespace);
-      case OneCommit(:final sha):
-        return checkout.commitPatch(sha, path, hideWhitespace: hideWhitespace);
-      case LatestTurn() || OneTurn() || AllTurns():
-    }
-    final pair = diff.shown.value;
     final session = _session;
-    if (pair == null || session == null) return Future.value('');
-    return session.turnPatch(
-      pair.from.number,
-      pair.to.number,
-      path,
-      hideWhitespace: diff.hideWhitespace.value,
-    );
+    if (diff.shown.value case final pair? when session != null) {
+      return session.turnPatch(
+        pair.from.number,
+        pair.to.number,
+        file.path,
+        hideWhitespace: hideWhitespace,
+      );
+    }
+    final (:git, :source) = diff.shownGit!;
+    return git.filePatch(source, file, hideWhitespace: hideWhitespace);
   }
 
-  Future<void> readStatistics() async {
+  String? openablePath(BridgeFileChange file) {
+    if (file.status == .deleted || file.path.startsWith('../')) return null;
+    final repository = diff.shownRepository;
+    if (repository == null) return file.path;
+    final folder = '${worktree.value ?? root}/';
+    return repository.cwd.startsWith(folder)
+        ? '${repository.cwd.substring(folder.length)}/${file.path}'
+        : null;
+  }
+
+  void _refreshChanges() {
+    if (diff.changed.watched) unawaited(readChanges());
+  }
+
+  Future<void> readUsage() {
+    _statisticsRead.owe();
+    if (statistics.watched) unawaited(_statisticsRead());
+    return _usageRead();
+  }
+
+  Future<bool> _readUsage() async {
     final session = _session;
-    if (session == null) return;
+    if (session == null) return true;
+    final read = [
+      await _fill('the context window', session.context, contextWindow),
+      await _fill('the usage limits', session.usageLimits, limits),
+      await _fill(
+        'the limits of the usage providers',
+        session.sourceLimits,
+        sourceLimits,
+      ),
+    ];
+    return !read.contains(false);
+  }
+
+  Future<bool> _readStatistics() async {
+    final session = _session;
+    if (session == null) return true;
     try {
       final read = await session.statistics();
-      if (_left) return;
+      if (_left) return true;
       statistics.value = read;
       statisticsProblem.value = null;
+      return true;
     } on Object catch (error) {
-      if (_left) return;
+      if (_left) return true;
       final text = 'Could not read the statistics: $error';
       statisticsProblem.value = (title: 'No statistics shown', text: text);
       _state.notify(.warning, text);
+      return false;
     }
-    await _fill('the context window', session.context, contextWindow);
-    await _fill('the usage limits', session.usageLimits, limits);
   }
 }

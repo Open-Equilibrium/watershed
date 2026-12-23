@@ -1,0 +1,8 @@
+# The npm packages of the Office viewer (ADR-0379) with their addresses and the SHA-512 the
+# registry and T3 Code's lockfile list. An upgrade repeats the supply-chain check in SECURITY.md first.
+@betteroffice/xlsx 0.6.1 https://registry.npmjs.org/@betteroffice/xlsx/-/xlsx-0.6.1.tgz KxN1EA/QuBd8pQgxyNUS7ASqicUOREp/MV5lkLOYzzFD8RsxsPymI5RAJ+xnFFNlbLYUzjYqzy+tUQPJxafpJQ==
+@betteroffice/pptx 0.6.1 https://registry.npmjs.org/@betteroffice/pptx/-/pptx-0.6.1.tgz bq8Js9wCIezSRKXf95/yBlT2Wn7oOiZLqIVFXLPfv7S6uVVwwGXYI2ELNMbCreHmagYfJXHduL7wp7zDfH9nbw==
+@betteroffice/docx 0.6.1 https://registry.npmjs.org/@betteroffice/docx/-/docx-0.6.1.tgz CXOiqGF20cloKkw+ej3qktFB8Hl+vsBOZIEGrkdMF3aLcURtBhslhcNBiC32vvwFWsX2DQm/F9PxL000ite6qA==
+@betteroffice/fonts 0.5.0 https://registry.npmjs.org/@betteroffice/fonts/-/fonts-0.5.0.tgz Oa4J36vIht33HG9FMZ+JYpxeE7mqUc9osCCdQSBBoYe1+LuD0K6loT5FZ0AF+i/YamA1D8M/6sXnzcZOBzGUaQ==
+@betteroffice/fonts-latin 0.5.0 https://registry.npmjs.org/@betteroffice/fonts-latin/-/fonts-latin-0.5.0.tgz 5UJ1dXI16BP6CpyX+JDJgLb4zrKLIkjts6GUj+mGiSTHMJ2yv4EYn/Ln3zRkOVrJD/I9365+5ORJtwwqi/3U2Q==
+@betteroffice/fonts-cjk 0.5.0 https://registry.npmjs.org/@betteroffice/fonts-cjk/-/fonts-cjk-0.5.0.tgz 8Om42yT5vpWqEgjhLkTrmuRkZKsys4grolwYOhCpOj9Mj/rM6KCOMdPwuaoOGPRSq6xP1Fsk0z5ZVtDoLRjhfg==
