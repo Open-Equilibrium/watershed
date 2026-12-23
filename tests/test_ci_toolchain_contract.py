@@ -17,10 +17,15 @@ ACTION_PINS = {
     "actions/setup-node": "8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
     "actions/cache/restore": CACHE,
     "actions/cache/save": CACHE,
+    "actions/upload-artifact": "cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+    "actions/download-artifact": "9000827ccba6bdab643e8b6fd33ac0654aef8333",
     "taiki-e/install-action": "501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c",
 }
-UBUNTU, MAC = "matrix.os == 'ubuntu-24.04'", "matrix.os == 'xcode-27'"
 RUST = "needs.scope.outputs.rust == 'true'"
+MAC_RUST, MAC_FLUTTER, MAC_APP, MAC_INSTALLER = (
+    f"needs.scope.outputs.{scope} == 'true' || github.event_name == 'push'" for scope in ("rust", "flutter", "macos_app", "installer"))
+FIRST_ON_MAIN = "github.ref == 'refs/heads/main' && strategy.job-index == 0"
+CLIPPY = "cargo clippy --locked --workspace --all-targets --all-features -- -D warnings"
 EXCLUSIONS = (r"((^|[\\/])(tests?|src[\\/]tests\.rs)([\\/]|$)|liquid[\\/]liquid-bridge[\\/]src[\\/]frb_generated\.rs$"
               r"|meta-harness[\\/]meta-harness-cli[\\/]src[\\/]main\.rs$)")
 STUB_CARGO = """#!/bin/sh
@@ -30,29 +35,48 @@ case "$*" in
   metadata*) echo "$STUB_METADATA" ;;
   *"$STUB_FAIL"*) [ -n "$STUB_FAIL" ] && exit 1 ;;
 esac
+case "$*" in
+  *--partition*) mkdir -p target/debug/deps; echo object > target/debug/deps/tests-1; chmod +x target/debug/deps/tests-1; echo "$SHARD" > target/run.profraw ;;
+  "llvm-cov report"*) cat target/debug/deps/tests-1 target/*.profraw >> "$STUB_LOG" ;;
+esac
 exit 0
 """
 STUB_FLUTTER = """#!/bin/sh
 printf '|%s\\n' "$*" >> "$STUB_LOG"
 mkdir -p coverage
-printf 'SF:lib/a.dart\\nLF:100\\nLH:%s\\nend_of_record\\n' "$STUB_HIT" > coverage/lcov.info
+printf 'SF:lib/a.dart\\nDA:1,%s\\nDA:2,%s\\nLF:2\\nLH:0\\nend_of_record\\n' $STUB_HITS > coverage/lcov.info
+"""
+STUB_ZSTD = '#!/bin/sh\nif [ "$1" = -dc ]; then cat "$2"; else cat > "$4"; fi\n'
+STUB_RUSTC = """#!/bin/sh
+echo "$(dirname "$0")/sysroot"
+"""
+STUB_PROFDATA = """#!/bin/sh
+cat "$5" > "$4"
 """
 GATES = {
-    "Check lints": ("test", None, "cargo clippy --locked --workspace --all-targets --all-features -- -D warnings"),
+    "Check lints": ("checks", RUST, CLIPPY),
+    "Check lints on macOS": ("macos-rust", MAC_RUST, CLIPPY),
     "Check formatting": ("checks", RUST, "cargo fmt --all --check"),
     "Check RustSec advisories": ("checks", RUST, "cargo audit"),
     "Check dependency policy": ("checks", RUST, "cargo deny check"),
     "Check Node advisories": ("checks", "needs.scope.outputs.product == 'true'", "pnpm audit"),
     "Render HTML docs": ("checks", None, "node scripts/check-html-render.mjs"),
     "Run repository tooling tests": ("checks", None, "node scripts/gate.mjs --ci python"),
-    "Check Rust coverage": ("test", None, "node scripts/gate.mjs --ci coverage"),
+    "Run a shard of the Rust tests": ("test", None, "node scripts/gate.mjs --ci rust-shard"),
+    "Check Rust coverage": ("test-coverage", None, "node scripts/gate.mjs --ci rust-coverage"),
+    "Check Rust coverage on macOS": ("macos-rust", MAC_RUST, "node scripts/gate.mjs --ci coverage"),
+    "Check the Meta-Harness installer on macOS": (
+        "macos-rust", MAC_INSTALLER, "node scripts/run-python.mjs -m unittest discover -s tests -p test_meta_harness_install.py"),
     "Run Meta-Harness tests on Windows": ("windows", None, "node scripts/gate.mjs --ci windows"),
-    "Analyze the Liquid app": ("liquid", UBUNTU, "flutter analyze"),
-    "Test the Liquid app": ("liquid", MAC, "node scripts/gate.mjs --ci flutter"),
-    "Check the Liquid app coverage": ("liquid", UBUNTU, "node scripts/gate.mjs --ci dart-coverage"),
-    "Check the Liquid key helper": ("macos-app", None, "sh liquid/app/macos/LiquidKey/test.sh"),
-    "Build the Liquid macOS app": ("macos-app", None, "flutter build macos --debug"),
-    "Run the Liquid macOS app tests": ("macos-app", None,
+    "Analyze the Liquid app": ("liquid-checks", None, "flutter analyze"),
+    "Run a shard of the Liquid app tests": ("liquid", None, "node scripts/gate.mjs --ci dart-shard"),
+    "Check the Liquid app coverage": ("liquid-coverage", None, "node scripts/gate.mjs --ci dart-coverage"),
+    "Test the Liquid app": ("macos-liquid", MAC_FLUTTER, "node scripts/gate.mjs --ci flutter"),
+    "Check the Liquid key helper": ("macos-liquid", MAC_APP, "sh liquid/app/macos/LiquidKey/test.sh"),
+    "Build the Liquid macOS app": ("macos-liquid", MAC_APP, "flutter build macos --debug"),
+    "Check the Liquid app worker": (
+        "macos-liquid", MAC_APP, "node scripts/run-python.mjs -m unittest discover -s tests -p test_macos_app_worker.py"),
+    "Run the Liquid macOS app tests": ("macos-liquid", MAC_APP,
                                        "xcodebuild test -workspace macos/Runner.xcworkspace -scheme Runner -destination 'platform=macOS'"),
 }
 
@@ -117,11 +141,9 @@ class CiWorkflowContractTest(unittest.TestCase):
         self.assertEqual([job for job, lines in jobs(workflow).items() if "    continue-on-error: true" in lines],
                          ["links", "runtime"])
         self.assertEqual(workflow.count("continue-on-error"), 2)
-        for job, host in (("test", "${{ matrix.os }}"), ("liquid", "${{ matrix.os }}"), ("macos-app", "xcode-27"),
-                          ("installer", "xcode-27"), ("windows", "windows-2025")):
-            self.assertIn(f"    runs-on: {host}", jobs(workflow)[job])
-            if host.startswith("$"):
-                self.assertIn("        os: [ubuntu-24.04, xcode-27]", jobs(workflow)[job])
+        hosts = {job: field(lines, "runs-on") for job, lines in jobs(workflow).items()}
+        self.assertEqual({job: host for job, host in hosts.items() if host != "ubuntu-24.04"},
+                         {"macos-rust": "xcode-27", "macos-liquid": "xcode-27", "windows": "windows-2025"})
         for name, (job, condition, command) in GATES.items():
             with self.subTest(step=name):
                 self.assertEqual([other for other in steps if name in steps[other]], [job])
@@ -129,9 +151,37 @@ class CiWorkflowContractTest(unittest.TestCase):
                 self.assertEqual(step_run(workflow, name, job), command)
         self.assertIn("lychee --no-progress --offline --include-fragments -- @docs",
                       step_run(workflow, "Check documentation links", "checks"))
-        app = list(steps["macos-app"])
+        app = list(steps["macos-liquid"])
         self.assertLess(app.index("Build the Liquid macOS app"), app.index("Run the Liquid macOS app tests"))
         self.assertIn(f"  COVERAGE_EXCLUSIONS: '{EXCLUSIONS}'\n", workflow)
+
+    def test_every_shard_reports_to_the_job_that_judges_the_merged_coverage(self) -> None:
+        workflow = workflow_text()
+        for tests, judge, kind, path in (("test", "test-coverage", "rust", "target/shards"),
+                                         ("liquid", "liquid-coverage", "dart", "liquid/app/coverage/shards")):
+            with self.subTest(job=tests):
+                lines = jobs(workflow)[tests]
+                shards = json.loads(field(lines, "shard"))
+                self.assertEqual(shards, list(range(1, len(shards) + 1)))
+                self.assertIn("      fail-fast: false", lines)
+                self.assertRegex("\n".join(lines), r"\n    env: (\*shard|&shard\n      SHARD: \$\{\{ matrix\.shard \}\}/\$\{\{ strategy\.job-total \}\})\n")
+                self.assertIn(f"    needs: [scope, {tests}]", jobs(workflow)[judge])
+                keep = next(step for step in all_steps(workflow)[tests].values() if "upload-artifact" in "".join(step))
+                get = next(step for step in all_steps(workflow)[judge].values() if "download-artifact" in "".join(step))
+                self.assertEqual((field(keep[1:], "name"), field(keep, "path"), field(keep, "if-no-files-found"), field(keep, "if")),
+                                 (f"{kind}-coverage-${{{{ matrix.shard }}}}", path, "error", None))
+                self.assertEqual((field(get, "pattern"), field(get, "path"), field(get, "merge-multiple")), (f"{kind}-coverage-*", path, "true"))
+
+    def test_background_setup_finishes_before_the_first_check(self) -> None:
+        for job, steps in all_steps(workflow_text()).items():
+            background = [index for index, step in enumerate(steps.values()) if field(step, "background")]
+            if background:
+                with self.subTest(job=job):
+                    done = list(steps).index("Finish the setup")
+                    self.assertLess(max(background), done)
+                    self.assertEqual(steps["Finish the setup"][1:2], ["        wait-all:"])
+                    self.assertLess(done, min(list(steps).index(name) for name in GATES if name in steps
+                                              and name != "Check the Meta-Harness installer on macOS"))
 
     def test_actions_downloads_and_versions_are_pinned_to_their_sources(self) -> None:
         workflow = workflow_text()
@@ -149,6 +199,7 @@ class CiWorkflowContractTest(unittest.TestCase):
                 for pin in pins:
                     self.assertRegex("\n".join(step_lines(workflow, step)), pin + r": [0-9a-f]{64}\n")
                 self.assertRegex(step_run(workflow, step), r"sum (-a 256 )?--check --strict")
+        self.assertRegex(step_run(workflow, "Install pinned cargo-expand"), r"^cargo install --locked cargo-expand@\d+\.\d+\.\d+$")
         self.assertRegex(workflow, r"\n  GHOSTTY_COMMIT: [0-9a-f]{40}\n")
         self.assertIn('rm -rf "$cache" && mkdir -p "$cache"\ngit init -q "$cache"',
                       step_run(workflow, "Install pinned Zig and Ghostty source"))
@@ -171,7 +222,7 @@ class CiWorkflowContractTest(unittest.TestCase):
         workflow = workflow_text()
         scope = step_lines(workflow, "Classify changes")
         self.assertIn("github.event_name == 'push'", field(scope, "GH_TOKEN"))
-        for job in ("liquid", "macos-app"):
+        for job in ("liquid", "macos-liquid"):
             steps = list(all_steps(workflow)[job])
             self.assertLess(steps.index("Restore Rust build"), steps.index("Install pinned Zig and Ghostty source"))
         for restore, save, inputs in (
@@ -184,14 +235,15 @@ class CiWorkflowContractTest(unittest.TestCase):
                 self.assertTrue(all(value in key for value in inputs), key)
                 self.assertTrue(key.endswith(field(scope, "RUST_HASH" if id_ == "target" else "NATIVE_HASH")))
                 self.assertEqual(field(step_lines(workflow, save), "if"),
-                                 f"github.ref == 'refs/heads/main' && steps.{id_}.outputs.cache-hit != 'true'")
+                                 f"{FIRST_ON_MAIN} && steps.{id_}.outputs.cache-hit != 'true'")
                 self.assertEqual(field(step_lines(workflow, save), "key"), f"${{{{ steps.{id_}.outputs.cache-primary-key }}}}")
 
     def test_jobs_that_compile_the_bridge_restore_and_save_the_folder_its_hook_builds_into(self) -> None:
         workflow = workflow_text()
         hook = (ROOT / "liquid/app/hook/build.dart").read_text(encoding="utf-8")
         target = re.search(r"'CARGO_TARGET_DIR': input\.packageRoot\s*\.resolve\('([^']+)'\)", hook)[1]
-        for job, builds in (("liquid", ("Test the Liquid app", "Check the Liquid app coverage")), ("macos-app", ("Build the Liquid macOS app",))):
+        for job, builds in (("liquid", ("Run a shard of the Liquid app tests",)),
+                            ("macos-liquid", ("Test the Liquid app", "Build the Liquid macOS app"))):
             names = list(all_steps(workflow)[job])
             for step in ("Restore Rust build", "Save Rust build"):
                 self.assertEqual((ROOT / "liquid/app" / target).resolve(), ROOT / field(step_lines(workflow, step, job), "path"))
@@ -205,7 +257,7 @@ class CiWorkflowContractTest(unittest.TestCase):
         self.assertTrue(field(native, "key").startswith(field(native, "restore-keys")))
         self.assertTrue(field(native, "key").startswith("native-v3-"))
         for job, before, step, after in (("liquid", "Restore native builds", "Remove restored native sources", None),
-                                         ("macos-app", "Restore native builds", "Remove restored native sources", None),
+                                         ("macos-liquid", "Restore native builds", "Remove restored native sources", None),
                                          ("liquid", None, "Remove native sources before saving", "Save native builds")):
             names = list(all_steps(workflow)[job])
             self.assertEqual(names[names.index(step) - 1] if before else names[names.index(step) + 1], before or after)
@@ -254,16 +306,17 @@ class CiWorkflowContractTest(unittest.TestCase):
     def test_gate_commands_run_full_suites_and_fail_with_their_tools(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary).resolve()
-            for script in ("gate.mjs", "ci-product-scope.mjs", "check-dart-coverage.mjs"):
+            for script in ("gate.mjs", "ci-product-scope.mjs", "check-dart-coverage.mjs", "merge-dart-coverage.mjs"):
                 (root / "scripts").mkdir(exist_ok=True)
                 shutil.copy(ROOT / "scripts" / script, root / "scripts" / script)
             (root / "liquid/app").mkdir(parents=True)
-            for name, body in (("cargo", STUB_CARGO), ("flutter", STUB_FLUTTER)):
-                (root / "bin").mkdir(exist_ok=True)
+            for name, body in (("cargo", STUB_CARGO), ("flutter", STUB_FLUTTER), ("rustc", STUB_RUSTC), ("zstd", STUB_ZSTD),
+                               ("sysroot/lib/rustlib/host/bin/llvm-profdata", STUB_PROFDATA)):
+                (root / "bin" / name).parent.mkdir(parents=True, exist_ok=True)
                 (root / "bin" / name).write_text(body)
                 (root / "bin" / name).chmod(0o755)
             subprocess.run(["git", "init", "-q", str(root)], check=True)
-            (root / ".git/info/exclude").write_text("coverage/\n")
+            (root / ".git/info/exclude").write_text("coverage/\ntarget/\n")
             log = root / ".git/stub.log"
 
             def commit(*names: str) -> None:
@@ -284,7 +337,7 @@ class CiWorkflowContractTest(unittest.TestCase):
                 result = subprocess.run(["node", str(root / "scripts/gate.mjs"), "--ci", suite], capture_output=True,
                                         env={**os.environ, "PATH": f"{root / 'bin'}:{os.environ['PATH']}", "STUB_LOG": str(log),
                                              "STUB_METADATA": json.dumps({"packages": packages}), "GATE_BASE": "HEAD",
-                                             "COVERAGE_EXCLUSIONS": EXCLUSIONS, "STUB_FAIL": "", "STUB_HIT": "90", **env})
+                                             "COVERAGE_EXCLUSIONS": EXCLUSIONS, "STUB_FAIL": "", "STUB_HITS": "1 1", **env})
                 return result.returncode, [line for line in log.read_text().splitlines() if "|metadata" not in line]
 
             runner = 'target."cfg(all())".runner = ' + json.dumps(["node", str(root / "scripts/run-isolated-rust-test.mjs")]).replace(", ", ",")
@@ -296,10 +349,62 @@ class CiWorkflowContractTest(unittest.TestCase):
                 f"1|llvm-cov report --fail-under-lines 85 --ignore-filename-regex {EXCLUSIONS} --show-missing-lines"]))
             self.assertEqual(gate("windows"), (0, [f"|{nextest} -p meta-harness-core"]))
             self.assertEqual(gate("flutter"), (0, ["|test --concurrency=3 test"]))
-            self.assertEqual(gate("dart-coverage"), (0, ["|test --concurrency=3 --coverage"]))
-            self.assertNotEqual(gate("dart-coverage", STUB_HIT="84")[0], 0)
             for suite in ("coverage", "windows"):
                 self.assertNotEqual(gate(suite, STUB_FAIL="nextest")[0], 0)
+            shards, build = root / "target/shards", "build -p liquid-app-runtime --features worker,unconfined-for-tests --locked"
+            kept = {}
+            for index in "12":
+                self.assertEqual(gate("rust-shard", SHARD=f"{index}/2"), (0, [
+                    "|llvm-cov show-env --sh", "1|llvm-cov clean --workspace", f"1|{build}",
+                    f"1|{nextest} --workspace --all-features --partition slice:{index}/2"]))
+                kept |= {path.name: path.read_bytes() for path in shards.iterdir()}
+            self.assertEqual(set(kept), {"objects.tar.zst", "1-of-2.profraw", "2-of-2.profraw"})
+
+            def rust_coverage(*missing: str, **env: str) -> tuple[int, list[str]]:
+                shutil.rmtree(root / "target")
+                shards.mkdir(parents=True)
+                for name in kept.keys() - missing:
+                    (shards / name).write_bytes(kept[name])
+                return gate("rust-coverage", **env)
+
+            self.assertEqual(rust_coverage(), (0, [
+                "|llvm-cov show-env --sh", f"1|llvm-cov report --fail-under-lines 85 --ignore-filename-regex {EXCLUSIONS} --show-missing-lines",
+                "object", "1/2", "2/2"]))
+            for name in kept:
+                self.assertNotEqual(rust_coverage(name)[0], 0)
+            self.assertNotEqual(rust_coverage(STUB_FAIL="report")[0], 0)
+            for shard in ("", "0/2", "3/2", "1", "1/2/3"):
+                for suite in ("rust-shard", "dart-shard"):
+                    self.assertEqual(gate(suite, SHARD=shard)[1], [])
+                    self.assertNotEqual(gate(suite, SHARD=shard)[0], 0)
+
+            commit("liquid/app/test/a_test.dart", "liquid/app/test/b/b_test.dart", "liquid/app/test/c_test.dart", "liquid/app/test/fixture.dart")
+            reports = root / "liquid/app/coverage/shards"
+
+            def dart_shards(first: str, second: str) -> list[str]:
+                shutil.rmtree(reports, ignore_errors=True)
+                runs = [gate("dart-shard", SHARD=f"{index}/2", STUB_HITS=hits) for index, hits in ((1, first), (2, second))]
+                self.assertEqual([code for code, _ in runs], [0, 0])
+                return [line for _, log in runs for line in log]
+
+            ran = dart_shards("0 2", "3 0")
+            self.assertTrue(all(line.startswith("|test --concurrency=3 --coverage test/") for line in ran))
+            self.assertEqual(sorted(word for line in ran for word in line.split() if "test/" in word),
+                             ["test/a_test.dart", "test/b/b_test.dart", "test/c_test.dart"])
+            self.assertEqual(gate("dart-coverage")[0], 0)
+            self.assertEqual((root / "liquid/app/coverage/lcov.info").read_text(),
+                             "SF:lib/a.dart\nDA:1,3\nDA:2,2\nLF:2\nLH:2\nend_of_record\n")
+            dart_shards("1 0", "1 0")
+            self.assertNotEqual(gate("dart-coverage")[0], 0)
+            for name in ("1-of-2", "2-of-2", "1-of-2/lcov.info", "2-of-2/tests.json"):
+                dart_shards("1 1", "1 1")
+                self.assertEqual(gate("dart-coverage")[0], 0)
+                shutil.rmtree(reports / name) if (reports / name).is_dir() else (reports / name).unlink()
+                self.assertNotEqual(gate("dart-coverage")[0], 0)
+            dart_shards("1 1", "1 1")
+            commit("liquid/app/test/d_test.dart")
+            self.assertNotEqual(gate("dart-coverage")[0], 0)
+            self.assertNotEqual(gate("dart-shard", SHARD="9/9")[0], 0)
             commit("liquid/app/test/a_test.dart")
             self.assertEqual(gate("flutter", GATE_BASE="HEAD~1"), (0, ["|test --concurrency=3 test/a_test.dart"]))
             commit("liquid/app/test/a_test.dart", "scripts/check-new.mjs")

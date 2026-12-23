@@ -9,18 +9,12 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'sync.dart';
 
-class FirstOpenScreen extends StatelessWidget {
-  const FirstOpenScreen({
-    super.key,
-    required this.page,
-    this.machineOf,
-    this.notice,
-  });
-
-  final FirstOpen page;
-  final String Function(String? address)? machineOf;
-  final void Function(String text)? notice;
-
+class const FirstOpenScreen({
+  super.key,
+  required final FirstOpen page,
+  final String Function(String? address)? machineOf,
+  final void Function(String text)? notice,
+}) extends StatelessWidget {
   Future<void> _takeOver(FirstOpenHost host) async {
     try {
       await host.takeOver!();
@@ -67,7 +61,7 @@ class FirstOpenScreen extends StatelessWidget {
         ? null
         : () => unawaited(_takeOver(host));
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: WsMetrics.space2),
+      padding: const .symmetric(vertical: WsMetrics.space2),
       child: Row(
         spacing: WsMetrics.space3,
         children: [
@@ -77,7 +71,7 @@ class FirstOpenScreen extends StatelessWidget {
           ),
           Expanded(
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: .start,
               children: [
                 Text(
                   host.name,
@@ -118,12 +112,12 @@ class FirstOpenScreen extends StatelessWidget {
       color: ws.textFaint,
     );
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         Container(
           height: WsMetrics.rowHeader,
           padding: const EdgeInsetsDirectional.only(start: WsMetrics.space6),
-          alignment: AlignmentDirectional.centerStart,
+          alignment: .centerStart,
           child: Text(
             'Capabilities',
             style: TextStyle(
@@ -135,13 +129,13 @@ class FirstOpenScreen extends StatelessWidget {
         ),
         Expanded(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(40, 6, 40, WsMetrics.space8),
+            padding: const .fromLTRB(40, 6, 40, WsMetrics.space8),
             child: Align(
-              alignment: Alignment.topCenter,
+              alignment: .topCenter,
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: readingWidth),
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  crossAxisAlignment: .stretch,
                   spacing: WsMetrics.space3,
                   children: [
                     Text(
@@ -165,16 +159,16 @@ class FirstOpenScreen extends StatelessWidget {
                       style: TextStyle(color: ws.text),
                     ),
                     Container(
-                      padding: const EdgeInsets.symmetric(
+                      padding: const .symmetric(
                         horizontal: WsMetrics.space4,
                         vertical: WsMetrics.space2,
                       ),
                       decoration: BoxDecoration(
-                        border: Border.all(color: ws.border),
-                        borderRadius: BorderRadius.circular(WsMetrics.radius),
+                        border: .all(color: ws.border),
+                        borderRadius: .circular(WsMetrics.radius),
                       ),
                       child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        crossAxisAlignment: .stretch,
                         children: [
                           for (final host in page.hosts) _host(context, host),
                         ],

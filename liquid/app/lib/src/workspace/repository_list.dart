@@ -34,29 +34,17 @@ import 'section/section_links.dart' show sourceLinkOf;
 import 'source_kind.dart' show sourceListName;
 import 'workspace_state.dart';
 
-class SwitchPartIntent extends Intent {
-  const SwitchPartIntent();
-}
+class const SwitchPartIntent() extends Intent;
 
-class RepositoryListPage extends StatefulWidget {
-  const RepositoryListPage({
-    super.key,
-    required this.state,
-    required this.open,
-    required this.session,
-    this.reads,
-    required this.onChangeRepository,
-    required this.onRemoveSource,
-  });
-
-  final WorkspaceState state;
-  final OpenPage open;
-  final SessionState session;
-  final RepositoryReads? reads;
-
-  final VoidCallback onChangeRepository;
-  final VoidCallback onRemoveSource;
-
+class const RepositoryListPage({
+  super.key,
+  required final WorkspaceState state,
+  required final OpenPage open,
+  required final SessionState session,
+  final RepositoryReads? reads,
+  required final VoidCallback onChangeRepository,
+  required final VoidCallback onRemoveSource,
+}) extends StatefulWidget {
   @override
   State<RepositoryListPage> createState() => _RepositoryListPageState();
 }
@@ -78,7 +66,7 @@ BridgeSourceTabSetup _setup(
   order: setup.order,
 );
 
-class _RepositoryListPageState extends State<RepositoryListPage> {
+class _RepositoryListPageState() extends State<RepositoryListPage> {
   late final RepositoryReads _reads;
   final _grid = FocusNode(debugLabel: 'repository grid');
   final _scroll = ScrollController();
@@ -333,8 +321,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     final repository = _source?.repository;
     if (_checkoutHosts == null &&
         repository != null &&
-        (problem == RepositoryProblem.unreachable ||
-            problem == RepositoryProblem.noCheckout)) {
+        (problem == .unreachable || problem == .noCheckout)) {
       _checkoutHosts = const [];
       unawaited(
         checkoutHostsOf(widget.session, repository).then((hosts) {
@@ -362,7 +349,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     unawaited(_load());
   }
 
-  List<IssueView> get _savedViews => _kind != BridgeSourceList.issues
+  List<IssueView> get _savedViews => _kind != .issues
       ? const []
       : [
           for (final view in issueViews.value)
@@ -431,15 +418,15 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
   }
 
   String get _noun => switch (_kind) {
-    BridgeSourceList.pullRequests => 'pull request',
-    BridgeSourceList.issues => 'issue',
-    BridgeSourceList.branches => 'branch',
+    .pullRequests => 'pull request',
+    .issues => 'issue',
+    .branches => 'branch',
   };
 
   String get _nouns => switch (_kind) {
-    BridgeSourceList.pullRequests => 'pull requests',
-    BridgeSourceList.issues => 'issues',
-    BridgeSourceList.branches => 'branches',
+    .pullRequests => 'pull requests',
+    .issues => 'issues',
+    .branches => 'branches',
   };
 
   String get _listTitle => sourceListName(_kind);
@@ -478,16 +465,14 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
   }
 
   PullRequestSort? get _pullRequestSort =>
-      _kind == BridgeSourceList.pullRequests
-      ? PullRequestSort.named(_sort)
-      : null;
+      _kind == .pullRequests ? PullRequestSort.named(_sort) : null;
 
   List<RepositoryRow> _ranked(List<RepositoryRow> rows, PullRequestSort by) {
     final pulls = {
       for (final row in rows)
         if (row is PullRequestRow) row.summary: row,
     };
-    final groups = by == PullRequestSort.blocked
+    final groups = by == .blocked
         ? groupPullRequests([...pulls.keys])
         : {
             PullRequestGroup.others: [...pulls.keys],
@@ -611,26 +596,24 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
 
   KeyEventResult _gridKey(KeyEvent event) {
     final list = _list;
-    if (!_grid.hasPrimaryFocus || list == null) return KeyEventResult.ignored;
+    if (!_grid.hasPrimaryFocus || list == null) return .ignored;
     final keys = <SingleActivator, VoidCallback>{
-      const SingleActivator(LogicalKeyboardKey.arrowDown): () => _move(1, list),
-      const SingleActivator(LogicalKeyboardKey.arrowUp): () => _move(-1, list),
-      const SingleActivator(LogicalKeyboardKey.enter): () =>
-          _focusedRow(list, _open),
-      const SingleActivator(LogicalKeyboardKey.enter, meta: true): () =>
+      const SingleActivator(.arrowDown): () => _move(1, list),
+      const SingleActivator(.arrowUp): () => _move(-1, list),
+      const SingleActivator(.enter): () => _focusedRow(list, _open),
+      const SingleActivator(.enter, meta: true): () =>
           _focusedRow(list, _openOnGitHub),
-      if (_peek != null)
-        const SingleActivator(LogicalKeyboardKey.escape): _closePeek,
-      const SingleActivator(LogicalKeyboardKey.f10, shift: true): _openMenu,
-      const SingleActivator(LogicalKeyboardKey.contextMenu): _openMenu,
+      if (_peek != null) const SingleActivator(.escape): _closePeek,
+      const SingleActivator(.f10, shift: true): _openMenu,
+      const SingleActivator(.contextMenu): _openMenu,
     };
     for (final MapEntry(key: activator, value: run) in keys.entries) {
-      if (activator.accepts(event, HardwareKeyboard.instance)) {
+      if (activator.accepts(event, .instance)) {
         run();
-        return KeyEventResult.handled;
+        return .handled;
       }
     }
-    return KeyEventResult.ignored;
+    return .ignored;
   }
 
   Widget _peekPanel(
@@ -729,8 +712,8 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     final expanded = _expanded && peekPanel != null;
     final page = CallbackShortcuts(
       bindings: {
-        const SingleActivator(LogicalKeyboardKey.keyR, meta: true): _askRefresh,
-        const SingleActivator(LogicalKeyboardKey.f6): _toggleFocus,
+        const SingleActivator(.keyR, meta: true): _askRefresh,
+        const SingleActivator(.f6): _toggleFocus,
       },
       child: Focus(
         focusNode: _grid,
@@ -738,18 +721,18 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
         child: ColoredBox(
           color: ws.card,
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: .stretch,
             children: [
               _header(ws, source.name),
               Expanded(
                 child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  crossAxisAlignment: .stretch,
                   children: [
                     if (!expanded)
                       Expanded(
                         child: Column(
                           key: const Key('repository list'),
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          crossAxisAlignment: .stretch,
                           children: [
                             _titleBlock(context, ws, repository),
                             if (tab != null)
@@ -785,7 +768,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
                             ),
                             if (notice != null)
                               Padding(
-                                padding: const EdgeInsets.fromLTRB(
+                                padding: const .fromLTRB(
                                   WsMetrics.space4,
                                   WsMetrics.space2,
                                   WsMetrics.space4,
@@ -800,9 +783,9 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
                             ),
                             if (list != null && list.hasMore)
                               Padding(
-                                padding: const EdgeInsets.all(WsMetrics.space4),
+                                padding: const .all(WsMetrics.space4),
                                 child: Align(
-                                  alignment: Alignment.centerLeft,
+                                  alignment: .centerLeft,
                                   child: SecondaryButton(
                                     label: 'Load more $_nouns',
                                     onPressed: list.loading
@@ -837,15 +820,12 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
 
   Widget _header(WsPalette ws, String sourceName) => Container(
     height: WsMetrics.rowHeader,
-    padding: const EdgeInsets.only(
-      left: WsMetrics.space7,
-      right: WsMetrics.space4,
-    ),
+    padding: const .only(left: WsMetrics.space7, right: WsMetrics.space4),
     child: Row(
       children: [
         Text(sourceName, style: TextStyle(color: ws.textMuted)),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
+          padding: const .symmetric(horizontal: WsMetrics.space2),
           child: Text('›', style: TextStyle(color: ws.textMuted)),
         ),
         Text(
@@ -863,14 +843,14 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
   ) {
     final host = _reads.hostName(_environment);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
+      padding: const .fromLTRB(
         WsMetrics.space7,
         WsMetrics.space2,
         WsMetrics.space4,
         WsMetrics.space2,
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: .start,
         children: [
           Semantics(
             header: true,
@@ -992,7 +972,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     final now = DateTime.now();
     final header = Container(
       height: 30,
-      padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space4),
+      padding: const .symmetric(horizontal: WsMetrics.space4),
       decoration: ruledBox(ws),
       child: Row(
         children: [
@@ -1002,7 +982,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
               Text(
                 column.label,
                 maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                overflow: .ellipsis,
                 style: compactStyle(ws.textFaint),
               ),
             ),
@@ -1055,7 +1035,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
                                   key: Key('row ${row.key}'),
                                   onTap: () => _tap(row),
                                   child: Container(
-                                    padding: const EdgeInsets.symmetric(
+                                    padding: const .symmetric(
                                       horizontal: WsMetrics.space4,
                                     ),
                                     color: focused ? ws.selected : null,
@@ -1111,10 +1091,10 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
 
   Widget _cell(RepositoryColumn column, Widget child) => column.width == 0
       ? Expanded(
-          child: Align(alignment: Alignment.centerLeft, child: child),
+          child: Align(alignment: .centerLeft, child: child),
         )
       : SizedBox(
           width: column.width,
-          child: Align(alignment: Alignment.centerLeft, child: child),
+          child: Align(alignment: .centerLeft, child: child),
         );
 }

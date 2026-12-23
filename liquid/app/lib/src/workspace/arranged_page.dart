@@ -22,24 +22,27 @@ typedef BlockBuilder = Widget Function(
   required bool flow,
 });
 
-class ArrangedPage extends StatefulWidget {
-  const ArrangedPage({super.key, required this.views, required this.block});
-
-  final PageViews views;
-  final BlockBuilder block;
-
+class const ArrangedPage({
+  super.key,
+  required final PageViews views,
+  required final BlockBuilder block,
+}) extends StatefulWidget {
   @override
   State<ArrangedPage> createState() => _ArrangedPageState();
 }
 
 typedef _Drag = ({String lead, _Edge edge, Offset by});
 
-enum _Edge { move, width, height }
+enum _Edge() {
+  move,
+  width,
+  height,
+}
 
 const _reorderBy = 24.0;
 const _rowsRange = (3, 50);
 
-class _ArrangedPageState extends State<ArrangedPage> {
+class _ArrangedPageState() extends State<ArrangedPage> {
   List<BridgeView> _all = const [];
   final _heights = <String, double>{};
   final _remembered = <String, double>{};
@@ -98,7 +101,7 @@ class _ArrangedPageState extends State<ArrangedPage> {
       var count = 1;
       for (var start = 0; start < count; start += window) {
         final answer = await _views.state.read(
-          query(BridgeQueryKind.views, page: _views.page, start: start),
+          query(.views, page: _views.page, start: start),
         );
         count = answer.count;
         views.addAll(answer.views);
@@ -170,7 +173,7 @@ class _ArrangedPageState extends State<ArrangedPage> {
     if (column == tile.column && span == tile.span) return;
     _write(
       mutation(
-        BridgeMutationKind.setTile,
+        .setTile,
         page: _views.page,
         view: tile.lead.id,
         tile: _tileOf(column, span, tile.rows),
@@ -185,7 +188,7 @@ class _ArrangedPageState extends State<ArrangedPage> {
     if (rows == (tile.rows ?? tableShownRows)) return;
     _write(
       mutation(
-        BridgeMutationKind.setTile,
+        .setTile,
         page: _views.page,
         view: tile.lead.id,
         tile: _tileOf(tile.column, tile.span, rows),
@@ -209,7 +212,7 @@ class _ArrangedPageState extends State<ArrangedPage> {
     final before = at == 0 ? null : rest[at - 1];
     _write(
       mutation(
-        BridgeMutationKind.moveViews,
+        .moveViews,
         page: _views.page,
         view: tile.lead.id,
         lastView: tile.lead.id,
@@ -220,35 +223,34 @@ class _ArrangedPageState extends State<ArrangedPage> {
 
   KeyEventResult _key(FocusNode _, KeyEvent event) {
     if (!_views.arranging.value || event is KeyUpEvent) {
-      return KeyEventResult.ignored;
+      return .ignored;
     }
     final key = event.logicalKey;
-    if (key == LogicalKeyboardKey.escape) {
+    if (key == .escape) {
       _views.arranging.value = false;
-      return KeyEventResult.handled;
+      return .handled;
     }
     final tiles = tilesOf(_all);
     final at = tiles.indexWhere((tile) => tile.lead.id == _selected);
-    if (at < 0) return KeyEventResult.ignored;
+    if (at < 0) return .ignored;
     final tile = tiles[at];
     final resize = HardwareKeyboard.instance.isAltPressed;
     switch (key) {
-      case LogicalKeyboardKey.arrowLeft || LogicalKeyboardKey.arrowRight
-          when !_narrow:
-        final by = key == LogicalKeyboardKey.arrowLeft ? -1 : 1;
+      case .arrowLeft || .arrowRight when !_narrow:
+        final by = key == .arrowLeft ? -1 : 1;
         if (resize) {
           _setTile(tile, tile.column, tile.span + by);
         } else {
           _setTile(tile, tile.column + by, tile.span);
         }
-      case LogicalKeyboardKey.arrowUp when at > 0:
+      case .arrowUp when at > 0:
         _move(tiles, at, at - 2 < 0 ? null : at - 2);
-      case LogicalKeyboardKey.arrowDown when at + 1 < tiles.length:
+      case .arrowDown when at + 1 < tiles.length:
         _move(tiles, at, at + 1);
       default:
-        return KeyEventResult.ignored;
+        return .ignored;
     }
-    return KeyEventResult.handled;
+    return .handled;
   }
 
   void _dropped(
@@ -260,15 +262,15 @@ class _ArrangedPageState extends State<ArrangedPage> {
   ) {
     final tile = tiles[index];
     final rect = rects[index];
-    if (drag.edge == _Edge.height) {
+    if (drag.edge == .height) {
       _setRows(tile, drag.by.dy);
       return;
     }
     if (_narrow) {
-      if (drag.edge == _Edge.move) _reorder(tiles, rects, index, drag);
+      if (drag.edge == .move) _reorder(tiles, rects, index, drag);
       return;
     }
-    if (drag.edge == _Edge.width) {
+    if (drag.edge == .width) {
       final span = ((rect.width + drag.by.dx + tileGap) / step).round();
       _setTile(tile, tile.column, span);
       return;
@@ -303,19 +305,16 @@ class _ArrangedPageState extends State<ArrangedPage> {
     final measured = _Measure(
       onHeight: (height) => _measured(key, height),
       child: arranging
-          ? Padding(
-              padding: const EdgeInsets.all(WsMetrics.space2),
-              child: child,
-            )
+          ? Padding(padding: const .all(WsMetrics.space2), child: child)
           : child,
     );
     if (!arranging) return measured;
     final selected = _selected == tile.lead.id;
     final drag = _drag?.lead == key ? _drag : null;
-    final width = drag != null && drag.edge == _Edge.width
+    final width = drag != null && drag.edge == .width
         ? math.max(step - tileGap, rect.width + drag.by.dx)
         : rect.width;
-    final span = drag != null && drag.edge == _Edge.width
+    final span = drag != null && drag.edge == .width
         ? ((width + tileGap) / step).round()
         : tile.span;
     void dragged(_Edge edge, Offset by) =>
@@ -331,7 +330,7 @@ class _ArrangedPageState extends State<ArrangedPage> {
 
     Widget handle(Key handleKey, _Edge edge, Widget shown) => Listener(
       key: handleKey,
-      behavior: HitTestBehavior.opaque,
+      behavior: .opaque,
       onPointerDown: (event) {
         _dragFrom = event.position;
         setState(() => _selected = tile.lead.id);
@@ -345,14 +344,14 @@ class _ArrangedPageState extends State<ArrangedPage> {
         setState(() => _drag = null);
       },
       child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
+        behavior: .opaque,
         onPanStart: (_) {},
         onPanUpdate: (_) {},
         child: MouseRegion(
           cursor: switch (edge) {
-            _Edge.width => SystemMouseCursors.resizeLeftRight,
-            _Edge.height => SystemMouseCursors.resizeUpDown,
-            _Edge.move => SystemMouseCursors.grab,
+            .width => SystemMouseCursors.resizeLeftRight,
+            .height => SystemMouseCursors.resizeUpDown,
+            .move => SystemMouseCursors.grab,
           },
           child: shown,
         ),
@@ -360,7 +359,7 @@ class _ArrangedPageState extends State<ArrangedPage> {
     );
 
     final framed = Stack(
-      clipBehavior: Clip.none,
+      clipBehavior: .none,
       children: [
         SizedBox(
           width: width,
@@ -376,7 +375,7 @@ class _ArrangedPageState extends State<ArrangedPage> {
         Positioned.fill(
           child: Listener(
             key: Key('select $key'),
-            behavior: HitTestBehavior.translucent,
+            behavior: .translucent,
             onPointerDown: (_) {
               setState(() => _selected = tile.lead.id);
               _keys.requestFocus();
@@ -389,7 +388,7 @@ class _ArrangedPageState extends State<ArrangedPage> {
           left: width / 2 - 20,
           child: handle(
             Key('move $key'),
-            _Edge.move,
+            .move,
             Container(
               width: 40,
               height: 18,
@@ -397,7 +396,7 @@ class _ArrangedPageState extends State<ArrangedPage> {
                 selected ? ws.accent : ws.surface,
                 border: selected ? ws.accent : ws.border,
               ),
-              alignment: Alignment.center,
+              alignment: .center,
               child: Icon(
                 LucideIcons.gripVertical,
                 size: WsMetrics.iconSm,
@@ -412,7 +411,7 @@ class _ArrangedPageState extends State<ArrangedPage> {
           left: width - 6,
           child: handle(
             Key('resize $key'),
-            _Edge.width,
+            .width,
             Center(
               child: Container(
                 width: 6,
@@ -422,13 +421,13 @@ class _ArrangedPageState extends State<ArrangedPage> {
             ),
           ),
         ),
-        if (tile.lead.kind == BridgeBlockKind.database)
+        if (tile.lead.kind == .database)
           Positioned(
             bottom: 0,
             left: width / 2 - 20,
             child: handle(
               Key('height $key'),
-              _Edge.height,
+              .height,
               Container(
                 width: 40,
                 height: 6,
@@ -442,7 +441,7 @@ class _ArrangedPageState extends State<ArrangedPage> {
             bottom: -10,
             child: Container(
               key: const Key('tile span'),
-              padding: const EdgeInsets.symmetric(
+              padding: const .symmetric(
                 horizontal: WsMetrics.space2,
                 vertical: 2,
               ),
@@ -455,7 +454,7 @@ class _ArrangedPageState extends State<ArrangedPage> {
           ),
       ],
     );
-    return drag != null && drag.edge == _Edge.move
+    return drag != null && drag.edge == .move
         ? Transform.translate(offset: drag.by, child: framed)
         : framed;
   }
@@ -503,7 +502,7 @@ class _ArrangedPageState extends State<ArrangedPage> {
                 width: width,
                 height: total + (arranging ? WsMetrics.space6 : 0),
                 child: Stack(
-                  clipBehavior: Clip.none,
+                  clipBehavior: .none,
                   children: [
                     if (arranging)
                       Positioned.fill(
@@ -511,7 +510,7 @@ class _ArrangedPageState extends State<ArrangedPage> {
                           children: [
                             for (var column = 0; column < gridColumns; column++)
                               Padding(
-                                padding: EdgeInsets.only(
+                                padding: .only(
                                   right: column + 1 < gridColumns ? tileGap : 0,
                                 ),
                                 child: Container(
@@ -563,11 +562,10 @@ class _ArrangedPageState extends State<ArrangedPage> {
   }
 }
 
-class _Measure extends SingleChildRenderObjectWidget {
-  const _Measure({required this.onHeight, super.child});
-
-  final ValueChanged<double> onHeight;
-
+class const _Measure({
+  required final ValueChanged<double> onHeight,
+  super.child,
+}) extends SingleChildRenderObjectWidget {
   @override
   RenderObject createRenderObject(BuildContext context) =>
       _RenderMeasure(onHeight);
@@ -578,11 +576,7 @@ class _Measure extends SingleChildRenderObjectWidget {
   }
 }
 
-class _RenderMeasure extends RenderProxyBox {
-  _RenderMeasure(this.onHeight);
-
-  ValueChanged<double> onHeight;
-
+class _RenderMeasure(var ValueChanged<double> onHeight) extends RenderProxyBox {
   @override
   void performLayout() {
     super.performLayout();

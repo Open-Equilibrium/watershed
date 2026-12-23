@@ -9,40 +9,36 @@ import 'pull_requests_page.dart';
 import 'usage_page.dart';
 import 'workflows_page.dart';
 
-enum AgentPage { pullRequests, issues, usage, workflows }
+enum AgentPage() {
+  pullRequests,
+  issues,
+  usage,
+  workflows,
+}
 
-class SidePage extends StatelessWidget {
-  const SidePage({
-    super.key,
-    required this.page,
-    required this.state,
-    required this.onClose,
-    required this.onSettings,
-    required this.settings,
-    this.diffSettings,
-  });
-
-  final AgentPage page;
-  final SessionState state;
-  final VoidCallback onClose;
-  final ValueChanged<SettingsSection> onSettings;
-  final ValueListenable<SettingsSection?> settings;
-  final DiffSettingsController? diffSettings;
-
+class const SidePage({
+  super.key,
+  required final AgentPage page,
+  required final SessionState state,
+  required final VoidCallback onClose,
+  required final ValueChanged<SettingsSection> onSettings,
+  required final ValueListenable<SettingsSection?> settings,
+  final DiffSettingsController? diffSettings,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => switch (page) {
-    AgentPage.pullRequests => PullRequestsPage(
+    .pullRequests => PullRequestsPage(
       state: state,
       onClose: onClose,
       diffSettings: diffSettings,
     ),
-    AgentPage.issues => IssuesPage(state: state, onClose: onClose),
-    AgentPage.workflows => WorkflowsPage(
+    .issues => IssuesPage(state: state, onClose: onClose),
+    .workflows => WorkflowsPage(
       state: state,
       onClose: onClose,
-      onOpenLabs: () => onSettings(SettingsSection.labs),
+      onOpenLabs: () => onSettings(.labs),
       settings: settings,
     ),
-    AgentPage.usage => UsagePage(state: state, onClose: onClose),
+    .usage => UsagePage(state: state, onClose: onClose),
   };
 }

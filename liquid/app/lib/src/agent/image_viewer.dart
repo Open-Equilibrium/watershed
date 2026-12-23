@@ -30,23 +30,17 @@ Future<void> showImageViewer(
   builder: (_) => ImageViewer(changes: changes, images: images, index: index),
 );
 
-class ImageViewer extends StatefulWidget {
-  const ImageViewer({
-    super.key,
-    this.changes,
-    required this.images,
-    required this.index,
-  });
-
-  final Listenable? changes;
-  final List<ViewedImage> Function() images;
-  final int index;
-
+class const ImageViewer({
+  super.key,
+  final Listenable? changes,
+  required final List<ViewedImage> Function() images,
+  required final int index,
+}) extends StatefulWidget {
   @override
   State<ImageViewer> createState() => _ImageViewerState();
 }
 
-class _ImageViewerState extends State<ImageViewer> {
+class _ImageViewerState() extends State<ImageViewer> {
   late var _index = widget.index;
   final _focus = FocusNode(debugLabel: 'Image viewer');
   ImageProvider? _picture;
@@ -100,7 +94,7 @@ class _ImageViewerState extends State<ImageViewer> {
     _awaiting = true;
     _stream?.removeListener(_listener);
     _resolving = true;
-    _stream = picture.resolve(ImageConfiguration.empty)..addListener(_listener);
+    _stream = picture.resolve(.empty)..addListener(_listener);
     _resolving = false;
   }
 
@@ -166,67 +160,64 @@ class _ImageViewerState extends State<ImageViewer> {
   }
 
   KeyEventResult _key(FocusNode node, KeyEvent event) {
-    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    if (event is! KeyDownEvent) return .ignored;
     final drawing = _drawing;
     final key = event.logicalKey;
     if (drawing?.labelAt != null) {
-      if (key != LogicalKeyboardKey.escape) return KeyEventResult.ignored;
+      if (key != .escape) return .ignored;
       drawing!.cancelLabel();
       _focus.requestFocus();
-      return KeyEventResult.handled;
+      return .handled;
     }
     final keyboard = HardwareKeyboard.instance;
-    if (drawing != null &&
-        keyboard.isMetaPressed &&
-        key == LogicalKeyboardKey.keyZ) {
+    if (drawing != null && keyboard.isMetaPressed && key == .keyZ) {
       drawing.undo();
-      return KeyEventResult.handled;
+      return .handled;
     }
     if (keyboard.isMetaPressed ||
         keyboard.isAltPressed ||
         keyboard.isShiftPressed ||
         keyboard.isControlPressed) {
-      return KeyEventResult.ignored;
+      return .ignored;
     }
     switch (key) {
-      case LogicalKeyboardKey.escape:
+      case .escape:
         if (drawing == null) {
           _close();
         } else if (!drawing.saving) {
           _cancelDrawing();
         }
-      case LogicalKeyboardKey.arrowLeft:
+      case .arrowLeft:
         _step(-1);
-      case LogicalKeyboardKey.arrowRight:
+      case .arrowRight:
         _step(1);
-      case LogicalKeyboardKey.enter
-          when drawing != null && _focus.hasPrimaryFocus:
+      case .enter when drawing != null && _focus.hasPrimaryFocus:
         unawaited(_done());
-      case LogicalKeyboardKey.keyD when drawing != null:
-        drawing.choose(DrawingTool.draw);
-      case LogicalKeyboardKey.keyA when drawing != null:
-        drawing.choose(DrawingTool.arrow);
-      case LogicalKeyboardKey.keyT when drawing != null:
-        drawing.choose(DrawingTool.text);
-      case LogicalKeyboardKey.keyE when drawing != null:
-        drawing.choose(DrawingTool.erase);
+      case .keyD when drawing != null:
+        drawing.choose(.draw);
+      case .keyA when drawing != null:
+        drawing.choose(.arrow);
+      case .keyT when drawing != null:
+        drawing.choose(.text);
+      case .keyE when drawing != null:
+        drawing.choose(.erase);
       default:
-        return KeyEventResult.ignored;
+        return .ignored;
     }
-    return KeyEventResult.handled;
+    return .handled;
   }
 
   Widget _bar(ViewedImage shown, int count) {
     final ws = context.ws;
     final drawing = _drawing;
     return Container(
-      padding: const EdgeInsets.symmetric(
+      padding: const .symmetric(
         horizontal: WsMetrics.space3,
         vertical: WsMetrics.space1,
       ),
       decoration: roundedBox(ws.surface, border: ws.border),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: .min,
         spacing: WsMetrics.space2,
         children: [
           if (drawing == null) ...[
@@ -238,7 +229,7 @@ class _ImageViewerState extends State<ImageViewer> {
                       ? '${shown.name} (${_index % count + 1}/$count)'
                       : shown.name,
                   maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  overflow: .ellipsis,
                   style: uiStyle(ws.text),
                 ),
               ),
@@ -289,7 +280,7 @@ class _ImageViewerState extends State<ImageViewer> {
     final decoded = _decoded;
     if (_failed || decoded == null) {
       return Container(
-        padding: const EdgeInsets.all(WsMetrics.space6),
+        padding: const .all(WsMetrics.space6),
         decoration: roundedBox(context.ws.surface, border: context.ws.border),
         child: Text(
           _failed
@@ -315,9 +306,9 @@ class _ImageViewerState extends State<ImageViewer> {
             panEnabled: drawing == null,
             scaleEnabled: drawing == null,
             child: Stack(
-              fit: StackFit.expand,
+              fit: .expand,
               children: [
-                RawImage(image: decoded, fit: BoxFit.contain),
+                RawImage(image: decoded, fit: .contain),
                 if (drawing != null)
                   DrawingSurface(drawing: drawing, name: shown.name),
               ],
@@ -348,12 +339,12 @@ class _ImageViewerState extends State<ImageViewer> {
       child: Semantics(
         label: 'Expanded image preview',
         child: Material(
-          type: MaterialType.transparency,
+          type: .transparency,
           child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
+            behavior: .opaque,
             onTap: _drawing == null ? _close : null,
             child: Padding(
-              padding: const EdgeInsets.all(WsMetrics.space6),
+              padding: const .all(WsMetrics.space6),
               child: Column(
                 spacing: WsMetrics.space3,
                 children: [

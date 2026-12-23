@@ -27,10 +27,7 @@ Future<void> moveThreadToProject(
               project,
         ],
         onError: (Object error) {
-          state.notify(
-            NoticeLevel.error,
-            'Could not read the projects. $error',
-          );
+          state.notify(.error, 'Could not read the projects. $error');
           return const <BridgeHostProject>[];
         },
       );
@@ -46,22 +43,16 @@ Future<void> moveThreadToProject(
   await state.moveThread(listed, target == _noProject ? null : target);
 }
 
-class _MoveThreadDialog extends StatefulWidget {
-  const _MoveThreadDialog({
-    required this.current,
-    required this.inProject,
-    required this.projects,
-  });
-
-  final String current;
-  final bool inProject;
-  final Future<List<BridgeHostProject>> projects;
-
+class const _MoveThreadDialog({
+  required final String current,
+  required final bool inProject,
+  required final Future<List<BridgeHostProject>> projects,
+}) extends StatefulWidget {
   @override
   State<_MoveThreadDialog> createState() => _MoveThreadDialogState();
 }
 
-class _MoveThreadDialogState extends State<_MoveThreadDialog> {
+class _MoveThreadDialogState() extends State<_MoveThreadDialog> {
   final _search = TextEditingController();
   List<BridgeHostProject>? _projects;
   String? _picked;
@@ -100,12 +91,12 @@ class _MoveThreadDialogState extends State<_MoveThreadDialog> {
       return Shortcuts(
         shortcuts: activateKeys,
         child: Material(
-          type: MaterialType.transparency,
+          type: .transparency,
           child: InkWell(
             onTap: () => setState(() => _picked = value),
-            borderRadius: BorderRadius.circular(WsMetrics.radius),
+            borderRadius: .circular(WsMetrics.radius),
             child: Container(
-              padding: const EdgeInsets.symmetric(
+              padding: const .symmetric(
                 horizontal: WsMetrics.space3,
                 vertical: WsMetrics.space2,
               ),
@@ -116,14 +107,14 @@ class _MoveThreadDialogState extends State<_MoveThreadDialog> {
                   Icon(LucideIcons.folder, size: 16, color: ws.textMuted),
                   Expanded(
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment: .start,
                       children: [
                         Text(title, style: TextStyle(color: ws.text)),
                         if (detail != null)
                           Text(
                             detail,
                             maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                            overflow: .ellipsis,
                             style: smallStyle(ws.textFaint),
                           ),
                       ],
@@ -171,16 +162,16 @@ class _MoveThreadDialogState extends State<_MoveThreadDialog> {
         Semantics(
           label: 'Destination project',
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: .stretch,
             children: [
               if (projects == null)
                 Padding(
-                  padding: const EdgeInsets.all(WsMetrics.space3),
+                  padding: const .all(WsMetrics.space3),
                   child: Text('Loading…', style: muted),
                 )
               else if (shown.isEmpty && needle.isNotEmpty)
                 Padding(
-                  padding: const EdgeInsets.all(WsMetrics.space3),
+                  padding: const .all(WsMetrics.space3),
                   child: Text('No matching projects.', style: muted),
                 ),
               for (final project in shown)

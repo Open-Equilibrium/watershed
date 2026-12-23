@@ -6,56 +6,34 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
-class DocumentFind extends StatelessWidget {
-  const DocumentFind({
-    super.key,
-    this.hint = 'Find in the document',
-    this.closeTooltip = 'Close',
-    this.matches,
-    this.controller,
-    this.focusNode,
-    this.autofocus = false,
-    required this.label,
-    required this.onQuery,
-    required this.onStep,
-    required this.onClose,
-  });
-
-  final String hint;
-
-  final String closeTooltip;
-
-  final int? matches;
-
-  final TextEditingController? controller;
-
-  final FocusNode? focusNode;
-
-  final bool autofocus;
-
-  final String label;
-
-  final ValueChanged<String> onQuery;
-
-  final ValueChanged<int> onStep;
-
-  final VoidCallback onClose;
-
+class const DocumentFind({
+  super.key,
+  final String hint = 'Find in the document',
+  final String closeTooltip = 'Close',
+  final int? matches,
+  final TextEditingController? controller,
+  final FocusNode? focusNode,
+  final bool autofocus = false,
+  required final String label,
+  required final ValueChanged<String> onQuery,
+  required final ValueChanged<int> onStep,
+  required final VoidCallback onClose,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     final steppable = matches == null || matches! > 0;
     return CallbackShortcuts(
-      bindings: {const SingleActivator(LogicalKeyboardKey.escape): onClose},
+      bindings: {const SingleActivator(.escape): onClose},
       child: DecoratedBox(
         decoration: roundedBox(ws.subtle),
         child: Padding(
-          padding: const EdgeInsets.symmetric(
+          padding: const .symmetric(
             horizontal: WsMetrics.space2,
             vertical: WsMetrics.space1,
           ),
           child: Row(
-            mainAxisSize: MainAxisSize.min,
+            mainAxisSize: .min,
             spacing: WsMetrics.space1,
             children: [
               SizedBox(
@@ -70,7 +48,7 @@ class DocumentFind extends StatelessWidget {
                       onStep(HardwareKeyboard.instance.isShiftPressed ? -1 : 1),
                   onEditingComplete: () {},
                   style: TextStyle(fontSize: WsMetrics.fsCompact),
-                  decoration: InputDecoration.collapsed(hintText: hint),
+                  decoration: .collapsed(hintText: hint),
                 ),
               ),
               Semantics(

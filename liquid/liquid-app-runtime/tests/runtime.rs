@@ -183,30 +183,40 @@ fn a_program_that_is_missing_cannot_run_or_does_not_speak_the_protocol_is_refuse
     fails(total(worker, &[]), "no App is loaded", Worker);
 }
 
+fn frame(text: &str) -> Vec<u8> {
+    [&(text.len() as u32).to_be_bytes()[..], text.as_bytes()].concat()
+}
+
+fn answers(worker: &mut Command, input: &[u8]) -> (std::process::ExitStatus, Vec<String>) {
+    let mut child = worker
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .expect("the worker starts");
+    let mut requests = child.stdin.take().expect("its input is piped");
+    requests.write_all(input).expect("it takes the requests");
+    drop(requests);
+    let output = child.wait_with_output().expect("it ends");
+    let mut rest = &output.stdout[..];
+    let seen = std::iter::from_fn(|| {
+        let (header, body) = rest.split_first_chunk::<4>()?;
+        let (payload, tail) = body.split_at(u32::from_be_bytes(*header) as usize);
+        rest = tail;
+        Some(String::from_utf8_lossy(payload).into_owned())
+    });
+    (output.status, seen.collect())
+}
+
 #[test]
 fn the_worker_binary_refuses_malformed_requests_oversize_frames_and_missing_confinement() {
-    let frame = |text: &str| [&(text.len() as u32).to_be_bytes()[..], text.as_bytes()].concat();
     let load = json!({"op": "load", "entry": "math.ts", "files": {"math.ts": MATH}});
     let call = json!({"op": "call", "export": "add", "args": [1, 2]});
     let requests = ["{not json".to_owned(), load.to_string(), call.to_string()];
     let mut input = requests.map(|text| frame(&text)).concat();
     input.extend(((MAX_WORKER_REQUEST_BYTES + 1) as u32).to_be_bytes());
-    let mut child = Command::new(WORKER)
-        .args(["--confinement", "unconfined-for-tests"])
-        .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::piped())
-        .spawn()
-        .unwrap();
-    child.stdin.take().unwrap().write_all(&input).unwrap();
-    let output = child.wait_with_output().unwrap();
-    let mut rest = &output.stdout[..];
-    let seen: Vec<String> = std::iter::from_fn(|| {
-        let (header, body) = rest.split_first_chunk::<4>()?;
-        let (payload, tail) = body.split_at(u32::from_be_bytes(*header) as usize);
-        rest = tail;
-        Some(String::from_utf8_lossy(payload).into_owned())
-    })
-    .collect();
+    let mut unconfined = Command::new(WORKER);
+    unconfined.args(["--confinement", "unconfined-for-tests"]);
+    let (status, seen) = answers(&mut unconfined, &input);
     let expected = [
         r#"{"status":"error","kind":"worker","message":"malformed request"#,
         r#"{"status":"loaded","declaration":"#,
@@ -217,15 +227,64 @@ fn the_worker_binary_refuses_malformed_requests_oversize_frames_and_missing_conf
         .iter()
         .zip(expected)
         .all(|(seen, expected)| seen.starts_with(expected));
-    assert!(
-        !output.status.success() && seen.len() == 4 && framed,
-        "{seen:?}"
-    );
+    assert!(!status.success() && seen.len() == 4 && framed, "{seen:?}");
     for args in [&[][..], &["--confinement", "none"]] {
         let refused = Command::new(WORKER).args(args).output().unwrap();
         assert!(!refused.status.success() && refused.stdout.is_empty());
         assert!(String::from_utf8_lossy(&refused.stderr).contains("--confinement"));
     }
+}
+
+#[cfg(target_os = "macos")]
+fn confined(worker: &str, tool: &[&str]) -> Command {
+    let parameter = format!("WORKER={worker}");
+    let profile = ["-p", liquid_app_runtime::SEATBELT_PROFILE, "-D", &parameter];
+    let mut command = Command::new("/usr/bin/sandbox-exec");
+    command.args(profile).args(tool);
+    command
+}
+
+#[cfg(target_os = "macos")]
+const CLOCK: &str = "export const hours = (...at: number[]) => at.map((ms) => { const d = new Date(ms); return `${d.getHours()}:${d.getMinutes()}`; });";
+
+#[cfg(target_os = "macos")]
+const WINTER_AND_SUMMER_NOON: [u64; 2] = [1_768_478_400, 1_784_116_800];
+
+#[cfg(target_os = "macos")]
+#[test]
+fn an_app_shows_the_hour_of_the_zone_that_is_set_in_winter_and_in_summer() {
+    let at = WINTER_AND_SUMMER_NOON.map(|seconds| json!(seconds * 1000));
+    let load = json!({"op": "load", "entry": "app.ts", "files": {"app.ts": CLOCK}});
+    let call = json!({"op": "call", "export": "hours", "args": at});
+    let input = [load, call]
+        .map(|request| frame(&request.to_string()))
+        .concat();
+    for (zone, hours) in [
+        ("Europe/Vienna", ["13:0", "14:0"]),
+        ("America/New_York", ["7:0", "8:0"]),
+        (":/usr/share/zoneinfo.default/Asia/Tokyo", ["21:0", "21:0"]),
+    ] {
+        let mut worker = confined(WORKER, &[WORKER, "--confinement", "seatbelt"]);
+        let (_, seen) = answers(worker.env_clear().env("TZ", zone).current_dir("/"), &input);
+        let value: Value = serde_json::from_str(&seen[1]).unwrap();
+        assert_eq!(value["value"], json!(hours), "{zone}");
+    }
+
+    let system = WINTER_AND_SUMMER_NOON.map(|seconds| {
+        let mut date = Command::new("/bin/date");
+        let date = date
+            .env_remove("TZ")
+            .args(["-r", &seconds.to_string(), "+%H:%M"]);
+        let shown = String::from_utf8(date.output().unwrap().stdout).unwrap();
+        let (hour, minute) = shown.trim().split_once(':').unwrap();
+        let number = |text: &str| text.parse::<u8>().unwrap();
+        format!("{}:{}", number(hour), number(minute))
+    });
+    let mut worker = AppWorker::spawn(Path::new(WORKER), Confinement::Seatbelt).unwrap();
+    worker.load("app.ts", files(&[("app.ts", CLOCK)])).unwrap();
+    let mut host = answer(Value::Null);
+    let shown = worker.call_with("hours", &at, &mut host).unwrap();
+    assert_eq!(shown, json!(system), "the zone set on this Mac");
 }
 
 #[cfg(target_os = "macos")]
@@ -238,23 +297,26 @@ fn the_seatbelt_profile_runs_only_the_worker_and_denies_reading_writing_and_loop
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     listener.set_nonblocking(true).unwrap();
     let port = listener.local_addr().unwrap().port().to_string();
-    let confined = |worker: &str, tool: &[&str]| {
-        let parameter = format!("WORKER={worker}");
-        let profile = ["-p", liquid_app_runtime::SEATBELT_PROFILE, "-D", &parameter];
-        Command::new("/usr/bin/sandbox-exec")
-            .args(profile)
-            .args(tool)
-            .output()
-            .unwrap()
-    };
-    let foreign = confined(WORKER, &["/bin/cat", secret.to_str().unwrap()]);
+    let zones = Path::new("/var/db/timezone/zoneinfo")
+        .canonicalize()
+        .unwrap();
+    let mut foreign = confined(WORKER, &["/bin/cat", secret.to_str().unwrap()]);
+    let foreign = foreign.output().unwrap();
     assert_eq!(foreign.status.code(), Some(71), "only the worker may run");
     for tool in [
         vec!["/bin/cat", secret.to_str().unwrap()],
+        vec!["/bin/cat", "/etc/hosts"],
+        vec!["/bin/cat", "/usr/share/dict/README"],
+        vec!["/bin/ls", "/usr/share"],
+        vec!["/bin/ls", zones.parent().unwrap().to_str().unwrap()],
+        vec!["/bin/ls", "/private/etc"],
+        vec!["/bin/ls", "/private/var"],
+        vec!["/bin/ls", "/private/var/db/timezone"],
+        vec!["/bin/ls", zones.to_str().unwrap()],
         vec!["/usr/bin/touch", written.to_str().unwrap()],
         vec!["/usr/bin/nc", "-vz", "127.0.0.1", &port],
     ] {
-        let output = confined(tool[0], &tool);
+        let output = confined(tool[0], &tool).output().unwrap();
         let stderr = String::from_utf8_lossy(&output.stderr);
         let name = Path::new(tool[0]).file_name().unwrap().to_string_lossy();
         assert_eq!(output.status.code(), Some(1), "{stderr}");

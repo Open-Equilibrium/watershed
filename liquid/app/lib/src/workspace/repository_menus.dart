@@ -15,19 +15,12 @@ import '../theme/icons.dart';
 import 'repository_reads.dart';
 import 'repository_rows.dart';
 
-class RepositoryActions {
-  RepositoryActions({
-    required this.state,
-    required this.reads,
-    required this.repository,
-    required this.environment,
-  });
-
-  final SessionState state;
-  final RepositoryReads reads;
-  final BridgeSourceRepository repository;
-  final String? environment;
-
+class RepositoryActions({
+  required final SessionState state,
+  required final RepositoryReads reads,
+  required final BridgeSourceRepository repository,
+  required final String? environment,
+}) {
   List<MenuEntry> entries(
     BuildContext context,
     RepositoryRow row,
@@ -166,7 +159,7 @@ class RepositoryActions {
     try {
       await action();
     } on Object catch (error) {
-      state.notify(NoticeLevel.error, 'Could not $what. $error');
+      state.notify(.error, 'Could not $what. $error');
     }
   }
 

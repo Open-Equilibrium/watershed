@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/calculation.dart';
 import 'package:liquid/src/rust/api/chart.dart';
@@ -17,13 +16,9 @@ void main() {
   final panel = find.byKey(const Key('chart panel'));
   Finder inPanel(Finder finder) => inside(panel, finder);
   Finder inChart(Finder finder) => inside(find.byType(ChartBlock), finder);
-  const barCount = BridgeChartSetup(
-    kind: BridgeChartKind.bar,
-    value: BridgeChartValue.count,
-  );
+  const barCount = BridgeChartSetup(kind: .bar, value: .count);
 
-  BridgeChartSetup lastSet() =>
-      kit.applied(BridgeMutationKind.setChart).last.chart!;
+  BridgeChartSetup lastSet() => kit.applied(.setChart).last.chart!;
 
   testWidgets('/chart adds a Chart; its panel picks the data', (tester) async {
     await kit.show(tester, [TablePart(expenses), const TextPart('')]);
@@ -31,7 +26,7 @@ void main() {
     await tester.pump();
     await typeIn(tester, '/');
     await typeIn(tester, 'chart');
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
     expect(
       kit.fake.views[kit.page]!.map((view) => view.kind),
       contains(BridgeBlockKind.chart),
@@ -66,19 +61,19 @@ void main() {
     final views = kit.fake.views[kit.page]!;
     await kit.workspace.apply(
       mutation(
-        BridgeMutationKind.setChart,
+        .setChart,
         page: kit.page,
         block: views.last.block,
         chart: BridgeChartSetup(
-          kind: BridgeChartKind.bar,
+          kind: .bar,
           table: views.first.block,
-          value: BridgeChartValue.count,
+          value: .count,
         ),
       ),
     );
     await tester.pumpAndSettle();
     await tap(tester, find.byKey(const Key('chart data')));
-    kit.fake.deferReads(BridgeQueryKind.chart);
+    kit.fake.deferReads(.chart);
     await tap(tester, find.byKey(const Key('chart Group by')));
     await tap(tester, find.text('Category').last);
     await tap(tester, find.byKey(const Key('chart kind')));
@@ -102,7 +97,7 @@ void main() {
     await kit.show(tester, [
       const ChartPart(barCount, [BridgeChartPoint(label: 'Home', value: 1)]),
     ]);
-    kit.fake.deferReads(BridgeQueryKind.chart);
+    kit.fake.deferReads(.chart);
     await chooseKind(tester, 'Pie');
     await chooseKind(tester, 'Bar');
     kit.fake.resumeReads();
@@ -126,7 +121,7 @@ void main() {
       await tap(tester, find.byKey(Key('chart $field')));
       await tap(tester, find.text(choice).last);
     }
-    final written = kit.applied(BridgeMutationKind.setChart).length;
+    final written = kit.applied(.setChart).length;
     for (final (field, choice) in [
       ('From', 'Expenses · Table'),
       ('Group by', 'Category'),
@@ -136,32 +131,28 @@ void main() {
       await tap(tester, find.byKey(Key('chart $field')));
       await tap(tester, find.text(choice).last);
     }
-    expect(kit.applied(BridgeMutationKind.setChart), hasLength(written));
+    expect(kit.applied(.setChart), hasLength(written));
     expect(lastSet().group, 'category');
   });
 
   Future<void> lineChartOf(WidgetTester tester, String title) async {
     await kit.show(tester, [
       CalculationPart(const [
-        BridgeLineSetup(
-          label: 'Rent',
-          formula: '900',
-          style: BridgeLineStyle.plain,
-        ),
+        BridgeLineSetup(label: 'Rent', formula: '900', style: .plain),
       ], title: title),
       const ChartPart(barCount, [BridgeChartPoint(label: 'Rent', value: 900)]),
     ]);
     final views = kit.fake.views[kit.page]!;
     await kit.workspace.apply(
       mutation(
-        BridgeMutationKind.setChart,
+        .setChart,
         page: kit.page,
         block: views.last.block,
         chart: BridgeChartSetup(
-          kind: BridgeChartKind.line,
+          kind: .line,
           page: kit.page,
           block: views.first.block,
-          value: BridgeChartValue.count,
+          value: .count,
         ),
       ),
     );
@@ -179,26 +170,18 @@ void main() {
     await kit.show(tester, [
       TablePart(expenses),
       CalculationPart(const [
-        BridgeLineSetup(
-          label: 'Rent',
-          formula: '900',
-          style: BridgeLineStyle.plain,
-        ),
+        BridgeLineSetup(label: 'Rent', formula: '900', style: .plain),
       ], title: 'Budget'),
       const ChartPart(barCount, []),
     ]);
     final views = kit.fake.views[kit.page]!;
     kit.fake.chartReaders[views.last.block] = [
-      BridgeResource(kind: BridgeResourceKind.table, block: views.first.block),
-      BridgeResource(
-        kind: BridgeResourceKind.block,
-        page: kit.page,
-        block: views[1].block,
-      ),
+      BridgeResource(kind: .table, block: views.first.block),
+      BridgeResource(kind: .block, page: kit.page, block: views[1].block),
     ];
     await kit.workspace.apply(
       mutation(
-        BridgeMutationKind.setChart,
+        .setChart,
         page: kit.page,
         block: views.last.block,
         chart: barCount,
@@ -215,20 +198,18 @@ void main() {
     tester,
   ) async {
     const saved = BridgeChartSetup(
-      kind: BridgeChartKind.line,
+      kind: .line,
       group: 'category',
-      value: BridgeChartValue.sum,
+      value: .sum,
       field: 'amount',
     );
-    await kit.show(
-      tester,
-      before: () => kit.fake.refuseNextQuery = BridgeQueryKind.chart,
-      [const ChartPart(saved, [])],
-    );
-    kit.fake.refuseNextQuery = BridgeQueryKind.chart;
+    await kit.show(tester, before: () => kit.fake.refuseNextQuery = .chart, [
+      const ChartPart(saved, []),
+    ]);
+    kit.fake.refuseNextQuery = .chart;
     for (final shown in ['Bar', 'Line']) {
       await chooseKind(tester, 'Pie');
-      expect(kit.applied(BridgeMutationKind.setChart), isEmpty);
+      expect(kit.applied(.setChart), isEmpty);
       expectOne(inside(find.byKey(const Key('chart kind')), find.text(shown)));
     }
     await chooseKind(tester, 'Pie');

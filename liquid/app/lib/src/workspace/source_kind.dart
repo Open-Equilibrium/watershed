@@ -23,8 +23,7 @@ String kindOf(String name) {
 }
 
 bool tabular(BridgeSource source) =>
-    source.kind == BridgeSourceKind.file &&
-    const {'CSV', 'TSV'}.contains(kindOf(source.name));
+    source.kind == .file && const {'CSV', 'TSV'}.contains(kindOf(source.name));
 
 IconData sourceIcon(String name, {required bool folder}) {
   if (folder) return LucideIcons.folder;
@@ -37,13 +36,13 @@ IconData sourceIcon(String name, {required bool folder}) {
 }
 
 String sourceListName(BridgeSourceList list) => switch (list) {
-  BridgeSourceList.pullRequests => 'Pull requests',
-  BridgeSourceList.issues => 'Issues',
-  BridgeSourceList.branches => 'Branches',
+  .pullRequests => 'Pull requests',
+  .issues => 'Issues',
+  .branches => 'Branches',
 };
 
 IconData sourceListIcon(BridgeSourceList list) => switch (list) {
-  BridgeSourceList.pullRequests => LucideIcons.gitPullRequest,
-  BridgeSourceList.issues => LucideIcons.circleDot,
-  BridgeSourceList.branches => LucideIcons.gitBranch,
+  .pullRequests => LucideIcons.gitPullRequest,
+  .issues => LucideIcons.circleDot,
+  .branches => LucideIcons.gitBranch,
 };

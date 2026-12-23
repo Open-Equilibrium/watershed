@@ -16,30 +16,31 @@ import 'statistics_table.dart';
 
 const askStart = 'About this thread: ';
 
-enum _View { cost, tokens, time }
+enum _View() {
+  cost,
+  tokens,
+  time,
+}
 
-enum _Breakdown { model, tool, turn }
+enum _Breakdown() {
+  model,
+  tool,
+  turn,
+}
 
-class StatisticsPanel extends StatefulWidget {
-  const StatisticsPanel({
-    super.key,
-    required this.state,
-    required this.onClose,
-    required this.onAsk,
-  });
-
-  final SessionState state;
-  final VoidCallback onClose;
-
-  final VoidCallback onAsk;
-
+class const StatisticsPanel({
+  super.key,
+  required final SessionState state,
+  required final VoidCallback onClose,
+  required final VoidCallback onAsk,
+}) extends StatefulWidget {
   @override
   State<StatisticsPanel> createState() => _StatisticsPanelState();
 }
 
-class _StatisticsPanelState extends State<StatisticsPanel> {
-  _View _view = _View.cost;
-  _Breakdown _breakdown = _Breakdown.tool;
+class _StatisticsPanelState() extends State<StatisticsPanel> {
+  _View _view = .cost;
+  _Breakdown _breakdown = .tool;
 
   final _focus = FocusNode(debugLabel: 'statistics panel');
 
@@ -60,9 +61,9 @@ class _StatisticsPanelState extends State<StatisticsPanel> {
   void _select(_View view) => setState(() {
     _view = view;
     _breakdown = switch (view) {
-      _View.cost => _Breakdown.tool,
-      _View.tokens => _Breakdown.model,
-      _View.time => _Breakdown.turn,
+      .cost => .tool,
+      .tokens => .model,
+      .time => .turn,
     };
   });
 
@@ -77,25 +78,24 @@ class _StatisticsPanelState extends State<StatisticsPanel> {
     return Focus(
       focusNode: _focus,
       onKeyEvent: (node, event) {
-        if (event is KeyDownEvent &&
-            event.logicalKey == LogicalKeyboardKey.escape) {
+        if (event is KeyDownEvent && event.logicalKey == .escape) {
           widget.onClose();
-          return KeyEventResult.handled;
+          return .handled;
         }
-        return KeyEventResult.ignored;
+        return .ignored;
       },
       child: DecoratedBox(
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
+          borderRadius: .circular(WsMetrics.radius),
           boxShadow: ws.shadow,
         ),
         child: Material(
           key: const Key('statistics-panel'),
           color: ws.surface,
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
-          clipBehavior: Clip.antiAlias,
+          borderRadius: .circular(WsMetrics.radius),
+          clipBehavior: .antiAlias,
           child: ListenableBuilder(
-            listenable: Listenable.merge([
+            listenable: .merge([
               widget.state.thread.statistics,
               widget.state.thread.statisticsProblem,
               widget.state.thread.status,
@@ -105,7 +105,7 @@ class _StatisticsPanelState extends State<StatisticsPanel> {
               final stored = widget.state.thread.statistics.value;
               final running = turnRuns(widget.state);
               return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+                crossAxisAlignment: .stretch,
                 children: [
                   _header(ws),
                   Expanded(
@@ -115,7 +115,7 @@ class _StatisticsPanelState extends State<StatisticsPanel> {
                             widget.state.thread.statisticsProblem.value,
                           )
                         : SingleChildScrollView(
-                            padding: const EdgeInsets.fromLTRB(
+                            padding: const .fromLTRB(
                               WsMetrics.space6,
                               WsMetrics.space5,
                               WsMetrics.space6,
@@ -138,11 +138,11 @@ class _StatisticsPanelState extends State<StatisticsPanel> {
 
   Widget _unread(WsPalette ws, ({String title, String text})? problem) =>
       Padding(
-        padding: const EdgeInsets.all(WsMetrics.space6),
+        padding: const .all(WsMetrics.space6),
         child: problem == null
             ? Text('Reading the statistics…', style: smallStyle(ws.textFaint))
             : Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: .start,
                 spacing: 4,
                 children: [
                   _heading(ws, problem.title),
@@ -153,10 +153,7 @@ class _StatisticsPanelState extends State<StatisticsPanel> {
 
   Widget _header(WsPalette ws) => Container(
     height: 44,
-    padding: const EdgeInsets.only(
-      left: WsMetrics.space6,
-      right: WsMetrics.space3,
-    ),
+    padding: const .only(left: WsMetrics.space6, right: WsMetrics.space3),
     decoration: ruledBox(ws),
     child: Row(
       spacing: 10,
@@ -168,9 +165,9 @@ class _StatisticsPanelState extends State<StatisticsPanel> {
         const Spacer(),
         Segments<_View>(
           options: const [
-            (_View.cost, 'Cost'),
-            (_View.tokens, 'Tokens'),
-            (_View.time, 'Time'),
+            (.cost, 'Cost'),
+            (.tokens, 'Tokens'),
+            (.time, 'Time'),
           ],
           selected: _view,
           onSelect: _select,
@@ -186,12 +183,12 @@ class _StatisticsPanelState extends State<StatisticsPanel> {
 
   Widget _body(WsPalette ws, SessionStatistics statistics) {
     final children = switch (_view) {
-      _View.cost => _costView(ws),
-      _View.tokens => _tokensView(ws, statistics),
-      _View.time => _timeView(ws, statistics),
+      .cost => _costView(ws),
+      .tokens => _tokensView(ws, statistics),
+      .time => _timeView(ws, statistics),
     };
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       spacing: 20,
       children: [...children, _breakdownSection(ws, statistics), _askRow(ws)],
     );
@@ -199,7 +196,7 @@ class _StatisticsPanelState extends State<StatisticsPanel> {
 
   List<Widget> _costView(WsPalette ws) => [
     Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       spacing: 4,
       children: [
         _heading(ws, 'T3 Code reports no cost'),
@@ -219,17 +216,17 @@ class _StatisticsPanelState extends State<StatisticsPanel> {
     required List<Widget> who,
     required TurnChart chart,
   }) => Row(
-    crossAxisAlignment: CrossAxisAlignment.start,
+    crossAxisAlignment: .start,
     spacing: 24,
     children: [
       SizedBox(
         width: 200,
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: .stretch,
           spacing: 16,
           children: [
             Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: .start,
               spacing: 2,
               children: [
                 Text(
@@ -250,7 +247,7 @@ class _StatisticsPanelState extends State<StatisticsPanel> {
       ),
       Expanded(
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: .stretch,
           spacing: 8,
           children: [_heading(ws, title), chart],
         ),
@@ -266,7 +263,7 @@ class _StatisticsPanelState extends State<StatisticsPanel> {
     required int cacheWrite,
     required int output,
   }) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
+    crossAxisAlignment: .stretch,
     spacing: 8,
     children: [
       _heading(ws, title),
@@ -433,7 +430,7 @@ class _StatisticsPanelState extends State<StatisticsPanel> {
     final usage = statistics.usage;
     final prompt = promptTokens(usage);
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       spacing: 8,
       children: [
         _heading(ws, 'Totals'),
@@ -449,7 +446,7 @@ class _StatisticsPanelState extends State<StatisticsPanel> {
             ])
               Expanded(
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: .start,
                   spacing: 2,
                   children: [
                     Text(label, style: smallStyle(ws.textFaint)),
@@ -472,7 +469,7 @@ class _StatisticsPanelState extends State<StatisticsPanel> {
 
   Widget _breakdownSection(WsPalette ws, SessionStatistics statistics) =>
       Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         spacing: 4,
         children: [
           Row(
@@ -481,9 +478,9 @@ class _StatisticsPanelState extends State<StatisticsPanel> {
               const Spacer(),
               Segments<_Breakdown>(
                 options: const [
-                  (_Breakdown.model, 'Model'),
-                  (_Breakdown.tool, 'Tool'),
-                  (_Breakdown.turn, 'Turn'),
+                  (.model, 'Model'),
+                  (.tool, 'Tool'),
+                  (.turn, 'Turn'),
                 ],
                 selected: _breakdown,
                 onSelect: (next) => setState(() => _breakdown = next),
@@ -491,9 +488,9 @@ class _StatisticsPanelState extends State<StatisticsPanel> {
             ],
           ),
           switch (_breakdown) {
-            _Breakdown.model => _modelTable(ws, statistics),
-            _Breakdown.tool => _toolTable(ws, statistics),
-            _Breakdown.turn => _turnTable(ws, statistics),
+            .model => _modelTable(ws, statistics),
+            .tool => _toolTable(ws, statistics),
+            .turn => _turnTable(ws, statistics),
           },
         ],
       );
@@ -519,7 +516,7 @@ class _StatisticsPanelState extends State<StatisticsPanel> {
       (most, tool) => tool.total > most ? tool.total : most,
     );
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       spacing: 8,
       children: [
         StatisticsTable(
@@ -634,7 +631,7 @@ class _StatisticsPanelState extends State<StatisticsPanel> {
     required String value,
     required String caption,
   }) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
+    crossAxisAlignment: .stretch,
     spacing: 2,
     children: [
       Row(
@@ -644,7 +641,7 @@ class _StatisticsPanelState extends State<StatisticsPanel> {
           Expanded(
             child: Text(
               name,
-              overflow: TextOverflow.ellipsis,
+              overflow: .ellipsis,
               style: compactStyle(ws.text),
             ),
           ),
@@ -665,8 +662,8 @@ class _StatisticsPanelState extends State<StatisticsPanel> {
     Widget? bar,
     Widget? trailing,
   }) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: .start,
+    mainAxisSize: .min,
     spacing: 5,
     children: [
       Row(
@@ -676,7 +673,7 @@ class _StatisticsPanelState extends State<StatisticsPanel> {
             child: Text(
               text,
               maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+              overflow: .ellipsis,
               style: mono
                   ? monoStyle(context).copyWith(fontSize: WsMetrics.fsSmall)
                   : compactStyle(ws.text),
@@ -695,13 +692,13 @@ class _StatisticsPanelState extends State<StatisticsPanel> {
     required List<BarSegment> segments,
   }) => FractionallySizedBox(
     widthFactor: fraction.clamp(0, 1).toDouble(),
-    alignment: Alignment.centerLeft,
+    alignment: .centerLeft,
     child: SegmentBar(segments: segments),
   );
 
   Widget _number(WsPalette ws, String text, {Color? color}) => Text(
     text,
-    textAlign: TextAlign.right,
+    textAlign: .right,
     style: compactStyle(color ?? ws.textMuted).tabular,
   );
 

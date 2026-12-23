@@ -15,16 +15,13 @@ import 'commit_dialog.dart';
 import 'publish_dialog.dart';
 import 'session_card_rows.dart';
 
-class GitActionsControl extends StatelessWidget {
-  const GitActionsControl({super.key, required this.state});
-
-  final SessionState state;
-
+class const GitActionsControl({super.key, required final SessionState state})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<GitState>(
     valueListenable: state.thread.git,
     builder: (context, git, _) => ListenableBuilder(
-      listenable: Listenable.merge([git.status, git.running, git.result]),
+      listenable: .merge([git.status, git.running, git.result]),
       builder: (context, _) {
         if (git.running.value case final running?) {
           return _Progress(running: running);
@@ -47,11 +44,8 @@ class GitActionsControl extends StatelessWidget {
   );
 }
 
-class _Progress extends StatelessWidget {
-  const _Progress({required this.running});
-
-  final GitRunning running;
-
+class const _Progress({required final GitRunning running})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _StatusRow(
     leading: const SizedBox.square(
@@ -71,38 +65,27 @@ class _Progress extends StatelessWidget {
   );
 }
 
-class _StatusRow extends StatelessWidget {
-  const _StatusRow({
-    required this.leading,
-    required this.title,
-    required this.description,
-    this.tooltip,
-    this.trailing,
-  });
-
-  final Widget leading;
-  final String title;
-  final String? description;
-  final String? tooltip;
-  final Widget? trailing;
-
+class const _StatusRow({
+  required final Widget leading,
+  required final String title,
+  required final String? description,
+  final String? tooltip,
+  final Widget? trailing,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     Text line(String text, TextStyle style) =>
-        Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: style);
+        Text(text, maxLines: 1, overflow: .ellipsis, style: style);
     return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 10,
-        vertical: WsMetrics.space2,
-      ),
+      padding: const .symmetric(horizontal: 10, vertical: WsMetrics.space2),
       child: Row(
         spacing: 10,
         children: [
           leading,
           Expanded(
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: .start,
               children: [
                 line(title, compactStyle(ws.text, WsMetrics.fwMedium)),
                 if (description case final description?)
@@ -123,12 +106,10 @@ class _StatusRow extends StatelessWidget {
   }
 }
 
-class _SplitRow extends StatelessWidget {
-  const _SplitRow({required this.state, required this.git});
-
-  final SessionState state;
-  final GitState git;
-
+class const _SplitRow({
+  required final SessionState state,
+  required final GitState git,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -136,25 +117,19 @@ class _SplitRow extends StatelessWidget {
     final quick = git.quickAction();
     final action = quick.action;
     final VoidCallback? onPressed = switch (quick.kind) {
-      QuickKind.runAction =>
+      .runAction =>
         action == null ? null : () => unawaited(_run(context, git, action)),
-      QuickKind.runPull => () => unawaited(git.pull()),
-      QuickKind.openPublish => () => unawaited(
+      .runPull => () => unawaited(git.pull()),
+      .openPublish => () => unawaited(
         showPublishDialog(context, state, git.backend),
       ),
-      QuickKind.showHint => null,
+      .showHint => null,
     };
     final row = CardRow(
       onTap: onPressed,
       children: [
         Icon(_quickIcon(quick), size: 16, color: ws.textFaint),
-        Flexible(
-          child: Text(
-            quick.label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
+        Flexible(child: Text(quick.label, maxLines: 1, overflow: .ellipsis)),
       ],
     );
     final entries = status == null
@@ -184,9 +159,7 @@ class _SplitRow extends StatelessWidget {
                 for (final notice in _notices(status))
                   MenuWidget(
                     Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: WsMetrics.space3,
-                      ),
+                      padding: const .symmetric(horizontal: WsMetrics.space3),
                       child: WarningNotice(notice),
                     ),
                   ),
@@ -205,20 +178,14 @@ class _SplitRow extends StatelessWidget {
   }
 }
 
-class _Entry {
-  const _Entry(this.label, this.icon, this.run, {this.reason});
+class const _Entry(
+  final String label,
+  final IconData icon,
+  final VoidCallback run, {
+  final String? reason,
+});
 
-  final String label;
-  final IconData icon;
-  final VoidCallback run;
-  final String? reason;
-}
-
-class _EntryLabel extends StatelessWidget {
-  const _EntryLabel(this.entry);
-
-  final _Entry entry;
-
+class const _EntryLabel(final _Entry entry) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(
     children: [
@@ -239,23 +206,22 @@ List<_Entry> _menu(
   return [
     for (final (item, reason) in git.menuItems())
       switch (item) {
-        MenuItem.commit => _Entry(
+        .commit => _Entry(
           'Commit',
           LucideIcons.gitCommit,
           () => unawaited(showCommitDialog(context, git)),
           reason: reason,
         ),
-        MenuItem.push => _Entry(
+        .push => _Entry(
           'Push',
           LucideIcons.cloudUpload,
-          () => unawaited(_run(context, git, BridgeGitAction.push)),
+          () => unawaited(_run(context, git, .push)),
           reason: reason,
         ),
-        MenuItem.createPullRequest => _Entry(
+        .createPullRequest => _Entry(
           'Create ${terms.short}',
           LucideIcons.gitPullRequest,
-          () =>
-              unawaited(_run(context, git, BridgeGitAction.createPullRequest)),
+          () => unawaited(_run(context, git, .createPullRequest)),
           reason: reason,
         ),
       },
@@ -268,21 +234,16 @@ List<_Entry> _menu(
   ];
 }
 
-class GitStatusBuilder extends StatelessWidget {
-  const GitStatusBuilder({
-    super.key,
-    required this.state,
-    required this.builder,
-  });
-
-  final SessionState state;
-  final Widget Function(GitState git) builder;
-
+class const GitStatusBuilder({
+  super.key,
+  required final SessionState state,
+  required final Widget Function(GitState git) builder,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<GitState>(
     valueListenable: state.thread.git,
     builder: (context, git, _) => ListenableBuilder(
-      listenable: Listenable.merge([git.status, git.problem]),
+      listenable: .merge([git.status, git.problem]),
       builder: (context, _) => builder(git),
     ),
   );
@@ -325,15 +286,14 @@ List<String> _notices(BridgeGitStatus status) => [
 ];
 
 IconData _quickIcon(QuickAction quick) => switch (quick.kind) {
-  QuickKind.runPull => LucideIcons.cloudDownload,
-  QuickKind.runAction => switch (quick.action) {
-    BridgeGitAction.commit => LucideIcons.gitCommit,
-    BridgeGitAction.push ||
-    BridgeGitAction.commitPush => LucideIcons.cloudUpload,
+  .runPull => LucideIcons.cloudDownload,
+  .runAction => switch (quick.action) {
+    .commit => LucideIcons.gitCommit,
+    .push || .commitPush => LucideIcons.cloudUpload,
     _ => LucideIcons.gitPullRequest,
   },
-  QuickKind.openPublish => LucideIcons.cloudUpload,
-  QuickKind.showHint => LucideIcons.info,
+  .openPublish => LucideIcons.cloudUpload,
+  .showHint => LucideIcons.info,
 };
 
 Future<void> _run(
@@ -346,13 +306,12 @@ Future<void> _run(
   if (status == null ||
       branch == null ||
       !status.defaultBranch ||
-      action == BridgeGitAction.commit) {
+      action == .commit) {
     unawaited(git.run(action));
     return;
   }
   final includesCommit =
-      (action == BridgeGitAction.commitPush ||
-          action == BridgeGitAction.commitPushPullRequest) &&
+      (action == .commitPush || action == .commitPushPullRequest) &&
       status.changes.isNotEmpty;
   final copy = defaultBranchCopy(
     action,

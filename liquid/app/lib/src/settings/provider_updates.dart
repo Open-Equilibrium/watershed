@@ -10,23 +10,17 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'host_settings_pane.dart';
 
-class ProviderUpdateLine extends StatefulWidget {
-  const ProviderUpdateLine({
-    super.key,
-    required this.host,
-    required this.update,
-    required this.onDone,
-  });
-
-  final HostBackend host;
-  final BridgeProviderUpdate update;
-  final Future<void> Function() onDone;
-
+class const ProviderUpdateLine({
+  super.key,
+  required final HostBackend host,
+  required final BridgeProviderUpdate update,
+  required final Future<void> Function() onDone,
+}) extends StatefulWidget {
   @override
   State<ProviderUpdateLine> createState() => _ProviderUpdateLineState();
 }
 
-class _ProviderUpdateLineState extends State<ProviderUpdateLine> {
+class _ProviderUpdateLineState() extends State<ProviderUpdateLine> {
   var _asked = false;
   String? _problem;
 
@@ -64,18 +58,15 @@ class _ProviderUpdateLineState extends State<ProviderUpdateLine> {
     final ws = context.ws;
     final update = widget.update;
     final updating =
-        _asked ||
-        update.state == BridgeUpdateState.queued ||
-        update.state == BridgeUpdateState.running;
+        _asked || update.state == .queued || update.state == .running;
     final problem =
         _problem ??
         switch (update.state) {
-          BridgeUpdateState.failed ||
-          BridgeUpdateState.unchanged => update.message,
+          .failed || .unchanged => update.message,
           _ => null,
         };
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       spacing: WsMetrics.space2,
       children: [
         if (update.canUpdate || updating)
@@ -110,14 +101,13 @@ class _ProviderUpdateLineState extends State<ProviderUpdateLine> {
 String versionLabel(String version) =>
     version.startsWith('v') ? version : 'v$version';
 
-class ProviderUpdatesFold extends HostPane {
-  const ProviderUpdatesFold({super.key, required super.host});
-
+class const ProviderUpdatesFold({super.key, required super.host})
+    extends HostPane {
   @override
   State<ProviderUpdatesFold> createState() => _ProviderUpdatesFoldState();
 }
 
-class _ProviderUpdatesFoldState
+class _ProviderUpdatesFoldState()
     extends SettingsState<ProviderUpdatesFold, BridgeHostSettings> {
   @override
   String get description => 'provider update setting';
@@ -138,7 +128,7 @@ class _ProviderUpdatesFoldState
 
   @override
   Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
+    crossAxisAlignment: .stretch,
     children: [
       if (settings case final current?)
         AdvancedFold(

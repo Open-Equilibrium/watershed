@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/calculation.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
@@ -18,7 +17,7 @@ void main() {
   BridgeLineSetup setup(
     String label,
     String formula, [
-    BridgeLineStyle style = BridgeLineStyle.plain,
+    BridgeLineStyle style = .plain,
   ]) => BridgeLineSetup(label: label, formula: formula, style: style);
 
   String blockOf(int index) => kit.fake.views[kit.page]![index].block;
@@ -36,7 +35,7 @@ void main() {
     tester.testTextInput.updateEditingValue(
       TextEditingValue(
         text: text,
-        selection: TextSelection.collapsed(offset: text.length),
+        selection: .collapsed(offset: text.length),
       ),
     );
     await tester.pumpAndSettle();
@@ -50,7 +49,7 @@ void main() {
     await typeIn(tester, '/');
     await typeIn(tester, 'calc');
     expectOne(find.byKey(const ValueKey('choice Calculation')));
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
 
     expect(kit.fake.views[kit.page]!.map((view) => view.kind), [
       BridgeBlockKind.section,
@@ -60,12 +59,12 @@ void main() {
     await tester.tap(field('Label'));
     await tester.pump();
     await type(tester, 'Flights');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.testTextInput.receiveAction(.done);
     await tester.pumpAndSettle();
     expect(linesOf(1).single.label, 'Flights');
     expectOne(value());
     await type(tester, '420');
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
 
     expect(linesOf(1).single.formula, '420');
     expectOne(inBlock(find.text('420')));
@@ -83,7 +82,7 @@ void main() {
       CalculationPart([setup('Salary', '3200')]),
     ]);
     kit.fake.gate = Completer<void>();
-    kit.fake.gatedKinds = {BridgeMutationKind.addLine};
+    kit.fake.gatedKinds = {.addLine};
     await tap(tester, inBlock(find.text('Add a line')));
     await tap(tester, find.byKey(const ValueKey('value line 0')));
     kit.workspace.dropPendingPlacements();
@@ -103,7 +102,7 @@ void main() {
       before: () => kit.fake.computed['SUM(ABOVE)'] = '3650',
       [
         CalculationPart([
-          setup('Income', '', BridgeLineStyle.heading),
+          setup('Income', '', .heading),
           setup('Salary', '3200'),
           setup('Side project', '450'),
           setup('Total income', 'SUM(ABOVE)'),
@@ -115,10 +114,10 @@ void main() {
 
     await tap(tester, find.byKey(const ValueKey('value line 2')));
     await type(tester, '=1 +');
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
     expectOne(value());
     expect(linesOf(0)[2].formula, '450');
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .escape);
     expectNone(value());
 
     final actions = inside(
@@ -147,7 +146,7 @@ void main() {
     ]);
     Future<void> relabel(String text) async {
       await tester.enterText(field('Label'), text);
-      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.testTextInput.receiveAction(.done);
       await tester.pumpAndSettle();
     }
 

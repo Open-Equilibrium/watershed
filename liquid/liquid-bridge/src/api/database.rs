@@ -1,3 +1,6 @@
+use flutter_rust_bridge::frb;
+
+use super::automation::BridgeWorker;
 use super::calculation::BridgeValueKind;
 use super::media::BridgeMedia;
 
@@ -12,6 +15,7 @@ pub enum BridgeFieldKind {
     Formula,
     Button,
     Link,
+    Agent,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -24,12 +28,16 @@ pub enum BridgeCellKind {
     Checkbox,
     Files,
     Links,
+    Agent,
 }
 
+#[frb]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeLinkedRow {
     pub id: String,
     pub name: String,
+    #[frb(default = false)]
+    pub page: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -40,6 +48,7 @@ pub struct BridgeCell {
     pub checked: bool,
     pub files: Vec<BridgeMedia>,
     pub links: Vec<BridgeLinkedRow>,
+    pub worker: Option<BridgeWorker>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -58,6 +67,7 @@ pub enum BridgeMatch {
     IsNot,
     Above,
     Below,
+    ThisRow,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -164,11 +174,14 @@ pub struct BridgeOption {
     pub color: i64,
 }
 
+#[frb]
 #[derive(Debug, Clone, PartialEq)]
 pub struct BridgeRow {
     pub id: String,
     pub cells: Vec<BridgeFieldCell>,
     pub computed: Vec<BridgeComputed>,
+    #[frb(default = false)]
+    pub page: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]

@@ -1,12 +1,11 @@
 import 'package:flutter/services.dart';
 
-enum ImageRefusal { tooLarge, unreadable }
-
-class ImageRefused implements Exception {
-  const ImageRefused(this.reason);
-
-  final ImageRefusal reason;
+enum ImageRefusal() {
+  tooLarge,
+  unreadable,
 }
+
+class const ImageRefused(final ImageRefusal reason) implements Exception;
 
 typedef FittedImage = ({Uint8List bytes, bool jpeg});
 
@@ -37,8 +36,6 @@ Future<FittedImage?> fitImage(
   } on MissingPluginException {
     return null;
   } on PlatformException catch (error) {
-    throw ImageRefused(
-      ImageRefusal.values.asNameMap()[error.code] ?? ImageRefusal.unreadable,
-    );
+    throw ImageRefused(.values.asNameMap()[error.code] ?? .unreadable);
   }
 }

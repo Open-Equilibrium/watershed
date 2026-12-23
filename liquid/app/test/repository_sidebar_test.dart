@@ -1,6 +1,5 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/sidebar.dart';
 import 'package:liquid/src/controls.dart';
@@ -97,7 +96,7 @@ void main() {
     ]) {
       expect(find.text(entry), findsOneWidget, reason: entry);
     }
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .escape);
 
     await tap(tester, inside(row, find.byTooltip('More actions')));
     await tap(tester, find.text('Read through'));
@@ -137,9 +136,7 @@ void main() {
         onNotFound: () {},
       );
     await tester.runAsync(
-      () => list.refresh(
-        const RepositoryQuery(list: BridgeSourceList.pullRequests),
-      ),
+      () => list.refresh(const RepositoryQuery(list: .pullRequests)),
     );
     await tester.pumpAndSettle();
     expectOne(find.text('Can’t refresh'));

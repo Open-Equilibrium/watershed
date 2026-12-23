@@ -91,7 +91,7 @@ Future<SessionState> pumpCheckout(
   return state;
 }
 
-class _SlowCheckout extends FakeGit {
+class _SlowCheckout() extends FakeGit {
   final done = Completer<void>();
 
   @override

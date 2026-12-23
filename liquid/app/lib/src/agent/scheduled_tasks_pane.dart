@@ -21,21 +21,16 @@ import 'routine_dialog.dart';
 import 'webhook_deliveries.dart';
 import 'webhook_fields.dart';
 
-class ScheduledTasksPane extends StatefulWidget {
-  const ScheduledTasksPane({
-    super.key,
-    required this.state,
-    required this.onLeave,
-  });
-
-  final SessionState state;
-  final VoidCallback onLeave;
-
+class const ScheduledTasksPane({
+  super.key,
+  required final SessionState state,
+  required final VoidCallback onLeave,
+}) extends StatefulWidget {
   @override
   State<ScheduledTasksPane> createState() => _ScheduledTasksPaneState();
 }
 
-class _ScheduledTasksPaneState extends State<ScheduledTasksPane> {
+class _ScheduledTasksPaneState() extends State<ScheduledTasksPane> {
   late final _tasks = ScheduledTasks(widget.state);
 
   SessionState get _state => widget.state;
@@ -77,7 +72,7 @@ class _ScheduledTasksPaneState extends State<ScheduledTasksPane> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([_tasks, _state.agents.list]),
+    listenable: .merge([_tasks, _state.agents.list]),
     builder: (context, _) {
       final hosts = _tasks.hosts;
       final agents = _state.agents.list.value;
@@ -99,7 +94,7 @@ class _ScheduledTasksPaneState extends State<ScheduledTasksPane> {
   );
 
   Widget _note(String text) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: WsMetrics.space3),
+    padding: const .symmetric(vertical: WsMetrics.space3),
     child: Text(text, style: compactStyle(context.ws.textMuted)),
   );
 
@@ -210,26 +205,23 @@ HostAgent? _agentOf(
 ) => state.agents.on(on.host, (agent) => agent.threads.contains(task.thread));
 
 bool _onWebhook(BridgeScheduledTask task) =>
-    task.automation.schedule.kind == BridgeScheduleKind.webhook;
+    task.automation.schedule.kind == .webhook;
 
-enum _Act { run, deliveries, edit, delete }
+enum _Act() {
+  run,
+  deliveries,
+  edit,
+  delete,
+}
 
-class _TaskRow extends StatelessWidget {
-  const _TaskRow({
-    super.key,
-    required this.state,
-    required this.tasks,
-    required this.on,
-    required this.task,
-    required this.onLeave,
-  });
-
-  final SessionState state;
-  final ScheduledTasks tasks;
-  final HostTasks on;
-  final BridgeScheduledTask task;
-  final VoidCallback onLeave;
-
+class const _TaskRow({
+  super.key,
+  required final SessionState state,
+  required final ScheduledTasks tasks,
+  required final HostTasks on,
+  required final BridgeScheduledTask task,
+  required final VoidCallback onLeave,
+}) extends StatelessWidget {
   BridgeAutomation get _automation => task.automation;
 
   @override
@@ -237,36 +229,33 @@ class _TaskRow extends StatelessWidget {
     final ws = context.ws;
     final faint = smallStyle(ws.textMuted);
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: WsMetrics.space3),
+      padding: const .symmetric(vertical: WsMetrics.space3),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: .start,
         spacing: WsMetrics.space3,
         children: [
           Expanded(
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: .start,
               spacing: WsMetrics.space1,
               children: [
                 Text(
                   _automation.title,
                   maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  overflow: .ellipsis,
                   style: uiStyle(ws.text, WsMetrics.fwMedium),
                 ),
                 Text(
                   task.prompt,
                   maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
+                  overflow: .ellipsis,
                   style: faint,
                 ),
                 Wrap(
                   spacing: WsMetrics.space3,
-                  crossAxisAlignment: WrapCrossAlignment.center,
+                  crossAxisAlignment: .center,
                   children: [
-                    Text(
-                      automationLine(_automation, DateTime.now()),
-                      style: faint,
-                    ),
+                    Text(automationLine(_automation, .now()), style: faint),
                     Text(
                       _statusName(_automation.lastRun),
                       style: smallStyle(
@@ -337,7 +326,7 @@ class _TaskRow extends StatelessWidget {
       else
         MenuRow(
           label: 'Run now',
-          disabledReason: _automation.lastRun == BridgeRunStatus.running
+          disabledReason: _automation.lastRun == .running
               ? 'Already running'
               : null,
           onTap: () => choose(_Act.run),
@@ -378,10 +367,10 @@ class _TaskRow extends StatelessWidget {
   }
 
   static String _statusName(BridgeRunStatus status) => switch (status) {
-    BridgeRunStatus.never => 'Never run',
-    BridgeRunStatus.queued => 'Queued',
-    BridgeRunStatus.running => 'Running',
-    BridgeRunStatus.succeeded => 'Succeeded',
-    BridgeRunStatus.failed => 'Failed',
+    .never => 'Never run',
+    .queued => 'Queued',
+    .running => 'Running',
+    .succeeded => 'Succeeded',
+    .failed => 'Failed',
   };
 }

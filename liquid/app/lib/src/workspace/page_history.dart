@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import '../after_build.dart';
 import '../controls.dart';
 import '../rust/api/history.dart';
-import '../rust/api/workspace.dart' show BridgeQueryKind;
+import '../rust/api/workspace.dart' show BridgeRowPage;
 import '../session/agents_state.dart' show HostAgent;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -15,29 +15,23 @@ import 'confirm_danger.dart';
 import 'history_dialog.dart' show actorName, dayOf;
 import 'lookup.dart';
 import 'page_view.dart';
+import 'row_page.dart';
 import 'table_view_parts.dart' show MoreMenu;
 import 'workspace_state.dart';
 import '../format.dart';
 
-class PageHistoryDialog extends StatefulWidget {
-  const PageHistoryDialog({
-    super.key,
-    required this.state,
-    required this.agents,
-    required this.page,
-    required this.onClose,
-  });
-
-  final WorkspaceState state;
-  final List<HostAgent> agents;
-  final String page;
-  final VoidCallback onClose;
-
+class const PageHistoryDialog({
+  super.key,
+  required final WorkspaceState state,
+  required final List<HostAgent> agents,
+  required final String page,
+  required final VoidCallback onClose,
+}) extends StatefulWidget {
   @override
   State<PageHistoryDialog> createState() => _PageHistoryDialogState();
 }
 
-class _PageHistoryDialogState extends State<PageHistoryDialog> {
+class _PageHistoryDialogState() extends State<PageHistoryDialog> {
   List<BridgeVersion> _versions = const [];
   BridgeVersion? _chosen;
   WorkspaceState? _preview;
@@ -50,19 +44,11 @@ class _PageHistoryDialogState extends State<PageHistoryDialog> {
 
   final _root = FocusNode(debugLabel: 'Page history');
 
-  ({String area, String title})? get _page {
-    for (final area in _state.areas.value) {
-      for (final page in _state.pages(area.id).value) {
-        if (page.id == widget.page) return (area: area.id, title: page.title);
-      }
-    }
-    return null;
-  }
+  String? get _area => _state.areaOfPage(widget.page);
 
-  String get _title {
-    final title = _page?.title ?? '';
-    return titled(title);
-  }
+  BridgeRowPage? get _row => _state.rowPages[widget.page];
+
+  String get _title => titled(_state.titleOf(widget.page));
 
   @override
   void initState() {
@@ -87,6 +73,7 @@ class _PageHistoryDialogState extends State<PageHistoryDialog> {
 
   Future<void> _readVersions() async {
     try {
+      if (_area == null) await _state.rowPages.find(widget.page);
       final versions = await _state.workspace.versions(page: widget.page);
       if (!mounted) return;
       setState(() => _versions = versions);
@@ -106,6 +93,7 @@ class _PageHistoryDialogState extends State<PageHistoryDialog> {
       );
       final preview = WorkspaceState(workspace);
       await preview.start(show: false);
+      if (_row case final row?) await preview.rowPages.read(row.table, row.row);
       final current = version == _versions.firstOrNull;
       final marks = current
           ? null
@@ -116,7 +104,7 @@ class _PageHistoryDialogState extends State<PageHistoryDialog> {
       final elsewhere = <String, int>{};
       for (final block in marks?.changing ?? const <String>[]) {
         final shown = await _state.read(
-          query(BridgeQueryKind.tableViews, block: block, limit: 50),
+          query(.tableViews, block: block, limit: 50),
         );
         final others = shown.shown
             .where((place) => place.page != widget.page)
@@ -142,10 +130,52 @@ class _PageHistoryDialogState extends State<PageHistoryDialog> {
     }
   }
 
+  Future<bool?> _restoresFields(BridgeVersion version) async {
+    if (_row == null) return false;
+    const title = 'Restore the text or the fields?';
+    return showDialog<bool>(
+      context: context,
+      builder: (_) => LoadedDialog(
+        onError: _state.readFailed,
+        title: title,
+        load: _state.workspace.rowVersion(page: widget.page, to: version.after),
+        settle: (differs) =>
+            differs.fields && differs.text ? null : differs.fields,
+        builder: (context, _) => ActionDialog(
+          title: title,
+          actions: [
+            PrimaryButton(
+              label: 'Restore text',
+              shortcut: '⏎',
+              onPressed: () => Navigator.of(context).pop(false),
+            ),
+            SecondaryButton(
+              label: 'Restore fields',
+              onPressed: () => Navigator.of(context).pop(true),
+            ),
+          ],
+          children: [
+            Text(
+              'Both have changed since this version. The other stays as it is.',
+              style: DangerDialog.text(context),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _restore(BridgeVersion version) async {
     try {
+      final fields = await _restoresFields(version);
+      if (fields == null) return;
       await _state.edited(
-        _state.workspace.restore(page: widget.page, to: version.after),
+        fields
+            ? _state.workspace.restoreFields(
+                page: widget.page,
+                to: version.after,
+              )
+            : _state.workspace.restore(page: widget.page, to: version.after),
       );
     } on Object catch (error) {
       _state.report('Liquid did not restore this version: $error');
@@ -182,11 +212,11 @@ class _PageHistoryDialogState extends State<PageHistoryDialog> {
         child: FloatingPanel(
           key: const Key('page history'),
           width: 1080,
-          constraints: const BoxConstraints.tightFor(height: 680),
+          constraints: const .tightFor(height: 680),
           child: Material(
-            type: MaterialType.transparency,
+            type: .transparency,
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+              crossAxisAlignment: .stretch,
               children: [
                 DialogHeader(
                   title: Text.rich(
@@ -219,7 +249,7 @@ class _PageHistoryDialogState extends State<PageHistoryDialog> {
                 ),
                 Expanded(
                   child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    crossAxisAlignment: .stretch,
                     children: [
                       Expanded(child: _shown(context)),
                       VerticalDivider(width: 1, color: ws.border),
@@ -239,7 +269,8 @@ class _PageHistoryDialogState extends State<PageHistoryDialog> {
     final ws = context.ws;
     final chosen = _chosen;
     final preview = _preview;
-    final page = _page;
+    final area = _area;
+    final row = _row;
     final current = chosen == _versions.firstOrNull;
     final restoreReason = chosen == null
         ? 'There is no version to restore'
@@ -247,11 +278,11 @@ class _PageHistoryDialogState extends State<PageHistoryDialog> {
         ? 'This is the current version'
         : 'Wait until this version is shown';
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         Container(
           height: 44,
-          padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space5),
+          padding: const .symmetric(horizontal: WsMetrics.space5),
           color: ws.subtle,
           child: Row(
             children: [
@@ -282,18 +313,33 @@ class _PageHistoryDialogState extends State<PageHistoryDialog> {
           ),
         ),
         Expanded(
-          child: preview == null || page == null
+          child: preview == null || area == null
               ? const SizedBox.shrink()
               : ExcludeFocus(
-                  child: WorkspacePage(
-                    key: ObjectKey(preview),
-                    state: preview,
-                    open: OpenPage(page.area, widget.page),
-                    version: true,
-                    agents: widget.agents,
-                    marks: _marks,
-                    shownElsewhere: _elsewhere,
-                  ),
+                  child: row == null
+                      ? WorkspacePage(
+                          key: ObjectKey(preview),
+                          state: preview,
+                          open: OpenPage(area, widget.page),
+                          version: true,
+                          agents: widget.agents,
+                          marks: _marks,
+                          shownElsewhere: _elsewhere,
+                        )
+                      : RowPage(
+                          key: ObjectKey(preview),
+                          state: preview,
+                          open: .rowPage(
+                            area,
+                            widget.page,
+                            table: row.table,
+                            row: row.row,
+                          ),
+                          version: true,
+                          agents: widget.agents,
+                          marks: _marks,
+                          shownElsewhere: _elsewhere,
+                        ),
                 ),
         ),
       ],
@@ -302,16 +348,16 @@ class _PageHistoryDialogState extends State<PageHistoryDialog> {
 
   String _when(BridgeVersion version) {
     final at = DateTime.fromMillisecondsSinceEpoch(version.at.toInt());
-    return '${dayOf(at, DateTime.now())} ${formatClock(at)}';
+    return '${dayOf(at, .now())} ${formatClock(at)}';
   }
 
   Widget _list(BuildContext context) {
     final ws = context.ws;
     return ListView(
-      padding: const EdgeInsets.all(WsMetrics.space3),
+      padding: const .all(WsMetrics.space3),
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(
+          padding: const .fromLTRB(
             WsMetrics.space2,
             0,
             WsMetrics.space2,
@@ -321,16 +367,16 @@ class _PageHistoryDialogState extends State<PageHistoryDialog> {
         ),
         for (final version in _versions)
           InkWell(
-            borderRadius: BorderRadius.circular(WsMetrics.radius),
+            borderRadius: .circular(WsMetrics.radius),
             onTap: () => unawaited(_choose(version)),
             child: Container(
-              padding: const EdgeInsets.symmetric(
+              padding: const .symmetric(
                 horizontal: WsMetrics.space3,
                 vertical: WsMetrics.space2,
               ),
               decoration: roundedBox(version == _chosen ? ws.selected : null),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: .start,
                 children: [
                   Text(_when(version)),
                   Text(

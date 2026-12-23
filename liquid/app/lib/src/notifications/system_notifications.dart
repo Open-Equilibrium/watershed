@@ -4,7 +4,7 @@ import 'notification_gate.dart';
 
 typedef NotifiedThread = ({String environment, String thread});
 
-abstract interface class SystemNotifications {
+abstract interface class SystemNotifications() {
   set onOpen(void Function(NotifiedThread thread)? open);
 
   Future<bool> askPermission();
@@ -22,7 +22,7 @@ abstract interface class SystemNotifications {
   void play(NotificationKind kind);
 }
 
-class ChannelNotifications implements SystemNotifications {
+class ChannelNotifications() implements SystemNotifications {
   static const _channel = MethodChannel('liquid/notifications');
 
   @override

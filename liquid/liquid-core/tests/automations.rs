@@ -10,12 +10,13 @@ use liquid_core::{
     MAX_CONDITIONS,
     Match::*,
     Mutation::{self, *},
-    OptionId, Place, RowId, Sensitive,
+    Operation, OptionId, Permission, Place, RowId, Sensitive,
     Step::{self, Notify, Set},
     Target, Template,
     Trigger::{self, *},
     Value,
 };
+use serde_json::json;
 
 fn notify(message: &str) -> Step {
     Notify {
@@ -463,6 +464,7 @@ fn template_steps_validate_parent_and_title_and_recover_with_the_template() {
                 area: b.private.clone(),
                 parent,
                 title,
+                row: false,
             }],
         )
     };
@@ -572,6 +574,7 @@ fn template_steps_need_read_on_the_source_area_and_apply_on_each_table() {
             area: b.private.clone(),
             title: None,
             parent: None,
+            row: false,
         };
         let setup = rule(b.changed(&name), vec![], vec![step]);
         let automation = create(&mut b.w, setup).unwrap();
@@ -587,4 +590,156 @@ fn template_steps_need_read_on_the_source_area_and_apply_on_each_table() {
         );
         assert_eq!(b.w.pages(&b.private).unwrap(), before);
     }
+}
+
+#[test]
+fn a_template_step_fills_the_page_of_the_row_and_never_a_written_one() {
+    let mut b = Budget::new();
+    let template = page(&mut b.w, &b.private, "Bug report");
+    section(&mut b.w, &template, None, "Steps to reproduce");
+    let other = area(&mut b.w, "Other");
+    let step = Step::CreatePage {
+        template,
+        area: other,
+        parent: None,
+        title: None,
+        row: true,
+    };
+    let name = b.name.clone();
+    let setup = rule(b.changed(&name), vec![], vec![step.clone()]);
+    let automation = create(&mut b.w, setup).unwrap();
+    let pages = b.w.pages(&b.private).unwrap().len();
+    let r = b.row();
+    let filled = b.w.row_page(&b.t, &r).unwrap();
+    let last = |w: &mut Workspace| w.automations().unwrap()[0].last.clone().unwrap();
+
+    let ran = b.set(&r, &name, Text("Rent".into())).ran;
+    assert!(ran[0].outcome.is_ok());
+    assert_eq!(texts(&mut b.w, &filled), [["Steps to reproduce"]]);
+    assert_eq!((last(&mut b.w).pages, last(&mut b.w).kept), (1, 0));
+    assert!(b.w.rows(&b.t, &all()).unwrap().rows[0].page);
+    assert_eq!(
+        b.w.search("reproduce", liquid_core::Found::Text, 9)
+            .unwrap()
+            .len(),
+        2
+    );
+    section(&mut b.w, &filled, None, "Seen on a Mac");
+
+    b.set(&r, &name, Text("Water".into()));
+    let written = [["Seen on a Mac"], ["Steps to reproduce"]];
+    assert_eq!(texts(&mut b.w, &filled), written);
+    assert_eq!((last(&mut b.w).pages, last(&mut b.w).kept), (0, 1));
+    assert_eq!(b.w.pages(&b.private).unwrap().len(), pages);
+
+    b.edit(ProtectTable {
+        table: b.t.clone(),
+        roles: vec![],
+    });
+    let grant = Grant {
+        target: Target::Area(b.private.clone()),
+        allows: EDIT,
+    };
+    let role = role(&mut b.w, vec![grant], Sensitive::ALL.into());
+    b.edit(SetAutomationRole { automation, role });
+    let r = b.row();
+    assert_eq!(
+        b.set(&r, &name, Text("Gas".into())).ran[0].outcome,
+        Err(Error::Denied {
+            capability: Capability::Apply,
+            table: "Expenses".into()
+        })
+    );
+    let refused = b.w.row_page(&b.t, &r).unwrap();
+    assert!(texts(&mut b.w, &refused).is_empty());
+    let rows = b.w.rows(&b.t, &all()).unwrap().rows;
+    let marked: Vec<bool> = rows.iter().map(|row| row.page).collect();
+    assert_eq!(marked, [true, false]);
+    let stored = serde_json::to_value(&step).unwrap();
+    let mut old = stored.clone();
+    old["CreatePage"].as_object_mut().unwrap().remove("row");
+    let Step::CreatePage { row, .. } = serde_json::from_value(old).unwrap() else {
+        panic!()
+    };
+    assert!(!row);
+}
+
+#[test]
+fn a_removed_title_field_does_not_stop_a_step_that_fills_the_page_of_the_row() {
+    let mut b = Budget::new();
+    let template = page(&mut b.w, &b.private, "Bug report");
+    let summary = field(&mut b.w, &b.t, "Summary", Kind::Text);
+    let step = |row| Step::CreatePage {
+        template: template.clone(),
+        area: b.private.clone(),
+        parent: None,
+        title: Some(summary.clone()),
+        row,
+    };
+    let steps = [step(true), step(false)];
+    let name = b.name.clone();
+    for step in steps {
+        let setup = rule(b.changed(&name), vec![], vec![step]);
+        create(&mut b.w, setup).unwrap();
+    }
+    b.edit(RemoveField {
+        block: b.t.clone(),
+        field: summary.clone(),
+    });
+    let on: Vec<bool> = b.w.automations().unwrap().iter().map(|a| a.on).collect();
+    assert_eq!(on, [true, false]);
+}
+
+#[test]
+fn only_a_persons_change_starts_an_automation() {
+    let mut b = Budget::new();
+    let review = Set {
+        field: b.category.clone(),
+        value: Select(b.review.clone()),
+    };
+    for trigger in [RowAdded(b.t.clone()), b.changed(&b.amount)] {
+        create(&mut b.w, rule(trigger, vec![], vec![review.clone()])).unwrap();
+    }
+    let runs = |w: &mut Workspace| {
+        let kept = w.history(None, 200).unwrap();
+        let run = |a: &&liquid_core::Action| matches!(a.operation, Operation::Run { .. });
+        kept.iter().filter(run).count()
+    };
+    let scribe = scribe(&mut b.w, Template::CanManage);
+    let mut liq = |command: &str, args| b.w.cli(scribe.clone(), command, args).unwrap().0;
+    let added = liq("row add", json!({"table": "Expenses", "set": ["Amount=1"]}));
+    let set = json!({"table": "Expenses", "row": added["row"], "set": ["Amount=2"]});
+    liq("row set", set);
+    assert_eq!(runs(&mut b.w), 0);
+    assert!(entries(&mut b.w)[..2].iter().all(|entry| entry.quiet));
+
+    let suggest = Grant {
+        target: Target::Workspace,
+        allows: SUGGEST,
+    };
+    let suggest = role(&mut b.w, vec![suggest], vec![]);
+    set_agent_role(&mut b.w, suggest);
+    let set = json!({"table": "Expenses", "row": added["row"], "set": ["Amount=3"]});
+    b.w.cli(scribe, "row set", set).unwrap();
+    let held = b.w.proposals().unwrap().remove(0).id;
+    let approved = b.w.approve(&owner(), &Permission::Owner, &held).unwrap();
+    assert!(approved.ran.is_empty());
+    b.w.undo(&owner()).unwrap().unwrap();
+    b.w.redo(&owner()).unwrap().unwrap();
+    assert_eq!(runs(&mut b.w), 0);
+
+    let row = RowId::parse(added["row"].as_str().unwrap()).unwrap();
+    let amount = b.amount.clone();
+    assert_eq!(b.set(&row, &amount, Number(4.)).ran.len(), 1);
+    assert!(!entries(&mut b.w)[1].quiet);
+    let added = AddRow {
+        block: b.t.clone(),
+        place: Place::Last,
+        cells: Vec::new(),
+    };
+    let added = apply(&mut b.w, added).unwrap();
+    assert_eq!(added.ran.len(), 1, "a person's new row starts one too");
+    let rows = b.w.rows(&b.t, &all()).unwrap().rows;
+    let review = Select(b.review.clone());
+    assert_eq!(rows.last().unwrap().cell(&b.category), Some(&review));
 }

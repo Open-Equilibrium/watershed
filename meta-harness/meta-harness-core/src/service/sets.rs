@@ -134,7 +134,7 @@ impl ThreadSets {
             if let Some(item) = item {
                 let unsure = threads.merge(&item);
                 if unsure {
-                    threads.merge(&crate::host::shell_snapshot(client).await?);
+                    threads.merge(&crate::host::fresh_shell(client).await?);
                 }
             }
             if !threads.listed {
@@ -152,7 +152,7 @@ impl ThreadSets {
 
     pub(crate) async fn settle(&self, client: &Client, store: &Store) -> Result<(), String> {
         let mut threads = self.threads.lock().await;
-        threads.merge(&crate::host::shell_snapshot(client).await?);
+        threads.merge(&crate::host::fresh_shell(client).await?);
         self.renewed.store(false, Ordering::SeqCst);
         self.reconcile(client, store, &mut threads).await?;
         Ok(())
@@ -309,7 +309,7 @@ impl Threads {
         let archived = client
             .call("orchestration.getArchivedShellSnapshot", json!({}))
             .await?;
-        let listed = crate::host::shell_snapshot(client).await?;
+        let listed = crate::host::fresh_shell(client).await?;
         let kept: BTreeSet<String> = [&archived["threads"], &listed["snapshot"]["threads"]]
             .into_iter()
             .flat_map(crate::host::each)

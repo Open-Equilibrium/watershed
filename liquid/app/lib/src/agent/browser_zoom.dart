@@ -12,16 +12,13 @@ import 'browser_pill.dart';
 
 String zoomPercent(double zoom) => '${(zoom * 100).round()}%';
 
-class ZoomIndicator extends StatefulWidget {
-  const ZoomIndicator({super.key, required this.zoom});
-
-  final double zoom;
-
+class const ZoomIndicator({super.key, required final double zoom})
+    extends StatefulWidget {
   @override
   State<ZoomIndicator> createState() => _ZoomIndicatorState();
 }
 
-class _ZoomIndicatorState extends State<ZoomIndicator> {
+class _ZoomIndicatorState() extends State<ZoomIndicator> {
   Timer? _hide;
   var _shown = false;
 
@@ -48,7 +45,7 @@ class _ZoomIndicatorState extends State<ZoomIndicator> {
     final still = MediaQuery.disableAnimationsOf(context);
     return IgnorePointer(
       child: AnimatedSwitcher(
-        duration: still ? Duration.zero : WsMetrics.motionPanel,
+        duration: still ? .zero : WsMetrics.motionPanel,
         child: _shown
             ? BrowserPill(
                 key: const Key('zoom indicator'),
@@ -62,14 +59,12 @@ class _ZoomIndicatorState extends State<ZoomIndicator> {
   }
 }
 
-class ZoomRow extends StatelessWidget {
-  const ZoomRow({
-    super.key,
-    required this.zoom,
-    required this.onZoom,
-    required this.enabled,
-  });
-
+class const ZoomRow({
+  super.key,
+  required final double zoom,
+  required final ValueChanged<int> onZoom,
+  required final bool enabled,
+}) extends StatelessWidget {
   ZoomRow.page({Key? key, required BrowserPage page, required bool enabled})
     : this(
         key: key,
@@ -82,17 +77,13 @@ class ZoomRow extends StatelessWidget {
         enabled: enabled,
       );
 
-  final double zoom;
-  final ValueChanged<int> onZoom;
-  final bool enabled;
-
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     const reason = 'Open a page first.';
     return Container(
       height: WsMetrics.rowMenu,
-      padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+      padding: const .symmetric(horizontal: WsMetrics.space3),
       child: Row(
         spacing: WsMetrics.space1,
         children: [
@@ -108,7 +99,7 @@ class ZoomRow extends StatelessWidget {
             child: Text(
               zoomPercent(zoom),
               key: const Key('zoom percent'),
-              textAlign: TextAlign.center,
+              textAlign: .center,
               style: smallStyle(ws.textMuted).tabular,
             ),
           ),

@@ -1,0 +1,25 @@
+{
+  "enableProviderUpdateChecks": false,
+  "providerInstances": {
+    "claudeAgent": {
+      "driver": "claudeAgent",
+      "enabled": false
+    },
+    "codex": {
+      "driver": "codex",
+      "enabled": false
+    },
+    "cursor": {
+      "driver": "cursor",
+      "enabled": false
+    },
+    "opencode": {
+      "driver": "opencode",
+      "enabled": false
+    },
+    "pi": {
+      "driver": "pi",
+      "enabled": false
+    }
+  }
+}

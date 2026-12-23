@@ -28,7 +28,7 @@ SettingRow _choice<T>(
     selected: value,
     onSelect: onChanged,
   );
-  return SettingRow.text(
+  return .text(
     text,
     reset: value == defaultValue
         ? null
@@ -41,12 +41,11 @@ SettingRow _choice<T>(
   );
 }
 
-class ChatPane extends StatelessWidget {
-  const ChatPane({super.key, required this.settings, this.state});
-
-  final ChatSettingsController settings;
-  final SessionState? state;
-
+class const ChatPane({
+  super.key,
+  required final ChatSettingsController settings,
+  final SessionState? state,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: settings,
@@ -69,7 +68,7 @@ class ChatPane extends StatelessWidget {
                       ),
                     ),
               below: ListenableBuilder(
-                listenable: Listenable.merge([
+                listenable: .merge([
                   threads.thread.providers,
                   threads.thread.favorites,
                 ]),
@@ -206,16 +205,15 @@ class ChatPane extends StatelessWidget {
   );
 }
 
-class NotificationsSection extends StatefulWidget {
-  const NotificationsSection({super.key, required this.settings});
-
-  final NotificationSettingsController settings;
-
+class const NotificationsSection({
+  super.key,
+  required final NotificationSettingsController settings,
+}) extends StatefulWidget {
   @override
   State<NotificationsSection> createState() => _NotificationsSectionState();
 }
 
-class _NotificationsSectionState extends State<NotificationsSection> {
+class _NotificationsSectionState() extends State<NotificationsSection> {
   String? _refusal;
   var _asking = false;
 
@@ -234,7 +232,7 @@ class _NotificationsSectionState extends State<NotificationsSection> {
     builder: (context, _) {
       final settings = widget.settings.value;
       return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         children: [
           const SettingsSectionTitle('Notifications'),
           _choice(
@@ -267,11 +265,10 @@ class _NotificationsSectionState extends State<NotificationsSection> {
   );
 }
 
-class DiffsPane extends StatelessWidget {
-  const DiffsPane({super.key, required this.settings});
-
-  final DiffSettingsController settings;
-
+class const DiffsPane({
+  super.key,
+  required final DiffSettingsController settings,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: settings,

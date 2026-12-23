@@ -1,11 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/entry_switch.dart';
 import 'package:liquid/src/session/session_state.dart';
-import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/capability_sets.dart';
 import 'package:liquid/src/rust/api/thread_tools.dart';
 import 'package:liquid/src/session/backend.dart';
@@ -75,7 +73,7 @@ void main() {
       isEmpty,
       isEmpty,
     ]);
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.sendKeyEvent(.escape);
     await tester.pumpAndSettle();
     expectNone(_dialog);
     expectNone(inPicker('· 1 change'));
@@ -145,7 +143,7 @@ void main() {
     await tap(tester, find.text('Done'));
 
     await typeInComposer(tester, 'Which budget is over?');
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(.enter);
     await tester.pumpAndSettle();
     final (choice, changes) = host.startTools.single;
     expect(choice.kind, BridgeSetChoiceKind.noSet);
@@ -198,7 +196,7 @@ void main() {
     );
     await _adjust(tester);
     host.session.turnList = [runningTurn()];
-    host.session.emit(event(BridgeEventKind.turnStarted, 1, turn: 1));
+    host.session.emit(event(.turnStarted, 1, turn: 1));
     await tester.pumpAndSettle();
     final semantics = tester.ensureSemantics();
     expect(
@@ -230,14 +228,10 @@ void main() {
       skills: [],
       servers: ['github', 'playwright'],
       tools: [
-        BridgeToolChoice(
-          server: 'github',
-          mode: BridgeToolMode.readOnly,
-          tools: [],
-        ),
+        BridgeToolChoice(server: 'github', mode: .readOnly, tools: []),
         BridgeToolChoice(
           server: 'playwright',
-          mode: BridgeToolMode.selected,
+          mode: .selected,
           tools: [
             BridgeToolSwitch(name: 'click', enabled: true),
             BridgeToolSwitch(name: 'open', enabled: false),

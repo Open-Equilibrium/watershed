@@ -16,6 +16,7 @@ RUN = {"id": 50789146097, "head_sha": HEAD, "head_branch": PR["head"]["ref"], "p
        "event": "pull_request", "path": ".github/workflows/ci.yml", "head_repository": PR["head"]["repo"],
        "conclusion": "success", "run_attempt": 1}
 ALL = dict(tooling=True, rust=True, flutter=True, macos_app=True, meta_harness=True, installer=True)
+RUST_CACHES = ("target-v2-test-", "target-v2-macos-rust-")
 WARM = dict.fromkeys(ALL, False)
 
 
@@ -27,21 +28,24 @@ def workflow_results():
     for job, lines in jobs(workflow).items():
         if job in ("links", "runtime"):
             continue
-        for host in (field(lines, "os") or field(lines, "runs-on")).strip("[]").split(", "):
-            name = field(lines, "name").replace("${{ matrix.os }}", host).replace("${{ github.event_name }}", "pull_request")
+        dimension = "os" if field(lines, "os") else "shard"
+        values = (field(lines, dimension) or "").strip("[]").split(", ")
+        for value in values:
+            name = field(lines, "name").replace(f"${{{{ matrix.{dimension} }}}}", value)
+            name = name.replace("${{ strategy.job-total }}", str(len(values))).replace("${{ github.event_name }}", "pull_request")
             ran.append({"name": name, "conclusion": "success"})
-            os = {"ubuntu-24.04": "Linux", "xcode-27": "macOS", "windows-2025": "Windows"}[host]
-            for kind, suffix in (("Rust build", "rust"), ("native builds", "native")):
-                if f"Save {kind}" not in steps[job]:
-                    continue
-                restore = steps[job][f"Restore {kind}"]
-                key = field(restore, "key").replace("${{ github.job }}", job).replace("${{ runner.os }}", os)
-                key = key.replace(field(scope, suffix.upper() + "_HASH"), suffix)
-                paths = field(restore, "path") if suffix == "rust" else "|".join(
-                    line.strip() for line in restore if line.startswith("            "))
-                windows = "|windows-only" if os == "Windows" else ""
-                version = hashlib.sha256(f"{paths}|zstd-without-long{windows}|1.0".encode()).hexdigest()
-                caches.append({"ref": "refs/heads/main", "key": key, "version": version})
+        os = {"ubuntu-24.04": "Linux", "xcode-27": "macOS", "windows-2025": "Windows"}[field(lines, "runs-on")]
+        for kind, suffix in (("Rust build", "rust"), ("native builds", "native")):
+            if f"Save {kind}" not in steps[job]:
+                continue
+            restore = steps[job][f"Restore {kind}"]
+            key = field(restore, "key").replace("${{ github.job }}", job).replace("${{ runner.os }}", os)
+            key = key.replace(field(scope, suffix.upper() + "_HASH"), suffix)
+            paths = field(restore, "path") if suffix == "rust" else "|".join(
+                line.strip() for line in restore if line.startswith("            "))
+            windows = "|windows-only" if os == "Windows" else ""
+            version = hashlib.sha256(f"{paths}|zstd-without-long{windows}|1.0".encode()).hexdigest()
+            caches.append({"ref": "refs/heads/main", "key": key, "version": version})
     return ran, caches
 
 
@@ -91,11 +95,11 @@ class MainReuseTest(unittest.TestCase):
         case(ran=ran + ran[:1])
         for cache in caches:
             key = cache["key"]
-            group = ("rust" if key.startswith("target-test") else "meta_harness" if "windows" in key else
-                     "macos_app" if "macos-app" in key else "flutter")
-            case(WARM | {group: True}, caches=[c for c in caches if c != cache])
+            groups = (["rust"] if key.startswith(RUST_CACHES) else ["meta_harness"] if "windows" in key else
+                      ["flutter", "macos_app"] if "macOS" in key else ["flutter"])
+            case(WARM | dict.fromkeys(groups, True), caches=[c for c in caches if c != cache])
         for change in (dict(ref="refs/pull/223/merge"), dict(version="stale"), dict(key="prefix")):
-            case(WARM | {"rust": True}, caches=[c | change if c["key"].startswith("target-test") else c for c in caches])
+            case(WARM | {"rust": True}, caches=[c | change if c["key"].startswith(RUST_CACHES) else c for c in caches])
         case(WARM, changes={"scope": WARM | {"tooling": True}}, caches=[])
         cases.append([{}, {}])
         expected.append(ALL)

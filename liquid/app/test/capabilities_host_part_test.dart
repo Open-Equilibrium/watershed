@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent_hosts/agent_hosts.dart';
 import 'package:liquid/src/capabilities/foot.dart';
@@ -56,7 +55,7 @@ void main() {
       tester,
       Material(
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: .start,
           children: [
             Row(
               children: [
@@ -149,7 +148,7 @@ void main() {
         'Waiting for Laptop. Laptop is offline since 09:10; it gets this change when it is back.',
       ),
     );
-    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyEvent(.tab);
     await tester.pumpAndSettle();
     expectOne(
       find.text(
@@ -176,8 +175,8 @@ void main() {
 
     expectOne(find.text('Failed on Laptop'));
     expectOne(find.text('Can’t write · 3 failed'));
-    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(.tab);
+    await tester.sendKeyEvent(.enter);
     await tester.pumpAndSettle();
 
     expectOne(find.text('Laptop could not write Code review'));
@@ -190,7 +189,7 @@ void main() {
       'Retry',
     );
 
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.sendKeyEvent(.escape);
     await tester.pumpAndSettle();
     expectNone(find.text('Laptop could not write Code review'));
     expect(

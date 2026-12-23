@@ -14,17 +14,21 @@ const bridgeInputs = [
   '../liquid-core/Cargo.toml',
   '../liquid-storage/Cargo.toml',
   '../../meta-harness/meta-harness-core/Cargo.toml',
+  '../../shared/visible-text/Cargo.toml',
 ];
 
 void main(List<String> args) async {
   await build(args, (input, output) async {
+    final mode = bridgeMode(input.config.json, Platform.environment['PATH']!);
     await FlutterRustBridgeNativeAssetsBuilder(
       cratePath: '../liquid-bridge',
+      buildMode: mode,
       extraCargoBuildArgs: const ['--locked'],
       extraCargoEnvironmentVariables: {
         'CARGO_TARGET_DIR': input.packageRoot
             .resolve('../../target')
             .toFilePath(),
+        if (mode == .debug) 'CARGO_PROFILE_DEV_DEBUG': '0',
       },
     ).run(input: input, output: output, logger: buildLog(stdout));
     output.dependencies.addAll([
@@ -33,6 +37,26 @@ void main(List<String> args) async {
   });
 }
 
-Logger buildLog(StringSink sink) => Logger.detached('liquid_bridge')
-  ..level = Level.INFO
+FlutterRustBridgeBuildMode bridgeMode(
+  Map<String, Object?> config,
+  String path,
+) {
+  final code = switch (config) {
+    {
+      'linking_enabled': false,
+      'extensions': {'code_assets': final Map<String, Object?> code},
+    } =>
+      code,
+    _ => const <String, Object?>{},
+  };
+  final forTests = switch (code['target_os']) {
+    'linux' => !code.containsKey('c_compiler'),
+    'macos' => !path.contains('/Contents/Developer/'),
+    _ => false,
+  };
+  return forTests ? .debug : .release;
+}
+
+Logger buildLog(StringSink sink) => .detached('liquid_bridge')
+  ..level = .INFO
   ..onRecord.listen(sink.writeln);

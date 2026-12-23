@@ -22,18 +22,12 @@ String providerInitials(String name) {
   return '${words[0][0]}${words[1][0]}'.toUpperCase();
 }
 
-class ProviderMark extends StatelessWidget {
-  const ProviderMark({
-    super.key,
-    required this.instance,
-    required this.name,
-    this.size = WsMetrics.iconMd,
-  });
-
-  final String instance;
-  final String name;
-  final double size;
-
+class const ProviderMark({
+  super.key,
+  required final String instance,
+  required final String name,
+  final double size = WsMetrics.iconMd,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final logo = providerLogos[instance];
@@ -49,18 +43,18 @@ class ProviderMark extends StatelessWidget {
     final box = logo.viewBox.size;
     final scale = size / box.longestSide;
     final drawn = Size(
-      (box.width * scale).clamp(logo.minimum.width, double.infinity),
-      (box.height * scale).clamp(logo.minimum.height, double.infinity),
+      (box.width * scale).clamp(logo.minimum.width, .infinity),
+      (box.height * scale).clamp(logo.minimum.height, .infinity),
     );
     return SizedBox(
-      width: drawn.width.clamp(size, double.infinity),
-      height: drawn.height.clamp(size, double.infinity),
+      width: drawn.width.clamp(size, .infinity),
+      height: drawn.height.clamp(size, .infinity),
       child: Center(
         child: CustomPaint(
           size: drawn,
           painter: _LogoPainter(
             logo,
-            dark: Theme.of(context).brightness == Brightness.dark,
+            dark: Theme.of(context).brightness == .dark,
           ),
         ),
       ),
@@ -73,8 +67,8 @@ class ProviderMark extends StatelessWidget {
     return Container(
       width: size,
       height: size,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(color: tint, shape: BoxShape.circle),
+      alignment: .center,
+      decoration: BoxDecoration(color: tint, shape: .circle),
       child: Text(
         providerInitials(name),
         maxLines: 1,
@@ -89,12 +83,8 @@ class ProviderMark extends StatelessWidget {
   }
 }
 
-class _LogoPainter extends CustomPainter {
-  const _LogoPainter(this.logo, {required this.dark});
-
-  final ProviderLogo logo;
-  final bool dark;
-
+class const _LogoPainter(final ProviderLogo logo, {required final bool dark})
+    extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final box = logo.viewBox;

@@ -4,30 +4,15 @@ import 'package:flutter/services.dart';
 
 import 'code_block.dart';
 
-class Pasted {
-  const Pasted({
-    this.files = const [],
-    this.image,
-    this.code,
-    this.language = '',
-    this.text,
-    this.linkTitle,
-    this.change,
-  });
-
-  final List<String> files;
-
-  final Uint8List? image;
-
-  final String? code;
-  final String language;
-
-  final String? text;
-
-  final String? linkTitle;
-
-  final int? change;
-}
+class const Pasted({
+  final List<String> files = const [],
+  final Uint8List? image,
+  final String? code,
+  final String language = '',
+  final String? text,
+  final String? linkTitle,
+  final int? change,
+});
 
 Future<void> Function(String text) writeClipboard = (text) =>
     Clipboard.setData(ClipboardData(text: text));
@@ -54,7 +39,7 @@ Future<Pasted> Function() readClipboard = () async {
 
 bool isPaste(KeyEvent event) {
   final keys = HardwareKeyboard.instance;
-  return event.logicalKey == LogicalKeyboardKey.keyV &&
+  return event.logicalKey == .keyV &&
       keys.isMetaPressed &&
       !keys.isShiftPressed &&
       !keys.isControlPressed &&

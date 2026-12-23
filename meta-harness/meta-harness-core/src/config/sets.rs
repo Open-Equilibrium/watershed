@@ -191,7 +191,7 @@ fn check_label(what: &str, text: &str) -> Result<(), String> {
     let fine = !text.is_empty()
         && text.len() <= MAX_NAME
         && text.trim() == text
-        && !text.chars().any(crate::visible::hides_in_name);
+        && !text.chars().any(visible_text::hides_in_name);
     if fine {
         Ok(())
     } else {

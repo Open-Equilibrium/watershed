@@ -25,7 +25,7 @@ From the repository root, build with `cargo build --locked --workspace`. See [te
 | Apps and extensions | [SDKs, App kit and MCP](docs/concept/V-Spec_Liquid.html#apps), [build and runtime](docs/concept/liquid-client-architecture.md#app-code), [confinement](SECURITY.md#liquid-app-runtime) |
 | WebKit | [Browser tab](SECURITY.md#liquid-browser-tab), [HTML renders](SECURITY.md#liquid-html-renders) |
 | Verification | [Tests and CI](TESTING.md#ci), [performance evidence](PERFORMANCE.md#evidence-convention), [dependency updates and monthly audit](SECURITY.md#supply-chain) |
-| Contributions | [Contributing](CONTRIBUTING.md), [repository rules](AGENTS.md), [design and tokens](docs/design/guidelines.md) |
+| Contributions | [Contributing](CONTRIBUTING.md), [repository rules](AGENTS.md), [Dart syntax](liquid/README.md#dart-syntax), [design and tokens](docs/design/guidelines.md) |
 | Decisions | [Open](docs/decisions/open-decisions.html), [accepted](docs/adr/ADR-LOG.md) |
 | License | [Terms](#license), [third-party notices](THIRD_PARTY_NOTICES.md) |
 

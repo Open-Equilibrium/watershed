@@ -241,6 +241,8 @@ abstract class AgentHost implements RustOpaqueInterface {
 
   Future<void> noticesStop();
 
+  Future<void> probe();
+
   Future<AgentProject> project({required String root});
 
   Future<BridgeProjectSettings> projectSettings({required String root});

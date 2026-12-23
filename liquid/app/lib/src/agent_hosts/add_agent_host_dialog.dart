@@ -7,16 +7,15 @@ import '../controls.dart';
 import '../theme/tokens.g.dart';
 import 'agent_hosts.dart';
 
-class AddAgentHostDialog extends StatefulWidget {
-  const AddAgentHostDialog({super.key, required this.hosts});
-
-  final AgentHostsController hosts;
-
+class const AddAgentHostDialog({
+  super.key,
+  required final AgentHostsController hosts,
+}) extends StatefulWidget {
   @override
   State<AddAgentHostDialog> createState() => _AddAgentHostDialogState();
 }
 
-class _AddAgentHostDialogState extends State<AddAgentHostDialog> {
+class _AddAgentHostDialogState() extends State<AddAgentHostDialog> {
   final _address = TextEditingController();
   final _addressFocus = FocusNode(debugLabel: 'agent host address');
   final _code = TextEditingController();
@@ -81,7 +80,7 @@ class _AddAgentHostDialogState extends State<AddAgentHostDialog> {
     FocusNode? focus,
     VoidCallback? onSubmitted,
   }) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
+    crossAxisAlignment: .start,
     spacing: WsMetrics.space2,
     children: [
       ExcludeSemantics(child: Text(label, style: DangerDialog.text(context))),

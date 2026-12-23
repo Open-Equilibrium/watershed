@@ -30,16 +30,11 @@ Stream<BridgeChange> follow(
   return controller.stream;
 }
 
-class FollowedSources {
-  FollowedSources(
-    this.workspace, {
-    required this.changed,
-    required this.failed,
-  });
-
-  final LiquidWorkspace workspace;
-  final void Function() changed;
-  final void Function(Object error) failed;
+class FollowedSources(
+  final LiquidWorkspace workspace, {
+  required final void Function() changed,
+  required final void Function(Object error) failed,
+}) {
   final _followed = <BridgeResource, StreamSubscription<BridgeChange>>{};
 
   void sync(List<BridgeResource> resources) {

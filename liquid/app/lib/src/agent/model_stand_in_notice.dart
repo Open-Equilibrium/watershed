@@ -10,20 +10,13 @@ import '../theme/icons.dart';
 import '../theme/tokens.g.dart';
 import 'notice_box.dart';
 
-class ModelStandInNotice extends StatelessWidget {
-  const ModelStandInNotice({super.key, required this.state});
-
-  final SessionState state;
-
+class const ModelStandInNotice({super.key, required final SessionState state})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final thread = state.thread;
     return ListenableBuilder(
-      listenable: Listenable.merge([
-        thread.fallback,
-        thread.model,
-        thread.providers,
-      ]),
+      listenable: .merge([thread.fallback, thread.model, thread.providers]),
       builder: (context, _) {
         final standIn = thread.fallback.value;
         final using = thread.model.value;
@@ -34,11 +27,11 @@ class ModelStandInNotice extends StatelessWidget {
         final wanted = standIn.wanted;
         final resets = switch (standIn.resetsMs) {
           final ms? =>
-            ' · resets ${formatDayAware(DateTime.fromMillisecondsSinceEpoch(ms), state.clock())}',
+            ' · resets ${formatDayAware(.fromMillisecondsSinceEpoch(ms), state.clock())}',
           null => '',
         };
         return Padding(
-          padding: const EdgeInsets.only(bottom: WsMetrics.space2),
+          padding: const .only(bottom: WsMetrics.space2),
           child: NoticeBox(
             icon: LucideIcons.clock,
             title: 'Using ${modelNameOf(providers, using)}',

@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
@@ -38,13 +38,16 @@ impl Homes {
                 Some(text) => write(&home.join(file), text)?,
                 None => remove(&home.join(file))?,
             }
-            write_skills(home, &blocks.skills)?;
         }
+        let mut codex = blocks.skills.clone();
         for (name, files) in &blocks.skills {
             if let Some((path, text)) = super::by_name::codex_file(files) {
-                write(&self.codex.join("skills").join(name).join(path), &text)?;
+                let held = codex.get_mut(name).expect("the same skills");
+                held.insert(path.to_owned(), text);
             }
         }
+        write_skills(&self.claude, &blocks.skills)?;
+        write_skills(&self.codex, &codex)?;
         for name in CODEX_LOGIN {
             link(&self.codex.join(name), &person_codex.join(name))?;
         }
@@ -118,10 +121,10 @@ fn write_skills(
     skills: &BTreeMap<String, BTreeMap<String, String>>,
 ) -> Result<(), String> {
     let manifest = home.join(MANAGED);
-    let managed: Vec<String> = match std::fs::read_to_string(&manifest) {
-        Ok(text) => serde_json::from_str::<Vec<String>>(&text)
+    let managed: BTreeSet<String> = match std::fs::read_to_string(&manifest) {
+        Ok(text) => serde_json::from_str::<BTreeSet<String>>(&text)
             .map_err(|e| format!("{} is damaged: {e}", manifest.display()))?,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => BTreeSet::new(),
         Err(e) => return Err(format!("Could not read {}: {e}", manifest.display())),
     }
     .into_iter()
@@ -129,21 +132,22 @@ fn write_skills(
     .collect();
     let root = home.join("skills");
     real_folder(&root)?;
-    let pending: Vec<&String> = managed.iter().chain(skills.keys()).collect();
+    let pending: BTreeSet<&String> = managed.iter().chain(skills.keys()).collect();
     write(
         &manifest,
         &serde_json::to_string(&pending).expect("names serialize"),
     )?;
-    for name in &pending {
-        let folder = root.join(name);
-        match std::fs::remove_dir_all(&folder) {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(failed(&folder, &e)),
-            _ => {}
-        }
+    for name in pending.iter().filter(|name| !skills.contains_key(**name)) {
+        remove_folder(&root.join(name))?;
     }
     for (name, files) in skills {
+        let folder = root.join(name);
+        if holds(&folder, files) {
+            continue;
+        }
+        remove_folder(&folder)?;
         for (path, text) in files {
-            write(&root.join(name).join(path), text)?;
+            write(&folder.join(path), text)?;
         }
     }
     let names: Vec<&String> = skills.keys().collect();
@@ -151,6 +155,42 @@ fn write_skills(
         &manifest,
         &serde_json::to_string(&names).expect("names serialize"),
     )
+}
+
+fn holds(folder: &Path, files: &BTreeMap<String, String>) -> bool {
+    let mut found = 0;
+    let mut folders = vec![folder.to_path_buf()];
+    while let Some(current) = folders.pop() {
+        if !std::fs::symlink_metadata(&current).is_ok_and(|meta| meta.is_dir()) {
+            return false;
+        }
+        let Ok(entries) = std::fs::read_dir(&current) else {
+            return false;
+        };
+        for entry in entries {
+            let Ok(path) = entry.map(|entry| entry.path()) else {
+                return false;
+            };
+            if path.is_dir() {
+                folders.push(path);
+                continue;
+            }
+            let parts = path.strip_prefix(folder).unwrap_or(&path).iter();
+            let name: Option<Vec<&str>> = parts.map(|part| part.to_str()).collect();
+            let wanted = name.and_then(|name| files.get(&name.join("/")));
+            if !wanted.is_some_and(|text| holds_text(&path, text)) {
+                return false;
+            }
+            found += 1;
+        }
+    }
+    found == files.len()
+}
+
+fn holds_text(path: &Path, text: &str) -> bool {
+    std::fs::symlink_metadata(path)
+        .is_ok_and(|meta| meta.is_file() && meta.len() == text.len() as u64)
+        && std::fs::read(path).is_ok_and(|held| held == text.as_bytes())
 }
 
 fn real_folder(path: &Path) -> Result<(), String> {
@@ -163,9 +203,19 @@ fn real_folder(path: &Path) -> Result<(), String> {
 }
 
 fn write(path: &Path, text: &str) -> Result<(), String> {
+    if holds_text(path, text) {
+        return Ok(());
+    }
     let parent = path.parent().expect("a home file has a folder");
     std::fs::create_dir_all(parent).map_err(|e| failed(parent, &e))?;
     crate::platform::write_atomic(path, text.as_bytes(), false).map_err(|e| failed(path, &e))
+}
+
+fn remove_folder(path: &Path) -> Result<(), String> {
+    match std::fs::remove_dir_all(path) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(failed(path, &e)),
+        _ => Ok(()),
+    }
 }
 
 fn remove(path: &Path) -> Result<(), String> {

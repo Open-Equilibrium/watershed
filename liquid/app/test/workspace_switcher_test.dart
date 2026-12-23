@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/app.dart';
 import 'package:liquid/src/launch.dart';
@@ -80,19 +79,19 @@ void main() {
           .text,
       newWorkspaceName,
     );
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.testTextInput.receiveAction(.done);
     await tester.pumpAndSettle();
     expectNone(find.byKey(const Key('workspace menu')));
     await tap(tester, find.byKey(const Key('workspace 0')));
     expect(workspaces.at, 0);
     expectNone(find.byKey(const Key('workspace menu')));
-    await chord(tester, LogicalKeyboardKey.meta, LogicalKeyboardKey.digit1);
+    await chord(tester, .meta, .digit1);
     expect(workspaces.at, 0, reason: '⌘1 stays the Chat\'s');
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.meta);
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.alt);
-    await tester.sendKeyEvent(LogicalKeyboardKey.digit2);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.alt);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.meta);
+    await tester.sendKeyDownEvent(.meta);
+    await tester.sendKeyDownEvent(.alt);
+    await tester.sendKeyEvent(.digit2);
+    await tester.sendKeyUpEvent(.alt);
+    await tester.sendKeyUpEvent(.meta);
     await settle(tester);
     expect(workspaces.at, 1);
   });

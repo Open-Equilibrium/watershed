@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
 
-abstract final class LucideIcons {
+abstract final class LucideIcons() {
   static const _family = 'Lucide';
   static const textWrap = IconData(0xe248, fontFamily: _family);
   static const columns2 = IconData(0xe098, fontFamily: _family);

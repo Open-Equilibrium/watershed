@@ -47,20 +47,13 @@ const formulaFunctions = [
   'ISERROR',
 ];
 
-class Reference {
-  const Reference(this.token, this.name);
+class const Reference(final String token, final String name);
 
-  final String token;
-  final String name;
-}
-
-class Suggestion {
-  const Suggestion(this.name, this.detail, {this.reference});
-
-  final String name;
-  final String detail;
-  final Reference? reference;
-}
+class const Suggestion(
+  final String name,
+  final String detail, {
+  final Reference? reference,
+});
 
 final _token = RegExp(r'"(?:[^"]|"")*"|\{[0-9a-f.]+\}');
 
@@ -165,7 +158,7 @@ String namedFormula(String formula, List<String?> names) => _tokens(
   (_, at) => (at < names.length ? names[at] : null) ?? '#REF!',
 );
 
-class FormulaText extends TextEditingController {
+class FormulaText() extends TextEditingController {
   bool always = false;
   List<Reference> chips = const [];
   List<Reference> _inserting = const [];
@@ -174,7 +167,7 @@ class FormulaText extends TextEditingController {
     chips = const [];
     super.value = TextEditingValue(
       text: text,
-      selection: TextSelection.collapsed(offset: text.length),
+      selection: .collapsed(offset: text.length),
     );
     chips = [...references];
   }
@@ -260,7 +253,7 @@ class FormulaText extends TextEditingController {
     _inserting = [?reference];
     value = TextEditingValue(
       text: text.replaceRange(from, caret, inserted),
-      selection: TextSelection.collapsed(offset: from + inserted.length),
+      selection: .collapsed(offset: from + inserted.length),
     );
     _inserting = const [];
   }
@@ -276,12 +269,7 @@ class FormulaText extends TextEditingController {
     for (final (at, part) in parts.indexed) {
       if (at > 0) {
         final name = at - 1 < chips.length ? chips[at - 1].name : '?';
-        children.add(
-          WidgetSpan(
-            alignment: PlaceholderAlignment.middle,
-            child: FormulaChip(name),
-          ),
-        );
+        children.add(WidgetSpan(alignment: .middle, child: FormulaChip(name)));
       }
       if (part.isNotEmpty) children.add(TextSpan(text: part));
     }
@@ -289,17 +277,14 @@ class FormulaText extends TextEditingController {
   }
 }
 
-class FormulaChip extends StatelessWidget {
-  const FormulaChip(this.name, {super.key});
-
-  final String name;
-
+class const FormulaChip(final String name, {super.key})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 2),
-      padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
+      margin: const .symmetric(horizontal: 2),
+      padding: const .symmetric(horizontal: WsMetrics.space2),
       decoration: roundedBox(ws.accentSubtle),
       child: Text(
         name,
