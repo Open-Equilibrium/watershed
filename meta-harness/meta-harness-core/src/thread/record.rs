@@ -80,6 +80,10 @@ pub(super) fn predecessor(projection: &Projection, ready: &HashMap<u64, &Value>,
         .unwrap_or(0)
 }
 
+pub(super) fn withdrawn(run: &Value) -> bool {
+    run["status"] == "cancelled" && run["startedAt"].is_null()
+}
+
 pub(super) struct Kept<'a> {
     turns: Vec<u64>,
     checkpoints: HashMap<u64, &'a Value>,
@@ -90,7 +94,9 @@ impl<'a> Kept<'a> {
         let mut turns: Vec<_> = projection
             .runs
             .iter()
-            .filter(|run| run["status"] != "rolled_back")
+            .filter(|run| {
+                !withdrawn(run) && !matches!(run["status"].as_str(), Some("rolled_back" | "queued"))
+            })
             .filter_map(|run| run["ordinal"].as_u64())
             .collect();
         turns.sort_unstable();

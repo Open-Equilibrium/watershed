@@ -74,3 +74,27 @@ async fn files_are_offered_once_the_thread_has_a_worktree_of_its_own() {
     });
     assert!(told, "{seen:?}");
 }
+
+#[tokio::test]
+async fn a_message_withdrawn_from_the_queue_does_not_stand_before_the_next_turn() {
+    let mut records = records(json!("/w"));
+    for (run, status) in [(1, "cancelled"), (3, "queued")] {
+        records["runs"][run]["status"] = json!(status);
+        records["runs"][run]["startedAt"] = Value::Null;
+    }
+    records["checkpoints"].as_array_mut().unwrap().remove(2);
+    let (fake, thread) = follow(records, 1).await;
+    let turn = |number| {
+        let turns = thread.turns();
+        turns
+            .into_iter()
+            .find(|turn| turn.number == number)
+            .unwrap()
+    };
+    for (number, checkpoint) in [(3, "root-1"), (5, "root-3")] {
+        assert_eq!(turn(number).revertible, Revertible::Files, "{number}");
+        thread.revert(number, true).await.unwrap();
+        let sent = fake.payloads(COMMAND).pop().unwrap();
+        assert_eq!(sent["checkpointId"], checkpoint);
+    }
+}

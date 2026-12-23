@@ -1,5 +1,5 @@
 use super::*;
-use meta_harness_core::{AttachmentKind, Outgoing, QueuedSource};
+use meta_harness_core::{AttachmentKind, Outgoing, QueuedSource, Revertible};
 
 #[tokio::test(flavor = "multi_thread")]
 async fn queued_messages_show_their_files_and_can_be_reordered() {
@@ -51,4 +51,73 @@ async fn queued_messages_show_their_files_and_can_be_reordered() {
     thread.move_queued(third, None).await.unwrap();
     order(["first", "second", "third"]).await;
     thread.stop().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_message_that_left_the_queue_does_not_stop_the_next_turn_from_being_reverted() {
+    let (_dir, repo, home) = fixture();
+    let (_, host) = &start_service(&home).await;
+    let project = host.project(&repo).await.unwrap();
+    let first = start("append first", worktree(), Permissions::FullAccess);
+    let thread = project.start(first).await.unwrap();
+    wait(&thread, completed(1)).await;
+    let file = thread.worktree().await.unwrap().unwrap();
+    let file = file.join("contract.txt");
+
+    tell(&thread, "wait").await;
+    until_running(&thread).await;
+    let queued = async |prompt: &str| {
+        tell(&thread, prompt).await;
+        let shown = wait(&thread, |s| {
+            s.turns.iter().any(|turn| turn.queued.is_some())
+        })
+        .await;
+        let turn = shown.turns.into_iter().find(|turn| turn.queued.is_some());
+        turn.unwrap().number
+    };
+    let withdrawn = queued("withdrawn").await;
+    thread.cancel_queued(withdrawn).await.unwrap();
+    wait(&thread, |s| {
+        s.turns.iter().all(|turn| turn.queued.is_none())
+    })
+    .await;
+    let sent_now = queued("append sent now").await;
+    thread.send_queued_now(sent_now).await.unwrap();
+    wait(&thread, |s| {
+        s.turns.iter().all(|turn| turn.queued.is_none())
+    })
+    .await;
+    wait(&thread, |s| {
+        let joined = s.turns.iter().find(|turn| turn.number == 2);
+        joined.is_some_and(|turn| turn.checkpoint)
+    })
+    .await;
+    let record = thread.record().await.unwrap();
+    for number in [withdrawn, sent_now] {
+        let runs = record["runs"].as_array().unwrap().iter();
+        let run = runs.clone().find(|run| run["ordinal"] == number).unwrap();
+        assert_eq!(
+            (&run["status"], &run["startedAt"]),
+            (&json!("cancelled"), &json!(null))
+        );
+    }
+
+    let kept = std::fs::read_to_string(&file).unwrap();
+    tell(&thread, "append last").await;
+    let shown = wait(&thread, |s| {
+        let last = s.turns.iter().find(|turn| turn.prompt == "append last");
+        last.is_some_and(|turn| turn.status == TurnStatus::Completed && turn.checkpoint)
+    })
+    .await;
+    let last = shown.turns.iter().find(|turn| turn.prompt == "append last");
+    let last = last.unwrap();
+    assert_eq!(last.revertible, Revertible::Files);
+    assert_eq!(
+        thread.revert(last.number, true).await.unwrap(),
+        "append last"
+    );
+    settle("reverted", async || {
+        (std::fs::read_to_string(&file).unwrap() == kept).then_some(())
+    })
+    .await;
 }
