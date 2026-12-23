@@ -19,6 +19,7 @@ const REBUILT: &str = "This provider instance is no longer available.";
 const REBUILD_TRIES: usize = 8;
 const REBUILD_PAUSE: Duration = Duration::from_millis(250);
 const LONG_REBUILD_PAUSE: Duration = Duration::from_secs(1);
+const REPLACED_WAIT: Duration = Duration::from_secs(10);
 const CODE_FIELD: &str = "code";
 const PASTED_LENGTH: usize = 16_384;
 
@@ -406,6 +407,44 @@ pub(crate) async fn sign_out(
     t3.call("provider.auth.logout", json!({"instanceId": instance}))
         .await
         .map(|_| ())
+}
+
+pub(crate) async fn replace(
+    t3: &Client,
+    instance: &str,
+    save: impl Future<Output = Result<(), String>>,
+) -> Result<(), String> {
+    let mut running = match opened(t3, AUTH, instance).await {
+        Ok((state, mut stream)) => {
+            if sign_in_of(&state).phase.active() {
+                return Err(format!(
+                    "The sign-in of {instance} is running, so its home is set up after it."
+                ));
+            }
+            if !state["methods"].is_array() {
+                offered(&mut stream).await;
+            }
+            Some(stream)
+        }
+        Err(Failure::Refused(..)) => None,
+        Err(lost) => return Err(why(lost)),
+    };
+    save.await?;
+    if let Some(stream) = &mut running {
+        offered(stream).await;
+    }
+    Ok(())
+}
+
+async fn offered(stream: &mut Subscription) {
+    let offer = async {
+        while let Some(state) = stream.recv().await {
+            if state["methods"].is_array() {
+                return;
+            }
+        }
+    };
+    let _ = tokio::time::timeout(REPLACED_WAIT, offer).await;
 }
 
 async fn opened(t3: &Client, tag: &str, instance: &str) -> Result<(Value, Subscription), Failure> {
