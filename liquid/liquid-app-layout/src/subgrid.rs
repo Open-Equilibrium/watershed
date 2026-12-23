@@ -77,6 +77,7 @@ struct Item {
     lines: Lines,
     extra: Option<(usize, [f32; 2])>,
     width: Option<Layout>,
+    empty: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -304,8 +305,9 @@ impl Pass<'_, '_, '_> {
                 if axes[axis] {
                     let before = usize::from(tracks(&info, axis).negative_implicit_tracks);
                     let (start, end) = lines[axis];
-                    let start = start.saturating_sub(before).min(counts[axis] - 1);
-                    let end = end.saturating_sub(before).clamp(start + 1, counts[axis]);
+                    let count = counts[axis].max(1);
+                    let start = start.saturating_sub(before).min(count - 1);
+                    let end = end.saturating_sub(before).clamp(start + 1, count);
                     lines[axis] = (start, end);
                 }
             }
@@ -407,6 +409,7 @@ impl Pass<'_, '_, '_> {
             lines: self.tree.nodes[kid].lines,
             extra: None,
             width: None,
+            empty: false,
         };
         self.kids(id).into_iter().map(item).collect()
     }
@@ -433,6 +436,23 @@ impl Pass<'_, '_, '_> {
         let edges = self.rims(id, axis, None);
         let between = (self.gap(id, axis, None) - gap) / 2.0;
         let (first, last) = item.lines[axis];
+        let opens = inner.iter().any(|kid| kid.lines[axis].0 == 0);
+        let closes = inner.iter().any(|kid| first + kid.lines[axis].1 >= last);
+        if !(opens && closes) {
+            let mut lines = item.lines;
+            lines[axis] = match (opens, closes) {
+                (true, _) => (last - 1, last),
+                (_, true) => (first, first + 1),
+                _ => (first, last),
+            };
+            let rim = |at: usize, open: bool| if open { 0.0 } else { base[at] + edges[at] };
+            items.push(Item {
+                lines,
+                extra: Some((axis, [rim(0, opens), rim(1, closes)])),
+                empty: true,
+                ..item
+            });
+        }
         for kid in inner {
             let (start, end) = kid.lines[axis];
             let mut lines = item.lines;
@@ -456,8 +476,15 @@ impl Pass<'_, '_, '_> {
         for item in items {
             let axes = self.follows(item.node.into());
             let mut guise = self.tree.nodes[item.node].seen(|seen| &seen.grid).clone();
+            if item.empty {
+                guise = Style {
+                    direction: guise.direction,
+                    size: Size::zero(),
+                    ..Style::default()
+                };
+            }
             for axis in [ACROSS, DOWN] {
-                if axes[axis] {
+                if axes[axis] && !item.empty {
                     free(&mut guise, axis);
                 }
             }

@@ -9,6 +9,7 @@ use std::cell::Cell;
 use std::ptr::{null, null_mut};
 
 mod floats;
+mod hostile;
 mod parts;
 
 fn words(_: usize, asked: Asked) -> Measured {

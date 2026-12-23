@@ -8,6 +8,7 @@ mod length;
 mod limits;
 mod parts;
 mod ratio;
+mod repeat;
 mod replaced;
 mod seen;
 mod style;

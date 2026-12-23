@@ -149,3 +149,43 @@
   <div className="s"><span className="a big">One</span><span className="b">middle</span><span className="c">end</span></div>
   <div className="s right"><span className="a">One</span><span className="b mid">x</span><span className="c pad">end</span></div>
 </div>
+
+=== subgrid-rows-unfilled widths=600,400
+.g { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; font-size: 14px; }
+.card { display: grid; grid-row: span 3; grid-template-rows: subgrid; border: 1px solid #456; padding: 8px; background: #e3ecf6; }
+.card > * { background: #b9cde4; }
+.late { padding: 4px 8px 30px; }
+.last { grid-row: 3; }
+.mid { grid-row: 2; }
+---
+<div className="g page">
+  <div className="card"><b className="a">A title that takes more than one line</b><p className="b">Few words.</p></div>
+  <div className="card late"><b className="a">Title</b><p className="b">Many words that go on, line after line.</p></div>
+  <div className="card"><b className="a">Only a title</b></div>
+  <div className="card late"><b className="a">Only a title</b></div>
+  <div className="card"><b className="a last">At the end</b></div>
+  <div className="card"><b className="a mid">Between</b></div>
+</div>
+
+=== subgrid-columns-unfilled widths=600,320
+.g { display: grid; grid-auto-columns: auto; gap: 8px 12px; border: 1px solid #456; font-size: 14px; }
+.r { display: grid; grid-column: span 4; grid-template-columns: subgrid; background: #e3ecf6; }
+.r > * { background: #b9cde4; }
+.in { padding: 4px 40px 4px 10px; border: 2px solid #678; margin: 0 5px; }
+.n { display: grid; grid-column: 2 / span 3; grid-template-columns: subgrid; background: #dcc; padding-right: 6px; }
+---
+<div className="g page">
+  <div className="r"><span className="a">Name</span><span className="b">What it is</span></div>
+  <div className="r in"><span className="a">A name</span><span className="b">Words</span></div>
+  <div className="r"><span className="a">Ann</span><div className="n"><span className="b">inner</span></div></div>
+</div>
+
+=== subgrid-unfilled-in-a-tall-grid widths=400
+.g { display: grid; height: 240px; grid-template-columns: 1fr 1fr; row-gap: 12px; font-size: 14px; }
+.card { display: grid; grid-row: span 3; grid-template-rows: subgrid; background: #e3ecf6; }
+.card > * { background: #b9cde4; }
+---
+<div className="g page">
+  <div className="card"><b className="a">Title</b><p className="b">Words</p></div>
+  <div className="card"><b className="a">Title</b></div>
+</div>

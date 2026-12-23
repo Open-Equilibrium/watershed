@@ -25,6 +25,7 @@ use taffy::{
 
 pub const FIELDS: usize = 17;
 const MEASURE_STEPS: usize = 20;
+const SCANS: usize = 16;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Available {
@@ -587,7 +588,7 @@ impl Pass<'_, '_, '_> {
         block: Option<&mut BlockContext<'_>>,
     ) -> LayoutOutput {
         let node = self.node(id);
-        self.steps += 1 + node.children.len() + node.tracks;
+        self.steps += 1 + node.children.len() + node.tracks + self.spanned(id);
         if self.steps > MAX_LAYOUT_STEPS {
             return LayoutOutput::HIDDEN;
         }
@@ -617,7 +618,12 @@ impl Pass<'_, '_, '_> {
             (Display::Grid, false) => {
                 let asking = inputs.run_mode == RunMode::ComputeSize;
                 let outer = std::mem::replace(&mut self.asking, asking);
+                let held = self.bounded(id, inputs);
                 let output = self.grid(id, inputs);
+                if let Some([columns, rows]) = held {
+                    let style = &mut self.node_mut(id).style;
+                    (style.grid_template_columns, style.grid_template_rows) = (columns, rows);
+                }
                 self.asking = outer;
                 output
             }
@@ -680,6 +686,11 @@ impl Pass<'_, '_, '_> {
                 true => floats::bands(block),
                 false => Vec::new(),
             });
+        let beside = around.as_ref().map_or(0, Vec::len);
+        self.steps += beside + beside * beside / SCANS;
+        if self.steps > MAX_LAYOUT_STEPS {
+            return LayoutOutput::HIDDEN;
+        }
         let node = &self.tree.nodes[usize::from(id)];
         let (measure, steps) = (&mut *self.measure, &mut self.steps);
         let (mut baseline, mut tall, mut reach, mut placed) = (None, 0.0, 0.0, Vec::new());
