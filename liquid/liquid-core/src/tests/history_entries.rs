@@ -87,7 +87,12 @@ fn computed(
         let review = waits.or_else(|| kept.get(id).map(|by| ReviewState::Kept((*by).clone())));
         told.push((
             vec![id.clone()],
-            w.title(&action.operation, &titles, &mut Known::of(&known)),
+            w.title(
+                Some(&crate::Permission::Owner),
+                &action.operation,
+                &titles,
+                &mut Known::of(&known),
+            ),
             undone.contains(id),
             review,
         ));

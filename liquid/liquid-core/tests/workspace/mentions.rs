@@ -448,3 +448,28 @@ fn delete_for_good_of_rows_and_tables_forgets_who_was_asked_there() {
     asked.w.purge(&owner(), &purge).unwrap();
     assert_eq!(asked.kept(), 0);
 }
+
+#[test]
+fn a_row_whose_comment_waits_for_its_agent_moves_unless_its_page_would_close() {
+    let mut asked = Asked::new();
+    let area = asked.area.clone();
+    let product = crate::common::area(&mut asked.w, "Product");
+    let tickets = table_in_area(&mut asked.w, &area, "Tickets");
+    table_in_area(&mut asked.w, &area, "Requests");
+    table_in_area(&mut asked.w, &product, "Plans");
+    let ticket = row(&mut asked.w, &tickets);
+    asked.page = asked.w.row_page(&tickets, &ticket).unwrap();
+    asked.say("@Builder can you look?", &[named("Builder")]);
+    let scribe = scribe(&mut asked.w, Template::CanEdit);
+    let mut moving = |to: &str, dry: bool| {
+        let args = serde_json::json!({
+            "row": [ticket.to_string()], "to": to, "without-history": true, "dry-run": dry,
+        });
+        asked.w.cli(scribe.clone(), "row move", args)
+    };
+    for dry in [true, false] {
+        let refused = moving("Plans", dry).unwrap_err().error;
+        assert!(refused.contains("asked in a comment"), "{refused}");
+        moving("Requests", dry).unwrap();
+    }
+}

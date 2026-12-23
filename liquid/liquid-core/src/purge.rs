@@ -235,7 +235,7 @@ impl<S: Store> Workspace<S> {
             return Ok(Vec::new());
         }
         let pending: Vec<String> = self
-            .proposals()?
+            .stored_proposals()?
             .iter()
             .filter_map(|proposal| serde_json::to_string(&proposal.steps).ok())
             .collect();

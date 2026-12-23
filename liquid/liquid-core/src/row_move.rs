@@ -649,6 +649,15 @@ impl<S: Store> Workspace<S> {
         self.stay_in_template(from, to)
     }
 
+    pub(crate) fn goes_apart(
+        &mut self,
+        from: &BlockId,
+        to: &BlockId,
+        apart: bool,
+    ) -> Result<bool, Error> {
+        Ok(apart && self.live_table_area(from)? != self.live_table_area(to)?)
+    }
+
     fn taken_along(
         &mut self,
         table: &BlockId,
@@ -680,8 +689,8 @@ impl<S: Store> Workspace<S> {
         self.check_move((from, rows), to)?;
         let source = self.database(from)?.ok_or(Error::NotFound)?;
         let target = self.database(to)?.ok_or(Error::NotFound)?;
-        let apart = apart && self.live_table_area(from)? != self.live_table_area(to)?;
-        self.refuse_starting(from, rows, apart)?;
+        let apart = self.goes_apart(from, to, apart)?;
+        self.refuse_starting(&Permission::Owner, from, rows, apart)?;
         check_matching(&source, &target, fields)?;
         let fields = self.matched(to, &source, fields)?;
         let target = self.database(to)?.ok_or(Error::NotFound)?;

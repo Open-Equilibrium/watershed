@@ -510,6 +510,147 @@ fn an_agent_proposes_a_move_and_learns_nothing_of_a_table_it_may_not_open() {
 }
 
 #[test]
+fn history_names_a_row_that_went_out_of_reach_like_a_deleted_one() {
+    let (mut w, area, _) = private_page("Support");
+    let [tickets, requests, deals] =
+        ["Tickets", "Requests", "Deals"].map(|name| table_in_area(&mut w, &area, name));
+    let title = |w: &mut Workspace, table: &BlockId| {
+        let database = w.database(table).unwrap().unwrap();
+        database.title().unwrap().id.clone()
+    };
+    let name = title(&mut w, &tickets);
+    let ticket = row(&mut w, &tickets);
+    set_cell(
+        &mut w,
+        &tickets,
+        &ticket,
+        &name,
+        Cell::Text("Exports".into()),
+    );
+    let actor = scribe(&mut w, Template::CanEdit);
+    let own = w.row_page(&tickets, &ticket).unwrap();
+    let words = json!({"row": ticket.to_string(), "text": "Third time"});
+    w.cli(actor.clone(), "comment add", words).unwrap();
+    let moving = json!({"row": [ticket.to_string()], "to": "Requests"});
+    let asked = w.cli(actor.clone(), "row move", moving).unwrap().0;
+    let proposal = asked["proposal"].as_str().and_then(ProposalId::parse);
+    w.approve(&owner(), &Permission::Owner, &proposal.unwrap())
+        .unwrap();
+    let on = [&tickets, &requests].map(|table| Grant {
+        target: Target::Table(table.clone()),
+        allows: Allows {
+            read: true,
+            ..Allows::default()
+        },
+    });
+    let narrow = role(&mut w, on.into(), Vec::new());
+    allow_role(&mut w, narrow);
+    let mine = |w: &mut Workspace| {
+        let listed = w.cli(actor.clone(), "history", json!({"mine": true}));
+        let listed = listed.unwrap().0;
+        let titles = listed.as_array().unwrap().iter();
+        let titles = titles.map(|entry| entry["title"].as_str().unwrap().to_owned());
+        titles.collect::<Vec<_>>().join("\n")
+    };
+    let known = mine(&mut w);
+    assert!(known.contains("Moved “Exports” from") && known.contains("on “Exports”"));
+
+    let moving = |from: &BlockId, row: &RowId, to: &BlockId| Mutation::MoveRows {
+        from: from.clone(),
+        rows: vec![row.clone()],
+        to: to.clone(),
+        fields: Vec::new(),
+        apart: false,
+    };
+    let there = w.row_of(&own).unwrap().unwrap().1;
+    apply(&mut w, moving(&requests, &there, &deals)).unwrap();
+    let now = w.row_of(&own).unwrap().unwrap().1;
+    let name = title(&mut w, &deals);
+    let secret = Cell::Text("Secret deal".into());
+    set_cell(&mut w, &deals, &now, &name, secret);
+    let hidden = mine(&mut w);
+    set_cell(&mut w, &deals, &now, &name, Cell::Text("Exports".into()));
+    apply(&mut w, moving(&deals, &now, &requests)).unwrap();
+    assert_eq!(mine(&mut w), known);
+    let block = requests.clone();
+    apply(&mut w, Mutation::RemoveRow { block, row: there }).unwrap();
+    assert!(!hidden.contains("Secret"), "{hidden}");
+    assert_eq!(hidden, mine(&mut w));
+}
+
+#[test]
+fn a_proposed_move_stores_no_name_and_tells_it_only_to_who_may_read_it() {
+    let (mut w, area, _) = private_page("Support");
+    let [tickets, requests, secrets] =
+        ["Tickets", "Requests", "Secrets"].map(|name| table_in_area(&mut w, &area, name));
+    let secret = row(&mut w, &secrets);
+    let name = w.database(&secrets).unwrap().unwrap();
+    let name = name.title().unwrap().id.clone();
+    set_cell(
+        &mut w,
+        &secrets,
+        &secret,
+        &name,
+        Cell::Text("Secret deal".into()),
+    );
+    let first = [&tickets, &requests].map(|table| {
+        let first = Mutation::AddField {
+            block: table.clone(),
+            place: Place::First,
+            name: "Deal".into(),
+            kind: FieldKind::Link,
+        };
+        let Created::Field(field) = created(&mut w, first) else {
+            panic!("a field")
+        };
+        let target = Mutation::SetFieldLink {
+            block: table.clone(),
+            field: field.clone(),
+            table: Some(secrets.clone()),
+        };
+        apply(&mut w, target).unwrap();
+        field
+    });
+    let ticket = row(&mut w, &tickets);
+    set_cell(
+        &mut w,
+        &tickets,
+        &ticket,
+        &first[0],
+        Cell::Links(vec![secret]),
+    );
+    let on = [&tickets, &requests].map(|table| Grant {
+        target: Target::Table(table.clone()),
+        allows: Allows {
+            read: true,
+            propose: true,
+            ..Allows::default()
+        },
+    });
+    let narrow = role(&mut w, on.into(), Vec::new());
+    allow_role(&mut w, narrow);
+    let scribe = AgentProfileId::new("scribe");
+    let actor = w.agent_actor("desk", "t", Some(&scribe), &mut Vec::new());
+    let actor = actor.unwrap();
+    let moving = json!({"row": [ticket.to_string()], "to": "Requests"});
+    w.cli(actor.clone(), "row move", moving).unwrap();
+    let told = "from “Tickets” to “Requests”";
+    let shown = w.proposals().unwrap().remove(0).description;
+    assert!(shown.starts_with(&format!("Moved “Secret deal” {told}")));
+    for (command, field) in [("proposals", "description"), ("history", "title")] {
+        let asked = match command {
+            "history" => json!({"mine": true}),
+            _ => json!({}),
+        };
+        let listed = w.cli(actor.clone(), command, asked).unwrap().0;
+        let listed = listed[0][field].as_str().unwrap();
+        assert!(listed.contains(&format!("Moved a row {told}")), "{listed}");
+    }
+    let stored = format!("{:?}", w.history(None, 1).unwrap()[0].operation);
+    assert!(!stored.contains("Secret"), "{stored}");
+}
+
+#[test]
 fn a_move_is_refused_in_its_dry_run_for_what_would_refuse_it() {
     let (mut w, area, _) = private_page("Support");
     let tickets = table_in_area(&mut w, &area, "Tickets");

@@ -157,7 +157,8 @@ impl<S: Store> Workspace<S> {
         }
         let apart = call.is_set("without-history")?;
         self.check_move((&from, &rows), &to)?;
-        self.refuse_starting(&from, &rows, apart)?;
+        let closes = self.goes_apart(&from, &to, apart)?;
+        self.refuse_starting(call.permission, &from, &rows, closes)?;
         let moving = Mutation::MoveRows {
             from: from.clone(),
             rows: rows.clone(),

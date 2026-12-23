@@ -654,6 +654,7 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn refuse_starting(
         &mut self,
+        reader: &Permission,
         table: &BlockId,
         rows: &[RowId],
         apart: bool,
@@ -674,9 +675,10 @@ impl<S: Store> Workspace<S> {
                 What::Comment { .. } => continue,
             };
             if row.0 == *table && moving.contains(&row.1) {
-                let title = self.shown_title(&Permission::Owner, table, &row.1)?;
+                let title = self.told_title(reader, table, &row.1)?;
+                let named = title.map_or_else(|| "a row".to_owned(), |title| format!("“{title}”"));
                 return Err(Error::Refused(format!(
-                    "An agent is being {how} “{title}”. Move it once the agent has started, or cancel the start."
+                    "An agent is being {how} {named}. Move it once the agent has started, or cancel the start."
                 )));
             }
         }

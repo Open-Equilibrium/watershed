@@ -357,7 +357,7 @@ impl<S: Store> Workspace<S> {
                 .map(|area| area.name.clone())
         });
         Ok(MoveOffer {
-            name: self.moved_name(from, rows),
+            name: self.moved_name(Some(&Permission::Owner), from, rows),
             title,
             fields,
             linking,
@@ -413,25 +413,31 @@ impl<S: Store> Workspace<S> {
         Ok(shown)
     }
 
-    pub(crate) fn moved_name(&mut self, table: &BlockId, rows: &[RowId]) -> String {
+    pub(crate) fn moved_name(
+        &mut self,
+        reader: Option<&Permission>,
+        table: &BlockId,
+        rows: &[RowId],
+    ) -> String {
         let [row] = rows else {
             return format!("{} rows", rows.len());
         };
-        let name = self.living(table, row).and_then(|(table, row)| {
-            let database = self.database(&table)?.ok_or(Error::NotFound)?;
-            let (_, index) = self.table_index(&table)?;
-            let id = index.at(&row).ok_or(Error::NotFound)?.shown_id(&database);
-            match id {
-                Some(id) => Ok(id.to_string()),
-                None => Ok(format!(
-                    "“{}”",
-                    self.shown_title(&Permission::Owner, &table, &row)?
-                )),
+        let name = reader.and_then(|reader| {
+            let (table, row) = self.living(table, row).ok()?;
+            if !self.shows_table(reader, &table).ok()? {
+                return None;
+            }
+            let database = self.database(&table).ok()??;
+            let (_, index) = self.table_index(&table).ok()?;
+            match index.at(&row)?.shown_id(&database) {
+                Some(id) => Some(id.to_string()),
+                None => {
+                    let title = self.told_title(reader, &table, &row).ok()??;
+                    Some(format!("“{title}”"))
+                }
             }
         });
-        name.ok()
-            .filter(|name| name != "“”")
-            .unwrap_or_else(|| "a row".to_owned())
+        name.unwrap_or_else(|| "a row".to_owned())
     }
 
     pub(crate) fn matching_summary(
@@ -462,11 +468,14 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn moved_fields(
         &mut self,
+        reader: Option<&Permission>,
         from: &BlockId,
         fields: &[(FieldId, FieldMove)],
         apart: bool,
     ) -> String {
-        let source = self.database(from).ok().flatten();
+        let shows =
+            reader.is_none_or(|reader| self.shows_table(reader, from).is_ok_and(|shows| shows));
+        let source = self.database(from).ok().flatten().filter(|_| shows);
         let count =
             |found: fn(&FieldMove) -> bool| fields.iter().filter(|(_, how)| found(how)).count();
         let matched = count(|how| matches!(how, FieldMove::Into { .. } | FieldMove::Add));

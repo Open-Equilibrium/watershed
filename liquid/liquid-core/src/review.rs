@@ -294,7 +294,12 @@ impl<S: Store> Workspace<S> {
                 }
             }
             pending.push(Pending {
-                title: self.title(&action.operation, &titles, &mut known),
+                title: self.title(
+                    Some(&crate::Permission::Owner),
+                    &action.operation,
+                    &titles,
+                    &mut known,
+                ),
                 action: action.id.clone(),
                 at: action.at,
                 actor: action.actor.clone(),

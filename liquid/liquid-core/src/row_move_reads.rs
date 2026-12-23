@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use crate::agent::unreadable;
 use crate::row_move::{fits, has_room};
 use crate::store::Store;
-use crate::{Actor, BlockId, Cell, Error, Field, FieldKind, FieldMove, Mutation};
+use crate::{Actor, BlockId, Cell, Error, Field, FieldKind, FieldMove, Mutation, PageId};
 use crate::{Permission, RowId, Workspace};
 
 #[derive(Clone, Copy, PartialEq)]
@@ -45,6 +45,40 @@ impl<S: Store> Workspace<S> {
             )),
             Named::Shown | Named::Gone => Ok(()),
         }
+    }
+
+    pub(crate) fn told_title(
+        &mut self,
+        reader: &Permission,
+        table: &BlockId,
+        row: &RowId,
+    ) -> Result<Option<String>, Error> {
+        let database = self.database(table)?.ok_or(Error::NotFound)?;
+        let hidden = self.hidden_fields(reader, table, &database, &[])?;
+        if database
+            .title()
+            .is_some_and(|title| hidden.contains(&title.id))
+        {
+            return Ok(None);
+        }
+        let title = self.shown_title(reader, table, row)?;
+        Ok(Some(title).filter(|title| !title.is_empty()))
+    }
+
+    pub(crate) fn told_page_title(
+        &mut self,
+        reader: Option<&Permission>,
+        page: &PageId,
+    ) -> Result<Option<String>, Error> {
+        let Some(reader) = reader.filter(|reader| !matches!(reader, Permission::Owner)) else {
+            return self.row_page_title(page);
+        };
+        for (table, row) in self.every_place(page)? {
+            if self.shows_table(reader, &table)? {
+                return self.row_title(&table, &row).map(Some);
+            }
+        }
+        Ok(None)
     }
 
     fn named_by(&mut self, reader: &Permission, mutation: &Mutation) -> Result<Named, Error> {

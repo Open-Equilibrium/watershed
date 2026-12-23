@@ -447,7 +447,7 @@ impl<S: Store> Workspace<S> {
     }
 
     fn proposals_listed(&mut self, call: &Call) -> Answer {
-        let mut proposals = self.proposals()?;
+        let mut proposals = self.proposals_for(call.permission)?;
         proposals.retain(|proposal| proposal.actor == *call.actor);
         let listed = proposals.iter().map(|proposal| {
             json!({
@@ -478,7 +478,7 @@ impl<S: Store> Workspace<S> {
             to_review: false,
             limit: call.limit("history", holds, HISTORY_MAX, HISTORY_DEFAULT)?,
         };
-        let entries = self.entries(&query)?.entries;
+        let entries = self.entries_for(call.permission, &query)?.entries;
         let listed = entries.iter().map(|entry| {
             json!({
                 "at": entry.at,

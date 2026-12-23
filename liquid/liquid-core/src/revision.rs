@@ -243,6 +243,14 @@ fn purged_title(kind: &str) -> &'static str {
 
 impl<S: Store> Workspace<S> {
     pub fn entries(&mut self, query: &EntryQuery) -> Result<Entries, Error> {
+        self.entries_for(&Permission::Owner, query)
+    }
+
+    pub(crate) fn entries_for(
+        &mut self,
+        reader: &Permission,
+        query: &EntryQuery,
+    ) -> Result<Entries, Error> {
         let (documents, own) = match &query.page {
             Some(page) => {
                 let (mut documents, row) = self.page_history(page)?;
@@ -407,7 +415,7 @@ impl<S: Store> Workspace<S> {
                 quiet: action.quiet,
                 origin: action.origin.clone(),
                 permission: action.permission.clone(),
-                title: self.title(&action.operation, &titles, &mut named),
+                title: self.title(Some(reader), &action.operation, &titles, &mut named),
                 page: page_of(&action),
                 undone,
                 revertable,
@@ -511,7 +519,9 @@ impl<S: Store> Workspace<S> {
                         .iter()
                         .map(|action| (action.id.clone(), action.clone()))
                         .collect();
-                    let title = self.title(&action.operation, &titles, &mut Known::of(&known));
+                    let known = &mut Known::of(&known);
+                    let reader = Some(&Permission::Owner);
+                    let title = self.title(reader, &action.operation, &titles, known);
                     return Ok(Some((action.id.clone(), title)));
                 }
             }
@@ -533,6 +543,7 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn title(
         &mut self,
+        reader: Option<&Permission>,
         operation: &Operation,
         titles: &HashMap<PageId, String>,
         known: &mut Known,
@@ -546,7 +557,7 @@ impl<S: Store> Workspace<S> {
             _ => None,
         }
         .filter(|page| !titles.contains_key(*page))
-        .and_then(|page| Some((page, self.row_page_title(page).ok()??)));
+        .and_then(|page| Some((page, self.told_page_title(reader, page).ok()??)));
         let page = |page: &PageId| {
             let row = own.as_ref().filter(|(known, _)| *known == page);
             let title = titles.get(page).or(row.map(|(_, title)| title)).cloned();
@@ -627,7 +638,7 @@ impl<S: Store> Workspace<S> {
                     }
                     match first {
                         Some(Operation::Revert { reverted, kind, .. }) => next = (reverted, kind),
-                        Some(first) => return title + &self.title(&first, titles, known),
+                        Some(first) => return title + &self.title(reader, &first, titles, known),
                         None => break,
                     }
                 }
@@ -881,8 +892,9 @@ impl<S: Store> Workspace<S> {
                     fields,
                     apart,
                 } => {
-                    let what = self.moved_name(from, rows);
-                    let how = self.moved_fields(from, fields, *apart);
+                    let what = self.moved_name(reader, from, rows);
+                    let apart = self.goes_apart(from, to, *apart).unwrap_or(*apart);
+                    let how = self.moved_fields(reader, from, fields, apart);
                     let (from, to) = (table(self, from), table(self, to));
                     format!("Moved {what} from {from} to {to}{how}")
                 }

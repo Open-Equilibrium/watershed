@@ -211,6 +211,32 @@ fn hostless(actor: &Actor) -> bool {
 
 impl<S: Store> Workspace<S> {
     pub fn proposals(&mut self) -> Result<Vec<Proposal>, Error> {
+        self.proposals_for(&Permission::Owner)
+    }
+
+    pub(crate) fn proposals_for(&mut self, reader: &Permission) -> Result<Vec<Proposal>, Error> {
+        let mut proposals = self.stored_proposals()?;
+        for proposal in &mut proposals {
+            let mut moves = false;
+            let mut shown = true;
+            for step in &proposal.steps {
+                if let Mutation::MoveRows { from, to, .. } = &step.mutation {
+                    moves = true;
+                    shown &= self.shows_table(reader, from)? && self.shows_table(reader, to)?;
+                }
+            }
+            if moves
+                && shown
+                && let Ok(told) =
+                    self.described(Some(reader), &proposal.steps, proposal.run.as_ref())
+            {
+                proposal.description = told;
+            }
+        }
+        Ok(proposals)
+    }
+
+    pub(crate) fn stored_proposals(&mut self) -> Result<Vec<Proposal>, Error> {
         Ok(read(self.doc(&Document::Workspace)?))
     }
 
@@ -239,7 +265,7 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn deny_hostless_proposals(&mut self) -> Result<(), Error> {
         let owner = Actor::Person(self.owner().clone());
-        for proposal in self.proposals()? {
+        for proposal in self.stored_proposals()? {
             if hostless(&proposal.actor) {
                 self.deny_stored(&owner, &Permission::Owner, proposal)?;
             }
@@ -248,7 +274,7 @@ impl<S: Store> Workspace<S> {
     }
 
     fn stored_proposal(&mut self, id: &ProposalId) -> Result<Proposal, Error> {
-        self.proposals()?
+        self.stored_proposals()?
             .into_iter()
             .find(|kept| kept.id == *id)
             .ok_or_else(|| Error::Refused("That proposal was already approved or denied.".into()))
@@ -285,27 +311,18 @@ impl<S: Store> Workspace<S> {
         self.propose_staged(actor, origin, permission, vec![Staged::of(mutation)], None)
     }
 
-    pub(crate) fn propose_staged(
+    fn described(
         &mut self,
-        actor: Actor,
-        origin: Origin,
-        permission: Permission,
-        steps: Vec<Staged>,
-        run: Option<(BlockId, String)>,
-    ) -> Result<Applied, Error> {
-        if steps.iter().any(|step| {
-            matches!(
-                step.mutation,
-                Mutation::ApplyAppDraft { .. } | Mutation::RestoreAppVersion { .. }
-            )
-        }) {
-            return Err(Error::NotAllowed);
-        }
+        reader: Option<&Permission>,
+        steps: &[Staged],
+        run: Option<&(BlockId, String)>,
+    ) -> Result<String, Error> {
         let titles = self.page_titles()?;
         let summary: Vec<String> = steps
             .iter()
             .map(|step| {
                 self.title(
+                    reader,
                     &Operation::Mutation(step.mutation.clone()),
                     &titles,
                     &mut Known::default(),
@@ -313,7 +330,7 @@ impl<S: Store> Workspace<S> {
             })
             .collect();
         let mut summary = summary.join("; ");
-        for step in &steps {
+        for step in steps {
             if let Mutation::CreateAutomation { setup } | Mutation::SetAutomation { setup, .. } =
                 &step.mutation
                 && let Some(assign) = setup.assigns()
@@ -346,7 +363,7 @@ impl<S: Store> Workspace<S> {
                 summary.push_str(&self.matching_summary(from, to, fields)?);
             }
         }
-        let description = match &run {
+        Ok(match run {
             Some((app, action)) => {
                 let name = self
                     .apps()?
@@ -356,7 +373,26 @@ impl<S: Store> Workspace<S> {
                 format!("Run {action} of {name}: {summary}")
             }
             None => summary,
-        };
+        })
+    }
+
+    pub(crate) fn propose_staged(
+        &mut self,
+        actor: Actor,
+        origin: Origin,
+        permission: Permission,
+        steps: Vec<Staged>,
+        run: Option<(BlockId, String)>,
+    ) -> Result<Applied, Error> {
+        if steps.iter().any(|step| {
+            matches!(
+                step.mutation,
+                Mutation::ApplyAppDraft { .. } | Mutation::RestoreAppVersion { .. }
+            )
+        }) {
+            return Err(Error::NotAllowed);
+        }
+        let description = self.described(None, &steps, run.as_ref())?;
         let proposal = Proposal {
             id: ProposalId::new()?,
             actor: actor.clone(),
