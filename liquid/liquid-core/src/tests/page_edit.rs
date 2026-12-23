@@ -787,7 +787,6 @@ impl Plan {
                 let new = format!("\n{}- {words}", " ".repeat(pad + deeper));
                 self.add(spot.at.end..spot.at.end, new, 0..0)
             }
-            _ if marked.contains('$') => false,
             _ => {
                 let edge = |chance: &mut Chance| {
                     let ends = text[content.clone()].char_indices().map(|(at, _)| at);

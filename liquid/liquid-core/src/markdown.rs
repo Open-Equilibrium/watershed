@@ -621,11 +621,38 @@ fn end(reader: &mut Reader, tag: TagEnd) {
     }
 }
 
-fn escape(text: &str, line_start: bool) -> String {
+fn math_at(text: &str) -> Option<&str> {
+    let sign = if text.starts_with("$$") { "$$" } else { "$" };
+    let inner = text.strip_prefix(sign)?;
+    let mut escaped = false;
+    let end = inner.find(|ch| {
+        let ends = ch == '\n' || ch == '$' && !escaped;
+        escaped = ch == '\\' && !escaped;
+        ends
+    })?;
+    let math = text.get(..sign.len() + end + sign.len())?;
+    let mut events = Parser::new_ext(math, options()).skip(1);
+    let whole = match events.next()? {
+        Event::InlineMath(read) | Event::DisplayMath(read) => *read == inner[..end],
+        _ => false,
+    };
+    (whole && matches!(events.next(), Some(Event::End(_)))).then_some(math)
+}
+
+fn escape(text: &str, line_start: bool, more_dollars: bool) -> String {
     let mut out = String::with_capacity(text.len());
     let chars: Vec<char> = text.chars().collect();
+    let closes = |pair: &[char]| pair[1] == '$' && !pair[0].is_ascii_whitespace();
+    let last = chars.windows(2).rposition(closes);
     let (mut first, mut number) = (line_start, false);
+    let (mut at, mut math_end) = (0, 0);
     for (index, &ch) in chars.iter().enumerate() {
+        let here = at;
+        at += ch.len_utf8();
+        if here < math_end {
+            out.push(ch);
+            continue;
+        }
         let before = index.checked_sub(1).map(|at| chars[at]);
         let after = chars.get(index + 1).copied();
         let free = |side: Option<char>| side.is_none_or(char::is_whitespace);
@@ -635,7 +662,15 @@ fn escape(text: &str, line_start: bool) -> String {
             '_' => !(free(before) && free(after)) && !(word(before) && word(after)),
             _ => false,
         };
+        let mut opens = ch == '$'
+            && !after.is_some_and(|after| after.is_ascii_whitespace())
+            && (more_dollars || last.is_some_and(|last| last >= index));
+        if let Some(math) = opens.then(|| math_at(&text[here..])).flatten() {
+            math_end = here + math.len();
+            opens = false;
+        }
         if emphasis
+            || opens
             || matches!(ch, '\\' | '`' | '[' | ']' | '<')
             || (first && matches!(ch, '#' | '>' | '-' | '+' | '=' | '|' | '*' | '_'))
             || (number && matches!(ch, '.' | ')'))
@@ -666,13 +701,18 @@ const WRAPS: [(&TextMark, &str); 3] = [
     (&TextMark::Italic, "*"),
 ];
 
-fn wrapped(runs: &[(String, Vec<TextMark>)], mut line_start: bool) -> String {
+fn dollars(text: &str) -> usize {
+    text.bytes().filter(|byte| *byte == b'$').count()
+}
+
+fn wrapped(runs: &[(String, Vec<TextMark>)], mut line_start: bool, left: &mut usize) -> String {
     let mut out = String::new();
     let mut open: Vec<&str> = Vec::new();
     let mut pending = String::new();
     for (raw, marks) in runs {
         let shown = crate::section::shown_text(raw, marks);
         let text = shown.as_str();
+        *left -= dollars(text);
         let core = text.trim_matches(' ');
         if core.is_empty() {
             pending.push_str(text);
@@ -700,6 +740,7 @@ fn wrapped(runs: &[(String, Vec<TextMark>)], mut line_start: bool) -> String {
             out.push_str(&escape(
                 core,
                 line_start && out.is_empty() || out.ends_with('\n'),
+                *left > 0,
             ));
         }
         line_start = false;
@@ -723,6 +764,11 @@ fn link_of(marks: &[TextMark]) -> Option<&str> {
 pub fn inline(runs: &[(String, Vec<TextMark>)], link: &dyn Fn(&str) -> String) -> String {
     let mut out = String::new();
     let mut index = 0;
+    let shown = |(text, marks): &(String, Vec<TextMark>)| {
+        let url = link_of(marks).map_or(0, dollars);
+        dollars(&crate::section::shown_text(text, marks)) + url
+    };
+    let mut left: usize = runs.iter().map(shown).sum();
     while index < runs.len() {
         let url = link_of(&runs[index].1);
         let mut end = index + 1;
@@ -730,7 +776,8 @@ pub fn inline(runs: &[(String, Vec<TextMark>)], link: &dyn Fn(&str) -> String) -
             end += 1;
         }
         let first = out.is_empty() || out.ends_with('\n');
-        let inner = wrapped(&runs[index..end], first && url.is_none());
+        let inner = wrapped(&runs[index..end], first && url.is_none(), &mut left);
+        left -= url.map_or(0, dollars) * (end - index);
         match url {
             Some(url) => out.push_str(&format!("[{inner}]({})", link(url).replace(' ', "%20"))),
             None => out.push_str(&inner),
@@ -811,7 +858,9 @@ fn table(rows: &[Vec<String>]) -> String {
 }
 
 pub fn write(title: Option<&str>, items: &[Item], link: &dyn Fn(&str) -> String) -> String {
-    let mut out = title.map_or_else(String::new, |title| format!("# {}", escape(title, false)));
+    let mut out = title.map_or_else(String::new, |title| {
+        format!("# {}", escape(title, false, false))
+    });
     let mut previous: Option<(TextStyle, u8)> = None;
     let mut levels: Vec<Level> = Vec::new();
     for item in items {
@@ -879,7 +928,56 @@ pub fn write(title: Option<&str>, items: &[Item], link: &dyn Fn(&str) -> String)
 
 #[cfg(test)]
 mod tests {
-    use super::{Reader, read_all};
+    use super::{Item, Line, Reader, TextMark, parse, read_all, write};
+
+    fn written(runs: &[(&str, &[TextMark])]) -> String {
+        let runs = runs
+            .iter()
+            .map(|(text, marks)| ((*text).into(), marks.to_vec()));
+        let line = Line {
+            runs: runs.collect(),
+            ..Line::plain("")
+        };
+        let once = write(None, &[Item::Line(line.clone())], &str::to_owned);
+        let read = parse(&once);
+        let [Item::Line(again)] = read.as_slice() else {
+            panic!("one line: {once}")
+        };
+        assert_eq!(again.text(), line.text(), "{once}");
+        assert_eq!(write(None, &read, &str::to_owned), once);
+        once
+    }
+
+    #[test]
+    fn text_with_dollar_signs_reads_back_as_it_was() {
+        for same in [
+            r"$x_{1}$ and $\frac{a_1}{[b]}*c$",
+            "It costs $5 or $6",
+            "US$5 or US$6",
+            "Then $$x_{1}^*$$ holds",
+        ] {
+            assert_eq!(written(&[(same, &[])]).trim_end(), same);
+        }
+        for text in [
+            "$a_*b* c$ $",
+            "$a{$ *b*$",
+            "5$ [x] $6_ 7$",
+            "${$x_[1]$}$",
+            "$a\nb_[1]$",
+            "$a\\$b_[1]$",
+            "$$ $a_[1]$",
+            "$$$a_[1]$$$",
+            "`$`a_[1]$ `",
+        ] {
+            written(&[(text, &[])]);
+        }
+        let link = TextMark::Link("https://example.com/$a$".into());
+        for marks in [TextMark::Bold, TextMark::Code, link] {
+            let marked = [marks];
+            written(&[("$a_[1]", &[]), ("b$ c$", &marked), (" $d_[1]$", &[])]);
+            written(&[("$a_[1]", &marked), (" b_$", &[])]);
+        }
+    }
 
     #[test]
     fn only_placed_text_remembers_where_it_stood() {
