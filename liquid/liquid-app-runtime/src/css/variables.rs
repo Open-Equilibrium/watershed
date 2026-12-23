@@ -1,6 +1,7 @@
 use super::condition::Condition;
 use super::container::{Query, same, style};
 use super::media::{self, Screen};
+use super::open::Open;
 use super::sheet::supports;
 use super::tokens::{Scanner, Token, cost, print, split, trimmed};
 use crate::{MAX_CSS_EXPANSION, MAX_CSS_NESTING, MAX_CSS_VARIABLE_TOKENS};
@@ -50,6 +51,7 @@ pub struct Facts<'f> {
     pub place: i64,
     pub count: i64,
     pub screen: Screen,
+    pub open: &'f Open<'f>,
 }
 
 pub struct Expansion<'v> {
@@ -257,7 +259,9 @@ impl<'v> Expansion<'v> {
         };
         let test = Condition::read(test, &leaf)?;
         Ok(test.holds(&|query| match query {
-            Query::Style(name, wanted) => same(self.variables, name, wanted.as_deref()),
+            Query::Style(name, wanted) => {
+                same(self.variables, name, wanted.as_deref(), self.facts.open)
+            }
             Query::Size(_) => false,
         }))
     }

@@ -42,3 +42,20 @@ p { margin: 0; }
 ---
 <div className="page"><p><q>a <q>b <q>c</q></q></q></p><p lang="de"><q>a <q>b</q></q></p><p lang="fr"><q>a <q>b</q></q></p><p lang="de"><q lang="ru">a <q>b</q></q></p><p lang="hu-HU"><q>a <q>b</q></q></p><p lang="nl"><b className="mark">a</b></p><p className="own" lang="de"><q>a <q>b</q></q></p><p className="none"><q>a</q></p></div>
 
+
+=== counters-of-boxes-that-are-not-there paint=5
+.page { counter-reset: n; width: 300px; }
+.page > div { height: 24px; }
+.page > div::after { content: counter(n); }
+.a::before { counter-increment: n; }
+.b::before { counter-increment: n; content: none; }
+.c::before { counter-increment: n; content: "x"; display: none; }
+.d::before { counter-increment: n; content: ""; }
+.e { display: none; }
+.e::before { counter-increment: n; content: open-quote; }
+.f::before { content: open-quote; }
+.f::after { content: close-quote; }
+.g::before { content: open-quote; display: none; }
+.g::after { content: open-quote; }
+---
+<div className="page"><div className="a" /><div className="b" /><div className="c" /><div className="d" /><div className="e" /><div className="f" /><div className="g" /></div>

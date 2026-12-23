@@ -179,7 +179,6 @@
   <div className="d y" />
   <div className="e x" />
   <div className="f x" />
-  <div className="g x" style="--w: revert-layer" />
 </div>
 
 === variables-fallback

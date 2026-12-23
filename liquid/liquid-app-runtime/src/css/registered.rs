@@ -112,7 +112,8 @@ impl Registered {
 
 fn fitted(kind: &str, value: &[Token], context: &Context) -> Option<Vec<Token>> {
     if kind == "<transform-list>" {
-        return drawn("transform", value, context).then(|| value.to_vec());
+        let is_none = matches!(value, [Token::Ident(none)] if none == "none");
+        return (is_none || drawn("transform", value, context)).then(|| value.to_vec());
     }
     let [token] = value else { return None };
     let found = fitted_one(kind, token, context)?;
@@ -135,13 +136,22 @@ fn fitted_one(kind: &str, token: &Token, context: &Context) -> Option<Token> {
             .chain([Token::Delim('/'), Token::Number(alpha)]);
         return Some(Token::Function("color".into(), parts.collect()));
     }
+    if kind == "<resolution>" {
+        let Token::Dimension(value, unit) = token else {
+            return None;
+        };
+        let dots = match unit.as_str() {
+            "dppx" | "x" => *value,
+            "dpi" => value / 96.0,
+            "dpcm" => value * 2.54 / 96.0,
+            _ => return None,
+        };
+        return Some(Token::Dimension(dots, "dppx".into()));
+    }
     let is_kept = match kind {
         "<url>" => Some(matches!(token, Token::Url(_))),
         "<image>" => Some(drawn("background-image", value, context)),
         "<transform-function>" => Some(drawn("transform", value, context)),
-        "<resolution>" => Some(
-            matches!(token, Token::Dimension(_, unit) if matches!(unit.as_str(), "dpi" | "dpcm" | "dppx" | "x")),
-        ),
         _ => None,
     };
     if let Some(kept) = is_kept {

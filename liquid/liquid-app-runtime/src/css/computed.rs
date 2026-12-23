@@ -612,6 +612,7 @@ impl Pass<'_, '_> {
             place: ahead,
             count: ahead + at.place(true, false) - 1,
             screen: self.screen,
+            open: &self.open,
         };
         let mut expansion = Expansion::new(variables, within, facts);
         let value = expansion.expand(value);

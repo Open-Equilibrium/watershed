@@ -257,3 +257,48 @@ div.page 0 0 400 240
 4x 000*8 fff*4 000*16
 2x fff
 4x 000*4
+=== counters-of-boxes-that-are-not-there 830a4e21
+# 400
+div.page 0 0 300 144
+ div.a 0 0 300 24
+ div.b 0 24 300 24
+ div.c 0 48 300 24
+ div.d 0 72 300 24
+ div.e -
+ div.f 0 96 300 24
+ div.g 0 120 300 24
+:
+1x fff
+4x 000*4
+1x -*4
+4x 000*4
+1x -*4
+3x 000*4
+2x -*4
+3x 000*4
+1x -*4
+4x 000*8
+1x fff
+4x 000*4
+# 400 2x
+div.page 0 0 300 144
+ div.a 0 0 300 24
+ div.b 0 24 300 24
+ div.c 0 48 300 24
+ div.d 0 72 300 24
+ div.e -
+ div.f 0 96 300 24
+ div.g 0 120 300 24
+:
+1x fff
+4x 000*4
+1x fff
+4x 000*4
+1x -*4
+3x 000*4
+1x -*4
+4x 000*4
+1x fff
+4x 000*8
+1x fff
+4x 000*4

@@ -173,7 +173,7 @@ impl Styles {
                 Gate::Container(container) => {
                     let names = around.containers.iter().map(|held| 1 + held.names.len());
                     element.spend(container.cost + names.sum::<usize>());
-                    container.holds(around.containers)
+                    container.holds(around)
                 }
             };
             element.spend(rule.terms.gates.len() + rule.declarations.len());
@@ -183,7 +183,7 @@ impl Styles {
                 found.extend(rule.declarations.iter().map(|declaration| Match {
                     important: declaration.important,
                     origin,
-                    layer: around.layers[rule.terms.layer],
+                    layer: around.open.layers[rule.terms.layer],
                     specificity,
                     declaration: declaration.clone(),
                 }));

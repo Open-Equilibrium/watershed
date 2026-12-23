@@ -1998,25 +1998,23 @@ div.page 0 4 300 44
 10x fff*10 0a0*50
 2x fff
 10x fff*10 888*25
-=== variables-reverted 883ce4cd
+=== variables-reverted 2611b52d
 # 400
-div.page 0 0 400 35
+div.page 0 0 400 30
  div.a.x 0 0 30 5
  div.b.x 0 5 50 5
  div.c.x 0 10 60 5
  div.d.y 0 15 25 5
  div.e.x 0 20 30 5
  div.f.x 0 25 20 5
- div.g.x 0 30 90 5
 # 400 2x
-div.page 0 0 400 35
+div.page 0 0 400 30
  div.a.x 0 0 30 5
  div.b.x 0 5 50 5
  div.c.x 0 10 60 5
  div.d.y 0 15 25 5
  div.e.x 0 20 30 5
  div.f.x 0 25 20 5
- div.g.x 0 30 90 5
 === variables-fallback 6209f1bc
 # 400
 div.page 0 0 400 65

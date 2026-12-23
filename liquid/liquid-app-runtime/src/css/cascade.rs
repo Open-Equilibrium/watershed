@@ -98,7 +98,7 @@ impl Surroundings {
 pub struct Around<'a> {
     pub screen: Screen,
     pub containers: &'a [Held],
-    pub layers: &'a [u32],
+    pub open: &'a Open<'a>,
 }
 
 pub struct Pass<'s, 't> {
@@ -514,6 +514,10 @@ impl Pass<'_, '_> {
             return Ok(None);
         }
         let computed = self.styled(index, Some(which), parent)?;
+        let written = computed.values.get("content").is_some_and(Json::is_array);
+        if !written || computed.word("display") == "none" || self.counting.hidden > 0 {
+            return Ok(None);
+        }
         self.counting.count(&computed.values, None, None);
         let Some(text) = self.words(index, &computed)? else {
             return Ok(None);
@@ -546,7 +550,7 @@ impl Pass<'_, '_> {
         let around = Around {
             screen: self.screen,
             containers: &self.containers,
-            layers: &self.open.layers,
+            open: &self.open,
         };
         let found = || {
             self.styles

@@ -1,6 +1,9 @@
+use super::cascade::Around;
 use super::condition::Condition;
 use super::media::{Feature, Measure, Screen, sized};
+use super::open::Open;
 use super::tokens::{Token, cost, print, split, trimmed, words};
+use super::value::Context;
 use super::variables::Variables;
 use std::rc::Rc;
 
@@ -53,7 +56,7 @@ impl Container {
         (across, down)
     }
 
-    pub fn holds(&self, around: &[Held]) -> bool {
+    pub fn holds(&self, around: &Around) -> bool {
         let (across, down) = self.needs();
         let fits = |held: &&Held| {
             let named = self
@@ -62,7 +65,7 @@ impl Container {
                 .is_none_or(|name| held.names.contains(name));
             named && (!across || held.sides.0) && (!down || held.sides.1)
         };
-        let Some(held) = around.iter().rev().find(fits) else {
+        let Some(held) = around.containers.iter().rev().find(fits) else {
             return false;
         };
         let screen = Screen {
@@ -76,12 +79,19 @@ impl Container {
         };
         self.condition.holds(&|query| match query {
             Query::Size(feature) => feature.holds(screen),
-            Query::Style(name, wanted) => same(&held.variables, name, wanted.as_deref()),
+            Query::Style(name, wanted) => {
+                same(&held.variables, name, wanted.as_deref(), around.open)
+            }
         })
     }
 }
 
-pub fn same(variables: &Variables, name: &str, wanted: Option<&[Token]>) -> bool {
+pub fn same(variables: &Variables, name: &str, wanted: Option<&[Token]>, open: &Open) -> bool {
+    let known = open.registered.get(name);
+    let known = known.zip(wanted);
+    let known =
+        known.and_then(|(known, wanted)| known.computed(trimmed(wanted), &Context::default()));
+    let wanted = known.as_deref().or(wanted);
     match (variables.get(name), wanted) {
         (held, None) => held.is_some(),
         (Some(held), Some(wanted)) => trimmed(held) == trimmed(wanted),
