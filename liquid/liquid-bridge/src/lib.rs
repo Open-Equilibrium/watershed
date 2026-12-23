@@ -21,6 +21,7 @@ mod keys;
 mod message;
 mod mirror;
 mod opening;
+mod render;
 mod replica_store;
 mod screen;
 mod state;
@@ -28,6 +29,8 @@ mod stream;
 mod subscriptions;
 mod threads;
 mod tidy;
+
+pub use liquid_app_layout;
 
 #[cfg(test)]
 mod tests;

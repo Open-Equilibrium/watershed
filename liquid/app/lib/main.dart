@@ -13,6 +13,7 @@ import 'src/browser/browser_history.dart';
 import 'src/browser/browser_profiles.dart';
 import 'src/whiteboard/board_controller.dart';
 import 'src/workspace/moved_rows_notice.dart';
+import 'src/workspace/render/render_app.dart';
 import 'src/workspace/workspaces.dart';
 import 'src/agent_hosts/agent_hosts.dart';
 import 'src/app.dart';
@@ -35,7 +36,8 @@ import 'src/shortcuts/key_log.dart';
 import 'src/shortcuts/shortcut_store.dart';
 import 'src/theme/glass.dart';
 
-Future<void> main() async {
+Future<void> main(List<String> args) async {
+  if (args.contains(renderFlag)) return renderApp();
   WidgetsFlutterBinding.ensureInitialized();
   logKeysIfAsked(Platform.environment);
   unawaited(watchAccessibility());

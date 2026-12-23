@@ -1,14 +1,19 @@
 use crate::{
-    AppError, AppErrorKind, BUILD_CACHE_BYTES, Confinement,
+    AppError, AppErrorKind, BUILD_CACHE_BYTES, Confinement, MAX_WORKER_RESPONSE_BYTES,
+    WORKER_MEMORY_LIMIT_BYTES,
     bridge::Channel,
     cache::BuildCache,
     database::DATABASE_FLAG,
     database_worker,
     engine::Engine,
-    error::worker,
-    protocol::{Request, Response},
+    error::{limit, worker},
+    font,
+    font_check::FONT_FLAG,
+    look::Look,
+    memory,
+    protocol::{Request, Response, frame},
     transform::{self, Modules},
-    tree,
+    view::View,
 };
 use serde_json::Value;
 use std::{
@@ -62,10 +67,14 @@ pub fn worker_main(args: impl IntoIterator<Item = String>) -> ExitCode {
         return ExitCode::from(2);
     }
     let served = match args.next().as_deref() {
+        Some(FONT_FLAG) => font::serve(&mut io::stdin().lock(), &mut io::stdout().lock()),
         Some(DATABASE_FLAG) => {
             database_worker::serve(&mut io::stdin().lock(), &mut io::stdout().lock())
         }
-        _ => serve(io::stdin().lock(), io::stdout().lock()),
+        _ => {
+            memory::cap(WORKER_MEMORY_LIMIT_BYTES, Some(last_words()));
+            serve(io::stdin().lock(), io::stdout().lock())
+        }
     };
     match served {
         Ok(()) => ExitCode::SUCCESS,
@@ -76,10 +85,24 @@ pub fn worker_main(args: impl IntoIterator<Item = String>) -> ExitCode {
     }
 }
 
+fn last_words() -> Vec<u8> {
+    let error = limit(format!(
+        "the App takes more than {} MB of memory to build or draw; use fewer elements, shorter styles or smaller files",
+        WORKER_MEMORY_LIMIT_BYTES / 1024 / 1024
+    ));
+    frame(&Response::Ended(error), MAX_WORKER_RESPONSE_BYTES).unwrap_or_default()
+}
+
+struct App {
+    modules: Rc<Modules>,
+    entry: String,
+    look: Rc<Look>,
+}
+
 struct Session {
     cache: BuildCache,
-    app: Option<(Rc<Modules>, String)>,
-    views: BTreeMap<u64, Engine>,
+    app: Option<App>,
+    views: BTreeMap<u64, Result<View, AppError>>,
     channel: Rc<RefCell<Channel>>,
 }
 
@@ -89,7 +112,7 @@ impl Session {
         self.channel.borrow_mut().begin_call();
         let outcome = match request {
             Request::Load { entry, files } => match self.load(entry, &files) {
-                Ok(declaration) => return Response::Loaded { declaration },
+                Ok((declaration, notes)) => return Response::Loaded { declaration, notes },
                 Err(error) => Err(error),
             },
             Request::Call { export, args } => {
@@ -98,12 +121,9 @@ impl Session {
                     .and_then(|mut engine| engine.call(&export, &args));
                 self.channel.borrow_mut().failure().map_or(outcome, Err)
             }
-            Request::OpenView { view } => self.engine(Some(UI_ENTRY)).and_then(|mut engine| {
-                let tree = checked(engine.view("mount", Value::Null))?;
-                self.views.insert(view, engine);
-                Ok(tree)
-            }),
+            Request::OpenView { view } => self.open(view),
             Request::Render { view, method, args } => self.render(view, &method, args),
+            Request::Review { view, files } => self.held(view).and_then(|held| held.review(&files)),
             Request::CloseView { view } => {
                 self.views.remove(&view);
                 Ok(Value::Null)
@@ -123,37 +143,63 @@ impl Session {
         }
     }
 
-    fn load(&mut self, entry: String, files: &BTreeMap<String, String>) -> Result<Value, AppError> {
+    fn load(
+        &mut self,
+        entry: String,
+        files: &BTreeMap<String, String>,
+    ) -> Result<(Value, Vec<String>), AppError> {
         let modules = transform::link(files, |name, source| self.cache.build(name, source))?;
+        let look = Rc::new(Look::new(files, &modules, UI_ENTRY)?);
         let modules = Rc::new(modules);
         let declaration = Engine::new(modules.clone(), &entry, self.channel.clone())?.declaration;
+        let notes = look.notes().to_vec();
         self.views.clear();
-        self.app = Some((modules, entry));
-        Ok(declaration)
+        self.app = Some(App {
+            modules,
+            entry,
+            look,
+        });
+        Ok((declaration, notes))
     }
 
     fn engine(&self, entry: Option<&str>) -> Result<Engine, AppError> {
-        let (modules, loaded) = self
+        let app = self
             .app
             .as_ref()
             .ok_or_else(|| worker("no App is loaded"))?;
-        let entry = entry.unwrap_or(loaded);
-        Engine::new(modules.clone(), entry, self.channel.clone())
+        let entry = entry.unwrap_or(&app.entry);
+        Engine::new(app.modules.clone(), entry, self.channel.clone())
+    }
+
+    fn open(&mut self, view: u64) -> Result<Value, AppError> {
+        let look = self.app.as_ref().map(|app| app.look.clone());
+        let opened = self
+            .engine(Some(UI_ENTRY))
+            .and_then(|engine| View::open(engine, look.unwrap_or_default()));
+        let (held, outcome) = match opened {
+            Ok((opened, tree)) => (Ok(opened), Ok(tree)),
+            Err(error) => (Err(error.clone()), Err(error)),
+        };
+        self.views.insert(view, held);
+        outcome
+    }
+
+    fn held(&mut self, view: u64) -> Result<&mut View, AppError> {
+        let held = self.views.get_mut(&view);
+        let held = held.ok_or_else(|| worker("the App view is not open"))?;
+        held.as_mut().map_err(|first| first.clone())
     }
 
     fn render(&mut self, view: u64, method: &str, args: Value) -> Result<Value, AppError> {
-        let mut engine = self
-            .views
-            .remove(&view)
-            .ok_or_else(|| worker("the App view is not open"))?;
-        let outcome = checked(engine.view(method, args));
-        if !matches!(&outcome, Err(error) if error.kind() == AppErrorKind::Limit) {
-            self.views.insert(view, engine);
+        let held = self.views.get_mut(&view);
+        let held = held.ok_or_else(|| worker("the App view is not open"))?;
+        let open = held.as_mut().map_err(|first| first.clone())?;
+        let outcome = open.render(method, args);
+        if let Err(error) = &outcome
+            && error.kind() == AppErrorKind::Limit
+        {
+            *held = Err(error.clone());
         }
         outcome
     }
-}
-
-fn checked(tree: Result<Value, AppError>) -> Result<Value, AppError> {
-    tree.and_then(|tree| tree::check(&tree).map(|()| tree))
 }
