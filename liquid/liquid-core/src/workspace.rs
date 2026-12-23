@@ -13,6 +13,7 @@ use crate::model::{self, AREAS, NAME, OWNER, PAGES, TABLES};
 use crate::order::Order;
 use crate::review::Reviewed;
 use crate::store::{Store, Write};
+use crate::typing::Typing;
 use crate::{
     Action, ActionId, Actor, AreaId, BlockId, Changed, Created, Document, Error, INDEX_VERSION,
     IndexWrite, Operation, Origin, PageId, Permission, PersonId, RowId, SourceId, database,
@@ -51,6 +52,7 @@ pub struct Workspace<S: Store> {
     pub(crate) row_pages: HashMap<PageId, (BlockId, RowId)>,
     pub(crate) told: HashSet<ActionId>,
     pub(crate) pending: Vec<Write>,
+    pub(crate) typing: Option<Typing>,
     pub(crate) reviewed: Reviewed,
     resting_bytes: usize,
     pub(crate) uses: u64,
@@ -84,7 +86,7 @@ impl Loaded {
         }
     }
 
-    fn rests(&self) -> bool {
+    pub(crate) fn rests(&self) -> bool {
         self.chunks > 0 && self.begun.is_none() && self.doc.pending_ops() == 0
     }
 
@@ -213,6 +215,7 @@ impl<S: Store> Workspace<S> {
             changes: Vec::new(),
             heads: Vec::new(),
             at: 0,
+            began: None,
             approver: None,
             quiet: false,
         };
@@ -244,6 +247,7 @@ impl<S: Store> Workspace<S> {
             row_pages: HashMap::new(),
             told: HashSet::new(),
             pending: Vec::new(),
+            typing: None,
             reviewed: Reviewed::default(),
             resting_bytes: RESTING_BYTES,
             uses: 0,
@@ -256,6 +260,7 @@ impl<S: Store> Workspace<S> {
         let owner = model::string(this.doc(&Document::Workspace)?, &ROOT, OWNER)
             .ok_or_else(|| Error::Document("the Workspace document names no owner".into()))?;
         this.owner = PersonId::new(owner);
+        this.resume_typing().ok();
         this.scanning(|w| {
             w.migrate_links().ok();
             w.migrate_sets().ok();
@@ -292,6 +297,7 @@ impl<S: Store> Workspace<S> {
 
     pub fn replace_store(&mut self, store: S) -> S {
         self.docs.clear();
+        self.typing = None;
         self.joined.clear();
         self.reviewed = Reviewed::default();
         std::mem::replace(&mut self.store, store)
@@ -382,9 +388,12 @@ impl<S: Store> Workspace<S> {
     }
 
     fn unkept(&self, mut keep: impl FnMut(&Document) -> bool) -> Vec<Document> {
+        let typed = self.typing.as_ref().map(|open| &open.page);
         let (kept, mut others): (Vec<&Document>, Vec<&Document>) =
             self.docs.keys().partition(|document| {
-                matches!(document, Document::Workspace | Document::Area(_)) || keep(document)
+                matches!(document, Document::Workspace | Document::Area(_))
+                    || matches!(document, Document::Page(page) if Some(page) == typed)
+                    || keep(document)
             });
         let kept: HashSet<&BlockId> = kept.into_iter().filter_map(table_of).collect();
         if !kept.is_empty()

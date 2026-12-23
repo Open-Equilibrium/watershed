@@ -46,6 +46,7 @@ pub enum KeptKind {
     Start,
     Assigned,
     Armed,
+    Typing,
 }
 
 impl KeptKind {
@@ -54,6 +55,7 @@ impl KeptKind {
             Self::Start => "start",
             Self::Assigned => "assigned",
             Self::Armed => "armed",
+            Self::Typing => "typing",
         }
     }
 
@@ -68,6 +70,11 @@ impl KeptKind {
                 kinds: &[Self::Armed],
                 most: MAX_ARMED,
                 of: "Automations that start agents",
+            },
+            Self::Typing => Room {
+                kinds: &[Self::Typing],
+                most: 1,
+                of: "text in typing",
             },
         }
     }

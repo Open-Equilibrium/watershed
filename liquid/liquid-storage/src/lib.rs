@@ -16,7 +16,7 @@ mod search;
 use records::{Changing, Records, index_documents, newest_first, pack_next, seq_of};
 use search::write_index;
 
-const VERSION: i64 = 7;
+const VERSION: i64 = 8;
 
 const MIGRATIONS: [&str; VERSION as usize] = [
     "CREATE TABLE chunks (seq INTEGER PRIMARY KEY, document TEXT NOT NULL, bytes BLOB NOT NULL);
@@ -34,6 +34,7 @@ const MIGRATIONS: [&str; VERSION as usize] = [
                                                 PRIMARY KEY (target, seq)) WITHOUT ROWID;
      CREATE INDEX IF NOT EXISTS action_targets_by_seq ON action_targets (seq);",
     records::SCHEMA,
+    "",
 ];
 
 const DEVICE: &str = "

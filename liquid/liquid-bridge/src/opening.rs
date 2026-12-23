@@ -198,6 +198,7 @@ impl LiquidWorkspace {
         workspace.set_app_runtime_source(runtime);
         let opened = Self::around(Inner::new(workspace, Some(lock)), false);
         crate::tidy::start(&opened.inner).ok();
+        crate::typing::start(&opened.inner).ok();
         Ok(opened)
     }
 

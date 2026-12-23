@@ -82,6 +82,7 @@ mod start;
 mod table_index;
 mod table_reads;
 mod tidy;
+mod typing;
 mod wander;
 
 #[derive(Default)]
@@ -89,6 +90,7 @@ struct Flaky {
     inner: MemoryStore,
     failing: bool,
     writes_left: Option<usize>,
+    failing_once: bool,
     index_failing: bool,
     indexed_failing: bool,
     history_failing: bool,
@@ -100,10 +102,14 @@ struct Flaky {
     actions_read: usize,
     actions_found: Vec<ActionId>,
     chunk_reads: usize,
+    migrated: usize,
 }
 
 impl Flaky {
     fn write(&mut self) -> Result<(), Error> {
+        if std::mem::take(&mut self.failing_once) {
+            return Err(Error::Storage("disk busy".into()));
+        }
         match &mut self.writes_left {
             Some(0) => Err(Error::Storage("disk full".into())),
             Some(left) => {
@@ -141,6 +147,7 @@ impl Store for Flaky {
 
     fn migrate(&mut self, writes: &[crate::Write]) -> Result<(), Error> {
         self.write()?;
+        self.migrated += 1;
         self.inner.migrate(writes)
     }
 
@@ -2846,8 +2853,8 @@ fn an_unknown_block_keeps_its_kind_name_through_copies_templates_duplication_res
     );
 }
 
-fn apply_as(
-    workspace: &mut Workspace<MemoryStore>,
+fn apply_as<S: Store>(
+    workspace: &mut Workspace<S>,
     actor: &Actor,
     mutation: Mutation,
 ) -> Result<(), Error> {

@@ -103,6 +103,7 @@ impl Twins {
             changes: documents.into_iter().map(|one| (one, hash)).collect(),
             heads: Vec::new(),
             at: 7,
+            began: None,
             approver: None,
             quiet: false,
         }

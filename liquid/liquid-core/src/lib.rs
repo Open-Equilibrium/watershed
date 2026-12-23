@@ -81,6 +81,7 @@ mod tab;
 mod text_diff;
 mod tidy;
 mod total;
+mod typing;
 mod workspace;
 mod workspace_commit;
 pub use agent::{LIQUID_AI, OTHER_AGENTS, sensitive_kind};

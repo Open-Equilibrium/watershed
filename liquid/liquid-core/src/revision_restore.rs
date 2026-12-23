@@ -157,7 +157,7 @@ impl<S: Store> Workspace<S> {
                 }
                 let gap = newer
                     .as_ref()
-                    .is_some_and(|newer| newer.at - action.at >= SAVE_POINT_GAP_MS);
+                    .is_some_and(|newer| newer.started() - action.at >= SAVE_POINT_GAP_MS);
                 let boundary = newer
                     .as_ref()
                     .is_none_or(|newer| gap || newer.actor != action.actor);
@@ -460,6 +460,7 @@ impl<S: Store> Workspace<S> {
             changes: Vec::new(),
             heads: Vec::new(),
             at: 0,
+            began: None,
             approver: None,
             quiet: false,
         };

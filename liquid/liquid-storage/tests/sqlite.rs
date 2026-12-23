@@ -268,6 +268,38 @@ fn both_stores_refuse_to_keep_more_than_the_limit_and_drop_nothing() {
 }
 
 #[test]
+fn text_typed_before_a_crash_is_one_action_after_it_and_an_older_liquid_stays_out() {
+    let mut db = create(&path());
+    let p = page(&mut db);
+    let b = section(&mut db, &p);
+    let mut typed = Vec::new();
+    for (n, key) in ["a", "b", "🙂", "c"].into_iter().enumerate() {
+        let at = [1, 2, 3, 5][n];
+        let request = Request {
+            actor: owner(),
+            origin: Origin::Ui,
+            mutation: edit(&p, &b, at, 0, key),
+        };
+        typed.push(db.type_into(request).unwrap().action);
+    }
+    let before = db.history(None, 100);
+    drop(db);
+    let version: i64 = keyed()
+        .query_row("PRAGMA user_version", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(version, 8, "an older Liquid would overwrite the draft");
+    let mut db = reopen();
+    assert_eq!(db.section(&p, &b).unwrap().unwrap()[0].text(), "ab🙂c");
+    let now = db.history(None, 100).unwrap();
+    assert_eq!(now[0].id, typed[3]);
+    assert!(now[1..].iter().all(|one| !typed[3..].contains(&one.id)));
+    assert!(now.len() > before.unwrap().len());
+    drop(db);
+    assert_eq!(store().kept(KeptKind::Typing, "section").unwrap(), None);
+    assert_eq!(reopen().history(None, 100).unwrap(), now);
+}
+
+#[test]
 fn upgrades_deduplicate_parts_and_reclaim_unfinished_uploads() {
     drop(store());
     keyed().execute_batch("DROP TABLE parts; DROP TABLE attachments; DROP TABLE action_documents; DROP TABLE reviews; PRAGMA user_version=1").unwrap();

@@ -140,10 +140,18 @@ pub struct Action {
     pub heads: Vec<(Document, Vec<ChangeHash>)>,
     #[serde(default)]
     pub at: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub began: Option<i64>,
     #[serde(default)]
     pub approver: Option<Actor>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub quiet: bool,
+}
+
+impl Action {
+    pub(crate) fn started(&self) -> i64 {
+        self.began.unwrap_or(self.at)
+    }
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]

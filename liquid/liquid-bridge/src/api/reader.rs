@@ -10,7 +10,7 @@ use super::workspace::{BridgePage, MAX_WINDOW};
 use crate::given::given;
 use crate::message::message;
 use crate::mirror::Mirror;
-use crate::state::{Inner, locked, state_of};
+use crate::state::{Inner, locked, open_state};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct BridgePart {
@@ -49,7 +49,11 @@ impl BridgeReader {
     pub fn read(&self) -> Result<BridgePart, String> {
         let shared = self.inner.upgrade().ok_or("the Workspace is closed")?;
         let mut given = locked(&self.given);
-        let mut inner = state_of(&shared)?;
+        let mut inner = open_state(&shared)?;
+        let typing = inner.workspace.typing_rests_in().is_some();
+        if !(typing && matches!(*given, Given::Section(..))) {
+            inner.finish_typing()?;
+        }
         let changes = inner.subscriptions.changes();
         let workspace = &mut inner.workspace;
         let read = match &mut *given {

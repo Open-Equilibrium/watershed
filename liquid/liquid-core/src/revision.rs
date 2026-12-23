@@ -127,7 +127,7 @@ pub(crate) fn together(newer: &Action, older: &Action) -> bool {
     newer.actor == older.actor
         && typing(newer).is_some()
         && typing(newer) == typing(older)
-        && newer.at - older.at <= TYPING_PAUSE_MS
+        && newer.started() - older.at <= TYPING_PAUSE_MS
 }
 
 fn undone(newest_first: &[Action]) -> HashSet<ActionId> {

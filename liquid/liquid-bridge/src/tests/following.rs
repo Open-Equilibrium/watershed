@@ -84,6 +84,7 @@ fn a_page_nothing_follows_leaves_memory_after_each_call() {
         .apply(typed(&space.page, &space.block, 1, "x"))
         .unwrap();
     let loaded = || space.is_loaded(&space.page_id());
+    space.find(query!(Areas));
     assert!(!loaded(), "after a write");
     let views = BridgeResource {
         page: Some(space.page.clone()),

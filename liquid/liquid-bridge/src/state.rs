@@ -31,6 +31,7 @@ pub(crate) struct Inner {
     pub(crate) threads: Vec<JoinHandle<()>>,
     pub(crate) view_owner: HashMap<i64, BlockId>,
     pub(crate) tidy: Option<Waker>,
+    pub(crate) typing: Option<Waker>,
     _lock: Option<SessionLock>,
 }
 
@@ -44,12 +45,21 @@ impl Inner {
             threads: Vec::new(),
             view_owner: HashMap::new(),
             tidy: None,
+            typing: None,
             _lock: lock,
         }
     }
 
     pub(crate) fn owner(&self) -> Actor {
         Actor::Person(self.workspace.owner().clone())
+    }
+
+    pub(crate) fn finish_typing(&mut self) -> Result<(), String> {
+        let changed = self.workspace.finish_typing().map_err(message)?;
+        if !changed.is_empty() {
+            self.notify(&changed);
+        }
+        Ok(())
     }
 
     pub(crate) fn owner_call(&self) -> AppCall {
@@ -104,6 +114,12 @@ pub(crate) fn locked<T>(shared: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 pub(crate) fn state_of(shared: &Arc<Mutex<Inner>>) -> Result<State<'_>, String> {
+    let mut state = open_state(shared)?;
+    state.finish_typing()?;
+    Ok(state)
+}
+
+pub(crate) fn open_state(shared: &Arc<Mutex<Inner>>) -> Result<State<'_>, String> {
     let guard = shared.lock().map_err(|_| STOPPED.to_string())?;
     Ok(State {
         guard: Some(guard),
@@ -220,13 +236,24 @@ impl LiquidWorkspace {
     }
 
     pub(crate) fn mutate(&self, mutation: Mutation) -> Result<Applied, Error> {
-        self.change(|workspace, owner| {
-            workspace.apply(Request {
-                actor: owner.clone(),
-                origin: Origin::Ui,
-                mutation,
-            })
-        })
+        if self.read_only {
+            return Err(Error::Refused(READ_ONLY.into()));
+        }
+        let mut inner = open_state(&self.inner).map_err(Error::Storage)?;
+        let resting = inner.workspace.typing_rests_in().is_none();
+        let request = Request {
+            actor: inner.owner(),
+            origin: Origin::Ui,
+            mutation,
+        };
+        let applied = inner.workspace.type_into(request);
+        if resting
+            && inner.workspace.typing_rests_in().is_some()
+            && let Some(waker) = &inner.typing
+        {
+            let _ = waker.send(());
+        }
+        inner.settle(applied)
     }
 
     pub(crate) fn apply_as(
@@ -255,6 +282,7 @@ impl Drop for LiquidWorkspace {
         let views = {
             let mut inner = locked(&self.inner);
             inner.tidy = None;
+            inner.typing = None;
             inner.take_views()
         };
         for view in &views {
@@ -273,6 +301,7 @@ impl Drop for LiquidWorkspace {
             }
         }
         let mut inner = locked(&self.inner);
+        let _ = inner.finish_typing();
         drop(inner.workspace.replace_store(Replica::Closed));
     }
 }
