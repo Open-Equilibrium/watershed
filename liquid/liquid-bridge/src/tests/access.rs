@@ -14,6 +14,7 @@ use crate::api::workspace::{
 
 const READ: BridgeAllows = BridgeAllows {
     read: true,
+    comment: false,
     propose: false,
     apply: false,
     approve: false,
@@ -83,11 +84,12 @@ fn a_role_keeps_its_grants_and_protection_refuses_the_run_of_an_automation() {
         [
             Some(BridgeTemplate::CanManage),
             Some(BridgeTemplate::CanEdit),
+            Some(BridgeTemplate::CanComment),
             Some(BridgeTemplate::CanView),
             None
         ]
     );
-    assert_eq!(roles[3].setup, given);
+    assert_eq!(roles[4].setup, given);
     let writes = vec![grant(BridgeTargetKind::Source, &source, EDIT)];
     let writes = mutation!(SetRole, role = &editor, role_setup = setup(vec![], writes));
     let refused = space.apply(writes).unwrap_err();
@@ -107,7 +109,7 @@ fn a_role_keeps_its_grants_and_protection_refuses_the_run_of_an_automation() {
         role = &editor
     ));
     assert_eq!(space.find(query!(Automations)).automations[0].role, editor);
-    let allows = || space.find(query!(Allows, block = &table)).allows.remove(3);
+    let allows = || space.find(query!(Allows, block = &table)).allows.remove(4);
     assert_eq!((allows().role, allows().allows), (editor.clone(), EDIT));
     let kept = || vec![editor.clone()];
     space.make(mutation!(ProtectTable, block = &table));

@@ -190,6 +190,7 @@ impl Mirror<BridgeApplied> for Applied {
             line: None,
             automation: None,
             role: None,
+            comment: None,
             ran: self.ran.mirror(),
         };
         match self.created {
@@ -209,6 +210,7 @@ impl Mirror<BridgeApplied> for Applied {
             Some(Created::Line(line)) => answer.line = Some(line.mirror()),
             Some(Created::Automation(automation)) => answer.automation = Some(automation.mirror()),
             Some(Created::Role(role)) => answer.role = Some(role.mirror()),
+            Some(Created::Comment(comment)) => answer.comment = Some(comment.mirror()),
             Some(Created::Elements(elements)) => answer.elements = elements.mirror(),
             Some(
                 Created::Source(_)

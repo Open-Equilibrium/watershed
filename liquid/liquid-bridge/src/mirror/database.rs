@@ -50,7 +50,7 @@ mirrors! {
             })
             .collect(),
         table: None,
-        id, computed, page,
+        id, computed, page, comments,
     }
     (group: JoinedGroup) -> BridgeGroup { value, count, totals, rows }
     (tab: Tab) -> BridgeTab {

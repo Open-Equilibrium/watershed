@@ -212,6 +212,10 @@ impl BridgeMutation {
             UnprotectPage { page }
             ProtectSource { source, roles: roles()? }
             UnprotectSource { source }
+            AddComment { page, text, answers = comment, id }
+            EditComment { page, comment, text }
+            ResolveComment { page, comment, resolved: self.on }
+            DeleteComment { page, comment }
         }))
     }
 }

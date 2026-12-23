@@ -191,6 +191,8 @@ pub struct BridgeRow {
     pub computed: Vec<BridgeComputed>,
     #[frb(default = false)]
     pub page: bool,
+    #[frb(default = 0)]
+    pub comments: i64,
     pub table: Option<String>,
 }
 

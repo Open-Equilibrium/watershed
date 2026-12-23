@@ -109,6 +109,10 @@ impl Inner {
     pub(crate) fn notify(&mut self, changed: &[Changed]) {
         for change in changed {
             self.subscriptions.notify(BridgeResource::of(change));
+            if let Changed::Comments(_, Some(table)) = change {
+                let table = Changed::Table(table.clone());
+                self.subscriptions.notify(BridgeResource::of(&table));
+            }
             if let Changed::Block(_, block) | Changed::App(block) = change
                 && let Some(view) = self.views.get(block)
             {
@@ -220,7 +224,7 @@ impl Inner {
         let subscriptions = &self.subscriptions;
         let views = &self.views;
         self.workspace.retain_loaded(|document| match document {
-            Document::Page(page) => subscriptions.follows(page),
+            Document::Page(page) | Document::Comments(page) => subscriptions.follows(page),
             Document::Table(table) => subscriptions.follows_table(table),
             Document::App(block) => subscriptions.follows_app(block) || views.contains_key(block),
             _ => true,

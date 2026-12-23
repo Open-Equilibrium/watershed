@@ -3,6 +3,7 @@ use flutter_rust_bridge::frb;
 use super::automation::{BridgeAutomationSetup, BridgeRan, BridgeWorkspaceAutomation};
 use super::calculation::{BridgeLine, BridgeLineSetup};
 use super::chart::{BridgeChart, BridgeChartSetup};
+use super::comment::BridgeComments;
 use super::conversation::{BridgeConversation, BridgeConversationThread};
 use super::database::{
     BridgeCell, BridgeComputed, BridgeDatabase, BridgeFieldCell, BridgeFieldKind, BridgeFieldTotal,
@@ -140,6 +141,10 @@ pub enum BridgeMutationKind {
     DiscardAppDraft,
     ApplyAppDraft,
     RestoreAppVersion,
+    AddComment,
+    EditComment,
+    ResolveComment,
+    DeleteComment,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -219,6 +224,7 @@ pub struct BridgeMutation {
     pub after_table: Option<String>,
     pub cells: Vec<BridgeFieldCell>,
     pub prefix: Option<String>,
+    pub comment: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -236,6 +242,7 @@ pub struct BridgeApplied {
     pub line: Option<String>,
     pub automation: Option<String>,
     pub role: Option<String>,
+    pub comment: Option<String>,
     pub ran: Vec<BridgeRan>,
 }
 
@@ -275,6 +282,7 @@ pub enum BridgeQueryKind {
     AgentGrants,
     IdAtEnd,
     IdOffer,
+    Comments,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -502,6 +510,7 @@ pub enum BridgeFound {
     Source,
     Row,
     Media,
+    Comment,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -510,6 +519,7 @@ pub struct BridgeHit {
     pub id: String,
     pub page: Option<String>,
     pub row_page: Option<BridgeRowPage>,
+    pub author: Option<BridgeActor>,
     pub text: String,
     pub shown_id: Option<String>,
 }
@@ -579,6 +589,7 @@ pub struct BridgeAnswer {
     pub agent_roles: Vec<BridgeAgentRole>,
     pub agent_grants: Vec<BridgeAgentGrant>,
     pub id_offer: Option<BridgeIdOffer>,
+    pub comments: Option<BridgeComments>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -598,6 +609,7 @@ pub enum BridgeResourceKind {
     Proposals,
     Reviews,
     Capabilities,
+    Comments,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
