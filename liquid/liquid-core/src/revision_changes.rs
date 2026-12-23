@@ -447,13 +447,24 @@ impl<S: Store> Workspace<S> {
             Operation::Revert { .. } | Operation::Run { .. } | Operation::App { .. } => {}
             _ => return Ok(false),
         }
-        let title = [PAGES, page.as_str(), TITLE];
         for (document, hash) in &action.changes {
-            if matches!(document, Document::Area(_))
-                && written_paths(self.doc(document)?, hash)
-                    .iter()
-                    .any(|path| path.iter().eq(title.iter()))
-            {
+            if !matches!(document, Document::Area(_)) {
+                continue;
+            }
+            let doc = self.doc(document)?;
+            let Some(entry) = object(doc, &[PAGES, page.as_str()]) else {
+                continue;
+            };
+            let Some(change) = doc.get_change_meta_by_hash(hash) else {
+                continue;
+            };
+            let deps = change.deps.to_vec();
+            let title = |heads: &[ChangeHash]| {
+                let found = doc.get_at(&entry, TITLE, heads).ok().flatten();
+                found.and_then(|(title, _)| title.to_str().map(str::to_string))
+            };
+            let (before, after) = (title(&deps), title(&[*hash]));
+            if before.is_some() && after.is_some() && before != after {
                 return Ok(true);
             }
         }
