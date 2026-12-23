@@ -70,6 +70,17 @@ final class const ThreadPanelTab(
   String get id => 'thread/$thread';
 }
 
+final class const LinkedThreadPanelTab(
+  final String environment,
+  final String thread,
+) extends PanelTab {
+  @override
+  PanelKind get kind => .sideChat;
+
+  @override
+  String get id => 'linked/$environment/$thread';
+}
+
 final class const TerminalPanelTab(
   final String first,
   final List<String> terminals,
@@ -191,7 +202,7 @@ class PanelTabs() extends ChangeNotifier {
     shown: _shown,
   );
 
-  void close(Iterable<String> ids) {
+  void close(Iterable<String> ids, {String? next}) {
     final closing = ids.toSet();
     final rest = [
       for (final tab in _all)
@@ -204,7 +215,11 @@ class PanelTabs() extends ChangeNotifier {
           .takeWhile((tab) => tab.id != active)
           .where((tab) => !closing.contains(tab.id))
           .length;
-      active = rest.isEmpty ? null : rest[math.min(before, rest.length - 1)].id;
+      active = rest.any((tab) => tab.id == next)
+          ? next
+          : rest.isEmpty
+          ? null
+          : rest[math.min(before, rest.length - 1)].id;
     }
     _set(all: rest, active: active, shown: _shown && rest.isNotEmpty);
   }
@@ -268,12 +283,5 @@ class PanelTabs() extends ChangeNotifier {
     return 'term-$number';
   }
 
-  String unseenTerminal() {
-    final hex = randomHex(16);
-    final uuid = [
-      for (final (from, to) in [(0, 8), (8, 12), (12, 16), (16, 20), (20, 32)])
-        hex.substring(from, to),
-    ].join('-');
-    return '${freeTerminal()}-$uuid';
-  }
+  String unseenTerminal() => '${freeTerminal()}-${randomUuid()}';
 }

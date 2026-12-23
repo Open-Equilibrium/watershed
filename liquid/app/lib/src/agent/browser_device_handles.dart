@@ -14,55 +14,11 @@ const _reach = 4.0;
 const _gripFade = Duration(milliseconds: 150);
 const _stepSettle = Duration(milliseconds: 150);
 
-typedef DeviceRoom = ({double left, double right, double bottom});
-
-const _noRoom = (left: 0.0, right: 0.0, bottom: 0.0);
-
-class DeviceScroll() extends ChangeNotifier {
-  this {
-    vertical.addListener(notifyListeners);
-    horizontal.addListener(notifyListeners);
-  }
-
-  final vertical = ScrollController();
-  final horizontal = ScrollController();
-  DeviceViewport? _roomOf;
-  DeviceRoom _room = _noRoom;
-
-  Offset get offset => Offset(
-    horizontal.hasClients ? horizontal.offset : 0.0,
-    vertical.hasClients ? vertical.offset : 0.0,
-  );
-
-  DeviceRoom roomFor(DeviceViewport? viewport) =>
-      viewport != null && viewport == _roomOf ? _room : _noRoom;
-
-  void place(
-    DeviceViewport viewport, {
-    required DeviceRoom room,
-    required double scroll,
-  }) {
-    _roomOf = viewport;
-    _room = room;
-    notifyListeners();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (horizontal.hasClients) horizontal.jumpTo(scroll);
-    });
-  }
-
-  @override
-  void dispose() {
-    vertical.dispose();
-    horizontal.dispose();
-    super.dispose();
-  }
-}
-
 class const DeviceResizeHandles({
   super.key,
   required final DeviceViewport viewport,
   required final Rect drawn,
-  required final DeviceScroll scroll,
+  required final double scale,
   required final Size area,
   required final ValueChanged<DeviceViewport> onChanged,
 }) extends StatefulWidget {
@@ -71,13 +27,7 @@ class const DeviceResizeHandles({
 }
 
 class _DeviceResizeHandlesState() extends State<DeviceResizeHandles> {
-  ({
-    DeviceResizeEdge edge,
-    Offset from,
-    DeviceViewport start,
-    DeviceRoom room,
-    double scroll,
-  })?
+  ({DeviceResizeEdge edge, Offset from, DeviceViewport start, double scale})?
   _drag;
   DeviceResizeEdge? _hovered;
   DeviceResizeEdge? _focused;
@@ -101,8 +51,7 @@ class _DeviceResizeHandlesState() extends State<DeviceResizeHandles> {
       edge: edge,
       from: details.globalPosition,
       start: widget.viewport,
-      room: widget.scroll.roomFor(widget.viewport),
-      scroll: widget.scroll.offset.dx,
+      scale: widget.scale,
     );
   });
 
@@ -116,52 +65,12 @@ class _DeviceResizeHandlesState() extends State<DeviceResizeHandles> {
       widget.area,
       drag.edge,
       aspectRatio: start.aspectRatio,
+      scale: drag.scale,
     );
-    _resized(
-      drag.edge,
-      start,
+    widget.onChanged(
       size.width == start.width && size.height == start.height
           ? start
           : withSize(start, size.width, size.height),
-      drag.room,
-      drag.scroll,
-    );
-  }
-
-  void _resized(
-    DeviceResizeEdge edge,
-    DeviceViewport start,
-    DeviceViewport next,
-    DeviceRoom room,
-    double scroll,
-  ) {
-    widget.onChanged(next);
-    final grownWidth = (next.width - start.width).toDouble();
-    final grownHeight = (next.height - start.height).toDouble();
-    var left = room.left;
-    var right = room.right;
-    var bottom = room.bottom;
-    var x = scroll;
-    if (start.width > widget.area.width) {
-      if (edge.sx < 0) {
-        final moved = westFollow(
-          slack: room.left,
-          scroll: scroll,
-          inward: -grownWidth,
-        );
-        left = moved.slack;
-        x = moved.scroll;
-      } else if (edge.sx > 0) {
-        right = trailingFollow(room.right, grownWidth);
-      }
-    }
-    if (start.height > widget.area.height && edge.sy > 0) {
-      bottom = trailingFollow(room.bottom, grownHeight);
-    }
-    widget.scroll.place(
-      next,
-      room: (left: left, right: right, bottom: bottom),
-      scroll: x,
     );
   }
 
@@ -188,13 +97,7 @@ class _DeviceResizeHandlesState() extends State<DeviceResizeHandles> {
       aspectRatio: start.aspectRatio,
     );
     if (size.width != start.width || size.height != start.height) {
-      _resized(
-        edge,
-        start,
-        withSize(start, size.width, size.height),
-        widget.scroll.roomFor(start),
-        widget.scroll.offset.dx,
-      );
+      widget.onChanged(withSize(start, size.width, size.height));
       _stepped();
     }
     return .handled;

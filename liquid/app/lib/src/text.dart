@@ -1,4 +1,8 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_rust_bridge/flutter_rust_bridge.dart'
+    show AnyhowException;
 
 bool writeText(TextEditingController controller, TextEditingValue value) {
   if (controller.text != value.text) {
@@ -45,3 +49,12 @@ TextEditingValue textAtEnd(String text) => TextEditingValue(
   text: text,
   selection: .collapsed(offset: text.length),
 );
+
+String messageOf(Object error) {
+  final text = switch (error) {
+    AnyhowException() => error.message,
+    FileSystemException() => error.message,
+    _ => '$error',
+  };
+  return text.endsWith('.') ? text : '$text.';
+}

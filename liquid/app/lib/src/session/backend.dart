@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import '../rust/api/agents.dart';
 import '../rust/api/host_settings.dart';
+import '../rust/api/linked_thread.dart';
 import '../rust/api/attachments.dart';
 import '../rust/api/browser.dart';
 import '../rust/api/capabilities.dart';
@@ -467,6 +468,15 @@ class HostBackend(AgentHost host) {
     root,
     (project) => project.unlinkPullRequest(id: id, key: key),
   );
+  Future<void> watchPullRequest(
+    String root,
+    String id,
+    BridgePullRequestKey key, {
+    required bool watching,
+  }) => _projects.use(
+    root,
+    (project) => project.watchPullRequest(id: id, key: key, watching: watching),
+  );
   Future<void> changeThread(
     String root,
     String id,
@@ -514,8 +524,21 @@ class HostBackend(AgentHost host) {
       _host.changeUsageAccess(instance: instance, allowed: allowed);
   Future<BridgeResetCreditUse> useResetCredit(
     String instance,
-    String? creditId,
-  ) => _host.useResetCredit(instance: instance, creditId: creditId);
+    String? creditId, {
+    String? source,
+  }) => _host.useResetCredit(
+    instance: instance,
+    creditId: creditId,
+    source: source,
+  );
+  Future<List<BridgeSavedLimitSource>> limitSources() => _host.limitSources();
+  Future<void> addLimitSource({
+    required BridgeLimitSourceKind kind,
+    required String? label,
+    required String url,
+    required String key,
+  }) => _host.addLimitSource(kind: kind, label: label, url: url, key: key);
+  Future<void> removeLimitSource(String id) => _host.removeLimitSource(id: id);
   Future<BridgeWorkflowInbox> workflowRuns() => _host.workflowRuns();
   Future<BridgeWorkflowDetail> workflowRun(String runId) =>
       _host.workflowRun(runId: runId);
@@ -688,8 +711,11 @@ class SessionBackend._(final Live<AgentSession> _live, final String id)
       _session.setModel(model: model);
   Future<void> setPermissions(BridgePermissions permissions) =>
       _session.setPermissions(permissions: permissions);
-  Future<void> setTools(BridgeSetChoice choice, BridgeToolChanges changes) =>
-      _session.setTools(choice: choice, changes: changes);
+  Future<void> setTools(
+    BridgeSetChoice choice,
+    BridgeToolChanges changes,
+    List<BridgeToolSwitch> turned,
+  ) => _session.setTools(choice: choice, changes: changes, turned: turned);
   Future<void> sendQueuedNow(int turn) => _session.sendQueuedNow(turn: turn);
   Future<void> editQueued(int turn, String text) =>
       _session.editQueued(turn: turn, text: text);
@@ -728,7 +754,14 @@ class SessionBackend._(final Live<AgentSession> _live, final String id)
   Future<BridgeServerBrowserTab> browserOpen({
     String? url,
     BridgeBrowserViewport? viewport,
-  }) => _session.browserOpen(url: url, viewport: viewport);
+    String? colorScheme,
+    double? zoomFactor,
+  }) => _session.browserOpen(
+    url: url,
+    viewport: viewport,
+    colorScheme: colorScheme,
+    zoomFactor: zoomFactor,
+  );
   Future<void> browserClose(String tab) => _session.browserClose(tab: tab);
   Future<void> browserAdjust(
     String tab, {
@@ -793,6 +826,7 @@ class SessionBackend._(final Live<AgentSession> _live, final String id)
   Future<void> restartSession() => _session.restartSession();
   Future<void> stopSubagent(String id) => _session.stopSubagent(id: id);
   Future<BridgeUsageLimits?> usageLimits() => _session.usageLimits();
+  Future<List<BridgeProviderLimits>> sourceLimits() => _session.sourceLimits();
   Future<List<String>> editors() => _session.editors();
   Future<void> openInEditor(String editor) =>
       _session.openInEditor(editor: editor);
@@ -800,15 +834,48 @@ class SessionBackend._(final Live<AgentSession> _live, final String id)
 
   Future<List<String>> terminals() => _session.terminals();
 
-  static var _outputViews = 0;
+  static var _views = 0;
+
+  static int newView() => _views++;
 
   Stream<BridgeCommandOutput> commandOutput(int item) {
-    final view = _outputViews++;
+    final view = newView();
     return _sessionStream(
       (session) => session.commandOutput(view: view, item: item),
       (session) => session.commandOutputStop(view: view),
     );
   }
+
+  Stream<BridgeLinkedThreadFrame> linkedThread(
+    int view,
+    String environment,
+    String thread, {
+    String? through,
+  }) => _sessionStream(
+    (session) => session.linkedThread(
+      view: view,
+      environment: environment,
+      thread: thread,
+      through: through,
+    ),
+    (session) => session.linkedThreadStop(view: view),
+  );
+
+  Future<void> linkedThreadApplied(int view, int applied) =>
+      _session.linkedThreadApplied(view: view, applied: applied);
+
+  Future<void> linkedThreadEarlier(String environment, String thread) =>
+      _session.linkedThreadEarlier(environment: environment, thread: thread);
+
+  Future<BridgeCommandOutput> linkedCommandOutput(
+    String environment,
+    String thread,
+    int item,
+  ) => _session.linkedCommandOutput(
+    environment: environment,
+    thread: thread,
+    item: item,
+  );
 
   Future<void> terminalOpen(
     String terminal, {

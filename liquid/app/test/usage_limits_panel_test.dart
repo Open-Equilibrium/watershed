@@ -288,4 +288,42 @@ void main() {
     await tester.pumpAndSettle();
     expectOffer(tester, open: true);
   });
+
+  testWidgets('an account of a usage hub names its hub', (tester) async {
+    await show(
+      tester,
+      limits: [
+        limitsOf(
+          instance: 'one',
+          name: 'Research',
+          email: 'a@b.c',
+          windows: [_window],
+          source: hubOf(),
+        ),
+        _claude(credits: 0, email: 'own@b.c'),
+      ],
+    );
+    await send(tester);
+    expectOne(shows('Team hub · Research'));
+    expect(shows('25% left'), findsNWidgets(2));
+  });
+
+  testWidgets('a hub that does not answer still opens the panel and says so', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      limits: [
+        limitsOf(
+          driver: 'cliproxy',
+          name: 'Team hub',
+          notice: 'The hub did not answer.',
+          source: hubOf(account: null, failed: true),
+        ),
+      ],
+    );
+    await send(tester);
+    expectOne(shows('Team hub'));
+    expectOne(shows('The hub did not answer.'));
+  });
 }

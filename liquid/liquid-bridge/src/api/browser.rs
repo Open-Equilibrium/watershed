@@ -4,7 +4,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use meta_harness_core::{
-    BrowserAdjust, BrowserFile, MAX_BROWSER_FILE_BYTES, ServerBrowserTab, Watch, visible_name,
+    BrowserAdjust, BrowserFile, BrowserLook, MAX_BROWSER_FILE_BYTES, ServerBrowserTab, Watch,
+    visible_name,
 };
 
 use super::files::{download_name, save_download};
@@ -198,9 +199,18 @@ impl AgentSession {
         &self,
         url: Option<String>,
         viewport: Option<BridgeBrowserViewport>,
+        color_scheme: Option<String>,
+        zoom_factor: Option<f64>,
     ) -> Result<BridgeServerBrowserTab, String> {
         let viewport = viewport.map(|viewport| viewport.to_core()).transpose()?;
-        run(self.thread.browser_open(url.as_deref(), viewport.as_ref())).map(Mirror::mirror)
+        let look = BrowserLook {
+            color_scheme,
+            zoom_factor,
+        };
+        run(self
+            .thread
+            .browser_open(url.as_deref(), viewport.as_ref(), &look))
+        .map(Mirror::mirror)
     }
 
     pub fn browser_adjust(

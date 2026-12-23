@@ -76,7 +76,7 @@ impl TerminalEvents {
                 }
                 None => {
                     return match self.0.failure() {
-                        Some(Failure::Refused(error)) => Err(error),
+                        Some(Failure::Refused(error, _)) => Err(error),
                         _ => Ok(None),
                     };
                 }

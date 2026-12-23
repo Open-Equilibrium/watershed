@@ -368,6 +368,65 @@ void main() {
     },
   );
 
+  test('pinned agent hosts come first, are kept, and go with the host', () {
+    const lab = SavedAgentHost(
+      name: 'Lab',
+      address: 'ws://lab:3774',
+      client: client,
+    );
+    final pinned = const AgentHostsSettings([mini, lab])
+        .withPin(lab.address, pinned: true);
+    final read = AgentHostsSettings.fromJson(pinned.toJson());
+    expect(pinnedFirst([null, remote, lab.address], read.pinned), [
+      lab.address,
+      null,
+      remote,
+    ]);
+    expect(read.withPin(null, pinned: true).pinned, {null, lab.address});
+    expect(read.withPin(lab.address, pinned: false).pinned, isEmpty);
+    expect(read.without(lab.address).pinned, isEmpty);
+  });
+
+  testWidgets('a pinned agent host moves to the top of the list and back', (
+    tester,
+  ) async {
+    await show(tester, controller(settings: const AgentHostsSettings([mini])));
+    double top(String? address) =>
+        tester.getTopLeft(find.byKey(ValueKey<String?>(address))).dy;
+    Finder pin(String? address, String name) => find.descendant(
+      of: find.byKey(ValueKey<String?>(address)),
+      matching: find.byTooltip(name),
+    );
+
+    expect(top(null), lessThan(top(remote)));
+    expectNone(find.text('Pinned'));
+    await tap(tester, pin(remote, 'Pin'));
+    expect(saved.last.pinned, {remote});
+    expect(top(remote), lessThan(top(null)));
+    expect(
+      tester.getTopLeft(find.text('Pinned')).dy,
+      lessThan(tester.getTopLeft(find.text('Other agent hosts')).dy),
+    );
+    await tap(tester, pin(remote, 'Unpin'));
+    expect(saved.last.pinned, isEmpty);
+    expect(top(null), lessThan(top(remote)));
+  });
+
+  testWidgets('a pin that was not saved says so and moves nothing', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      controller(
+        settings: const AgentHostsSettings([mini]),
+        save: (_) async => throw const FileSystemException('disk full'),
+      ),
+    );
+    await chooseInRow(tester, remote, 'Pin');
+    expectOne(find.textContaining('Could not pin Studio mini: '));
+    expectNone(find.text('Pinned'));
+  });
+
   testWidgets('adds a host from its address and pairing code, names the '
       'dialog fields, and says when nothing changed', (tester) async {
     final semantics = tester.ensureSemantics();
@@ -812,6 +871,32 @@ void main() {
     expectNone(find.widgetWithText(SecondaryButton, 'Retry'));
     await tap(tester, find.widgetWithText(SecondaryButton, 'Apply'));
     expect(applied, 1);
+    expectNone(find.text('Add its sets to this Workspace'));
+  });
+
+  testWidgets('beside Apply a host’s own sets can be added to the Workspace', (
+    tester,
+  ) async {
+    final hosts = controller(settings: const AgentHostsSettings([mini]));
+    var added = 0;
+    await show(tester, hosts);
+    hosts.capabilitiesResults.value = {
+      remote: CapabilitiesResult(
+        'Capabilities not applied',
+        message: '2 capability sets are not in this Workspace.',
+        apply: () {},
+        addSets: () => added++,
+      ),
+    };
+    await tester.pumpAndSettle();
+    expectOne(find.widgetWithText(SecondaryButton, 'Apply'));
+    expectOne(
+      find.bySemanticsLabel(
+        'Add the capability sets of ${mini.name} to this Workspace',
+      ),
+    );
+    await tap(tester, find.text('Add its sets to this Workspace'));
+    expect(added, 1);
   });
 
   test('a paired host that follows no Workspace follows the one it was paired '

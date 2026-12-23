@@ -1,11 +1,11 @@
 use std::collections::HashMap;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjId, ReadDoc};
 use serde::{Deserialize, Serialize};
 
 use crate::Capability::{Apply, Read};
+use crate::clock;
 use crate::database_query;
 use crate::model;
 use crate::role::Scope;
@@ -284,12 +284,6 @@ pub(crate) fn tokens(message: &str) -> impl Iterator<Item = &str> {
     message
         .match_indices('{')
         .filter_map(|(at, _)| token_at(message, at))
-}
-
-pub(crate) fn now() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_secs() as i64)
 }
 
 pub(crate) fn encode<T: Serialize>(value: &T) -> Result<String, Error> {
@@ -1031,7 +1025,7 @@ impl<S: Store> Workspace<S> {
         self.permitted(automation, &table)?;
         let mut touched = vec![Document::Workspace];
         let mut last = LastRun {
-            at: now(),
+            at: clock::now_ms() / 1000,
             ..LastRun::default()
         };
         let triggering = self

@@ -163,7 +163,9 @@ impl AgentSession {
         &self,
         choice: BridgeSetChoice,
         changes: BridgeToolChanges,
+        turned: Vec<BridgeToolSwitch>,
     ) -> Result<(), String> {
-        run(self.thread.set_tools(choice.to_core()?, changes.mirror()))
+        let (choice, changes) = (choice.to_core()?, changes.mirror());
+        run(self.thread.set_tools(choice, changes, turned.mirror()))
     }
 }

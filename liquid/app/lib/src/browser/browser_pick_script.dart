@@ -115,7 +115,7 @@ const pickScript = r'''(function (palette) {
     return html.slice(0, cut);
   }
   function post(message) {
-    if (window.LiquidPick) window.LiquidPick.postMessage(JSON.stringify(message));
+    webkit.messageHandlers.pick.postMessage(JSON.stringify(message));
   }
   function report() {
     if (queued) return;
@@ -377,14 +377,18 @@ const pickScript = r'''(function (palette) {
     post({ type: 'cancel' });
   }
 
+  function fromPerson(hear) {
+    return function (event) { if (event.isTrusted) hear(event); };
+  }
+
   var listeners = [
-    [window, 'pointermove', onMove, true],
-    [window, 'pointerdown', onDown, true],
-    [window, 'pointerup', onUp, true],
-    [window, 'pointercancel', onUp, true],
-    [window, 'click', onClick, true],
-    [window, 'pointerout', onLeave, true],
-    [window, 'keydown', onKey, true],
+    [window, 'pointermove', fromPerson(onMove), true],
+    [window, 'pointerdown', fromPerson(onDown), true],
+    [window, 'pointerup', fromPerson(onUp), true],
+    [window, 'pointercancel', fromPerson(onUp), true],
+    [window, 'click', fromPerson(onClick), true],
+    [window, 'pointerout', fromPerson(onLeave), true],
+    [window, 'keydown', fromPerson(onKey), true],
     [window, 'scroll', refresh, true],
     [window, 'resize', refresh, false]
   ];

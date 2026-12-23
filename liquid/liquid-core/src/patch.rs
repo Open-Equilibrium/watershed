@@ -253,6 +253,33 @@ pub(crate) fn touched(patches: &[Patch]) -> Vec<(ObjId, String)> {
         .collect()
 }
 
+fn same(obj: &ObjId, then: &AutoCommit, now: &AutoCommit) -> Result<bool, Error> {
+    let items = |doc: &AutoCommit| -> Vec<(ObjId, Value<'static>)> {
+        doc.list_range(obj, ..)
+            .map(|item| (item.id(), item.value.into_value().into_owned()))
+            .collect()
+    };
+    Ok(match then.object_type(obj) {
+        Ok(ObjType::Text) => then.spans(obj)?.eq(now.spans(obj)?),
+        Ok(ObjType::List) => items(then) == items(now),
+        Ok(ObjType::Map | ObjType::Table) | Err(_) => true,
+    })
+}
+
+pub(crate) fn still_fit(
+    replay: &[Vec<Patch>],
+    then: &AutoCommit,
+    now: &AutoCommit,
+) -> Result<bool, Error> {
+    let objects: HashSet<&ObjId> = replay.iter().flatten().map(|patch| &patch.obj).collect();
+    for obj in objects {
+        if !same(obj, then, now)? {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
 fn tombstone(source: &AutoCommit, obj: &ObjId) -> bool {
     matches!(
         source.get(obj, crate::model::DELETED),
