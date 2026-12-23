@@ -102,7 +102,9 @@ mirrors! {
         reference, source, url: link.url.name(), display_key: link.display_key.name(),
         title: link.title.name(),
     }
-    (link: LinkedPullRequest) -> BridgeLinkedPullRequest { key, source, read, pull_request }
+    (link: LinkedPullRequest) -> BridgeLinkedPullRequest {
+        key, source, read, pull_request, watching,
+    }
     (label: PullRequestLabel) -> BridgePullRequestLabel {
         name: label.name.name(), color,
     }

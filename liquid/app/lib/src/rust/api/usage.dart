@@ -9,7 +9,7 @@ import 'details.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `changes`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeCategoryCost {
   final double input;
@@ -66,6 +66,59 @@ class BridgeExternalUsage {
           message == other.message;
 }
 
+class BridgeLimitSource {
+  final String id;
+  final BridgeLimitSourceKind kind;
+  final String label;
+  final String? origin;
+  final String? endpoint;
+  final bool failed;
+  final String? account;
+  final String? instance;
+  final List<String>? models;
+
+  const BridgeLimitSource({
+    required this.id,
+    required this.kind,
+    required this.label,
+    this.origin,
+    this.endpoint,
+    required this.failed,
+    this.account,
+    this.instance,
+    this.models,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      kind.hashCode ^
+      label.hashCode ^
+      origin.hashCode ^
+      endpoint.hashCode ^
+      failed.hashCode ^
+      account.hashCode ^
+      instance.hashCode ^
+      models.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeLimitSource &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          kind == other.kind &&
+          label == other.label &&
+          origin == other.origin &&
+          endpoint == other.endpoint &&
+          failed == other.failed &&
+          account == other.account &&
+          instance == other.instance &&
+          models == other.models;
+}
+
+enum BridgeLimitSourceKind { cliProxy, http }
+
 class BridgeLimitsAccount {
   final String instance;
   final String driver;
@@ -75,6 +128,7 @@ class BridgeLimitsAccount {
   final String? workspaceId;
   final String? accentColor;
   final String? credentialFingerprint;
+  final String? endpoint;
   final PlatformInt64? checkedAtMs;
   final bool quiet;
   final bool zeroSpendCap;
@@ -90,6 +144,7 @@ class BridgeLimitsAccount {
     this.workspaceId,
     this.accentColor,
     this.credentialFingerprint,
+    this.endpoint,
     this.checkedAtMs,
     required this.quiet,
     required this.zeroSpendCap,
@@ -107,6 +162,7 @@ class BridgeLimitsAccount {
       workspaceId.hashCode ^
       accentColor.hashCode ^
       credentialFingerprint.hashCode ^
+      endpoint.hashCode ^
       checkedAtMs.hashCode ^
       quiet.hashCode ^
       zeroSpendCap.hashCode ^
@@ -126,6 +182,7 @@ class BridgeLimitsAccount {
           workspaceId == other.workspaceId &&
           accentColor == other.accentColor &&
           credentialFingerprint == other.credentialFingerprint &&
+          endpoint == other.endpoint &&
           checkedAtMs == other.checkedAtMs &&
           quiet == other.quiet &&
           zeroSpendCap == other.zeroSpendCap &&
@@ -190,15 +247,18 @@ class BridgeProviderLimits {
   final String provider;
   final BridgeUsageLimits limits;
   final BridgeLimitsAccount? account;
+  final BridgeLimitSource? source;
 
   const BridgeProviderLimits({
     required this.provider,
     required this.limits,
     this.account,
+    this.source,
   });
 
   @override
-  int get hashCode => provider.hashCode ^ limits.hashCode ^ account.hashCode;
+  int get hashCode =>
+      provider.hashCode ^ limits.hashCode ^ account.hashCode ^ source.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -207,7 +267,8 @@ class BridgeProviderLimits {
           runtimeType == other.runtimeType &&
           provider == other.provider &&
           limits == other.limits &&
-          account == other.account;
+          account == other.account &&
+          source == other.source;
 }
 
 class BridgeResetCreditOption {
@@ -292,6 +353,41 @@ class BridgeResetCredits {
           nextExpiresAtMs == other.nextExpiresAtMs &&
           nextCreditId == other.nextCreditId &&
           options == other.options;
+}
+
+class BridgeSavedLimitSource {
+  final String id;
+  final BridgeLimitSourceKind kind;
+  final String? label;
+  final String url;
+  final bool enabled;
+
+  const BridgeSavedLimitSource({
+    required this.id,
+    required this.kind,
+    this.label,
+    required this.url,
+    required this.enabled,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      kind.hashCode ^
+      label.hashCode ^
+      url.hashCode ^
+      enabled.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeSavedLimitSource &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          kind == other.kind &&
+          label == other.label &&
+          url == other.url &&
+          enabled == other.enabled;
 }
 
 class BridgeTokenSplit {

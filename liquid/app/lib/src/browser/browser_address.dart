@@ -29,11 +29,18 @@ Uri? browserAddressOf(String input, {String search = duckDuckGoSearch}) {
   return _search(text, search);
 }
 
-bool browserMayShow(Uri uri) =>
-    _isWeb(uri) || (uri.scheme == 'about' && uri.path == 'blank');
+String browserHostOf(Uri url) => url.host.isEmpty
+    ? url.toString()
+    : url.authority.substring(url.authority.lastIndexOf('@') + 1);
+
+int? loopbackPortOf(Uri? url) =>
+    url != null && browserIsLoopback(url) ? url.port : null;
 
 bool browserIsLoopback(Uri uri) {
-  final host = uri.host.toLowerCase();
+  final named = uri.host.toLowerCase();
+  final host = named.endsWith('.')
+      ? named.substring(0, named.length - 1)
+      : named;
   if (host == 'localhost' || host.endsWith('.localhost')) return true;
   final ipv4 = _ipv4(host);
   if (ipv4 != null) return ipv4 >> 24 == 127 || ipv4 == 0;

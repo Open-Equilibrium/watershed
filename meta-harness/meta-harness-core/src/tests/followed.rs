@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use futures_util::FutureExt;
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 use tokio::task::AbortHandle;
@@ -9,6 +10,7 @@ use tokio::time::Instant;
 
 use super::fake_t3::{Fake, chunk};
 use super::thread::{SUBSCRIBE, delta, event, projection, run, written};
+use crate::backlog;
 use crate::event::AgentEvent;
 use crate::service::followed::{Client, Followed};
 use crate::t3;
@@ -151,7 +153,7 @@ impl T3 {
 struct View {
     watching: Watching,
     leaving: Leaving,
-    events: mpsc::Receiver<ThreadEvent>,
+    events: backlog::Receiver<ThreadEvent>,
 }
 
 struct Shown {
@@ -217,10 +219,10 @@ impl Shown {
 
     fn catch_up(&mut self) -> bool {
         while let Some(view) = &mut self.view {
-            match view.events.try_recv() {
-                Ok(told) => self.take_in(told.event),
-                Err(mpsc::error::TryRecvError::Empty) => break,
-                Err(mpsc::error::TryRecvError::Disconnected) => self.view = None,
+            match view.events.recv().now_or_never() {
+                Some(Some(told)) => self.take_in(told.event),
+                Some(None) => self.view = None,
+                None => break,
             }
         }
         self.view.is_some()

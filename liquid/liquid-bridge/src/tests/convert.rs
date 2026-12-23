@@ -1103,3 +1103,26 @@ fn a_changed_file_shows_a_safe_name_and_is_asked_for_by_its_own() {
     );
     assert_eq!(convert::asked_file(shown.clone()), file);
 }
+
+#[test]
+fn a_linked_thread_crosses_with_its_names_and_failures_made_visible() {
+    use crate::api::linked_thread::{BridgeLinkedThreadFrame, BridgeLinkedThreadProblem};
+    use meta_harness_core::{LinkedThreadFailure, LinkedThreadFrame, LinkedThreadProblem};
+    let crossed = crate::api::linked_thread::linked_frame;
+    let title = crossed(LinkedThreadFrame::Title("Port\u{202e}o".to_owned()));
+    assert!(!title.title.unwrap().contains('\u{202e}'));
+    let failure = LinkedThreadFailure {
+        problem: LinkedThreadProblem::Expired,
+        label: Some("Office\u{202e} Mac".to_owned()),
+        message: "Its pairing\u{202e} ended.".to_owned(),
+    };
+    let failed = crossed(LinkedThreadFrame::Failure(Some(failure)))
+        .failure
+        .unwrap();
+    assert_eq!(failed.problem, BridgeLinkedThreadProblem::Expired);
+    assert!(!format!("{}{}", failed.label.unwrap(), failed.message).contains('\u{202e}'));
+    assert_eq!(
+        crossed(LinkedThreadFrame::Failure(None)),
+        BridgeLinkedThreadFrame::default()
+    );
+}

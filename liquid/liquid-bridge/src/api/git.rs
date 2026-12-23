@@ -1,3 +1,4 @@
+use flutter_rust_bridge::frb;
 use meta_harness_core::remote::Git;
 use meta_harness_core::{
     GitActionRequest, IssueRef, PullRequestAction, PullRequestAt, from_visible,
@@ -273,12 +274,15 @@ pub struct BridgePullRequestKey {
     pub number: i64,
 }
 
+#[frb]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeLinkedPullRequest {
     pub key: BridgePullRequestKey,
     pub source: String,
     pub read: bool,
     pub pull_request: BridgePullRequestSummary,
+    #[frb(default = false)]
+    pub watching: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

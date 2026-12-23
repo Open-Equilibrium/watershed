@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::time::Duration;
 
-use futures_util::{SinkExt, StreamExt};
+use futures_util::{FutureExt, SinkExt, StreamExt};
 use serde_json::json;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
@@ -33,7 +33,7 @@ async fn a_call_dropped_before_its_answer_stops_waiting_for_it() {
 
 #[tokio::test]
 async fn a_stream_error_ends_its_answer_even_while_the_producer_stays_open() {
-    let (out, mut sent) = tokio::sync::mpsc::channel(8);
+    let (out, mut sent) = crate::service::Outgoing::new();
     let items = futures_util::stream::iter([Err::<serde_json::Value, String>("broke".to_owned())])
         .chain(futures_util::stream::pending());
     tokio::time::timeout(
@@ -43,7 +43,7 @@ async fn a_stream_error_ends_its_answer_even_while_the_producer_stays_open() {
     .await
     .expect("the answer ends after its error");
     let mut texts = Vec::new();
-    while let Ok(Message::Text(text)) = sent.try_recv() {
+    while let Ok((Message::Text(text), _)) = sent.try_recv() {
         texts.push(text.to_string());
     }
     assert_eq!(texts.len(), 2, "the ok reply and the error only");
@@ -114,6 +114,57 @@ async fn a_stream_distinguishes_failures_from_clean_completion() {
         })
         .await;
     }
+}
+
+#[tokio::test]
+async fn an_answer_waits_while_too_much_is_not_sent_yet() {
+    let (out, _unsent) = crate::service::Outgoing::new();
+    let mut taken = 0;
+    let items = futures_util::stream::repeat_with(|| {
+        taken += 1;
+        Ok(json!("x".repeat(1024 * 1024)))
+    });
+    let answer = crate::service::answer(&out, 7, serde_json::Value::Null, items);
+    assert!(answer.now_or_never().is_none());
+    assert!(taken < 10, "{taken} MiB wait");
+}
+
+#[tokio::test]
+async fn a_stream_that_is_not_read_ends_before_it_fills_the_memory() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("ws://{}", listener.local_addr().unwrap());
+    let peer = tokio::spawn(async move {
+        let (socket, _) = listener.accept().await.unwrap();
+        let mut socket = tokio_tungstenite::accept_async(socket).await.unwrap();
+        let request = socket.next().await.unwrap().unwrap();
+        let request: serde_json::Value = serde_json::from_slice(&request.into_data()).unwrap();
+        let large = json!({"id": request["id"], "item": "x".repeat(1024 * 1024)});
+        let first = json!({"id": request["id"], "ok": null});
+        let last = json!({"id": request["id"], "end": null});
+        let large = std::iter::repeat_n(large, 20);
+        for reply in std::iter::once(first).chain(large).chain([last]) {
+            let _ = socket.send(Message::Text(reply.to_string().into())).await;
+        }
+        socket
+    });
+    let host = Host::connect_to(&url, "token", "test").await.unwrap();
+    let mut stream = host.agent_announcements().await.unwrap();
+    let _socket = within("the peer", peer).await.unwrap();
+    within("the end of the stream", async {
+        while host.waiting().await != 0 {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await;
+    let mut waited = 0;
+    let end = loop {
+        match stream.recv().await {
+            Err(error) if error.starts_with("Meta-Harness answered unexpectedly") => waited += 1,
+            end => break end,
+        }
+    };
+    assert!(waited <= 8, "{waited} MiB waited");
+    assert!(end.unwrap_err().starts_with("The stream fell behind"));
 }
 
 async fn refusing_peer(reply: &'static [u8]) -> String {

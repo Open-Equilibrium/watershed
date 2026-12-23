@@ -21,6 +21,7 @@ class ShownChat._(
     required List<List<ItemView>> spans,
     required ToolCallVisibility visibility,
     required Set<int> limited,
+    required bool linked,
     required List<BridgeTurn> turns,
     required Set<int> unfolded,
     required List<BridgeMention> mentions,
@@ -34,7 +35,7 @@ class ShownChat._(
       for (final (index, span) in spans.indexed)
         switch (before?.parts.elementAtOrNull(index)?.contents) {
           final known? when filtered && identical(known.span, span) => known,
-          _ => PartContents(span, visibility, limited),
+          _ => PartContents(span, visibility, limited, linked: linked),
         },
     ];
     final byNumber = before != null && identical(before._turns, turns)
@@ -150,14 +151,16 @@ class ShownChat._(
 class PartContents(
   final List<ItemView> span,
   ToolCallVisibility visibility,
-  Set<int> limited,
-) {
+  Set<int> limited, {
+  required bool linked,
+}) {
   this
     : items = [
         for (final item in shownItems(span, visibility))
           if (item.kind != .approvalRequest &&
               !limited.contains(item.id) &&
-              !isWithdrawn(item))
+              !isWithdrawn(item) &&
+              (!linked || item.turnEnd == null))
             item,
       ];
 

@@ -3,14 +3,16 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
-use tokio::sync::{mpsc, watch};
+use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
+use crate::backlog::{self, MOST_BYTES, backlog};
 use crate::event::{
     AgentEvent, Attached, ItemDetail, ItemId, ItemKind, ItemStatus, PendingRequest, TurnId,
 };
 use crate::handoff::Handoff;
 use crate::t3::{Client, Projection, Subscription, fresh_id};
+use crate::util::json_size;
 use crate::{Attachment, Outgoing};
 
 mod activity;
@@ -20,6 +22,7 @@ pub(crate) mod details;
 pub(crate) mod files;
 mod forward;
 pub(crate) mod lineage;
+pub(crate) mod linked;
 mod notices;
 mod queue;
 pub(crate) mod record;
@@ -45,9 +48,13 @@ pub use details::{
 };
 pub(crate) use details::{editor_ids, routine};
 pub use lineage::{Group, Lineage, LineageRow, Relation};
+pub use linked::{
+    EarlierTurns, LinkedThreadFailure, LinkedThreadFrame, LinkedThreadProblem, LinkedThreadView,
+};
 pub use notices::{CompactFirst, PromptSuggestion, ThreadFailure};
 pub use preview::{
-    BrowserAdjust, BrowserViewItem, BrowserViewport, ServerBrowserTab, ServerBrowserTabState,
+    BrowserAdjust, BrowserLook, BrowserViewItem, BrowserViewport, ServerBrowserTab,
+    ServerBrowserTabState,
 };
 pub use queue::{QueuedMessage, QueuedSource};
 use record::{active, checkpoints, predecessor, run_id, turns};
@@ -68,7 +75,6 @@ fn decode<T: serde::de::DeserializeOwned>(value: Value) -> Result<T, String> {
     serde_json::from_value(value).map_err(|e| format!("T3 sent a thread handoff unexpectedly: {e}"))
 }
 
-const BACKLOG: usize = 4096;
 const LIGHT: usize = 64 * 1024;
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -147,7 +153,8 @@ struct State {
     projection: Projection,
     sequence: u64,
     items: HashMap<String, ItemId>,
-    subscribers: Vec<mpsc::Sender<ThreadEvent>>,
+    forgotten: u64,
+    subscribers: Vec<backlog::Sender<ThreadEvent>>,
     told: Option<Told>,
     watch: watching::Watch,
     ended: bool,
@@ -155,6 +162,25 @@ struct State {
     lineage: watch::Sender<()>,
     activity: ThreadActivity,
     around: notices::Around,
+}
+
+impl State {
+    fn new(projection: Projection, sequence: u64) -> Self {
+        Self {
+            projection,
+            sequence,
+            items: HashMap::new(),
+            forgotten: 0,
+            subscribers: Vec::new(),
+            told: None,
+            watch: watching::Watch::default(),
+            ended: false,
+            metadata: 0,
+            lineage: watch::Sender::new(()),
+            activity: ThreadActivity::default(),
+            around: notices::Around::default(),
+        }
+    }
 }
 
 struct Follower([JoinHandle<()>; 2]);
@@ -186,11 +212,12 @@ pub struct Thread {
     pub(crate) root: String,
     state: Arc<Mutex<State>>,
     diffs: turn_diff::Held,
+    linked: linked::LinkedThreads,
     _follower: Arc<Follower>,
 }
 
-fn attend(state: &mut State) -> mpsc::Receiver<ThreadEvent> {
-    let (sender, receiver) = mpsc::channel(BACKLOG);
+fn attend(state: &mut State) -> backlog::Receiver<ThreadEvent> {
+    let (sender, receiver) = backlog(MOST_BYTES);
     state.subscribers.retain(|sender| !sender.is_closed());
     if !state.ended {
         state.subscribers.push(sender);
@@ -198,10 +225,10 @@ fn attend(state: &mut State) -> mpsc::Receiver<ThreadEvent> {
     receiver
 }
 
-fn opened(state: &mut State, mut snapshot: Snapshot) -> (Snapshot, mpsc::Receiver<ThreadEvent>) {
+fn opened(state: &mut State, mut snapshot: Snapshot) -> (Snapshot, backlog::Receiver<ThreadEvent>) {
     let told = state
         .told
-        .get_or_insert_with(|| Told::new(snapshot.turns.clone()));
+        .get_or_insert_with(|| Told::new(snapshot.turns.clone(), told::REMEMBERED));
     snapshot.point = Some(told.point());
     (snapshot, attend(state))
 }
@@ -222,19 +249,10 @@ impl Thread {
                 break message;
             }
         };
-        let state = Arc::new(Mutex::new(State {
-            projection: Projection::from_snapshot(first["projection"].take()),
-            sequence: first["snapshotSequence"].as_u64().unwrap_or_default(),
-            items: HashMap::new(),
-            subscribers: Vec::new(),
-            told: None,
-            watch: watching::Watch::default(),
-            ended: false,
-            metadata: 0,
-            lineage: watch::Sender::new(()),
-            activity: ThreadActivity::default(),
-            around: notices::Around::default(),
-        }));
+        let state = Arc::new(Mutex::new(State::new(
+            Projection::from_snapshot(first["projection"].take()),
+            first["snapshotSequence"].as_u64().unwrap_or_default(),
+        )));
         let around = notices::attend(client.clone(), id.clone(), state.clone());
         let applied = state.clone();
         let (again, thread) = (client.clone(), id.clone());
@@ -261,6 +279,7 @@ impl Thread {
             root,
             state,
             diffs: turn_diff::Held::default(),
+            linked: Arc::default(),
             _follower: Arc::new(Follower([follower, around])),
         })
     }
@@ -331,20 +350,20 @@ impl Thread {
         self.thread_text("/linkOrigin/sessionId")
     }
 
-    pub fn subscribe(&self) -> (Snapshot, mpsc::Receiver<ThreadEvent>) {
+    pub fn subscribe(&self) -> (Snapshot, backlog::Receiver<ThreadEvent>) {
         let mut state = self.state();
         let snapshot = snapshot(&mut state);
         opened(&mut state, snapshot)
     }
 
-    pub(crate) fn resume(&self, since: &StreamPoint) -> (Resumed, mpsc::Receiver<ThreadEvent>) {
+    pub(crate) fn resume(&self, since: &StreamPoint) -> (Resumed, backlog::Receiver<ThreadEvent>) {
         let mut state = self.state();
         state.watch.came_back();
         let size = |state: &State| state.told.as_ref()?.size_since(since);
         let whole = size(&state)
             .is_none_or(|size| size > LIGHT)
             .then(|| snapshot(&mut state));
-        let fits = |size| whole.as_ref().is_none_or(|whole| size <= told::size(whole));
+        let fits = |size| whole.as_ref().is_none_or(|whole| size <= json_size(whole));
         if size(&state).is_some_and(fits)
             && let Some((events, point)) = state.told.as_ref().and_then(|told| told.missed(since))
         {

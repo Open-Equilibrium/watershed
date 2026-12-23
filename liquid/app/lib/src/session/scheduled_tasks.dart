@@ -40,9 +40,16 @@ class ScheduledTasks(final SessionState _state) extends ChangeNotifier {
 
   final _followed = <HostTasks>[];
 
-  late final _hosts = Listenable.merge([_state.recent, _state.hostProblems]);
+  late final _hosts = Listenable.merge([
+    _state.recent,
+    _state.hostProblems,
+    _state.hostPins,
+  ]);
 
-  List<HostTasks> get hosts => .unmodifiable(_followed);
+  List<HostTasks> get hosts => [
+    for (final address in _state.hostAddresses)
+      ..._followed.where((known) => known.address == address),
+  ];
 
   List<String?> get unconnected => [
     for (final address in _state.hostAddresses)

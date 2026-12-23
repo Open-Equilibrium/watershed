@@ -15,12 +15,14 @@ import '../rust/api/events.dart';
 import '../rust/api/git.dart';
 import '../rust/api/github.dart';
 import '../rust/api/handoff.dart';
+import '../rust/api/linked_thread.dart';
 import '../rust/api/host_notices.dart';
 import '../rust/api/host_settings.dart';
 import '../rust/api/session.dart';
 import '../rust/api/source.dart';
 import '../rust/api/thread.dart';
 import '../rust/api/thread_tools.dart';
+import '../rust/api/usage.dart';
 import 'agent_host_set.dart';
 import 'agents_state.dart';
 import 'assistant_citation.dart';
@@ -34,6 +36,7 @@ import 'git_state.dart';
 import 'github_remote.dart';
 import 'host_link.dart';
 import 'host_notices.dart';
+import 'host_pins.dart';
 import 'issue_branch.dart';
 import 'model_favorites.dart';
 import 'model_names.dart';
@@ -54,6 +57,7 @@ export 'chat_items.dart';
 export 'git_state.dart';
 export 'sidebar_settings.dart' show ProjectPlace;
 
+part 'linked_thread.dart';
 part 'multi_model.dart';
 part 'session_actions.dart';
 part 'session_events.dart';
@@ -276,6 +280,8 @@ class SessionState {
   ValueNotifier<Map<String?, String>> get hostProblems => _agents.problems;
 
   HostNotices get hostNotices => _agents.notices;
+
+  HostPins get hostPins => _agents.pins;
 
   final sessionProblem = ValueNotifier<String?>(null);
 

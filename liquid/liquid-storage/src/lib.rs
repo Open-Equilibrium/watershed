@@ -137,6 +137,14 @@ impl Sqlite {
         Ok(Self { connection })
     }
 
+    #[cfg(feature = "test-unsynced")]
+    pub fn unsynced(self) -> Result<Self, Error> {
+        self.connection
+            .execute_batch("PRAGMA synchronous = OFF;")
+            .map_err(failed)?;
+        Ok(self)
+    }
+
     pub fn snapshot(source: &Path, key: &[u8; 32], target: &Path) -> Result<(), Error> {
         let db = Connection::open_with_flags(source, OpenFlags::SQLITE_OPEN_READ_ONLY)
             .map_err(failed)?;

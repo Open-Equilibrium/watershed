@@ -128,10 +128,7 @@ impl Followed {
         let turn = {
             let mut turns = lock(&self.turns);
             turns.retain(|_, turn| turn.strong_count() > 0);
-            let turn = turns
-                .get(id)
-                .and_then(Weak::upgrade)
-                .unwrap_or_default();
+            let turn = turns.get(id).and_then(Weak::upgrade).unwrap_or_default();
             turns.insert(id.to_owned(), Arc::downgrade(&turn));
             turn
         };

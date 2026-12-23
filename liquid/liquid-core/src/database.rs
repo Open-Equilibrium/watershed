@@ -1198,6 +1198,51 @@ pub(crate) fn read(doc: &AutoCommit, block: &BlockId) -> Result<Option<Database>
     }))
 }
 
+#[derive(PartialEq)]
+pub(crate) struct ShownCell {
+    field: FieldId,
+    cell: Cell,
+    pub(crate) text: String,
+}
+
+impl ShownCell {
+    pub(crate) fn since(&self, before: &[Self]) -> String {
+        let alike =
+            |was: &&Self| was.field == self.field && was.text == self.text && was.cell != self.cell;
+        match before.iter().find(alike) {
+            Some(was) => {
+                let note = self.cell.told_apart_from(&was.cell);
+                format!("{} ({note})", self.text).trim_start().to_owned()
+            }
+            None => self.text.clone(),
+        }
+    }
+}
+
+pub(crate) fn shown_row(doc: &AutoCommit, block: &BlockId, row: &str) -> Option<Vec<ShownCell>> {
+    let fields = read(doc, block).ok()??.fields;
+    let rows = map(doc, &entry(doc, block).ok()?, ROWS).ok()?;
+    let kinds = fields
+        .iter()
+        .map(|field| (field.id.to_string(), field.kind))
+        .collect();
+    let mut cells = cells(doc, &rows, row, &kinds);
+    let shown = fields.into_iter().filter_map(|field| {
+        let cell = cells.remove(field.id.as_str())?;
+        let text = match &cell {
+            Cell::Empty | Cell::Checkbox(false) => return None,
+            Cell::Checkbox(true) => field.name,
+            cell => cell.text(&field),
+        };
+        Some(ShownCell {
+            field: field.id,
+            cell,
+            text,
+        })
+    });
+    Some(shown.collect())
+}
+
 fn fields_entry(doc: &AutoCommit, entry: &ObjId, field: &str) -> Option<ObjId> {
     model::child(doc, &model::child(doc, entry, FIELDS)?, field)
 }

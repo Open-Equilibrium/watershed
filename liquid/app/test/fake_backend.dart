@@ -18,6 +18,7 @@ import 'package:liquid/src/rust/api/github.dart';
 import 'package:liquid/src/rust/api/github_accounts.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/host_notices.dart';
+import 'package:liquid/src/rust/api/linked_thread.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
 import 'package:liquid/src/rust/api/project_settings.dart';
 import 'package:liquid/src/rust/api/section.dart';
@@ -524,6 +525,17 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
   }
 
   @override
+  Future<void> watchPullRequest(
+    String root,
+    String id,
+    BridgePullRequestKey key, {
+    required bool watching,
+  }) async => calls.add(
+    '${watching ? 'watch' : 'unwatch'} $id '
+    '${key.host}/${key.repository}#${key.number}',
+  );
+
+  @override
   Future<void> moveThread(String root, String id, String? target) async {
     calls.add('move $id $target');
     if (target != null) threadRoots[id] = target;
@@ -623,11 +635,49 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
   @override
   Future<BridgeResetCreditUse> useResetCredit(
     String instance,
-    String? creditId,
-  ) async {
-    calls.add('use reset $instance $creditId');
+    String? creditId, {
+    String? source,
+  }) async {
+    calls.add(
+      'use reset $instance $creditId${source == null ? '' : ' via $source'}',
+    );
     await hook('useResetCredit');
     return resetCreditUse;
+  }
+
+  final savedLimitSources = <BridgeSavedLimitSource>[];
+
+  @override
+  Future<List<BridgeSavedLimitSource>> limitSources() async {
+    await hook('limitSources');
+    return [...savedLimitSources];
+  }
+
+  @override
+  Future<void> addLimitSource({
+    required BridgeLimitSourceKind kind,
+    required String? label,
+    required String url,
+    required String key,
+  }) async {
+    calls.add('add source ${kind.name} $label $url $key');
+    await hook('addLimitSource');
+    savedLimitSources.add(
+      BridgeSavedLimitSource(
+        id: url,
+        kind: kind,
+        label: label,
+        url: url,
+        enabled: true,
+      ),
+    );
+  }
+
+  @override
+  Future<void> removeLimitSource(String id) async {
+    calls.add('remove source $id');
+    await hook('removeLimitSource');
+    savedLimitSources.removeWhere((source) => source.id == id);
   }
 
   List<BridgeProviderLimits> limitsList = [];
@@ -1333,6 +1383,7 @@ class FakeSession({@override var String id = 'thread-1'})
   Set<String> cut = {};
   Map<String, String> patches = {};
   BridgeThreadTools? tools;
+  final turned = <Map<String, bool>>[];
   List<BridgeInstructionSource> instructionSources = const [];
   BridgeStatistics stats = statisticsOf();
   BridgeContext? contextWindow;
@@ -1614,7 +1665,9 @@ class FakeSession({@override var String id = 'thread-1'})
   Future<void> setTools(
     BridgeSetChoice choice,
     BridgeToolChanges changes,
+    List<BridgeToolSwitch> turned,
   ) async {
+    this.turned.add({for (final tool in turned) tool.name: tool.enabled});
     await hook('setTools');
     calls.add('tools ${choice.id ?? choice.kind.name}');
     tools = BridgeThreadTools(
@@ -1749,9 +1802,13 @@ class FakeSession({@override var String id = 'thread-1'})
   Future<BridgeServerBrowserTab> browserOpen({
     String? url,
     BridgeBrowserViewport? viewport,
+    String? colorScheme,
+    double? zoomFactor,
   }) async {
     calls.add(
-      'browser open ${url ?? ''}${viewport == null ? '' : ' ${viewport.kind.name} ${viewport.width}x${viewport.height}'}',
+      'browser open ${url ?? ''}${viewport == null ? '' : ' ${viewport.kind.name} ${viewport.width}x${viewport.height}'}'
+      '${colorScheme == null ? '' : ' $colorScheme'}'
+      '${zoomFactor == null ? '' : ' at $zoomFactor'}',
     );
     if (browserError case final error?) throw error;
     return onBrowserOpen?.call(url, viewport) ??
@@ -1896,6 +1953,11 @@ class FakeSession({@override var String id = 'thread-1'})
   @override
   Future<BridgeUsageLimits?> usageLimits() async => limits;
 
+  List<BridgeProviderLimits> sources = const [];
+
+  @override
+  Future<List<BridgeProviderLimits>> sourceLimits() async => sources;
+
   @override
   Future<List<String>> editors() async => editorList;
 
@@ -1928,6 +1990,49 @@ class FakeSession({@override var String id = 'thread-1'})
         )
         .stream;
   }
+
+  final linkedThreads = <String, StreamController<BridgeLinkedThreadFrame>>{};
+  final linkedOutputs = <int, BridgeCommandOutput>{};
+  final linkedApplied = <int, List<int>>{};
+
+  @override
+  Future<void> linkedThreadApplied(int view, int applied) async {
+    await hook('linkedThreadApplied');
+    (linkedApplied[view] ??= []).add(applied);
+  }
+
+  @override
+  Stream<BridgeLinkedThreadFrame> linkedThread(
+    int view,
+    String environment,
+    String thread, {
+    String? through,
+  }) {
+    calls.add('linked ${[environment, thread, ?through].join(' ')}');
+    return linkedThreads
+        .putIfAbsent(
+          thread,
+          () => StreamController<BridgeLinkedThreadFrame>.broadcast(
+            onCancel: () => _stopStream('linked stop $thread'),
+          ),
+        )
+        .stream;
+  }
+
+  @override
+  Future<void> linkedThreadEarlier(String environment, String thread) async {
+    calls.add('linked earlier $thread');
+    if (refuses) throw StateError('Not now.');
+  }
+
+  @override
+  Future<BridgeCommandOutput> linkedCommandOutput(
+    String environment,
+    String thread,
+    int item,
+  ) async =>
+      linkedOutputs[item] ??
+      (throw StateError('Output is no longer available.'));
 
   final terminalOutput = <String, StreamController<BridgeTerminalEvent>>{};
 

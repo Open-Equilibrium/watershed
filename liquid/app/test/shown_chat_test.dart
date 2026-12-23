@@ -42,6 +42,7 @@ ShownChat _read(
       : log.items.parts,
   visibility: visibility,
   limited: limited,
+  linked: false,
   turns: turns,
   unfolded: unfolded,
   mentions: mentions,

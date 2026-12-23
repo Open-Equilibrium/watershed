@@ -59,8 +59,12 @@ pub(super) async fn thread_call(thread: &Thread, call: ThreadCall) -> Result<Val
         ThreadCall::SetBranch { branch, worktree } => to(thread
             .set_branch(&branch, worktree.as_deref().map(Path::new))
             .await?),
-        ThreadCall::BrowserOpen { url, viewport } => to(thread
-            .browser_open(url.as_deref(), viewport.as_ref())
+        ThreadCall::BrowserOpen {
+            url,
+            viewport,
+            look,
+        } => to(thread
+            .browser_open(url.as_deref(), viewport.as_ref(), &look)
             .await?),
         ThreadCall::BrowserDownload { tab, id } => to(thread.browser_download(&tab, &id).await?),
         ThreadCall::BrowserUpload {
@@ -95,12 +99,24 @@ pub(super) async fn thread_call(thread: &Thread, call: ThreadCall) -> Result<Val
         }
         ThreadCall::SearchFiles(query) => to(thread.search_files(&query).await?),
         ThreadCall::UsageLimits => to(thread.usage_limits().await?),
+        ThreadCall::SourceLimits => to(thread.source_limits().await?),
         ThreadCall::Repositories => to(thread.repositories().await?),
         ThreadCall::ProjectScripts => to(thread.project_scripts().await?),
         ThreadCall::Lineage => to(thread.lineage().await?),
         ThreadCall::MergeBack => to(thread.merge_back().await?),
         ThreadCall::Disconnect => to(thread.disconnect().await?),
         ThreadCall::RestartSession => to(thread.restart_session().await?),
+        ThreadCall::LinkedThreadEarlier {
+            environment,
+            thread: linked,
+        } => to(thread.linked_thread_earlier(&environment, &linked)?),
+        ThreadCall::LinkedCommandOutput {
+            environment,
+            thread: linked,
+            item,
+        } => to(thread
+            .linked_command_output(&environment, &linked, item)
+            .await?),
         ThreadCall::StopSubagent(id) => to(thread.stop_subagent(&id).await?),
         ThreadCall::Snapshot
         | ThreadCall::Fork { .. }

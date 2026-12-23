@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use crate::capability_folder::{
     CapabilityFolder, CliEntry, FolderKind, clis, folder_in, folders, skipped_version,
 };
-use crate::capability_set::{CapabilitySet, default_set, sets};
+use crate::capability_set::{CapabilitySet, default_set, sets, started};
 use crate::model::{self, AREAS, KIND, NAME, PAGES, PARENT, TEXT, TITLE};
 use crate::source::SOURCES;
 use crate::store::Store;
@@ -109,6 +109,7 @@ pub struct CapabilityTree {
     pub default_set: Option<SetId>,
     pub clis: Vec<CliEntry>,
     pub folders: Vec<CapabilityFolder>,
+    pub started: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -266,6 +267,7 @@ impl<S: Store> Workspace<S> {
             default_set: default_set(doc),
             clis: clis(doc),
             folders: folders(doc),
+            started: started(doc),
         };
         for held in content.of_kind(Kind::Instruction) {
             tree.instructions.push(InstructionEntry {
@@ -381,25 +383,35 @@ impl<S: Store> Workspace<S> {
         Ok(doc.text(&text)?)
     }
 
-    pub(crate) fn capability_label(&mut self, item: &CapabilityRef) -> Option<(Kind, String)> {
-        let area = self.capabilities_area().ok()??;
-        let doc = self.doc(&Document::Area(area)).ok()?;
+    pub(crate) fn capability_label(
+        &mut self,
+        item: &CapabilityRef,
+    ) -> Result<Option<(Kind, String)>, Error> {
+        let Some(area) = self.capabilities_area()? else {
+            return Ok(None);
+        };
+        let doc = self.doc(&Document::Area(area))?;
         let map = match item {
             CapabilityRef::Page(_) => PAGES,
             CapabilityRef::Code(_) => CODES,
         };
-        let entry = model::child(doc, &model::child(doc, &ROOT, map)?, item.as_str())?;
+        let entry = model::child(doc, &ROOT, map)
+            .and_then(|items| model::child(doc, &items, item.as_str()));
+        let Some(entry) = entry else {
+            return Ok(None);
+        };
         let mark = model::string(doc, &entry, CAPABILITY);
         let nested = model::string(doc, &entry, PARENT).is_some();
         let kind = Kind::of(item, mark.as_deref(), nested);
         let name = match item {
             CapabilityRef::Page(_) => model::string(doc, &entry, TITLE),
-            CapabilityRef::Code(code) => {
-                let content = self.doc(&Document::Code(code.clone())).ok()?;
-                model::string(content, &ROOT, NAME)
-            }
+            CapabilityRef::Code(code) => match self.doc(&Document::Code(code.clone())) {
+                Ok(content) => model::string(content, &ROOT, NAME),
+                Err(Error::NotFound) => return Ok(None),
+                Err(error) => return Err(error),
+            },
         };
-        Some((kind, name.unwrap_or_default()))
+        Ok(Some((kind, name.unwrap_or_default())))
     }
 
     pub(crate) fn refuse_fixed(&mut self, mutation: &Mutation) -> Result<(), Error> {
