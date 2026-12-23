@@ -30,6 +30,7 @@
 		33CC10F62044A3C60003C045 /* MainMenu.xib in Resources */ = {isa = PBXBuildFile; fileRef = 33CC10F42044A3C60003C045 /* MainMenu.xib */; };
 		33CC11132044BFA00003C045 /* MainFlutterWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33CC11122044BFA00003C045 /* MainFlutterWindow.swift */; };
 		7A1C0F2E2A5B3C4D00E1F002 /* RangedPDF.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0F2E2A5B3C4D00E1F001 /* RangedPDF.swift */; };
+		7A1C0F2E2A5B3C4D00E1F102 /* PageEnd.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0F2E2A5B3C4D00E1F101 /* PageEnd.swift */; };
 		7A1C0F2E2A5B3C4D00E1F012 /* ImageFit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0F2E2A5B3C4D00E1F011 /* ImageFit.swift */; };
 		7A1C0F2E2A5B3C4D00E1F004 /* SeparatePreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0F2E2A5B3C4D00E1F003 /* SeparatePreview.swift */; };
 		7A1C0F2E2A5B3C4D00E1F022 /* BrowserRequests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0F2E2A5B3C4D00E1F021 /* BrowserRequests.swift */; };
@@ -88,6 +89,7 @@
 		33CC10F72044A3C60003C045 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = Info.plist; path = Runner/Info.plist; sourceTree = "<group>"; };
 		33CC11122044BFA00003C045 /* MainFlutterWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainFlutterWindow.swift; sourceTree = "<group>"; };
 		7A1C0F2E2A5B3C4D00E1F001 /* RangedPDF.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RangedPDF.swift; sourceTree = "<group>"; };
+		7A1C0F2E2A5B3C4D00E1F101 /* PageEnd.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PageEnd.swift; sourceTree = "<group>"; };
 		7A1C0F2E2A5B3C4D00E1F011 /* ImageFit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageFit.swift; sourceTree = "<group>"; };
 		7A1C0F2E2A5B3C4D00E1F003 /* SeparatePreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SeparatePreview.swift; sourceTree = "<group>"; };
 		7A1C0F2E2A5B3C4D00E1F021 /* BrowserRequests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserRequests.swift; sourceTree = "<group>"; };
@@ -199,6 +201,7 @@
 				33CC10F02044A3C60003C045 /* AppDelegate.swift */,
 				33CC11122044BFA00003C045 /* MainFlutterWindow.swift */,
 				7A1C0F2E2A5B3C4D00E1F001 /* RangedPDF.swift */,
+				7A1C0F2E2A5B3C4D00E1F101 /* PageEnd.swift */,
 				7A1C0F2E2A5B3C4D00E1F011 /* ImageFit.swift */,
 				7A1C0F2E2A5B3C4D00E1F003 /* SeparatePreview.swift */,
 				7A1C0F2E2A5B3C4D00E1F021 /* BrowserRequests.swift */,
@@ -445,6 +448,7 @@
 			files = (
 				33CC11132044BFA00003C045 /* MainFlutterWindow.swift in Sources */,
 				7A1C0F2E2A5B3C4D00E1F002 /* RangedPDF.swift in Sources */,
+				7A1C0F2E2A5B3C4D00E1F102 /* PageEnd.swift in Sources */,
 				7A1C0F2E2A5B3C4D00E1F012 /* ImageFit.swift in Sources */,
 				7A1C0F2E2A5B3C4D00E1F004 /* SeparatePreview.swift in Sources */,
 				7A1C0F2E2A5B3C4D00E1F022 /* BrowserRequests.swift in Sources */,
@@ -495,6 +499,7 @@
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSPrincipalClass = TestHost;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = org.openequilibrium.liquid.RunnerTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -509,6 +514,7 @@
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSPrincipalClass = TestHost;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = org.openequilibrium.liquid.RunnerTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -523,6 +529,7 @@
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSPrincipalClass = TestHost;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = org.openequilibrium.liquid.RunnerTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";

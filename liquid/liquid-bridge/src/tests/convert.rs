@@ -1,15 +1,15 @@
 use meta_harness_core::{
     AgentEvent, ApprovalOption, Attached, Attachment, AttachmentKind, BranchChanges,
-    BranchPullRequest, ChangedFile, ChatEvent, ChatEventKind, CompactFirst, Context, FileAsset,
-    FileOperation, GitStatus, GuideAttention, GuideExcerpt, GuideFile, GuideNote, GuideRun,
-    GuideStop, HandoffRequest, HtmlRender, ItemDetail, ItemId, ItemKind, ItemStatus, LineCount,
-    ModelChoice, ModelUsage, OptionValue, PendingRequest, PromptSuggestion, PullRequestArtifact,
-    PullRequestCheck, PullRequestDetail, PullRequestFile, PullRequestLabel, PullRequestSummary,
-    Question, Reaction, RepositoryDiff, Request, RequestId, ReviewGuide, ReviewGuideState,
-    ReviewPosition, ReviewThread, SecretField, SecretRequest, SetupPhase, SetupScript, SetupStage,
-    SetupStageKind, SetupStatus, Statistics, StepStatus, TaskStep, ThreadActivity, ThreadComment,
-    ThreadEvent, ThreadFailure, TimelineEvent, ToolAction, ToolCalls, ToolUse, TurnDiff, TurnId,
-    TurnStatistics, Usage, WorktreeSetup,
+    BranchPullRequest, ChangedFile, ChatEvent, ChatEventKind, CompactFirst, Context, DiffFile,
+    DiffSection, FileAsset, FileChange, FileOperation, GitStatus, GuideAttention, GuideExcerpt,
+    GuideFile, GuideNote, GuideRun, GuideStop, HandoffRequest, HtmlRender, ItemDetail, ItemId,
+    ItemKind, ItemStatus, LineCount, McpSignIn, ModelChoice, ModelUsage, OptionValue,
+    PendingRequest, PromptSuggestion, PullRequestArtifact, PullRequestCheck, PullRequestDetail,
+    PullRequestFile, PullRequestLabel, PullRequestSummary, Question, Reaction, Request, RequestId,
+    ReviewGuide, ReviewGuideState, ReviewPosition, ReviewThread, SecretField, SecretRequest,
+    SetupPhase, SetupScript, SetupStage, SetupStageKind, SetupStatus, Statistics, StepStatus,
+    TaskStep, ThreadActivity, ThreadComment, ThreadEvent, ThreadFailure, TimelineEvent, ToolAction,
+    ToolCalls, ToolUse, TurnDiff, TurnId, TurnStatistics, Usage, WorktreeSetup,
 };
 
 use crate::api::events::{
@@ -24,7 +24,9 @@ use crate::api::git::{
     BridgePullRequestSummary, BridgeReaction, BridgeReviewPosition, BridgeTimelineEvent,
 };
 use crate::api::session::BridgeSecretValue;
-use crate::api::thread::{BridgeContext, BridgeModelUsage, BridgeToolCalls, BridgeTurnStatistics};
+use crate::api::thread::{
+    BridgeContext, BridgeModelUsage, BridgeRevertible, BridgeToolCalls, BridgeTurnStatistics,
+};
 use crate::api::timeline::{BridgeChatEventKind, BridgeFileOperation, BridgeToolAction};
 use crate::convert;
 use crate::mirror::Mirror;
@@ -33,65 +35,22 @@ fn sequenced(sequence: u64, event: AgentEvent) -> BridgeEvent {
     BridgeEvent::from(ThreadEvent { sequence, event })
 }
 
-fn listed(diff: &str) -> Vec<(String, BridgeChangeStatus, i64, i64)> {
-    convert::diff_files(diff)
-        .iter()
-        .map(|(file, _)| (file.path.clone(), file.status, file.added, file.removed))
-        .collect()
-}
-
 #[test]
-fn a_diff_lists_each_file_with_its_status_and_line_counts() {
-    let diff = "\
-diff --git a/added.txt b/added.txt
-new file mode 100644
---- /dev/null
-+++ b/added.txt
-@@ -0,0 +1,2 @@
-+one
-+two
-diff --git a/gone.txt b/gone.txt
-deleted file mode 100644
---- a/gone.txt
-+++ /dev/null
-@@ -1 +0,0 @@
--bye
-diff --git a/old.txt b/new.txt
-similarity index 80%
-rename from old.txt
-rename to new.txt
---- a/old.txt
-+++ b/new.txt
-@@ -1,2 +1,2 @@
- keep
--was
-+is
-diff --git a/lib.rs b/lib.rs
---- a/lib.rs
-+++ b/lib.rs
-@@ -1 +1 @@
---- a
-+++ b
-diff --git a/fix.patch b/fix.patch
-new file mode 100644
---- /dev/null
-+++ b/fix.patch
-@@ -0,0 +1 @@
-+diff --git a/src/x.rs b/src/x.rs
-";
-    assert_eq!(
-        listed(diff),
-        [
-            ("added.txt".to_owned(), BridgeChangeStatus::Added, 2, 0),
-            ("gone.txt".to_owned(), BridgeChangeStatus::Deleted, 0, 1),
-            ("new.txt".to_owned(), BridgeChangeStatus::Renamed, 1, 1),
-            ("lib.rs".to_owned(), BridgeChangeStatus::Modified, 1, 1),
-            ("fix.patch".to_owned(), BridgeChangeStatus::Added, 1, 0),
-        ]
-    );
-    let files = convert::diff_files(diff);
-    assert!(files[2].1.starts_with("diff --git a/old.txt b/new.txt\n"));
-    assert!(files[2].1.ends_with("+is\n"));
+fn what_a_turn_can_bring_back_stays_open_when_the_host_does_not_say_it() {
+    let mut told = serde_json::json!({
+        "number": 2, "status": "Completed", "prompt": "hello", "started_ms": null,
+        "ended_ms": null, "files": 0, "added": 0, "removed": 0, "checkpoint": true,
+    });
+    let mut shown = |said: Option<&str>| {
+        if let Some(said) = said {
+            told["revertible"] = said.into();
+        }
+        convert::turn(serde_json::from_value(told.clone()).unwrap()).revertible
+    };
+    assert_eq!(shown(None), None);
+    assert_eq!(shown(Some("No")), Some(BridgeRevertible::No));
+    let shared = Some(BridgeRevertible::SharedFolder);
+    assert_eq!(shown(Some("SharedFolder")), shared);
 }
 
 #[test]
@@ -427,6 +386,7 @@ fn a_git_status_crosses_with_its_changes_counts_and_pull_request() {
             provider: Some("GitHub".to_owned()),
             changes: vec![BridgeFileChange {
                 path: "a\u{200b}.txt".to_owned(),
+                previous_path: None,
                 shown: "a<U+200B>.txt".to_owned(),
                 status: BridgeChangeStatus::Modified,
                 added: 2,
@@ -1012,9 +972,23 @@ fn a_started_item_crosses_with_the_request_warning_or_message_id_it_names() {
     );
     assert_eq!(approval.kind, BridgeItemKind::ApprovalRequest);
     assert_eq!(approval.request_id.as_deref(), Some("req-5"));
-    let notice = started(ItemKind::SystemNotice, ItemDetail::Notice { warning: true });
+    let notice = started(
+        ItemKind::SystemNotice,
+        ItemDetail::Notice {
+            warning: true,
+            sign_in: Some(McpSignIn {
+                server: "lin\u{202E}ear".to_owned(),
+                requested: true,
+                at_ms: Some(7),
+            }),
+        },
+    );
     assert_eq!(notice.kind, BridgeItemKind::SystemNotice);
     assert!(notice.warning);
+    let sign_in = notice.mcp_sign_in.expect("a sign-in");
+    assert_eq!(sign_in.server, "lin<U+202E>ear");
+    assert!(sign_in.requested);
+    assert_eq!(sign_in.at_ms, Some(7));
     let message = started(
         ItemKind::AssistantMessage,
         ItemDetail::Message {
@@ -1135,48 +1109,33 @@ fn what_a_thread_waits_on_or_failed_with_crosses_with_its_hidden_characters_show
 }
 
 #[test]
-fn a_turn_diff_names_the_files_of_each_repository_from_the_threads_folder() {
-    let patch = "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -1 +1 @@\n-one\n+two\n";
-    let repository = |name: &str, folder: &str, diff: &str| RepositoryDiff {
-        name: name.to_owned(),
-        repository_path: format!("/p/{name}"),
-        relative_path: folder.to_owned(),
-        diff: diff.to_owned(),
+fn a_changed_file_shows_a_safe_name_and_is_asked_for_by_its_own() {
+    let file = DiffFile {
+        path: "new\u{202e}txt.rs".to_owned(),
+        previous_path: Some("old.rs".to_owned()),
+        change: FileChange::Renamed,
+        added: 3,
+        removed: 1,
     };
-    let sections = convert::diff_sections(TurnDiff {
-        diff: patch.to_owned(),
-        repositories: vec![
-            repository("api", "api", patch),
-            repository("web", "../web", patch),
-            repository("quiet", "quiet", ""),
-        ],
+    let diff = convert::turn_diff(TurnDiff {
+        sections: vec![DiffSection {
+            repository_path: Some("/p/web".to_owned()),
+            name: "web\u{202e}".to_owned(),
+            folder: "../web".to_owned(),
+            files: vec![file.clone()],
+        }],
+        incomplete: true,
     });
-    let listed: Vec<_> = sections
-        .iter()
-        .map(|(section, patches)| {
-            assert_eq!(patches.len(), 1);
-            assert!(patches[0].contains("+two"));
-            (
-                section.repository_path.as_deref(),
-                section.name.as_str(),
-                section.folder.as_str(),
-                section.files[0].path.as_str(),
-            )
-        })
-        .collect();
+    let section = &diff.sections[0];
+    let shown = &section.files[0];
+    assert!(diff.incomplete);
+    assert_eq!(section.repository_path.as_deref(), Some("/p/web"));
+    assert!(!section.name.contains('\u{202e}') && !shown.shown.contains('\u{202e}'));
     assert_eq!(
-        listed,
-        [
-            (None, "", "", "a.rs"),
-            (Some("/p/api"), "api", "api", "api/a.rs"),
-            (Some("/p/web"), "web", "../web", "../web/a.rs"),
-        ]
+        (shown.status, shown.added, shown.removed),
+        (BridgeChangeStatus::Renamed, 3, 1)
     );
-    let plain = convert::diff_sections(TurnDiff {
-        diff: String::new(),
-        repositories: Vec::new(),
-    });
-    assert!(plain.is_empty());
+    assert_eq!(convert::asked_file(shown.clone()), file);
 }
 
 #[test]

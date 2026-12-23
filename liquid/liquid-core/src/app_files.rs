@@ -7,7 +7,7 @@ use base64::engine::general_purpose::STANDARD;
 use liquid_app_runtime::{AppSource, Asset, is_asset};
 use serde::{Deserialize, Serialize};
 
-use crate::app_draft::DRAFT;
+use crate::app_draft;
 use crate::attachment::PART;
 use crate::model::{self, ATTACHMENT, SIZE};
 use crate::store::{Store, Write};
@@ -16,11 +16,11 @@ use crate::{AppRuntime, AttachmentId, BlockId, Document, Error, Limit};
 
 pub use liquid_channel::{MAX_APP_ASSET_BYTES, MAX_APP_ASSETS, MAX_APP_BYTES};
 
-const FILES: &str = "files";
-const ASSETS: &str = "assets";
+pub(crate) const FILES: &str = "files";
+pub(crate) const ASSETS: &str = "assets";
 const FACTS: &str = "facts";
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct AppFiles {
     pub texts: BTreeMap<String, String>,
     pub assets: BTreeMap<String, AppAsset>,
@@ -252,11 +252,12 @@ impl<S: Store> Workspace<S> {
         let document = Document::App(app.clone());
         let doc = self.app_doc(app)?;
         let mut held = vec![(ROOT, read_files(doc, &ROOT)?)];
-        if let Some(draft) = model::child(doc, &ROOT, DRAFT) {
+        let mut adopted = false;
+        for draft in app_draft::drafts(doc) {
+            adopted |= model::child(doc, &draft, ASSETS).is_none();
             let files = read_files(doc, &draft)?;
             held.push((draft, files));
         }
-        let mut adopted = false;
         for (_, files) in &mut held {
             adopted |= self.adopt_embedded(files)?;
         }
@@ -300,10 +301,10 @@ mod tests {
     use liquid_app_runtime::{Asset, Confinement};
 
     use super::{
-        AppAsset, AppFiles, MAX_APP_ASSET_BYTES, MAX_APP_ASSETS, MAX_APP_BYTES, put_files,
+        ASSETS, AppAsset, AppFiles, MAX_APP_ASSET_BYTES, MAX_APP_ASSETS, MAX_APP_BYTES, put_files,
         read_files,
     };
-    use crate::app_draft::DRAFT;
+    use crate::app_draft::{DRAFT, DRAFTS, drafts};
     use crate::store::{Store, Write};
     use crate::{
         AppRuntime, AttachmentId, BlockId, Document, Error, MemoryStore, PersonId, Workspace, model,
@@ -339,6 +340,12 @@ mod tests {
         put_files(&mut doc, &ROOT, &texts(&old)).unwrap();
         let draft = doc.put_object(ROOT, DRAFT, ObjType::Map).unwrap();
         put_files(&mut doc, &draft, &texts(&old[..2])).unwrap();
+        let begun = doc.put_object(ROOT, DRAFTS, ObjType::Map).unwrap();
+        for (name, files) in [("one", &old[..2]), ("two", &old[..1])] {
+            let draft = doc.put_object(&begun, name, ObjType::Map).unwrap();
+            put_files(&mut doc, &draft, &texts(files)).unwrap();
+            doc.delete(&draft, ASSETS).unwrap();
+        }
         let document = Document::App(app.clone());
         let snapshot = doc.save();
         let old = Write::Replace { document, snapshot };
@@ -350,15 +357,20 @@ mod tests {
         workspace.settle_app_files(&app).unwrap();
         let doc = workspace.app_doc(&app).unwrap();
         assert_eq!(doc.get_heads(), heads);
-        let draft = model::child(doc, &ROOT, DRAFT).unwrap();
         let held = read_files(doc, &ROOT).unwrap();
-        let drafted = read_files(doc, &draft).unwrap();
+        let drafts = drafts(doc).into_iter().map(|draft| {
+            assert!(model::child(doc, &draft, ASSETS).is_some());
+            read_files(doc, &draft).unwrap()
+        });
+        let [drafted, one, two] = drafts.collect::<Vec<_>>().try_into().unwrap();
         assert_eq!(
             held.texts,
             texts(&[("app.ts", "code"), ("b.png", "%")]).texts
         );
         assert_eq!(drafted.texts, texts(&[("app.ts", "code")]).texts);
         assert_eq!(held.assets, drafted.assets);
+        assert_eq!(one, drafted);
+        assert_eq!(two, texts(&[("app.ts", "code")]));
         let asset = &held.assets["a.png"];
         assert_eq!(asset.dots(), Some((40, 30)));
         assert_eq!(workspace.asset_bytes(asset).unwrap(), picture);

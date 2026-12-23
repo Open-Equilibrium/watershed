@@ -2,14 +2,32 @@ part of 'table_block.dart';
 
 extension _TableBlockTabs on _TableBlockState {
   void _toggleFold(BridgeCell value) {
-    final shut = folds(_tab, value);
+    final shut = folds(_tab.folded, value);
     _edit(
       .setTabFolded,
-      (now) => folds(now, value) == shut
-          ? copiedTab(now, folded: foldedToggled(now, value))
+      (now) => folds(now.folded, value) == shut
+          ? copiedTab(now, folded: foldedToggled(now.folded, value))
           : now,
     );
   }
+
+  void _toggleSubFold(BridgeCell value) {
+    final shut = folds(_tab.subFolded, value);
+    _edit(
+      .setTabSubFolded,
+      (now) => folds(now.subFolded, value) == shut
+          ? copiedTab(now, subFolded: foldedToggled(now.subFolded, value))
+          : now,
+    );
+  }
+
+  void _setLimit(String field, BridgeCell value, int? rows) => _edit(
+    .setTabLimit,
+    (now) => copiedTab(now, limits: limitedTo(now, field, value, rows)),
+    field: field,
+    cell: unnamed(value),
+    limit: rows,
+  );
 
   BridgeTab get _tab {
     final tabs = widget.view.tabs;
@@ -37,6 +55,9 @@ extension _TableBlockTabs on _TableBlockState {
     BridgeMutationKind kind,
     BridgeTab Function(BridgeTab now) change, {
     String? tab,
+    String? field,
+    BridgeCell? cell,
+    int? limit,
   }) {
     final shown = widget.view.tabs.byId(tab ?? _tab.id);
     if (shown == null) return;
@@ -44,7 +65,14 @@ extension _TableBlockTabs on _TableBlockState {
         .edit(
           change,
           (next) => widget.views.write(
-            _tabWrite(kind, tab: next.id, setup: next),
+            _tabWrite(
+              kind,
+              tab: next.id,
+              setup: next,
+              field: field,
+              cell: cell,
+              limit: limit,
+            ),
             const [],
             shouldReport: unreported,
           ),
@@ -104,13 +132,19 @@ extension _TableBlockTabs on _TableBlockState {
     String? after,
     List<BridgeTab> tabs = const [],
     BridgeTotal? total,
+    BridgeCell? cell,
+    int? limit,
   }) => mutation(
     kind,
     page: _page,
     view: widget.view.id,
     tab: tab ?? _tab.id,
     text: text ?? setup?.name,
-    field: kind == .setTabDate ? setup?.date : field ?? setup?.group,
+    field: switch (kind) {
+      .setTabDate => setup?.date,
+      .setTabSubGroup => setup?.subGroup,
+      _ => field ?? setup?.group,
+    },
     layout: setup?.layout ?? .table,
     sorts: setup?.sorts ?? const [],
     filters: setup?.filters ?? const [],
@@ -120,6 +154,8 @@ extension _TableBlockTabs on _TableBlockState {
     after: after,
     tabs: [...tabs, ?setup],
     total: total,
+    cell: cell,
+    limit: limit,
   );
 
   Future<void> _addTab(BridgeTab tab, {String? after}) async {

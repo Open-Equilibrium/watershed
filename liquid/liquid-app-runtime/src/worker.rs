@@ -3,6 +3,8 @@ use crate::{
     WORKER_MEMORY_LIMIT_BYTES,
     bridge::Channel,
     cache::BuildCache,
+    database::DATABASE_FLAG,
+    database_worker,
     engine::Engine,
     error::{limit, worker},
     font,
@@ -66,6 +68,9 @@ pub fn worker_main(args: impl IntoIterator<Item = String>) -> ExitCode {
     }
     let served = match args.next().as_deref() {
         Some(FONT_FLAG) => font::serve(&mut io::stdin().lock(), &mut io::stdout().lock()),
+        Some(DATABASE_FLAG) => {
+            database_worker::serve(&mut io::stdin().lock(), &mut io::stdout().lock())
+        }
         _ => {
             memory::cap(WORKER_MEMORY_LIMIT_BYTES, Some(last_words()));
             serve(io::stdin().lock(), io::stdout().lock())

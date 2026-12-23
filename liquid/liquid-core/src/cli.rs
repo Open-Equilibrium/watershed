@@ -77,17 +77,32 @@ pub(crate) struct Call<'a> {
 }
 
 impl<'a> Call<'a> {
-    pub(crate) fn text(&self, key: &str) -> Option<&'a str> {
-        self.args.get(key).and_then(Value::as_str)
+    fn given<T>(
+        &self,
+        key: &str,
+        kind: &str,
+        read: impl FnOnce(&'a Value) -> Option<T>,
+    ) -> Result<Option<T>, Failure> {
+        match self.args.get(key) {
+            None | Some(Value::Null) => Ok(None),
+            Some(value) => read(value)
+                .map(Some)
+                .ok_or_else(|| usage(format!("{key} takes {kind}."))),
+        }
+    }
+
+    pub(crate) fn text(&self, key: &str) -> Result<Option<&'a str>, Failure> {
+        self.given(key, "text", Value::as_str)
     }
 
     pub(crate) fn required(&self, key: &str) -> Result<&'a str, Failure> {
-        self.text(key)
+        self.text(key)?
             .ok_or_else(|| usage(format!("The argument {key} is missing.")))
     }
 
-    pub(crate) fn is_set(&self, key: &str) -> bool {
-        self.args.get(key).and_then(Value::as_bool) == Some(true)
+    pub(crate) fn is_set(&self, key: &str) -> Result<bool, Failure> {
+        let set = self.given(key, "true or false", Value::as_bool)?;
+        Ok(set.unwrap_or_default())
     }
 
     pub(crate) fn strings(&self, key: &str) -> Result<Vec<&'a str>, Failure> {
@@ -111,12 +126,62 @@ impl<'a> Call<'a> {
         most: usize,
         default: usize,
     ) -> Result<usize, Failure> {
-        let given = self.args.get("limit").and_then(Value::as_u64);
-        let limit = given.map_or(default, |limit| limit as usize);
+        let given = self.given("limit", "a whole number", Value::as_u64)?;
+        let limit = given.map_or(default, |limit| {
+            usize::try_from(limit).unwrap_or(usize::MAX)
+        });
         if limit > most {
             return Err(Failure::limit("limit", holds, most, Some(command)));
         }
         Ok(limit)
+    }
+
+    pub(crate) fn window(
+        &self,
+        command: &str,
+        holds: String,
+        most: usize,
+        default: usize,
+    ) -> Result<Window, Failure> {
+        let limit = self.limit(command, holds, most, default)?;
+        if limit == 0 {
+            return Err(usage(format!("{command} --limit takes at least 1.")));
+        }
+        let start = self.text("cursor")?.map_or(Ok(0), |cursor| {
+            cursor
+                .parse::<usize>()
+                .map_err(|_| usage(format!("The cursor is not one from {command}.")))
+        })?;
+        Ok(Window { start, limit })
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Window {
+    pub(crate) start: usize,
+    pub(crate) limit: usize,
+}
+
+impl Window {
+    pub(crate) fn end(self) -> usize {
+        self.start.saturating_add(self.limit)
+    }
+
+    pub(crate) fn mark(self, answer: &mut Value, more: bool) {
+        if more {
+            answer["cursor"] = json!(self.end().to_string());
+        }
+    }
+}
+
+pub(crate) fn sorting(spec: &str) -> Result<(&str, bool), Failure> {
+    match spec.rsplit_once(':') {
+        None => Ok((spec, false)),
+        Some((name, "asc" | "")) => Ok((name, false)),
+        Some((name, "desc")) => Ok((name, true)),
+        Some((_, order)) => Err(usage(format!(
+            "{order} is no sort direction. Use asc or desc."
+        ))),
     }
 }
 
@@ -272,12 +337,14 @@ impl<S: Store> Workspace<S> {
             "pages" => self.pages_listed(call),
             "page read" => self.page_read(call),
             "page new" => self.page_new(call),
+            "templates" => self.templates_listed(call),
             "code read" => self.code_read(call),
             "code set" => self.code_set(call),
             "tables" => self.tables_listed(call),
             "sources" => self.sources_listed(call),
             "table rows" => self.rows_listed(call),
             "table read" => self.table_read(call),
+            "view rows" => self.view_rows(call),
             "row add" => self.row_add(call),
             "row set" => self.row_set(call),
             "row rm" => self.row_rm(call),
@@ -304,13 +371,13 @@ impl<S: Store> Workspace<S> {
     pub fn import_target(
         &mut self,
         actor: &Actor,
-        under: Option<&str>,
+        args: &Value,
         changed: &mut Vec<Changed>,
     ) -> Result<(AreaId, Option<PageId>), Failure> {
         let call = &mut Call {
             permission: &self.authority(actor)?,
             actor,
-            args: &json!({ "under": under }),
+            args,
             changed,
         };
         self.placement(call)
@@ -384,7 +451,7 @@ impl<S: Store> Workspace<S> {
     }
 
     fn history_listed(&mut self, call: &Call) -> Answer {
-        let mine = call.is_set("mine");
+        let mine = call.is_set("mine")?;
         if !mine && !self.may_read(call, &Scope::Workspace)? {
             return Err(Failure::new(
                 "denied",

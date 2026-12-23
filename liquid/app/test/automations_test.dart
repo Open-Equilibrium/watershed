@@ -5,12 +5,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/database.dart';
+import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/automation_tokens.dart';
 import 'package:liquid/src/workspace/table_cells.dart';
-import 'package:liquid/src/workspace/workspace_state.dart';
+import 'package:liquid/src/workspace/workspace_templates.dart';
 
-import 'fake_workspace.dart';
-import 'page_kit.dart';
+import 'core_kit.dart';
+import 'core_workspace.dart';
 import 'focus_kit.dart';
 
 const buttonFields = [
@@ -24,46 +25,59 @@ const buttonFields = [
   ),
 ];
 
-BridgeAutomationSetup flagLarge(
-  String table, {
-  String name = 'Flag large expenses',
-  String field = 'amount',
-  BridgeMatch matches = .above,
-  BridgeCell? value,
-  List<BridgeStep> steps = const [
-    BridgeStep(kind: .notify, cells: [], message: 'Large expense: {name}'),
-  ],
-}) => BridgeAutomationSetup(
-  name: name,
-  trigger: BridgeTrigger(kind: .fieldChanged, table: table, field: field),
-  conditions: [
-    BridgeFilter(
-      field: field,
-      matches: matches,
-      value: value ?? cell(.number, number: 500),
-    ),
-  ],
-  steps: steps,
+const flagged = BridgeStep(
+  kind: .notify,
+  cells: [],
+  message: 'Large expense: {name}',
 );
 
-BridgeWorkspaceAutomation automationOf(
-  String table,
-  BridgeAutomationSetup setup,
-) => BridgeWorkspaceAutomation(
-  id: 'a1',
-  setup: setup,
-  on_: true,
-  owner: table,
-  role: canEdit,
+String addAutomation(
+  CoreKit kit,
+  String name, {
+  BridgeTrigger? trigger,
+  List<BridgeFilter> conditions = const [],
+  List<BridgeStep> steps = const [flagged],
+}) => kit
+    .change(
+      mutation(
+        .createAutomation,
+        automationSetup: BridgeAutomationSetup(
+          name: name,
+          trigger:
+              trigger ??
+              BridgeTrigger(
+                kind: .fieldChanged,
+                table: kit.core.tables.first.id,
+                field: kit.id('amount'),
+              ),
+          conditions: conditions,
+          steps: [for (final step in steps) _filled(kit, step)],
+        ),
+      ),
+    )
+    .automation!;
+
+BridgeStep _filled(CoreKit kit, BridgeStep step) => BridgeStep(
+  kind: step.kind,
+  field: step.field,
+  value: step.value,
+  table: step.table,
+  cells: step.cells,
+  message: step.message?.replaceAll('{name}', '{${kit.id('name')}}'),
+  template: step.template,
+  area: step.area,
+  parent: step.parent,
+  onlyIf: step.onlyIf,
 );
 
 Future<String> showBudget(
   WidgetTester tester,
-  PageKit kit, {
+  CoreKit kit, {
   List<BridgeRow> rows = const [],
+  List<BridgeField> fields = buttonFields,
 }) async {
-  await kit.show(tester, [TablePart(rows, fields: buttonFields)]);
-  return kit.fake.databases.keys.single;
+  await kit.show(tester, [TablePart(rows, fields: fields)]);
+  return kit.core.tables.single.id;
 }
 
 Future<void> openAutomations(WidgetTester tester) =>
@@ -74,15 +88,18 @@ Future<void> choose(WidgetTester tester, String token, String choice) async {
   await tap(tester, find.text(choice).last);
 }
 
-Future<void> turnOn(WidgetTester tester, PageKit kit) async {
-  await kit.workspace.apply(
-    mutation(.setAutomationOn, automation: 'a1', on: true),
-  );
-  await tester.pumpAndSettle();
-}
-
-BridgeAutomationSetup lastSetup(PageKit kit) =>
+BridgeAutomationSetup lastSetup(CoreKit kit) =>
     kit.applied(.setAutomation).last.automationSetup!;
+
+BridgeWorkspaceAutomation automation(CoreKit kit) =>
+    kit.core.ask(.automations).automations.single;
+
+BridgeAutomationSetup saved(CoreKit kit) => automation(kit).setup;
+
+final _id = RegExp('[0-9a-f]{32}');
+
+String named(CoreKit kit, String text) =>
+    text.replaceAllMapped(_id, (id) => kit.nameOf(id[0])!);
 
 Future<void> rename(WidgetTester tester, String name) async {
   await tester.enterText(find.byKey(const Key('automation name')), name);
@@ -97,29 +114,36 @@ String _cell(BridgeCell? cell) => switch (cell) {
   BridgeCell(:final kind, :final text) => text ?? kind.name,
 };
 
-List<String> _described(BridgeAutomationSetup setup, FakeWorkspace fake) => [
-  [
-    'when',
-    setup.trigger?.kind.name,
-    ?setup.trigger?.field,
-    ?fake.databases[setup.trigger?.table]?.name,
-  ].join(' '),
-  for (final test in setup.conditions)
-    '${test.field} ${test.matches.name} ${_cell(test.value)}',
-  for (final step in setup.steps)
-    [
-      step.kind.name,
-      ?fake.databases[step.table]?.name,
-      ?step.field,
-      if (step.value != null) _cell(step.value),
-      for (final cell in step.cells)
-        '${cell.field}=${cell.from == null ? _cell(cell.value) : '<${cell.from}'}',
-      ?step.message,
-      for (final area in fake.areas)
-        if (area.id == step.area) 'in ${area.name}',
-      if (step.parent != null) 'under a Page',
-    ].join(' '),
-];
+List<String> _described(BridgeAutomationSetup setup, CoreKit kit) {
+  final tables = {for (final table in kit.core.tables) table.id: table.name};
+  final areas = {for (final area in kit.core.areas) area.id: area.name};
+  return [
+    for (final line in [
+      [
+        'when',
+        setup.trigger?.kind.name,
+        ?setup.trigger?.field,
+        ?tables[setup.trigger?.table],
+      ],
+      for (final test in setup.conditions)
+        [test.field, test.matches.name, _cell(test.value)],
+      for (final step in setup.steps)
+        [
+          step.kind.name,
+          ?tables[step.table],
+          ?step.field,
+          if (step.value != null) _cell(step.value),
+          for (final cell in step.cells)
+            if (!cell.fromRow)
+              '${cell.field}=${cell.from == null ? _cell(cell.value) : '<${cell.from}'}',
+          ?step.message,
+          if (areas[step.area] case final area?) 'in $area',
+          if (step.parent != null) 'under a Page',
+        ],
+    ])
+      named(kit, line.join(' ')),
+  ];
+}
 
 String _token(Token token) => [
   '${token.name}: ',
@@ -136,16 +160,16 @@ String _token(Token token) => [
 void main() {
   testWidgets('a new Automation is built as a sentence: when, if and '
       'then', (tester) async {
-    final kit = PageKit(statusBar: true);
+    final kit = CoreKit(statusBar: true);
     final table = await showBudget(tester, kit);
     await openAutomations(tester);
 
-    kit.fake.refuseKinds = {.createAutomation};
+    kit.core.refuseKinds = {.createAutomation};
     await tap(tester, find.text('New Automation'));
     expectOne(find.textContaining('Liquid did not save this change'));
     expectOne(find.text('New Automation'));
 
-    kit.fake.refuseKinds = {};
+    kit.core.refuseKinds = {};
     await tap(tester, find.text('New Automation'));
     expect(kit.applied(.createAutomation), hasLength(1));
 
@@ -154,7 +178,7 @@ void main() {
     await choose(tester, 'field', 'Amount');
     expect(
       lastSetup(kit).trigger,
-      BridgeTrigger(kind: .fieldChanged, table: table, field: 'amount'),
+      BridgeTrigger(kind: .fieldChanged, table: table, field: kit.id('amount')),
     );
 
     await choose(tester, 'add condition', 'Amount');
@@ -169,7 +193,7 @@ void main() {
     await choose(tester, 'condition field 0', 'Paid');
     final paid = lastSetup(kit).conditions.single;
     expect(
-      (paid.field, paid.matches, paid.value?.checked),
+      (kit.nameOf(paid.field), paid.matches, paid.value?.checked),
       ('paid', BridgeMatch.is_, true),
     );
     expectOne(find.byKey(const Key('token test 0')));
@@ -187,14 +211,17 @@ void main() {
     );
     await tester.testTextInput.receiveAction(.done);
     await tester.pumpAndSettle();
-    expect(lastSetup(kit).steps.single.message, 'Large expense: {name}');
+    expect(
+      named(kit, lastSetup(kit).steps.single.message!),
+      'Large expense: {name}',
+    );
 
     await choose(tester, 'add action', 'set a field');
     await choose(tester, 'set field 1', 'Category');
     await choose(tester, 'set value 1', 'Home');
     final set = lastSetup(kit).steps.last;
     expect(
-      (set.kind, set.field, set.value?.text),
+      (set.kind, kit.nameOf(set.field), kit.nameOf(set.value?.text)),
       (BridgeStepKind.set_, 'category', 'home'),
     );
 
@@ -211,50 +238,61 @@ void main() {
     'a button cell runs its Automations and their notices and '
     'failures show as status-bar notices; Test and the switch reach the core',
     (tester) async {
-      final kit = PageKit(statusBar: true);
+      final kit = CoreKit(statusBar: true);
       final table = await showBudget(tester, kit, rows: expenses);
-      kit.fake.automations.add(automationOf(table, flagLarge(table)));
-      await turnOn(tester, kit);
-
-      kit.fake.ranNext = const [
-        BridgeRan(
-          automation: 'a1',
-          name: 'Flag large expenses',
-          notices: ['Large expense: Groceries'],
-        ),
-      ];
+      final flag = BridgeTrigger(
+        kind: .clicked,
+        table: table,
+        field: kit.id('flag'),
+      );
+      addAutomation(kit, 'Flag large expenses', trigger: flag);
+      await tester.pumpAndSettle();
       await tester.tap(kit.inTable(find.byType(CellButton)).first);
       await tester.pump();
-      expect(kit.fake.pressed.single, (table, 'r1', 'flag'));
       expectOne(find.text('Large expense: Groceries'));
       await tester.pump(const Duration(seconds: 6));
       await tester.pumpAndSettle();
       expectNone(find.text('Large expense: Groceries'));
 
+      final pay = addAutomation(
+        kit,
+        'Pay',
+        trigger: flag,
+        steps: [
+          BridgeStep(
+            kind: .set_,
+            field: kit.id('paid'),
+            value: cell(.checkbox, checked: true),
+            cells: const [],
+          ),
+        ],
+      );
+      kit.change(mutation(.setAutomationRole, automation: pay, role: canView));
+      await tester.pumpAndSettle();
       await openAutomations(tester);
-      await tap(tester, find.text('Flag large expenses'));
-      kit.fake.ranNext = const [
-        BridgeRan(
-          automation: 'a1',
-          name: 'Flag large expenses',
-          notices: [],
-          failure: 'not found',
-        ),
-      ];
+      await tap(tester, find.text('Pay'));
       await tester.tap(find.text('Test'));
       await tester.pump();
-      expect(kit.fake.tested, ['a1']);
-      expectOne(find.text('“Flag large expenses” did not run: not found'));
+      expectOne(
+        find.text('“Pay” did not run: its Role allows no Apply on “Expenses”'),
+      );
 
       await tap(tester, find.byKey(const Key('automation on')));
-      expect(kit.applied(.setAutomationOn).last.on_, isFalse);
+      expect(
+        kit.core
+            .ask(.automations)
+            .automations
+            .singleWhere((automation) => automation.id == pay)
+            .on_,
+        isFalse,
+      );
       await tester.pump(const Duration(seconds: 6));
     },
   );
 
   testWidgets('an added row sets a cell to a value or to the triggering row'
       's field', (tester) async {
-    final kit = PageKit(statusBar: true);
+    final kit = CoreKit(statusBar: true);
     await showBudget(tester, kit);
     await openAutomations(tester);
     await tap(tester, find.text('New Automation'));
@@ -265,19 +303,86 @@ void main() {
     await choose(tester, 'add cell 0', 'Name');
     await choose(tester, 'cell source 0 0', 'Name');
     final copied = lastSetup(kit).steps.single.cells.single;
-    expect((copied.field, copied.from, copied.value), ('name', 'name', null));
+    expect(
+      (kit.nameOf(copied.field), kit.nameOf(copied.from), copied.value),
+      ('name', 'name', null),
+    );
     await choose(tester, 'cell source 0 0', 'a value');
     expect(lastSetup(kit).steps.single.cells.single.from, isNull);
   });
 
+  testWidgets('an added row links to the row that started it, while its field '
+      'points at that Table', (tester) async {
+    final kit = CoreKit(statusBar: true);
+    BridgeField field(String id, String name, BridgeFieldKind kind) =>
+        BridgeField(
+          id: id,
+          name: name,
+          kind: kind,
+          options: const [],
+          formula: '',
+          several: kind == .link,
+        );
+    await kit.show(tester, [
+      const TablePart([], fields: buttonFields),
+      TablePart(
+        const [],
+        name: 'Receipts',
+        fields: [
+          field('receipt', 'Receipt', .text),
+          field('expense', 'Expense', .link),
+          field('part', 'Part of', .link),
+          field('loose', 'Loose', .link),
+        ],
+      ),
+    ]);
+    for (final (from, to) in [('expense', 0), ('part', 1)]) {
+      kit.change(
+        mutation(
+          .setFieldLink,
+          block: kit.blockAt(1),
+          field: kit.id(from),
+          link: kit.blockAt(to),
+        ),
+      );
+    }
+    await tester.pumpAndSettle();
+    await openAutomations(tester);
+    await tap(tester, find.text('New Automation'));
+    await choose(tester, 'when', 'a row is added');
+    await choose(tester, 'table', 'Expenses');
+    await choose(tester, 'add action', 'add a row');
+    await choose(tester, 'row table 0', 'Receipts');
+    String token(String name) => _token(
+      tester
+          .widgetList<Token>(find.byType(Token))
+          .singleWhere((token) => token.name == name),
+    );
+    expect(token('add cell 0'), 'add cell 0: cell+ [Receipt, Expense]');
+    await choose(tester, 'add cell 0', 'Expense');
+    final cell = lastSetup(kit).steps.single.cells.single;
+    expect(
+      (kit.nameOf(cell.field), cell.fromRow, cell.from, cell.value),
+      ('expense', true, null, null),
+    );
+    expect(token('cell source 0 0'), 'cell source 0 0: this row* [<this row>]');
+    expectNone(find.byKey(const Key('token cell value 0 0')));
+
+    await tap(tester, find.byKey(const Key('token table')));
+    await tap(tester, inside(find.byType(Menu), find.text('Receipts')));
+    expect(lastSetup(kit).steps.single.cells, isEmpty);
+    expect(token('add cell 0'), 'add cell 0: cell+ [Receipt, Part of]');
+  });
+
   testWidgets('a Create a Page step fills the row’s own Page, or names an '
       'area, a Page and the title field', (tester) async {
-    final kit = PageKit(statusBar: true);
+    final kit = CoreKit(statusBar: true);
     await showBudget(tester, kit);
-    await kit.workspace.duplicatePage(kit.page, template: true);
+    await kit.workspace.templates.save(kit.page, nothingCopied);
     await tester.pumpAndSettle();
-    final area = kit.fake.areas.single.id;
-    final template = kit.fake.pages[area]!
+    final area = kit.core.areas.single.id;
+    final template = kit.core
+        .pagesOf(area)
         .singleWhere((page) => page.template)
         .id;
     await openAutomations(tester);
@@ -292,19 +397,74 @@ void main() {
       (BridgeStepKind.createPage, template, area, true),
     );
     expectNone(find.byKey(const Key('token page title 0')));
+    await choose(tester, 'only if 0', 'Amount');
+    expect(lastSetup(kit).steps.single.row, isTrue);
     await choose(tester, 'page area 0', 'A separate Page in Private');
     expect(lastSetup(kit).steps.single.row, isFalse);
+    expect(lastSetup(kit).steps.single.onlyIf, hasLength(1));
     await choose(tester, 'page title 0', 'Name');
-    expect(lastSetup(kit).steps.single.field, 'name');
+    expect(kit.nameOf(lastSetup(kit).steps.single.field), 'name');
+  });
+
+  testWidgets('a field of several values is tested for any of them, and a step '
+      'adds one and removes another', (tester) async {
+    final kit = CoreKit(statusBar: true);
+    await showBudget(
+      tester,
+      kit,
+      fields: [
+        for (final field in expenseFields)
+          changedField(field, several: field.id == 'category'),
+      ],
+    );
+    List<String?>? options(BridgeCell? cell) =>
+        cell?.options.map(kit.nameOf).toList();
+    await openAutomations(tester);
+    await tap(tester, find.text('New Automation'));
+    await choose(tester, 'when', 'a field changes');
+    await choose(tester, 'table', 'Expenses');
+    await choose(tester, 'field', 'Category');
+    await choose(tester, 'add condition', 'Category');
+    await choose(tester, 'test 0', 'contains any of');
+    await choose(tester, 'value 0', 'Home');
+    final condition = lastSetup(kit).conditions.single;
+    expect(condition.matches, BridgeMatch.anyOf);
+    expect(options(condition.value), ['food', 'home']);
+
+    await choose(tester, 'add action', 'add or remove values');
+    await choose(tester, 'remove values 0', 'Home');
+    var step = lastSetup(kit).steps.single;
+    expect(
+      (step.kind, kit.nameOf(step.field)),
+      (BridgeStepKind.change, 'category'),
+    );
+    expect(options(step.value), ['food']);
+    expect(options(step.remove), ['home']);
+    await choose(tester, 'only if 0', 'Category');
+    await choose(tester, 'test 0 0', 'contains none of');
+    await choose(tester, 'value 0 0', 'Home');
+    step = lastSetup(kit).steps.single;
+    expect(step.onlyIf.single.matches, BridgeMatch.noneOf);
+    expect(options(step.onlyIf.single.value), ['food', 'home']);
+    expect(
+      options(lastSetup(kit).conditions.single.value),
+      options(condition.value),
+    );
+    expect(options(step.remove), ['home']);
+    await tap(tester, find.byKey(const Key('token add values 0')));
+    await tap(tester, inside(find.byType(Menu), find.text('Home')));
+    step = lastSetup(kit).steps.single;
+    expect(options(step.value), ['food', 'home']);
+    expect(options(step.remove), isEmpty);
   });
 
   testWidgets('a formula field is tested as the kind of its last value', (
     tester,
   ) async {
-    final kit = PageKit(statusBar: true);
+    final kit = CoreKit(statusBar: true);
     await kit.show(tester, [
       TablePart(
-        const [],
+        expenseRows,
         fields: [
           ...buttonFields,
           const BridgeField(
@@ -317,14 +477,6 @@ void main() {
         ],
       ),
     ]);
-    kit.fake.formulaLast[kit.fake.databases.keys.single] = [
-      const BridgeComputed(
-        field: 'label',
-        value: 'big',
-        kind: .text,
-        number: 0,
-      ),
-    ];
     await openAutomations(tester);
     await tap(tester, find.text('New Automation'));
     await choose(tester, 'when', 'a field changes');
@@ -337,31 +489,44 @@ void main() {
     await tester.pumpAndSettle();
     final condition = lastSetup(kit).conditions.single;
     expect(
-      (condition.field, condition.matches, condition.value?.text),
+      (kit.nameOf(condition.field), condition.matches, condition.value?.text),
       ('label', BridgeMatch.contains, 'big'),
     );
   });
 
   testWidgets('an option removed turns its Automation off and says which '
       'option went', (tester) async {
-    final kit = PageKit(statusBar: true);
+    final kit = CoreKit(statusBar: true);
     final table = await showBudget(tester, kit);
-    kit.fake.automations.add(
-      BridgeWorkspaceAutomation(
-        id: 'a1',
-        setup: flagLarge(table),
-        on_: false,
-        role: canEdit,
-        attention: const BridgeAttention(
-          kind: .optionRemoved,
-          table: 'Expenses',
-          field: 'Category',
-          option: 'Review',
+    final review = kit
+        .change(
+          mutation(
+            .addOption,
+            block: table,
+            field: kit.id('category'),
+            text: 'Review',
+            color: 5,
+          ),
+        )
+        .option!;
+    addAutomation(
+      kit,
+      'Flag large expenses',
+      conditions: [
+        BridgeFilter(
+          field: kit.id('category'),
+          matches: .is_,
+          value: cell(.select, text: review),
         ),
-      ),
+      ],
     );
-    await kit.workspace.apply(
-      mutation(.setAutomationOn, automation: 'a1', on: false),
+    kit.change(
+      mutation(
+        .removeOption,
+        block: table,
+        field: kit.id('category'),
+        option: review,
+      ),
     );
     await tester.pumpAndSettle();
     await openAutomations(tester);
@@ -373,68 +538,84 @@ void main() {
     );
   });
 
-  Future<PageKit> showSentence(WidgetTester tester) async {
-    final kit = PageKit(statusBar: true);
+  Future<CoreKit> showSentence(WidgetTester tester, {bool gone = false}) async {
+    final kit = CoreKit(statusBar: true);
     final table = await showBudget(tester, kit);
-    await kit.workspace.duplicatePage(kit.page, template: true);
+    BridgeApplied added(String name, BridgeFieldKind kind) => kit.change(
+      mutation(
+        .addField,
+        block: table,
+        last: true,
+        text: name,
+        fieldKind: kind,
+      ),
+    );
+    final date = gone ? added('Gone', .date) : null;
+    final row = gone ? added('Gone row', .link) : null;
+    if (row != null) {
+      kit.change(
+        mutation(.setFieldLink, block: table, field: row.field, link: table),
+      );
+    }
+    final removed = date?.field;
+    await kit.workspace.templates.save(kit.page, nothingCopied);
     await tester.pumpAndSettle();
-    final area = kit.fake.areas.single.id;
-    final template = kit.fake.pages[area]!
+    final area = kit.core.areas.single.id;
+    final template = kit.core
+        .pagesOf(area)
         .singleWhere((page) => page.template)
         .id;
     BridgeFilter test(String field, BridgeMatch matches, [BridgeCell? value]) =>
-        BridgeFilter(field: field, matches: matches, value: value);
-    kit.fake.automations.add(
-      automationOf(
-        table,
-        BridgeAutomationSetup(
-          name: 'All of it',
-          trigger: BridgeTrigger(
-            kind: .fieldChanged,
-            table: table,
-            field: 'amount',
-          ),
-          conditions: [
-            test('name', .contains, cell(.text, text: 'rent')),
-            test('amount', .above, cell(.number, number: 500)),
-            test('date', .below, cell(.date, text: '2026-11-01')),
-            test('category', .is_, cell(.select, text: 'food')),
-            test('paid', .is_, cell(.checkbox, checked: false)),
-            test('gone', .notEmpty),
-          ],
-          steps: [
-            BridgeStep(
-              kind: .set_,
-              field: 'category',
-              value: cell(.select, text: 'home'),
-              cells: const [],
+        BridgeFilter(field: kit.id(field), matches: matches, value: value);
+    addAutomation(
+      kit,
+      'All of it',
+      conditions: [
+        test('name', .contains, cell(.text, text: 'rent')),
+        test('amount', .above, cell(.number, number: 500)),
+        test('date', .below, cell(.date, text: '2026-11-01')),
+        test('category', .is_, cell(.select, text: kit.id('food'))),
+        test('paid', .is_, cell(.checkbox, checked: false)),
+        if (removed != null) BridgeFilter(field: removed, matches: .notEmpty),
+      ],
+      steps: [
+        BridgeStep(
+          kind: .set_,
+          field: kit.id('category'),
+          value: cell(.select, text: kit.id('home')),
+          cells: const [],
+        ),
+        BridgeStep(
+          kind: .addRow,
+          table: table,
+          cells: [
+            BridgeStepCell(
+              field: kit.id('name'),
+              value: cell(.text, text: 'Copy'),
             ),
-            BridgeStep(
-              kind: .addRow,
-              table: table,
-              cells: [
-                BridgeStepCell(
-                  field: 'name',
-                  value: cell(.text, text: 'Copy'),
-                ),
-                const BridgeStepCell(field: 'amount', from: 'amount'),
-                const BridgeStepCell(field: 'date', from: 'gone'),
-              ],
+            BridgeStepCell(field: kit.id('amount'), from: kit.id('amount')),
+            BridgeStepCell(
+              field: kit.id('date'),
+              from: removed ?? kit.id('date'),
             ),
-            BridgeStep(
-              kind: .createPage,
-              template: template,
-              area: area,
-              parent: kit.page,
-              field: 'name',
-              cells: const [],
-            ),
-            const BridgeStep(kind: .notify, cells: [], message: 'Paid {name}'),
+            if (row != null) BridgeStepCell(field: row.field!, fromRow: true),
           ],
         ),
-      ),
+        BridgeStep(
+          kind: .createPage,
+          template: template,
+          area: area,
+          parent: kit.page,
+          field: kit.id('name'),
+          cells: const [],
+        ),
+        const BridgeStep(kind: .notify, cells: [], message: 'Paid {name}'),
+      ],
     );
-    await turnOn(tester, kit);
+    for (final adding in [?row, ?date]) {
+      kit.core.now((bridge) => bridge.revert(actions: [adding.action]));
+    }
+    await tester.pumpAndSettle();
     await openAutomations(tester);
     await tap(tester, find.text('All of it'));
     return kit;
@@ -443,7 +624,7 @@ void main() {
   testWidgets('the sentence names each part, its state and its choices', (
     tester,
   ) async {
-    await showSentence(tester);
+    await showSentence(tester, gone: true);
     expect(
       [
         for (final token in tester.widgetList<Token>(
@@ -474,18 +655,24 @@ void main() {
         'add condition: and+ [Name, Date, Category, Amount, Paid]',
         'set field 0: Category* [Name, Date, <Category>, Amount, Paid]',
         'set value 0: Home [empty, Food, <Home>]',
+        'only if 0: only if+ [Name, Date, Category, Amount, Paid]',
         'row table 1: Expenses* [<Expenses>]',
+        'only if 1: only if+ [Name, Date, Category, Amount, Paid]',
         'cell field 1 0: Name* [<Name>, Date, Amount, Paid]',
         'cell source 1 0: a value [<a value>, Name]',
         'cell field 1 1: Amount* [Name, Date, <Amount>, Paid]',
         'cell source 1 1: Amount* [a value, <Amount>]',
         'cell field 1 2: Date* [Name, <Date>, Amount, Paid]',
         'cell source 1 2: a removed field*! [a value, Date]',
+        'cell field 1 3: a removed field*! [Name, Date, Amount, Paid]',
+        'cell source 1 3: this row*! []',
         'add cell 1: cell+ [Name, Date, Amount, Paid]',
-        'page template 2: * [<Untitled>]',
+        'page template 2: * [<Untitled>, Content calendar, CRM, Ticket board]',
         'page area 2: Private* [This row, <A separate Page in Private>]',
         'page parent 2: * [no Page, <Untitled>]',
         "page title 2: Name* [the template's title, <Name>]",
+        'only if 2: only if+ [Name, Date, Category, Amount, Paid]',
+        'only if 3: only if+ [Name, Date, Category, Amount, Paid]',
         'add action: action+ [set a field, add a row, assign to an agent, '
             'create a Page, show a notification]',
         'runs as: Can edit [Can manage, <Can edit>, Can view]',
@@ -503,14 +690,14 @@ void main() {
     );
     await tester.pumpAndSettle();
     final written = <String>[];
-    var before = _described(kit.fake.automations.single.setup, kit.fake);
+    var before = _described(saved(kit), kit);
     Future<void> change(String what, Finder found, [String? choice]) async {
       await tester.ensureVisible(found);
       await tap(tester, found);
       if (choice != null) {
         await tap(tester, inside(find.byType(Menu), find.text(choice)));
       }
-      final after = _described(lastSetup(kit), kit.fake);
+      final after = _described(lastSetup(kit), kit);
       final left = [
         for (final line in before)
           if (!after.contains(line)) line,
@@ -567,13 +754,13 @@ void main() {
       'set field 0, Paid: set_ category empty → set_ paid empty',
       'set value 0, checked: set_ paid empty → set_ paid true',
       'cell source 1 1, a value: addRow Expenses name=Copy amount=<amount '
-          'date=<gone → addRow Expenses name=Copy amount=0.0 date=<gone',
+          'date=<date → addRow Expenses name=Copy amount=0.0 date=<date',
       'cell source 1 0, Name: addRow Expenses name=Copy amount=0.0 '
-          'date=<gone → addRow Expenses name=<name amount=0.0 date=<gone',
+          'date=<date → addRow Expenses name=<name amount=0.0 date=<date',
       'cell field 1 0, Amount: addRow Expenses name=<name amount=0.0 '
-          'date=<gone → addRow Expenses amount=0.0 amount=0.0 date=<gone',
-      'add cell 1, Paid: addRow Expenses amount=0.0 amount=0.0 date=<gone '
-          '→ addRow Expenses amount=0.0 amount=0.0 date=<gone paid=',
+          'date=<date → addRow Expenses amount=0.0 amount=0.0 date=<date',
+      'add cell 1, Paid: addRow Expenses amount=0.0 amount=0.0 date=<date '
+          '→ addRow Expenses amount=0.0 amount=0.0 date=<date paid=false',
       'page parent 2, no Page: createPage name in Private under a Page → '
           'createPage name in Private',
       "page title 2, the template's title: createPage name in Private → "
@@ -585,57 +772,222 @@ void main() {
       'remove step 0: set_ paid true → ',
       'table:  → ',
       'when: when fieldChanged amount Expenses; amount isNot 500.0; date '
-          'below 2026-11-01; category is_ home; paid is_ true; gone notEmpty '
-          'none; category notEmpty none; addRow Expenses amount=0.0 amount=0.0 '
-          'date=<gone paid=; createPage name in Archive; notify Paid {name} → '
-          'when rowAdded Trips; addRow Expenses amount=0.0 amount=0.0 paid=; '
+          'below 2026-11-01; category is_ home; paid is_ true; category notEmpty none; addRow Expenses amount=0.0 amount=0.0 '
+          'date=<date paid=false; createPage name in Archive; notify Paid {name} → '
+          'when rowAdded Trips; addRow Expenses amount=0.0 amount=0.0 paid=false; '
           'createPage in Archive; notify Paid {Name}',
-      'row table: addRow Expenses amount=0.0 amount=0.0 paid= → addRow Trips',
+      'row table: addRow Expenses amount=0.0 amount=0.0 paid=false → addRow Trips',
     ]);
+  });
+
+  testWidgets('each step carries its own condition, which stays when the step '
+      'changes and goes when the Table does', (tester) async {
+    final kit = await showSentence(tester);
+    await kit.workspace.apply(
+      mutation(.addDatabaseBlock, page: kit.page, text: 'Trips'),
+    );
+    await tester.pumpAndSettle();
+    Future<void> pick(String token, String choice) async {
+      await tester.ensureVisible(find.byKey(Key('token $token')));
+      await tap(tester, find.byKey(Key('token $token')));
+      await tap(tester, inside(find.byType(Menu), find.text(choice)));
+    }
+
+    List<String> onlyIf(int step) => [
+      for (final kept in lastSetup(kit).steps[step].onlyIf)
+        '${kit.nameOf(kept.field)} ${kept.matches.name} ${kept.value?.number}',
+    ];
+    final top = saved(kit).conditions.length;
+
+    await pick('only if 0', 'Amount');
+    await pick('test 0 0', 'is more than');
+    await tester.enterText(find.byKey(const Key('value 0 0')), '500');
+    await tester.testTextInput.receiveAction(.done);
+    await tester.pumpAndSettle();
+    expect(onlyIf(0), ['amount above 500.0']);
+    expectOne(find.byKey(const Key('token condition field 0 0')));
+
+    await pick('set value 0', 'Food');
+    expect(kit.nameOf(lastSetup(kit).steps.first.value?.text), 'food');
+    await pick('set field 0', 'Paid');
+    expect(onlyIf(0), ['amount above 500.0']);
+
+    await pick('only if 0', 'Name');
+    expect(onlyIf(0), ['amount above 500.0', 'name notEmpty null']);
+    await tester.ensureVisible(find.byKey(const Key('remove condition 0 0')));
+    await tap(tester, find.byKey(const Key('remove condition 0 0')));
+    expect(onlyIf(0), ['name notEmpty null']);
+
+    await pick('only if 1', 'Amount');
+    await pick('add cell 1', 'Paid');
+    expect(onlyIf(1), ['amount notEmpty null']);
+    expect(lastSetup(kit).conditions, hasLength(top));
+
+    await tester.ensureVisible(find.byKey(const Key('token table')));
+    await tap(tester, find.byKey(const Key('token table')));
+    await tap(tester, inside(find.byType(Menu), find.text('Trips')));
+    await pick('when', 'a row is added');
+    expect(
+      [for (final step in lastSetup(kit).steps) step.onlyIf.length],
+      [0, 0, 0],
+    );
+  });
+
+  testWidgets('Test shows which steps would run before it runs them', (
+    tester,
+  ) async {
+    final kit = CoreKit(statusBar: true);
+    final table = await showBudget(tester, kit, rows: expenses);
+    final extra = kit.change(
+      mutation(
+        .addField,
+        block: table,
+        last: true,
+        text: 'Extra',
+        fieldKind: .text,
+      ),
+    );
+    final paid = BridgeStep(
+      kind: .set_,
+      field: kit.id('paid'),
+      value: cell(.checkbox, checked: true),
+      cells: const [],
+    );
+    BridgeStep tell(BridgeFilter test) => BridgeStep(
+      kind: .notify,
+      cells: const [],
+      message: 'Large',
+      onlyIf: [test],
+    );
+    final noAmount = tell(
+      BridgeFilter(field: kit.id('amount'), matches: .empty),
+    );
+    addAutomation(kit, 'Flag large expenses', steps: [paid, noAmount]);
+    await tester.pumpAndSettle();
+    await openAutomations(tester);
+    await tap(tester, find.text('Flag large expenses'));
+    int tested() => kit.core.called('test').length;
+    final title = kit.core
+        .rowsOf(table)
+        .last
+        .cells
+        .firstWhere((cell) => cell.field == kit.id('name'))
+        .value
+        .text!;
+
+    await tap(tester, find.text('Test'));
+    expectOne(find.text('Test with “$title”?'));
+    expectOne(find.text('Step 1, set “Paid”'));
+    expectOne(
+      find.text('Step 2, show a notification: only if “Amount” is empty'),
+    );
+    expect(tested(), 0);
+    await tap(tester, find.text('Run'));
+    expect(tested(), 1);
+
+    final now = saved(kit);
+    kit
+      ..change(
+        mutation(
+          .setAutomation,
+          automation: automation(kit).id,
+          automationSetup: BridgeAutomationSetup(
+            name: now.name,
+            trigger: now.trigger,
+            conditions: const [],
+            steps: [
+              noAmount,
+              tell(BridgeFilter(field: extra.field!, matches: .notEmpty)),
+            ],
+          ),
+        ),
+      )
+      ..core.now((bridge) => bridge.revert(actions: [extra.action]));
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Test'));
+    expectOne(
+      find.textContaining(
+        'the condition of step 2 uses a field that was deleted',
+      ),
+    );
+    expectOne(find.text('Skipped'));
+    expectNone(find.text('Runs'));
+    await tap(tester, find.text('Run'));
+    expect(tested(), 1);
+  });
+
+  testWidgets('Last run says why the run stopped', (tester) async {
+    final kit = CoreKit(statusBar: true);
+    final table = await showBudget(tester, kit, rows: expenses);
+    final amount = kit.id('amount');
+    addAutomation(
+      kit,
+      'Flag large expenses',
+      conditions: [
+        BridgeFilter(
+          field: amount,
+          matches: .above,
+          value: cell(.number, number: 500),
+        ),
+      ],
+    );
+    kit
+      ..change(
+        mutation(.setFieldKind, block: table, field: amount, fieldKind: .text),
+      )
+      ..change(
+        mutation(
+          .setCell,
+          block: table,
+          row: kit.id(expenses.first.id),
+          field: amount,
+          cell: cell(.text, text: '600'),
+        ),
+      );
+    await tester.pumpAndSettle();
+    await openAutomations(tester);
+    await tap(tester, find.text('Flag large expenses'));
+    expectOne(
+      find.textContaining(
+        'stopped: its condition uses “Amount”, whose type was changed',
+      ),
+    );
+    expectNone(find.textContaining('changed nothing'));
   });
 
   const parts = ['Name', 'Amount', 'Paid'];
 
-  Future<PageKit> showHeld(WidgetTester tester) async {
-    final kit = PageKit(statusBar: true);
-    final table = await showBudget(tester, kit);
-    kit.fake.automations.add(
-      automationOf(
-        table,
-        BridgeAutomationSetup(
-          name: 'Held',
-          trigger: BridgeTrigger(
-            kind: .fieldChanged,
-            table: table,
-            field: 'amount',
+  Future<CoreKit> showHeld(WidgetTester tester) async {
+    final kit = CoreKit(statusBar: true);
+    await showBudget(tester, kit);
+    addAutomation(
+      kit,
+      'Held',
+      conditions: [
+        for (final part in parts)
+          BridgeFilter(field: kit.id(part.toLowerCase()), matches: .notEmpty),
+      ],
+      steps: [
+        for (final part in parts)
+          BridgeStep(
+            kind: .set_,
+            field: kit.id(part.toLowerCase()),
+            value: cell(.empty),
+            cells: const [],
           ),
-          conditions: [
-            for (final part in parts)
-              BridgeFilter(field: part.toLowerCase(), matches: .notEmpty),
-          ],
-          steps: [
-            for (final part in parts)
-              BridgeStep(
-                kind: .set_,
-                field: part.toLowerCase(),
-                value: cell(.empty),
-                cells: const [],
-              ),
-          ],
-        ),
-      ),
+      ],
     );
-    await turnOn(tester, kit);
+    await tester.pumpAndSettle();
     await openAutomations(tester);
     await tap(tester, find.text('Held'));
-    kit.fake.gate = Completer();
-    kit.fake.gatedKinds = {.setAutomation};
+    kit.core.gate = Completer();
+    kit.core.gatedKinds = {.setAutomation};
     return kit;
   }
 
-  Future<void> release(WidgetTester tester, PageKit kit) async {
-    kit.fake.gate!.complete();
-    kit.fake.gate = null;
+  Future<void> release(WidgetTester tester, CoreKit kit) async {
+    kit.core.gate!.complete();
+    kit.core.gate = null;
     await tester.pumpAndSettle();
   }
 
@@ -671,7 +1023,7 @@ void main() {
       await removeOf(tester, 'Paid');
       expect(remove(0), findsNothing);
       await release(tester, kit);
-      expect(left(kit.fake.automations.single.setup), isEmpty);
+      expect(left(saved(kit)), isEmpty);
       expect(remove(0), findsNothing);
     });
 
@@ -686,17 +1038,17 @@ void main() {
       await tap(tester, remove(1));
       expect(shown(tester), ['Amount']);
       await release(tester, kit);
-      expect(left(kit.fake.automations.single.setup), ['amount']);
+      expect(left(saved(kit)).map(kit.nameOf), ['amount']);
     });
 
     testWidgets('a refused removal of a $line shows it again', (tester) async {
       final kit = await showHeld(tester);
-      kit.fake.refuseNext = 1;
+      kit.core.refuseNext = 1;
       await removeOf(tester, 'Name');
       await release(tester, kit);
       expect(shown(tester), parts);
       await removeOf(tester, 'Amount');
-      expect(left(kit.fake.automations.single.setup), ['name', 'paid']);
+      expect(left(saved(kit)).map(kit.nameOf), ['name', 'paid']);
       expect(shown(tester), ['Name', 'Paid']);
     });
   }
@@ -720,7 +1072,7 @@ void main() {
     await tester.tap(find.byKey(const Key('remove cell 3 2')));
     await release(tester, kit);
     expect(
-      _described(kit.fake.automations.single.setup, kit.fake).last,
+      _described(saved(kit), kit).last,
       'addRow Expenses name=Rent amount=0.0',
     );
   });
@@ -741,15 +1093,15 @@ void main() {
 
     await chooseField('Name');
     await chooseField('Paid');
-    final earlier = kit.fake.gate!;
-    kit.fake.gate = Completer();
+    final earlier = kit.core.gate!;
+    kit.core.gate = Completer();
     earlier.complete();
     await tester.pumpAndSettle();
     expect(field(), 'Paid');
     await release(tester, kit);
-    expect(kit.fake.automations.single.setup.trigger!.field, 'paid');
+    expect(kit.nameOf(saved(kit).trigger!.field), 'paid');
 
-    kit.fake.refuseNext = 1;
+    kit.core.refuseNext = 1;
     await chooseField('Name');
     expect(field(), 'Paid', reason: 'a refused trigger is taken back');
   });
@@ -760,38 +1112,34 @@ void main() {
     await tap(tester, button);
   }
 
-  BridgeAutomationSetup saved(PageKit kit) => kit.fake.automations.single.setup;
-
-  Iterable<String> conditions(PageKit kit) =>
-      saved(kit).conditions.map((kept) => kept.field);
+  Iterable<String> conditions(CoreKit kit) =>
+      saved(kit).conditions.map((kept) => kit.nameOf(kept.field)!);
 
   testWidgets(
     'a name and an order given elsewhere survive removals saved late',
     (tester) async {
       final kit = await showHeld(tester);
-      final acknowledged = kit.fake.ackGate = Completer();
+      final acknowledged = kit.core.ackGate = Completer();
       await release(tester, kit);
       for (final _ in parts) {
         await press(tester, 'remove condition 0');
       }
       final now = saved(kit);
       expect(now.conditions, hasLength(2));
-      unawaited(
-        kit.fake.apply(
-          mutation: mutation(
-            .setAutomation,
-            automation: 'a1',
-            automationSetup: BridgeAutomationSetup(
-              name: 'Elsewhere',
-              trigger: now.trigger,
-              conditions: now.conditions.reversed.toList(),
-              steps: now.steps,
-            ),
+      kit.change(
+        mutation(
+          .setAutomation,
+          automation: automation(kit).id,
+          automationSetup: BridgeAutomationSetup(
+            name: 'Elsewhere',
+            trigger: now.trigger,
+            conditions: now.conditions.reversed.toList(),
+            steps: now.steps,
           ),
         ),
       );
       await tester.pumpAndSettle();
-      kit.fake.ackGate = null;
+      kit.core.ackGate = null;
       acknowledged.complete();
       await tester.pumpAndSettle();
       expect(saved(kit).name, 'Elsewhere');
@@ -801,11 +1149,11 @@ void main() {
   );
 
   testWidgets('a refused first trigger can be chosen again', (tester) async {
-    final kit = PageKit(statusBar: true);
+    final kit = CoreKit(statusBar: true);
     final table = await showBudget(tester, kit);
     await openAutomations(tester);
     await tap(tester, find.text('New Automation'));
-    kit.fake.refuseNext = 1;
+    kit.core.refuseNext = 1;
     await choose(tester, 'when', 'a row is added');
     await choose(tester, 'table', 'Expenses');
     expect(saved(kit).trigger, isNull);
@@ -822,10 +1170,10 @@ void main() {
     String? shown() => tester.widget<TextField>(field).controller?.text;
     Future<void> renamedElsewhere(String name) async {
       final now = saved(kit);
-      await kit.fake.apply(
-        mutation: mutation(
+      kit.change(
+        mutation(
           .setAutomation,
-          automation: 'a1',
+          automation: automation(kit).id,
           automationSetup: BridgeAutomationSetup(
             name: name,
             trigger: now.trigger,
@@ -861,12 +1209,12 @@ void main() {
 
     String? shown() => tester.widget<TextField>(field).controller?.text;
 
-    kit.fake.refuseNext = 1;
+    kit.core.refuseNext = 1;
     await rename('Draft');
     await release(tester, kit);
     expect(shown(), 'Held');
 
-    kit.fake
+    kit.core
       ..gate = Completer()
       ..refuseNext = 1;
     await rename('Draft');

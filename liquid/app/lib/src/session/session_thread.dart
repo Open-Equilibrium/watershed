@@ -37,7 +37,7 @@ class ThreadSession._(
   );
   late final intent = _state.composerDrafts.intentOf(draftOfThread(key));
   final status = ValueNotifier(RunStatus.idle);
-  final items = ValueNotifier<List<ItemView>>(const []);
+  final items = ValueNotifier(Joined<ItemView>(const []));
   final readingChat = ValueNotifier(false);
   final request = ValueNotifier<BridgeRequest?>(null);
   final requests = ValueNotifier<List<BridgeRequest>>(const []);
@@ -48,7 +48,12 @@ class ThreadSession._(
   final queued = ValueNotifier<List<BridgeTurn>>(const []);
   final savingQueued = ValueNotifier<Set<int>>(const {});
   final turns = ValueNotifier<List<BridgeTurn>>(const []);
-  final statistics = ValueNotifier<BridgeStatistics?>(null);
+  late final statistics = WatchedValue<BridgeStatistics?>(
+    null,
+    onWatched: () {
+      unawaited(_statisticsRead.again());
+    },
+  );
   final statisticsProblem = ValueNotifier<({String title, String text})?>(null);
   final contextWindow = ValueNotifier<BridgeContext?>(null);
   final servers = ValueNotifier<List<BridgeLocalServer>>(const []);
@@ -100,15 +105,19 @@ class ThreadSession._(
   final _follows = <StreamSubscription<dynamic>>[];
   Timer? _mentionPoll;
   final _byId = <int, ItemView>{};
+  var _log = ChatLog();
   final _requestsById = <String, BridgeRequest>{};
   List<BridgeEvent>? _held;
   int _sequence = 0;
   late final _confirmations = Confirmations(
     (applied) => _left ? null : _session?.confirmApplied(applied),
   );
-  int _turnReads = 0;
+  bool _changesOwed = false;
+  late final _statisticsRead = OwedRead(_readStatistics, owed: true);
+  late final _usageRead = OwedRead(_readUsage);
+  late final _turnEndRead = OwedRead(_readTurnEnd);
+  late final _reload = OwedRead(_readSnapshot);
   int _titleReads = 0;
-  int _reloads = 0;
 
   SessionBackend? get session => _session;
 
@@ -209,8 +218,8 @@ class ThreadSession._(
       _end(error);
       return false;
     }
-    unawaited(readStatistics());
-    unawaited(readChanges());
+    unawaited(readUsage());
+    _refreshChanges();
     unawaited(_follow(next));
     unawaited(_readAgent());
     unawaited(tools.read());
@@ -267,7 +276,7 @@ class ThreadSession._(
   }
 
   void _clear() {
-    items.value = const [];
+    items.value = Joined(const []);
     requests.value = const [];
     request.value = null;
     secretRequest.value = null;
@@ -314,13 +323,13 @@ class ThreadSession._(
     if (!_left) _state.notify(.warning, text);
   }
 
-  Future<void> _fill<T>(
+  Future<bool> _fill<T>(
     String what,
     Future<T> Function() read,
     ValueNotifier<T> into,
   ) => _read(what, read, (value) => into.value = value);
 
-  Future<void> _read<T>(
+  Future<bool> _read<T>(
     String what,
     Future<T> Function() read,
     void Function(T value) set,
@@ -328,8 +337,10 @@ class ThreadSession._(
     try {
       final value = await read();
       if (!_left) set(value);
+      return true;
     } on Object catch (error) {
       _warn('Could not read $what: $error');
+      return false;
     }
   }
 
@@ -347,7 +358,7 @@ class ThreadSession._(
     state.status.addListener(() {
       final scope = diff.scope.value;
       if (scope is UncommittedChanges || scope is BranchChanges) {
-        unawaited(readChanges());
+        _refreshChanges();
       }
     });
     return state;

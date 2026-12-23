@@ -3,7 +3,11 @@
 mod common;
 
 use common::*;
-use liquid_core::{Actor, FieldKind, Grant, Mutation, Repository, Target, Template};
+use liquid_core::{
+    ActionId, Actor, AgentProfileId, AreaId, BlockId, Cell, Created, Error, FieldKind, Found,
+    Grant, MarkdownFile, Mutation, Origin, PageId, Permission, Place, Repository, Request, RowId,
+    Target, Template,
+};
 use serde_json::{Value, json};
 
 #[test]
@@ -17,7 +21,7 @@ fn liq_refuses_with_a_code_an_agent_can_act_on_and_changes_nothing() {
     field(&mut w, &table, "Receipt", FieldKind::File);
     let row = row(&mut w, &table).to_string();
     let actor = scribe(&mut w, Template::CanEdit);
-    let set = |cell: &str| json!({"table": "Costs", "row": row, "set": [cell]});
+    let set = |cell: &str| json!({"table": "Costs", "rows": [row], "set": [cell]});
 
     for cell in ["Cost=12.5", "Status=Open", "Paid=true"] {
         let (done, _) = w.cli(actor.clone(), "row set", set(cell)).unwrap();
@@ -40,9 +44,18 @@ fn liq_refuses_with_a_code_an_agent_can_act_on_and_changes_nothing() {
         ("row set", set("Receipt=a.pdf"), "unsupported"),
         ("row set", set("Cost"), "usage"),
         ("row set", set("Nope=1"), "not_found"),
-        ("row rm", costs("row", json!("no-id")), "not_found"),
+        ("row rm", costs("rows", json!(["no-id"])), "not_found"),
         ("row add", costs("set", json!("Cost=1")), "usage"),
         ("row add", costs("set", json!([1])), "usage"),
+        (
+            "row add",
+            costs("text", json!("{\"id\":\"x\",\"cells\":{}}")),
+            "not_found",
+        ),
+        ("row add", costs("text", json!("[]")), "usage"),
+        ("row add", costs("text", json!("\n")), "usage"),
+        ("row set", costs("rows", json!([])), "usage"),
+        ("row rm", costs("rows", json!([])), "usage"),
         ("table rows", costs("limit", json!(0)), "usage"),
         ("table rows", costs("limit", json!(1_000_000)), "limit"),
         ("table rows", costs("cursor", json!("next")), "usage"),
@@ -86,7 +99,9 @@ fn liq_refuses_with_a_code_an_agent_can_act_on_and_changes_nothing() {
             set_agent_role(&mut w, narrow);
         }
         let others = usize::from(!narrowed);
-        for (command, count) in [("pages", 1), ("tables", others), ("sources", others)] {
+        let (listed, _) = w.cli(actor.clone(), "pages", json!({})).unwrap();
+        assert_eq!(listed["count"], 1);
+        for (command, count) in [("tables", others), ("sources", others)] {
             let (listed, _) = w.cli(actor.clone(), command, json!({})).unwrap();
             assert_eq!(listed.as_array().unwrap().len(), count, "{command}");
         }
@@ -109,4 +124,676 @@ fn liq_refuses_with_a_code_an_agent_can_act_on_and_changes_nothing() {
     let (own, _) = w.cli(actor, "proposals", json!({})).unwrap();
     let (none, _) = w.cli(other, "proposals", json!({})).unwrap();
     assert_eq!((&own[0]["id"], none), (&answer["proposal"], json!([])));
+}
+
+#[test]
+fn liq_names_a_row_by_its_id() {
+    let (mut w, area, page) = private_page("Requests");
+    let table = table_in_area(&mut w, &area, "Requests");
+    let closed = table_in_area(&mut w, &area, "Contracts");
+    for (table, prefix) in [(&table, "APP"), (&closed, "LAW")] {
+        let numbered = Mutation::AddIdField {
+            block: table.clone(),
+            place: Place::First,
+            name: "ID".into(),
+            prefix: prefix.into(),
+            numbers: None,
+        };
+        apply(&mut w, numbered).unwrap();
+    }
+    let first = row(&mut w, &table);
+    let second = row(&mut w, &table);
+    row(&mut w, &closed);
+    let numbered = w.database(&table).unwrap().unwrap().fields[0].id.clone();
+    for prefix in ["APP1", "APP"] {
+        let renamed = Mutation::SetPrefix {
+            block: table.clone(),
+            field: numbered.clone(),
+            prefix: prefix.into(),
+        };
+        apply(&mut w, renamed).unwrap();
+    }
+    let grants = vec![Grant {
+        target: Target::Table(table.clone()),
+        allows: EDIT,
+    }];
+    let narrow = role(&mut w, grants, Vec::new());
+    allow_role(&mut w, narrow);
+    let actor = w
+        .agent_actor(
+            "desk",
+            "t",
+            Some(&AgentProfileId::new("scribe")),
+            &mut vec![],
+        )
+        .unwrap();
+    let mut run = |command: &str, args: Value| {
+        w.cli(actor.clone(), command, args)
+            .map(|(answer, _)| answer)
+            .map_err(|failure| failure.code)
+    };
+    let read = run("table read", json!({"table": "Requests"})).unwrap();
+    assert_eq!(
+        (&read["fields"][0]["kind"], &read["fields"][0]["prefix"]),
+        (&json!("id"), &json!("APP"))
+    );
+    let set = json!({"table": "Requests", "rows": ["app 2"], "set": ["Name=Quotes"]});
+    assert!(run("row set", set).unwrap()["action"].is_string());
+    for wanted in ["ID=APP-2", "ID=2", "ID=APP-02", "ID=APP1-2"] {
+        let rows = json!({"table": "Requests", "where": [wanted]});
+        let rows = run("table rows", rows).unwrap();
+        assert_eq!(rows["count"], 1, "{wanted}");
+        assert_eq!(rows["rows"][0]["id"], json!(second.to_string()));
+        assert_eq!(rows["rows"][0]["cells"]["ID"], "APP-2");
+    }
+    let refused = [
+        (
+            "table rows",
+            json!({"table": "Requests", "where": ["ID=LAW-1"]}),
+            "bad_value",
+        ),
+        (
+            "row set",
+            json!({"table": "Requests", "rows": ["APP-2"], "set": ["ID=APP-9"]}),
+            "unsupported",
+        ),
+        (
+            "row rm",
+            json!({"table": "Requests", "rows": ["APP-3"]}),
+            "not_found",
+        ),
+        (
+            "row rm",
+            json!({"table": "Requests", "rows": ["LAW-1"]}),
+            "not_found",
+        ),
+        (
+            "row rm",
+            json!({"table": "Requests", "rows": ["2"]}),
+            "not_found",
+        ),
+        ("page read", json!({"page": "LAW-1"}), "not_found"),
+    ];
+    for (command, args, code) in refused {
+        assert_eq!(
+            run(command, args.clone()).unwrap_err(),
+            code,
+            "{command} {args}"
+        );
+    }
+    for named in ["APP-2", "app1-2", second.as_str()] {
+        let read = run("page read", json!({"page": named})).unwrap();
+        assert!(
+            read["markdown"].as_str().unwrap().contains("Quotes"),
+            "{named}: {read}"
+        );
+    }
+    run("row rm", json!({"table": "Requests", "rows": ["APP-2"]})).unwrap();
+    let left = w.rows(&table, &all()).unwrap().rows;
+    let left: Vec<_> = left.into_iter().map(|row| row.id).collect();
+    assert_eq!(left, [first]);
+    drop(page);
+}
+
+fn below(w: &mut Workspace, area: &AreaId, parent: &PageId, title: &str) -> PageId {
+    let Created::Page(page) = created(
+        w,
+        Mutation::CreatePage {
+            table: None,
+            id: None,
+            area: area.clone(),
+            parent: Some(parent.clone()),
+            title: title.into(),
+        },
+    ) else {
+        panic!("a Page")
+    };
+    page
+}
+
+fn titles(listed: &Value) -> Vec<&str> {
+    let pages = listed["pages"].as_array().unwrap();
+    pages
+        .iter()
+        .map(|page| page["title"].as_str().unwrap())
+        .collect()
+}
+
+#[test]
+fn an_agent_finds_a_page_by_its_title_or_text_and_learns_nothing_of_the_others() {
+    let (mut w, area, home) = private_page("Home");
+    let hidden = common::area(&mut w, "Payroll");
+    for number in 0..40 {
+        let secret = page(&mut w, &hidden, &format!("Budget {number}"));
+        section(&mut w, &secret, None, "The budget nobody may see.");
+    }
+    let trips = below(&mut w, &area, &home, "Trips");
+    let lisbon = below(&mut w, &area, &trips, "Lisbon");
+    section(&mut w, &lisbon, None, "Flights fit the budget of May.");
+    let budget = page(&mut w, &area, "Budget");
+    let (table, _) = table(&mut w, &home, "Tickets");
+    let row = row(&mut w, &table);
+    let name = w.database(&table).unwrap().unwrap().fields[0].id.clone();
+    set_cell(&mut w, &table, &row, &name, Cell::Text("Refund".into()));
+    let note = w.row_page(&table, &row).unwrap();
+    section(&mut w, &note, None, "Goes back to the budget.");
+    allow_grant(&mut w, "t", Template::CanView, Some(area.clone()), None);
+    let actor = w
+        .agent_actor(
+            "desk",
+            "t",
+            Some(&AgentProfileId::new("scribe")),
+            &mut vec![],
+        )
+        .unwrap();
+    let mut pages = |args: Value| {
+        w.cli(actor.clone(), "pages", args)
+            .map(|(listed, _)| listed)
+    };
+
+    let found = pages(json!({"search": "budg"})).unwrap();
+    assert!(found.get("cursor").is_none(), "{found}");
+    let mut names = titles(&found);
+    assert_eq!(names.remove(0), "Budget", "a title comes before a text");
+    names.sort();
+    assert_eq!(names, ["Lisbon", "Refund"]);
+    let entries = found["pages"].as_array().unwrap();
+    let entry = |id: &PageId| entries.iter().find(|entry| entry["id"] == id.as_str());
+    assert_eq!(entry(&budget).unwrap().get("text"), None);
+    let text = entry(&lisbon).unwrap()["text"].as_str().unwrap();
+    assert!(text.contains("budget"), "{text}");
+    assert_eq!(entry(&note).unwrap()["table"], table.as_str());
+
+    let mut seen = Vec::new();
+    let mut cursor = Value::Null;
+    for left in (0..3).rev() {
+        let args = json!({"search": "budget", "limit": 1, "cursor": cursor});
+        let page = pages(args).unwrap();
+        seen.push(titles(&page).concat());
+        cursor = page.get("cursor").cloned().unwrap_or_default();
+        assert_eq!(cursor.is_null(), left == 0, "{page}");
+    }
+    seen.sort();
+    assert_eq!(seen, ["Budget", "Lisbon", "Refund"]);
+
+    let under = pages(json!({"search": "budget", "under": "Home"})).unwrap();
+    assert_eq!(titles(&under), ["Lisbon"]);
+    let under = pages(json!({"under": "Home"})).unwrap();
+    assert_eq!(
+        (titles(&under), &under["count"]),
+        (vec!["Trips", "Lisbon"], &json!(2))
+    );
+    let first = pages(json!({"limit": 1})).unwrap();
+    assert_eq!(
+        (&first["count"], &first["cursor"]),
+        (&json!(4), &json!("1"))
+    );
+    let rest = pages(json!({"cursor": "1"})).unwrap();
+    assert_eq!(titles(&rest).len(), 3);
+    assert!(rest.get("cursor").is_none());
+    for (args, code) in [
+        (json!({"search": "?!"}), "usage"),
+        (json!({"limit": 0}), "usage"),
+        (json!({"limit": 501}), "limit"),
+        (json!({"under": "Budget 1"}), "not_found"),
+    ] {
+        assert_eq!(pages(args.clone()).unwrap_err().code, code, "{args}");
+    }
+}
+
+#[test]
+fn many_rows_change_in_one_action_that_undoes_as_one_or_not_at_all() {
+    let (mut w, area, _) = private_page("Trip");
+    let table = table_in_area(&mut w, &area, "Costs");
+    let status = field(&mut w, &table, "Status", FieldKind::Select);
+    for name in ["Open", "Done"] {
+        option(&mut w, &table, &status, name);
+    }
+    field(&mut w, &table, "Cost", FieldKind::Number);
+    field(&mut w, &table, "Receipt", FieldKind::File);
+    let actor = scribe(&mut w, Template::CanManage);
+    let actions = |w: &mut Workspace| w.history(None, 1_000).unwrap().len();
+    let liq = |w: &mut Workspace, command: &str, args: Value| {
+        w.cli(actor.clone(), command, args)
+            .map(|(answer, _)| answer)
+    };
+    let done = |w: &mut Workspace| {
+        let args = json!({"table": "Costs", "where": ["Status=Done"]});
+        liq(w, "table rows", args).unwrap()["count"]
+            .as_u64()
+            .unwrap()
+    };
+    let file = |lines: Vec<Value>| {
+        let lines: Vec<String> = lines.iter().map(Value::to_string).collect();
+        json!({"table": "Costs", "text": lines.join("\n")})
+    };
+
+    let before = actions(&mut w);
+    let lines = (0..100).map(|n| json!({"cells": {"Cost": n, "Status": "Open"}}));
+    let added = liq(&mut w, "row add", file(lines.collect())).unwrap();
+    let rows = added["rows"].as_array().unwrap().clone();
+    assert_eq!((rows.len(), actions(&mut w)), (100, before + 1));
+    let set = json!({"table": "Costs", "rows": rows, "set": ["Status=Done"]});
+    let set = liq(&mut w, "row set", set).unwrap();
+    assert_eq!((done(&mut w), actions(&mut w)), (100, before + 2));
+    let titles: Vec<String> = entries(&mut w)
+        .into_iter()
+        .take(2)
+        .map(|entry| entry.title)
+        .collect();
+    assert_eq!(
+        titles,
+        ["Changed 100 rows of “Costs”", "Added 100 rows to “Costs”"]
+    );
+
+    let undone = ActionId::parse(set["action"].as_str().unwrap()).unwrap();
+    w.revert(&owner(), &[undone]).unwrap();
+    assert_eq!(done(&mut w), 0);
+
+    let each = |n: usize, cells: Value| json!({"id": rows[n], "cells": cells});
+    let own = file(vec![
+        each(1, json!({"Cost": null, "Status": "Done"})),
+        each(2, json!({"Cost": 7.5})),
+    ]);
+    liq(&mut w, "row set", own).unwrap();
+    assert_eq!(done(&mut w), 1);
+    let listed = liq(&mut w, "table rows", json!({"table": "Costs", "limit": 3})).unwrap();
+    assert_eq!(listed["rows"][2]["cells"]["Cost"], 7.5);
+    assert!(listed["rows"][1]["cells"]["Cost"].is_null());
+
+    let before = actions(&mut w);
+    let kept = w.rows(&table, &all()).unwrap().rows;
+    let many = |count: usize| (0..count).map(|_| json!({"cells": {}})).collect();
+    let refusals = [
+        (
+            "row set",
+            file(vec![
+                each(3, json!({"Cost": 1})),
+                each(4, json!({"Cost": "much"})),
+            ]),
+            "bad_value",
+            "Line 2",
+        ),
+        (
+            "row set",
+            file(vec![each(3, json!({"Receipt": null}))]),
+            "unsupported",
+            "Receipt",
+        ),
+        (
+            "row set",
+            file(vec![each(3, json!({"Cost": [1]}))]),
+            "bad_value",
+            "Cost",
+        ),
+        (
+            "row set",
+            json!({"table": "Costs", "rows": [rows[0], "00000000000000000000000000000000"], "set": ["Cost=1"]}),
+            "not_found",
+            "00000000000000000000000000000000",
+        ),
+        (
+            "row set",
+            file(vec![json!({"cells": {"Cost": 1}})]),
+            "usage",
+            "id",
+        ),
+        ("row add", file(many(201)), "limit", "200"),
+    ];
+    for (command, args, code, names) in refusals {
+        let failure = liq(&mut w, command, args.clone()).unwrap_err();
+        assert_eq!(failure.code, code, "{}", failure.error);
+        assert!(failure.error.contains(names), "{}", failure.error);
+        let now = w.rows(&table, &all()).unwrap().rows;
+        assert!(now == kept, "{command} changed a row and then failed");
+    }
+    assert_eq!(actions(&mut w), before);
+
+    let gone = json!({"table": "Costs", "rows": rows[..60]});
+    liq(&mut w, "row rm", gone).unwrap();
+    let held = w.proposals().unwrap();
+    assert_eq!(held.len(), 1, "one proposal removes all sixty rows");
+    let gone = w
+        .approve(&owner(), &Permission::Owner, &held[0].id)
+        .unwrap()
+        .action;
+    assert!(w.rows(&table, &all()).unwrap().rows == kept[60..]);
+    w.revert(&owner(), &[gone]).unwrap();
+    assert!(w.rows(&table, &all()).unwrap().rows == kept);
+}
+
+fn suggests_rows(w: &mut Workspace, table: &BlockId) -> Actor {
+    let actor = scribe(w, Template::CanView);
+    let rows = Grant {
+        target: Target::Table(table.clone()),
+        allows: SUGGEST,
+    };
+    let suggests = role(w, vec![rows], Vec::new());
+    allow_role(w, suggests);
+    actor
+}
+
+fn added_rows(w: &mut Workspace, table: &BlockId, count: usize) -> Vec<String> {
+    let made = (0..count).map(|_| row(w, table).to_string());
+    made.collect()
+}
+
+#[test]
+fn a_command_is_limited_by_what_it_writes_into_all_its_rows() {
+    let (mut w, area, _) = private_page("Trip");
+    let table = table_in_area(&mut w, &area, "Costs");
+    field(&mut w, &table, "Notes", FieldKind::Text);
+    let rows = added_rows(&mut w, &table, 100);
+    let kept = w.rows(&table, &all()).unwrap().rows;
+    let set = |size: usize| {
+        let notes = format!("Notes={}", "x".repeat(size));
+        json!({"table": "Costs", "rows": rows, "set": [notes]})
+    };
+    for suggests in [false, true] {
+        let actor = match suggests {
+            true => suggests_rows(&mut w, &table),
+            false => scribe(&mut w, Template::CanEdit),
+        };
+        let before = w.history(None, 1_000).unwrap().len();
+        let refused = w.cli(actor.clone(), "row set", set(11_000)).unwrap_err();
+        assert_eq!((&*refused.code, refused.limit), ("limit", Some(1 << 20)));
+        assert_eq!(w.history(None, 1_000).unwrap().len(), before);
+        assert!(w.proposals().unwrap().is_empty());
+        assert!(w.rows(&table, &all()).unwrap().rows == kept);
+    }
+    set_agent_role(&mut w, Template::CanEdit.id());
+    let actor = scribe(&mut w, Template::CanEdit);
+    w.cli(actor, "row set", set(9_000)).unwrap();
+    let action = w.history(None, 1).unwrap().remove(0);
+    let stored = serde_json::to_string(&action.operation).unwrap();
+    assert!(stored.len() < 2 * 9_000, "the value is stored once");
+    let written = w.rows(&table, &all()).unwrap().rows;
+    assert!(written.iter().all(|row| row.cells.len() == 1));
+}
+
+#[test]
+fn an_import_that_waits_for_approval_is_limited_and_one_that_need_not_wait_is_not() {
+    let (mut w, area, _) = private_page("Trip");
+    let import = |size: usize| Mutation::ImportMarkdown {
+        area: area.clone(),
+        parent: None,
+        files: ["One.md", "Two.md"]
+            .map(|path| MarkdownFile {
+                path: path.into(),
+                text: "words ".repeat(size / 12),
+            })
+            .to_vec(),
+        images: Vec::new(),
+    };
+    let actor = scribe(&mut w, Template::CanView);
+    let grant = Grant {
+        target: Target::Area(area.clone()),
+        allows: SUGGEST,
+    };
+    let suggests = role(&mut w, vec![grant], Vec::new());
+    allow_role(&mut w, suggests);
+    let ask = |w: &mut Workspace, size| {
+        let actor = actor.clone();
+        w.apply(Request {
+            actor,
+            origin: Origin::Cli,
+            mutation: import(size),
+        })
+    };
+    let refused = ask(&mut w, 2 << 20).unwrap_err();
+    assert!(matches!(refused, Error::Limit(limit) if limit.value == 1 << 20));
+    assert!(w.proposals().unwrap().is_empty());
+    ask(&mut w, 1 << 19).unwrap();
+    assert_eq!(w.proposals().unwrap().len(), 1);
+    apply(&mut w, import(2 << 20)).unwrap();
+}
+
+#[test]
+fn every_line_is_checked_before_anything_is_written_or_proposed() {
+    let (mut w, area, _) = private_page("Trip");
+    let table = table_in_area(&mut w, &area, "Costs");
+    field(&mut w, &table, "Due", FieldKind::Date);
+    field(&mut w, &table, "Cost", FieldKind::Number);
+    let rows = added_rows(&mut w, &table, 2);
+    let good = json!({"id": rows[0], "cells": {"Due": "2026-12-24", "Cost": 1}});
+    let second = |line: Value| json!({"table": "Costs", "text": format!("{good}\n\n{line}")});
+    let given = |cells: Value| second(json!({"id": rows[1], "cells": cells}));
+    let one = |set: &str| json!({"table": "Costs", "rows": [rows[1]], "set": [set]});
+    let cases = [
+        (
+            given(json!({"Due": "2026-13-40"})),
+            "bad_value",
+            "Line 3: 2026-13-40 is no value for Due.",
+        ),
+        (
+            given(json!({"Cost": "NaN"})),
+            "bad_value",
+            "Line 3: NaN is no value for Cost.",
+        ),
+        (
+            given(json!({"Cost": "inf"})),
+            "bad_value",
+            "Line 3: inf is no value for Cost.",
+        ),
+        (
+            given(json!({"Cost": {}})),
+            "bad_value",
+            "Line 3: {} is no value for Cost.",
+        ),
+        (given(json!([])), "usage", "Line 3: "),
+        (second(json!({"id": 5, "cells": {}})), "usage", "Line 3: "),
+        (
+            second(json!({"id": null, "cells": {}})),
+            "usage",
+            "Line 3: ",
+        ),
+        (
+            second(json!({"id": rows[1], "cells": {}, "cell": {}})),
+            "usage",
+            "Line 3: ",
+        ),
+        (
+            second(json!({"id": "0".repeat(32), "cells": {}})),
+            "not_found",
+            "Line 3: ",
+        ),
+        (second(good.clone()), "usage", "Line 3: "),
+        (
+            one("Due=tomorrow"),
+            "bad_value",
+            "tomorrow is no value for Due.",
+        ),
+        (one("Cost=NaN"), "bad_value", "NaN is no value for Cost."),
+        (json!({"table": "Costs", "text": 5}), "usage", "text"),
+        (
+            json!({"table": 5, "rows": rows, "set": ["Cost=1"]}),
+            "usage",
+            "table",
+        ),
+    ];
+    let kept = w.rows(&table, &all()).unwrap().rows;
+    for suggests in [false, true] {
+        let actor = match suggests {
+            true => suggests_rows(&mut w, &table),
+            false => scribe(&mut w, Template::CanEdit),
+        };
+        let before = w.history(None, 1_000).unwrap().len();
+        for (args, code, message) in &cases {
+            let failure = w.cli(actor.clone(), "row set", args.clone()).unwrap_err();
+            assert_eq!(failure.code, *code, "{args}: {}", failure.error);
+            assert!(failure.error.contains(message), "{args}: {}", failure.error);
+        }
+        for (command, args) in [
+            ("row add", json!({"table": "Costs", "text": 5})),
+            (
+                "row add",
+                json!({"table": "Costs", "text": "{\"id\":null,\"cells\":{}}"}),
+            ),
+            ("table rows", json!({"table": "Costs", "limit": "3"})),
+            ("table rows", json!({"table": "Costs", "cursor": 3})),
+            ("table rows", json!({"table": "Costs", "search": 3})),
+            ("pages", json!({"under": 3})),
+            ("history", json!({"mine": "yes"})),
+        ] {
+            let failure = w.cli(actor.clone(), command, args.clone()).unwrap_err();
+            assert_eq!(failure.code, "usage", "{command} {args}: {}", failure.error);
+        }
+        assert_eq!(w.history(None, 1_000).unwrap().len(), before);
+        assert!(w.proposals().unwrap().is_empty());
+        assert!(w.rows(&table, &all()).unwrap().rows == kept);
+    }
+}
+
+#[test]
+fn a_batch_over_the_row_limit_is_refused_before_its_rest_is_read() {
+    let (mut w, area, _) = private_page("Trip");
+    let table = table_in_area(&mut w, &area, "Costs");
+    let rows = added_rows(&mut w, &table, 201);
+    let actor = scribe(&mut w, Template::CanEdit);
+    let mut ids: Vec<&str> = rows.iter().map(String::as_str).collect();
+    ids.push("no-id");
+    let lines: Vec<String> = ids
+        .iter()
+        .map(|id| json!({"id": id, "cells": {}}).to_string())
+        .collect();
+    for args in [
+        json!({"table": "Costs", "rows": ids}),
+        json!({"table": "Costs", "text": lines.join("\n")}),
+    ] {
+        let failure = w.cli(actor.clone(), "row set", args).unwrap_err();
+        assert_eq!((&*failure.code, failure.limit), ("limit", Some(200)));
+    }
+}
+
+#[test]
+fn a_batch_of_new_names_and_removals_reaches_the_rows_that_link_to_them() {
+    let (mut w, area, _) = private_page("Trip");
+    let epics = table_in_area(&mut w, &area, "Epics");
+    let title = w.database(&epics).unwrap().unwrap().fields[0].id.clone();
+    let named: Vec<RowId> = ["Alpha", "Beta", "Gamma"]
+        .map(|name| {
+            let epic = row(&mut w, &epics);
+            set_cell(&mut w, &epics, &epic, &title, Cell::Text(name.into()));
+            epic
+        })
+        .into();
+    let mut linking = Vec::new();
+    for name in ["Tickets", "Bugs"] {
+        let table = table_in_area(&mut w, &area, name);
+        let link = field(&mut w, &table, "Epic", FieldKind::Link);
+        let to = Mutation::SetFieldLink {
+            block: table.clone(),
+            field: link.clone(),
+            table: Some(epics.clone()),
+        };
+        apply(&mut w, to).unwrap();
+        let both = row(&mut w, &table);
+        let two = Cell::Links(named[..2].to_vec());
+        set_cell(&mut w, &table, &both, &link, two);
+        let third = row(&mut w, &table);
+        set_cell(
+            &mut w,
+            &table,
+            &third,
+            &link,
+            Cell::Links(vec![named[2].clone()]),
+        );
+        linking.push([format!("{table}/{both}"), format!("{table}/{third}")]);
+    }
+    let found = |w: &mut Workspace, text: &str| {
+        let hits = w.search(text, Found::Row, 99).unwrap().into_iter();
+        let mut ids: Vec<String> = hits.map(|hit| hit.id).collect();
+        ids.retain(|id| !id.starts_with(epics.as_str()));
+        ids.sort();
+        ids
+    };
+    let on = |at: usize| {
+        let mut ids: Vec<String> = linking.iter().map(|ids| ids[at].clone()).collect();
+        ids.sort();
+        ids
+    };
+    assert_eq!(
+        (found(&mut w, "alpha"), found(&mut w, "gamma")),
+        (on(0), on(1))
+    );
+
+    let actor = scribe(&mut w, Template::CanManage);
+    let name = w.database(&epics).unwrap().unwrap().fields[0].name.clone();
+    let lines: Vec<String> = named
+        .iter()
+        .zip(["Delta", "Epsilon", "Zeta"])
+        .map(|(id, new)| json!({"id": id.as_str(), "cells": {name.as_str(): new}}).to_string())
+        .collect();
+    let set = json!({"table": "Epics", "text": lines.join("\n")});
+    w.cli(actor.clone(), "row set", set).unwrap();
+    for (text, ids) in [
+        ("alpha", vec![]),
+        ("delta", on(0)),
+        ("epsilon", on(0)),
+        ("zeta", on(1)),
+    ] {
+        assert_eq!(found(&mut w, text), ids, "{text}");
+    }
+    let gone = json!({"table": "Epics", "rows": [named[0].as_str(), named[2].as_str()]});
+    w.cli(actor, "row rm", gone).unwrap();
+    let held = w.proposals().unwrap().remove(0).id;
+    w.approve(&owner(), &Permission::Owner, &held).unwrap();
+    for (text, ids) in [("delta", vec![]), ("epsilon", on(0)), ("zeta", vec![])] {
+        assert_eq!(found(&mut w, text), ids, "{text}");
+    }
+}
+
+#[test]
+fn a_table_shows_only_the_fields_an_agent_asks_for_and_names_its_linked_rows() {
+    let (mut w, area, _) = private_page("Trip");
+    let epics = table_in_area(&mut w, &area, "Epics");
+    let epic = row(&mut w, &epics);
+    let title = w.database(&epics).unwrap().unwrap().fields[0].id.clone();
+    set_cell(&mut w, &epics, &epic, &title, Cell::Text("Exports".into()));
+    let table = table_in_area(&mut w, &area, "Tickets");
+    let name = w.database(&table).unwrap().unwrap().fields[0].id.clone();
+    let cost = field(&mut w, &table, "Cost", FieldKind::Number);
+    field(&mut w, &table, "Notes", FieldKind::Text);
+    let link = field(&mut w, &table, "Epic", FieldKind::Link);
+    let to = Mutation::SetFieldLink {
+        block: table.clone(),
+        field: link.clone(),
+        table: Some(epics),
+    };
+    apply(&mut w, to).unwrap();
+    for (at, text) in ["CSV export", "PDF export", "Login"].iter().enumerate() {
+        let row = row(&mut w, &table);
+        set_cell(&mut w, &table, &row, &name, Cell::Text((*text).into()));
+        set_cell(&mut w, &table, &row, &cost, Cell::Number(at as f64 + 1.0));
+        set_cell(&mut w, &table, &row, &link, Cell::Links(vec![epic.clone()]));
+    }
+    let actor = scribe(&mut w, Template::CanView);
+    let mut rows = |mut args: Value| {
+        args["table"] = json!("Tickets");
+        w.cli(actor.clone(), "table rows", args).map(|(v, _)| v)
+    };
+
+    let all = rows(json!({})).unwrap();
+    let cells = all["rows"][0]["cells"].as_object().unwrap();
+    assert!(!cells.contains_key("Notes"), "{cells:?}");
+    assert_eq!(
+        cells["Epic"],
+        json!([{"id": epic.as_str(), "name": "Exports"}])
+    );
+
+    let chosen = json!({"field": ["Cost"], "search": "EXPORT", "total": ["Cost:sum", "Cost:max"], "limit": 1});
+    let found = rows(chosen).unwrap();
+    assert_eq!(found["rows"][0]["cells"], json!({"Cost": 1.0}));
+    assert_eq!(
+        (&found["count"], &found["cursor"]),
+        (&json!(2), &json!("1"))
+    );
+    assert_eq!(found["totals"], json!({"Cost:sum": 3.0, "Cost:max": 2.0}));
+    for (args, code) in [
+        (json!({"field": ["Nope"]}), "not_found"),
+        (json!({"total": ["Cost"]}), "usage"),
+        (json!({"total": ["Nope:sum"]}), "not_found"),
+    ] {
+        assert_eq!(rows(args.clone()).unwrap_err().code, code, "{args}");
+    }
 }

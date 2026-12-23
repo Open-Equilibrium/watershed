@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use automerge::AutoCommit;
 
@@ -27,10 +28,12 @@ impl Order {
             .into_iter()
             .filter_map(|entry| {
                 let mut tabs = Vec::new();
+                let mut joined = None;
                 let (block, kind) = match entry.get(TABLE) {
                     Some(table) => {
                         if let Some(view) = model::live(doc, VIEWS, &entry.id) {
                             tabs = crate::tab::read(doc, &view, &entry.id);
+                            joined = crate::joined::read(doc, &view).map(Arc::new);
                         }
                         (table, BlockKind::Database)
                     }
@@ -49,6 +52,7 @@ impl Order {
                         title: entry.get(TITLE).unwrap_or_default().to_string(),
                         kind,
                         tabs,
+                        joined,
                         tile: stored(entry.get(TILE)),
                     },
                 })
@@ -133,6 +137,12 @@ impl Order {
         }
     }
 
+    pub(crate) fn set_joined(&mut self, view: &ViewId, joined: Option<Arc<crate::Joined>>) {
+        if let Some(index) = self.position(view) {
+            self.placed[index].view.joined = joined;
+        }
+    }
+
     pub(crate) fn set_kind(&mut self, block: &BlockId, kind: BlockKind) {
         for placed in &mut self.placed {
             if &placed.view.block == block {
@@ -181,8 +191,7 @@ mod tests {
     use crate::model::{self, BLOCK, BLOCKS, KIND, SORT, VIEWS};
 
     fn ordered(blocks: &[(&str, &str, &str)]) -> Order {
-        let mut doc = model::document(&ActorId::random());
-        model::create_maps(&mut doc, &[BLOCKS, VIEWS]).unwrap();
+        let mut doc = crate::root_map::document(crate::root_map::PAGE, &ActorId::random());
         for &(block, kind, sort) in blocks {
             model::insert(&mut doc, BLOCKS, block, &[(KIND, kind)]).unwrap();
             let view = format!("v-{block}");

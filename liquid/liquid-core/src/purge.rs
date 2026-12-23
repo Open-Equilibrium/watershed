@@ -5,7 +5,7 @@ use automerge::transaction::{CommitOptions, Transactable};
 use automerge::{AutoCommit, ObjId, ROOT, ScalarValue};
 
 use crate::model::{self, APPS, AREAS, NAME, PAGES, TABLES};
-use crate::revision_undo::commit_step;
+use crate::root_map;
 use crate::source::SOURCES;
 use crate::store::{Store, Write};
 use crate::workspace::{Recorded, header};
@@ -56,6 +56,9 @@ impl Marks<'_> {
                 .iter()
                 .map(String::as_str)
                 .any(|target| self.anywhere.contains(&target) || self.pages.contains(target)),
+            Operation::Run { skipped, .. } => skipped
+                .iter()
+                .any(|skip| self.anywhere.contains(&skip.table.as_str())),
             _ => false,
         }
     }
@@ -77,6 +80,9 @@ fn redacted(
     action
         .heads
         .retain(|(document, _)| !gone.contains(document));
+    if let Operation::Run { skipped, .. } = &mut action.operation {
+        skipped.clear();
+    }
     if matches!(action.operation, Operation::Mutation(_)) {
         action
             .changes
@@ -130,7 +136,31 @@ fn ever_held(doc: &mut AutoCommit, map: &str) -> BTreeSet<String> {
 fn blank_name(doc: &mut AutoCommit, map: &str, id: &str) -> Result<(), Error> {
     let map = model::child(doc, &ROOT, map).ok_or(Error::NotFound)?;
     let entry = model::child(doc, &map, id).ok_or(Error::NotFound)?;
+    crate::numbering::release(doc, &entry)?;
     Ok(doc.put(&entry, NAME, "")?)
+}
+
+fn commit_step(
+    fork: &mut AutoCommit,
+    message: &str,
+    document: &Document,
+    documents: &mut Vec<Document>,
+    recorded: &mut Recorded,
+) -> Result<(), Error> {
+    let options = CommitOptions::default().with_message(message.to_owned());
+    let Some(made) = fork.commit_with(options) else {
+        return Ok(());
+    };
+    let chunk = fork
+        .get_change_by_hash(&made)
+        .ok_or(Error::NotFound)?
+        .bytes()
+        .into_owned();
+    if !documents.contains(document) {
+        documents.push(document.clone());
+    }
+    recorded.merged.push((document.clone(), made, chunk));
+    Ok(())
 }
 
 impl<S: Store> Workspace<S> {
@@ -217,6 +247,7 @@ impl<S: Store> Workspace<S> {
                 Mutation::CreatePage { .. }
                     | Mutation::DuplicatePage { .. }
                     | Mutation::CreatePageFrom { .. }
+                    | Mutation::EditTemplate { .. }
             )
         ) {
             return Ok(false);
@@ -226,7 +257,7 @@ impl<S: Store> Workspace<S> {
             let Some(change) = doc.get_change_by_hash(hash) else {
                 continue;
             };
-            if patch::touched(&patch::of_change(doc, &change, false))
+            if patch::touched(&patch::of_change(doc, &change))
                 .iter()
                 .any(|(_, key)| key == page.as_str())
             {
@@ -261,7 +292,7 @@ impl<S: Store> Workspace<S> {
     }
 
     fn removed_under(&mut self, page: &PageId) -> Result<Vec<SourceId>, Error> {
-        if self.area_of(page).is_ok() {
+        if self.page_lives(page)? {
             return Ok(Vec::new());
         }
         let Some((area, _)) = self.any_page(page) else {
@@ -310,7 +341,7 @@ impl<S: Store> Workspace<S> {
                 if self
                     .docs
                     .get(&Document::Page(page.clone()))
-                    .is_some_and(|loaded| loaded.begun.is_some())
+                    .is_some_and(|loaded| loaded.chunks == 0)
                 {
                     return Err(Error::NoChange);
                 }
@@ -392,7 +423,7 @@ impl<S: Store> Workspace<S> {
             recorded.writes.extend(self.forget_starts(table, removed)?);
         }
         let vanished = match target {
-            Purge::Page(page) => self.area_of(page).is_err(),
+            Purge::Page(page) => !self.page_lives(page)?,
             _ => removed,
         };
         let mut marks = match target {
@@ -475,13 +506,22 @@ impl<S: Store> Workspace<S> {
             self.docs.remove(gone);
         }
         for kept in rebuilt {
-            let mut fresh = model::document(&self.device);
+            let mut fresh = match &kept {
+                Document::Page(page) if self.row_of(page)?.is_some() => {
+                    self.unwritten_row_page(page)?.doc
+                }
+                _ => root_map::document(root_map::names(&kept), &self.device),
+            };
             let doc = self.doc(&kept)?;
             patch::rebuild(doc, &mut fresh)?;
-            let options = CommitOptions::default().with_message(message.clone());
-            let made = fresh.commit_with(options).ok_or(Error::NoChange)?;
+            let options = || CommitOptions::default().with_message(message.clone());
+            let made = match fresh.commit_with(options()) {
+                Some(made) => made,
+                None => fresh.empty_change(options()),
+            };
             let snapshot = fresh.save();
             let bytes = snapshot.len();
+            let uncompressed = fresh.save_nocompress().len();
             action.changes.push((kept.clone(), made));
             recorded.writes.push(Write::Replace {
                 document: kept.clone(),
@@ -492,6 +532,7 @@ impl<S: Store> Workspace<S> {
                 loaded.doc = fresh;
                 loaded.chunks = 1;
                 loaded.bytes = bytes;
+                loaded.uncompressed = uncompressed;
                 loaded.order = None;
                 loaded.databases.clear();
             }
@@ -559,6 +600,7 @@ impl<S: Store> Workspace<S> {
             created: None,
             changed,
             ran: Vec::new(),
+            left: crate::Left::default(),
         })
     }
 }

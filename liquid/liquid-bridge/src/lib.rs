@@ -28,6 +28,7 @@ mod state;
 mod stream;
 mod subscriptions;
 mod threads;
+mod tidy;
 
 pub use liquid_app_layout;
 

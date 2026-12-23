@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
+import '../browser/end_page.dart';
 import 'sealed_navigation.dart';
 
 const sealedPageFailure = 'LiquidPageFailure';
@@ -23,7 +24,7 @@ class const SealedPage({
 
 class _SealedPageState() extends State<SealedPage> {
   var _loaded = false;
-  late final _controller = WebViewController()
+  late final _controller = openPage()
     ..setJavaScriptMode(.unrestricted)
     ..addJavaScriptChannel(
       sealedPageFailure,
@@ -58,7 +59,7 @@ class _SealedPageState() extends State<SealedPage> {
 
   @override
   void dispose() {
-    _load('');
+    unawaited(endPage(_controller));
     super.dispose();
   }
 

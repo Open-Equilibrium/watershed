@@ -1,0 +1,248 @@
+use std::collections::{HashMap, HashSet};
+
+use liquid_channel::{Failure, HITS_PER_ROUND, MAX_SEARCHED_HITS, PAGES_DEFAULT, PAGES_MAX};
+use serde_json::{Value, json};
+
+use crate::cli::{Call, Window, usage};
+use crate::cli_page::page_json;
+use crate::role::Scope;
+use crate::search::{Found, IndexMatch, search_words, weight};
+use crate::store::Store;
+use crate::{Actor, AreaId, BlockId, Error, MAX_FILTER_TEXT, PageId, Permission, Workspace};
+
+#[derive(Clone)]
+enum Readable {
+    RowPage,
+    Page(AreaId),
+}
+
+struct Weighed {
+    weight: f64,
+    page: PageId,
+    table: Option<BlockId>,
+    id: String,
+}
+
+pub struct PageSearch {
+    actor: Actor,
+    words: Vec<String>,
+    below: Option<HashSet<PageId>>,
+    window: Window,
+    kinds: std::array::IntoIter<Found, 2>,
+    kind: Found,
+    hits: std::vec::IntoIter<IndexMatch>,
+    weighed: Vec<Weighed>,
+    ordered: std::vec::IntoIter<Weighed>,
+    rights: HashMap<String, Option<Readable>>,
+    rights_at: Option<(Permission, u64)>,
+    left: usize,
+    cut: bool,
+    seen: HashSet<PageId>,
+    found: usize,
+    shown: Vec<Value>,
+}
+
+impl PageSearch {
+    fn answer(&mut self) -> Value {
+        let more = self.found > self.window.end();
+        let mut listed = json!({"pages": std::mem::take(&mut self.shown)});
+        self.window.mark(&mut listed, more);
+        if self.cut && !more {
+            listed["complete"] = json!(false);
+        }
+        listed
+    }
+}
+
+impl<S: Store> Workspace<S> {
+    pub fn page_search(
+        &mut self,
+        actor: &Actor,
+        args: &Value,
+    ) -> Result<Option<PageSearch>, Failure> {
+        let call = &Call {
+            permission: &self.authority(actor)?,
+            actor,
+            args,
+            changed: &mut Vec::new(),
+        };
+        let Some(text) = call.text("search")? else {
+            return Ok(None);
+        };
+        let words = search_words(text);
+        if words.is_empty() {
+            return Err(usage("pages --search takes at least one word."));
+        }
+        if text.chars().count() > MAX_FILTER_TEXT {
+            return Err(Failure::limit(
+                "limit",
+                format!("pages --search takes at most {MAX_FILTER_TEXT} characters."),
+                MAX_FILTER_TEXT,
+                Some("pages"),
+            ));
+        }
+        let holds = format!("pages lists at most {PAGES_MAX} Pages.");
+        let window = call.window("pages", holds, PAGES_MAX, PAGES_DEFAULT)?;
+        if window.start >= MAX_SEARCHED_HITS {
+            return Err(usage("The cursor is not one from pages."));
+        }
+        Ok(Some(PageSearch {
+            actor: actor.clone(),
+            words,
+            below: self.below(call)?,
+            window,
+            kinds: [Found::Page, Found::Text].into_iter(),
+            kind: Found::Page,
+            hits: Vec::new().into_iter(),
+            weighed: Vec::new(),
+            ordered: Vec::new().into_iter(),
+            rights: HashMap::new(),
+            rights_at: None,
+            left: MAX_SEARCHED_HITS,
+            cut: false,
+            seen: HashSet::new(),
+            found: 0,
+            shown: Vec::new(),
+        }))
+    }
+
+    pub fn search_on(&mut self, search: &mut PageSearch) -> Result<Option<Value>, Failure> {
+        let permission = self.authority(&search.actor)?;
+        let now = Some((permission.clone(), self.changes));
+        if search.rights_at != now {
+            search.rights.clear();
+            search.rights_at = now;
+        }
+        self.scanning(|w| {
+            let mut looked = 0;
+            while looked < HITS_PER_ROUND {
+                if search.found > search.window.end() {
+                    return Ok(Some(search.answer()));
+                }
+                if let Some(hit) = search.ordered.next() {
+                    looked += 1;
+                    w.show(&permission, search, hit)?;
+                } else if let Some(hit) = search.hits.next() {
+                    looked += usize::from(w.weigh(&permission, search, hit)?);
+                } else if !search.weighed.is_empty() {
+                    let mut weighed = std::mem::take(&mut search.weighed);
+                    weighed.sort_by(|a, b| {
+                        b.weight.total_cmp(&a.weight).then_with(|| a.id.cmp(&b.id))
+                    });
+                    search.ordered = weighed.into_iter();
+                } else if let Some(kind) = search.kinds.next() {
+                    search.kind = kind;
+                    search.hits = w.store.every_match(&search.words, kind)?.into_iter();
+                } else {
+                    return Ok(Some(search.answer()));
+                }
+            }
+            Ok(None)
+        })
+    }
+
+    fn weigh(
+        &mut self,
+        permission: &Permission,
+        search: &mut PageSearch,
+        hit: IndexMatch,
+    ) -> Result<bool, Failure> {
+        let Some(page) = hit.page else {
+            return Ok(false);
+        };
+        let outside = |below: &HashSet<PageId>| !below.contains(&page);
+        if search.seen.contains(&page) || search.below.as_ref().is_some_and(outside) {
+            return Ok(false);
+        }
+        let known = search.rights.len();
+        let readable = self.right_to(permission, search, &page, hit.table.as_ref())?;
+        if readable.is_none() {
+            return Ok(search.rights.len() > known);
+        }
+        if search.left == 0 {
+            search.cut = true;
+            search.hits = Vec::new().into_iter();
+            return Ok(true);
+        }
+        search.left -= 1;
+        let texts = self.store.indexed(search.kind, &hit.id)?;
+        search.weighed.push(Weighed {
+            weight: weight(&search.words, texts.iter().map(|(_, text)| text.as_str())),
+            page,
+            table: hit.table,
+            id: hit.id,
+        });
+        Ok(true)
+    }
+
+    fn show(
+        &mut self,
+        permission: &Permission,
+        search: &mut PageSearch,
+        hit: Weighed,
+    ) -> Result<(), Failure> {
+        if !search.seen.insert(hit.page.clone()) {
+            return Ok(());
+        }
+        let entry = match self.right_to(permission, search, &hit.page, hit.table.as_ref())? {
+            Some(Readable::RowPage) => self.row_page_json(&hit.page)?,
+            Some(Readable::Page(area)) => {
+                let entry = self.page_entry(&area, &hit.page)?;
+                entry.map(|entry| page_json(&area, &entry))
+            }
+            None => None,
+        };
+        let Some(mut entry) = entry else {
+            return Ok(());
+        };
+        let at = search.found;
+        search.found += 1;
+        if (search.window.start..search.window.end()).contains(&at) {
+            if search.kind == Found::Text
+                && let Some(text) = self
+                    .store
+                    .matched_text(&search.words, search.kind, &hit.id)?
+            {
+                entry["text"] = json!(text);
+            }
+            search.shown.push(entry);
+        }
+        Ok(())
+    }
+
+    fn right_to(
+        &mut self,
+        permission: &Permission,
+        search: &mut PageSearch,
+        page: &PageId,
+        table: Option<&BlockId>,
+    ) -> Result<Option<Readable>, Failure> {
+        let key = table.map_or(page.as_str(), BlockId::as_str);
+        if let Some(known) = search.rights.get(key) {
+            return Ok(known.clone());
+        }
+        let readable = self.readable(permission, page, table)?;
+        search.rights.insert(key.to_owned(), readable.clone());
+        Ok(readable)
+    }
+
+    fn readable(
+        &mut self,
+        permission: &Permission,
+        page: &PageId,
+        table: Option<&BlockId>,
+    ) -> Result<Option<Readable>, Failure> {
+        let (scope, place) = match table {
+            Some(table) => (Scope::Table(table.clone()), Readable::RowPage),
+            None => match self.listed_area(page)? {
+                Some(area) => (Scope::Page(page.clone()), Readable::Page(area)),
+                None => return Ok(None),
+            },
+        };
+        match self.permission_allows(permission, &scope) {
+            Ok(allows) => Ok(allows.read.then_some(place)),
+            Err(Error::NotFound) => Ok(None),
+            Err(error) => Err(error.into()),
+        }
+    }
+}

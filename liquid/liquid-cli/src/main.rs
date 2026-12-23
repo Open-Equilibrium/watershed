@@ -138,8 +138,9 @@ fn parse(words: &[String], thread: String) -> Result<(Request, Vec<&str>), Failu
     }
     let import = command.name == "page import";
     let count = command.fields.len();
-    if fields.len() < count || (!import && fields.len() != count) {
-        let expected = if import { "at least" } else { "exactly" };
+    let open = import || command.many.is_some();
+    if fields.len() < count || (!open && fields.len() != count) {
+        let expected = if open { "at least" } else { "exactly" };
         return Err(usage(&format!(
             "liq {} takes {expected} {count} argument(s)",
             command.name
@@ -149,17 +150,24 @@ fn parse(words: &[String], thread: String) -> Result<(Request, Vec<&str>), Failu
         for (key, value) in command.fields.iter().zip(&fields) {
             args[*key] = json!(value);
         }
+        if let Some(key) = command.many {
+            args[key] = json!(fields[count..]);
+        }
     }
     for &flag in command.valued {
         let all = values.remove(flag).unwrap_or_default();
         let last = all.last().copied();
         args[flag] = match flag {
             "file" if sends_asset(command.name, &args) => json!(last),
+            "file" if last.is_none() && command.name != "app draft write" => {
+                args["text"] = Value::Null;
+                continue;
+            }
             "file" => {
                 args["text"] = text_input(last)?.into();
                 continue;
             }
-            "set" | "where" | "sort" | "do" => json!(all),
+            "set" | "add" | "remove" | "where" | "sort" | "field" | "total" | "do" => json!(all),
             "limit" => json!(
                 last.map(str::parse::<u64>)
                     .transpose()

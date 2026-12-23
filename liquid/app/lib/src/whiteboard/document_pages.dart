@@ -6,6 +6,7 @@ import 'package:flutter/painting.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/pdf_notes.dart';
 import '../workspace/pdf_pages.dart';
+import 'drawn_images.dart';
 
 class DocumentPages {
   DocumentPages.pdf(PdfPages this._pdf, {required this.onDrawn})
@@ -37,8 +38,6 @@ class DocumentPages {
 
   static const gap = 16.0;
 
-  static const kept = 12;
-
   static List<Rect> layout(List<Size> sizes) {
     var top = 0.0;
     return [
@@ -56,10 +55,10 @@ class DocumentPages {
     ];
   }
 
-  final _drawn = <int, (int, ui.Image)>{};
-  final _asked = <int, int>{};
-
-  final _inView = <int>{};
+  late final _drawn = DrawnImages<int>(
+    draw: (index, width) => _pdf!.render(index, width),
+    onDrawn: onDrawn,
+  );
   var _closed = false;
 
   void paint(Canvas canvas, Rect view, double pixelsPerPoint) {
@@ -68,10 +67,9 @@ class DocumentPages {
       ..color = const Color(0x22000000)
       ..style = .stroke
       ..strokeWidth = 1 / pixelsPerPoint;
-    _inView.clear();
+    _drawn.beginFrame();
     for (final (index, sheet) in sheets.indexed) {
       if (sheet.isEmpty || !sheet.overlaps(view)) continue;
-      _inView.add(index);
       if (_image case final image?) {
         canvas.drawImageRect(
           image,
@@ -92,9 +90,7 @@ class DocumentPages {
           tallest,
         ),
       );
-      final drawn = _drawn.remove(index);
-      if (drawn != null) _drawn[index] = drawn;
-      if (drawn case (_, final image)) {
+      if (_drawn.shown(index, wanted) case final image?) {
         canvas.drawImageRect(
           image,
           .fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
@@ -102,7 +98,6 @@ class DocumentPages {
           Paint()..filterQuality = .medium,
         );
       }
-      if (drawn == null || drawn.$1 < wanted) _ask(index, wanted);
     }
     for (final (index, mark) in marks.indexed) {
       if (!mark.overlaps(view)) continue;
@@ -153,29 +148,6 @@ class DocumentPages {
     onDrawn();
   }
 
-  void _ask(int index, int width) {
-    final pdf = _pdf;
-    if (pdf == null || _asked[index] == width) return;
-    _asked[index] = width;
-    pdf.render(index, width).then((image) {
-      if (_closed || _asked[index] != width) {
-        image.dispose();
-        return;
-      }
-      _drawn.remove(index)?.$2.dispose();
-      _drawn[index] = (width, image);
-      final oldest = [
-        for (final page in _drawn.keys)
-          if (!_inView.contains(page)) page,
-      ];
-      for (final page in oldest.take(math.max(0, _drawn.length - kept))) {
-        _drawn.remove(page)?.$2.dispose();
-        _asked.remove(page);
-      }
-      onDrawn();
-    }, onError: (Object _) {});
-  }
-
   int pageNear(Offset at) => nearest(sheets, at);
 
   static int nearest(List<Rect> sheets, Offset at) {
@@ -193,10 +165,7 @@ class DocumentPages {
 
   void close() {
     _closed = true;
-    for (final (_, image) in _drawn.values) {
-      image.dispose();
-    }
-    _drawn.clear();
+    _drawn.close();
     _image?.dispose();
     if (_pdf case final pdf?) pdf.close().ignore();
   }

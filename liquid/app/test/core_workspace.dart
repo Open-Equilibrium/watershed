@@ -3,21 +3,45 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/history.dart';
+import 'package:liquid/src/rust/api/joined.dart';
 import 'package:liquid/src/rust/api/replica.dart';
 import 'package:liquid/src/rust/api/section.dart';
+import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'core_library.dart';
 
+const canManage = '00000000000000000000000000000001';
 const canEdit = '00000000000000000000000000000002';
 const canView = '00000000000000000000000000000003';
+
+const _appUi = """
+export default function View() {
+  return <p>Ready</p>;
+}
+""";
+
+String _appCode(List<BridgeAppAction> actions, List<String> connections) =>
+    """
+import { action, app, connection } from "liquid:app";
+
+export default app({
+  connections: { ${connections.map((alias) => '$alias: connection()').join(', ')} },
+  actions: {
+${[for (final BridgeAppAction(:name, :description) in actions) '    $name: action({ description: "$description", args: {} }, () => {}),'].join('\n')}
+  },
+});
+""";
 
 class CoreWorkspace() implements CoreCalls {
   this {
     CoreLibrary.instance.startClock();
     open();
+    addTearDown(dispose);
   }
 
   final _folder = Directory.systemTemp.createTempSync('liquid-core-');
@@ -34,21 +58,28 @@ class CoreWorkspace() implements CoreCalls {
   );
 
   void reopen() {
-    bridge.dispose();
+    if (!bridge.isDisposed) bridge.dispose();
     open();
   }
 
-  void allowAgent({String role = canEdit, String thread = 'thread-1'}) => now(
+  void allowAgent({
+    String role = canEdit,
+    String thread = 'thread-1',
+    String host = 'desk',
+    String? profile,
+  }) => now(
     (bridge) => bridge.allowAgentGrant(
-      host: 'desk',
+      host: host,
       thread: thread,
-      profile: bridge.builtInAgent(),
+      profile: profile ?? bridge.builtInAgent(),
       role: role,
     ),
   );
 
+  String path(String name) => '${_folder.path}/files/$name';
+
   String file(String name, [List<int> bytes = const []]) =>
-      (File('${_folder.path}/files/$name')
+      (File(path(name))
             ..createSync(recursive: true)
             ..writeAsBytesSync(bytes))
           .path;
@@ -68,6 +99,13 @@ class CoreWorkspace() implements CoreCalls {
         bridge.addSource(area: areas.single.id, path: file(name, bytes)),
   );
 
+  String addRepository(String area, BridgeSourceRepository repository) => now(
+    (bridge) => bridge.addRepositories(area: area, repositories: [repository]),
+  ).single;
+
+  String? readThroughOf(String source) =>
+      now((bridge) => bridge.readThrough(sourceId: source));
+
   T now<T>(Future<T> Function(LiquidWorkspace bridge) ask) =>
       CoreLibrary.instance.now(() => ask(bridge));
 
@@ -76,11 +114,43 @@ class CoreWorkspace() implements CoreCalls {
     return done['row'] as String?;
   }
 
+  String addApp(
+    String page,
+    String name, {
+    String? after,
+    List<BridgeAppAction> actions = const [],
+    List<String> connections = const [],
+    String? code,
+    String? ui,
+  }) {
+    person({
+      'CreateApp': {
+        'page': page,
+        'after': after,
+        'name': name,
+        'entry': 'app.ts',
+        'files': {
+          'app.ts': code ?? _appCode(actions, connections),
+          'ui.tsx': ui ?? _appUi,
+        },
+      },
+    });
+    final views = viewsOf(page);
+    return views[after == null
+            ? 0
+            : views.indexWhere((view) => view.id == after) + 1]
+        .id;
+  }
+
   Object? agent(
     String command,
     Map<String, Object?> args, {
     String thread = 'thread-1',
+    String host = 'desk',
+    String? profile,
   }) => CoreLibrary.instance.ask(bridge, {
+    'host': host,
+    'profile': ?profile,
     'agent': {'thread': thread, 'command': command, 'args': args},
   });
 
@@ -102,9 +172,32 @@ class CoreWorkspace() implements CoreCalls {
 
   List<BridgeTable> get tables => ask(.tables).tables;
 
+  Future<void> shows(WidgetTester tester, Finder shown) async {
+    final waited = Stopwatch()..start();
+    while (shown.evaluate().isEmpty) {
+      if (waited.elapsed > const Duration(seconds: 20)) break;
+      sleep(const Duration(milliseconds: 2));
+      CoreLibrary.instance.deliver();
+      await tester.pumpAndSettle();
+    }
+    expect(shown, findsWidgets);
+  }
+
   List<BridgeAppEntry> get apps => ask(.apps).apps;
 
   List<BridgePage> pagesOf(String area) => ask(.pages, area: area).pages;
+
+  String get name => ask(.workspace).text!;
+
+  BridgeDatabase database(String table) =>
+      ask(.database, block: table).database!;
+
+  List<BridgeRow> rowsOf(String table) => ask(.rows, block: table).rows;
+
+  List<BridgeAgentGrant> get grants => ask(.agentGrants).agentGrants;
+
+  List<BridgeSource> sourcesOf(String area) =>
+      now((bridge) => bridge.sources(area: area));
 
   List<BridgeView> viewsOf(String page) => ask(.views, page: page).views;
 
@@ -129,6 +222,9 @@ class CoreWorkspace() implements CoreCalls {
       if (view.kind == .section) paragraphsOf(page, view.block),
   ];
 
+  List<String> textsOf(String page) =>
+      sectionsOf(page).expand((paragraphs) => paragraphs).toList();
+
   static String _shown(BridgeRun run) =>
       run.marks.where((mark) => mark.kind == .value).firstOrNull?.shown ??
       run.text;
@@ -140,11 +236,26 @@ class CoreWorkspace() implements CoreCalls {
   Iterable<Map<String, dynamic>> called(String name) =>
       calls.where((call) => call.name == name).map((call) => call.args);
 
+  List<BridgeResource> get followed {
+    final closed = {for (final call in called('close')) call['subscription']};
+    return [
+      for (final call in called('subscribe'))
+        if (!closed.contains(call['subscription']))
+          call['resource'] as BridgeResource,
+    ];
+  }
+
   Completer<void>? gate;
   Set<BridgeMutationKind>? gatedKinds;
   Completer<void>? ackGate;
   final holds = <String, Completer<void>>{};
+  final failures = <String, String>{};
   final answers = <String, Object?>{};
+  final unknown = <String, String?>{};
+  final otherIds = <String, BridgeCell>{};
+  bool closedTables = false;
+  @override
+  Completer<void>? uploadGate;
   String? refuse;
   Set<BridgeMutationKind> refuseKinds = {};
   int refuseNext = 0;
@@ -166,6 +277,10 @@ class CoreWorkspace() implements CoreCalls {
   }
 
   @override
+  void begins(String name, Map<String, dynamic> args) =>
+      calls.add((name: name.replaceFirst('LiquidWorkspace_', ''), args: args));
+
+  @override
   Future<T> through<T>(
     String name,
     Map<String, dynamic> args,
@@ -184,6 +299,7 @@ class CoreWorkspace() implements CoreCalls {
   ) async {
     calls.add((name: name, args: args));
     if (holds[name] case final hold?) await hold.future;
+    if (failures[name] case final failure?) throw failure;
     final answer = run();
     return answers.containsKey(name) ? answers[name] as T : answer;
   }
@@ -213,11 +329,46 @@ class CoreWorkspace() implements CoreCalls {
       throw 'refused';
     }
     final answer = run();
+    if (answer case BridgeAnswer(:final views) when unknown.isNotEmpty) {
+      for (final (at, view) in views.indexed) {
+        if (unknown.containsKey(view.id)) {
+          views[at] = BridgeView(
+            id: view.id,
+            block: view.block,
+            title: '',
+            kind: .unknown,
+            kindName: unknown[view.id],
+            tabs: const [],
+          );
+        }
+      }
+    }
+    if (answer case BridgeAnswer(:final rows) when otherIds.isNotEmpty) {
+      for (final BridgeRow(:id, :cells) in rows) {
+        final at = cells.indexWhere((cell) => cell.value.kind == .id);
+        if (otherIds[id] case final other? when at >= 0) {
+          cells[at] = BridgeFieldCell(field: cells[at].field, value: other);
+        }
+      }
+    }
     if (deferredKinds.contains(query.kind)) {
       final release = Completer<void>();
       deferred!.add(release);
       await release.future;
     }
+    if (answer
+        case BridgeAnswer(
+          joined: BridgeJoinedTables(:final tables, :final columns),
+        )
+        when closedTables) {
+      return _Joined(
+        BridgeJoinedTables(tables: tables, columns: columns, incomplete: true),
+      ) as T;
+    }
     return answer;
   }
 }
+
+class _Joined(@override final BridgeJoinedTables joined)
+    extends Fake
+    implements BridgeAnswer;

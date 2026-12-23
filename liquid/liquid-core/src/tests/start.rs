@@ -29,6 +29,7 @@ fn assign() -> Assign {
             },
             permissions: ThreadPermissions::Supervised,
             access: None,
+            ask_access: false,
         })),
         task: "Fix it.".into(),
         field: None,
@@ -69,11 +70,12 @@ impl Shop {
             trigger: Some(Trigger::Clicked(table.clone(), button.clone())),
             conditions: Vec::new(),
             steps: vec![
-                Step::Assign(Box::new(assign())),
+                Step::Assign(Box::new(assign())).into(),
                 Step::AddRow {
                     table: table.clone(),
                     cells: Vec::new(),
-                },
+                }
+                .into(),
             ],
         };
         let setup = Box::new(setup);
@@ -259,7 +261,7 @@ fn a_role_another_device_deleted_sends_nothing() {
     let order = shop.w.start_order(&shop.start).unwrap().unwrap();
     assert!(order.message.contains("Fix it."));
     let doc = shop.w.doc(&Document::Workspace).unwrap();
-    let roles = model::ensure_map(doc, "roles").unwrap();
+    let roles = model::top(doc, "roles").unwrap();
     let role = model::live_in(doc, &roles, shop.role.as_str()).unwrap();
     model::mark_deleted(doc, &role).unwrap();
     let order = shop.w.start_order(&shop.start).unwrap().unwrap();

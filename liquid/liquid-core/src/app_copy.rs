@@ -61,7 +61,7 @@ impl AppCopy {
         let area = self.fork.app_area(&self.block)?;
         let written = self
             .fork
-            .reconcile_app(&self.block, &area, &declared, true)?;
+            .reconcile_app(&self.block, &area, &declared, true, None)?;
         self.fork.rehearse_tables(&self.block, &self.call, written)
     }
 

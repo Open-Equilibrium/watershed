@@ -35,6 +35,7 @@ import '../settings/first_start.dart';
 import '../settings/host_pages.dart';
 import '../settings/host_settings_pane.dart' show LiveHost, SettingsPane;
 import '../settings/projects_pane.dart';
+import '../settings/licenses_section.dart';
 import '../settings/providers_pane.dart';
 import '../settings/source_control_pane.dart';
 import '../settings/worktrees_pane.dart';
@@ -346,6 +347,7 @@ class _AgentShellState() extends State<AgentShell> with Listening {
     widget.workspace?.showAutomation = _showAutomations;
     if (widget.state case final state?) {
       state.hostLabel = _hostName;
+      state.openProvider = _showProviders;
       if (widget.workspace case final workspace?) {
         workspace.rowAgents = _rowAgents = RowAgents(workspace, state)
           ..announce = _announce;
@@ -1015,11 +1017,10 @@ class _AgentShellState() extends State<AgentShell> with Listening {
 
   void _newPage() {
     final workspace = widget.workspace!;
-    final area =
-        workspace.open.value?.area ?? workspace.areas.value.firstOrNull?.id;
+    final area = workspace.shownArea;
     if (area == null) return;
     _settings.value = null;
-    unawaited(workspace.newPage(area).catchError((_) {}));
+    workspace.newPage(area);
   }
 
   Widget _withThreadUndo(Widget child) => switch (widget.state) {
@@ -1567,6 +1568,7 @@ class _AgentShellState() extends State<AgentShell> with Listening {
   (SettingsSection?, String?, String, HostBackend)? _hosted;
 
   ProjectPlace? _settingsAt;
+  String? _shownProvider;
 
   void _continueElsewhere(HostThread listed) => unawaited(
     handoffSession(context, widget.state!, listed, nameOf: _hostName),
@@ -1577,7 +1579,8 @@ class _AgentShellState() extends State<AgentShell> with Listening {
     _settings.value = .projects;
   }
 
-  void _showProviders(String? address) {
+  void _showProviders(String? address, [String? instance]) {
+    _shownProvider = instance;
     _settingsAt = (address: address, root: '');
     _settings.value = .providers;
   }
@@ -1585,7 +1588,10 @@ class _AgentShellState() extends State<AgentShell> with Listening {
   void _followHost() {
     final state = widget.state;
     final section = _settings.value;
-    if (section == null) _settingsAt = null;
+    if (section == null) {
+      _settingsAt = null;
+      _shownProvider = null;
+    }
     final address = switch (_settingsAt) {
       final place? => place.address,
       null => state?.startHostAddress,
@@ -1639,6 +1645,9 @@ class _AgentShellState() extends State<AgentShell> with Listening {
                     return ProvidersPane(
                       host: host,
                       updates: widget.state?.hostNotices.updates,
+                      place: _hostName(address),
+                      reveal: _shownProvider,
+                      onChanged: widget.state?.providersChanged,
                       onAccess: (instance) => widget.state?.tellUsageAccess((
                         host: address,
                         environment: environment,
@@ -1672,6 +1681,7 @@ class _AgentShellState() extends State<AgentShell> with Listening {
                       WorkspaceGeneralPane(
                         state: workspace,
                         notifications: notifications,
+                        licenses: const LicensesSection(),
                         dir: switch (widget.workspaces) {
                           final workspaces?
                               when workspaces.entries.isNotEmpty =>
@@ -1681,7 +1691,7 @@ class _AgentShellState() extends State<AgentShell> with Listening {
                       ),
                     (null, final notifications?) => SettingsPane(
                       title: 'General',
-                      children: [notifications],
+                      children: [notifications, const LicensesSection()],
                     ),
                     _ => null,
                   },

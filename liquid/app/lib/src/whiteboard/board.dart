@@ -24,6 +24,14 @@ const boardOrigin = Offset(-20, -20);
 
 const pictureSide = 480.0;
 
+int pictureWidth(double pixels) {
+  var width = 256;
+  while (width < pixels && width < 4096) {
+    width *= 2;
+  }
+  return width;
+}
+
 const handFont = 'Excalifont';
 
 abstract final class InkName() {

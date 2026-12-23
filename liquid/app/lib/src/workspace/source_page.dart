@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import 'confirm_danger.dart';
 import 'explorer.dart' show untitled;
+import '../agent/bounded_picture.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/chart.dart';
@@ -506,7 +507,11 @@ class _SourcePageState() extends State<SourcePage> with NamedState<SourcePage> {
         );
       case .image:
         children.add(
-          Image.memory(shown.bytes!, key: const Key('source image')),
+          Image(
+            image: BoundedPicture(shown.bytes!),
+            key: const Key('source image'),
+            errorBuilder: unshownPicture,
+          ),
         );
       case .pdf:
         children.add(

@@ -6,18 +6,15 @@ import 'package:liquid/src/workspace/code_block.dart';
 import 'package:liquid/src/workspace/paste.dart';
 
 import 'focus_kit.dart';
-import 'page_kit.dart';
+import 'core_kit.dart';
 
 void main() {
-  final kit = PageKit();
+  final kit = CoreKit();
 
   final code = inside(find.byType(CodeBlock), find.byKey(const Key('code')));
 
-  List<BridgeBlockKind> kinds() => [
-    for (final view in kit.fake.views[kit.page]!) view.kind,
-  ];
-  String codeOf(int index) =>
-      kit.fake.texts[kit.fake.views[kit.page]![index].block]!;
+  List<BridgeBlockKind> kinds() => [for (final view in kit.views) view.kind];
+  String codeOf(int index) => kit.codeText(kit.views[index].block);
 
   TextEditingValue valueOf(String text, [int? offset]) => TextEditingValue(
     text: text,
@@ -79,14 +76,14 @@ void main() {
 
     await input(tester, valueOf('let xy = 1;\nlet y = 2;', 6));
     expect(line(0).map.text, 'let xy = 1;');
-    expect(line(0).map.span(const TextStyle()).children, hasLength(1));
+    expect(line(0).map.span(const TextStyle(), (_) {}).children, hasLength(1));
     expect(field.linesLaidOut, laidOut + 1, reason: 'only the line typed in');
 
     await tap(tester, find.text('Plain text'));
     await typeInto(tester, find.byKey(const Key('language search')), 'rust');
     await key(tester, .enter);
     for (final at in [0, 1]) {
-      final shown = line(at).map.span(const TextStyle()).children!;
+      final shown = line(at).map.span(const TextStyle(), (_) {}).children!;
       expect(shown.length, greaterThan(1));
     }
   });
@@ -99,8 +96,8 @@ void main() {
     expectNone(find.text('Rust'));
     await key(tester, .enter);
 
-    final block = kit.fake.views[kit.page]![0].block;
-    expect(kit.fake.languages[block], 'typescript');
+    final block = kit.views[0].block;
+    expect(kit.language(block), 'typescript');
     expectNone(find.byKey(const Key('language search')));
     expect(find.text('TypeScript'), findsOneWidget, reason: 'in the header');
   });
@@ -142,7 +139,7 @@ void main() {
         BridgeBlockKind.section,
       ]);
       expect(codeOf(1), 'a\nb');
-      expect(kit.fake.sectionsOf(kit.page).last, ['']);
+      expect(kit.core.sectionsOf(kit.page).last, ['']);
       expect(editorOf(tester, 1).focus.hasFocus, isTrue);
     },
   );
@@ -154,7 +151,7 @@ void main() {
     await key(tester, .backspace);
 
     expect(kinds(), [BridgeBlockKind.section]);
-    expect(kit.fake.sectionsOf(kit.page), [
+    expect(kit.core.sectionsOf(kit.page), [
       ['Intro', ''],
     ]);
     expectNone(find.byType(CodeBlock));
@@ -166,11 +163,11 @@ void main() {
     (tester) async {
       await kit.show(tester, [const TextPart('Intro'), const CodePart('')]);
       await caretInCode(tester, 0);
-      kit.fake.deferReads(.section);
+      kit.core.deferReads(.section);
       await key(tester, .backspace);
       await tester.tap(find.byKey(const Key('page-title')));
       await tester.pump();
-      for (final read in [...kit.fake.deferred!]) {
+      for (final read in [...kit.core.deferred!]) {
         read.complete();
       }
       await tester.pumpAndSettle();

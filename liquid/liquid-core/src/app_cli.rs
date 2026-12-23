@@ -172,7 +172,7 @@ impl<S: Store> Workspace<S> {
             name,
         } = self.app_pick(call)?;
         let app = self.app(&page, &block)?;
-        if let Some(path) = call.text("save") {
+        if let Some(path) = call.text("save")? {
             return self.asset_part(call, &block, &app, path);
         }
         let summary = self.summarize_app(&block, &app)?;
@@ -320,7 +320,7 @@ impl<S: Store> Workspace<S> {
             changed: &mut Vec::new(),
         };
         match command {
-            "app check" if !call.is_set("done") => self.opening(&call).map(Some),
+            "app check" if !call.is_set("done")? => self.opening(&call).map(Some),
             "app press" => self.pressing(&call).map(Some),
             _ => Ok(None),
         }
@@ -341,12 +341,12 @@ impl<S: Store> Workspace<S> {
             .trim_start_matches('#')
             .parse()
             .map_err(|_| usage("An element is #id, as app check lists it."))?;
-        let value = call.text("value").map(str::to_owned);
+        let value = call.text("value")?.map(str::to_owned);
         self.begin_press((thread, block), handler, value)
     }
 
     pub(crate) fn app_check(&mut self, call: &mut Call) -> Answer {
-        if !call.is_set("done") {
+        if !call.is_set("done")? {
             let run = self.opening(call)?;
             return self.end_check(run.run());
         }

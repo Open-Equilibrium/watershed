@@ -23,7 +23,10 @@ EXCLUSIVE_DEPENDENCIES = {
     "flutter_rust_bridge": ({"liquid_bridge"}, "ADR-0216"),
     "read-fonts": ({"liquid-app-runtime"}, "App fonts are read only in the App worker"),
     "rquickjs": ({"liquid-app-runtime"}, "App code runs only in the App worker"),
-    "rusqlite": ({"liquid-storage", "meta-harness-core"}, "SQL stays in the storage crates"),
+    "rusqlite": (
+        {"liquid-app-runtime", "liquid-storage", "meta-harness-core"},
+        "SQL stays in the storage crates and the confined worker",
+    ),
     "wuff": ({"liquid-app-runtime"}, "App fonts are read only in the App worker"),
 }
 DART_GRAPH = ("liquid-app", "liquid/app/lib/src")
@@ -32,6 +35,7 @@ SHARED_UI = {
     "controls", "format", "highlight", "menu", "random_hex", "settings_file", "shortcuts", "text", "theme"
 }
 FORBIDDEN_DART_EDGES = ((SHARED_UI, {"rust"}, "shared UI does not use the generated bindings"),)
+EXCLUSIVE_DART_PACKAGES = {"flutter_math_fork": ("src/latex.dart", "its parser has no limits of its own")}
 DART_URI = re.compile(r"dart:[a-z_][a-z0-9_]*")
 PACKAGE_URI = re.compile(r"package:([a-z_][a-z0-9_]*)/([A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*)")
 LOCAL_PATH = re.compile(r"[a-z0-9_.-]+(?:/[a-z0-9_.-]+)*")
@@ -217,11 +221,11 @@ def _dart_area(relative: Path) -> str:
 def dart_area_edges(root: Path) -> tuple[set[tuple[str, str]], list[str]]:
     source, library = root / DART_GRAPH[1], root / "liquid/app/lib"
     edges, problems = set(), []
-    for file in sorted(source.rglob("*.dart")):
-        relative = file.relative_to(source)
-        if DART_GENERATED.search(relative.as_posix()):
+    for file in sorted(library.rglob("*.dart")):
+        within, where = file.relative_to(library).as_posix(), file.relative_to(root).as_posix()
+        if DART_GENERATED.search(within.removeprefix("src/")):
             continue
-        me, where = _dart_area(relative), file.relative_to(root).as_posix()
+        me = _dart_area(file.relative_to(source)) if file.is_relative_to(source) else None
         for directive, uri, line in dart_directives(file.read_text(encoding="utf-8")):
             if directive == "error":
                 problems.append(f"{where}:{line}: {uri}")
@@ -229,6 +233,11 @@ def dart_area_edges(root: Path) -> tuple[set[tuple[str, str]], list[str]]:
             package = PACKAGE_URI.fullmatch(uri or "")
             if package and {".", ".."} & set(package[2].split("/")):
                 package = None
+            owner, reason = EXCLUSIVE_DART_PACKAGES.get(package[1] if package else None, (None, None))
+            if owner and within != owner:
+                problems.append(f"{where}:{line}: only {owner} uses {package[1]}: {reason}")
+            elif owner and directive == "export":
+                problems.append(f"{where}:{line}: {owner} passes on {package[1]}: {reason}")
             if DART_URI.fullmatch(uri or "") or (package and package[1] != "liquid"):
                 continue
             base, path = (library, package[2]) if package else (file.parent, uri or "")
@@ -238,7 +247,7 @@ def dart_area_edges(root: Path) -> tuple[set[tuple[str, str]], list[str]]:
                 problems.append(f"{where}:{line}: {URI_RULE.format(directive)}")
                 continue
             target = Path(os.path.normpath(base / path))
-            if not target.is_relative_to(source):
+            if me is None or not target.is_relative_to(source):
                 continue
             area = _dart_area(target.relative_to(source))
             if directive == "part" and area != me:

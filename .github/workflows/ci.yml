@@ -551,13 +551,18 @@ jobs:
       - *setup-done
       - *pub-get
 
-      - name: Test the Liquid app
+      # The Linux shards run the full suite.
+      - name: Run the platform-dependent Liquid app tests
         if: needs.scope.outputs.flutter == 'true' || github.event_name == 'push'
-        run: node scripts/gate.mjs --ci flutter
+        run: node scripts/gate.mjs --ci flutter-platform
 
       - name: Check the Liquid key helper
         if: needs.scope.outputs.macos_app == 'true' || github.event_name == 'push'
         run: sh liquid/app/macos/LiquidKey/test.sh
+
+      - name: Install the pinned viewers
+        if: needs.scope.outputs.macos_app == 'true' || github.event_name == 'push'
+        run: node scripts/install-viewers.mjs
 
       # Also generates the Flutter configuration that the RunnerTests step below needs.
       - name: Build the Liquid macOS app
@@ -569,6 +574,10 @@ jobs:
         if: needs.scope.outputs.macos_app == 'true' || github.event_name == 'push'
         run: node scripts/run-python.mjs -m unittest discover -s tests -p test_macos_app_worker.py
 
+      - name: Check the bundled Office viewer
+        if: needs.scope.outputs.macos_app == 'true' || github.event_name == 'push'
+        run: node scripts/run-python.mjs -m unittest discover -s tests -p test_office_viewer.py
+
       - name: Check that the app ships no test entry
         if: needs.scope.outputs.macos_app == 'true' || github.event_name == 'push'
         run: node scripts/run-python.mjs scripts/check_release_bundle.py liquid/app/build/macos/Build/Products/Debug/Liquid.app
@@ -576,7 +585,12 @@ jobs:
       - name: Run the Liquid macOS app tests
         if: needs.scope.outputs.macos_app == 'true' || github.event_name == 'push'
         working-directory: liquid/app
-        run: xcodebuild test -workspace macos/Runner.xcworkspace -scheme Runner -destination 'platform=macOS'
+        run: xcodebuild test -workspace macos/Runner.xcworkspace -scheme Runner -destination 'platform=macOS' LIQUID_TEST_IDENTITY=.tests
+
+      # The app tests start no engine, so this shows that the built app comes up. It uses the runner's account, never yours.
+      - name: Start the Liquid macOS app
+        if: needs.scope.outputs.macos_app == 'true' || github.event_name == 'push'
+        run: sh liquid/app/macos/RunnerTests/start.sh liquid/app/build/macos/Build/Products/Debug/Liquid.app
 
       - *drop-sources-again
       - *save-native

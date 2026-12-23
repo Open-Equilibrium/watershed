@@ -248,7 +248,6 @@ void _search() {
       final state = SessionState(host);
       await state.loadStart();
       final core = CoreWorkspace();
-      addTearDown(core.dispose);
       final workspace = WorkspaceState(core.bridge);
       addTearDown(workspace.dispose);
       workspace.open.value = await workspace.start(show: true);
@@ -312,6 +311,7 @@ void _search() {
         if (!read.isCompleted) read.complete();
       }
     }
+    kit.core.deferredKinds = {};
     await tester.pumpAndSettle();
   }
 
@@ -455,7 +455,7 @@ void _search() {
   Future<(String, BridgePage)> pageWithTextHit(WidgetTester tester) async {
     await kit.show(tester, const [TextPart('Plans')]);
     final area = kit.workspace.open.value!.area;
-    await kit.workspace.newPage(area, show: false);
+    await kit.workspace.apply(mutation(.createPage, area: area, text: ''));
     await kit.workspace.readPages(area);
     final other = kit.workspace
         .pages(area)

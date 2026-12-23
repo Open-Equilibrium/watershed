@@ -22,10 +22,20 @@ Future<void> renameArea(
 ) async {
   final name = await _askName(context, state, 'Rename area', area.name);
   if (name == null || name.trim().isEmpty || name == area.name) return;
+  await storeAreaName(state, area.id, name.trim());
+}
+
+Future<bool> storeAreaName(
+  WorkspaceState state,
+  String area,
+  String name,
+) async {
   try {
-    await state.renameArea(area.id, name.trim());
+    await state.renameArea(area, name);
+    return true;
   } on Object catch (error) {
     state.report('Liquid did not rename this area: $error');
+    return false;
   }
 }
 
@@ -114,6 +124,7 @@ class const WorkspaceGeneralPane({
   required final WorkspaceState state,
   final String dir = 'Workspace',
   final Widget? notifications,
+  final Widget? licenses,
 }) extends StatefulWidget {
   @override
   State<WorkspaceGeneralPane> createState() => _WorkspaceGeneralPaneState();
@@ -246,6 +257,8 @@ class _WorkspaceGeneralPaneState()
           'deciding per area which devices receive it follows later.',
           style: label,
         ),
+        const SizedBox(height: WsMetrics.space6),
+        ?widget.licenses,
       ],
     );
   }

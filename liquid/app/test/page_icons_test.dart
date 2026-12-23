@@ -3,17 +3,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/sidebar.dart';
 
 import 'focus_kit.dart';
-import 'page_kit.dart';
+import 'core_kit.dart';
 
 Finder inSidebar(Finder finder) => inside(find.byType(Sidebar), finder);
 
 void main() {
   testWidgets('a Page takes an emoji or an icon beside its title, shown in the '
       'Explorer and the breadcrumb, and loses it on Remove', (tester) async {
-    final kit = PageKit();
+    final kit = CoreKit();
     await kit.show(tester, const [TextPart('October')]);
     List<String?> icons() => [
-      for (final mutation in kit.fake.applied)
+      for (final mutation in kit.core.applied)
         if (mutation.kind == .setPageIcon) mutation.text,
     ];
 

@@ -1,22 +1,24 @@
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjId, ROOT};
+use liquid_channel::MAX_CHANGE_BYTES;
 use serde::{Deserialize, Serialize};
 
 use crate::agent::{scope_of, sensitive_kind};
 use crate::clock::now_ms;
 use crate::model;
-use crate::revision::Known;
+use crate::references::references;
+use crate::revision::{Known, quoted};
 use crate::role::Scope;
 use crate::store::Store;
 use crate::workspace::Written;
 use crate::workspace_commit::Turn;
 use crate::{
-    Action, ActionId, Actor, Applied, AttachmentId, BlockId, Capability, Changed, Created,
-    Document, Error, Mutation, Operation, Origin, Permission, Place, ProposalId, RowId, Sensitive,
-    Workspace,
+    Action, ActionId, Actor, Applied, AreaId, AttachmentId, BlockId, Capability, Changed, Created,
+    Document, Error, Limit, Mutation, Operation, Origin, PageId, Permission, Place, ProposalId,
+    RowId, Sensitive, Workspace,
 };
 
-const PROPOSALS: &str = "proposals";
+pub(crate) const PROPOSALS: &str = "proposals";
 const ACTOR: &str = "actor";
 const AT: &str = "at";
 const DESCRIPTION: &str = "description";
@@ -51,6 +53,45 @@ pub struct Proposal {
     pub run: Option<(BlockId, String)>,
 }
 
+pub struct FromTemplate<'a> {
+    pub template: &'a PageId,
+    pub title: Option<&'a str>,
+    pub area: &'a AreaId,
+    pub parent: Option<&'a PageId>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Under {
+    pub title: String,
+    pub template: Option<String>,
+}
+
+impl Proposal {
+    pub fn template(&self) -> Option<FromTemplate<'_>> {
+        match self.steps.as_slice() {
+            [
+                Staged {
+                    mutation:
+                        Mutation::CreatePageFrom {
+                            template,
+                            title,
+                            area,
+                            parent,
+                            ..
+                        },
+                    ..
+                },
+            ] => Some(FromTemplate {
+                template,
+                title: title.as_deref(),
+                area,
+                parent: parent.as_ref(),
+            }),
+            _ => None,
+        }
+    }
+}
+
 fn read(doc: &AutoCommit) -> Vec<Proposal> {
     let Some(map) = model::child(doc, &ROOT, PROPOSALS) else {
         return Vec::new();
@@ -71,7 +112,7 @@ fn read(doc: &AutoCommit) -> Vec<Proposal> {
 }
 
 fn put(doc: &mut AutoCommit, proposal: &Proposal) -> Result<(), Error> {
-    let map = model::ensure_map(doc, PROPOSALS)?;
+    let map = model::top(doc, PROPOSALS)?;
     let held = model::sorted_in(doc, &map);
     if held.len() >= MAX_PROPOSALS {
         return Err(Error::TooMany);
@@ -105,19 +146,12 @@ fn retire(doc: &mut AutoCommit, entry: &ObjId) -> Result<(), Error> {
     model::mark_deleted(doc, entry)
 }
 
-fn is_id(text: &str) -> bool {
-    text.len() == 32
-        && text
-            .bytes()
-            .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
-}
-
-fn collect(value: &serde_json::Value, found: &mut Vec<String>) {
+fn words(value: &serde_json::Value, found: &mut Vec<String>) {
     match value {
-        serde_json::Value::String(text) if is_id(text) => found.push(text.clone()),
-        serde_json::Value::Array(items) => items.iter().for_each(|item| collect(item, found)),
+        serde_json::Value::String(text) => found.push(text.clone()),
+        serde_json::Value::Array(items) => items.iter().for_each(|item| words(item, found)),
         serde_json::Value::Object(fields) => {
-            fields.values().for_each(|field| collect(field, found));
+            fields.values().for_each(|field| words(field, found));
         }
         _ => {}
     }
@@ -134,19 +168,22 @@ pub(crate) fn attached(value: &serde_json::Value, found: &mut Vec<AttachmentId>)
     }
 }
 
+fn named<T: Serialize + serde::de::DeserializeOwned>(json: &str) -> Vec<String> {
+    match serde_json::from_str::<T>(json) {
+        Ok(value) => references(&value),
+        Err(_) => {
+            let mut found = Vec::new();
+            words(&serde_json::from_str(json).unwrap_or_default(), &mut found);
+            found
+        }
+    }
+}
+
 fn targets(steps: &[Staged]) -> Vec<String> {
     steps
         .iter()
-        .flat_map(|step| mentioned(&step.mutation))
+        .flat_map(|step| references(&step.mutation))
         .collect()
-}
-
-pub(crate) fn mentioned(mutation: &Mutation) -> Vec<String> {
-    let mut found = Vec::new();
-    if let Ok(value) = serde_json::to_value(mutation) {
-        collect(&value, &mut found);
-    }
-    found
 }
 
 fn gone(error: Error, missing: &str) -> Error {
@@ -185,6 +222,29 @@ impl<S: Store> Workspace<S> {
         Ok(read(self.doc(&Document::Workspace)?))
     }
 
+    fn under(&mut self, page: &PageId) -> Result<Under, Error> {
+        let titles = self.page_titles()?;
+        let template = self.template_of(page)?;
+        Ok(Under {
+            title: match titles.get(page) {
+                Some(title) => title.clone(),
+                None => self.row_page_title(page)?.unwrap_or_default(),
+            },
+            template: template.map(|template| titles.get(&template).cloned().unwrap_or_default()),
+        })
+    }
+
+    pub fn proposed_under(&mut self, proposal: &Proposal) -> Result<Option<Under>, Error> {
+        let Some(parent) = proposal.template().and_then(|from| from.parent) else {
+            return Ok(None);
+        };
+        match self.under(parent) {
+            Ok(under) => Ok(Some(under)),
+            Err(Error::NotFound) => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
     pub(crate) fn deny_hostless_proposals(&mut self) -> Result<(), Error> {
         let owner = Actor::Person(self.owner().clone());
         for proposal in self.proposals()? {
@@ -209,6 +269,14 @@ impl<S: Store> Workspace<S> {
         permission: Permission,
         mutation: Mutation,
     ) -> Result<Applied, Error> {
+        if let Mutation::ImportMarkdown { files, .. } = &mutation
+            && files.iter().map(|file| file.text.len()).sum::<usize>() > MAX_CHANGE_BYTES
+        {
+            return Err(Error::Limit(Limit {
+                name: "MAX_CHANGE_BYTES",
+                value: MAX_CHANGE_BYTES,
+            }));
+        }
         self.propose_staged(actor, origin, permission, vec![Staged::of(mutation)], None)
     }
 
@@ -245,7 +313,26 @@ impl<S: Store> Workspace<S> {
                 &step.mutation
                 && let Some(assign) = setup.assigns()
             {
-                summary = format!("{summary}; it {}", self.assign_summary(assign)?);
+                let when = self.assign_condition(setup)?;
+                summary = format!("{summary}; it {}{when}", self.assign_summary(assign)?);
+            }
+            if let Mutation::CreatePageFrom {
+                template,
+                parent: Some(page),
+                ..
+            }
+            | Mutation::InsertTemplate { template, page, .. } = &step.mutation
+                && let Some(joined) = self.under(page)?.template
+            {
+                summary = format!(
+                    "{summary}; it becomes part of the template {}{}",
+                    quoted(&joined),
+                    self.template_summary(template)?
+                );
+            } else if let Mutation::CreatePageFrom { template, .. }
+            | Mutation::InsertTemplate { template, .. } = &step.mutation
+            {
+                summary = format!("{summary}{}", self.template_summary(template)?);
             }
         }
         let description = match &run {
@@ -294,6 +381,7 @@ impl<S: Store> Workspace<S> {
             created: Some(Created::Proposal(proposal.id)),
             changed: vec![Changed::Proposals],
             ran: Vec::new(),
+            left: crate::Left::default(),
         })
     }
 
@@ -313,19 +401,18 @@ impl<S: Store> Workspace<S> {
         let Some(map) = model::child(doc, &ROOT, PROPOSALS) else {
             return Ok(None);
         };
-        let mut named = Vec::new();
+        let mut files = Vec::new();
         let stale: Vec<String> = model::sorted_in(doc, &map)
             .into_iter()
             .filter(|listed| {
-                [MUTATION, RUN]
-                    .iter()
-                    .filter_map(|key| listed.get(key))
-                    .any(|json| ids.iter().any(|id| json.contains(id)))
+                let steps = named::<Vec<Staged>>(listed.get(MUTATION).unwrap_or_default());
+                let run = named::<Option<(BlockId, String)>>(listed.get(RUN).unwrap_or_default());
+                (steps.iter().chain(&run)).any(|named| ids.contains(&named.as_str()))
             })
             .map(|listed| {
                 let steps = listed.get(MUTATION).unwrap_or_default();
                 if let Ok(steps) = serde_json::from_str(steps) {
-                    attached(&steps, &mut named);
+                    attached(&steps, &mut files);
                 }
                 listed.id
             })
@@ -335,7 +422,7 @@ impl<S: Store> Workspace<S> {
                 retire(doc, &entry)?;
             }
         }
-        Ok((!stale.is_empty()).then_some(named))
+        Ok((!stale.is_empty()).then_some(files))
     }
 
     fn authorize(
@@ -443,6 +530,7 @@ impl<S: Store> Workspace<S> {
             created: None,
             changed: vec![Changed::Proposals],
             ran: Vec::new(),
+            left: crate::Left::default(),
         })
     }
 }

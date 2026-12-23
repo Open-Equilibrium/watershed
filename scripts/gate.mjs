@@ -1,12 +1,14 @@
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { cpSync, existsSync, globSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, globSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, sep } from "node:path";
 import { classify } from "./ci-product-scope.mjs";
 
 const root = join(import.meta.dirname, "..");
 const app = "liquid/app/";
 const impeller = ["css_conformance_paint", "css_conformance_replaced", "css_glass"].map(name => `test/${name}_test.dart`);
+const hostUse = /\bPlatform\.\w|\bProcess\.(run|start)|\bsystemTemp\b|\b(File|Directory|Link)\((?!'[^$'])|@TestOn\b|\btestOn:/;
+const bridgeTest = "test/core_workspace_test.dart";
 const slow = { "test/host_separation_test.dart": 20 };
 const cargo = (...args) => execFileSync("cargo", args, { cwd: root, encoding: "utf8" });
 const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).split("\0").filter(Boolean);
@@ -88,16 +90,51 @@ function markTarget() {
   writeFileSync(join(target, "CACHEDIR.TAG"), "Signature: 8a477f597d28d172789f06886806bc55\n");
 }
 
+const testFiles = () => globSync("test/**/*_test.dart", { cwd: join(root, app) }).map(p => p.split(sep).join("/")).sort();
+
+export function platformTests(sources) {
+  if (!(bridgeTest in sources)) throw new Error(`${bridgeTest} must prove that the bridge library loads`);
+  return Object.keys(sources).filter(path => path === bridgeTest || hostUse.test(sources[path])).sort();
+}
+
+const drawnTests = paths => paths.filter(path => impeller.includes(path));
+
+function hostTests() {
+  const files = testFiles();
+  const platform = platformTests(Object.fromEntries(files.map(path => [path, readFileSync(join(root, app, path), "utf8")])));
+  return [...new Set([...platform, ...drawnTests(files)])].sort();
+}
+
+function flutterTest(paths, runElsewhere, ...args) {
+  const report = join(root, app, "coverage/report.json");
+  mkdirSync(dirname(report), { recursive: true });
+  run(...appWorker);
+  run("flutter", "test", "--concurrency=3", "--file-reporter", `json:${report}`, ...args, ...paths);
+  const suites = {}, tests = {}, ran = new Set(), skipped = [];
+  for (const line of readFileSync(report, "utf8").split("\n").filter(Boolean)) {
+    const { type, suite, test, testID, hidden, skipped: skip } = JSON.parse(line);
+    if (type === "suite") suites[suite.id] = relative(join(root, app), suite.path).split(sep).join("/");
+    if (type === "testStart") tests[test.id] = { path: suites[test.suiteID], name: test.name };
+    if (type === "testDone" && !hidden) {
+      const { path, name } = tests[testID];
+      ran.add(path);
+      if (skip) skipped.push({ path, name });
+    }
+  }
+  const missing = [...paths.filter(path => !ran.has(path)).map(path => ({ path, name: "no test ran" })), ...skipped]
+    .filter(({ path }) => !runElsewhere.includes(path));
+  if (missing.length) throw new Error(`tests that run on no host:\n${missing.map(({ path, name }) => `${path}: ${name}`).join("\n")}`);
+}
+
 const appWorker = ["cargo", "build", "--locked", "-p", "liquid-app-runtime", "--features", "worker,unconfined-for-tests"];
 
 function dartShard() {
   const part = shard();
-  const files = globSync("test/**/*_test.dart", { cwd: join(root, app) }).map(p => p.split(sep).join("/"));
+  const files = testFiles();
   const paths = shardFiles(files.map(path => ({ path, size: statSync(join(root, app, path)).size * (slow[path] ?? 1) })), part);
   if (!paths.length) throw new Error(`shard ${part.name} has no tests`);
   console.log(`Shard ${part.name}: ${paths.length} of ${files.length} test files`);
-  run(...appWorker);
-  run("flutter", "test", "--concurrency=3", "--coverage", ...paths);
+  flutterTest(paths, hostTests(), "--coverage");
   const kept = join(root, app, "coverage/shards", part.name);
   emptyFolder(kept);
   cpSync(join(root, app, "coverage/lcov.info"), join(kept, "lcov.info"));
@@ -115,7 +152,7 @@ async function main([mode, arg, extra]) {
   const ci = mode === "--ci";
   const suite = ci ? arg : "local";
   if (extra || (arg && !ci && mode !== "--plan") ||
-      (ci && !["rust", "windows", "coverage", "rust-shard", "rust-coverage", "python", "flutter", "dart-shard", "dart-coverage"].includes(suite))) {
+      (ci && !["rust", "windows", "coverage", "rust-shard", "rust-coverage", "python", "flutter-platform", "dart-shard", "dart-coverage"].includes(suite))) {
     throw new Error("usage: node scripts/gate.mjs [--plan] [base|--all] | --ci <suite>");
   }
   process.env.CARGO_TARGET_DIR = join(root, "target");
@@ -159,7 +196,11 @@ async function main([mode, arg, extra]) {
   }
   const base = ci ? process.env.GATE_BASE : (mode === "--plan" ? arg : mode) ?? "origin/main";
   const plan = select(changes(base === "--all" ? null : base, ci));
-  if (suite === "flutter" && !plan.flutter.length) plan.flutter = ["test"];
+  if (suite === "flutter-platform") {
+    const all = hostTests();
+    const changed = all.filter(path => plan.flutter.includes(path));
+    plan.flutter = changed.length ? changed : all;
+  }
   console.log(JSON.stringify(plan));
   if (mode === "--plan") return;
   if (!ci && plan.rust.length) {
@@ -183,10 +224,16 @@ async function main([mode, arg, extra]) {
     run("flutter", "pub", "get", "--enforce-lockfile");
     run("flutter", "analyze");
   }
-  if ((!ci || suite === "flutter") && plan.flutter.length) {
+  if (suite === "flutter-platform") {
+    const drawn = drawnTests(plan.flutter);
+    flutterTest(plan.flutter, drawn);
+    if (drawn.length) flutterTest(drawn, [], "--enable-impeller");
+    return;
+  }
+  if (!ci && plan.flutter.length) {
     run(...appWorker);
     await test("flutter", "test", "--concurrency=3", ...plan.flutter);
-    const drawn = plan.flutter.includes("test") ? impeller : plan.flutter.filter(name => impeller.includes(name));
+    const drawn = plan.flutter.includes("test") ? impeller : drawnTests(plan.flutter);
     if (drawn.length && process.platform === "darwin") await test("flutter", "test", "--enable-impeller", ...drawn);
   }
 }

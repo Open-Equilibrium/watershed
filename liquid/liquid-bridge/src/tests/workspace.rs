@@ -45,6 +45,9 @@ pub(super) fn mutation(kind: BridgeMutationKind) -> BridgeMutation {
         id: None,
         kind,
         agent: None,
+        prefix: None,
+        sub: None,
+        limit: None,
         area: None,
         page: None,
         parent: None,
@@ -66,6 +69,7 @@ pub(super) fn mutation(kind: BridgeMutationKind) -> BridgeMutation {
         group_unit: None,
         card_fields: None,
         cell: None,
+        from: None,
         sorts: Vec::new(),
         filters: Vec::new(),
         tab: None,
@@ -93,8 +97,15 @@ pub(super) fn mutation(kind: BridgeMutationKind) -> BridgeMutation {
         role_setup: None,
         roles: Vec::new(),
         template: None,
+        copied: None,
         source: None,
         table: None,
+        tables: Vec::new(),
+        column: None,
+        value: None,
+        values: Vec::new(),
+        after_table: None,
+        cells: Vec::new(),
     }
 }
 
@@ -109,11 +120,16 @@ pub(super) fn query(kind: BridgeQueryKind) -> BridgeQuery {
         field: None,
         sorts: Vec::new(),
         filters: Vec::new(),
-        within: None,
+        within: Vec::new(),
         group_unit: None,
         row: None,
         search: None,
         totals: Vec::new(),
+        view: None,
+        tables: Vec::new(),
+        field_kind: None,
+        several: false,
+        sub: None,
     }
 }
 
@@ -413,6 +429,7 @@ fn a_block_kind_this_version_does_not_know_is_reported_by_its_name() {
         kind: liquid_core::BlockKind::Unknown("future".into()),
         tabs: Vec::new(),
         tile: None,
+        joined: None,
     });
     assert_eq!(view.kind, BridgeBlockKind::Unknown);
     assert_eq!(view.kind_name.as_deref(), Some("future"));

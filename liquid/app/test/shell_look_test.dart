@@ -6,10 +6,10 @@ import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
 
-import 'page_kit.dart';
+import 'core_kit.dart';
 
 void main() {
-  final kit = PageKit();
+  final kit = CoreKit();
 
   testWidgets('the sidebar toggle and ⌃⌘S hide and show the sidebar while '
       'the toggle keeps its place', (tester) async {

@@ -52,6 +52,25 @@ impl Catalog {
         placement
     }
 
+    pub fn held_until_taken(&self, placed: &Managed) -> Managed {
+        let Managed {
+            servers,
+            skills,
+            relayed,
+        } = &self.managed;
+        let through_relay = |name: &&String| relayed.contains(*name) || !servers.contains(*name);
+        Managed {
+            servers: servers | &placed.servers,
+            skills: skills | &placed.skills,
+            relayed: placed
+                .relayed
+                .iter()
+                .filter(through_relay)
+                .cloned()
+                .collect(),
+        }
+    }
+
     pub fn is_placed(&self, name: &str) -> bool {
         let Managed {
             servers, relayed, ..

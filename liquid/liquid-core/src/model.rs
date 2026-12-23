@@ -85,6 +85,7 @@ pub struct TableEntry {
     pub name: String,
     pub icon: String,
     pub protected: bool,
+    pub template: Option<PageId>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -94,7 +95,22 @@ pub struct View {
     pub title: String,
     pub kind: BlockKind,
     pub tabs: Vec<crate::Tab>,
+    pub joined: Option<std::sync::Arc<crate::Joined>>,
     pub tile: Option<Tile>,
+}
+
+impl View {
+    pub fn tables(&self) -> &[BlockId] {
+        match &self.joined {
+            Some(joined) => &joined.tables,
+            None if self.kind == BlockKind::Database => std::slice::from_ref(&self.block),
+            None => &[],
+        }
+    }
+
+    pub(crate) fn joins(&self, table: &BlockId) -> bool {
+        self.joined.is_some() && self.tables().contains(table)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -174,13 +190,6 @@ pub(crate) fn has_all(doc: &AutoCommit, heads: &[automerge::ChangeHash]) -> bool
         .all(|hash| doc.get_change_by_hash(hash).is_some())
 }
 
-pub(crate) fn create_maps(doc: &mut AutoCommit, keys: &[&str]) -> Result<(), Error> {
-    for key in keys {
-        doc.put_object(ROOT, *key, ObjType::Map)?;
-    }
-    Ok(())
-}
-
 pub(crate) fn insert(
     doc: &mut AutoCommit,
     map: &str,
@@ -205,13 +214,6 @@ pub(crate) fn insert_in(
     Ok(entry)
 }
 
-pub(crate) fn ensure_map(doc: &mut AutoCommit, key: &str) -> Result<ObjId, Error> {
-    match child(doc, &ROOT, key) {
-        Some(map) => Ok(map),
-        None => Ok(doc.put_object(ROOT, key, ObjType::Map)?),
-    }
-}
-
 pub(crate) fn top(doc: &AutoCommit, map: &str) -> Result<ObjId, Error> {
     child(doc, &ROOT, map).ok_or_else(|| Error::Document(format!("no top-level map {map}")))
 }
@@ -233,6 +235,13 @@ pub(crate) fn string(doc: &AutoCommit, obj: &ObjId, key: &str) -> Option<String>
     }
 }
 
+pub(crate) fn flag(doc: &AutoCommit, obj: &ObjId, key: &str) -> bool {
+    matches!(
+        doc.get(obj, key),
+        Ok(Some((Value::Scalar(value), _))) if value.as_ref() == &ScalarValue::Boolean(true)
+    )
+}
+
 pub(crate) fn deleted(doc: &AutoCommit, obj: &ObjId) -> bool {
     !matches!(
         doc.get(obj, DELETED),
@@ -251,15 +260,49 @@ pub(crate) fn live_in(doc: &AutoCommit, map: &ObjId, id: &str) -> Option<ObjId> 
 
 pub(crate) struct Entry {
     pub id: String,
+    live: bool,
     fields: Vec<(String, String)>,
 }
 
 impl Entry {
+    pub(crate) fn new(id: &str) -> Self {
+        Self {
+            id: id.to_string(),
+            live: false,
+            fields: Vec::new(),
+        }
+    }
+
+    pub(crate) fn take(&mut self, key: &str, value: &ValueRef<'_>) {
+        match value {
+            ValueRef::Scalar(ScalarValueRef::Str(value)) => {
+                self.fields.push((key.to_string(), value.to_string()));
+            }
+            ValueRef::Scalar(ScalarValueRef::Boolean(false)) if key == DELETED => self.live = true,
+            ValueRef::Scalar(ScalarValueRef::Boolean(value)) => {
+                self.fields.push((key.to_string(), value.to_string()));
+            }
+            ValueRef::Scalar(ScalarValueRef::Uint(value)) => {
+                self.fields.push((key.to_string(), value.to_string()));
+            }
+            _ => {}
+        }
+    }
+
+    pub(crate) fn is_live(&self) -> bool {
+        self.live
+    }
+
     pub(crate) fn get(&self, key: &str) -> Option<&str> {
         self.fields
             .iter()
             .find(|(field, _)| field == key)
             .map(|(_, value)| value.as_str())
+    }
+
+    pub(crate) fn fields(&self) -> impl Iterator<Item = (&str, &str)> {
+        let fields = self.fields.iter();
+        fields.map(|(field, value)| (field.as_str(), value.as_str()))
     }
 
     pub(crate) fn sort(&self) -> Option<&str> {
@@ -280,26 +323,15 @@ pub(crate) fn entry(doc: &AutoCommit, map: &str, id: &str) -> Option<Entry> {
 }
 
 pub(crate) fn entry_of(doc: &AutoCommit, id: &str, obj: &ObjId) -> Option<Entry> {
-    let mut live = false;
-    let mut fields = Vec::new();
+    let mut entry = Entry::new(id);
     for field in doc.map_range(obj, ..) {
-        match field.value {
-            ValueRef::Scalar(ScalarValueRef::Str(value)) => {
-                fields.push((field.key.to_string(), value.to_string()));
-            }
-            ValueRef::Scalar(ScalarValueRef::Boolean(false)) if field.key == DELETED => {
-                live = true;
-            }
-            ValueRef::Scalar(ScalarValueRef::Boolean(value)) => {
-                fields.push((field.key.to_string(), value.to_string()));
-            }
-            _ => {}
-        }
+        entry.take(&field.key, &field.value);
     }
-    live.then(|| Entry {
-        id: id.to_string(),
-        fields,
-    })
+    entry.live.then_some(entry)
+}
+
+pub(crate) fn entry_in(doc: &AutoCommit, map: &ObjId, id: &str) -> Option<Entry> {
+    entry_of(doc, id, &child(doc, map, id)?)
 }
 
 pub(crate) fn sorted_in(doc: &AutoCommit, map: &ObjId) -> Vec<Entry> {
@@ -457,6 +489,7 @@ pub(crate) fn tables(doc: &AutoCommit) -> Vec<TableEntry> {
             name: entry.get(NAME).unwrap_or_default().to_string(),
             icon: entry.get(ICON).unwrap_or_default().to_string(),
             protected: entry.get(crate::role::PROTECTED) == Some("true"),
+            template: entry.get(TEMPLATE).map(PageId::stored),
         })
         .collect()
 }

@@ -31,6 +31,8 @@ import 'section/section_links.dart' show pageLink;
 import 'slash_commands.dart';
 import 'source_kind.dart' show sourceIcon;
 import 'table_pickers.dart';
+import 'template_dialog.dart';
+import 'template_picker.dart';
 import 'workspace_state.dart';
 
 const _width = 560.0;
@@ -53,6 +55,7 @@ class const _Item({
   required final String group,
   required final Object icon,
   required final String label,
+  final String? lead,
   final String? detail,
   final String? keys,
   required final Future<void> Function() run,
@@ -187,7 +190,19 @@ class _CommandCenterState() extends State<CommandCenter> {
         query(.search, search: typed, limit: _shown),
       )).hits;
       if (mounted && search == _searches) {
-        setState(() => _hits = (typed, hits));
+        final byId = hits.any(
+          (hit) => hit.found == .row && hit.shownId != null,
+        );
+        setState(
+          () => _hits = (
+            typed,
+            [
+              if (byId) ...hits.where((hit) => hit.found == .row),
+              for (final hit in hits)
+                if (!byId || hit.found != .row) hit,
+            ],
+          ),
+        );
       }
     } on Object {
       if (mounted && search == _searches) {
@@ -283,8 +298,13 @@ class _CommandCenterState() extends State<CommandCenter> {
     return _state.areas.value.byId(area)?.name;
   }
 
+  PageViews? get _storedPage => switch (_state.currentPage.value) {
+    final views? when !_state.unsaved.holds(views.page) => views,
+    _ => null,
+  };
+
   List<_Item> _actions(String filter) {
-    final views = _state.currentPage.value;
+    final views = _storedPage;
     return [
       for (final action in widget.actions())
         if (!action.searched || filter.isNotEmpty)
@@ -323,16 +343,22 @@ class _CommandCenterState() extends State<CommandCenter> {
           group: 'This Page',
           icon: LucideIcons.filePlus,
           label: 'Save as template',
-          run: () => _state.duplicatePage(views.page, template: true),
+          run: () =>
+              saveAsTemplate(Navigator.of(context).context, _state, views.page),
         ),
       if (_sourceArea case final area?)
-        for (final (_, template) in _state.templates)
+        for (final template in _state.templates.listed)
           _Item(
             group: 'Workspace',
-            icon: LucideIcons.filePlus,
-            label: 'New Page from ${titled(template.title)}',
-            detail: 'in ${_nameOf(area)}',
-            run: () => _state.newPageFrom(area, template.id),
+            icon: LucideIcons.layoutGrid,
+            label: 'New Page from “${titled(template.title)}”…',
+            detail: 'Template',
+            run: () => showTemplatePicker(
+              Navigator.of(context).context,
+              _state,
+              area: area,
+              template: template.id,
+            ),
           ),
       if (views != null)
         _Item(
@@ -347,7 +373,7 @@ class _CommandCenterState() extends State<CommandCenter> {
           icon: LucideIcons.folderOpen,
           label: 'Add Source…',
           detail: 'in ${_nameOf(area)}',
-          run: () => _state.addSource(area),
+          run: () => _state.pickSource(area),
         ),
         if (widget.sessions case final sessions?)
           _Item(
@@ -367,7 +393,7 @@ class _CommandCenterState() extends State<CommandCenter> {
           icon: LucideIcons.download,
           label: 'Import Markdown…',
           detail: 'in ${_nameOf(area)}',
-          run: () => _state.importMarkdown(area),
+          run: () => _state.pickMarkdown(area),
         ),
       ],
       _Item(
@@ -401,7 +427,7 @@ class _CommandCenterState() extends State<CommandCenter> {
   }
 
   List<_Item> _asks(String typed) {
-    final page = _state.currentPage.value?.page;
+    final page = _storedPage?.page;
     final title = page == null
         ? null
         : _titleOf(page).replaceAll(RegExp(r'[\[\]]'), '');
@@ -451,7 +477,12 @@ class _CommandCenterState() extends State<CommandCenter> {
     final state = _state;
     if (command.block == .app) return _addApp(views, state);
     final picked = command.block == .database
-        ? await pickTable(Navigator.of(context).context, state, command.layout)
+        ? await pickTable(
+            Navigator.of(context).context,
+            state,
+            command.layout,
+            page: views.page,
+          )
         : null;
     if (command.block == .database && picked == null) return;
     final after = await _after(views);
@@ -588,7 +619,7 @@ class _CommandCenterState() extends State<CommandCenter> {
           slashCommandsFor(
             typed.substring(1).trim(),
             templates: [
-              for (final (_, template) in _state.templates)
+              for (final template in _state.templates.listed)
                 if (template.id != views.page) template,
             ],
           ).where(
@@ -701,13 +732,17 @@ class _CommandCenterState() extends State<CommandCenter> {
                 detail: hit.page == null ? null : _titleOf(hit.page!),
                 run: () => _openHit(hit),
               ),
-              .row when hit.rowPage?.written ?? false => _Item(
-                group: 'Rows',
-                icon: LucideIcons.fileText,
-                label: titled(hit.rowPage!.title),
-                detail: _inTable(hit.rowPage!),
-                run: () async => _state.openRowPage(hit.rowPage!),
-              ),
+              .row
+                  when hit.shownId != null && hit.rowPage != null ||
+                      (hit.rowPage?.written ?? false) =>
+                _Item(
+                  group: 'Rows',
+                  icon: LucideIcons.fileText,
+                  lead: hit.shownId,
+                  label: titled(hit.rowPage!.title),
+                  detail: _inTable(hit.rowPage!),
+                  run: () async => _state.openRowPage(hit.rowPage!),
+                ),
               .row => _Item(
                 group: 'Rows',
                 icon: LucideIcons.table,
@@ -885,6 +920,7 @@ class _CommandCenterState() extends State<CommandCenter> {
                               final item = items[index];
                               return MenuRow(
                                 leading: _icon(item.icon, ws.textMuted),
+                                lead: item.lead,
                                 label: item.label,
                                 detail: item.detail,
                                 trailing: item.keys == null

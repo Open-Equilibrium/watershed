@@ -69,10 +69,64 @@ pub struct AppWorker {
     views: BTreeSet<u64>,
 }
 
-struct Process {
+pub(crate) struct Process {
     child: Child,
     requests: Sender<Vec<u8>>,
     responses: Receiver<Result<Vec<u8>, AppError>>,
+}
+
+impl Process {
+    pub(crate) fn start(
+        program: &Path,
+        confinement: Confinement,
+        flag: Option<&str>,
+        max_response: usize,
+    ) -> Result<Self, AppError> {
+        let program = sandbox::worker_file(program)?;
+        let mut child = sandbox::command(&program, confinement)?
+            .args(flag)
+            .env_clear()
+            .current_dir("/")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .map_err(|error| worker(format!("the App worker did not start: {error}")))?;
+        let mut stdin = child.stdin.take().expect("stdin is piped");
+        let mut stdout = BufReader::new(child.stdout.take().expect("stdout is piped"));
+        let (requests, frames) = mpsc::channel::<Vec<u8>>();
+        thread::spawn(move || {
+            frames
+                .into_iter()
+                .try_for_each(|frame| stdin.write_all(&frame))
+        });
+        let (responses, received) = mpsc::channel();
+        thread::spawn(move || {
+            while let Some(frame) = read_frame(&mut stdout, max_response).transpose() {
+                let failed = frame.is_err();
+                if responses.send(frame).is_err() || failed {
+                    break;
+                }
+            }
+        });
+        Ok(Self {
+            child,
+            requests,
+            responses: received,
+        })
+    }
+
+    pub(crate) fn exchange(&self, frame: Vec<u8>, deadline: Instant) -> Result<Vec<u8>, AppError> {
+        let stopped = || worker("the App worker stopped");
+        self.requests.send(frame).map_err(|_| stopped())?;
+        match self
+            .responses
+            .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+        {
+            Ok(received) => received,
+            Err(RecvTimeoutError::Timeout) => Err(wall_clock_limit()),
+            Err(RecvTimeoutError::Disconnected) => Err(stopped()),
+        }
+    }
 }
 
 impl Drop for Process {
@@ -84,9 +138,8 @@ impl Drop for Process {
 
 impl AppWorker {
     pub fn spawn(program: &Path, confinement: Confinement) -> Result<Self, AppError> {
-        let program = sandbox::worker_file(program)?;
         let mut this = Self {
-            program,
+            program: sandbox::worker_file(program)?,
             confinement,
             process: None,
             app: None,
@@ -243,35 +296,12 @@ impl AppWorker {
 
     fn start(&mut self) -> Result<(), AppError> {
         self.stop();
-        let mut child = sandbox::command(&self.program, self.confinement)?
-            .env_clear()
-            .current_dir("/")
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()
-            .map_err(|error| worker(format!("the App worker did not start: {error}")))?;
-        let mut stdin = child.stdin.take().expect("stdin is piped");
-        let mut stdout = BufReader::new(child.stdout.take().expect("stdout is piped"));
-        let (requests, frames) = mpsc::channel::<Vec<u8>>();
-        thread::spawn(move || {
-            frames
-                .into_iter()
-                .try_for_each(|frame| stdin.write_all(&frame))
-        });
-        let (responses, received) = mpsc::channel();
-        thread::spawn(move || {
-            while let Some(frame) = read_frame(&mut stdout, MAX_WORKER_RESPONSE_BYTES).transpose() {
-                let failed = frame.is_err();
-                if responses.send(frame).is_err() || failed {
-                    break;
-                }
-            }
-        });
-        self.process = Some(Process {
-            child,
-            requests,
-            responses: received,
-        });
+        self.process = Some(Process::start(
+            &self.program,
+            self.confinement,
+            None,
+            MAX_WORKER_RESPONSE_BYTES,
+        )?);
         Ok(())
     }
 
@@ -293,14 +323,9 @@ impl AppWorker {
             return Err(wall_clock_limit());
         }
         let frame = frame(request, MAX_WORKER_REQUEST_BYTES)?;
-        let stopped = || worker("the App worker stopped");
-        let process = self.process.as_ref().ok_or_else(stopped)?;
-        process.requests.send(frame).map_err(|_| stopped())?;
-        let payload = match process.responses.recv_timeout(deadline - Instant::now()) {
-            Ok(received) => received?,
-            Err(RecvTimeoutError::Timeout) => return Err(wall_clock_limit()),
-            Err(RecvTimeoutError::Disconnected) => return Err(stopped()),
-        };
+        let process = self.process.as_ref();
+        let process = process.ok_or_else(|| worker("the App worker stopped"))?;
+        let payload = process.exchange(frame, deadline)?;
         serde_json::from_slice(&payload).map_err(|_| worker(UNEXPECTED))
     }
 

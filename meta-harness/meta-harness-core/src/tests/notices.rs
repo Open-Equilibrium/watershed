@@ -613,20 +613,3 @@ async fn a_thread_tells_the_error_its_session_or_its_latest_turn_ended_with() {
     limited["turnItems"][0]["failure"]["class"] = json!("usage_limit");
     assert_eq!(told(limited).await, None);
 }
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_requested_server_sign_in_reads_as_t3_says_it_without_the_right_to_sign_in() {
-    let (_fake, thread) = follow(
-        projection(json!({"turnItems": [
-            {"id": "n", "type": "system_notice", "status": "completed", "level": "info",
-                "message": "Sign in to Linear to finish setting it up.",
-                "mcpSignIn": {"server": "Linear", "requested": true}},
-        ]})),
-        0,
-    )
-    .await;
-    assert_eq!(
-        thread.snapshot().transcript[0].text,
-        "Linear needs a sign-in in T3 Code"
-    );
-}

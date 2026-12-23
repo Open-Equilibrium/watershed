@@ -39,6 +39,7 @@ worker = [
     "dep:oxc_transformer",
     "dep:read-fonts",
     "dep:rquickjs",
+    "dep:rusqlite",
     "dep:rustix",
     "dep:write-fonts",
     "dep:wuff",
@@ -62,6 +63,7 @@ oxc_syntax = { workspace = true, optional = true }
 oxc_transformer = { workspace = true, optional = true }
 read-fonts = { workspace = true, optional = true }
 rquickjs = { workspace = true, optional = true }
+rusqlite = { workspace = true, features = ["bundled", "functions", "hooks", "limits", "serialize"], optional = true }
 rustix = { workspace = true, features = ["time"], optional = true }
 serde.workspace = true
 serde_json.workspace = true
@@ -72,3 +74,4 @@ wuff = { workspace = true, optional = true }
 flate2.workspace = true
 liquid-app-runtime = { path = ".", features = ["worker", "unconfined-for-tests"] }
 read-fonts.workspace = true
+rusqlite = { workspace = true, features = ["bundled"] }
