@@ -17,6 +17,7 @@ mod keys;
 mod message;
 mod mirror;
 mod opening;
+mod pieces;
 mod replica_store;
 mod screen;
 mod state;

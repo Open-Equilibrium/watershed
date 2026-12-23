@@ -1,8 +1,11 @@
 use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::Duration;
 
 use liquid_core::{Answer, Ask, Cell, LocalModel, ModelFailure, ModelInfo, ModelState, Progress};
 
 use super::automation::{new_thread, step, when};
+use super::opening::Memory;
 use super::space::{Space, all_of, mutation, query, written};
 use crate::api::automation::{
     BridgeAutomationSetup, BridgeFill, BridgeStep, BridgeStepKind, BridgeTriggerKind, BridgeUnsure,
@@ -11,6 +14,7 @@ use crate::api::database::{
     BridgeCellKind, BridgeFieldKind, BridgeMarkState, BridgeOutside, BridgeRow,
 };
 use crate::api::local_model::{BridgeModelStage, BridgeModelTurnKind};
+use crate::api::replica::LiquidWorkspace;
 use crate::api::workspace::BridgeResourceKind;
 use crate::given::given;
 
@@ -22,6 +26,8 @@ struct FakeModel {
     watchers: Mutex<Vec<Watcher>>,
     canceled: Mutex<bool>,
     sure: Mutex<u8>,
+    holds: Mutex<bool>,
+    deciding: Mutex<bool>,
 }
 
 impl FakeModel {
@@ -32,6 +38,8 @@ impl FakeModel {
             watchers: Mutex::default(),
             canceled: Mutex::default(),
             sure: Mutex::new(90),
+            holds: Mutex::default(),
+            deciding: Mutex::default(),
         })
     }
 
@@ -94,6 +102,15 @@ impl LocalModel for FakeModel {
         if let Some(failure) = self.failure.lock().unwrap().clone() {
             return Err(failure);
         }
+        if *self.holds.lock().unwrap() {
+            *self.deciding.lock().unwrap() = true;
+            thread::sleep(Duration::from_millis(50));
+            *self.canceled.lock().unwrap() = false;
+            while !*self.canceled.lock().unwrap() {
+                thread::yield_now();
+            }
+            return Err(ModelFailure::Canceled);
+        }
         let sure = *self.sure.lock().unwrap();
         let first = ask.row.iter().any(|(_, text)| text.contains("urgent"));
         let answers = ask.questions.iter().map(|question| {
@@ -126,7 +143,11 @@ struct Desk {
 
 impl Desk {
     fn new(name: &str, state: ModelState) -> Self {
-        let mut space = Space::new(name);
+        Self::keyed(name, state, &Memory::default())
+    }
+
+    fn keyed(name: &str, state: ModelState, keys: &Memory) -> Self {
+        let mut space = Space::keyed(name, keys);
         let model = FakeModel::new(state);
         space.workspace.attach_model(model.clone(), "Work Mac");
         let table = space.table("Tickets");
@@ -307,6 +328,40 @@ fn a_row_waits_for_the_model_and_gets_its_value_with_the_mark() {
         d.space.work_on_next().unwrap().kind,
         BridgeModelTurnKind::Idle
     );
+}
+
+#[test]
+fn closing_ends_the_piece_and_the_workspace_opens_again_at_once() {
+    let keys = Memory::default();
+    let d = Desk::keyed("closes", ModelState::Ready, &keys);
+    d.automation();
+    let row = d.ticket("urgent: export breaks");
+    d.confirm();
+    *d.model.holds.lock().unwrap() = true;
+    let turn = thread::scope(|scope| {
+        let working = scope.spawn(|| d.space.work_on_next().unwrap());
+        while !*d.model.deciding.lock().unwrap() {
+            thread::yield_now();
+        }
+        d.space.close_model();
+        working.join().unwrap()
+    });
+    assert_eq!(turn.kind, BridgeModelTurnKind::Canceled);
+    *d.model.holds.lock().unwrap() = false;
+    let after = d.space.work_on_next().unwrap();
+    assert_eq!(after.kind, BridgeModelTurnKind::Idle);
+    assert_eq!(d.chosen(&row), None);
+    assert_eq!(d.space.asks().unwrap().len(), 1);
+    let tried = d.space.try_row(d.table.clone(), row, d.fill()).unwrap();
+    assert_eq!(tried.kind, BridgeModelTurnKind::Canceled);
+
+    let Desk { space, .. } = d;
+    let Space {
+        workspace, folder, ..
+    } = space;
+    drop(workspace);
+    let again = LiquidWorkspace::open_with(&folder.0, &keys).unwrap();
+    assert_eq!(again.asks().unwrap().len(), 1);
 }
 
 #[test]

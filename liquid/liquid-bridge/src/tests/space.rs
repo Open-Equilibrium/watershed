@@ -3,7 +3,8 @@ use std::sync::{Arc, Mutex};
 
 use liquid_core::{Actor, AgentProfileId, Mutation, Origin, PageId, PersonId, Request, Template};
 
-use super::workspace::{Folder, open};
+use super::opening::Memory;
+use super::workspace::{Folder, open_keyed};
 use crate::api::database::{BridgeCell, BridgeCellKind, BridgeFieldKind};
 use crate::api::history::{BridgeEntry, BridgeEntryQuery};
 use crate::api::replica::LiquidWorkspace;
@@ -79,7 +80,11 @@ impl Deref for Space {
 
 impl Space {
     pub(super) fn new(name: &str) -> Self {
-        let (folder, workspace) = open(name);
+        Self::keyed(name, &Memory::default())
+    }
+
+    pub(super) fn keyed(name: &str, keys: &Memory) -> Self {
+        let (folder, workspace) = open_keyed(name, keys);
         let area = workspace.make(mutation!(CreateArea, text = "Trips"));
         let area = area.area.unwrap();
         let page = workspace.make(mutation!(CreatePage, area = &area, text = "Lisbon"));

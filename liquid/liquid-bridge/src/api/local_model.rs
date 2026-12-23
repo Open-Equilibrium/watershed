@@ -194,6 +194,12 @@ impl LiquidWorkspace {
         }
     }
 
+    pub fn close_model(&self) {
+        if let Some(model) = &self.model {
+            self.pieces.close(|| model.cancel());
+        }
+    }
+
     pub fn asks(&self) -> Result<Vec<BridgeWaiting>, String> {
         self.ask(|workspace| workspace.asks()).map(Mirror::mirror)
     }
@@ -247,6 +253,9 @@ impl LiquidWorkspace {
     }
 
     pub fn work_on_next(&self) -> Result<BridgeModelTurn, String> {
+        let Some(_piece) = self.pieces.begin() else {
+            return Ok(BridgeModelTurn::of(BridgeModelTurnKind::Idle));
+        };
         let model = self.ready_model();
         let work = {
             let mut inner = self.writable().map_err(message)?;
@@ -304,6 +313,9 @@ impl LiquidWorkspace {
             kind,
             counts: Vec::new(),
             reason,
+        };
+        let Some(_piece) = self.pieces.begin() else {
+            return Ok(nothing(BridgeModelTurnKind::Canceled, None));
         };
         let (table, row) = (given(&table, "table")?, given(&row, "row")?);
         let fill = fill.to_core()?;

@@ -12,6 +12,7 @@ use crate::keys::{
     DATABASE_FILE, Keys, end_creation, held_key, is_creating, random_hex, replica_key,
 };
 use crate::message::message;
+use crate::pieces::Pieces;
 use crate::replica_store::Replica;
 use crate::state::Inner;
 
@@ -214,6 +215,7 @@ impl LiquidWorkspace {
             registry: None,
             owns_threads: false,
             model: None,
+            pieces: Pieces::default(),
         }
     }
 

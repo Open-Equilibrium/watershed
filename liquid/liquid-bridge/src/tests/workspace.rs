@@ -35,8 +35,12 @@ impl Drop for Folder {
 }
 
 pub(super) fn open(name: &str) -> (Folder, LiquidWorkspace) {
+    open_keyed(name, &Memory::default())
+}
+
+pub(super) fn open_keyed(name: &str, keys: &Memory) -> (Folder, LiquidWorkspace) {
     let folder = Folder::new(name);
-    let workspace = LiquidWorkspace::open_with(&folder.0, &Memory::default()).unwrap();
+    let workspace = LiquidWorkspace::open_with(&folder.0, keys).unwrap();
     (folder, workspace)
 }
 

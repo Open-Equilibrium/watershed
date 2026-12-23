@@ -15,6 +15,7 @@ use crate::given::given;
 use crate::keys::REPLICA_KEYS;
 use crate::message::message;
 use crate::mirror::Mirror;
+use crate::pieces::Pieces;
 use crate::state::Inner;
 use crate::stream::attach_results;
 use crate::threads;
@@ -37,6 +38,7 @@ pub struct LiquidWorkspace {
     pub(crate) registry: Option<PathBuf>,
     pub(crate) owns_threads: bool,
     pub(crate) model: Option<Arc<dyn LocalModel>>,
+    pub(crate) pieces: Pieces,
 }
 
 impl LiquidWorkspace {
