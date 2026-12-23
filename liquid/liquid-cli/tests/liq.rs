@@ -465,7 +465,12 @@ fn a_picture_of_an_app_goes_in_and_comes_out_as_a_file() {
 
     allow(Template::CanView);
     let denied = err("app draft write Shop a.png --file mine.png");
-    assert_eq!(denied["code"], "denied", "{denied}");
+    let text = err("app draft write Shop a.ts --file text.png");
+    assert_eq!(denied, text);
+    assert!(
+        denied["error"].as_str().unwrap().contains("Role"),
+        "{denied}"
+    );
     ok("app read Shop --save img/hero.png=back.png");
 }
 

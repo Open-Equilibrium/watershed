@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/app_view.dart';
 import 'package:liquid/src/workspace/css/css_ink.dart';
 import 'package:liquid/src/workspace/render/render_acts.dart';
@@ -384,7 +384,7 @@ void main() {
     final link = RenderLink(lines.stream, asks.add);
     Future<Object?> ask(String path) => link
         .appPicture(page: '', block: '', path: path)
-        .then<Object?>((bytes) => bytes, onError: (Object error) => '$error');
+        .then<Object?>((held) => held, onError: (Object error) => '$error');
     final asked = [ask('a.png'), ask('none.png'), ask('late.png')];
     expect(jsonDecode(asks.first), [
       0,
@@ -396,9 +396,9 @@ void main() {
     }
     await lines.close();
     final [held, none, late] = await Future.wait(asked);
-    final (width, height, bytes) = held! as (int, int, Uint8List);
-    expect((width, height), (4, 3));
-    expect(bytes, [1, 2]);
+    final picture = held! as BridgeAppPicture;
+    expect((picture.width, picture.height), (4, 3));
+    expect(picture.bytes, [1, 2]);
     expect((none, late), (null, 'Liquid closed the App.'));
   });
 

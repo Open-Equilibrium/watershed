@@ -335,6 +335,18 @@ fn a_running_liquid_draws_drafts_in_a_second_process_that_never_outlives_it() {
         .unwrap();
     assert_eq!(home.picture("again.png"), closed, "a step changed the data");
 
+    home.call(&["app", "draft", "write", draft, "own.png", "--file", "a.png"])
+        .unwrap();
+    let backed = format!("{LOOK} main {{ background: url(./own.png) }}");
+    home.write(draft, "styles.css", &backed);
+    home.call(&["app", "render", draft, "own.png", "--width", "340"])
+        .unwrap();
+    assert_ne!(
+        home.picture("own.png"),
+        closed,
+        "the App's picture is missing"
+    );
+
     let missing = ["app", "render", draft, "a.png", "--do", "click:Nothing"];
     let missing = home.call(&missing).unwrap_err();
     assert!(missing["error"].as_str().unwrap().contains("“Nothing”"));
