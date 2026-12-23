@@ -514,3 +514,42 @@ fn the_history_of_more_documents_than_a_statement_takes_is_read() {
     let documents: Vec<Document> = gone.chain([p]).map(Document::Page).collect();
     assert_eq!(sql.history_of(&documents, None, 10).unwrap().len(), 2);
 }
+
+#[test]
+fn first_entries_of_two_encrypted_replicas_both_stay() {
+    let start = fs::read("tests/fixtures/workspace-before-root-maps.automerge").unwrap();
+    let mut both = Vec::new();
+    for name in ["Reviewer", "Writer"] {
+        let path = path().with_extension(name);
+        let mut store = Sqlite::open(&path, &KEY).unwrap();
+        let held = Write::Replace {
+            document: Document::Workspace,
+            snapshot: start.clone(),
+        };
+        store.migrate(&[held]).unwrap();
+        let mut device = Replica::open(store).unwrap();
+        let setup = liquid_core::RoleSetup {
+            name: name.into(),
+            grants: Vec::new(),
+            sensitive: Vec::new(),
+        };
+        let actor = liquid_core::Actor::Person(device.owner().clone());
+        let request = Request {
+            actor,
+            origin: Origin::Ui,
+            mutation: Mutation::CreateRole { setup },
+        };
+        device.apply(request).unwrap();
+        drop(device);
+        let mut store = Sqlite::open(&path, &KEY).unwrap();
+        both.extend(store.chunks(&Document::Workspace).unwrap().concat());
+    }
+    let merged = MemoryStore::holding(vec![(Document::Workspace, both)]);
+    let mut merged = liquid_core::Workspace::open(merged).unwrap();
+    let names: Vec<String> = (merged.roles().unwrap().into_iter())
+        .map(|role| role.setup.name)
+        .collect();
+    for name in ["Reviewer", "Writer"] {
+        assert!(names.iter().any(|known| known == name), "{names:?}");
+    }
+}
