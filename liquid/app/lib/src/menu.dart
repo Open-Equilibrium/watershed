@@ -886,6 +886,17 @@ class _AnchoredMenuState() extends State<AnchoredMenu> {
             ),
           );
         }
+        if (height == null && !widget.end) {
+          return Positioned.fill(
+            child: CustomSingleChildLayout(
+              delegate: _MenuPlacement(
+                Offset(fromLeft, anchor.bottom + gap),
+                margin: WsMetrics.space1,
+              ),
+              child: shown,
+            ),
+          );
+        }
         return Positioned(
           left: widget.end ? null : fromLeft,
           right: widget.end ? fromRight : null,
