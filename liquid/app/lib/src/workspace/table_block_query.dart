@@ -67,6 +67,7 @@ extension _TableBlockQuery on _TableBlockState {
     (now) => copiedTab(
       now,
       group: (field,),
+      emptyGroups: now.group == field ? null : (null,),
       subGroup: now.subGroup == field ? (null,) : null,
     ),
   );
@@ -96,6 +97,12 @@ extension _TableBlockQuery on _TableBlockState {
     (now) => unit == groupUnitOf(now) ? now : copiedTab(now, groupUnit: unit),
   );
 
+  void _setEmptyGroups(bool shown) => _edit(
+    .setTabEmptyGroups,
+    (now) => copiedTab(now, emptyGroups: (shown,)),
+    on: shown,
+  );
+
   void _setDate(String? field) =>
       _edit(.setTabDate, (now) => copiedTab(now, date: (field,)));
 
@@ -113,6 +120,11 @@ extension _TableBlockQuery on _TableBlockState {
     for (final item in items)
       if (_isField(fieldOf(item))) item,
   ];
+
+  bool _hasEmptyGroups(BridgeField field) => switch (field.kind) {
+    .link || .select || .checkbox => true,
+    _ => false,
+  };
 
   Widget _groupControl(BridgeDatabase database) {
     final calendar = _tab.layout == .calendar;
@@ -159,8 +171,16 @@ extension _TableBlockQuery on _TableBlockState {
               checked: unit == groupUnitOf(_tab),
             ),
         ],
-        const MenuDivider(),
-        MenuHeading(calendar ? 'Date fields' : 'Fields to group by'),
+        if (!calendar && chosen != null && _hasEmptyGroups(chosen)) ...[
+          const MenuDivider(),
+          MenuRow(
+            key: const Key('show empty groups'),
+            icon: LucideIcons.eye,
+            label: 'Show empty groups',
+            trailing: SwitchMark(on: showsEmptyGroups(_tab, chosen)),
+            onTap: () => _setEmptyGroups(!showsEmptyGroups(_tab, chosen)),
+          ),
+        ],
       ]),
     );
   }

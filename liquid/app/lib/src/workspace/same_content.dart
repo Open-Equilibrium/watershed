@@ -45,6 +45,8 @@ List<Object?>? _parts(Object? of) => switch (of) {
     of.subGroup,
     if (of.subGroup != null) of.subFolded,
     of.limits,
+    of.emptyGroups,
+    of.hidden,
   ],
   BridgeChartSetup() => [
     (of.kind, of.table, of.page, of.block, of.source),
@@ -53,6 +55,7 @@ List<Object?>? _parts(Object? of) => switch (of) {
     of.filters,
   ],
   BridgeGroupLimit() => [of.field, of.value, of.rows],
+  BridgeHiddenGroup() => [of.field, of.value],
   BridgeFilter() => [of.field, of.matches, of.value, of.until],
   BridgeCell() => [
     (of.kind, of.text, of.number, of.checked, of.worker),

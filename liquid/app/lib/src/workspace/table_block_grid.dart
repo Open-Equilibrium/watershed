@@ -80,11 +80,6 @@ extension _TableBlockGrid on _TableBlockState {
     ),
   );
 
-  bool _mixesCurrencies(BridgeField field, BridgeTotal total) =>
-      total != .empty &&
-      total != .filled &&
-      (_joinedNow?.mixesCurrencies(field.id) ?? false);
-
   List<String?> _footerNames(String formula) {
     final fields = _database?.fields ?? const <BridgeField>[];
     return tokenNames(
@@ -133,18 +128,13 @@ extension _TableBlockGrid on _TableBlockState {
           style: smallStyle(context.ws.textFaint),
         ),
         TextSpan(
-          text: switch (value) {
-            null || BridgeComputed(kind: .blank)
-                when _mixesCurrencies(field, total) =>
-              'Several currencies',
-            null => '',
-            BridgeComputed(kind: .number) => fieldNumberText(
-              field.format,
-              numbers,
-              value.number,
-            ),
-            _ => value.value,
-          },
+          text: totalText(
+            field,
+            total,
+            value,
+            numbers,
+            mixesCurrencies: _joinedNow?.mixesCurrencies(field.id) ?? false,
+          ),
           style: TextStyle(
             fontSize: WsMetrics.fsCompact,
             color: context.ws.text,
@@ -157,33 +147,37 @@ extension _TableBlockGrid on _TableBlockState {
     overflow: .ellipsis,
   );
 
+  Widget _totalFormula(BridgeField field, VoidCallback onDone) {
+    final set = _tab.totals.where((total) => total.field == field.id);
+    final formula = set.firstOrNull?.formula ?? '';
+    return FormulaField(
+      key: ValueKey('footer formula ${field.id}'),
+      formula: formula,
+      names: _footerNames(formula),
+      known: _footerSuggestions,
+      onCommit: (text) => _setFormulaTotal(field, text),
+      onDone: onDone,
+      always: true,
+    );
+  }
+
   Widget _totalCell(BridgeField field, NumberFormat numbers) {
     final ws = context.ws;
     final set = _tab.totals
         .where((total) => total.field == field.id)
         .firstOrNull;
-    if (field.id == tableColumn) return const SizedBox.shrink();
+    if (!calculable(field)) return const SizedBox.shrink();
     final value = _rows.totals[field.id];
     final menu = _totalMenus.putIfAbsent(field.id, OverlayPortalController.new);
-    final numeric = field.kind == .number || field.kind == .formula;
     final faint = smallStyle(ws.textFaint);
     if (_formulaTotal == field.id) {
-      final formula = set?.formula ?? '';
-      return FormulaField(
-        key: ValueKey('footer formula ${field.id}'),
-        formula: formula,
-        names: _footerNames(formula),
-        known: _footerSuggestions,
-        onCommit: (text) => _setFormulaTotal(field, text),
-        onDone: () => _update(() => _formulaTotal = null),
-        always: true,
-      );
+      return _totalFormula(field, () => _update(() => _formulaTotal = null));
     }
     return AnchoredMenu(
       controller: menu,
       onTapOutside: (_) => menu.hide(),
       menu: (_) => TotalMenu(
-        numeric: numeric,
+        numeric: numericField(field),
         formula: !_overTables,
         chosen: set?.total,
         onPick: (total) {
@@ -581,6 +575,9 @@ extension _TableBlockGrid on _TableBlockState {
                             count: head.count,
                             nested: sub != null,
                             folded: shut,
+                            onHide: sub == null
+                                ? () => _setHidden(grouped, group.value, true)
+                                : null,
                             onToggle: () => sub == null
                                 ? _toggleFold(group.value)
                                 : _toggleSubFold(group.value),
@@ -812,6 +809,49 @@ extension _TableBlockGrid on _TableBlockState {
                 child: SizedBox(width: width, child: _newLine(fields, widths)),
               ),
             ),
+            if (lines?.hidden case final hidden?
+                when hidden.isNotEmpty && grouped != null)
+              ListenableBuilder(
+                listenable: _sideways,
+                builder: (context, child) => Padding(
+                  padding: .only(
+                    left: _sideways.hasClients ? _sideways.offset : 0,
+                  ),
+                  child: child,
+                ),
+                child: Align(
+                  alignment: .centerLeft,
+                  child: SizedBox(
+                    key: const Key('hidden groups'),
+                    width: width,
+                    height: WsMetrics.rowTable,
+                    child: ListView.separated(
+                      scrollDirection: .horizontal,
+                      padding: const .symmetric(horizontal: 10),
+                      itemCount: hidden.length + 1,
+                      separatorBuilder: (_, _) =>
+                          const SizedBox(width: WsMetrics.space4),
+                      itemBuilder: (context, index) => Center(
+                        child: index == 0
+                            ? Text('Hidden', style: compactStyle(ws.textFaint))
+                            : HiddenGroup(
+                                field: grouped,
+                                group: hidden[index - 1],
+                                days: days,
+                                numbers: numbers,
+                                unit: groupUnitOf(_tab),
+                                tooltip: 'Show group',
+                                onShow: () => _setHidden(
+                                  grouped,
+                                  hidden[index - 1].value,
+                                  false,
+                                ),
+                              ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             if (footer)
               MouseRegion(
                 onEnter: (_) => _update(() => _footerHovered = true),
@@ -835,9 +875,7 @@ extension _TableBlockGrid on _TableBlockState {
                               style: compactStyle(ws.textFaint),
                             ),
                           )
-                        : index == fields.length ||
-                              fields[index].kind == .button ||
-                              fields[index].kind == .id
+                        : index == fields.length
                         ? const SizedBox.shrink()
                         : _totalCell(fields[index], numbers),
                   ),

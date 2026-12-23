@@ -16,6 +16,7 @@ import 'cell_values.dart';
 import 'joined_data.dart';
 import 'lookup.dart';
 import 'new_row_entry.dart';
+import 'same_content.dart';
 import 'table_data.dart';
 import 'table_groups.dart';
 import 'table_tabs.dart';
@@ -25,6 +26,7 @@ import 'workspace_state.dart';
 const _cardsShown = 50;
 const _cardsPerCell = 10;
 const _lanesShown = 20;
+const _columnsShown = 50;
 
 class const BoardLayout({
   super.key,
@@ -35,9 +37,12 @@ class const BoardLayout({
   required final String? search,
   required super.revision,
   required final VoidCallback onAddGroup,
-  required final ValueChanged<BridgeCell> onHide,
+  required final void Function(BridgeCell group, bool hidden) onHide,
   required final ValueChanged<BridgeCell> onFold,
   required final void Function(BridgeCell group, int? rows) onLimit,
+  required final void Function(BridgeField field, BridgeTotal? total) onTotal,
+  required final Widget Function(BridgeField field, VoidCallback onDone)
+  formula,
   required super.inputs,
   super.height,
 }) extends CardLayout {
@@ -79,6 +84,7 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
   _Shown? _shown;
   final _more = <String, int>{};
   int _most = _lanesShown;
+  int _columns = _columnsShown;
   int _reads = 0;
   _Carried? _dragged;
   String? _focused;
@@ -106,6 +112,7 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
         old.search != widget.search ||
         old.group?.id != widget.group?.id ||
         old.subGroup?.id != widget.subGroup?.id ||
+        !sameContent(old.tab.totals, widget.tab.totals) ||
         !sameSetup(old.tab, widget.tab)) {
       unawaited(load());
     }
@@ -113,8 +120,13 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
 
   int get _page => widget.subGroup == null ? _cardsShown : _cardsPerCell;
 
-  Future<BridgeAnswer> _groups(int limit, {bool all = false}) {
-    final (data, tab, sub) = (widget.data, widget.tab, widget.subGroup);
+  Future<BridgeAnswer> _groups(
+    int limit, {
+    bool all = false,
+    bool totals = false,
+  }) {
+    final (data, tab) = (widget.data, widget.tab);
+    final sub = all || totals ? null : widget.subGroup;
     return data.read(
       query(
         .groups,
@@ -127,12 +139,18 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
         filters: tab.filters,
         search: all ? null : widget.search,
         groupUnit: groupUnitOf(tab),
-        sub: sub == null || all
+        totals: all || sub != null ? const [] : tab.totals,
+        emptyGroups: tab.emptyGroups,
+        sub: sub == null
             ? null
             : BridgeSubGrouping(
                 field: sub.id,
                 folded: tab.subFolded,
-                hidden: tab.folded,
+                hidden: [
+                  ...tab.folded,
+                  for (final group in tab.hidden)
+                    if (group.field == widget.group!.id) group.value,
+                ],
                 most: _most,
               ),
       ),
@@ -179,10 +197,15 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
     try {
       final answer = await _groups(_more.values.fold(_page, math.max));
       final whole = counts ? await _groups(0, all: true) : null;
+      final summed = widget.subGroup != null && widget.tab.totals.isNotEmpty
+          ? await _groups(0, totals: true)
+          : null;
       if (!mounted || read != _reads) return;
-      final groups = answer.groups;
+      final groups = summed == null
+          ? answer.groups
+          : withTotals(answer.groups, summed.groups);
       final split = answer.subs.isEmpty ? null : widget.subGroup;
-      follow([answer]);
+      follow([answer, ?summed]);
       setState(() {
         _shown = (
           split: split,
@@ -487,8 +510,11 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
       },
       limit: limitOf(widget.tab, field.id, group.value),
       entered: _entered,
-      onHide: () => widget.onHide(group.value),
+      onHide: () => widget.onHide(group.value, true),
       onLimit: (rows) => widget.onLimit(group.value, rows),
+      totals: widget.tab.totals,
+      onTotal: widget.onTotal,
+      formula: widget.formula,
     );
   }
 
@@ -510,9 +536,8 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
       children: [
         _stepping(
           refused,
-          SizedBox(
+          KeyedSubtree(
             key: const Key('column header'),
-            height: 28,
             child: _head(cell.group),
           ),
         ),
@@ -641,10 +666,11 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
     );
   }
 
-  List<T> _visible<T>(List<T> of, BridgeGroup Function(T) group) => [
-    for (final each in of)
-      if (!folds(widget.tab.folded, group(each).value)) each,
-  ];
+  bool _hides(BridgeGroup group) =>
+      hidesGroup(widget.tab, widget.group!, group.value);
+
+  List<T> _visible<T>(List<T> of, BridgeGroup Function(T) group) =>
+      of.where((each) => !_hides(group(each))).take(_columns).toList();
 
   Widget _lanes(BridgeField split, _Shown shown) {
     final ws = context.ws;
@@ -678,6 +704,7 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
         mainAxisSize: .min,
         children: [
           Row(
+            crossAxisAlignment: .start,
             children: [
               for (final group in groups)
                 Padding(
@@ -686,8 +713,10 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
                   child: Container(
                     key: const Key('column header'),
                     width: boardColumnWidth,
-                    height: 34,
-                    padding: const .symmetric(horizontal: WsMetrics.space3),
+                    padding: const .symmetric(
+                      horizontal: WsMetrics.space3,
+                      vertical: 3,
+                    ),
                     decoration: roundedBox(ws.subtle),
                     child: _head(group),
                   ),
@@ -716,10 +745,8 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
     }
     final shown = _shown;
     if (shown == null) return const SizedBox(height: 120);
-    final hidden = [
-      for (final group in shown.groups)
-        if (folds(widget.tab.folded, group.value)) group,
-    ];
+    final hidden = shown.groups.where(_hides).toList();
+    final more = shown.groups.length - hidden.length - _columns;
     final board = SingleChildScrollView(
       key: const Key('board columns'),
       controller: _across,
@@ -735,13 +762,19 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
               (cell) => cell.group,
             ))
               _column(cell),
+          if (more > 0)
+            TextButton(
+              key: const Key('more columns'),
+              onPressed: () => setState(() => _columns += _columnsShown),
+              child: Text('${widget.data.numbers.format(more)} more columns'),
+            ),
           if (hidden.isNotEmpty)
             HiddenColumns(
               data: widget.data,
               field: widget.group!,
               unit: groupUnitOf(widget.tab),
               groups: hidden,
-              onShow: widget.onHide,
+              onShow: (group) => widget.onHide(group, false),
             ),
         ],
       ),

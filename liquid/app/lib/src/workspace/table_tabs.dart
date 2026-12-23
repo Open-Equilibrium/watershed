@@ -49,6 +49,8 @@ BridgeTab copiedTab(
   (String?,)? subGroup,
   List<BridgeCell>? subFolded,
   List<BridgeGroupLimit>? limits,
+  (bool?,)? emptyGroups,
+  List<BridgeHiddenGroup>? hidden,
 }) => BridgeTab(
   id: tab.id,
   name: name ?? tab.name,
@@ -65,6 +67,8 @@ BridgeTab copiedTab(
   subGroup: subGroup == null ? tab.subGroup : subGroup.$1,
   subFolded: subFolded ?? tab.subFolded,
   limits: limits ?? tab.limits,
+  emptyGroups: emptyGroups == null ? tab.emptyGroups : emptyGroups.$1,
+  hidden: hidden ?? tab.hidden,
 );
 
 bool sameSetup(BridgeTab a, BridgeTab b) => sameContent(

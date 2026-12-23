@@ -38,6 +38,14 @@ const _epic = BridgeField(
   formula: '',
 );
 
+const _points = BridgeField(
+  id: 'points',
+  name: 'Points',
+  kind: .number,
+  options: [],
+  formula: '',
+);
+
 BridgeRow _row(String id, String name, [Map<String, BridgeCell>? cells]) =>
     BridgeRow(
       id: id,
@@ -63,7 +71,24 @@ BridgeRow _ticket(String id, String name, String status, [String? epic]) =>
       if (epic != null) 'epic': _links([epic]),
     });
 
-final _epics = [_row('import', 'Import'), _row('login', 'Sign-in')];
+final _epics = [
+  _row('import', 'Import'),
+  _row('login', 'Sign-in'),
+  _row('next', 'Next'),
+];
+
+final _sized = [
+  _row('csv', 'CSV breaks', {
+    'status': textValue(.select, 'doing'),
+    'epic': _links(['import']),
+    'points': numberValue(5),
+  }),
+  _row('sso', 'Single sign-on', {
+    'status': textValue(.select, 'doing'),
+    'epic': _links(['login']),
+    'points': numberValue(3),
+  }),
+];
 
 final _tickets = [
   _ticket('csv', 'CSV breaks', 'doing', 'import'),
@@ -114,10 +139,11 @@ void main() {
     String group = 'status',
     String? sub = 'epic',
     List<BridgeRow>? rows,
+    List<BridgeField> fields = const [_name, _status, _epic],
   }) async {
     await kit.show(tester, [
       TablePart(_epics, name: 'Epics', hidden: 'epics', fields: const [_name]),
-      TablePart(rows ?? _tickets, fields: const [_name, _status, _epic]),
+      TablePart(rows ?? _tickets, fields: fields),
     ]);
     if (layout != .table) await set(tester, .setTabLayout, layout: layout);
     await set(tester, .setTabGroup, field: kit.id(group));
@@ -333,6 +359,110 @@ void main() {
     await tap(tester, inside(subs.last, find.byKey(const Key('fold group'))));
     expectNone(find.text('Single sign-on'));
     expectOne(find.text('CSV breaks'));
+  });
+
+  Future<void> toggleEmptyGroups(WidgetTester tester) async {
+    await tap(tester, find.byKey(const Key('table group')));
+    await tap(tester, find.byKey(const Key('show empty groups')));
+    await tester.tapAt(const Offset(1390, 890));
+    await tester.pumpAndSettle();
+  }
+
+  final groupLines = find.byKey(const Key('group header'));
+
+  testWidgets('a Table shows a linked row nothing links to yet, and a row '
+      'dropped on it links to it', (tester) async {
+    await show(tester, layout: .table, group: 'epic', sub: null);
+    expectNone(inside(groupLines, find.text('Next')));
+    await toggleEmptyGroups(tester);
+    expect(view().tabs.first.emptyGroups, isTrue);
+    expectOne(inside(groupLines, find.text('Next')));
+    final mouse = await tester.createGesture(kind: .mouse);
+    await mouse.addPointer(location: const Offset(1300, 850));
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(tester.getCenter(find.text('Broken icon')));
+    await tester.pumpAndSettle();
+    await drag(
+      tester,
+      find.byKey(const Key('row menu button')),
+      inside(groupLines, find.text('Next')),
+    );
+    expect(valuesOf('icon', 'epic'), [kit.id('next')]);
+    await toggleEmptyGroups(tester);
+    expectOne(inside(groupLines, find.text('Next')));
+  });
+
+  testWidgets('a Board shows a linked row without cards as an empty column, '
+      'and hides an unused option when told to', (tester) async {
+    await show(tester, group: 'epic', sub: null);
+    expectNone(head('Next'));
+    await toggleEmptyGroups(tester);
+    expectOne(head('Next'));
+    await set(tester, .setTabGroup, field: kit.id('status'));
+    expectOne(head('Done'));
+    await toggleEmptyGroups(tester);
+    expectNone(head('Done'));
+    expectOne(head('Backlog'));
+  });
+
+  testWidgets('a Table hides a group, lists it at its foot and shows it '
+      'again, also as a Board', (tester) async {
+    await show(tester, layout: .table, sub: null);
+    final line = find.ancestor(
+      of: find.text('In progress'),
+      matching: groupLines,
+    );
+    await tap(tester, inside(line, find.byKey(const Key('hide group'))));
+    expectNone(line);
+    expectNone(find.text('CSV breaks'));
+    expectOne(find.text('Export xlsx'));
+    expectOne(find.text('4 rows'));
+    final foot = find.byKey(const Key('hidden groups'));
+    expectOne(inside(foot, find.text('In progress')));
+
+    await set(tester, .setTabLayout, layout: .board);
+    expectNone(head('In progress'));
+    await tap(tester, find.byTooltip('Show column'));
+    expectOne(head('In progress'));
+
+    await set(tester, .setTabLayout);
+    expectOne(line);
+    expectNone(foot);
+  });
+
+  testWidgets('every column of a Board adds up a field, with and without '
+      'Sub-groups', (tester) async {
+    await show(
+      tester,
+      sub: null,
+      rows: _sized,
+      fields: const [_name, _status, _epic, _points],
+    );
+    Finder total(String column, String text) =>
+        inside(head(column), find.textContaining(text, findRichText: true));
+
+    await openMenu(tester, 'In progress');
+    await tap(tester, find.text('Calculate'));
+    await tap(
+      tester,
+      inside(
+        find.byKey(const Key('table query menu')),
+        find.text('Points'),
+      ).last,
+    );
+    await tap(
+      tester,
+      inside(find.byKey(const Key('total menu')), find.text('Sum')),
+    );
+    expect(view().tabs.first.totals.single.total, BridgeTotal.sum);
+    expectOne(total('In progress', 'Points 8'));
+    expectOne(total('Backlog', 'Points –'));
+
+    await set(tester, .setTabSubGroup, field: kit.id('epic'));
+    expectOne(total('In progress', 'Points 8'));
+
+    await set(tester, .setTabLayout);
+    expect(find.textContaining('Sum 8', findRichText: true), findsWidgets);
   });
 
   test('the lines of nested groups know their rows both ways', () {

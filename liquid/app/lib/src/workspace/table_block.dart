@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 
 import '../after_build.dart';
 import '../controls.dart';
+import '../entry_switch.dart';
 import 'agent_cell.dart';
 import 'agent_review.dart';
 import '../menu.dart';
@@ -556,10 +557,13 @@ class _TableBlockState()
                     search: _search.isEmpty ? null : _search,
                     revision: _revision,
                     onAddGroup: () => unawaited(_addGroupField()),
-                    onHide: _toggleFold,
+                    onHide: (group, hidden) =>
+                        _setHidden(_groupOf(database)!, group, hidden),
                     onFold: _toggleSubFold,
                     onLimit: (group, rows) =>
                         _setLimit(_groupOf(database)!.id, group, rows),
+                    onTotal: _setTotal,
+                    formula: _totalFormula,
                     inputs: _state.pendingPlacementsDropped,
                     height: _fixedHeight,
                   )

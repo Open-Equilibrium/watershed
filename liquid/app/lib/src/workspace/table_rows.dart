@@ -184,6 +184,7 @@ class TableRows({
           groupUnit: groupUnitOf(current.tab),
           totals: totals,
           sub: sub,
+          emptyGroups: current.tab.emptyGroups,
         ),
       );
       final wanted = setup().tab.totals;
@@ -206,11 +207,12 @@ class TableRows({
       lines = _lines = GroupLines(
         apart == null || identical(apart, whole)
             ? whole.groups
-            : _totalled(apart.groups, whole.groups),
+            : withTotals(apart.groups, whole.groups),
         (value) => folds(tab.folded, value),
         subtotals: tab.totals.isNotEmpty,
         subs: apart?.subs ?? const [],
         subFolded: (value) => folds(tab.subFolded, value),
+        hides: (value) => hidesGroup(tab, grouped, value),
       );
       _allRows = current.filters.isEmpty && current.search == null
           ? lines.total
@@ -248,26 +250,6 @@ class TableRows({
     }
     if (start == 0) _followed.sync(follows);
     return (lines.rowCount, null, rows);
-  }
-
-  static List<BridgeGroup> _totalled(
-    List<BridgeGroup> groups,
-    List<BridgeGroup> whole,
-  ) {
-    final totals = {
-      for (final group in whole) groupKey(group.value): group.totals,
-    };
-    return [
-      for (final group in groups)
-        BridgeGroup(
-          value: group.value,
-          count: group.count,
-          again: group.again,
-          spread: group.spread,
-          rows: group.rows,
-          totals: totals[groupKey(group.value)] ?? const [],
-        ),
-    ];
   }
 
   @override
