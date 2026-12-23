@@ -626,6 +626,11 @@ impl Model {
             let known = [before.as_ref(), after.as_ref()]
                 .iter()
                 .any(|then| *then == state.get(key) || shown.is_some() && *then == shown.as_ref());
+            let away = before.as_ref().is_some_and(|held| held.lost)
+                && state.get(key).is_some_and(|held| held.gone);
+            if away {
+                continue;
+            }
             if !hidden && !missing && !key.merges() && !known {
                 return Err(key.clone());
             }
