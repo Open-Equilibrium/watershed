@@ -297,12 +297,21 @@ fn unmark(
 }
 
 fn marks_at(doc: &AutoCommit, text: &ObjId, at: usize) -> Result<Vec<TextMark>, Error> {
-    Ok(doc
-        .marks(text)?
-        .iter()
-        .filter(|found| found.start <= at && at < found.end)
-        .filter_map(|found| TextMark::of(found.name(), found.value()))
-        .collect())
+    Ok(found(Some(&doc.get_marks(text, at, None)?)))
+}
+
+fn marks_between(
+    doc: &AutoCommit,
+    text: &ObjId,
+    (start, end): (usize, usize),
+) -> Result<Vec<TextMark>, Error> {
+    let mut marks = marks_at(doc, text, start - 1)?;
+    let after = match doc.length(text) {
+        length if end < length => marks_at(doc, text, end)?,
+        _ => Vec::new(),
+    };
+    marks.retain(|mark| expand(mark.name()) == ExpandMark::After || after.contains(mark));
+    Ok(marks)
 }
 
 pub(crate) fn edit(doc: &mut AutoCommit, text: &ObjId, edit: &SectionEdit) -> Result<(), Error> {
@@ -314,6 +323,15 @@ pub(crate) fn edit(doc: &mut AutoCommit, text: &ObjId, edit: &SectionEdit) -> Re
             }
             let delete = isize::try_from(*delete).map_err(|_| Error::OutOfRange)?;
             doc.splice_text(text, *at, delete, insert)?;
+            let end = at + width(insert);
+            if end > *at {
+                let around = marks_between(doc, text, (*at, end))?;
+                for mark in marks_at(doc, text, *at)? {
+                    if MARKS.contains(&mark.name()) && !around.contains(&mark) {
+                        unmark(doc, text, *at, end, mark.name())?;
+                    }
+                }
+            }
         }
         SectionEdit::Insert {
             at,
