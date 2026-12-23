@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' hide Rectangle;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -60,6 +61,61 @@ final requestFields = [
   ]),
   field('size', 'Size', BridgeFieldKind.text),
 ];
+
+class NewLine {
+  NewLine(this.tester, this.kit);
+
+  final WidgetTester tester;
+  final PageKit kit;
+  final _typed = find.byKey(const Key('new row title'));
+
+  bool get isOpen => _typed.evaluate().isNotEmpty;
+  String get title => tester.widget<TextField>(_typed).controller!.text;
+  String get table => tester
+      .widget<Text>(
+        inside(find.byKey(const Key('new row table')), find.byType(Text)),
+      )
+      .data!;
+  List<(String, String)> get added => [
+    for (final row in kit.applied(BridgeMutationKind.addViewRow))
+      (row.cells.single.value.text!, row.block!),
+  ];
+
+  Future<void> open(String table) async {
+    await tap(tester, find.text('New'));
+    final offered = find.byKey(Key('new in $table'));
+    if (offered.evaluate().isNotEmpty) await tap(tester, offered);
+  }
+
+  void hold() => kit.fake
+    ..gatedKinds = {BridgeMutationKind.addViewRow}
+    ..gate = Completer();
+
+  Future<void> answer({required bool refused}) async {
+    final asked = kit.fake.gate!;
+    kit.fake.refuseKinds = {if (refused) BridgeMutationKind.addViewRow};
+    hold();
+    asked.complete();
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> type(String title) async {
+    await tester.enterText(_typed, title);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> enter() => key(tester, LogicalKeyboardKey.enter);
+
+  Future<void> choose(String table) async {
+    await tap(tester, find.byKey(const Key('new row table')));
+    await tap(tester, find.byKey(Key('new in $table')));
+  }
+
+  Future<void> leave() async {
+    await tester.tapAt(const Offset(2, 2));
+    await tester.pumpAndSettle();
+  }
+}
 
 void main() {
   final kit = PageKit();
@@ -533,6 +589,104 @@ void main() {
     );
     expect(text(), isEmpty);
   });
+
+  testWidgets('a title refused while another is typed waits for the line and '
+      'comes back with its Table', (tester) async {
+    await showBoth(tester);
+    final line = NewLine(tester, kit);
+    await line.open(requests);
+    line.hold();
+    await line.type('Refund');
+    await line.enter();
+    await line.choose(tickets);
+    await line.type('Login');
+    await line.answer(refused: true);
+    expect((line.title, line.table), ('Login', 'Tickets'));
+    await line.type('');
+    await line.leave();
+    expect((line.title, line.table), ('Refund', 'Requests'));
+    await line.leave();
+    expect((line.title, line.isOpen), ('', true));
+    await line.answer(refused: false);
+    expect(line.isOpen, isFalse);
+    expect(line.added, [('Refund', requests)]);
+  });
+
+  testWidgets('a title entered after the line was left is not lost when it '
+      'closes', (tester) async {
+    await showBoth(tester);
+    final line = NewLine(tester, kit);
+    await line.open(requests);
+    line.hold();
+    await line.type('First');
+    await line.leave();
+    await line.type('Second');
+    await line.enter();
+    await line.answer(refused: false);
+    await line.answer(refused: true);
+    expect((line.title, line.table), ('Second', 'Requests'));
+    await key(tester, LogicalKeyboardKey.escape);
+    expect(line.isOpen, isFalse);
+    expect(line.added, [('First', requests)]);
+  });
+
+  for (var seed = 0; seed < 8; seed++) {
+    testWidgets('no typed title is lost, doubled or added to another Table '
+        '($seed)', (tester) async {
+      await showBoth(tester);
+      final random = Random(seed);
+      final line = NewLine(tester, kit);
+      final names = {tickets: 'Tickets', requests: 'Requests'};
+      final wanted = <String, String>{};
+      late String chosen;
+      Future<void> open() async {
+        await line.open(tickets);
+        chosen = line.table == 'Tickets' ? tickets : requests;
+      }
+
+      await open();
+      line.hold();
+      for (var step = 0; step < 50; step++) {
+        final shown = line.title;
+        switch (random.nextInt(10)) {
+          case 0 || 1 || 2 when shown.isEmpty:
+            await line.type('Title $step');
+            wanted['Title $step'] = chosen;
+          case 3 || 4:
+            await line.enter();
+          case 5:
+            final table = random.nextBool() ? tickets : requests;
+            await line.choose(table);
+            chosen = table;
+            if (shown.isNotEmpty) wanted[shown] = table;
+          case 6 when random.nextInt(3) == 0:
+            await line.type('');
+            wanted.remove(shown);
+          case 7:
+            await line.leave();
+          default:
+            await line.answer(refused: random.nextBool());
+        }
+        final added = line.added;
+        final reason = 'step $step';
+        expect({for (final (title, _) in added) title}, hasLength(added.length));
+        for (final (title, table) in added) {
+          expect(names[table], names[wanted[title]], reason: '$reason $title');
+        }
+        if (!line.isOpen) {
+          expect(added, hasLength(wanted.length), reason: reason);
+          await open();
+        } else if (line.title.isNotEmpty) {
+          expect(line.table, names[wanted[line.title]], reason: reason);
+        }
+      }
+      for (var left = 0; line.isOpen && left < 100; left++) {
+        await line.leave();
+        await line.answer(refused: false);
+      }
+      expect({for (final (title, table) in line.added) title: table}, wanted);
+    });
+  }
 
   testWidgets('a sum over several currencies says so in the footer and under '
       'a group', (tester) async {
