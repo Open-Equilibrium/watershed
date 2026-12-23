@@ -1,4 +1,4 @@
-use super::{Outcome, Props, bounded, longhands, reference};
+use super::{Outcome, Props, bounded, longhands, misplaced, reference};
 use crate::css::tokens::{Token, words};
 use crate::css::value::{Context, Expr, Quantity, evaluate};
 use serde_json::{Value as Json, json};
@@ -23,7 +23,10 @@ pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut
     for word in words(value) {
         match word {
             Token::Comma => {}
-            Token::Ident(none) if none == "none" => {}
+            Token::Ident(none) if none == "none" => match value {
+                [_] => {}
+                _ => return Err(misplaced(value)),
+            },
             word => dashes.push(units(std::slice::from_ref(word), 0.0, context)?),
         }
     }

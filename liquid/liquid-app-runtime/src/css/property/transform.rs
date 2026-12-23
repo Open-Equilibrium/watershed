@@ -1,22 +1,30 @@
 use super::effect::functions;
 use super::position::position;
-use super::{Outcome, Props, angle, expression, is, lengths, numbers, px};
-use crate::css::tokens::{Token, split, words};
+use super::{
+    MISSING, Outcome, Props, angle, arguments, at_most, expression, is, lengths, misplaced,
+    numbers, px,
+};
+use crate::css::tokens::{Token, words};
 use crate::css::value::Context;
 use serde_json::{Value as Json, json};
 
 pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut Props) -> Outcome {
+    if let Some(comma) = value.iter().position(|token| *token == Token::Comma) {
+        return Err(misplaced(&value[comma..=comma]));
+    }
     let json = match name {
         "transform-origin" => origin(value, context)?,
         "perspective-origin" | "object-position" => position(value, context)?,
         _ if is(value, "none") => json!([]),
         "translate" => {
+            at_most(value, 3)?;
             let parts = lengths(value, context)?;
             let part = |index| parts.get(index).cloned().unwrap_or(json!(0));
             json!([["translate", part(0), part(1), part(2)]])
         }
         "rotate" => rotate(value, context)?,
         "scale" => {
+            at_most(value, 3)?;
             let parts = numbers(value, context)?;
             let x = parts.first().copied().unwrap_or(1.0);
             let y = parts.get(1).copied().unwrap_or(x);
@@ -29,6 +37,7 @@ pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut
 }
 
 fn origin(value: &[Token], context: &Context) -> Outcome<Json> {
+    at_most(value, 3)?;
     let parts = words(value);
     let is_side = |token: &&Token| matches!(token, Token::Ident(_));
     let deep = parts.len() == 3 && !parts.last().is_some_and(is_side);
@@ -52,6 +61,12 @@ fn rotate(value: &[Token], context: &Context) -> Outcome<Json> {
         .position(|part| !matches!(part, Token::Number(_)) && turn(part).is_some());
     let turned = at.and_then(|at| turn(&parts.remove(at)));
     let turned = turned.ok_or("an angle is needed, for example 45deg")?;
+    if let Some(second) = parts
+        .iter()
+        .position(|part| turn(part).is_some() && parts.len() < 3)
+    {
+        return Err(misplaced(&parts[second..=second]));
+    }
     let axis = match parts.as_slice() {
         [] => [0.0, 0.0, 1.0],
         [Token::Ident(axis)] => match axis.as_str() {
@@ -78,10 +93,18 @@ fn transform(value: &[Token], context: &Context) -> Outcome<Vec<Json>> {
 }
 
 fn step(name: &str, args: &[Token], context: &Context) -> Outcome<Json> {
-    let parts = split(args, &Token::Comma);
+    let most = match name {
+        "translate" | "skew" | "scale" => 2,
+        "translate3d" | "scale3d" => 3,
+        "rotate3d" => 4,
+        "matrix" => 6,
+        "matrix3d" => 16,
+        _ => 1,
+    };
+    let parts = arguments(args, most)?;
     let at = |index: usize| {
         let part = parts.get(index).copied();
-        part.ok_or_else(|| format!("{name}() needs more values"))
+        part.ok_or_else(|| format!("{name}() {MISSING}"))
     };
     let length = |index: usize| Ok::<_, String>(expression(at(index)?, true, context)?.json());
     let turn = |index: usize| angle(at(index)?, context);
@@ -164,6 +187,6 @@ fn scale_or_matrix(name: &str, args: &[Token], context: &Context) -> Outcome<Jso
             });
             json!(head.chain(zoomed).collect::<Vec<_>>())
         }
-        _ => return Err(format!("{name}() has the wrong number of values")),
+        _ => return Err(format!("{name}() {MISSING}")),
     })
 }

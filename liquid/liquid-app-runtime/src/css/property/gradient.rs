@@ -1,5 +1,5 @@
 use super::position::centre;
-use super::{Outcome, angle, expression};
+use super::{MISSING, Outcome, angle, expression, misplaced, once};
 use crate::MAX_CSS_STOPS;
 use crate::css::colour::{self, Rgba, hex};
 use crate::css::colour_space::Way;
@@ -44,6 +44,9 @@ pub fn gradient(name: &str, args: &[Token], context: &Context) -> Outcome<Json> 
     {
         made["r"] = json!(true);
     }
+    if let [at] = middle.as_slice() {
+        return Err(misplaced(std::slice::from_ref(*at)));
+    }
     if kind != "linear" {
         made["at"] = centre(middle.get(1..).unwrap_or_default(), context)?;
     }
@@ -60,7 +63,7 @@ pub fn gradient(name: &str, args: &[Token], context: &Context) -> Outcome<Json> 
                 made["a"] = json!(90.0 - angle(std::slice::from_ref(*degrees), context)?);
             }
             [degrees] => made["a"] = json!(angle(std::slice::from_ref(*degrees), context)?),
-            _ => return Err("linear-gradient() starts with an angle or to <side>".into()),
+            [_, more, ..] => return Err(misplaced(std::slice::from_ref(*more))),
         },
         "radial" => {
             let (circle, size) = extent(&head, context)?;
@@ -72,6 +75,9 @@ pub fn gradient(name: &str, args: &[Token], context: &Context) -> Outcome<Json> 
                 [] => json!(0),
                 [from, degrees] if is(from, "from") => {
                     json!(angle(std::slice::from_ref(*degrees), context)?)
+                }
+                [from, _, more, ..] if is(from, "from") => {
+                    return Err(misplaced(std::slice::from_ref(*more)));
                 }
                 _ => return Err("conic-gradient() starts with from <angle> at <position>".into()),
             };
@@ -95,28 +101,47 @@ fn named(tokens: &[&Token], word: &str) -> Option<usize> {
 fn direction(sides: &[&Token]) -> Outcome<Json> {
     let side = |word| i32::from(named(sides, word).is_some());
     let (x, y) = (side("right") - side("left"), side("bottom") - side("top"));
+    if sides.is_empty() {
+        return Err(MISSING.into());
+    }
+    if (x, y) == (0, 0) && sides.len() > 1 {
+        return Err(misplaced(std::slice::from_ref(sides[1])));
+    }
     if (x, y) == (0, 0) {
         return Err("a direction is to top, right, bottom or left, or two of them".into());
+    }
+    if let Some(side) = sides.get((x.abs() + y.abs()) as usize) {
+        return Err(misplaced(std::slice::from_ref(*side)));
     }
     Ok(json!([x, y]))
 }
 
 fn extent(head: &[&Token], context: &Context) -> Outcome<(bool, Json)> {
-    let (mut shape, mut extent, mut sizes) = (None, "farthest-corner", Vec::new());
+    let (mut shape, mut extent, mut sizes) = (None, None, Vec::new());
     for token in head {
+        let alone = std::slice::from_ref(*token);
         match token {
-            Token::Ident(word) if word == "circle" || word == "ellipse" => shape = Some(word),
+            Token::Ident(word) if word == "circle" || word == "ellipse" => {
+                once(&mut shape, word, alone)?;
+            }
             Token::Ident(word) if word.ends_with("-side") || word.ends_with("-corner") => {
-                extent = word
+                once(&mut extent, word, alone)?;
             }
             token => sizes.push(expression(std::slice::from_ref(*token), true, context)?.json()),
         }
     }
     let circle = shape.map_or(sizes.len() == 1, |shape| shape == "circle");
-    let size = match sizes.as_slice() {
-        [] => json!(extent),
-        [first, .., last] => json!([first, last]),
-        [both] => json!([both, both]),
+    let size = match (sizes.as_slice(), extent) {
+        ([], extent) => json!(extent.map_or("farthest-corner", String::as_str)),
+        ([both], None) if circle => json!([both, both]),
+        ([_], None) => return Err(MISSING.into()),
+        ([across, down], None) if !circle => json!([across, down]),
+        _ => {
+            let last = head
+                .last()
+                .map_or(&[][..], |word| std::slice::from_ref(*word));
+            return Err(misplaced(last));
+        }
     };
     Ok((circle, size))
 }
@@ -136,13 +161,20 @@ fn stops(parts: &[&[Token]], conic: bool, way: &Way, context: &Context) -> Outco
             true => None,
             false => Some(colour::parse(first, context)?),
         };
+        let most = if hint { 1 } else { 3 };
+        if let Some(token) = tokens.get(most) {
+            return Err(misplaced(std::slice::from_ref(*token)));
+        }
         let mut places = Vec::new();
         for token in &tokens[usize::from(!hint)..] {
+            if matches!(token, Token::Ident(_) | Token::Hash(_)) {
+                return Err(misplaced(std::slice::from_ref(*token)));
+            }
             places.push(match evaluate(std::slice::from_ref(*token), context)? {
                 Quantity::Angle(degrees) if conic => json!([0, degrees / 3.6]),
                 quantity => quantity
                     .expr()
-                    .ok_or("a stop's position is a length or a percentage")?
+                    .ok_or_else(|| misplaced(std::slice::from_ref(*token)))?
                     .json(),
             });
         }

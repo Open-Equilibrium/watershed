@@ -1,4 +1,5 @@
 mod hostile;
+mod written;
 
 use super::{Styles, Surroundings, check_asset, colour, inline, parse_svg, style};
 use crate::{

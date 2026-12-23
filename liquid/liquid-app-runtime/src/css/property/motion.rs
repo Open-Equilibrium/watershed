@@ -1,4 +1,7 @@
-use super::{Outcome, Props, bounded, choice, is, layers, longhands, numbers, time, unknown};
+use super::{
+    MISSING, Outcome, Props, arguments, bounded, choice, is, layers, longhands, misplaced, numbers,
+    once, time, unknown,
+};
 use crate::css::tokens::{Token, print, split, words};
 use crate::css::value::{Context, Quantity, evaluate};
 use serde_json::{Value as Json, json};
@@ -42,6 +45,7 @@ pub fn ease(value: &[Token], context: &Context) -> Outcome<Json> {
         _ => return Err(EASES.into()),
     };
     match name {
+        "cubic-bezier" if arguments(args, 4)?.len() < 4 => Err(MISSING.into()),
         "cubic-bezier" => match numbers(args, context)?.as_slice() {
             [x1, y1, x2, y2] if (0.0..=1.0).contains(x1) && (0.0..=1.0).contains(x2) => {
                 Ok(json!(["cb", x1, y1, x2, y2]))
@@ -49,30 +53,44 @@ pub fn ease(value: &[Token], context: &Context) -> Outcome<Json> {
             _ => Err("cubic-bezier() takes four numbers, the first and third from 0 to 1".into()),
         },
         "steps" => {
-            let parts = split(args, &Token::Comma);
-            let count = match evaluate(parts[0], context)? {
-                Quantity::Number(count) if count >= 1.0 => count.floor().min(1000.0),
-                _ => return Err("steps() starts with a whole number".into()),
+            let parts = arguments(args, 2)?;
+            let edge = match parts.get(1).map(|edge| print(edge)).as_deref() {
+                None | Some("end" | "jump-end") => "end",
+                Some("start" | "jump-start") => "start",
+                Some("jump-none") => "none",
+                Some("jump-both") => "both",
+                Some(_) => return Err(misplaced(parts[1])),
             };
-            let start = parts
-                .get(1)
-                .is_some_and(|edge| print(edge).contains("start"));
-            Ok(json!(["steps", count, if start { "start" } else { "end" }]))
+            let least = if edge == "none" { 2.0 } else { 1.0 };
+            match evaluate(parts[0], context)? {
+                Quantity::Number(count) if count >= least && count.fract() == 0.0 => {
+                    Ok(json!(["steps", count.min(1000.0), edge]))
+                }
+                _ => Err(misplaced(parts[0])),
+            }
         }
         "linear" => {
             let mut points = Vec::new();
             for part in split(args, &Token::Comma) {
-                let (mut output, mut input) = (0.0, Json::Null);
+                let (mut output, mut inputs) = (None, Vec::new());
                 for word in words(part) {
-                    match evaluate(std::slice::from_ref(word), context)? {
-                        Quantity::Number(number) => output = number,
-                        Quantity::Percent(share) => input = json!(share / 100.0),
+                    let word = std::slice::from_ref(word);
+                    match evaluate(word, context)? {
+                        Quantity::Number(number) => once(&mut output, number, word)?,
+                        Quantity::Percent(share) if inputs.len() < 2 => {
+                            inputs.push(json!(share / 100.0));
+                        }
+                        Quantity::Percent(_) => return Err(misplaced(word)),
                         _ => {
                             return Err("linear() takes numbers with optional percentages".into());
                         }
                     }
                 }
-                points.push(json!([output, input]));
+                let output = output.ok_or(MISSING)?;
+                if inputs.is_empty() {
+                    inputs.push(Json::Null);
+                }
+                points.extend(inputs.into_iter().map(|input| json!([output, input])));
             }
             Ok(json!(["linear", bounded(points)?]))
         }
@@ -111,21 +129,27 @@ fn transitioned(value: &[Token]) -> Outcome<Json> {
 fn transition(value: &[Token], context: &Context, out: &mut Props) -> Outcome {
     let (mut names, mut durations, mut eases, mut delays) =
         (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let several = value.contains(&Token::Comma);
     layers(value, |layer| {
-        let (mut name, mut curve, mut times) =
-            (json!("all"), json!(["cb", 0.25, 0.1, 0.25, 1]), Vec::new());
+        let (mut name, mut curve, mut times) = (None, None, Vec::new());
         for word in words(layer) {
             let alone = std::slice::from_ref(word);
             if let Ok(found) = time(alone, context) {
+                if times.len() == 2 {
+                    return Err(misplaced(alone));
+                }
                 times.push(found);
             } else if let Ok(found) = ease(alone, context) {
-                curve = found;
+                once(&mut curve, found, alone)?;
             } else {
-                name = transitioned(alone)?;
+                once(&mut name, transitioned(alone)?, alone)?;
+                if several && is(alone, "none") {
+                    return Err(misplaced(alone));
+                }
             }
         }
-        names.push(name);
-        eases.push(curve);
+        names.push(name.unwrap_or(json!("all")));
+        eases.push(curve.unwrap_or(json!(["cb", 0.25, 0.1, 0.25, 1])));
         durations.push(times.first().copied().unwrap_or(0.0).max(0.0));
         delays.push(times.get(1).copied().unwrap_or(0.0));
         Ok(())
@@ -167,28 +191,34 @@ fn animation(value: &[Token], context: &Context, out: &mut Props) -> Outcome {
             json!("none"),
             json!("running"),
         ];
-        let mut times = 0;
+        let mut given = [false; 8];
         for word in words(layer) {
             let alone = std::slice::from_ref(word);
-            if let Ok(found) = time(alone, context).and_then(|found| match word {
+            let timed = |_: &[Token]| match word {
                 Token::Number(_) => Err(String::new()),
-                _ => Ok(found),
-            }) {
-                row[if times == 0 { 1 } else { 3 }] = json!(found);
-                times += 1;
-            } else if let Ok(found) = ease(alone, context) {
-                row[2] = found;
-            } else if let Ok(found) = count(alone, context) {
-                row[4] = found;
-            } else if let Ok(found) = choice(alone, DIRECTIONS) {
-                row[5] = found;
-            } else if row[6] == "none" && choice(alone, FILLS).is_ok() && !is(alone, "none") {
-                row[6] = choice(alone, FILLS)?;
-            } else if let Ok(found) = choice(alone, STATES) {
-                row[7] = found;
-            } else {
-                row[0] = animation_name(alone)?;
-            }
+                _ => time(alone, context).map(|found| json!(found)),
+            };
+            let readers: [(usize, &dyn Fn(&[Token]) -> Outcome<Json>); 8] = [
+                (1, &timed),
+                (3, &timed),
+                (2, &|word| ease(word, context)),
+                (4, &|word| count(word, context)),
+                (5, &|word| choice(word, DIRECTIONS)),
+                (6, &|word| choice(word, FILLS)),
+                (7, &|word| choice(word, STATES)),
+                (0, &animation_name),
+            ];
+            let read = |(at, read): &(usize, &dyn Fn(&[Token]) -> Outcome<Json>)| {
+                let found = read(alone).ok().filter(|_| !given[*at]);
+                found.map(|found| (*at, found))
+            };
+            let (at, found) = match readers.iter().find_map(read) {
+                Some(found) => found,
+                None if given[0] => return Err(misplaced(alone)),
+                None => (0, animation_name(alone)?),
+            };
+            row[at] = found;
+            given[at] = true;
         }
         for (column, value) in columns.iter_mut().zip(row) {
             column.push(value);

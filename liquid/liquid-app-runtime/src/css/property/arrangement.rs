@@ -1,5 +1,6 @@
 use super::names::{PERCENT, SIDES};
-use super::{Outcome, Props, declare_known, length};
+use super::text::each;
+use super::{MISSING, Outcome, Props, at_most, declare_known, length, misplaced, once};
 use crate::css::tokens::{Token, print, split, words};
 use crate::css::value::{Context, Quantity, evaluate};
 use serde_json::json;
@@ -15,8 +16,15 @@ pub fn four(value: &[Token]) -> Outcome<[Vec<Token>; 4]> {
         2 => [pick(0), pick(1), pick(0), pick(1)],
         3 => [pick(0), pick(1), pick(2), pick(1)],
         4 => [pick(0), pick(1), pick(2), pick(3)],
-        _ => return Err("it takes one to four values".into()),
+        0 => return Err(MISSING.into()),
+        _ => return Err(misplaced(&parts[4])),
     })
+}
+
+pub fn two(value: &[Token]) -> Outcome<[Vec<Token>; 2]> {
+    at_most(value, 2)?;
+    let [first, second, ..] = four(value)?;
+    Ok([first, second])
 }
 
 const PANS: [&[&str]; 3] = [
@@ -57,7 +65,7 @@ pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut
         }
         "margin-inline" | "margin-block" | "padding-inline" | "padding-block" | "inset-inline"
         | "inset-block" => {
-            let [first, second, ..] = four(value)?;
+            let [first, second] = two(value)?;
             let (what, axis) = name.split_once('-').unwrap_or((name, ""));
             let sides = match axis {
                 "inline" => ["left", "right"],
@@ -79,15 +87,12 @@ pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut
                 "place-content" => ["align-content", "justify-content"],
                 _ => ["align-self", "justify-self"],
             };
-            let [first, second, ..] = four(value)?;
+            let [first, second] = two(value)?;
             one(names[0], &first)?;
             one(names[1], &second)?;
         }
         "flex-flow" => {
-            for word in words(value) {
-                let word = std::slice::from_ref(word);
-                one("flex-direction", word).or_else(|_| one("flex-wrap", word))?;
-            }
+            each(value, &["flex-direction", "flex-wrap"], context, out)?;
         }
         "aspect-ratio" => out.push((name, ratio(value, context)?)),
         _ => flex(value, context, out)?,
@@ -105,6 +110,9 @@ fn ratio(value: &[Token], context: &Context) -> Outcome<serde_json::Value> {
                 _ => return Err("it is a ratio such as 16 / 9".into()),
             },
         }
+        if numbers.len() > 2 {
+            return Err(misplaced(part));
+        }
     }
     Ok(match numbers.as_slice() {
         [] => json!("auto"),
@@ -113,6 +121,8 @@ fn ratio(value: &[Token], context: &Context) -> Outcome<serde_json::Value> {
     })
 }
 
+const BASES: &str = "auto content";
+
 fn flex(value: &[Token], context: &Context, out: &mut Props) -> Outcome {
     let (mut grow, mut shrink, mut basis) = (1.0, 1.0, json!([0, 0]));
     match value {
@@ -120,23 +130,25 @@ fn flex(value: &[Token], context: &Context, out: &mut Props) -> Outcome {
         [Token::Ident(word)] if word == "auto" => basis = json!("auto"),
         [Token::Ident(word)] if word == "initial" => (grow, basis) = (0.0, json!("auto")),
         value => {
-            let mut numbers = 0;
+            let (mut grows, mut shrinks, mut wide, mut near) = (None, None, None, false);
             for word in words(value) {
-                match evaluate(std::slice::from_ref(word), context) {
-                    Ok(Quantity::Number(number)) if numbers < 2 => {
-                        if numbers == 0 {
-                            grow = number;
-                        } else {
-                            shrink = number;
-                        }
-                        numbers += 1;
+                let word = std::slice::from_ref(word);
+                match evaluate(word, context) {
+                    Ok(Quantity::Number(number)) if number >= 0.0 && grows.is_none() => {
+                        grows = Some(number);
+                        near = true;
+                        continue;
                     }
-                    _ => {
-                        basis =
-                            length(std::slice::from_ref(word), PERCENT, "auto content", context)?
+                    Ok(Quantity::Number(number)) if number >= 0.0 && near => {
+                        once(&mut shrinks, number, word)?;
                     }
+                    Ok(Quantity::Number(number)) if number != 0.0 => return Err(misplaced(word)),
+                    _ => once(&mut wide, length(word, PERCENT, BASES, context)?, word)?,
                 }
+                near = false;
             }
+            (grow, shrink) = (grows.unwrap_or(1.0), shrinks.unwrap_or(1.0));
+            basis = wide.unwrap_or(basis);
         }
     }
     out.push(("flex-grow", json!(grow)));

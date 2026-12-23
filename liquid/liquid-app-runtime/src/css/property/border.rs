@@ -1,11 +1,12 @@
-use super::arrangement::four;
+use super::arrangement::{four, two};
 use super::border_image;
 use super::names::{SIDES, known};
 use super::{
-    Outcome, Props, declare_known, expression, keywords, length, paint_colour, whole_dots,
+    Outcome, Props, declare_known, expression, keywords, length, misplaced, once, paint_colour,
+    whole_dots,
 };
 use crate::css::colour;
-use crate::css::tokens::{Token, print, trimmed, words};
+use crate::css::tokens::{Token, print, split, words};
 use crate::css::value::{Context, Quantity, evaluate};
 use serde_json::{Value as Json, json};
 
@@ -32,7 +33,7 @@ pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut
         | "border-inline-style"
         | "border-inline-color" => {
             let what = name.rsplit('-').next().unwrap_or("");
-            for (side, part) in ends(name).into_iter().zip(four(value)?) {
+            for (side, part) in ends(name).into_iter().zip(two(value)?) {
                 declare_known(&format!("border-{side}-{what}"), &part, context, out)?;
             }
             Ok(())
@@ -45,7 +46,9 @@ pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut
             let parts = words(value);
             let (Some(across), Some(down), None) = (parts.first(), parts.last(), parts.get(2))
             else {
-                return Err("it takes one or two lengths".into());
+                return Err(misplaced(
+                    parts.get(2).map_or(&[], |part| std::slice::from_ref(*part)),
+                ));
             };
             let size = |part: &Token| length(std::slice::from_ref(part), 0, "", context);
             out.push((name, json!([size(across)?, size(down)?])));
@@ -65,7 +68,7 @@ pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut
                     },
                 };
                 if twice.is_some() || open < 0 {
-                    return Err("it takes one width and one count".into());
+                    return Err(misplaced(word));
                 }
             }
             let or_auto = |given: Option<Json>| given.unwrap_or(json!("auto"));
@@ -74,7 +77,7 @@ pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut
             Ok(())
         }
         corner if CORNERS.contains(&corner) => {
-            let [x, y, ..] = four(value)?;
+            let [x, y] = two(value)?;
             out.push((corner, radii(&x, &y, context)?));
             Ok(())
         }
@@ -83,9 +86,12 @@ pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut
 }
 
 pub fn corners(value: &[Token], context: &Context) -> Outcome<Vec<Json>> {
-    let mut halves = value.splitn(2, |token| *token == Token::Delim('/'));
-    let across = four(trimmed(halves.next().unwrap_or(value)))?;
-    let down = halves.next().map(|half| four(trimmed(half))).transpose()?;
+    let halves = split(value, &Token::Delim('/'));
+    if let Some(more) = halves.get(2) {
+        return Err(misplaced(more));
+    }
+    let across = four(halves[0])?;
+    let down = halves.get(1).map(|half| four(half)).transpose()?;
     let down = down.unwrap_or_else(|| across.clone());
     let pairs = across.iter().zip(&down);
     pairs.map(|(x, y)| radii(x, y, context)).collect()
@@ -104,8 +110,7 @@ fn ends(name: &str) -> [&'static str; 2] {
 }
 
 fn line(name: &'static str, value: &[Token], context: &Context, out: &mut Props) -> Outcome {
-    let (mut width, mut style, mut colour) =
-        (json!(3), json!("none"), json!(colour::hex(context.colour)));
+    let (mut width, mut style, mut colour) = (None, None, None);
     for word in words(value) {
         let word = std::slice::from_ref(word);
         if let Ok(found) = keywords(
@@ -113,18 +118,25 @@ fn line(name: &'static str, value: &[Token], context: &Context, out: &mut Props)
             word,
             "none hidden solid dashed dotted double groove ridge inset outset auto",
         ) {
-            style = json!(found);
+            if found == "auto" && name != "outline" {
+                return Err(misplaced(word));
+            }
+            once(&mut style, json!(found), word)?;
         } else if let Ok(found) = length(word, 0, "thin medium thick", context) {
-            width = whole_dots(found);
+            once(&mut width, whole_dots(found), word)?;
         } else {
-            colour = paint_colour("border-color", word, context).map_err(|_| {
+            let found = paint_colour("border-color", word, context).map_err(|_| {
                 format!(
                     "{} is not a width, a style (solid, dashed, dotted, double) or a colour",
                     print(word)
                 )
             })?;
+            once(&mut colour, found, word)?;
         }
     }
+    let width = width.unwrap_or(json!(3));
+    let style = style.unwrap_or(json!("none"));
+    let colour = colour.unwrap_or(json!(colour::hex(context.colour)));
     if name == "border" {
         out.extend(border_image::PARTS.map(|part| (part, json!([]))));
     }

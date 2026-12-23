@@ -1,4 +1,4 @@
-use super::{Outcome, Props, expression};
+use super::{Outcome, Props, expression, misplaced};
 use crate::MAX_GRID_LINES;
 use crate::css::tokens::{Token, split, trimmed, words};
 use crate::css::value::{Context, Quantity, evaluate};
@@ -40,9 +40,17 @@ fn reset(out: &mut Props) {
     out.push(("grid-template-areas", json!([])));
 }
 
+fn halved(value: &[Token], most: usize) -> Outcome<Vec<&[Token]>> {
+    let parts = split(value, &Token::Delim('/'));
+    match parts.get(most) {
+        Some(part) => Err(misplaced(part)),
+        None => Ok(parts),
+    }
+}
+
 fn both(value: &[Token], context: &Context, out: &mut Props) -> Outcome {
     reset(out);
-    let halves = split(value, &Token::Delim('/'));
+    let halves = halved(value, 2)?;
     if value.iter().any(|token| matches!(token, Token::Text(_))) {
         return drawn(&halves, context, out);
     }
@@ -75,6 +83,7 @@ fn drawn(halves: &[&[Token]], context: &Context, out: &mut Props) -> Outcome {
                 sized = true;
                 rows.push(word.clone());
             }
+            word if sized => return Err(misplaced(std::slice::from_ref(word))),
             word => {
                 sized = true;
                 rows.push(word.clone());
@@ -142,6 +151,9 @@ fn whole(value: &[Token], context: &Context, out: &mut Props) -> Outcome {
 }
 
 fn areas(value: &[Token]) -> Outcome<Json> {
+    if super::is(value, "none") {
+        return Ok(json!([]));
+    }
     let words = words(value);
     within(words.len())?;
     let rows = words.into_iter().map(|row| match row {
@@ -150,7 +162,7 @@ fn areas(value: &[Token]) -> Outcome<Json> {
             within(cells.len())?;
             Ok(json!(cells))
         }
-        Token::Ident(none) if none == "none" => Ok(json!([])),
+        Token::Ident(none) if none == "none" => Err(misplaced(std::slice::from_ref(row))),
         _ => {
             Err("it takes one quoted row per line, for example \"head head\" \"side main\"".into())
         }
@@ -159,7 +171,7 @@ fn areas(value: &[Token]) -> Outcome<Json> {
 }
 
 fn span(names: [&'static str; 2], value: &[Token], out: &mut Props) -> Outcome {
-    let halves = split(value, &Token::Delim('/'));
+    let halves = halved(value, 2)?;
     let start = placement(halves[0])?;
     let end = match halves.get(1) {
         Some(end) => placement(end)?,
@@ -172,7 +184,7 @@ fn span(names: [&'static str; 2], value: &[Token], out: &mut Props) -> Outcome {
 }
 
 fn area(value: &[Token], out: &mut Props) -> Outcome {
-    let parts = split(value, &Token::Delim('/'));
+    let parts = halved(value, 4)?;
     let parts: Vec<Json> = parts.into_iter().map(placement).collect::<Outcome<_>>()?;
     let fill = |index: usize, from: usize| {
         let named = parts.get(from).filter(|part| part.is_string()).cloned();

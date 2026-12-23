@@ -1,6 +1,6 @@
 use super::arrangement::four;
 use super::background::{image, is_image};
-use super::{Outcome, Props, expression, is};
+use super::{MISSING, Outcome, Props, expression, is, misplaced, once};
 use crate::css::tokens::{Token, words};
 use crate::css::value::{Context, Quantity, evaluate};
 use serde_json::{Value as Json, json};
@@ -28,17 +28,20 @@ pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut
 }
 
 fn whole(value: &[Token], context: &Context, out: &mut Props) -> Outcome {
-    let mut found = json!([]);
+    let mut found = None;
     let mut repeat = Vec::new();
     let mut parts: [Vec<Token>; 3] = Default::default();
     let mut at = 0;
     for word in words(value) {
         let alone = std::slice::from_ref(word);
         match word {
-            Token::Delim('/') if at < 2 => at += 1,
-            Token::Url(_) => found = source(alone, context)?,
-            Token::Function(name, _) if is_image(name) => found = source(alone, context)?,
-            Token::Ident(none) if none == "none" => {}
+            Token::Delim('/') if at == 2 => return Err(misplaced(alone)),
+            Token::Delim('/') => at += 1,
+            Token::Url(_) => once(&mut found, source(alone, context)?, alone)?,
+            Token::Function(name, _) if is_image(name) => {
+                once(&mut found, source(alone, context)?, alone)?;
+            }
+            Token::Ident(none) if none == "none" => once(&mut found, json!([]), alone)?,
             Token::Ident(way) if WAYS.contains(&way.as_str()) => repeat.push(word.clone()),
             _ => {
                 parts[at].extend([Token::Space, word.clone()]);
@@ -46,6 +49,9 @@ fn whole(value: &[Token], context: &Context, out: &mut Props) -> Outcome {
         }
     }
     let [cut, width, outset] = &parts;
+    if at > 0 && (cut.is_empty() || parts[at].is_empty()) {
+        return Err(MISSING.into());
+    }
     let given = |value: &[Token], usual: Json, read: &dyn Fn(&[Token]) -> Outcome<Json>| {
         if value.is_empty() {
             Ok(usual)
@@ -59,7 +65,7 @@ fn whole(value: &[Token], context: &Context, out: &mut Props) -> Outcome {
         .collect();
     let usual = json!([[0, 100], [0, 100], [0, 100], [0, 100], false]);
     out.extend([
-        ("border-image-source", found),
+        ("border-image-source", found.unwrap_or(json!([]))),
         (
             "border-image-slice",
             given(cut, usual, &|value| slice(value, context))?,
@@ -94,6 +100,16 @@ fn source(value: &[Token], context: &Context) -> Outcome<Json> {
 fn slice(value: &[Token], context: &Context) -> Outcome<Json> {
     let fills = |token: &&Token| is(std::slice::from_ref(*token), "fill");
     let parts = words(value);
+    let filled = parts.iter().position(|token| fills(&token));
+    if let Some(at) = filled {
+        if parts.len() == 1 {
+            return Err(MISSING.into());
+        }
+        let rest = &parts[at + 1..];
+        if (at > 0 && !rest.is_empty()) || rest.iter().any(|token| fills(&token)) {
+            return Err(misplaced(std::slice::from_ref(parts[at])));
+        }
+    }
     let kept: Vec<Token> = (parts.iter().filter(|token| !fills(token)))
         .flat_map(|token| [Token::Space, (*token).clone()])
         .collect();
@@ -106,7 +122,7 @@ fn slice(value: &[Token], context: &Context) -> Outcome<Json> {
         .into_iter()
         .map(part)
         .collect::<Outcome<Vec<_>>>()?;
-    cut.push(json!(parts.iter().any(fills)));
+    cut.push(json!(filled.is_some()));
     Ok(json!(cut))
 }
 
@@ -140,6 +156,7 @@ fn ways(value: &[Token]) -> Outcome<Json> {
     match parts.as_slice() {
         [both] if known(both) => Ok(json!([both, both])),
         [across, down] if known(across) && known(down) => Ok(json!([across, down])),
+        [_, _, _, ..] => Err(misplaced(value)),
         _ => Err("use stretch, repeat, round or space".into()),
     }
 }

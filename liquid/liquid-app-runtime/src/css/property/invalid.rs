@@ -1,6 +1,7 @@
 use super::aliases::canonical;
 use super::names::{COLOURS, KEYWORDS, LENGTHS, NEGATIVE, NUMBERS, PERCENT};
 use super::shorthand::longhands;
+use super::{MISPLACED, MISSING, Props, declare_known};
 use crate::css::colour;
 use crate::css::tokens::{Token, trimmed};
 use crate::css::value::Context;
@@ -158,17 +159,6 @@ const WORDED: &[(&str, &str)] = &[
     ("tab-size", ""),
 ];
 
-const RIVALS: &[&str] = &[
-    "lining-nums oldstyle-nums",
-    "proportional-nums tabular-nums",
-    "diagonal-fractions stacked-fractions",
-    "common-ligatures no-common-ligatures",
-    "discretionary-ligatures no-discretionary-ligatures",
-    "historical-ligatures no-historical-ligatures",
-    "contextual no-contextual",
-    "full-width proportional-width",
-];
-
 const UNITED: &str = "margin padding inset gap border-radius border-top-left-radius border-top-right-radius border-bottom-right-radius border-bottom-left-radius border-spacing border-width border border-top border-right border-bottom border-left outline font-size margin-inline margin-block padding-inline padding-block inset-inline inset-block border-inline border-block border-inline-width border-block-width transform-origin perspective-origin object-position background-position background-size box-shadow text-shadow background mask";
 const WHOLE: [&str; 6] = [
     "z-index",
@@ -196,13 +186,10 @@ pub fn is_invalid(name: &str, value: &[Token]) -> bool {
         return false;
     }
     if name.starts_with("font-variant") {
-        let is_of =
-            |token: &Token, group: &str| matches!(token, Token::Ident(word) if among(group, word));
-        let rival = |group: &&str| value.iter().filter(|token| is_of(token, group)).count() > 1;
-        return RIVALS.iter().any(rival);
+        return is_misread(name, value);
     }
     if let Some((_, allowed)) = KEYWORDS.iter().find(|(known, _)| *known == name) {
-        return is_no_keyword(name, value, allowed);
+        return is_no_keyword(name, value, allowed) || is_misread(name, value);
     }
     if is_loose {
         return false;
@@ -225,13 +212,19 @@ pub fn is_invalid(name: &str, value: &[Token]) -> bool {
         return true;
     }
     let padded = name.starts_with("padding");
-    among(UNITED, name)
+    let united = among(UNITED, name)
         && value.iter().any(|token| match token {
             Token::Number(number) => *number != 0.0,
             Token::Ident(_) => padded,
             Token::Dimension(length, _) | Token::Percent(length) => padded && *length < 0.0,
             _ => false,
-        })
+        });
+    united || is_misread(name, value)
+}
+
+fn is_misread(name: &str, value: &[Token]) -> bool {
+    let read = declare_known(name, value, &Context::default(), &mut Props::new());
+    read.is_err_and(|message| message.ends_with(MISPLACED) || message.ends_with(MISSING))
 }
 
 fn is_known(name: &str) -> bool {

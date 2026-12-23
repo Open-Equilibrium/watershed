@@ -1,5 +1,8 @@
 use super::names::KEYWORDS;
-use super::{Outcome, Props, bounded, choice, declare_known, expression, is, keywords};
+use super::{
+    MISSING, Outcome, Props, apart, bounded, choice, declare_known, expression, is, keywords,
+    misplaced, once,
+};
 use crate::css::font_face::{lean, stretch};
 use crate::css::tokens::{Token, print, split, words};
 use crate::css::value::{Context, Quantity, evaluate};
@@ -11,7 +14,7 @@ pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut
         "text-decoration" => return decoration(value, context, out),
         "list-style" => return list_style(value, context, out),
         "font-variant" => return variant(value, context, out),
-        "font-family" => families(value),
+        "font-family" => families(value)?,
         "font-size" => {
             let (size, kind) = font_size(value, context)?;
             out.push(("font-size-kind", kind));
@@ -34,17 +37,24 @@ pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut
     Ok(())
 }
 
-fn families(value: &[Token]) -> Json {
+fn families(value: &[Token]) -> Outcome<Json> {
     let families = split(value, &Token::Comma).into_iter();
-    let families = families.map(|family| match family {
-        [Token::Text(family)] => family.clone(),
-        words => print(words),
+    let families = families.map(|family| {
+        let is_foreign = |word: &&Token| !matches!(word, Token::Ident(_) | Token::Space);
+        match (family, family.iter().find(is_foreign)) {
+            ([Token::Text(family)], _) => Ok(family.clone()),
+            ([], _) => Err(MISSING.into()),
+            (words, None) => Ok(print(words)),
+            (_, Some(word)) => Err(misplaced(std::slice::from_ref(word))),
+        }
     });
-    json!(families.collect::<Vec<_>>())
+    Ok(json!(families.collect::<Outcome<Vec<_>>>()?))
 }
 
 fn synthesis(value: &[Token], out: &mut Props) -> Outcome {
-    let words: Vec<String> = words(value).iter().map(ToString::to_string).collect();
+    let given = words(value);
+    apart(&given)?;
+    let words: Vec<String> = given.iter().map(ToString::to_string).collect();
     let known = ["weight", "style", "small-caps", "position"];
     if words != ["none"] && !words.iter().all(|word| known.contains(&word.as_str())) {
         return Err("use none, or weight, style and small-caps".into());
@@ -130,18 +140,18 @@ fn decoration(value: &[Token], context: &Context, out: &mut Props) -> Outcome {
     const LINE: &str = "text-decoration-line";
     let allowed = KEYWORDS.iter().find(|(name, _)| *name == LINE);
     let allowed = allowed.map_or("", |entry| entry.1);
-    let mut lines = Vec::new();
-    for word in words(value) {
-        let word = std::slice::from_ref(word);
-        if let Ok(line) = keywords(LINE, word, allowed) {
-            lines.push(line);
-        } else if declare_known("text-decoration-style", word, context, out).is_err()
-            && declare_known("text-decoration-thickness", word, context, out).is_err()
-        {
-            declare_known("text-decoration-color", word, context, out)?;
-        }
-    }
-    out.push((LINE, json!(lines.join(" "))));
+    let is_line = |word: &&Token| keywords(LINE, std::slice::from_ref(*word), allowed).is_ok();
+    let (lines, rest): (Vec<_>, Vec<_>) = words(value).into_iter().partition(is_line);
+    apart(&lines)?;
+    let rest: Vec<Token> = rest.into_iter().cloned().collect();
+    let names = [
+        "text-decoration-style",
+        "text-decoration-thickness",
+        "text-decoration-color",
+    ];
+    each(&rest, &names, context, out)?;
+    let lines: Vec<String> = lines.into_iter().map(ToString::to_string).collect();
+    out.push((LINE, json!(lines.join(" ").to_ascii_lowercase())));
     Ok(())
 }
 
@@ -150,15 +160,22 @@ fn list_style(value: &[Token], context: &Context, out: &mut Props) -> Outcome {
         return Err("use list-style: none and give li::before a background-image".into());
     }
     let is_none = |word: &&Token| is(std::slice::from_ref(*word), "none");
-    let (mut ordered, rest): (Vec<_>, Vec<_>) = words(value).into_iter().partition(is_none);
-    ordered.extend(rest);
-    let ordered: Vec<Token> = ordered.into_iter().cloned().collect();
+    let (nones, rest): (Vec<_>, Vec<_>) = words(value).into_iter().partition(is_none);
+    let rest: Vec<Token> = rest.into_iter().cloned().collect();
     each(
-        &ordered,
+        &rest,
         &["list-style-type", "list-style-position"],
         context,
         out,
-    )
+    )?;
+    let typed = out.iter().any(|(name, _)| *name == "list-style-type");
+    if let Some(one) = nones.get(if typed { 1 } else { 2 }) {
+        return Err(misplaced(std::slice::from_ref(*one)));
+    }
+    if !typed && !nones.is_empty() {
+        out.push(("list-style-type", json!("none")));
+    }
+    Ok(())
 }
 
 fn variant(value: &[Token], context: &Context, out: &mut Props) -> Outcome {
@@ -179,7 +196,11 @@ fn variant(value: &[Token], context: &Context, out: &mut Props) -> Outcome {
         let at = PARTS.iter().position(fits);
         let at = at.ok_or_else(|| format!("{word} is not a variant Liquid knows"))?;
         lists[at].push(word.to_string());
+        if at == 0 && lists[0].len() > 1 {
+            return Err(misplaced(alone));
+        }
     }
+    apart(&words(value))?;
     for (name, words) in PARTS.into_iter().zip(lists) {
         if !words.is_empty() {
             out.push((name, json!(words.join(" "))));
@@ -188,40 +209,49 @@ fn variant(value: &[Token], context: &Context, out: &mut Props) -> Outcome {
     Ok(())
 }
 
-fn each(value: &[Token], names: &[&str], context: &Context, out: &mut Props) -> Outcome {
+pub fn each(value: &[Token], names: &[&str], context: &Context, out: &mut Props) -> Outcome {
+    let mut open: Vec<&str> = names.to_vec();
     for word in words(value) {
         let word = std::slice::from_ref(word);
-        let mut found = Err(String::new());
-        for name in names {
-            found = declare_known(name, word, context, out);
-            if found.is_ok() {
-                break;
-            }
-        }
-        found?;
+        let read = |name: &&str| declare_known(name, word, context, &mut Props::new());
+        let Some(at) = open.iter().position(|name| read(name).is_ok()) else {
+            let problems: Option<Vec<String>> = names.iter().map(|name| read(name).err()).collect();
+            let problem = problems.and_then(|mut all| all.pop());
+            return Err(problem.unwrap_or_else(|| misplaced(word)));
+        };
+        declare_known(open.remove(at), word, context, out)?;
     }
     Ok(())
 }
 
 fn white_space(value: &[Token], out: &mut Props) -> Outcome {
-    let (mut collapse, mut wrap) = ("collapse", "wrap");
+    let (mut collapse, mut wrap) = (None, None);
     for word in words(value) {
-        let word = word.to_string();
-        (collapse, wrap) = match word.as_str() {
-            "normal" => ("collapse", "wrap"),
-            "nowrap" => (collapse, "nowrap"),
-            "pre" => ("preserve", "nowrap"),
-            "pre-wrap" => ("preserve", "wrap"),
-            "pre-line" => ("preserve-breaks", "wrap"),
-            "wrap" => (collapse, "wrap"),
-            "collapse" => ("collapse", wrap),
-            "preserve" => ("preserve", wrap),
-            "preserve-breaks" => ("preserve-breaks", wrap),
+        let alone = std::slice::from_ref(word);
+        let (kept, broken) = match word.to_string().as_str() {
+            "normal" => (Some("collapse"), Some("wrap")),
+            "pre" => (Some("preserve"), Some("nowrap")),
+            "pre-wrap" => (Some("preserve"), Some("wrap")),
+            "pre-line" => (Some("preserve-breaks"), Some("wrap")),
+            "nowrap" => (None, Some("nowrap")),
+            "wrap" => (None, Some("wrap")),
+            "collapse" => (Some("collapse"), None),
+            "preserve" => (Some("preserve"), None),
+            "preserve-breaks" => (Some("preserve-breaks"), None),
             _ => return Err("use normal, nowrap, pre, pre-wrap or pre-line".into()),
         };
+        if let Some(kept) = kept {
+            once(&mut collapse, kept, alone)?;
+        }
+        if let Some(broken) = broken {
+            once(&mut wrap, broken, alone)?;
+        }
     }
-    out.push(("white-space-collapse", json!(collapse)));
-    out.push(("text-wrap-mode", json!(wrap)));
+    out.push((
+        "white-space-collapse",
+        json!(collapse.unwrap_or("collapse")),
+    ));
+    out.push(("text-wrap-mode", json!(wrap.unwrap_or("wrap"))));
     Ok(())
 }
 
@@ -284,21 +314,26 @@ fn font(value: &[Token], context: &Context, out: &mut Props) -> Outcome {
         })
         .ok_or_else(bad)?;
     let mut props = Props::new();
-    for word in &tokens[..at] {
-        let word = std::slice::from_ref(*word);
-        let named = matches!(word, [Token::Ident(_)]);
-        let normal = is(word, "normal");
-        if !normal
-            && declare_known("font-style", word, context, &mut props).is_err()
-            && declare_known("font-weight", word, context, &mut props).is_err()
-            && declare_known("font-variant-caps", word, context, &mut props).is_err()
-        {
-            match named {
-                true => declare_known("font-stretch", word, context, &mut props)?,
-                false => return Err(bad()),
-            }
-        }
+    let head: Vec<Token> = tokens[..at].iter().map(|word| (*word).clone()).collect();
+    let is_normal = |word: &&Token| is(std::slice::from_ref(*word), "normal");
+    let kept = head.iter().filter(|word| !is_normal(word));
+    let kept: Vec<Token> = kept.flat_map(|word| [word.clone(), Token::Space]).collect();
+    if let Some(word) = head.get(4) {
+        return Err(misplaced(std::slice::from_ref(word)));
     }
+    if head
+        .iter()
+        .any(|word| !matches!(word, Token::Ident(_) | Token::Number(_)))
+    {
+        return Err(bad());
+    }
+    let names = [
+        "font-style",
+        "font-weight",
+        "font-variant-caps",
+        "font-stretch",
+    ];
+    each(&kept, &names, context, &mut props)?;
     let size = std::slice::from_ref(tokens[at]);
     declare_known("font-size", size, context, &mut props)?;
     let mut rest = at + 1;

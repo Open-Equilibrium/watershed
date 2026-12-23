@@ -38,6 +38,38 @@ pub use shorthand::{is_shorthand, longhands};
 pub type Props = Vec<(&'static str, Json)>;
 type Outcome<T = ()> = Result<T, String>;
 
+const MISPLACED: &str = "does not belong there";
+const MISSING: &str = "needs more values";
+
+fn misplaced(what: &[Token]) -> String {
+    format!("{} {MISPLACED}", print(what))
+}
+
+fn once<T>(slot: &mut Option<T>, value: T, word: &[Token]) -> Outcome {
+    match slot.replace(value) {
+        Some(_) => Err(misplaced(word)),
+        None => Ok(()),
+    }
+}
+
+fn at_most(value: &[Token], most: usize) -> Outcome {
+    match words(value).get(most) {
+        Some(word) => Err(misplaced(std::slice::from_ref(*word))),
+        None => Ok(()),
+    }
+}
+
+fn arguments<'t>(args: &'t [Token], most: usize) -> Outcome<Vec<&'t [Token]>> {
+    let parts: Vec<&[Token]> = split(args, &Token::Comma);
+    for part in parts.iter().take(most) {
+        at_most(part, 1)?;
+    }
+    match parts.get(most) {
+        Some(part) => Err(misplaced(part)),
+        None => Ok(parts),
+    }
+}
+
 pub fn declare(name: &str, value: &[Token], context: &Context, out: &mut Props) -> Outcome {
     let value = trimmed(value);
     if value.is_empty() {
@@ -166,6 +198,34 @@ fn scrollbar(name: &'static str, value: &[Token], context: &Context, out: &mut P
     Ok(())
 }
 
+const RIVALS: &[&str] = &[
+    "row column",
+    "lining-nums oldstyle-nums",
+    "proportional-nums tabular-nums",
+    "diagonal-fractions stacked-fractions",
+    "common-ligatures no-common-ligatures",
+    "discretionary-ligatures no-discretionary-ligatures",
+    "historical-ligatures no-historical-ligatures",
+    "contextual no-contextual",
+    "full-width proportional-width",
+];
+
+fn apart(list: &[&Token]) -> Outcome {
+    let is_alone =
+        |token: &Token| matches!(token, Token::Ident(word) if word == "none" || word == "normal");
+    let is_among = |token: &Token, group: &str| matches!(token, Token::Ident(word) if group.split(' ').any(|known| known == word));
+    let rivals = |one: &Token, two: &Token| {
+        let both = |group: &&str| is_among(one, group) && is_among(two, group);
+        one == two || is_alone(one) || is_alone(two) || RIVALS.iter().any(both)
+    };
+    for (index, word) in list.iter().enumerate() {
+        if list[..index].iter().any(|before| rivals(before, word)) {
+            return Err(misplaced(std::slice::from_ref(*word)));
+        }
+    }
+    Ok(())
+}
+
 fn keywords(name: &str, value: &[Token], allowed: &str) -> Outcome<String> {
     let given = print(value).to_ascii_lowercase();
     let several = matches!(
@@ -177,10 +237,16 @@ fn keywords(name: &str, value: &[Token], allowed: &str) -> Outcome<String> {
             | "font-variant-east-asian"
             | "color-scheme"
     );
+    let aligned = name.starts_with("align") || name.starts_with("justify");
     let given = match given.strip_prefix("safe ").or(given.strip_prefix("first ")) {
-        Some(rest) if name.contains("align") || name.contains("justify") => rest.to_owned(),
+        Some(rest) if aligned => rest.to_owned(),
         _ => given,
     };
+    if several {
+        apart(&words(value))?;
+    } else if !matches!(name, "display" | "text-align") {
+        at_most(value, if aligned { 2 } else { 1 })?;
+    }
     let fits = |word: &str| allowed.split(' ').any(|known| known == word);
     let fine = if several {
         given.split(' ').all(fits)

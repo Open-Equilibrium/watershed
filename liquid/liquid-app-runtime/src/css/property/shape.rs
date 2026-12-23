@@ -1,6 +1,6 @@
 use super::names::{NEGATIVE, PERCENT};
-use super::{Outcome, Props, expression, is, length, longhands};
-use crate::css::tokens::{Token, words};
+use super::{MISSING, Outcome, Props, apart, expression, is, length, longhands, misplaced};
+use crate::css::tokens::{Token, trimmed, words};
 use crate::css::value::{Context, Quantity, evaluate};
 use serde_json::{Value as Json, json};
 
@@ -8,7 +8,9 @@ const STACKS: &str = "opacity transform translate rotate scale filter backdrop-f
 const HOLDS: &str = "transform translate rotate scale filter backdrop-filter perspective contain";
 
 fn list(value: &[Token], allowed: &str) -> Outcome<Vec<String>> {
-    let given: Vec<String> = words(value).iter().map(ToString::to_string).collect();
+    let given = words(value);
+    apart(&given)?;
+    let given: Vec<String> = given.iter().map(ToString::to_string).collect();
     match given
         .iter()
         .all(|word| allowed.split(' ').any(|known| known == word))
@@ -22,7 +24,10 @@ fn names(value: &[Token]) -> Outcome<Json> {
     let mut names = Vec::new();
     for word in words(value) {
         match word {
-            Token::Ident(none) if none == "none" => {}
+            Token::Ident(none) if none == "none" => match value {
+                [_] => {}
+                _ => return Err(misplaced(std::slice::from_ref(word))),
+            },
             Token::Ident(name) => names.push(name.clone()),
             _ => return Err("it takes names".into()),
         }
@@ -43,12 +48,30 @@ fn will_change(value: &[Token]) -> Json {
     json!([among(STACKS), among(HOLDS)])
 }
 
+fn container(value: &[Token]) -> Outcome<Vec<String>> {
+    if value.is_empty() {
+        return Err(MISSING.into());
+    }
+    if value.contains(&Token::Delim('/')) {
+        return Err(misplaced(value));
+    }
+    let kinds = list(value, "normal size inline-size scroll-state")?;
+    let sizes = kinds.iter().filter(|kind| kind.ends_with("size"));
+    match sizes.count() {
+        0 | 1 => Ok(kinds),
+        _ => Err(misplaced(value)),
+    }
+}
+
 fn contain(value: &[Token]) -> Outcome<Json> {
     let mut found = list(
         value,
         "none strict content size inline-size layout style paint",
     )?;
     let whole = |name: &str| found.iter().any(|word| word == name);
+    if found.len() > 1 && (whole("strict") || whole("content")) {
+        return Err(misplaced(value));
+    }
     if whole("strict") {
         found = ["size", "layout", "paint"].map(str::to_owned).to_vec();
     } else if whole("content") {
@@ -63,17 +86,18 @@ pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut
         "container" => {
             let at = value.iter().position(|token| *token == Token::Delim('/'));
             let (first, kind) = value.split_at(at.unwrap_or(value.len()));
-            out.push(("container-name", names(first)?));
-            let kind = kind.get(1..).unwrap_or_default();
-            let kind = match kind.is_empty() {
-                true => Vec::new(),
-                false => list(kind, "normal size inline-size")?,
-            };
-            out.push(("container-type", json!(kind)));
+            out.push(("container-name", names(trimmed(first))?));
+            out.push((
+                "container-type",
+                json!(match kind.get(1..) {
+                    None => Vec::new(),
+                    Some(kind) => container(trimmed(kind))?,
+                }),
+            ));
             return Ok(());
         }
         "container-name" => names(value)?,
-        "container-type" => json!(list(value, "normal size inline-size scroll-state")?),
+        "container-type" => json!(container(value)?),
         "will-change" => will_change(value),
         "contain" => contain(value)?,
         "content-visibility" => match value {

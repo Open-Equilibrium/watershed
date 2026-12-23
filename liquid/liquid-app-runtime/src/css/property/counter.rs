@@ -1,4 +1,4 @@
-use super::{Outcome, Props, bounded};
+use super::{Outcome, Props, bounded, misplaced};
 use crate::css::tokens::{Token, split, trimmed, words};
 use crate::css::value::{Context, Quantity, evaluate};
 use serde_json::{Value as Json, json};
@@ -18,11 +18,18 @@ pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut
 
 fn counts(value: &[Token], usual: f64, context: &Context) -> Outcome<Json> {
     let mut list: Vec<(String, f64)> = Vec::new();
+    let mut open = false;
     for word in words(value) {
         match word {
-            Token::Ident(none) if none == "none" => {}
-            Token::Ident(name) => list.push((name.clone(), usual)),
+            Token::Ident(none) if none == "none" => alone(word, value)?,
+            Token::Ident(name) => {
+                list.push((name.clone(), usual));
+                open = true;
+            }
             word => {
+                if !list.is_empty() && !std::mem::take(&mut open) {
+                    return Err(misplaced(std::slice::from_ref(word)));
+                }
                 let amount = evaluate(std::slice::from_ref(word), context);
                 let (Ok(Quantity::Number(amount)), Some(last)) = (amount, list.last_mut()) else {
                     return Err("it takes names with whole numbers, for example item 1".into());
@@ -35,13 +42,24 @@ fn counts(value: &[Token], usual: f64, context: &Context) -> Outcome<Json> {
     Ok(json!(bounded(list.collect())?))
 }
 
+fn alone(word: &Token, value: &[Token]) -> Outcome {
+    match value.len() {
+        1 => Ok(()),
+        _ => Err(misplaced(std::slice::from_ref(word))),
+    }
+}
+
 fn quotes(value: &[Token]) -> Outcome<Json> {
     let mut marks = Vec::new();
     for word in words(value) {
         match word {
             Token::Text(text) => marks.push(text.clone()),
-            Token::Ident(auto) if auto == "auto" => return Ok(json!("auto")),
-            Token::Ident(none) if none == "none" => return Ok(json!([])),
+            Token::Ident(auto) if auto == "auto" => {
+                return alone(word, value).map(|()| json!("auto"));
+            }
+            Token::Ident(none) if none == "none" => {
+                return alone(word, value).map(|()| json!([]));
+            }
             _ => return Err("it takes pairs of quoted marks, for example \"«\" \"»\"".into()),
         }
     }
@@ -53,6 +71,9 @@ fn quotes(value: &[Token]) -> Outcome<Json> {
 
 fn counter(args: &[Token], nested: bool) -> Outcome<Json> {
     let parts = split(args, &Token::Comma);
+    if let Some(part) = parts.get(if nested { 3 } else { 2 }) {
+        return Err(misplaced(part));
+    }
     let [Token::Ident(name)] = parts[0] else {
         return Err("counter() needs a name such as counter(item)".into());
     };
@@ -73,10 +94,16 @@ fn counter(args: &[Token], nested: bool) -> Outcome<Json> {
 
 fn content(value: &[Token]) -> Outcome<Json> {
     let mut parts = Vec::new();
-    for word in words(split(value, &Token::Delim('/'))[0]) {
+    let halves = split(value, &Token::Delim('/'));
+    if let Some(part) = halves.get(2) {
+        return Err(misplaced(part));
+    }
+    for word in words(halves[0]) {
         parts.push(match word {
             Token::Text(text) => json!(text),
-            Token::Ident(none) if none == "none" || none == "normal" => return Ok(Json::Null),
+            Token::Ident(none) if none == "none" || none == "normal" => {
+                return alone(word, value).map(|()| Json::Null);
+            }
             Token::Ident(quote)
                 if matches!(
                     quote.as_str(),

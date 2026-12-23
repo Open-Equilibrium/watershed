@@ -1,6 +1,8 @@
 use super::gradient::gradient;
-use super::position::position;
-use super::{Outcome, Props, choice, expression, is, layers, reference};
+use super::position::placed;
+use super::{
+    MISSING, Outcome, Props, at_most, choice, expression, is, layers, misplaced, once, reference,
+};
 use crate::css::assets;
 use crate::css::colour::{self, hex};
 use crate::css::tokens::{Token, print, split, words};
@@ -27,7 +29,7 @@ pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut
             json!(found)
         }
         "size" => json!(layers(value, |layer| size(layer, context))?),
-        "position" => json!(layers(value, |layer| position(layer, context))?),
+        "position" => json!(layers(value, |layer| placed(layer, context))?),
         "position-x" | "position-y" => {
             let both = if mask {
                 "mask-position"
@@ -42,7 +44,7 @@ pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut
                     0 => both.push(Token::Ident(side.into())),
                     _ => both.insert(0, Token::Ident(side.into())),
                 }
-                Ok(position(&both, context)?[at].clone())
+                Ok(placed(&both, context)?[at].clone())
             };
             out.push((both, json!({"axis": at, "all": layers(value, read)?})));
             return Ok(());
@@ -78,7 +80,7 @@ fn composite(value: &[Token]) -> Outcome<Json> {
 
 #[derive(Default)]
 struct Layer {
-    image: Json,
+    image: Option<Json>,
     size: Vec<Token>,
     place: Vec<Token>,
     repeat: Vec<Token>,
@@ -95,27 +97,14 @@ pub fn is_image(name: &str) -> bool {
 
 fn layer(part: &[Token], mask: bool, context: &Context) -> Outcome<Layer> {
     let mut layer = Layer::default();
-    let mut after_slash = false;
+    let (mut before, mut sized) = ("", false);
     for word in words(part) {
         let alone = std::slice::from_ref(word);
-        match word {
-            Token::Delim('/') => after_slash = true,
-            Token::Url(_) => layer.image = pictured(alone, mask, context)?,
-            Token::Function(name, _) if is_image(name) || name == "-liquid-icon" => {
-                layer.image = image(alone, context)?
-            }
+        let kind = match word {
+            Token::Delim('/') => "slash",
+            Token::Ident(name) if matches!(name.as_str(), "cover" | "contain" | "auto") => "size",
             Token::Ident(name) if name.contains("repeat") || name == "round" || name == "space" => {
-                layer.repeat.push(word.clone())
-            }
-            Token::Ident(name) if name.ends_with("-box") => layer.boxes.push(name.clone()),
-            Token::Ident(name) if name == "no-clip" && mask => layer.boxes.push(name.clone()),
-            Token::Ident(name) if name == "text" && !mask => layer.boxes.push(name.clone()),
-            Token::Ident(name) if name == "none" => {}
-            Token::Ident(name) if matches!(name.as_str(), "scroll" | "local" | "fixed") => {
-                layer.attachment = Some(name.clone())
-            }
-            Token::Ident(name) if matches!(name.as_str(), "cover" | "contain" | "auto") => {
-                layer.size.push(word.clone())
+                "repeat"
             }
             Token::Ident(name)
                 if matches!(
@@ -123,23 +112,60 @@ fn layer(part: &[Token], mask: bool, context: &Context) -> Outcome<Layer> {
                     "left" | "right" | "top" | "bottom" | "center"
                 ) =>
             {
-                layer.place.push(word.clone())
+                "place"
+            }
+            _ if evaluate(alone, context).is_err() => "",
+            _ if matches!(before, "slash" | "size") => "size",
+            _ => "place",
+        };
+        let fits = match kind {
+            "slash" => before == "place" && !std::mem::replace(&mut sized, true),
+            "size" => matches!(before, "slash" | "size"),
+            "place" => layer.place.is_empty() || before == kind,
+            "repeat" => layer.repeat.is_empty() || before == kind,
+            _ => before != "slash",
+        };
+        if !fits {
+            return Err(misplaced(alone));
+        }
+        before = kind;
+        match word {
+            _ if kind == "slash" => {}
+            _ if kind == "size" => layer.size.push(word.clone()),
+            _ if kind == "place" => layer.place.push(word.clone()),
+            _ if kind == "repeat" => layer.repeat.push(word.clone()),
+            Token::Url(_) => once(&mut layer.image, pictured(alone, mask, context)?, alone)?,
+            Token::Function(name, _) if is_image(name) || name == "-liquid-icon" => {
+                once(&mut layer.image, image(alone, context)?, alone)?;
+            }
+            Token::Ident(name)
+                if name.ends_with("-box")
+                    || (name == "no-clip" && mask)
+                    || (name == "text" && !mask) =>
+            {
+                if layer.boxes.len() == 2 {
+                    return Err(misplaced(alone));
+                }
+                layer.boxes.push(name.clone());
+            }
+            Token::Ident(name) if name == "none" => once(&mut layer.image, Json::Null, alone)?,
+            Token::Ident(name) if matches!(name.as_str(), "scroll" | "local" | "fixed") => {
+                once(&mut layer.attachment, name.clone(), alone)?;
             }
             Token::Ident(name)
                 if mask && matches!(name.as_str(), "alpha" | "luminance" | "match-source") =>
             {
-                layer.mode = Some(name.clone())
+                once(&mut layer.mode, name.clone(), alone)?;
             }
             Token::Ident(_) if mask && composite(alone).is_ok() => {
-                layer.composite = Some(composite(alone)?)
+                once(&mut layer.composite, composite(alone)?, alone)?;
             }
-            _ if evaluate(alone, context).is_ok() => match after_slash {
-                true => layer.size.push(word.clone()),
-                false => layer.place.push(word.clone()),
-            },
             _ if mask => return Err(format!("{word} does not belong in a mask")),
-            _ => layer.colour = Some(hex(colour::parse(word, context)?)),
+            _ => once(&mut layer.colour, hex(colour::parse(word, context)?), alone)?,
         }
+    }
+    if before == "slash" {
+        return Err(MISSING.into());
     }
     Ok(layer)
 }
@@ -167,11 +193,9 @@ fn whole(mask: bool, value: &[Token], context: &Context, out: &mut Props) -> Out
             "no-clip"
         };
         let row = [
-            layer.image.clone(),
+            layer.image.clone().unwrap_or(Json::Null),
             given(&layer.size, json!("auto"), &|value| size(value, context))?,
-            given(&layer.place, json!([0, 0]), &|value| {
-                position(value, context)
-            })?,
+            given(&layer.place, json!([0, 0]), &|value| placed(value, context))?,
             given(&layer.repeat, json!(["repeat", "repeat"]), &repeat)?,
             json!(clip.map_or(open, String::as_str)),
             json!(origin.map_or(usual, String::as_str)),
@@ -221,6 +245,7 @@ fn whole(mask: bool, value: &[Token], context: &Context, out: &mut Props) -> Out
 
 fn repeat(value: &[Token]) -> Outcome<Json> {
     const WAYS: [&str; 4] = ["repeat", "no-repeat", "round", "space"];
+    at_most(value, 2)?;
     let parts: Vec<String> = words(value).into_iter().map(Token::to_string).collect();
     let parts: Vec<&str> = parts.iter().map(String::as_str).collect();
     let pair = match parts.as_slice() {
@@ -237,7 +262,12 @@ fn size(value: &[Token], context: &Context) -> Outcome<Json> {
     if is(value, "cover") || is(value, "contain") || is(value, "auto") {
         return Ok(json!(print(value)));
     }
+    at_most(value, 2)?;
     let parts = words(value);
+    let is_foreign = |word: &&&Token| matches!(word, Token::Ident(word) if word != "auto");
+    if let Some(word) = parts.iter().find(is_foreign) {
+        return Err(misplaced(std::slice::from_ref(*word)));
+    }
     let side = |token: Option<&&Token>| match token {
         None => Ok(json!("auto")),
         Some(Token::Ident(auto)) if auto == "auto" => Ok(json!("auto")),
@@ -275,15 +305,21 @@ fn set(args: &[Token], context: &Context) -> Outcome<Json> {
     let mut best: Option<(f64, Json)> = None;
     for part in split(args, &Token::Comma) {
         let parts = words(part);
-        let mut scale = 1.0;
+        let mut scale = None;
         for word in parts.iter().skip(1) {
+            let alone = std::slice::from_ref(*word);
             match word {
-                Token::Dimension(number, unit) if unit == "x" || unit == "dppx" => scale = *number,
-                Token::Dimension(number, unit) if unit == "dpi" => scale = number / 96.0,
+                Token::Dimension(number, unit) if unit == "x" || unit == "dppx" => {
+                    once(&mut scale, *number, alone)?;
+                }
+                Token::Dimension(number, unit) if unit == "dpi" => {
+                    once(&mut scale, number / 96.0, alone)?;
+                }
                 Token::Function(kind, _) if kind == "type" => {}
                 _ => return Err("image-set() takes images with 1x or 2x".into()),
             }
         }
+        let scale = scale.unwrap_or(1.0);
         let first = match parts.first() {
             Some(Token::Text(url)) => Token::Url(url.clone()),
             Some(first) => (*first).clone(),

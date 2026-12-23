@@ -1,4 +1,4 @@
-use super::arrangement::four;
+use super::arrangement::{four, two};
 use super::names::SIDES;
 use super::{Outcome, Props, declare_known};
 use crate::css::tokens::{Token, words};
@@ -48,13 +48,16 @@ pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut
             out.push((name, json!(format!("{block} {inline}"))));
         }
         _ => {
-            let (sides, prefix) = match (name.strip_suffix("-inline"), name.strip_suffix("-block"))
-            {
-                (Some(prefix), _) => (&["left", "right"][..], prefix),
-                (_, Some(prefix)) => (&["top", "bottom"][..], prefix),
-                _ => (&SIDES[..], name),
+            let pair = |prefix, sides: [&'static str; 2]| {
+                Ok::<_, String>((prefix, sides.to_vec(), two(value)?.to_vec()))
             };
-            for (side, part) in sides.iter().zip(four(value)?) {
+            let (prefix, sides, parts) =
+                match (name.strip_suffix("-inline"), name.strip_suffix("-block")) {
+                    (Some(prefix), _) => pair(prefix, ["left", "right"])?,
+                    (_, Some(prefix)) => pair(prefix, ["top", "bottom"])?,
+                    _ => (name, SIDES.to_vec(), four(value)?.to_vec()),
+                };
+            for (side, part) in sides.into_iter().zip(parts) {
                 declare_known(&format!("{prefix}-{side}"), &part, context, out)?;
             }
         }
