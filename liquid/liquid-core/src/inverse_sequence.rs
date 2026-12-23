@@ -5,8 +5,9 @@ use automerge::marks::{ExpandMark, Mark};
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ChangeHash, ObjId, ObjType, ReadDoc, ScalarValue, ValueRef};
 
+use crate::chart::READERS;
 use crate::copies::{Copies, Held, Made, Open, Units, Was, fields, was};
-use crate::{Error, section};
+use crate::{Error, model, section};
 
 fn by_name(marks: &[Mark]) -> BTreeMap<&str, Vec<&Mark>> {
     let mut named: BTreeMap<&str, Vec<&Mark>> = BTreeMap::new();
@@ -697,8 +698,14 @@ pub(crate) fn put(
     match value {
         Held::Scalar(value) => doc.put(map, key, value)?,
         Held::Object(kind, from) => {
+            let known = model::child(doc, map, key).filter(|_| kind == ObjType::Map);
+            let mut readers = known.map_or_else(Vec::new, |known| doc.keys(known).collect());
+            readers.retain(|key| key.starts_with(READERS));
             let made = doc.put_object(map, key, kind)?;
             revive(doc, (kind, &from), heads, &made, copies)?;
+            for reader in readers {
+                doc.put(&made, reader, "")?;
+            }
             copies.0.push((from, made));
         }
     }

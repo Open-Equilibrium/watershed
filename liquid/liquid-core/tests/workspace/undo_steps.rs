@@ -1281,3 +1281,36 @@ fn a_table_knows_a_view_that_waited_once_a_version_brings_its_app_back() {
     assert_eq!(views_on(&mut w, &plan), 1);
     assert_eq!(w.table_views(&habits).unwrap().len(), 1);
 }
+
+#[test]
+fn a_value_shows_a_chart_that_was_taken_back_twice_and_returns() {
+    let (mut w, area, trip) = private_page("Trip");
+    let costs = table_in_area(&mut w, &area, "Costs");
+    row(&mut w, &costs);
+    let from = ChartSource::Table(costs);
+    let chart = chart(&mut w, &trip, from, ChartValue::Count);
+    let set = w.history(None, 1).unwrap()[0].id.clone();
+    let source = w.undo(&owner()).unwrap().unwrap().action;
+    let gone = w.undo(&owner()).unwrap().unwrap().action;
+    w.revert(&owner(), &[source]).unwrap();
+    w.restore(&owner(), &trip, &set).unwrap();
+    let plan = page(&mut w, &area, "Plan");
+    let (sum, _) = section(&mut w, &plan, None, "Sum ");
+    let value = SectionEdit::Value {
+        at: 5,
+        formula: format!("SUM({{{trip}.{chart}}})"),
+    };
+    let edit = Mutation::EditSection {
+        page: plan.clone(),
+        block: sum.clone(),
+        edits: vec![value],
+    };
+    apply(&mut w, edit).unwrap();
+    let views = w.views(&trip, 0, usize::MAX).unwrap().into_iter();
+    let view = views.rev().find(|view| view.block == chart).unwrap().id;
+    let page = trip.clone();
+    apply(&mut w, Mutation::RemoveView { page, view }).unwrap();
+    w.revert(&owner(), &[gone]).unwrap();
+    let text = texts(&mut w, &plan).concat().concat();
+    assert_eq!(text, "Sum 1");
+}
