@@ -253,6 +253,40 @@ void main() {
     expect(kit.fake.automations.single.setup.outside, true);
   }, variant: _mac);
 
+  for (final (index, step) in ['fill', 'assign'].indexed) {
+    testWidgets(
+      'the permission for rows from outside goes with the $step step',
+      (tester) async {
+        final assign = BridgeStep(
+          kind: .assign,
+          cells: const [],
+          assign: assignOf(role: canEdit),
+        );
+        final (kit, _) = await _show(
+          tester,
+          automation: (table) =>
+              filling(table, on: false, more: [assign], outside: true),
+        );
+        await _edit(tester);
+        BridgeAutomationSetup last() =>
+            kit.applied(.setAutomation).last.automationSetup!;
+        await tap(tester, find.byKey(Key('remove step $index')));
+        expect(last().outside, false);
+        if (step == 'assign') return;
+        await tap(tester, find.byKey(const Key('token add action')));
+        await tap(tester, find.text('fill in fields with AI').last);
+        expect(fillOf(last()), isNotNull);
+        expect(last().outside, false);
+        await tap(tester, find.byKey(const Key('automation actions')));
+        expect(
+          find.text('Agents may work on rows from outside'),
+          findsOneWidget,
+        );
+      },
+      variant: _mac,
+    );
+  }
+
   testWidgets('a Table with a mostly empty field offers one setup for all', (
     tester,
   ) async {

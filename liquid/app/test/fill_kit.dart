@@ -27,6 +27,7 @@ BridgeWorkspaceAutomation filling(
   String name = 'Sort new rows',
   BridgeFill fill = fillCategory,
   bool on = true,
+  bool outside = false,
   List<BridgeStep> more = const [],
 }) => BridgeWorkspaceAutomation(
   id: id,
@@ -38,6 +39,7 @@ BridgeWorkspaceAutomation filling(
       BridgeStep(kind: .fill, cells: const [], fill: fill),
       ...more,
     ],
+    outside: outside,
   ),
   on_: on,
   owner: table,

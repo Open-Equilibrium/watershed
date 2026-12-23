@@ -90,13 +90,16 @@ extension _SentenceEditing on _AutomationEditorState {
     List<BridgeFilter>? conditions,
     List<BridgeStep>? steps,
     bool? outside,
-  }) => BridgeAutomationSetup(
-    name: name ?? now.name,
-    trigger: trigger ?? now.trigger,
-    conditions: conditions ?? now.conditions,
-    steps: steps ?? now.steps,
-    outside: outside ?? now.outside,
-  );
+  }) {
+    final kept = steps ?? now.steps;
+    return BridgeAutomationSetup(
+      name: name ?? now.name,
+      trigger: trigger ?? now.trigger,
+      conditions: conditions ?? now.conditions,
+      steps: kept,
+      outside: (outside ?? now.outside) && mayPassOutside(kept),
+    );
+  }
 
   _Edit<BridgeFilter> _editCondition(int index) {
     final of = _setup.conditions.length;

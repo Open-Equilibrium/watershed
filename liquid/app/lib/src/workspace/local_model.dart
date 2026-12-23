@@ -26,6 +26,10 @@ String downloadMeans(BridgeLocalModel model) =>
 BridgeFill? fillOf(BridgeAutomationSetup setup) =>
     setup.steps.map((step) => step.fill).nonNulls.firstOrNull;
 
+bool mayPassOutside(List<BridgeStep> steps) =>
+    steps.any((step) => step.fill != null) &&
+    steps.any((step) => step.assign != null);
+
 extension ModelStages on BridgeLocalModel {
   bool get fits => stage != .tooLittleMemory && stage != .noGraphics;
 
