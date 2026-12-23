@@ -116,8 +116,11 @@ pub enum BridgeReviewMarkKind {
     Row,
     Cell,
     Removed,
+    Field,
+    Option,
 }
 
+#[frb]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeReviewMark {
     pub kind: BridgeReviewMarkKind,
@@ -125,6 +128,10 @@ pub struct BridgeReviewMark {
     pub block: String,
     pub row: Option<String>,
     pub field: Option<String>,
+    pub option: Option<String>,
+    #[frb(default = false)]
+    pub added: bool,
+    pub renamed_from: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -153,6 +160,7 @@ pub struct BridgeRowVersion {
     pub fields: bool,
 }
 
+#[frb]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeReverted {
     pub action: Option<String>,
@@ -161,6 +169,51 @@ pub struct BridgeReverted {
     pub later_action: Option<String>,
     pub later_title: Option<String>,
     pub page: Option<String>,
+    #[frb(default = 0)]
+    pub left: i64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeWorkedOn {
+    Field,
+    Option,
+    Row,
+    Table,
+    Block,
+    Page,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeWork {
+    pub what: BridgeWorkedOn,
+    pub name: String,
+    pub values: i64,
+    pub by: Vec<BridgeActor>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeRevertedAll {
+    pub action: Option<String>,
+    pub stayed: Vec<String>,
+    pub left: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeChangeLine {
+    pub title: String,
+    pub actions: Vec<String>,
+    pub places: i64,
+    pub lost: i64,
+    pub by: Vec<BridgeActor>,
+    pub work: Vec<BridgeWork>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeThreadChanges {
+    pub actor: BridgeActor,
+    pub at: i64,
+    pub lines: Vec<BridgeChangeLine>,
+    pub elsewhere: Vec<String>,
 }
 
 impl LiquidWorkspace {
@@ -186,9 +239,13 @@ impl LiquidWorkspace {
             later_action: None,
             later_title: None,
             page: None,
+            left: 0,
         };
         match self.change(|workspace, owner| workspace.revert(owner, &actions)) {
-            Ok(applied) => answer.action = Some(applied.action.mirror()),
+            Ok(applied) => {
+                answer.left = applied.left.cells.mirror();
+                answer.action = Some(applied.action.mirror());
+            }
             Err(Error::Conflict) => {
                 answer.conflict = true;
                 let page = self.ask(|workspace| workspace.page_holding(&actions))?;
@@ -202,6 +259,38 @@ impl LiquidWorkspace {
             Err(error) => return Err(message(error)),
         }
         Ok(answer)
+    }
+
+    pub fn work_reverted_with(&self, actions: Vec<String>) -> Result<Vec<BridgeWork>, String> {
+        let actions = each_given(&actions, "action")?;
+        self.ask(|workspace| workspace.work_reverted_with(&actions))
+            .map(Mirror::mirror)
+    }
+
+    pub fn revert_all(&self, actions: Vec<String>) -> Result<BridgeRevertedAll, String> {
+        let actions = each_given(&actions, "action")?;
+        let mut stayed = Vec::new();
+        let done = self.change(|workspace, owner| {
+            let done = workspace.revert_all(owner, &actions)?;
+            stayed = done.stayed;
+            done.applied.ok_or(Error::NoChange)
+        });
+        let (action, left) = match done {
+            Ok(applied) => (Some(applied.action.mirror()), applied.left.cells.mirror()),
+            Err(Error::NoChange) => (None, 0),
+            Err(error) => return Err(message(error)),
+        };
+        Ok(BridgeRevertedAll {
+            action,
+            stayed: stayed.mirror(),
+            left,
+        })
+    }
+
+    pub fn changes_to_review(&self, page: String) -> Result<Vec<BridgeThreadChanges>, String> {
+        let page = given(&page, "page")?;
+        self.ask(|workspace| workspace.changes_to_review(&page))
+            .map(Mirror::mirror)
     }
 
     pub fn to_review(&self) -> Result<Vec<BridgePending>, String> {

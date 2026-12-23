@@ -1,10 +1,12 @@
-use liquid_core::{AgentProfileId, Mutation, Place};
+use liquid_core::{AgentProfileId, BlockId, Mutation, Place};
 
 use super::automation::{step, when};
-use super::space::{Space, all_of, every_entry, mutation, query, written};
+use super::space::{Space, all_of, every_entry, mutation, number, query, written};
 use crate::api::automation::{BridgeStep, BridgeStepKind, BridgeTriggerKind};
 use crate::api::database::{BridgeCellKind, BridgeFieldKind};
-use crate::api::history::{BridgeActor, BridgeActorKind, BridgeEntryQuery, BridgeReviewMarkKind};
+use crate::api::history::{
+    BridgeActor, BridgeActorKind, BridgeEntryQuery, BridgeReviewMarkKind, BridgeWorkedOn,
+};
 use crate::api::role::{
     BridgeAgentRole, BridgeAllows, BridgeGrant, BridgeRoleSetup, BridgeSensitive, BridgeTargetKind,
     BridgeTemplate,
@@ -462,4 +464,54 @@ fn history_reverts_undoes_previews_restores_and_deletes_for_good() {
         title.starts_with("Deleted the earlier versions of"),
         "{title}"
     );
+}
+
+#[test]
+fn work_of_people_is_told_before_a_revert_and_stays_with_revert_all() {
+    let space = Space::new("review-work");
+    let shown = mutation!(AddDatabaseBlock, page = &space.page, text = "Tasks");
+    let table = space.make(shown).block.unwrap();
+    let row = space.row(&table);
+    let block = BlockId::parse(&table).unwrap();
+    let added = space.as_scribe(Mutation::AddField {
+        block: block.clone(),
+        place: Place::Last,
+        name: "Effort".into(),
+        kind: liquid_core::FieldKind::Number,
+    });
+    space.as_scribe(Mutation::AddRow {
+        block,
+        place: Place::Last,
+        cells: Vec::new(),
+    });
+    let marks = space.review_marks(space.page.clone()).unwrap().marks;
+    let mark = marks
+        .into_iter()
+        .find(|mark| mark.kind == BridgeReviewMarkKind::Field)
+        .unwrap();
+    assert!(mark.added && mark.renamed_from.is_none());
+    space.fill(&table, &row, &mark.field.unwrap(), number(3.));
+    let action = added.action.to_string();
+    let work = space.work_reverted_with(vec![action.clone()]).unwrap();
+    assert_eq!((work.len(), work[0].what), (1, BridgeWorkedOn::Field));
+    assert_eq!((&*work[0].name, work[0].values), ("Effort", 1));
+    assert_eq!(work[0].by[0].kind, BridgeActorKind::Person);
+    let threads = space.changes_to_review(space.page.clone()).unwrap();
+    let titles = threads[0].lines.iter().map(|line| &*line.title);
+    let titles: Vec<&str> = titles.collect();
+    let wanted = [
+        "Added the field “Effort” to “Tasks”",
+        "Added 1 row to “Tasks”",
+    ];
+    assert_eq!(titles, wanted);
+    let lines = threads[0].lines.iter();
+    let every: Vec<String> = lines.flat_map(|line| line.actions.clone()).collect();
+    let done = space.revert_all(every).unwrap();
+    assert_eq!((done.action.is_some(), done.left), (true, 0));
+    assert_eq!(done.stayed, std::slice::from_ref(&action));
+    let again = space.revert_all(done.stayed).unwrap();
+    assert_eq!((again.action, again.stayed), (None, vec![action.clone()]));
+    let reverted = space.revert(vec![action]).unwrap();
+    assert!(reverted.action.is_some() && reverted.left == 0);
+    assert!(space.to_review().unwrap().is_empty());
 }

@@ -1,17 +1,18 @@
 use std::ops::Range;
 
 use liquid_core::{
-    ActionId, Actor, BlockId, Entry, EntryQuery, ObjectChange, Origin, Pending, Permission,
-    ProposedChanges, ReviewMarks, ReviewState, Role, RoleId, RowVersion, SkippedStep, Version,
-    VersionMarks,
+    ActionId, Actor, BlockId, ChangeLine, Entry, EntryQuery, ObjectChange, Origin, Pending,
+    Permission, ProposedChanges, ReviewMarks, ReviewState, Role, RoleId, RowVersion, SkippedStep,
+    ThreadChanges, Version, VersionMarks, Work, WorkedOn,
 };
 
-use super::{Mirror, mirrors};
+use super::{Mirror, mirrors, same_kinds};
 use crate::api::files::BridgeTextSpan;
 use crate::api::history::{
-    BridgeActor, BridgeActorKind, BridgeEntry, BridgeEntryQuery, BridgeObjectChange, BridgeOrigin,
-    BridgePending, BridgeProposedChanges, BridgeReviewMark, BridgeReviewMarkKind,
-    BridgeReviewMarks, BridgeRowVersion, BridgeSkippedStep, BridgeVersion, BridgeVersionMarks,
+    BridgeActor, BridgeActorKind, BridgeChangeLine, BridgeEntry, BridgeEntryQuery,
+    BridgeObjectChange, BridgeOrigin, BridgePending, BridgeProposedChanges, BridgeReviewMark,
+    BridgeReviewMarkKind, BridgeReviewMarks, BridgeRowVersion, BridgeSkippedStep,
+    BridgeThreadChanges, BridgeVersion, BridgeVersionMarks, BridgeWork, BridgeWorkedOn,
 };
 use crate::api::workspace::BridgeResource;
 use crate::given::given;
@@ -34,6 +35,9 @@ mirrors! {
     (step: SkippedStep) -> BridgeSkippedStep { step, what, reason }
     (version: Version) -> BridgeVersion { after, at, actor, save_point }
     (marks: VersionMarks) -> BridgeVersionMarks { returning, changing, leaving }
+    (work: Work) -> BridgeWork { what: work.on.mirror(), name, values, by }
+    (line: ChangeLine) -> BridgeChangeLine { title, actions, places, lost, by, work }
+    (thread: ThreadChanges) -> BridgeThreadChanges { actor, at, lines, elsewhere }
     (found: ReviewMarks) -> BridgeReviewMarks {
         marks: found
             .blocks
@@ -54,6 +58,19 @@ mirrors! {
                     .into_iter()
                     .map(|(block, action)| mark(BridgeReviewMarkKind::Removed, action, block)),
             )
+            .chain(found.fields.into_iter().map(|field| {
+                let kind = match field.option {
+                    Some(_) => BridgeReviewMarkKind::Option,
+                    None => BridgeReviewMarkKind::Field,
+                };
+                BridgeReviewMark {
+                    field: Some(field.field.mirror()),
+                    option: field.option.mirror(),
+                    added: field.added,
+                    renamed_from: field.renamed_from,
+                    ..mark(kind, field.action, field.table)
+                }
+            }))
             .collect(),
         created,
     }
@@ -75,6 +92,9 @@ fn mark(kind: BridgeReviewMarkKind, action: ActionId, block: BlockId) -> BridgeR
         block: block.mirror(),
         row: None,
         field: None,
+        option: None,
+        added: false,
+        renamed_from: None,
     }
 }
 
@@ -182,4 +202,8 @@ impl BridgeEntry {
             stopped: entry.stopped,
         }
     }
+}
+
+same_kinds! {
+    BridgeWorkedOn = WorkedOn { Field, Option, Row, Table, Block, Page }
 }
