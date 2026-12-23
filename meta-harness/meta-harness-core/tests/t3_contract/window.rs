@@ -1,0 +1,169 @@
+use super::*;
+use serde_json::Value;
+
+const RECORDS: [&str; 13] = [
+    "attempts",
+    "checkpointScopes",
+    "checkpoints",
+    "contextHandoffs",
+    "contextTransfers",
+    "nodes",
+    "plans",
+    "providerSessions",
+    "providerThreads",
+    "providerTurns",
+    "runs",
+    "runtimeRequests",
+    "subagents",
+];
+
+struct Read {
+    whole: Value,
+    window: Value,
+    pages: Vec<Vec<Value>>,
+}
+
+fn rows(projection: &Value) -> Vec<Value> {
+    items(&projection["visibleTurnItems"])
+}
+
+fn items(rows: &Value) -> Vec<Value> {
+    let rows = rows.as_array().unwrap().iter();
+    rows.map(|row| row["item"].clone()).collect()
+}
+
+fn list<'a>(read: &'a Value, name: &str) -> &'a Vec<Value> {
+    read["projection"][name].as_array().unwrap()
+}
+
+async fn page(home: &Path, thread: &str, cursor: &Value, more: &str) -> Value {
+    let cursor = cursor.as_str().unwrap();
+    let path = format!("/api/orchestration/threads/{thread}/history?cursor={cursor}{more}");
+    t3_get(home, &path).await
+}
+
+async fn read(home: &Path, thread: &str) -> Read {
+    let whole = json!({"threadId": thread});
+    let whole = t3_call(home, "orchestration.subscribeThread", whole).await;
+    let window = json!({"threadId": thread, "acceptBoundedSnapshot": true,
+        "acceptPrunedOffWindowMessages": true});
+    let window = t3_call(home, "orchestration.subscribeThread", window).await;
+    let mut pages = Vec::new();
+    let mut cursor = window["historyCursor"].clone();
+    while cursor.is_string() {
+        let older = page(home, thread, &cursor, "").await;
+        pages.insert(0, items(&older["items"]));
+        assert_eq!(
+            older["nextCursor"].is_string(),
+            older["hasMoreHistory"] == true
+        );
+        cursor = older["nextCursor"].clone();
+    }
+    Read {
+        whole,
+        window,
+        pages,
+    }
+}
+
+fn joined(read: &Read) -> Vec<Value> {
+    let mut joined = read.pages.concat();
+    joined.extend(rows(&read.window["projection"]));
+    joined
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_long_thread_opens_as_a_window_and_its_pages_hold_the_rest() {
+    let dir = tempdir::Dir::new();
+    let home = dir.path().join("home");
+    let (_service, host) = start_service(&home).await;
+    let repo = dir.path().join("repo");
+    seed_repo(&repo);
+    let project = host.project(&repo).await.unwrap();
+    let thread = project
+        .start(start("append one", worktree(), Permissions::FullAccess))
+        .await
+        .unwrap();
+    wait(&thread, completed(1)).await;
+    tell(&thread, "append gone").await;
+    wait(&thread, completed(2)).await;
+    thread.revert(2, true).await.unwrap();
+    wait(&thread, |s| s.turns.len() == 1).await;
+    for turn in 2..=14 {
+        tell(&thread, "steps 5").await;
+        wait(&thread, completed(turn)).await;
+    }
+
+    let turns = read(&home, thread.id()).await;
+    assert_eq!(turns.window["hasMoreHistory"], true);
+    assert!(list(&turns.window, "runs").len() < list(&turns.whole, "runs").len());
+    assert_eq!(joined(&turns), rows(&turns.whole["projection"]));
+    assert!(
+        turns
+            .pages
+            .concat()
+            .iter()
+            .all(|item| item["text"] != "append gone")
+    );
+
+    let asked = json!({"threadId": thread.id(), "fields": RECORDS});
+    let records = t3_call(&home, "orchestration.getThreadProjection", asked).await;
+    for name in RECORDS {
+        assert_eq!(records[name], turns.whole["projection"][name], "{name}");
+    }
+    assert_eq!(records["turnItems"], json!([]));
+
+    let prompts = |items: &[Value]| {
+        let prompts = items.iter().filter(|item| item["type"] == "user_message");
+        prompts
+            .map(|item| item["messageId"].clone())
+            .collect::<Vec<_>>()
+    };
+    let window = &turns.window["historyCursor"];
+    let said = page(&home, thread.id(), window, "&view=conversation").await;
+    let said = items(&said["items"]);
+    assert_eq!(prompts(&said), prompts(&turns.pages.concat()));
+    assert!(said.iter().all(|item| item["type"] != "command_execution"));
+
+    tell(&thread, "steps 700").await;
+    wait(&thread, completed(15)).await;
+    let long = read(&home, thread.id()).await;
+    assert_eq!(joined(&long), rows(&long.whole["projection"]));
+    let held = rows(&long.window["projection"]);
+    assert_eq!(prompts(&held), Vec::<Value>::new());
+    let newest = list(&long.window, "runs").last().unwrap();
+    let mut messages = list(&long.window, "messages").iter();
+    assert!(
+        messages.any(|told| told["id"] == newest["userMessageId"] && told["text"] == "steps 700")
+    );
+
+    tell(&thread, "print 3").await;
+    wait(&thread, |s| {
+        s.transcript
+            .last()
+            .is_some_and(|i| i.kind == meta_harness_core::ItemKind::CommandExecution)
+    })
+    .await;
+    let running = read(&home, thread.id()).await;
+    let command = rows(&running.window["projection"]).pop().unwrap();
+    let held = command["id"].as_str().unwrap();
+    let node = held.replacen("turn-item:", "node:", 1);
+    let mut nodes = list(&running.window, "nodes").iter();
+    assert!(nodes.any(|known| known["id"] == node && known["status"] == "running"));
+    let asked = json!({"threadId": thread.id(), "itemId": held});
+    let item = &t3_call(&home, "orchestration.getTurnItem", asked).await["item"];
+    assert_eq!(
+        (&item["id"], &item["status"]),
+        (&command["id"], &command["status"])
+    );
+    thread.stop().await.unwrap();
+
+    let fork = project
+        .open(&thread.fork(14, None).await.unwrap())
+        .await
+        .unwrap();
+    tell(&fork, "append fork").await;
+    wait(&fork, completed(1)).await;
+    let forked = read(&home, fork.id()).await;
+    assert_eq!(joined(&forked), rows(&forked.whole["projection"]));
+}

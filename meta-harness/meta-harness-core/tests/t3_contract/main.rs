@@ -41,6 +41,7 @@ mod settings;
 mod support;
 mod terminal;
 mod threads;
+mod window;
 
 use support::*;
 
