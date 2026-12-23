@@ -1,3 +1,4 @@
+use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, Weak};
 
 use liquid_core::{AreaId, BlockId, PageId};
@@ -22,9 +23,20 @@ pub struct BridgePart {
 }
 
 enum Given {
-    Pages(AreaId, Vec<BridgePage>),
-    Section(PageId, BlockId, Vec<BridgeParagraph>),
-    Pending(Vec<BridgePending>),
+    Pages(AreaId, Kept<BridgePage>),
+    Section(PageId, BlockId, Kept<BridgeParagraph>),
+    Pending(Kept<BridgePending>),
+}
+
+pub(crate) struct Kept<T> {
+    given: Vec<T>,
+    rest: Option<Rest<T>>,
+}
+
+struct Rest<T> {
+    changes: u64,
+    at: usize,
+    items: VecDeque<T>,
 }
 
 #[flutter_rust_bridge::frb(opaque)]
@@ -38,21 +50,26 @@ impl BridgeReader {
         let shared = self.inner.upgrade().ok_or("the Workspace is closed")?;
         let mut given = locked(&self.given);
         let mut inner = state_of(&shared)?;
+        let changes = inner.subscriptions.changes();
         let workspace = &mut inner.workspace;
         let read = match &mut *given {
-            Given::Pages(area, given) => {
-                let now = workspace.pages(area).map_err(message)?.mirror();
-                let (part, pages) = part(given, now);
+            Given::Pages(area, kept) => {
+                let (part, pages) = kept.part(changes, || {
+                    Ok(workspace.pages(area).map_err(message)?.mirror())
+                })?;
                 BridgePart { pages, ..part }
             }
-            Given::Section(page, block, given) => {
-                let now = workspace.section(page, block).map_err(message)?;
-                let (part, paragraphs) = part(given, now.unwrap_or_default().mirror());
+            Given::Section(page, block, kept) => {
+                let (part, paragraphs) = kept.part(changes, || {
+                    let now = workspace.section(page, block).map_err(message)?;
+                    Ok(now.unwrap_or_default().mirror())
+                })?;
                 BridgePart { paragraphs, ..part }
             }
-            Given::Pending(given) => {
-                let now = workspace.to_review().map_err(message)?.mirror();
-                let (part, pending) = part(given, now);
+            Given::Pending(kept) => {
+                let (part, pending) = kept.part(changes, || {
+                    Ok(workspace.to_review().map_err(message)?.mirror())
+                })?;
                 BridgePart { pending, ..part }
             }
         };
@@ -64,18 +81,18 @@ impl BridgeReader {
 impl LiquidWorkspace {
     #[flutter_rust_bridge::frb(sync)]
     pub fn pages_reader(&self, area: String) -> Result<BridgeReader, String> {
-        Ok(self.reader(Given::Pages(given(&area, "area")?, Vec::new())))
+        Ok(self.reader(Given::Pages(given(&area, "area")?, Kept::default())))
     }
 
     #[flutter_rust_bridge::frb(sync)]
     pub fn section_reader(&self, page: String, block: String) -> Result<BridgeReader, String> {
         let (page, block) = (given(&page, "page")?, given(&block, "block")?);
-        Ok(self.reader(Given::Section(page, block, Vec::new())))
+        Ok(self.reader(Given::Section(page, block, Kept::default())))
     }
 
     #[flutter_rust_bridge::frb(sync)]
     pub fn pending_reader(&self) -> BridgeReader {
-        self.reader(Given::Pending(Vec::new()))
+        self.reader(Given::Pending(Kept::default()))
     }
 
     fn reader(&self, given: Given) -> BridgeReader {
@@ -90,26 +107,52 @@ fn same<'a, T: PartialEq + 'a>(pairs: impl Iterator<Item = (&'a T, &'a T)>) -> u
     pairs.take_while(|(given, now)| given == now).count()
 }
 
-pub(crate) fn part<T: Clone + PartialEq>(
-    given: &mut Vec<T>,
-    mut now: Vec<T>,
-) -> (BridgePart, Vec<T>) {
-    let at = same(given.iter().zip(&now));
-    let end = same(given[at..].iter().rev().zip(now[at..].iter().rev()));
-    now.truncate(now.len() - end);
-    let mut changed = now.split_off(at);
-    let most = MAX_WINDOW as usize;
-    let more = changed.len() > most;
-    changed.truncate(most);
-    let until = given.len() - end;
-    drop(given.splice(at..until, changed.iter().cloned()));
-    let part = BridgePart {
-        at: at as u32,
-        removed: (until - at) as u32,
-        more,
-        pages: Vec::new(),
-        paragraphs: Vec::new(),
-        pending: Vec::new(),
-    };
-    (part, changed)
+impl<T> Default for Kept<T> {
+    fn default() -> Self {
+        Self {
+            given: Vec::new(),
+            rest: None,
+        }
+    }
+}
+
+impl<T: Clone + PartialEq> Kept<T> {
+    pub(crate) fn part(
+        &mut self,
+        changes: u64,
+        read: impl FnOnce() -> Result<Vec<T>, String>,
+    ) -> Result<(BridgePart, Vec<T>), String> {
+        let rest = self.rest.take().filter(|rest| rest.changes == changes);
+        let (at, removed, mut items) = match rest {
+            Some(rest) => (rest.at, 0, rest.items),
+            None => self.changed(read()?),
+        };
+        let part: Vec<T> = items
+            .drain(..items.len().min(MAX_WINDOW as usize))
+            .collect();
+        drop(self.given.splice(at..at + removed, part.iter().cloned()));
+        let more = !items.is_empty();
+        self.rest = more.then(|| Rest {
+            changes,
+            at: at + part.len(),
+            items,
+        });
+        let read = BridgePart {
+            at: at as u32,
+            removed: removed as u32,
+            more,
+            pages: Vec::new(),
+            paragraphs: Vec::new(),
+            pending: Vec::new(),
+        };
+        Ok((read, part))
+    }
+
+    fn changed(&self, mut now: Vec<T>) -> (usize, usize, VecDeque<T>) {
+        let given = &self.given;
+        let at = same(given.iter().zip(&now));
+        let end = same(given[at..].iter().rev().zip(now[at..].iter().rev()));
+        now.truncate(now.len() - end);
+        (at, given.len() - end - at, now.split_off(at).into())
+    }
 }

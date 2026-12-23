@@ -2,7 +2,7 @@ use liquid_core::Mutation;
 
 use super::space::{Space, mutation};
 use super::workspace::typed;
-use crate::api::reader::{BridgePart, BridgeReader, part};
+use crate::api::reader::{BridgePart, BridgeReader, Kept};
 use crate::api::workspace::MAX_WINDOW;
 
 fn places(read: &BridgePart) -> (u32, u32, usize) {
@@ -76,14 +76,25 @@ fn a_reader_hands_over_only_the_new_reviews() {
         title: title.into(),
     };
     let reader = space.pending_reader();
+    let mut shown = Vec::new();
+    let mut follow = |space: &Space| {
+        let read = reader.read().unwrap();
+        let (at, removed) = (read.at as usize, read.removed as usize);
+        let handed = read.pending.len();
+        shown.splice(at..at + removed, read.pending);
+        assert_eq!(shown, space.to_review().unwrap());
+        (removed, handed)
+    };
     space.as_scribe(rename("Porto"));
-    assert_eq!(read(&reader).2, 1);
+    assert_eq!(follow(&space), (0, 1));
     space.as_scribe(rename("Braga"));
-    assert_eq!(read(&reader).2, 1);
+    assert_eq!(follow(&space), (0, 1));
     let waiting = space.to_review().unwrap();
     assert_eq!(waiting.len(), 2);
     space.keep(vec![waiting[0].action.clone()]).unwrap();
-    assert_eq!(read(&reader), (0, 1, 0));
+    assert_eq!(follow(&space), (1, 0));
+    space.keep(vec![waiting[1].action.clone()]).unwrap();
+    assert_eq!(follow(&space), (1, 0));
 }
 
 #[test]
@@ -95,22 +106,81 @@ fn a_reader_ends_with_its_workspace() {
 }
 
 #[test]
+fn a_long_read_goes_on_with_its_rest_until_something_changes() {
+    let most = MAX_WINDOW as usize;
+    let mut kept = Kept::default();
+    let mut reads = 0;
+    let mut next = |changes, now: Vec<usize>| {
+        let (part, items) = kept
+            .part(changes, || {
+                reads += 1;
+                Ok(now)
+            })
+            .unwrap();
+        (part.at as usize, items, part.more, reads)
+    };
+    let long: Vec<usize> = (0..most * 3).collect();
+    let window = |from: usize| (from..from + most).collect::<Vec<_>>();
+    assert_eq!(next(1, long.clone()), (0, window(0), true, 1));
+    assert_eq!(next(1, long.clone()), (most, window(most), true, 1));
+    let mut later = long;
+    later[0] = 7;
+    let (at, items, more, reads) = next(2, later.clone());
+    assert_eq!((at, items.len(), more, reads), (0, most, true, 2));
+    assert_eq!(items[0], 7);
+    for from in [most, most * 2] {
+        let last = from == most * 2;
+        assert_eq!(next(2, later.clone()), (from, window(from), !last, 2));
+    }
+    assert_eq!(next(2, later), (most * 3, Vec::new(), false, 3));
+}
+
+#[test]
+fn a_change_between_two_parts_of_a_long_read_is_not_lost() {
+    let space = Space::new("reader-between");
+    let long = |label: &str| vec![label; MAX_WINDOW as usize + 20].join("\n");
+    let made = space.make(mutation!(
+        AddSection,
+        page = &space.page,
+        text = &long("Line")
+    ));
+    let block = made.block.unwrap();
+    let reader = space
+        .section_reader(space.page.clone(), block.clone())
+        .unwrap();
+    let mut shown = Vec::new();
+    let mut follow = || {
+        let read = reader.read().unwrap();
+        let at = read.at as usize;
+        shown.splice(at..at + read.removed as usize, read.paragraphs);
+        (read.more, shown.clone())
+    };
+    assert!(follow().0);
+    space.make(typed(&space.page, &block, 1, "First "));
+    while follow().0 {}
+    let (_, shown) = follow();
+    let other = space.section_reader(space.page.clone(), block).unwrap();
+    let (first, second) = (other.read().unwrap(), other.read().unwrap());
+    assert_eq!(shown, [first.paragraphs, second.paragraphs].concat());
+    assert_ne!(shown[0], shown[1]);
+}
+
+#[test]
 fn parts_put_together_give_the_whole_list_in_windows() {
     let most = MAX_WINDOW as usize;
-    let mut seed = 7_usize;
+    let mut seed = 7_u64;
     let mut next = |below: usize| {
         seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
-        (seed >> 33) % below
+        (seed >> 33) as usize % below
     };
     let mut now: Vec<usize> = (0..most * 2 + 10).collect();
-    let (mut given, mut shown) = (Vec::new(), Vec::new());
+    let (mut kept, mut shown) = (Kept::default(), Vec::new());
     for round in 0..200 {
         loop {
-            let (read, items) = part(&mut given, now.clone());
+            let (read, items) = kept.part(round, || Ok(now.clone())).unwrap();
             assert!(items.len() <= most);
             let at = read.at as usize;
             shown.splice(at..at + read.removed as usize, items);
-            assert_eq!(shown, given);
             if !read.more {
                 break;
             }
