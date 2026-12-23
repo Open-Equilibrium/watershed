@@ -207,4 +207,43 @@ mod tests {
             assert!(made.is_ok(), "{key}: {:?}", made.err());
         }
     }
+
+    #[test]
+    fn a_field_or_an_option_is_no_table_in_a_template_file() {
+        let whole = r#"{"title": "Tasks", "about": "", "tables": [{"id": "tasks", "name": "Tasks",
+            "fields": [{"id": "name", "name": "Name", "kind": "Text"},
+                {"id": "status", "name": "Status", "kind": "Select",
+                    "options": [{"id": "open", "name": "Open", "color": 1}]},
+                {"id": "after", "name": "After", "kind": "Link", "table": "tasks"}]}],
+            "views": [{"title": "All tasks", "table": "tasks"},
+                {"title": "How many", "chart": {"kind": "Bar",
+                    "source": {"Table": "@tasks"}, "group": null, "value": "Count"}}],
+            "automations": [{"name": "Again", "trigger": {"RowAdded": "@tasks"},
+                "conditions": [], "steps": []}]}"#;
+        let read = |text: &str| {
+            let device = automerge::ActorId::from(&random_bytes().unwrap()[..]);
+            let file = TemplateFile::parse(text)?;
+            file.definition(&device, PageId::new().unwrap()).map(drop)
+        };
+        read(whole).unwrap();
+        let (view, link) = ("\"All tasks\", \"table\": ", "\"Link\", \"table\": ");
+        let (chart, trigger) = ("{\"Table\": \"@", "{\"RowAdded\": \"@");
+        let wrong = [
+            (format!("{view}\"tasks"), "the View “All tasks”"),
+            (format!("{link}\"tasks"), "the field “tasks.after”"),
+            (format!("{chart}tasks"), "the View “How many”"),
+            (format!("{trigger}tasks"), "the Automation “Again”"),
+        ];
+        for (given, place) in wrong {
+            for other in [".status", ".status.open"] {
+                let text = whole.replace(&given, &format!("{given}{other}"));
+                assert_ne!(text, whole);
+                let refused = read(&text).unwrap_err();
+                assert!(
+                    matches!(&refused, Error::Refused(why) if why.contains(place)),
+                    "{given}{other}: {refused:?}"
+                );
+            }
+        }
+    }
 }

@@ -10,9 +10,9 @@ use crate::model::{self, BLOCKS, TITLE, VIEWS};
 use crate::order::Order;
 use crate::template::{AutomationPart, Definition, PagePart, TablePart};
 use crate::{
-    AreaId, AutomationSetup, BlockId, BlockKind, Cell, ChartSetup, Error, FieldId, FieldKind,
-    Layout, NumberFormat, OptionId, PageId, Place, RowId, TabSetup, Template, chart, database, tab,
-    workspace_page,
+    AreaId, AutomationSetup, BlockId, BlockKind, Cell, ChartSetup, ChartSource, Error, FieldId,
+    FieldKind, Layout, NumberFormat, OptionId, PageId, Place, RowId, TabSetup, Template, chart,
+    database, tab, workspace_page,
 };
 
 #[derive(Deserialize)]
@@ -76,24 +76,40 @@ fn refused(reason: impl std::fmt::Display) -> Error {
     Error::Refused(format!("the template file is wrong: {reason}"))
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Named {
+    Table,
+    Field,
+    Option,
+}
+
 #[derive(Default)]
-struct Given(HashMap<String, String>);
+struct Given(HashMap<String, (Named, String)>);
 
 impl Given {
-    fn set(&mut self, name: String, id: &str) -> Result<(), Error> {
-        match self.0.insert(name.clone(), id.to_owned()) {
+    fn set(&mut self, name: String, kind: Named, id: &str) -> Result<(), Error> {
+        match self.0.insert(name.clone(), (kind, id.to_owned())) {
             None => Ok(()),
             Some(_) => Err(refused(format!("“{name}” is there twice"))),
         }
     }
 
-    fn id(&self, name: &str) -> Result<&str, Error> {
-        let known = self.0.get(name).map(String::as_str);
+    fn known(&self, name: &str) -> Result<(Named, &str), Error> {
+        let known = self.0.get(name).map(|(kind, id)| (*kind, id.as_str()));
         known.ok_or_else(|| refused(format!("nothing is called “{name}”")))
     }
 
-    fn table(&self, name: &str) -> Result<BlockId, Error> {
-        self.id(name).map(BlockId::stored)
+    fn id(&self, name: &str) -> Result<&str, Error> {
+        self.known(name).map(|(_, id)| id)
+    }
+
+    fn table(&self, name: &str, place: &str) -> Result<BlockId, Error> {
+        match self.known(name)? {
+            (Named::Table, id) => Ok(BlockId::stored(id)),
+            _ => Err(refused(format!(
+                "{place} names “{name}”, which is no Table"
+            ))),
+        }
     }
 
     fn text(&self, text: &str) -> Result<String, Error> {
@@ -184,8 +200,13 @@ impl TemplateFile {
         };
         let mut automations = Vec::new();
         for setup in &self.automations {
+            let setup = automation(setup, &given)?;
+            let place = format!("the Automation “{}”", setup.name);
+            for table in setup.tables() {
+                is_table(&tables, table, &place)?;
+            }
             automations.push(AutomationPart {
-                setup: automation(setup, &given)?,
+                setup,
                 role: Template::CanEdit.id(),
             });
         }
@@ -210,12 +231,17 @@ impl TemplateFile {
         let mut order = Order::read(&doc);
         let mut last = None;
         for view in &self.views {
+            let place = format!("the View “{}”", view.title);
             let (block, kind) = match (&view.table, &view.chart) {
-                (Some(table), None) => (given.table(table)?, BlockKind::Database),
+                (Some(table), None) => (given.table(table, &place)?, BlockKind::Database),
                 (None, Some(setup)) => {
                     let block = BlockId::new()?;
+                    let setup = given.typed::<ChartSetup>(setup)?;
+                    if let Some(ChartSource::Table(table)) = &setup.source {
+                        is_table(tables, table, &place)?;
+                    }
                     chart::create(&mut doc, &block)?;
-                    chart::store(&mut doc, &block, &given.typed::<ChartSetup>(setup)?)?;
+                    chart::store(&mut doc, &block, &setup)?;
                     (block, BlockKind::Chart)
                 }
                 _ => return Err(refused("a View shows one Table or one chart")),
@@ -236,6 +262,13 @@ impl TemplateFile {
             last = Some(id);
         }
         Ok(doc)
+    }
+}
+
+fn is_table(tables: &[TablePart], table: &BlockId, place: &str) -> Result<(), Error> {
+    match tables.iter().any(|part| part.id == *table) {
+        true => Ok(()),
+        false => Err(refused(format!("{place} names something that is no Table"))),
     }
 }
 
@@ -266,7 +299,7 @@ fn automation(setup: &Value, given: &Given) -> Result<AutomationSetup, Error> {
 impl FileTable {
     fn start(&self, device: &ActorId, given: &mut Given) -> Result<TablePart, Error> {
         let id = BlockId::new()?;
-        given.set(self.id.clone(), id.as_str())?;
+        given.set(self.id.clone(), Named::Table, id.as_str())?;
         let mut doc = model::document(device);
         model::create_maps(&mut doc, &[BLOCKS, VIEWS])?;
         database::create(&mut doc, &id)?;
@@ -287,9 +320,10 @@ impl FileTable {
             for option in &field.options {
                 let color = option.color;
                 let made = database::add_option(&mut doc, &id, &made, &option.name, color)?;
-                given.set(format!("{name}.{}", option.id), made.as_str())?;
+                let name = format!("{name}.{}", option.id);
+                given.set(name, Named::Option, made.as_str())?;
             }
-            given.set(name, made.as_str())?;
+            given.set(name, Named::Field, made.as_str())?;
         }
         Ok(TablePart {
             id,
@@ -305,7 +339,8 @@ impl FileTable {
         for field in &self.fields {
             let id = self.field(&field.id, given)?;
             if let Some(to) = &field.table {
-                database::set_link(doc, table, &id, Some(&given.table(to)?))?;
+                let place = format!("the field “{}.{}”", self.id, field.id);
+                database::set_link(doc, table, &id, Some(&given.table(to, &place)?))?;
             }
             if let Some(formula) = &field.formula {
                 database::set_formula(doc, table, &id, &given.text(formula)?)?;
