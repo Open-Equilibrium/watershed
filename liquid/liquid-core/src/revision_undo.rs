@@ -296,6 +296,7 @@ impl<S: Store> Workspace<S> {
                     Some(Part::Entries(ids))
                         if !section::any_legacy(doc, ids.iter().map(String::as_str)) =>
                     {
+                        crate::entry_map::complete(doc)?;
                         let blocks: Vec<BlockId> =
                             ids.iter().map(|id| BlockId::stored(id)).collect();
                         section::migrate_texts(doc, &blocks)?
@@ -315,7 +316,25 @@ impl<S: Store> Workspace<S> {
                 touched.push(Document::Workspace);
             }
         }
+        self.relink(&tables, &mut touched)?;
         Ok(Ok((touched, all)))
+    }
+
+    fn relink(&mut self, before: &[BlockId], touched: &mut Vec<Document>) -> Result<(), Error> {
+        let before: HashSet<&BlockId> = before.iter().collect();
+        let after = self.every_table()?.into_iter().map(|table| table.id);
+        let back = after.filter(|table| !before.contains(table));
+        let changed = touched.iter().filter_map(|document| match document {
+            Document::Table(table) => Some(table.clone()),
+            _ => None,
+        });
+        for table in changed.chain(back).collect::<HashSet<_>>() {
+            self.relink_table(&table)?;
+        }
+        if self.written(&[Document::Workspace]) && !touched.contains(&Document::Workspace) {
+            touched.push(Document::Workspace);
+        }
+        Ok(())
     }
 
     pub(crate) fn written(&self, documents: &[Document]) -> bool {

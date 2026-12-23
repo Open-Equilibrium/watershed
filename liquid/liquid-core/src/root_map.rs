@@ -1,13 +1,10 @@
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
-use automerge::transaction::{CommitOptions, Transactable};
-use automerge::{ActorId, AutoCommit, Change, ChangeHash, ObjType, ROOT, ReadDoc};
 #[cfg(debug_assertions)]
-use automerge::{
-    ObjId,
-    legacy::{Key, ObjectId, OpId, OpType},
-};
+use automerge::legacy::{Key, ObjectId, OpId, OpType};
+use automerge::transaction::{CommitOptions, Transactable};
+use automerge::{ActorId, AutoCommit, Change, ChangeHash, ObjId, ObjType, ROOT, ReadDoc};
 use sha2::{Digest, Sha256};
 
 use crate::model::{self, APPS, AREAS, BLOCKS, PAGES, TABLES, VIEWS};
@@ -95,6 +92,11 @@ static CHANGES: LazyLock<BTreeMap<&'static str, Change>> = LazyLock::new(|| {
 
 pub(crate) fn is_name(key: &str) -> bool {
     CHANGES.contains_key(key)
+}
+
+pub(crate) fn is_shared(doc: &AutoCommit, name: &str) -> bool {
+    let author = CHANGES[name].actor_id();
+    matches!(model::child(doc, &ROOT, name), Some(ObjId::Id(_, by, _)) if by == *author)
 }
 
 pub(crate) fn is_fixed(hash: &ChangeHash) -> bool {

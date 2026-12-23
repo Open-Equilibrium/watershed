@@ -4,11 +4,11 @@ use automerge::transaction::Transactable;
 use automerge::{ActorId, AutoCommit, ObjType, ROOT, ReadDoc};
 
 use super::before::from_before;
-use super::{Chance, apply, new_page};
+use super::{Chance, apply, linked_table, new_page, new_table};
 use crate::{
     Action, ActionId, Actor, BlockId, Document, Error, Joined, MemoryStore, Mutation, Operation,
     Origin, PageId, Permission, PersonId, RoleSetup, SourceId, Store, Workspace, copies::Copies,
-    entry_map, inverse, joined, model, root_map,
+    database, entry_map, inverse, joined, model, root_map,
 };
 
 fn device() -> ActorId {
@@ -205,10 +205,13 @@ fn a_first_role_taken_back_leaves_the_one_of_another_device() {
 
 #[test]
 fn a_fixed_change_is_no_step_of_the_history_and_reading_writes_nothing() {
-    let mut store = MemoryStore::holding(everything(true));
+    let mut base = everything(true);
+    let mut doc = model::load(&base[0].1, &device()).unwrap();
+    doc.put_object(ROOT, "linkers", ObjType::Map).unwrap();
+    base[0].1 = doc.save();
+    let mut store = MemoryStore::holding(base);
     let before = store.chunks(&Document::Workspace).unwrap();
     let mut workspace = Workspace::open(store).unwrap();
-    workspace.migrate_links().unwrap();
     let held = workspace.store.chunks(&Document::Workspace).unwrap();
     assert_ne!(before, held);
     workspace.roles().unwrap();
@@ -309,6 +312,90 @@ fn entries_from_before_get_their_maps_when_migrated() {
     assert!(!entry_map::complete(doc).unwrap());
 }
 
+fn file_without_its_map(doc: &mut AutoCommit) {
+    model::insert(doc, "blocks", "file", &[("kind", "media")]).unwrap();
+}
+
+fn elements_there(workspace: &mut Workspace<MemoryStore>, page: &PageId) -> bool {
+    let doc = workspace.page_doc(page).unwrap();
+    let file = model::live(doc, "blocks", "file").unwrap();
+    model::child(doc, &file, "elements").is_some()
+}
+
+#[test]
+fn a_page_deleted_before_the_update_comes_back_with_its_maps() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (_, page) = new_page(&mut workspace);
+    apply(&mut workspace, Mutation::DeletePage { page: page.clone() }).unwrap();
+    let mut store = workspace.into_store();
+    let mut doc = root_map::document(root_map::PAGE, &device());
+    file_without_its_map(&mut doc);
+    let write = crate::Write::Replace {
+        document: Document::Page(page.clone()),
+        snapshot: doc.save(),
+    };
+    store.migrate(&[write]).unwrap();
+    store.index(&[], Some(0)).unwrap();
+    let mut workspace = Workspace::open(store).unwrap();
+    assert_eq!(
+        workspace.store.index_version().unwrap(),
+        crate::INDEX_VERSION
+    );
+    let person = Actor::Person(PersonId::new("benni"));
+    workspace.undo(&person).unwrap().unwrap();
+    assert!(elements_there(&mut workspace, &page));
+}
+
+#[test]
+fn a_block_from_before_that_redo_brings_back_gets_its_map() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (_, page) = new_page(&mut workspace);
+    file_without_its_map(workspace.page_doc(&page).unwrap());
+    record(&mut workspace, &Document::Page(page.clone()));
+    let person = Actor::Person(PersonId::new("benni"));
+    workspace.undo(&person).unwrap().unwrap();
+    workspace.redo(&person).unwrap().unwrap();
+    assert!(elements_there(&mut workspace, &page));
+}
+
+#[test]
+fn undoing_a_deleted_link_from_before_puts_it_back_on_the_list() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (area, _) = new_page(&mut workspace);
+    let places = new_table(&mut workspace, &area, "Places");
+    let (trips, field) = linked_table(&mut workspace, &area, "Trips", &places);
+    let table = Document::Table(trips.clone());
+    let doc = workspace.doc(&table).unwrap();
+    database::remove_field(doc, &trips, &field).unwrap();
+    taken_back_with_its_link(&mut workspace, &table, &places, &trips);
+
+    let doc = workspace.doc(&Document::Workspace).unwrap();
+    let entry = model::live(doc, "tables", trips.as_str()).unwrap();
+    model::mark_deleted(doc, &entry).unwrap();
+    taken_back_with_its_link(&mut workspace, &Document::Workspace, &places, &trips);
+}
+
+fn taken_back_with_its_link(
+    workspace: &mut Workspace<MemoryStore>,
+    removed_in: &Document,
+    target: &BlockId,
+    linker: &BlockId,
+) {
+    record(workspace, removed_in);
+    let removal = workspace.history(None, 1).unwrap().remove(0).id;
+    let doc = workspace.doc(&Document::Workspace).unwrap();
+    let links = model::top(doc, "links").unwrap();
+    doc.delete(&links, format!("{target}/{linker}")).unwrap();
+    record(workspace, &Document::Workspace);
+    assert!(workspace.link_dependents(target).unwrap().is_empty());
+    let person = Actor::Person(PersonId::new("benni"));
+    workspace.revert(&person, &[removal]).unwrap();
+    assert_eq!(
+        workspace.link_dependents(target).unwrap(),
+        std::slice::from_ref(linker)
+    );
+}
+
 #[test]
 fn the_fixed_changes_are_the_same_bytes_for_ever() {
     let every = [
@@ -378,4 +465,44 @@ fn a_document_with_another_change_under_a_fixed_author_is_refused_and_never_open
     base[0].1.extend(forged.save());
     let opened = Workspace::open(MemoryStore::holding(base));
     assert!(matches!(opened, Err(Error::Document(_))));
+}
+
+#[test]
+fn an_app_apply_from_before_is_taken_back_inside_the_map_that_is_there() {
+    let app = Document::App(BlockId::new().unwrap());
+    let mut doc = root_map::document(root_map::APP, &device());
+    let [first, second] = ["first", "second"].map(|name| BlockId::stored(name).to_string());
+    let start = model::top(&doc, "connections").unwrap();
+    doc.put(&start, "tasks", first.as_str()).unwrap();
+    doc.put(&start, "notes", first.as_str()).unwrap();
+    doc.commit().unwrap();
+    doc.put(&start, "tasks", second.as_str()).unwrap();
+    let edited = doc.commit().unwrap();
+    let applied_map = doc.put_object(ROOT, "connections", ObjType::Map).unwrap();
+    doc.put(&applied_map, "people", first.as_str()).unwrap();
+    let applied = doc.commit().unwrap();
+    let change = |doc: &mut AutoCommit, hash| doc.get_change_by_hash(&hash).unwrap();
+    let (edited, applied) = (change(&mut doc, edited), change(&mut doc, applied));
+    let held = |doc: &AutoCommit| -> Vec<(String, String)> {
+        let map = model::top(doc, "connections").unwrap();
+        let tables = doc.keys(&map).map(|alias| {
+            let table = model::string(doc, &map, &alias).unwrap();
+            (alias, table)
+        });
+        tables.collect()
+    };
+    let pair = |alias: &str, table: &String| (alias.to_owned(), table.clone());
+
+    let mut copies = Copies::none();
+    let taken = inverse::take_back(&mut doc, &app, &[applied], &copies).unwrap();
+    let Ok(taken) = taken else { panic!("settled") };
+    doc.commit().unwrap();
+    assert_eq!(model::top(&doc, "connections").unwrap(), applied_map);
+    assert_eq!(held(&doc), [pair("notes", &first), pair("tasks", &second)]);
+
+    taken.copied.iter().for_each(|run| copies.follow_newer(run));
+    let taken = inverse::take_back(&mut doc, &app, &[edited], &copies).unwrap();
+    assert!(taken.is_ok());
+    assert_eq!(model::top(&doc, "connections").unwrap(), applied_map);
+    assert_eq!(held(&doc), [pair("notes", &first), pair("tasks", &first)]);
 }
