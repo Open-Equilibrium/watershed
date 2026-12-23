@@ -86,6 +86,11 @@ class _Plain {
     }
   }
 
+  void forget() {
+    _done.clear();
+    _undone.clear();
+  }
+
   bool undo() => _travel(_done, _undone);
   bool redo() => _travel(_undone, _done);
 
@@ -96,6 +101,9 @@ class _Plain {
     return true;
   }
 }
+
+bool _twice(String text, String part) =>
+    text.indexOf(part) != text.lastIndexOf(part);
 
 bool _between(String text, int at) =>
     CharacterRange.at(text, at).stringBeforeLength == at;
@@ -173,11 +181,25 @@ void main() {
           }
         }
 
+        String piece() => _pieces[random.nextInt(_pieces.length)];
+
+        Future<void> typing(int keys) async {
+          for (; keys > 0; keys--) {
+            final repeated = system.repeated;
+            final typed = piece();
+            plain.type(typed);
+            await system.type(typed);
+            await tester.pump(const Duration(milliseconds: 600));
+            check('typing "$typed"');
+            expect(system.repeated, repeated, reason: 'typing "$typed"');
+            await tester.pump();
+          }
+        }
+
         int near(int at) => _edge(plain.text, at + random.nextInt(60) - 30);
         int far() => _edge(plain.text, random.nextInt(plain.text.length + 1));
         int place() =>
             random.nextBool() ? near(plain.selection.extentOffset) : far();
-        String piece() => _pieces[random.nextInt(_pieces.length)];
 
         void outside({bool step = true}) {
           final ends = [place(), 0];
@@ -203,12 +225,10 @@ void main() {
         check('nothing');
         for (var step = 0; step < steps; step++) {
           var did = '';
-          switch (random.nextInt(14)) {
+          switch (random.nextInt(16)) {
             case 0 || 1 || 2:
-              final typed = piece();
-              did = 'typing "$typed"';
-              plain.type(typed);
-              await system.type(typed);
+              did = 'typing';
+              await typing(1 + random.nextInt(3));
             case 3:
               did = 'composing';
               final start = plain.selection.start;
@@ -351,11 +371,12 @@ void main() {
                 final (start, end) = cut
                     ? (whole.start, whole.end)
                     : (from + system.start, from + system.end);
+                final old = system.text;
                 await system.type(typed);
                 await tester.pump(const Duration(milliseconds: 600));
-                final refused =
-                    did.endsWith('the text') && kit.text.text == plain.text;
-                if (stands && (stayed || !cut) && !refused) {
+                final unclear =
+                    kit.text.text == plain.text && _twice(plain.text, old);
+                if (stands && (stayed || !cut) && !unclear) {
                   stayed
                       ? plain.put(start, end, typed)
                       : plain.cross(start, end, typed);
@@ -363,15 +384,126 @@ void main() {
                   whole = TextSelection.collapsed(offset: start + typed.length);
                 }
                 expect(kit.text.text, plain.text, reason: '$did at step $step');
-                if (refused || !stands || cut && !stayed) break;
+                if (unclear || !stands || cut && !stayed) break;
                 if (kit.text.selection == whole &&
                     system.end == system.text.length) {
                   plain.selection = whole;
                 }
               }
+            case 14 || 15:
+              did = 'a composition the app crosses';
+              final word = 'とうきょうとちよだく'.substring(0, 1 + random.nextInt(10));
+              var at = plain.selection.start;
+              plain.step();
+              plain.type(word, step: false);
+              await system.compose(word);
+              await tester.pump(const Duration(milliseconds: 600));
+              check('$did, begun at step $step');
+              final end = at + word.length;
+              final ends = random.nextBool()
+                  ? [min(near(at), at), min(near(at), at)]
+                  : [max(near(end), end), max(near(end), end)];
+              ends.sort();
+              final inserted = random.nextInt(3) == 0 ? '' : piece();
+              final swapped = random.nextBool();
+              final before = plain.text;
+              plain.put(ends[0], ends[1], inserted, step: false);
+              if (ends[1] <= at) at += inserted.length - ends[1] + ends[0];
+              final value = TextEditingValue(
+                text: plain.text,
+                selection: TextSelection.collapsed(offset: at + word.length),
+                composing: TextRange(start: at, end: at + word.length),
+              );
+              final change = changeBetween(
+                before,
+                plain.text,
+                value.selection.extentOffset,
+              );
+              var from = _Plain.shifted(
+                stretch.from,
+                change.start,
+                change.start + change.removed.length,
+                change.inserted.length,
+              );
+              if (swapped) {
+                plain.forget();
+                kit.swap(value);
+                await tester.pumpWidget(lineApp(kit.field(window: window)));
+              } else {
+                kit.text.value = value;
+              }
+              await tester.pump(const Duration(milliseconds: 600));
+              var joins = !swapped;
+              var composing = true;
+              var ending = 0;
+              var gone = 0;
+              var revived = false;
+              var strayed = false;
+              for (var turn = random.nextInt(4); turn >= 0; turn--) {
+                if (strayed || random.nextBool()) {
+                  var late = false;
+                  do {
+                    late = gone > 0;
+                    system.hear(1);
+                    revived = ending > 0 && !system.marked.isCollapsed;
+                    ending = max(0, ending - 1);
+                    gone = max(0, gone - 1);
+                  } while (late && !revived);
+                  if (_twice(plain.text, system.text)) break;
+                  from = plain.text.indexOf(system.text);
+                }
+                if (random.nextBool()) await tester.pump();
+                final old = system.text;
+                final stands = from >= 0 && plain.text.startsWith(old, from);
+                final range = system.composing
+                    ? system.marked
+                    : TextRange(start: system.start, end: system.end);
+                final typed = switch (random.nextInt(4)) {
+                  0 => null,
+                  1 => '',
+                  _ => piece(),
+                };
+                composing =
+                    typed != null && typed != '' && random.nextInt(3) == 0;
+                final coming = system.coming;
+                if (!composing) ending = coming;
+                await switch (typed) {
+                  null => system.confirm(),
+                  '' => system.compose(''),
+                  _ when composing => system.compose(typed),
+                  _ => system.type(typed),
+                };
+                await tester.pump(const Duration(milliseconds: 600));
+                strayed =
+                    !stands ||
+                    typed != null && revived ||
+                    kit.text.text == plain.text && _twice(plain.text, old);
+                revived = false;
+                if (typed != null && !strayed) {
+                  gone = coming;
+                  plain.put(
+                    from + range.start,
+                    from + range.end,
+                    typed,
+                    step: !joins,
+                  );
+                }
+                final now = kit.text.value;
+                expect(now.text, plain.text, reason: '$did at step $step');
+                joins = now.composing.isValid && !now.composing.isCollapsed;
+                if (!composing) expect(joins, isFalse, reason: did);
+              }
+              system.hear();
+              if (composing) await system.confirm();
+              plain.selection = kit.text.selection;
+              await tester.pump(const Duration(milliseconds: 600));
+              check('$did at step $step');
+              await tester.pump();
+              await typing(2);
           }
           await tester.pump(const Duration(milliseconds: 600));
           check('$did at step $step');
+          await tester.pump();
         }
       }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
     }
@@ -562,6 +694,147 @@ void main() {
       });
     }
   }
+
+  for (final (name, end) in <(String, Future<void> Function(MacInput))>[
+    ('confirmed', (system) => system.confirm()),
+    ('converted', (system) => system.type('漢字')),
+    ('cancelled', (system) => system.compose('')),
+  ]) {
+    testWidgets('a composition $name while the app changed its place is over, '
+        'and the next key does not erase it', (tester) async {
+      final kit = LineKit('one ');
+      final system = MacInput(tester);
+      await kit.show(tester, lineApp(kit.field()));
+      system.hear();
+      await system.compose('かんじ');
+      kit.text.value = const TextEditingValue(
+        text: '1 かんじ',
+        selection: TextSelection.collapsed(offset: 5),
+        composing: TextRange(start: 2, end: 5),
+      );
+      await tester.pump();
+      await end(system);
+      await tester.pump();
+      expect(kit.text.text, '1 かんじ');
+      expect(kit.text.value.composing, TextRange.empty);
+      system.hear(1);
+      expect(system.composing, isTrue);
+      await system.type('x');
+      await tester.pump();
+      expect(kit.text.text, '1 かんじ');
+      system.hear();
+      expect(system.composing, isFalse);
+      await system.type('y');
+      expect(kit.text.text, '1 かんじy');
+    });
+  }
+
+  testWidgets('a composition that ends over a selection it cannot replace is '
+      'over', (tester) async {
+    final text = 'line of a file\n' * 2000;
+    final kit = LineKit(text);
+    kit.text.selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: text.length,
+    );
+    final system = MacInput(tester);
+    await kit.show(tester, lineApp(kit.field(window: 120)));
+    system.hear();
+    kit.text.value = TextEditingValue(
+      text: text,
+      selection: const TextSelection.collapsed(offset: 20),
+      composing: const TextRange(start: 15, end: 19),
+    );
+    await tester.pump();
+    await system.type('x');
+    expect(kit.text.text, text);
+    expect(kit.text.value.composing, TextRange.empty);
+    system.hear();
+    await system.type('y');
+    expect(kit.text.text, text.replaceRange(20, 20, 'y'));
+  });
+
+  testWidgets('a key and a converted word that crossed a new controller with '
+      'a change elsewhere are kept', (tester) async {
+    final far = [for (var line = 0; line < 500; line++) 'line $line\n'].join();
+    final kit = LineKit('one $far');
+    kit.text.selection = const TextSelection.collapsed(offset: 4);
+    final system = MacInput(tester);
+    await kit.show(tester, lineApp(kit.field(window: 120)));
+    system.hear();
+    await system.compose('かんじ');
+    kit.swap(
+      TextEditingValue(
+        text: '${far}one かんじ$far',
+        selection: TextSelection.collapsed(offset: far.length + 7),
+        composing: TextRange(start: far.length + 4, end: far.length + 7),
+      ),
+    );
+    await tester.pumpWidget(lineApp(kit.field(window: 120)));
+    await system.type('漢字');
+    await system.type('x');
+    expect(kit.text.text, '${far}one 漢字x$far');
+  });
+
+  testWidgets(
+    'a caret that came back does not make typing send the text back',
+    (tester) async {
+      final kit = LineKit('one two');
+      kit.text.selection = const TextSelection.collapsed(offset: 3);
+      final system = MacInput(tester);
+      await kit.show(tester, lineApp(kit.field()));
+      for (final hears in [true, false]) {
+        for (final offset in [4, 3, 4, 3]) {
+          kit.text.selection = TextSelection.collapsed(offset: offset);
+          await tester.pump();
+          if (hears) system.hear();
+        }
+        if (hears) await tester.pump();
+        await system.type('a');
+        await tester.pump();
+        expect(system.waiting, !hears);
+        system.hear();
+        await tester.pump();
+        for (final key in ['b', 'c', 'd']) {
+          await system.type(key);
+          await tester.pump();
+          expect(system.waiting, isFalse, reason: key);
+        }
+        expect(system.text, kit.text.text);
+        kit.text.selection = const TextSelection.collapsed(offset: 3);
+        await tester.pump();
+        system.hear();
+        await tester.pump();
+      }
+      expect(kit.text.text, 'oneabcdabcd two');
+    },
+  );
+
+  testWidgets('keys that outrun the answer to an unclear one leave the system '
+      'and the text alike', (tester) async {
+    final kit = LineKit('one two');
+    kit.text.selection = const TextSelection.collapsed(offset: 3);
+    final system = MacInput(tester);
+    await kit.show(tester, lineApp(kit.field()));
+    system.hear();
+    for (final offset in [4, 3]) {
+      kit.text.selection = TextSelection.collapsed(offset: offset);
+      await tester.pump();
+    }
+    system.hear(1);
+    for (final key in ['a', 'b', 'c']) {
+      system.hear(1);
+      await system.type(key);
+      await tester.pump();
+    }
+    system.hear();
+    expect(system.text, kit.text.text);
+    expect(system.selection, kit.text.selection);
+    await tester.pump();
+    await system.type('d');
+    expect(system.waiting, isFalse);
+    expect(kit.text.text, system.text);
+  });
 
   testWidgets('a key that crossed a jump between equal lines lands on its own '
       'line', (tester) async {

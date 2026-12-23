@@ -212,10 +212,11 @@ class LineFieldState extends State<LineField>
       oldWidget.controller.removeListener(_changed);
       widget.controller.addListener(_changed);
       _ownHistory?.clear();
+      final before = _value.text;
       _begin();
-      _input
-        ..window = widget.inputWindow
-        ..restart();
+      _input.sync(
+        changeBetween(before, _value.text, _value.selection.extentOffset),
+      );
     }
     if (oldWidget.history != widget.history) {
       oldWidget.history?.seal();
