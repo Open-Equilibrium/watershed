@@ -248,3 +248,10 @@ p { margin: 0; }
 .page { font: 400 20px/1.5 Read; } .page > div { width: max-content; } .s { letter-spacing: 0.5px; } .n { letter-spacing: -0.5px; } .c { font-variant-ligatures: common-ligatures; } .z { letter-spacing: 0; }
 ---
 <div className="page"><div>office fine fluff</div><div className="s">office fine fluff</div><div className="n">office fine fluff</div><div className="s c">office fine fluff</div><div className="z">office fine fluff</div></div>
+
+=== kern-tables-that-override
+@font-face { font-family: Kerned; src: url("./ahem-kern.ttf"); }
+.page { font: 20px/1 Kerned; }
+.page > div { width: max-content; margin-bottom: 5px; background: #cde; }
+---
+<div className="page"><div>ab</div><div>cd</div><div>ef</div><div>gh</div><div>ha</div></div>

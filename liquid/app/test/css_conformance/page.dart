@@ -29,6 +29,7 @@ Map<String, String> filesOf(Case item) {
   return {
     for (final (name, path) in const [
       ('Ahem.ttf', '$folder/Ahem.ttf'),
+      ('ahem-kern.ttf', '$folder/ahem-kern.ttf'),
       ('ahem-rtl.ttf', '$folder/ahem-rtl.ttf'),
       ('photo.png', '$folder/photo.png'),
       ('liquid-serif-bold.ttf', 'assets/fonts/liquid-serif-bold.ttf'),
