@@ -61,10 +61,10 @@ class ShownChat._(
       (mentionsAfter[anchor.item.id] ??= []).add(mention);
       (mentioned[anchor.part] ??= {}).add(anchor.item.id);
     }
-    return ShownChat._(
+    return ._(
       [
         for (final (index, part) in contents.indexed)
-          ShownPart.read(
+          .read(
             known[part.span],
             part,
             turns: [for (final end in part.ends) ?byNumber[end.turn]],
@@ -226,7 +226,7 @@ class ShownPart._(
       turns,
       unfolded,
     );
-    return ShownPart._(
+    return ._(
       contents,
       rows: rows,
       folds: folds,

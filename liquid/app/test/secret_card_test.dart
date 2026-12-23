@@ -203,7 +203,8 @@ void main() {
 
   for (final (url, opens) in [
     ('https://github.com/settings/tokens', true),
-    ('http://example.com/token', false),
+    ('http://example.com/token', true),
+    ('ftp://example.com/token', false),
   ]) {
     testWidgets('a link to $url ${opens ? 'opens' : 'is not tappable'}', (
       tester,

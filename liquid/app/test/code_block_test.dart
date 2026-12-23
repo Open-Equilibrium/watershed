@@ -183,7 +183,7 @@ void main() {
       await kit.show(tester, [
         const TablePart([]),
         const CodePart('x = 1'),
-        for (var table = 0; table < 120; table++) const TablePart([]),
+        for (var board = 0; board < 120; board++) const WhiteboardPart(),
       ]);
       final page = Scrollable.of(
         tester.element(find.byKey(const Key('page-title'))),

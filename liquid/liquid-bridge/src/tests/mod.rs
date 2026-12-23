@@ -11,6 +11,7 @@ mod capabilities_area;
 mod capability_sent;
 mod capability_sets;
 mod channel;
+mod charts;
 mod convert;
 mod database;
 mod file_database;

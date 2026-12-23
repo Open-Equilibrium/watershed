@@ -48,6 +48,13 @@ class const BrowserProfilesRow({
     }
   }
 
+  void _plain(BuildContext context, BrowserProfile profile) => unawaited(
+    showDialog<void>(
+      context: context,
+      builder: (context) => _PlainDialog(settings, profile),
+    ),
+  );
+
   void _remove(BuildContext context, BrowserProfile profile) => unawaited(
     showDialog<void>(
       context: context,
@@ -170,6 +177,13 @@ class const BrowserProfilesRow({
                     ),
             ),
             MenuRow(
+              label: 'Unencrypted websites',
+              disabledReason: 'No website in this profile loads unencrypted',
+              onTap: profiles.plainOf(id).isEmpty
+                  ? null
+                  : () => choose(() => _plain(context, profile)),
+            ),
+            MenuRow(
               label: 'Clear cookies and cache',
               onTap: () => choose(() => unawaited(_clear(context, profile))),
             ),
@@ -184,6 +198,57 @@ class const BrowserProfilesRow({
       ],
     );
   }
+}
+
+class const _PlainDialog(
+  final ChatSettingsController settings,
+  final BrowserProfile profile,
+) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: settings,
+    builder: (context, _) {
+      final ws = context.ws;
+      final BrowserProfile(:id, :name) = profile;
+      return ActionDialog(
+        title: 'Unencrypted websites in “$name”',
+        actions: const [],
+        children: [
+          Text(
+            'These load without encryption. Liquid asks again for one you '
+            'remove.',
+            style: DangerDialog.text(context),
+          ),
+          Column(
+            children: [
+              for (final host in settings.value.browser.profiles.plainOf(id))
+                Container(
+                  key: ValueKey(host),
+                  constraints: const BoxConstraints(
+                    minHeight: WsMetrics.rowTable,
+                  ),
+                  decoration: BoxDecoration(
+                    border: Border(top: BorderSide(color: ws.border)),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(child: Text(host, style: uiStyle(ws.text))),
+                      LiquidIconButton(
+                        icon: LucideIcons.x,
+                        tooltip: 'Remove $host',
+                        onPressed: () => settings.changeBrowserProfiles(
+                          (profiles) => profiles.withoutPlain(id, host),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ],
+      );
+    },
+  );
 }
 
 class const _RemoveDialog(

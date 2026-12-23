@@ -2,6 +2,7 @@ use super::space::{Space, mutation, query};
 use crate::api::calculation::{BridgeLineSetup, BridgeLineStyle, BridgeValueKind};
 use crate::api::chart::{BridgeChartKind, BridgeChartSetup, BridgeChartValue};
 use crate::api::conversation::{BridgeConversation, BridgeConversationThread};
+use crate::api::database::BridgeGroupUnit;
 use crate::api::drawing::{
     BridgeAnchor, BridgeBinding, BridgeDrawing, BridgeDrawingEdit, BridgeDrawingStyle,
     BridgeElement, BridgeElementChange, BridgeElementKind, BridgePen, BridgeShape,
@@ -255,6 +256,12 @@ fn a_calculation_s_lines_come_back_computed_and_feed_a_chart() {
         group: None,
         value: BridgeChartValue::Count,
         field: None,
+        filters: Vec::new(),
+        unit: Some(BridgeGroupUnit::Month),
+        from: None,
+        to: None,
+        over_time: false,
+        even: false,
     };
     space.make(mutation!(
         SetChart,

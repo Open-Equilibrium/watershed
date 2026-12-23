@@ -10,6 +10,7 @@ import 'package:liquid/src/session/session_state.dart';
 
 import 'core_library.dart';
 import 'fake_backend.dart';
+import 'focus_kit.dart';
 
 final _core = CoreLibrary.instance;
 const _seeds = 4;
@@ -55,29 +56,26 @@ class _Stage(final Directory folder, int seed) {
   void stop() => _core.stage(_port, {'do': 'stop'});
 }
 
-Future<void> _pass() async {
-  _core.deliver();
-  await Future<void>.delayed(const Duration(milliseconds: 1));
-}
+Future<void> _until(String what, bool Function() came) =>
+    answerOutside(what, () {
+      _core.deliver();
+      return came();
+    });
 
-Future<void> _until(bool Function() done) async {
-  final watch = Stopwatch()..start();
-  while (!done() && watch.elapsed < const Duration(seconds: 10)) {
-    await _pass();
-  }
-}
-
-Future<void> _within(Future<Object?> work) async {
+Future<void> _within(String what, Future<Object?> work) async {
   var done = false;
   unawaited(work.whenComplete(() => done = true));
-  await _until(() => done);
+  await _until(what, () => done);
 }
 
 Future<ThreadSession> _open(_Stage stage) async {
   final client = stage.client();
   final state = SessionState(FakeAgentHost(session: client));
   await pumpEventQueue();
-  await _within(state.openThread(client.id, root: acmeRoot));
+  await _within(
+    'The thread',
+    state.openThread(client.id, root: acmeRoot),
+  );
   return state.thread;
 }
 
@@ -143,12 +141,13 @@ void main() {
             case 18 when some % 7 == 0:
               stage.tell('drop');
             default:
-              await _pass();
+              _core.deliver();
+              await pumpEventQueue();
           }
         }
         stage.tell('release');
         if (broken) {
-          await _until(() {
+          await _until('The reconnect', () {
             stage.tell('look');
             return stage.now['reconnected']! as bool;
           });
@@ -173,9 +172,12 @@ void main() {
         bool differs() => threads.any(
           (thread) => !equals(truth(thread)).matches(client(thread), {}),
         );
-        await _until(() => !differs());
-        for (final thread in threads) {
-          expect(client(thread), truth(thread), reason: reason);
+        try {
+          await _until('What T3 holds in $reason', () => !differs());
+        } finally {
+          for (final thread in threads) {
+            expect(client(thread), truth(thread), reason: reason);
+          }
         }
       }
       for (final thread in threads) {
@@ -193,7 +195,7 @@ void main() {
       final stage = _Stage(folder, 5);
       final thread = await _open(stage);
       final window = _shown(thread).length;
-      await _within(thread.loadEarlier());
+      await _within('The earlier page', thread.loadEarlier());
       expect(_shown(thread).length, greaterThan(window));
       stage.tell('hold');
       if (way == 'reconnect') {
@@ -203,7 +205,7 @@ void main() {
           ..tell('act', act: 1)
           ..tell('send', some: 9);
       }
-      await _until(() {
+      await _until('The window', () {
         if (stage.now['waiting'] as int > 0) stage.tell('break');
         stage.tell('look');
         return _shown(thread).length <= window;
@@ -213,6 +215,7 @@ void main() {
         ..tell('act')
         ..tell('send', some: 9);
       await _until(
+        'The new message',
         () => _shown(thread).any((row) => (row! as List)[2] == 'ask 7'),
       );
       final shown = [
@@ -242,21 +245,30 @@ void main() {
     final thread = await _open(stage);
     final window = _shown(thread);
     unawaited(thread.loadEarlier());
-    await _until(() => _shown(thread).length > window.length);
+    await _until(
+      'The earlier page',
+      () => _shown(thread).length > window.length,
+    );
     stage.tell('hold');
     unawaited(thread.loadEarlier());
-    await _until(() {
+    await _until('The held page', () {
       stage.tell('look');
       return stage.now['waiting'] == 1;
     });
     unawaited(thread.dropEarlier());
-    await _until(() => _shown(thread).length == window.length);
+    await _until('The window', () => _shown(thread).length == window.length);
     stage.tell('release');
-    await _pass();
+    await _until('The released page', () {
+      stage.tell('look');
+      return stage.now['waiting'] == 0;
+    });
     stage
       ..tell('act')
       ..tell('drop');
-    await _until(() => _shown(thread).any((row) => (row! as List).first == 7));
+    await _until(
+      'The new turn',
+      () => _shown(thread).any((row) => (row! as List).first == 7),
+    );
     expect(_shown(thread), hasLength(window.length));
     expect(thread.isWhole, isFalse);
     thread.leave();

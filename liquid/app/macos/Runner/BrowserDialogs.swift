@@ -6,26 +6,43 @@ private let longestFilled = 10_000
 private let mostLines = 20
 private let longestTitle = 60
 private let leaveText = "Leave this page? Changes you made may not be saved."
+private let betweenOwn: TimeInterval = 0.5
 private let silenceLabel = "Don’t let this page ask again"
 
 enum DialogKind: String {
-  case alert, confirm, prompt, leave
+  case alert, confirm, prompt, leave, unencrypted
 }
 
 struct BrowserDialog: Equatable {
   let kind: DialogKind
-  let host: String
+  var host: String
   let text: String
   var filled = ""
   var again = false
   var silence = false
   var focused = false
+  var reason: PlainReason?
+  var url: String?
+
+  var title: String {
+    switch reason {
+    case nil: host
+    case .certificate: "\(host) has no valid certificate"
+    default: "\(host) is not encrypted"
+    }
+  }
 
   func arguments(id: Int64) -> [String: Any] {
-    [
+    var told: [String: Any] = [
       "id": id, "kind": kind.rawValue, "host": host, "text": text, "filled": filled,
       "again": again, "silence": silence, "focused": focused,
     ]
+    if let reason {
+      told["title"] = title
+      told["action"] = reason.action
+      told["url"] = url
+    }
+    return told
   }
 }
 
@@ -34,6 +51,7 @@ struct DialogAnswer: Equatable {
   var text = ""
   var silence = false
   var taken = false
+  var ended = false
 }
 
 extension DialogAnswer {
@@ -86,13 +104,37 @@ final class PageDialogs {
   var show: ((BrowserDialog, @escaping Give) -> Void)?
   var hide: (() -> Void)?
   private var open: (dialog: BrowserDialog, answer: Give)?
+  private var later: [(dialog: BrowserDialog, answer: Give)] = []
+  private var closed: TimeInterval = 0
   private var turn = 0
   private var moving = false
   private var taken = false
   private var asked = 0
   private var silent = false
 
-  deinit { open?.answer(DialogAnswer()) }
+  deinit { end() }
+
+  var busy: Bool { open != nil || !later.isEmpty }
+
+  func askOwn(_ dialog: BrowserDialog, answer: @escaping Give) {
+    later.append((dialog, answer))
+    next()
+  }
+
+  func endOwn() { end { $0.kind == .unencrypted } }
+
+  func endPages() { end { $0.kind == .unencrypted && $0.reason != .file } }
+
+  private func next() {
+    guard open == nil, let first = later.first else { return }
+    let rest = closed + betweenOwn - ProcessInfo.processInfo.systemUptime
+    guard rest <= 0 else {
+      return DispatchQueue.main.asyncAfter(deadline: .now() + rest) { [weak self] in self?.next() }
+    }
+    later.removeFirst()
+    open = first
+    present()
+  }
 
   func ask(_ dialog: BrowserDialog, answer: @escaping Give) {
     guard open == nil, !silent else {
@@ -114,11 +156,23 @@ final class PageDialogs {
     if taken { present() }
   }
 
-  func end() {
-    guard let open else { return }
-    self.open = nil
-    hide?()
-    open.answer(DialogAnswer())
+  func end() { end { _ in true } }
+
+  private func end(_ which: (BrowserDialog) -> Bool) {
+    var ended = later.filter { which($0.dialog) }
+    later.removeAll { which($0.dialog) }
+    if let open, which(open.dialog) {
+      self.open = nil
+      close(open.dialog)
+      hide?()
+      ended.insert(open, at: 0)
+    }
+    ended.forEach { $0.answer(DialogAnswer(ended: true)) }
+    next()
+  }
+
+  private func close(_ dialog: BrowserDialog) {
+    if dialog.kind == .unencrypted { closed = ProcessInfo.processInfo.systemUptime }
   }
 
   func forgive() {
@@ -145,8 +199,10 @@ final class PageDialogs {
       return
     }
     self.open = nil
+    close(open.dialog)
     if given.silence { silent = true }
     open.answer(given)
+    next()
   }
 }
 
@@ -156,15 +212,26 @@ final class DialogSheet {
   private weak var window: NSWindow?
   private var waiting: NSObjectProtocol?
   private let give: PageDialogs.Give
+  private let accepts: NSApplication.ModalResponse
 
   init(_ dialog: BrowserDialog, on window: NSWindow, give: @escaping PageDialogs.Give) {
     self.window = window
     self.give = give
     field = dialog.kind == .prompt ? NSTextField(string: dialog.filled) : nil
-    alert.messageText = shortHost(dialog.host) { $0.count <= longestTitle }
+    let host = shortHost(dialog.host) { $0.count <= longestTitle }
+    var shown = dialog
+    shown.host = host
+    alert.messageText = shown.title
     alert.informativeText = dialog.text
-    alert.addButton(withTitle: dialog.kind == .leave ? "Leave" : "OK")
-    if dialog.kind != .alert {
+    accepts = dialog.kind == .unencrypted ? .alertSecondButtonReturn : .alertFirstButtonReturn
+    if let reason = dialog.reason {
+      let cancel = alert.addButton(withTitle: "Cancel")
+      alert.addButton(withTitle: reason.action).keyEquivalent = ""
+      alert.window.defaultButtonCell = cancel.cell as? NSButtonCell
+    } else {
+      alert.addButton(withTitle: dialog.kind == .leave ? "Leave" : "OK")
+    }
+    if dialog.kind != .alert, dialog.reason == nil {
       let title = dialog.kind == .leave ? "Stay" : "Cancel"
       alert.addButton(withTitle: title).keyEquivalent = "\u{1b}"
     }
@@ -201,7 +268,7 @@ final class DialogSheet {
 
   private func answer(_ response: NSApplication.ModalResponse) -> DialogAnswer {
     DialogAnswer(
-      accept: response == .alertFirstButtonReturn, text: field?.stringValue ?? "",
+      accept: response == accepts, text: field?.stringValue ?? "",
       silence: alert.suppressionButton?.state == .on, taken: response == .abort)
   }
 
@@ -263,7 +330,9 @@ extension BrowserGuard {
     _ webView: WKWebView, asksBeforeLeaving message: String, by frame: WKFrameInfo,
     completionHandler: @escaping @MainActor (Bool) -> Void
   ) {
-    ask(.leave, leaveText, in: webView, by: frame) { given in
+    if encryption.left { return completionHandler(true) }
+    ask(.leave, leaveText, in: webView, by: frame) { [weak self] given in
+      if given.accept { self?.encryption.leftPage() }
       completionHandler(given.accept)
       if !given.accept { (webView as? BrowserView)?.stop() }
     }

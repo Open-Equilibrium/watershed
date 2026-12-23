@@ -394,7 +394,7 @@ void main() {
         if (elsewhere) {
           await chat.press(.enter, option: true);
         } else {
-          await tester.runAsync(() => Future<void>.delayed(.zero));
+          await tester.idle();
           await tester.tap(find.byTooltip('Submit message'));
         }
         expect(sends(chat), isEmpty);

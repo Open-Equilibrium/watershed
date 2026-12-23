@@ -602,7 +602,7 @@ void main() {
       final delayed = _DelayedReads()..snapshotGate = Completer();
       await switchTo(delayed);
       await emit(replyStarted(1));
-      await emit(event(BridgeEventKind.fellBehind, 1));
+      await emit(event(.fellBehind, 1));
       await emit(textDelta(2, 'lost'));
       await emit(
         BridgeEvent(
