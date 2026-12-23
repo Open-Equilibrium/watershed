@@ -11253,6 +11253,8 @@ fn wire__crate__api__session__AgentSession_set_tools_impl(
                 <crate::api::thread_tools::BridgeSetChoice>::sse_decode(&mut deserializer);
             let api_changes =
                 <crate::api::thread_tools::BridgeToolChanges>::sse_decode(&mut deserializer);
+            let api_turned =
+                <Vec<crate::api::thread_tools::BridgeToolSwitch>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, String>((move || {
@@ -11274,6 +11276,7 @@ fn wire__crate__api__session__AgentSession_set_tools_impl(
                         &*api_that_guard,
                         api_choice,
                         api_changes,
+                        api_turned,
                     )?;
                     std::result::Result::Ok(output_ok)
                 })())

@@ -1224,6 +1224,7 @@ abstract class RustLibApi extends BaseApi {
     required AgentSession that,
     required BridgeSetChoice choice,
     required BridgeToolChanges changes,
+    required List<BridgeToolSwitch> turned,
   });
 
   Future<void> crateApiSessionAgentSessionSideChat({
@@ -10668,6 +10669,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required AgentSession that,
     required BridgeSetChoice choice,
     required BridgeToolChanges changes,
+    required List<BridgeToolSwitch> turned,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -10679,6 +10681,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
           sse_encode_box_autoadd_bridge_set_choice(choice, serializer);
           sse_encode_box_autoadd_bridge_tool_changes(changes, serializer);
+          sse_encode_list_bridge_tool_switch(turned, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -10691,7 +10694,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiSessionAgentSessionSetToolsConstMeta,
-        argValues: [that, choice, changes],
+        argValues: [that, choice, changes, turned],
         apiImpl: this,
       ),
     );
@@ -10700,7 +10703,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiSessionAgentSessionSetToolsConstMeta =>
       const TaskConstMeta(
         debugName: "AgentSession_set_tools",
-        argNames: ["that", "choice", "changes"],
+        argNames: ["that", "choice", "changes", "turned"],
       );
 
   @override
@@ -56230,10 +56233,12 @@ class AgentSessionImpl extends RustOpaque implements AgentSession {
   Future<void> setTools({
     required BridgeSetChoice choice,
     required BridgeToolChanges changes,
+    required List<BridgeToolSwitch> turned,
   }) => RustLib.instance.api.crateApiSessionAgentSessionSetTools(
     that: this,
     choice: choice,
     changes: changes,
+    turned: turned,
   );
 
   Future<void> sideChat({required String thread}) => RustLib.instance.api

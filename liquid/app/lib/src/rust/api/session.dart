@@ -712,6 +712,7 @@ abstract class AgentSession implements RustOpaqueInterface {
   Future<void> setTools({
     required BridgeSetChoice choice,
     required BridgeToolChanges changes,
+    required List<BridgeToolSwitch> turned,
   });
 
   Future<void> sideChat({required String thread});
