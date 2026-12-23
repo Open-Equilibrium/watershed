@@ -1,12 +1,18 @@
 use std::collections::{HashMap, HashSet};
 
+use automerge::legacy::Key;
+
+use crate::ai_mark::{MARK, NOT_SORTED};
+use crate::database::{CELLS, ROWS};
+use crate::model::{self, BLOCK, BLOCKS, PAGES, SORT, TABLES, TEXT, VIEWS, WRITTEN};
+use crate::row_page::id_of;
 use crate::run_history::{parts_of, run_of};
 use crate::store::Store;
 use crate::workspace::Workspace;
 use crate::workspace_index::{page_entry, table_entry, unindexed};
 use crate::{
-    Action, ActionId, Actor, BlockId, BlockKind, Changed, Document, Error, IndexWrite, Mutation,
-    Operation, Origin, PageId, Permission, Purge, RevertKind, SourceId,
+    Action, ActionId, Actor, BlockId, BlockKind, Changed, Document, Error, FieldId, IndexWrite,
+    Mutation, Operation, Origin, PageId, Permission, Purge, RevertKind, RowId, SourceId,
 };
 
 pub const TYPING_PAUSE_MS: i64 = 3_000;
@@ -14,6 +20,44 @@ pub const TYPING_PAUSE_MS: i64 = 3_000;
 pub const SAVE_POINT_GAP_MS: i64 = 300_000;
 
 pub(crate) const HISTORY_BATCH: usize = 1_000;
+
+const FIRST_BATCH: usize = 64;
+
+const REVERTS_NAMED: usize = 32;
+
+#[derive(Default)]
+pub(crate) struct Known<'a> {
+    actions: Option<&'a HashMap<ActionId, Action>>,
+    older: HashMap<ActionId, Option<Operation>>,
+}
+
+impl<'a> Known<'a> {
+    fn of(actions: &'a HashMap<ActionId, Action>) -> Self {
+        Self {
+            actions: Some(actions),
+            older: HashMap::new(),
+        }
+    }
+}
+
+pub(crate) fn batch_after(read: usize) -> usize {
+    read.clamp(FIRST_BATCH, HISTORY_BATCH)
+}
+
+pub(crate) enum Part {
+    Texts(Vec<BlockId>),
+    Rows { rows: Vec<RowId>, named: bool },
+    Entries(HashSet<String>),
+}
+
+pub(crate) type Parts = HashMap<Document, Part>;
+
+fn holds(part: Option<&Part>, id: &str) -> bool {
+    match part {
+        Some(Part::Entries(ids)) => ids.contains(id),
+        _ => true,
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EntryQuery {
@@ -62,6 +106,12 @@ pub struct Version {
     pub at: i64,
     pub actor: Actor,
     pub save_point: bool,
+}
+
+pub(crate) struct RowPage {
+    pub(crate) table: BlockId,
+    pub(crate) row: RowId,
+    text: Vec<Document>,
 }
 
 fn typing(action: &Action) -> Option<&BlockId> {
@@ -146,9 +196,12 @@ fn purged_title(kind: &str) -> &'static str {
 
 impl<S: Store> Workspace<S> {
     pub fn entries(&mut self, query: &EntryQuery) -> Result<Entries, Error> {
-        let documents = match &query.page {
-            Some(page) => Some(self.page_documents(page)?),
-            None => None,
+        let (documents, own) = match &query.page {
+            Some(page) => {
+                let (documents, own) = self.page_history(page)?;
+                (Some(documents), own)
+            }
+            None => (None, None),
         };
         let pending: HashSet<ActionId> = self
             .store
@@ -169,7 +222,7 @@ impl<S: Store> Workspace<S> {
                 if let Some(run) = run_of(action)
                     && !runs.contains(run)
                     && documents.as_ref().is_none_or(within)
-                    && self.listed(query, &pending, action)
+                    && self.listed(query, &pending, own.as_ref(), action)?
                 {
                     runs.insert(run.clone());
                 }
@@ -177,23 +230,23 @@ impl<S: Store> Workspace<S> {
         }
         let mut before = query.before.clone();
         let mut starts = 0;
+        let mut read = 0;
         let mut reviewed = 0;
         while starts <= query.limit {
+            let batch = batch_after(read);
             let page = match &documents {
-                Some(documents) => {
-                    self.store
-                        .history_of(documents, before.as_ref(), HISTORY_BATCH)?
-                }
-                None => self.store.history(before.as_ref(), HISTORY_BATCH)?,
+                Some(documents) => self.store.history_of(documents, before.as_ref(), batch)?,
+                None => self.store.history(before.as_ref(), batch)?,
             };
             let Some(last) = page.last() else {
                 break;
             };
             before = Some(last.id.clone());
+            read += page.len();
             for action in page {
                 reviewed += usize::from(pending.contains(&action.id));
                 let known = run_of(&action).is_some_and(|run| runs.contains(run));
-                if known || !self.listed(query, &pending, &action) {
+                if known || !self.listed(query, &pending, own.as_ref(), &action)? {
                     continue;
                 }
                 runs.extend(run_of(&action).cloned());
@@ -225,6 +278,7 @@ impl<S: Store> Workspace<S> {
             }
         }
         let titles = self.page_titles()?;
+        let mut named = Known::of(&known);
         let mut entries: Vec<Entry> = Vec::new();
         let mut more = false;
         let mut last: Option<Action> = None;
@@ -297,7 +351,7 @@ impl<S: Store> Workspace<S> {
                 permission: action.permission.clone(),
                 title: match filled {
                     Some(filled) => filled,
-                    None => self.title(&action.operation, &titles, &known),
+                    None => self.title(&action.operation, &titles, &mut named),
                 },
                 page: page_of(&action),
                 undone: all_undone,
@@ -329,17 +383,27 @@ impl<S: Store> Workspace<S> {
         Ok(Entries { entries, more })
     }
 
-    fn listed(&mut self, query: &EntryQuery, pending: &HashSet<ActionId>, action: &Action) -> bool {
+    fn listed(
+        &mut self,
+        query: &EntryQuery,
+        pending: &HashSet<ActionId>,
+        own: Option<&RowPage>,
+        action: &Action,
+    ) -> Result<bool, Error> {
         let actor = query.actor.as_ref();
         let origin = query.origin.as_ref();
-        actor.is_none_or(|actor| *actor == action.actor)
+        let shown = actor.is_none_or(|actor| *actor == action.actor)
             && origin.is_none_or(|origin| *origin == action.origin)
             && (!query.agents || crate::by_agent(&action.actor))
             && (!query.to_review || pending.contains(&action.id))
             && query
                 .block
                 .as_ref()
-                .is_none_or(|block| self.touches_block(action, block))
+                .is_none_or(|block| self.touches_block(action, block));
+        match own {
+            Some(own) if shown => self.concerns_row_page(action, own),
+            _ => Ok(shown),
+        }
     }
 
     pub fn later_change(&mut self, ids: &[ActionId]) -> Result<Option<(ActionId, String)>, Error> {
@@ -357,8 +421,7 @@ impl<S: Store> Workspace<S> {
             let Some(change) = doc.get_change_by_hash(hash) else {
                 continue;
             };
-            let deps = change.deps().to_vec();
-            let keys = crate::patch::touched(&doc.diff(&deps, &[*hash]));
+            let keys = crate::patch::touched(&crate::patch::of_change(doc, &change, false));
             undoes.entry(document.clone()).or_default().extend(keys);
         }
         for action in recent[..oldest].iter().rev() {
@@ -373,8 +436,7 @@ impl<S: Store> Workspace<S> {
                 let Some(change) = doc.get_change_by_hash(hash) else {
                     continue;
                 };
-                let deps = change.deps().to_vec();
-                if crate::patch::touched(&doc.diff(&deps, &[*hash]))
+                if crate::patch::touched(&crate::patch::of_change(doc, &change, false))
                     .iter()
                     .any(|key| keys.contains(key))
                 {
@@ -383,7 +445,7 @@ impl<S: Store> Workspace<S> {
                         .iter()
                         .map(|action| (action.id.clone(), action.clone()))
                         .collect();
-                    let title = self.title(&action.operation, &titles, &known);
+                    let title = self.title(&action.operation, &titles, &mut Known::of(&known));
                     return Ok(Some((action.id.clone(), title)));
                 }
             }
@@ -391,13 +453,38 @@ impl<S: Store> Workspace<S> {
         Ok(None)
     }
 
+    fn reverted(&mut self, ids: &[ActionId], known: &mut Known) -> Option<Operation> {
+        let id = ids.first()?;
+        if let Some(action) = known.actions.and_then(|actions| actions.get(id)) {
+            return Some(action.operation.clone());
+        }
+        let load = || {
+            let action = self.store.action(id).ok().flatten()?;
+            Some(action.operation)
+        };
+        known.older.entry(id.clone()).or_insert_with(load).clone()
+    }
+
     pub(crate) fn title(
         &mut self,
         operation: &Operation,
         titles: &HashMap<PageId, String>,
-        known: &HashMap<ActionId, Action>,
+        known: &mut Known,
     ) -> String {
-        let page = |page: &PageId| quoted(titles.get(page).map_or("", String::as_str));
+        let own = match operation {
+            Operation::Mutation(mutation) => mutation.page(),
+            Operation::Restore { page, .. }
+            | Operation::Purge {
+                target: Purge::Page(page),
+            } => Some(page),
+            _ => None,
+        }
+        .filter(|page| !titles.contains_key(*page))
+        .and_then(|page| self.row_page_title(page).ok().flatten());
+        let page = |page: &PageId| match titles.get(page) {
+            Some(title) => quoted(title),
+            None => quoted(own.as_deref().unwrap_or_default()),
+        };
         let table = |this: &mut Self, table: &BlockId| match this.any_table_name(table) {
             Some(name) => quoted(&name),
             None => "a deleted Table".into(),
@@ -449,34 +536,39 @@ impl<S: Store> Workspace<S> {
                 )
             }
             Operation::Revert { reverted, kind } => {
-                let mut first = reverted.first().and_then(|id| known.get(id)).cloned();
-                if let (
-                    RevertKind::Redo,
-                    Some(Action {
-                        operation:
-                            Operation::Revert {
-                                kind: RevertKind::Undo,
-                                reverted: undone,
-                            },
-                        ..
-                    }),
-                ) = (kind, &first)
-                {
-                    first = undone.first().and_then(|id| known.get(id)).cloned();
+                let mut title = String::new();
+                let mut next = (reverted.clone(), *kind);
+                for _ in 0..REVERTS_NAMED {
+                    let (reverted, kind) = &next;
+                    title.push_str(match kind {
+                        RevertKind::Revert => "Reverted: ",
+                        RevertKind::Undo => "Undo: ",
+                        RevertKind::Redo => "Redo: ",
+                    });
+                    let mut first = self.reverted(reverted, known);
+                    if let (
+                        RevertKind::Redo,
+                        Some(Operation::Revert {
+                            kind: RevertKind::Undo,
+                            reverted: undone,
+                        }),
+                    ) = (kind, &first)
+                    {
+                        first = self.reverted(undone, known);
+                    }
+                    let parts: Vec<Action> = (reverted.iter())
+                        .filter_map(|id| known.actions?.get(id).cloned())
+                        .collect();
+                    if let Some(filled) = self.filled_title(&parts) {
+                        return title + &filled;
+                    }
+                    match first {
+                        Some(Operation::Revert { reverted, kind }) => next = (reverted, kind),
+                        Some(first) => return title + &self.title(&first, titles, known),
+                        None => break,
+                    }
                 }
-                let parts: Vec<Action> = (reverted.iter())
-                    .filter_map(|id| known.get(id).cloned())
-                    .collect();
-                let what = match (self.filled_title(&parts), first) {
-                    (Some(filled), _) => filled,
-                    (None, Some(first)) => self.title(&first.operation, titles, known),
-                    (None, None) => "a change".into(),
-                };
-                match kind {
-                    RevertKind::Revert => format!("Reverted: {what}"),
-                    RevertKind::Undo => format!("Undo: {what}"),
-                    RevertKind::Redo => format!("Redo: {what}"),
-                }
+                title + "a change"
             }
             Operation::Mutation(mutation) => match mutation {
                 Mutation::CreateArea { name, .. } => format!("Created the area {}", quoted(name)),
@@ -808,6 +900,70 @@ impl<S: Store> Workspace<S> {
         Ok(documents)
     }
 
+    pub(crate) fn page_history(
+        &mut self,
+        page: &PageId,
+    ) -> Result<(Vec<Document>, Option<RowPage>), Error> {
+        let mut documents = self.page_documents(page)?;
+        let own = match self.row_of(page)? {
+            Some((table, row)) if !documents.contains(&Document::Table(table.clone())) => {
+                let text = documents.clone();
+                documents.push(Document::Table(table.clone()));
+                Some(RowPage { table, row, text })
+            }
+            _ => None,
+        };
+        Ok((documents, own))
+    }
+
+    pub(crate) fn concerns_row_page(
+        &mut self,
+        action: &Action,
+        own: &RowPage,
+    ) -> Result<bool, Error> {
+        if action
+            .changes
+            .iter()
+            .any(|(document, _)| own.text.contains(document))
+        {
+            return Ok(true);
+        }
+        match &action.operation {
+            Operation::Mutation(mutation) => {
+                if let Some((table, row)) = mutation.row() {
+                    return Ok(*table == own.table && *row == own.row);
+                }
+                if matches!(mutation, Mutation::AddRow { .. }) {
+                    return self.adds_row(action, &own.table, &own.row);
+                }
+                let every_row = matches!(
+                    mutation,
+                    Mutation::SetFieldKind { .. } | Mutation::RemoveOption { .. }
+                );
+                Ok(every_row && self.touches_row(action, &own.table, &own.row)?)
+            }
+            Operation::Run { .. }
+            | Operation::App { .. }
+            | Operation::Revert { .. }
+            | Operation::Restore { .. } => self.touches_row(action, &own.table, &own.row),
+            _ => Ok(false),
+        }
+    }
+
+    fn adds_row(&mut self, action: &Action, table: &BlockId, row: &RowId) -> Result<bool, Error> {
+        let doc = self.doc(&Document::Table(table.clone()))?;
+        Ok(action.changes.iter().any(|(document, hash)| {
+            matches!(document, Document::Table(changed) if changed == table)
+                && doc.get_change_by_hash(hash).is_some_and(|change| {
+                    change
+                        .decode()
+                        .operations
+                        .iter()
+                        .any(|op| matches!(&op.key, Key::Map(key) if key == row.as_str()))
+                })
+        }))
+    }
+
     pub(crate) fn readable_after(&mut self, actions: &[ActionId]) -> Result<(), Error> {
         if self.store.unreadable_after(actions)? {
             return Err(Error::Storage(
@@ -817,7 +973,7 @@ impl<S: Store> Workspace<S> {
         Ok(())
     }
 
-    pub(crate) fn reverted(&mut self, id: &ActionId) -> Result<bool, Error> {
+    pub(crate) fn is_reverted(&mut self, id: &ActionId) -> Result<bool, Error> {
         let recent = self.reaching(std::slice::from_ref(id))?;
         Ok(undone(&recent).contains(id))
     }
@@ -826,9 +982,8 @@ impl<S: Store> Workspace<S> {
         let mut all: Vec<Action> = Vec::new();
         let mut missing: HashSet<&ActionId> = ids.iter().collect();
         while !missing.is_empty() {
-            let page = self
-                .store
-                .history(all.last().map(|action| &action.id), HISTORY_BATCH)?;
+            let before = all.last().map(|action| &action.id);
+            let page = self.store.history(before, batch_after(all.len()))?;
             if page.is_empty() {
                 break;
             }
@@ -857,29 +1012,113 @@ impl<S: Store> Workspace<S> {
         action.changes.iter().all(|(document, hash)| {
             self.doc(document)
                 .ok()
-                .and_then(|doc| doc.get_change_by_hash(hash))
+                .and_then(|doc| doc.get_change_meta_by_hash(hash).map(|_| ()))
                 .is_some()
+        })
+    }
+
+    pub(crate) fn part_of(
+        &mut self,
+        document: &Document,
+        hashes: &[automerge::ChangeHash],
+    ) -> Result<Option<Part>, Error> {
+        let doc = self.doc(document)?;
+        let paths: HashSet<Vec<String>> = hashes
+            .iter()
+            .flat_map(|hash| crate::revision_changes::written_paths(doc, hash))
+            .collect();
+        let under = |map: &str| -> HashSet<String> {
+            paths
+                .iter()
+                .filter(|path| path.first().is_some_and(|key| key == map))
+                .filter_map(|path| path.get(1).cloned())
+                .collect()
+        };
+        Ok(match document {
+            Document::Workspace => Some(Part::Entries(under(TABLES))),
+            Document::Area(_) => paths
+                .iter()
+                .all(|path| path.first().is_some_and(|key| key == PAGES))
+                .then(|| Part::Entries(under(PAGES))),
+            Document::Page(_) => {
+                let mut blocks = under(BLOCKS);
+                if paths
+                    .iter()
+                    .all(|path| path.len() == 3 && path[0] == BLOCKS && path[2] == TEXT)
+                {
+                    let blocks = blocks.iter().map(|id| BlockId::stored(id)).collect();
+                    return Ok(Some(Part::Texts(blocks)));
+                }
+                for view in under(VIEWS) {
+                    let shown = model::live(doc, VIEWS, &view);
+                    blocks.extend(shown.and_then(|shown| model::string(doc, &shown, BLOCK)));
+                    blocks.insert(view);
+                }
+                Some(Part::Entries(blocks))
+            }
+            Document::Table(table) => {
+                let within = |path: &Vec<String>| {
+                    path.len() > 3
+                        && path[0] == BLOCKS
+                        && path[1] == table.as_str()
+                        && path[2] == ROWS
+                };
+                if !paths.iter().all(within) {
+                    return Ok(None);
+                }
+                let rows: HashSet<&String> = paths.iter().map(|path| &path[3]).collect();
+                let rows = rows.into_iter().map(|id| RowId::stored(id)).collect();
+                let first = self.first_field(table)?;
+                let named = paths
+                    .iter()
+                    .any(|path| match path.get(4).map(String::as_str) {
+                        Some(SORT | WRITTEN) => false,
+                        Some(key) if key.starts_with(MARK) || key.starts_with(NOT_SORTED) => false,
+                        Some(CELLS) => path
+                            .get(5)
+                            .is_none_or(|field| first.as_ref().map(FieldId::as_str) == Some(field)),
+                        _ => true,
+                    });
+                Some(Part::Rows { rows, named })
+            }
+            Document::App(_) | Document::Source(_) | Document::Code(_) => None,
         })
     }
 
     pub(crate) fn indexed(
         &mut self,
         documents: &[Document],
-    ) -> Result<Vec<(crate::Found, String)>, Error> {
-        let mut ids = Vec::new();
+        parts: &Parts,
+    ) -> Result<HashSet<(crate::Found, String)>, Error> {
+        let mut ids = HashSet::new();
         for document in documents {
+            let part = parts.get(document);
+            if matches!(part, Some(Part::Texts(_))) {
+                continue;
+            }
             match document {
+                Document::Table(table) if let Some(Part::Rows { rows, .. }) = part => {
+                    if self.table_name(table)?.is_some() {
+                        let (_, index) = self.table_index(table)?;
+                        let written = index.named(rows).into_iter().filter(|row| row.written);
+                        let pages = written.map(|row| id_of(table, &row.id).to_string());
+                        ids.extend(pages.map(|page| (crate::Found::Page, page)));
+                    }
+                }
                 Document::Page(page) => {
                     for view in self.views(page, 0, usize::MAX)? {
+                        if !holds(part, view.block.as_str()) {
+                            continue;
+                        }
                         match view.kind {
                             BlockKind::Section
                             | BlockKind::Code
                             | BlockKind::Math
                             | BlockKind::Conversation => {
-                                ids.push((crate::Found::Text, view.block.to_string()));
+                                ids.insert((crate::Found::Text, view.block.to_string()));
                             }
                             BlockKind::Media => {
-                                ids.push((crate::Found::Media, view.block.to_string()));
+                                ids.insert((crate::Found::Media, view.block.to_string()));
                             }
                             _ => {}
                         }
@@ -887,7 +1126,9 @@ impl<S: Store> Workspace<S> {
                 }
                 Document::Area(area) => {
                     for page in self.pages(area)? {
-                        ids.push((crate::Found::Page, page.id.to_string()));
+                        if holds(part, page.id.as_str()) {
+                            ids.insert((crate::Found::Page, page.id.to_string()));
+                        }
                     }
                     let sources = crate::source::live_ids(self.doc(document)?);
                     ids.extend(sources.into_iter().map(|id| (crate::Found::Source, id)));
@@ -896,8 +1137,10 @@ impl<S: Store> Workspace<S> {
                 Document::App(_) | Document::Source(_) | Document::Code(_) => {}
                 Document::Workspace => {
                     for table in self.tables()? {
-                        ids.push((crate::Found::Table, table.id.to_string()));
-                        ids.extend(self.row_keys(&table.id)?);
+                        if holds(part, table.id.as_str()) {
+                            ids.insert((crate::Found::Table, table.id.to_string()));
+                            ids.extend(self.row_keys(&table.id)?);
+                        }
                     }
                 }
             }
@@ -905,35 +1148,50 @@ impl<S: Store> Workspace<S> {
         Ok(ids)
     }
 
+    pub(crate) fn reread(&mut self, document: &Document, part: Option<&Part>) -> Result<(), Error> {
+        let Some(loaded) = self.docs.get_mut(document) else {
+            return Ok(());
+        };
+        match (part, document) {
+            (Some(Part::Texts(_)), _) => {}
+            (Some(Part::Rows { rows, .. }), Document::Table(table)) => {
+                if let Some(known) = loaded.databases.get_mut(table) {
+                    known.reread(&loaded.doc, table, rows)?;
+                }
+            }
+            _ => {
+                loaded.order = None;
+                loaded.databases.clear();
+            }
+        }
+        Ok(())
+    }
+
     pub(crate) fn reindex(
         &mut self,
         documents: &[Document],
-        before: Vec<(crate::Found, String)>,
+        before: HashSet<(crate::Found, String)>,
+        parts: &Parts,
     ) -> Result<(Vec<Changed>, Vec<IndexWrite>), Error> {
         let mut changed = Vec::new();
         let mut index = Vec::new();
         for document in documents {
-            if let Some(loaded) = self.docs.get_mut(document) {
-                loaded.order = None;
-                loaded.databases.clear();
-            }
-            self.changes_of(document, &mut changed, &mut index)?;
+            let part = parts.get(document);
+            self.reread(document, part)?;
+            self.changes_of(document, part, &mut changed, &mut index)?;
         }
         if self.touches_capabilities(documents) {
             changed.push(Changed::Capabilities);
         }
-        let after = self.indexed(documents)?;
-        for (found, id) in &before {
-            if after.contains(&(*found, id.clone())) {
-                continue;
-            }
+        let after = self.indexed(documents, parts)?;
+        for (found, id) in before.difference(&after) {
             index.extend(unindexed(&mut self.store, *found, id)?);
             if *found == crate::Found::Page {
                 index.extend(self.unindexed_page(&PageId::stored(id))?);
             }
         }
-        for (found, id) in &after {
-            if *found == crate::Found::Page && !before.contains(&(*found, id.clone())) {
+        for (found, id) in after.difference(&before) {
+            if *found == crate::Found::Page {
                 index.extend(self.page_text(&PageId::stored(id))?);
             }
         }
@@ -941,9 +1199,26 @@ impl<S: Store> Workspace<S> {
         Ok((changed, index))
     }
 
+    fn rows_reindexed(
+        &mut self,
+        table: &BlockId,
+        rows: &[RowId],
+        named: bool,
+    ) -> Result<Vec<IndexWrite>, Error> {
+        let mut index = self.row_writes(table, Some(rows))?;
+        if named {
+            for linker in self.link_dependents(table)? {
+                let linking = self.linking_rows(&linker, table, Some(rows))?;
+                index.extend(self.row_writes(&linker, Some(&linking))?);
+            }
+        }
+        Ok(index)
+    }
+
     pub(crate) fn changes_of(
         &mut self,
         document: &Document,
+        part: Option<&Part>,
         changed: &mut Vec<Changed>,
         index: &mut Vec<IndexWrite>,
     ) -> Result<(), Error> {
@@ -958,16 +1233,28 @@ impl<S: Store> Workspace<S> {
                     Changed::Roles,
                     Changed::Proposals,
                 ]);
+                let mut whole = HashSet::new();
+                if let Some(Part::Entries(ids)) = part {
+                    for id in ids {
+                        whole.extend(self.link_dependents(&BlockId::stored(id))?);
+                    }
+                }
                 for table in self.tables()? {
-                    index.push(table_entry(&table.id, Some(&table.name)));
-                    index.extend(self.row_writes(&table.id, None)?);
+                    if holds(part, table.id.as_str()) {
+                        index.push(table_entry(&table.id, Some(&table.name)));
+                        index.extend(self.row_writes(&table.id, None)?);
+                    } else if whole.contains(&table.id) {
+                        index.extend(self.row_writes(&table.id, None)?);
+                    }
                     changed.push(Changed::Table(table.id));
                 }
             }
             Document::Area(area) => {
                 changed.push(Changed::Pages(area.clone()));
                 for page in self.pages(area)? {
-                    index.push(page_entry(&page.id, &page.title));
+                    if holds(part, page.id.as_str()) {
+                        index.push(page_entry(&page.id, &page.title));
+                    }
                 }
                 let ids = crate::source::live_ids(self.doc(document)?);
                 for id in ids {
@@ -982,11 +1269,26 @@ impl<S: Store> Workspace<S> {
             }
             Document::Page(page) => {
                 changed.push(Changed::Views(page.clone()));
-                for view in self.views(page, 0, usize::MAX)? {
-                    changed.push(Changed::Block(page.clone(), view.block));
-                }
+                let (blocks, texts) = match part {
+                    Some(Part::Texts(blocks)) => (blocks.clone(), blocks.clone()),
+                    _ => {
+                        let views = self.views(page, 0, usize::MAX)?.into_iter();
+                        let mut blocks: Vec<BlockId> = views.map(|view| view.block).collect();
+                        let mut texts = self.text_blocks(page)?;
+                        blocks.retain(|block| holds(part, block.as_str()));
+                        texts.retain(|block| holds(part, block.as_str()));
+                        (blocks, texts)
+                    }
+                };
+                changed.extend(
+                    blocks
+                        .into_iter()
+                        .map(|block| Changed::Block(page.clone(), block)),
+                );
                 if self.area_of(page).is_ok() {
-                    index.extend(self.page_text(page)?);
+                    for block in &texts {
+                        index.extend(self.block_entries(page, block)?);
+                    }
                 }
             }
             Document::App(app) => changed.push(Changed::App(app.clone())),
@@ -994,6 +1296,10 @@ impl<S: Store> Workspace<S> {
             Document::Table(table) => {
                 changed.push(Changed::Tables);
                 changed.push(Changed::Table(table.clone()));
+                if let Some(Part::Rows { rows, named }) = part {
+                    index.extend(self.rows_reindexed(table, rows, *named)?);
+                    return Ok(());
+                }
                 index.extend(self.row_writes(table, None)?);
                 for dependent in self.link_dependents(table)? {
                     index.extend(self.row_writes(&dependent, None)?);

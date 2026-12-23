@@ -47,11 +47,7 @@ Iterable<String> sessionIds(Launch launch) => [
   for (final listed in launch.state.recent.value) listed.thread.id,
 ];
 
-class FixedRandom implements Random {
-  FixedRandom(this.value);
-
-  final double value;
-
+class FixedRandom(final double value) implements Random {
   @override
   double nextDouble() => value;
 
@@ -62,7 +58,7 @@ class FixedRandom implements Random {
   bool nextBool() => value >= 0.5;
 }
 
-class _AnswersOnce extends FakeAgentHost {
+class _AnswersOnce() extends FakeAgentHost {
   var _reads = 0;
 
   @override
@@ -200,6 +196,39 @@ void main() {
         await tester.pump(const Duration(milliseconds: 1));
         expect(opens, 2);
         expect(launch.state.answers(studio), isTrue);
+      },
+    );
+
+    testWidgets(
+      'a changed network probes the connected remote hosts and connects the lost ones at once',
+      (tester) async {
+        const laptop = 'ws://laptop.local:3774';
+        final answers = <String?, Object>{
+          null: FakeAgentHost(),
+          studio: FakeAgentHost(),
+          laptop: 'no answer',
+        };
+        final (:launch, :links) = windowFor(environment, answers: answers);
+        for (final address in answers.keys) {
+          await links.connect(address);
+        }
+        final connected = answers[laptop] = FakeAgentHost();
+        final probes = [
+          for (final host in [answers[null], answers[studio], connected])
+            (host! as FakeAgentHost).calls,
+        ];
+        expect(launch.state.answers(laptop), isFalse);
+
+        links.networkChanged();
+        await tester.pump();
+
+        expect(launch.state.answers(laptop), isTrue);
+        expect(
+          [for (final calls in probes) calls.where((c) => c == 'probe').length],
+          [0, 1, 0],
+        );
+        links.disconnect(laptop);
+        await tester.pump(const Duration(hours: 1));
       },
     );
 

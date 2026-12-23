@@ -27,7 +27,7 @@ class const LocalModelPane({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([state.localModel, state.automations]),
+    listenable: .merge([state.localModel, state.automations]),
     builder: (context, _) {
       final local = state.localModel;
       final model = local.model;
@@ -215,7 +215,7 @@ class const _Status(
           ),
           if (status.bar case final done?)
             ClipRRect(
-              borderRadius: BorderRadius.circular(WsMetrics.radius),
+              borderRadius: .circular(WsMetrics.radius),
               child: LinearProgressIndicator(
                 value: done,
                 minHeight: 4,

@@ -201,6 +201,7 @@ class BridgeLastRun {
   final PlatformInt64 added;
   final PlatformInt64 pages;
   final PlatformInt64 notified;
+  final PlatformInt64 kept;
   final PlatformInt64 assigned;
   final PlatformInt64 skipped;
   final PlatformInt64 filled;
@@ -213,6 +214,7 @@ class BridgeLastRun {
     required this.added,
     required this.pages,
     required this.notified,
+    this.kept = 0,
     this.assigned = 0,
     this.skipped = 0,
     this.filled = 0,
@@ -227,6 +229,7 @@ class BridgeLastRun {
       added.hashCode ^
       pages.hashCode ^
       notified.hashCode ^
+      kept.hashCode ^
       assigned.hashCode ^
       skipped.hashCode ^
       filled.hashCode ^
@@ -243,6 +246,7 @@ class BridgeLastRun {
           added == other.added &&
           pages == other.pages &&
           notified == other.notified &&
+          kept == other.kept &&
           assigned == other.assigned &&
           skipped == other.skipped &&
           filled == other.filled &&
@@ -461,6 +465,7 @@ class BridgeStep {
   final String? template;
   final String? area;
   final String? parent;
+  final bool row;
   final BridgeAssign? assign;
   final List<BridgeFilter> onlyIf;
   final BridgeFill? fill;
@@ -475,6 +480,7 @@ class BridgeStep {
     this.template,
     this.area,
     this.parent,
+    this.row = false,
     this.assign,
     this.onlyIf = const [],
     this.fill,
@@ -491,6 +497,7 @@ class BridgeStep {
       template.hashCode ^
       area.hashCode ^
       parent.hashCode ^
+      row.hashCode ^
       assign.hashCode ^
       onlyIf.hashCode ^
       fill.hashCode;
@@ -509,6 +516,7 @@ class BridgeStep {
           template == other.template &&
           area == other.area &&
           parent == other.parent &&
+          row == other.row &&
           assign == other.assign &&
           onlyIf == other.onlyIf &&
           fill == other.fill;

@@ -10,16 +10,16 @@ import 'focus_kit.dart';
 const _question = 'Move this thread to another agent host?';
 
 BridgeItem _asked({
-  BridgeChatEventState state = BridgeChatEventState.waiting,
+  BridgeChatEventState state = .waiting,
   String source = 'pending',
   String? to,
   String? note,
   BridgeHandoffRequest? request,
 }) => item(
   20,
-  BridgeItemKind.event,
+  .event,
   event: BridgeChatEvent(
-    kind: BridgeChatEventKind.handoffRequest,
+    kind: .handoffRequest,
     state: state,
     from: const [],
     to: to,
@@ -82,12 +82,8 @@ void main() {
     expect(chat.host.calls, contains('handoff start thread-1 desk acme ask-1'));
 
     await chat.emit(
-      BridgeEventKind.itemUpdated,
-      item: _asked(
-        state: BridgeChatEventState.completed,
-        source: 'accepted',
-        to: 'Desk',
-      ),
+      .itemUpdated,
+      item: _asked(state: .completed, source: 'accepted', to: 'Desk'),
     );
     expectNone(find.text(_question));
     expectOne(
@@ -122,17 +118,11 @@ void main() {
     (tester) async {
       for (final (asked, line) in [
         (_asked(), 'Waiting in the original thread'),
-        (
-          _asked(state: BridgeChatEventState.stopped, source: 'declined'),
-          'Declined',
-        ),
-        (
-          _asked(state: BridgeChatEventState.stopped, source: 'cancelled'),
-          'Closed',
-        ),
+        (_asked(state: .stopped, source: 'declined'), 'Declined'),
+        (_asked(state: .stopped, source: 'cancelled'), 'Closed'),
         (
           _asked(
-            state: BridgeChatEventState.failed,
+            state: .failed,
             source: 'accepted',
             to: 'Desk',
             note: 'Desk is offline',

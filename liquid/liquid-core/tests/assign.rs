@@ -7,7 +7,7 @@ use liquid_core::{
     Access, AgentProfileId, AreaId, Assign, Assignee, Attention, AutomationId, AutomationSetup,
     BlockId,
     Cell::{self, *},
-    Created, Document, Error, FieldId, FieldKind as Kind, Grant, GrantState, KeptKind,
+    Created, Document, Error, FieldId, FieldKind as Kind, Found, Grant, GrantState, KeptKind,
     MAX_KEPT_ROWS, MemoryStore, ModelPick,
     Mutation::{self, *},
     NamedAgent, NewThread, OptionId, Order, Place, Purge, RoleId, RowId, StartState, Step, Store,
@@ -428,6 +428,52 @@ fn a_canceled_start_is_never_sent_nor_accepted() {
     assert!(matches!(t.press()[0].outcome, Err(Error::Refused(_))));
     t.untouched();
     assert!(t.w.drop_start(&start).unwrap());
+}
+
+#[test]
+fn a_run_fills_the_page_of_the_row_only_once_the_host_took_it_and_revert_takes_both_back() {
+    let mut t = Tickets::new();
+    let template = page(&mut t.w, &t.area, "Bug report");
+    section(&mut t.w, &template, None, "Steps to reproduce");
+    let mut setup = t.setup();
+    let page = Step::CreatePage {
+        template,
+        area: t.area.clone(),
+        parent: None,
+        title: None,
+        row: true,
+    };
+    setup.steps.push(page.into());
+    t.change(setup);
+    t.switch(true);
+    let own = t.w.row_page(&t.table, &t.row).unwrap();
+    let state = |t: &mut Tickets| {
+        let found = t.w.search("reproduce", Found::Text, 9).unwrap().len();
+        let marked = t.w.rows(&t.table, &all()).unwrap().rows[0].page;
+        let worker = t.worker().map(|worker| worker.thread);
+        (texts(&mut t.w, &own).len(), found, marked, worker)
+    };
+    let before = (0, 1, false, None);
+    let after = (1, 2, true, Some("t1".to_owned()));
+
+    let start = t.started("t1");
+    assert_eq!(state(&mut t), before);
+    let ran = t.w.accept_start(&start, Some(&other_agents())).unwrap();
+    let run = ran.unwrap().outcome.unwrap().unwrap();
+    assert_eq!(state(&mut t), after);
+    let last = t.stored().last.unwrap();
+    assert_eq!((last.assigned, last.pages, last.kept), (1, 1, 0));
+
+    t.w.revert(&owner(), &[run]).unwrap();
+    assert_eq!(state(&mut t), before);
+    assert_eq!(t.cell(&t.status.clone()), Empty);
+    t.w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(state(&mut t), after);
+
+    t.accepted("t1");
+    assert_eq!(state(&mut t), after);
+    let last = t.stored().last.unwrap();
+    assert_eq!((last.assigned, last.pages, last.kept), (1, 0, 1));
 }
 
 #[test]

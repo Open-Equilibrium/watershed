@@ -119,6 +119,10 @@ fn device_answers(address: &str, token: &str, client: &str) -> Result<(), String
 }
 
 impl AgentHost {
+    pub fn probe(&self) {
+        run(self.host.probe());
+    }
+
     pub fn environment_machine(&self) -> Result<String, String> {
         run(self.host.environment_machine())
     }

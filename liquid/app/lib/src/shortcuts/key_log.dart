@@ -30,18 +30,17 @@ bool logsKey(KeyEvent event, Set<LogicalKeyboardKey> pressed) {
   bool held(LogicalKeyboardKey modifier) =>
       pressed.any(LogicalKeyboardKey.expandSynonyms({modifier}).contains);
   if (event.logicalKey == liquidKey || pressed.contains(liquidKey)) return true;
-  return (held(LogicalKeyboardKey.meta) || held(LogicalKeyboardKey.control)) &&
-      !held(LogicalKeyboardKey.alt);
+  return (held(.meta) || held(.control)) && !held(.alt);
 }
 
 final _modifiers = LogicalKeyboardKey.expandSynonyms({
-  LogicalKeyboardKey.meta,
-  LogicalKeyboardKey.control,
-  LogicalKeyboardKey.alt,
-  LogicalKeyboardKey.shift,
+  .meta,
+  .control,
+  .alt,
+  .shift,
 });
 
-class KeyLog {
+class KeyLog() {
   final _logged = <LogicalKeyboardKey>{};
 
   String? line(

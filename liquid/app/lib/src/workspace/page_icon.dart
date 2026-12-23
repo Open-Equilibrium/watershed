@@ -205,20 +205,13 @@ final _emojiWords = {
     for (final (icon, word) in emoji) icon: word,
 };
 
-class PageIcon extends StatelessWidget {
-  const PageIcon(
-    this.icon, {
-    super.key,
-    this.size = 14,
-    this.color,
-    this.fallback = LucideIcons.file,
-  });
-
-  final String icon;
-  final double size;
-  final Color? color;
-  final IconData fallback;
-
+class const PageIcon(
+  final String icon, {
+  super.key,
+  final double size = 14,
+  final Color? color,
+  final IconData fallback = LucideIcons.file,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tint = color ?? context.ws.textFaint;
@@ -241,20 +234,13 @@ class PageIcon extends StatelessWidget {
   }
 }
 
-class PageIconButton extends StatelessWidget {
-  const PageIconButton({
-    super.key,
-    required this.state,
-    required this.page,
-    required this.icon,
-    required this.shown,
-  });
-
-  final WorkspaceState state;
-  final String page;
-  final String icon;
-  final bool shown;
-
+class const PageIconButton({
+  super.key,
+  required final WorkspaceState state,
+  required final String page,
+  required final String icon,
+  required final bool shown,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => TitleIconButton(
     state: state,
@@ -264,27 +250,19 @@ class PageIconButton extends StatelessWidget {
   );
 }
 
-class TitleIconButton extends StatefulWidget {
-  const TitleIconButton({
-    super.key,
-    required this.state,
-    required this.icon,
-    required this.shown,
-    required this.onIcon,
-    this.size = WsMetrics.fsDisplay,
-  });
-
-  final WorkspaceState? state;
-  final String icon;
-  final bool shown;
-  final Future<void> Function(String icon) onIcon;
-  final double size;
-
+class const TitleIconButton({
+  super.key,
+  required final WorkspaceState? state,
+  required final String icon,
+  required final bool shown,
+  required final Future<void> Function(String icon) onIcon,
+  final double size = WsMetrics.fsDisplay,
+}) extends StatefulWidget {
   @override
   State<TitleIconButton> createState() => _TitleIconButtonState();
 }
 
-class _TitleIconButtonState extends State<TitleIconButton> {
+class _TitleIconButtonState() extends State<TitleIconButton> {
   final _menu = OverlayPortalController();
   var _focused = false;
 
@@ -323,9 +301,9 @@ class _TitleIconButtonState extends State<TitleIconButton> {
                 onPressed: () => _open(_menu.show),
                 onFocusChange: (focused) => setState(() => _focused = focused),
                 style: TextButton.styleFrom(
-                  padding: EdgeInsets.zero,
+                  padding: .zero,
                   minimumSize: const Size(0, 28),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  tapTargetSize: .shrinkWrap,
                 ),
                 icon: Icon(
                   LucideIcons.faceSlightlySmilingPlus,
@@ -339,12 +317,10 @@ class _TitleIconButtonState extends State<TitleIconButton> {
               message: 'Change icon',
               child: InkWell(
                 key: const Key('page icon'),
-                borderRadius: BorderRadius.circular(WsMetrics.radius),
+                borderRadius: .circular(WsMetrics.radius),
                 onTap: () => _open(_menu.toggle),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: WsMetrics.space1,
-                  ),
+                  padding: const .symmetric(horizontal: WsMetrics.space1),
                   child: PageIcon(
                     widget.icon,
                     size: widget.size,
@@ -357,23 +333,17 @@ class _TitleIconButtonState extends State<TitleIconButton> {
   }
 }
 
-class IconPicker extends StatefulWidget {
-  const IconPicker({
-    super.key,
-    this.state,
-    required this.icon,
-    required this.onIcon,
-  });
-
-  final WorkspaceState? state;
-  final String icon;
-  final ValueChanged<String> onIcon;
-
+class const IconPicker({
+  super.key,
+  final WorkspaceState? state,
+  required final String icon,
+  required final ValueChanged<String> onIcon,
+}) extends StatefulWidget {
   @override
   State<IconPicker> createState() => _IconPickerState();
 }
 
-class _IconPickerState extends State<IconPicker> {
+class _IconPickerState() extends State<IconPicker> {
   static const _recentKey = 'page icons';
   var _icons = false;
   var _query = '';
@@ -428,7 +398,7 @@ class _IconPickerState extends State<IconPicker> {
         child: InkWell(
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.symmetric(
+            padding: const .symmetric(
               horizontal: WsMetrics.space2,
               vertical: WsMetrics.space1,
             ),
@@ -452,12 +422,12 @@ class _IconPickerState extends State<IconPicker> {
         selected: icon == widget.icon,
         child: InkWell(
           key: key,
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
+          borderRadius: .circular(WsMetrics.radius),
           onTap: () => _pick(icon),
           child: Container(
             width: 32,
             height: 32,
-            alignment: Alignment.center,
+            alignment: .center,
             decoration: roundedBox(icon == widget.icon ? ws.selected : null),
             child: ExcludeSemantics(
               child: PageIcon(icon, size: 18, color: ws.textMuted),
@@ -492,10 +462,10 @@ class _IconPickerState extends State<IconPicker> {
       width: 340,
       height: 360,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(
+            padding: const .fromLTRB(
               WsMetrics.space2,
               WsMetrics.space2,
               WsMetrics.space2,
@@ -512,7 +482,7 @@ class _IconPickerState extends State<IconPicker> {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.all(WsMetrics.space2),
+            padding: const .all(WsMetrics.space2),
             child: TextField(
               key: const Key('icon search'),
               focusNode: _search,
@@ -528,7 +498,7 @@ class _IconPickerState extends State<IconPicker> {
                 ),
                 prefixIconConstraints: const BoxConstraints(minWidth: 28),
                 border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(WsMetrics.radius),
+                  borderRadius: .circular(WsMetrics.radius),
                 ),
               ),
             ),
@@ -538,7 +508,7 @@ class _IconPickerState extends State<IconPicker> {
                 ? Center(child: Text('No results', style: label))
                 : ListView(
                     primary: false,
-                    padding: const EdgeInsets.fromLTRB(
+                    padding: const .fromLTRB(
                       WsMetrics.space2,
                       0,
                       WsMetrics.space2,
@@ -547,7 +517,7 @@ class _IconPickerState extends State<IconPicker> {
                     children: [
                       for (final (name, icons) in sections) ...[
                         Padding(
-                          padding: const EdgeInsets.symmetric(
+                          padding: const .symmetric(
                             horizontal: WsMetrics.space1,
                             vertical: WsMetrics.space1,
                           ),

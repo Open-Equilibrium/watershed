@@ -140,7 +140,7 @@ impl<S: Store> Workspace<S> {
         automation: &Automation,
         run: &WaitingRun,
     ) -> Result<Option<Ran>, Error> {
-        if self.reverted(&run.first)? {
+        if self.is_reverted(&run.first)? {
             return Ok(Some(self.ended(run, Ok(()))?));
         }
         if let Some(broken) = self.broken_step(automation)? {

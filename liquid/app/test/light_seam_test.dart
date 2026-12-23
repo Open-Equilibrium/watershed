@@ -7,7 +7,7 @@ import 'package:liquid/src/theme/tokens.g.dart';
 
 final _theme = liquidTheme(.light);
 
-class _Device {
+class _Device() {
   String? kept;
   var writes = 0;
 

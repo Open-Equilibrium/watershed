@@ -45,11 +45,11 @@ mirrors! {
             .cells
             .into_iter()
             .map(|(field, cell)| BridgeFieldCell {
-                value: linked(cell, row.links.iter().find(|(known, _)| *known == field)),
+                value: linked(cell, row.links.iter().find(|(known, _)| *known == field), &row.linked),
                 field: field.to_string(),
             })
             .collect(),
-        id, computed, marks, outside,
+        id, computed, page, marks, outside,
     }
     (chance: Chance) -> BridgeChance {
         option: match &chance.choice {
@@ -118,7 +118,7 @@ impl Mirror<Option<BridgeNumberFormat>> for NumberFormat {
 
 type Names = (FieldId, Vec<(RowId, String)>);
 
-fn linked(cell: Cell, names: Option<&Names>) -> BridgeCell {
+fn linked(cell: Cell, names: Option<&Names>, written: &[RowId]) -> BridgeCell {
     let Cell::Links(rows) = cell else {
         return cell.mirror();
     };
@@ -131,6 +131,7 @@ fn linked(cell: Cell, names: Option<&Names>) -> BridgeCell {
                 Some(BridgeLinkedRow {
                     id: id.to_string(),
                     name: name.clone(),
+                    page: written.contains(id),
                 })
             })
             .collect(),
@@ -168,6 +169,7 @@ impl Mirror<BridgeCell> for Cell {
                     .map(|row| BridgeLinkedRow {
                         id: row.to_string(),
                         name: String::new(),
+                        page: false,
                     })
                     .collect(),
                 ..empty(BridgeCellKind::Links)
@@ -258,6 +260,7 @@ impl Mirror<BridgeFilter> for Filter {
             Match::Below(cell) => (BridgeMatch::Below, Some(cell), None),
             Match::Contains(part) => (BridgeMatch::Contains, text(part), None),
             Match::Between(from, until) => (BridgeMatch::Between, text(from), Some(until)),
+            Match::ThisRow => (BridgeMatch::ThisRow, None, None),
         };
         BridgeFilter {
             field: self.field.mirror(),
@@ -331,6 +334,7 @@ pub(crate) fn filter(filter: &BridgeFilter) -> Result<Filter, String> {
             BridgeMatch::Below => Match::Below(cell()?),
             BridgeMatch::Contains => Match::Contains(text()?),
             BridgeMatch::Between => Match::Between(text()?, given(&filter.until, what)?),
+            BridgeMatch::ThisRow => Match::ThisRow,
         },
     })
 }

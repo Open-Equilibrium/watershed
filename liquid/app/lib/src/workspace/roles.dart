@@ -61,21 +61,10 @@ Future<void> setProtection(
         role.id,
   ];
   final change = switch ((page, on)) {
-    (final page?, true) => mutation(
-      BridgeMutationKind.protectPage,
-      page: page,
-      roles: roles,
-    ),
-    (final page?, false) => mutation(
-      BridgeMutationKind.unprotectPage,
-      page: page,
-    ),
-    (_, true) => mutation(
-      BridgeMutationKind.protectSource,
-      source: id,
-      roles: roles,
-    ),
-    _ => mutation(BridgeMutationKind.unprotectSource, source: id),
+    (final page?, true) => mutation(.protectPage, page: page, roles: roles),
+    (final page?, false) => mutation(.unprotectPage, page: page),
+    (_, true) => mutation(.protectSource, source: id, roles: roles),
+    _ => mutation(.unprotectSource, source: id),
   };
   return state.apply(change).then<void>((_) {}, onError: (Object _) {});
 }
@@ -120,16 +109,13 @@ const _read = BridgeAllows(
   manage: false,
 );
 
-class RolesPane extends StatefulWidget {
-  const RolesPane({super.key, required this.state});
-
-  final WorkspaceState state;
-
+class const RolesPane({super.key, required final WorkspaceState state})
+    extends StatefulWidget {
   @override
   State<RolesPane> createState() => _RolesPaneState();
 }
 
-class _RolesPaneState extends State<RolesPane> {
+class _RolesPaneState() extends State<RolesPane> {
   String? _chosen;
   final _name = TextEditingController();
   String? _named;
@@ -164,13 +150,7 @@ class _RolesPaneState extends State<RolesPane> {
     if (mounted) setState(() {});
     unawaited(
       _state
-          .apply(
-            mutation(
-              BridgeMutationKind.setRole,
-              role: role.id,
-              roleSetup: setup,
-            ),
-          )
+          .apply(mutation(.setRole, role: role.id, roleSetup: setup))
           .then<void>(
             (_) => _writes--,
             onError: (Object _) {
@@ -202,7 +182,7 @@ class _RolesPaneState extends State<RolesPane> {
     try {
       final created = await _state.apply(
         mutation(
-          BridgeMutationKind.createRole,
+          .createRole,
           roleSetup: const BridgeRoleSetup(
             name: 'New Role',
             grants: [],
@@ -218,17 +198,13 @@ class _RolesPaneState extends State<RolesPane> {
 
   void _assign(BridgeWorkspaceAutomation automation, String role) => _state
       .apply(
-        mutation(
-          BridgeMutationKind.setAutomationRole,
-          automation: automation.id,
-          role: role,
-        ),
+        mutation(.setAutomationRole, automation: automation.id, role: role),
       )
       .ignore();
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([
+    listenable: .merge([
       _state.roles,
       _state.agentRoles,
       _state.automations,
@@ -257,9 +233,9 @@ class _RolesPaneState extends State<RolesPane> {
     }
     final automations = _state.automations.value;
     return Material(
-      type: MaterialType.transparency,
+      type: .transparency,
       child: ListView(
-        padding: const EdgeInsets.all(WsMetrics.space7),
+        padding: const .all(WsMetrics.space7),
         children: [
           Row(
             children: [
@@ -282,12 +258,12 @@ class _RolesPaneState extends State<RolesPane> {
           ),
           const SizedBox(height: WsMetrics.space5),
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: .start,
             children: [
               SizedBox(
                 width: 200,
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  crossAxisAlignment: .stretch,
                   children: [
                     for (final listed in _state.roles.value)
                       _RoleRow(
@@ -331,11 +307,10 @@ class _RolesPaneState extends State<RolesPane> {
     List<BridgeWorkspaceAutomation> automations,
   ) {
     final ws = context.ws;
-    final fixed = role.template == BridgeTemplate.canManage;
+    final fixed = role.template == .canManage;
     final latest = _latest(role);
     final grants = latest.grants;
-    final targets =
-        fixed && grants.every((g) => g.kind == BridgeTargetKind.workspace)
+    final targets = fixed && grants.every((g) => g.kind == .workspace)
         ? const <_Target>[]
         : _targets(_state);
     String title(BridgeWorkspaceAutomation automation) =>
@@ -363,7 +338,7 @@ class _RolesPaneState extends State<RolesPane> {
     Widget label(String text) =>
         SizedBox(width: 110, child: Text(text, style: muted));
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       spacing: WsMetrics.space4,
       children: [
         Row(
@@ -380,7 +355,7 @@ class _RolesPaneState extends State<RolesPane> {
                   controller: _name,
                   enabled: !fixed,
                   onSubmitted: (name) => _rename(role, name),
-                  decoration: InputDecoration.collapsed(
+                  decoration: .collapsed(
                     hintText: untitled,
                     hintStyle: TextStyle(color: ws.textFaint),
                   ),
@@ -395,12 +370,7 @@ class _RolesPaneState extends State<RolesPane> {
                     LucideIcons.trash,
                     'Delete Role',
                     () => _state
-                        .apply(
-                          mutation(
-                            BridgeMutationKind.removeRole,
-                            role: role.id,
-                          ),
-                        )
+                        .apply(mutation(.removeRole, role: role.id))
                         .ignore(),
                   ),
                 ],
@@ -408,14 +378,14 @@ class _RolesPaneState extends State<RolesPane> {
           ],
         ),
         Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: .start,
           children: [
             label('Assigned to'),
             Expanded(
               child: Wrap(
                 spacing: WsMetrics.space2,
                 runSpacing: WsMetrics.space2,
-                crossAxisAlignment: WrapCrossAlignment.center,
+                crossAxisAlignment: .center,
                 children: [
                   for (final automation in automations)
                     if (automation.role == role.id)
@@ -432,7 +402,7 @@ class _RolesPaneState extends State<RolesPane> {
                           color: ws.textMuted,
                         ),
                         deleteButtonTooltipMessage: 'Run as Can edit',
-                        onDeleted: role.template == BridgeTemplate.canEdit
+                        onDeleted: role.template == .canEdit
                             ? null
                             : () => _assign(automation, canEditRole(_state)),
                       ),
@@ -467,12 +437,12 @@ class _RolesPaneState extends State<RolesPane> {
         ),
         if (!fixed) _addGrant(targets, grants, setGrants),
         Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: .start,
           children: [
             label('Sensitive changes'),
             Expanded(
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: .start,
                 children: [
                   Wrap(
                     spacing: WsMetrics.space4,
@@ -480,7 +450,7 @@ class _RolesPaneState extends State<RolesPane> {
                     children: [
                       for (final kind in BridgeSensitive.values)
                         Row(
-                          mainAxisSize: MainAxisSize.min,
+                          mainAxisSize: .min,
                           children: [
                             Checkbox(
                               key: Key('sensitive ${kind.name}'),
@@ -517,31 +487,22 @@ class _RolesPaneState extends State<RolesPane> {
   }
 }
 
-String canEditRole(WorkspaceState state) => state.roles.value
-    .firstWhere((role) => role.template == BridgeTemplate.canEdit)
-    .id;
+String canEditRole(WorkspaceState state) =>
+    state.roles.value.firstWhere((role) => role.template == .canEdit).id;
 
-class _AgentRow extends StatelessWidget {
-  const _AgentRow({
-    required this.state,
-    required this.agent,
-    required this.name,
-  });
-
-  final WorkspaceState state;
-  final String agent;
-  final String name;
-
+class const _AgentRow({
+  required final WorkspaceState state,
+  required final String agent,
+  required final String name,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([state.agentRoles, state.roles]),
+    listenable: .merge([state.agentRoles, state.roles]),
     builder: (context, _) {
       final current = agentRoleOf(state, agent);
       return Row(
         children: [
-          Expanded(
-            child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
-          ),
+          Expanded(child: Text(name, maxLines: 1, overflow: .ellipsis)),
           Token(
             name: 'agent role',
             label: state.roleName(current),
@@ -552,11 +513,7 @@ class _AgentRow extends StatelessWidget {
                   listed.id == current,
                   () => state
                       .apply(
-                        mutation(
-                          BridgeMutationKind.setAgentRole,
-                          agent: agent,
-                          role: listed.id,
-                        ),
+                        mutation(.setAgentRole, agent: agent, role: listed.id),
                       )
                       .ignore(),
                 ),
@@ -568,33 +525,26 @@ class _AgentRow extends StatelessWidget {
   );
 }
 
-class _RoleRow extends StatelessWidget {
-  const _RoleRow({
-    required this.role,
-    required this.chosen,
-    required this.assigned,
-    required this.onTap,
-  });
-
-  final BridgeRole role;
-  final bool chosen;
-  final int assigned;
-  final VoidCallback onTap;
-
+class const _RoleRow({
+  required final BridgeRole role,
+  required final bool chosen,
+  required final int assigned,
+  required final VoidCallback onTap,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     final detail = [
       if (role.template != null) 'template',
-      if (role.template == BridgeTemplate.canManage) 'you',
+      if (role.template == .canManage) 'you',
       if (assigned > 0) '$assigned',
     ].join(' · ');
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(WsMetrics.radius),
+      borderRadius: .circular(WsMetrics.radius),
       child: Container(
         height: WsMetrics.rowNav + 4,
-        padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+        padding: const .symmetric(horizontal: WsMetrics.space3),
         decoration: roundedBox(chosen ? ws.selected : null),
         child: Row(
           children: [
@@ -602,7 +552,7 @@ class _RoleRow extends StatelessWidget {
               child: Text(
                 titled(role.setup.name),
                 maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                overflow: .ellipsis,
               ),
             ),
             Text(detail, style: smallStyle(ws.textFaint)),
@@ -613,14 +563,12 @@ class _RoleRow extends StatelessWidget {
   }
 }
 
-class ProtectedMark extends StatelessWidget {
-  const ProtectedMark({super.key});
-
+class const ProtectedMark({super.key}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Row(
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: .min,
       spacing: WsMetrics.space1,
       children: [
         Icon(LucideIcons.lock, size: 12, color: ws.textMuted),
@@ -649,28 +597,20 @@ Future<void> protectTable(
   );
   if (kept == null) return;
   await state
-      .apply(
-        mutation(BridgeMutationKind.protectTable, block: table, roles: kept),
-      )
+      .apply(mutation(.protectTable, block: table, roles: kept))
       .then<void>((_) {}, onError: (Object _) {});
 }
 
-class _ProtectDialog extends StatefulWidget {
-  const _ProtectDialog({
-    required this.name,
-    required this.roles,
-    required this.allows,
-  });
-
-  final String name;
-  final List<BridgeRole> roles;
-  final Map<String, BridgeAllows> allows;
-
+class const _ProtectDialog({
+  required final String name,
+  required final List<BridgeRole> roles,
+  required final Map<String, BridgeAllows> allows,
+}) extends StatefulWidget {
   @override
   State<_ProtectDialog> createState() => _ProtectDialogState();
 }
 
-class _ProtectDialogState extends State<_ProtectDialog> {
+class _ProtectDialogState() extends State<_ProtectDialog> {
   final _kept = <String>{};
 
   @override
@@ -702,9 +642,8 @@ class _ProtectDialogState extends State<_ProtectDialog> {
                   Checkbox(
                     key: Key('keep ${role.id}'),
                     value:
-                        role.template == BridgeTemplate.canManage ||
-                        _kept.contains(role.id),
-                    onChanged: role.template == BridgeTemplate.canManage
+                        role.template == .canManage || _kept.contains(role.id),
+                    onChanged: role.template == .canManage
                         ? null
                         : (on) => setState(
                             () => on ?? false
@@ -714,7 +653,7 @@ class _ProtectDialogState extends State<_ProtectDialog> {
                   ),
                   Expanded(child: Text(role.setup.name)),
                   Text(switch (role) {
-                    BridgeRole(template: BridgeTemplate.canManage) => 'always',
+                    BridgeRole(template: .canManage) => 'always',
                     _ when _kept.contains(role.id) => allowsText(
                       widget.allows[role.id] ?? _read,
                     ),
@@ -737,17 +676,16 @@ class _ProtectDialogState extends State<_ProtectDialog> {
   }
 }
 
-class RunsAs extends StatefulWidget {
-  const RunsAs({super.key, required this.state, required this.automation});
-
-  final WorkspaceState state;
-  final BridgeWorkspaceAutomation automation;
-
+class const RunsAs({
+  super.key,
+  required final WorkspaceState state,
+  required final BridgeWorkspaceAutomation automation,
+}) extends StatefulWidget {
   @override
   State<RunsAs> createState() => _RunsAsState();
 }
 
-class _RunsAsState extends State<RunsAs> {
+class _RunsAsState() extends State<RunsAs> {
   final _allows = <String, Map<String, BridgeAllows>>{};
   int _reads = 0;
 
@@ -779,10 +717,9 @@ class _RunsAsState extends State<RunsAs> {
     return [
       ('Read', table),
       for (final step in setup.steps)
-        if (step.kind == BridgeStepKind.set_ ||
-            step.kind == BridgeStepKind.fill)
+        if (step.kind == .set_ || step.kind == .fill)
           ('Apply', table)
-        else if (step.kind == BridgeStepKind.addRow && step.table != null)
+        else if (step.kind == .addRow && step.table != null)
           ('Apply', step.table!),
     ];
   }
@@ -835,7 +772,7 @@ class _RunsAsState extends State<RunsAs> {
                 () => widget.state
                     .apply(
                       mutation(
-                        BridgeMutationKind.setAutomationRole,
+                        .setAutomationRole,
                         automation: widget.automation.id,
                         role: listed.id,
                       ),
@@ -846,7 +783,7 @@ class _RunsAsState extends State<RunsAs> {
         ),
         if (known)
           Row(
-            mainAxisSize: MainAxisSize.min,
+            mainAxisSize: .min,
             spacing: WsMetrics.space1,
             children: [
               Icon(

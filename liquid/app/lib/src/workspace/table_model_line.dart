@@ -7,7 +7,6 @@ import '../format.dart' show plural;
 import '../rust/api/automation.dart';
 import '../rust/api/database.dart';
 import '../rust/api/local_model.dart';
-import '../rust/api/workspace.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'fill_dialogs.dart';
@@ -38,7 +37,7 @@ class const TableModelLine({
   State<TableModelLine> createState() => _TableModelLineState();
 }
 
-class _TableModelLineState extends State<TableModelLine> {
+class _TableModelLineState() extends State<TableModelLine> {
   late final _local = widget.state.localModel;
   _Offered? _offered;
   int? _counted;
@@ -79,17 +78,11 @@ class _TableModelLineState extends State<TableModelLine> {
             fillOf(automation.setup) != null,
       );
 
-  bool get _mayOffer =>
-      _local.offers.allows(OfferPlace.table) && _filling.isEmpty;
+  bool get _mayOffer => _local.offers.allows(.table) && _filling.isEmpty;
 
   Future<int> _rows(List<BridgeFilter> filters) async =>
       (await widget.state.read(
-        query(
-          BridgeQueryKind.rows,
-          block: widget.table,
-          limit: 0,
-          filters: filters,
-        ),
+        query(.rows, block: widget.table, limit: 0, filters: filters),
       )).count;
 
   Future<int> _emptyRows(List<String> fields) async =>

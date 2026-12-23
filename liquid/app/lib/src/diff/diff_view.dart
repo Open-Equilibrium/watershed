@@ -9,6 +9,7 @@ import '../menu.dart';
 import '../rust/api/details.dart';
 import '../rust/api/events.dart';
 import '../rust/api/session.dart';
+import '../session/diff_state.dart';
 import '../session/projects.dart';
 import '../session/session_state.dart';
 import '../shortcuts/keymap.dart';
@@ -32,28 +33,18 @@ String diffKeys() =>
     '${Fixed.foldFolder.display} folder · ${Fixed.previousOrNextHunk.display} change · '
     '${Fixed.unifiedOrSplit.display} stacked/split · ${Fixed.hideWhitespace.display} whitespace';
 
-class DiffView extends StatefulWidget {
-  const DiffView({
-    super.key,
-    required this.state,
-    required this.settings,
-    required this.onOpenUrl,
-    this.parse = parsePatchInBackground,
-  });
-
-  final SessionState state;
-
-  final DiffSettingsController settings;
-
-  final ValueChanged<String> onOpenUrl;
-
-  final PatchParser parse;
-
+class const DiffView({
+  super.key,
+  required final SessionState state,
+  required final DiffSettingsController settings,
+  required final ValueChanged<String> onOpenUrl,
+  final PatchParser parse = parsePatchInBackground,
+}) extends StatefulWidget {
   @override
   State<DiffView> createState() => _DiffViewState();
 }
 
-class _DiffViewState extends State<DiffView> with Listening {
+class _DiffViewState() extends State<DiffView> with Listening {
   late final _thread = widget.state.thread;
   List<BridgeFileChange> _changes = const [];
   BridgeFileChange? _selected;
@@ -238,9 +229,7 @@ class _DiffViewState extends State<DiffView> with Listening {
   void _showLayout(DiffLayout layout) =>
       _change(widget.settings.value.copyWith(layout: layout));
 
-  void _switchLayout() => _showLayout(
-    _layout == DiffLayout.stacked ? DiffLayout.split : DiffLayout.stacked,
-  );
+  void _switchLayout() => _showLayout(_layout == .stacked ? .split : .stacked);
 
   DiffLayout get _layout => widget.settings.value.layout;
 
@@ -265,16 +254,20 @@ class _DiffViewState extends State<DiffView> with Listening {
       child: ValueListenableBuilder(
         valueListenable: _thread.git,
         builder: (context, git, _) => ListenableBuilder(
-          listenable: Listenable.merge([
+          listenable: .merge([
             git.status,
             _thread.diff.changesProblem,
             _thread.diff.baseRef,
             _thread.diff.repository,
+            _thread.diff.sections,
+            _thread.diff.section,
             _thread.diff.commitsAt,
             _thread.repositories,
           ]),
           builder: (context, _) {
-            final repository = git.status.value?.repository ?? false;
+            final repository =
+                (git.status.value?.repository ?? false) ||
+                _thread.diffRepository != null;
             final problem = _thread.diff.changesProblem.value;
             return problem == null
                 ? _content(context, repository)
@@ -286,7 +279,7 @@ class _DiffViewState extends State<DiffView> with Listening {
   );
 
   BaseRefPicker _basePicker() {
-    final repository = _thread.diff.repository.value;
+    final repository = _thread.diffRepository;
     final own = repository == null ? _thread.git.value.status.value : null;
     final chosen = _thread.diff.baseRef.value;
     return BaseRefPicker(
@@ -304,12 +297,9 @@ class _DiffViewState extends State<DiffView> with Listening {
   };
 
   Widget? _repositoryPicker() {
-    final others = [
-      for (final repository in _thread.repositories.value)
-        if (repository.isRepository) repository,
-    ];
+    final others = _thread.diffRepositories;
     if (others.isEmpty) return null;
-    final chosen = _thread.diff.repository.value;
+    final chosen = _thread.diffRepository;
     final folder = projectName(_thread.root ?? '');
     final name = chosen?.name ?? folder;
     return MenuButton<BridgeRepository?>(
@@ -317,16 +307,51 @@ class _DiffViewState extends State<DiffView> with Listening {
       onSelected: (repository) =>
           unawaited(_thread.selectRepository(repository)),
       entries: (choose) => [
-        MenuRow(
-          label: folder,
-          checked: chosen == null,
-          onTap: () => choose(null),
-        ),
+        if (_thread.folderIsRepository)
+          MenuRow(
+            label: folder,
+            checked: chosen == null,
+            onTap: () => choose(null),
+          ),
         for (final repository in others)
           MenuRow(
             label: repository.name,
             checked: repository.repositoryPath == chosen?.repositoryPath,
             onTap: () => choose(repository),
+          ),
+      ],
+      child: MenuTrigger(name),
+    );
+  }
+
+  Widget? _sectionPicker() {
+    final sections = _thread.diff.sections.value;
+    if (sections.every((section) => section.repositoryPath == null)) {
+      return null;
+    }
+    String nameOf(BridgeDiffSection section) => section.repositoryPath == null
+        ? projectName(_thread.root ?? '')
+        : section.name;
+    final shown = _thread.diff.shownSection;
+    final name = shown == null ? 'All repositories' : nameOf(shown);
+    return MenuButton<String>(
+      key: const Key('diff sections'),
+      tooltip: 'Repository: $name',
+      onSelected: (key) => _thread.showSection(key.isEmpty ? null : key),
+      entries: (choose) => [
+        MenuRow(
+          label: 'All repositories',
+          checked: shown == null,
+          onTap: () => choose(''),
+        ),
+        for (final section in sections)
+          MenuRow(
+            label: nameOf(section),
+            trailing: section.folder.isEmpty || section.folder == section.name
+                ? null
+                : Text(section.folder, style: smallStyle(context.ws.textFaint)),
+            checked: section == shown,
+            onTap: () => choose(sectionKey(section)),
           ),
       ],
       child: MenuTrigger(name),
@@ -353,7 +378,7 @@ class _DiffViewState extends State<DiffView> with Listening {
           : null,
       repository: repository,
       baseRef: scope is BranchChanges ? _basePicker() : null,
-      repositories: _ofGit(scope) ? _repositoryPicker() : null,
+      repositories: _ofGit(scope) ? _repositoryPicker() : _sectionPicker(),
       commits: () => _thread.diff.commits.value,
       commitsProblem: () => _thread.diff.commitsProblem.value,
       commitUrl: switch ((scope, _thread.diff.commitsAt.value)) {
@@ -361,18 +386,14 @@ class _DiffViewState extends State<DiffView> with Listening {
         _ => null,
       },
       onOpenUrl: widget.onOpenUrl,
-      listenable: Listenable.merge([
-        _thread.diff.commits,
-        _thread.diff.commitsProblem,
-      ]),
+      listenable: .merge([_thread.diff.commits, _thread.diff.commitsProblem]),
       onMenu: () {
         if (repository) unawaited(_thread.readCommits());
       },
       onSelect: (scope) => unawaited(_thread.showTurns(scope)),
       onRevert: switch ((scope, shown)) {
-        (OneTurn() || LatestTurn(), final shown?) => () => unawaited(
-          confirmRevert(context, _thread, shown.to.number),
-        ),
+        (OneTurn() || LatestTurn(), final shown?) when shown.to.checkpoint =>
+          () => unawaited(confirmRevert(context, _thread, shown.to.number)),
         _ => null,
       },
     );
@@ -386,18 +407,18 @@ class _DiffViewState extends State<DiffView> with Listening {
   ) {
     final header = _header(repository);
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         if (header != null)
           Padding(
-            padding: const EdgeInsets.fromLTRB(
+            padding: const .fromLTRB(
               WsMetrics.space7,
               WsMetrics.space5,
               WsMetrics.space7,
               0,
             ),
             child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: .start,
               children: [
                 Expanded(child: header),
                 if (_ofGit(_thread.diff.shownScope.value)) _refresh(),
@@ -409,7 +430,7 @@ class _DiffViewState extends State<DiffView> with Listening {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 420),
               child: Column(
-                mainAxisSize: MainAxisSize.min,
+                mainAxisSize: .min,
                 children: [
                   Text(
                     title,
@@ -419,7 +440,7 @@ class _DiffViewState extends State<DiffView> with Listening {
                   const SizedBox(height: WsMetrics.space2),
                   Text(
                     text,
-                    textAlign: TextAlign.center,
+                    textAlign: .center,
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ],
@@ -447,8 +468,8 @@ class _DiffViewState extends State<DiffView> with Listening {
     final allCollapsed =
         _changes.isNotEmpty && _collapsed.length == _changes.length;
     return Wrap(
-      crossAxisAlignment: WrapCrossAlignment.center,
-      alignment: WrapAlignment.end,
+      crossAxisAlignment: .center,
+      alignment: .end,
       spacing: WsMetrics.space3,
       runSpacing: WsMetrics.space2,
       children: [
@@ -533,17 +554,17 @@ class _DiffViewState extends State<DiffView> with Listening {
     final settings = widget.settings.value;
     final visible = _visible;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(
+          padding: const .fromLTRB(
             WsMetrics.space7,
             WsMetrics.space5,
             WsMetrics.space7,
             WsMetrics.space3,
           ),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: .stretch,
             children: [
               ?_header(repository),
               const SizedBox(height: WsMetrics.space3),

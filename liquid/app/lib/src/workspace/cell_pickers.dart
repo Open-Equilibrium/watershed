@@ -23,32 +23,18 @@ List<BridgeOption> optionsFor(BridgeField field, String typed) => [
     if (option.name.toLowerCase().contains(typed.trim().toLowerCase())) option,
 ];
 
-class SelectPicker extends StatefulWidget {
-  const SelectPicker({
-    super.key,
-    required this.field,
-    required this.text,
-    required this.onPick,
-    required this.onCreate,
-    required this.onClose,
-    required this.onTab,
-    this.onKeys,
-    this.mark,
-    this.onClear,
-  });
-
-  final BridgeField field;
-  final BridgeAiMark? mark;
-  final VoidCallback? onClear;
-
-  final TextEditingController text;
-  final ValueChanged<BridgeOption> onPick;
-  final ValueChanged<String> onCreate;
-  final VoidCallback onClose;
-
-  final ValueChanged<bool> onTab;
-  final void Function(KeyEventResult Function(KeyEvent event)? keys)? onKeys;
-
+class const SelectPicker({
+  super.key,
+  required final BridgeField field,
+  required final TextEditingController text,
+  required final ValueChanged<BridgeOption> onPick,
+  required final ValueChanged<String> onCreate,
+  required final VoidCallback onClose,
+  required final ValueChanged<bool> onTab,
+  final void Function(KeyEventResult Function(KeyEvent event)? keys)? onKeys,
+  final BridgeAiMark? mark,
+  final VoidCallback? onClear,
+}) extends StatefulWidget {
   static const _filterHeight = 34.0;
   static const _labelHeight = 22.0;
 
@@ -62,7 +48,7 @@ class SelectPicker extends StatefulWidget {
   State<SelectPicker> createState() => _SelectPickerState();
 }
 
-class _SelectPickerState extends State<SelectPicker> {
+class _SelectPickerState() extends State<SelectPicker> {
   TextEditingController get _text => widget.text;
   late final _focus = FocusNode(debugLabel: 'Select picker', onKeyEvent: _key);
   var _chosen = 0;
@@ -129,12 +115,12 @@ class _SelectPickerState extends State<SelectPicker> {
   );
 
   KeyEventResult _key(FocusNode _, KeyEvent event) {
-    if (event.logicalKey != LogicalKeyboardKey.tab) return _keys.key(event);
+    if (event.logicalKey != .tab) return _keys.key(event);
     if (event is KeyUpEvent || !_text.value.composing.isCollapsed) {
-      return KeyEventResult.ignored;
+      return .ignored;
     }
     widget.onTab(HardwareKeyboard.instance.isShiftPressed);
-    return KeyEventResult.handled;
+    return .handled;
   }
 
   @override
@@ -145,32 +131,32 @@ class _SelectPickerState extends State<SelectPicker> {
       key: const Key('select picker'),
       width: widget.mark?.chances.isEmpty ?? true ? 240 : 300,
       child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: .min,
+        crossAxisAlignment: .stretch,
         children: [
           Container(
             height: SelectPicker._filterHeight,
-            padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
-            alignment: Alignment.centerLeft,
+            padding: const .symmetric(horizontal: WsMetrics.space3),
+            alignment: .centerLeft,
             decoration: ruledBox(ws, ws.subtle),
             child: TextField(
               controller: _text,
               focusNode: _focus,
               selectAllOnFocus: false,
               style: uiStyle(ws.text),
-              decoration: const InputDecoration.collapsed(hintText: null),
+              decoration: const .collapsed(hintText: null),
             ),
           ),
           Flexible(
             child: _keys.menu(
-              (index, take) => MenuRow.custom(
+              (index, take) => .custom(
                 child: index < options.length
                     ? Row(
                         spacing: WsMetrics.space2,
                         children: [
                           Expanded(
                             child: Align(
-                              alignment: Alignment.centerLeft,
+                              alignment: .centerLeft,
                               child: OptionTag(options[index]),
                             ),
                           ),
@@ -212,30 +198,17 @@ class _SelectPickerState extends State<SelectPicker> {
   }
 }
 
-class DatePicker extends StatefulWidget {
-  const DatePicker({
-    super.key,
-    required this.text,
-    required this.locale,
-    required this.onDay,
-    required this.onEnter,
-    required this.onClear,
-    required this.onClose,
-    required this.onTab,
-    this.onKeys,
-  });
-
-  final TextEditingController text;
-
-  final String locale;
-  final ValueChanged<DateTime> onDay;
-  final VoidCallback onEnter;
-  final VoidCallback onClear;
-  final VoidCallback onClose;
-
-  final ValueChanged<bool> onTab;
-  final void Function(KeyEventResult Function(KeyEvent event)? keys)? onKeys;
-
+class const DatePicker({
+  super.key,
+  required final TextEditingController text,
+  required final String locale,
+  required final ValueChanged<DateTime> onDay,
+  required final VoidCallback onEnter,
+  required final VoidCallback onClear,
+  required final VoidCallback onClose,
+  required final ValueChanged<bool> onTab,
+  final void Function(KeyEventResult Function(KeyEvent event)? keys)? onKeys,
+}) extends StatefulWidget {
   static const _fieldHeight = 30.0;
   static const _monthHeight = 30.0;
   static const _weekdaysHeight = 22.0;
@@ -258,7 +231,7 @@ class DatePicker extends StatefulWidget {
   State<DatePicker> createState() => _DatePickerState();
 }
 
-class _DatePickerState extends State<DatePicker> {
+class _DatePickerState() extends State<DatePicker> {
   TextEditingController get _text => widget.text;
   late final _focus = FocusNode(debugLabel: 'Date picker', onKeyEvent: _key);
 
@@ -295,28 +268,28 @@ class _DatePickerState extends State<DatePicker> {
 
   KeyEventResult _key(FocusNode _, KeyEvent event) {
     if (event is KeyUpEvent || !_text.value.composing.isCollapsed) {
-      return KeyEventResult.ignored;
+      return .ignored;
     }
     switch (event.logicalKey) {
-      case LogicalKeyboardKey.arrowDown || LogicalKeyboardKey.arrowUp:
-        final by = event.logicalKey == LogicalKeyboardKey.arrowDown ? 1 : -1;
+      case .arrowDown || .arrowUp:
+        final by = event.logicalKey == .arrowDown ? 1 : -1;
         final from = _day ?? _today;
         final shown = shownDays(widget.locale)
             .format(DateTime(from.year, from.month, from.day + by));
         _text.value = TextEditingValue(
           text: shown,
-          selection: TextSelection.collapsed(offset: shown.length),
+          selection: .collapsed(offset: shown.length),
         );
-      case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
+      case .enter || .numpadEnter:
         if (event is! KeyRepeatEvent) widget.onEnter();
-      case LogicalKeyboardKey.escape:
+      case .escape:
         widget.onClose();
-      case LogicalKeyboardKey.tab:
+      case .tab:
         widget.onTab(HardwareKeyboard.instance.isShiftPressed);
       default:
-        return KeyEventResult.ignored;
+        return .ignored;
     }
-    return KeyEventResult.handled;
+    return .handled;
   }
 
   @override
@@ -330,11 +303,11 @@ class _DatePickerState extends State<DatePicker> {
     final weeks = ((lead + length) / 7).ceil();
     Widget step(Key key, IconData icon, int by) => GestureDetector(
       key: key,
-      behavior: HitTestBehavior.opaque,
+      behavior: .opaque,
       onTap: () =>
           setState(() => _month = DateTime(_month.year, _month.month + by)),
       child: Padding(
-        padding: const EdgeInsets.all(WsMetrics.space1),
+        padding: const .all(WsMetrics.space1),
         child: Icon(icon, size: 14, color: ws.textFaint),
       ),
     );
@@ -361,35 +334,31 @@ class _DatePickerState extends State<DatePicker> {
       key: const Key('date picker'),
       width: 244,
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(WsMetrics.space2),
+        padding: const .all(WsMetrics.space2),
         child: DefaultTextStyle.merge(
           style: uiStyle(ws.text),
           child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: .min,
+            crossAxisAlignment: .stretch,
             children: [
               Container(
                 height: DatePicker._fieldHeight,
-                margin: const EdgeInsets.fromLTRB(2, 2, 2, WsMetrics.space1),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: WsMetrics.space2,
-                ),
-                alignment: Alignment.centerLeft,
+                margin: const .fromLTRB(2, 2, 2, WsMetrics.space1),
+                padding: const .symmetric(horizontal: WsMetrics.space2),
+                alignment: .centerLeft,
                 decoration: roundedBox(ws.card, border: ws.accent, width: 1.5),
                 child: TextField(
                   controller: _text,
                   focusNode: _focus,
                   selectAllOnFocus: false,
                   style: uiStyle(ws.text),
-                  decoration: const InputDecoration.collapsed(hintText: null),
+                  decoration: const .collapsed(hintText: null),
                 ),
               ),
               SizedBox(
                 height: DatePicker._monthHeight,
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: WsMetrics.space2,
-                  ),
+                  padding: const .symmetric(horizontal: WsMetrics.space2),
                   child: Row(
                     children: [
                       Expanded(
@@ -416,7 +385,7 @@ class _DatePickerState extends State<DatePicker> {
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(
+                padding: const .fromLTRB(
                   WsMetrics.space2,
                   0,
                   WsMetrics.space2,
@@ -452,7 +421,7 @@ class _DatePickerState extends State<DatePicker> {
                             for (var at = 0; at < 7; at++)
                               Expanded(
                                 child: Padding(
-                                  padding: const EdgeInsets.all(1),
+                                  padding: const .all(1),
                                   child: dayCell(
                                     DateTime(
                                       _month.year,
@@ -472,7 +441,7 @@ class _DatePickerState extends State<DatePicker> {
               const SizedBox(height: WsMetrics.space2),
               _Hovered(
                 onTap: widget.onClear,
-                alignment: Alignment.centerLeft,
+                alignment: .centerLeft,
                 height: DatePicker._clearHeight,
                 child: Text('Clear', style: TextStyle(color: ws.textMuted)),
               ),
@@ -489,27 +458,19 @@ class _DatePickerState extends State<DatePicker> {
   }
 }
 
-class _Hovered extends StatefulWidget {
-  const _Hovered({
-    super.key,
-    required this.onTap,
-    required this.child,
-    this.color,
-    this.alignment = Alignment.center,
-    this.height,
-  });
-
-  final VoidCallback onTap;
-  final Widget child;
-  final Color? color;
-  final AlignmentGeometry alignment;
-  final double? height;
-
+class const _Hovered({
+  super.key,
+  required final VoidCallback onTap,
+  required final Widget child,
+  final Color? color,
+  final AlignmentGeometry alignment = .center,
+  final double? height,
+}) extends StatefulWidget {
   @override
   State<_Hovered> createState() => _HoveredState();
 }
 
-class _HoveredState extends State<_Hovered> {
+class _HoveredState() extends State<_Hovered> {
   var _hovered = false;
 
   @override
@@ -517,13 +478,13 @@ class _HoveredState extends State<_Hovered> {
     onEnter: (_) => setState(() => _hovered = true),
     onExit: (_) => setState(() => _hovered = false),
     child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
+      behavior: .opaque,
       onTap: widget.onTap,
       child: Container(
         height: widget.height,
-        padding: widget.alignment == Alignment.center
+        padding: widget.alignment == .center
             ? null
-            : const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+            : const .symmetric(horizontal: WsMetrics.space3),
         alignment: widget.alignment,
         decoration: roundedBox(
           widget.color ?? (_hovered ? context.ws.hover : null),

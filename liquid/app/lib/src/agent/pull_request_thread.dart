@@ -22,33 +22,22 @@ import 'reactions.dart';
 
 const commentMaxLength = 65536;
 
-class PullRequestThreadView extends StatefulWidget {
-  const PullRequestThreadView({
-    super.key,
-    required this.state,
-    required this.git,
-    this.project,
-    required this.number,
-    required this.place,
-    required this.thread,
-    required this.detail,
-    required this.onChanged,
-  });
-
-  final SessionState state;
-  final GitBackend git;
-  final StartPlace? project;
-  final int number;
-  final PullRequestPlace place;
-  final BridgeReviewThread thread;
-  final BridgePullRequestDetail? detail;
-  final VoidCallback onChanged;
-
+class const PullRequestThreadView({
+  super.key,
+  required final SessionState state,
+  required final GitBackend git,
+  final StartPlace? project,
+  required final int number,
+  required final PullRequestPlace place,
+  required final BridgeReviewThread thread,
+  required final BridgePullRequestDetail? detail,
+  required final VoidCallback onChanged,
+}) extends StatefulWidget {
   @override
   State<PullRequestThreadView> createState() => _PullRequestThreadViewState();
 }
 
-class _PullRequestThreadViewState extends State<PullRequestThreadView> {
+class _PullRequestThreadViewState() extends State<PullRequestThreadView> {
   late final _draft = (widget.place, widget.thread.id);
   late final _reply = TextEditingController(
     text: widget.state.replyDrafts[_draft],
@@ -130,7 +119,7 @@ class _PullRequestThreadViewState extends State<PullRequestThreadView> {
         threadFinding(widget.thread, detail.number, _comments, clipped: false),
       ],
     ));
-    widget.state.notify(NoticeLevel.info, 'Added to the composer');
+    widget.state.notify(.info, 'Added to the composer');
   }
 
   void _startEdit(BridgeThreadComment comment) => setState(() {
@@ -239,23 +228,23 @@ class _PullRequestThreadViewState extends State<PullRequestThreadView> {
         '${thread.resolved ? 'Resolved' : 'Open'} · '
         '$count ${count == 1 ? 'comment' : 'comments'}';
     return Container(
-      margin: const EdgeInsets.all(WsMetrics.space3),
-      padding: const EdgeInsets.all(WsMetrics.space3),
+      margin: const .all(WsMetrics.space3),
+      padding: const .all(WsMetrics.space3),
       decoration: roundedBox(ws.surface, border: ws.border),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         spacing: WsMetrics.space2,
         children: [
           Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
+            alignment: .spaceBetween,
+            crossAxisAlignment: .center,
             spacing: WsMetrics.space2,
             runSpacing: WsMetrics.space1,
             children: [
               InkWell(
                 onTap: () => setState(() => _open = !_open),
                 child: Row(
-                  mainAxisSize: MainAxisSize.min,
+                  mainAxisSize: .min,
                   spacing: WsMetrics.space2,
                   children: [
                     Text(heading, style: muted),
@@ -318,7 +307,7 @@ class _PullRequestThreadViewState extends State<PullRequestThreadView> {
                 ),
             if (_cursor != null)
               Align(
-                alignment: Alignment.centerLeft,
+                alignment: .centerLeft,
                 child: GhostButton(
                   label: 'Load more comments',
                   onPressed: () => unawaited(_loadMore()),
@@ -332,13 +321,13 @@ class _PullRequestThreadViewState extends State<PullRequestThreadView> {
                 minLines: 1,
                 maxLines: 4,
                 style: compactStyle(ws.text),
-                decoration: InputDecoration.collapsed(
+                decoration: .collapsed(
                   hintText: 'Reply',
                   hintStyle: TextStyle(color: ws.textMuted),
                 ),
               ),
             Wrap(
-              alignment: WrapAlignment.end,
+              alignment: .end,
               spacing: WsMetrics.space2,
               children: [
                 if (canResolve && thread.canResolve)
@@ -362,30 +351,24 @@ class _PullRequestThreadViewState extends State<PullRequestThreadView> {
   }
 }
 
-class _Comment extends StatelessWidget {
-  const _Comment({
-    required this.comment,
-    required this.onEdit,
-    required this.onReact,
-  });
-
-  final BridgeThreadComment comment;
-  final VoidCallback? onEdit;
-  final Future<bool> Function(String content, bool reacted)? onReact;
-
+class const _Comment({
+  required final BridgeThreadComment comment,
+  required final VoidCallback? onEdit,
+  required final Future<bool> Function(String content, bool reacted)? onReact,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     final when = activityTime(comment.at);
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         Text(
           '${comment.author ?? 'Someone'} · $when',
           style: smallStyle(ws.textMuted, WsMetrics.fwMedium),
         ),
         Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: .start,
           children: [
             Expanded(child: MarkdownView(text: comment.body, chat: true)),
             if (onEdit case final edit?)
@@ -407,24 +390,17 @@ class _Comment extends StatelessWidget {
   }
 }
 
-class _CommentEditor extends StatelessWidget {
-  const _CommentEditor({
-    required this.id,
-    required this.controller,
-    required this.onSave,
-    required this.onCancel,
-  });
-
-  final String id;
-  final TextEditingController controller;
-  final VoidCallback onSave;
-  final VoidCallback onCancel;
-
+class const _CommentEditor({
+  required final String id,
+  required final TextEditingController controller,
+  required final VoidCallback onSave,
+  required final VoidCallback onCancel,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       spacing: WsMetrics.space2,
       children: [
         TextField(
@@ -435,13 +411,13 @@ class _CommentEditor extends StatelessWidget {
           maxLines: 8,
           inputFormatters: [LengthLimitingTextInputFormatter(commentMaxLength)],
           style: compactStyle(ws.text),
-          decoration: InputDecoration.collapsed(
+          decoration: .collapsed(
             hintText: 'Edit comment',
             hintStyle: TextStyle(color: ws.textMuted),
           ),
         ),
         Wrap(
-          alignment: WrapAlignment.end,
+          alignment: .end,
           spacing: WsMetrics.space2,
           children: [
             GhostButton(label: 'Cancel', onPressed: onCancel),

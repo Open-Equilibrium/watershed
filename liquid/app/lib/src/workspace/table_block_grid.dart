@@ -1,34 +1,31 @@
 part of 'table_block.dart';
 
 double _width(BridgeFieldKind kind) => switch (kind) {
-  BridgeFieldKind.text => 180,
-  BridgeFieldKind.number => 104,
-  BridgeFieldKind.select => 128,
-  BridgeFieldKind.date => 120,
-  BridgeFieldKind.checkbox => 72,
-  BridgeFieldKind.file => 180,
-  BridgeFieldKind.formula => 120,
-  BridgeFieldKind.button => 120,
-  BridgeFieldKind.link => 180,
-  BridgeFieldKind.agent => 180,
+  .text => 180,
+  .number => 104,
+  .select => 128,
+  .date => 120,
+  .checkbox => 72,
+  .file => 180,
+  .formula => 120,
+  .button => 120,
+  .link => 180,
+  .agent => 180,
 };
 
-class _NewRow extends StatelessWidget {
-  const _NewRow({required this.onTap});
-
-  final VoidCallback onTap;
-
+class const _NewRow({required final VoidCallback onTap})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Semantics(
       button: true,
       child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
+        behavior: .opaque,
         onTap: onTap,
         child: Container(
           height: WsMetrics.rowTable,
-          padding: const EdgeInsets.symmetric(horizontal: 10),
+          padding: const .symmetric(horizontal: 10),
           child: Row(
             children: [
               Icon(LucideIcons.plus, size: 14, color: ws.textFaint),
@@ -42,19 +39,17 @@ class _NewRow extends StatelessWidget {
   }
 }
 
-class _ColumnMenuButton extends StatelessWidget {
-  const _ColumnMenuButton({required this.shown, required this.onTap});
-
-  final bool shown;
-  final VoidCallback onTap;
-
+class const _ColumnMenuButton({
+  required final bool shown,
+  required final VoidCallback onTap,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     button: true,
     label: 'Column menu',
     child: GestureDetector(
       key: const Key('column menu'),
-      behavior: HitTestBehavior.opaque,
+      behavior: .opaque,
       onTap: onTap,
       child: SizedBox(
         width: 18,
@@ -70,15 +65,14 @@ class _ColumnMenuButton extends StatelessWidget {
 }
 
 extension _TableBlockGrid on _TableBlockState {
-  void _setTotal(BridgeField field, BridgeTotal? total) => _setQuery(
-    _tabWrite(BridgeMutationKind.setTabTotal, field: field.id, total: total),
-  );
+  void _setTotal(BridgeField field, BridgeTotal? total) =>
+      _setQuery(_tabWrite(.setTabTotal, field: field.id, total: total));
 
   Future<void> _setFormulaTotal(BridgeField field, String formula) => _write(
     _tabWrite(
-      BridgeMutationKind.setTabTotal,
+      .setTabTotal,
       field: field.id,
-      total: formula.isEmpty ? null : BridgeTotal.formula,
+      total: formula.isEmpty ? null : .formula,
       text: formula,
     ),
   );
@@ -113,7 +107,7 @@ extension _TableBlockGrid on _TableBlockState {
         .where((total) => total.field == field.id)
         .firstOrNull;
     return Align(
-      alignment: Alignment.centerRight,
+      alignment: .centerRight,
       child: _totalText(field, set.total, value, numbers),
     );
   }
@@ -133,7 +127,7 @@ extension _TableBlockGrid on _TableBlockState {
         TextSpan(
           text: switch (value) {
             null => '',
-            BridgeComputed(kind: BridgeValueKind.number) => fieldNumberText(
+            BridgeComputed(kind: .number) => fieldNumberText(
               field.format,
               numbers,
               value.number,
@@ -143,13 +137,13 @@ extension _TableBlockGrid on _TableBlockState {
           style: TextStyle(
             fontSize: WsMetrics.fsCompact,
             color: context.ws.text,
-            fontFeatures: const [FontFeature.tabularFigures()],
+            fontFeatures: const [.tabularFigures()],
           ),
         ),
       ],
     ),
     maxLines: 1,
-    overflow: TextOverflow.ellipsis,
+    overflow: .ellipsis,
   );
 
   Widget _totalCell(BridgeField field, NumberFormat numbers) {
@@ -159,9 +153,7 @@ extension _TableBlockGrid on _TableBlockState {
         .firstOrNull;
     final value = _rows.totals[field.id];
     final menu = _totalMenus.putIfAbsent(field.id, OverlayPortalController.new);
-    final numeric =
-        field.kind == BridgeFieldKind.number ||
-        field.kind == BridgeFieldKind.formula;
+    final numeric = field.kind == .number || field.kind == .formula;
     final faint = smallStyle(ws.textFaint);
     if (_formulaTotal == field.id) {
       final formula = set?.formula ?? '';
@@ -183,7 +175,7 @@ extension _TableBlockGrid on _TableBlockState {
         chosen: set?.total,
         onPick: (total) {
           menu.hide();
-          if (total == BridgeTotal.formula) {
+          if (total == .formula) {
             _update(() => _formulaTotal = field.id);
           } else {
             _setTotal(field, total);
@@ -192,10 +184,10 @@ extension _TableBlockGrid on _TableBlockState {
       ),
       child: GestureDetector(
         key: ValueKey('total ${field.id}'),
-        behavior: HitTestBehavior.opaque,
+        behavior: .opaque,
         onTap: () => _update(menu.toggle),
         child: Align(
-          alignment: Alignment.centerRight,
+          alignment: .centerRight,
           child: set == null
               ? Opacity(
                   opacity: _footerHovered || touchFirst ? 1 : 0,
@@ -203,7 +195,7 @@ extension _TableBlockGrid on _TableBlockState {
                     'Calculate',
                     style: faint,
                     maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                    overflow: .ellipsis,
                   ),
                 )
               : _totalText(field, set.total, value, numbers),
@@ -227,7 +219,7 @@ extension _TableBlockGrid on _TableBlockState {
       field = _starts.lastIndexWhere((start) => start <= local.dx);
     }
     if (field < 0 || field >= fields.length) return null;
-    return fields[field].kind == BridgeFieldKind.file ? (row, field) : null;
+    return fields[field].kind == .file ? (row, field) : null;
   }
 
   void _silently(VoidCallback move) {
@@ -296,7 +288,7 @@ extension _TableBlockGrid on _TableBlockState {
     final grouped = _grouping;
     final options = {
       for (final field in fields)
-        if (field.kind == BridgeFieldKind.select)
+        if (field.kind == .select)
           for (final option in field.options) option.id: option,
     };
     Widget content(
@@ -311,6 +303,10 @@ extension _TableBlockGrid on _TableBlockState {
       days: days,
       uploading: uploading,
       format: field.format,
+      onLink: switch (field.link) {
+        final table? => (row) => unawaited(_state.openRow(table, row)),
+        null => null,
+      },
     );
 
     Widget line({
@@ -335,7 +331,7 @@ extension _TableBlockGrid on _TableBlockState {
             key: keyOf?.call(index),
             width: widths[index],
             height: height,
-            padding: const EdgeInsets.symmetric(horizontal: 10),
+            padding: const .symmetric(horizontal: 10),
             foregroundDecoration: mark?.call(index),
             decoration: BoxDecoration(
               color: color,
@@ -357,7 +353,7 @@ extension _TableBlockGrid on _TableBlockState {
           );
           if (onTap == null) return box;
           final tapped = GestureDetector(
-            behavior: HitTestBehavior.opaque,
+            behavior: .opaque,
             onTap: () => onTap(index),
             onSecondaryTap: onMenu == null ? null : () => onMenu(index),
             onLongPress: onMenu == null ? null : () => onMenu(index),
@@ -411,17 +407,17 @@ extension _TableBlockGrid on _TableBlockState {
     return SingleChildScrollView(
       key: const Key('table columns'),
       controller: _sideways,
-      scrollDirection: Axis.horizontal,
+      scrollDirection: .horizontal,
       child: SizedBox(
         width: first + others,
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: .stretch,
           children: [
             MouseRegion(
               onEnter: (_) => _update(() => _headerHovered = true),
               onExit: (_) => _update(() => _headerHovered = false),
               child: DecoratedBox(
-                position: DecorationPosition.foreground,
+                position: .foreground,
                 decoration: ruledBox(ws),
                 child: DefaultTextStyle.merge(
                   style: compactStyle(ws.textMuted),
@@ -507,11 +503,11 @@ extension _TableBlockGrid on _TableBlockState {
                     return ListenableBuilder(
                       listenable: _sideways,
                       builder: (context, _) => Padding(
-                        padding: EdgeInsets.only(
+                        padding: .only(
                           left: _sideways.hasClients ? _sideways.offset : 0,
                         ),
                         child: DecoratedBox(
-                          position: DecorationPosition.foreground,
+                          position: .foreground,
                           decoration: ruledBox(ws),
                           child: line(
                             height: WsMetrics.rowTable,
@@ -529,7 +525,7 @@ extension _TableBlockGrid on _TableBlockState {
                     return ListenableBuilder(
                       listenable: _sideways,
                       builder: (context, _) => Padding(
-                        padding: EdgeInsets.only(
+                        padding: .only(
                           left: _sideways.hasClients ? _sideways.offset : 0,
                         ),
                         child: DragTarget<String>(
@@ -563,7 +559,7 @@ extension _TableBlockGrid on _TableBlockState {
                   final hovered =
                       row != null && row.id == _rowHandles.handleRow;
                   final shown = DecoratedBox(
-                    position: DecorationPosition.foreground,
+                    position: .foreground,
                     decoration: ruledBox(ws),
                     child: line(
                       height: WsMetrics.rowTable,
@@ -584,7 +580,7 @@ extension _TableBlockGrid on _TableBlockState {
                       mark: (index) => _dropAt == (rowIndex, index)
                           ? BoxDecoration(
                               color: ws.accent.withValues(alpha: 0.06),
-                              border: Border.all(color: ws.accent, width: 2),
+                              border: .all(color: ws.accent, width: 2),
                             )
                           : _cells.mark(context, rowIndex, index),
                       picking: (index) =>
@@ -616,10 +612,9 @@ extension _TableBlockGrid on _TableBlockState {
                             );
                           }
                         }
-                        if (field.kind == BridgeFieldKind.button &&
-                            row != null) {
+                        if (field.kind == .button && row != null) {
                           return Align(
-                            alignment: Alignment.centerLeft,
+                            alignment: .centerLeft,
                             child: RowButton(
                               state: _state,
                               table: _block,
@@ -628,10 +623,9 @@ extension _TableBlockGrid on _TableBlockState {
                             ),
                           );
                         }
-                        if (field.kind == BridgeFieldKind.agent &&
-                            row != null) {
+                        if (field.kind == .agent && row != null) {
                           return Align(
-                            alignment: Alignment.centerLeft,
+                            alignment: .centerLeft,
                             child: AgentCell(
                               state: _state,
                               table: _block,
@@ -645,12 +639,11 @@ extension _TableBlockGrid on _TableBlockState {
                             ),
                           );
                         }
-                        return Align(
+                        final shown = Align(
                           alignment: switch (field.kind) {
-                            BridgeFieldKind.number ||
-                            BridgeFieldKind.formula => Alignment.centerRight,
-                            BridgeFieldKind.checkbox => Alignment.center,
-                            _ => Alignment.centerLeft,
+                            .number || .formula => .centerRight,
+                            .checkbox => .center,
+                            _ => .centerLeft,
                           },
                           child: row == null
                               ? content(field, cells[field.id], const [])
@@ -669,6 +662,16 @@ extension _TableBlockGrid on _TableBlockState {
                                     ),
                                   ),
                                 ),
+                        );
+                        if (index > 0 || row == null) return shown;
+                        return RowTitle(
+                          page: row.page,
+                          onOpen:
+                              hovered && _rowHandles.handle.isShowing ||
+                                  _cells.selected == (rowIndex, 0)
+                              ? () => _openRow(row.id)
+                              : null,
+                          child: shown,
                         );
                       },
                     ),
@@ -703,13 +706,13 @@ extension _TableBlockGrid on _TableBlockState {
             ListenableBuilder(
               listenable: _sideways,
               builder: (context, child) => Padding(
-                padding: EdgeInsets.only(
+                padding: .only(
                   left: _sideways.hasClients ? _sideways.offset : 0,
                 ),
                 child: child,
               ),
               child: Align(
-                alignment: Alignment.centerLeft,
+                alignment: .centerLeft,
                 child: SizedBox(
                   width: width,
                   child: _NewRow(onTap: () => unawaited(_addRow())),
@@ -721,7 +724,7 @@ extension _TableBlockGrid on _TableBlockState {
                 onEnter: (_) => _update(() => _footerHovered = true),
                 onExit: (_) => _update(() => _footerHovered = false),
                 child: DecoratedBox(
-                  position: DecorationPosition.foreground,
+                  position: .foreground,
                   decoration: BoxDecoration(
                     border: Border(top: BorderSide(color: ws.border)),
                   ),
@@ -733,14 +736,14 @@ extension _TableBlockGrid on _TableBlockState {
                         : null,
                     cell: (index) => index == 0
                         ? Align(
-                            alignment: Alignment.centerLeft,
+                            alignment: .centerLeft,
                             child: Text(
                               counted,
                               style: compactStyle(ws.textFaint),
                             ),
                           )
                         : index == fields.length ||
-                              fields[index].kind == BridgeFieldKind.button
+                              fields[index].kind == .button
                         ? const SizedBox.shrink()
                         : _totalCell(fields[index], numbers),
                   ),

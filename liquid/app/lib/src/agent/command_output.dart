@@ -1,22 +1,149 @@
+import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../height_handle.dart';
+import '../rust/api/command_output.dart';
+import '../terminal/terminal_theme.dart';
 import '../theme/theme.dart';
+import '../theme/tokens.g.dart';
 
-class CommandOutput extends StatefulWidget {
-  const CommandOutput(this.text, {super.key, this.resizable = true});
+typedef OpenOutput = Stream<BridgeCommandOutput> Function(int item);
 
-  final String text;
-  final bool resizable;
+class const StoredCommandOutput(
+  final String output, {
+  super.key,
+  required final bool resizable,
+}) extends StatefulWidget {
+  static BridgeCommandOutput Function(String output) read = (output) =>
+      storedOutput(text: output);
 
+  @override
+  State<StoredCommandOutput> createState() => _StoredCommandOutputState();
+}
+
+class _StoredCommandOutputState() extends State<StoredCommandOutput> {
+  late var _shown = StoredCommandOutput.read(widget.output);
+
+  @override
+  void didUpdateWidget(StoredCommandOutput old) {
+    super.didUpdateWidget(old);
+    if (old.output != widget.output) {
+      _shown = StoredCommandOutput.read(widget.output);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      CommandOutput(_shown, resizable: widget.resizable);
+}
+
+class const LiveCommandOutput(
+  final Stream<BridgeCommandOutput> Function() open, {
+  super.key,
+}) extends StatefulWidget {
+  @override
+  State<LiveCommandOutput> createState() => _LiveCommandOutputState();
+}
+
+class _LiveCommandOutputState() extends State<LiveCommandOutput> {
+  StreamSubscription<BridgeCommandOutput>? _frames;
+  BridgeCommandOutput? _output;
+  Object? _problem;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!Visibility.of(context)) {
+      _stop();
+    } else if (_frames == null && (_output?.running ?? true)) {
+      _open();
+    }
+  }
+
+  void _open() {
+    _problem = null;
+    _frames = widget.open().listen(
+      (output) => setState(() {
+        _output = output;
+        _problem = null;
+      }),
+      onError: (Object error) => setState(() => _problem = error),
+      onDone: () => _frames = null,
+    );
+  }
+
+  void _retry() {
+    _stop();
+    setState(_open);
+  }
+
+  @override
+  void dispose() {
+    _stop();
+    super.dispose();
+  }
+
+  void _stop() {
+    unawaited(_frames?.cancel());
+    _frames = null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final output = _output;
+    final shown = output != null && output.text.isNotEmpty
+        ? CommandOutput(output)
+        : null;
+    if (_problem case final problem?) {
+      return Column(
+        crossAxisAlignment: .start,
+        children: [
+          ?shown,
+          Row(
+            spacing: WsMetrics.space2,
+            children: [
+              Flexible(
+                child: Text(
+                  "Couldn't load output: $problem",
+                  style: smallStyle(context.ws.danger),
+                ),
+              ),
+              GhostButton(label: 'Retry', onPressed: _retry),
+            ],
+          ),
+        ],
+      );
+    }
+    if (shown != null) return shown;
+    if (output == null) return const OutputNote('Loading output…');
+    return output.running
+        ? const SizedBox.shrink()
+        : const OutputNote('No output.');
+  }
+}
+
+class const OutputNote(final String text, {super.key}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => Text(
+    text,
+    style: smallStyle(context.ws.textMuted).copyWith(fontStyle: .italic),
+  );
+}
+
+class const CommandOutput(
+  final BridgeCommandOutput output, {
+  super.key,
+  final bool resizable = true,
+}) extends StatefulWidget {
   @override
   State<CommandOutput> createState() => _CommandOutputState();
 }
 
-class _CommandOutputState extends State<CommandOutput> {
-  static const _shown = 64 * 1024;
+class _CommandOutputState() extends State<CommandOutput> {
   static const _followed = 8.0;
   static const _least = 16.0;
   static const _usual = 320.0;
@@ -24,8 +151,7 @@ class _CommandOutputState extends State<CommandOutput> {
 
   final _scroll = ScrollController();
   final _box = GlobalKey();
-  late String _tail;
-  late bool _cut;
+  var _parts = <int, _Part>{};
   double? _height;
   var _measured = _usual;
   var _following = true;
@@ -46,7 +172,7 @@ class _CommandOutputState extends State<CommandOutput> {
   @override
   void didUpdateWidget(CommandOutput old) {
     super.didUpdateWidget(old);
-    if (old.text == widget.text) return;
+    if (old.output == widget.output) return;
     _read();
     _settle();
   }
@@ -58,15 +184,44 @@ class _CommandOutputState extends State<CommandOutput> {
   }
 
   void _read() {
-    final text = widget.text.trimRight();
-    _cut = text.length > _shown;
-    if (!_cut) {
-      _tail = text;
-      return;
+    final BridgeCommandOutput(:text, :styles, firstLine: line) = widget.output;
+    final end = text.endsWith('\n') ? text.length - 1 : text.length;
+    final parts = <int, _Part>{};
+    var style = 0;
+    var number = line.toInt();
+    var start = 0;
+    while (start <= end) {
+      final index = number ~/ _Part.lines;
+      var stop = start - 1;
+      do {
+        final next = text.indexOf('\n', stop + 1);
+        stop = next < 0 || next > end ? end : next;
+        number++;
+      } while (stop < end && number % _Part.lines != 0);
+      while (style + 1 < styles.length && styles[style + 1].start <= start) {
+        style++;
+      }
+      final runs = [
+        for (
+          var at = style;
+          at < styles.length && styles[at].start < stop;
+          at++
+        )
+          (
+            at: math.max(0, styles[at].start.toInt() - start),
+            pen: _pen(styles[at]),
+          ),
+      ];
+      final part = _Part(
+        key: ValueKey(index),
+        text: text.substring(start, stop),
+        runs: runs,
+      );
+      final old = _parts[index];
+      parts[index] = old != null && old.shows(part) ? old : part;
+      start = stop + 1;
     }
-    final start = text.length - _shown;
-    final line = text.indexOf('\n', start);
-    _tail = text.substring(line < 0 ? start : line + 1);
+    _parts = parts;
   }
 
   void _settle() => WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -94,19 +249,18 @@ class _CommandOutputState extends State<CommandOutput> {
 
   @override
   Widget build(BuildContext context) {
-    final muted = context.ws.textMuted;
     final most = math.min(
       _most,
       (MediaQuery.sizeOf(context).height * 0.6).floorToDouble(),
     );
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         ConstrainedBox(
           key: _box,
           constraints: _height == null
               ? BoxConstraints(maxHeight: math.min(_usual, most))
-              : BoxConstraints.tightFor(height: math.min(_height!, most)),
+              : .tightFor(height: math.min(_height!, most)),
           child: NotificationListener<ScrollNotification>(
             onNotification: _scrolled,
             child: Scrollbar(
@@ -115,15 +269,11 @@ class _CommandOutputState extends State<CommandOutput> {
                 key: const Key('command output'),
                 controller: _scroll,
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: .start,
                   children: [
-                    if (_cut)
-                      Text(
-                        'Earlier output not shown',
-                        style: smallStyle(muted)
-                            .copyWith(fontStyle: FontStyle.italic),
-                      ),
-                    Text(_tail, style: monoStyle(context, color: muted)),
+                    if (widget.output.truncated)
+                      const OutputNote('Earlier output not shown'),
+                    ..._parts.values,
                   ],
                 ),
               ),
@@ -144,4 +294,93 @@ class _CommandOutputState extends State<CommandOutput> {
       ],
     );
   }
+}
+
+typedef _Pen = ({
+  int? foreground,
+  int? background,
+  bool bold,
+  bool dim,
+  bool italic,
+  bool underline,
+  bool strike,
+  bool inverse,
+});
+
+_Pen _pen(BridgeOutputStyle style) => (
+  foreground: style.foreground?.toInt(),
+  background: style.background?.toInt(),
+  bold: style.bold,
+  dim: style.dim,
+  italic: style.italic,
+  underline: style.underline,
+  strike: style.strike,
+  inverse: style.inverse,
+);
+
+class const _Part({
+  super.key,
+  required final String text,
+  required final List<({int at, _Pen pen})> runs,
+}) extends StatelessWidget {
+  static const lines = 64;
+
+  bool shows(_Part other) => text == other.text && listEquals(runs, other.runs);
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    final palette = ansiColors(ws);
+    final plain = runs.isEmpty ? text.length : runs.first.at;
+    return Text.rich(
+      TextSpan(
+        style: monoStyle(context, color: ws.textMuted),
+        children: [
+          if (plain > 0 || runs.isEmpty)
+            TextSpan(text: text.substring(0, plain)),
+          for (final (index, run) in runs.indexed)
+            TextSpan(
+              text: text.substring(
+                run.at,
+                index + 1 < runs.length ? runs[index + 1].at : text.length,
+              ),
+              style: _styleOf(run.pen, ws, palette),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+TextStyle _styleOf(_Pen pen, WsPalette ws, List<Color> palette) {
+  Color? color(int? code) => switch (code) {
+    null => null,
+    < 16 => palette[code],
+    _ => Color(code),
+  };
+  var front = color(pen.foreground);
+  var back = color(pen.background);
+  if (pen.inverse) (front, back) = (back, front ?? ws.textMuted);
+  if (back != null && (front == null || _contrast(front, back) < 3)) {
+    front = back.computeLuminance() > 0.3
+        ? const Color(0xFF1F2328)
+        : const Color(0xFFFFFFFF);
+  }
+  return TextStyle(
+    color: pen.dim ? (front ?? ws.textMuted).withValues(alpha: 0.65) : front,
+    backgroundColor: back,
+    fontWeight: pen.bold ? .w600 : null,
+    fontStyle: pen.italic ? .italic : null,
+    decoration: pen.underline || pen.strike
+        ? .combine([
+            if (pen.underline) .underline,
+            if (pen.strike) .lineThrough,
+          ])
+        : null,
+  );
+}
+
+double _contrast(Color one, Color other) {
+  final (a, b) = (one.computeLuminance(), other.computeLuminance());
+  return (math.max(a, b) + 0.05) / (math.min(a, b) + 0.05);
 }

@@ -1,3 +1,5 @@
+use flutter_rust_bridge::frb;
+
 use super::database::{BridgeCell, BridgeFilter};
 use super::replica::LiquidWorkspace;
 use super::session::{BridgeModelChoice, BridgePermissions};
@@ -136,7 +138,7 @@ pub struct BridgeTestMessage {
     pub message: String,
 }
 
-#[flutter_rust_bridge::frb]
+#[frb]
 #[derive(Debug, Clone, PartialEq)]
 pub struct BridgeStep {
     pub kind: BridgeStepKind,
@@ -148,6 +150,8 @@ pub struct BridgeStep {
     pub template: Option<String>,
     pub area: Option<String>,
     pub parent: Option<String>,
+    #[frb(default = false)]
+    pub row: bool,
     pub assign: Option<BridgeAssign>,
     #[frb(default = "const []")]
     pub only_if: Vec<BridgeFilter>,
@@ -182,7 +186,7 @@ pub struct BridgeAttention {
     pub page: Option<String>,
 }
 
-#[flutter_rust_bridge::frb]
+#[frb]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeLastRun {
     pub at: i64,
@@ -190,6 +194,8 @@ pub struct BridgeLastRun {
     pub added: i64,
     pub pages: i64,
     pub notified: i64,
+    #[frb(default = 0)]
+    pub kept: i64,
     #[frb(default = 0)]
     pub assigned: i64,
     #[frb(default = 0)]

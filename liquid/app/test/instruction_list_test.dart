@@ -21,10 +21,10 @@ BridgeInstructionSource _source(
 }) => BridgeInstructionSource(origin: origin, name: name, changed: changed);
 
 final _sources = [
-  _source(BridgeInstructionOrigin.everyAgent, 'Code review', changed: true),
-  _source(BridgeInstructionOrigin.everyAgent, 'Tone'),
-  _source(BridgeInstructionOrigin.project, 'AGENTS.md'),
-  _source(BridgeInstructionOrigin.agent, 'instructions.md'),
+  _source(.everyAgent, 'Code review', changed: true),
+  _source(.everyAgent, 'Tone'),
+  _source(.project, 'AGENTS.md'),
+  _source(.agent, 'instructions.md'),
 ];
 
 void main() {

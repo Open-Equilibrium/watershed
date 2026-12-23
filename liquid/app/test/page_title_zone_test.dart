@@ -1,6 +1,4 @@
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/history.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
@@ -35,7 +33,7 @@ void main() {
         cursor: 'e1',
         at: at.millisecondsSinceEpoch,
         actor: liquidAi(kit),
-        origin: BridgeOrigin.app,
+        origin: .app,
         allowedBy: 'Can manage',
         title: 'Edited text',
         page: kit.page,
@@ -70,7 +68,7 @@ void main() {
       entry('e2', 'Ticked a box', page: kit.page, actor: liquidAi(kit)),
     );
     await tap(tester, kit.inTable(find.byKey(const ValueKey('cell r2 paid'))));
-    await key(tester, LogicalKeyboardKey.space);
+    await key(tester, .space);
     await tester.pump(const Duration(seconds: 1));
     expectOne(find.textContaining('by Tide', findRichText: true));
   });
@@ -81,9 +79,7 @@ void main() {
     final area = kit.workspace.areaOfPage(kit.page)!;
 
     kit.fake.entries.insert(0, entry('e3', 'Added a Block', page: kit.page));
-    kit.fake.announce(
-      BridgeResource(kind: BridgeResourceKind.views, page: kit.page),
-    );
+    kit.fake.announce(BridgeResource(kind: .views, page: kit.page));
     await tester.pump(const Duration(seconds: 1));
     expectOne(find.textContaining('by you', findRichText: true));
 
@@ -91,13 +87,7 @@ void main() {
       0,
       entry('e4', 'Renamed', page: kit.page, actor: liquidAi(kit)),
     );
-    kit.fake.announce(
-      BridgeResource(
-        kind: BridgeResourceKind.pages,
-        area: area,
-        page: kit.page,
-      ),
-    );
+    kit.fake.announce(BridgeResource(kind: .pages, area: area, page: kit.page));
     await tester.pump(const Duration(seconds: 1));
     expectOne(find.textContaining('by Tide', findRichText: true));
   });
@@ -113,9 +103,7 @@ void main() {
     await kit.show(tester, const [TextPart('Groceries')]);
     final before = kit.fake.historyAsked.length;
     for (var write = 0; write < 5; write++) {
-      kit.fake.announce(
-        BridgeResource(kind: BridgeResourceKind.views, page: kit.page),
-      );
+      kit.fake.announce(BridgeResource(kind: .views, page: kit.page));
     }
     await tester.pump(const Duration(milliseconds: 500));
     expect(kit.fake.historyAsked.length, before);
@@ -142,8 +130,8 @@ void main() {
         )
         .opacity;
     expect(shown(), 0);
-    final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
-    await gesture.addPointer(location: Offset.zero);
+    final gesture = await tester.createGesture(kind: .mouse);
+    await gesture.addPointer(location: .zero);
     addTearDown(gesture.removePointer);
     await gesture.moveTo(tester.getCenter(find.byKey(const Key('page-title'))));
     await tester.pumpAndSettle();

@@ -122,7 +122,7 @@ class const Ticked({
   @override
   Widget build(BuildContext context) => MergeSemantics(
     child: InkWell(
-      borderRadius: BorderRadius.circular(WsMetrics.radius),
+      borderRadius: .circular(WsMetrics.radius),
       onTap: () => onChanged(!on),
       child: Row(
         crossAxisAlignment: note == null ? .center : .start,
@@ -272,7 +272,7 @@ class const _FillSetupDialog(
   State<_FillSetupDialog> createState() => _FillSetupDialogState();
 }
 
-class _FillSetupDialogState extends State<_FillSetupDialog> {
+class _FillSetupDialogState() extends State<_FillSetupDialog> {
   late var _fill = widget.offered.fill;
   late var _read = firstSources(widget.offered.database, _fill);
   var _unsure = BridgeUnsure.below60;

@@ -345,11 +345,16 @@ enum BridgeLayout { table, board, calendar }
 class BridgeLinkedRow {
   final String id;
   final String name;
+  final bool page;
 
-  const BridgeLinkedRow({required this.id, required this.name});
+  const BridgeLinkedRow({
+    required this.id,
+    required this.name,
+    this.page = false,
+  });
 
   @override
-  int get hashCode => id.hashCode ^ name.hashCode;
+  int get hashCode => id.hashCode ^ name.hashCode ^ page.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -357,7 +362,8 @@ class BridgeLinkedRow {
       other is BridgeLinkedRow &&
           runtimeType == other.runtimeType &&
           id == other.id &&
-          name == other.name;
+          name == other.name &&
+          page == other.page;
 }
 
 enum BridgeMarkState { filled, unsure, waits }
@@ -371,6 +377,7 @@ enum BridgeMatch {
   isNot,
   above,
   below,
+  thisRow,
 }
 
 class BridgeNumberFormat {
@@ -438,6 +445,7 @@ class BridgeRow {
   final List<BridgeComputed> computed;
   final List<BridgeAiMark> marks;
   final BridgeOutside? outside;
+  final bool page;
 
   const BridgeRow({
     required this.id,
@@ -445,6 +453,7 @@ class BridgeRow {
     required this.computed,
     this.marks = const [],
     this.outside,
+    this.page = false,
   });
 
   @override
@@ -453,7 +462,8 @@ class BridgeRow {
       cells.hashCode ^
       computed.hashCode ^
       marks.hashCode ^
-      outside.hashCode;
+      outside.hashCode ^
+      page.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -464,7 +474,8 @@ class BridgeRow {
           cells == other.cells &&
           computed == other.computed &&
           marks == other.marks &&
-          outside == other.outside;
+          outside == other.outside &&
+          page == other.page;
 }
 
 class BridgeSort {

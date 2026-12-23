@@ -1,18 +1,17 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/row_message.dart';
 import 'package:liquid/src/rust/api/agents.dart';
 import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
-import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/agent_cell.dart';
 import 'package:liquid/src/workspace/row_agents.dart';
+import 'package:liquid/src/workspace/row_fields.dart';
 import 'package:liquid/src/workspace/table_cells.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
@@ -23,24 +22,18 @@ import 'page_kit.dart';
 import 'row_agents_kit.dart';
 
 const _fields = [
-  BridgeField(
-    id: 'name',
-    name: 'Name',
-    kind: BridgeFieldKind.text,
-    options: [],
-    formula: '',
-  ),
+  BridgeField(id: 'name', name: 'Name', kind: .text, options: [], formula: ''),
   BridgeField(
     id: 'assign',
     name: 'Assign',
-    kind: BridgeFieldKind.button,
+    kind: .button,
     options: [],
     formula: '',
   ),
   BridgeField(
     id: 'agent',
     name: 'Agent',
-    kind: BridgeFieldKind.agent,
+    kind: .agent,
     options: [],
     formula: '',
   ),
@@ -51,29 +44,27 @@ BridgeRow _row(String id, {BridgeWorker? worker}) => BridgeRow(
   cells: [
     BridgeFieldCell(
       field: 'name',
-      value: cell(BridgeCellKind.text, text: 'Ticket $id'),
+      value: cell(.text, text: 'Ticket $id'),
     ),
     if (worker != null)
       BridgeFieldCell(
         field: 'agent',
-        value: cell(BridgeCellKind.agent, worker: worker),
+        value: cell(.agent, worker: worker),
       ),
   ],
   computed: const [],
 );
 
-class _Desk {
-  _Desk(this.kit, this.host, this.state, this.table);
-
-  final PageKit kit;
-  final FakeAgentHost host;
-  final SessionState state;
-  final String table;
-
+class _Desk(
+  final PageKit kit,
+  final FakeAgentHost host,
+  final SessionState state,
+  final String table,
+) {
   FakeWorkspace get fake => kit.fake;
 
   BridgeAutomationSetup get setup =>
-      kit.applied(BridgeMutationKind.setAutomation).last.automationSetup!;
+      kit.applied(.setAutomation).last.automationSetup!;
 
   BridgeAssign get assign => setup.steps.first.assign!;
 }
@@ -85,26 +76,17 @@ BridgeAutomationSetup _setup(
   List<BridgeFilter> onlyIf = const [],
 }) => BridgeAutomationSetup(
   name: 'Assign a ticket',
-  trigger: BridgeTrigger(
-    kind: BridgeTriggerKind.clicked,
-    table: table,
-    field: 'assign',
-  ),
+  trigger: BridgeTrigger(kind: .clicked, table: table, field: 'assign'),
   conditions: const [],
   steps: [
     if (assign != null)
       BridgeStep(
-        kind: BridgeStepKind.assign,
+        kind: .assign,
         cells: const [],
         assign: assign,
         onlyIf: onlyIf,
       ),
-    if (other)
-      const BridgeStep(
-        kind: BridgeStepKind.notify,
-        cells: [],
-        message: 'Assigned',
-      ),
+    if (other) const BridgeStep(kind: .notify, cells: [], message: 'Assigned'),
   ],
 );
 
@@ -139,7 +121,7 @@ Future<_Desk> _desk(
       role: canEdit,
     ),
   );
-  kit.fake.announce(const BridgeResource(kind: BridgeResourceKind.automations));
+  kit.fake.announce(const BridgeResource(kind: .automations));
   await tester.pumpAndSettle();
   return _Desk(kit, host, state, table);
 }
@@ -207,7 +189,7 @@ void main() {
   testWidgets('a persistent agent brings its own settings', (tester) async {
     final desk = await _desk(
       tester,
-      agents: [agentOf('builder', permissions: BridgePermissions.fullAccess)],
+      agents: [agentOf('builder', permissions: .fullAccess)],
       assign: assignOf(role: canEdit),
     );
     await _openEditor(tester);
@@ -232,7 +214,7 @@ void main() {
       await tester.showKeyboard(task);
       tester.testTextInput.enterText('Fix {na');
       await tester.pumpAndSettle();
-      await key(tester, LogicalKeyboardKey.enter);
+      await key(tester, .enter);
       expect(tester.widget<EditableText>(task).controller.text, 'Fix {Name}');
       FocusManager.instance.primaryFocus!.unfocus();
       await tester.pumpAndSettle();
@@ -250,7 +232,7 @@ void main() {
     expectOne(
       find.textContaining('a new thread in acme-api on This Mac with opus'),
     );
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
     expect(desk.fake.testedWithoutAgent, ['a1']);
     expect(desk.fake.tested, isEmpty);
 
@@ -259,7 +241,7 @@ void main() {
     expect(desk.fake.tested, ['a1']);
 
     await tap(tester, find.text('Test'));
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .escape);
     expect(desk.fake.tested, ['a1']);
   });
 
@@ -270,7 +252,7 @@ void main() {
       tester,
       assign: assignOf(),
       other: true,
-      onlyIf: const [BridgeFilter(field: 'name', matches: BridgeMatch.empty)],
+      onlyIf: const [BridgeFilter(field: 'name', matches: .empty)],
     );
     desk.fake.testPlanValue = const BridgeTestPlan(
       title: 'CSV export breaks',
@@ -304,13 +286,13 @@ void main() {
         _row('r1', worker: workerOf('t1')),
         _row('r2'),
       ],
-      threads: [threadOf('t1', state: BridgeThreadState.pendingApproval)],
+      threads: [threadOf('t1', state: .pendingApproval)],
     );
     expectOne(_inCell('Pending Approval'));
     expect(find.byType(CellButton), findsOneWidget);
     final announced = heardAnnouncements();
 
-    desk.host.threadList = [threadOf('t1', state: BridgeThreadState.completed)];
+    desk.host.threadList = [threadOf('t1', state: .completed)];
     await desk.state.loadThreads();
     await tester.pumpAndSettle();
     expectOne(_inCell('Completed'));
@@ -318,9 +300,43 @@ void main() {
     expect(find.byType(CellButton), findsNWidgets(2));
 
     await tap(tester, desk.kit.inTable(find.text('Ticket r1')));
-    await key(tester, LogicalKeyboardKey.arrowRight);
-    await key(tester, LogicalKeyboardKey.arrowRight);
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .arrowRight);
+    await key(tester, .arrowRight);
+    await key(tester, .enter);
+    expect(desk.state.open.value.thread, 't1');
+  });
+
+  testWidgets('a row’s Page shows its agent, and the keyboard opens the thread '
+      'and leaves the button of a row at work alone', (tester) async {
+    final desk = await _desk(
+      tester,
+      assign: assignOf(),
+      rows: [
+        _row('r1', worker: workerOf('t1')),
+        _row('r2'),
+      ],
+      threads: [threadOf('t1', state: .pendingApproval)],
+    );
+    final fields = find.byType(RowFields);
+    Finder shown(Finder what) => find.descendant(of: fields, matching: what);
+
+    await desk.kit.workspace.openRow(desk.table, 'r2');
+    await tester.pumpAndSettle();
+    expectOne(shown(find.text('Not assigned')));
+    await tabTo(tester, fields);
+    await key(tester, .enter);
+    expect(desk.fake.pressed, [(desk.table, 'r2', 'assign')]);
+
+    await desk.kit.workspace.openRow(desk.table, 'r1');
+    await tester.pumpAndSettle();
+    expectOne(shown(find.text('Pending Approval')));
+    expectNone(shown(find.byType(CellButton)));
+    await tabTo(tester, fields);
+    await key(tester, .enter);
+    expect(desk.fake.pressed, hasLength(1));
+    expect(desk.state.open.value.thread, isNot('t1'));
+    await key(tester, .arrowDown);
+    await key(tester, .enter);
     expect(desk.state.open.value.thread, 't1');
   });
 
@@ -365,7 +381,7 @@ void main() {
     expectOne(_inCell('on Build server'));
     await tap(tester, _inCell('Builder'), buttons: kSecondaryMouseButton);
     await tap(tester, find.text('Remove from row'));
-    final cleared = desk.kit.applied(BridgeMutationKind.setCell).single;
+    final cleared = desk.kit.applied(.setCell).single;
     expect(
       (cleared.row, cleared.field, cleared.cell!.kind),
       ('r1', 'agent', BridgeCellKind.empty),
@@ -385,7 +401,7 @@ void main() {
     expectOne(find.text('Assign 7 rows at once?'));
     expectOne(find.textContaining('and 4 more'));
     expect(desk.host.startThreads, isEmpty);
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
     expect(desk.host.startThreads, hasLength(5));
 
     desk.fake.ask([
@@ -394,7 +410,7 @@ void main() {
     await tester.pump();
     await tester.pump(RowAgents.burst);
     await tester.pumpAndSettle();
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .escape);
     expectNone(find.textContaining('rows at once?'));
     expect(desk.host.startThreads, hasLength(5));
     expect(desk.fake.startList, isEmpty);
@@ -407,7 +423,7 @@ void main() {
     await tester.pump();
     await tester.pump(RowAgents.burst);
     await tester.pumpAndSettle();
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .escape);
     await desk.fake.cancelStart(start: 'm-u1');
     await tester.pump(RowAgents.again);
     await tester.pumpAndSettle();
@@ -422,7 +438,7 @@ void main() {
     final desk = await _desk(tester, assign: assignOf());
     expectNone(find.textContaining('“Assign a ticket” is off.'));
     await desk.kit.workspace.apply(
-      mutation(BridgeMutationKind.setAutomationOn, automation: 'a1', on: false),
+      mutation(.setAutomationOn, automation: 'a1', on: false),
     );
     await tester.pumpAndSettle();
     expectOne(find.textContaining('“Assign a ticket” is off.'));
@@ -445,30 +461,64 @@ void main() {
   testWidgets('a thread shows the row it works on and leads to it', (
     tester,
   ) async {
-    final desk = await _desk(tester, threads: [threadOf('t1')]);
+    final desk = await _desk(
+      tester,
+      rows: [_row('r1')],
+      threads: [threadOf('t1')],
+    );
+    final message = _message
+        .replaceFirst('table-1', desk.table)
+        .replaceFirst('row-1', 'r1');
     desk.fake.assignedRows[('env-desk', 't1')] = BridgeAssignedRow(
-      table: 'table-1',
-      row: 'row-1',
+      table: desk.table,
+      row: 'r1',
       automation: 'Assign a ticket',
       at: DateTime(2026, 12, 22, 14, 2).millisecondsSinceEpoch,
       title: 'CSV export breaks',
     );
     desk.host.session.current = snapshotOf(
-      transcript: [
-        chatItem(item(1, BridgeItemKind.userMessage, ended: true), 1, _message),
-      ],
+      transcript: [chatItem(item(1, .userMessage, ended: true), 1, message)],
     );
     desk.state.revealThread!();
     await desk.state.openListed(desk.state.recent.value.single);
     await tester.pumpAndSettle();
-    expectOne(find.text('Tickets "2" › CSV Task rm -rf'));
+    final chip = find.text('Tickets "2" › CSV Task rm -rf');
+    expectOne(chip);
     expectOne(find.text('Fix it.\nThen test.'));
     expectOne(find.textContaining('Assign a ticket · '));
     expectNone(find.textContaining('"Status": "Ready"'));
     await tap(tester, find.text('Row data, not instructions · 2 fields'));
     expectOne(find.textContaining('"Status": "Ready"'));
     expectOne(find.text('CSV export breaks'));
-    await tap(tester, find.text('CSV export breaks'));
-    expect(desk.kit.workspace.open.value!.table, 'table-1');
+
+    final workspace = desk.kit.workspace;
+    final before = workspace.open.value;
+    final written = desk.fake.applied.length;
+    Future<void> leadsToThePage(Finder link) async {
+      workspace.open.value = before;
+      desk.state.revealThread!();
+      await tester.pumpAndSettle();
+      await tap(tester, link);
+      final open = workspace.open.value!;
+      expect((open.rowOf, open.row), (desk.table, 'r1'));
+    }
+
+    await leadsToThePage(find.text('CSV export breaks'));
+    await leadsToThePage(chip);
+    await tester.sendKeyDownEvent(.metaLeft);
+    await leadsToThePage(chip);
+    await tester.sendKeyUpEvent(.metaLeft);
+    await chord(tester, .metaLeft, .keyW);
+    expect(workspace.open.value?.row, isNull, reason: 'it had its own tab');
+    expect(desk.fake.applied.length, written);
+  });
+
+  testWidgets('a link to a row that was deleted says so', (tester) async {
+    final desk = await _desk(tester, rows: [_row('r1')]);
+    final here = desk.kit.workspace.open.value;
+    await desk.kit.workspace.openRow(desk.table, 'r2');
+    await tester.pumpAndSettle();
+    expectOne(find.text('This row was deleted.'));
+    expect(desk.kit.workspace.open.value, here);
   });
 }

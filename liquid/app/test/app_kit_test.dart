@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/workspace/app_drawing.dart';
@@ -182,14 +181,14 @@ void main() {
 
       await tabTo(tester, find.byType(AppDrawing));
       expect(find.byKey(const Key('shape focus')), findsOneWidget);
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyEvent(.enter);
       await tester.pumpAndSettle();
       expect(kit.fake.appEvents.last, (view, 8, 'null'));
 
-      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.sendKeyEvent(.tab);
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('shape focus')), findsOneWidget);
-      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.sendKeyEvent(.space);
       await tester.pumpAndSettle();
       expect(kit.fake.appEvents.last, (view, 11, 'null'));
     },

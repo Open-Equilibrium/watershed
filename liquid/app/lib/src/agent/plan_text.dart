@@ -5,7 +5,11 @@ import '../workspace/markdown_view.dart' show chatMarkdownPlainText;
 final _heading = RegExp(r'^ {0,3}#{1,6}[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$');
 final _fence = RegExp(r'^[ \t>]*(`{3,}|~{3,})(.*)$');
 
-class PlanText {
+class const PlanText._(
+  final String _markdown,
+  final String? _title,
+  final String body,
+) {
   factory PlanText(String markdown) {
     final lines = const LineSplitter().convert(
       markdown.replaceFirst('\ufeff', '').trimRight(),
@@ -30,20 +34,14 @@ class PlanText {
         ? ''
         : body.sublist(summary ? first + 1 : first).join('\n').trim();
     final source = title < 0 ? null : _heading.firstMatch(lines[title])![1]!;
-    return PlanText._(
+    return ._(
       markdown,
       source == null ? null : chatMarkdownPlainText(source).trim(),
       [before, after].where((part) => part.isNotEmpty).join('\n\n'),
     );
   }
 
-  const PlanText._(this._markdown, this._title, this.body);
-
   static const _previewLines = 10;
-
-  final String _markdown;
-  final String? _title;
-  final String body;
 
   String get title => _title ?? 'Proposed plan';
 
@@ -74,7 +72,7 @@ class PlanText {
         .replaceAll(RegExp(r'[^\p{L}\p{M}\p{N}]+', unicode: true), '-')
         .replaceFirst(RegExp('^-+'), '');
     while (utf8.encode(slug).length > 240) {
-      slug = String.fromCharCodes(slug.runes.take(slug.runes.length - 1));
+      slug = .fromCharCodes(slug.runes.take(slug.runes.length - 1));
     }
     slug = slug.replaceFirst(RegExp(r'-+$'), '');
     if (_title == null || slug.isEmpty) return 'plan.md';

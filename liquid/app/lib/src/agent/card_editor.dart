@@ -11,21 +11,16 @@ import 'editor_links.dart';
 import 'session_card_rows.dart';
 import 'session_card_settings.dart';
 
-class OpenInEditorRow extends StatefulWidget {
-  const OpenInEditorRow({
-    super.key,
-    required this.state,
-    required this.settings,
-  });
-
-  final SessionState state;
-  final SessionCardSettingsController settings;
-
+class const OpenInEditorRow({
+  super.key,
+  required final SessionState state,
+  required final SessionCardSettingsController settings,
+}) extends StatefulWidget {
   @override
   State<OpenInEditorRow> createState() => _OpenInEditorRowState();
 }
 
-class _OpenInEditorRowState extends State<OpenInEditorRow> {
+class _OpenInEditorRowState() extends State<OpenInEditorRow> {
   EditorLinks? _links;
 
   List<String> get _editors => _links?.editors ?? const [];
@@ -67,7 +62,7 @@ class _OpenInEditorRowState extends State<OpenInEditorRow> {
                       (preferred == null
                           ? 'Open in editor'
                           : 'Open in ${editorName(preferred)}'),
-                  overflow: TextOverflow.ellipsis,
+                  overflow: .ellipsis,
                 ),
               ),
             ],

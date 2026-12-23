@@ -56,7 +56,7 @@ void main() {
       var started = '';
       await tester.pumpWidget(
         MaterialApp(
-          theme: liquidTheme(Brightness.light),
+          theme: liquidTheme(.light),
           home: Scaffold(
             body: HandoffDialog(
               model: model,
@@ -103,12 +103,12 @@ void main() {
       addTearDown(state.dispose);
       await tester.pumpWidget(
         MaterialApp(
-          theme: liquidTheme(Brightness.light),
+          theme: liquidTheme(.light),
           home: Scaffold(
             body: HandoffNotice(
               state: state,
               handoff: const BridgeHandoff(
-                state: BridgeHandoffState.departed,
+                state: .departed,
                 handoffId: 'handoff-1',
                 environmentId: 'env-studio',
                 label: 'Studio',

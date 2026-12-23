@@ -3,9 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/media_type.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/media.dart';
-import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/media_block.dart';
 import 'package:liquid/src/workspace/paste.dart';
 
@@ -13,17 +13,11 @@ import 'focus_kit.dart';
 import 'page_kit.dart';
 
 const fields = [
-  BridgeField(
-    id: 'name',
-    name: 'Name',
-    kind: BridgeFieldKind.text,
-    options: [],
-    formula: '',
-  ),
+  BridgeField(id: 'name', name: 'Name', kind: .text, options: [], formula: ''),
   BridgeField(
     id: 'files',
     name: 'Files',
-    kind: BridgeFieldKind.file,
+    kind: .file,
     options: [],
     formula: '',
   ),
@@ -48,7 +42,7 @@ void main() {
 
   void pick(String path, int size) {
     putFile(path, size);
-    picked.add(MediaSource.file(path.split('/').last, path, size));
+    picked.add(.file(path.split('/').last, path, size));
   }
 
   Future<BridgeMedia> stored(String name, int size) async => BridgeMedia(
@@ -63,14 +57,14 @@ void main() {
     cells: [
       BridgeFieldCell(
         field: 'name',
-        value: cell(BridgeCellKind.text, text: name),
+        value: cell(.text, text: name),
       ),
       if (files.isNotEmpty)
         BridgeFieldCell(
           field: 'files',
           value: BridgeCell(
             links: const [],
-            kind: BridgeCellKind.files,
+            kind: .files,
             number: 0,
             checked: false,
             files: files,
@@ -95,9 +89,9 @@ void main() {
 
   Future<void> paste(WidgetTester tester, String name) async {
     readClipboard = () async => Pasted(files: ['/Users/me/$name']);
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyDownEvent(.metaLeft);
+    await tester.sendKeyEvent(.keyV);
+    await tester.sendKeyUpEvent(.metaLeft);
     await tester.pump();
   }
 
@@ -105,7 +99,7 @@ void main() {
       kit.inTable(find.byKey(ValueKey('cell $row files')));
 
   String lastWrite() {
-    final set = kit.applied(BridgeMutationKind.setCell).last;
+    final set = kit.applied(.setCell).last;
     return '${set.row}: ${[for (final file in set.cell!.files) file.name].join(', ')}';
   }
 
@@ -120,7 +114,7 @@ void main() {
       ],
     );
     await tap(tester, fileCell('r1'));
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
     expectOne(find.text('2 files'));
     expectOne(find.text('Hotel booking.eml · 48 KB'));
 
@@ -140,8 +134,8 @@ void main() {
     );
 
     await tap(tester, fileCell('r1'));
-    await key(tester, LogicalKeyboardKey.enter);
-    await key(tester, LogicalKeyboardKey.backspace);
+    await key(tester, .enter);
+    await key(tester, .backspace);
     expect(lastWrite(), 'r1: Invoice.pdf, CP ticket.pdf');
   });
 
@@ -171,9 +165,7 @@ void main() {
 
     expect(lastWrite(), 'r2: CP ticket.pdf');
     expect(
-      kit.fake.views[kit.page]!.where(
-        (view) => view.kind == BridgeBlockKind.media,
-      ),
+      kit.fake.views[kit.page]!.where((view) => view.kind == .media),
       isEmpty,
     );
   });
@@ -196,9 +188,7 @@ void main() {
       await tester.pump();
       kit.fake.uploadGate!.complete();
       await tester.pumpAndSettle();
-      final rows = {
-        for (final set in kit.applied(BridgeMutationKind.setCell)) set.row,
-      };
+      final rows = {for (final set in kit.applied(.setCell)) set.row};
       expect(rows, {'r1'});
       expect(lastWrite(), 'r1: A.pdf, B.pdf');
     },

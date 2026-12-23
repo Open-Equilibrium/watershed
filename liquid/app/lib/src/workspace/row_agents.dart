@@ -12,16 +12,14 @@ import 'lookup.dart';
 import 'same_content.dart';
 import 'workspace_state.dart';
 
-class ManyRows {
-  ManyRows(this.starts, this._assign);
-
-  final List<BridgeStart> starts;
-  final void Function(int count) _assign;
-
+class ManyRows(
+  final List<BridgeStart> starts,
+  final void Function(int count) _assign,
+) {
   void assign(int count) => _assign(count);
 }
 
-enum RowStage {
+enum RowStage() {
   asks,
   starting,
   waiting,
@@ -38,56 +36,34 @@ enum RowStage {
   unknown,
 }
 
-enum RowNews {
+enum RowNews(final String word) {
   nothing(''),
   approval('Pending Approval'),
   input('Awaiting Input'),
   refused('Didn’t start'),
   failed('Failed'),
-  completed('Completed');
-
-  const RowNews(this.word);
-
-  final String word;
+  completed('Completed'),
 }
 
-class RowWork {
-  const RowWork(
-    this.stage, {
-    this.start,
-    this.worker,
-    this.listed,
-    this.turn,
-    this.ahead = 0,
-  });
-
-  final RowStage stage;
-  final BridgeStart? start;
-  final BridgeWorker? worker;
-  final HostThread? listed;
-  final BridgeTurn? turn;
-  final int ahead;
-
+class const RowWork(
+  final RowStage stage, {
+  final BridgeStart? start,
+  final BridgeWorker? worker,
+  final HostThread? listed,
+  final BridgeTurn? turn,
+  final int ahead = 0,
+}) {
   BridgeNamedAgent? get agent => worker?.agent ?? start?.to.agent;
 
   String get hostName => worker?.hostName ?? start!.to.hostName;
 
   bool get busy => switch (stage) {
-    RowStage.asks ||
-    RowStage.starting ||
-    RowStage.waiting ||
-    RowStage.canceling ||
-    RowStage.queued ||
-    RowStage.working => true,
+    .asks || .starting || .waiting || .canceling || .queued || .working => true,
     _ => false,
   };
 }
 
-class _Refusal implements Exception {
-  const _Refusal(this.reason);
-
-  final String reason;
-}
+class const _Refusal(final String reason) implements Exception;
 
 typedef _Target = ({
   String thread,
@@ -112,8 +88,9 @@ const _halted = {BridgeThreadState.completed, BridgeThreadState.failed};
 bool _occupied(BridgeThreadSummary thread) =>
     thread.running || (thread.state != null && !_halted.contains(thread.state));
 
-class RowAgents extends ChangeNotifier {
-  RowAgents(this._workspace, this._session) {
+class RowAgents(final WorkspaceState _workspace, final SessionState _session)
+    extends ChangeNotifier {
+  this {
     _workspace.starts.addListener(_startsChanged);
     _signals.addListener(_sessionChanged);
     _startsChanged();
@@ -122,9 +99,6 @@ class RowAgents extends ChangeNotifier {
   static const askAbove = 5;
   static const burst = Duration(milliseconds: 300);
   static const again = Duration(seconds: 15);
-
-  final WorkspaceState _workspace;
-  final SessionState _session;
 
   final asking = ValueNotifier<ManyRows?>(null);
 
@@ -178,7 +152,7 @@ class RowAgents extends ChangeNotifier {
   void _startsChanged() {
     _settling.retainAll([
       for (final start in _starts)
-        if (start.state == BridgeStartState.asked) start.id,
+        if (start.state == .asked) start.id,
     ]);
     if (_unconfirmed.isNotEmpty) {
       _collect?.cancel();
@@ -197,7 +171,7 @@ class RowAgents extends ChangeNotifier {
 
   Iterable<BridgeStart> get _unconfirmed => _starts.where(
     (start) =>
-        start.state == BridgeStartState.asked &&
+        start.state == .asked &&
         !start.outside &&
         !_settling.contains(start.id),
   );
@@ -264,8 +238,8 @@ class RowAgents extends ChangeNotifier {
 
   void _advance() {
     for (final start in _starts) {
-      if (start.state == BridgeStartState.asked ||
-          start.state == BridgeStartState.refused ||
+      if (start.state == .asked ||
+          start.state == .refused ||
           !connected(start.to.host) ||
           !_handling.add(start.id)) {
         continue;
@@ -301,11 +275,11 @@ class RowAgents extends ChangeNotifier {
           .where((known) => known.id == asked.id)
           .firstOrNull;
       switch (start?.state) {
-        case BridgeStartState.ready || BridgeStartState.sending:
+        case .ready || .sending:
           await _begin(start!, at.host);
-        case BridgeStartState.canceled:
+        case .canceled:
           await _withdraw(start!, at.host, start.thread!);
-        case BridgeStartState.asked || BridgeStartState.refused || null:
+        case .asked || .refused || null:
           return;
       }
     } on Object catch (error) {
@@ -328,7 +302,7 @@ class RowAgents extends ChangeNotifier {
         return _tryLater();
       }
       if (taken) {
-        if (start.state == BridgeStartState.ready) {
+        if (start.state == .ready) {
           await _workspace.workspace.sendStart(start: start.id, thread: sent);
         }
         return _accept(start, host, sent);
@@ -340,7 +314,7 @@ class RowAgents extends ChangeNotifier {
     if (order.stale case final reason?) {
       if (await _workspace.workspace.dropStart(start: start.id)) {
         _session.notify(
-          NoticeLevel.warning,
+          .warning,
           '“${start.name}” did not assign “$title”: $reason.',
         );
       }
@@ -358,7 +332,7 @@ class RowAgents extends ChangeNotifier {
     if (target.busy) {
       if (!await _workspace.workspace.dropStart(start: start.id)) return;
       _session.notify(
-        NoticeLevel.info,
+        .info,
         '${start.to.agent?.name ?? 'An agent'} is already working on “$title”.',
         open: () => unawaited(openWorker(order.previous!)),
         openLabel: 'Open thread',
@@ -434,14 +408,14 @@ class RowAgents extends ChangeNotifier {
     thread,
     assignment,
     (session, turn) => switch (turn.status) {
-      BridgeTurnStatus.running => session.stop(),
-      BridgeTurnStatus.queued => session.cancelQueued(turn.number),
+      .running => session.stop(),
+      .queued => session.cancelQueued(turn.number),
       _ => Future.value(),
     },
   );
 
   static bool _goesOn(BridgeTurn? turn) => switch (turn?.status) {
-    BridgeTurnStatus.queued || BridgeTurnStatus.running => true,
+    .queued || .running => true,
     _ => false,
   };
 
@@ -584,7 +558,7 @@ class RowAgents extends ChangeNotifier {
       worker: worker,
       title: start.title,
       assignment: start.id,
-      news: RowNews.nothing,
+      news: .nothing,
     );
     if (ran.action case final action?) {
       _runs[action] = (place: place, worker: worker, title: start.title);
@@ -607,7 +581,7 @@ class RowAgents extends ChangeNotifier {
     await _workspace.workspace.dropStart(start: start.id);
     if (_disposed || turn == null) return;
     _session.notify(
-      NoticeLevel.info,
+      .info,
       '${start.to.agent?.name ?? 'An agent'} had already taken '
       '“${titled(start.title)}” and ${_goesOn(turn) ? 'was stopped' : 'ended'}. '
       'The row was not changed.',
@@ -631,7 +605,7 @@ class RowAgents extends ChangeNotifier {
       return;
     }
     _session.notify(
-      NoticeLevel.error,
+      .error,
       '“${start.name}” did not run: $told. Nothing was changed.',
       open: () => retry(start),
       openLabel: 'Try again',
@@ -644,7 +618,7 @@ class RowAgents extends ChangeNotifier {
 
   void dismiss(BridgeStart start) => unawaited(
     _changed(
-      () => start.state == BridgeStartState.canceled
+      () => start.state == .canceled
           ? _workspace.workspace.dropStart(start: start.id)
           : _workspace.workspace.cancelStart(start: start.id),
     ),
@@ -661,7 +635,7 @@ class RowAgents extends ChangeNotifier {
       return;
     }
     _session.notify(
-      NoticeLevel.info,
+      .info,
       '${start.to.agent?.name ?? 'The agent'} already works on '
       '“${titled(start.title)}”.',
     );
@@ -712,32 +686,23 @@ class RowAgents extends ChangeNotifier {
         assignment: known.assignment,
         news: news,
       );
-      if (known.news != null && news != RowNews.nothing) {
+      if (known.news != null && news != .nothing) {
         announce?.call('“${titled(known.title)}”: ${news.word}');
       }
     }
   }
 
   RowNews? newsOf(RowWork work) => switch (work.stage) {
-    RowStage.refused => RowNews.refused,
-    RowStage.starting ||
-    RowStage.waiting ||
-    RowStage.canceling ||
-    RowStage.queued ||
-    RowStage.stopped => RowNews.nothing,
-    RowStage.completed when work.agent != null => RowNews.completed,
-    RowStage.working || RowStage.completed => switch (threadWord(
-      _session,
-      work.listed!,
-    )) {
-      ThreadWord.approval => RowNews.approval,
-      ThreadWord.input => RowNews.input,
-      ThreadWord.failed => RowNews.failed,
-      ThreadWord.reconnecting || ThreadWord.offline => null,
-      ThreadWord.none || ThreadWord.woke || ThreadWord.done
-          when work.stage == RowStage.completed =>
-        RowNews.completed,
-      _ => RowNews.nothing,
+    .refused => .refused,
+    .starting || .waiting || .canceling || .queued || .stopped => .nothing,
+    .completed when work.agent != null => .completed,
+    .working || .completed => switch (threadWord(_session, work.listed!)) {
+      .approval => .approval,
+      .input => .input,
+      .failed => .failed,
+      .reconnecting || .offline => null,
+      .none || .woke || .done when work.stage == .completed => .completed,
+      _ => .nothing,
     },
     _ => null,
   };
@@ -767,23 +732,23 @@ class RowAgents extends ChangeNotifier {
             ? _session.recent.value.any(
                     (listed) => listed.environment == worker.host,
                   )
-                  ? RowStage.deleted
-                  : RowStage.unknown
+                  ? .deleted
+                  : .unknown
             : _linked(worker.host)
-            ? RowStage.offline
-            : RowStage.elsewhere,
+            ? .offline
+            : .elsewhere,
         worker: worker,
       );
     }
     if (worker.agent != null) return _agentWork(worker, listed);
     return RowWork(
       _asBefore(worker, listed)
-          ? RowStage.starting
+          ? .starting
           : listed.thread.archived
-          ? RowStage.archived
+          ? .archived
           : _occupied(listed.thread)
-          ? RowStage.working
-          : RowStage.completed,
+          ? .working
+          : .completed,
       worker: worker,
       listed: listed,
     );
@@ -797,11 +762,11 @@ class RowAgents extends ChangeNotifier {
 
   RowWork _startWork(BridgeStart start, BridgeWorker? worker) => RowWork(
     switch (start.state) {
-      BridgeStartState.refused => RowStage.refused,
-      BridgeStartState.canceled => RowStage.canceling,
-      BridgeStartState.asked when start.outside => RowStage.asks,
-      _ when connected(start.to.host) => RowStage.starting,
-      _ => RowStage.waiting,
+      .refused => .refused,
+      .canceled => .canceling,
+      .asked when start.outside => .asks,
+      _ when connected(start.to.host) => .starting,
+      _ => .waiting,
     },
     start: start,
     worker: worker,
@@ -812,11 +777,11 @@ class RowAgents extends ChangeNotifier {
     final turn = turns == null ? null : _turnOf(turns, worker.assignment);
     return RowWork(
       switch (turn?.status) {
-        BridgeTurnStatus.queued => RowStage.queued,
-        BridgeTurnStatus.running => RowStage.working,
-        BridgeTurnStatus.completed => RowStage.completed,
-        BridgeTurnStatus.aborted => RowStage.stopped,
-        null => RowStage.unknown,
+        .queued => .queued,
+        .running => .working,
+        .completed => .completed,
+        .aborted => .stopped,
+        null => .unknown,
       },
       worker: worker,
       listed: listed,
@@ -827,8 +792,7 @@ class RowAgents extends ChangeNotifier {
                 .where(
                   (other) =>
                       other.number < turn.number &&
-                      (other.status == BridgeTurnStatus.queued ||
-                          other.status == BridgeTurnStatus.running),
+                      (other.status == .queued || other.status == .running),
                 )
                 .length,
     );
@@ -878,7 +842,7 @@ class RowAgents extends ChangeNotifier {
         await _session.findThread(worker.host, worker.thread);
     if (listed == null) {
       _session.notify(
-        NoticeLevel.warning,
+        .warning,
         connected(worker.host)
             ? 'This thread is no longer on ${worker.hostName}.'
             : 'Liquid is not connected to ${worker.hostName}. Connect it in '
@@ -898,7 +862,7 @@ class RowAgents extends ChangeNotifier {
     final turn = await _halt(listed.host, worker.thread, worker.assignment);
     if (_disposed || _goesOn(turn)) return;
     _session.notify(
-      NoticeLevel.info,
+      .info,
       '${worker.agent?.name ?? 'The agent'} no longer works on this row, so '
       'nothing was stopped.',
       open: () => unawaited(openWorker(worker)),
@@ -914,7 +878,7 @@ class RowAgents extends ChangeNotifier {
       _followed.remove(place);
       if (!(of('', '', worker)?.busy ?? false)) continue;
       _session.notify(
-        NoticeLevel.info,
+        .info,
         'The row is back as it was. '
         '${worker.agent?.name ?? 'The agent'} still works on '
         '“${titled(title)}”.',

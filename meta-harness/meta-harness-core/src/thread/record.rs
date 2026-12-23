@@ -1,4 +1,5 @@
 use std::borrow::Cow;
+use std::collections::{HashMap, HashSet};
 
 use serde_json::Value;
 
@@ -32,12 +33,17 @@ pub(super) fn run_at(projection: &Projection, turn: u64) -> Result<&Value, Strin
         .ok_or_else(|| format!("Turn {turn} is not in this thread."))
 }
 
-pub(super) fn checkpoints(projection: &Projection) -> std::collections::HashMap<u64, &Value> {
+pub(super) fn checkpoints<'a>(
+    projection: &'a Projection,
+    statuses: &[&str],
+) -> HashMap<u64, &'a Value> {
+    let repositories = repository_scopes(projection);
     projection
         .checkpoints
         .iter()
         .rev()
-        .filter(|c| c["status"] == "ready")
+        .filter(|c| statuses.iter().any(|status| c["status"] == *status))
+        .filter(|c| !of_any(&repositories, &c["scopeId"]))
         .filter_map(|c| {
             let ordinal = match c["appRunOrdinal"].as_u64() {
                 Some(0) => return None,
@@ -50,11 +56,20 @@ pub(super) fn checkpoints(projection: &Projection) -> std::collections::HashMap<
         .collect()
 }
 
-pub(super) fn predecessor(
-    projection: &Projection,
-    ready: &std::collections::HashMap<u64, &Value>,
-    turn: u64,
-) -> u64 {
+fn repository_scopes(projection: &Projection) -> HashSet<&str> {
+    projection
+        .scopes
+        .iter()
+        .filter(|scope| scope["repositoryPath"].is_string())
+        .filter_map(|scope| scope["id"].as_str())
+        .collect()
+}
+
+fn of_any(ids: &HashSet<&str>, id: &Value) -> bool {
+    id.as_str().is_some_and(|id| ids.contains(id))
+}
+
+pub(super) fn predecessor(projection: &Projection, ready: &HashMap<u64, &Value>, turn: u64) -> u64 {
     projection
         .runs
         .iter()
@@ -76,11 +91,23 @@ pub(super) fn turn_status(run: &Value) -> TurnStatus {
 
 pub(super) fn turns(projection: &Projection) -> Vec<Turn> {
     let prompts = projection.prompts();
-    let ready = checkpoints(projection);
-    projection
+    let ready = checkpoints(projection, &["ready"]);
+    let repositories = repository_scopes(projection);
+    let changed: HashSet<&str> = projection
+        .checkpoints
+        .iter()
+        .filter(|c| {
+            c["status"] == "ready"
+                && c["files"].as_array().is_some_and(|files| !files.is_empty())
+                && of_any(&repositories, &c["scopeId"])
+        })
+        .filter_map(|c| c["runId"].as_str())
+        .collect();
+    let messages = super::queue::messages(projection);
+    let mut turns: Vec<_> = projection
         .runs
         .iter()
-        .filter(|run| run["status"] != "rolled_back")
+        .filter(|run| run["status"] != "rolled_back" && !super::queue::unwritten(&messages, run))
         .map(|run| {
             let number = run["ordinal"].as_u64().unwrap_or_default();
             let checkpoint = ready.get(&number);
@@ -95,7 +122,11 @@ pub(super) fn turns(projection: &Projection) -> Vec<Turn> {
                     removed: count(&file["deletions"]),
                 })
                 .collect();
-            Turn {
+            let queued = super::queue::queued_message(&messages, run);
+            let place = queued
+                .is_some()
+                .then(|| (super::queue::position(run), number));
+            let turn = Turn {
                 number,
                 status: turn_status(run),
                 prompt: prompt_of(&prompts, run).to_owned(),
@@ -105,9 +136,15 @@ pub(super) fn turns(projection: &Projection) -> Vec<Turn> {
                 removed: files.iter().map(|f| f.removed).sum(),
                 files,
                 checkpoint: checkpoint.is_some(),
-            }
+                repositories_changed: of_any(&changed, &run["id"]),
+                retryable: super::setup::retryable(projection, run),
+                queued,
+            };
+            (place, turn)
         })
-        .collect()
+        .collect();
+    turns.sort_by_key(|(place, _)| *place);
+    turns.into_iter().map(|(_, turn)| turn).collect()
 }
 
 pub(super) fn turn_of(projection: &Projection, record: &Value) -> TurnId {
@@ -213,6 +250,24 @@ pub(crate) fn failed(item: &Value) -> bool {
         || (item["output"]["isError"] == true && item["type"] == "dynamic_tool")
 }
 
+pub(super) fn file(file: &Value) -> Option<Attachment> {
+    let field = |key: &str| file[key].as_str().unwrap_or_default().to_owned();
+    Some(Attachment {
+        kind: if file["type"] == "image" {
+            AttachmentKind::Image
+        } else {
+            AttachmentKind::File
+        },
+        id: file["id"].as_str()?.to_owned(),
+        name: field("name"),
+        mime_type: field("mimeType"),
+        size_bytes: file["fullSizeBytes"]
+            .as_u64()
+            .or_else(|| file["sizeBytes"].as_u64())
+            .unwrap_or_default(),
+    })
+}
+
 pub(super) fn attached(item: &Value) -> Attached {
     if !matches!(
         item["type"].as_str(),
@@ -220,23 +275,6 @@ pub(super) fn attached(item: &Value) -> Attached {
     ) {
         return Attached::default();
     }
-    let file = |file: &Value| {
-        let field = |key: &str| file[key].as_str().unwrap_or_default().to_owned();
-        Some(Attachment {
-            kind: if file["type"] == "image" {
-                AttachmentKind::Image
-            } else {
-                AttachmentKind::File
-            },
-            id: file["id"].as_str()?.to_owned(),
-            name: field("name"),
-            mime_type: field("mimeType"),
-            size_bytes: file["fullSizeBytes"]
-                .as_u64()
-                .or_else(|| file["sizeBytes"].as_u64())
-                .unwrap_or_default(),
-        })
-    };
     let side = |value: &Value| {
         value
             .as_u64()
@@ -385,7 +423,7 @@ pub(crate) fn describe(item: &Value) -> Option<(ItemKind, ItemDetail)> {
         "user_message" => (ItemKind::UserMessage, message_detail(item)),
         "assistant_message" => (ItemKind::AssistantMessage, assistant_detail(item)),
         "reasoning" => (ItemKind::Reasoning, ItemDetail::None),
-        "command_execution" if item["input"] == "Preparing workspace" => return None,
+        _ if super::setup::is_setup(item) => return None,
         "command_execution" => (
             ItemKind::CommandExecution,
             tool(

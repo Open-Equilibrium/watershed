@@ -5,7 +5,6 @@ import '../format.dart' show dayAndClock;
 import '../owned_subtree.dart';
 import '../rust/api/database.dart';
 import '../rust/api/local_model.dart';
-import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -119,9 +118,7 @@ Future<void> showHeldRow(
   await state
       .apply(
         mutation(
-          letThrough
-              ? BridgeMutationKind.setOutsideRow
-              : BridgeMutationKind.removeRow,
+          letThrough ? .setOutsideRow : .removeRow,
           block: table,
           row: held.row,
           on: letThrough,

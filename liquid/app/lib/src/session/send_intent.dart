@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../rust/api/session.dart' show BridgeThreadReference;
 
-class SendIntent extends ChangeNotifier {
+class SendIntent() extends ChangeNotifier {
   final threads = ValueNotifier<List<BridgeThreadReference>>(const []);
   var _fresh = false;
   var _keepHistory = false;

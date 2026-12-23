@@ -10,16 +10,15 @@ import '../theme/tokens.g.dart';
 import 'lookup.dart';
 
 bool get touchFirst => switch (defaultTargetPlatform) {
-  TargetPlatform.iOS || TargetPlatform.android => true,
+  .iOS || .android => true,
   _ => false,
 };
 
-class TableNote extends StatelessWidget {
-  const TableNote({super.key, required this.name, required this.onOpen});
-
-  final String name;
-  final VoidCallback onOpen;
-
+class const TableNote({
+  super.key,
+  required final String name,
+  required final VoidCallback onOpen,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -30,7 +29,7 @@ class TableNote extends StatelessWidget {
         cursor: SystemMouseCursors.click,
         child: GestureDetector(
           key: const Key('table note'),
-          behavior: HitTestBehavior.opaque,
+          behavior: .opaque,
           onTap: onOpen,
           child: ExcludeSemantics(
             child: Text.rich(
@@ -44,7 +43,7 @@ class TableNote extends StatelessWidget {
                 ],
               ),
               maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+              overflow: .ellipsis,
               style: smallStyle(ws.textFaint),
             ),
           ),
@@ -54,22 +53,14 @@ class TableNote extends StatelessWidget {
   }
 }
 
-class SetupControl extends StatelessWidget {
-  const SetupControl({
-    super.key,
-    required this.icon,
-    required this.label,
-    required this.value,
-    required this.onTap,
-    this.disabledReason,
-  });
-
-  final IconData icon;
-  final String label;
-  final String? value;
-  final VoidCallback? onTap;
-  final String? disabledReason;
-
+class const SetupControl({
+  super.key,
+  required final IconData icon,
+  required final String label,
+  required final String? value,
+  required final VoidCallback? onTap,
+  final String? disabledReason,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -79,15 +70,15 @@ class SetupControl extends StatelessWidget {
       enabled: onTap != null,
       label: value == null ? label : '$label: $value',
       child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
+        behavior: .opaque,
         onTap: onTap,
         child: ExcludeSemantics(
           child: Container(
             height: 26,
-            padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+            padding: const .symmetric(horizontal: WsMetrics.space3),
             decoration: roundedBox(value == null ? null : ws.accentSubtle),
             child: Row(
-              mainAxisSize: MainAxisSize.min,
+              mainAxisSize: .min,
               children: [
                 Icon(
                   icon,
@@ -105,7 +96,7 @@ class SetupControl extends StatelessWidget {
                     child: Text(
                       value,
                       maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      overflow: .ellipsis,
                       style: compactStyle(ws.text),
                     ),
                   ),
@@ -123,25 +114,18 @@ class SetupControl extends StatelessWidget {
   }
 }
 
-class MoreMenu extends StatefulWidget {
-  const MoreMenu({
-    super.key,
-    required this.items,
-    this.plain = const [],
-    this.visible = true,
-    this.width = 220,
-  });
-
-  final double width;
-  final List<(IconData, String, VoidCallback)> plain;
-  final List<(IconData, String, VoidCallback)> items;
-  final bool visible;
-
+class const MoreMenu({
+  super.key,
+  required final List<(IconData, String, VoidCallback)> items,
+  final List<(IconData, String, VoidCallback)> plain = const [],
+  final bool visible = true,
+  final double width = 220,
+}) extends StatefulWidget {
   @override
   State<MoreMenu> createState() => _MoreMenuState();
 }
 
-class _MoreMenuState extends State<MoreMenu> {
+class _MoreMenuState() extends State<MoreMenu> {
   final _menu = OverlayPortalController();
 
   void _close() {
@@ -189,20 +173,17 @@ class _MoreMenuState extends State<MoreMenu> {
   }
 }
 
-enum LastView { view, table }
+enum LastView() {
+  view,
+  table,
+}
 
-class LastViewDialog extends StatelessWidget {
-  const LastViewDialog({
-    super.key,
-    required this.name,
-    required this.rows,
-    required this.dependents,
-  });
-
-  final String name;
-  final int rows;
-  final List<BridgeDependent> dependents;
-
+class const LastViewDialog({
+  super.key,
+  required final String name,
+  required final int rows,
+  required final List<BridgeDependent> dependents,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final named = titled(name);
@@ -231,25 +212,25 @@ class LastViewDialog extends StatelessWidget {
   }
 }
 
-class DependentsList extends StatelessWidget {
-  const DependentsList(this.dependents, {super.key});
-
-  final List<BridgeDependent> dependents;
-
+class const DependentsList(
+  final List<BridgeDependent> dependents, {
+  super.key,
+  final String deleting = 'the Table',
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
+    crossAxisAlignment: .start,
     children: [
       Padding(
-        padding: const EdgeInsets.only(top: WsMetrics.space3),
+        padding: const .only(top: WsMetrics.space3),
         child: Text(
-          'Deleting the Table also removes or changes:',
+          'Deleting $deleting also removes or changes:',
           style: DangerDialog.text(context),
         ),
       ),
       for (final dependent in dependents)
         Padding(
-          padding: const EdgeInsets.only(top: WsMetrics.space1),
+          padding: const .only(top: WsMetrics.space1),
           child: Text(
             dependentLine(dependent),
             style: DangerDialog.text(context),
@@ -261,36 +242,28 @@ class DependentsList extends StatelessWidget {
   static String dependentLine(BridgeDependent dependent) {
     final name = titled(dependent.name);
     return switch (dependent.kind) {
-      BridgeDependentKind.chart => 'Chart “$name”, shows no data',
-      BridgeDependentKind.calculation => 'Calculation “$name”, shows an error',
-      BridgeDependentKind.ownAutomation => 'Automation “$name”, deleted',
-      BridgeDependentKind.workspaceAutomation =>
-        'Automation “$name”, turned off, needs attention',
+      .chart => 'Chart “$name”, shows no data',
+      .calculation => 'Calculation “$name”, shows an error',
+      .ownAutomation => 'Automation “$name”, deleted',
+      .workspaceAutomation => 'Automation “$name”, turned off, needs attention',
     };
   }
 }
 
 String rowCount(int rows) => '$rows ${rows == 1 ? 'row' : 'rows'}';
 
-class TablePlaceholder extends StatelessWidget {
-  const TablePlaceholder(this.text, {super.key});
-
-  final String text;
-
+class const TablePlaceholder(final String text, {super.key})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Container(
       constraints: const BoxConstraints(minHeight: 72),
-      margin: const EdgeInsets.only(top: WsMetrics.space2),
-      padding: const EdgeInsets.all(WsMetrics.space4),
-      alignment: Alignment.center,
+      margin: const .only(top: WsMetrics.space2),
+      padding: const .all(WsMetrics.space4),
+      alignment: .center,
       decoration: roundedBox(ws.subtle),
-      child: Text(
-        text,
-        textAlign: TextAlign.center,
-        style: compactStyle(ws.textMuted),
-      ),
+      child: Text(text, textAlign: .center, style: compactStyle(ws.textMuted)),
     );
   }
 }

@@ -1,7 +1,7 @@
 use meta_harness_core::{
     AccountCandidate, AccountOverride, AccountProject, AccountRuleKind, BrokenAccount, ForceStop,
-    ForceStopEnd, GitHubAccountHost, HostNotices, HostPressure, PressureAgent, PressureKind,
-    PressureWarning, ProviderUpdate, ToolApproval, UpdateState,
+    ForceStopEnd, GitHubAccountHost, HostNotices, HostPressure, ModelLabel, PressureAgent,
+    PressureKind, PressureWarning, ProviderLabel, ProviderUpdate, ToolApproval, UpdateState,
 };
 
 use super::visible::Visible;
@@ -11,9 +11,9 @@ use crate::api::github_accounts::{
     BridgeBrokenAccount, BridgeGitHubAccountHost,
 };
 use crate::api::host_notices::{
-    BridgeForceStop, BridgeForceStopEnd, BridgeHostNotices, BridgeHostPressure,
-    BridgePressureAgent, BridgePressureKind, BridgePressureWarning, BridgeProviderUpdate,
-    BridgeUpdateState,
+    BridgeForceStop, BridgeForceStopEnd, BridgeHostNotices, BridgeHostPressure, BridgeModelLabel,
+    BridgePressureAgent, BridgePressureKind, BridgePressureWarning, BridgeProviderLabel,
+    BridgeProviderUpdate, BridgeUpdateState,
 };
 use crate::api::tool_approvals::BridgeToolApproval;
 
@@ -65,5 +65,9 @@ mirrors! {
         finished_ms: fitting(update.finished_ms),
         message: update.message.text(),
     }
-    (notices: HostNotices) -> BridgeHostNotices { pressure, updates }
+    (notices: HostNotices) -> BridgeHostNotices { pressure, updates, providers }
+    (label: ModelLabel) -> BridgeModelLabel { id, name: label.name.name() }
+    (label: ProviderLabel) -> BridgeProviderLabel {
+        instance, driver, name: label.name.name(), told_apart, models,
+    }
 }

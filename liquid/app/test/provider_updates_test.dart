@@ -36,7 +36,7 @@ BridgeProviderStatus _status(BridgeProviderUpdate update) =>
       name: update.name,
       driver: 'codex',
       enabled: true,
-      status: BridgeProviderStatusKey.ready,
+      status: .ready,
       headline: 'Ready',
       version: update.version,
       update: update,
@@ -134,7 +134,7 @@ void main() {
       null: [_update(_done, at: 1)],
       'box': [
         _update(_failed, driver: 'pi', name: 'Pi', at: 9, message: 'No npm.'),
-        _update(BridgeUpdateState.unchanged, driver: 'fx', name: 'fx', at: 4),
+        _update(.unchanged, driver: 'fx', name: 'fx', at: 4),
       ],
     };
     final failed = updateNotice(hosts, const {});

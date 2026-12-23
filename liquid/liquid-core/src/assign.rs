@@ -272,7 +272,7 @@ impl<S: Store> Workspace<S> {
         Ok(())
     }
 
-    pub(crate) fn row_title(&mut self, table: &BlockId, row: &RowId) -> Result<String, Error> {
+    pub(crate) fn shown_title(&mut self, table: &BlockId, row: &RowId) -> Result<String, Error> {
         let database = self.database(table)?.ok_or(Error::NotFound)?;
         let shown = self.shown_row(table, row)?;
         Ok(database
@@ -296,7 +296,7 @@ impl<S: Store> Workspace<S> {
         let hidden = self.hidden_fields(&role, table, &database, &[])?;
         match database.fields.first() {
             Some(first) if hidden.contains(&first.id) => Ok(String::new()),
-            _ => Ok(on_one_line(&self.row_title(table, row)?, MAX_NAME)),
+            _ => Ok(on_one_line(&self.shown_title(table, row)?, MAX_NAME)),
         }
     }
 

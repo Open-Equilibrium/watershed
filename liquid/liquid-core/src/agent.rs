@@ -80,9 +80,18 @@ pub(crate) fn scope_of(mutation: &Mutation) -> Option<Scope> {
         | Mutation::SetOutsideRow { block: table, .. }
         | Mutation::ProtectTable { table, .. }
         | Mutation::UnprotectTable { table } => Scope::Table(table.clone()),
-        Mutation::AddAppView { page, .. }
-        | Mutation::ProtectPage { page, .. }
-        | Mutation::UnprotectPage { page } => Scope::Page(page.clone()),
+        Mutation::CreateApp { .. }
+        | Mutation::SetAppDraftFile { .. }
+        | Mutation::RemoveAppDraftFile { .. }
+        | Mutation::SetAppDraftConnection { .. }
+        | Mutation::RemoveAppDraftConnection { .. }
+        | Mutation::SetAppDraftCheck { .. }
+        | Mutation::SetAppDraftSummary { .. }
+        | Mutation::DiscardAppDraft { .. }
+        | Mutation::ApplyAppDraft { .. }
+        | Mutation::RestoreAppVersion { .. }
+        | Mutation::BindAppConnection { .. }
+        | Mutation::UnbindAppConnection { .. } => return None,
         _ => return mutation.page().cloned().map(Scope::Page),
     })
 }
@@ -560,24 +569,20 @@ impl<S: Store> Workspace<S> {
         mutation: &Mutation,
     ) -> Result<Gate, Error> {
         let Some(scope) = self.scope_of(mutation)? else {
-            let gate = self.app_gate(permission, mutation)?;
+            let mut gate = self.app_gate(permission, mutation)?;
+            if let Some(page) = mutation.page()
+                && self.row_of(page)?.is_some()
+                && self.scope_gate(permission, &Scope::Page(page.clone()))? == Gate::Propose
+            {
+                gate = Gate::Propose;
+            }
             self.check_derived_reads(permission, mutation)?;
             return Ok(gate);
         };
         if matches!(mutation, Mutation::SetOutsideRow { .. }) {
             return Err(Error::NotAllowed);
         }
-        let allows = self.permission_allows(permission, &scope)?;
-        if !allows.apply && !allows.propose {
-            return Err(Error::Denied {
-                capability: Capability::Apply,
-                table: if allows.read {
-                    self.scope_name(&scope)?
-                } else {
-                    String::new()
-                },
-            });
-        }
+        let gate = self.scope_gate(permission, &scope)?;
         if let Some(copied) = copied_scope(mutation)
             && !self.permission_allows(permission, &copied)?.read
         {
@@ -592,10 +597,28 @@ impl<S: Store> Workspace<S> {
         if needs_person && matches!(mutation, Mutation::SetAutomationOn { on: true, .. }) {
             return Err(Error::NotAllowed);
         }
-        Ok(if allows.apply && !sensitive && !needs_person {
-            Gate::Apply
-        } else {
+        Ok(if sensitive || needs_person {
             Gate::Propose
+        } else {
+            gate
+        })
+    }
+
+    fn scope_gate(&mut self, permission: &Permission, scope: &Scope) -> Result<Gate, Error> {
+        let allows = self.permission_allows(permission, scope)?;
+        if allows.apply {
+            return Ok(Gate::Apply);
+        }
+        if allows.propose {
+            return Ok(Gate::Propose);
+        }
+        Err(Error::Denied {
+            capability: Capability::Apply,
+            table: if allows.read {
+                self.scope_name(scope)?
+            } else {
+                String::new()
+            },
         })
     }
 
@@ -633,6 +656,9 @@ impl<S: Store> Workspace<S> {
                 let area = self.area_of(page)?;
                 self.permission_allows(permission, &Scope::Area(area))?
                     .apply
+                    && self
+                        .permission_allows(permission, &Scope::Page(page.clone()))?
+                        .apply
             }
             Mutation::DiscardAppDraft { block, .. } => {
                 let area = self.app_area(block)?;
@@ -678,9 +704,12 @@ impl<S: Store> Workspace<S> {
                 .into_iter()
                 .find(|known| known.id == *area)
                 .map_or_else(String::new, |known| known.name),
-            Scope::Page(page) => self
-                .any_page(page)
-                .map_or_else(String::new, |(_, title)| title),
+            Scope::Page(page) => match self.row_of(page)? {
+                Some((table, _)) => self.table_name(&table)?.unwrap_or_default(),
+                None => self
+                    .any_page(page)
+                    .map_or_else(String::new, |(_, title)| title),
+            },
             Scope::Table(table) => self.table_name(table)?.unwrap_or_default(),
             Scope::Source(source) => self.any_source_name(source).unwrap_or_default(),
         })

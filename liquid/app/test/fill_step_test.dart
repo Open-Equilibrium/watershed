@@ -13,7 +13,7 @@ import 'focus_kit.dart';
 import 'page_kit.dart';
 import 'row_agents_kit.dart';
 
-const _mac = TargetPlatformVariant({TargetPlatform.macOS});
+const _mac = TargetPlatformVariant({.macOS});
 
 Future<(PageKit, String)> _show(
   WidgetTester tester, {
@@ -46,9 +46,8 @@ Future<void> _choose(WidgetTester tester, String token, String choice) async {
   await tap(tester, find.text(choice).last);
 }
 
-BridgeFill _saved(PageKit kit) => fillOf(
-  kit.applied(BridgeMutationKind.setAutomation).last.automationSetup!,
-)!;
+BridgeFill _saved(PageKit kit) =>
+    fillOf(kit.applied(.setAutomation).last.automationSetup!)!;
 
 Finder get _switch => find.byKey(const Key('automation on'));
 

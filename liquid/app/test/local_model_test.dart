@@ -25,7 +25,7 @@ Future<(FakeWorkspace, WorkspaceState)> _open(
   return (fake, state);
 }
 
-const _mac = TargetPlatformVariant({TargetPlatform.macOS});
+const _mac = TargetPlatformVariant({.macOS});
 
 void main() {
   testWidgets('a few new rows are filled in without asking', (tester) async {

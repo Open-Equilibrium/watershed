@@ -292,11 +292,7 @@ fn review(db: &Connection, seq: i64, action: &Action, redact: &[Action]) -> Resu
     {
         execute(db, "DELETE FROM reviews WHERE action = ?1", [id.as_str()])?;
     }
-    let reverting = liquid_core::reverting(action, |id| {
-        let sql = "SELECT record FROM actions WHERE id = ?1";
-        let record: Option<String> = lookup(db, sql, [id.as_str()])?;
-        Ok::<_, Error>(record.and_then(|record| serde_json::from_str(&record).ok()))
-    })?;
+    let reverting = liquid_core::reverting(action, |id| action_of(db, id))?;
     for (id, hidden) in reverting {
         let update = "UPDATE reviews SET hidden = ?2 WHERE action = ?1";
         execute(db, update, params![id.as_str(), hidden])?;
@@ -306,6 +302,12 @@ fn review(db: &Connection, seq: i64, action: &Action, redact: &[Action]) -> Resu
         execute(db, add, params![seq, action.id.as_str()])?;
     }
     Ok(())
+}
+
+fn action_of(db: &Connection, id: &ActionId) -> Result<Option<Action>, Error> {
+    let sql = "SELECT record FROM actions WHERE id = ?1";
+    let record: Option<String> = lookup(db, sql, [id.as_str()])?;
+    Ok(record.and_then(|record| serde_json::from_str(&record).ok()))
 }
 
 fn actions(
@@ -367,14 +369,12 @@ fn history_page(
             return Err(failed("an unindexed action is unreadable"));
         }
     }
-    let marks = vec!["?"; documents.len()].join(", ");
-    let sql = format!(
-        "SELECT record FROM actions WHERE seq IN (SELECT seq FROM action_documents
-                        WHERE seq < ? AND document IN ({marks})) ORDER BY seq DESC"
-    );
-    let values = std::iter::once(rusqlite::types::Value::Integer(end))
-        .chain(documents.iter().map(|doc| doc.key().into()));
-    actions(db, &sql, params_from_iter(values), limit, strict)
+    let keys: Vec<String> = documents.iter().map(Document::key).collect();
+    let keys = serde_json::to_string(&keys).map_err(failed)?;
+    let sql = "SELECT record FROM actions WHERE seq IN (SELECT seq FROM action_documents
+                        WHERE seq < ?1 AND document IN (SELECT value FROM json_each(?2)))
+                        ORDER BY seq DESC";
+    actions(db, sql, params![end, keys], limit, strict)
 }
 
 fn index_documents(db: &Connection, seq: i64, action: &Action) -> Result<(), Error> {
@@ -454,6 +454,10 @@ impl Store for Sqlite {
         limit: usize,
     ) -> Result<Vec<Action>, Error> {
         history_page(&self.connection, Some(documents), before, limit, false)
+    }
+
+    fn action(&mut self, id: &ActionId) -> Result<Option<Action>, Error> {
+        action_of(&self.connection, id)
     }
 
     fn reviews(&mut self) -> Result<Vec<Action>, Error> {

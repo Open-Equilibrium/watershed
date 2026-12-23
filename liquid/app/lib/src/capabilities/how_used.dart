@@ -9,24 +9,18 @@ const whenNeeded = 'Agent uses it when needed';
 String calledWith(String name) =>
     'I call it with /${name.isEmpty ? 'name' : name}';
 
-class HowUsed extends StatelessWidget {
-  const HowUsed({
-    super.key,
-    required this.name,
-    required this.byName,
-    required this.onChanged,
-  });
-
-  final String name;
-  final bool byName;
-  final ValueChanged<bool> onChanged;
-
+class const HowUsed({
+  super.key,
+  required final String name,
+  required final bool byName,
+  required final ValueChanged<bool> onChanged,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => RadioGroup<bool>(
     groupValue: byName,
     onChanged: (value) => onChanged(value!),
     child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       spacing: WsMetrics.space1,
       children: [
         _option(
@@ -52,13 +46,13 @@ class HowUsed extends StatelessWidget {
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
         child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
+          behavior: .opaque,
           onTap: () => onChanged(value),
           child: Container(
-            padding: const EdgeInsets.all(WsMetrics.space2),
+            padding: const .all(WsMetrics.space2),
             decoration: roundedBox(value == byName ? ws.accentSubtle : null),
             child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: .start,
               spacing: WsMetrics.space2,
               children: [
                 SizedBox(
@@ -67,8 +61,8 @@ class HowUsed extends StatelessWidget {
                   child: Radio<bool>(
                     key: Key('how used $value'),
                     value: value,
-                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    visualDensity: VisualDensity.compact,
+                    materialTapTargetSize: .shrinkWrap,
+                    visualDensity: .compact,
                     activeColor: ws.accent,
                     fillColor: value == byName
                         ? null
@@ -77,7 +71,7 @@ class HowUsed extends StatelessWidget {
                 ),
                 Expanded(
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    crossAxisAlignment: .start,
                     children: [
                       Text(
                         label,

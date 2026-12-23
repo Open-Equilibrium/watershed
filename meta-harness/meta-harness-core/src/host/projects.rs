@@ -99,10 +99,7 @@ async fn listed(client: &Client, root: &str) -> Result<Option<HostProject>, Stri
 }
 
 async fn read_projects(client: &Client) -> Result<Vec<HostProject>, String> {
-    let snapshot = client
-        .first("orchestration.subscribeShell")
-        .await?
-        .ok_or("T3 sent no projects")?;
+    let snapshot = super::shell_snapshot(client).await?;
     Ok(each(&snapshot["snapshot"]["projects"])
         .filter(|project| project["deletedAt"].is_null())
         .map(|project| HostProject {

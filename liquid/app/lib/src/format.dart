@@ -94,8 +94,7 @@ int _hour12(DateTime at) => at.hour % 12 == 0 ? 12 : at.hour % 12;
 
 String _period(DateTime at) => at.hour < 12 ? 'AM' : 'PM';
 
-String formatClockMs(int ms) =>
-    formatClock(DateTime.fromMillisecondsSinceEpoch(ms));
+String formatClockMs(int ms) => formatClock(.fromMillisecondsSinceEpoch(ms));
 
 const monthNames = [
   'January',
@@ -138,7 +137,7 @@ String? formatUntil(int? atMs) {
 }
 
 String formatAgo(int ms, DateTime now) {
-  final ago = now.difference(DateTime.fromMillisecondsSinceEpoch(ms));
+  final ago = now.difference(.fromMillisecondsSinceEpoch(ms));
   String count(int value, String unit) =>
       '$value $unit${value == 1 || unit == 'h' || unit == 'min' ? '' : 's'} ago';
   return switch (ago.inMinutes) {

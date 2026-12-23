@@ -111,6 +111,7 @@ pub(super) fn query(kind: BridgeQueryKind) -> BridgeQuery {
         filters: Vec::new(),
         within: None,
         group_unit: None,
+        row: None,
         search: None,
         totals: Vec::new(),
     }

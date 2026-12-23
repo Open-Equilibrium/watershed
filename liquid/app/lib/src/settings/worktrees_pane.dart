@@ -6,17 +6,14 @@ import '../session/backend.dart';
 import '../theme/theme.dart';
 import 'host_settings_pane.dart';
 
-class WorktreesPane extends StatelessWidget {
-  const WorktreesPane({super.key, required this.host});
-
-  final HostBackend host;
-
+class const WorktreesPane({super.key, required final HostBackend host})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) => HostSettingsPane(
     host: host,
     title: 'Worktrees',
     builder: (context, settings, save) => Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       children: [
         const SettingsSectionTitle('Creation'),
         textSetting(
@@ -47,15 +44,15 @@ class WorktreesPane extends StatelessWidget {
             SettingRow.text(
               submodulesText,
               control: Row(
-                mainAxisSize: MainAxisSize.min,
+                mainAxisSize: .min,
                 children: [
                   Segments<BridgeWorktreeSubmodules>(
                     dense: true,
                     options: const [
-                      (BridgeWorktreeSubmodules.inherit, 'Inherit'),
-                      (BridgeWorktreeSubmodules.recursive, 'Recursive'),
-                      (BridgeWorktreeSubmodules.topLevel, 'Top level only'),
-                      (BridgeWorktreeSubmodules.skip, 'Skip'),
+                      (.inherit, 'Inherit'),
+                      (.recursive, 'Recursive'),
+                      (.topLevel, 'Top level only'),
+                      (.skip, 'Skip'),
                     ],
                     selected: settings.worktreeSubmodules,
                     onSelect: (submodules) => save(
@@ -65,13 +62,12 @@ class WorktreesPane extends StatelessWidget {
                       ),
                     ),
                   ),
-                  if (settings.worktreeSubmodules !=
-                      BridgeWorktreeSubmodules.inherit)
+                  if (settings.worktreeSubmodules != .inherit)
                     SettingResetIcon(
                       label: 'Reset worktree submodules to default',
                       onPressed: () => save(
                         const BridgeHostSettingsPatch(
-                          worktreeSubmodules: BridgeWorktreeSubmodules.inherit,
+                          worktreeSubmodules: .inherit,
                           settleAfterOff: false,
                         ),
                       ),
@@ -84,26 +80,26 @@ class WorktreesPane extends StatelessWidget {
         const SettingsSectionTitle('Branches'),
         SettingRow.text(
           worktreeBranchNamingText,
-          control: settings.branchNamingMode == BridgeBranchNamingMode.static_
+          control: settings.branchNamingMode == .static_
               ? null
               : SettingResetIcon(
                   label: 'Reset branch naming to default',
                   onPressed: () => save(
                     const BridgeHostSettingsPatch(
-                      branchNamingMode: BridgeBranchNamingMode.static_,
+                      branchNamingMode: .static_,
                       settleAfterOff: false,
                     ),
                   ),
                 ),
           below: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: .start,
             children: [
               Segments<BridgeBranchNamingMode>(
                 dense: true,
                 options: const [
-                  (BridgeBranchNamingMode.static_, 'Static prefix'),
-                  (BridgeBranchNamingMode.semantic, 'Semantic prefix'),
-                  (BridgeBranchNamingMode.custom, 'Custom instructions'),
+                  (.static_, 'Static prefix'),
+                  (.semantic, 'Semantic prefix'),
+                  (.custom, 'Custom instructions'),
                 ],
                 selected: settings.branchNamingMode,
                 onSelect: (mode) => save(
@@ -113,9 +109,9 @@ class WorktreesPane extends StatelessWidget {
                   ),
                 ),
               ),
-              if (settings.branchNamingMode == BridgeBranchNamingMode.semantic)
+              if (settings.branchNamingMode == .semantic)
                 const Padding(
-                  padding: EdgeInsets.only(top: 8),
+                  padding: .only(top: 8),
                   child: Text(
                     'The model chooses a prefix that describes the work, such as feat/add-search, fix/login-timeout, or refactor/auth.',
                   ),
@@ -123,7 +119,7 @@ class WorktreesPane extends StatelessWidget {
             ],
           ),
         ),
-        if (settings.branchNamingMode == BridgeBranchNamingMode.static_)
+        if (settings.branchNamingMode == .static_)
           textSetting(
             branchPrefixText,
             fieldKey: const Key('branch-prefix'),
@@ -138,7 +134,7 @@ class WorktreesPane extends StatelessWidget {
               ),
             ),
           ),
-        if (settings.branchNamingMode == BridgeBranchNamingMode.custom)
+        if (settings.branchNamingMode == .custom)
           textSetting(
             branchNamingInstructionsText,
             fieldKey: const Key('branch-naming-instructions'),
@@ -255,11 +251,10 @@ class WorktreesPane extends StatelessWidget {
           SettingRow(
             title: 'Keep worktrees with local changes',
             description: switch (settings.worktreeKeepWhen) {
-              BridgeKeepWhen.anyLocalFiles =>
-                'Includes ignored files, except node_modules.',
-              BridgeKeepWhen.trackedChanges =>
+              .anyLocalFiles => 'Includes ignored files, except node_modules.',
+              .trackedChanges =>
                 'Deletes untracked and ignored files, including .env.',
-              BridgeKeepWhen.uncommittedChanges => 'Keeps edits and untracked files. Deletes ignored files, including .env.',
+              .uncommittedChanges => 'Keeps edits and untracked files. Deletes ignored files, including .env.',
             },
             below: settings.worktreePolicyOverrides
                 ? _ReadOnlyValue(
@@ -287,25 +282,17 @@ class WorktreesPane extends StatelessWidget {
   }
 }
 
-class RetentionField extends StatelessWidget {
-  const RetentionField({
-    super.key,
-    required this.switchKey,
-    required this.fieldKey,
-    required this.retention,
-    required this.minimum,
-    required this.onChanged,
-  });
-
-  final Key switchKey;
-  final Key fieldKey;
-  final BridgeRetention retention;
-  final int minimum;
-  final ValueChanged<BridgeRetention> onChanged;
-
+class const RetentionField({
+  super.key,
+  required final Key switchKey,
+  required final Key fieldKey,
+  required final BridgeRetention retention,
+  required final int minimum,
+  required final ValueChanged<BridgeRetention> onChanged,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(
-    mainAxisSize: MainAxisSize.min,
+    mainAxisSize: .min,
     children: [
       if (retention.enabled)
         SizedBox(
@@ -350,11 +337,8 @@ String onOff(bool on) => on ? 'On' : 'Off';
 String retentionText(BridgeRetention retention) =>
     retention.enabled ? '${retention.days} days' : 'Off';
 
-class _ReadOnlyValue extends StatelessWidget {
-  const _ReadOnlyValue(this.text, {super.key});
-
-  final String text;
-
+class const _ReadOnlyValue(final String text, {super.key})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       Text(text, style: TextStyle(color: context.ws.textMuted));

@@ -22,12 +22,7 @@ void main() {
     BridgeTile tile,
   ) async {
     await kit.workspace.apply(
-      mutation(
-        BridgeMutationKind.setTile,
-        page: kit.page,
-        view: view.id,
-        tile: tile,
-      ),
+      mutation(.setTile, page: kit.page, view: view.id, tile: tile),
     );
     await tester.pumpAndSettle();
   }
@@ -55,13 +50,13 @@ void main() {
     LogicalKeyboardKey key, {
     bool alt = false,
   }) async {
-    if (alt) await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+    if (alt) await tester.sendKeyDownEvent(.altLeft);
     await tester.sendKeyEvent(key);
-    if (alt) await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+    if (alt) await tester.sendKeyUpEvent(.altLeft);
     await tester.pumpAndSettle();
   }
 
-  Iterable<BridgeMutation> tiles() => kit.applied(BridgeMutationKind.setTile);
+  Iterable<BridgeMutation> tiles() => kit.applied(.setTile);
 
   (int, int)? placed(BridgeMutation change) => switch (change.tile) {
     final tile? => (tile.column, tile.span),
@@ -113,11 +108,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       await kit.workspace.apply(
-        mutation(
-          BridgeMutationKind.removeView,
-          page: kit.page,
-          view: views().last.id,
-        ),
+        mutation(.removeView, page: kit.page, view: views().last.id),
       );
       await tester.pumpAndSettle();
       expectOne(find.byKey(ValueKey(plan.id)));
@@ -138,12 +129,12 @@ void main() {
     final board = views()[2];
     await tap(tester, find.byKey(Key('tile ${board.id}')));
     expectOne(find.text('7 of 12'));
-    await press(tester, LogicalKeyboardKey.arrowLeft);
+    await press(tester, .arrowLeft);
     expect(placed(tiles().last), (4, 7));
-    await press(tester, LogicalKeyboardKey.arrowRight, alt: true);
+    await press(tester, .arrowRight, alt: true);
     expect(placed(tiles().last), (4, 8));
-    await press(tester, LogicalKeyboardKey.arrowUp);
-    final moved = kit.applied(BridgeMutationKind.moveViews).single;
+    await press(tester, .arrowUp);
+    final moved = kit.applied(.moveViews).single;
     expect(
       (moved.view, moved.lastView, moved.after),
       (board.id, board.id, plan.id),

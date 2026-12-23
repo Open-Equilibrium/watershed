@@ -122,6 +122,7 @@ pub(crate) fn condition_text(fields: &[Field], condition: &Filter) -> String {
         Match::Below(value) if dated(value) => format!("is before {}", shown(value)),
         Match::Above(value) => format!("is more than {}", shown(value)),
         Match::Below(value) => format!("is less than {}", shown(value)),
+        Match::ThisRow => "is this row".into(),
         Match::Between(from, to) => format!("is between {} and {}", quoted(from), quoted(to)),
     };
     format!("{} {said}", quoted(&field.name))
@@ -141,7 +142,7 @@ impl<S: Store> Workspace<S> {
         table: &BlockId,
         condition: &Filter,
     ) -> Result<(), Error> {
-        if matches!(condition.matches, Match::Between(..)) {
+        if matches!(condition.matches, Match::Between(..) | Match::ThisRow) {
             return Err(Error::WrongKind);
         }
         let doc = self.table_doc(table)?;

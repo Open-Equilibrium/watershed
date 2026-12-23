@@ -15,7 +15,7 @@ extension _FillEditing on _AutomationEditorState {
   List<String>? get _offered {
     if (!_canFill ||
         _setup.steps.isNotEmpty ||
-        _setup.trigger?.kind != BridgeTriggerKind.rowAdded) {
+        _setup.trigger?.kind != .rowAdded) {
       return null;
     }
     final selects = _fields((field) => field.kind == .select);
@@ -58,11 +58,7 @@ extension _FillEditing on _AutomationEditorState {
   }
 
   Future<void> _setOn(bool on) => _state.apply(
-    mutation(
-      BridgeMutationKind.setAutomationOn,
-      automation: widget.automation,
-      on: on,
-    ),
+    mutation(.setAutomationOn, automation: widget.automation, on: on),
   );
 
   Future<void> _switch(bool on) async {

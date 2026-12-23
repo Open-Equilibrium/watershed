@@ -5,7 +5,6 @@ import 'package:flutter/foundation.dart';
 
 import '../rust/api/automation.dart';
 import '../rust/api/local_model.dart';
-import '../rust/api/workspace.dart';
 import 'table_view_parts.dart' show touchFirst;
 import 'workspace_state.dart';
 
@@ -303,7 +302,7 @@ class LocalModelState(final WorkspaceState _state) extends ChangeNotifier {
     try {
       final made = await _state.apply(
         mutation(
-          BridgeMutationKind.createAutomation,
+          .createAutomation,
           automationSetup: BridgeAutomationSetup(
             name: name,
             trigger: BridgeTrigger(kind: .rowAdded, table: table),
@@ -316,11 +315,7 @@ class LocalModelState(final WorkspaceState _state) extends ChangeNotifier {
       if (!start) return id;
       if (everyNew) {
         await _state.apply(
-          mutation(
-            BridgeMutationKind.setAutomationOn,
-            automation: id,
-            on: true,
-          ),
+          mutation(.setAutomationOn, automation: id, on: true),
         );
       }
     } on Object {
@@ -341,7 +336,10 @@ class LocalModelState(final WorkspaceState _state) extends ChangeNotifier {
 BridgeStep fillStep(BridgeFill fill) =>
     BridgeStep(kind: .fill, cells: const [], fill: fill);
 
-enum OfferPlace { table, automation }
+enum OfferPlace() {
+  table,
+  automation,
+}
 
 typedef _Place = ({List<String> days, bool hidden});
 

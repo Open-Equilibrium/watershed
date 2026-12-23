@@ -10,7 +10,7 @@ import 'fill_kit.dart';
 import 'focus_kit.dart';
 import 'page_kit.dart';
 
-const _mac = TargetPlatformVariant({TargetPlatform.macOS});
+const _mac = TargetPlatformVariant({.macOS});
 
 Future<(FakeWorkspace, WorkspaceState, List<String>)> _show(
   WidgetTester tester,
@@ -27,7 +27,7 @@ Future<(FakeWorkspace, WorkspaceState, List<String>)> _show(
   final opened = <String>[];
   await tester.pumpWidget(
     MaterialApp(
-      theme: liquidTheme(Brightness.light),
+      theme: liquidTheme(.light),
       home: Scaffold(
         body: LocalModelPane(state: state, onAutomation: opened.add),
       ),

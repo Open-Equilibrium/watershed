@@ -15,7 +15,7 @@ import '../../theme/tokens.g.dart';
 const _tabTop = WsMetrics.space2;
 const _closeSize = 20.0;
 const _tabShape = RoundedRectangleBorder(
-  borderRadius: BorderRadius.all(Radius.circular(WsMetrics.radius)),
+  borderRadius: .all(.circular(WsMetrics.radius)),
 );
 
 typedef SlidingTab = ({
@@ -25,49 +25,30 @@ typedef SlidingTab = ({
   Widget Function(BuildContext context, bool selected) icon,
 });
 
-class SlidingTabs<T extends Object> extends StatefulWidget {
-  const SlidingTabs({
-    super.key,
-    required this.all,
-    required this.selected,
-    required this.look,
-    required this.onSelect,
-    required this.onClose,
-    required this.onMove,
-    required this.onMenu,
-    required this.trailing,
-    this.shown = true,
-    this.joined = false,
-    this.closesAlone = true,
-    this.height = WsMetrics.rowHeader,
-    this.minWidth = WsMetrics.widthTabMin,
-    this.maxWidth = WsMetrics.widthTab,
-    this.picked = const {},
-    this.onKeep,
-  });
-
-  final List<T> all;
-  final T? selected;
-  final SlidingTab Function(T tab) look;
-  final ValueChanged<T> onSelect;
-  final ValueChanged<T> onClose;
-  final void Function(T tab, int to) onMove;
-  final void Function(T tab, Offset at) onMenu;
-  final Widget trailing;
-  final bool shown;
-  final bool joined;
-  final bool closesAlone;
-  final double height;
-  final double minWidth;
-  final double maxWidth;
-  final Set<T> picked;
-  final ValueChanged<T>? onKeep;
-
+class const SlidingTabs<T extends Object>({
+  super.key,
+  required final List<T> all,
+  required final T? selected,
+  required final SlidingTab Function(T tab) look,
+  required final ValueChanged<T> onSelect,
+  required final ValueChanged<T> onClose,
+  required final void Function(T tab, int to) onMove,
+  required final void Function(T tab, Offset at) onMenu,
+  required final Widget trailing,
+  final bool shown = true,
+  final bool joined = false,
+  final bool closesAlone = true,
+  final double height = WsMetrics.rowHeader,
+  final double minWidth = WsMetrics.widthTabMin,
+  final double maxWidth = WsMetrics.widthTab,
+  final Set<T> picked = const {},
+  final ValueChanged<T>? onKeep,
+}) extends StatefulWidget {
   @override
   State<SlidingTabs<T>> createState() => _SlidingTabsState<T>();
 }
 
-class _SlidingTabsState<T extends Object> extends State<SlidingTabs<T>> {
+class _SlidingTabsState<T extends Object>() extends State<SlidingTabs<T>> {
   final _scroll = ScrollController();
   final _nodes = <T, FocusNode>{};
   T? _dragged;
@@ -157,9 +138,17 @@ class _SlidingTabsState<T extends Object> extends State<SlidingTabs<T>> {
     );
   }
 
+  bool _movesWith(T tab, T dragged) =>
+      tab == dragged ||
+      widget.picked.contains(dragged) && widget.picked.contains(tab);
+
   void _drag(T tab, double by) {
-    final last = widget.all.length - 1;
-    setState(() => _dragLeft = (_dragLeft + by).clamp(0.0, last * _width));
+    final moving = widget.all.where((other) => _movesWith(other, tab)).toList();
+    final before = moving.indexOf(tab);
+    final last = widget.all.length - moving.length + before;
+    setState(
+      () => _dragLeft = (_dragLeft + by).clamp(before * _width, last * _width),
+    );
     widget.onMove(tab, (_dragLeft / _width).round());
     _reveal(_dragLeft);
   }
@@ -213,13 +202,13 @@ class _SlidingTabsState<T extends Object> extends State<SlidingTabs<T>> {
               onPointerSignal: _wheel,
               child: SingleChildScrollView(
                 controller: _scroll,
-                scrollDirection: Axis.horizontal,
+                scrollDirection: .horizontal,
                 child: _bar(all),
               ),
             ),
           ),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
+            padding: const .symmetric(horizontal: WsMetrics.space2),
             child: widget.trailing,
           ),
         ],
@@ -231,7 +220,7 @@ class _SlidingTabsState<T extends Object> extends State<SlidingTabs<T>> {
     final dragged = _dragged;
     final still = MediaQuery.disableAnimationsOf(context);
     return Semantics(
-      role: SemanticsRole.tabBar,
+      role: .tabBar,
       container: true,
       explicitChildNodes: true,
       child: FocusTraversalGroup(
@@ -239,12 +228,14 @@ class _SlidingTabsState<T extends Object> extends State<SlidingTabs<T>> {
           width: _width * all.length,
           height: widget.height,
           child: Stack(
-            clipBehavior: Clip.none,
+            clipBehavior: .none,
             children: [
               for (final (index, tab) in all.indexed)
-                if (tab != dragged) _placed(tab, index, all, still),
+                if (dragged == null || !_movesWith(tab, dragged))
+                  _placed(tab, index, all, still),
               if (dragged != null && all.contains(dragged))
-                _placed(dragged, all.indexOf(dragged), all, still),
+                for (final (index, tab) in all.indexed)
+                  if (_movesWith(tab, dragged)) _placed(tab, index, all, still),
             ],
           ),
         ),
@@ -253,14 +244,17 @@ class _SlidingTabsState<T extends Object> extends State<SlidingTabs<T>> {
   }
 
   Widget _placed(T tab, int index, List<T> all, bool still) {
-    final dragged = tab == _dragged;
+    final held = _dragged;
+    final dragged = held != null && _movesWith(tab, held);
     return AnimatedPositionedDirectional(
       key: ValueKey(tab),
       duration: dragged || _dragged == null || still
-          ? Duration.zero
+          ? .zero
           : WsMetrics.motionFast,
       curve: Curves.easeOut,
-      start: dragged ? _dragLeft : index * _width,
+      start: dragged
+          ? _dragLeft + (index - all.indexOf(held)) * _width
+          : index * _width,
       top: _tabTop,
       width: _width,
       height: widget.height - _tabTop,
@@ -281,7 +275,7 @@ class _SlidingTabsState<T extends Object> extends State<SlidingTabs<T>> {
             ? () => widget.onKeep?.call(tab)
             : null,
         onDragStart: () {
-          widget.onSelect(tab);
+          if (!widget.picked.contains(tab)) widget.onSelect(tab);
           setState(() {
             _dragged = tab;
             _dragLeft = index * _width;
@@ -294,48 +288,29 @@ class _SlidingTabsState<T extends Object> extends State<SlidingTabs<T>> {
   }
 }
 
-class _Tab extends StatefulWidget {
-  const _Tab({
-    required this.look,
-    required this.joined,
-    required this.picked,
-    required this.index,
-    required this.keys,
-    required this.node,
-    required this.selected,
-    required this.reached,
-    required this.closes,
-    required this.onSelect,
-    required this.onClose,
-    required this.onMenu,
-    required this.onKeep,
-    required this.onDragStart,
-    required this.onDrag,
-    required this.onDragEnd,
-  });
-
-  final SlidingTab look;
-  final bool joined;
-  final bool picked;
-  final int index;
-  final Map<ShortcutActivator, VoidCallback> keys;
-  final FocusNode node;
-  final bool selected;
-  final bool reached;
-  final bool closes;
-  final VoidCallback onSelect;
-  final VoidCallback onClose;
-  final ValueChanged<Offset> onMenu;
-  final VoidCallback? onKeep;
-  final VoidCallback onDragStart;
-  final ValueChanged<double> onDrag;
-  final VoidCallback onDragEnd;
-
+class const _Tab({
+  required final SlidingTab look,
+  required final bool joined,
+  required final bool picked,
+  required final int index,
+  required final Map<ShortcutActivator, VoidCallback> keys,
+  required final FocusNode node,
+  required final bool selected,
+  required final bool reached,
+  required final bool closes,
+  required final VoidCallback onSelect,
+  required final VoidCallback onClose,
+  required final ValueChanged<Offset> onMenu,
+  required final VoidCallback? onKeep,
+  required final VoidCallback onDragStart,
+  required final ValueChanged<double> onDrag,
+  required final VoidCallback onDragEnd,
+}) extends StatefulWidget {
   @override
   State<_Tab> createState() => _TabState();
 }
 
-class _TabState extends State<_Tab> {
+class _TabState() extends State<_Tab> {
   var _hovered = false;
   var _focused = false;
 
@@ -347,7 +322,7 @@ class _TabState extends State<_Tab> {
     final closes = _hovered || _focused || selected && widget.closes;
     widget.node.skipTraversal = !widget.reached;
     return Semantics(
-      role: SemanticsRole.tab,
+      role: .tab,
       sortKey: OrdinalSortKey(widget.index.toDouble()),
       container: true,
       explicitChildNodes: true,
@@ -374,13 +349,9 @@ class _TabState extends State<_Tab> {
               ),
             },
             child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
+              behavior: .opaque,
               excludeFromSemantics: true,
-              supportedDevices: const {
-                PointerDeviceKind.mouse,
-                PointerDeviceKind.touch,
-                PointerDeviceKind.stylus,
-              },
+              supportedDevices: const {.mouse, .touch, .stylus},
               onTap: widget.onSelect,
               onDoubleTap: widget.onKeep,
               onTertiaryTapUp: (_) => widget.onClose(),
@@ -388,7 +359,7 @@ class _TabState extends State<_Tab> {
                   widget.onMenu(details.globalPosition),
               onHorizontalDragStart: (_) => widget.onDragStart(),
               onHorizontalDragUpdate: (details) => widget.onDrag(
-                Directionality.of(context) == TextDirection.rtl
+                Directionality.of(context) == .rtl
                     ? -details.delta.dx
                     : details.delta.dx,
               ),
@@ -410,7 +381,7 @@ class _TabState extends State<_Tab> {
     SlidingTab look, {
     required bool closes,
   }) => Padding(
-    padding: const EdgeInsets.only(bottom: WsMetrics.space2),
+    padding: const .only(bottom: WsMetrics.space2),
     child: FocusRing(
       shown: _focused,
       shape: _tabShape,
@@ -429,7 +400,7 @@ class _TabState extends State<_Tab> {
             end: WsMetrics.space2,
           ),
           child: Stack(
-            alignment: AlignmentDirectional.centerEnd,
+            alignment: .centerEnd,
             children: [
               ExcludeSemantics(
                 child: Row(
@@ -444,13 +415,10 @@ class _TabState extends State<_Tab> {
                         look.title,
                         maxLines: 1,
                         softWrap: false,
-                        overflow: TextOverflow.ellipsis,
-                        style:
-                            compactStyle(
-                              widget.selected ? ws.text : ws.textMuted,
-                            ).copyWith(
-                              fontStyle: look.preview ? FontStyle.italic : null,
-                            ),
+                        overflow: .ellipsis,
+                        style: compactStyle(
+                          widget.selected ? ws.text : ws.textMuted,
+                        ).copyWith(fontStyle: look.preview ? .italic : null),
                       ),
                     ),
                     SizedBox(width: closes ? _closeSize : WsMetrics.space2),
@@ -470,17 +438,11 @@ class _TabState extends State<_Tab> {
   );
 }
 
-class _CloseTab extends StatelessWidget {
-  const _CloseTab({
-    required this.title,
-    required this.shown,
-    required this.onPressed,
-  });
-
-  final String title;
-  final bool shown;
-  final VoidCallback onPressed;
-
+class const _CloseTab({
+  required final String title,
+  required final bool shown,
+  required final VoidCallback onPressed,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -502,7 +464,7 @@ class _CloseTab extends StatelessWidget {
           builder: (context, hovered, _) => Container(
             width: _closeSize,
             height: _closeSize,
-            alignment: Alignment.center,
+            alignment: .center,
             decoration: ShapeDecoration(
               shape: _tabShape,
               color: hovered ? ws.hoverCard : null,
@@ -515,11 +477,7 @@ class _CloseTab extends StatelessWidget {
   }
 }
 
-class _JoinedTab extends CustomPainter {
-  const _JoinedTab(this.color);
-
-  final Color color;
-
+class const _JoinedTab(final Color color) extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     const round = WsMetrics.radius;

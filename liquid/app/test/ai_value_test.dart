@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/automation.dart';
@@ -116,7 +115,7 @@ void main() {
       expect(_in(picker, find.text('AI was not sure enough')), findsOneWidget);
       expect(_in(picker, find.text('48 %')), findsOneWidget);
       expect(_in(picker, find.text('Clear')), findsNothing);
-      await key(tester, LogicalKeyboardKey.escape);
+      await key(tester, .escape);
 
       await tap(tester, _cellOf('r1'));
       await tap(tester, _cellOf('r1'));
@@ -175,7 +174,7 @@ void main() {
     expect(find.textContaining('It can also be harmless.'), findsOneWidget);
     kit.fake.heldList.clear();
     await tap(tester, find.text('Let it through'));
-    final change = kit.applied(BridgeMutationKind.setOutsideRow).single;
+    final change = kit.applied(.setOutsideRow).single;
     expect((change.block, change.row, change.on_), (table, 'r2', true));
   });
 
@@ -278,7 +277,7 @@ void main() {
     late BuildContext context;
     await tester.pumpWidget(
       MaterialApp(
-        theme: liquidTheme(Brightness.light),
+        theme: liquidTheme(.light),
         home: Scaffold(
           body: Builder(
             builder: (at) {
@@ -340,7 +339,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), null);
       expect(find.byType(ActionDialog), findsOneWidget);
-      await key(tester, LogicalKeyboardKey.escape);
+      await key(tester, .escape);
       expect(find.byType(ActionDialog), findsNothing);
     }
   });

@@ -9,19 +9,19 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'composer_attachments.dart';
 import 'image_viewer.dart';
+import 'media_tile.dart';
 
-class AttachmentStrip extends StatelessWidget {
-  const AttachmentStrip({super.key, required this.attachments});
-
-  final ComposerAttachments attachments;
-
+class const AttachmentStrip({
+  super.key,
+  required final ComposerAttachments attachments,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: attachments,
     builder: (context, _) => attachments.items.isEmpty
         ? const SizedBox.shrink()
         : Padding(
-            padding: const EdgeInsets.only(bottom: WsMetrics.space2),
+            padding: const .only(bottom: WsMetrics.space2),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxHeight: 64),
               child: SingleChildScrollView(
@@ -39,13 +39,11 @@ class AttachmentStrip extends StatelessWidget {
   );
 }
 
-class _Chip extends StatelessWidget {
-  const _Chip({required this.item, required this.attachments});
-
-  final ComposerAttachment item;
+class const _Chip({
+  required final ComposerAttachment item,
+  required final ComposerAttachments attachments,
+}) extends StatelessWidget {
   static const _thumbnail = 24.0;
-
-  final ComposerAttachments attachments;
 
   void _view(BuildContext context) {
     final images = [
@@ -63,7 +61,7 @@ class _Chip extends StatelessWidget {
               (
                 name: each.name,
                 picture: MemoryImage(bytes),
-                onDraw: each.state == ComposerAttachmentState.ready
+                onDraw: each.state == .ready
                     ? (name, png) => attachments.redraw(each.key, name, png)
                     : null,
                 onDownload: null,
@@ -78,32 +76,42 @@ class _Chip extends StatelessWidget {
     final ws = context.ws;
     final muted = TextStyle(color: ws.textMuted);
     return Container(
-      padding: const EdgeInsets.only(
-        left: WsMetrics.space3,
-        right: WsMetrics.space2,
-      ),
+      padding: const .only(left: WsMetrics.space3, right: WsMetrics.space2),
       decoration: roundedBox(ws.subtle),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: .min,
         children: [
           if (attachments.imageOf(item) case final bytes?)
             Tooltip(
               message: 'Preview ${item.name}',
               child: InkWell(
-                borderRadius: BorderRadius.circular(WsMetrics.radius),
+                borderRadius: .circular(WsMetrics.radius),
                 onTap: () => _view(context),
                 child: ClipRRect(
-                  borderRadius: BorderRadius.circular(WsMetrics.radius),
+                  borderRadius: .circular(WsMetrics.radius),
                   child: Image.memory(
                     bytes,
                     width: _thumbnail,
                     height: _thumbnail,
                     cacheWidth: 2 * _thumbnail.toInt(),
-                    fit: BoxFit.cover,
+                    fit: .cover,
                     gaplessPlayback: true,
                     errorBuilder: (_, _, _) =>
                         Icon(LucideIcons.image, size: 14, color: ws.textMuted),
                   ),
+                ),
+              ),
+            )
+          else if (playableType(item.name, item.mimeType) case final type?)
+            LiquidIconButton(
+              icon: LucideIcons.play,
+              tooltip: 'Play ${item.name}',
+              onPressed: () => unawaited(
+                showMedia(
+                  context,
+                  name: item.name,
+                  type: type,
+                  load: () => attachments.contentOf(item.key),
                 ),
               ),
             )
@@ -113,19 +121,16 @@ class _Chip extends StatelessWidget {
           Flexible(
             child: Text(
               item.name,
-              overflow: TextOverflow.ellipsis,
+              overflow: .ellipsis,
               style: TextStyle(color: ws.text),
             ),
           ),
           const SizedBox(width: WsMetrics.space2),
           Text(formatBytes(item.size), style: muted),
           switch (item.state) {
-            ComposerAttachmentState.uploading => Text(
-              '  Uploading…',
-              style: muted,
-            ),
-            ComposerAttachmentState.failed => Row(
-              mainAxisSize: MainAxisSize.min,
+            .uploading => Text('  Uploading…', style: muted),
+            .failed => Row(
+              mainAxisSize: .min,
               children: [
                 Text(
                   '  ${item.reason ?? 'Upload failed'}',
@@ -137,7 +142,7 @@ class _Chip extends StatelessWidget {
                 ),
               ],
             ),
-            ComposerAttachmentState.ready => const SizedBox.shrink(),
+            .ready => const SizedBox.shrink(),
           },
           LiquidIconButton(
             icon: LucideIcons.x,

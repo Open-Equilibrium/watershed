@@ -1,10 +1,12 @@
 use std::collections::HashMap;
+use std::time::Duration;
 
 use serde_json::{Value, json};
 
-use super::fake_t3::{chunk, ok};
+use super::fake_t3::{Fake, chunk, ok};
 use super::thread::{event, follow_answering, projection};
 use super::within;
+use crate::Thread;
 use crate::t3::{Projection, millis};
 use crate::thread::lineage::{Group, Relation, derive};
 
@@ -260,34 +262,66 @@ async fn a_restart_detaches_the_session_and_reads_its_provider_again() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn lineage_watches_wake_for_a_change_of_the_thread_or_its_shell_and_stop_when_dropped() {
-    let (fake, thread) = follow_answering(projection(json!({})), 1, |tag, _, id| match tag {
-        "orchestration.subscribeShell" => Vec::new(),
+async fn lineage_watches_wake_for_their_own_family_only_and_share_one_stream() {
+    const SHELL: &str = "orchestration.subscribeShell";
+    let shell = |id: &str, root: &str, title: String| json!({"id": id, "title": title, "lineage": {"rootThreadId": root}});
+    let updated = |thread: Value| json!({"kind": "thread.updated", "thread": thread});
+    let threads = json!([
+        shell("thread-1", "root", "Own".to_owned()),
+        shell("sibling", "root", "Sibling".to_owned()),
+        shell("other", "other", "Other".to_owned()),
+        shell("partner", "elsewhere", "Partner".to_owned()),
+    ]);
+    let own = json!({"thread": {"id": "thread-1", "lineage": {"rootThreadId": "root"}},
+        "contextTransfers": [{"sourceThreadId": "partner", "targetThreadId": "thread-1"}]});
+    let fake = Fake::start(move |tag, _, id| match tag {
+        SHELL => vec![chunk(id, vec![json!({"snapshot": {"threads": threads}})])],
+        "orchestration.subscribeThread" => {
+            let snapshot = json!({"kind": "snapshot", "snapshotSequence": 1, "projection": projection(own.clone())});
+            vec![chunk(id, vec![snapshot])]
+        }
         _ => vec![ok(id, json!({}))],
     })
     .await;
-    let mut changes = thread.lineage_changes().await.unwrap();
-    fake.received("orchestration.subscribeShell", 1).await;
-    fake.push(
-        "orchestration.subscribeShell",
-        vec![json!({"kind": "synchronized"})],
-    );
-    within("a shell change wakes the watch", changes.changed())
-        .await
-        .unwrap();
-    let shell = fake.request_id("orchestration.subscribeShell");
-    drop(changes);
-    fake.interrupted(&shell).await;
-
-    let (fake, thread) = follow_answering(projection(json!({})), 1, |tag, _, id| match tag {
-        "orchestration.subscribeShell" => vec![chunk(id, vec![])],
-        _ => vec![ok(id, json!({}))],
-    })
-    .await;
+    let client = fake.client().await;
+    let thread = Thread::follow(client.clone(), "thread-1".to_owned(), "/repo".to_owned());
+    let thread = thread.await.unwrap();
     let (mut first, mut second) = (
         thread.lineage_changes().await.unwrap(),
         thread.lineage_changes().await.unwrap(),
     );
+    for changes in [&mut first, &mut second] {
+        within("the first family", changes.changed()).await.unwrap();
+    }
+    let busy = (0..50).map(|n| updated(shell("other", "other", format!("Step {n}"))));
+    fake.push(SHELL, busy.collect());
+    within("the other thread's changes", async {
+        while crate::host::shell_snapshot(&client).await.unwrap()["snapshot"]["threads"][2]["title"]
+            != "Step 49"
+        {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await;
+    let woken = async {
+        tokio::select! {
+            _ = first.changed() => {}
+            _ = second.changed() => {}
+        }
+    };
+    let quiet = tokio::time::timeout(Duration::from_millis(100), woken).await;
+    assert!(quiet.is_err(), "another family's change wakes nobody");
+    for related in [
+        shell("sibling", "root", "New".to_owned()),
+        shell("partner", "elsewhere", "Renamed".to_owned()),
+    ] {
+        fake.push(SHELL, vec![updated(related)]);
+        for changes in [&mut first, &mut second] {
+            within("the related thread", changes.changed())
+                .await
+                .unwrap();
+        }
+    }
     fake.push(
         "orchestration.subscribeThread",
         vec![event(
@@ -296,11 +330,10 @@ async fn lineage_watches_wake_for_a_change_of_the_thread_or_its_shell_and_stop_w
             json!({"id": "sub-1", "threadId": "thread-1", "status": "running"}),
         )],
     );
-    within("both watches wake", async {
-        first.changed().await.unwrap();
-        second.changed().await.unwrap();
-    })
-    .await;
+    for changes in [&mut first, &mut second] {
+        within("the own subagent", changes.changed()).await.unwrap();
+    }
+    assert_eq!(fake.payloads(SHELL).len(), 1);
 }
 
 #[test]
@@ -381,6 +414,9 @@ fn subagents_nest_with_their_progress_and_leave_out_reverted_runs() {
     assert_eq!(rows[0].model.as_deref(), Some("claude-opus-5-5"));
     assert_eq!((rows[0].children, rows[1].branch.clone()), (1, None));
     assert_eq!(rows[2].place.as_deref(), Some("studio"));
+    assert_eq!(rows[2].place_environment.as_deref(), Some("e"));
+    assert_eq!(rows[2].place_thread.as_deref(), Some("t"));
+    assert_eq!(rows[2].thread, None);
     assert_eq!(rows[3].ended_ms, millis(&json!(START)));
 }
 

@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../agent/agents_section.dart' show AgentIcon;
 import '../agent/thread_word.dart';
@@ -21,7 +20,7 @@ BridgeWorker? workerOn(BridgeRow row) =>
     row.cells.map((cell) => cell.value.worker).nonNulls.firstOrNull;
 
 bool assignsRows(BridgeAutomationSetup setup) =>
-    setup.steps.any((step) => step.kind == BridgeStepKind.assign);
+    setup.steps.any((step) => step.kind == .assign);
 
 (String, Color) rowWorkLabel(
   BuildContext context,
@@ -31,22 +30,19 @@ bool assignsRows(BridgeAutomationSetup setup) =>
   final ws = context.ws;
   final session = agents.session;
   return switch (work) {
-    RowWork(stage: RowStage.asks) => ('Waits for you', ws.textMuted),
-    RowWork(stage: RowStage.starting) => ('Starting', ws.textMuted),
-    RowWork(stage: RowStage.waiting) => (
-      'Waiting for ${work.hostName}',
-      ws.textMuted,
-    ),
-    RowWork(stage: RowStage.canceling) => ('Canceling', ws.textMuted),
-    RowWork(stage: RowStage.refused) => (RowNews.refused.word, ws.danger),
-    RowWork(stage: RowStage.queued) => ('Queued', ws.textMuted),
-    RowWork(stage: RowStage.stopped) => ('Stopped', ws.textMuted),
-    RowWork(stage: RowStage.offline) => ('Offline', ws.textMuted),
-    RowWork(stage: RowStage.elsewhere) => ('on ${work.hostName}', ws.textMuted),
-    RowWork(stage: RowStage.archived) => ('Archived', ws.textMuted),
-    RowWork(stage: RowStage.deleted) => ('Deleted', ws.textMuted),
-    RowWork(stage: RowStage.unknown) => ('', ws.textMuted),
-    _ when agents.newsOf(work) == RowNews.completed => (
+    RowWork(stage: .asks) => ('Waits for you', ws.textMuted),
+    RowWork(stage: .starting) => ('Starting', ws.textMuted),
+    RowWork(stage: .waiting) => ('Waiting for ${work.hostName}', ws.textMuted),
+    RowWork(stage: .canceling) => ('Canceling', ws.textMuted),
+    RowWork(stage: .refused) => (RowNews.refused.word, ws.danger),
+    RowWork(stage: .queued) => ('Queued', ws.textMuted),
+    RowWork(stage: .stopped) => ('Stopped', ws.textMuted),
+    RowWork(stage: .offline) => ('Offline', ws.textMuted),
+    RowWork(stage: .elsewhere) => ('on ${work.hostName}', ws.textMuted),
+    RowWork(stage: .archived) => ('Archived', ws.textMuted),
+    RowWork(stage: .deleted) => ('Deleted', ws.textMuted),
+    RowWork(stage: .unknown) => ('', ws.textMuted),
+    _ when agents.newsOf(work) == .completed => (
       RowNews.completed.word,
       ws.success,
     ),
@@ -61,55 +57,42 @@ bool assignsRows(BridgeAutomationSetup setup) =>
 }
 
 String _tip(RowWork work) => switch (work) {
-  RowWork(stage: RowStage.refused, :final start?) => start.refused!,
-  RowWork(stage: RowStage.starting, start: null) =>
+  RowWork(stage: .refused, :final start?) => start.refused!,
+  RowWork(stage: .starting, start: null) =>
     '${work.hostName} has taken it. The agent is about to begin.',
-  RowWork(stage: RowStage.starting) =>
+  RowWork(stage: .starting) =>
     '${work.hostName} has not answered yet. Nothing is written until it does.',
-  RowWork(stage: RowStage.waiting) =>
+  RowWork(stage: .waiting) =>
     '${work.hostName} is not connected. The agent starts by itself once it '
         'answers, if the row still meets the conditions.',
-  RowWork(stage: RowStage.canceling) =>
+  RowWork(stage: .canceling) =>
     '${work.hostName} may have taken it already. Liquid stops it once it '
         'answers.',
-  RowWork(stage: RowStage.queued, :final ahead) =>
+  RowWork(stage: .queued, :final ahead) =>
     '$ahead ${ahead == 1 ? 'message' : 'messages'} before it',
-  RowWork(stage: RowStage.offline) =>
+  RowWork(stage: .offline) =>
     '${work.hostName} is not connected. The state returns with it.',
-  RowWork(stage: RowStage.elsewhere) =>
+  RowWork(stage: .elsewhere) =>
     'This device is not linked to ${work.hostName}. Link it in Settings › '
         'Agent hosts.',
-  RowWork(stage: RowStage.deleted) =>
-    'This thread is no longer on ${work.hostName}.',
+  RowWork(stage: .deleted) => 'This thread is no longer on ${work.hostName}.',
   RowWork(:final listed?) =>
     'Open the thread “${titled(listed.thread.title)}” on ${work.hostName}',
   _ => 'Open the thread on ${work.hostName}',
 };
 
-class AgentCell extends StatelessWidget {
-  const AgentCell({
-    super.key,
-    required this.state,
-    required this.table,
-    required this.row,
-    required this.title,
-    required this.worker,
-    required this.fields,
-    required this.onRemove,
-    this.gap = EdgeInsets.zero,
-    this.empty = const SizedBox.shrink(),
-  });
-
-  final WorkspaceState state;
-  final String table;
-  final String row;
-  final String title;
-  final BridgeWorker? worker;
-  final List<BridgeField> fields;
-  final VoidCallback onRemove;
-  final EdgeInsets gap;
-  final Widget empty;
-
+class const AgentCell({
+  super.key,
+  required final WorkspaceState state,
+  required final String table,
+  required final String row,
+  required final String title,
+  required final BridgeWorker? worker,
+  required final List<BridgeField> fields,
+  required final VoidCallback onRemove,
+  final EdgeInsets gap = .zero,
+  final Widget empty = const SizedBox.shrink(),
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final agents = state.rowAgents;
@@ -126,13 +109,13 @@ class AgentCell extends StatelessWidget {
       };
     }
     return ListenableBuilder(
-      listenable: Listenable.merge([agents, state.localModel]),
+      listenable: .merge([agents, state.localModel]),
       builder: (context, _) {
         final work = agents.follow(table, row, worker, title);
         if (work == null) return _unassigned(context);
         return Padding(
           padding: gap,
-          child: work.stage == RowStage.asks
+          child: work.stage == .asks
               ? _start(context, work.start!)
               : _button(context, agents, work),
         );
@@ -156,7 +139,7 @@ class AgentCell extends StatelessWidget {
   }
 
   Widget _start(BuildContext context, BridgeStart start) => Row(
-    mainAxisSize: MainAxisSize.min,
+    mainAxisSize: .min,
     spacing: WsMetrics.space2,
     children: [
       Flexible(
@@ -175,7 +158,7 @@ class AgentCell extends StatelessWidget {
 
   Widget _button(BuildContext context, RowAgents agents, RowWork work) =>
       Ticking(
-        active: work.stage == RowStage.working,
+        active: work.stage == .working,
         builder: (context) {
           final (label, color) = rowWorkLabel(context, agents, work);
           return Tooltip(
@@ -189,13 +172,13 @@ class AgentCell extends StatelessWidget {
               child: CallbackShortcuts(
                 bindings: {
                   for (final key in const [
-                    SingleActivator(LogicalKeyboardKey.f10, shift: true),
-                    SingleActivator(LogicalKeyboardKey.contextMenu),
+                    SingleActivator(.f10, shift: true),
+                    SingleActivator(.contextMenu),
                   ])
                     key: () => _menu(context, agents, work, _under(context)),
                 },
                 child: InkWell(
-                  borderRadius: BorderRadius.circular(WsMetrics.radius),
+                  borderRadius: .circular(WsMetrics.radius),
                   onTap: () => openRowWork(agents, work, () {
                     _menu(context, agents, work, _under(context));
                   }),
@@ -211,7 +194,7 @@ class AgentCell extends StatelessWidget {
 
   static Offset _under(BuildContext context) {
     final box = context.findRenderObject()! as RenderBox;
-    return box.localToGlobal(box.size.bottomLeft(Offset.zero));
+    return box.localToGlobal(box.size.bottomLeft(.zero));
   }
 
   void _menu(BuildContext context, RowAgents agents, RowWork work, Offset at) =>
@@ -224,27 +207,17 @@ class AgentCell extends StatelessWidget {
           return [
             if (work.worker case final worker?)
               entry('Open thread', () => unawaited(agents.openWorker(worker))),
-            if (work case RowWork(stage: RowStage.refused, :final start?))
+            if (work case RowWork(stage: .refused, :final start?))
               entry('Try again', () => agents.retry(start)),
-            if (work case RowWork(
-              stage: RowStage.starting || RowStage.waiting,
-              :final start?,
-            ))
+            if (work case RowWork(stage: .starting || .waiting, :final start?))
               entry('Cancel start', () => unawaited(agents.cancel(start))),
-            if (work case RowWork(stage: RowStage.queued, :final worker?))
+            if (work case RowWork(stage: .queued, :final worker?))
               entry('Remove from queue', () => unawaited(agents.stop(worker))),
             if (work
-                case RowWork(
-                  stage: RowStage.working,
-                  :final worker?,
-                  :final listed?,
-                )
+                case RowWork(stage: .working, :final worker?, :final listed?)
                 when listed.thread.running)
               entry('Stop', () => unawaited(agents.stop(worker))),
-            if (work case RowWork(
-              stage: RowStage.refused || RowStage.canceling,
-              :final start?,
-            ))
+            if (work case RowWork(stage: .refused || .canceling, :final start?))
               entry('Dismiss', () => agents.dismiss(start)),
             if (work.worker != null) entry('Remove from row', onRemove),
           ];
@@ -262,7 +235,7 @@ class AgentCell extends StatelessWidget {
     return SizedBox(
       height: 22,
       child: Row(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: .min,
         spacing: WsMetrics.space2,
         children: [
           agent == null
@@ -275,7 +248,7 @@ class AgentCell extends StatelessWidget {
                 label,
                 style: TextStyle(
                   color: color,
-                  fontFeatures: const [FontFeature.tabularFigures()],
+                  fontFeatures: const [.tabularFigures()],
                 ),
               ),
             ),
@@ -298,29 +271,28 @@ void openRowAgent(WorkspaceState state, String table, BridgeRow row) {
   if (work != null) openRowWork(agents!, work, () {});
 }
 
-class RowButton extends StatelessWidget {
-  const RowButton({
-    super.key,
-    required this.state,
-    required this.table,
-    required this.row,
-    required this.field,
-    this.gap = EdgeInsets.zero,
-  });
+bool heldByAgent(
+  WorkspaceState state,
+  String table,
+  BridgeRow row,
+  BridgeField field,
+) =>
+    state.automations.value.any(
+      (automation) =>
+          automation.setup.trigger?.kind == .clicked &&
+          automation.setup.trigger?.field == field.id &&
+          assignsRows(automation.setup),
+    ) &&
+    (state.rowAgents?.of(table, row.id, workerOn(row))?.busy ?? false);
 
-  final WorkspaceState state;
-  final String table;
-  final BridgeRow row;
-  final BridgeField field;
-  final EdgeInsets gap;
-
-  bool get _assigns => state.automations.value.any(
-    (automation) =>
-        automation.setup.trigger?.kind == BridgeTriggerKind.clicked &&
-        automation.setup.trigger?.field == field.id &&
-        assignsRows(automation.setup),
-  );
-
+class const RowButton({
+  super.key,
+  required final WorkspaceState state,
+  required final String table,
+  required final BridgeRow row,
+  required final BridgeField field,
+  final EdgeInsets gap = .zero,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final button = Padding(
@@ -333,9 +305,8 @@ class RowButton extends StatelessWidget {
     final agents = state.rowAgents;
     if (agents == null) return button;
     return ListenableBuilder(
-      listenable: Listenable.merge([agents, state.automations]),
-      builder: (context, _) =>
-          _assigns && (agents.of(table, row.id, workerOn(row))?.busy ?? false)
+      listenable: .merge([agents, state.automations]),
+      builder: (context, _) => heldByAgent(state, table, row, field)
           ? const SizedBox.shrink()
           : button,
     );

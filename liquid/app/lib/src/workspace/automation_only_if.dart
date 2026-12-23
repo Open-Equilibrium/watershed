@@ -43,9 +43,9 @@ extension _OnlyIfEditing on _AutomationEditorState {
   Widget _onlyIfLines(int index, BridgeStep step) {
     final of = step.onlyIf.length;
     return Padding(
-      padding: const EdgeInsets.only(left: _Line.keywordWidth),
+      padding: const .only(left: _Line.keywordWidth),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         spacing: WsMetrics.space2,
         children: [
           for (final (at, condition) in step.onlyIf.indexed)

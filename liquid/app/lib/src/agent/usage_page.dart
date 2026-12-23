@@ -45,17 +45,16 @@ const _metricKeys = {
   UsageMetric.limits: LogicalKeyboardKey.keyL,
 };
 
-class UsagePage extends StatefulWidget {
-  const UsagePage({super.key, required this.state, required this.onClose});
-
-  final SessionState state;
-  final VoidCallback onClose;
-
+class const UsagePage({
+  super.key,
+  required final SessionState state,
+  required final VoidCallback onClose,
+}) extends StatefulWidget {
   @override
   State<UsagePage> createState() => _UsagePageState();
 }
 
-class _UsagePageState extends State<UsagePage> with Listening {
+class _UsagePageState() extends State<UsagePage> with Listening {
   final _focus = FocusNode(debugLabel: 'usage page');
   late final _data = UsageData(widget.state);
   late final _credits = CreditUses.of(widget.state);
@@ -67,7 +66,7 @@ class _UsagePageState extends State<UsagePage> with Listening {
 
   UsagePagePreferences get _preferences => usagePreferences.value;
 
-  bool get _onLimits => _preferences.metric == UsageMetric.limits;
+  bool get _onLimits => _preferences.metric == .limits;
 
   List<String?> get _hosts => [
     for (final host in _data.hosts)
@@ -152,11 +151,11 @@ class _UsagePageState extends State<UsagePage> with Listening {
   }
 
   KeyEventResult _key(FocusNode node, KeyEvent event) {
-    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    if (event is! KeyDownEvent) return .ignored;
     for (final MapEntry(:key, :value) in _metricKeys.entries) {
       if (event.logicalKey == value) {
         _change(metric: key);
-        return KeyEventResult.handled;
+        return .handled;
       }
     }
     final keyboard = HardwareKeyboard.instance;
@@ -164,11 +163,11 @@ class _UsagePageState extends State<UsagePage> with Listening {
       for (final MapEntry(:key, :value) in _windowKeys.entries) {
         if (event.logicalKey == value) {
           _change(days: key);
-          return KeyEventResult.handled;
+          return .handled;
         }
       }
     }
-    return KeyEventResult.ignored;
+    return .ignored;
   }
 
   @override
@@ -178,11 +177,7 @@ class _UsagePageState extends State<UsagePage> with Listening {
     child: ColoredBox(
       color: context.ws.card,
       child: ListenableBuilder(
-        listenable: Listenable.merge([
-          _data,
-          _credits,
-          widget.state.hostProblems,
-        ]),
+        listenable: .merge([_data, _credits, widget.state.hostProblems]),
         builder: _page,
       ),
     ),
@@ -203,11 +198,11 @@ class _UsagePageState extends State<UsagePage> with Listening {
         ? _data.loadingLimits
         : hosts.any((host) => _data.loading(host, days));
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         Container(
           height: 38,
-          padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space4),
+          padding: const .symmetric(horizontal: WsMetrics.space4),
           decoration: ruledBox(ws),
           child: Row(
             spacing: WsMetrics.space2,
@@ -233,7 +228,7 @@ class _UsagePageState extends State<UsagePage> with Listening {
                             : '${formatDayShort(period.sinceDay)} to '
                                   '${formatDayShort(period.untilDay)}',
                         maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                        overflow: .ellipsis,
                         style: smallStyle(ws.textMuted),
                       ),
               ),
@@ -252,16 +247,16 @@ class _UsagePageState extends State<UsagePage> with Listening {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.all(WsMetrics.space4),
+          padding: const .all(WsMetrics.space4),
           child: Wrap(
             spacing: WsMetrics.space2,
             runSpacing: WsMetrics.space2,
             children: [
               Segments<UsageMetric>(
                 options: const [
-                  (UsageMetric.cost, 'Cost'),
-                  (UsageMetric.tokens, 'Tokens'),
-                  (UsageMetric.limits, 'Limits'),
+                  (.cost, 'Cost'),
+                  (.tokens, 'Tokens'),
+                  (.limits, 'Limits'),
                 ],
                 selected: _preferences.metric,
                 onSelect: (metric) => _change(metric: metric),
@@ -317,7 +312,7 @@ class _UsagePageState extends State<UsagePage> with Listening {
       ];
       if (limits.isEmpty) {
         return _data.limitsAnswered(hosts)
-            ? PageNotice(failures.join('\n'), align: TextAlign.center)
+            ? PageNotice(failures.join('\n'), align: .center)
             : const PageNotice('Loading…');
       }
       return UsageLimitsView(
@@ -339,7 +334,7 @@ class _UsagePageState extends State<UsagePage> with Listening {
           for (final host in hosts)
             named(host, 'Could not read usage. ${_data.error(host, days)}'),
         ].join('\n'),
-        align: TextAlign.center,
+        align: .center,
       );
     }
     final summaries = _data.summaries(hosts, days);
@@ -441,7 +436,7 @@ class _UsagePageState extends State<UsagePage> with Listening {
     final failed =
         !_onLimits && selected.any((host) => _data.error(host, days) != null);
     return Row(
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: .min,
       spacing: WsMetrics.space1,
       children: [
         Flexible(
@@ -472,11 +467,11 @@ class _UsagePageState extends State<UsagePage> with Listening {
   ) {
     final selected = _hosts.toSet();
     String status(String? host) => switch (_data.scan(host, days)) {
-      UsageScan.unavailable => 'Unavailable',
-      UsageScan.scanning => 'Scanning…',
-      UsageScan.refreshing => 'Refreshing…',
-      UsageScan.updating => _updating(host, days),
-      UsageScan.ready => 'Ready',
+      .unavailable => 'Unavailable',
+      .scanning => 'Scanning…',
+      .refreshing => 'Refreshing…',
+      .updating => _updating(host, days),
+      .ready => 'Ready',
     };
     final problems = [
       if (!_onLimits)
@@ -505,7 +500,7 @@ class _UsagePageState extends State<UsagePage> with Listening {
           },
         ),
       if (!_onLimits &&
-          selected.any((host) => _data.scan(host, days) == UsageScan.scanning))
+          selected.any((host) => _data.scan(host, days) == .scanning))
         const MenuHeading(
           'Totals are partial while selected agent hosts scan.',
         ),

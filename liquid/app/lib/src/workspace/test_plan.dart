@@ -12,16 +12,13 @@ String skippedSteps(int count) =>
 
 String testTitle(String row) => 'Test with “${titled(row)}”?';
 
-class TestPlanSteps extends StatelessWidget {
-  const TestPlanSteps(this.plan, {super.key});
-
-  final BridgeTestPlan plan;
-
+class const TestPlanSteps(final BridgeTestPlan plan, {super.key})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       spacing: WsMetrics.space2,
       children: [
         if (plan.failure case final failure?)
@@ -29,7 +26,7 @@ class TestPlanSteps extends StatelessWidget {
         for (final (index, step) in plan.steps.indexed)
           if (plan.failure == null || step.skipped != null)
             Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: .start,
               spacing: WsMetrics.space3,
               children: [
                 SizedBox(

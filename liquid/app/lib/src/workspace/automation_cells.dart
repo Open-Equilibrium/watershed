@@ -11,76 +11,65 @@ const _settable = {
 };
 
 List<_Test> _tests(BridgeFieldKind kind) => switch (kind) {
-  BridgeFieldKind.text => const [
-    ('is', BridgeMatch.is_, null),
-    ('is not', BridgeMatch.isNot, null),
-    ('contains', BridgeMatch.contains, null),
-    ('is empty', BridgeMatch.empty, null),
-    ('is not empty', BridgeMatch.notEmpty, null),
+  .text => const [
+    ('is', .is_, null),
+    ('is not', .isNot, null),
+    ('contains', .contains, null),
+    ('is empty', .empty, null),
+    ('is not empty', .notEmpty, null),
   ],
-  BridgeFieldKind.number => const [
-    ('is', BridgeMatch.is_, null),
-    ('is not', BridgeMatch.isNot, null),
-    ('is more than', BridgeMatch.above, null),
-    ('is less than', BridgeMatch.below, null),
-    ('is empty', BridgeMatch.empty, null),
-    ('is not empty', BridgeMatch.notEmpty, null),
+  .number => const [
+    ('is', .is_, null),
+    ('is not', .isNot, null),
+    ('is more than', .above, null),
+    ('is less than', .below, null),
+    ('is empty', .empty, null),
+    ('is not empty', .notEmpty, null),
   ],
-  BridgeFieldKind.date => const [
-    ('is', BridgeMatch.is_, null),
-    ('is before', BridgeMatch.below, null),
-    ('is after', BridgeMatch.above, null),
-    ('is empty', BridgeMatch.empty, null),
-    ('is not empty', BridgeMatch.notEmpty, null),
+  .date => const [
+    ('is', .is_, null),
+    ('is before', .below, null),
+    ('is after', .above, null),
+    ('is empty', .empty, null),
+    ('is not empty', .notEmpty, null),
   ],
-  BridgeFieldKind.select => const [
-    ('is', BridgeMatch.is_, null),
-    ('is not', BridgeMatch.isNot, null),
-    ('is empty', BridgeMatch.empty, null),
-    ('is not empty', BridgeMatch.notEmpty, null),
+  .select => const [
+    ('is', .is_, null),
+    ('is not', .isNot, null),
+    ('is empty', .empty, null),
+    ('is not empty', .notEmpty, null),
   ],
-  BridgeFieldKind.checkbox => const [
-    ('is checked', BridgeMatch.is_, true),
-    ('is not checked', BridgeMatch.is_, false),
+  .checkbox => const [
+    ('is checked', .is_, true),
+    ('is not checked', .is_, false),
   ],
-  _ => const [
-    ('is empty', BridgeMatch.empty, null),
-    ('is not empty', BridgeMatch.notEmpty, null),
-  ],
+  _ => const [('is empty', .empty, null), ('is not empty', .notEmpty, null)],
 };
 
 BridgeCell? _firstValue(BridgeField field) => switch (field.kind) {
-  BridgeFieldKind.number => numberValue(0),
-  BridgeFieldKind.date => textValue(
-    BridgeCellKind.date,
-    storedDays.format(DateTime.now()),
-  ),
-  BridgeFieldKind.select => switch (field.options.firstOrNull) {
-    final option? => textValue(BridgeCellKind.select, option.id),
+  .number => numberValue(0),
+  .date => textValue(.date, storedDays.format(.now())),
+  .select => switch (field.options.firstOrNull) {
+    final option? => textValue(.select, option.id),
     null => null,
   },
-  _ => textValue(BridgeCellKind.text, ''),
+  _ => textValue(.text, ''),
 };
 
-BridgeFilter _firstCondition(BridgeField field) =>
-    field.kind == BridgeFieldKind.checkbox
-    ? BridgeFilter(
-        field: field.id,
-        matches: BridgeMatch.is_,
-        value: checkedValue(true),
-      )
-    : BridgeFilter(field: field.id, matches: BridgeMatch.notEmpty);
+BridgeFilter _firstCondition(BridgeField field) => field.kind == .checkbox
+    ? BridgeFilter(field: field.id, matches: .is_, value: checkedValue(true))
+    : BridgeFilter(field: field.id, matches: .notEmpty);
 
 bool _needsValue(BridgeMatch match) => switch (match) {
-  BridgeMatch.empty || BridgeMatch.notEmpty || BridgeMatch.between => false,
+  .empty || .notEmpty || .between => false,
   _ => true,
 };
 
 bool _conditionable(BridgeField field) =>
-    field.kind != BridgeFieldKind.button && field.kind != BridgeFieldKind.agent;
+    field.kind != .button && field.kind != .agent;
 
 bool _copyable(BridgeFieldKind kind) =>
-    kind != BridgeFieldKind.select && _settable.contains(kind);
+    kind != .select && _settable.contains(kind);
 
 Iterable<BridgeField> _copyableOf(BridgeDatabase? target) =>
     target?.fields.where((field) => _copyable(field.kind)) ?? const [];
@@ -89,15 +78,15 @@ BridgeStepCell _firstCell(BridgeField field) =>
     BridgeStepCell(field: field.id, value: _firstValue(field) ?? emptyValue);
 
 BridgeField? _comparable(BridgeField? field, BridgeComputed? last) =>
-    field == null || field.kind != BridgeFieldKind.formula
+    field == null || field.kind != .formula
     ? field
     : BridgeField(
         id: field.id,
         name: field.name,
         kind: switch (last?.kind) {
-          BridgeValueKind.text => BridgeFieldKind.text,
-          BridgeValueKind.bool => BridgeFieldKind.checkbox,
-          _ => BridgeFieldKind.number,
+          .text => .text,
+          .bool => .checkbox,
+          _ => .number,
         },
         options: const [],
         formula: field.formula,
@@ -114,10 +103,7 @@ String shownMessage(String stored, BridgeDatabase? database) =>
 String storedMessage(String shown, BridgeDatabase? database) =>
     shown.replaceAllMapped(_braced, (match) {
       final field = database?.fields
-          .where(
-            (known) =>
-                known.name == match[1] && known.kind != BridgeFieldKind.button,
-          )
+          .where((known) => known.name == match[1] && known.kind != .button)
           .firstOrNull;
       return field == null ? match[0]! : '{${field.id}}';
     });

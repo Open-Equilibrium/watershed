@@ -8,14 +8,13 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'host_settings_pane.dart';
 
-class ToolApprovalsSection extends HostPane {
-  const ToolApprovalsSection({super.key, required super.host});
-
+class const ToolApprovalsSection({super.key, required super.host})
+    extends HostPane {
   @override
   State<ToolApprovalsSection> createState() => _ToolApprovalsSectionState();
 }
 
-class _ToolApprovalsSectionState extends HostPaneState<ToolApprovalsSection> {
+class _ToolApprovalsSectionState() extends HostPaneState<ToolApprovalsSection> {
   List<BridgeToolApproval> _approvals = const [];
   String? _problem;
   var _revoking = false;
@@ -56,7 +55,7 @@ class _ToolApprovalsSectionState extends HostPaneState<ToolApprovalsSection> {
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         if (_approvals.isNotEmpty)
           Theme(
@@ -80,12 +79,12 @@ class _ToolApprovalsSectionState extends HostPaneState<ToolApprovalsSection> {
               collapsedIconColor: ws.textMuted,
               shape: const Border(),
               collapsedShape: const Border(),
-              tilePadding: EdgeInsets.zero,
-              childrenPadding: EdgeInsets.zero,
+              tilePadding: .zero,
+              childrenPadding: .zero,
               children: [
                 for (final approval in _approvals) _row(approval),
                 Align(
-                  alignment: AlignmentDirectional.centerEnd,
+                  alignment: .centerEnd,
                   child: SecondaryButton(
                     label: 'Reset all',
                     onPressed: _revoking

@@ -117,13 +117,13 @@ class SeamLights({
   }
 }
 
-abstract interface class SeamPlace {
+abstract interface class SeamPlace() {
   SeamChange get change;
   RenderBox? get box;
   void light(SeamRun run);
 }
 
-class SeamRun extends ChangeNotifier implements ValueListenable<double> {
+class SeamRun() extends ChangeNotifier implements ValueListenable<double> {
   late final _ticker = Ticker(_tick);
   VoidCallback? _ended;
   var _value = 0.0;

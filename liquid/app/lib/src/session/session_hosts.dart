@@ -10,10 +10,7 @@ typedef GitScope = ({
   GitBackend? own,
 });
 
-class GitPages {
-  GitPages(this._state);
-
-  final SessionState _state;
+class GitPages(final SessionState _state) {
   final _opened = <(String?, String), (HostBackend, GitBackend)>{};
   var _fresh = true;
 
@@ -27,7 +24,7 @@ class GitPages {
     if (scope.own case final own? when own.open) return own;
     final at = root ?? scope.project ?? scope.projects.first;
     final host = _state._agents.at(scope.address, scope.environment);
-    if (host == null) return GitBackend.unanswered();
+    if (host == null) return .unanswered();
     final key = (scope.address, at);
     if (_opened[key] case (final from, final git) when identical(from, host)) {
       return git;
@@ -205,7 +202,7 @@ extension SessionHosts on SessionState {
         final starred = await view.favorites();
         draft.providers.value = listed;
         draft.favorites.value = starred;
-        draft.model.value ??= modelToStart(listed);
+        draft.model.value ??= startModel(listed);
         await _standIn(draft, view);
       }
       final git = draft.git.value;
@@ -216,7 +213,7 @@ extension SessionHosts on SessionState {
         draft.base.value = await defaultRef(git.backend);
       }
     } on Object catch (error) {
-      notify(NoticeLevel.error, 'Could not read the threads: $error');
+      notify(.error, 'Could not read the threads: $error');
     }
   }
 
@@ -280,6 +277,9 @@ extension SessionHosts on SessionState {
       environment: environment,
       threads: threads,
     );
+    panelMemory.retain(environment, {
+      for (final listed in threads) listed.thread.id,
+    }, address: address);
   }
 
   Future<List<HostThread>> _listSessions(
@@ -444,6 +444,14 @@ extension SessionHosts on SessionState {
   Future<void> removeHost(String? address) async {
     if (!thread.draft && thread.address == address) newSession();
     _agents.close(address);
+    for (final environment in {
+      ?_agents.lastEnvironmentOf(address),
+      ...panelMemory.environmentsAt(address),
+    }) {
+      if (_agents.inEnvironment(environment) == null) {
+        panelMemory.forget(environment);
+      }
+    }
     _threadLists.remove(address);
     _setProblem(address, null);
     unawaited(sidebar.forgetHost(address, hostAddresses));
@@ -489,7 +497,7 @@ extension SessionHosts on SessionState {
     final root = thread.startRoot.value;
     final host = thread.viewHost;
     thread._setGit(
-      root == null || host == null ? GitBackend.unanswered() : host.git(root),
+      root == null || host == null ? .unanswered() : host.git(root),
     );
   }
 

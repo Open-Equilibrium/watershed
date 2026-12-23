@@ -16,13 +16,13 @@ extension _TableBlockTitle on _TableBlockState {
 
   Future<({bool isLast, List<BridgeDependent> dependents})> _lastView() async {
     final shown = await _state.read(
-      query(BridgeQueryKind.tableViews, block: _block, limit: 2),
+      query(.tableViews, block: _block, limit: 2),
     );
     if (shown.count > 1) {
       return (isLast: false, dependents: const <BridgeDependent>[]);
     }
     final dependents = await _state.read(
-      query(BridgeQueryKind.tableDependents, block: _block),
+      query(.tableDependents, block: _block),
     );
     return (isLast: true, dependents: dependents.dependents);
   }
@@ -46,13 +46,9 @@ extension _TableBlockTitle on _TableBlockState {
     if (!mounted || chosen == null) return;
     unawaited(
       _write(
-        chosen == LastView.table
-            ? mutation(BridgeMutationKind.deleteTable, block: _block)
-            : mutation(
-                BridgeMutationKind.removeView,
-                page: _page,
-                view: widget.view.id,
-              ),
+        chosen == .table
+            ? mutation(.deleteTable, block: _block)
+            : mutation(.removeView, page: _page, view: widget.view.id),
       ),
     );
   }
@@ -83,7 +79,7 @@ extension _TableBlockTitle on _TableBlockState {
     unawaited(
       _write(
         mutation(
-          BridgeMutationKind.duplicateTable,
+          .duplicateTable,
           page: _page,
           after: widget.view.id,
           block: _block,
@@ -100,7 +96,7 @@ extension _TableBlockTitle on _TableBlockState {
     unawaited(
       _write(
         mutation(
-          BridgeMutationKind.setViewTable,
+          .setViewTable,
           page: _page,
           view: widget.view.id,
           block: table.id,
@@ -134,7 +130,7 @@ extension _TableBlockTitle on _TableBlockState {
     try {
       await _table.write(
         mutation(
-          BridgeMutationKind.addTableView,
+          .addTableView,
           page: _page,
           after: widget.view.id,
           block: copied.table,
@@ -142,9 +138,7 @@ extension _TableBlockTitle on _TableBlockState {
           tabs: copied.tabs,
         ),
       );
-      await _table.write(
-        mutation(BridgeMutationKind.deleteTable, block: _block),
-      );
+      await _table.write(mutation(.deleteTable, block: _block));
     } on Object {
       return;
     }
@@ -158,14 +152,14 @@ extension _TableBlockTitle on _TableBlockState {
       }
       final ws = context.ws;
       return Padding(
-        padding: const EdgeInsets.only(top: WsMetrics.space2),
+        padding: const .only(top: WsMetrics.space2),
         child: Align(
-          alignment: Alignment.centerLeft,
+          alignment: .centerLeft,
           child: FloatingPanel(
-            constraints: const BoxConstraints.tightFor(height: 30),
-            padding: const EdgeInsets.only(left: WsMetrics.space3),
+            constraints: const .tightFor(height: 30),
+            padding: const .only(left: WsMetrics.space3),
             child: Row(
-              mainAxisSize: MainAxisSize.min,
+              mainAxisSize: .min,
               children: [
                 Text('Pasted as a copy', style: compactStyle(ws.textMuted)),
                 const SizedBox(width: WsMetrics.space2),
@@ -222,7 +216,7 @@ extension _TableBlockTitle on _TableBlockState {
               ConstrainedBox(
                 constraints: BoxConstraints(maxWidth: width * 0.75),
                 child: Row(
-                  mainAxisSize: MainAxisSize.min,
+                  mainAxisSize: .min,
                   spacing: WsMetrics.space3,
                   children: [
                     ValueListenableBuilder(
@@ -234,7 +228,7 @@ extension _TableBlockTitle on _TableBlockState {
                           ? const ProtectedMark()
                           : const SizedBox.shrink(),
                     ),
-                    if (_tab.layout == BridgeLayout.calendar) _spanControl(),
+                    if (_tab.layout == .calendar) _spanControl(),
                     Flexible(
                       child: _modelLine(
                         database,

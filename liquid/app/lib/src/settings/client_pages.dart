@@ -28,7 +28,7 @@ SettingRow _choice<T>(
     selected: value,
     onSelect: onChanged,
   );
-  return SettingRow.text(
+  return .text(
     text,
     reset: value == defaultValue
         ? null
@@ -41,12 +41,11 @@ SettingRow _choice<T>(
   );
 }
 
-class ChatPane extends StatelessWidget {
-  const ChatPane({super.key, required this.settings, this.state});
-
-  final ChatSettingsController settings;
-  final SessionState? state;
-
+class const ChatPane({
+  super.key,
+  required final ChatSettingsController settings,
+  final SessionState? state,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: settings,
@@ -69,7 +68,7 @@ class ChatPane extends StatelessWidget {
                       ),
                     ),
               below: ListenableBuilder(
-                listenable: Listenable.merge([
+                listenable: .merge([
                   threads.thread.providers,
                   threads.thread.favorites,
                 ]),
@@ -130,6 +129,20 @@ class ChatPane extends StatelessWidget {
             defaultValue: false,
             onChanged: (on) =>
                 settings.change(chat.copyWith(openAtLastMessage: on)),
+          ),
+          const SettingsSectionTitle('Subagents and side chats'),
+          _choice(
+            sideThreadsText,
+            value: chat.sideThreads,
+            defaultValue: SideThreadPlace.panel,
+            resetLabel: 'Reset where subagents and side chats open to default',
+            options: const [
+              (SideThreadPlace.panel, 'Side panel'),
+              (SideThreadPlace.main, 'Main view'),
+            ],
+            onChanged: (place) =>
+                settings.change(chat.copyWith(sideThreads: place)),
+            inline: true,
           ),
           const SettingsSectionTitle('Activity'),
           _choice(
@@ -192,16 +205,15 @@ class ChatPane extends StatelessWidget {
   );
 }
 
-class NotificationsSection extends StatefulWidget {
-  const NotificationsSection({super.key, required this.settings});
-
-  final NotificationSettingsController settings;
-
+class const NotificationsSection({
+  super.key,
+  required final NotificationSettingsController settings,
+}) extends StatefulWidget {
   @override
   State<NotificationsSection> createState() => _NotificationsSectionState();
 }
 
-class _NotificationsSectionState extends State<NotificationsSection> {
+class _NotificationsSectionState() extends State<NotificationsSection> {
   String? _refusal;
   var _asking = false;
 
@@ -220,7 +232,7 @@ class _NotificationsSectionState extends State<NotificationsSection> {
     builder: (context, _) {
       final settings = widget.settings.value;
       return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         children: [
           const SettingsSectionTitle('Notifications'),
           _choice(
@@ -253,11 +265,10 @@ class _NotificationsSectionState extends State<NotificationsSection> {
   );
 }
 
-class DiffsPane extends StatelessWidget {
-  const DiffsPane({super.key, required this.settings});
-
-  final DiffSettingsController settings;
-
+class const DiffsPane({
+  super.key,
+  required final DiffSettingsController settings,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: settings,
@@ -350,6 +361,10 @@ const openAtLastMessageText = SettingText(
   'Open threads at your last message',
   'Show your last message at the top with the reply below it, instead of jumping to the end.',
 );
+const sideThreadsText = SettingText(
+  'Open subagents and side chats in',
+  'Where a click opens a subagent or a side chat. ⌘-click or middle-click opens it in the other place instead.',
+);
 const confirmArchiveText = SettingText(
   'Archive confirmation',
   'Ask before archiving a thread.',
@@ -365,7 +380,7 @@ const confirmTerminalCloseText = SettingText(
 
 const autoShowFloatingPreviewText = SettingText(
   'Auto-show floating preview',
-  'Show the floating preview when an agent opens a browser unless the agent says otherwise.',
+  'Show the floating preview when an agent opens a browser unless the agent says otherwise, and when you close the right panel.',
 );
 
 const chatTexts = [
@@ -374,6 +389,7 @@ const chatTexts = [
   resizeImagesText,
   followUpBehaviorText,
   openAtLastMessageText,
+  sideThreadsText,
   toolCallsInChatText,
   confirmArchiveText,
   confirmDeleteText,

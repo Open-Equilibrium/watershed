@@ -25,7 +25,7 @@ class const ModelOffer({
   State<ModelOffer> createState() => _ModelOfferState();
 }
 
-class _ModelOfferState extends State<ModelOffer> {
+class _ModelOfferState() extends State<ModelOffer> {
   static const _look = Duration(milliseconds: 500);
 
   late final _offers = widget.state.localModel.offers;
@@ -59,10 +59,10 @@ class _ModelOfferState extends State<ModelOffer> {
     final box = context.findRenderObject();
     if (box is! RenderBox || !box.hasSize || box.size.isEmpty) return false;
     final window = Offset.zero & MediaQuery.sizeOf(context);
-    final at = box.localToGlobal(Offset.zero) & box.size;
+    final at = box.localToGlobal(.zero) & box.size;
     final scroll = Scrollable.maybeOf(context)?.context.findRenderObject();
     final view = scroll is RenderBox && scroll.hasSize
-        ? window.intersect(scroll.localToGlobal(Offset.zero) & scroll.size)
+        ? window.intersect(scroll.localToGlobal(.zero) & scroll.size)
         : window;
     return view.contains(at.topLeft) && view.contains(at.bottomLeft);
   }

@@ -15,21 +15,19 @@ Future<void> loadNotebookHtml(
   WebViewController controller,
   String document,
 ) async {
-  await controller.setJavaScriptMode(JavaScriptMode.disabled);
+  await controller.setJavaScriptMode(.disabled);
   await controller.loadHtmlString(document);
 }
 
-class _NotebookHtmlView extends StatefulWidget {
-  const _NotebookHtmlView({required this.document, required this.label});
-
-  final String document;
-  final String label;
-
+class const _NotebookHtmlView({
+  required final String document,
+  required final String label,
+}) extends StatefulWidget {
   @override
   State<_NotebookHtmlView> createState() => _NotebookHtmlViewState();
 }
 
-class _NotebookHtmlViewState extends State<_NotebookHtmlView> {
+class _NotebookHtmlViewState() extends State<_NotebookHtmlView> {
   var _loaded = false;
   var _height = _minHeight;
   final _controller = WebViewController();

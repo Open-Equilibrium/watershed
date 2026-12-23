@@ -3,10 +3,10 @@ import 'dart:io';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/agent/sidebar.dart';
+import 'package:liquid/src/agent/thread_card.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/session.dart';
@@ -24,10 +24,8 @@ const _scratch = '/Users/ann/.meta-harness/t3/scratch';
 
 const _webProject = BridgeHostProject(root: '/work/web', title: 'web');
 
-class _Disk extends SettingsFile {
-  _Disk(this.saved) : super(File('unused'));
-
-  Map<String, Object?>? saved;
+class _Disk(var Map<String, Object?>? saved) extends SettingsFile {
+  this : super(File('unused'));
 
   @override
   Future<Map<String, Object?>?> load() async => saved;
@@ -95,6 +93,37 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets('a list of 300 threads builds only the rows in reach, scrolls '
+      'to the Settled row and finds only those in reach by search', (
+    tester,
+  ) async {
+    await showThreads(tester, [
+      for (var index = 100; index < 400; index++)
+        threadOf('t$index', title: 'Thread $index'),
+    ]);
+    final cards = find.byType(ThreadCard);
+    final last = find.text('Thread 399');
+    expect(cards.evaluate().length, inInclusiveRange(5, 40));
+    expect(last, findsNothing);
+
+    final settled = find.byKey(const Key('shelf-settled'));
+    final list = Scrollable.of(tester.element(cards.first)).position;
+    while (list.pixels < list.maxScrollExtent) {
+      list.jumpTo(list.maxScrollExtent);
+      await tester.pumpAndSettle();
+    }
+    expect(last, findsOneWidget);
+    expect(
+      tester.getTopLeft(settled).dy,
+      greaterThan(tester.getTopLeft(last).dy),
+    );
+    expect(cards.evaluate().length, lessThan(40));
+
+    await tester.enterText(find.byType(TextField).first, 'thread');
+    await tester.pumpAndSettle();
+    expect(cards.evaluate().length, inInclusiveRange(5, 40));
+  });
 
   testWidgets('the Pull requests and Issues rows show only while an agent '
       'host has a Git project outside GitHub; Usage and Workflows always', (
@@ -166,7 +195,7 @@ void main() {
     expect(calls.last, 'regenerateTitle one');
     await bench.openMenu('Ship it');
     expectOne(find.text('Regenerating…'));
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.sendKeyEvent(.escape);
     await tester.pumpAndSettle();
 
     for (final (title, branch) in [
@@ -176,9 +205,9 @@ void main() {
       await bench.choose(title, ['Copy other']);
       expectOne(find.text('Path'));
       expect(find.text('Branch'), branch);
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.sendKeyEvent(.escape);
       await tester.pumpAndSettle();
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.sendKeyEvent(.escape);
       await tester.pumpAndSettle();
     }
 
@@ -197,9 +226,9 @@ void main() {
       size: window,
       threads: [threadOf('thread-1', title: 'Fix login')],
     );
-    await bench.press(LogicalKeyboardKey.keyP, shift: true);
+    await bench.press(.keyP, shift: true);
     expect(bench.host.calls, contains('pin thread-1'));
-    await bench.press(LogicalKeyboardKey.keyS, shift: true);
+    await bench.press(.keyS, shift: true);
     expect(bench.host.calls, contains('settle thread-1'));
   });
 
@@ -235,7 +264,7 @@ void main() {
     );
     await tester.enterText(search, 'web');
     await tester.pump();
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(.enter);
     await tester.pumpAndSettle();
     expect(bench.host.calls, isEmpty);
 
@@ -269,7 +298,7 @@ void main() {
     await tap(tester, find.text('api'));
     Focus.of(tester.element(find.text('web'))).requestFocus();
     await tester.pump();
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(.enter);
     await tester.pumpAndSettle();
     expect(bench.host.calls, isNot(contains(startsWith('move '))));
     await tap(tester, find.text('Move thread'));
@@ -324,7 +353,7 @@ void main() {
       await tap(tester, find.widgetWithText(PrimaryButton, 'Snooze'));
       expect(tester.takeException(), isNull);
       final ms = int.parse(bench.host.calls.single.split(' ').last);
-      return DateTime.fromMillisecondsSinceEpoch(ms);
+      return .fromMillisecondsSinceEpoch(ms);
     }
 
     final amount = find.byKey(const Key('snooze amount'));
@@ -332,7 +361,7 @@ void main() {
     await tap(tester, find.byTooltip('Next month'));
     Focus.of(tester.element(find.text('15'))).requestFocus();
     await tester.pump();
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(.enter);
     await tester.pumpAndSettle();
     expect(bench.host.calls, isEmpty);
     expect((await until()).day, 15);
@@ -340,14 +369,14 @@ void main() {
     await custom();
     await tap(tester, find.text('Duration'));
     await tester.enterText(amount, '3');
-    final short = (await until()).difference(DateTime.now());
+    final short = (await until()).difference(.now());
     expect((short - const Duration(hours: 3)).inSeconds.abs(), lessThan(60));
 
     await custom();
     await tap(tester, find.text('Duration'));
     await tap(tester, find.text('Days'));
     await tester.enterText(amount, '1000000000000');
-    expect((await until()).isAfter(DateTime.now()), isTrue);
+    expect((await until()).isAfter(.now()), isTrue);
   });
 
   testWidgets('a card names its state in T3 Code\'s words, its branch and an '
@@ -358,35 +387,23 @@ void main() {
         'open',
         title: 'Fix login timeout',
         branch: 'fix/login-timeout',
-        state: BridgeThreadState.pendingApproval,
-        pullRequest: _pullRequest(
-          212,
-          BridgePullRequestState.open,
-          BridgeChecksState.passing,
-        ),
+        state: .pendingApproval,
+        pullRequest: _pullRequest(212, .open, .passing),
       ),
       threadOf(
         'draft',
         title: 'Add CSV export',
         branch: 'feat/csv-export',
-        state: BridgeThreadState.awaitingInput,
-        pullRequest: _pullRequest(
-          215,
-          BridgePullRequestState.draft,
-          BridgeChecksState.running,
-        ),
+        state: .awaitingInput,
+        pullRequest: _pullRequest(215, .draft, .running),
       ),
       threadOf(
         'merged',
         title: 'Why is the nightly slow',
         branch: 'perf/nightly',
         worktree: '/work/wt/nightly',
-        state: BridgeThreadState.completed,
-        pullRequest: _pullRequest(
-          48,
-          BridgePullRequestState.merged,
-          BridgeChecksState.none,
-        ),
+        state: .completed,
+        pullRequest: _pullRequest(48, .merged, .none),
       ),
       threadOf('plain', title: 'Plan the release notes'),
     ]);
@@ -404,8 +421,8 @@ void main() {
     expectNone(_onCard('merged', '48'));
     expectNone(_onCard('plain', '·'));
 
-    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-    await mouse.addPointer(location: Offset.zero);
+    final mouse = await tester.createGesture(kind: .mouse);
+    await mouse.addPointer(location: .zero);
     addTearDown(mouse.removePointer);
     for (final (title, lines) in [
       (
@@ -424,7 +441,7 @@ void main() {
       for (final line in lines) {
         expectOne(find.textContaining(line, findRichText: true));
       }
-      await mouse.moveTo(Offset.zero);
+      await mouse.moveTo(.zero);
       await tester.pumpAndSettle(const Duration(seconds: 2));
     }
   });
@@ -443,7 +460,7 @@ void main() {
         threadOf(
           title,
           running: true,
-          state: BridgeThreadState.working,
+          state: .working,
           placement: placementOf(working: true, workingSinceMs: since - ago),
         ),
     ], clock: () => now);
@@ -466,11 +483,7 @@ void main() {
     for (final others in [
       <BridgeThreadSummary>[],
       [
-        threadOf(
-          'two',
-          state: BridgeThreadState.working,
-          placement: placementOf(working: true),
-        ),
+        threadOf('two', state: .working, placement: placementOf(working: true)),
         threadOf(
           'three',
           placement: placementOf(snoozedUntilMs: 4102444800000),
@@ -531,7 +544,7 @@ void main() {
     attaching.complete();
     await tester.pumpAndSettle();
     await tester.enterText(field, 'Login fix');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.testTextInput.receiveAction(.done);
     await tester.pumpAndSettle();
     expect(bench.host.calls, contains('rename one Login fix'));
     await tester.pumpWidget(const SizedBox());

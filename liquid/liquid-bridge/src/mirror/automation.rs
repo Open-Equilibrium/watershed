@@ -25,7 +25,7 @@ mirrors! {
         name, trigger, conditions, steps, outside,
     }
     (last: LastRun) -> BridgeLastRun {
-        at, set, added, pages, notified, assigned, skipped, filled, unsure, stopped: None,
+        at, set, added, pages, notified, kept, assigned, skipped, filled, unsure, stopped: None,
     }
     (step: PlannedStep) -> BridgePlannedStep { what, skipped, waits }
     (plan: TestPlan) -> BridgeTestPlan { title, steps, failure: plan.failure.map(message) }
@@ -246,6 +246,7 @@ impl Mirror<BridgeStep> for Step {
             template: None,
             area: None,
             parent: None,
+            row: false,
             assign: None,
             only_if: Vec::new(),
             fill: None,
@@ -266,7 +267,9 @@ impl Mirror<BridgeStep> for Step {
                 area,
                 parent,
                 title,
+                row,
             } => BridgeStep {
+                row,
                 field: title.mirror(),
                 template: Some(template.mirror()),
                 area: Some(area.mirror()),
@@ -321,6 +324,7 @@ impl BridgeStep {
                 area: given(&self.area, "area")?,
                 parent: given(&self.parent, "parent")?,
                 title: given(&self.field, "title")?,
+                row: self.row,
             },
             BridgeStepKind::Notify => Step::Notify {
                 message: given(&self.message, "message")?,
