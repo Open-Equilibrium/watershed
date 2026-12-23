@@ -47,6 +47,7 @@ pub enum KeptKind {
     Run,
     Assigned,
     Armed,
+    Replica,
 }
 
 impl KeptKind {
@@ -56,6 +57,7 @@ impl KeptKind {
             Self::Run => "run",
             Self::Assigned => "assigned",
             Self::Armed => "armed",
+            Self::Replica => "replica",
         }
     }
 
@@ -70,6 +72,11 @@ impl KeptKind {
                 kinds: &[Self::Armed],
                 most: MAX_ARMED,
                 of: "Automations that start agents",
+            },
+            Self::Replica => Room {
+                kinds: &[Self::Replica],
+                most: 1,
+                of: "identities",
             },
         }
     }

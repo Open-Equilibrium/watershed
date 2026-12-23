@@ -321,6 +321,8 @@ impl<S: Store> Workspace<S> {
             automation: automation.id.clone(),
             state: MarkState::Waits {
                 computer: self.computer.clone(),
+                replica: self.replica()?,
+                here: false,
             },
             chances: Vec::new(),
             unsure: None,

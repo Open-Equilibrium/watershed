@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use serde::{Deserialize, Serialize};
 
@@ -39,6 +39,12 @@ pub struct OpenRow {
     pub table: BlockId,
     pub row: RowId,
     pub needs: Vec<FieldId>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RowsWaiting {
+    pub computer: String,
+    pub rows: usize,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -175,6 +181,60 @@ pub(crate) fn fill_at(automation: &Automation, at: usize) -> Option<&Fill> {
 impl<S: Store> Workspace<S> {
     pub fn set_computer(&mut self, name: &str) {
         name.clone_into(&mut self.computer);
+    }
+
+    pub(crate) fn known_replica(&mut self) -> Result<Option<String>, Error> {
+        if self.replica.is_none() {
+            self.replica = self.store.kept(KeptKind::Replica, "")?;
+        }
+        Ok(self.replica.clone())
+    }
+
+    pub(crate) fn replica(&mut self) -> Result<String, Error> {
+        if let Some(known) = self.known_replica()? {
+            return Ok(known);
+        }
+        let own = ActionId::new()?.to_string();
+        self.store.migrate(&[Write::Keep {
+            kind: KeptKind::Replica,
+            id: String::new(),
+            value: Some(own.clone()),
+        }])?;
+        self.replica = Some(own.clone());
+        Ok(own)
+    }
+
+    pub fn rows_waiting(&mut self, table: &BlockId) -> Result<Vec<RowsWaiting>, Error> {
+        let own = self.known_replica()?;
+        let mut found: BTreeMap<String, usize> = BTreeMap::new();
+        for row in &self.table_index(table)?.1.rows {
+            let marks = row.marks.values();
+            let computers: BTreeSet<&str> = marks
+                .filter_map(|mark| mark.waits_elsewhere(own.as_deref()))
+                .collect();
+            for computer in computers {
+                *found.entry(computer.to_owned()).or_default() += 1;
+            }
+        }
+        let waiting = found.into_iter();
+        Ok(waiting
+            .map(|(computer, rows)| RowsWaiting { computer, rows })
+            .collect())
+    }
+
+    pub(crate) fn tell_own_waits(&mut self, rows: &mut [crate::Row]) -> Result<(), Error> {
+        let waits = rows.iter_mut().flat_map(|row| &mut row.marks);
+        let mut waits = waits
+            .filter_map(|(_, mark)| match &mut mark.state {
+                MarkState::Waits { replica, here, .. } => Some((replica, here)),
+                _ => None,
+            })
+            .peekable();
+        if waits.peek().is_some() {
+            let own = self.known_replica()?;
+            waits.for_each(|(replica, here)| *here = own.as_ref() == Some(replica));
+        }
+        Ok(())
     }
 
     pub(crate) fn waiting_runs(&mut self, prefix: &str) -> Result<Vec<WaitingRun>, Error> {

@@ -37,6 +37,7 @@ pub struct Workspace<S: Store> {
     pub(crate) row_pages: HashMap<PageId, (BlockId, RowId)>,
     pub(crate) pending: Vec<Write>,
     pub(crate) computer: String,
+    pub(crate) replica: Option<String>,
     pub(crate) failed_checks: HashMap<(BlockId, RowId), u32>,
 }
 
@@ -185,6 +186,7 @@ impl<S: Store> Workspace<S> {
             row_pages: HashMap::new(),
             pending: Vec::new(),
             computer: String::new(),
+            replica: None,
             failed_checks: HashMap::new(),
         })
     }

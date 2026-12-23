@@ -69,8 +69,9 @@ mirrors! {
             MarkState::Unsure => BridgeMarkState::Unsure,
             MarkState::Waits { .. } => BridgeMarkState::Waits,
         },
+        here: matches!(mark.1.state, MarkState::Waits { here: true, .. }),
         computer: match mark.1.state {
-            MarkState::Waits { computer } => Some(computer),
+            MarkState::Waits { computer, .. } => Some(computer),
             _ => None,
         },
         chances: mark.1.chances.mirror(),

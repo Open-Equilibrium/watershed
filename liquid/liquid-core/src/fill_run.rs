@@ -1,6 +1,5 @@
 use std::collections::{HashMap, HashSet};
 
-use crate::ai_mark::MarkState;
 use crate::assign::known;
 use crate::automation::{Course, Given, Told, failed};
 use crate::fill::Asked;
@@ -375,11 +374,12 @@ impl<S: Store> Workspace<S> {
         (table, row): (&BlockId, &RowId),
         fields: &[FieldId],
     ) -> Result<bool, Error> {
+        let own = self.known_replica()?;
         let marks = self.database_index(table)?.1.marks(row);
         let waits = |field: &FieldId| {
             let mark = marks.and_then(|marks| marks.get(field.as_str()));
             mark.is_some_and(|mark| {
-                mark.automation == *automation && matches!(mark.state, MarkState::Waits { .. })
+                mark.automation == *automation && mark.waits_elsewhere(own.as_deref()).is_some()
             })
         };
         Ok(fields.iter().any(waits))

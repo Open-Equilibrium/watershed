@@ -30,7 +30,13 @@ pub struct Chance {
 pub enum MarkState {
     Filled(Choice),
     Unsure,
-    Waits { computer: String },
+    Waits {
+        computer: String,
+        #[serde(default)]
+        replica: String,
+        #[serde(skip)]
+        here: bool,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -50,6 +56,15 @@ impl AiMark {
         match &self.state {
             MarkState::Filled(choice) => cell == Some(&choice.cell()),
             MarkState::Unsure | MarkState::Waits { .. } => cell.is_none(),
+        }
+    }
+
+    pub(crate) fn waits_elsewhere(&self, own: Option<&str>) -> Option<&str> {
+        match &self.state {
+            MarkState::Waits {
+                computer, replica, ..
+            } if own != Some(replica) => Some(computer),
+            _ => None,
         }
     }
 

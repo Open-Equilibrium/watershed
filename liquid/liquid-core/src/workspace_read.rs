@@ -278,6 +278,7 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Vec<Used>, Error> {
         let uses = calculation::fill(self, table, rows)?;
         self.link_names(table, rows)?;
+        self.tell_own_waits(rows)?;
         Ok(uses)
     }
 

@@ -1,11 +1,11 @@
 use liquid_core::{AskState, HeldRow, ModelInfo, ModelState, OpenRow, OutsideState, Progress};
-use liquid_core::{TrialCount, Waiting};
+use liquid_core::{RowsWaiting, TrialCount, Waiting};
 
 use super::{Mirror, mirrors};
 use crate::api::database::BridgeFieldCell;
 use crate::api::local_model::{
-    BridgeHeldRow, BridgeLocalModel, BridgeModelStage as Stage, BridgeOpenRow, BridgeTrialCount,
-    BridgeWaiting,
+    BridgeHeldRow, BridgeLocalModel, BridgeModelStage as Stage, BridgeOpenRow, BridgeRowsWaiting,
+    BridgeTrialCount, BridgeWaiting,
 };
 
 mirrors! {
@@ -17,6 +17,7 @@ mirrors! {
             _ => None,
         },
     }
+    (waiting: RowsWaiting) -> BridgeRowsWaiting { computer, rows }
     (row: OpenRow) -> BridgeOpenRow { automation, table, row, needs }
     (count: TrialCount) -> BridgeTrialCount { filled, wrong }
     (held: HeldRow) -> BridgeHeldRow {

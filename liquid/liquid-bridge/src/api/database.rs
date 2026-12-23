@@ -209,6 +209,7 @@ pub struct BridgeChance {
     pub percent: u8,
 }
 
+#[frb]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeAiMark {
     pub id: String,
@@ -217,6 +218,8 @@ pub struct BridgeAiMark {
     pub automation: String,
     pub state: BridgeMarkState,
     pub computer: Option<String>,
+    #[frb(default = false)]
+    pub here: bool,
     pub chances: Vec<BridgeChance>,
     pub unsure: Option<u8>,
 }

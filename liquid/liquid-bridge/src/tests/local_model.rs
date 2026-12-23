@@ -266,8 +266,8 @@ fn a_row_waits_for_the_model_and_gets_its_value_with_the_mark() {
     );
     let mark = d.row(&row).marks.remove(0);
     assert_eq!(
-        (mark.state, mark.computer.as_deref()),
-        (BridgeMarkState::Waits, Some("Work Mac"))
+        (mark.state, mark.computer.as_deref(), mark.here),
+        (BridgeMarkState::Waits, Some("Work Mac"), true)
     );
 
     d.model.become_state(ModelState::Ready);

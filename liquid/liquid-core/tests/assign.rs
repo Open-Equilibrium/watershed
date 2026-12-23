@@ -1006,6 +1006,7 @@ fn everything_on(store: &mut MemoryStore) -> Vec<(String, String)> {
         KeptKind::Run,
         KeptKind::Assigned,
         KeptKind::Armed,
+        KeptKind::Replica,
     ] {
         held.extend(store.kept_under(kind, "").unwrap());
     }

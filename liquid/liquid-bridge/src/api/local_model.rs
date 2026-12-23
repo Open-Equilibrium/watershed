@@ -80,6 +80,12 @@ pub struct BridgeOpenRow {
     pub needs: Vec<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeRowsWaiting {
+    pub computer: String,
+    pub rows: i64,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BridgeTrialCount {
     pub filled: i64,
@@ -194,6 +200,12 @@ impl LiquidWorkspace {
 
     pub fn open_rows(&self) -> Result<Vec<BridgeOpenRow>, String> {
         self.ask(|workspace| workspace.open_rows())
+            .map(Mirror::mirror)
+    }
+
+    pub fn rows_waiting(&self, table: String) -> Result<Vec<BridgeRowsWaiting>, String> {
+        let table = given(&table, "table")?;
+        self.ask(|workspace| workspace.rows_waiting(&table))
             .map(Mirror::mirror)
     }
 

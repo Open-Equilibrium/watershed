@@ -797,7 +797,7 @@ impl Shop {
     fn sync(&mut self) -> Result<(), Error> {
         let Some(mut other) = self.other.take() else {
             let mut store = self.w.store.inner.clone();
-            for kind in [KeptKind::Run, KeptKind::Start] {
+            for kind in [KeptKind::Run, KeptKind::Start, KeptKind::Replica] {
                 for (id, _) in store.kept_under(kind, "")? {
                     let value = None;
                     store.migrate(&[Write::Keep { kind, id, value }])?;

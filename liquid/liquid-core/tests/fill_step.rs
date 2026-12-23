@@ -11,7 +11,7 @@ use liquid_core::{
     Choice, Created, Document, Entry, EntryQuery, Error, FieldId, FieldKind as Kind, Fill, Filter,
     Grant, KeptKind, MAX_FAILURES, MarkState, Match, MemoryStore, ModelPick,
     Mutation::{self, *},
-    NewThread, OptionId, Place, Purge, Ran, RoleSetup, Row, RowId,
+    NewThread, OptionId, Place, Purge, Ran, RoleSetup, Row, RowId, RowsWaiting,
     Step::{self, Notify, Set},
     Store, Target, Template, ThreadPermissions, Trial, Trigger, Unsure, Work, Write,
 };
@@ -218,10 +218,7 @@ impl Desk {
 
     fn waits(&mut self) -> bool {
         let state = self.mark().map(|mark| mark.state);
-        state
-            == Some(MarkState::Waits {
-                computer: MAC.into(),
-            })
+        matches!(state, Some(MarkState::Waits { computer, here: true, .. }) if computer == MAC)
     }
 
     fn entries(&mut self) -> Vec<Entry> {
@@ -751,6 +748,46 @@ fn a_field_two_automations_wait_to_fill_is_filled_once() {
     ran(d.w.ask(second).unwrap()).outcome.unwrap();
     assert_eq!(d.cell(&d.priority.clone()), Select(d.high.clone()));
     assert!(d.w.asks().unwrap().is_empty());
+}
+
+#[test]
+fn a_row_waits_for_another_computer_by_its_replica_not_by_its_name() {
+    let mut d = Desk::new();
+    d.save(vec![d.fill(&[&d.priority, &d.urgent]).into()])
+        .unwrap();
+    d.on();
+    for name in ["One", "Two", "Three"] {
+        d.add(name);
+    }
+    let (table, row) = (d.table.clone(), d.row.clone());
+    assert!(d.waits());
+    assert_eq!(d.w.rows_waiting(&table).unwrap(), []);
+
+    let store = std::mem::replace(&mut d.w, workspace()).into_store();
+    let mut theirs = store.clone();
+    for kind in [KeptKind::Run, KeptKind::Armed, KeptKind::Replica] {
+        for (id, _) in theirs.kept_under(kind, "").unwrap() {
+            let value = None;
+            theirs.migrate(&[Write::Keep { kind, id, value }]).unwrap();
+        }
+    }
+    for (store, elsewhere) in [(store, 0), (theirs, 3)] {
+        d.w = Workspace::open(store).unwrap();
+        d.w.set_computer(MAC);
+        d.row = row.clone();
+        assert_eq!(d.waits(), elsewhere == 0);
+        let same_name = RowsWaiting {
+            computer: MAC.into(),
+            rows: elsewhere,
+        };
+        let expected = Vec::from_iter((elsewhere > 0).then_some(same_name));
+        assert_eq!(d.w.rows_waiting(&table).unwrap(), expected);
+        d.switch(false);
+        d.on();
+        d.add("Mine");
+        assert!(d.waits());
+        assert_eq!(d.w.rows_waiting(&table).unwrap(), expected);
+    }
 }
 
 #[test]
