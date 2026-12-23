@@ -270,16 +270,21 @@ fn a_deleted_row_whose_id_was_given_out_again_comes_back_under_the_next_one() {
     let gone = entries(&mut t.w)[0].actions.clone();
     t.w.revert(&owner(), &given).unwrap();
     give_ids(&mut t.w, &t.table, "APP");
-    add(&mut t.w, &t.table, &t.name, "Three");
-    assert_eq!(listed(&mut t.w, &t.table), ["APP-1", "APP-2"]);
+    let three = Mutation::AddRow {
+        block: t.table.clone(),
+        place: Place::First,
+        cells: vec![(t.name.clone(), Cell::Text("Three".into()))],
+    };
+    apply(&mut t.w, three).unwrap();
+    assert_eq!(listed(&mut t.w, &t.table), ["APP-2", "APP-1"]);
 
     t.w.revert(&owner(), &gone).unwrap();
-    let back = ["APP-1", "APP-3", "APP-2"];
+    let back = ["APP-2", "APP-1", "APP-3"];
     assert_eq!(listed(&mut t.w, &t.table), back);
     assert_eq!(hits(&mut t.w, "APP-2"), ["Three"]);
     assert_eq!(hits(&mut t.w, "APP-3"), ["Two"]);
     t.w.undo(&owner()).unwrap().unwrap();
-    assert_eq!(listed(&mut t.w, &t.table), ["APP-1", "APP-2"]);
+    assert_eq!(listed(&mut t.w, &t.table), ["APP-2", "APP-1"]);
     t.w.redo(&owner()).unwrap().unwrap();
     assert_eq!(listed(&mut t.w, &t.table), back);
     add(&mut t.w, &t.table, &t.name, "Four");
