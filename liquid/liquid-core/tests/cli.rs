@@ -651,6 +651,66 @@ fn a_proposed_move_stores_no_name_and_tells_it_only_to_who_may_read_it() {
 }
 
 #[test]
+fn history_never_tells_a_title_that_reads_a_table_out_of_reach() {
+    let (mut w, area, _) = private_page("Support");
+    let secrets = table_in_area(&mut w, &area, "Secrets");
+    let secret = row(&mut w, &secrets);
+    let name = w.database(&secrets).unwrap().unwrap();
+    let name = name.title().unwrap().id.clone();
+    let deal = Cell::Text("Secret deal".into());
+    set_cell(&mut w, &secrets, &secret, &name, deal);
+    let worth = field(&mut w, &secrets, "Worth", FieldKind::Number);
+    set_cell(&mut w, &secrets, &secret, &worth, Cell::Number(4711.0));
+    let actor = scribe(&mut w, Template::CanEdit);
+    let mut on = Vec::new();
+    for kind in [FieldKind::Link, FieldKind::Formula] {
+        let block = table_in_area(&mut w, &area, "Tickets");
+        let first = Mutation::AddField {
+            block: block.clone(),
+            place: Place::First,
+            name: "Deal".into(),
+            kind,
+        };
+        let Created::Field(first) = created(&mut w, first) else {
+            panic!("a field")
+        };
+        let ticket = row(&mut w, &block);
+        if kind == FieldKind::Link {
+            let target = Mutation::SetFieldLink {
+                block: block.clone(),
+                field: first.clone(),
+                table: Some(secrets.clone()),
+            };
+            apply(&mut w, target).unwrap();
+            let linked = Cell::Links(vec![secret.clone()]);
+            set_cell(&mut w, &block, &ticket, &first, linked);
+        } else {
+            let formula = Mutation::SetFieldFormula {
+                block: block.clone(),
+                field: first,
+                formula: format!("SUM({{{secrets}.{worth}}})"),
+            };
+            apply(&mut w, formula).unwrap();
+        }
+        let words = json!({"row": ticket.to_string(), "text": "Third time"});
+        w.cli(actor.clone(), "comment add", words).unwrap();
+        on.push(Grant {
+            target: Target::Table(block),
+            allows: Allows {
+                read: true,
+                ..Allows::default()
+            },
+        });
+    }
+    let narrow = role(&mut w, on, Vec::new());
+    allow_role(&mut w, narrow);
+    let listed = w.cli(actor, "history", json!({"mine": true})).unwrap().0;
+    let told = listed.to_string();
+    assert_eq!(told.matches("on “Untitled”").count(), 2, "{told}");
+    assert!(!told.contains("Secret") && !told.contains("4711"), "{told}");
+}
+
+#[test]
 fn a_move_is_refused_in_its_dry_run_for_what_would_refuse_it() {
     let (mut w, area, _) = private_page("Support");
     let tickets = table_in_area(&mut w, &area, "Tickets");
