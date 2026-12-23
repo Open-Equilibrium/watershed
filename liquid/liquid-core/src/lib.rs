@@ -154,7 +154,7 @@ pub use id::{
     SourceTabId, TabId, ViewId,
 };
 pub use local_model::{
-    Answer, Ask, Example, LocalModel, ModelFailure, ModelState, Progress, Question,
+    Answer, Ask, Example, LocalModel, ModelFailure, ModelInfo, ModelState, Progress, Question,
 };
 pub use markdown::{
     Item as MarkdownItem, Line as MarkdownLine, chat_blocks, chat_task_markers,

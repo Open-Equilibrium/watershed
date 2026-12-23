@@ -31,26 +31,48 @@ pub enum ModelFailure {
     Stopped(String),
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ModelInfo {
+    pub name: String,
+    pub maker: String,
+    pub license: String,
+    pub license_url: String,
+    pub source: String,
+    pub bytes: u64,
+    pub memory: u64,
+    pub update: Option<u64>,
+    pub millis_per_row: Option<u64>,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Progress {
     pub loaded: u64,
     pub total: u64,
+    pub seconds_left: Option<u64>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ModelState {
-    Impossible(String),
+    TooLittleMemory { needs: u64, has: u64 },
+    NoGraphics,
     Missing,
     Loading(Progress),
     Paused(Progress),
+    Interrupted(Progress),
+    NoSpace { needs: u64, free: u64 },
+    WrongFile,
     Checking,
     Ready,
-    Failed(String),
     Removing,
 }
 
 pub trait LocalModel: Send + Sync {
+    fn info(&self) -> ModelInfo;
     fn state(&self) -> ModelState;
+    fn load(&self);
+    fn pause(&self);
+    fn remove(&self);
+    fn watch(&self, changed: Box<dyn Fn() + Send + Sync>);
     fn decide(&self, ask: &Ask) -> Result<Vec<Answer>, ModelFailure>;
     fn cancel(&self);
 }
