@@ -4,11 +4,10 @@ import 'dart:io';
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/material.dart';
 
+import '../drop_hint.dart';
 import '../session/projects.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
-import '../theme/theme.dart';
-import '../theme/tokens.g.dart';
 
 class const FolderDrop({
   super.key,
@@ -52,7 +51,6 @@ class _FolderDropState() extends State<FolderDrop> {
 
   @override
   Widget build(BuildContext context) {
-    final ws = context.ws;
     return DropTarget(
       onDragEntered: (_) => setState(() => _over = true),
       onDragExited: (_) => setState(() => _over = false),
@@ -65,26 +63,9 @@ class _FolderDropState() extends State<FolderDrop> {
         children: [
           widget.child,
           if (_over)
-            IgnorePointer(
-              child: Container(
-                margin: const .all(WsMetrics.space2),
-                decoration: roundedBox(ws.card, border: ws.accent),
-                child: Column(
-                  mainAxisAlignment: .center,
-                  spacing: WsMetrics.space3,
-                  children: [
-                    Icon(
-                      LucideIcons.folderPlus,
-                      size: WsMetrics.iconMd,
-                      color: ws.textMuted,
-                    ),
-                    const Text(
-                      'Drop folders to add projects',
-                      textAlign: .center,
-                    ),
-                  ],
-                ),
-              ),
+            const DropHint(
+              icon: LucideIcons.folderPlus,
+              text: 'Drop folders to add projects',
             ),
         ],
       ),

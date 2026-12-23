@@ -42,6 +42,7 @@ fn imported_pages_follow_the_ones_under_the_same_parent_in_the_order_of_their_pa
     let home = area(&mut workspace, "Private");
     let trips = page(&mut workspace, &home, "Trips");
     let old = Mutation::CreatePage {
+        table: None,
         id: None,
         area: home.clone(),
         parent: Some(trips.clone()),

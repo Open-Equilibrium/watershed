@@ -250,6 +250,7 @@ fn workspace() -> (Workspace<MemoryStore>, PageId) {
         panic!("an Area")
     };
     let page = Mutation::CreatePage {
+        table: None,
         id: None,
         area,
         parent: None,

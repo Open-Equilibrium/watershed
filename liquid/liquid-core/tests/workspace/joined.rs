@@ -815,6 +815,7 @@ fn a_field_of_another_type_stays_apart_until_someone_decides() {
         block: requests.clone(),
         field: points.clone(),
         kind: FieldKind::Number,
+        several: false,
     };
     apply(&mut desk.w, convert).unwrap();
     assert_eq!(apart(&mut desk).len(), 2);

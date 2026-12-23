@@ -65,6 +65,7 @@ pub fn page(workspace: &mut Workspace, area: &AreaId, title: &str) -> PageId {
     let Created::Page(page) = created(
         workspace,
         Mutation::CreatePage {
+            table: None,
             id: None,
             area: area.clone(),
             parent: None,
@@ -459,4 +460,21 @@ pub fn texts(workspace: &mut Workspace, page: &PageId) -> Vec<Vec<String>> {
             kind => vec![format!("{kind:?}")],
         })
         .collect()
+}
+
+pub fn give_ids(w: &mut Workspace, table: &BlockId, prefix: &str) -> FieldId {
+    let Created::Field(field) = created(w, id_field(table, prefix)) else {
+        panic!("a field")
+    };
+    field
+}
+
+pub fn id_field(table: &BlockId, prefix: &str) -> Mutation {
+    Mutation::AddIdField {
+        block: table.clone(),
+        place: Place::First,
+        name: "ID".into(),
+        prefix: prefix.into(),
+        numbers: None,
+    }
 }

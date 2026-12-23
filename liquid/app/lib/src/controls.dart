@@ -203,6 +203,7 @@ class const ChromeButton({
   final String? tooltip,
   final bool? selected,
   final bool? expanded,
+  final FocusNode? focusNode,
   final MouseCursor cursor = SystemMouseCursors.click,
 }) extends StatefulWidget {
   @override
@@ -223,6 +224,7 @@ class _ChromeButtonState() extends State<ChromeButton> {
       onTap: widget.onPressed,
       child: ExcludeSemantics(
         child: FocusableActionDetector(
+          focusNode: widget.focusNode,
           mouseCursor: widget.cursor,
           onShowHoverHighlight: (hovered) => setState(() => _hovered = hovered),
           onShowFocusHighlight: (focused) => setState(() => _focused = focused),

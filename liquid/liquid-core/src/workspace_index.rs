@@ -121,8 +121,10 @@ impl<S: Store> Workspace<S> {
             }
         }
         let mut tables = Vec::new();
-        for table in self.tables()? {
-            tables.push(table_entry(&table.id, Some(&table.name)));
+        for table in self.every_table()? {
+            if table.template.is_none() {
+                tables.push(table_entry(&table.id, Some(&table.name)));
+            }
             match self.row_writes(&table.id, None) {
                 Ok(rows) => tables.extend(rows),
                 Err(_) => complete = false,
@@ -246,7 +248,7 @@ impl<S: Store> Workspace<S> {
                 pages.extend(held.into_iter().map(|page| page.id));
             }
         }
-        for table in self.tables()? {
+        for table in self.every_table()? {
             let document = Document::Table(table.id.clone());
             if let Ok(held) = self.visiting(document, |w| w.written_row_pages(&table.id)) {
                 pages.extend(held);
@@ -329,7 +331,8 @@ impl<S: Store> Workspace<S> {
         table: &BlockId,
         only: Option<&[RowId]>,
     ) -> Result<Vec<IndexWrite>, Error> {
-        let Some(database) = self.database(table)? else {
+        let listed = self.table_template(table)?.is_none();
+        let Some(database) = self.database(table)?.filter(|_| listed) else {
             return Ok(only
                 .unwrap_or(&[])
                 .iter()
@@ -368,7 +371,7 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn row_keys(&mut self, table: &BlockId) -> Result<Vec<(Found, String)>, Error> {
-        if self.table_name(table)?.is_none() {
+        if self.table_name(table)?.is_none() || self.table_template(table)?.is_some() {
             return Ok(Vec::new());
         }
         let (_, index) = self.table_index(table)?;
@@ -491,19 +494,6 @@ impl<S: Store> Workspace<S> {
                 writes.push(page_entry(page, title));
             }
             (Mutation::RenamePage { page, title }, _) => writes.push(page_entry(page, title)),
-            (
-                Mutation::DuplicatePage { .. } | Mutation::CreatePageFrom { .. },
-                Some(Created::Page(page)),
-            ) => {
-                let area = self.area_of(page)?;
-                if let Some(entry) = self
-                    .pages(&area)?
-                    .into_iter()
-                    .find(|entry| &entry.id == page)
-                {
-                    writes.push(page_entry(page, &entry.title));
-                }
-            }
             (Mutation::ImportMarkdown { area, .. }, _) => {
                 let touched: HashSet<&Document> = written.touched.iter().collect();
                 for entry in self.pages(area)? {
@@ -587,6 +577,19 @@ impl<S: Store> Workspace<S> {
                 );
             }
             (
+                Mutation::ChangeValues {
+                    block,
+                    row,
+                    cells: set,
+                    values,
+                },
+                _,
+            ) => {
+                let fields = set.iter().map(|(field, _)| field);
+                let fields = fields.chain(values.iter().map(|change| &change.field));
+                cells.extend(fields.map(|field| (block.clone(), row.clone(), field.clone())));
+            }
+            (
                 Mutation::SetCell {
                     block, row, field, ..
                 }
@@ -616,6 +619,7 @@ impl<S: Store> Workspace<S> {
                 Mutation::RenameField { block, .. }
                 | Mutation::RemoveField { block, .. }
                 | Mutation::SetFieldKind { block, .. }
+                | Mutation::SetFieldSeveral { block, .. }
                 | Mutation::SetOption { block, .. }
                 | Mutation::RemoveOption { block, .. }
                 | Mutation::SetFieldLink { block, .. },
@@ -694,7 +698,8 @@ impl<S: Store> Workspace<S> {
         tables.dedup();
         writes.extend(self.block_entries(blocks)?);
         for table in tables {
-            let name = self.table_name(&table)?;
+            let listed = self.table_template(&table)?.is_none();
+            let name = self.table_name(&table)?.filter(|_| listed);
             writes.push(table_entry(&table, name.as_deref()));
         }
         Ok(writes)

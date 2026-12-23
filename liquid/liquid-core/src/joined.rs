@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::database::{Database, Field, NumberFormat, SelectOption};
 use crate::model;
+use crate::template::Names;
 use crate::{BlockId, Error, FieldId, FieldKind, Formula, OptionId, Place, RowId};
 
 pub const MAX_VIEW_TABLES: usize = 50;
@@ -106,6 +107,40 @@ impl Joined {
                 .entry(key(&member.table, member.option.as_str()))
                 .or_insert_with(|| value.clone());
         }
+    }
+
+    pub(crate) fn renamed(&self, names: &Names) -> Self {
+        let mut renamed = self.clone();
+        let entry = |key: &str| {
+            let (table, item) = key.split_once('/')?;
+            let shown = self.tables.iter().any(|known| known.as_str() == table);
+            shown.then(|| (table.to_owned(), format!("{}/{item}", names.of(table))))
+        };
+        let new = |table: &BlockId| BlockId::stored(&names.of(table.as_str()));
+        renamed.tables = self.tables.iter().map(new).collect();
+        renamed.fields = (self.fields.iter())
+            .filter_map(|(key, column)| Some((entry(key)?.1, column.clone())))
+            .collect();
+        renamed.options = (self.options.iter())
+            .filter_map(|(key, value)| Some((entry(key)?.1, value.clone())))
+            .collect();
+        renamed.ranks = (self.ranks.iter())
+            .filter_map(|(key, rank)| {
+                let (table, key) = entry(key)?;
+                let kept = names.keeps_rows(&table)
+                    && names.keeps_rows(rank.table.as_str())
+                    && self.tables.contains(&rank.table);
+                let table = kept.then(|| new(&rank.table))?;
+                Some((
+                    key,
+                    Rank {
+                        table,
+                        ..rank.clone()
+                    },
+                ))
+            })
+            .collect();
+        renamed
     }
 
     pub(crate) fn anchors(&self, at: &ViewRow) -> bool {
@@ -675,6 +710,7 @@ fn table_field(joined: &Joined, tables: &[Member]) -> JoinedColumn {
             link: None,
             prefix: String::new(),
             former: Vec::new(),
+            several: false,
         },
         members: Vec::new(),
         values: Vec::new(),
@@ -735,6 +771,7 @@ pub(crate) fn resolve(joined: &Joined, tables: &[Member], incomplete: bool) -> J
                 link: None,
                 prefix: String::new(),
                 former: Vec::new(),
+                several: members.iter().any(|(_, field)| field.several),
             },
             members: members
                 .iter()
