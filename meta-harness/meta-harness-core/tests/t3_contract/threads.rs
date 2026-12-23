@@ -1,7 +1,8 @@
 use super::*;
 use meta_harness_core::{
     AgentEvent, IssueRef, ItemKind, Outgoing, ProjectScriptConfig, ProjectSettingsPatch, Resumed,
-    SetupPhase, SetupStageKind, SetupStatus, StepStatus, TaskStep, ThreadEvent, Undoable,
+    Revertible, SetupPhase, SetupStageKind, SetupStatus, StepStatus, TaskStep, ThreadEvent,
+    Undoable,
 };
 
 #[tokio::test(flavor = "multi_thread")]
@@ -50,31 +51,34 @@ async fn reverting_a_turn_restores_its_files_and_deleting_a_thread_removes_its_w
     let (_, host) = &start_service(&home).await;
     let project = host.project(&repo).await.unwrap();
     let thread = project
-        .start(start("append first", worktree(), Permissions::FullAccess))
+        .start(start("hello", worktree(), Permissions::FullAccess))
         .await
         .unwrap();
     wait(&thread, completed(1)).await;
+    tell(&thread, "append first").await;
+    wait(&thread, completed(2)).await;
     assert!(!thread.statistics().await.unwrap().turns.is_empty());
     let folder = thread.worktree().await.unwrap().unwrap();
     let file = folder.join("contract.txt");
-    for (number, word) in [(2, "second"), (3, "third")] {
+    for (number, word) in [(3, "second"), (4, "third")] {
         let prompt = format!("append {word}");
         thread
             .send_with(&prompt, false, Default::default())
             .await
             .unwrap();
-        wait(&thread, completed(2)).await;
+        wait(&thread, completed(3)).await;
         assert_eq!(
             std::fs::read_to_string(&file).unwrap(),
             format!("first\n{word}\n")
         );
         let turns = thread.turns().await.unwrap();
-        assert_eq!(turns.len(), 2);
-        assert_eq!(turns[0].number, 1);
+        assert_eq!(turns.len(), 3);
+        assert_eq!((turns[0].number, turns[1].number), (1, 2));
         assert_eq!(
-            (turns[1].number, turns[1].added, turns[1].removed),
+            (turns[2].number, turns[2].added, turns[2].removed),
             (number, 1, 0)
         );
+        assert_eq!(turns[2].revertible, Revertible::Files);
         let diff = thread.diff(number, number, false).await.unwrap();
         let path = &diff.sections[0].files[0].path;
         let patch = thread.file_patch(number, number, path, false).await;
@@ -83,12 +87,14 @@ async fn reverting_a_turn_restores_its_files_and_deleting_a_thread_removes_its_w
         assert_eq!(changed.len(), 1);
         assert_eq!(changed[0].path, "contract.txt");
         assert_eq!(thread.revert(number, true).await.unwrap(), prompt);
-        wait(&thread, |s| s.turns.len() == 1).await;
+        wait(&thread, |s| s.turns.len() == 2).await;
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "first\n");
     }
-    assert_eq!(thread.revert(1, true).await.unwrap(), "append first");
-    wait(&thread, |s| s.turns.is_empty()).await;
+    assert_eq!(thread.revert(2, true).await.unwrap(), "append first");
+    wait(&thread, |s| s.turns.len() == 1).await;
     assert!(!file.exists());
+    assert_eq!(thread.revert(1, false).await.unwrap(), "hello");
+    wait(&thread, |s| s.turns.is_empty()).await;
 
     thread
         .send_with("plan", false, Default::default())

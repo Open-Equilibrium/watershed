@@ -5,7 +5,7 @@ use serde_json::Value;
 
 use super::timeline_event::chat_event;
 use super::tool_use::{tool_use, unwrapped};
-use super::{Turn, TurnFile, TurnStatus};
+use super::{Revertible, Turn, TurnFile, TurnStatus};
 use crate::event::{
     Attached, ItemDetail, ItemKind, ItemStatus, MediaSize, RequestId, StepStatus, TaskStep, TurnId,
     Usage,
@@ -80,6 +80,33 @@ pub(super) fn predecessor(projection: &Projection, ready: &HashMap<u64, &Value>,
         .unwrap_or(0)
 }
 
+pub(super) struct Kept<'a> {
+    turns: Vec<u64>,
+    checkpoints: HashMap<u64, &'a Value>,
+}
+
+impl<'a> Kept<'a> {
+    pub fn of(projection: &'a Projection) -> Self {
+        let mut turns: Vec<_> = projection
+            .runs
+            .iter()
+            .filter(|run| run["status"] != "rolled_back")
+            .filter_map(|run| run["ordinal"].as_u64())
+            .collect();
+        turns.sort_unstable();
+        Self {
+            turns,
+            checkpoints: checkpoints(projection, &["ready", "missing", "error"]),
+        }
+    }
+
+    pub fn before(&self, turn: u64) -> Option<&'a Value> {
+        let earlier = self.turns.partition_point(|&number| number < turn);
+        let previous = earlier.checked_sub(1).map_or(0, |last| self.turns[last]);
+        self.checkpoints.get(&previous).copied()
+    }
+}
+
 pub(super) fn turn_status(run: &Value) -> TurnStatus {
     match run["status"].as_str() {
         Some("queued" | "preparing") => TurnStatus::Queued,
@@ -141,6 +168,13 @@ pub(super) fn turns(projection: &Projection) -> Vec<Turn> {
         })
         .filter_map(|c| c["runId"].as_str())
         .collect();
+    let kept = Kept::of(projection);
+    let own_worktree = projection.thread["worktreePath"].is_string();
+    let revertible = |turn| match kept.before(turn) {
+        Some(checkpoint) if own_worktree && checkpoint["status"] == "ready" => Revertible::Files,
+        Some(_) => Revertible::Chat,
+        None => Revertible::No,
+    };
     let messages = super::queue::messages(projection);
     let mut turns: Vec<_> = projection
         .runs
@@ -164,6 +198,7 @@ pub(super) fn turns(projection: &Projection) -> Vec<Turn> {
                 added,
                 removed,
                 checkpoint: checkpoint.is_some(),
+                revertible: revertible(number),
                 repositories_changed: of_any(&changed, &run["id"]),
                 retryable: super::setup::retryable(projection, run),
                 queued,

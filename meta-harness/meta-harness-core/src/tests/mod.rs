@@ -38,6 +38,7 @@ mod relay;
 mod remote;
 mod repositories;
 mod repository;
+mod revert;
 mod scheduled_tasks;
 mod secrets;
 mod setup_retry;
