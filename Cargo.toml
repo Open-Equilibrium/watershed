@@ -71,6 +71,9 @@ libc = "=0.2.191"
 debug = "line-tables-only"
 incremental = false
 
+[profile.dev.package.automerge]
+opt-level = 1
+
 [workspace.lints.clippy]
 # Test code may unwrap (clippy.toml); production code states why a value is present.
 unwrap_used = "deny"

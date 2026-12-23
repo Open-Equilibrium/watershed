@@ -1,6 +1,4 @@
-import 'dart:async';
 import 'dart:io';
-import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,7 +7,6 @@ import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/session/projects.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/session/thread_folders.dart';
-import 'package:liquid/src/settings_file.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_backend.dart';
@@ -136,27 +133,3 @@ Future<void> chooseNewThread(WidgetTester tester, String label) async {
 }
 
 const studioAddress = 'ws://studio.local:3774';
-
-class GatedSettingsFile(super.file) extends SettingsFile {
-  Completer<void>? gate;
-
-  @override
-  Future<void> save(Map<String, Object?> json) async {
-    await gate?.future;
-  }
-}
-
-class OrderedSettingsFile(super.file) extends SettingsFile {
-  int _inFlight = 0;
-  int maxInFlight = 0;
-  Map<String, Object?>? landed;
-
-  @override
-  Future<void> save(Map<String, Object?> json) async {
-    _inFlight++;
-    maxInFlight = max(maxInFlight, _inFlight);
-    await Future<void>.delayed(const Duration(milliseconds: 5));
-    landed = json;
-    _inFlight--;
-  }
-}
