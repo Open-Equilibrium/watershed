@@ -416,6 +416,7 @@ const NOTHING: Left = Left {
     cells: 0,
     hidden: 0,
     purged: 0,
+    views: 0,
 };
 
 #[test]
@@ -706,4 +707,55 @@ fn a_view_returns_with_its_table_when_its_page_came_back_first() {
     assert_eq!(views_on(&mut w, &plan), 0);
     let mut w = Workspace::open(w.into_store()).unwrap();
     assert_eq!(views_on(&mut w, &plan), 0);
+}
+
+#[test]
+fn a_view_that_waits_for_its_deleted_table_is_told_and_returns_with_it() {
+    let (mut w, area, _) = private_page("Trip");
+    let plan = page(&mut w, &area, "Plan");
+    let (costs, view) = table(&mut w, &plan, "Costs");
+    let write = |w: &mut Workspace, text: &str| {
+        let add = Mutation::AddSection {
+            page: plan.clone(),
+            after: None,
+            text: text.into(),
+            id: None,
+        };
+        apply(w, add).unwrap().action
+    };
+    let version = write(&mut w, "Before");
+    let waits = Left {
+        views: 1,
+        ..NOTHING
+    };
+    let remove = Mutation::RemoveView {
+        page: plan.clone(),
+        view,
+    };
+    let removed = apply(&mut w, remove).unwrap().action;
+    let delete = |w: &mut Workspace| {
+        let block = costs.clone();
+        apply(w, Mutation::DeleteTable { block }).unwrap().action
+    };
+    let shown = |w: &mut Workspace| w.table_views(&costs).unwrap().len();
+
+    let gone = delete(&mut w);
+    assert_eq!(w.revert(&owner(), &[removed]).unwrap().left, waits);
+    assert_eq!(views_on(&mut w, &plan), 1);
+    let back = w.revert(&owner(), &[gone]).unwrap();
+    assert_eq!((back.left, shown(&mut w)), (NOTHING, 1));
+
+    let gone = delete(&mut w);
+    assert_eq!(views_on(&mut w, &plan), 1);
+    let restored = w.restore(&owner(), &plan, &version).unwrap();
+    assert_eq!((restored.left, views_on(&mut w, &plan)), (waits, 1));
+    let back = w.revert(&owner(), &[gone]).unwrap();
+    assert_eq!((back.left, shown(&mut w)), (NOTHING, 1));
+
+    let version = write(&mut w, "After");
+    delete(&mut w);
+    w.purge(&owner(), &Purge::Table(costs.clone())).unwrap();
+    write(&mut w, "Last");
+    let restored = w.restore(&owner(), &plan, &version).unwrap();
+    assert_eq!(restored.left, NOTHING);
 }
