@@ -18,6 +18,7 @@ Observational evidence for `liquid-core`'s mutation pipeline, `liquid-storage`'s
 | Labels | `/usr/bin/time -l target/release/examples/pipeline_observe --labels` | A Table of 10,000 rows whose select field holds several of its 12 options, one per row and then three: opened 21 times as above, then one label added and one removed in each of 100 rows, each as its own request with a read of the Board after it (ADR-0388) | the same |
 | A View over several Tables | `target/release/examples/joined_observe` after `cargo build --release -p liquid-core --example joined_observe` | 50,000 rows shown three ways: as one Table, as ten Tables of 5,000 and as one large Table with nine of 100; 200 rounds each of a changed cell and the reads that follow it, and of scrolling, with the in-memory store; processor time (ADR-0382) | Loading, bridge and UI |
 | Row IDs | `/usr/bin/time -l target/release/examples/pipeline_observe --ids` | A Table of 50,000 rows with the in-memory store: opened 21 times, 21 rows added, an ID field added, 21 more rows added, then opened 21 times again, each time with one row searched by its ID and filtered by it (ADR-0386) | Reading and writing the encrypted replica, bridge and UI |
+| Large paste | `target/release/examples/paste_observe <rows>` after `cargo build --release -p liquid-core --example paste_observe` | Rows of 10 columns written into an empty Table as one Action, as a paste does, with the in-memory store, then written over with other values, undone twice and redone (ADR-0398) | Reading the clipboard, writing the encrypted replica, bridge and UI |
 | Markdown import | `/usr/bin/time -l target/release/examples/pipeline_observe --markdown` | 200 Markdown files of 527 KiB together, each with two headings, 40 to-dos with bold, italic and a link to the next file, a thematic break, a table and a code block, imported into one folder as one Action with the in-memory store; then the folder's Page exported again with its subpages | Reading files, attachments, bridge and UI |
 | Durable typing | `/usr/bin/time -l target/release/examples/replica_observe` after `cargo build --release -p liquid-storage --example replica_observe` | 2,000 keystrokes appended to one Section in an encrypted replica, each its own Action and durable commit; then 1,000 Sections on that Page | Bridge and UI |
 | Reopening a long Page | `/usr/bin/time -l target/release/examples/replica_observe <path>` with the path that run printed | A new process opens the replica, finds the Page through its area and reads all its 1,001 Views in order | the same |
@@ -27,6 +28,13 @@ Observational evidence for `liquid-core`'s mutation pipeline, `liquid-storage`'s
 | Typing in a file | `flutter drive --driver=test_driver/integration_test.dart --target=integration_test/file_typing_test.dart -d macos --profile` in `liquid/app` | The editor of the Files tab, 600 × 600 points, with a Dart file of 500, 5,000 and 50,000 lines, each with and without word wrap; 60 characters typed near its top, one every 30 ms after the frame before, 6 at 50,000 lines; per keystroke the time to take the text and the time to build its frame | The keyboard and the system's text input, Meta-Harness, saving, raster and presenting |
 
 ## Observations
+
+Large pastes on 2026-12-23 at `a1b73126e`, load average about 15, four runs, in seconds. More than half of an undo is Automerge writing.
+
+| Rows of 10 columns | Add | Change | Undo the change | Undo adding | Redo adding |
+|---|---:|---:|---:|---:|---:|
+| 1,000 | 0.16 | 0.21 | 0.36 | 0.10 | 0.23 |
+| 10,000 | 2.0–2.1 | 2.7–2.8 | 4.5–4.8 | 1.3–3.5 | 2.8–5.3 |
 
 Typing in the app before and after a Section became one line field, on 2026-12-23, one run of 300 keystrokes each, after at `f931d1f77`, profile build, 60 Hz display, load average 14 to 21, in milliseconds. From key to built frame, most of which is the wait for the next vsync, p95 was at most 17.9 ms after.
 

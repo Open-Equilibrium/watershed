@@ -62,6 +62,7 @@ Use these names consistently. For behavior see the [topic index](README.md#topic
 - **Table** — typed fields and rows in an independent document (Database Block in core). **Row Page** — the Page a Table row owns, with the row's fields above its Blocks; it exists from the first text or Block on. **Table picker** — searchable Table chooser.
 - **ID field** — a Table's row numbers under its **prefix**, such as APP-142; Liquid gives them. **Shared ID** — one that two rows got on two devices.
 - **Formula field** — computed row values. **Link field** — references to rows in a designated Table. **Button field** — Automation trigger without a stored value. **Agent field** — the thread that works on the row, with its state from the agent host; at most one per Table.
+- **Cell range** — rectangle of cells selected together in a Table. **Fill handle** — square at its corner that copies or continues its values. **Found kind** — a field's kind that Liquid took from its values; it can still turn until a person chooses one.
 - **Several values** — setting of a Select or Link field whose cells hold any number of its options or rows; the other setting is **one value**.
 - **Total row** — tab footer counting visible rows and aggregating fields. **Calculation Block** — labeled values or formulas in lines.
 - **Chart Block** — bar, line or pie plot of connected Table groups or Calculation lines. **Used by** — list of Tables and Calculation Blocks reading its points.
