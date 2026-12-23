@@ -237,7 +237,7 @@ private func readClipboard() -> [String: Any] {
   return read
 }
 
-private func clipboardFlavors(_ board: NSPasteboard) -> [String: Any] {
+func clipboardFlavors(_ board: NSPasteboard) -> [String: Any] {
   var read: [String: Any] = [:]
   let urls =
     board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
