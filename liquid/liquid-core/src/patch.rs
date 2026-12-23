@@ -10,13 +10,20 @@ use automerge::{
 
 use crate::Error;
 use crate::model::WRITTEN;
+use crate::numbering;
 
 #[derive(Default)]
-pub(crate) struct Ids(HashMap<ObjId, ObjId>);
+pub(crate) struct Ids {
+    made: HashMap<ObjId, ObjId>,
+}
 
 impl Ids {
+    fn keeps(&self, patch: &Patch) -> bool {
+        is_mark(patch) && (written(patch) || !self.made.contains_key(&patch.obj))
+    }
+
     fn of(&self, obj: &ObjId) -> ObjId {
-        self.0.get(obj).cloned().unwrap_or_else(|| obj.clone())
+        self.made.get(obj).cloned().unwrap_or_else(|| obj.clone())
     }
 }
 
@@ -34,7 +41,7 @@ fn put_value(
                 Prop::Map(key) => doc.put_object(obj, key, *kind)?,
                 Prop::Seq(index) => doc.put_object(obj, index, *kind)?,
             };
-            ids.0.insert(source.clone(), made);
+            ids.made.insert(source.clone(), made);
         }
         Value::Scalar(scalar) => match prop {
             Prop::Map(key) => doc.put(obj, key, scalar.as_ref().clone())?,
@@ -46,6 +53,9 @@ fn put_value(
 
 pub(crate) fn apply(doc: &mut AutoCommit, ids: &mut Ids, patches: Vec<Patch>) -> Result<(), Error> {
     for patch in patches {
+        if ids.keeps(&patch) {
+            continue;
+        }
         let obj = ids.of(&patch.obj);
         match patch.action {
             PatchAction::PutMap { key, value, .. } => {
@@ -59,7 +69,7 @@ pub(crate) fn apply(doc: &mut AutoCommit, ids: &mut Ids, patches: Vec<Patch>) ->
                     match value {
                         Value::Object(kind) => {
                             let made = doc.insert_object(&obj, index + at, *kind)?;
-                            ids.0.insert(source.clone(), made);
+                            ids.made.insert(source.clone(), made);
                         }
                         Value::Scalar(scalar) => {
                             doc.insert(&obj, index + at, scalar.as_ref().clone())?;
@@ -113,11 +123,19 @@ pub(crate) fn apply(doc: &mut AutoCommit, ids: &mut Ids, patches: Vec<Patch>) ->
     Ok(())
 }
 
+fn key(patch: &Patch) -> Option<&str> {
+    match &patch.action {
+        PatchAction::PutMap { key, .. } | PatchAction::DeleteMap { key } => Some(key),
+        _ => None,
+    }
+}
+
+fn written(patch: &Patch) -> bool {
+    key(patch) == Some(WRITTEN)
+}
+
 pub(crate) fn is_mark(patch: &Patch) -> bool {
-    matches!(
-        &patch.action,
-        PatchAction::PutMap { key, .. } | PatchAction::DeleteMap { key } if key == WRITTEN
-    )
+    key(patch).is_some_and(|key| key == WRITTEN || numbering::is_number(key))
 }
 
 fn shown_objects(patch: &Patch) -> Vec<&ObjId> {
@@ -244,12 +262,7 @@ pub(crate) fn touched(patches: &[Patch]) -> Vec<(ObjId, String)> {
     patches
         .iter()
         .filter(|patch| !is_mark(patch))
-        .filter_map(|patch| match &patch.action {
-            PatchAction::PutMap { key, .. } | PatchAction::DeleteMap { key } => {
-                Some((patch.obj.clone(), key.clone()))
-            }
-            _ => None,
-        })
+        .filter_map(|patch| Some((patch.obj.clone(), key(patch)?.to_owned())))
         .collect()
 }
 
@@ -277,7 +290,12 @@ pub(crate) fn copy(
                         let made = target.put_object(to, key.as_str(), kind)?;
                         copy(source, &child, target, &made)?;
                     }
-                    Value::Scalar(scalar) => target.put(to, key.as_str(), scalar.into_owned())?,
+                    Value::Scalar(scalar) => {
+                        let value = numbering::copied(source, from, &key, scalar.into_owned());
+                        if let Some(value) = value {
+                            target.put(to, key.as_str(), value)?;
+                        }
+                    }
                 }
             }
         }

@@ -40,13 +40,16 @@ pub(crate) fn cell_of(field: &Field, text: &str) -> Result<Cell, Failure> {
                 .ok_or_else(wrong)?;
             Cell::Select(option.id.clone())
         }
-        _ => {
-            return Err(Failure::new(
-                "unsupported",
-                format!("The field {} cannot be set from the CLI.", field.name),
-            ));
-        }
+        FieldKind::Id => Cell::Number(field.typed_number(text).ok_or_else(wrong)? as f64),
+        _ => return Err(unsettable(field)),
     })
+}
+
+fn unsettable(field: &Field) -> Failure {
+    Failure::new(
+        "unsupported",
+        format!("The field {} cannot be set from the CLI.", field.name),
+    )
 }
 
 fn row_json(table: &BlockId, database: &Database, row: &Row, hidden: &[FieldId]) -> Value {
@@ -99,6 +102,9 @@ fn assigned<'a>(
         Some(hidden) => readable_field(database, hidden, name)?,
         None => field_named(database, name)?,
     };
+    if hidden.is_none() && field.kind == FieldKind::Id {
+        return Err(unsettable(field));
+    }
     Ok((field, cell_of(field, value)?))
 }
 
@@ -109,12 +115,17 @@ fn set_cells(database: &Database, call: &Call) -> Result<Vec<(FieldId, Cell)>, F
         .collect()
 }
 
-fn row_id(call: &Call) -> Result<RowId, Failure> {
-    RowId::parse(call.required("row")?)
-        .ok_or_else(|| Failure::new("not_found", "No row with that id."))
-}
-
 impl<S: Store> Workspace<S> {
+    fn row_id(&mut self, call: &Call, table: &BlockId) -> Result<RowId, Failure> {
+        let given = call.required("row")?;
+        if let Some(row) = RowId::parse(given) {
+            return Ok(row);
+        }
+        let named = self.rows_named(table, given)?.into_iter();
+        let found = named.map(|row| (row, given.to_owned())).collect();
+        pick(given, "row", found)
+    }
+
     pub(crate) fn readable_tables(&mut self, call: &Call) -> Result<Vec<TableEntry>, Failure> {
         let mut found = Vec::new();
         for table in self.tables()? {
@@ -173,6 +184,9 @@ impl<S: Store> Workspace<S> {
                             .map(|option| option.name.clone())
                             .collect::<Vec<_>>()
                     );
+                }
+                if !field.prefix.is_empty() {
+                    value["prefix"] = json!(field.prefix);
                 }
                 if !field.formula.is_empty() {
                     value["formula"] = json!(field.formula);
@@ -307,7 +321,7 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn row_set(&mut self, call: &mut Call) -> Answer {
         let (block, database) = self.table_named(call)?;
-        let row = row_id(call)?;
+        let row = self.row_id(call, &block)?;
         let cells = set_cells(&database, call)?;
         if cells.is_empty() {
             return Ok(Value::Null);
@@ -318,7 +332,7 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn row_rm(&mut self, call: &mut Call) -> Answer {
         let block = self.table_id(call)?;
-        let row = row_id(call)?;
+        let row = self.row_id(call, &block)?;
         Ok(answer(
             &self.write_as(call, Mutation::RemoveRow { block, row })?,
         ))

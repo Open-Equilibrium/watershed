@@ -62,6 +62,8 @@ pub(crate) fn scope_of(mutation: &Mutation) -> Option<Scope> {
         | Mutation::RenameDatabase { block: table, .. }
         | Mutation::SetTableIcon { block: table, .. }
         | Mutation::AddField { block: table, .. }
+        | Mutation::AddIdField { block: table, .. }
+        | Mutation::SetPrefix { block: table, .. }
         | Mutation::RenameField { block: table, .. }
         | Mutation::SetFieldFormula { block: table, .. }
         | Mutation::RemoveField { block: table, .. }

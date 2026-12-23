@@ -593,6 +593,7 @@ class CellSelection({
 
   void _write(BridgeRow row, BridgeField field, BridgeCell cell) {
     if (field.kind == .formula ||
+        field.kind == .id ||
         field.kind == .button ||
         field.kind == .agent && cell.kind != .empty) {
       return;
@@ -675,8 +676,10 @@ class CellSelection({
       if (event is! KeyRepeatEvent) insertBelow(rowKey(row));
       return .handled;
     }
-    final (_, column) = selected!;
-    if (column == 0 && field?.kind != .checkbox && pressed(event, .openRow)) {
+    final column = fields()[selected!.$2];
+    if ((column.kind == .id || column.id == fields().title?.id) &&
+        field?.kind != .checkbox &&
+        pressed(event, .openRow)) {
       if (event is! KeyRepeatEvent) openRow(rowKey(row));
       return .handled;
     }

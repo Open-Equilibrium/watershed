@@ -19,14 +19,10 @@ fn row_text(fields: &[Field], row: &database::Row) -> String {
         .iter()
         .filter_map(|field| {
             let shown = match row.links.iter().find(|(id, _)| id == &field.id) {
-                Some((_, linked)) => linked
-                    .iter()
-                    .map(|(_, name)| name.as_str())
-                    .collect::<Vec<_>>()
-                    .join(", "),
+                Some((_, linked)) => crate::database::joined(linked),
                 None => row
                     .cell(&field.id)
-                    .filter(|cell| !matches!(cell, Cell::Checkbox(_)))
+                    .filter(|cell| !matches!(cell, Cell::Checkbox(_) | Cell::Id(_)))
                     .map(|cell| cell.text(field))
                     .unwrap_or_default(),
             };
@@ -90,7 +86,15 @@ impl<S: Store> Workspace<S> {
         if words.is_empty() {
             return Ok(Vec::new());
         }
-        self.store.search(&words, found, limit)
+        let mut hits = match found {
+            Found::Row => self.id_hits(query)?,
+            _ => Vec::new(),
+        };
+        let mut named: HashSet<String> = hits.iter().map(|hit| hit.id.clone()).collect();
+        let worded = self.store.search(&words, found, limit)?.into_iter();
+        hits.extend(worded.filter(|hit| named.insert(hit.id.clone())));
+        hits.truncate(limit);
+        Ok(hits)
     }
 
     pub(crate) fn ensure_index(&mut self) -> Result<(), Error> {
@@ -689,6 +693,6 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn first_field(&mut self, table: &BlockId) -> Result<Option<FieldId>, Error> {
         Ok(self
             .database(table)?
-            .and_then(|database| database.fields.first().map(|field| field.id.clone())))
+            .and_then(|database| database.title().map(|field| field.id.clone())))
     }
 }

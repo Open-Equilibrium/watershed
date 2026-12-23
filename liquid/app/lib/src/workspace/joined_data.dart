@@ -191,7 +191,7 @@ class JoinedData(
   }
 
   BridgeField? _titleOf(String table) =>
-      this.table(table).database.fields.firstOrNull;
+      this.table(table).database.fields.title;
 
   Map<String, Map<String, BridgeCell>> offered(
     Map<String, BridgeCell> wanted,
@@ -206,7 +206,7 @@ class JoinedData(
     final cells = <String, BridgeCell>{};
     for (final MapEntry(key: id, value: group) in wanted.entries) {
       final column = joined.column(id)?.field;
-      if (column == null) continue;
+      if (column == null || column.kind == .id) continue;
       final cell = cellFor(table, column, group);
       if (cell == null) return null;
       if (cell.kind == .empty) continue;

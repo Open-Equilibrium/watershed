@@ -1,7 +1,7 @@
 use liquid_core::{
     Actor, AgentGrant, AgentProfileId, AppAction, AppConnection, AppDraft, AppEntry, AppSummary,
     AppVersion, Applied, Area, BlockKind, ChangeKind, Created, Dependent, DraftChange, GrantState,
-    PageEntry, Proposal, RoleId, RowPlace, TableEntry, TextStyle, Tile, View,
+    IdOffer, PageEntry, Proposal, RoleId, RowPlace, TableEntry, TextStyle, Tile, View,
 };
 
 use super::{Mirror, mirrors, same_fields, same_kinds};
@@ -10,8 +10,8 @@ use crate::api::workspace::{
     BridgeAgentGrant, BridgeApp, BridgeAppAction, BridgeAppChange, BridgeAppChangeKind,
     BridgeAppConnection, BridgeAppDraft, BridgeAppEntry, BridgeAppFile, BridgeAppVersion,
     BridgeAppView, BridgeAppViewKind, BridgeApplied, BridgeArea, BridgeBlockKind, BridgeDependent,
-    BridgeDependentKind, BridgeDraftConnection, BridgeGrantState, BridgePage, BridgeProposal,
-    BridgeRowPage, BridgeTable, BridgeTextStyle, BridgeTile, BridgeView,
+    BridgeDependentKind, BridgeDraftConnection, BridgeGrantState, BridgeIdOffer, BridgePage,
+    BridgeProposal, BridgeRowPage, BridgeTable, BridgeTextStyle, BridgeTile, BridgeView,
 };
 use crate::subscriptions::ViewOutcome;
 
@@ -67,6 +67,7 @@ mirrors! {
             .mirror(),
         id, actor, at, description,
     }
+    (offer: IdOffer) -> BridgeIdOffer { prefix, numbered, column, from_column, new_numbers }
     (place: RowPlace) -> BridgeRowPage { page, area, table, row, title, written }
     (app: AppEntry) -> BridgeAppEntry { id, page, name }
     (summary: AppSummary) -> BridgeApp { actions, connections, draft, versions }

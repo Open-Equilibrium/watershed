@@ -950,6 +950,188 @@ fn rows_of_all_tables_filter_sort_search_and_total_as_one() {
     );
 }
 
+fn numbered(desk: &mut Desk) -> FieldId {
+    let known = [
+        (desk.tickets.id.clone(), "APP"),
+        (desk.requests.id.clone(), "REQ"),
+    ];
+    for (block, prefix) in known {
+        let add = Mutation::AddIdField {
+            block,
+            place: Place::First,
+            name: "ID".into(),
+            prefix: prefix.into(),
+            numbers: None,
+        };
+        apply(&mut desk.w, add).unwrap();
+    }
+    let column = desk.column("ID");
+    assert_eq!(
+        (column.members.len(), column.field.kind),
+        (2, FieldKind::Id)
+    );
+    column.field.id
+}
+
+fn by_id(id: &FieldId, matches: Match) -> RowQuery {
+    RowQuery {
+        filters: vec![Filter {
+            field: id.clone(),
+            matches,
+        }],
+        ..all()
+    }
+}
+
+fn typed(id: &str) -> Cell {
+    Cell::Text(id.into())
+}
+
+#[test]
+fn a_row_in_a_joined_view_shows_the_id_and_the_title_of_its_own_table() {
+    let mut desk = Desk::new();
+    let id = numbered(&mut desk);
+    let shown = desk.tables(&Permission::Owner);
+    let titles = [&desk.tickets.title, &desk.requests.title];
+    let members = shown.columns[0].members.iter().map(|member| &member.field);
+    assert!(members.eq(titles));
+    let known = |desk: &mut Desk, query: &RowQuery| -> Vec<String> {
+        let rows = desk.rows(&Permission::Owner, query).rows;
+        rows.iter()
+            .map(|row| {
+                let mut cells = row.row.cells.iter();
+                let shown = cells.find_map(|(_, cell)| match cell {
+                    Cell::Id(id) => Some(id.to_string()),
+                    _ => None,
+                });
+                format!("{} {}", shown.unwrap(), desk.title(&row.table, &row.row))
+            })
+            .collect()
+    };
+    let sorted = |descending| RowQuery {
+        sorts: vec![Sort {
+            field: id.clone(),
+            descending,
+        }],
+        ..all()
+    };
+    let mut every = [
+        "APP-1 Login fails",
+        "APP-2 Dark mode",
+        "APP-3 Someday",
+        "REQ-1 Printer jams",
+        "REQ-2 Refund",
+    ];
+    assert_eq!(known(&mut desk, &sorted(false)), every);
+    every.reverse();
+    assert_eq!(known(&mut desk, &sorted(true)), every);
+
+    for block in [desk.tickets.id.clone(), desk.requests.id.clone()] {
+        let row = Mutation::AddColumn {
+            page: desk.page.clone(),
+            view: desk.view.clone(),
+            tables: vec![block],
+            name: "Second".into(),
+            kind: FieldKind::Id,
+            column: None,
+        };
+        assert_eq!(apply(&mut desk.w, row).unwrap_err(), Error::WrongKind);
+    }
+}
+
+#[test]
+fn an_id_finds_only_the_row_of_the_table_it_names_in_a_joined_view() {
+    let mut desk = Desk::new();
+    let id = numbered(&mut desk);
+    let mut found = |matches| desk.names(&by_id(&id, matches));
+    assert_eq!(found(Match::Is(typed("app 2"))), ["Dark mode"]);
+    assert_eq!(found(Match::Is(typed("REQ-2"))), ["Refund"]);
+    assert_eq!(found(Match::Is(typed("2"))), ["Dark mode", "Refund"]);
+    assert_eq!(
+        found(Match::Above(typed("APP-1"))),
+        ["Dark mode", "Someday"]
+    );
+    assert_eq!(
+        found(Match::IsNot(typed("APP-2"))),
+        ["Login fails", "Someday", "Printer jams", "Refund"]
+    );
+    assert_eq!(found(Match::Contains("req2".into())), ["Refund"]);
+    assert_eq!(
+        found(Match::Contains("REQ".into())),
+        ["Printer jams", "Refund"]
+    );
+
+    let (block, field) = {
+        let known = desk.w.database(&desk.tickets.id).unwrap().unwrap();
+        (desk.tickets.id.clone(), known.fields[0].id.clone())
+    };
+    let prefix = "NEW".into();
+    apply(
+        &mut desk.w,
+        Mutation::SetPrefix {
+            block,
+            field,
+            prefix,
+        },
+    )
+    .unwrap();
+    for text in ["app-2", "new2"] {
+        let search = RowQuery {
+            search: Some(text.into()),
+            ..all()
+        };
+        assert_eq!(desk.names(&search), ["Dark mode"]);
+        let filter = by_id(&id, Match::Is(typed(text)));
+        assert_eq!(desk.names(&filter), ["Dark mode"]);
+    }
+}
+
+#[test]
+fn a_filter_by_id_keeps_its_row_when_the_view_takes_or_leaves_a_table() {
+    let mut desk = Desk::new();
+    let both = [desk.tickets.id.clone(), desk.requests.id.clone()];
+    numbered(&mut desk);
+    desk.choose(&both[..1]);
+    let tab = |desk: &mut Desk| {
+        let shown = desk.w.view(&desk.page, &desk.view).unwrap().unwrap();
+        shown.tabs[0].clone()
+    };
+    let field = desk.w.database(&both[0]).unwrap().unwrap().fields[0]
+        .id
+        .clone();
+    let filter = |desk: &mut Desk, field: &FieldId, text: &str| Mutation::SetTabFilter {
+        page: desk.page.clone(),
+        view: desk.view.clone(),
+        tab: tab(desk).id,
+        filters: by_id(field, Match::Is(typed(text))).filters,
+    };
+    let two = filter(&mut desk, &field, "APP-2");
+    apply(&mut desk.w, two).unwrap();
+    assert_eq!(
+        tab(&mut desk).setup.filters[0].matches,
+        Match::Is(Cell::Number(2.0))
+    );
+
+    desk.choose(&both);
+    let kept = tab(&mut desk).setup.filters;
+    assert_eq!(kept[0].matches, Match::Is(typed("APP-2")));
+    let query = RowQuery {
+        filters: kept,
+        ..all()
+    };
+    assert_eq!(desk.names(&query), ["Dark mode"]);
+    let column = desk.column("ID").field.id;
+    let nonsense = filter(&mut desk, &column, "soon");
+    assert_eq!(
+        apply(&mut desk.w, nonsense).unwrap_err(),
+        Error::Refused("“soon” is no ID.".into())
+    );
+
+    desk.choose(&both[..1]);
+    let back = tab(&mut desk).setup.filters;
+    assert_eq!(back, by_id(&field, Match::Is(Cell::Number(2.0))).filters);
+}
+
 #[test]
 fn a_changed_cell_shows_at_once_in_a_joined_view() {
     let mut desk = Desk::new();

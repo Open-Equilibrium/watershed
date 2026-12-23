@@ -255,10 +255,6 @@ impl<S: Store> Workspace<S> {
             };
             let mut ids = patch::Ids::default();
             for patches in replay {
-                let patches = patches
-                    .into_iter()
-                    .filter(|patch| !patch::is_mark(patch))
-                    .collect();
                 patch::apply(&mut fork, &mut ids, patches)?;
                 commit_step(&mut fork, message, &document, documents, &mut recorded)?;
             }

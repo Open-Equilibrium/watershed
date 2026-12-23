@@ -24,6 +24,7 @@ class const TableWriter(final PageViews views, final String block) {
     BridgeNumberFormat? format,
     String? option,
     String? link,
+    String? prefix,
     bool on = false,
   }) => mutation(
     kind,
@@ -40,11 +41,15 @@ class const TableWriter(final PageViews views, final String block) {
     format: format,
     option: option,
     link: link,
+    prefix: prefix,
     on: on,
   );
 
   Future<BridgeApplied> write(BridgeMutation change) =>
       views.write(change, const []);
+
+  Future<BridgeApplied> ask(BridgeMutation change) =>
+      views.write(change, const [], shouldReport: unreported);
 
   Future<void> setCell(String row, String field, BridgeCell cell) =>
       write(change(.setCell, row: row, field: field, cell: cell));
@@ -171,8 +176,11 @@ BridgeCell? cellOf(BridgeRow row, String field) {
   };
 }
 
+String? shownIdOf(BridgeRow row) =>
+    row.cells.where((cell) => cell.value.kind == .id).firstOrNull?.value.text;
+
 String rowTitle(BridgeRow row, BridgeDatabase database) {
-  final first = database.fields.firstOrNull;
+  final first = database.fields.title;
   final text = first == null ? null : cellOf(row, first.id)?.text;
   return titled(text);
 }

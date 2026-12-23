@@ -200,6 +200,7 @@ impl<S: Store> Workspace<S> {
             let Some(database) = self.table_setup(table)? else {
                 continue;
             };
+            let database = self.with_former(table, database)?;
             let hidden = self.hidden_fields(reader, table, &database, &[])?;
             members.push(Member {
                 id: table.clone(),
@@ -367,7 +368,8 @@ impl<S: Store> Workspace<S> {
             search: None,
             totals: Vec::new(),
         };
-        let all = self.all_rows(table, &plain, false)?;
+        let database = self.database(table)?.ok_or(Error::NotFound)?;
+        let all = self.all_rows(table, &database, &plain, false)?;
         Ok((all.rows, all.uses))
     }
 
@@ -473,7 +475,6 @@ impl<S: Store> Workspace<S> {
                         computed: Vec::new(),
                         links: Vec::new(),
                         page: false,
-                        linked: Vec::new(),
                     })
                     .collect();
                 crate::total::compute(&rows, &plan.database.fields, &totals)

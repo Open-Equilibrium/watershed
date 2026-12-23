@@ -153,32 +153,47 @@ void main() {
     bool joined = true,
     List<BridgeField>? firstFields,
     List<BridgeField>? secondFields,
+    bool numbered = false,
   }) async {
+    BridgeField ids(String prefix) =>
+        changedField(field('id', 'ID', .id), prefix: prefix);
+    BridgeCell? number(String prefix, int at) =>
+        numbered ? idCell(prefix, at) : null;
     await kit.show(tester, [
-      TablePart([
-        row('t1', {
-          'subject': text('Login fails'),
-          'state': pick('open'),
-          'points': cell(.number, number: 5),
-        }),
-        row('t2', {
-          'subject': text('Slow start'),
-          'state': pick('done'),
-          'owner': text('Ada'),
-        }),
-      ], fields: firstFields ?? ticketFields),
-      TablePart([
-        row('q1', {
-          'title': text('Refund'),
-          'progress': pick('todo'),
-          'size': text('3'),
-        }),
-        row('q2', {
-          'title': text('Dark mode'),
-          'progress': pick('waiting'),
-          'size': text('large'),
-        }),
-      ], fields: secondFields ?? requestFields),
+      TablePart(
+        [
+          row('t1', {
+            'id': ?number('APP', 1),
+            'subject': text('Login fails'),
+            'state': pick('open'),
+            'points': cell(.number, number: 5),
+          }),
+          row('t2', {
+            'id': ?number('APP', 2),
+            'subject': text('Slow start'),
+            'state': pick('done'),
+            'owner': text('Ada'),
+          }),
+        ],
+        fields: [if (numbered) ids('APP'), ...firstFields ?? ticketFields],
+      ),
+      TablePart(
+        [
+          row('q1', {
+            'id': ?number('REQ', 1),
+            'title': text('Refund'),
+            'progress': pick('todo'),
+            'size': text('3'),
+          }),
+          row('q2', {
+            'id': ?number('REQ', 2),
+            'title': text('Dark mode'),
+            'progress': pick('waiting'),
+            'size': text('large'),
+          }),
+        ],
+        fields: [if (numbered) ids('REQ'), ...secondFields ?? requestFields],
+      ),
     ]);
     [tickets, requests] = [
       for (final view in kit.fake.views[kit.page]!) view.block,
@@ -271,6 +286,52 @@ void main() {
     final set = kit.applied(.setCell).single;
     expect((set.block, set.row, set.field), (requests, 'q1', 'title'));
     expectOne(find.text('Refund now'));
+  });
+
+  testWidgets('rows with an ID keep their title first, show the ID of their '
+      'own Table and are opened from it', (tester) async {
+    await showBoth(tester, numbered: true);
+    double left(Finder at) => tester.getTopLeft(at).dx;
+    expect(left(header('Subject')), lessThan(left(header('ID'))));
+    for (final (table, row, title, shown) in [
+      (tickets, 't2', 'Slow start', 'APP-2'),
+      (requests, 'q2', 'Dark mode', 'REQ-2'),
+    ]) {
+      expectOne(inside(cellOf(table, row, 'subject'), find.text(title)));
+      expectOne(inside(cellOf(table, row, 'id'), find.text(shown)));
+    }
+
+    await tap(tester, cellOf(requests, 'q1', 'id'));
+    final before = kit.fake.applied.length;
+    await tester.sendKeyEvent(.digit4, character: '4');
+    await key(tester, .backspace);
+    expect(kit.fake.applied.length, before);
+    await key(tester, .space);
+    final title = find.byKey(const Key('page-title'));
+    expect(tester.widget<TextField>(title).controller!.text, 'Refund');
+  });
+
+  testWidgets('a filter by ID keeps New for every Table and gives the new row '
+      'no ID', (tester) async {
+    await showBoth(tester, numbered: true);
+    await change(
+      .setTabFilter,
+      tab: true,
+      filters: [
+        BridgeFilter(field: 'id', matches: .contains, value: text('REQ')),
+      ],
+    );
+    await tester.pumpAndSettle();
+    expectNone(find.text('Login fails'));
+    expectOne(find.textContaining('ID contains REQ'));
+    await tap(tester, find.text('New'));
+    await tap(tester, find.byKey(Key('new in $tickets')));
+    final typed = find.byKey(const Key('new row title'));
+    expect(tester.widget<TextField>(typed).decoration!.hintText, 'Subject');
+    await tester.enterText(typed, 'Export to PDF');
+    await key(tester, .enter);
+    final added = kit.applied(.addViewRow).single;
+    expect((added.block, added.cells.single.field), (tickets, 'subject'));
   });
 
   testWidgets('a cell whose Table lacks the field says so and adds the field '

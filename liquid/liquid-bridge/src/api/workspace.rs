@@ -90,6 +90,8 @@ pub enum BridgeMutationKind {
     RenameDatabase,
     SetTableIcon,
     AddField,
+    AddIdField,
+    SetPrefix,
     RenameField,
     SetFieldFormula,
     SetFieldKind,
@@ -216,6 +218,7 @@ pub struct BridgeMutation {
     pub values: Vec<String>,
     pub after_table: Option<String>,
     pub cells: Vec<BridgeFieldCell>,
+    pub prefix: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -270,6 +273,8 @@ pub enum BridgeQueryKind {
     Proposals,
     AgentRoles,
     AgentGrants,
+    IdAtEnd,
+    IdOffer,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -506,6 +511,16 @@ pub struct BridgeHit {
     pub page: Option<String>,
     pub row_page: Option<BridgeRowPage>,
     pub text: String,
+    pub shown_id: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeIdOffer {
+    pub prefix: String,
+    pub numbered: bool,
+    pub column: Option<String>,
+    pub from_column: i64,
+    pub new_numbers: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -563,6 +578,7 @@ pub struct BridgeAnswer {
     pub proposals: Vec<BridgeProposal>,
     pub agent_roles: Vec<BridgeAgentRole>,
     pub agent_grants: Vec<BridgeAgentGrant>,
+    pub id_offer: Option<BridgeIdOffer>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

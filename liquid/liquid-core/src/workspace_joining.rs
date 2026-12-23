@@ -4,6 +4,7 @@ use std::sync::Arc;
 use automerge::transaction::Transactable;
 
 use crate::database::{self, Database};
+use crate::database_query;
 use crate::joined::{self, Joined, table_column};
 use crate::model::{self, PAGE, TABLE, VIEWS};
 use crate::order::Order;
@@ -145,7 +146,16 @@ impl<S: Store> Workspace<S> {
         if !after.tables.contains(&shown.block) {
             self.write_view_head(page, view, &shown.block, &first, &mut written)?;
         }
-        self.write_tabs(page, view, |_, _| Ok(None))?;
+        let spelled = match (&shown.joined, self.database(&shown.block)?) {
+            (None, Some(database)) => database_query::spelled(&database, &shown.tabs),
+            _ => Vec::new(),
+        };
+        self.write_tabs(page, view, |doc, entry| {
+            for (tab, setup) in &spelled {
+                crate::tab::set(doc, entry, &tab.id, &tab.setup, setup)?;
+            }
+            Ok(None)
+        })?;
         self.put_joined(page, view, after)?;
         self.settle_joined(page, view)?;
         Ok(written)
@@ -202,14 +212,18 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Written, Error> {
         let shown = self.view(page, view)?.ok_or(Error::NotFound)?;
         let columns = self.joined_tables(&Permission::Owner, page, view)?.columns;
-        let database = database::live(self.table_doc(table)?, table)?;
+        let database = self.database(table)?.ok_or(Error::NotFound)?;
         let mut written = Written::views(page);
         if shown.block != *table {
             self.write_view_head(page, view, &shown.block, table, &mut written)?;
         }
         self.write_tabs(page, view, |doc, entry| {
             for tab in &shown.tabs {
-                let own = crate::tab::live(&database, &owned(&tab.setup, table, &columns));
+                let mut own = owned(&tab.setup, table, &columns);
+                own.filters.retain_mut(|filter| {
+                    database_query::numbered(&database, std::slice::from_mut(filter)).is_ok()
+                });
+                let own = crate::tab::live(&database, &own);
                 crate::tab::set(doc, entry, &tab.id, &tab.setup, &own)?;
             }
             joined::clear(doc, entry)?;
@@ -455,6 +469,9 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Written, Error> {
         if tables.is_empty() {
             return Err(Error::NotFound);
+        }
+        if kind == FieldKind::Id {
+            return Err(Error::WrongKind);
         }
         let mut made: Vec<(BlockId, FieldId)> = Vec::new();
         let mut written = Written::views(page);

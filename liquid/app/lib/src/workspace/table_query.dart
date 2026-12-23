@@ -63,6 +63,13 @@ class const QueryChip({
   }
 }
 
+String sortDirection(BridgeField field, BridgeSort sort) =>
+    switch (field.kind) {
+      .id when field.prefix.isNotEmpty =>
+        sort.descending ? 'Newest first' : 'Oldest first',
+      _ => sort.descending ? 'Descending' : 'Ascending',
+    };
+
 String? filterLabel(
   BridgeFilter filter,
   List<BridgeField> fields,
@@ -81,6 +88,8 @@ String? filterLabel(
     .between => '$name from ${value?.text ?? ''} to ${filter.until}',
     .isNot || .above || .below => null,
     .is_ => switch (value?.kind) {
+      .number when field.kind == .id =>
+        '$name is ${field.prefix}-${value!.number.toInt()}',
       .number => '$name is ${numberText(numbers, value!.number)}',
       .checkbox => value!.checked ? '$name is ticked' : '$name is not ticked',
       .date => switch (DateTime.tryParse(value!.text ?? '')) {
@@ -216,7 +225,7 @@ class const SortMenu({
           MenuRow(
             icon: fieldKindIcon(field.kind),
             label: field.name,
-            detail: sort.descending ? 'Descending' : 'Ascending',
+            detail: sortDirection(field, sort),
             onTap: () => onSet(sort.field, !sort.descending),
             trailing: _remove(
               context,
@@ -400,6 +409,7 @@ class _FilterEditorState() extends State<FilterEditor> {
   List<BridgeMatch> _matchesOf(BridgeField field) => switch (field.kind) {
     .text => const [.contains, .is_, .empty, .notEmpty],
     .file => const [.notEmpty, .empty],
+    .id => const [.is_, .contains],
     .link when widget.offersThisRow(field) || _shownThisRow(field) => const [
       .thisRow,
       .is_,
@@ -428,7 +438,7 @@ class _FilterEditorState() extends State<FilterEditor> {
       _match == .contains ||
       (_match == .is_ &&
           switch (_field.kind) {
-            .text || .number || .formula || .date => true,
+            .text || .number || .formula || .id || .date => true,
             _ => false,
           });
 
@@ -451,23 +461,26 @@ class _FilterEditorState() extends State<FilterEditor> {
     final filter = widget.filter;
     final field = widget.fields.byId(filter?.field);
     if (filter == null || field == null) {
-      _pick(widget.fields.first);
+      _pick(widget.fields.title ?? widget.fields.first);
       return;
     }
     _field = field;
     _match = filter.matches;
     _value = filter.value;
-    final value = filter.value;
-    _show(switch (value?.kind) {
-      .number => numberText(widget.numbers, value!.number),
-      .date => switch (DateTime.tryParse(value!.text ?? '')) {
-        final day? => shownDays(widget.locale).format(day),
-        null => value.text ?? '',
-      },
-      .text => value!.text ?? '',
-      _ => '',
-    });
+    _show(_shownText(filter.value));
   }
+
+  String _shownText(BridgeCell? value) => switch (value?.kind) {
+    .number when _field.kind == .id =>
+      '${_field.prefix}-${value!.number.toInt()}',
+    .number => numberText(widget.numbers, value!.number),
+    .date => switch (DateTime.tryParse(value!.text ?? '')) {
+      final day? => shownDays(widget.locale).format(day),
+      null => value.text ?? '',
+    },
+    .text => value!.text ?? '',
+    _ => '',
+  };
 
   void _show(String text) {
     if (writeText(_typed, TextEditingValue(text: text))) _replaced = true;
@@ -519,6 +532,13 @@ class _FilterEditorState() extends State<FilterEditor> {
         } on FormatException {
           return _field.kind == .formula ? textValue(.text, typed) : null;
         }
+      case .id:
+        final saved = widget.filter;
+        return saved != null &&
+                saved.field == _field.id &&
+                typed == _shownText(saved.value)
+            ? saved.value
+            : textValue(.text, typed);
       case .date:
         final day = parseDay(typed, widget.locale);
         return day == null ? null : textValue(.date, storedDays.format(day));
@@ -623,12 +643,10 @@ class _FilterEditorState() extends State<FilterEditor> {
             if (_refused)
               Padding(
                 padding: const .only(top: WsMetrics.space1),
-                child: Text(
-                  _field.kind == .date
-                      ? 'This is not a date.'
-                      : 'This is not a number.',
-                  style: smallStyle(ws.danger),
-                ),
+                child: Text(switch (_field.kind) {
+                  .date => 'This is not a date.',
+                  _ => 'This is not a number.',
+                }, style: smallStyle(ws.danger)),
               ),
           ],
         ),

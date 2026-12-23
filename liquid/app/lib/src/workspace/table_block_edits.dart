@@ -104,7 +104,8 @@ extension _TableBlockEdits on _TableBlockState {
       if (filter
           case BridgeFilter(:final field, :final matches, value: final value?)
           when (matches == .is_ || matches == .contains) &&
-              (value.kind != .checkbox || value.checked)) {
+              (value.kind != .checkbox || value.checked) &&
+              _database?.fields.byId(field)?.kind != .id) {
         await _table.setCell(row, field, value);
       }
     }
@@ -155,6 +156,29 @@ extension _TableBlockEdits on _TableBlockState {
 
   void _menusChanged() {
     if (mounted) _update(() {});
+  }
+
+  NewId? _newId() {
+    final fields = _database?.fields;
+    if (fields == null || fields.any((field) => field.kind == .id)) {
+      return null;
+    }
+    return NewId(
+      fields: fields,
+      offer: (prefix) async =>
+          (await _state.read(query(.idOffer, block: _block, search: prefix)))
+              .idOffer!,
+      onAdd: _addId,
+    );
+  }
+
+  Future<void> _addId(String name, String prefix, String? numbers) async {
+    await _table.ask(
+      _table.change(.addIdField, text: name, prefix: prefix, field: numbers),
+    );
+    if (!mounted) return;
+    _panel.hide();
+    if (_sideways.hasClients) _silently(() => _sideways.jumpTo(0));
   }
 
   Future<void> _addField(String name, BridgeFieldKind kind) async {

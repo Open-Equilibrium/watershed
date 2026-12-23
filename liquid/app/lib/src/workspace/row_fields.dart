@@ -179,7 +179,7 @@ class _RowFieldsState() extends State<RowFields> {
         unawaited(state.press(_data.block, widget.row.id, field.id));
       case .agent:
         openRowAgent(_data.views.state, _data.block, widget.row);
-      case .text || .number || .formula || .file:
+      case .text || .number || .formula || .id || .file:
         return false;
     }
     return true;
@@ -361,7 +361,7 @@ class _RowFieldsState() extends State<RowFields> {
         onRemove: () => _write(field, emptyValue),
         empty: Text('Not assigned', style: compactStyle(context.ws.textFaint)),
       ),
-      .formula || .file => _shown(field, held),
+      .formula || .id || .file => _shown(field, held),
     };
     return Align(alignment: .centerLeft, child: value);
   }

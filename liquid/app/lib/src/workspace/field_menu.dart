@@ -14,6 +14,7 @@ import 'confirm_danger.dart';
 import 'field_panel.dart';
 import 'formula_field.dart';
 import 'formula_text.dart';
+import 'row_id.dart';
 
 enum _Open() {
   kind,
@@ -42,6 +43,7 @@ class const FieldMenu({
   required final void Function(BridgeOption option) onRemoveOption,
   required final ValueChanged<BridgeFieldKind> onKind,
   required final ValueChanged<BridgeNumberFormat> onFormat,
+  required final Future<void> Function(String prefix) onPrefix,
   final FieldFormula? formula,
 }) extends StatefulWidget {
   @override
@@ -337,6 +339,18 @@ class _FieldMenuState() extends State<FieldMenu> {
             ),
           ),
         ),
+      if (kind == .id)
+        MenuWidget(
+          Padding(
+            padding: const .all(WsMetrics.space1),
+            child: PrefixEditor(
+              key: ValueKey(widget.field.prefix),
+              prefix: widget.field.prefix,
+              onWrite: widget.onPrefix,
+              onClose: widget.onClose,
+            ),
+          ),
+        ),
       if (kind == .number) ..._formatRows(context),
       if (kind == .select) ...[
         MenuRow(
@@ -421,6 +435,8 @@ Future<bool> confirmDeleteField(
   title: 'Delete the field “${field.name}”?',
   action: 'Delete field',
   text: switch (rows) {
+    _ when field.kind == .id =>
+      'Every row keeps its number. Add an ID field again to show them.',
     null => 'Its values in all rows go with it.',
     0 => 'It holds no values yet.',
     1 => 'Its value in 1 row goes with it.',
@@ -453,6 +469,7 @@ class FieldMenus({
   removeOption,
   required final void Function(String field, BridgeFieldKind kind) kind,
   required final void Function(String field, BridgeNumberFormat format) format,
+  required final Future<void> Function(String field, String prefix) prefix,
   required final Future<void> Function(String field) remove,
   required final Future<bool> Function(BridgeField field) confirm,
   final Widget Function(BridgeField field)? custom,
@@ -534,6 +551,7 @@ class FieldMenus({
       onRemoveOption: (option) => unawaited(removeOption(field.id, option)),
       onKind: (kind) => this.kind(field.id, kind),
       onFormat: (format) => this.format(field.id, format),
+      onPrefix: (prefix) => this.prefix(field.id, prefix),
       formula: FieldFormula(
         names: tokenNames(field.formula, (ids, link) {
           final (id, name) = table();

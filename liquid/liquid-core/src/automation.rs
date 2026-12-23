@@ -310,6 +310,21 @@ fn from_entry(listed: model::Entry) -> Option<Automation> {
     })
 }
 
+fn check_size(setup: &AutomationSetup) -> Result<(), Error> {
+    let long = |text: &str| text.chars().count() > MAX_AUTOMATION_TEXT;
+    let long_message = |step: &Step| matches!(step, Step::Notify { message } if long(message));
+    if long(&setup.name) {
+        return Err(Error::TooLong);
+    }
+    if setup.conditions.len() > MAX_CONDITIONS || setup.steps.len() > MAX_STEPS {
+        return Err(Error::TooMany);
+    }
+    if setup.steps.iter().any(long_message) {
+        return Err(Error::TooLong);
+    }
+    Ok(())
+}
+
 impl<S: Store> Workspace<S> {
     pub fn automations(&mut self) -> Result<Vec<Automation>, Error> {
         let mut listed = read(self.doc(&Document::Workspace)?);
@@ -332,13 +347,7 @@ impl<S: Store> Workspace<S> {
     }
 
     fn check(&mut self, setup: &AutomationSetup) -> Result<(), Error> {
-        let long = |text: &str| text.chars().count() > MAX_AUTOMATION_TEXT;
-        if long(&setup.name) {
-            return Err(Error::TooLong);
-        }
-        if setup.conditions.len() > MAX_CONDITIONS || setup.steps.len() > MAX_STEPS {
-            return Err(Error::TooMany);
-        }
+        check_size(setup)?;
         let Some(trigger) = &setup.trigger else {
             return match setup.conditions.is_empty() && setup.steps.is_empty() {
                 true => Ok(()),
@@ -356,7 +365,7 @@ impl<S: Store> Workspace<S> {
             Trigger::FieldChanged(table, field) => {
                 if matches!(
                     kind(self, table, field)?,
-                    FieldKind::Formula | FieldKind::Button | FieldKind::Agent
+                    FieldKind::Formula | FieldKind::Button | FieldKind::Agent | FieldKind::Id
                 ) {
                     return Err(Error::WrongKind);
                 }
@@ -442,9 +451,6 @@ impl<S: Store> Workspace<S> {
                     }
                 }
                 Step::Notify { message } => {
-                    if long(message) {
-                        return Err(Error::TooLong);
-                    }
                     self.check_tokens(table, message)?;
                 }
                 Step::Assign(assign) => {
@@ -520,14 +526,26 @@ impl<S: Store> Workspace<S> {
         }
     }
 
+    fn settled(&mut self, setup: &AutomationSetup) -> Result<AutomationSetup, Error> {
+        check_size(setup)?;
+        let mut setup = setup.clone();
+        if let Some(trigger) = &setup.trigger
+            && let Some(database) = self.database(trigger.table())?
+        {
+            database_query::numbered(&database, &mut setup.conditions)?;
+        }
+        self.check(&setup)?;
+        Ok(setup)
+    }
+
     pub(crate) fn write_create_automation(
         &mut self,
         setup: &AutomationSetup,
     ) -> Result<Written, Error> {
-        self.check(setup)?;
+        let setup = self.settled(setup)?;
         let mut written = written();
         let on = setup.assigns().is_none();
-        let setup = encode(&self.with_agent_field(setup, &mut written)?)?;
+        let setup = encode(&self.with_agent_field(&setup, &mut written)?)?;
         let doc = self.doc(&Document::Workspace)?;
         let map = model::ensure_map(doc, AUTOMATIONS)?;
         let held = model::sorted_in(doc, &map);
@@ -547,9 +565,9 @@ impl<S: Store> Workspace<S> {
         automation: &AutomationId,
         setup: &AutomationSetup,
     ) -> Result<Written, Error> {
-        self.check(setup)?;
+        let setup = self.settled(setup)?;
         let mut written = written();
-        let setup = encode(&self.with_agent_field(setup, &mut written)?)?;
+        let setup = encode(&self.with_agent_field(&setup, &mut written)?)?;
         let doc = self.doc(&Document::Workspace)?;
         let entry = entry(doc, automation)?;
         doc.put(&entry, SETUP, setup)?;
@@ -1209,13 +1227,7 @@ pub(crate) fn field_text(field: &crate::Field, shown: &crate::Row) -> String {
             .links
             .iter()
             .find(|(id, _)| *id == field.id)
-            .map(|(_, linked)| {
-                linked
-                    .iter()
-                    .map(|(_, name)| name.as_str())
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            })
+            .map(|(_, linked)| database::joined(linked))
             .unwrap_or_default(),
         FieldKind::Formula => shown
             .computed(&field.id)

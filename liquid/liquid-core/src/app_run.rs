@@ -824,6 +824,9 @@ fn cell_of(field: &Field, value: &Value) -> Result<Cell, Error> {
         (FieldKind::Number, Value::Number(number)) => {
             Cell::Number(number.as_f64().ok_or_else(refused)?)
         }
+        (FieldKind::Id, Value::String(id)) => {
+            Cell::Number(field.typed_number(id).ok_or_else(refused)? as f64)
+        }
         (FieldKind::Checkbox, Value::Bool(checked)) => Cell::Checkbox(*checked),
         (FieldKind::Select, Value::String(name)) => Cell::Select(option_named(field, name)?),
         (FieldKind::Link, Value::Array(ids)) => Cell::Links(

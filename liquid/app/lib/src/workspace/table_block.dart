@@ -37,6 +37,7 @@ import 'link_cells.dart';
 import 'lookup.dart';
 import 'media_block.dart';
 import 'page_icon.dart';
+import 'row_id.dart';
 import 'row_menu.dart';
 import 'link_menu.dart';
 import 'row_delete.dart';
@@ -420,6 +421,8 @@ class _TableBlockState()
         ),
       ),
     ),
+    prefix: (field, prefix) =>
+        _table.ask(_table.change(.setPrefix, field: field, prefix: prefix)),
     remove: (field) => _writeField(_table.change(.removeField, field: field)),
     confirm: (field) => confirmDeleteField(context, field, _rows.allRows),
     removeOption: (field, option) async {
@@ -475,6 +478,7 @@ class _TableBlockState()
           plus: _plus,
           anchor: _panelAt,
           onAdd: _addField,
+          ids: _newId,
           child: Padding(
             padding: const .symmetric(vertical: WsMetrics.space3),
             child: Column(

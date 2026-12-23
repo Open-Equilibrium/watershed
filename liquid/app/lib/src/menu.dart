@@ -17,6 +17,7 @@ final class MenuRow extends MenuEntry {
   const MenuRow({
     this.key,
     required String this.label,
+    this.lead,
     this.onTap,
     this.icon,
     this.leading,
@@ -37,6 +38,7 @@ final class MenuRow extends MenuEntry {
     this.icon,
     this.disabledReason,
   }) : onTap = null,
+       lead = null,
        leading = null,
        detail = null,
        description = null,
@@ -55,6 +57,7 @@ final class MenuRow extends MenuEntry {
     this.checked = false,
     this.disabledReason,
   }) : label = null,
+       lead = null,
        icon = null,
        detail = null,
        description = null,
@@ -64,6 +67,7 @@ final class MenuRow extends MenuEntry {
 
   final Key? key;
   final String? label;
+  final String? lead;
   final Widget? child;
   final VoidCallback? onTap;
   final IconData? icon;
@@ -391,8 +395,14 @@ class _MenuState() extends State<Menu> {
   }
 
   Widget _labelled(WsPalette ws, MenuRow row, Color color) {
-    final label = Text(
-      row.label!,
+    final label = Text.rich(
+      TextSpan(
+        children: [
+          if (row.lead case final lead?)
+            TextSpan(text: '$lead  ', style: uiStyle(ws.textMuted)),
+          TextSpan(text: row.label),
+        ],
+      ),
       maxLines: 1,
       overflow: .ellipsis,
       style: uiStyle(color),
@@ -841,7 +851,7 @@ const _labelShare = 0.6;
 
 final class const Picker({
   required final int count,
-  required final int chosen,
+  required final int? chosen,
   required final ValueChanged<int> onChoose,
   required final ValueChanged<int> onTake,
   final Map<int, MenuEntry> before = const {},
@@ -849,7 +859,7 @@ final class const Picker({
   final TextEditingController? field,
   final VoidCallback? onEscape,
 }) {
-  int get _at => chosen.clamp(0, count == 0 ? 0 : count - 1);
+  int? get _at => chosen?.clamp(0, count == 0 ? 0 : count - 1);
 
   bool get _chorded =>
       HardwareKeyboard.instance.isShiftPressed ||
@@ -873,14 +883,14 @@ final class const Picker({
     final at = _at;
     switch (event.logicalKey) {
       case .arrowDown when !_chorded:
-        onChoose((at + 1) % count);
+        onChoose(((at ?? -1) + 1) % count);
       case .arrowUp when !_chorded:
-        onChoose((at - 1 + count) % count);
-      case .home when !_chorded:
+        onChoose(((at ?? 0) - 1 + count) % count);
+      case .home when !_chorded && at != null:
         onChoose(0);
-      case .end when !_chorded:
+      case .end when !_chorded && at != null:
         onChoose(count - 1);
-      case .enter || .numpadEnter:
+      case .enter || .numpadEnter when at != null:
         if (event is! KeyRepeatEvent) onTake(at);
       default:
         return .ignored;
@@ -906,7 +916,7 @@ final class const Picker({
     return Menu(
       width: width,
       framed: framed,
-      highlight: entryOf[_at] ?? 0,
+      highlight: _at == null ? -1 : entryOf[_at] ?? 0,
       onHighlight: (entry) {
         if (itemAt[entry] case final item?) onChoose(item);
       },

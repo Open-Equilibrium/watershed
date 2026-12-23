@@ -267,17 +267,19 @@ impl<'a> Asked<'a> {
                 let text = self.query.search.as_deref().unwrap_or_default();
                 for (kind, found) in SEARCHED {
                     let hits = workspace.search(text, kind, self.limit)?;
-                    for hit in hits {
-                        let place = hit_place(workspace, &hit)?;
-                        answer.hits.push(BridgeHit {
-                            found,
-                            id: hit.id,
-                            page: hit.page.mirror(),
-                            row_page: place.mirror(),
-                            text: hit.text,
-                        });
-                    }
+                    answer.hits.extend(placed(workspace, found, hits)?);
                 }
+            }
+            Kind::IdAtEnd => {
+                let text = self.query.search.as_deref().unwrap_or_default();
+                if let Some((id, hits)) = workspace.id_at_end(text)? {
+                    answer.text = Some(id);
+                    answer.hits = placed(workspace, BridgeFound::Row, hits)?;
+                }
+            }
+            Kind::IdOffer => {
+                let offer = workspace.id_offer(&self.block()?, self.query.search.as_deref())?;
+                answer.id_offer = Some(offer.mirror());
             }
             Kind::Groups => {
                 let field: FieldId = given(&self.query.field, "field")?;
@@ -352,6 +354,26 @@ impl<'a> Asked<'a> {
     }
 }
 
+fn placed(
+    workspace: &mut Workspace<Replica>,
+    found: BridgeFound,
+    hits: Vec<Hit>,
+) -> Result<Vec<BridgeHit>, Error> {
+    hits.into_iter()
+        .map(|hit| {
+            let place = hit_place(workspace, &hit)?;
+            Ok(BridgeHit {
+                found,
+                id: hit.id,
+                page: hit.page.mirror(),
+                row_page: place.mirror(),
+                text: hit.text,
+                shown_id: hit.shown_id,
+            })
+        })
+        .collect()
+}
+
 fn hit_place(workspace: &mut Workspace<Replica>, hit: &Hit) -> Result<Option<RowPlace>, Error> {
     match (&hit.page, hit.found) {
         (Some(page), Found::Text | Found::Media) => workspace.row_place(page),
@@ -395,6 +417,7 @@ fn nothing() -> BridgeAnswer {
         app: None,
         proposals: Vec::new(),
         agent_grants: Vec::new(),
+        id_offer: None,
         agent_roles: Vec::new(),
         formulas: Vec::new(),
         areas: Vec::new(),

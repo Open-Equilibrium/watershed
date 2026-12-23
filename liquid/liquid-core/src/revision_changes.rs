@@ -69,6 +69,9 @@ pub(crate) fn paths(
     let mut found: Vec<Vec<String>> = Vec::new();
     let mut seen = HashSet::new();
     for patch in patch::of_change(doc, &change, false) {
+        if patch::is_mark(&patch) {
+            continue;
+        }
         let last = match &patch.action {
             automerge::PatchAction::PutMap { key, .. }
             | automerge::PatchAction::DeleteMap { key } => Some(key.as_str()),

@@ -122,6 +122,7 @@ fn keys(doc: &AutoCommit, map: &str) -> Vec<String> {
 fn blank_name(doc: &mut AutoCommit, map: &str, id: &str) -> Result<(), Error> {
     let map = model::child(doc, &ROOT, map).ok_or(Error::NotFound)?;
     let entry = model::child(doc, &map, id).ok_or(Error::NotFound)?;
+    crate::numbering::release(doc, &entry)?;
     Ok(doc.put(&entry, NAME, "")?)
 }
 

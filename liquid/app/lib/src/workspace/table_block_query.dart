@@ -73,7 +73,7 @@ extension _TableBlockQuery on _TableBlockState {
   ) => _edit(.setTabCards, (now) {
     final shown = cardFieldsOf(now, fields, excluded);
     final cards = [
-      for (final each in fields.skip(1))
+      for (final each in fields.besideTitle)
         if (each.id == field ? on : shown.contains(each)) each.id,
     ];
     return copiedTab(now, cards: (field == null ? null : cards,));
@@ -171,7 +171,7 @@ extension _TableBlockQuery on _TableBlockState {
         onTap: toggle,
       ),
       menu: (close) => CardFieldsMenu(
-        fields: fields.skip(1).toList(),
+        fields: fields.besideTitle,
         shown: shown,
         custom: _tab.cards != null,
         onSet: (field, {on = false}) => _setCard(fields, excluded, field, on),
@@ -195,7 +195,7 @@ extension _TableBlockQuery on _TableBlockState {
     String? sortLabel(BridgeSort sort) {
       final field = database.fields.byId(sort.field);
       if (field == null) return null;
-      return '${field.name}, ${sort.descending ? 'descending' : 'ascending'}';
+      return '${field.name}, ${sortDirection(field, sort).toLowerCase()}';
     }
 
     final filterable = [

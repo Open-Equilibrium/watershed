@@ -172,6 +172,95 @@ fn connections_need_both_app_and_table_access_and_denials_only_disclose_the_alia
 }
 
 #[test]
+fn a_row_an_app_adds_gets_the_next_number_and_the_app_reads_it() {
+    let source = HABITS
+        .replace(
+            r#"db.table("tasks").insert({ title: args.title }); return "task";"#,
+            r#"db.table("tasks").insert({ title: args.title }); db.table("tasks").insert({ title: args.title }); return "tasks";"#,
+        )
+        .replace(
+            r#"db.table("tasks").list().length"#,
+            r#"db.table("tasks").list({ filter: { ID: "TODO-3" } }).map((row) => row.fields.ID)"#,
+        );
+    let (mut w, _, p) = app_workspace();
+    let (app, _) = create_app(&mut w, &p, &source);
+    let tasks = table(&mut w, &p, "Tasks").0;
+    field(&mut w, &tasks, "title", FieldKind::Text);
+    let add_row = |w: &mut Workspace| {
+        let add = Mutation::AddRow {
+            block: tasks.clone(),
+            place: liquid_core::Place::Last,
+            cells: Vec::new(),
+        };
+        apply(w, add).unwrap();
+    };
+    add_row(&mut w);
+    let ids = Mutation::AddIdField {
+        block: tasks.clone(),
+        place: liquid_core::Place::First,
+        name: "ID".into(),
+        prefix: "TODO".into(),
+        numbers: None,
+    };
+    apply(&mut w, ids).unwrap();
+    let bind = Mutation::BindAppConnection {
+        page: p.clone(),
+        block: app.clone(),
+        alias: "tasks".into(),
+        table: tasks.clone(),
+    };
+    apply(&mut w, bind).unwrap();
+    w.run_action(&p, &app, &owner_call(), "addTask", json!({"title":"t"}))
+        .unwrap();
+    let given = |w: &mut Workspace| {
+        let fields = w.database(&tasks).unwrap().unwrap().fields;
+        let rows = w.rows(&tasks, &all()).unwrap().rows;
+        rows.iter()
+            .map(|row| {
+                fields
+                    .iter()
+                    .filter_map(|field| match row.cell(&field.id)? {
+                        liquid_core::Cell::Text(text) => Some(text.clone()),
+                        liquid_core::Cell::Id(id) => Some(id.to_string()),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            })
+            .collect::<Vec<_>>()
+    };
+    let three = ["TODO-1", "TODO-2 t", "TODO-3 t"];
+    assert_eq!(given(&mut w), three);
+    let id = w.database(&tasks).unwrap().unwrap().fields[0].id.clone();
+    let renamed = Mutation::SetPrefix {
+        block: tasks.clone(),
+        field: id,
+        prefix: "TASK".into(),
+    };
+    apply(&mut w, renamed).unwrap();
+    assert_eq!(query_value(&mut w, &p, &app, "peek"), json!(["TASK-3"]));
+    add_row(&mut w);
+    assert_eq!(given(&mut w)[3], "TASK-4");
+}
+
+#[test]
+fn an_app_cannot_declare_an_id_field() {
+    let source = HABITS.replacen("text()", r#"{ kind: "id" }"#, 1);
+    assert_ne!(source, HABITS);
+    let (mut w, _, page) = app_workspace();
+    let declared = Mutation::CreateApp {
+        page,
+        after: None,
+        name: String::new(),
+        entry: "app.ts".into(),
+        files: std::collections::BTreeMap::from([("app.ts".into(), source)]),
+    };
+    let refused = app_error(apply(&mut w, declared));
+    assert!(refused.contains("cannot declare an ID field"), "{refused}");
+    assert!(w.tables().unwrap().is_empty());
+}
+
+#[test]
 fn deleting_an_app_for_good_leaves_nothing_of_it_in_the_store() {
     let (mut w, _, page) = app_workspace();
     let (app, view) = create_app(&mut w, &page, HABITS);

@@ -20,6 +20,7 @@ class BridgeCell {
   final List<BridgeMedia> files;
   final List<BridgeLinkedRow> links;
   final BridgeWorker? worker;
+  final bool shared;
 
   const BridgeCell({
     required this.kind,
@@ -29,6 +30,7 @@ class BridgeCell {
     required this.files,
     required this.links,
     this.worker,
+    this.shared = false,
   });
 
   @override
@@ -39,7 +41,8 @@ class BridgeCell {
       checked.hashCode ^
       files.hashCode ^
       links.hashCode ^
-      worker.hashCode;
+      worker.hashCode ^
+      shared.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -52,7 +55,8 @@ class BridgeCell {
           checked == other.checked &&
           files == other.files &&
           links == other.links &&
-          worker == other.worker;
+          worker == other.worker &&
+          shared == other.shared;
 }
 
 enum BridgeCellKind {
@@ -65,6 +69,7 @@ enum BridgeCellKind {
   files,
   links,
   agent,
+  id,
 }
 
 class BridgeComputed {
@@ -121,6 +126,7 @@ class BridgeField {
   final String formula;
   final BridgeNumberFormat? format;
   final String? link;
+  final String prefix;
 
   const BridgeField({
     required this.id,
@@ -130,6 +136,7 @@ class BridgeField {
     required this.formula,
     this.format,
     this.link,
+    this.prefix = r"",
   });
 
   @override
@@ -140,7 +147,8 @@ class BridgeField {
       options.hashCode ^
       formula.hashCode ^
       format.hashCode ^
-      link.hashCode;
+      link.hashCode ^
+      prefix.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -153,7 +161,8 @@ class BridgeField {
           options == other.options &&
           formula == other.formula &&
           format == other.format &&
-          link == other.link;
+          link == other.link &&
+          prefix == other.prefix;
 }
 
 class BridgeFieldCell {
@@ -185,6 +194,7 @@ enum BridgeFieldKind {
   button,
   link,
   agent,
+  id,
 }
 
 class BridgeFieldTotal {
@@ -275,15 +285,18 @@ class BridgeLinkedRow {
   final String id;
   final String name;
   final bool page;
+  final String? shownId;
 
   const BridgeLinkedRow({
     required this.id,
     required this.name,
     this.page = false,
+    this.shownId,
   });
 
   @override
-  int get hashCode => id.hashCode ^ name.hashCode ^ page.hashCode;
+  int get hashCode =>
+      id.hashCode ^ name.hashCode ^ page.hashCode ^ shownId.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -292,7 +305,8 @@ class BridgeLinkedRow {
           runtimeType == other.runtimeType &&
           id == other.id &&
           name == other.name &&
-          page == other.page;
+          page == other.page &&
+          shownId == other.shownId;
 }
 
 enum BridgeMatch {

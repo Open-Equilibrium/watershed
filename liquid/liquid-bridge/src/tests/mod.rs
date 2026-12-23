@@ -22,6 +22,7 @@ mod opening;
 mod private_text;
 mod reach;
 mod record;
+mod row_ids;
 mod row_pages;
 mod scheduled_tasks;
 mod screen;

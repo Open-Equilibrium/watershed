@@ -1,12 +1,12 @@
 use std::borrow::Cow;
 use std::cmp::Ordering;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
-use automerge::AutoCommit;
 use serde::{Deserialize, Serialize};
 
-use crate::database::{Database, Index, Indexed, Row, read, valid_date};
-use crate::{BlockId, Cell, Error, Field, FieldId, FieldKind, RowId};
+use crate::database::{Database, Index, Indexed, Row, valid_date};
+use crate::shown_id;
+use crate::{Cell, Error, Field, FieldId, FieldKind, RowId, Tab, TabSetup};
 
 pub const MAX_FILTER_TEXT: usize = 1_000;
 
@@ -122,14 +122,8 @@ pub struct Rows {
     pub uses: Vec<crate::Used>,
 }
 
-pub(crate) fn rows(
-    doc: &AutoCommit,
-    index: &Index,
-    block: &BlockId,
-    query: &RowQuery,
-) -> Result<Rows, Error> {
-    let database = read(doc, block)?.ok_or(Error::NotFound)?;
-    let query = &usable(&database, query);
+pub(crate) fn rows(index: &Index, database: &Database, query: &RowQuery) -> Result<Rows, Error> {
+    let query = &usable(database, query);
     let live: Vec<&FieldId> = database.fields.iter().map(|field| &field.id).collect();
     let plain = query.filters.is_empty()
         && query.within.is_none()
@@ -144,7 +138,7 @@ pub(crate) fn rows(
             uses: Vec::new(),
         });
     }
-    let rows = matching(&database, query, index.rows.iter());
+    let rows = matching(database, query, index.rows.iter());
     Ok(Rows {
         count: rows.len(),
         rows: rows
@@ -328,13 +322,89 @@ pub(crate) fn groups(
         .collect())
 }
 
+fn id_field<'a>(database: &'a Database, filter: &Filter) -> Option<&'a Field> {
+    let mut fields = database.fields.iter();
+    fields.find(|field| field.id == filter.field && field.kind == FieldKind::Id)
+}
+
+pub(crate) fn numbered(database: &Database, filters: &mut [Filter]) -> Result<(), Error> {
+    for filter in filters {
+        let Some(field) = id_field(database, filter) else {
+            continue;
+        };
+        if let Match::Is(value) | Match::IsNot(value) | Match::Above(value) | Match::Below(value) =
+            &mut filter.matches
+            && let Cell::Text(typed) = value
+        {
+            if field.prefix.is_empty() {
+                if shown_id::number(typed.trim()).is_none() && shown_id::readings(typed).is_empty()
+                {
+                    return Err(Error::Refused(format!("“{}” is no ID.", typed.trim())));
+                }
+                continue;
+            }
+            let number = field.typed_number(typed).ok_or_else(|| {
+                Error::Refused(format!("“{}” is no ID of this Table.", typed.trim()))
+            })?;
+            *value = Cell::Number(number as f64);
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn spelled<'a>(database: &Database, tabs: &'a [Tab]) -> Vec<(&'a Tab, TabSetup)> {
+    let mut found = Vec::new();
+    for tab in tabs {
+        let mut setup = tab.setup.clone();
+        for filter in &mut setup.filters {
+            if let Some(field) = id_field(database, filter)
+                && let Match::Is(value)
+                | Match::IsNot(value)
+                | Match::Above(value)
+                | Match::Below(value) = &mut filter.matches
+                && let Cell::Number(number) = value
+            {
+                *value = Cell::Text(shown_id::written(&field.prefix, *number as u64));
+            }
+        }
+        if setup != tab.setup {
+            found.push((tab, setup));
+        }
+    }
+    found
+}
+
+pub(crate) fn whole_id(database: &Database, filter: &mut Filter) {
+    if let Some(field) = id_field(database, filter)
+        && let Match::Contains(part) = &mut filter.matches
+        && let Some(number) = field.number_of(part)
+    {
+        *part = shown_id::written(&field.prefix, number);
+    }
+}
+
 pub(crate) fn usable(database: &Database, query: &RowQuery) -> RowQuery {
     let mut kept = query.clone();
     kept.sorts
         .retain(|sort| check_sort(database, sort) != Err(Error::WrongKind));
-    kept.filters
-        .retain(|filter| check_filter(database, filter) != Err(Error::WrongKind));
+    kept.filters.retain_mut(|filter| {
+        numbered(database, std::slice::from_mut(filter)).is_ok()
+            && check_filter(database, filter) != Err(Error::WrongKind)
+    });
+    if let Some(within) = &mut kept.within {
+        let _ = numbered(database, std::slice::from_mut(within));
+    }
+    for filter in kept.filters.iter_mut().chain(&mut kept.within) {
+        whole_id(database, filter);
+    }
     kept
+}
+
+pub(crate) fn names(id: &shown_id::NumberedId, numbers: &HashSet<u64>, search: &str) -> bool {
+    match numbers.is_empty() {
+        true => id.to_string().to_lowercase().contains(search),
+        false => id.number.is_some_and(|number| numbers.contains(&number)),
+    }
 }
 
 pub(crate) fn matching<R: QueryRow>(
@@ -369,6 +439,7 @@ pub(crate) fn matching<R: QueryRow>(
     if !R::COMPUTED
         && let Some(search) = query.search.as_deref().filter(|text| !text.is_empty())
     {
+        let named = database.numbers_of(search);
         let search = search.to_lowercase();
         let options: HashMap<_, _> = database
             .fields
@@ -382,6 +453,7 @@ pub(crate) fn matching<R: QueryRow>(
                 .iter()
                 .any(|field| match row.value(&field.id).as_deref() {
                     Some(Cell::Text(text)) => text.to_lowercase().contains(&search),
+                    Some(Cell::Id(id)) => names(id, &named, &search),
                     Some(Cell::Select(option)) => options
                         .get(option.as_str())
                         .is_some_and(|name| name.contains(&search)),
@@ -425,7 +497,7 @@ fn ordered(
     descending: bool,
     positions: &HashMap<&str, usize>,
 ) -> Ordering {
-    match (a, b) {
+    match (given(a), given(b)) {
         (None, None) => Ordering::Equal,
         (None, Some(_)) => Ordering::Greater,
         (Some(_), None) => Ordering::Less,
@@ -480,6 +552,22 @@ pub(crate) fn check_filter(database: &Database, filter: &Filter) -> Result<(), E
             | Match::Above(Cell::Date(date))
             | Match::Below(Cell::Date(date)),
         ) if valid_date(date) => Ok(()),
+        (
+            FieldKind::Id,
+            Match::Is(Cell::Number(number))
+            | Match::IsNot(Cell::Number(number))
+            | Match::Above(Cell::Number(number))
+            | Match::Below(Cell::Number(number)),
+        ) if number.is_finite() => Ok(()),
+        (
+            FieldKind::Id,
+            Match::Is(Cell::Text(text))
+            | Match::IsNot(Cell::Text(text))
+            | Match::Above(Cell::Text(text))
+            | Match::Below(Cell::Text(text)),
+        ) if field.prefix.is_empty() && !long(text) => Ok(()),
+        (FieldKind::Id, Match::Contains(text)) if !long(text) => Ok(()),
+        (FieldKind::Id, Match::Contains(_)) => Err(Error::TooLong),
         (FieldKind::Date, Match::Between(from, to)) if valid_date(from) && valid_date(to) => Ok(()),
         (FieldKind::Checkbox, Match::Is(Cell::Checkbox(_)) | Match::IsNot(Cell::Checkbox(_))) => {
             Ok(())
@@ -520,7 +608,6 @@ pub(crate) fn shown(live: &[&FieldId], row: &Indexed) -> Row {
         computed: Vec::new(),
         links: Vec::new(),
         page: row.written,
-        linked: Vec::new(),
     }
 }
 
@@ -558,8 +645,19 @@ pub(crate) fn value_cell(value: &crate::Value) -> Option<Cell> {
     }
 }
 
+fn given(cell: Option<&Cell>) -> Option<&Cell> {
+    cell.filter(|cell| !matches!(cell, Cell::Id(id) if id.number.is_none()))
+}
+
 pub(crate) fn matches(cell: Option<&Cell>, matches: &Match) -> bool {
-    match (matches, cell) {
+    if let Some(Cell::Id(id)) = given(cell) {
+        let value = match (matches, id.number) {
+            (Match::Contains(_), _) => Some(Cell::Text(id.to_string())),
+            (_, number) => number.map(|number| Cell::Number(number as f64)),
+        };
+        return self::matches(value.as_ref(), matches);
+    }
+    match (matches, given(cell)) {
         (Match::ThisRow, _) => false,
         (Match::Is(Cell::Links(wanted)), Some(Cell::Links(linked))) => {
             wanted.iter().all(|row| linked.contains(row))
@@ -601,6 +699,7 @@ fn kind_rank(cell: &Cell) -> u8 {
         Cell::Files(_) => 6,
         Cell::Links(_) => 7,
         Cell::Agent(_) => 8,
+        Cell::Id(_) => 9,
     }
 }
 
@@ -609,6 +708,7 @@ fn compare(a: &Cell, b: &Cell, positions: &HashMap<&str, usize>) -> Ordering {
         (Cell::Text(a), Cell::Text(b)) => a.to_lowercase().cmp(&b.to_lowercase()),
         (Cell::Number(a), Cell::Number(b)) => a.total_cmp(b),
         (Cell::Date(a), Cell::Date(b)) => a.cmp(b),
+        (Cell::Id(a), Cell::Id(b)) => (&a.prefix, a.number).cmp(&(&b.prefix, b.number)),
         (Cell::Checkbox(a), Cell::Checkbox(b)) => a.cmp(b),
         (Cell::Select(a), Cell::Select(b)) => {
             positions.get(a.as_str()).cmp(&positions.get(b.as_str()))

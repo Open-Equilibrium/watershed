@@ -16,6 +16,7 @@ pub enum BridgeFieldKind {
     Button,
     Link,
     Agent,
+    Id,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,6 +30,7 @@ pub enum BridgeCellKind {
     Files,
     Links,
     Agent,
+    Id,
 }
 
 #[frb]
@@ -38,8 +40,10 @@ pub struct BridgeLinkedRow {
     pub name: String,
     #[frb(default = false)]
     pub page: bool,
+    pub shown_id: Option<String>,
 }
 
+#[frb]
 #[derive(Debug, Clone, PartialEq)]
 pub struct BridgeCell {
     pub kind: BridgeCellKind,
@@ -49,6 +53,8 @@ pub struct BridgeCell {
     pub files: Vec<BridgeMedia>,
     pub links: Vec<BridgeLinkedRow>,
     pub worker: Option<BridgeWorker>,
+    #[frb(default = false)]
+    pub shared: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -141,6 +147,7 @@ pub struct BridgeDatabase {
     pub fields: Vec<BridgeField>,
 }
 
+#[frb]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeField {
     pub id: String,
@@ -150,6 +157,8 @@ pub struct BridgeField {
     pub formula: String,
     pub format: Option<BridgeNumberFormat>,
     pub link: Option<String>,
+    #[frb(default = "")]
+    pub prefix: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -1060,8 +1060,7 @@ fn shown_text(field: &crate::Field, row: &crate::Row, hidden: &[crate::FieldId])
         return value_text(value);
     }
     if let Some((_, linked)) = row.links.iter().find(|(id, _)| *id == field.id) {
-        let names: Vec<&str> = linked.iter().map(|(_, name)| name.as_str()).collect();
-        return names.join(", ");
+        return crate::database::joined(linked);
     }
     row.cell(&field.id)
         .map(|cell| cell.text(field))

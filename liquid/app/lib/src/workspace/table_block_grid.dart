@@ -11,6 +11,7 @@ double _width(BridgeFieldKind kind) => switch (kind) {
   .button => 120,
   .link => 180,
   .agent => 180,
+  .id => 104,
 };
 
 class const _NewRow({required final VoidCallback onTap})
@@ -282,13 +283,15 @@ extension _TableBlockGrid on _TableBlockState {
   }) {
     final ws = context.ws;
     final (numbers, days) = (data.numbers, data.dayFormat);
-    final rest = [
-      for (final field in fields.skip(1)) _width(field.kind),
-      _addWidth,
-    ];
-    final others = rest.fold(0.0, (sum, width) => sum + width);
-    final first = math.max(_firstWidth, width - others);
-    final widths = [first, ...rest];
+    final titleAt = math.max(
+      0,
+      fields.indexWhere((field) => field.kind != .id),
+    );
+    final widths = [for (final field in fields) _width(field.kind), _addWidth];
+    widths[titleAt] = 0;
+    final others = widths.fold(0.0, (sum, width) => sum + width);
+    widths[titleAt] = math.max(_firstWidth, width - others);
+    final first = widths.first;
     final starts = [0.0];
     for (final width in widths) {
       starts.add(starts.last + width);
@@ -427,7 +430,7 @@ extension _TableBlockGrid on _TableBlockState {
       controller: _sideways,
       scrollDirection: .horizontal,
       child: SizedBox(
-        width: first + others,
+        width: starts.last,
         child: Column(
           crossAxisAlignment: .stretch,
           children: [
@@ -704,12 +707,12 @@ extension _TableBlockGrid on _TableBlockState {
                                   ),
                                 ),
                         );
-                        if (index > 0 || row == null) return shown;
+                        if (index != titleAt || row == null) return shown;
                         return RowTitle(
                           page: row.page,
                           onOpen:
                               hovered && _rowHandles.handle.isShowing ||
-                                  _cells.selected == (rowIndex, 0)
+                                  _cells.selected == (rowIndex, titleAt)
                               ? () => _openRow(key!)
                               : null,
                           child: shown,
@@ -805,7 +808,8 @@ extension _TableBlockGrid on _TableBlockState {
                             ),
                           )
                         : index == fields.length ||
-                              fields[index].kind == .button
+                              fields[index].kind == .button ||
+                              fields[index].kind == .id
                         ? const SizedBox.shrink()
                         : _totalCell(fields[index], numbers),
                   ),

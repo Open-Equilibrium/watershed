@@ -20172,6 +20172,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeIdOffer dco_decode_box_autoadd_bridge_id_offer(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_bridge_id_offer(raw);
+  }
+
+  @protected
   BridgeIssueEdit dco_decode_box_autoadd_bridge_issue_edit(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_bridge_issue_edit(raw);
@@ -20959,8 +20965,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeAnswer dco_decode_bridge_answer(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 36)
-      throw Exception('unexpected arr length: expect 36 but see ${arr.length}');
+    if (arr.length != 37)
+      throw Exception('unexpected arr length: expect 37 but see ${arr.length}');
     return BridgeAnswer(
       formulas: dco_decode_list_bridge_computed(arr[0]),
       areas: dco_decode_list_bridge_area(arr[1]),
@@ -20998,6 +21004,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       proposals: dco_decode_list_bridge_proposal(arr[33]),
       agentRoles: dco_decode_list_bridge_agent_role(arr[34]),
       agentGrants: dco_decode_list_bridge_agent_grant(arr[35]),
+      idOffer: dco_decode_opt_box_autoadd_bridge_id_offer(arr[36]),
     );
   }
 
@@ -21683,8 +21690,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeCell dco_decode_bridge_cell(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 7)
-      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
     return BridgeCell(
       kind: dco_decode_bridge_cell_kind(arr[0]),
       text: dco_decode_opt_String(arr[1]),
@@ -21693,6 +21700,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       files: dco_decode_list_bridge_media(arr[4]),
       links: dco_decode_list_bridge_linked_row(arr[5]),
       worker: dco_decode_opt_box_autoadd_bridge_worker(arr[6]),
+      shared: dco_decode_bool(arr[7]),
     );
   }
 
@@ -22309,8 +22317,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeField dco_decode_bridge_field(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 7)
-      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
     return BridgeField(
       id: dco_decode_String(arr[0]),
       name: dco_decode_String(arr[1]),
@@ -22319,6 +22327,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       formula: dco_decode_String(arr[4]),
       format: dco_decode_opt_box_autoadd_bridge_number_format(arr[5]),
       link: dco_decode_opt_String(arr[6]),
+      prefix: dco_decode_String(arr[7]),
     );
   }
 
@@ -22874,14 +22883,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeHit dco_decode_bridge_hit(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 5)
-      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
     return BridgeHit(
       found: dco_decode_bridge_found(arr[0]),
       id: dco_decode_String(arr[1]),
       page: dco_decode_opt_String(arr[2]),
       rowPage: dco_decode_opt_box_autoadd_bridge_row_page(arr[3]),
       text: dco_decode_String(arr[4]),
+      shownId: dco_decode_opt_String(arr[5]),
     );
   }
 
@@ -23090,6 +23100,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       title: dco_decode_String(arr[1]),
       height: dco_decode_i_64(arr[2]),
       heights: dco_decode_list_bridge_render_height(arr[3]),
+    );
+  }
+
+  @protected
+  BridgeIdOffer dco_decode_bridge_id_offer(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    return BridgeIdOffer(
+      prefix: dco_decode_String(arr[0]),
+      numbered: dco_decode_bool(arr[1]),
+      column: dco_decode_opt_String(arr[2]),
+      fromColumn: dco_decode_i_64(arr[3]),
+      newNumbers: dco_decode_i_64(arr[4]),
     );
   }
 
@@ -23728,12 +23753,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeLinkedRow dco_decode_bridge_linked_row(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 3)
-      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
     return BridgeLinkedRow(
       id: dco_decode_String(arr[0]),
       name: dco_decode_String(arr[1]),
       page: dco_decode_bool(arr[2]),
+      shownId: dco_decode_opt_String(arr[3]),
     );
   }
 
@@ -23982,8 +24008,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeMutation dco_decode_bridge_mutation(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 59)
-      throw Exception('unexpected arr length: expect 59 but see ${arr.length}');
+    if (arr.length != 60)
+      throw Exception('unexpected arr length: expect 60 but see ${arr.length}');
     return BridgeMutation(
       kind: dco_decode_bridge_mutation_kind(arr[0]),
       area: dco_decode_opt_String(arr[1]),
@@ -24048,6 +24074,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       values: dco_decode_list_String(arr[56]),
       afterTable: dco_decode_opt_String(arr[57]),
       cells: dco_decode_list_bridge_field_cell(arr[58]),
+      prefix: dco_decode_opt_String(arr[59]),
     );
   }
 
@@ -29420,6 +29447,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeIdOffer? dco_decode_opt_box_autoadd_bridge_id_offer(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_bridge_id_offer(raw);
+  }
+
+  @protected
   BridgeItem? dco_decode_opt_box_autoadd_bridge_item(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_bridge_item(raw);
@@ -30926,6 +30959,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeIdOffer sse_decode_box_autoadd_bridge_id_offer(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_bridge_id_offer(deserializer));
+  }
+
+  @protected
   BridgeIssueEdit sse_decode_box_autoadd_bridge_issue_edit(
     SseDeserializer deserializer,
   ) {
@@ -31890,6 +31931,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_proposals = sse_decode_list_bridge_proposal(deserializer);
     var var_agentRoles = sse_decode_list_bridge_agent_role(deserializer);
     var var_agentGrants = sse_decode_list_bridge_agent_grant(deserializer);
+    var var_idOffer = sse_decode_opt_box_autoadd_bridge_id_offer(deserializer);
     return BridgeAnswer(
       formulas: var_formulas,
       areas: var_areas,
@@ -31927,6 +31969,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       proposals: var_proposals,
       agentRoles: var_agentRoles,
       agentGrants: var_agentGrants,
+      idOffer: var_idOffer,
     );
   }
 
@@ -32697,6 +32740,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_files = sse_decode_list_bridge_media(deserializer);
     var var_links = sse_decode_list_bridge_linked_row(deserializer);
     var var_worker = sse_decode_opt_box_autoadd_bridge_worker(deserializer);
+    var var_shared = sse_decode_bool(deserializer);
     return BridgeCell(
       kind: var_kind,
       text: var_text,
@@ -32705,6 +32749,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       files: var_files,
       links: var_links,
       worker: var_worker,
+      shared: var_shared,
     );
   }
 
@@ -33417,6 +33462,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       deserializer,
     );
     var var_link = sse_decode_opt_String(deserializer);
+    var var_prefix = sse_decode_String(deserializer);
     return BridgeField(
       id: var_id,
       name: var_name,
@@ -33425,6 +33471,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       formula: var_formula,
       format: var_format,
       link: var_link,
+      prefix: var_prefix,
     );
   }
 
@@ -34035,12 +34082,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_page = sse_decode_opt_String(deserializer);
     var var_rowPage = sse_decode_opt_box_autoadd_bridge_row_page(deserializer);
     var var_text = sse_decode_String(deserializer);
+    var var_shownId = sse_decode_opt_String(deserializer);
     return BridgeHit(
       found: var_found,
       id: var_id,
       page: var_page,
       rowPage: var_rowPage,
       text: var_text,
+      shownId: var_shownId,
     );
   }
 
@@ -34345,6 +34394,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       title: var_title,
       height: var_height,
       heights: var_heights,
+    );
+  }
+
+  @protected
+  BridgeIdOffer sse_decode_bridge_id_offer(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_prefix = sse_decode_String(deserializer);
+    var var_numbered = sse_decode_bool(deserializer);
+    var var_column = sse_decode_opt_String(deserializer);
+    var var_fromColumn = sse_decode_i_64(deserializer);
+    var var_newNumbers = sse_decode_i_64(deserializer);
+    return BridgeIdOffer(
+      prefix: var_prefix,
+      numbered: var_numbered,
+      column: var_column,
+      fromColumn: var_fromColumn,
+      newNumbers: var_newNumbers,
     );
   }
 
@@ -35144,7 +35210,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_id = sse_decode_String(deserializer);
     var var_name = sse_decode_String(deserializer);
     var var_page = sse_decode_bool(deserializer);
-    return BridgeLinkedRow(id: var_id, name: var_name, page: var_page);
+    var var_shownId = sse_decode_opt_String(deserializer);
+    return BridgeLinkedRow(
+      id: var_id,
+      name: var_name,
+      page: var_page,
+      shownId: var_shownId,
+    );
   }
 
   @protected
@@ -35486,6 +35558,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_values = sse_decode_list_String(deserializer);
     var var_afterTable = sse_decode_opt_String(deserializer);
     var var_cells = sse_decode_list_bridge_field_cell(deserializer);
+    var var_prefix = sse_decode_opt_String(deserializer);
     return BridgeMutation(
       kind: var_kind,
       area: var_area,
@@ -35546,6 +35619,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       values: var_values,
       afterTable: var_afterTable,
       cells: var_cells,
+      prefix: var_prefix,
     );
   }
 
@@ -43364,6 +43438,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeIdOffer? sse_decode_opt_box_autoadd_bridge_id_offer(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_bridge_id_offer(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   BridgeItem? sse_decode_opt_box_autoadd_bridge_item(
     SseDeserializer deserializer,
   ) {
@@ -45534,6 +45621,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_box_autoadd_bridge_id_offer(
+    BridgeIdOffer self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_bridge_id_offer(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_bridge_issue_edit(
     BridgeIssueEdit self,
     SseSerializer serializer,
@@ -46539,6 +46635,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_list_bridge_proposal(self.proposals, serializer);
     sse_encode_list_bridge_agent_role(self.agentRoles, serializer);
     sse_encode_list_bridge_agent_grant(self.agentGrants, serializer);
+    sse_encode_opt_box_autoadd_bridge_id_offer(self.idOffer, serializer);
   }
 
   @protected
@@ -47153,6 +47250,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_list_bridge_media(self.files, serializer);
     sse_encode_list_bridge_linked_row(self.links, serializer);
     sse_encode_opt_box_autoadd_bridge_worker(self.worker, serializer);
+    sse_encode_bool(self.shared, serializer);
   }
 
   @protected
@@ -47725,6 +47823,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.formula, serializer);
     sse_encode_opt_box_autoadd_bridge_number_format(self.format, serializer);
     sse_encode_opt_String(self.link, serializer);
+    sse_encode_String(self.prefix, serializer);
   }
 
   @protected
@@ -48231,6 +48330,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_String(self.page, serializer);
     sse_encode_opt_box_autoadd_bridge_row_page(self.rowPage, serializer);
     sse_encode_String(self.text, serializer);
+    sse_encode_opt_String(self.shownId, serializer);
   }
 
   @protected
@@ -48429,6 +48529,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.title, serializer);
     sse_encode_i_64(self.height, serializer);
     sse_encode_list_bridge_render_height(self.heights, serializer);
+  }
+
+  @protected
+  void sse_encode_bridge_id_offer(
+    BridgeIdOffer self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.prefix, serializer);
+    sse_encode_bool(self.numbered, serializer);
+    sse_encode_opt_String(self.column, serializer);
+    sse_encode_i_64(self.fromColumn, serializer);
+    sse_encode_i_64(self.newNumbers, serializer);
   }
 
   @protected
@@ -49015,6 +49128,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.id, serializer);
     sse_encode_String(self.name, serializer);
     sse_encode_bool(self.page, serializer);
+    sse_encode_opt_String(self.shownId, serializer);
   }
 
   @protected
@@ -49291,6 +49405,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_list_String(self.values, serializer);
     sse_encode_opt_String(self.afterTable, serializer);
     sse_encode_list_bridge_field_cell(self.cells, serializer);
+    sse_encode_opt_String(self.prefix, serializer);
   }
 
   @protected
@@ -55716,6 +55831,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_box_autoadd_bridge_html_render(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_bridge_id_offer(
+    BridgeIdOffer? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_bridge_id_offer(self, serializer);
     }
   }
 

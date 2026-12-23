@@ -183,8 +183,9 @@ fn purged_title(kind: &str) -> &'static str {
         | "UpdateSourceTab"
         | "MoveSourceTab"
         | "RemoveSourceTab" => "Changed a Source",
-        "AddField" | "RenameField" | "RemoveField" | "SetFieldFormula" | "AddOption"
-        | "SetOption" | "RemoveOption" | "SetFieldKind" | "SetFieldFormat" => "Changed fields",
+        "AddField" | "AddIdField" | "SetPrefix" | "RenameField" | "RemoveField"
+        | "SetFieldFormula" | "AddOption" | "SetOption" | "RemoveOption" | "SetFieldKind"
+        | "SetFieldFormat" => "Changed fields",
         "Proposed" | "Denied" => "Proposal",
         _ => "Changed a Block",
     }
@@ -701,6 +702,8 @@ impl<S: Store> Workspace<S> {
                     format!("Changed the icon of {}", table(self, block))
                 }
                 Mutation::AddField { block, .. }
+                | Mutation::AddIdField { block, .. }
+                | Mutation::SetPrefix { block, .. }
                 | Mutation::RenameField { block, .. }
                 | Mutation::SetFieldFormula { block, .. }
                 | Mutation::SetFieldLink { block, .. }
@@ -1007,7 +1010,13 @@ impl<S: Store> Workspace<S> {
                         && path[1] == table.as_str()
                         && path[2] == ROWS
                 };
-                if !paths.iter().all(within) {
+                let counted = |path: &Vec<String>| {
+                    path.len() == 3
+                        && path[1] == table.as_str()
+                        && crate::numbering::is_number(&path[2])
+                };
+                let paths: Vec<_> = paths.iter().filter(|path| !counted(path)).collect();
+                if !paths.iter().all(|path| within(path)) {
                     return Ok(None);
                 }
                 let rows: HashSet<&String> = paths.iter().map(|path| &path[3]).collect();
@@ -1017,6 +1026,7 @@ impl<S: Store> Workspace<S> {
                     .iter()
                     .any(|path| match path.get(4).map(String::as_str) {
                         Some(SORT | WRITTEN) => false,
+                        Some(key) if crate::numbering::is_number(key) => false,
                         Some(CELLS) => path
                             .get(5)
                             .is_none_or(|field| first.as_ref().map(FieldId::as_str) == Some(field)),

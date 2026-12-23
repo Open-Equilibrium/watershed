@@ -8,6 +8,7 @@ mod joined;
 mod joined_changes;
 mod markdown;
 mod pages;
+mod row_ids;
 mod row_pages;
 mod tables;
 mod titles;
