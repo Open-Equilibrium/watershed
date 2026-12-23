@@ -453,6 +453,9 @@ fn an_agents_changes_wait_for_review_until_the_person_keeps_them() {
         cells: Vec::new(),
     };
     let added = budget.act(&scribe, add.clone());
+    for told in [&changed, &added] {
+        assert!(told.changed.contains(&Changed::Reviews));
+    }
     let Some(Created::Row(catering)) = added.created.clone() else {
         panic!("a row")
     };

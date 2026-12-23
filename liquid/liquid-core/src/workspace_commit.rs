@@ -180,7 +180,7 @@ impl<S: Store> Workspace<S> {
             approver,
             quiet,
         };
-        if crate::reviewable(&action) {
+        if crate::review::awaits_review(&action) {
             written.changed.push(crate::Changed::Reviews);
         }
         if let Some((automation, on)) = arming
