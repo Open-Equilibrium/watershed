@@ -216,6 +216,10 @@ impl LiquidWorkspace {
         self.change_start(|workspace| workspace.send_start(&start, &thread))
     }
 
+    pub fn unsend_start(&self, start: String, thread: String) -> Result<bool, String> {
+        self.change_start(|workspace| workspace.unsend_start(&start, &thread))
+    }
+
     pub fn refuse_start(&self, start: String, reason: String) -> Result<bool, String> {
         self.change_start(|workspace| workspace.refuse_start(&start, &reason))
     }

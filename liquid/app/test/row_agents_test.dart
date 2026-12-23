@@ -109,6 +109,17 @@ void main() {
     expect(bench.fake.startCalls.last, 'accept m-r1');
   });
 
+  testWidgets('a start the host never got goes to a new thread once its '
+      'earlier one is archived', (tester) async {
+    final bench = await _bench(tester);
+    bench.fake.previousWorker = workerOf('earlier');
+    bench.host.threadList = [threadOf('earlier', archived: true)];
+    bench.fake.ask([startOf('r1', thread: 'earlier', state: .sending)]);
+    await _settle(tester);
+    expect(bench.host.startThreads.single, isNot('earlier'));
+    expect(bench.fake.startCalls, ['unsend m-r1', 'send m-r1', 'accept m-r1']);
+  });
+
   testWidgets('a refused start says why, changes nothing and can be tried '
       'again', (tester) async {
     final bench = await _bench(tester);
