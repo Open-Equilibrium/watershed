@@ -22,6 +22,7 @@ mod hosts;
 mod instruction_sources;
 mod platform;
 pub mod relay;
+pub mod release;
 pub mod remote;
 mod review;
 mod service;

@@ -1914,6 +1914,7 @@ dependencies = [
 name = "meta-harness-core"
 version = "0.0.0"
 dependencies = [
+ "aws-lc-rs",
  "base64",
  "futures-util",
  "getrandom 0.4.4",

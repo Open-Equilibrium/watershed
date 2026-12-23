@@ -43,6 +43,7 @@ mod pull_request;
 mod queue;
 #[cfg(unix)]
 mod relay;
+mod release;
 mod remote;
 mod repositories;
 mod repository;
