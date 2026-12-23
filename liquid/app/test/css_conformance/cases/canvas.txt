@@ -159,3 +159,14 @@ const i = c.createImageData(40, 40);
 for (let y = 0; y < 40; y++) for (let x = 0; x < 40; x++) i.data.set(x < 20 ? [255, 0, 0, 255] : y < 20 ? [0, 0, 255, 128] : [0, 0, 0, 0], (y * 40 + x) * 4);
 c.putImageData(i, 40, 10);
 c.putImageData(i, 100, -8);
+
+=== a-pixelated-canvas paint=2
+canvas { display: block; width: 240px; height: 120px; image-rendering: pixelated; }
+---
+<div className="page"><canvas width="24" height="12" /></div>
+---
+---
+const c = canvas.getContext("2d");
+const i = c.createImageData(24, 12);
+for (let y = 0; y < 12; y++) for (let x = 0; x < 24; x++) i.data.set([x * 10, y * 20, (x + y) % 2 * 255, 255], (y * 24 + x) * 4);
+c.putImageData(i, 0, 0);

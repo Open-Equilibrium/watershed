@@ -5429,3 +5429,141 @@ svg 0 0 240 240
 1x fff*110 -*5 858585 848484 838383 818181 808080 7f7f7f 7e7e7e 7d7d7d 7b7b7b -*6
 1x fff*113 -*5 818181 808080 7f7f7f -*6
 1x fff*116 -*7
+=== small-words-in-huge-units 62df08e5
+# 400
+div.page 0 0 400 240
+ svg 0 0 360 240
+:
+14x fff
+1x fff*105 -*5 fff*13 -*5 fff*23 -*12
+1x fff*102 -*9 fff*11 -*2 dc2626*2 -*3 fff*21 -*3 dc2626*9 -*2
+1x fff*15 -*4 fff*15 -*3 fff*25 -*10 fff*28 -*4 dc2626 -*7 fff*9 -*2 dc2626 -*5 fff*20 -*13 dc2626 -*2
+1x fff*13 -*7 fff*14 -*3 fff*25 - 0f172a*3 -*3 0f172a*2 - fff*26 -*4 dc2626 -*9 fff*9 -*2 dc2626 - fff -*7 fff*16 -*2 dc2626 - fff*8 - dc2626 -*2
+1x fff*11 -*4 0f172a*3 -*2 fff*14 - 0f172a - fff*24 -*2 0f172a -*8 fff*25 -*3 dc2626 -*3 fff*4 -*4 fff*8 -*3 dc2626 - fff - dc2626*3 -*4 fff*15 -*4 fff -*4 fff*2 -*2 dc2626 -*2
+1x fff*9 -*3 0f172a -*6 fff*15 - 0f172a -*6 fff*19 -*11 fff*24 -*6 fff -*6 dc2626 -*2 fff*7 -*3 dc2626*2 - fff -*8 fff -*6 fff*8 -*15
+1x fff*8 -*6 fff*17 -*4 0f172a -*6 fff*19 -*4 fff*30 -*10 dc2626 - dc2626*2 -*16 fff -*3 fff -*2 dc2626 -*4 dc2626*2 -*4 fff*6 -*3 fff -*2 dc2626*6 -*3
+1x fff*7 -*6 fff*18 -*2 0f172a*4 -*5 fff*3 -*6 fff*10 - 0f172a -*6 fff*25 -*5 fff -*3 dc2626*6 -*5 dc2626*5 -*4 fff*4 -*5 dc2626 -*10 fff*5 -*2 dc2626 - fff -*6 dc2626 -*3
+1x fff*6 -*2 0f172a -*2 fff -*8 fff*3 -*7 fff -*4 0f172a -*3 fff*5 -*3 0f172a*2 -*2 fff*9 -*2 0f172a -*7 fff*24 -*4 fff -*2 dc2626 -*18 dc2626 -*4 fff -*3 dc2626*3 - dc2626 -*3 fff*2 -*2 dc2626 -*2 fff*4 -*4 fff -*3 fff*2 -*2 dc2626 -*2
+1x fff*6 -*4 fff*2 -*2 0f172a -*5 fff*2 -*8 fff -*4 0f172a - fff*6 -*9 fff*8 -*2 0f172a*2 -*4 0f172a -*2 fff*22 -*7 dc2626*2 -*2 fff*2 -*4 dc2626*2 -*3 fff -*4 dc2626 -*4 fff - dc2626*4 -*13 fff*4 -*4 fff*2 -*4 fff -*4
+1x fff*6 - 0f172a -*2 fff*2 -*6 0f172a - fff -*7 0f172a -*2 fff*3 - 0f172a - fff*6 -*9 fff*9 -*5 fff -*2 0f172a - fff*22 -*2 dc2626 - fff -*2 dc2626*2 -*4 fff*3 - dc2626 -*2 fff -*4 fff -*2 dc2626*3 - fff - dc2626*4 -*13 fff*4 -*2 dc2626 -*5 dc2626 -*2 fff - dc2626 -
+1x fff*5 -*2 0f172a - fff*4 -*5 0f172a - fff -*4 fff -*2 0f172a -*2 fff*3 - 0f172a - fff*2 -*5 0f172a -*6 fff*17 - 0f172a - fff*22 -*4 fff - dc2626 -*2 dc2626 -*5 fff - dc2626 -*4 dc2626 -*2 fff -*2 dc2626 - dc2626 - fff - dc2626*2 -*5 fff -*6 dc2626 -*2 fff*4 -*2 dc2626*8 - fff - dc2626 -*2
+1x fff*6 - 0f172a -*2 fff*4 -*6 fff - 0f172a - fff*2 -*2 0f172a*2 - fff*3 - 0f172a - fff*2 -*12 fff*10 -*2 fff*4 -*2 0f172a - fff*22 -*2 dc2626 - fff -*2 dc2626*4 -*3 fff*2 - dc2626 - fff - dc2626*2 -*2 fff*2 - dc2626 - dc2626 - fff - dc2626*2 -*12 dc2626 -*2 fff*4 -*2 dc2626 -*2 dc2626*4 -*2 fff - dc2626 -*2
+1x fff*6 -*2 0f172a -*7 0f172a*2 -*2 fff - 0f172a -*9 fff*2 -*15 fff*11 -*5 fff -*5 fff*22 -*2 dc2626 -*2 fff -*7 fff*2 -*2 dc2626 - fff -*6 fff -*2 dc2626*2 - fff -*4 fff -*8 dc2626*4 -*2 fff*3 -*7 dc2626 -*5 dc2626 -*2
+1x fff*6 -*3 0f172a*5 -*3 0f172a - fff*2 -*2 0f172a - 0f172a -*6 fff*2 -*10 0f172a -*8 fff*7 -*2 0f172a -*8 fff*23 -*5 fff*5 -*3 fff -*2 dc2626 -*2 fff*3 -*4 fff - dc2626*2 -*10 fff -*10 fff*3 -*4 fff -*5 fff -*4
+1x fff*8 -*11 fff*2 -*7 fff -*3 fff*2 -*2 0f172a*3 -*2 fff*2 -*2 0f172a -*7 fff*8 -*3 0f172a*2 -*4 fff*24 -*3 dc2626 -*11 dc2626*2 -*7 dc2626 -*3 dc2626*2 -*2 fff*3 -*2 dc2626*2 -*2 fff -*4 fff -*2 dc2626 - fff*3 -*2 dc2626 -*3 fff*3 -*6
+1x fff*16 -*3 fff*4 -*3 fff*4 -*2 fff*3 -*5 fff*4 -*9 fff*9 -*6 fff*27 -*3 dc2626*8 -*6 dc2626 -*3 dc2626 -*2 dc2626 -*4 dc2626 -*5 dc2626 -*2 dc2626 -*11 fff*4 -*2 dc2626 -*10
+1x fff*36 -*2 fff*8 -*4 fff*46 -*10 dc2626*2 -*17 dc2626 -*2 dc2626*2 -*4 dc2626 -*5 dc2626*2 -*3 fff*4 -*4 dc2626*5 -*3
+1x fff*99 -*11 fff*2 -*5 fff*2 -*17 dc2626*4 -*4 fff*7 -*9
+1x fff*106 -*3 fff*16 -*4 fff*5 -*8
+18x fff
+1x fff*15 -*4 fff*27 -*3 fff*43 -*10
+1x fff*13 -*7 fff*26 -*3 fff*43 - 0f172a*3 -*3 0f172a*2 -
+1x fff*11 -*4 0f172a*3 -*2 fff*26 - 0f172a - fff*42 -*2 0f172a -*8
+1x fff*9 -*3 0f172a -*6 fff*27 - 0f172a -*6 fff*37 -*11
+1x fff*8 -*6 fff*29 -*4 0f172a -*6 fff*37 -*4
+1x fff*7 -*6 fff*30 -*2 0f172a*4 -*5 fff*9 -*6 fff*22 - 0f172a -*6
+1x fff*6 -*2 0f172a -*2 fff -*8 fff*9 -*7 fff*7 -*4 0f172a -*3 fff*11 -*3 0f172a*2 -*2 fff*21 -*2 0f172a -*7
+1x fff*6 -*4 fff*2 -*2 0f172a -*5 fff*8 -*8 fff*7 -*4 0f172a - fff*12 -*9 fff*20 -*2 0f172a*2 -*4 0f172a -*2
+1x fff*6 - 0f172a -*2 fff*2 -*6 0f172a - fff*7 -*7 0f172a -*2 fff*9 - 0f172a - fff*12 -*9 fff*21 -*5 fff -*2 0f172a -
+1x fff*5 -*2 0f172a - fff*4 -*5 0f172a - fff*7 -*4 fff -*2 0f172a -*2 fff*9 - 0f172a - fff*2 -*3 fff*6 -*2 0f172a -*6 fff*29 - 0f172a -
+1x fff*6 - 0f172a -*2 fff*4 -*6 fff*7 - 0f172a - fff*2 -*2 0f172a*2 - fff*9 - 0f172a - fff*2 -*3 fff*6 -*9 fff*22 -*2 fff*4 -*2 0f172a -
+1x fff*6 -*2 0f172a -*7 0f172a*2 -*2 fff*7 - 0f172a -*9 fff*8 -*8 fff*6 -*7 fff*23 -*5 fff -*5
+1x fff*6 -*3 0f172a*5 -*3 0f172a - fff*8 -*2 0f172a - 0f172a -*6 fff*8 -*8 fff*6 -*2 0f172a -*8 fff*19 -*2 0f172a -*8
+1x fff*8 -*11 fff*8 -*7 fff -*3 fff*8 -*2 0f172a*3 -*2 fff*8 -*2 0f172a -*7 fff*20 -*3 0f172a*2 -*4
+1x fff*16 -*3 fff*10 -*3 fff*4 -*2 fff*9 -*5 fff*10 -*9 fff*21 -*6
+1x fff*48 -*2 fff*14 -*4
+12x fff
+1x fff*65 -*5 fff*13 -*6 fff*23 -*12
+1x fff*63 -*9 fff*10 -*3 dc2626*2 -*3 fff*21 -*3 dc2626*8 -*3
+1x fff*61 -*4 dc2626 -*6 fff*10 -*8 fff*20 -*2 dc2626 -*12
+1x fff*59 -*11 dc2626 -*2 fff*9 -*11 fff*17 -*4 fff*8 - dc2626 -
+1x fff*58 -*7 fff*4 - dc2626 -*2 fff*8 -*5 fff - dc2626*3 -*3 fff*16 -*4 fff -*4 fff -*3 dc2626 -
+1x fff*57 -*2 dc2626 -*3 fff -*6 dc2626 -*2 fff*7 -*3 dc2626 -*2 fff -*15 fff*8 -*3 fff -*8 dc2626 -*2
+1x fff*56 -*2 dc2626 -*2 fff -*3 dc2626*2 - dc2626*2 -*2 fff -*13 fff -*10 dc2626*3 -*3 fff*6 -*2 dc2626 - fff -*2 dc2626*6 -*3
+1x fff*55 -*2 dc2626 -*2 fff -*2 dc2626*7 -*5 dc2626*5 - dc2626 -*2 fff*4 -*13 dc2626 -*2 fff*5 -*4 fff -*6 dc2626 -*2
+1x fff*55 -*4 fff -*2 dc2626 -*7 dc2626 -*9 dc2626*2 - fff -*2 fff -*3 dc2626*2 -*6 fff*2 -*4 fff*5 -*4 fff -*3 fff -*6
+1x fff*54 -*2 dc2626 - fff -*2 dc2626*2 - fff*2 -*5 dc2626*2 -*2 fff*2 -*4 dc2626 -*4 fff - dc2626*3 -*5 fff -*3 fff - dc2626 -*2 fff*4 -*4 fff*2 -*4 fff -*4
+1x fff*54 -*4 fff - dc2626*3 -*4 fff*3 - dc2626 -*2 fff -*4 fff - dc2626*4 - fff - dc2626*3 -*2 dc2626 - fff -*4 fff - dc2626 -*2 fff*4 -*15
+1x fff*54 -*4 fff - dc2626 -*2 dc2626 -*5 fff - dc2626 - fff -*2 dc2626 -*2 fff -*4 dc2626 - fff - dc2626*2 -*5 fff -*6 dc2626 - fff*5 -*2 dc2626*7 -*2 fff - dc2626 -
+1x fff*54 -*4 fff -*2 dc2626*4 -*3 fff -*6 dc2626 -*3 fff*2 - dc2626 - dc2626 - fff - dc2626*2 -*4 fff -*10 fff*4 -*5 dc2626*4 -*2 fff - dc2626 -
+1x fff*54 -*2 dc2626 -*10 fff*2 -*4 fff -*6 fff -*2 dc2626*2 - fff - dc2626 -*5 fff -*5 dc2626*3 -*3 fff*3 -*7 dc2626 -*2 fff -*4
+1x fff*54 -*6 fff*5 -*3 fff - dc2626*2 -*2 fff*3 -*6 dc2626*2 - fff -*3 fff -*4 fff -*10 fff*3 -*4 fff -*4 fff -*5
+1x fff*55 -*2 dc2626 -*25 dc2626*2 -*2 fff*3 -*2 dc2626*2 -*2 fff -*4 fff -*4 fff*3 -*6 fff*2 -*7
+1x fff*56 -*3 dc2626*7 -*6 dc2626*2 -*2 dc2626*5 - dc2626 -*8 dc2626 -*14 fff*3 -*3 dc2626 -*6 dc2626 -*3
+1x fff*57 -*10 dc2626*2 -*17 dc2626 -*2 dc2626 -*5 dc2626 -*5 dc2626*2 -*3 fff*4 -*4 dc2626*4 -*4
+1x fff*59 -*12 fff -*6 fff -*13 fff -*4 dc2626*3 -*5 fff*7 -*8
+1x fff*67 -*2 fff*16 -*5 fff*5 -*7
+# 400 2x
+div.page 0 0 400 240
+ svg 0 0 360 240
+:
+14x fff
+1x fff*124 -*3 fff*25 -*11
+1x fff*103 -*3 dc2626*3 - fff*12 -*2 dc2626*3 - fff*23 - dc2626*10 -*2
+1x fff*35 - fff*27 -*2 fff*4 -*3 fff*29 -*2 dc2626*7 - fff*11 - dc2626*2 - dc2626*2 - fff*21 - dc2626*2 -*2 dc2626*4 -*3 dc2626 -
+1x fff*14 -*5 fff*15 - 0f172a - fff*25 - 0f172a*8 - fff*27 -*2 dc2626*3 -*5 dc2626*2 - fff*10 - dc2626 - fff - dc2626 -*2 fff*20 - dc2626 - fff*8 - dc2626*2
+1x fff*12 -*2 0f172a*5 fff*15 - 0f172a - fff*25 - 0f172a*8 - fff*26 - dc2626*3 -*2 fff*5 dc2626*2 - fff*9 -*2 dc2626 - fff - dc2626*5 - fff*17 - dc2626 - fff*8 - dc2626*2
+1x fff*10 -*2 0f172a*2 -*2 0f172a -*2 fff*15 - 0f172a - fff*25 - 0f172a - fff*2 -*4 fff*26 - dc2626*2 -*2 fff*2 -*2 fff -*2 dc2626*2 - fff*8 -*2 dc2626*2 - fff - dc2626*6 - fff*2 -*4 fff*9 - dc2626*2 - fff - dc2626*2 -*4 dc2626*2 -
+1x fff*9 - 0f172a*2 -*2 fff*20 - 0f172a -*2 0f172a*3 - fff*20 0f172a*2 fff*32 - dc2626*2 - fff*2 -*2 dc2626*6 - fff*3 -*7 dc2626*3 - fff*2 - fff*3 - dc2626 -*3 dc2626*4 -*2 fff*7 - dc2626*2 fff*2 dc2626*8 -*2
+1x fff*8 - 0f172a*2 - fff*20 - 0f172a*6 -*3 fff*5 -*2 fff*12 - 0f172a - fff*31 - dc2626*2 - fff*2 - dc2626*8 - fff -*2 dc2626*8 - fff*6 -*3 dc2626 - dc2626*3 -*2 dc2626*3 - fff*6 - dc2626 - fff - dc2626*7 -
+1x fff*7 - 0f172a*2 - fff*2 -*3 fff*9 -*4 fff*3 0f172a*4 -*2 fff*7 -*2 0f172a*2 -*2 fff*10 - 0f172a -*3 0f172a*2 -*2 fff*24 -*2 dc2626 - fff*2 - dc2626*2 -*3 dc2626*5 - dc2626*3 -*4 dc2626*3 fff*4 -*2 dc2626*7 -*2 fff*2 -*2 dc2626 - fff*6 dc2626*2 - fff -*2 fff*3 -*2 dc2626 -
+1x fff*6 - 0f172a*2 - fff*3 - 0f172a*5 - fff*3 -*2 0f172a*4 - fff*2 -*3 0f172a - fff*7 - 0f172a*2 -*2 0f172a - fff*10 - 0f172a*4 - 0f172a*2 - fff*24 - dc2626 - fff*2 - dc2626*3 - fff*5 - dc2626*3 - fff*5 - dc2626*2 -*3 fff - dc2626*4 - dc2626*2 - fff*2 -*2 fff - dc2626*2 - fff*5 dc2626*2 - fff*4 - fff*2 - dc2626*2 -
+1x fff*6 - 0f172a - fff*4 - 0f172a*5 - fff*2 - 0f172a*2 -*3 0f172a - fff*5 0f172a - fff*7 - 0f172a - fff*2 - 0f172a fff*10 -*4 fff*2 -*2 0f172a - fff*23 - dc2626 - fff - dc2626*4 - fff*5 - dc2626*2 - fff*2 -*3 fff - dc2626*5 fff - dc2626*7 - fff - dc2626*2 fff*2 dc2626*2 - fff*5 - dc2626 -*4 dc2626*2 -*2 fff - dc2626 -
+1x fff*6 - 0f172a - fff*5 -*4 0f172a - fff - 0f172a*2 - fff*2 - 0f172a*2 - fff*4 0f172a - fff*6 - 0f172a*2 -*3 0f172a - fff*17 - 0f172a - fff*23 dc2626*2 - fff - dc2626 -*2 dc2626*2 -*4 fff - dc2626 - fff*2 - dc2626*2 - fff*2 - dc2626*4 fff - dc2626*6 - fff*2 -*3 fff - dc2626*2 - fff*5 - dc2626*8 - fff - dc2626 -
+1x fff*6 - 0f172a - fff*7 - 0f172a*2 - fff - 0f172a - fff*3 - 0f172a*2 - fff*4 0f172a - fff*3 -*2 fff - 0f172a - 0f172a*3 - fff*18 - 0f172a - fff*23 - dc2626 - fff - dc2626*7 - fff*2 - dc2626 - fff - dc2626*3 - fff*2 - dc2626 - dc2626*2 fff - dc2626*3 -*2 dc2626 - fff - fff*3 - dc2626*2 -*2 fff*5 - dc2626*8 - fff - dc2626 -
+1x fff*6 - 0f172a*2 -*2 fff -*4 0f172a*3 - fff - 0f172a - fff -*2 0f172a - 0f172a - fff*4 0f172a*2 fff*2 - 0f172a - fff 0f172a*2 - fff - fff*13 -*3 fff*3 -*2 0f172a - fff*23 - dc2626 - fff*2 -*2 dc2626 -*4 fff*3 - dc2626 - fff - dc2626 -*2 fff - fff*2 dc2626*4 fff*2 dc2626*2 - fff - dc2626 fff*2 - dc2626 - dc2626*5 -*2 fff*3 - dc2626*2 -*3 dc2626*3 -*2 fff - dc2626 -
+1x fff*7 - 0f172a*8 - 0f172a - fff*2 - 0f172a*5 - fff - 0f172a - fff*3 0f172a*2 -*3 0f172a - fff - 0f172a - fff*5 -*2 fff*8 - 0f172a*2 -*3 0f172a*2 - fff*24 - dc2626*2 - fff*8 - fff - dc2626*2 - fff*5 - dc2626 - fff - dc2626*3 fff*2 -*3 fff - dc2626 - fff - dc2626*5 -*2 dc2626 - fff*3 - dc2626*2 - fff*2 -*3 fff*2 - dc2626*2 -
+1x fff*8 -*9 0f172a - fff*3 -*2 0f172a -*2 fff*2 -*3 fff*3 - 0f172a*4 - fff*2 -*2 0f172a -*4 0f172a*2 - fff*8 -*2 0f172a*5 -*2 fff*25 - dc2626*2 -*9 fff - dc2626*3 - fff*3 - dc2626*2 - fff - dc2626*3 - fff*4 - dc2626*2 -*2 fff*2 -*3 fff*2 - dc2626 - fff*4 - dc2626 -*2 fff*5 -*2 dc2626 -*2
+1x fff*16 -*2 fff*17 -*2 0f172a -*2 fff*4 -*2 0f172a*4 -*2 fff*11 -*5 fff*28 - dc2626*9 -*2 dc2626*2 - dc2626*14 -*2 fff -*2 dc2626*4 -*2 fff*4 -*2 dc2626*2 - fff*4 - dc2626*3 -*5 dc2626*3 -
+1x fff*47 -*2 fff*48 -*2 dc2626*10 -*3 dc2626*5 -*2 dc2626*3 -*2 dc2626*7 -*2 dc2626*4 -*2 dc2626*4 -*2 fff*5 -*2 dc2626*7 -*2
+1x fff*100 -*2 fff*3 -*2 dc2626 -*2 fff*3 -*3 fff*4 -*2 fff*2 -*2 dc2626*3 -*2 fff*2 -*2 dc2626*7 -*2 fff*8 -*3 dc2626 -*3
+1x fff*126 -*3 fff*6 -*6
+18x fff
+1x fff*47 - fff*45 -*2 fff*4 -*3
+1x fff*14 -*5 fff*27 - 0f172a - fff*43 - 0f172a*8 -
+1x fff*12 -*2 0f172a*5 fff*27 - 0f172a - fff*43 - 0f172a*8 -
+1x fff*10 -*2 0f172a*2 -*2 0f172a -*2 fff*27 - 0f172a - fff*43 - 0f172a - fff*2 -*4
+1x fff*9 - 0f172a*2 -*2 fff*32 - 0f172a -*2 0f172a*3 - fff*38 0f172a*2
+1x fff*8 - 0f172a*2 - fff*32 - 0f172a*6 -*3 fff*11 -*2 fff*24 - 0f172a -
+1x fff*7 - 0f172a*2 - fff*2 -*3 fff*15 -*4 fff*9 0f172a*4 -*2 fff*13 -*2 0f172a*2 -*2 fff*22 - 0f172a -*3 0f172a*2 -*2
+1x fff*6 - 0f172a*2 - fff*3 - 0f172a*5 - fff*9 -*2 0f172a*4 - fff*8 -*3 0f172a - fff*13 - 0f172a*2 -*2 0f172a - fff*22 - 0f172a*4 - 0f172a*2 -
+1x fff*6 - 0f172a - fff*4 - 0f172a*5 - fff*8 - 0f172a*2 -*3 0f172a - fff*11 0f172a - fff*13 - 0f172a - fff*2 - 0f172a fff*22 -*4 fff*2 -*2 0f172a -
+1x fff*6 - 0f172a - fff*5 -*4 0f172a - fff*7 - 0f172a*2 - fff*2 - 0f172a*2 - fff*10 0f172a - fff*12 - 0f172a*2 -*3 0f172a - fff*29 - 0f172a -
+1x fff*6 - 0f172a - fff*7 - 0f172a*2 - fff*7 - 0f172a - fff*3 - 0f172a*2 - fff*10 0f172a - fff*3 -*2 fff*7 - 0f172a - 0f172a*3 - fff*30 - 0f172a -
+1x fff*6 - 0f172a*2 -*2 fff -*4 0f172a*3 - fff*7 - 0f172a - fff -*2 0f172a - 0f172a - fff*10 0f172a*2 fff*2 - 0f172a - fff*7 0f172a*2 - fff - fff*25 -*3 fff*3 -*2 0f172a -
+1x fff*7 - 0f172a*8 - 0f172a - fff*8 - 0f172a*5 - fff - 0f172a - fff*9 0f172a*2 -*3 0f172a - fff*7 - 0f172a - fff*5 -*2 fff*20 - 0f172a*2 -*3 0f172a*2 -
+1x fff*8 -*9 0f172a - fff*9 -*2 0f172a -*2 fff*2 -*3 fff*9 - 0f172a*4 - fff*8 -*2 0f172a -*4 0f172a*2 - fff*20 -*2 0f172a*5 -*2
+1x fff*16 -*2 fff*29 -*2 0f172a -*2 fff*10 -*2 0f172a*4 -*2 fff*23 -*5
+1x fff*65 -*2
+12x fff
+1x fff*85 -*3 fff*25 -*10
+1x fff*64 -*3 dc2626*2 -*2 fff*12 -*2 dc2626*3 - fff*22 -*2 dc2626*10 -*2
+1x fff*62 -*2 dc2626*7 - fff*11 - dc2626 -*2 dc2626*2 - fff*21 - dc2626*2 -*2 dc2626*4 -*2 dc2626*2 -
+1x fff*60 -*2 dc2626*3 -*5 dc2626 - fff*11 - dc2626 - fff - dc2626 -*2 fff*20 dc2626*2 - fff*8 - dc2626 -
+1x fff*59 - dc2626*3 -*2 fff*5 dc2626*2 - fff*9 -*2 dc2626 - fff - dc2626*4 -*2 fff*16 - dc2626*2 - fff*8 - dc2626 -
+1x fff*57 -*2 dc2626*2 -*2 fff*2 -*2 fff -*2 dc2626 - fff*9 - dc2626*3 - fff - dc2626*6 - fff*2 -*4 fff*9 - dc2626*2 fff*2 - dc2626 -*5 dc2626*2 -
+1x fff*57 - dc2626*2 - fff*2 -*2 dc2626*6 - fff*2 -*7 dc2626*3 -*2 fff -*2 fff*2 -*2 dc2626 -*3 dc2626*4 -*2 fff*7 - dc2626 - fff - dc2626*8 -
+1x fff*56 - dc2626*2 - fff*2 - dc2626*8 - fff - dc2626*8 - fff*7 -*2 dc2626*2 - dc2626*3 -*2 dc2626*2 -*2 fff*6 - dc2626 - fff - dc2626*6 -*2
+1x fff*55 - dc2626*2 - fff -*2 dc2626*2 -*2 dc2626*6 - dc2626*2 -*5 dc2626*2 - fff*4 -*2 dc2626*7 - fff*3 -*2 dc2626 - fff*5 - dc2626*2 fff*2 -*2 fff*3 - dc2626*2 -
+1x fff*55 - dc2626 - fff*2 - dc2626*3 fff*6 - dc2626*3 - fff*4 -*2 dc2626*2 -*3 fff - dc2626*4 - dc2626*2 - fff*2 -*2 fff - dc2626 - fff*5 - dc2626*2 fff*5 - fff*2 - dc2626*2 -
+1x fff*55 dc2626*2 - fff - dc2626*4 fff*6 - dc2626*2 - fff -*4 fff - dc2626*4 - fff - dc2626*6 - fff*2 - dc2626 - fff - dc2626*2 fff*5 - dc2626*2 -*4 dc2626*2 - fff*2 - dc2626 -
+1x fff*54 - dc2626*2 fff*2 - dc2626 - dc2626*3 -*4 fff - dc2626 - fff -*2 dc2626*2 - fff*2 dc2626*4 - fff - dc2626*6 - fff*2 -*2 fff*2 - dc2626 - fff*6 - dc2626*8 - fff - dc2626 -
+1x fff*54 - dc2626*2 - fff - dc2626*6 -*2 fff*2 - dc2626 - fff - dc2626*2 - fff*3 - dc2626 dd2b2b dc2626 - fff - dc2626*2 - fff - dc2626 fff -*2 fff*3 - dc2626*2 - fff*6 - dc2626*8 - fff - dc2626 -
+1x fff*55 - dc2626 - fff*2 -*2 dc2626 -*3 fff*3 - dc2626*2 - fff - dc2626 -*2 fff - fff - dc2626*3 - fff - dc2626*2 - fff -*2 fff - dc2626*2 - dc2626*5 - fff*4 - dc2626*2 -*3 dc2626*3 - fff*2 - dc2626 -
+1x fff*55 - dc2626*2 - fff*8 - fff - dc2626*2 - fff*5 -*2 fff*2 - dc2626*2 - fff -*3 fff - dc2626*2 - fff - dc2626*4 -*2 dc2626*2 - fff*3 - dc2626*2 fff*3 -*3 fff*2 - dc2626*2 -
+1x fff*56 - dc2626*2 -*7 dc2626 - fff - dc2626*3 - fff*2 -*2 dc2626*2 - fff - dc2626*3 fff*5 - dc2626*2 - fff*2 -*4 fff*2 - dc2626 - fff*3 - dc2626*2 -*2 fff*5 - dc2626*2 -
+1x fff*56 -*2 dc2626*9 -*2 dc2626*2 - dc2626*14 - fff -*3 dc2626*4 -*2 fff*4 -*2 dc2626*2 - fff*4 - dc2626*3 -*4 dc2626*3 -*2
+1x fff*58 -*2 dc2626*10 -*3 dc2626*4 -*3 dc2626*3 -*2 dc2626*7 -*2 dc2626*4 -*2 dc2626*4 - fff*6 -*2 dc2626*7 -*2
+1x fff*61 -*2 fff*3 - dc2626*2 -*2 fff*2 -*4 fff*3 -*3 fff*2 - dc2626*4 -*2 fff*2 -*2 dc2626*6 -*2 fff*9 -*3 dc2626 -*3
+1x fff*86 -*3 fff*7 -*5
+=== letters-larger-than-their-picture 2c349765
+# 400
+div.page 0 0 400 150
+ svg 0 0 300 150
+:
+75x fff*74 - 369*74 -
+# 400 2x
+div.page 0 0 400 150
+ svg 0 0 300 150
+:
+75x fff*75 369*75

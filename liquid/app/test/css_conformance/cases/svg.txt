@@ -666,3 +666,17 @@ svg { display: block; } g { transform: rotate(-90deg); transform-origin: 50% 50%
 svg { display: block; width: 240px; height: 240px; }
 ---
 <svg viewBox="0 0 120 120"><defs><linearGradient id="g"><stop offset="0" stopColor="#fff" /><stop offset="1" stopColor="#000" /></linearGradient></defs><path d="M60 110 C-10 90 -10 30 60 8 C130 30 130 90 60 110Z" fill="url(#g)" /></svg>
+
+=== small-words-in-huge-units paint=2
+@font-face { font-family: "Hand Test"; src: url("./excalifont.ttf"); }
+svg { display: block; width: 360px; height: 240px; }
+text { font: 0.32px "Hand Test"; fill: #0f172a; }
+.edge { fill: #ffffff; paint-order: stroke; stroke: #dc2626; stroke-width: 0.08px; }
+.wide { letter-spacing: 0.1px; }
+---
+<div className="page"><svg viewBox="0 0 3 2"><text x="0.1" y="0.5">Gate 5</text><text className="edge" x="1.6" y="0.5">Gate 5</text><text className="wide" x="0.1" y="1.1">Gate 5</text><text className="edge" x="1.5" y="1.6" textAnchor="middle">Gate 5</text></svg></div>
+
+=== letters-larger-than-their-picture paint=2
+svg { display: block; width: 300px; height: 150px; } text { font: 1px Ahem; fill: #369; }
+---
+<div className="page"><svg viewBox="0 0 0.1 0.05"><text x="0.05" y="0.02">X</text></svg></div>

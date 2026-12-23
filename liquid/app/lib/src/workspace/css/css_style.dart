@@ -211,6 +211,10 @@ final class CssStyle(final Json map) {
     '${clip.first == 'in' ? (clip[2]! as List)[1] : clip[1]}',
   );
   late final double zoom = n('zoom', 1);
+  late final FilterQuality sampling = switch (str('image-rendering')) {
+    'pixelated' || 'crisp-edges' => .none,
+    _ => .medium,
+  };
   late final bool holds = map['holds'] == true;
   late final bool lays = display.endsWith('flex') || display.endsWith('grid');
   late final bool rtl = str('direction') == 'rtl';
@@ -220,6 +224,23 @@ final class CssStyle(final Json map) {
   late final bool upended = str('writing-mode').startsWith('vertical');
 
   late final CssStyle across = CssStyle({...map}..remove('writing-mode'));
+
+  (double, CssStyle)? _enlarged;
+
+  CssStyle enlarged(double by) {
+    if (_enlarged case (final known, final style) when known == by) {
+      return style;
+    }
+    final made = CssStyle({
+      ...map,
+      for (final name in const ['letter-spacing', 'word-spacing'])
+        name: resolve(map[name], fontSize) * by,
+      'font-size': fontSize * by,
+      'zoom': zoom * by,
+    });
+    _enlarged = (by, made);
+    return made;
+  }
 
   late final CssStyle upright = CssStyle({
     ...across.map,

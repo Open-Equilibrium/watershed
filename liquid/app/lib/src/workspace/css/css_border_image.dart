@@ -120,7 +120,7 @@ bool paintBorderImage(Canvas canvas, AppInk ink, CssStyle style, Rect rect) {
           source.bottom * by,
         ),
         target,
-        Paint()..filterQuality = .medium,
+        Paint()..filterQuality = style.sampling,
       );
       return;
     }

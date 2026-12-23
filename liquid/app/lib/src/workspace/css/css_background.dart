@@ -142,6 +142,7 @@ typedef _Placing = ({
   Object? position,
   Object? repeat,
   double zoom,
+  FilterQuality sampling,
 });
 
 _Placing _placing(CssStyle style, String family, int index) => (
@@ -149,6 +150,7 @@ _Placing _placing(CssStyle style, String family, int index) => (
   position: style.cycled('$family-position', index),
   repeat: style.cycled('$family-repeat', index),
   zoom: style.zoom,
+  sampling: style.sampling,
 );
 
 Rect _origin(Box box, Rect rect, Object? origin) => switch (origin) {
@@ -191,7 +193,7 @@ void _layer(
   AppInk ink,
   double alpha,
 ) {
-  final (:size, :position, :repeat, :zoom) = placing;
+  final (:size, :position, :repeat, :zoom, :sampling) = placing;
   if (layer case {'icon': final String icon, 'ink': final ink}) {
     return paintIcon(
       canvas,
@@ -225,7 +227,7 @@ void _layer(
   final paint = Paint()
     ..blendMode = blend
     ..color = .fromRGBO(0, 0, 0, alpha)
-    ..filterQuality = .medium;
+    ..filterQuality = sampling;
   final whole = start & tile;
   final covers =
       whole.left <= area.left + 0.01 &&
@@ -276,7 +278,7 @@ void _layer(
         image,
         _wholeOf(image),
         whole,
-        Paint()..filterQuality = .medium,
+        Paint()..filterQuality = sampling,
       );
     } else if (drawing != null) {
       drawing.paint(drawn, whole, zoom * scale);
@@ -307,7 +309,7 @@ void _layer(
     x.repeats ? .repeated : .decal,
     y.repeats ? .repeated : .decal,
     matrix.storage,
-    filterQuality: .medium,
+    filterQuality: sampling,
   );
   canvas.drawRRect(area, paint);
 }
