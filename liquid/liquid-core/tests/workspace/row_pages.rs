@@ -902,10 +902,10 @@ fn exported_files_and_folders_never_share_a_name_and_links_name_their_page() {
     section(&mut t.w, &login, None, "Steps");
     let (_, view) = section(&mut t.w, &page, None, "");
     let paste = Mutation::PasteMarkdown {
-        id: None,
         page: page.clone(),
         view,
-        at: 0,
+        at: 1,
+        delete: 0,
         text: format!("see [it](liquid://page/{login})"),
     };
     apply(&mut t.w, paste).unwrap();
@@ -918,7 +918,7 @@ fn exported_files_and_folders_never_share_a_name_and_links_name_their_page() {
         "Ticket board/Tasks.md 2/Login.md",
     ];
     assert_eq!(paths, expected);
-    let linked = "# CSV export breaks\n\nsee [it](Login.md)\n\n---\n";
+    let linked = "# CSV export breaks\n\nsee [it](Login.md)\n";
     assert_eq!(all.files[2].text, linked);
     let alone = t.w.export_markdown(&page, false).unwrap();
     assert_eq!(alone.files[0].text, linked);

@@ -461,7 +461,6 @@ impl<S: Store> Workspace<S> {
                 | Mutation::BreakSection { page, .. }
                 | Mutation::TurnIntoCode { page, .. }
                 | Mutation::TurnIntoMath { page, .. }
-                | Mutation::PasteMarkdown { page, .. }
                 | Mutation::TurnIntoText { page, .. }
                 | Mutation::AddMediaBlock { page, .. }
                 | Mutation::AddConversationBlock { page, .. },

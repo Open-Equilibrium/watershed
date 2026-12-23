@@ -176,34 +176,56 @@ void main() {
     expect(kit.language(code), 'sh');
   });
 
+  Future<void> paste(WidgetTester tester, String text) async {
+    readClipboard = () async => Pasted(text: text);
+    await tester.sendKeyDownEvent(.meta);
+    await tester.sendKeyEvent(.keyV);
+    await tester.sendKeyUpEvent(.meta);
+    await settle(tester);
+  }
+
+  List<BridgeBlockKind> kinds() => [for (final view in kit.views) view.kind];
+
   testWidgets(
-    'pasted Markdown with code between lines splits the Section there',
+    'pasted Markdown with code between lines splits the Section there, and '
+    'writing goes on after the pasted text',
     (tester) async {
-      await kit.show(tester, const [TextPart('Plan\nIdeas')]);
-      const pasted = 'Intro\n```sh\nls\n```\nOutro';
-      readClipboard = () async => const Pasted(text: pasted);
+      await kit.show(tester, const [TextPart('Plot\nIdeas\nEnd')]);
       await place(tester, 0, (para: 0, offset: 2));
-      await tester.sendKeyDownEvent(.meta);
-      await tester.sendKeyEvent(.keyV);
-      await tester.sendKeyUpEvent(.meta);
-      await settle(tester);
-      expect(
-        [for (final view in kit.views) view.kind],
-        [
-          BridgeBlockKind.section,
-          BridgeBlockKind.section,
-          BridgeBlockKind.code,
-          BridgeBlockKind.section,
-          BridgeBlockKind.section,
-        ],
-      );
+      editorOf(tester, 0).select((para: 0, offset: 2), (para: 1, offset: 3));
+      await paste(tester, 'Intro\n```sh\nls\n```\nOutro');
+      expect(kinds(), <BridgeBlockKind>[.section, .code, .section]);
       expect(kit.core.sectionsOf(kit.page), [
-        ['Pl'],
-        ['Intro'],
-        ['Outro'],
-        ['an', 'Ideas'],
+        ['Pl', 'Intro'],
+        ['Outro', 'as', 'End'],
       ]);
-      expect(kit.codeText(kit.views[2].block), 'ls');
+      expect(kit.codeText(kit.views[1].block), 'ls');
+      expect(editorOf(tester, 1).caret, (para: 0, offset: 5));
+
+      await typeIn(tester, '!');
+      expect(kit.core.sectionsOf(kit.page)[1], ['Outro!', 'as', 'End']);
+
+      kit.core.now((bridge) => bridge.undo());
+      kit.core.now((bridge) => bridge.undo());
+      await settle(tester);
+      expect(kit.core.sectionsOf(kit.page), [
+        ['Plot', 'Ideas', 'End'],
+      ]);
     },
   );
+
+  testWidgets('pasted Markdown that ends in code leaves the caret there', (
+    tester,
+  ) async {
+    await kit.show(tester, const [TextPart('Plan')]);
+    await place(tester, 0, (para: 0, offset: 4));
+    await paste(tester, 'Intro\n```sh\nls\n```');
+    expect(kinds(), <BridgeBlockKind>[.section, .code]);
+    final field = textIn(tester, find.byType(CodeBlock));
+    expect(field.focus.hasFocus, isTrue);
+    expect(
+      field.controller.selection,
+      const TextSelection.collapsed(offset: 2),
+    );
+  });
 }

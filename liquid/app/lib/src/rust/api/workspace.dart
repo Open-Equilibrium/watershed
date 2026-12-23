@@ -455,6 +455,7 @@ class BridgeApplied {
   final String? page;
   final String? block;
   final String? view;
+  final PlatformInt64? at;
   final String? field;
   final String? row;
   final String? option;
@@ -471,6 +472,7 @@ class BridgeApplied {
     this.page,
     this.block,
     this.view,
+    this.at,
     this.field,
     this.row,
     this.option,
@@ -489,6 +491,7 @@ class BridgeApplied {
       page.hashCode ^
       block.hashCode ^
       view.hashCode ^
+      at.hashCode ^
       field.hashCode ^
       row.hashCode ^
       option.hashCode ^
@@ -509,6 +512,7 @@ class BridgeApplied {
           page == other.page &&
           block == other.block &&
           view == other.view &&
+          at == other.at &&
           field == other.field &&
           row == other.row &&
           option == other.option &&

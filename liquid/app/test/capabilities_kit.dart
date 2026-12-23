@@ -101,7 +101,7 @@ extension Capabilities on CoreWorkspace {
           .pasteMarkdown,
           page: page,
           view: added.view,
-          at: 0,
+          at: 1,
           text: text,
         ),
       ),

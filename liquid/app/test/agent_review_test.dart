@@ -195,7 +195,7 @@ void main() {
           .pasteMarkdown,
           page: kit.page,
           view: last.view,
-          at: 0,
+          at: 1,
           text: 'Line\n```\ncode\n```\n' * 250,
         ),
       );

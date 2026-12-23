@@ -1,6 +1,7 @@
 use automerge::transaction::Transactable;
-use automerge::{AutoCommit, ObjId, ObjType, ReadDoc};
+use automerge::{AutoCommit, ObjId, ObjType, ReadDoc, Span};
 
+use crate::markdown::{self, Item, Line};
 use crate::model::{self, BLOCKS, KIND, LANGUAGE, TEXT, TILE, VIEWS};
 use crate::order::Order;
 use crate::section::{self, SectionEdit};
@@ -12,6 +13,8 @@ use crate::{
     BlockId, BlockKind, Changed, Created, Error, PageId, TextMark, TextStyle, View, ViewId,
     calculation,
 };
+
+const SECTION: (BlockKind, &str) = (BlockKind::Section, "section");
 
 fn text_of(doc: &AutoCommit, block: &BlockId) -> Result<ObjId, Error> {
     let entry = model::of_kind(doc, block.as_str(), BlockKind::Section).ok_or(Error::NotFound)?;
@@ -110,18 +113,140 @@ impl<S: Store> Workspace<S> {
         &mut self,
         page: &PageId,
         after: Option<&ViewId>,
-        kind: BlockKind,
+        language: Option<&str>,
         content: &str,
     ) -> Result<(BlockId, ViewId), Error> {
-        let name = match kind {
-            BlockKind::Code => "code",
-            BlockKind::Math => "math",
-            _ => return Err(Error::WrongKind),
-        };
         let (doc, order) = self.page(page)?;
-        let (block, view, text) = new_block(doc, order, after, (kind, name), None)?;
+        let kind = match language {
+            Some(_) => (BlockKind::Code, "code"),
+            None => (BlockKind::Math, "math"),
+        };
+        let (block, view, text) = new_block(doc, order, after, kind, None)?;
         doc.splice_text(&text, 0, 0, content)?;
+        if let Some(language) = language.filter(|language| !language.is_empty()) {
+            let entry = model::live(doc, BLOCKS, block.as_str()).ok_or(Error::NotFound)?;
+            doc.put(&entry, LANGUAGE, language)?;
+        }
         Ok((block, view))
+    }
+
+    pub(crate) fn lines_section(
+        &mut self,
+        page: &PageId,
+        after: Option<&ViewId>,
+        lines: &[Line],
+    ) -> Result<(BlockId, ViewId), Error> {
+        let (doc, order) = self.page(page)?;
+        let (block, view, text) = new_block(doc, order, after, SECTION, None)?;
+        section::write_lines(doc, &text, lines)?;
+        Ok((block, view))
+    }
+
+    pub(crate) fn write_paste_markdown(
+        &mut self,
+        page: &PageId,
+        view: &ViewId,
+        (at, delete): (usize, usize),
+        text: &str,
+    ) -> Result<Written, Error> {
+        let mut items = markdown::paste(text, false);
+        items.retain(|item| !matches!(item, Item::Break));
+        let (doc, order) = self.page(page)?;
+        let shown = shown_section(order, view)?;
+        let own = text_of(doc, &shown.block)?;
+        let removed = SectionEdit::Splice {
+            at,
+            delete,
+            insert: String::new(),
+        };
+        section::edit(doc, &own, &removed)?;
+        let mut written = changed(page, &[&shown.block]);
+        let mut caret = (shown.block.clone(), view.clone(), at - 1);
+        if let Some(first) = items.first() {
+            let from = section::part(doc, &own, at)?;
+            let to = doc.length(&own);
+            let below: Vec<Span> = doc.spans(&own)?.collect();
+            cut(doc, &own, from)?;
+            let lines_first = matches!(first, Item::Line(_));
+            let mut after = if from > 0 || lines_first {
+                Some(view.clone())
+            } else {
+                order.above(view).map(|above| above.id.clone())
+            };
+            let mut free = from == 0 || lines_first;
+            let mut open = None;
+            let groups: Vec<&[Item]> = items
+                .chunk_by(|a, b| matches!((a, b), (Item::Line(_), Item::Line(_))))
+                .collect();
+            for (index, group) in groups.iter().enumerate() {
+                open = None;
+                let (block, made, end) = match &group[0] {
+                    Item::Code { language, text } => {
+                        let made = self.text_block(page, after.as_ref(), Some(language), text)?;
+                        (made.0, made.1, text.encode_utf16().count())
+                    }
+                    Item::Math(text) => {
+                        let made = self.text_block(page, after.as_ref(), None, text)?;
+                        (made.0, made.1, text.encode_utf16().count())
+                    }
+                    _ => {
+                        let lines: Vec<Line> = group
+                            .iter()
+                            .filter_map(|item| match item {
+                                Item::Line(line) => Some(line.clone()),
+                                _ => None,
+                            })
+                            .collect();
+                        let last = index + 1 == groups.len();
+                        let made = if free && (index == 0 || last) {
+                            free = false;
+                            section::write_lines(self.page_doc(page)?, &own, &lines)?;
+                            (shown.block.clone(), view.clone())
+                        } else {
+                            self.lines_section(page, after.as_ref(), &lines)?
+                        };
+                        let doc = self.page_doc(page)?;
+                        let text = text_of(doc, &made.0)?;
+                        let end = doc.length(&text) - 1;
+                        open = Some(text);
+                        (made.0, made.1, end)
+                    }
+                };
+                written
+                    .changed
+                    .push(Changed::Block(page.clone(), block.clone()));
+                after = Some(made.clone());
+                caret = (block, made, end);
+            }
+            let (doc, order) = self.page(page)?;
+            if from < to {
+                let text = match open {
+                    Some(text) => text,
+                    None if free => own,
+                    None => {
+                        let (block, made, text) =
+                            new_block(doc, order, after.as_ref(), SECTION, None)?;
+                        written.changed.push(Changed::Block(page.clone(), block));
+                        after = Some(made);
+                        text
+                    }
+                };
+                section::write_spans(doc, below, (from, to), &text)?;
+            } else if free {
+                remove(doc, order, &shown)?;
+            }
+            if let Some(last) =
+                after.filter(|last| last != view && shown_section(order, last).is_ok())
+            {
+                set_tile(doc, order, &last, shown.tile)?;
+            }
+        }
+        written.created = Some(Created::Caret {
+            block: caret.0,
+            view: caret.1,
+            at: caret.2,
+        });
+        Ok(written)
     }
 
     pub(crate) fn write_add_section(
@@ -132,8 +257,7 @@ impl<S: Store> Workspace<S> {
         id: Option<&ViewId>,
     ) -> Result<Written, Error> {
         let (doc, order) = self.page(page)?;
-        let (block, view, content) =
-            new_block(doc, order, after, (BlockKind::Section, "section"), id)?;
+        let (block, view, content) = new_block(doc, order, after, SECTION, id)?;
         section::fill(doc, &content, text)?;
         let mut written = Written::views(page);
         written.created = Some(Created::Block { block, view });
@@ -206,8 +330,7 @@ impl<S: Store> Workspace<S> {
             section::drop_first(doc, &text)?;
             return Ok(changed(page, &[&shown.block]));
         }
-        let (block, made, content) =
-            new_block(doc, order, Some(view), (BlockKind::Section, "section"), id)?;
+        let (block, made, content) = new_block(doc, order, Some(view), SECTION, id)?;
         if end < length {
             section::copy(doc, &text, (end, length), &content)?;
         } else {
@@ -263,13 +386,7 @@ impl<S: Store> Workspace<S> {
         doc.splice_text(&content, 0, 0, &line)?;
         let mut trailing = None;
         if end < length {
-            let (below_block, rest, below) = new_block(
-                doc,
-                order,
-                Some(&made),
-                (BlockKind::Section, "section"),
-                None,
-            )?;
+            let (below_block, rest, below) = new_block(doc, order, Some(&made), SECTION, None)?;
             section::copy(doc, &text, (end, length), &below)?;
             set_tile(doc, order, &rest, shown.tile)?;
             trailing = Some(below_block);
