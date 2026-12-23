@@ -30,6 +30,7 @@ pub struct BridgeEvent {
     pub kind: BridgeEventKind,
     pub sequence: i64,
     pub turn: Option<i64>,
+    pub place: Option<i64>,
     pub item: Option<BridgeItem>,
     pub text: Option<String>,
     pub usage: Option<BridgeUsage>,

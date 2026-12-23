@@ -9,6 +9,7 @@ import 'package:liquid/src/rust/api/linked_thread.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings_page.dart';
+import 'package:liquid/src/workspace/document_find.dart';
 
 import 'chat_kit.dart';
 import 'fake_backend.dart' hide agentOf;
@@ -201,6 +202,46 @@ void main() {
     await tap(tester, chat.tab('Build it'));
     expect(chat.session.calls.last, 'linked env-studio far item-1');
     expectOne(_in(find.text('Build the app')));
+  });
+
+  testWidgets('find in the tab reads the earlier turns too and says when they '
+      'are not all here', (tester) async {
+    final chat = await open(tester);
+    int reads() =>
+        chat.session.calls.where((call) => call == 'linked earlier far').length;
+    String label() =>
+        tester.widget<DocumentFind>(_in(find.byType(DocumentFind))).label;
+    Future<void> tellTurns(int from, BridgeEarlierTurns earlier) async {
+      await tell(
+        tester,
+        chat,
+        _view(
+          [
+            for (var turn = from; turn <= 4; turn++)
+              reply(turn, 'Built part $turn'),
+          ],
+          turns: [for (var turn = 1; turn <= 4; turn++) turnOf(turn)],
+          earlier: earlier,
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+
+    await tellTurns(4, .more);
+    await tap(tester, _in(find.text('Built part 4', findRichText: true)));
+    await chat.press(.keyF);
+    await tester.enterText(
+      _in(find.byKey(const Key('document find field'))),
+      'built',
+    );
+    await tester.pumpAndSettle();
+    expect((label(), reads()), ('1/1+', 1));
+    await tellTurns(3, .more);
+    expect((label(), reads()), ('2/2+', 2));
+    await tellTurns(2, .full);
+    expect((label(), reads()), ('3/3+', 2));
+    await tellTurns(1, .none);
+    expect((label(), reads()), ('4/4', 2));
   });
 
   testWidgets('what the tab has shown is confirmed one call at a time, and '

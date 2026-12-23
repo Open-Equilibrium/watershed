@@ -111,6 +111,7 @@ class _ComposerState() extends State<Composer> with Listening {
     insert: _insert,
   );
   final _history = PromptHistory();
+  var _recalling = false;
   late final _pastedKeys = PromptFormatter(
     onKeys: (keys) => _keys.add(keys),
     fillSecret: _thread.fillSecret,
@@ -322,6 +323,14 @@ class _ComposerState() extends State<Composer> with Listening {
         !caretOnEdgeLine(widget.focusNode, first: back)) {
       return false;
     }
+    if (_recalling) return true;
+    if (_writeRecalled(back: back)) return true;
+    if (!_history.isAtOldest || _thread.isWhole) return false;
+    unawaited(_recallEarlier());
+    return true;
+  }
+
+  bool _writeRecalled({required bool back}) {
     final prompt = _history.step(
       _thread.items.value,
       back: back,
@@ -330,6 +339,18 @@ class _ComposerState() extends State<Composer> with Listening {
     if (prompt == null) return false;
     _mentions.write(textAtEnd(prompt));
     return true;
+  }
+
+  Future<void> _recallEarlier() async {
+    final (thread, typed) = (_thread, widget.controller.text);
+    _recalling = true;
+    while (await thread.loadEarlier() &&
+        mounted &&
+        identical(thread, _thread) &&
+        widget.controller.text == typed &&
+        !_writeRecalled(back: true) &&
+        !thread.isWhole) {}
+    _recalling = false;
   }
 
   void _toolsChanged() {
