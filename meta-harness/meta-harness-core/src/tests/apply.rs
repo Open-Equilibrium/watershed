@@ -258,12 +258,14 @@ fn a_host_keeps_what_each_workspace_sent_until_it_follows_that_one_again() {
     };
     approve(store, vec![own]);
     let north_sent = apply(&north(), &["t1"]);
-    store.follow(&south).unwrap();
-    assert_eq!(sent(store), None);
+    let reopened = fixture.reopen();
+    reopened.follow(&south).unwrap();
+    assert_eq!(sent(&reopened), None);
     let south_sent = apply(&south, &["t2"]);
     for (follows, record) in [(north(), north_sent), (south, south_sent)] {
-        store.follow(&follows).unwrap();
-        assert_eq!(sent(&fixture.reopen()), Some(record));
+        let reopened = fixture.reopen();
+        reopened.follow(&follows).unwrap();
+        assert_eq!(sent(&reopened), Some(record));
     }
 }
 
