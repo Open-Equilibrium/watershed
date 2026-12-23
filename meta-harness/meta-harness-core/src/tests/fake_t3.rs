@@ -64,7 +64,7 @@ async fn serve(mut connection: TcpStream, socket: String, page: &Pages) {
         let _ = tokio::io::copy_bidirectional(&mut connection, &mut behind).await;
         return;
     }
-    let body = page(asked).to_string();
+    let body = tokio::task::block_in_place(|| page(asked)).to_string();
     let answer = format!(
         "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
         body.len()

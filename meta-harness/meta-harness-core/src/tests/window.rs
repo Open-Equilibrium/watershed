@@ -33,7 +33,7 @@ struct There {
 }
 
 struct Gate {
-    read: std::sync::mpsc::Sender<()>,
+    read: tokio::sync::mpsc::UnboundedSender<()>,
     go: std::sync::mpsc::Receiver<()>,
 }
 
@@ -263,6 +263,12 @@ struct Host {
 
 impl Host {
     async fn open(there: There) -> Self {
+        let host = Self::attach(there).await;
+        host.settled().await;
+        host
+    }
+
+    async fn attach(there: There) -> Self {
         let there = Arc::new(Mutex::new(there));
         let (asked, paged) = (there.clone(), there.clone());
         let fake = Fake::start_with_pages(
@@ -301,13 +307,11 @@ impl Host {
         )
         .await;
         let thread = attach(&fake).await;
-        let host = Self {
+        Self {
             there,
             fake,
             thread,
-        };
-        host.settled().await;
-        host
+        }
     }
 
     async fn settled(&self) {
@@ -594,13 +598,11 @@ fn long(turns: usize, commands: usize) -> There {
 async fn a_page_holds_what_happened_while_it_was_read() {
     let host = Host::open(long(4, 3)).await;
     let cursor = host.thread.snapshot().earlier.unwrap();
-    let (read, was_read) = std::sync::mpsc::channel();
+    let (read, mut was_read) = tokio::sync::mpsc::unbounded_channel();
     let (go, may_go) = std::sync::mpsc::channel();
     host.there.lock().unwrap().unread = Some(Gate { read, go: may_go });
     let news = async {
-        tokio::task::spawn_blocking(move || was_read.recv().unwrap())
-            .await
-            .unwrap();
+        was_read.recv().await.unwrap();
         host.tell(|there| {
             let known = json!("turn-item:provider:i2003");
             vec![there.end(&known, 1), there.command(1, "completed")]
@@ -688,4 +690,28 @@ async fn statistics_read_a_long_thread_only_once() {
     assert_eq!((wholes(), calls().await), (1, 13));
     host.tell(|there| vec![there.command(0, "completed")]).await;
     assert_eq!((calls().await, wholes()), (14, 2));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_message_told_above_the_window_is_not_sent_again() {
+    let mut there = long(4, 1);
+    let mut steer = there.fresh(0, "user_message", "completed");
+    steer["messageId"] = json!("steer");
+    steer["text"] = json!("go on");
+    there.put(steer);
+    let (read, mut was_read) = tokio::sync::mpsc::unbounded_channel();
+    let (go, may_go) = std::sync::mpsc::channel();
+    there.unread = Some(Gate { read, go: may_go });
+    let host = Host::attach(there).await;
+    was_read.recv().await.unwrap();
+    let sent = || {
+        let dispatched = host.fake.payloads("orchestration.dispatchCommand");
+        let ids = dispatched.iter().map(|sent| sent["messageId"].clone());
+        ids.collect::<Vec<_>>()
+    };
+    host.thread.send_once("steer", "go on", true).await.unwrap();
+    assert_eq!(sent(), Vec::<Value>::new());
+    host.thread.send_once("new", "go on", true).await.unwrap();
+    assert_eq!(sent(), ["new"]);
+    go.send(()).unwrap();
 }

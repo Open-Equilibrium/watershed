@@ -513,17 +513,19 @@ impl Thread {
     }
 
     pub(crate) async fn send_once(&self, id: &str, text: &str, steer: bool) -> Result<(), String> {
-        if self.has_told(id) {
+        if self.recollect(|thread| thread.told(id)).await?.is_some() {
             return Ok(());
         }
         self.post(id, text, Dispatch::Auto { steer }, &[], None)
             .await
     }
 
-    fn has_told(&self, id: &str) -> bool {
+    fn told(&self, id: &str) -> Option<()> {
         let state = self.state();
         let mut runs = state.projection.runs.iter();
-        runs.any(|run| run["userMessageId"] == id) || state.projection.prompts().contains_key(id)
+        let told = runs.any(|run| run["userMessageId"] == id)
+            || state.projection.prompts().contains_key(id);
+        told.then_some(())
     }
 
     async fn post(
@@ -617,9 +619,7 @@ impl Thread {
     }
 
     pub async fn revert(&self, turn: u64, restore_files: bool) -> Result<String, String> {
-        if self.prompt(turn).is_none() {
-            earlier::recall(&self.client, &self.id, &self.state).await?;
-        }
+        self.recollect(|thread| thread.prompt(turn)).await?;
         let (scope, checkpoint, prompt) = {
             let state = self.state();
             let projection = &state.projection;

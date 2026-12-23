@@ -40,6 +40,7 @@ pub(super) struct Edge {
     since: u64,
     missed: u64,
     work: Option<Counted>,
+    recalled: bool,
 }
 
 struct Counted {
@@ -112,7 +113,12 @@ impl Edge {
             since: sequence,
             missed: sequence,
             work: None,
+            recalled: false,
         }
+    }
+
+    fn is_recalled(&self) -> bool {
+        self.recalled || self.cursor.is_none()
     }
 
     fn is_counted(&self) -> bool {
@@ -265,55 +271,51 @@ fn say(projection: &mut Projection, items: &[Value]) {
     projection.said.extend(said);
 }
 
-pub(super) async fn recall(
-    client: &Client,
-    thread: &str,
-    state: &Mutex<State>,
-) -> Result<(), String> {
-    let (since, mut cursor, running) = {
-        let edge = &lock(state).edge;
-        (edge.since, edge.cursor.clone(), edge.running.clone())
-    };
-    let _reading = Reading::start(state);
-    let (mut said, mut open) = (Vec::new(), Vec::new());
-    while let Some(from) = cursor {
-        let page = page(client, thread, &from, Some("conversation")).await?;
-        cursor = page.cursor;
-        for item in page.items {
-            if item["type"] == "user_message" {
-                said.push(item);
-            } else if item["inherited"] != true
-                && (asks(&item) || item["type"] == "subagent" && !ended(&item))
-            {
-                open.push(item);
-            }
-        }
+fn is_open(item: &Value) -> bool {
+    item["inherited"] != true && (asks(item) || !ended(item))
+}
+
+fn hold(state: &Mutex<State>, since: u64, items: Vec<Value>) -> bool {
+    let state = &mut *lock(state);
+    if state.edge.since != since {
+        return false;
     }
-    for item in running {
-        if open.iter().any(|known| known["id"] == item) {
-            continue;
-        }
-        let asked = json!({"threadId": thread, "itemId": item});
-        let mut read = client.call("orchestration.getTurnItem", asked).await?;
-        let item = read["item"].take();
-        if item["id"].is_string() && !ended(&item) {
+    say(&mut state.projection, &items);
+    let mut open = Vec::new();
+    for item in items {
+        let late = item["id"].as_str().and_then(|id| state.reads.late.get(id));
+        let item = late.map_or(item, |(_, late)| late.clone());
+        let mut held = state.projection.turn_items.iter();
+        if is_open(&item) && !held.any(|held| held["id"] == item["id"]) {
             open.push(item);
         }
     }
-    let state = &mut *lock(state);
-    if state.edge.since != since {
-        return Ok(());
-    }
-    say(&mut state.projection, &said);
-    open.retain(|item| {
-        let mut held = state.projection.turn_items.iter();
-        !state
-            .reads
-            .late
-            .contains_key(item["id"].as_str().unwrap_or_default())
-            && !held.any(|held| held["id"] == item["id"])
-    });
     remembered(state, open);
+    true
+}
+
+async fn recall(client: &Client, thread: &str, state: &Mutex<State>) -> Result<(), String> {
+    let _reading = Reading::start(state);
+    let (since, mut cursor, mut running) = {
+        let edge = &lock(state).edge;
+        (edge.since, edge.cursor.clone(), edge.running.clone())
+    };
+    while let Some(from) = cursor {
+        let page = page(client, thread, &from, Some("conversation")).await?;
+        cursor = page.cursor;
+        if !hold(state, since, page.items) {
+            return Ok(());
+        }
+        for item in std::mem::take(&mut running) {
+            let asked = json!({"threadId": thread, "itemId": item});
+            let mut read = client.call("orchestration.getTurnItem", asked).await?;
+            if read["item"].is_object() && !hold(state, since, vec![read["item"].take()]) {
+                return Ok(());
+            }
+        }
+    }
+    let edge = &mut lock(state).edge;
+    edge.recalled |= edge.since == since;
     Ok(())
 }
 
@@ -325,6 +327,20 @@ pub(super) async fn recalled(client: &Client, thread: &str, state: &Mutex<State>
 }
 
 impl Thread {
+    pub(super) async fn recollect<T>(
+        &self,
+        known: impl Fn(&Self) -> Option<T>,
+    ) -> Result<Option<T>, String> {
+        loop {
+            let recalled = self.state().edge.is_recalled();
+            let known = known(self);
+            if known.is_some() || recalled {
+                return Ok(known);
+            }
+            recall(&self.client, &self.id, &self.state).await?;
+        }
+    }
+
     pub(crate) async fn earlier(&self, cursor: &str) -> Result<EarlierItems, String> {
         let _reading = Reading::start(&self.state);
         let mut page = page(&self.client, &self.id, cursor, None).await?;
