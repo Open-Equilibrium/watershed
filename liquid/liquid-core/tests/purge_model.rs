@@ -1940,6 +1940,25 @@ impl Model {
         }
     }
 
+    fn tidy(&mut self) {
+        self.say("tidy", String::new());
+        let known = &self.known;
+        let mut documents = vec![Document::Workspace, Document::Area(self.area.clone())];
+        documents.extend(known.pages.iter().cloned().map(Document::Page));
+        documents.extend(known.tables.iter().cloned().map(Document::Table));
+        documents.extend(known.sources.iter().cloned().map(Document::Source));
+        documents.extend(known.apps.iter().cloned().map(Document::App));
+        for document in documents {
+            match self.w.loose_document(&document) {
+                Err(Error::NotFound) => {}
+                loose => {
+                    let packed = loose.unwrap().packed().unwrap();
+                    self.w.replace_packed(packed).unwrap();
+                }
+            }
+        }
+    }
+
     fn reopen(&mut self) {
         self.say("reopen", String::new());
         let mut store = std::mem::replace(&mut self.w, workspace()).into_store();
@@ -2092,7 +2111,8 @@ impl Model {
             79..=85 => self.revert(),
             86..=90 => self.restore(),
             91..=96 => self.purge(),
-            _ => self.reopen(),
+            97..=98 => self.reopen(),
+            _ => self.tidy(),
         }
         self.check();
     }
