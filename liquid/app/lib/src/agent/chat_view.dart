@@ -424,7 +424,7 @@ class _ChatViewState() extends State<ChatView> with Listening<ChatView> {
                 final limited = {
                   for (final id in limit?.items ?? const <BigInt>[]) id.toInt(),
                 };
-                final shown = _shown = ShownChat.read(
+                final shown = _shown = .read(
                   _shown,
                   spans: thread.items.value.parts,
                   visibility: widget.chatSettings?.value.toolCalls ?? .showAll,
