@@ -120,7 +120,7 @@ impl<S: Store> Workspace<S> {
     fn view_named(&mut self, call: &Call) -> Result<(PageId, ViewId), Failure> {
         let given = call.required("view")?;
         let view = ViewId::parse(given).ok_or_else(|| missing("View"))?;
-        for (_, page) in self.readable_pages(call)? {
+        for (_, page) in self.readable_pages(call, |_| true)? {
             if self.shows_view(&page.id, &view)? {
                 return Ok((page.id, view));
             }

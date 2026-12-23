@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::database::{Database, Index, Indexed, Row, valid_date};
+use crate::database::{self, Database, Index, Indexed, Row, valid_date};
 use crate::shown_id;
 use crate::{Cell, Error, Field, FieldId, FieldKind, RowId, Tab, TabSetup, values};
 
@@ -213,6 +213,32 @@ pub(crate) fn rows(index: &Index, database: &Database, query: &RowQuery) -> Resu
     })
 }
 
+pub(crate) fn columns(
+    index: &Index,
+    database: &Database,
+    query: &RowQuery,
+    read: &[FieldId],
+) -> Vec<Row> {
+    let read: Vec<&FieldId> = read.iter().collect();
+    matching(database, query, index.rows.iter())
+        .into_iter()
+        .map(|row| shown(&read, row))
+        .collect()
+}
+
+pub(crate) fn totals(
+    index: &Index,
+    database: &Database,
+    query: &RowQuery,
+) -> Vec<(FieldId, crate::Value)> {
+    let query = RowQuery {
+        limit: usize::MAX,
+        ..query.clone()
+    };
+    let rows = matching(database, &query, index.rows.iter());
+    crate::total::compute(&rows, &database.fields, &query.totals)
+}
+
 pub(crate) fn indexed_groups(
     index: &Index,
     database: &Database,
@@ -229,15 +255,28 @@ pub(crate) fn indexed_groups(
 
 pub(crate) trait QueryRow {
     const COMPUTED: bool;
+    fn stored(&self, field: &FieldId) -> Option<&Cell>;
+    fn computed(&self, field: &FieldId) -> Option<&crate::Value>;
     fn value(&self, field: &FieldId) -> Option<Cow<'_, Cell>>;
+    fn number(&self, field: &FieldId) -> Option<f64> {
+        database::number(self.stored(field), self.computed(field))
+    }
     fn into_row(self, live: &[&FieldId]) -> Row;
 }
 
 impl QueryRow for &Indexed {
     const COMPUTED: bool = false;
 
+    fn stored(&self, field: &FieldId) -> Option<&Cell> {
+        self.cells.get(field.as_str())
+    }
+
+    fn computed(&self, _: &FieldId) -> Option<&crate::Value> {
+        None
+    }
+
     fn value(&self, field: &FieldId) -> Option<Cow<'_, Cell>> {
-        self.cells.get(field.as_str()).map(Cow::Borrowed)
+        self.stored(field).map(Cow::Borrowed)
     }
 
     fn into_row(self, live: &[&FieldId]) -> Row {
@@ -247,6 +286,14 @@ impl QueryRow for &Indexed {
 
 impl QueryRow for Row {
     const COMPUTED: bool = true;
+
+    fn stored(&self, field: &FieldId) -> Option<&Cell> {
+        self.cell(field)
+    }
+
+    fn computed(&self, field: &FieldId) -> Option<&crate::Value> {
+        self.computed(field)
+    }
 
     fn value(&self, field: &FieldId) -> Option<Cow<'_, Cell>> {
         match self.computed(field) {
@@ -357,11 +404,11 @@ pub(crate) fn buckets<'a, T: Clone>(
     Ok(groups)
 }
 
-pub(crate) fn groups(
+pub(crate) fn groups<R: QueryRow + Clone>(
     database: &Database,
     query: &RowQuery,
     field: &FieldId,
-    rows: Vec<impl QueryRow + Clone>,
+    rows: Vec<R>,
 ) -> Result<Vec<Group>, Error> {
     let grouped = database.field(field)?;
     let live: Vec<_> = database.fields.iter().map(|field| &field.id).collect();
@@ -383,30 +430,27 @@ pub(crate) fn groups(
             rows[at].clone()
         }
     };
+    let before = if query.totals.is_empty() {
+        0
+    } else {
+        query.start
+    };
     Ok(found
         .into_iter()
         .map(|bucket| {
-            let mut shown: Vec<Row> = bucket
-                .rows
-                .into_iter()
-                .filter_map(|at| Some(picked(at)?.into_row(&live)))
-                .collect();
-            let mut totals = Vec::new();
-            if !query.totals.is_empty() {
-                totals = crate::total::compute(&shown, &database.fields, &query.totals);
-                shown = shown
-                    .into_iter()
-                    .skip(query.start)
-                    .take(query.limit)
-                    .collect();
-            }
+            let members: Vec<R> = bucket.rows.into_iter().filter_map(&mut picked).collect();
             Group {
                 value: bucket.value,
                 count: bucket.count,
                 again: bucket.again,
                 spread: bucket.spread,
-                rows: shown,
-                totals,
+                totals: crate::total::compute(&members, &database.fields, &query.totals),
+                rows: members
+                    .into_iter()
+                    .skip(before)
+                    .take(query.limit)
+                    .map(|row| row.into_row(&live))
+                    .collect(),
             }
         })
         .collect())
@@ -738,12 +782,19 @@ pub(crate) fn search_rows(index: &Index, live: &[&FieldId], only: Option<&[RowId
     }
 }
 
+#[cfg(test)]
+thread_local! {
+    pub(crate) static COPIED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 pub(crate) fn shown(live: &[&FieldId], row: &Indexed) -> Row {
     let mut cells: Vec<(FieldId, Cell)> = live
         .iter()
         .filter_map(|field| Some(((*field).clone(), row.cells.get(field.as_str())?.clone())))
         .collect();
     cells.sort_by(|(a, _), (b, _)| a.cmp(b));
+    #[cfg(test)]
+    COPIED.set(COPIED.get() + cells.len());
     Row {
         id: row.id.clone(),
         cells,
@@ -767,6 +818,16 @@ pub(crate) fn asks_for_links(database: &Database, filter: &Filter) -> bool {
             .is_ok_and(|field| field.kind == FieldKind::Link)
 }
 
+pub(crate) fn asked_links<'a>(
+    database: &'a Database,
+    filters: &'a [Filter],
+) -> impl Iterator<Item = &'a Field> {
+    filters
+        .iter()
+        .filter(|filter| asks_for_links(database, filter))
+        .filter_map(|filter| database.field(&filter.field).ok())
+}
+
 pub(crate) fn on_this_row(query: &RowQuery) -> bool {
     query
         .filters
@@ -775,14 +836,17 @@ pub(crate) fn on_this_row(query: &RowQuery) -> bool {
         .any(|filter| filter.matches == Match::ThisRow)
 }
 
-pub(crate) fn by_formula(database: &Database, query: &RowQuery) -> bool {
+pub(crate) fn compared(query: &RowQuery) -> impl Iterator<Item = &FieldId> {
     query
         .sorts
         .iter()
         .map(|sort| &sort.field)
         .chain(query.filters.iter().map(|filter| &filter.field))
         .chain(query.within.iter().map(|filter| &filter.field))
-        .any(|field| is_formula(database, field))
+}
+
+pub(crate) fn by_formula(database: &Database, query: &RowQuery) -> bool {
+    compared(query).any(|field| is_formula(database, field))
 }
 
 pub(crate) fn value_cell(value: &crate::Value) -> Option<Cell> {

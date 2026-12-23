@@ -193,6 +193,63 @@ async fn an_agent_whose_thread_is_deleted_goes_on_in_a_new_one_with_all_it_had()
     service.stop().await;
 }
 
+async fn older_threads(home: &Path, count: usize) {
+    let shell = t3_call(home, "orchestration.subscribeShell", json!({})).await;
+    let project = &shell["snapshot"]["projects"][0]["id"];
+    let thread = |number| {
+        json!({"type": "thread.create", "commandId": format!("older-{number}"),
+            "threadId": format!("thread-{number:024x}"), "projectId": project,
+            "title": "Older", "modelSelection": {"instanceId": model().instance, "model": model().model},
+            "runtimeMode": "full-access", "interactionMode": "default",
+            "branch": null, "worktreePath": null, "createdBy": "user", "creationSource": "web"})
+    };
+    let threads = (0..count).map(thread).collect();
+    t3_calls(home, "orchestration.dispatchCommand", threads).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_goes_on_when_its_project_is_deleted_after_its_new_thread_began() {
+    let (dir, repo, _) = fixture();
+    let home = dir.path();
+    let (service, host) = start_service(home).await;
+    host.project(&repo).await.unwrap();
+    older_threads(home, 100).await;
+    let created = host.agent_create(news_bot(&repo)).await.unwrap();
+    let project = host.project(&repo).await.unwrap();
+    let first = project.open(&created.thread).await.unwrap();
+    wait(&first, completed(1)).await;
+    add(&host, "Morning").await;
+
+    remove_project_in_t3(home, &repo);
+    let agent = settle("the agent has a thread in a project", async || {
+        let agent = host.agents().await.unwrap().remove(0);
+        let there = t3_call(home, "orchestration.subscribeShell", json!({})).await;
+        let there = &there["snapshot"];
+        let threads = there["threads"].as_array()?;
+        let projects = there["projects"].as_array()?;
+        let settled = agent.previous.is_none()
+            && threads.len() == 1
+            && threads[0]["id"] == agent.thread.as_str()
+            && projects.len() == 1
+            && threads[0]["projectId"] == projects[0]["id"];
+        settled.then_some(agent)
+    })
+    .await;
+    assert_eq!(agent.threads.last(), Some(&created.thread));
+    assert_eq!(
+        agent.threads.len(),
+        3,
+        "one thread began in the project before T3 deleted it"
+    );
+    let project = host.project(&repo).await.unwrap();
+    opened(&project, &agent.thread).await;
+    are(&host, &[("Morning", true)]).await;
+    let tasks = t3_tasks(home).await;
+    assert_eq!(tasks.len(), 1);
+    assert_eq!(tasks[0]["threadId"], agent.thread.as_str());
+    service.stop().await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn an_agent_that_arrived_from_another_host_goes_on_there_once_its_thread_is_deleted() {
     let dir = tempdir::Dir::new();

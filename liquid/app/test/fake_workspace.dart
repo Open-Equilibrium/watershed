@@ -26,6 +26,8 @@ import 'package:liquid/src/workspace/workspace_state.dart' show mutation;
 import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 
+import 'fake_reader.dart';
+
 part 'fake_workspace_blocks.dart';
 part 'fake_workspace_joined.dart';
 part 'fake_workspace_pages.dart';
@@ -78,7 +80,7 @@ BridgeAllows _allowing({bool apply = false}) => BridgeAllows(
   manage: false,
 );
 
-class FakeWorkspace() implements LiquidWorkspace {
+class FakeWorkspace() with WholeReaders implements LiquidWorkspace {
   @override
   bool isDisposed = false;
 
@@ -627,9 +629,12 @@ class FakeWorkspace() implements LiquidWorkspace {
   @override
   Future<List<BridgePending>> toReview() async => .of(pending);
 
+  Completer<void>? holdReviewMarks;
+
   @override
   Future<BridgeReviewMarks> reviewMarks({required String page}) async {
     marksAsked.add(page);
+    await holdReviewMarks?.future;
     return reviewMarksOf[page] ??
         const BridgeReviewMarks(created: null, marks: []);
   }

@@ -75,8 +75,15 @@ fn text_of<S: Store>(
     Some(lines.join("\n"))
 }
 
+mod commands;
+mod growing_markdown;
+mod history_entries;
+mod review_marks;
 mod start;
+mod table_index;
+mod table_reads;
 mod template;
+mod wander;
 
 #[derive(Default)]
 struct Flaky {
@@ -149,8 +156,20 @@ impl Store for Flaky {
         self.inner.action(id)
     }
 
-    fn reviews(&mut self) -> Result<Vec<Action>, Error> {
-        self.inner.reviews()
+    fn actions(&mut self, ids: &[ActionId]) -> Result<Vec<Action>, Error> {
+        let read = self.inner.actions(ids)?;
+        self.actions_read += read.len();
+        Ok(read)
+    }
+
+    fn targeting(&mut self, ids: &[ActionId]) -> Result<Vec<Action>, Error> {
+        let read = self.inner.targeting(ids)?;
+        self.actions_read += read.len();
+        Ok(read)
+    }
+
+    fn review_ids(&mut self) -> Result<Vec<ActionId>, Error> {
+        self.inner.review_ids()
     }
 
     fn history_of(
@@ -3928,7 +3947,7 @@ fn the_newest_entries_are_read_without_the_whole_history() {
     }
     workspace.store.actions_read = 0;
     workspace.entries(&query(1)).unwrap();
-    assert_eq!(workspace.store.actions_read, 128);
+    assert_eq!(workspace.store.actions_read, 64);
 }
 
 #[test]
@@ -3972,7 +3991,7 @@ fn a_revert_is_named_after_the_change_it_reverted_however_old() {
             reverted.into()
         ]
     );
-    assert_eq!(workspace.store.actions_read, 128);
+    assert_eq!(workspace.store.actions_read, 66);
 }
 
 #[test]

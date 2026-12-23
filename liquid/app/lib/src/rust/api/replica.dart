@@ -21,6 +21,7 @@ import 'media.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+import 'reader.dart';
 import 'role.dart';
 import 'section.dart';
 import 'session.dart';
@@ -317,6 +318,10 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     String? role,
   });
 
+  BridgeReader pagesReader({required String area});
+
+  BridgeReader pendingReader();
+
   Future<List<BridgeRan>> press({
     required String table,
     required String row,
@@ -397,6 +402,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required String attachment,
     required String path,
   });
+
+  BridgeReader sectionReader({required String page, required String block});
 
   Future<void> sendAppEvent({
     required PlatformInt64 view,

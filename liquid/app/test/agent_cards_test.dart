@@ -337,6 +337,19 @@ void main() {
     expect(chat.kit.fake.approved, ['proposal-1']);
   });
 
+  testWidgets('starting asks every App for its draft and runs none', (
+    tester,
+  ) async {
+    final chat = await _chat(
+      tester,
+      drafts: {'app-habits': _checkedDraft('thread-scribe')},
+    );
+    expectOne(find.text('Apply as v2'));
+    final asked = chat.kit.fake.asked.map((query) => query.kind);
+    expect(asked, contains(BridgeQueryKind.appDraft));
+    expect(asked, isNot(contains(BridgeQueryKind.app)));
+  });
+
   testWidgets(
     'Discard asks in the shared dialog, and Apply as v2 applies the draft as the next version',
     (tester) async {
