@@ -97,7 +97,7 @@ Watershed-authored files remain licensed under `AGPL-3.0-only` unless otherwise 
 
 ## Office fonts
 
-- Purpose: the faces Office previews draw with: the assets of `@betteroffice/fonts`, `fonts-latin` and `fonts-cjk` 0.5.0, unchanged.
+- Purpose: the faces Office previews draw with: the assets of `@betteroffice/fonts`, `fonts-latin` and `fonts-cjk` 0.5.0 without Noto Serif SC, unchanged.
 - License: SIL Open Font License 1.1; several with Reserved Font Names.
 - License text and every copyright notice: `liquid/app/assets/office/fonts/LICENSE`, shipped as an app asset and shown in Settings → General → Licenses.
 - Upstream/source: `openooxml/betteroffice`; each font's own project is named in that file.

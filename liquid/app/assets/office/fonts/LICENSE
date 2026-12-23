@@ -1,6 +1,6 @@
 The fonts beside this file are the assets of @betteroffice/fonts,
-@betteroffice/fonts-latin and @betteroffice/fonts-cjk 0.5.0, compressed with
-Zstandard. Each font keeps its copyright notice under the SIL Open Font License
+@betteroffice/fonts-latin and @betteroffice/fonts-cjk 0.5.0 without Noto Serif
+SC, compressed with Zstandard. Each font keeps its copyright notice under the SIL Open Font License
 1.1, printed below. The packaging is Copyright its authors under the Apache
 License 2.0, whose text is in ../engine/LICENSE.
 
@@ -70,9 +70,6 @@ Copyright 2010-2020 Adobe (http://www.adobe.com/), with Reserved Font Name 'Sour
 Noto CJK
 Copyright 2014-2021 Adobe (https://adobe.com/), with Reserved Font Name 'Source'.
   Covers Noto Sans SC, Noto Sans TC, Noto Sans JP and Noto Sans KR.
-
-Copyright 2017-2024 Adobe (https://adobe.com/), with Reserved Font Name 'Source'.
-  Covers Noto Serif SC.
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:

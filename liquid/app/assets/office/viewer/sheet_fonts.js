@@ -1,4 +1,4 @@
-import { loadFace, sheetFace } from './fonts.js';
+import { drawnFaces, loadFace, sheetFace } from './fonts.js';
 export function sheetFonts() {
   const fonts = 'fonts' in self ? self.fonts : undefined;
   const loads = new Map();
@@ -11,12 +11,12 @@ export function sheetFonts() {
       face && fonts
         ? loadFace(face)
             .then((bytes) =>
-              new FontFace(family, bytes, {
+              drawnFaces(face, family, bytes, {
                 weight: face.weight === 700 ? '700' : '400',
                 style: face.style === 'italic' ? 'italic' : 'normal',
-              }).load(),
+              }),
             )
-            .then((loaded) => void fonts.add(loaded))
+            .then((drawn) => drawn.forEach((one) => fonts.add(one)))
             .catch(() => undefined)
         : Promise.resolve();
     loads.set(key, loading);

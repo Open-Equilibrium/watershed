@@ -27,6 +27,7 @@ const IMPORT = /(?:(?:^|[;}\s])(?:import|export)\s*(?:[\w*{}\s,$]+?\s*from\s*)?|
 const office = fileURLToPath(new URL("../liquid/app/assets/office/", import.meta.url));
 const lock = join(office, "../../../office.lock");
 const INPUTS = ["../../../office.lock", "../../../../scripts/install-office-viewer.mjs"];
+const LEFT_OUT = "NotoSerifSC-Regular.otf.zst";
 const INVENTORY = "engine/installed.txt";
 const packs = Object.keys(KINDS).map(kind => `engine/${kind}.pack`);
 const digest = content => createHash("sha256").update(content).digest("hex");
@@ -92,7 +93,7 @@ function pack({ roots, binaries }) {
 const outputs = new Map(Object.entries(KINDS).map(([kind, wanted]) => [`engine/${kind}.pack`, pack(wanted)]));
 for (const name of ["fonts", "fonts-latin", "fonts-cjk"]) {
   for (const file of readdirSync(join(folder(name), "assets"))) {
-    if (file.endsWith(".zst")) outputs.set(`fonts/${file}`, readFileSync(join(folder(name), "assets", file)));
+    if (file.endsWith(".zst") && file !== LEFT_OUT) outputs.set(`fonts/${file}`, readFileSync(join(folder(name), "assets", file)));
   }
 }
 if (!installed()) {

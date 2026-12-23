@@ -1,5 +1,5 @@
 import { resolveScriptFallbackFace } from '@betteroffice/fonts';
-import { loadFace, presentationFace } from './fonts.js';
+import { drawnFaces, loadFace, presentationFace } from './fonts.js';
 export function slideFonts(deck, fonts) {
   const faces = new Map();
   const names = new Map();
@@ -21,17 +21,15 @@ export function slideFonts(deck, fonts) {
     if (registered.has(key)) return;
     const buffer = await loadFace(source).catch(() => undefined);
     if (!buffer) return;
-    const browser = await new FontFace(css, buffer, {
+    const drawn = await drawnFaces(source, css, buffer, {
       weight: style.bold ? '700' : '400',
       style: style.italic ? 'italic' : 'normal',
-    })
-      .load()
-      .catch(() => undefined);
-    if (!browser) return;
+    });
+    if (!drawn.length) return;
     return () => {
       if (registered.has(key)) return;
       registered.add(key);
-      fonts.add(browser);
+      drawn.forEach((one) => fonts.add(one));
       const face = {
         family: want.script ? css : want.family,
         ...style,
