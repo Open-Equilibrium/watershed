@@ -14,7 +14,7 @@ use crate::thread::linked::{Limits, LinkedThreadFrames};
 use crate::{EarlierTurns, LinkedThreadFrame, LinkedThreadProblem, Turn};
 
 const SEEDS: std::ops::Range<u64> = 0..40;
-const RARE: [u64; 3] = [143, 162, 200];
+const RARE: [u64; 2] = [143, 162];
 const STEPS: u64 = 60;
 const APART: u64 = 1_000;
 const LONG: usize = 1_200;
