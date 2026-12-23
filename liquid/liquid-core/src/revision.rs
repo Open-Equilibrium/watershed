@@ -177,7 +177,9 @@ pub(crate) fn quoted(name: &str) -> String {
 
 fn purged_title(kind: &str) -> &'static str {
     match kind {
-        "EditText" | "AddSection" | "EditSection" | "BreakSection" | "JoinSection" => "Edited text",
+        "EditText" | "AddSection" | "EditSection" | "BreakSection" | "JoinSection" | "EditPage" => {
+            "Edited text"
+        }
         "SetCell" | "SetCells" | "ChangeValues" | "AddRow" | "RemoveRow" | "MoveRow"
         | "AddViewRow" | "MoveViewRow" => "Changed rows",
         "AddSource"
@@ -691,6 +693,7 @@ impl<S: Store> Workspace<S> {
                 | Mutation::TurnIntoText { page: on, .. }
                 | Mutation::TurnIntoMath { page: on, .. }
                 | Mutation::PasteMarkdown { page: on, .. }
+                | Mutation::EditPage { page: on, .. }
                 | Mutation::SetCodeLanguage { page: on, .. } => {
                     format!("Edited text on {}", page(on))
                 }

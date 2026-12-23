@@ -1,12 +1,14 @@
 use liquid_channel::{CODE_LINK, Failure};
 use serde_json::{Value, json};
 
-use crate::cli::{Answer, Call, answer, pick};
+use crate::cli::{Answer, Call, answer, pick, usage};
 use crate::role::Scope;
 use crate::store::Store;
+use crate::workspace_markdown::linked_page;
 use crate::{
-    AreaId, BlockId, CapabilityRef, Created, Document, Error, Mutation, PageEntry, PageId,
-    Repository, RowId, SourceKind, TemplateEntry, Workspace, github_view, source_link,
+    ActionId, AreaId, BlockId, BlockKind, CapabilityRef, Created, Document, Error, Mutation,
+    PageEntry, PageId, Passage, Repository, RowId, SourceKind, TemplateEntry, Workspace,
+    github_view, source_link,
 };
 
 const PRIVATE_AREA: &str = "Private";
@@ -64,6 +66,7 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn any_page_id(&mut self, call: &Call, given: &str) -> Result<PageId, Failure> {
+        let given = linked_page(given).unwrap_or(given);
         if let Some(page) = PageId::parse(given)
             && self.readable_page(call, &page)?
         {
@@ -102,14 +105,51 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn page_read(&mut self, call: &Call) -> Answer {
         let page = self.any_page_id(call, call.required("page")?)?;
-        let export = self.export_markdown_as(call.permission, &page, false)?;
-        let left_out: Vec<Value> = export
-            .left_out
+        let version = self.page_version(&page)?;
+        let (markdown, left_out) = self.page_markdown(call.permission, &page)?;
+        let left_out: Vec<Value> = left_out
             .iter()
             .map(|left| json!({"kind": left.kind.name(), "name": left.name}))
             .collect();
-        let markdown = export.files.first().map_or("", |file| file.text.as_str());
-        Ok(json!({"page": page.to_string(), "markdown": markdown, "left_out": left_out}))
+        Ok(json!({
+            "page": page.to_string(),
+            "version": version.map(|version| version.to_string()),
+            "markdown": markdown,
+            "left_out": left_out,
+        }))
+    }
+
+    pub(crate) fn page_edit(&mut self, call: &mut Call) -> Answer {
+        let page = self.any_page_id(call, call.required("page")?)?;
+        let read = ActionId::parse(call.required("version")?)
+            .ok_or_else(|| usage("--version takes the version that page read gave."))?;
+        let passages: Vec<Passage> = serde_json::from_str(call.required("text")?)
+            .map_err(|_| usage("page edit takes [{\"old\": text, \"new\": text}] on stdin."))?;
+        let mut hidden = Vec::new();
+        for view in self.views(&page, 0, usize::MAX)? {
+            if view.kind == BlockKind::Section {
+                hidden.extend(self.hidden_values(call.permission, &page, &view.block)?);
+            }
+        }
+        let newer = self.newer_than(&page, &read);
+        let covered = newer.is_ok_and(|newer| newer.is_empty());
+        let edit = Mutation::EditPage {
+            page,
+            read,
+            passages,
+            hidden,
+        };
+        let applied = self.write_as(call, edit)?;
+        let mut done = answer(&applied);
+        if done.get("proposal").is_some() {
+            return Ok(done);
+        }
+        if covered {
+            done["version"] = json!(applied.action.to_string());
+        } else {
+            done["read_again"] = json!(true);
+        }
+        Ok(done)
     }
 
     pub(crate) fn page_new(&mut self, call: &mut Call) -> Answer {

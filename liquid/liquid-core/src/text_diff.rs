@@ -1,9 +1,12 @@
+use std::collections::HashMap;
+use std::hash::Hash;
+
 const CONTEXT: usize = 3;
 
 const TABLE_CELLS: usize = 1 << 22;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Op {
+pub(crate) enum Op {
     Same,
     Remove,
     Add,
@@ -15,7 +18,7 @@ pub(crate) fn patch(old: &str, new: &str) -> String {
     hunks(&ops(&before, &after))
 }
 
-fn ops<'a>(before: &[&'a str], after: &[&'a str]) -> Vec<(Op, &'a str)> {
+pub(crate) fn ops<T: Eq + Hash + Copy>(before: &[T], after: &[T]) -> Vec<(Op, T)> {
     let prefix = before.iter().zip(after).take_while(|(a, b)| a == b).count();
     let suffix = before[prefix..]
         .iter()
@@ -23,7 +26,7 @@ fn ops<'a>(before: &[&'a str], after: &[&'a str]) -> Vec<(Op, &'a str)> {
         .zip(after[prefix..].iter().rev())
         .take_while(|(a, b)| a == b)
         .count();
-    let mut out: Vec<(Op, &str)> = before[..prefix]
+    let mut out: Vec<(Op, T)> = before[..prefix]
         .iter()
         .map(|line| (Op::Same, *line))
         .collect();
@@ -39,9 +42,68 @@ fn ops<'a>(before: &[&'a str], after: &[&'a str]) -> Vec<(Op, &'a str)> {
     out
 }
 
-fn changed<'a>(before: &[&'a str], after: &[&'a str]) -> Vec<(Op, &'a str)> {
+fn once<T: Eq + Hash>(list: &[T], size: usize) -> HashMap<&[T], usize> {
+    let mut found: HashMap<&[T], Option<usize>> = HashMap::new();
+    for (at, window) in list.windows(size).enumerate() {
+        let known = found.entry(window);
+        known.and_modify(|at| *at = None).or_insert(Some(at));
+    }
+    let found = found.into_iter();
+    found
+        .filter_map(|(window, at)| Some((window, at?)))
+        .collect()
+}
+
+fn anchors<T: Eq + Hash>(before: &[T], after: &[T], size: usize) -> Vec<(usize, usize)> {
+    let (old, new) = (once(before, size), once(after, size));
+    let mut both: Vec<(usize, usize)> = old
+        .into_iter()
+        .filter_map(|(window, at)| Some((at, *new.get(window)?)))
+        .collect();
+    both.sort_unstable();
+    let mut ends: Vec<usize> = Vec::new();
+    let mut above: Vec<Option<usize>> = Vec::with_capacity(both.len());
+    for (index, (_, place)) in both.iter().enumerate() {
+        let length = ends.partition_point(|&end| both[end].1 < *place);
+        above.push(length.checked_sub(1).map(|last| ends[last]));
+        match ends.get_mut(length) {
+            Some(end) => *end = index,
+            None => ends.push(index),
+        }
+    }
+    let mut found = Vec::with_capacity(ends.len());
+    let mut next = ends.last().copied();
+    while let Some(at) = next {
+        found.push(both[at]);
+        next = above[at];
+    }
+    found.reverse();
+    found
+}
+
+fn between<T: Eq + Hash + Copy>(
+    before: &[T],
+    after: &[T],
+    anchors: &[(usize, usize)],
+) -> Vec<(Op, T)> {
+    let mut out = Vec::with_capacity(before.len() + after.len());
+    let (mut old, mut new) = (0, 0);
+    for &(left, right) in anchors {
+        out.extend(ops(&before[old..left], &after[new..right]));
+        out.push((Op::Same, before[left]));
+        (old, new) = (left + 1, right + 1);
+    }
+    out.extend(ops(&before[old..], &after[new..]));
+    out
+}
+
+fn changed<T: Eq + Hash + Copy>(before: &[T], after: &[T]) -> Vec<(Op, T)> {
     let (n, m) = (before.len(), after.len());
     if n.saturating_mul(m) > TABLE_CELLS {
+        let anchors = [8, 3, 1].iter().map(|&size| anchors(before, after, size));
+        if let Some(anchors) = anchors.into_iter().find(|anchors| !anchors.is_empty()) {
+            return between(before, after, &anchors);
+        }
         return before
             .iter()
             .map(|line| (Op::Remove, *line))

@@ -234,6 +234,12 @@ impl<S: Store> Workspace<S> {
                 delete,
                 text,
             } => self.write_paste_markdown(page, view, (*at, *delete), text),
+            Mutation::EditPage {
+                page,
+                read,
+                passages,
+                hidden,
+            } => self.write_edit_page(page, read, passages, hidden),
             Mutation::SetCodeLanguage {
                 page,
                 block,

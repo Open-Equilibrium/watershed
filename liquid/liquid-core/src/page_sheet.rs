@@ -1,0 +1,361 @@
+use std::ops::Range;
+
+use crate::page_edit::{PassageError, named, refused};
+use crate::text_diff::{Op, ops};
+use crate::{BlockKind, Error, Paragraph, View};
+
+pub(crate) const MANY: usize = 10;
+
+pub(crate) struct Change {
+    pub(crate) was: Range<usize>,
+    pub(crate) now: Range<usize>,
+    pub(crate) passage: usize,
+}
+
+pub(crate) struct Sheet {
+    pub(crate) view: Option<View>,
+    pub(crate) paragraphs: Vec<Paragraph>,
+    pub(crate) stored: Vec<Paragraph>,
+    pub(crate) read: Option<String>,
+    pub(crate) text: String,
+    pub(crate) changes: Vec<Change>,
+    pub(crate) passages: Vec<String>,
+    pub(crate) given: Vec<Range<usize>>,
+}
+
+pub(crate) struct Kept(Vec<(Range<usize>, usize)>);
+
+impl Kept {
+    pub(crate) fn forward(&self, at: &Range<usize>) -> Option<Range<usize>> {
+        let next = self.0.partition_point(|(was, _)| was.start <= at.start);
+        let (was, now) = &self.0[next.checked_sub(1)?];
+        (at.end <= was.end).then(|| at.start - was.start + now..at.end - was.start + now)
+    }
+
+    pub(crate) fn meets(&self, at: &Range<usize>) -> bool {
+        let next = self.0.partition_point(|(was, _)| was.end <= at.start);
+        let next = self.0.get(next);
+        next.is_some_and(|(was, _)| was.start < at.end)
+    }
+
+    pub(crate) fn back(&self, at: usize) -> Option<usize> {
+        let next = self.0.partition_point(|(_, now)| *now <= at);
+        let (was, now) = &self.0[next.checked_sub(1)?];
+        (at - now < was.len()).then(|| at - now + was.start)
+    }
+
+    pub(crate) fn iter(&self) -> impl Iterator<Item = &(Range<usize>, usize)> {
+        self.0.iter()
+    }
+}
+
+impl Sheet {
+    pub(crate) fn added() -> Self {
+        Self {
+            view: None,
+            paragraphs: Vec::new(),
+            stored: Vec::new(),
+            read: Some(String::new()),
+            text: String::new(),
+            changes: Vec::new(),
+            passages: Vec::new(),
+            given: Vec::new(),
+        }
+    }
+
+    pub(crate) fn holds_lines(&self) -> bool {
+        let kind = self.view.as_ref().map(|view| &view.kind);
+        kind.is_none_or(|kind| *kind == BlockKind::Section)
+    }
+
+    pub(crate) fn append(&mut self, new: &str) {
+        let lead = match &self.text {
+            text if text.is_empty() || text.ends_with("\n\n") => "",
+            text if text.ends_with('\n') => "\n",
+            _ => "\n\n",
+        };
+        let at = self.text.len();
+        self.replace(at..at, &format!("{lead}{new}\n\n"));
+    }
+
+    pub(crate) fn replace(&mut self, at: Range<usize>, new: &str) {
+        let old = self.text[at.clone()].to_owned();
+        self.passages.push(named(&old));
+        self.given.push(self.read_from(&at));
+        for (was, now) in between_equal_lines(&old, new) {
+            for hunk in changed_words(&old[was.clone()], &new[now]) {
+                let start = at.start + was.start;
+                let place = start + hunk.old.start..start + hunk.old.end;
+                self.change(place, hunk.new.len());
+            }
+        }
+        self.text.replace_range(at, new);
+    }
+
+    fn read_from(&self, at: &Range<usize>) -> Range<usize> {
+        let place = |place: usize, end: bool| {
+            let next = self
+                .changes
+                .partition_point(|change| change.now.end < place);
+            match self.changes.get(next) {
+                Some(change) if change.now.start <= place => match end {
+                    true => change.was.end,
+                    false => change.was.start,
+                },
+                _ => match next.checked_sub(1).map(|last| &self.changes[last]) {
+                    Some(last) => place - last.now.end + last.was.end,
+                    None => place,
+                },
+            }
+        };
+        place(at.start, false)..place(at.end, true)
+    }
+
+    pub(crate) fn takes_in(&self, text: &Range<usize>, start: usize) -> bool {
+        let start = self.read_from(&(start..start)).start;
+        let whole =
+            |given: &Range<usize>| given.start <= text.start.min(start) && text.end <= given.end;
+        self.given.iter().any(whole)
+    }
+
+    fn change(&mut self, at: Range<usize>, length: usize) {
+        let first = self
+            .changes
+            .partition_point(|change| change.now.end < at.start);
+        let next = self
+            .changes
+            .partition_point(|change| change.now.start <= at.end);
+        let read = |place: usize, next: usize| match next.checked_sub(1) {
+            Some(last) => place - self.changes[last].now.end + self.changes[last].was.end,
+            None => place,
+        };
+        let (mut was, mut now) = (read(at.start, first)..at.end, at.clone());
+        let met = &self.changes[first..next];
+        if let Some(met) = met.first().filter(|met| met.now.start <= at.start) {
+            (was.start, now.start) = (met.was.start, met.now.start);
+        }
+        (was.end, now.end) = match met.last().filter(|met| met.now.end >= at.end) {
+            Some(met) => (met.was.end, met.now.end),
+            None => (read(at.end, next), at.end),
+        };
+        let moved = |place: usize| place - at.end + at.start + length;
+        now.end = moved(now.end);
+        for change in &mut self.changes[next..] {
+            change.now = moved(change.now.start)..moved(change.now.end);
+        }
+        let passage = self.passages.len() - 1;
+        let change = Change { was, now, passage };
+        self.changes.splice(first..next, [change]);
+    }
+
+    pub(crate) fn kept(&self) -> Kept {
+        let read = self.read.as_ref().map_or(0, String::len);
+        let starts = self
+            .changes
+            .iter()
+            .map(|known| (known.was.end, known.now.end));
+        let starts = std::iter::once((0, 0)).chain(starts);
+        let ends = self.changes.iter().map(|known| known.was.start);
+        let ends = ends.chain([read]);
+        let kept = starts.zip(ends).map(|((was, now), end)| (was..end, now));
+        Kept(kept.filter(|(was, _)| !was.is_empty()).collect())
+    }
+
+    pub(crate) fn lines_outside(&self, at: &Range<usize>) -> Option<Range<usize>> {
+        let next = self
+            .changes
+            .partition_point(|change| change.was.end <= at.start);
+        if self
+            .changes
+            .get(next)
+            .is_some_and(|change| change.was.start < at.end)
+        {
+            return None;
+        }
+        let start = match next.checked_sub(1).map(|last| &self.changes[last]) {
+            Some(last) => at.start - last.was.end + last.now.end,
+            None => at.start,
+        };
+        let now = start..start + at.len();
+        let above = start == 0 || self.text[..start].ends_with('\n');
+        let below = now.end == self.text.len() || self.text[now.end..].starts_with('\n');
+        (above && below).then_some(now)
+    }
+
+    pub(crate) fn is_new(&self, at: &Range<usize>) -> bool {
+        let next = self
+            .changes
+            .partition_point(|change| change.now.end <= at.start);
+        let next = self.changes[next..].iter();
+        let mut next = next.take_while(|change| change.now.start < at.end);
+        next.any(|change| !change.now.is_empty())
+    }
+}
+
+struct Hunk {
+    old: Range<usize>,
+    new: Range<usize>,
+}
+
+fn filled_lines(text: &str) -> Vec<Range<usize>> {
+    let mut end = 0;
+    let lines = text.split('\n').map(|line| {
+        let start = end;
+        end += line.len() + 1;
+        start..start + line.len()
+    });
+    lines
+        .filter(|at| !text[at.clone()].trim().is_empty())
+        .collect()
+}
+
+fn same_lines<'a>(old: impl Iterator<Item = &'a str>, new: impl Iterator<Item = &'a str>) -> usize {
+    let same = old.zip(new).take_while(|(old, new)| old == new);
+    same.map(|(line, _)| line.len()).sum()
+}
+
+fn same_ends(old: &str, new: &str) -> (usize, usize) {
+    let lines = |text: &'_ str| -> Vec<Range<usize>> {
+        let mut at = 0;
+        let lines = text.split_inclusive('\n').flat_map(|line| {
+            let (start, end) = (at, at + line.len());
+            let text = end - usize::from(line.ends_with('\n'));
+            at = end;
+            [start..text, text..end]
+        });
+        lines.filter(|line| !line.is_empty()).collect()
+    };
+    let (before, after) = (lines(old), lines(new));
+    let head = same_lines(
+        before.iter().map(|at| &old[at.clone()]),
+        after.iter().map(|at| &new[at.clone()]),
+    );
+    let tail = same_lines(
+        before
+            .iter()
+            .rev()
+            .take_while(|at| at.start >= head)
+            .map(|at| &old[at.clone()]),
+        after
+            .iter()
+            .rev()
+            .take_while(|at| at.start >= head)
+            .map(|at| &new[at.clone()]),
+    );
+    (head, tail)
+}
+
+fn between_equal_lines(old: &str, new: &str) -> Vec<(Range<usize>, Range<usize>)> {
+    let (head, tail) = same_ends(old, new);
+    let (old_end, new_end) = (old.len() - tail, new.len() - tail);
+    let (old, new) = (&old[head..old_end], &new[head..new_end]);
+    let (before, after) = (filled_lines(old), filled_lines(new));
+    let old_lines: Vec<&str> = before.iter().map(|at| &old[at.clone()]).collect();
+    let new_lines: Vec<&str> = after.iter().map(|at| &new[at.clone()]).collect();
+    let mut gaps = Vec::new();
+    let (mut was, mut now, mut from) = (0, 0, (0, 0));
+    for (op, _) in ops(&old_lines, &new_lines) {
+        if op == Op::Same {
+            let (left, right) = (&before[was], &after[now]);
+            gaps.push((from.0..left.start, from.1..right.start));
+            from = (left.end, right.end);
+        }
+        was += usize::from(op != Op::Add);
+        now += usize::from(op != Op::Remove);
+    }
+    gaps.push((from.0..old.len(), from.1..new.len()));
+    let moved = |at: Range<usize>| at.start + head..at.end + head;
+    let gaps = gaps.into_iter().rev();
+    gaps.map(|(old, new)| (moved(old), moved(new))).collect()
+}
+
+fn changed_words(before: &str, after: &str) -> Vec<Hunk> {
+    let (old, new) = (words(before), words(after));
+    let from: Vec<&str> = old.iter().map(|at| &before[at.clone()]).collect();
+    let to: Vec<&str> = new.iter().map(|at| &after[at.clone()]).collect();
+    let mut changed = Vec::new();
+    let (mut was, mut now, mut end) = (0, 0, (0, 0));
+    let mut differs = |old: Range<usize>, new: Range<usize>| {
+        let (left, right) = (&before[old.clone()], &after[new.clone()]);
+        if left == right {
+            return;
+        }
+        let space = |(a, b): &(char, char)| a == b && a.is_whitespace();
+        let width = |(ch, _): (char, char)| ch.len_utf8();
+        let head = left.chars().zip(right.chars()).take_while(space);
+        let head: usize = head.map(width).sum();
+        let ends = left[head..].chars().rev().zip(right[head..].chars().rev());
+        let tail: usize = ends.take_while(space).map(width).sum();
+        changed.push(Hunk {
+            old: old.start + head..old.end - tail,
+            new: new.start + head..new.end - tail,
+        });
+    };
+    for (op, _) in ops(&from, &to) {
+        if op == Op::Same {
+            differs(end.0..old[was].start, end.1..new[now].start);
+            end = (old[was].end, new[now].end);
+        }
+        was += usize::from(op != Op::Add);
+        now += usize::from(op != Op::Remove);
+    }
+    differs(end.0..before.len(), end.1..after.len());
+    changed.reverse();
+    changed
+}
+
+fn words(text: &str) -> Vec<Range<usize>> {
+    let mut words: Vec<Range<usize>> = Vec::new();
+    let mut open = false;
+    for (at, ch) in text.char_indices() {
+        let end = at + ch.len_utf8();
+        match words.last_mut() {
+            Some(word) if open && ch.is_alphanumeric() => word.end = end,
+            _ if !ch.is_whitespace() => words.push(at..end),
+            _ => {}
+        }
+        open = ch.is_alphanumeric();
+    }
+    words
+}
+
+pub(crate) fn place_of(sheets: &[Sheet], old: &str) -> Result<(usize, Range<usize>), Error> {
+    let mut found = None;
+    let mut count = 0;
+    for (index, sheet) in sheets.iter().enumerate() {
+        let mut from = 0;
+        while count <= MANY
+            && let Some(at) = sheet.text[from..].find(old).map(|at| from + at)
+        {
+            count += 1;
+            found = Some((index, at..at + old.len()));
+            from = at + sheet.text[at..].chars().next().map_or(1, char::len_utf8);
+        }
+    }
+    match (count, found) {
+        (1, Some(found)) => Ok(found),
+        (0, _) if whole(sheets).contains(old) => {
+            refused("One passage cannot reach over several Blocks. Split it.")
+        }
+        (0, _) => Err(Error::Passage(PassageError::Missing(named(old)))),
+        _ => Err(Error::Passage(PassageError::Several(named(old), count))),
+    }
+}
+
+pub(crate) fn whole(sheets: &[Sheet]) -> String {
+    let mut whole = String::new();
+    let mut above = None;
+    for sheet in sheets {
+        if sheet.read.is_none() {
+            whole.push('\0');
+            above = None;
+            continue;
+        }
+        if sheet.holds_lines() && above == Some(true) {
+            whole.push_str("---\n\n");
+        }
+        above = Some(sheet.holds_lines());
+        whole.push_str(&sheet.text);
+    }
+    whole
+}

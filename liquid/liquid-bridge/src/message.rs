@@ -26,6 +26,7 @@ pub(crate) fn message(error: Error) -> String {
         Error::Conflict => {
             "a later change touched the same thing; restore a version instead".into()
         }
+        Error::Passage(error) => error.to_string(),
         Error::Loses => "what would be lost has changed; look at it again".into(),
         Error::Purged => "its content was deleted for good".into(),
         Error::Random => "the random source failed".into(),

@@ -328,6 +328,33 @@ fn direct(role: &Role, target: &Target) -> Option<Allows> {
         .reduce(Allows::with)
 }
 
+fn app_within(
+    (app, actions, allows): (&BlockId, Option<&[String]>, Allows),
+    everywhere: Allows,
+    limit: &Role,
+) -> bool {
+    let same =
+        |grant: &&Grant| matches!(&grant.target, Target::App { app: known, .. } if known == app);
+    let limits: Vec<&Grant> = limit.setup.grants.iter().filter(same).collect();
+    let reads = everywhere.read || limits.iter().any(|grant| grant.allows.read);
+    let runs = |name: Option<&String>| {
+        limits.iter().any(|grant| match &grant.target {
+            Target::App { actions, .. } if grant.allows.apply => match (actions, name) {
+                (None, _) => true,
+                (Some(names), Some(name)) => names.contains(name),
+                (Some(_), None) => false,
+            },
+            _ => false,
+        })
+    };
+    let applies = everywhere.apply
+        || match actions {
+            Some(names) => names.iter().all(|name| runs(Some(name))),
+            None => runs(None),
+        };
+    (reads || !allows.read) && (applies || !allows.apply)
+}
+
 fn inherited(role: &Role, area: &AreaId) -> Allows {
     role.setup
         .grants
@@ -463,10 +490,8 @@ impl<S: Store> Workspace<S> {
                 Target::Table(table) => Scope::Table(table.clone()),
                 Target::Page(page) => Scope::Page(page.clone()),
                 Target::Source(source) => Scope::Source(source.clone()),
-                Target::App { .. } => {
-                    let reads = everywhere.read || !grant.allows.read;
-                    let applies = everywhere.apply || !grant.allows.apply;
-                    if reads && applies || limit.setup.grants.contains(grant) {
+                Target::App { app, actions } => {
+                    if app_within((app, actions.as_deref(), grant.allows), everywhere, limit) {
                         continue;
                     }
                     return Ok(false);

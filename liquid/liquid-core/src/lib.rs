@@ -57,6 +57,9 @@ mod model;
 mod mutation;
 mod numbering;
 mod order;
+mod page_edit;
+mod page_lines;
+mod page_sheet;
 mod patch;
 mod private_text;
 mod proposal;
@@ -198,6 +201,7 @@ pub use mutation::{
     Request, TextStyle, ValueChange,
 };
 pub use numbering::IdOffer;
+pub use page_edit::{MAX_PASSAGES, Passage, PassageError};
 pub use private_text::{MAX_PRIVATE_TEXT, PrivateText, PrivateTextStore};
 pub use proposal::{FromTemplate, Proposal, Under};
 pub use repository_link::{GithubView, github_view};

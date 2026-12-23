@@ -10,10 +10,11 @@ use crate::section::{self, ValueRun};
 use crate::store::{Store, Write};
 use crate::workspace::{Workspace, Written};
 use crate::workspace_index::unindexed;
-use crate::{BlockId, BlockKind, Changed, Document, Error, Found, IndexWrite, PageId};
+use crate::{BlockId, BlockKind, Changed, Document, Error, Found, IndexWrite, PageId, Paragraph};
 
 pub(crate) const REGISTRY: &str = "section-values";
 const EMPTY: &str = "–";
+pub(crate) const HIDDEN: &str = "hidden";
 const NO_READS: &str = "-";
 pub(crate) const MAX_VALUES: usize = 200;
 
@@ -76,6 +77,29 @@ impl<S: Store> Workspace<S> {
             return Ok(Vec::new());
         }
         Ok(runs)
+    }
+
+    pub(crate) fn value_formulas(
+        &mut self,
+        page: &PageId,
+        block: &BlockId,
+    ) -> Result<BTreeSet<String>, Error> {
+        let runs = runs_of(self.page_doc(page)?, block)?.into_iter();
+        Ok(runs.map(|run| run.formula).collect())
+    }
+
+    pub(crate) fn legible_section(
+        &mut self,
+        page: &PageId,
+        block: &BlockId,
+        hidden: &[String],
+    ) -> Result<Vec<Paragraph>, Error> {
+        let mut paragraphs = self.section(page, block)?.unwrap_or_default();
+        section::show_values(&mut paragraphs, |formula| {
+            let hidden = hidden.iter().any(|known| known == formula);
+            hidden.then(|| HIDDEN.to_owned())
+        });
+        Ok(paragraphs)
     }
 
     fn known(&mut self) -> Result<Vec<Known>, Error> {

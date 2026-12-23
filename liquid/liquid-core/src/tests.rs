@@ -8,6 +8,7 @@ use crate::{
 };
 use crate::{Allows, Grant, MAX_GRANTS, RoleId, RoleSetup, Sensitive, Target, Template};
 
+mod page_edit;
 mod proposed;
 
 fn apply<S: Store>(workspace: &mut Workspace<S>, mutation: Mutation) -> Result<Applied, Error> {

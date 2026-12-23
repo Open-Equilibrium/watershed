@@ -1,3 +1,5 @@
+use std::ops::Range;
+
 use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 
 use crate::section::MAX_INDENT;
@@ -83,8 +85,12 @@ pub(crate) struct Reader {
     chat: bool,
     marked: bool,
     skipping: usize,
+    at: Range<usize>,
     pub(crate) items: Vec<Item>,
+    spans: Vec<(Range<usize>, Vec<Part>)>,
+    parts: Vec<Part>,
     line: Option<Line>,
+    span: Option<Range<usize>>,
     marks: Vec<TextMark>,
     lists: Vec<Option<u64>>,
     quotes: usize,
@@ -92,7 +98,7 @@ pub(crate) struct Reader {
     table: Option<Vec<Vec<String>>>,
     cell: Option<String>,
     code: Option<(String, String)>,
-    image: Option<(String, String, std::ops::Range<usize>)>,
+    image: Option<(String, String, Range<usize>)>,
     tasks: Vec<usize>,
 }
 
@@ -142,6 +148,13 @@ impl Reader {
         }
     }
 
+    fn add(&mut self, item: Item) {
+        let span = self.span.take().unwrap_or_else(|| self.at.clone());
+        let parts = std::mem::take(&mut self.parts);
+        self.spans.push((span, parts));
+        self.items.push(item);
+    }
+
     pub(crate) fn close(&mut self) {
         if let Some(mut line) = self.line.take() {
             if self.chat && listed(line.style) {
@@ -151,8 +164,9 @@ impl Reader {
                 }
                 self.marked = true;
             }
-            self.items.push(Item::Line(line));
+            self.add(Item::Line(line));
         }
+        self.span = None;
     }
 
     fn drop_blank(&mut self) {
@@ -167,6 +181,8 @@ impl Reader {
             self.close();
         }
         self.line = None;
+        self.span = None;
+        self.parts.clear();
     }
 
     fn push(&mut self, text: &str, extra: Option<TextMark>) {
@@ -179,6 +195,13 @@ impl Reader {
             return;
         }
         self.open();
+        let start = self.span.as_ref().map_or(self.at.start, |span| span.start);
+        self.span = Some(start..self.at.end);
+        let end = self.parts.last().map_or(0, |part| part.text.end);
+        self.parts.push(Part {
+            text: end..end + text.len(),
+            at: self.at.clone(),
+        });
         let mut marks = self.marks.clone();
         marks.extend(extra);
         let line = self.line.as_mut().expect("an open line");
@@ -192,13 +215,74 @@ impl Reader {
         self.close();
         let mut line = raw_lines(source);
         line.style = self.style();
+        self.parts = vec![Part {
+            text: 0..line.text().len(),
+            at: self.at.clone(),
+        }];
         self.line = Some(line);
+        self.span = Some(self.at.clone());
         self.close();
     }
 }
 
 pub fn parse(text: &str) -> Vec<Item> {
     read_all(text, Reader::default()).items
+}
+
+#[derive(Clone, Debug)]
+struct Part {
+    text: Range<usize>,
+    at: Range<usize>,
+}
+
+pub(crate) struct Placed {
+    pub(crate) item: Item,
+    pub(crate) at: Range<usize>,
+    parts: Vec<Part>,
+}
+
+impl Placed {
+    pub(crate) fn source_of(&self, text: usize) -> Option<usize> {
+        let next = self.parts.partition_point(|part| part.text.end <= text);
+        let part = self.parts.get(next)?;
+        let inside = text.checked_sub(part.text.start)?;
+        let last = part.at.len().checked_sub(1)?;
+        Some(part.at.start + inside.min(last))
+    }
+
+    pub(crate) fn text_from(&self, source: usize) -> Option<usize> {
+        let next = self.parts.partition_point(|part| part.at.end <= source);
+        let part = self.parts.get(next)?;
+        let inside = source.checked_sub(part.at.start)?;
+        (part.at.len() == part.text.len()).then_some(part.text.start + inside)
+    }
+}
+
+pub(crate) fn text_items(text: &str) -> Vec<Placed> {
+    let Reader { items, spans, .. } = read_exact(text, Reader::default());
+    let items = items.into_iter().zip(spans);
+    let items = items.map(|(item, (at, mut parts))| {
+        let item = without_image(item);
+        if let Item::Line(line) = &item {
+            let shown = line.text();
+            for part in &mut parts {
+                let shown = &shown[part.text.clone()];
+                if let Some(start) = text[part.at.clone()].find(shown) {
+                    let start = part.at.start + start;
+                    part.at = start..start + shown.len();
+                }
+            }
+        }
+        Placed { item, at, parts }
+    });
+    items.collect()
+}
+
+fn without_image(item: Item) -> Item {
+    match item {
+        Item::Image { path, alt } => Item::Line(Line::plain(&format!("![{alt}]({path})"))),
+        item => item,
+    }
 }
 
 pub fn paste(text: &str, ours: bool) -> Vec<Item> {
@@ -209,14 +293,11 @@ pub fn paste(text: &str, ours: bool) -> Vec<Item> {
     };
     blocks(text, reader)
         .flat_map(|item| match item {
-            Item::Image { path, alt } => {
-                vec![Item::Line(Line::plain(&format!("![{alt}]({path})")))]
-            }
             Item::Table(rows) => table(&rows)
                 .lines()
                 .map(|row| Item::Line(Line::plain(row)))
                 .collect(),
-            item => vec![item],
+            item => vec![without_image(item)],
         })
         .collect()
 }
@@ -260,10 +341,14 @@ pub fn chat_task_markers(text: &str) -> Vec<usize> {
     markers
 }
 
-fn read_all(text: &str, mut reader: Reader) -> Reader {
-    let text = &text.replace("\r\n", "\n");
+fn read_all(text: &str, reader: Reader) -> Reader {
+    read_exact(&text.replace("\r\n", "\n"), reader)
+}
+
+fn read_exact(text: &str, mut reader: Reader) -> Reader {
     let start = match front_matter(text) {
         Some(end) => {
+            reader.at = 0..end;
             reader.raw(&text[..end]);
             end
         }
@@ -271,6 +356,7 @@ fn read_all(text: &str, mut reader: Reader) -> Reader {
     };
     let body = &text[start..];
     for (event, range) in Parser::new_ext(body, options()).into_offset_iter() {
+        reader.at = start + range.start..start + range.end;
         if reader.skipping == 0 && matches!(event, Event::TaskListMarker(_)) {
             reader.tasks.push(start + range.start);
         }
@@ -289,7 +375,7 @@ fn level(level: HeadingLevel) -> Option<u8> {
     }
 }
 
-fn read(reader: &mut Reader, body: &str, event: Event, range: std::ops::Range<usize>) {
+fn read(reader: &mut Reader, body: &str, event: Event, range: Range<usize>) {
     match event {
         Event::Start(tag) => start(reader, body, tag, range),
         Event::End(tag) => end(reader, tag),
@@ -315,7 +401,7 @@ fn read(reader: &mut Reader, body: &str, event: Event, range: std::ops::Range<us
                 .is_none_or(|line| line.text().trim().is_empty());
             if alone && reader.cell.is_none() {
                 reader.drop_blank();
-                reader.items.push(Item::Math(math.trim().to_string()));
+                reader.add(Item::Math(math.trim().to_string()));
             } else {
                 reader.push(&format!("$${math}$$"), None);
             }
@@ -333,7 +419,7 @@ fn read(reader: &mut Reader, body: &str, event: Event, range: std::ops::Range<us
         Event::HardBreak => reader.push("\n", None),
         Event::Rule => {
             reader.close();
-            reader.items.push(Item::Break);
+            reader.add(Item::Break);
         }
         Event::TaskListMarker(done) => {
             reader.item_style = Some(TextStyle::Todo { done });
@@ -349,7 +435,7 @@ fn read(reader: &mut Reader, body: &str, event: Event, range: std::ops::Range<us
     }
 }
 
-fn start(reader: &mut Reader, body: &str, tag: Tag, range: std::ops::Range<usize>) {
+fn start(reader: &mut Reader, body: &str, tag: Tag, range: Range<usize>) {
     match tag {
         Tag::Paragraph => {
             if reader
@@ -448,7 +534,7 @@ fn end(reader: &mut Reader, tag: TagEnd) {
                 if text.ends_with('\n') {
                     text.pop();
                 }
-                reader.items.push(Item::Code { language, text });
+                reader.add(Item::Code { language, text });
             }
         }
         TagEnd::List(_) => {
@@ -465,7 +551,7 @@ fn end(reader: &mut Reader, tag: TagEnd) {
         }
         TagEnd::Table => {
             if let Some(table) = reader.table.take() {
-                reader.items.push(Item::Table(table));
+                reader.add(Item::Table(table));
             }
         }
         TagEnd::TableCell => {
@@ -496,14 +582,14 @@ fn end(reader: &mut Reader, tag: TagEnd) {
                             reader.drop_blank();
                         }
                         reader.close();
-                        reader.items.push(Item::Image { path: url, alt });
+                        reader.add(Item::Image { path: url, alt });
                     }
                     if let Some(named) = named {
                         reader.push(&named, None);
                     }
                 } else if local(&url) && alone && reader.cell.is_none() {
-                    reader.line = None;
-                    reader.items.push(Item::Image { path: url, alt });
+                    reader.drop_blank();
+                    reader.add(Item::Image { path: url, alt });
                 } else {
                     reader.push(&format!("![{alt}]({url})"), None);
                 }
@@ -516,8 +602,8 @@ fn end(reader: &mut Reader, tag: TagEnd) {
 fn escape(text: &str, line_start: bool) -> String {
     let mut out = String::with_capacity(text.len());
     let chars: Vec<char> = text.chars().collect();
+    let (mut first, mut number) = (line_start, false);
     for (index, &ch) in chars.iter().enumerate() {
-        let first = line_start && index == 0;
         let before = index.checked_sub(1).map(|at| chars[at]);
         let after = chars.get(index + 1).copied();
         let free = |side: Option<char>| side.is_none_or(char::is_whitespace);
@@ -530,17 +616,13 @@ fn escape(text: &str, line_start: bool) -> String {
         if emphasis
             || matches!(ch, '\\' | '`' | '[' | ']' | '<')
             || (first && matches!(ch, '#' | '>' | '-' | '+' | '=' | '|' | '*' | '_'))
+            || (number && matches!(ch, '.' | ')'))
         {
             out.push('\\');
         }
+        number = (first || number) && ch.is_ascii_digit();
+        first = ch == '\n' || first && ch == ' ';
         out.push(ch);
-    }
-    if line_start
-        && let Some(dot) = out.find(['.', ')'])
-        && dot > 0
-        && out[..dot].chars().all(|ch| ch.is_ascii_digit())
-    {
-        out.insert(dot, '\\');
     }
     out
 }
@@ -593,7 +675,10 @@ fn wrapped(runs: &[(String, Vec<TextMark>)], mut line_start: bool) -> String {
         if marks.contains(&TextMark::Code) {
             out.push_str(&code_span(core));
         } else {
-            out.push_str(&escape(core, line_start && out.is_empty()));
+            out.push_str(&escape(
+                core,
+                line_start && out.is_empty() || out.ends_with('\n'),
+            ));
         }
         line_start = false;
         open = want;
@@ -622,7 +707,8 @@ pub fn inline(runs: &[(String, Vec<TextMark>)], link: &dyn Fn(&str) -> String) -
         while end < runs.len() && link_of(&runs[end].1) == url {
             end += 1;
         }
-        let inner = wrapped(&runs[index..end], out.is_empty() && url.is_none());
+        let first = out.is_empty() || out.ends_with('\n');
+        let inner = wrapped(&runs[index..end], first && url.is_none());
         match url {
             Some(url) => out.push_str(&format!("[{inner}]({})", link(url).replace(' ', "%20"))),
             None => out.push_str(&inner),

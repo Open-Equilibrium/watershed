@@ -132,6 +132,12 @@ impl Desk {
         shown.collect()
     }
 
+    fn holds(&mut self, field: &FieldId, kind: FieldKind, several: bool) {
+        let read = self.w.database(&self.table).unwrap().unwrap();
+        let known = read.fields.iter().find(|known| known.id == *field).unwrap();
+        assert_eq!((known.kind, known.several), (kind, several));
+    }
+
     fn owners(&mut self, people: &[&str], held: &[&[usize]]) -> (BlockId, FieldId, Vec<RowId>) {
         let table = table_in_area(&mut self.w, &self.area, "People");
         let title = self.w.database(&table).unwrap().unwrap().fields[0]
@@ -207,6 +213,11 @@ fn a_type_change_that_keeps_every_value_applies_at_once() {
         desk.applies(desk.kind(&effort, kind));
         let read = ["1200", "about 5", "84.2", "7", "-3"];
         assert_eq!(desk.shown("Effort"), read, "{kind:?}");
+        desk.holds(&effort, kind, false);
+        let options = desk.cells(&effort).into_iter();
+        let options = options.filter(|cell| matches!(cell, Cell::Select(_)));
+        let expected = if kind == FieldKind::Select { 5 } else { 0 };
+        assert_eq!(options.count(), expected, "{kind:?}");
     }
     let ready = ["yes", "No", "x", "later", ""].map(text);
     let ready = desk.filled("Ready", FieldKind::Text, &ready);
@@ -336,12 +347,18 @@ fn a_text_that_would_read_differently_as_several_values_waits() {
     let labels = desk.filled("Labels", FieldKind::Text, &given.map(text));
     desk.applies(desk.several(&labels));
     assert_eq!(desk.shown("Labels"), given);
+    desk.holds(&labels, FieldKind::Select, true);
+    let held = desk.cells(&labels).into_iter().map(|cell| match cell {
+        Cell::Options(options) => options.len(),
+        _ => 0,
+    });
+    assert_eq!(held.collect::<Vec<_>>(), [2, 1, 2]);
 }
 
 #[test]
 fn links_that_would_become_their_names_wait_too() {
     let mut desk = Desk::new(&["Press kit", "Pricing"]);
-    let (_, owners, _) = desk.owners(&["Mara", "Jonas", ""], &[&[0, 1, 2]]);
+    let (_, owners, named) = desk.owners(&["Mara", "Jonas", ""], &[&[0, 1, 2]]);
     let waiting = desk.waits(desk.one_value(&owners, Some("More owners")));
     let loss = desk.loss(&waiting);
     assert_eq!(
@@ -350,6 +367,8 @@ fn links_that_would_become_their_names_wait_too() {
     );
     desk.allow(&waiting, Some(&loss.mark)).unwrap();
     assert_eq!(desk.shown("More owners"), ["Jonas, Untitled", ""]);
+    let kept = [Cell::Links(vec![named[0].clone()]), Cell::Empty];
+    assert_eq!(desk.cells(&owners), kept);
 }
 
 #[test]
@@ -396,6 +415,7 @@ fn allowing_tells_two_links_of_the_same_name_apart() {
     assert_eq!(told(&now), told(&seen));
     assert_eq!(desk.allow(&waiting, Some(&seen.mark)), Err(Error::Loses));
     desk.allow(&waiting, Some(&now.mark)).unwrap();
+    assert_eq!(desk.cells(&owners), [Cell::Links(vec![named[0].clone()])]);
 }
 
 #[test]

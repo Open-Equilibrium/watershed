@@ -248,6 +248,7 @@ fn command_payloads_and_import_boundaries() -> std::io::Result<()> {
         "page import": ["trip --under P", {"under":"P"}],
         "templates": ["", {}],
         "code read": ["C", {"code":"C"}],
+        "page edit": ["P --version V", {"page":"P","version":"V","text":"stdin"}],
         "code set": ["C", {"code":"C","text":"stdin"}],
         "tables": ["", {}],
         "sources": ["", {}],

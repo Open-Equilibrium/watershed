@@ -209,6 +209,11 @@ fn a_proposal_tells_what_it_would_lose_and_allowing_it_unseen_changes_nothing() 
             written(BridgeCellKind::Text, value),
         )
     };
+    let held = || {
+        let rows = space.find(query!(Rows, block = &table)).rows;
+        let mut cells = rows.into_iter().flat_map(|row| row.cells);
+        cells.find(|cell| cell.field == phone).unwrap().value
+    };
     write("0660123");
     space.as_scribe(Mutation::SetFieldKind {
         block: liquid_core::BlockId::parse(&table).unwrap(),
@@ -229,8 +234,10 @@ fn a_proposal_tells_what_it_would_lose_and_allowing_it_unseen_changes_nothing() 
         ("0660123", "660123")
     );
     assert_eq!(space.approve(waiting.id.clone(), None), Ok(None));
+    assert_eq!(held().text.as_deref(), Some("0660123"));
     write("0660999");
     assert_eq!(space.approve(waiting.id.clone(), Some(loss.mark)), Ok(None));
+    assert_eq!(held().text.as_deref(), Some("0660999"));
     let now = proposals(&space).remove(0).loss.unwrap();
     assert_eq!((now.fields.len(), now.fields[0].rows), (1, 1));
     let shown = &now.fields[0].shown;
@@ -240,9 +247,7 @@ fn a_proposal_tells_what_it_would_lose_and_allowing_it_unseen_changes_nothing() 
     );
     assert!(space.approve(waiting.id, Some(now.mark)).unwrap().is_some());
     assert!(proposals(&space).is_empty());
-    let rows = space.find(query!(Rows, block = &table)).rows;
-    let held = rows[0].cells.iter().find(|cell| cell.field == phone);
-    assert_eq!(held.unwrap().value.number, 660_999.);
+    assert_eq!(held().number, 660_999.);
 }
 
 #[test]

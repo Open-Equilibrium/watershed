@@ -488,6 +488,13 @@ pub enum Mutation {
         delete: usize,
         text: String,
     },
+    EditPage {
+        page: PageId,
+        read: ActionId,
+        passages: Vec<crate::Passage>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        hidden: Vec<String>,
+    },
     SetCodeLanguage {
         page: PageId,
         block: BlockId,
@@ -1157,6 +1164,7 @@ impl Mutation {
             | Self::InsertTemplate { page, .. }
             | Self::CopyBlock { page, .. }
             | Self::PasteMarkdown { page, .. }
+            | Self::EditPage { page, .. }
             | Self::SetCodeLanguage { page, .. }
             | Self::AddMediaBlock { page, .. }
             | Self::AddWhiteboardBlock { page, .. }
@@ -1259,6 +1267,12 @@ impl Mutation {
                 at,
                 delete,
                 text: String::new(),
+            },
+            Self::EditPage { page, read, .. } => Self::EditPage {
+                page,
+                read,
+                passages: Vec::new(),
+                hidden: Vec::new(),
             },
             Self::CreateApp {
                 page,
@@ -1411,6 +1425,7 @@ pub enum Error {
     Changed,
     Conflict,
     Loses,
+    Passage(crate::PassageError),
     NoGrant,
     Purged,
     Random,

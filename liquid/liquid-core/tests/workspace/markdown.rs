@@ -225,6 +225,24 @@ fn copied_text_pastes_back_with_its_styles_and_text_from_elsewhere_keeps_its_esc
 }
 
 #[test]
+fn a_paragraph_with_line_breaks_reads_back_as_one_paragraph() {
+    for style in [TextStyle::Paragraph, TextStyle::Bullet, TextStyle::Quote] {
+        let kept = vec![MarkdownLine {
+            style,
+            indent: 0,
+            runs: vec![
+                ("Note\n\n- one\n2. two\n# three\n".into(), vec![]),
+                ("+ 4".into(), vec![TextMark::Bold]),
+                ("\n".into(), vec![]),
+                ("3) four".into(), vec![TextMark::Bold]),
+            ],
+        }];
+        let text = liquid_core::markdown_of(&kept);
+        assert_eq!(lines(liquid_core::parse_markdown(&text)), kept, "{text}");
+    }
+}
+
+#[test]
 fn chat_task_markers_are_the_parsers_own_as_utf16_offsets_into_the_source() {
     let text = "---\r\ntitle: Ä\r\n---\r\n🙂\r\n\r\n    - [ ] code\r\n\r\n<!--\r\n- [ ] hidden\r\n-->\r\n\r\n- [ ] one\r\n- [X] two\r\n";
     let source: Vec<u16> = text.encode_utf16().collect();

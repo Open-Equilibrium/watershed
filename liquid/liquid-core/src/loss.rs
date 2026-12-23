@@ -1,3 +1,6 @@
+use std::collections::HashMap;
+use std::io;
+
 use sha2::{Digest, Sha256};
 
 use crate::dry_run::Made;
@@ -46,6 +49,19 @@ pub(crate) struct Altered {
 struct Told {
     fields: Vec<FieldLoss>,
     hasher: Sha256,
+}
+
+struct Hashed<'a>(&'a mut Sha256);
+
+impl io::Write for Hashed<'_> {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0.update(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
 }
 
 impl Told {
@@ -178,11 +194,23 @@ impl<S: Store> Workspace<S> {
         if altered.is_empty() {
             return Ok(());
         }
-        let whole = serde_json::to_string(&(mutation, &altered)).map_err(|_| Error::WrongKind)?;
-        let whole = made.iter().fold(whole, |whole, (proposed, row)| {
-            whole.replace(row.as_str(), proposed.as_str())
-        });
-        told.hasher.update(whole);
+        let made = made
+            .iter()
+            .map(|(proposed, row)| (row.as_str(), proposed.as_str()));
+        let made: HashMap<&str, &str> = made.collect();
+        let proposed = |id: &str| made.get(id).copied().unwrap_or(id).to_owned();
+        let mut hasher = Hashed(&mut told.hasher);
+        serde_json::to_writer(&mut hasher, mutation).map_err(|_| Error::WrongKind)?;
+        for altered in &altered {
+            let held: Vec<_> = altered.held.iter().map(|id| proposed(id)).collect();
+            let named = (
+                proposed(altered.row.as_str()),
+                held,
+                &altered.from,
+                &altered.to,
+            );
+            serde_json::to_writer(&mut hasher, &named).map_err(|_| Error::WrongKind)?;
+        }
         let rows = altered.len();
         let mut shown = Vec::new();
         for Altered { row, from, to, .. } in altered.into_iter().take(SHOWN) {

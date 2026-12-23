@@ -203,6 +203,28 @@ impl<S: Store> Workspace<S> {
         Ok(hidden)
     }
 
+    pub(crate) fn hidden_values(
+        &mut self,
+        permission: &Permission,
+        page: &PageId,
+        block: &BlockId,
+    ) -> Result<Vec<String>, Error> {
+        if matches!(permission, Permission::Owner) {
+            return Ok(Vec::new());
+        }
+        let mut hidden = Vec::new();
+        for formula in self.value_formulas(page, block)? {
+            let context = Context::Line(page.clone(), block.clone());
+            for scope in self.reads(Root::Formula(context, formula.clone()))? {
+                if !self.permission_allows(permission, &scope)?.read {
+                    hidden.push(formula);
+                    break;
+                }
+            }
+        }
+        Ok(hidden)
+    }
+
     pub(crate) fn derived_reads(&mut self, mutation: &Mutation) -> Result<Vec<Scope>, Error> {
         let root = match mutation {
             Mutation::SetViewTables { page, view, tables } => {

@@ -33,7 +33,7 @@ pub enum TextMark {
 }
 
 impl TextMark {
-    fn name(&self) -> &'static str {
+    pub(crate) fn name(&self) -> &'static str {
         match self {
             Self::Bold => "bold",
             Self::Italic => "italic",
@@ -178,6 +178,17 @@ pub(crate) fn shown_text(text: &str, marks: &[TextMark]) -> String {
     }
 }
 
+pub(crate) fn show_values(paragraphs: &mut [Paragraph], instead: impl Fn(&str) -> Option<String>) {
+    let runs = paragraphs.iter_mut().flat_map(|known| &mut known.runs);
+    for mark in runs.flat_map(|run| &mut run.marks) {
+        if let TextMark::Value { formula, shown } = mark
+            && let Some(other) = instead(formula)
+        {
+            *shown = other;
+        }
+    }
+}
+
 fn width(text: &str) -> usize {
     text.encode_utf16().count()
 }
@@ -311,11 +322,10 @@ fn unmark(
 }
 
 fn marks_at(doc: &AutoCommit, text: &ObjId, at: usize) -> Result<Vec<TextMark>, Error> {
-    Ok(doc
-        .marks(text)?
-        .iter()
-        .filter(|found| found.start <= at && at < found.end)
-        .filter_map(|found| TextMark::of(found.name(), found.value()))
+    let marks = doc.get_marks(text, at, None)?;
+    let known = marks.iter();
+    Ok(known
+        .filter_map(|(name, value)| TextMark::of(name, value))
         .collect())
 }
 

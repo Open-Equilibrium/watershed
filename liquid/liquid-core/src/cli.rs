@@ -37,6 +37,7 @@ impl From<Error> for Failure {
             Error::Conflict | Error::Changed => {
                 Failure::new("conflict", "A later change got there first.")
             }
+            Error::Passage(error) => Failure::new(error.code(), error.to_string()),
             Error::Loses => Failure::new("refused", "Allowing this would lose values."),
             Error::Limit(limit) => Failure::limit(
                 "limit",
@@ -283,6 +284,7 @@ impl<S: Store> Workspace<S> {
             "status" => self.status(call),
             "pages" => self.pages_listed(call),
             "page read" => self.page_read(call),
+            "page edit" => self.page_edit(call),
             "page new" => self.page_new(call),
             "templates" => self.templates_listed(call),
             "code read" => self.code_read(call),
