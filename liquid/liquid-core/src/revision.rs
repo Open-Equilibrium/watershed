@@ -30,7 +30,7 @@ pub(crate) struct Known<'a> {
 }
 
 impl<'a> Known<'a> {
-    fn of(actions: &'a HashMap<ActionId, Action>) -> Self {
+    pub(crate) fn of(actions: &'a HashMap<ActionId, Action>) -> Self {
         Self {
             actions: Some(actions),
             older: HashMap::new(),
@@ -198,12 +198,7 @@ impl<S: Store> Workspace<S> {
             }
             None => (None, None),
         };
-        let pending: HashSet<ActionId> = self
-            .store
-            .reviews()?
-            .into_iter()
-            .map(|action| action.id)
-            .collect();
+        let pending: HashSet<ActionId> = self.store.review_ids()?.into_iter().collect();
         let mut listed: Vec<Action> = Vec::new();
         let mut before = query.before.clone();
         let mut starts = 0;
@@ -251,14 +246,10 @@ impl<S: Store> Workspace<S> {
                 break;
             }
         }
-        let oldest: Vec<ActionId> = listed
-            .last()
-            .map(|action| action.id.clone())
-            .into_iter()
-            .collect();
-        let recent = self.reaching(&oldest)?;
-        let undone = undone(&recent);
-        let known: HashMap<ActionId, Action> = recent
+        let ids: Vec<ActionId> = listed.iter().map(|action| action.id.clone()).collect();
+        let targeting = self.store.targeting(&ids)?;
+        let undone = undone(&targeting);
+        let known: HashMap<ActionId, Action> = targeting
             .into_iter()
             .chain(listed.iter().cloned())
             .map(|action| (action.id.clone(), action))
@@ -925,11 +916,7 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn actions(&mut self, ids: &[ActionId]) -> Result<Vec<Action>, Error> {
-        let recent = self.reaching(ids)?;
-        let mut found: Vec<Action> = recent
-            .into_iter()
-            .filter(|action| ids.contains(&action.id))
-            .collect();
+        let mut found = self.store.actions(ids)?;
         if found.len() != ids.len() {
             return Err(Error::NotFound);
         }

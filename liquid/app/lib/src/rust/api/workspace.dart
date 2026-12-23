@@ -1173,6 +1173,7 @@ enum BridgeQueryKind {
   proposals,
   agentRoles,
   agentGrants,
+  appDraft,
 }
 
 class BridgeResource {

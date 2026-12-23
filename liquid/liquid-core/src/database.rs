@@ -1,7 +1,10 @@
 use std::collections::HashMap;
 
+use automerge::iter::{DocItem, DocObjItem, ListRangeItem, MapRangeItem};
 use automerge::transaction::Transactable;
-use automerge::{AutoCommit, ObjId, ObjType, ReadDoc, ScalarValue, Value};
+use automerge::{
+    AutoCommit, ObjId, ObjType, ReadDoc, ScalarValue, ScalarValueRef, Value, ValueRef,
+};
 use serde::{Deserialize, Serialize};
 
 use crate::model::{self, BLOCKS, KIND, NAME, SORT, WRITTEN};
@@ -130,12 +133,8 @@ impl Index {
         let entry = entry(doc, block)?;
         let kinds = kinds(doc, &entry)?;
         let rows_map = map(doc, &entry, ROWS)?;
-        let rows = model::sorted_in(doc, &rows_map)
-            .into_iter()
-            .map(|row| Indexed::read(doc, &rows_map, &row, &kinds))
-            .collect();
         let mut index = Self {
-            rows,
+            rows: Walk::rows(doc, &rows_map, &kinds),
             positions: HashMap::new(),
         };
         index.reposition(0);
@@ -280,6 +279,113 @@ impl Index {
     }
 }
 
+#[cfg(test)]
+thread_local! {
+    pub(crate) static ROWS_SOUGHT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[derive(Clone)]
+enum Part {
+    Rows,
+    Row(usize),
+    Cells(usize),
+    Links(usize, String),
+}
+
+struct Walk<'a> {
+    doc: &'a AutoCommit,
+    kinds: &'a HashMap<String, FieldKind>,
+    parts: HashMap<ObjId, Part>,
+    rows: Vec<(model::Entry, HashMap<String, Cell>)>,
+}
+
+impl<'a> Walk<'a> {
+    fn rows(
+        doc: &'a AutoCommit,
+        rows: &ObjId,
+        kinds: &'a HashMap<String, FieldKind>,
+    ) -> Vec<Indexed> {
+        let mut walk = Self {
+            doc,
+            kinds,
+            parts: HashMap::from([(rows.clone(), Part::Rows)]),
+            rows: Vec::new(),
+        };
+        let mut within = None;
+        for DocObjItem { obj, item } in doc.iter_at(rows, None) {
+            if within.as_ref().is_none_or(|(known, _)| *known != obj) {
+                let part = walk.part(&obj);
+                within = Some((obj, part));
+            }
+            match (within.as_ref().and_then(|(_, part)| part.as_ref()), item) {
+                (Some(Part::Links(row, field)), DocItem::List(item)) => {
+                    walk.link(*row, field, &item);
+                }
+                (Some(part), DocItem::Map(item)) => walk.entry(part, &item),
+                _ => {}
+            }
+        }
+        let mut rows: Vec<Indexed> = walk
+            .rows
+            .into_iter()
+            .filter(|(row, _)| row.is_live())
+            .map(|(row, cells)| Indexed::of(&row, cells))
+            .collect();
+        rows.sort_by(|one, other| (&one.sort, &one.id).cmp(&(&other.sort, &other.id)));
+        rows
+    }
+
+    fn part(&self, obj: &ObjId) -> Option<Part> {
+        let part = self.parts.get(obj)?;
+        match part {
+            Part::Cells(row) if !self.rows[*row].0.is_live() => None,
+            part => Some(part.clone()),
+        }
+    }
+
+    fn entry(&mut self, part: &Part, item: &MapRangeItem<'a>) {
+        match part {
+            Part::Rows if matches!(item.value, ValueRef::Object(ObjType::Map)) => {
+                self.parts.insert(item.id(), Part::Row(self.rows.len()));
+                self.rows
+                    .push((model::Entry::new(&item.key), HashMap::new()));
+            }
+            Part::Row(row) if item.key == CELLS => {
+                if matches!(item.value, ValueRef::Object(_)) {
+                    self.parts.insert(item.id(), Part::Cells(*row));
+                }
+            }
+            Part::Row(row) => self.rows[*row].0.take(&item.key, &item.value),
+            Part::Cells(row) => {
+                let Some(kind) = self.kinds.get(item.key.as_ref()) else {
+                    return;
+                };
+                if *kind == FieldKind::Link && matches!(item.value, ValueRef::Object(ObjType::List))
+                {
+                    let links = Part::Links(*row, item.key.to_string());
+                    self.parts.insert(item.id(), links);
+                } else if let Some(cell) = cell(self.doc, *kind, item) {
+                    self.rows[*row].1.insert(item.key.to_string(), cell);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn link(&mut self, row: usize, field: &str, item: &ListRangeItem<'a>) {
+        let Some(link) = linked(item).filter(|_| item.index < MAX_LINKS) else {
+            return;
+        };
+        match self.rows[row].1.get_mut(field) {
+            Some(Cell::Links(links)) => links.push(link),
+            _ => {
+                let links = Cell::Links(vec![link]);
+                self.rows[row].1.insert(field.to_string(), links);
+            }
+        }
+    }
+}
+
 fn kinds(doc: &AutoCommit, entry: &ObjId) -> Result<HashMap<String, FieldKind>, Error> {
     let fields = map(doc, entry, FIELDS)?;
     Ok(model::sorted_in(doc, &fields)
@@ -295,9 +401,13 @@ impl Indexed {
         row: &model::Entry,
         kinds: &HashMap<String, FieldKind>,
     ) -> Self {
+        Self::of(row, cells(doc, rows, &row.id, kinds))
+    }
+
+    fn of(row: &model::Entry, cells: HashMap<String, Cell>) -> Self {
         Self {
             sort: row.sort().unwrap_or_default().to_string(),
-            cells: cells(doc, rows, &row.id, kinds),
+            cells,
             id: RowId::stored(&row.id),
             written: row.get(WRITTEN) == Some("true"),
         }
@@ -1098,61 +1208,63 @@ fn cells(
     row: &str,
     kinds: &HashMap<String, FieldKind>,
 ) -> HashMap<String, Cell> {
+    #[cfg(test)]
+    ROWS_SOUGHT.with(|count| count.set(count.get() + 1));
     let Some(cells) = model::child(doc, rows, row).and_then(|row| model::child(doc, &row, CELLS))
     else {
         return HashMap::new();
     };
-    let mut read = HashMap::new();
-    for (field, kind) in kinds {
-        let value = match doc.get(&cells, field.as_str()) {
-            Ok(Some((Value::Scalar(value), _))) => value,
-            Ok(Some((Value::Object(ObjType::List), list))) if *kind == FieldKind::Link => {
-                let rows: Vec<RowId> = (0..doc.length(&list).min(MAX_LINKS))
-                    .filter_map(|at| match doc.get(&list, at) {
-                        Ok(Some((Value::Scalar(row), _))) => match row.as_ref() {
-                            ScalarValue::Str(row) => Some(RowId::stored(row)),
-                            _ => None,
-                        },
-                        _ => None,
-                    })
-                    .collect();
-                if !rows.is_empty() {
-                    read.insert(field.clone(), Cell::Links(rows));
-                }
-                continue;
-            }
-            Ok(Some((Value::Object(ObjType::List), list))) if *kind == FieldKind::File => {
-                let files: Vec<_> = (0..doc.length(&list).min(MAX_FILES))
-                    .filter_map(|at| match doc.get(&list, at) {
-                        Ok(Some((Value::Object(ObjType::Map), entry))) => model::file(doc, &entry),
-                        _ => None,
-                    })
-                    .collect();
-                if !files.is_empty() {
-                    read.insert(field.clone(), Cell::Files(files));
-                }
-                continue;
-            }
-            _ => continue,
-        };
-        let cell = match (kind, value.as_ref()) {
-            (FieldKind::Text, ScalarValue::Str(text)) => Cell::Text(text.to_string()),
-            (FieldKind::Number, ScalarValue::F64(number)) => Cell::Number(*number),
-            (FieldKind::Date, ScalarValue::Str(date)) if valid_date(date) => {
+    doc.map_range(&cells, ..)
+        .filter_map(|item| {
+            let cell = cell(doc, *kinds.get(item.key.as_ref())?, &item)?;
+            Some((item.key.to_string(), cell))
+        })
+        .collect()
+}
+
+fn cell(doc: &AutoCommit, kind: FieldKind, item: &MapRangeItem<'_>) -> Option<Cell> {
+    Some(match (kind, &item.value) {
+        (FieldKind::Link, ValueRef::Object(ObjType::List)) => {
+            let links: Vec<RowId> = doc
+                .list_range(item.id(), ..MAX_LINKS)
+                .filter_map(|item| linked(&item))
+                .collect();
+            return (!links.is_empty()).then_some(Cell::Links(links));
+        }
+        (FieldKind::File, ValueRef::Object(ObjType::List)) => {
+            let files: Vec<_> = doc
+                .list_range(item.id(), ..MAX_FILES)
+                .filter(|item| matches!(item.value, ValueRef::Object(ObjType::Map)))
+                .filter_map(|item| model::file(doc, &item.id()))
+                .collect();
+            return (!files.is_empty()).then_some(Cell::Files(files));
+        }
+        (kind, ValueRef::Scalar(value)) => match (kind, value) {
+            (FieldKind::Text, ScalarValueRef::Str(text)) => Cell::Text(text.to_string()),
+            (FieldKind::Number, ScalarValueRef::F64(number)) => Cell::Number(*number),
+            (FieldKind::Date, ScalarValueRef::Str(date)) if valid_date(date) => {
                 Cell::Date(date.to_string())
             }
-            (FieldKind::Checkbox, ScalarValue::Boolean(ticked)) => Cell::Checkbox(*ticked),
-            (FieldKind::Select, ScalarValue::Str(option)) => Cell::Select(OptionId::stored(option)),
-            (FieldKind::Agent, ScalarValue::Str(stored)) => match serde_json::from_str(stored) {
-                Ok(worker) => Cell::Agent(worker),
-                Err(_) => continue,
-            },
-            (FieldKind::Number | FieldKind::Date | FieldKind::Checkbox, ScalarValue::Str(text)) => {
-                Cell::Text(text.to_string())
+            (FieldKind::Checkbox, ScalarValueRef::Boolean(ticked)) => Cell::Checkbox(*ticked),
+            (FieldKind::Select, ScalarValueRef::Str(option)) => {
+                Cell::Select(OptionId::stored(option))
             }
-            _ => continue,
-        };
-        read.insert(field.clone(), cell);
+            (FieldKind::Agent, ScalarValueRef::Str(stored)) => {
+                Cell::Agent(serde_json::from_str(stored).ok()?)
+            }
+            (
+                FieldKind::Number | FieldKind::Date | FieldKind::Checkbox,
+                ScalarValueRef::Str(text),
+            ) => Cell::Text(text.to_string()),
+            _ => return None,
+        },
+        _ => return None,
+    })
+}
+
+fn linked(item: &ListRangeItem<'_>) -> Option<RowId> {
+    match &item.value {
+        ValueRef::Scalar(ScalarValueRef::Str(row)) => Some(RowId::stored(row)),
+        _ => None,
     }
-    read
 }

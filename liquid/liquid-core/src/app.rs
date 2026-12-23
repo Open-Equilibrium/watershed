@@ -376,6 +376,26 @@ impl<S: Store> Workspace<S> {
         self.summarize_app(block, &app)
     }
 
+    pub fn agent_draft(&mut self, block: &BlockId) -> Result<Option<AppSummary>, Error> {
+        let listed = self.doc(&Document::Workspace)?;
+        if model::live(listed, APPS, block.as_str()).is_none() {
+            return Ok(None);
+        }
+        let Some(draft) = self
+            .app_draft(block)?
+            .filter(|draft| draft.thread.is_some())
+        else {
+            return Ok(None);
+        };
+        Ok(Some(AppSummary {
+            declaration: Value::Null,
+            draft: Some(draft),
+            versions: self.app_versions(block)?,
+            actions: Vec::new(),
+            connections: Vec::new(),
+        }))
+    }
+
     pub(crate) fn summarize_app(
         &mut self,
         block: &BlockId,
@@ -412,6 +432,10 @@ impl<S: Store> Workspace<S> {
 
     pub fn app_hosted(&self, block: &BlockId) -> bool {
         self.app_hosts.contains_key(block)
+    }
+
+    pub fn retain_apps(&mut self, keep: impl Fn(&BlockId) -> bool) {
+        self.app_hosts.retain(|block, _| keep(block));
     }
 
     pub fn release_app(&mut self, block: &BlockId) {

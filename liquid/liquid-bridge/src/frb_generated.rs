@@ -29402,6 +29402,7 @@ impl SseDecode for crate::api::workspace::BridgeQueryKind {
             27 => crate::api::workspace::BridgeQueryKind::Proposals,
             28 => crate::api::workspace::BridgeQueryKind::AgentRoles,
             29 => crate::api::workspace::BridgeQueryKind::AgentGrants,
+            30 => crate::api::workspace::BridgeQueryKind::AppDraft,
             _ => unreachable!("Invalid variant for BridgeQueryKind: {}", inner),
         };
     }
@@ -47525,6 +47526,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeQueryKind {
             Self::Proposals => 27.into_dart(),
             Self::AgentRoles => 28.into_dart(),
             Self::AgentGrants => 29.into_dart(),
+            Self::AppDraft => 30.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -56825,6 +56827,7 @@ impl SseEncode for crate::api::workspace::BridgeQueryKind {
                 crate::api::workspace::BridgeQueryKind::Proposals => 27,
                 crate::api::workspace::BridgeQueryKind::AgentRoles => 28,
                 crate::api::workspace::BridgeQueryKind::AgentGrants => 29,
+                crate::api::workspace::BridgeQueryKind::AppDraft => 30,
                 _ => {
                     unimplemented!("");
                 }

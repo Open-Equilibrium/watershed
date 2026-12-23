@@ -4,6 +4,7 @@ use automerge::transaction::{CommitOptions, Transactable};
 use automerge::{AutoCommit, ReadDoc};
 
 use crate::agent::Gate;
+use crate::review::Reviewed;
 use crate::store::{Commit, Store, Write};
 use crate::workspace::{Loaded, Recorded, Workspace, Written, header};
 use crate::{
@@ -300,6 +301,7 @@ impl<S: Store> Workspace<S> {
                 action.heads.push((document, loaded.doc.get_heads()));
             }
         }
+        let redacts = !recorded.redact.is_empty();
         let commit = Commit {
             action: &action,
             writes,
@@ -316,6 +318,9 @@ impl<S: Store> Workspace<S> {
                 self.docs.remove(document);
             }
             return Err(error);
+        }
+        if redacts {
+            self.reviewed = Reviewed::default();
         }
         Ok(())
     }

@@ -3,8 +3,8 @@ mod common;
 
 use common::{KEY, Replica, apply, create, edit, owner, page, section};
 use liquid_core::{
-    AgentProfileId, AttachmentId, Created, Document, Error, Found, Mutation, Operation, Origin,
-    PageId, Purge, Request, SourceId, Store, Template, Write,
+    ActionId, AgentProfileId, AttachmentId, Created, Document, EntryQuery, Error, Found, Mutation,
+    Operation, Origin, PageId, Purge, Request, SourceId, Store, Template, Write,
 };
 use liquid_storage::Sqlite;
 use rusqlite::Connection;
@@ -289,6 +289,38 @@ fn pending_reviews_survive_reopen_and_migration() {
         assert_eq!(pending.len(), 2);
         assert_eq!(pending[0].action, restored);
         assert_eq!(pending[1].action, left);
+    }
+}
+
+#[test]
+fn the_history_tells_what_was_undone_and_kept_after_a_reopen_and_an_upgrade() {
+    let mut db = create(&path());
+    let p = page(&mut db);
+    let b = section(&mut db, &p);
+    let [first, second] = ["A", "B"].map(|text| apply(&mut db, edit(&p, &b, 1, 0, text)).action);
+    db.revert(&owner(), std::slice::from_ref(&second)).unwrap();
+    db.revert(&owner(), std::slice::from_ref(&first)).unwrap();
+    db.undo(&owner()).unwrap().unwrap();
+    let query = EntryQuery {
+        page: Some(p),
+        actor: None,
+        origin: None,
+        before: None,
+        block: None,
+        agents: false,
+        to_review: false,
+        limit: 100,
+    };
+    let told = db.entries(&query).unwrap();
+    let undone = |id: &ActionId| {
+        let entry = told.entries.iter().find(|entry| entry.actions.contains(id));
+        entry.unwrap().undone
+    };
+    assert_eq!([undone(&first), undone(&second)], [false, true]);
+    drop(db);
+    for upgrade in ["", "DROP TABLE action_targets; PRAGMA user_version=5"] {
+        keyed().execute_batch(upgrade).unwrap();
+        assert_eq!(reopen().entries(&query).unwrap(), told, "{upgrade}");
     }
 }
 
