@@ -827,3 +827,61 @@ export default app({ tables: {}, queries: {}, actions: {} });"#;
     let restored = w.restore(&owner(), &trip, &made).unwrap();
     assert_eq!((restored.left, shown(&mut w)), (NOTHING, [1, 1, 1]));
 }
+
+#[test]
+fn a_command_for_many_rows_goes_back_in_each_row_beside_others() {
+    let (mut g, area, _) = Guest::new();
+    let costs = table_in_area(&mut g.w, &area, "Costs");
+    let name = g.w.database(&costs).unwrap().unwrap().fields[0].id.clone();
+    let named = |text: &str| vec![(name.clone(), Cell::Text(text.into()))];
+    let is = |g: &mut Guest, texts: &[&str]| {
+        let cells: Vec<_> = texts.iter().map(|text| named(text)).collect();
+        assert_eq!(shown(&mut g.w, &costs), cells);
+    };
+    let add = Mutation::AddRows {
+        block: costs.clone(),
+        rows: ["Hotel", "Train", "Museum"].map(named).to_vec(),
+    };
+    let Some(Created::Rows(rows)) = apply(&mut g.w, add).unwrap().created else {
+        panic!("rows")
+    };
+    let page = g.w.row_page(&costs, &rows[1]).unwrap();
+    g.writes(&page, "Seat");
+    for hidden in [1, 0] {
+        assert_eq!(g.undone(), Left { hidden, ..NOTHING });
+        is(&mut g, &[]);
+        assert_eq!(g.redone(), NOTHING);
+        is(&mut g, &["Hotel", "Train", "Museum"]);
+        assert_eq!(texts(&mut g.w, &page), [["Seat"]]);
+    }
+    let set = Mutation::SetRows {
+        block: costs.clone(),
+        sets: vec![(rows.clone(), named("Booked"))],
+    };
+    apply(&mut g.w, set).unwrap();
+    g.adds(Mutation::SetCell {
+        block: costs.clone(),
+        row: rows[1].clone(),
+        field: name.clone(),
+        value: Cell::Text("Late".into()),
+    });
+    assert_eq!(
+        g.undone(),
+        Left {
+            cells: 1,
+            ..NOTHING
+        }
+    );
+    is(&mut g, &["Hotel", "Late", "Museum"]);
+    g.redone();
+    is(&mut g, &["Booked", "Late", "Booked"]);
+    let remove = Mutation::RemoveRows {
+        block: costs.clone(),
+        rows,
+    };
+    apply(&mut g.w, remove).unwrap();
+    is(&mut g, &[]);
+    assert_eq!(g.undone(), NOTHING);
+    is(&mut g, &["Booked", "Late", "Booked"]);
+    assert_eq!(texts(&mut g.w, &page), [["Seat"]]);
+}
