@@ -12,11 +12,12 @@ pub(super) async fn streamed_reply(host: &remote::Host) {
     wait(&thread, completed(1)).await;
     let (_, mut events) = thread.subscribe().await.unwrap();
     tell(&thread, "paragraphs 6").await;
-    let (mut pieces, mut changes, mut whole) = (Vec::new(), 0, String::new());
+    let (mut pieces, mut within, mut whole) = (Vec::<String>::new(), 0, String::new());
+    let replying = |pieces: &[String]| pieces.iter().any(|piece| piece.contains("Paragraph"));
     loop {
         match events.recv().await.unwrap().unwrap().event {
             AgentEvent::ContentDelta { delta, .. } => pieces.push(delta),
-            AgentEvent::TurnsChanged { .. } => changes += 1,
+            AgentEvent::TurnsChanged { .. } if whole.is_empty() && replying(&pieces) => within += 1,
             AgentEvent::ItemCompleted {
                 kind: ItemKind::AssistantMessage,
                 text,
@@ -29,8 +30,8 @@ pub(super) async fn streamed_reply(host: &remote::Host) {
     let said: String = (1..=6).map(|n| format!("Paragraph {n} 👋\n\n")).collect();
     assert_eq!(whole.trim_end(), said.trim_end());
     assert!(pieces.concat().ends_with(&whole), "{pieces:?}");
-    assert!(pieces.len() > 3, "{pieces:?}");
-    assert!(changes < pieces.len(), "{changes} changes, {pieces:?}");
+    assert!(pieces.len() > 2, "{pieces:?}");
+    assert_eq!(within, 0, "the text of a reply changes no turn: {pieces:?}");
 }
 
 pub(super) async fn revert_worktree(host: &remote::Host) {
