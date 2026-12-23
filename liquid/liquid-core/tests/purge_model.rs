@@ -461,6 +461,7 @@ impl Model {
     fn observe_comments(&mut self, page: &PageId) -> Seen {
         let mut seen = Seen::new();
         let (on, mut open) = (page.to_string(), 0);
+        let mut resolved = false;
         for comment in self.w.comments(page).unwrap() {
             let id = comment.id.to_string();
             let top = comment.answers.map(|top| top.to_string());
@@ -469,6 +470,10 @@ impl Model {
                 self.known.said.entry(id.clone()).or_insert(known.clone()),
                 &known
             );
+            if top.is_none() {
+                resolved = comment.resolved;
+            }
+            assert_eq!(comment.resolved, resolved, "an answer apart from its top");
             if comment.resolved && top.is_none() {
                 seen.insert(Key::Closed(on.clone(), id.clone()), String::new());
             }
