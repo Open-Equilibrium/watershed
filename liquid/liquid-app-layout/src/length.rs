@@ -46,6 +46,19 @@ impl Expr {
         }
     }
 
+    fn negated(self) -> Self {
+        let each = |args: Vec<Self>| args.into_iter().map(Self::negated).collect();
+        match self {
+            Self::Linear { px, share } => Self::Linear {
+                px: -px,
+                share: share.map(|share| -share),
+            },
+            Self::Min(args) => Self::Max(each(args)),
+            Self::Max(args) => Self::Min(each(args)),
+            Self::Sum(args) => Self::Sum(each(args)),
+        }
+    }
+
     fn resolve(&self, basis: f32) -> f32 {
         let each = |args: &[Self], fold: fn(f32, f32) -> f32| {
             let all = args.iter().map(|arg| arg.resolve(basis));
@@ -82,12 +95,25 @@ impl Calcs {
         (handle.to_bits() >> (CALC_BITS + TAG_BITS)) as usize
     }
 
-    pub fn resolve(&self, handle: CalcHandle, basis: f32) -> f32 {
+    fn place_of(handle: CalcHandle) -> Option<usize> {
         let place = (handle.to_bits() >> TAG_BITS) & ((1 << CALC_BITS) - 1);
-        let expr = (place as usize)
-            .checked_sub(1)
-            .and_then(|index| self.held.get(index));
+        (place as usize).checked_sub(1)
+    }
+
+    fn at(&self, handle: CalcHandle) -> Option<&Expr> {
+        self.held.get(Self::place_of(handle)?)
+    }
+
+    pub fn resolve(&self, handle: CalcHandle, basis: f32) -> f32 {
+        let expr = self.at(handle);
         expr.map_or(0.0, |expr| cut(expr.resolve(basis)))
+    }
+
+    pub fn share(&self, handle: CalcHandle) -> Option<f32> {
+        match self.at(handle)? {
+            Expr::Linear { px: 0.0, share } => *share,
+            _ => None,
+        }
     }
 
     pub fn length<T: FromLength + FromPercent>(
@@ -114,27 +140,37 @@ impl Calcs {
         self.place(expr, calc)
     }
 
+    fn rest(taken: &[Option<&Value>]) -> Expr {
+        let whole = Expr::Linear {
+            px: 0.0,
+            share: Some(1.0),
+        };
+        let taken = taken.iter().flatten();
+        let taken = taken.filter_map(|value| Some(Expr::read(value, 0)?.negated()));
+        let rest = Expr::Sum(std::iter::once(whole).chain(taken).collect());
+        Expr::Max(vec![Expr::fixed(0.0), rest])
+    }
+
+    pub fn fit(&mut self, taken: &[Option<&Value>]) -> CalcHandle {
+        self.keep(Expr::Min(vec![Expr::fixed(0.0), Self::rest(taken)]))
+    }
+
+    pub fn fitted(&mut self, handle: CalcHandle, [least, most]: [f32; 2]) {
+        let place = Self::place_of(handle).and_then(|at| self.held.get_mut(at));
+        if let Some(Expr::Min(ends)) = place
+            && let [top, Expr::Max(rest)] = ends.as_mut_slice()
+            && let Some(bottom) = rest.first_mut()
+        {
+            (*top, *bottom) = (Expr::fixed(most), Expr::fixed(least));
+        }
+    }
+
     pub fn filled<T: FromLength + FromPercent>(
         &mut self,
         taken: &[Option<&Value>],
         calc: impl FnOnce(CalcHandle) -> T,
     ) -> Option<T> {
-        let (mut px, mut share) = (0.0, 1.0);
-        for value in taken.iter().flatten() {
-            if let Some(Expr::Linear {
-                px: fixed,
-                share: part,
-            }) = Expr::read(value, 0)
-            {
-                px -= fixed;
-                share -= part.unwrap_or(0.0);
-            }
-        }
-        let rest = Expr::Linear {
-            px,
-            share: Some(share),
-        };
-        self.place(Expr::Max(vec![Expr::fixed(0.0), rest]), calc)
+        self.place(Self::rest(taken), calc)
     }
 
     fn place<T: FromLength + FromPercent>(

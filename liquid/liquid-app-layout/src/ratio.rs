@@ -1,3 +1,4 @@
+use crate::flex::flows;
 use crate::tree::Pass;
 use crate::units::cut;
 use taffy::prelude::*;
@@ -137,7 +138,7 @@ impl Pass<'_, '_, '_> {
         }
         let flowing = |kid: &usize| {
             let style = &self.tree.nodes[*kid].style;
-            style.display != Display::None && style.position != Position::Absolute
+            style.display != Display::None && flows(style)
         };
         let kids: Vec<usize> = self.node(id).children.clone();
         let kids: Vec<usize> = kids.into_iter().filter(flowing).collect();
@@ -154,7 +155,10 @@ impl Pass<'_, '_, '_> {
         let outer = |kid: &usize| {
             let layout = &self.tree.nodes[*kid].layout;
             let margin = layout.margin.top + layout.margin.bottom;
-            (layout.location.y, layout.size.height + margin)
+            (
+                layout.location.y - layout.margin.top,
+                layout.size.height + margin,
+            )
         };
         let boxes = kids.iter().map(outer);
         let way = self.node(id).style.flex_direction;

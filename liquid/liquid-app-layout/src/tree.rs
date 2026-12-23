@@ -1,7 +1,7 @@
 use crate::flex::Held;
 use crate::floats::{self, Band, Floated};
 use crate::length::Calcs;
-use crate::limits::{self, Limits};
+use crate::limits::Limits;
 use crate::replaced::{Ask, Natural, shares};
 use crate::seen::{self, Seen};
 use crate::subgrid::{Probe, Shares};
@@ -77,18 +77,18 @@ type Measure<'m> = dyn FnMut(usize, Asked) -> Measured + 'm;
 pub(crate) struct Node {
     pub(crate) style: Style,
     pub(crate) seen: Option<Box<Seen>>,
-    asked: Option<Box<Style>>,
+    pub(crate) asked: Option<Box<Style>>,
     pub(crate) sized: Cell<bool>,
     natural: Option<Natural>,
     ratio: Option<f32>,
-    limits: Option<Limits>,
+    pub(crate) limits: Option<Limits>,
     pub(crate) unlimited: bool,
     centers: bool,
     squeezes: bool,
     crosses: bool,
     contained: Size<Option<f32>>,
     room: Option<f32>,
-    calcs: Calcs,
+    pub(crate) calcs: Calcs,
     measured: bool,
     floats: usize,
     pub(crate) children: Vec<usize>,
@@ -108,7 +108,7 @@ pub(crate) struct Node {
 
 impl Node {
     fn dressed(index: usize, given: &Map<String, Value>) -> Self {
-        let (style, calcs) = style::read(index, given);
+        let (style, mut calcs) = style::read(index, given);
         let natural = Natural::read(given);
         let own = seen::ratio(given);
         let ratio = natural.map_or(own, |natural| natural.ratio());
@@ -119,7 +119,7 @@ impl Node {
             sized: Cell::new(false),
             ratio: own.filter(|_| natural.is_none()),
             natural,
-            limits: Limits::read(given),
+            limits: Limits::read(given, &mut calcs),
             unlimited: true,
             centers: given.contains_key("centers"),
             squeezes: given.contains_key("squeezes") && shares(given, "width"),
@@ -252,6 +252,15 @@ impl LayoutTree {
         node.map_or(0.0, |node| node.calcs.resolve(handle, basis))
     }
 
+    pub(crate) fn share(&self, length: Dimension) -> Option<f32> {
+        let raw = length.into_raw();
+        if !raw.is_plain_calc() {
+            return raw.uses_percentage().then(|| raw.value());
+        }
+        let handle = raw.calc_value();
+        self.nodes.get(Calcs::owner(handle))?.calcs.share(handle)
+    }
+
     pub fn compute(
         &mut self,
         room: [Available; 2],
@@ -348,50 +357,6 @@ impl Pass<'_, '_, '_> {
 
     pub(crate) fn node_mut(&mut self, id: NodeId) -> &mut Node {
         &mut self.tree.nodes[usize::from(id)]
-    }
-
-    fn limit(&mut self) {
-        for index in (0..self.tree.nodes.len()).rev() {
-            let node = &mut self.tree.nodes[index];
-            let Some(limits) = node.limits.filter(|_| node.unlimited) else {
-                continue;
-            };
-            node.unlimited = false;
-            limits.free(&mut node.style);
-            let found = limits.measured(|space| self.content_width(index.into(), space));
-            let node = &mut self.tree.nodes[index];
-            limits::hold(&mut node.style, node.seen.as_deref_mut(), found);
-            node.asked = seen::asked(&node.style, node.seen.as_deref());
-            node.cache.clear();
-        }
-    }
-
-    fn content_width(&mut self, id: NodeId, width: AvailableSpace) -> f32 {
-        let inputs = LayoutInput {
-            parent_size: Size::NONE,
-            available_space: Size {
-                width,
-                height: AvailableSpace::MaxContent,
-            },
-            known_dimensions: Size::NONE,
-            known_dimensions_are_definite: Size {
-                width: true,
-                height: true,
-            },
-            sizing_mode: SizingMode::ContentSize,
-            axis: RequestedAxis::Horizontal,
-            run_mode: RunMode::ComputeSize,
-            vertical_margins_are_collapsible: Line::FALSE,
-        };
-        let wide = self.child(id, inputs, None).size.width;
-        let style = &self.node(id).style;
-        if style.box_sizing == BoxSizing::BorderBox {
-            return wide;
-        }
-        let calc = |handle, basis| self.tree.resolve(handle, basis);
-        let padding = style.padding.resolve_or_zero(None, calc);
-        let border = style.border.resolve_or_zero(None, calc);
-        (wide - (padding + border).horizontal_axis_sum()).max(0.0)
     }
 
     fn fitted(&mut self, room: Size<AvailableSpace>) {
@@ -513,7 +478,7 @@ impl Pass<'_, '_, '_> {
         Some(LayoutOutput::from_outer_size(size))
     }
 
-    fn child(
+    pub(crate) fn child(
         &mut self,
         id: NodeId,
         mut inputs: LayoutInput,

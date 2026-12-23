@@ -110,7 +110,11 @@ pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut
             let parts: Vec<Token> = words(value).into_iter().cloned().collect();
             let auto = |at: usize| usize::from(parts.get(at).is_some_and(is_auto));
             let (wide, tall) = parts.split_at(parts.len().min(1 + auto(0)));
-            let tall = if tall.is_empty() { wide } else { tall };
+            let tall = match tall {
+                [] => wide,
+                [lone] if is_auto(lone) => wide,
+                tall => tall,
+            };
             out.push(("contain-intrinsic-width", intrinsic(wide, context)?));
             out.push(("contain-intrinsic-height", intrinsic(tall, context)?));
             return Ok(());

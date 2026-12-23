@@ -312,3 +312,56 @@
   <div className="e">xxxx</div>
   <div className="f">xxxx</div>
 </div>
+
+=== limited-ratios
+.page { width: 300px; }
+img, svg { display: block; box-sizing: border-box; padding: 0 30px 0 10px; border-top: 4px solid #000; }
+.a { aspect-ratio: 2 / 1; max-width: 100px; }
+.b { aspect-ratio: 2 / 1; min-width: 200px; }
+.c { aspect-ratio: 1 / 1; max-height: 60px; }
+.d { aspect-ratio: 1 / 1; min-height: 160px; max-width: 120px; }
+.f { max-width: 100px; }
+---
+<div className="page"><svg className="a" width="150" height="100" viewBox="0 0 150 100" /><svg className="b" viewBox="0 0 150 100" /><svg className="c" viewBox="0 0 150 100" /><svg className="d" viewBox="0 0 150 100" /><svg className="f" viewBox="0 0 150 100" /><img className="a" src="./photo.png" alt="" /><img className="b" src="./photo.png" alt="" /><img className="c" src="./photo.png" alt="" /><img className="d" src="./photo.png" alt="" /></div>
+
+=== ratio-around-placed-children
+.page { width: 200px; }
+.r { width: 100px; aspect-ratio: 2 / 1; margin: 5px; }
+.half { height: 50%; }
+.held { position: fixed; top: 0; left: 0; width: 10px; height: 200px; }
+.pin { position: fixed; top: 0; right: 0; width: 10px; height: 100%; }
+---
+<div className="page"><div className="r"><div className="half"></div><div className="held"></div></div><div className="r"><div className="pin"></div></div></div>
+
+=== ratio-around-margins
+.r { width: 100px; aspect-ratio: 2 / 1; padding: 1px; margin: 5px; }
+.r > div { height: 60%; }
+.a { margin-top: 10px; }
+.b { margin-top: 4px; margin-bottom: 7px; }
+.c { height: 20px; margin: 12px 0; }
+---
+<div className="page"><div className="r"><div className="a"></div><div className="b"></div></div><div className="r"><div className="a"></div></div><div className="r"><div className="b"></div><div className="c"></div></div></div>
+
+=== filled-beside-calculated-edges widths=300,90
+.s { width: stretch; height: 10px; }
+.a { margin: 0 max(5%, 12px); }
+.b { padding: 0 min(10%, 20px); box-sizing: content-box; }
+.c { margin: 0 max(5%, 12px) 0 calc(min(5%, 9px) + 3px); border: 2px solid #000; }
+.m { width: 900px; max-width: stretch; }
+.n { width: 10px; min-width: stretch; }
+.high { height: 80px; }
+.high > div { height: stretch; margin: max(5%, 6px) 0; }
+---
+<div className="page"><div className="s a"></div><div className="s b"></div><div className="s c"></div><div className="s a m"></div><div className="s b m"></div><div className="s c n"></div><div className="high"><div></div></div></div>
+
+=== limits-that-fit widths=300,60
+.w { width: 500px; max-width: fit-content; }
+.v { width: 5px; min-width: fit-content; }
+.x { width: 500px; max-width: max-content; }
+.n { width: 500px; max-width: min-content; }
+.f { width: 5px; min-width: max-content; }
+.row { display: flex; }
+.at { position: absolute; }
+.box { position: relative; height: 40px; }
+---
+<div className="page"><div className="w">xxx xxx xxx xxx</div><div className="v">xxx xxx xxx xxx</div><div className="x">xxx xxx xxx</div><div className="n">xxx xxx xxx</div><div className="f">xxx xxx xxx</div><div className="row"><div className="w">xxx xxx xxx xxx</div></div><div className="box"><div className="at w">xxx xxx xxx xxx</div></div></div>

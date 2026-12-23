@@ -189,3 +189,29 @@
   <div className="card"><b className="a">Title</b><p className="b">Words</p></div>
   <div className="card"><b className="a">Title</b></div>
 </div>
+
+=== only-a-grid-shares
+.page { display: grid; grid-template-columns: 40px 60px 80px; }
+.flex, .plain { grid-column: 1 / 4; grid-template-columns: subgrid; }
+.flex { display: flex; }
+i { display: block; width: 20px; height: 10px; }
+---
+<div className="page"><div className="flex"><i></i><i></i></div><div className="plain"><i></i><i></i></div></div>
+
+=== the-other-way
+.page { display: grid; width: 300px; grid-template-columns: [a] 40px [b] 60px [c] 80px [d]; gap: 5px; }
+.sub { display: grid; grid-column: 1 / 4; grid-template-columns: subgrid; direction: rtl; padding: 0 3px 0 7px; }
+.two { grid-column: 2 / 4; }
+.sub > i { height: 10px; }
+.named { grid-column: a / c; }
+.last { grid-column: -2 / -1; }
+---
+<div className="page"><div className="sub"><i></i><i></i><i></i><i className="named"></i><i className="last"></i></div><div className="sub two"><i></i><i></i></div></div>
+
+=== the-other-way-measures
+.page { display: grid; width: 300px; grid-template-columns: auto auto auto; justify-content: start; direction: rtl; }
+.sub { display: grid; grid-column: 1 / 4; grid-template-columns: subgrid; direction: ltr; }
+.sub > i { height: 10px; }
+.a { width: 30px; } .b { width: 50px; } .c { width: 90px; }
+---
+<div className="page"><div className="sub"><i className="a"></i><i className="b"></i><i className="c"></i></div></div>

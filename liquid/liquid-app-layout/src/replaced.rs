@@ -163,7 +163,17 @@ impl Natural {
             (None, None, Some(ratio)) => {
                 let from_height = self.height.map(|height| wide(height, ratio));
                 let width = self.width.or(from_height).unwrap_or(stretched);
-                constrained(width, tall(width, ratio), across, down)
+                let bound = |range: Range, edge: f32| Range {
+                    least: range.least + edge,
+                    most: range.most + edge,
+                };
+                let made = constrained(
+                    width + edges.width,
+                    tall(width, ratio) + edges.height,
+                    bound(across, edges.width),
+                    bound(down, edges.height),
+                );
+                made - edges
             }
         }
     }

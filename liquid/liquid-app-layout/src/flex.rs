@@ -27,7 +27,7 @@ impl Held {
     }
 }
 
-fn flows(style: &Style) -> bool {
+pub(crate) fn flows(style: &Style) -> bool {
     !matches!(style.position, Position::Absolute | Position::Fixed)
 }
 

@@ -641,3 +641,56 @@ div.g.page 0 0 400 240
   p.b 0 95.66 200 69.66 | 0 99.16 70 14
  div.card 200 0 200 240
   b.a 200 0 200 69.66 | 200 3.5 70 14
+=== only-a-grid-shares a1eceadd
+# 400
+div.page 0 0 400 30
+ div.flex 0 0 180 10
+  i 0 0 20 10
+  i 20 0 20 10
+ div.plain 0 10 180 20
+  i 0 10 20 10
+  i 0 20 20 10
+# 400 2x
+div.page 0 0 400 30
+ div.flex 0 0 180 10
+  i 0 0 20 10
+  i 20 0 20 10
+ div.plain 0 10 180 20
+  i 0 10 20 10
+  i 0 20 20 10
+=== the-other-way 6143c9f9
+# 400
+div.page 0 0 300 45
+ div.sub 0 0 190 30
+  i 110 0 77 10
+  i 45 0 60 10
+  i 7 0 33 10
+  i.named 7 10 98 10
+  i.last 7 20 33 10
+ div.sub.two 45 35 145 10
+  i 110 35 77 10
+  i 52 35 53 10
+# 400 2x
+div.page 0 0 300 45
+ div.sub 0 0 190 30
+  i 110 0 77 10
+  i 45 0 60 10
+  i 7 0 33 10
+  i.named 7 10 98 10
+  i.last 7 20 33 10
+ div.sub.two 45 35 145 10
+  i 110 35 77 10
+  i 52 35 53 10
+=== the-other-way-measures 2f752682
+# 400
+div.page 0 0 300 10
+ div.sub 130 0 170 10
+  i.a 130 0 30 10
+  i.b 160 0 50 10
+  i.c 210 0 90 10
+# 400 2x
+div.page 0 0 300 10
+ div.sub 130 0 170 10
+  i.a 130 0 30 10
+  i.b 160 0 50 10
+  i.c 210 0 90 10

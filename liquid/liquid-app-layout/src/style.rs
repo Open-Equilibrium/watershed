@@ -15,6 +15,24 @@ pub fn read(owner: usize, style: &Map<String, Value>) -> (Style, Calcs) {
     (reader.read(), reader.calcs)
 }
 
+pub fn taken<'a>(style: &'a Map<String, Value>, ends: [&str; 2]) -> Vec<Option<&'a Value>> {
+    let bordered = style
+        .get("box-sizing")
+        .is_some_and(|value| value == "border-box");
+    let of = |end: &str| {
+        let margin = Some(format!("margin-{end}"));
+        let edges = [format!("padding-{end}"), format!("border-{end}-width")];
+        let edges = edges.map(|name| Some(name).filter(|_| !bordered));
+        [margin]
+            .into_iter()
+            .chain(edges)
+            .flatten()
+            .collect::<Vec<_>>()
+    };
+    let names = ends.into_iter().flat_map(of);
+    names.map(|name| style.get(&name)).collect()
+}
+
 impl Reader<'_> {
     fn text(&self, name: &str) -> &str {
         self.style.get(name).and_then(Value::as_str).unwrap_or("")
@@ -89,16 +107,7 @@ impl Reader<'_> {
         if !matches!(self.text(name), "stretch" | "-webkit-fill-available") {
             return self.limit(name);
         }
-        let mut taken: Vec<_> = ends
-            .iter()
-            .map(|end| self.style.get(&format!("margin-{end}")))
-            .collect();
-        if self.text("box-sizing") != "border-box" {
-            for end in ends {
-                taken.push(self.style.get(&format!("padding-{end}")));
-                taken.push(self.style.get(&format!("border-{end}-width")));
-            }
-        }
+        let taken = taken(self.style, ends);
         let filled = self.calcs.filled(&taken, LengthPercentageAuto::calc);
         filled.unwrap_or(LengthPercentageAuto::auto())
     }

@@ -35,7 +35,8 @@ impl Shares {
             .map(|name| text(name) == Some("subgrid"));
         let follows =
             ["column-gap", "row-gap"].map(|name| given.get(name).is_none_or(|gap| gap == "normal"));
-        axes.contains(&true).then(|| {
+        let grid = style.display == Display::Grid;
+        (grid && axes.contains(&true)).then(|| {
             Box::new(Self {
                 axes,
                 follows,
@@ -336,7 +337,7 @@ impl Pass<'_, '_, '_> {
     ) -> Option<()> {
         let axes = self.follows(id);
         let style = &self.node(lead).style;
-        let gap = style.gap;
+        let (gap, direction) = (style.gap, style.direction);
         let areas = style.grid_template_areas.as_ref();
         let areas = areas.map_or(Vec::new(), |areas| areas.areas.clone());
         let node = self.node_mut(id);
@@ -364,6 +365,9 @@ impl Pass<'_, '_, '_> {
                     names[to - start].push(format!("{}-end", area.name));
                 }
             }
+            if axis == ACROSS && node.style.direction != direction {
+                names.reverse();
+            }
             free(&mut node.style, axis);
             let template = vec![GridTemplateComponent::Single(auto()); end - start];
             part(&mut node.style, axis, template);
@@ -381,13 +385,13 @@ impl Pass<'_, '_, '_> {
         self.place(id, LayoutInput::HIDDEN).map(|_| ())
     }
 
-    fn rims(&self, id: NodeId, axis: usize, width: Option<f32>) -> [f32; 2] {
+    fn rims(&self, id: NodeId, axis: usize, width: Option<f32>, direction: Direction) -> [f32; 2] {
         let style = &self.node(id).style;
         let calc = |handle, basis| self.tree.resolve(handle, basis);
         let all = style.margin.resolve_or_zero(width, calc)
             + style.border.resolve_or_zero(width, calc)
             + style.padding.resolve_or_zero(width, calc);
-        match (axis, style.direction) {
+        match (axis, direction) {
             (ACROSS, Direction::Rtl) => [all.right, all.left],
             (ACROSS, _) => [all.left, all.right],
             _ => [all.top, all.bottom],
@@ -417,13 +421,20 @@ impl Pass<'_, '_, '_> {
     fn flat(&self, id: NodeId, axis: usize) -> Vec<Item> {
         let mut items = Vec::new();
         let gap = self.gap(id, axis, None);
+        let direction = self.node(id).style.direction;
         for item in self.direct(id) {
-            self.flatten(item, axis, gap, &mut items);
+            self.flatten(item, axis, (gap, direction), &mut items);
         }
         items
     }
 
-    fn flatten(&self, item: Item, axis: usize, gap: f32, items: &mut Vec<Item>) {
+    fn flatten(
+        &self,
+        item: Item,
+        axis: usize,
+        (gap, direction): (f32, Direction),
+        items: &mut Vec<Item>,
+    ) {
         let id = item.node.into();
         let inner = match self.follows(id)[axis] {
             true => self.direct(id),
@@ -433,11 +444,16 @@ impl Pass<'_, '_, '_> {
             return items.push(item);
         }
         let base = item.extra.map_or([0.0; 2], |(_, extra)| extra);
-        let edges = self.rims(id, axis, None);
+        let edges = self.rims(id, axis, None, direction);
         let between = (self.gap(id, axis, None) - gap) / 2.0;
         let (first, last) = item.lines[axis];
-        let opens = inner.iter().any(|kid| kid.lines[axis].0 == 0);
-        let closes = inner.iter().any(|kid| first + kid.lines[axis].1 >= last);
+        let turned = axis == ACROSS && self.node(id).style.direction != direction;
+        let place = |(start, end): (usize, usize)| match turned {
+            true => (last - end.min(last - first), last - start.min(last - first)),
+            false => (first + start, first + end),
+        };
+        let opens = inner.iter().any(|kid| place(kid.lines[axis]).0 == first);
+        let closes = inner.iter().any(|kid| place(kid.lines[axis]).1 >= last);
         if !(opens && closes) {
             let mut lines = item.lines;
             lines[axis] = match (opens, closes) {
@@ -454,10 +470,10 @@ impl Pass<'_, '_, '_> {
             });
         }
         for kid in inner {
-            let (start, end) = kid.lines[axis];
+            let (start, end) = place(kid.lines[axis]);
             let mut lines = item.lines;
-            lines[axis] = (first + start, first + end);
-            let outer = [first + start == first, first + end == last];
+            lines[axis] = (start, end);
+            let outer = [start == first, end == last];
             let side = |at: usize| match outer[at] {
                 true => base[at] + edges[at],
                 false => between,
@@ -468,11 +484,12 @@ impl Pass<'_, '_, '_> {
                 extra,
                 ..kid
             };
-            self.flatten(deeper, axis, gap, items);
+            self.flatten(deeper, axis, (gap, direction), items);
         }
     }
 
-    fn dress(&mut self, items: &[Item], counts: [Count; 2]) -> Vec<usize> {
+    fn dress(&mut self, id: NodeId, items: &[Item], counts: [Count; 2]) -> Vec<usize> {
+        let rtl = self.node(id).style.direction == Direction::Rtl;
         for item in items {
             let axes = self.follows(item.node.into());
             let mut guise = self.tree.nodes[item.node].seen(|seen| &seen.grid).clone();
@@ -493,7 +510,6 @@ impl Pass<'_, '_, '_> {
             if let Some((axis, extra)) = item.extra {
                 let calc = |handle, basis| self.tree.resolve(handle, basis);
                 let margin = guise.margin.resolve_or_zero(None, calc);
-                let rtl = guise.direction == Direction::Rtl;
                 let margin = match axis {
                     ACROSS if rtl => Rect {
                         right: margin.right + extra[0],
@@ -529,6 +545,7 @@ impl Pass<'_, '_, '_> {
     }
 
     fn share(&mut self, id: NodeId, axis: usize, columns: &[Line<f32>], along: &[Line<f32>]) {
+        let direction = self.node(id).style.direction;
         for item in self.direct(id) {
             let kid = NodeId::from(item.node);
             if !self.follows(kid)[axis] {
@@ -540,7 +557,7 @@ impl Pass<'_, '_, '_> {
                 Some(lines.iter().map(|line| line.end).reduce(f32::max)? - start)
             };
             let width = columns.get(left..right).and_then(area);
-            let edges = self.rims(kid, axis, width);
+            let edges = self.rims(kid, axis, width, direction);
             let inner = width.map(|width| (width - edges[0] - edges[1]).max(0.0));
             let shares = self.node(kid).shares.as_ref();
             let follows = shares.is_some_and(|shares| shares.follows[axis]);
@@ -566,6 +583,9 @@ impl Pass<'_, '_, '_> {
                 *width = width.max(0.0);
             }
             let node = self.node_mut(kid);
+            if axis == ACROSS && node.style.direction != direction {
+                widths.reverse();
+            }
             part(&mut node.style, axis, sizes(&widths));
             if follows {
                 match axis {
@@ -584,14 +604,14 @@ impl Pass<'_, '_, '_> {
         only: bool,
     ) -> Option<Box<Across>> {
         let items = self.flat(id, ACROSS);
-        let kids = self.dress(&items, counts);
+        let kids = self.dress(id, &items, counts);
         let found = self.probe(id, inputs, kids, false)?;
         let columns = found.info.columns;
         self.share(id, ACROSS, &columns.positions, &columns.positions);
         let mut places = found.places;
         if !only {
             let items = self.direct(id);
-            let kids = self.dress(&items, [FIXED, counts[DOWN]]);
+            let kids = self.dress(id, &items, [FIXED, counts[DOWN]]);
             let known = wide(inputs, found.output.size.width);
             let held = self.fix(id, ACROSS, &columns);
             let found = self.probe(id, known, kids, false);
@@ -705,7 +725,7 @@ impl Pass<'_, '_, '_> {
         let counts = [Count::of(&placed.columns), Count::of(&placed.rows)];
         if !self.leads(id) {
             let items = self.direct(id);
-            self.dress(&items, counts);
+            self.dress(id, &items, counts);
             return Some(compute_grid_layout(self, id, inputs));
         }
         let sizing = inputs.run_mode == RunMode::ComputeSize;
@@ -745,7 +765,7 @@ impl Pass<'_, '_, '_> {
         let mut counts = [FIXED, count];
         if down {
             let items = self.pinned(id, &across.places)?;
-            let kids = self.dress(&items, counts);
+            let kids = self.dress(id, &items, counts);
             let found = self.probe(id, inputs, kids, false)?;
             if inputs.run_mode == RunMode::ComputeSize {
                 return Some(found.output);
@@ -757,7 +777,7 @@ impl Pass<'_, '_, '_> {
             inputs.known_dimensions.height = Some(found.output.size.height);
         }
         let items = self.direct(id);
-        self.dress(&items, counts);
+        self.dress(id, &items, counts);
         Some(compute_grid_layout(self, id, inputs))
     }
 }

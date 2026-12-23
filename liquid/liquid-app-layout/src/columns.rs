@@ -138,7 +138,8 @@ pub fn even(columns: &[Column], room: f32) -> Vec<f32> {
     let open: Vec<f32> = columns.iter().map(open).collect();
     if !spread(&mut widths, extra, &open) {
         let held = widths.clone();
-        let _ = spread(&mut widths, extra, &held);
+        let equal = vec![1.0; columns.len()];
+        let _ = spread(&mut widths, extra, &held) || spread(&mut widths, extra, &equal);
     }
     widths
 }

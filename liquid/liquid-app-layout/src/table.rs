@@ -1,4 +1,5 @@
 use crate::columns::{Column, WIDEST, capped, even, shared, spanned, widest};
+use crate::flex::flows;
 use crate::tree::Pass;
 use serde_json::{Map, Value};
 use taffy::prelude::*;
@@ -197,7 +198,7 @@ impl Pass<'_, '_, '_> {
         let width = self.outer(id, length, None, edges);
         let share = match width {
             Some(_) => None,
-            None => self.outer(id, length, Some(100.0), 0.0),
+            None => self.tree.share(length),
         };
         let floor = self
             .node(id)
@@ -213,7 +214,7 @@ impl Pass<'_, '_, '_> {
             least,
             most: width.unwrap_or(most).max(least),
             width,
-            share: share.map(|share| share / 100.0),
+            share,
             tall: 0.0,
             rise: 0.0,
             plain: 0.0,
@@ -263,10 +264,13 @@ impl Pass<'_, '_, '_> {
         let wanted = ends.max().unwrap_or(0).min(MAX_COLUMNS);
         let many = built.columns.len().max(wanted);
         built.columns.resize(many, Column::default());
+        let sections: Vec<usize> = built.rows.iter().map(|row| row.section).collect();
         for cell in &mut built.cells {
+            let group = sections[cell.row..].iter();
+            let left = group.take_while(|section| **section == sections[cell.row]);
             cell.place.column = cell.place.column.min(many.saturating_sub(1));
             cell.place.columns = cell.place.columns.min(many - cell.place.column);
-            cell.place.rows = cell.place.rows.min(built.rows.len() - cell.row);
+            cell.place.rows = cell.place.rows.min(left.count());
         }
         built
     }
@@ -358,7 +362,8 @@ impl Pass<'_, '_, '_> {
         }
         for cell in &mut built.cells {
             if cell.place.align == Align::Baseline {
-                cell.tall += built.rows[cell.row].rise - cell.rise;
+                let down = built.rows[cell.row].rise - cell.rise;
+                cell.tall = cell.tall.max(cell.plain + down);
             }
         }
         for cell in built.cells.iter().filter(|cell| cell.place.rows == 1) {
@@ -376,7 +381,14 @@ impl Pass<'_, '_, '_> {
         }
     }
 
-    fn captions(&mut self, built: &Built, width: f32, low: bool, from: f32, place: bool) -> f32 {
+    fn captions(
+        &mut self,
+        built: &Built,
+        width: f32,
+        low: bool,
+        from: f32,
+        mut loose: Option<&mut OofCandidates>,
+    ) -> f32 {
         let mut top = from;
         for (id, _) in built.captions.iter().filter(|(_, at)| *at == low) {
             let calc = |handle, basis| self.tree.resolve(handle, basis);
@@ -391,13 +403,15 @@ impl Pass<'_, '_, '_> {
                 height: None,
             };
             let mode = (RunMode::PerformLayout, SizingMode::InherentSize);
-            let output = self.ask(*id, known, AvailableSpace::Definite(wide), mode, true);
-            if place {
+            let mut output = self.ask(*id, known, AvailableSpace::Definite(wide), mode, true);
+            if let Some(loose) = loose.as_deref_mut() {
                 let at = Point {
                     x: margin.left,
                     y: top + margin.top,
                 };
                 self.put(*id, at, &output, Some(width));
+                output.oof_candidates.translate(at);
+                loose.append(&mut output.oof_candidates);
             }
             top += output.size.height + margin.vertical_axis_sum();
         }
@@ -420,8 +434,8 @@ impl Pass<'_, '_, '_> {
         let (border, padding) = self.edges(id, Some(size.width));
         let inside = self.node(id).children.iter();
         let inside = inside.map(|child| self.node((*child).into()));
-        let flows = inside.filter(|child| child.style.position != Position::Absolute);
-        let ends = flows.map(|child| {
+        let inside = inside.filter(|child| flows(&child.style));
+        let ends = inside.map(|child| {
             let laid = &child.layout;
             laid.location.y + laid.size.height + laid.margin.bottom
         });
@@ -588,8 +602,8 @@ impl Pass<'_, '_, '_> {
             }
         };
         self.heights(&mut built, &widths, gap);
-        let head = self.captions(&built, width, false, 0.0, false);
-        let foot = self.captions(&built, width, true, 0.0, false);
+        let head = self.captions(&built, width, false, 0.0, None);
+        let foot = self.captions(&built, width, true, 0.0, None);
         let many = built.rows.len();
         let around = edges.vertical_axis_sum()
             + if many == 0 {
@@ -637,9 +651,10 @@ impl Pass<'_, '_, '_> {
         output.baselines = Baselines::from_first(first);
         self.node_mut(id).inset = [head, foot];
         if inputs.run_mode == RunMode::PerformLayout {
-            output.oof_candidates = self.settled(&built, from, &widths, gap);
-            self.captions(&built, width, false, 0.0, true);
-            self.captions(&built, width, true, head + tall, true);
+            let mut loose = self.settled(&built, from, &widths, gap);
+            self.captions(&built, width, false, 0.0, Some(&mut loose));
+            self.captions(&built, width, true, head + tall, Some(&mut loose));
+            output.oof_candidates = loose;
         }
         output
     }

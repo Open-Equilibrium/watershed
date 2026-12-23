@@ -277,3 +277,55 @@ tfoot th { z-index: 3; }
 .page { padding: 5px; font: 10px Ahem; color: transparent; } table { border-collapse: collapse; margin-bottom: 6px; } td, th { padding: 6px; border: 3px solid #369; background: #fc6; } .a { position: relative; } .b { position: sticky; top: 0; box-shadow: inset 0 -2px 0 red; } .c { opacity: 0.5; } .d { position: relative; z-index: 1; background: linear-gradient(red, blue); border-width: 5px; } .e { overflow: hidden; border-radius: 6px; }
 ---
 <div className="page"><table><thead><tr><th className="b">X</th><th className="a">X</th><th>X</th></tr></thead><tbody><tr><td className="c">X</td><td>X</td><td className="d">X</td></tr><tr><td>X</td><td className="e">X</td><td>X</td></tr></tbody></table></div>
+
+=== zero-columns
+table { table-layout: fixed; width: 300px; border-spacing: 0; }
+td { padding: 0; }
+.none { width: 0; }
+.wide { width: 60px; }
+---
+<div className="page">
+  <table><tbody><tr><td className="none">x</td><td className="none">x</td><td className="none">x</td></tr></tbody></table>
+  <table><tbody><tr><td className="none">x</td><td className="wide">x</td><td className="none">x</td></tr></tbody></table>
+  <table><tbody><tr><td className="none" colSpan={2}>x</td><td className="none">x</td></tr></tbody></table>
+</div>
+
+=== mixed-widths widths=400,120
+table { width: 100%; border-spacing: 0; }
+.even { table-layout: fixed; }
+.auto { width: auto; }
+td { padding: 0; }
+.mixed { width: calc(50% + 10px); }
+.less { width: calc(30% - 5px); }
+.high { width: max(20%, 50px); }
+---
+<div className="page">
+  <table><tbody><tr><td className="mixed">x</td><td>xx</td></tr></tbody></table>
+  <table className="even"><tbody><tr><td className="mixed">x</td><td>xx</td></tr></tbody></table>
+  <table><tbody><tr><td className="less">x</td><td>xx</td><td className="high">x</td></tr></tbody></table>
+  <table className="auto"><tbody><tr><td className="less">x</td><td>xx</td><td className="high">x</td></tr></tbody></table>
+</div>
+
+=== spans-end-with-their-group
+table { border-spacing: 2px; }
+.tall { height: 90px; }
+---
+<div className="page"><table><thead><tr><th rowSpan={3}>x</th><th>x</th></tr></thead><tbody><tr><td className="tall" rowSpan={5}>x</td><td>x</td></tr><tr><td>x</td></tr></tbody><tbody><tr><td>x</td><td>x</td></tr><tr><td rowSpan={0}>x</td><td>x</td></tr><tr><td>x</td></tr></tbody></table></div>
+
+=== placed-in-a-caption
+.page { position: relative; width: 300px; height: 150px; }
+table { margin: 20px; }
+.low { caption-side: bottom; }
+.pin { position: absolute; right: 5px; bottom: 5px; width: 20px; height: 10px; }
+.here { position: absolute; width: 8px; height: 8px; }
+---
+<div className="page"><table><caption>xx<i className="pin"></i><i className="here"></i></caption><tbody><tr><td>xxxx</td></tr></tbody></table><table><caption className="low">xx<i className="here"></i></caption><tbody><tr><td>xxxx</td></tr></tbody></table></div>
+
+=== baseline-in-a-held-height
+td { padding: 0; vertical-align: baseline; }
+.held { height: 50px; }
+.down { padding-top: 10px; }
+.big { font-size: 30px; }
+.tiny { height: 12px; }
+---
+<div className="page"><table><tbody><tr><td className="held">x</td><td className="down">x</td><td className="big">x</td></tr><tr><td className="tiny">x</td><td className="down">x</td></tr></tbody></table></div>
