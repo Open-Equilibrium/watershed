@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../controls.dart';
+import '../pasted_keys/key_pastes.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'key_pastes.dart';
 
 typedef BrowserStyleEdit = void Function(String property, String value);
 

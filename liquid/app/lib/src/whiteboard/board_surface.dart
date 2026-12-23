@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import '../after_build.dart';
 import '../editing/line_field.dart' show textFieldFocused;
 import '../rust/api/drawing.dart';
+import '../shortcuts/paste_keys.dart';
 import '../theme/theme.dart';
 import 'board.dart';
 import 'board_binding.dart';
@@ -16,7 +17,6 @@ import 'board_controller.dart';
 import 'board_painter.dart';
 import 'ink_geometry.dart';
 import 'shape_snap.dart';
-import '../workspace/paste.dart';
 
 part 'board_ink.dart';
 part 'board_erase.dart';

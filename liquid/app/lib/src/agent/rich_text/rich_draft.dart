@@ -3,8 +3,8 @@ import 'dart:math';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../editing/edited_span.dart';
 import '../../editing/lines.dart';
-import '../citation_text.dart';
 import 'code_fences.dart';
 import 'inline_markdown.dart';
 import 'inline_runs.dart';

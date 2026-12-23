@@ -4,9 +4,9 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../owned_subtree.dart';
-import '../workspace/page_icon.dart';
+import '../pasted_keys/key_pastes.dart';
 import '../session/agents_state.dart';
-import 'key_pastes.dart';
+import '../workspace/page_icon.dart';
 
 Future<void> showRenameAgent(
   BuildContext context,

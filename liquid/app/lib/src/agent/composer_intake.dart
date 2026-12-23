@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../session/session_state.dart';
+import '../shortcuts/paste_keys.dart';
 import '../theme/icons.dart';
 import '../workspace/media_block.dart';
 import '../workspace/paste.dart';

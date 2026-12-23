@@ -3,9 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/draft_rows.dart';
+import 'package:liquid/src/pasted_keys/pasted_keys.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/thread.dart';
-import 'package:liquid/src/session/pasted_keys.dart';
 import 'package:liquid/src/session/prompt_stash.dart';
 import 'package:liquid/src/session/session_state.dart';
 

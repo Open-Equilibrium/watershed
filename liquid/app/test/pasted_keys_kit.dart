@@ -1,7 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/session/pasted_keys.dart';
+import 'package:liquid/src/pasted_keys/pasted_keys.dart';
 import 'package:liquid/src/workspace/paste.dart';
 
 import 'chat_kit.dart';

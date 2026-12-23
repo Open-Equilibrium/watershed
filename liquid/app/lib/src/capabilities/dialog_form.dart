@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../pasted_keys/key_pastes.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import '../agent/key_pastes.dart';
 
 class const DialogLabel(final String text, {super.key})
     extends StatelessWidget {

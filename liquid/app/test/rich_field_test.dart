@@ -4,14 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/citation_text.dart';
-import 'package:liquid/src/agent/key_pastes.dart';
+import 'package:liquid/src/agent/prompt_formatter.dart';
 import 'package:liquid/src/agent/rich_text/markdown_lines.dart';
 import 'package:liquid/src/agent/rich_text/rich_field.dart';
 import 'package:liquid/src/editing/line_field.dart';
 import 'package:liquid/src/editing/line_history.dart';
 import 'package:liquid/src/editing/lines.dart';
+import 'package:liquid/src/pasted_keys/pasted_keys.dart';
 import 'package:liquid/src/session/assistant_citation.dart';
-import 'package:liquid/src/session/pasted_keys.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/paste.dart';
 

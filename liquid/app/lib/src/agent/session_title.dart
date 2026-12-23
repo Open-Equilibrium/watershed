@@ -3,9 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../listening.dart';
-import '../text.dart';
+import '../pasted_keys/key_pastes.dart';
 import '../session/session_state.dart';
-import 'key_pastes.dart';
+import '../text.dart';
 
 class const SessionTitle({
   super.key,

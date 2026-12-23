@@ -3,15 +3,15 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../session/pasted_keys.dart';
+import '../editing/edited_span.dart';
+import '../shortcuts/paste_keys.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import '../workspace/paste.dart' show isPlainPaste;
-import 'citation_text.dart';
+import 'pasted_keys.dart';
 
 const _shortestKey = 32;
 
-class PromptFormatter({
+class KeyFormatter({
   required final ValueChanged<List<PastedKey>> onKeys,
   required final bool Function(String value) fillSecret,
 }) extends TextInputFormatter {
@@ -111,7 +111,7 @@ class PromptFormatter({
     final entered = range.textInside(newValue.text);
     final kept = withoutKeys(entered);
     if (kept == null) return oldValue;
-    return withWholeTokens(
+    return settled(
       oldValue,
       kept == entered
           ? newValue
@@ -121,6 +121,9 @@ class PromptFormatter({
             ),
     );
   }
+
+  TextEditingValue settled(TextEditingValue before, TextEditingValue next) =>
+      next;
 
   static TextRange _entered(TextEditingValue before, TextEditingValue next) {
     final range = insertedRange(before, next);
@@ -135,7 +138,7 @@ class PromptFormatter({
   }
 }
 
-class _Restores<T extends Intent>(final PromptFormatter formatter)
+class _Restores<T extends Intent>(final KeyFormatter formatter)
     extends Action<T> {
   @override
   Object? invoke(T intent) {
@@ -151,7 +154,7 @@ class _Restores<T extends Intent>(final PromptFormatter formatter)
 
 class const KeyPastes({
   super.key,
-  required final PromptFormatter keys,
+  required final KeyFormatter keys,
   required final Widget child,
 }) extends StatelessWidget {
   @override
@@ -170,14 +173,14 @@ const keyLeftOut =
 class const WithoutKeys({
   super.key,
   final VoidCallback? onLeftOut,
-  required final Widget Function(PromptFormatter keys) builder,
+  required final Widget Function(KeyFormatter keys) builder,
 }) extends StatefulWidget {
   @override
   State<WithoutKeys> createState() => _WithoutKeysState();
 }
 
 class _WithoutKeysState() extends State<WithoutKeys> {
-  late final _keys = PromptFormatter(
+  late final _keys = KeyFormatter(
     onKeys: (_) => switch (widget.onLeftOut) {
       final told? => told(),
       null => setState(() => _leftOut = true),

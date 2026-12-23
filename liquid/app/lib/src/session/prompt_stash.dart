@@ -3,12 +3,12 @@ import 'dart:typed_data' show BytesBuilder;
 
 import 'package:flutter/foundation.dart';
 
+import '../pasted_keys/pasted_keys.dart';
 import '../random_hex.dart';
 import '../rust/api/private_text.dart';
 import '../rust/api/session.dart';
 import 'assistant_citation.dart';
 import 'draft_context.dart';
-import 'pasted_keys.dart';
 
 typedef StashedFile = ({String name, bool image, Uint8List bytes});
 

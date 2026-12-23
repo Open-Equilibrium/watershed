@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../controls.dart';
 import '../format.dart';
-import '../session/pasted_keys.dart';
+import '../pasted_keys/pasted_keys.dart';
 import '../session/projects.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';

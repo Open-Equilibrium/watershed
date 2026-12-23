@@ -5,8 +5,8 @@ import 'package:flutter/services.dart';
 
 import '../controls.dart';
 import '../owned_subtree.dart';
+import '../pasted_keys/key_pastes.dart';
 import '../session/assistant_citation.dart';
-import 'key_pastes.dart';
 
 void askCitationComment(
   BuildContext context,

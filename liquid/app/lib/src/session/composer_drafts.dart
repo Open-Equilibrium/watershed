@@ -2,10 +2,10 @@ import 'package:flutter/widgets.dart';
 
 import '../agent/composer_attachments.dart';
 import '../editing/line_history.dart';
+import '../pasted_keys/pasted_keys.dart';
 import '../rust/api/session.dart';
 import '../text.dart';
 import 'assistant_citation.dart';
-import 'pasted_keys.dart';
 import 'send_intent.dart';
 
 const _historiesKept = 20;

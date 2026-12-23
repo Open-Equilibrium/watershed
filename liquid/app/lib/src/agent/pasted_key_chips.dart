@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../after_build.dart';
 import '../controls.dart';
 import '../menu.dart';
-import '../session/pasted_keys.dart';
+import '../pasted_keys/pasted_keys.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
