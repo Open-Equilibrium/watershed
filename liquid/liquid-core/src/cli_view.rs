@@ -15,7 +15,7 @@ use crate::{
     Workspace,
 };
 
-fn column_named<'a>(plan: &'a Plan, name: &str) -> Result<&'a JoinedColumn, Failure> {
+pub(crate) fn column_named<'a>(plan: &'a Plan, name: &str) -> Result<&'a JoinedColumn, Failure> {
     let columns = &plan.shown.columns;
     let found = columns
         .iter()
@@ -40,7 +40,7 @@ fn column_named<'a>(plan: &'a Plan, name: &str) -> Result<&'a JoinedColumn, Fail
     Ok(found)
 }
 
-fn wanted(plan: &Plan, pair: &str) -> Result<Filter, Failure> {
+pub(crate) fn wanted(plan: &Plan, pair: &str) -> Result<Filter, Failure> {
     let (name, value) = pair
         .split_once('=')
         .ok_or_else(|| usage(format!("{pair} is not =-separated")))?;
@@ -117,7 +117,7 @@ fn row_listed(plan: &Plan, member: &Source, group: Option<&FieldId>, row: &Joine
 }
 
 impl<S: Store> Workspace<S> {
-    fn view_named(&mut self, call: &Call) -> Result<(PageId, ViewId), Failure> {
+    pub(crate) fn view_named(&mut self, call: &Call) -> Result<(PageId, ViewId), Failure> {
         let given = call.required("view")?;
         let view = ViewId::parse(given).ok_or_else(|| missing("View"))?;
         for (_, page) in self.readable_pages(call, |_| true)? {

@@ -26,7 +26,9 @@ mod capability_tools;
 mod capability_transfer;
 mod chart;
 mod cli;
+mod cli_field;
 mod cli_page;
+mod cli_shape;
 mod cli_table;
 mod cli_view;
 mod clock;
@@ -92,6 +94,7 @@ mod start;
 mod step_condition;
 mod store;
 mod tab;
+mod table_new;
 mod template;
 mod template_automation;
 mod template_file;
@@ -107,6 +110,7 @@ mod workspace_commit;
 pub use agent::{LIQUID_AI, OTHER_AGENTS, sensitive_kind};
 pub use agent_grant::{AgentGrant, GrantState, MAX_AGENT_GRANTS};
 pub use liquid_template::TemplateEntry;
+pub use table_new::NewField;
 pub use template_automation::{Missing, Stays};
 pub use template_preview::{
     PreviewTable, PreviewView, TemplateChoice, TemplateChoices, TemplatePreview,

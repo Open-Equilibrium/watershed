@@ -1,3 +1,4 @@
+#![recursion_limit = "256"]
 #![allow(clippy::unwrap_used)]
 
 use liquid_bridge::harness::{AGENT_HOST, Host};
@@ -255,6 +256,26 @@ fn command_payloads_and_import_boundaries() -> std::io::Result<()> {
         "table read": ["T", {"table":"T"}],
         "table rows": ["T --where x=1 --sort y:desc --limit 3 --cursor c",
             {"table":"T","where":["x=1"],"sort":["y:desc"],"limit":3,"cursor":"c"}],
+        "table new": ["P Tasks", {"page":"P","name":"Tasks","text":"stdin"}],
+        "field add": ["T State --kind select --option Open --option Done --several",
+            {"table":"T","name":"State","kind":"select","option":["Open","Done"],"to":null,
+             "formula":null,"prefix":null,"several":true}],
+        "field set": ["T State --holds one",
+            {"table":"T","field":"State","name":null,"kind":null,"holds":"one","formula":null}],
+        "field rm": ["T State", {"table":"T","field":"State"}],
+        "option add": ["T State Won", {"table":"T","field":"State","name":"Won"}],
+        "option set": ["T State Won Gone",
+            {"table":"T","field":"State","option":"Won","name":"Gone"}],
+        "option rm": ["T State Won", {"table":"T","field":"State","option":"Won"}],
+        "view new": ["P T --layout board --group State",
+            {"page":"P","table":"T","name":null,"layout":"board","group":"State","date":null,
+             "where":[],"sort":[]}],
+        "view tab": ["V Mine --where x=1 --sort y",
+            {"view":"V","name":"Mine","layout":null,"group":null,"date":null,"where":["x=1"],
+             "sort":["y"]}],
+        "view set": ["V --tab Mine --clear where",
+            {"view":"V","tab":"Mine","name":null,"layout":null,"group":null,"date":null,
+             "where":[],"sort":[],"clear":["where"]}],
         "view rows": ["V --tab Board --where x=1 --sort y:desc --limit 3 --cursor c",
             {"view":"V","tab":"Board","where":["x=1"],"sort":["y:desc"],"limit":3,"cursor":"c"}],
         "row add": ["T --set x=1 --set y=2", {"table":"T","set":["x=1","y=2"]}],

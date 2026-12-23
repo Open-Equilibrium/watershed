@@ -12,7 +12,7 @@ use crate::row_page::id_of;
 use crate::store::Store;
 use crate::{
     BlockId, Cell, Created, Document, Error, FieldId, FieldKind, LinkedRow, Mutation, PageId,
-    Place, Row, RowId, TableEntry, ValueChange, Workspace, values,
+    Place, Row, RowId, TabSetup, TableEntry, ValueChange, Workspace, values,
 };
 
 fn listed(text: &str) -> Option<Vec<String>> {
@@ -81,7 +81,23 @@ fn row_json(table: &BlockId, database: &Database, row: &Row, hidden: &[FieldId])
     listed
 }
 
-fn field_named<'a>(database: &'a Database, name: &str) -> Result<&'a Field, Failure> {
+fn shape_json(database: &Database, setup: &TabSetup) -> Value {
+    let named = |field: &FieldId| database.field(field).ok().map(|field| field.name.as_str());
+    let sorts = setup.sorts.iter().filter_map(|sort| {
+        let order = if sort.descending { "desc" } else { "asc" };
+        named(&sort.field).map(|name| format!("{name}:{order}"))
+    });
+    json!({
+        "name": setup.name,
+        "layout": setup.layout.key(),
+        "group": setup.group.as_ref().and_then(named),
+        "date": setup.date.as_ref().and_then(named),
+        "sort": sorts.collect::<Vec<_>>(),
+        "filters": setup.filters.len(),
+    })
+}
+
+pub(crate) fn field_named<'a>(database: &'a Database, name: &str) -> Result<&'a Field, Failure> {
     database
         .fields
         .iter()
@@ -89,7 +105,7 @@ fn field_named<'a>(database: &'a Database, name: &str) -> Result<&'a Field, Fail
         .ok_or_else(|| Failure::new("not_found", format!("No field named {name}.")))
 }
 
-fn readable_field<'a>(
+pub(crate) fn readable_field<'a>(
     database: &'a Database,
     hidden: &[FieldId],
     name: &str,
@@ -291,7 +307,7 @@ impl<S: Store> Workspace<S> {
         pick(given, "Table", found)
     }
 
-    fn table_named(&mut self, call: &Call) -> Result<(BlockId, Database), Failure> {
+    pub(crate) fn table_named(&mut self, call: &Call) -> Result<(BlockId, Database), Failure> {
         let table = self.table_id(call)?;
         let database = self.database(&table)?.ok_or_else(|| missing("Table"))?;
         Ok((table, database))
@@ -354,7 +370,7 @@ impl<S: Store> Workspace<S> {
                 let tabs: Vec<Value> = view
                     .tabs
                     .iter()
-                    .map(|tab| json!({"name": tab.setup.name, "layout": tab.setup.layout.key()}))
+                    .map(|tab| shape_json(&database, &tab.setup))
                     .collect();
                 let mut listed = json!({
                     "id": view.id.to_string(),
@@ -379,6 +395,18 @@ impl<S: Store> Workspace<S> {
         }))
     }
 
+    pub(crate) fn table_filter(
+        &mut self,
+        call: &Call,
+        (database, hidden): (&Database, &[FieldId]),
+        name: &str,
+        text: &str,
+    ) -> Result<Filter, Failure> {
+        let field = any_of(readable_field(database, hidden, name)?);
+        let matches = Match::of(self.given_cell(call, &field, text)?);
+        fitting(database, &field, matches, text)
+    }
+
     pub(crate) fn rows_listed(&mut self, call: &Call) -> Answer {
         let (table, database) = self.table_named(call)?;
         let holds = format!("A page holds at most {ROWS_MAX} rows.");
@@ -395,9 +423,7 @@ impl<S: Store> Workspace<S> {
         let mut filters = Vec::new();
         for pair in call.strings("where")? {
             let (name, text) = split(pair)?;
-            let field = any_of(readable_field(&database, &hidden, name)?);
-            let matches = Match::of(self.given_cell(call, &field, text)?);
-            filters.push(fitting(&database, &field, matches, text)?);
+            filters.push(self.table_filter(call, (&database, &hidden), name, text)?);
         }
         let mut sorts = Vec::new();
         for spec in call.strings("sort")? {

@@ -232,6 +232,14 @@ impl<S: Store> Workspace<S> {
         Ok(())
     }
 
+    pub(crate) fn losses(&mut self, changes: &[Mutation]) -> Result<Vec<FieldLoss>, Error> {
+        let mut told = Told::default();
+        for change in changes {
+            self.field_loss(change, &Made::new(), &mut told)?;
+        }
+        Ok(told.fields)
+    }
+
     pub fn proposed_loss(&mut self, proposal: &Proposal) -> Result<Option<Loss>, Error> {
         let steps = &proposal.steps;
         let Some(last) = steps.iter().rposition(|step| may_lose(&step.mutation)) else {

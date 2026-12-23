@@ -901,7 +901,7 @@ pub(crate) fn set_format(
 
 const SHOWN_KEPT: usize = 3;
 
-fn convertible(kind: FieldKind) -> bool {
+pub(crate) fn convertible(kind: FieldKind) -> bool {
     matches!(
         kind,
         FieldKind::Text

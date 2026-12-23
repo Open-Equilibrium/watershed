@@ -65,6 +65,7 @@ pub(crate) fn scope_of(mutation: &Mutation) -> Option<Scope> {
         | Mutation::RenameDatabase { block: table, .. }
         | Mutation::SetTableIcon { block: table, .. }
         | Mutation::AddField { block: table, .. }
+        | Mutation::AddFields { block: table, .. }
         | Mutation::AddIdField { block: table, .. }
         | Mutation::SetPrefix { block: table, .. }
         | Mutation::RenameField { block: table, .. }
@@ -190,7 +191,7 @@ impl<S: Store> Workspace<S> {
             .iter()
             .filter(|field| matches!(field.kind, FieldKind::Formula | FieldKind::Link))
         {
-            for scope in self.reads(Root::Field(table.clone(), field.id.clone()))? {
+            for scope in self.reads(vec![Root::Field(table.clone(), field.id.clone())])? {
                 if matches!(&scope, Scope::Table(known) if readable.contains(known)) {
                     continue;
                 }
@@ -215,7 +216,7 @@ impl<S: Store> Workspace<S> {
         let mut hidden = Vec::new();
         for formula in self.value_formulas(page, block)? {
             let context = Context::Line(page.clone(), block.clone());
-            for scope in self.reads(Root::Formula(context, formula.clone()))? {
+            for scope in self.reads(vec![Root::Formula(context, formula.clone())])? {
                 if !self.permission_allows(permission, &scope)?.read {
                     hidden.push(formula);
                     break;
@@ -247,6 +248,17 @@ impl<S: Store> Workspace<S> {
             Mutation::SetFieldFormula { block, formula, .. } => {
                 Root::Formula(Context::Row(block.clone()), formula.clone())
             }
+            Mutation::AddTableBlock { fields, .. } => {
+                let targets = fields.iter().filter_map(|field| field.table.clone());
+                return self.reads(targets.map(Root::Table).collect());
+            }
+            Mutation::AddFields { block, fields } => {
+                let targets = fields.iter().filter_map(|field| field.table.clone());
+                let formulas = fields.iter().filter_map(|field| field.formula.clone());
+                let row = |formula| Root::Formula(Context::Row(block.clone()), formula);
+                let roots = targets.map(Root::Table).chain(formulas.map(row));
+                return self.reads(roots.collect());
+            }
             Mutation::AddLine {
                 page, block, line, ..
             }
@@ -272,18 +284,18 @@ impl<S: Store> Workspace<S> {
                 let mut found = Vec::new();
                 for condition in setup.filters() {
                     let field = condition.field.clone();
-                    found.extend(self.reads(Root::Field(trigger.table().clone(), field))?);
+                    found.extend(self.reads(vec![Root::Field(trigger.table().clone(), field)])?);
                 }
                 return Ok(found);
             }
             _ => return Ok(Vec::new()),
         };
-        self.reads(root)
+        self.reads(vec![root])
     }
 
-    fn reads(&mut self, root: Root) -> Result<Vec<Scope>, Error> {
+    fn reads(&mut self, pending: Vec<Root>) -> Result<Vec<Scope>, Error> {
         let mut walk = Walk {
-            pending: vec![root],
+            pending,
             ..Walk::default()
         };
         while let Some(root) = walk.pending.pop() {

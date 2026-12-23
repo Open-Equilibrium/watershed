@@ -51,6 +51,21 @@ commands! {
     "table read" => " <table>", ["table"], [], [];
     "table rows" => " <table> [--where field=value] [--sort field[:desc]] [--limit n] [--cursor c]",
         ["table"], ["where", "sort", "limit", "cursor"], [];
+    "table new" => " <page> <name>", ["page", "name"], [], [];
+    "field add" => " <table> <name> [--kind kind] [--option name]... [--several] [--to table] [--formula text] [--prefix prefix]",
+        ["table", "name"], ["kind", "option", "to", "formula", "prefix"], ["several"];
+    "field set" => " <table> <field> --name name | --kind kind | --holds one|several | --formula text",
+        ["table", "field"], ["name", "kind", "holds", "formula"], [];
+    "field rm" => " <table> <field>", ["table", "field"], [], [];
+    "option add" => " <table> <field> <name>", ["table", "field", "name"], [], [];
+    "option set" => " <table> <field> <option> <name>", ["table", "field", "option", "name"], [], [];
+    "option rm" => " <table> <field> <option>", ["table", "field", "option"], [], [];
+    "view new" => " <page> <table> [--name name] [--layout table|board|calendar] [--group field] [--date field] [--where field=value]... [--sort field[:desc]]...",
+        ["page", "table"], ["name", "layout", "group", "date", "where", "sort"], [];
+    "view tab" => " <view> <name> [--layout table|board|calendar] [--group field] [--date field] [--where field=value]... [--sort field[:desc]]...",
+        ["view", "name"], ["layout", "group", "date", "where", "sort"], [];
+    "view set" => " <view> [--tab name] [--name name] [--layout table|board|calendar] [--group field] [--date field] [--where field=value]... [--sort field[:desc]]... [--clear group|date|where|sort]...",
+        ["view"], ["tab", "name", "layout", "group", "date", "where", "sort", "clear"], [];
     "view rows" => " <view> [--tab name] [--where column=value] [--sort column[:desc]] [--limit n] [--cursor c]",
         ["view"], ["tab", "where", "sort", "limit", "cursor"], [];
     "row add" => " <table> [--set field=value]...", ["table"], ["set"], [];
@@ -114,6 +129,10 @@ A select or link field holds one value or several; table read tells which (\"sev
 --where Labels=Export finds the rows that have the value, also among others; a list finds those with any of its values.
 table read <table> returns its fields (name, kind, the prefix of an id, the option names of a select, the table a link leads to, and the formula text where there is one) and the Views that show it.
 A View can show the rows of several Tables. view rows <view> reads them as its tab does, also for a View of one Table: each row names its table and its cells by column. Change a row with row set in its own table. incomplete is true when the View has Tables you may not read: their rows, counts and names are left out.
+table new makes a Table at the end of a Page. Its fields come as JSON on stdin: [{\"name\": \"Task\"}, {\"name\": \"State\", \"kind\": \"select\", \"options\": [\"Open\", \"Done\"]}, {\"name\": \"Customer\", \"kind\": \"link\", \"table\": \"Customers\"}, {\"name\": \"ID\", \"kind\": \"id\", \"prefix\": \"APP\"}]. The first field is the row's title and holds text; \"several\": true lets a select or link hold several values.
+field add adds one field: --kind text (the default), number, select, date, checkbox, link (with --to), formula (with --formula) or id (with --prefix). A formula names fields as {Price} * {Count} and those of linked rows as a list: SUM({Customer}.{Rate}).
+field set changes one thing at a time. A change that would lose or alter values now, and every field rm and option rm, waits for the person.
+A View shows a Table as a table, a board (needs --group) or a calendar (needs --date). view new adds one to the end of a Page, view tab adds a tab to a View, view set changes a tab; what you leave out stays. --where and --sort replace those the tab has: --where State=Open, --where State!=Done, --where Due= for an empty one. table read shows each tab's layout, group, date and sort.
 ";
 
 const WORKFLOW: &str = "\
@@ -154,7 +173,7 @@ pub fn usage_line() -> String {
 
 fn topic_of(name: &str) -> &'static str {
     match name.split(' ').next() {
-        Some("table" | "tables" | "row" | "view") => "tables",
+        Some("table" | "tables" | "field" | "option" | "row" | "view") => "tables",
         Some("app" | "apps") => "apps",
         _ => "workspace",
     }

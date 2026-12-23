@@ -412,6 +412,28 @@ impl<S: Store> Workspace<S> {
         tab: &TabId,
         filters: &[Filter],
     ) -> Result<Written, Error> {
+        let filters = self.numbered_filters(page, view, filters)?;
+        self.write_tab(page, view, tab, |setup| setup.filters = filters)
+    }
+
+    pub(crate) fn write_set_tab(
+        &mut self,
+        page: &PageId,
+        view: &ViewId,
+        tab: &TabId,
+        setup: &TabSetup,
+    ) -> Result<Written, Error> {
+        let mut setup = setup.clone();
+        setup.filters = self.numbered_filters(page, view, &setup.filters)?;
+        self.write_tab(page, view, tab, |shown| *shown = setup)
+    }
+
+    fn numbered_filters(
+        &mut self,
+        page: &PageId,
+        view: &ViewId,
+        filters: &[Filter],
+    ) -> Result<Vec<Filter>, Error> {
         let table = table_of(self.page(page)?.1, view)?;
         let database = match self.joined_in(page, view)? {
             Some(_) => self.view_database(page, view, &table)?,
@@ -419,7 +441,7 @@ impl<S: Store> Workspace<S> {
         };
         let mut filters = filters.to_vec();
         database_query::numbered(&database, &mut filters)?;
-        self.write_tab(page, view, tab, |setup| setup.filters = filters)
+        Ok(filters)
     }
 
     pub(crate) fn write_tabs(

@@ -120,7 +120,7 @@ fn parse(words: &[String], thread: String) -> Result<(Request, Vec<&str>), Failu
                 args["text"] = text_input(last)?.into();
                 continue;
             }
-            "set" | "add" | "remove" | "where" | "sort" => json!(all),
+            "set" | "add" | "remove" | "where" | "sort" | "option" | "clear" => json!(all),
             "limit" => json!(
                 last.map(str::parse::<u64>)
                     .transpose()
@@ -133,7 +133,7 @@ fn parse(words: &[String], thread: String) -> Result<(Request, Vec<&str>), Failu
             _ => json!(last),
         };
     }
-    if matches!(command.name, "code set" | "page edit") {
+    if matches!(command.name, "code set" | "page edit" | "table new") {
         args["text"] = text_input(None)?.into();
     }
     let request = Request {

@@ -354,6 +354,12 @@ pub enum Mutation {
         tab: TabId,
         layout: Layout,
     },
+    SetTab {
+        page: PageId,
+        view: ViewId,
+        tab: TabId,
+        setup: Box<TabSetup>,
+    },
     SetTabGroup {
         page: PageId,
         view: ViewId,
@@ -678,6 +684,11 @@ pub enum Mutation {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         id: Option<ViewId>,
     },
+    AddTableBlock {
+        page: PageId,
+        name: String,
+        fields: Vec<crate::NewField>,
+    },
     CreateTable {
         area: AreaId,
         name: String,
@@ -777,6 +788,10 @@ pub enum Mutation {
     SetTableIcon {
         block: BlockId,
         icon: String,
+    },
+    AddFields {
+        block: BlockId,
+        fields: Vec<crate::NewField>,
     },
     AddField {
         block: BlockId,
@@ -1142,6 +1157,7 @@ impl Mutation {
             | Self::AddTab { page, .. }
             | Self::RenameTab { page, .. }
             | Self::SetTabLayout { page, .. }
+            | Self::SetTab { page, .. }
             | Self::SetTabGroup { page, .. }
             | Self::SetTabGroupUnit { page, .. }
             | Self::SetTabWeek { page, .. }
@@ -1181,6 +1197,7 @@ impl Mutation {
             | Self::SetDrawingStyle { page, .. }
             | Self::EditDrawing { page, .. }
             | Self::AddDatabaseBlock { page, .. }
+            | Self::AddTableBlock { page, .. }
             | Self::DuplicateTable { page, .. }
             | Self::AddTableView { page, .. }
             | Self::RenameView { page, .. }

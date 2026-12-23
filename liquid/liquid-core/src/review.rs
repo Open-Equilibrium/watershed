@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use automerge::{AutoCommit, ChangeHash, ROOT, ReadDoc};
 
-use crate::model::{self, BLOCKS, DELETED, PAGES, TEXT};
+use crate::model::{self, BLOCK, BLOCKS, DELETED, PAGES, TABLE, TEXT, VIEWS};
 use crate::revision::Known;
 use crate::revision_changes::{object, paths};
 
@@ -52,6 +52,7 @@ pub struct CodeReview {
 enum Touch {
     Page(PageId),
     Block(BlockId),
+    View(String),
     Row(BlockId, RowId),
     Deleted(BlockId, RowId),
     Cell(BlockId, RowId, FieldId),
@@ -64,6 +65,7 @@ impl Touch {
             (Document::App(block), _) => Some(Self::Block(block.clone())),
             (Document::Area(_), [PAGES, page]) => Some(Self::Page(PageId::stored(page))),
             (Document::Page(_), [BLOCKS, block, ..]) => Some(Self::Block(BlockId::stored(block))),
+            (Document::Page(_), [VIEWS, view, ..]) => Some(Self::View((*view).to_owned())),
             (Document::Table(_), [BLOCKS, table, ROWS, row, rest @ ..]) => {
                 let (table, row) = (BlockId::stored(table), RowId::stored(row));
                 match rest {
@@ -343,6 +345,18 @@ impl<S: Store> Workspace<S> {
                         Touch::Block(block) => {
                             if seen.insert(touch.clone()) {
                                 marks.blocks.push((block.clone(), id));
+                            }
+                        }
+                        Touch::View(view) => {
+                            let shown = model::live(doc, VIEWS, view).and_then(|entry| {
+                                let held = |key| model::string(doc, &entry, key);
+                                held(BLOCK).or_else(|| held(TABLE))
+                            });
+                            let block = shown.map(|block| BlockId::stored(&block));
+                            if let Some(block) = block
+                                && seen.insert(Touch::Block(block.clone()))
+                            {
+                                marks.blocks.push((block, id));
                             }
                         }
                         Touch::Row(_, row) | Touch::Deleted(_, row) | Touch::Cell(_, row, _)

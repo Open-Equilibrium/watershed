@@ -553,7 +553,9 @@ impl<S: Store> Workspace<S> {
                 tables.push(table.clone());
             }
             (
-                Mutation::AddDatabaseBlock { .. } | Mutation::DuplicateTable { .. },
+                Mutation::AddDatabaseBlock { .. }
+                | Mutation::AddTableBlock { .. }
+                | Mutation::DuplicateTable { .. },
                 Some(Created::Block { block: table, .. }),
             ) => {
                 tables.push(table.clone());
