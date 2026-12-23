@@ -585,7 +585,7 @@ impl<S: Store> Workspace<S> {
         let live = |id: &str| known.as_ref().is_none_or(|known| known.contains(id));
         let (_, index) = self.table_index(table)?;
         let mut found = database::surplus(index, &database, field, &live, (start, limit))?;
-        self.link_names(table, &mut found.shown)?;
+        self.finish_rows(table, &mut found.shown)?;
         Ok(found)
     }
 

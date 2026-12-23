@@ -307,7 +307,7 @@ impl<S: Store> Workspace<S> {
 
     fn shown_row(&mut self, table: &BlockId, row: &RowId) -> Result<Row, Error> {
         let mut shown = self.calculated_row(table, row)?;
-        self.link_names(table, std::slice::from_mut(&mut shown))?;
+        self.finish_rows(table, std::slice::from_mut(&mut shown))?;
         Ok(shown)
     }
 

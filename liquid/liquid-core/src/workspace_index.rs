@@ -349,7 +349,7 @@ impl<S: Store> Workspace<S> {
         let live: Vec<&FieldId> = database.fields.iter().map(|field| &field.id).collect();
         let (_, index) = self.table_index(table)?;
         let mut rows = database_query::search_rows(index, &live, only);
-        self.link_names(table, &mut rows)?;
+        self.finish_rows(table, &mut rows)?;
         let mut writes: Vec<IndexWrite> = rows
             .iter()
             .map(|row| {

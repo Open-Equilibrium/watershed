@@ -185,7 +185,7 @@ impl<S: Store> Workspace<S> {
         read: &[FieldId],
         rows: &mut [Row],
     ) -> Result<Vec<Vec<(String, String)>>, Error> {
-        self.link_names(table, rows)?;
+        self.finish_rows(table, rows)?;
         let shown = |row: &Row| {
             let fields = read.iter().filter_map(|field| known(fields, field));
             fields

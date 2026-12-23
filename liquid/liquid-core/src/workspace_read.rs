@@ -349,7 +349,7 @@ impl<S: Store> Workspace<S> {
             let mut groups = database_query::groups(&database, &query, field, rows)?;
             fill_groups(&mut groups, |rows| {
                 if query.limit == usize::MAX {
-                    return self.link_names(table, rows);
+                    return self.finish_rows(table, rows);
                 }
                 let (whole, used) = self.whole_rows(table, &database, rows)?;
                 *rows = whole;
@@ -380,12 +380,11 @@ impl<S: Store> Workspace<S> {
         rows: &mut [database::Row],
     ) -> Result<Vec<Used>, Error> {
         let uses = calculation::fill(self, table, rows, None)?;
-        self.link_names(table, rows)?;
-        self.tell_own_waits(rows)?;
+        self.finish_rows(table, rows)?;
         Ok(uses)
     }
 
-    pub(crate) fn link_names(
+    pub(crate) fn finish_rows(
         &mut self,
         table: &BlockId,
         rows: &mut [database::Row],
@@ -432,7 +431,7 @@ impl<S: Store> Workspace<S> {
                 row.links.push((field.id.clone(), shown));
             }
         }
-        Ok(())
+        self.tell_own_waits(rows)
     }
 
     pub(crate) fn row_names(
@@ -534,7 +533,7 @@ impl<S: Store> Workspace<S> {
             .next()
             .is_some()
         {
-            self.link_names(table, &mut rows)?;
+            self.finish_rows(table, &mut rows)?;
         }
         Ok((
             database_query::matching(database, query, rows.into_iter()),
@@ -555,7 +554,7 @@ impl<S: Store> Workspace<S> {
         );
         if query.limit == usize::MAX {
             rows.drain(..count.min(query.start));
-            self.link_names(table, &mut rows)?;
+            self.finish_rows(table, &mut rows)?;
             return Ok(database_query::Rows {
                 count,
                 rows,
