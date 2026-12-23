@@ -1,5 +1,6 @@
 mod agent;
 mod agent_grant;
+mod ai_mark;
 mod app;
 mod app_check;
 pub use app_check::MAX_CHECK_SESSIONS;
@@ -86,6 +87,7 @@ mod workspace_template;
 mod workspace_view;
 mod workspace_write;
 
+pub use ai_mark::{AiMark, Chance, Choice, MarkState};
 pub use app::{
     AppAction, AppBlock, AppCall, AppConnection, AppEntry, AppRuntime, AppSummary, MAX_APP_BYTES,
     read_set_touched,

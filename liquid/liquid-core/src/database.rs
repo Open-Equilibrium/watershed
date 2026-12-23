@@ -4,6 +4,7 @@ use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjId, ObjType, ReadDoc, ScalarValue, Value};
 use serde::{Deserialize, Serialize};
 
+use crate::ai_mark::{AiMark, MARK, MarkState, mark_key};
 use crate::model::{self, BLOCKS, KIND, NAME, SORT};
 use crate::{BlockId, Cell, Error, FieldId, FieldKind, OptionId, Place, RowId};
 
@@ -80,6 +81,7 @@ pub struct Row {
     pub cells: Vec<(FieldId, Cell)>,
     pub computed: Vec<(FieldId, crate::Value)>,
     pub links: Vec<(FieldId, Vec<(RowId, String)>)>,
+    pub marks: Vec<(FieldId, AiMark)>,
 }
 
 impl Row {
@@ -118,6 +120,7 @@ pub(crate) struct Indexed {
     pub(crate) sort: String,
     pub(crate) id: RowId,
     pub(crate) cells: HashMap<String, Cell>,
+    pub(crate) marks: HashMap<String, AiMark>,
 }
 
 impl Index {
@@ -131,10 +134,15 @@ impl Index {
         let rows_map = map(doc, &entry, ROWS)?;
         let rows = model::sorted_in(doc, &rows_map)
             .into_iter()
-            .map(|row| Indexed {
-                sort: row.sort().unwrap_or_default().to_string(),
-                cells: cells(doc, &rows_map, &row.id, &kinds),
-                id: RowId::stored(&row.id),
+            .map(|row| {
+                let mut cells = cells(doc, &rows_map, &row.id, &kinds);
+                let marks = marks(doc, &rows_map, &row, &kinds, &mut cells);
+                Indexed {
+                    sort: row.sort().unwrap_or_default().to_string(),
+                    id: RowId::stored(&row.id),
+                    cells,
+                    marks,
+                }
             })
             .collect();
         let mut index = Self {
@@ -151,6 +159,10 @@ impl Index {
 
     pub(crate) fn cells(&self, row: &RowId) -> Option<&HashMap<String, Cell>> {
         Some(&self.rows[*self.positions.get(row)?].cells)
+    }
+
+    pub(crate) fn marks(&self, row: &RowId) -> Option<&HashMap<String, AiMark>> {
+        Some(&self.rows[*self.positions.get(row)?].marks)
     }
 
     pub(crate) fn row_ids(&self) -> Vec<RowId> {
@@ -171,8 +183,15 @@ impl Index {
         let index = self
             .rows
             .partition_point(|row| (&row.sort, &row.id) < (&sort, &id));
-        let cells = HashMap::new();
-        self.rows.insert(index, Indexed { sort, id, cells });
+        self.rows.insert(
+            index,
+            Indexed {
+                sort,
+                id,
+                cells: HashMap::new(),
+                marks: HashMap::new(),
+            },
+        );
         self.reposition(index);
     }
 
@@ -216,6 +235,7 @@ impl Index {
 
 impl Indexed {
     fn set(&mut self, field: &FieldId, value: Cell) {
+        self.marks.remove(field.as_str());
         if value == Cell::Empty {
             self.cells.remove(field.as_str());
         } else {
@@ -776,7 +796,12 @@ fn write_cell(
     field_id: &FieldId,
     value: &Cell,
 ) -> Result<(), Error> {
-    let cells = map(doc, &row(doc, block, row_id)?, CELLS)?;
+    let entry = row(doc, block, row_id)?;
+    let mark = mark_key(field_id);
+    if doc.get(&entry, &mark)?.is_some() {
+        doc.delete(&entry, &mark)?;
+    }
+    let cells = map(doc, &entry, CELLS)?;
     let stored = match value {
         Cell::Number(number) => Cell::Number(*number + 0.0),
         Cell::Files(files) if files.is_empty() => Cell::Empty,
@@ -785,6 +810,50 @@ fn write_cell(
     };
     put_cell(doc, &cells, field_id.as_str(), &stored)?;
     index.set(row_id, field_id, &stored);
+    Ok(())
+}
+
+fn put_mark(
+    doc: &mut AutoCommit,
+    row: &ObjId,
+    field: &FieldId,
+    mark: &AiMark,
+) -> Result<(), Error> {
+    let stored = serde_json::to_string(mark).map_err(|_| Error::WrongKind)?;
+    doc.put(row, mark_key(field), stored)?;
+    Ok(())
+}
+
+pub(crate) fn set_mark(
+    doc: &mut AutoCommit,
+    index: &mut Index,
+    block: &BlockId,
+    row_id: &RowId,
+    field_id: &FieldId,
+    mark: &AiMark,
+) -> Result<(), Error> {
+    let entry = row(doc, block, row_id)?;
+    put_mark(doc, &entry, field_id, mark)?;
+    if let Some(&at) = index.positions.get(row_id) {
+        index.rows[at]
+            .marks
+            .insert(field_id.to_string(), mark.clone());
+    }
+    Ok(())
+}
+
+pub(crate) fn clear_mark(
+    doc: &mut AutoCommit,
+    index: &mut Index,
+    block: &BlockId,
+    row_id: &RowId,
+    field_id: &FieldId,
+) -> Result<(), Error> {
+    let entry = row(doc, block, row_id)?;
+    doc.delete(&entry, mark_key(field_id))?;
+    if let Some(&at) = index.positions.get(row_id) {
+        index.rows[at].marks.remove(field_id.as_str());
+    }
     Ok(())
 }
 
@@ -901,11 +970,16 @@ pub(crate) fn copy(
         let sort = row.get(SORT).unwrap_or_default();
         let entry = model::insert_in(to, &rows, &row.id, &[(SORT, sort)])?;
         let cells_map = to.put_object(&entry, CELLS, ObjType::Map)?;
-        for (field, cell) in cells(from, &source_rows, &row.id, &kinds) {
+        let mut held = cells(from, &source_rows, &row.id, &kinds);
+        let marks = marks(from, &source_rows, &row, &kinds, &mut held);
+        for (field, cell) in held {
             if matches!(cell, Cell::Agent(_)) {
                 continue;
             }
             put_cell(to, &cells_map, &field, &cell)?;
+        }
+        for (field, mark) in marks.iter().filter(|(_, mark)| !mark.open()) {
+            put_mark(to, &entry, &FieldId::stored(field), mark)?;
         }
     }
     Ok(())
@@ -963,6 +1037,71 @@ fn fields_entry(doc: &AutoCommit, entry: &ObjId, field: &str) -> Option<ObjId> {
     model::child(doc, &model::child(doc, entry, FIELDS)?, field)
 }
 
+fn marks(
+    doc: &AutoCommit,
+    rows: &ObjId,
+    row: &model::Entry,
+    kinds: &HashMap<String, FieldKind>,
+    cells: &mut HashMap<String, Cell>,
+) -> HashMap<String, AiMark> {
+    let mut read = HashMap::new();
+    for (field, stored) in row.under(MARK) {
+        let Ok(mark) = serde_json::from_str::<AiMark>(stored) else {
+            continue;
+        };
+        if let MarkState::Filled(choice) = &mark.state
+            && let Some(kind) = kinds.get(field)
+            && let Some(own) = chosen_beside(doc, rows, &row.id, field, *kind, &choice.cell())
+        {
+            cells.insert(field.to_owned(), own);
+        }
+        if kinds.contains_key(field) && mark.fits(cells.get(field)) {
+            read.insert(field.to_owned(), mark);
+        }
+    }
+    read
+}
+
+fn chosen_beside(
+    doc: &AutoCommit,
+    rows: &ObjId,
+    row: &str,
+    field: &str,
+    kind: FieldKind,
+    filled: &Cell,
+) -> Option<Cell> {
+    let entry = model::child(doc, rows, row)?;
+    let values = doc.get_all(model::child(doc, &entry, CELLS)?, field).ok()?;
+    if values.len() < 2 {
+        return None;
+    }
+    values.into_iter().rev().find_map(|(value, _)| {
+        let Value::Scalar(value) = value else {
+            return None;
+        };
+        scalar_cell(kind, value.as_ref()).filter(|cell| cell != filled)
+    })
+}
+
+fn scalar_cell(kind: FieldKind, value: &ScalarValue) -> Option<Cell> {
+    Some(match (kind, value) {
+        (FieldKind::Text, ScalarValue::Str(text)) => Cell::Text(text.to_string()),
+        (FieldKind::Number, ScalarValue::F64(number)) => Cell::Number(*number),
+        (FieldKind::Date, ScalarValue::Str(date)) if valid_date(date) => {
+            Cell::Date(date.to_string())
+        }
+        (FieldKind::Checkbox, ScalarValue::Boolean(ticked)) => Cell::Checkbox(*ticked),
+        (FieldKind::Select, ScalarValue::Str(option)) => Cell::Select(OptionId::stored(option)),
+        (FieldKind::Agent, ScalarValue::Str(stored)) => {
+            Cell::Agent(serde_json::from_str(stored).ok()?)
+        }
+        (FieldKind::Number | FieldKind::Date | FieldKind::Checkbox, ScalarValue::Str(text)) => {
+            Cell::Text(text.to_string())
+        }
+        _ => return None,
+    })
+}
+
 fn cells(
     doc: &AutoCommit,
     rows: &ObjId,
@@ -1006,24 +1145,9 @@ fn cells(
             }
             _ => continue,
         };
-        let cell = match (kind, value.as_ref()) {
-            (FieldKind::Text, ScalarValue::Str(text)) => Cell::Text(text.to_string()),
-            (FieldKind::Number, ScalarValue::F64(number)) => Cell::Number(*number),
-            (FieldKind::Date, ScalarValue::Str(date)) if valid_date(date) => {
-                Cell::Date(date.to_string())
-            }
-            (FieldKind::Checkbox, ScalarValue::Boolean(ticked)) => Cell::Checkbox(*ticked),
-            (FieldKind::Select, ScalarValue::Str(option)) => Cell::Select(OptionId::stored(option)),
-            (FieldKind::Agent, ScalarValue::Str(stored)) => match serde_json::from_str(stored) {
-                Ok(worker) => Cell::Agent(worker),
-                Err(_) => continue,
-            },
-            (FieldKind::Number | FieldKind::Date | FieldKind::Checkbox, ScalarValue::Str(text)) => {
-                Cell::Text(text.to_string())
-            }
-            _ => continue,
-        };
-        read.insert(field.clone(), cell);
+        if let Some(cell) = scalar_cell(*kind, value.as_ref()) {
+            read.insert(field.clone(), cell);
+        }
     }
     read
 }

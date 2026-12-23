@@ -194,7 +194,9 @@ fn summary(doc: &AutoCommit, target: &Target) -> Option<(&'static str, String)> 
         Target::Row(table, row) => {
             let obj = object(doc, &[BLOCKS, table, "rows", row])?;
             let mut out = Vec::new();
-            scalars(doc, &obj, &mut out);
+            if let Some(cells) = model::child(doc, &obj, "cells") {
+                scalars(doc, &cells, &mut out);
+            }
             Some(("Row", out.join(", ")))
         }
         Target::Field(table, field) => {
