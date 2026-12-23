@@ -60,6 +60,7 @@ Use these names consistently. For behavior see the [topic index](README.md#topic
 - **Math Block** — typeset LaTeX without evaluation. **Section value** — inline chip with a formula's latest result.
 - **Table** — typed fields and rows in an independent document (Database Block in core). **Row Page** — the Page a Table row owns, with the row's fields above its Blocks; it exists from the first text or Block on. **Table picker** — searchable Table chooser.
 - **Formula field** — computed row values. **Link field** — references to rows in a designated Table. **Button field** — Automation trigger without a stored value.
+- **Several values** — setting of a Select or Link field whose cells hold any number of its options or rows; the other setting is **one value**.
 - **Total row** — tab footer counting visible rows and aggregating fields. **Calculation Block** — labeled values or formulas in lines.
 - **Chart Block** — bar, line or pie plot of connected Table groups or Calculation lines. **Used by** — list of Tables and Calculation Blocks reading its points.
 - **Media Block** — displayed image or file. **Attachment** — encrypted file parts in the replica deduplicated by SHA-256.

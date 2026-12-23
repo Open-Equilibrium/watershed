@@ -97,6 +97,15 @@
         <li>That deletion also removes its Connections and owned Automations. Independent Workspace Automations that reference it are disabled and surfaced as <em>Needs attention</em>; deletion shows this impact when dependencies exist.</li>
         <li>A full-page representation counts as a View, so deleting its Explorer entry follows the same last-View rule. A Table's entry in the Tables section is such a representation: removing its last View on a Page asks whether to delete the Table too (ADR-0309).</li>
         <li>Table Views (titles, tabs, Group, Sort, Filter, Board cards, Calendar weeks, Tables…) and a Table's own page are built in <code>liquid/app/lib/src/workspace</code> (<code>table_*</code>, <code>joined_*</code>).</li>
+        <li><b>Several values in a field (ADR-0388):</b> a Select or Link field holds one value or several, as the field's setting; a new Select holds one, a new Link several.
+          <ul>
+            <li><b>Stored</b> as one entry for each value beside the row's cells, so values two devices add at once are both kept and a removed one stays removed. A cell written before the setting is read as it is and changes its form at its next edit. Two devices filling a field of one value at once: both values are kept, the first is shown, the next edit settles it.</li>
+            <li><b>Order:</b> options stand in the order of the field's list, linked rows in the order they were linked. The first one sorts the row.</li>
+            <li><b>Groups:</b> a row stands in the group of each of its values; each group counts it, a total counts it once. A drag replaces the value of the group it came from and keeps the others; the group without a value refuses a row that has another. A value whose option is gone does not count, so its row falls to those without.</li>
+            <li><b>Filters:</b> contains any of, all of or none of; is empty or not.</li>
+            <li><b>Changing the setting:</b> to several, nothing is asked or lost. To one, each row keeps its first value, and the others go into a new text field if the person wants. Text becomes values at its commas (a name with a comma stands in quotes) and turns back into the same text.</li>
+            <li><b>Elsewhere:</b> Apps declare <code>select(…, { several: true })</code> and read a list; <code>liq row set</code> takes a list, <code>--add</code> or <code>--remove</code>; an Automation step adds and removes values; a View over several Tables joins a field of one value with one of several.</li>
+          </ul></li>
         <li><b>A View over several Tables (ADR-0382)</b> shows the rows of up to 50 Tables, each row staying in its Table with that Table's rights, History, Automations and Page.
           <ul>
             <li><b>Joining:</b> the first fields are the title; other fields join when name and type match, select values when their names match, and a person can change both. What a Table brings alone starts hidden. A formula joins the type of its result; fields of one name and different types stay apart until a person changes the type in that Table.</li>
