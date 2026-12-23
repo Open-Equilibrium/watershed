@@ -197,7 +197,7 @@ impl BridgeMutation {
             }
             MoveViewRow {
                 page, view, block, row, place: view_place()?, group: group()?, from: from()?,
-                sub: sub()?
+                sub: sub()?.map(Box::new)
             }
             DeleteTable { block }
             RenameDatabase { block, name = text }
@@ -225,7 +225,7 @@ impl BridgeMutation {
             RemoveRow { block, row }
             MoveRow {
                 block, row, place: place(self.last, &self.after)?,
-                group: group()?, from: from()?, sub: sub()?
+                group: group()?, from: from()?, sub: sub()?.map(Box::new)
             }
             SetCell { block, row, field, value: cell()? }
             ChangeValues {

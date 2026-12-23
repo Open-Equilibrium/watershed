@@ -788,7 +788,7 @@ pub enum Mutation {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         from: Option<Cell>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        sub: Option<Regroup>,
+        sub: Option<Box<Regroup>>,
     },
     DeleteTable {
         block: BlockId,
@@ -896,7 +896,7 @@ pub enum Mutation {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         from: Option<Cell>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        sub: Option<Regroup>,
+        sub: Option<Box<Regroup>>,
     },
     SetCell {
         block: BlockId,

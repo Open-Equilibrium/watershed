@@ -322,7 +322,7 @@ impl<'a> Asked<'a> {
             Kind::Groups => {
                 let field: FieldId = given(&self.query.field, "field")?;
                 if let Some(sub) = &self.query.sub {
-                    return Ok(self.sub_groups(workspace, &field, &sub.to_core()?, answer)?);
+                    return self.sub_groups(workspace, &field, &sub.to_core()?, answer);
                 }
                 if let Some(view) = self.view()? {
                     let (page, query) = (self.page()?, self.asked_rows()?);

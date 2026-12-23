@@ -143,11 +143,11 @@ fn moving_into_a_group_fires_change_and_test_uses_only_the_last_row() {
     let across = drop(
         Place::Last,
         None,
-        Some(Regroup {
+        Some(Box::new(Regroup {
             field: b.category.clone(),
             value: Select(b.review.clone()),
             from: None,
-        }),
+        })),
     );
     let back = drop(Place::First, Some((b.category.clone(), Cell::Empty)), None);
     let down = drop(

@@ -264,7 +264,7 @@ impl Board {
             place: Place::Last,
             group: Some((self.status.clone(), status)),
             from: None,
-            sub: Some(epic),
+            sub: Some(Box::new(epic)),
         };
         apply(&mut self.w, moved).map(|_| ())
     }

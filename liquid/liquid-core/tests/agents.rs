@@ -959,6 +959,9 @@ fn every_change_of_a_row_page_needs_the_rights_of_its_table() {
         if name.ends_with("Line") && name != "AddLine" {
             given["line"] = json!(any);
         }
+        if name == "SetTabLimit" {
+            given["value"] = json!("Empty");
+        }
         if name == "DuplicatePage" {
             given["template"] = json!(false);
         }
