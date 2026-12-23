@@ -84,17 +84,24 @@ pub fn may_pass(error: &str) -> bool {
             .any(|start| error.starts_with(start))
 }
 
+const SPEAKS: &str = "Meta-Harness speaks API version ";
+
+pub(crate) fn spoken_version(error: &str) -> Option<u32> {
+    let version = error.strip_prefix(SPEAKS)?.split(';').next()?;
+    version.parse().ok()
+}
+
 fn refused_version(response: &Response<Option<Vec<u8>>>) -> String {
     let speaks = match response
         .headers()
         .get(api::API_HEADER)
         .and_then(|v| v.to_str().ok())
     {
-        Some(version) => format!("API version {version}"),
-        None => "another API version".to_owned(),
+        Some(version) => format!("{SPEAKS}{version}"),
+        None => "Meta-Harness speaks another API version".to_owned(),
     };
     format!(
-        "Meta-Harness speaks {speaks}; this client needs {}. Restart Meta-Harness, or update whichever side is older.",
+        "{speaks}; this client needs {}. Restart Meta-Harness, or update whichever side is older.",
         api::API_VERSION
     )
 }

@@ -1106,6 +1106,7 @@ impl Session {
                 project_id,
                 request,
             } => {
+                freed::may_move(&self.shared, id, &environment_id).await?;
                 let state = thread
                     .handoff_start(&environment_id, project_id.as_deref(), request.as_deref())
                     .await?;

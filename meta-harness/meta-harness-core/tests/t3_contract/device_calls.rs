@@ -322,6 +322,66 @@ async fn an_arrived_thread_reaches_the_workspace_there_only_once_its_source_said
     .await;
 }
 
+async fn peer_of(version: u32) -> String {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("ws://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move {
+        while let Ok((mut socket, _)) = listener.accept().await {
+            let mut asked = [0; 4096];
+            let _ = tokio::io::AsyncReadExt::read(&mut socket, &mut asked).await;
+            let refusal = format!(
+                "HTTP/1.1 426 Upgrade Required\r\nmeta-harness-api: {version}\r\n\
+                 content-length: 0\r\nconnection: close\r\n\r\n"
+            );
+            let _ = tokio::io::AsyncWriteExt::write_all(&mut socket, refusal.as_bytes()).await;
+        }
+    });
+    url
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_tied_thread_moves_only_to_a_host_with_the_same_meta_harness_version() {
+    let dir = tempdir::Dir::new();
+    let (repo_a, repo_b, link) = super::handoff::linked_repos(dir.path()).await;
+    let _ = link.b.1.project(&repo_b).await.unwrap();
+    let url = format!("ws://127.0.0.1:{}", remote_on_free(&link.a.1).await);
+    let (phone, _) = paired(&link.a.1, &url, "phone").await;
+    let project = link.a.1.project(&repo_a).await.unwrap();
+    let begun = async |host: &remote::Host, device_calls: bool| {
+        let begun = StartThread {
+            device_calls,
+            ..start("Go", worktree(), Permissions::FullAccess)
+        };
+        let thread = host.project(&repo_a).await.unwrap().start(begun).await;
+        let thread = project.open(thread.unwrap().id()).await.unwrap();
+        wait(&thread, completed(1)).await;
+        thread
+    };
+    let tied = begun(&phone.device, true).await;
+    let made = project.open(&tied.fork(1, None).await.unwrap()).await;
+    let (made, plain) = (made.unwrap(), begun(&link.a.1, false).await);
+    let environment = link.b.1.environment_id().await.unwrap();
+    let reach = |address: &str| link_leads_to(dir.path(), address);
+    for (address, reason) in [
+        (peer_of(1).await, "an older Meta-Harness"),
+        (peer_of(9999).await, "Update Meta-Harness on this host"),
+        ("ws://127.0.0.1:1".to_owned(), "could not be read"),
+    ] {
+        reach(&address);
+        for thread in [&tied, &made] {
+            let started = thread.handoff_start(&environment, None, None).await;
+            let refusal = started.unwrap_err();
+            let advice = refusal.contains("Update Meta-Harness on ");
+            assert!(refusal.contains(reason) && advice, "{refusal}");
+            assert_eq!(thread.snapshot().await.unwrap().handoff, None);
+        }
+    }
+    reach(&peer_of(1).await);
+    super::handoff::depart(&link, &plain).await;
+    reach(&link.url_b);
+    super::handoff::depart(&link, &tied).await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_failed_start_of_a_device_keeps_its_thread_for_that_device_alone() {
     let dir = tempdir::Dir::new();

@@ -105,6 +105,40 @@ async fn tell(shared: &Shared, departed: Departed) -> Result<(), String> {
     }
 }
 
+pub(super) async fn may_move(
+    shared: &Shared,
+    thread: &str,
+    environment: &str,
+) -> Result<(), String> {
+    let calls = shared.device_calls_of(thread).await;
+    if calls.is_ok_and(|calls| calls.stay_here()) {
+        return Ok(());
+    }
+    let linked = hosts::linked_environment(&shared.store.db(), environment)?.ok_or(
+        "This thread was not moved: this host is not linked to the other one, so the version of \
+         Meta-Harness there could not be read. Link the other host here, then move the thread again.",
+    )?;
+    let there = remote::Host::connect_to(&linked.address, &linked.token, &shared.name).await;
+    let Err(error) = there else {
+        return Ok(());
+    };
+    let name = linked.name;
+    Err(match remote::spoken_version(&error) {
+        Some(version) if version > crate::api::API_VERSION => format!(
+            "This thread was not moved: {name} has a newer Meta-Harness. Update Meta-Harness on \
+             this host, then move the thread again."
+        ),
+        Some(_) => format!(
+            "This thread was not moved: {name} has an older Meta-Harness. Update Meta-Harness on \
+             {name}, then move the thread again."
+        ),
+        None => format!(
+            "This thread was not moved: the version of Meta-Harness on {name} could not be read. \
+             Update Meta-Harness on {name} and check that it runs, then move the thread again."
+        ),
+    })
+}
+
 async fn free_there(shared: &Shared, thread: &str, handoff: &Handoff) -> Result<(), String> {
     let Handoff::Departed { thread_id, .. } = handoff else {
         return Ok(());
