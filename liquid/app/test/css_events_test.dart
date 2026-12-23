@@ -395,8 +395,10 @@ void main() {
     ];
     await kit.show(tree, styles, state: {'wait': true, 'render': 3});
     final measure = kit.asked('measure').single;
-    final [outer as List, inner as List] = measure['boxes']! as List;
+    final [page as List, outer as List, inner as List] =
+        measure['boxes']! as List;
     expect(measure['render'], 3);
+    expect(page, [0, 0, 0, 200, 50]);
     expect(outer.sublist(0, 5), [1, 20, 0, 102, 50]);
     expect(outer.sublist(9, 17), [2, 0, 100, 50, 0, 0, 100, 300]);
     expect(inner.sublist(1, 5), [22, 0, 100, 300]);

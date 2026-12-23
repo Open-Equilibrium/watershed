@@ -98,6 +98,7 @@ bool isMark(int code) => _mark.hasMatch(String.fromCharCode(code));
 bool isCommon(int code) =>
     code >= 0x5d0 && code <= 0x5ea ||
     code >= 0x610 && code < 0x700 ||
+    code >= 0x900 && code < 0xe00 ||
     code >= 0x2010 && code < 0x2040 ||
     code >= 0x3000 && code < 0xa000 ||
     code >= 0xac00 && code < 0xd7a4;
