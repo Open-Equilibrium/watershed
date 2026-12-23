@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
-import '../rust/api/database.dart';
 import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -21,27 +20,20 @@ import 'roles.dart' show ProtectedMark, protectTable;
 import 'table_view_parts.dart';
 import 'workspace_state.dart';
 
-class TablePage extends StatefulWidget {
-  const TablePage({
-    super.key,
-    required this.state,
-    required this.table,
-    this.row,
-    this.rowReveal,
-  });
-
-  final WorkspaceState state;
-  final String table;
-  final String? row;
-  final int? rowReveal;
-
+class const TablePage({
+  super.key,
+  required final WorkspaceState state,
+  required final String table,
+  final String? row,
+  final int? rowReveal,
+}) extends StatefulWidget {
   @override
   State<TablePage> createState() => _TablePageState();
 }
 
 typedef _Shown = ({String area, String page, String pageTitle, String title});
 
-class _TablePageState extends State<TablePage> with NamedState<TablePage> {
+class _TablePageState() extends State<TablePage> with NamedState<TablePage> {
   late final _views = PageViews(widget.state, '');
   var _titleHovered = false;
   @override
@@ -55,11 +47,7 @@ class _TablePageState extends State<TablePage> with NamedState<TablePage> {
 
   @override
   Future<void> rename(String name) => widget.state.apply(
-    mutation(
-      BridgeMutationKind.renameDatabase,
-      block: widget.table,
-      text: name,
-    ),
+    mutation(.renameDatabase, block: widget.table, text: name),
   );
 
   final _nameHint = ValueNotifier(false);
@@ -77,7 +65,7 @@ class _TablePageState extends State<TablePage> with NamedState<TablePage> {
     nameFocus.addListener(() => _nameHint.value = nameFocus.hasFocus);
     _followed = follow(
       widget.state.workspace,
-      BridgeResource(kind: BridgeResourceKind.table, block: widget.table),
+      BridgeResource(kind: .table, block: widget.table),
     ).listen((_) => unawaited(_readShown()));
   }
 
@@ -93,7 +81,7 @@ class _TablePageState extends State<TablePage> with NamedState<TablePage> {
       await widget.state.pageWork(widget.table)?.catchError((_) {});
       if (!mounted) return;
       final answer = await widget.state.read(
-        query(BridgeQueryKind.tableViews, block: widget.table),
+        query(.tableViews, block: widget.table),
       );
       final shown = <_Shown>[];
       for (final at in answer.shown) {
@@ -140,11 +128,11 @@ class _TablePageState extends State<TablePage> with NamedState<TablePage> {
   Future<({int rows, int pages, List<BridgeDependent> dependents})>
   _counts() async {
     final dependents = await widget.state.read(
-      query(BridgeQueryKind.tableDependents, block: widget.table),
+      query(.tableDependents, block: widget.table),
     );
     return (
       rows: (await widget.state.read(
-        query(BridgeQueryKind.rows, block: widget.table, limit: 0),
+        query(.rows, block: widget.table, limit: 0),
       )).count,
       pages: dependents.count,
       dependents: dependents.dependents,
@@ -202,7 +190,7 @@ class _TablePageState extends State<TablePage> with NamedState<TablePage> {
       onEnter: (_) => setState(() => _titleHovered = true),
       onExit: (_) => setState(() => _titleHovered = false),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: .start,
         children: [
           if (table.icon.isEmpty)
             TitleIconButton(
@@ -212,11 +200,11 @@ class _TablePageState extends State<TablePage> with NamedState<TablePage> {
               onIcon: (icon) => widget.state.setTableIcon(widget.table, icon),
             ),
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: .start,
             children: [
               if (table.icon.isNotEmpty)
                 Padding(
-                  padding: const EdgeInsets.only(right: WsMetrics.space2),
+                  padding: const .only(right: WsMetrics.space2),
                   child: TitleIconButton(
                     state: widget.state,
                     icon: table.icon,
@@ -228,14 +216,14 @@ class _TablePageState extends State<TablePage> with NamedState<TablePage> {
                 ),
               Expanded(
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: .start,
                   children: [
                     TextField(
                       key: const Key('table page name'),
                       controller: name.controller,
                       focusNode: nameFocus,
                       style: Theme.of(context).textTheme.displaySmall,
-                      decoration: InputDecoration.collapsed(
+                      decoration: .collapsed(
                         hintText: untitled,
                         hintStyle: TextStyle(color: ws.textFaint),
                       ),
@@ -244,9 +232,7 @@ class _TablePageState extends State<TablePage> with NamedState<TablePage> {
                       valueListenable: _nameHint,
                       builder: (context, shown, _) => shown && _shown.isNotEmpty
                           ? Padding(
-                              padding: const EdgeInsets.only(
-                                top: WsMetrics.space2,
-                              ),
+                              padding: const .only(top: WsMetrics.space2),
                               child: Text(
                                 _shown.length == 1
                                     ? 'Renames the Table in its View'
@@ -270,22 +256,20 @@ class _TablePageState extends State<TablePage> with NamedState<TablePage> {
   Widget build(BuildContext context) {
     final table = _table;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         ValueListenableBuilder(
           valueListenable: widget.state.problem,
           builder: (context, problem, _) => problem == null
               ? const SizedBox.shrink()
               : Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: WsMetrics.space7,
-                  ),
+                  padding: const .symmetric(horizontal: WsMetrics.space7),
                   child: WarningNotice(problem, danger: true),
                 ),
         ),
         Expanded(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(
+            padding: const .fromLTRB(
               WsMetrics.space7,
               28,
               WsMetrics.space7,
@@ -294,15 +278,15 @@ class _TablePageState extends State<TablePage> with NamedState<TablePage> {
             child: table == null
                 ? const TablePlaceholder('This Table was deleted.')
                 : Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    crossAxisAlignment: .stretch,
                     children: [
                       Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                        crossAxisAlignment: .start,
                         children: [
                           Expanded(child: _titleBlock(table)),
                           if (table.protected)
                             const Padding(
-                              padding: EdgeInsets.only(
+                              padding: .only(
                                 top: WsMetrics.space3,
                                 right: WsMetrics.space3,
                               ),
@@ -318,7 +302,7 @@ class _TablePageState extends State<TablePage> with NamedState<TablePage> {
                                   () => widget.state
                                       .apply(
                                         mutation(
-                                          BridgeMutationKind.unprotectTable,
+                                          .unprotectTable,
                                           block: widget.table,
                                         ),
                                       )
@@ -367,8 +351,8 @@ class _TablePageState extends State<TablePage> with NamedState<TablePage> {
                           id: 'table ${widget.table}',
                           block: widget.table,
                           title: table.name,
-                          kind: BridgeBlockKind.database,
-                          tabs: [tabOfLayout(BridgeLayout.table)],
+                          kind: .database,
+                          tabs: [tabOfLayout(.table)],
                         ),
                       ),
                     ],
@@ -386,24 +370,22 @@ String _list(List<String> names) => switch (names) {
   [...final rest, final last] => '${rest.join(', ')} and $last',
 };
 
-class _ShownIn extends StatelessWidget {
-  const _ShownIn({required this.shown, required this.onOpen});
-
-  final List<_Shown> shown;
-  final void Function(_Shown shown) onOpen;
-
+class const _ShownIn({
+  required final List<_Shown> shown,
+  required final void Function(_Shown shown) onOpen,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Container(
       key: const Key('shown in'),
-      padding: const EdgeInsets.all(WsMetrics.space2),
+      padding: const .all(WsMetrics.space2),
       decoration: roundedBox(ws.subtle),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.symmetric(
+            padding: const .symmetric(
               horizontal: WsMetrics.space2,
               vertical: WsMetrics.space1,
             ),
@@ -411,20 +393,18 @@ class _ShownIn extends StatelessWidget {
           ),
           for (final at in shown)
             InkWell(
-              borderRadius: BorderRadius.circular(WsMetrics.radius),
+              borderRadius: .circular(WsMetrics.radius),
               onTap: () => onOpen(at),
               child: Container(
                 height: 32,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: WsMetrics.space2,
-                ),
+                padding: const .symmetric(horizontal: WsMetrics.space2),
                 child: Row(
                   children: [
                     Expanded(
                       child: Text(
                         titled(at.title),
                         maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                        overflow: .ellipsis,
                         style: compactStyle(ws.text),
                       ),
                     ),
@@ -433,7 +413,7 @@ class _ShownIn extends StatelessWidget {
                       child: Text(
                         titled(at.pageTitle),
                         maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                        overflow: .ellipsis,
                         style: smallStyle(ws.textFaint),
                       ),
                     ),

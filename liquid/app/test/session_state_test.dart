@@ -20,7 +20,7 @@ const _feeds = 'Summarize the feeds.';
 final _haiku = choiceOf('claude-haiku');
 final _opus = choiceOf('claude-opus-5-5');
 
-class _DelayedReads extends FakeSession {
+class _DelayedReads() extends FakeSession {
   Completer<BridgeSnapshot>? snapshotGate;
   int snapshots = 0;
 
@@ -31,15 +31,13 @@ class _DelayedReads extends FakeSession {
   }
 }
 
-class _UnreadableEvents extends FakeSession {
-  _UnreadableEvents({super.id});
-
+class _UnreadableEvents({super.id}) extends FakeSession {
   @override
   Stream<BridgeEvent> events(int subscription) =>
       throw StateError('the host is busy');
 }
 
-class _SlowCancel extends FakeSession {
+class _SlowCancel() extends FakeSession {
   final cancelled = Completer<void>();
 
   @override
@@ -78,11 +76,11 @@ void main() {
       return host.catalogTools.single;
     }
 
-    expect(await asked(tools(BridgeThreadSetKind.oneSet, setId: 's1')), (
-      const BridgeSetChoice(kind: BridgeSetChoiceKind.oneSet, id: 's1'),
+    expect(await asked(tools(.oneSet, setId: 's1')), (
+      const BridgeSetChoice(kind: .oneSet, id: 's1'),
       mailOff,
     ));
-    expect(await asked(tools(BridgeThreadSetKind.custom)), (noSet, mailOff));
+    expect(await asked(tools(.custom)), (noSet, mailOff));
     expect(await asked(null), (defaultSet, noToolChanges));
     expect(await asked(null, builtIn: true), (noSet, noToolChanges));
   });
@@ -140,22 +138,18 @@ void main() {
   }
 
   BridgeEvent requestOpened(int sequence, BridgeRequest request) =>
-      event(BridgeEventKind.requestOpened, sequence, request: request);
+      event(.requestOpened, sequence, request: request);
 
   BridgeEvent requestResolved(int sequence, String id) =>
-      event(BridgeEventKind.requestResolved, sequence, requestId: id);
+      event(.requestResolved, sequence, requestId: id);
 
-  BridgeEvent replyStarted(int sequence) => event(
-    BridgeEventKind.itemStarted,
-    sequence,
-    turn: 1,
-    item: item(1, BridgeItemKind.assistantMessage),
-  );
+  BridgeEvent replyStarted(int sequence) =>
+      event(.itemStarted, sequence, turn: 1, item: item(1, .assistantMessage));
 
   BridgeEvent textDelta(int sequence, String text) => event(
-    BridgeEventKind.contentDelta,
+    .contentDelta,
     sequence,
-    item: item(1, BridgeItemKind.assistantMessage),
+    item: item(1, .assistantMessage),
     text: text,
   );
 
@@ -232,7 +226,7 @@ void main() {
     test('opens without its models when they cannot be read, and with the '
         'permissions it runs with', () async {
       project.failures['providers'] = StateError('the host is busy');
-      session.mode = BridgePermissions.fullAccess;
+      session.mode = .fullAccess;
       await open();
       expect(state.notice.value?.text, contains('Could not read the models'));
       expect(state.thread.session, same(session));
@@ -279,7 +273,7 @@ void main() {
         'and gives another target its own', () async {
       final id = await openDraft();
       state.composerDrafts.replace(_prompt);
-      await state.thread.setPermissions(BridgePermissions.auto);
+      await state.thread.setPermissions(.auto);
       state.newSession(start: (address: null, root: null));
       expect(state.open.value.thread, isNot(id));
       expect(state.composerDrafts.composer.text, isEmpty);
@@ -485,7 +479,7 @@ void main() {
         )
         ..turnList = [turnOf(1)];
       project.threadList = [threadOf('thread-1', title: 'Listed')];
-      await emit(event(BridgeEventKind.turnCompleted, 1, turn: 1));
+      await emit(event(.turnCompleted, 1, turn: 1));
       expect(
         [for (final notice in state.notices.value) (notice.level, notice.text)],
         [
@@ -505,14 +499,14 @@ void main() {
       project.agentList = [agentOf('news-bot', thread: 'thread-1')];
       final delayed = _DelayedReads()..snapshotGate = Completer();
       await switchTo(delayed);
-      await emit(event(BridgeEventKind.fellBehind, 1));
+      await emit(event(.fellBehind, 1));
       await emit(replyStarted(2));
       await emit(textDelta(3, 'newer'));
       await emit(requestOpened(4, approvalOf('a1')));
       project.agentList = [
         agentOf('news-bot', title: 'Avalon', thread: 'thread-1'),
       ];
-      await emit(event(BridgeEventKind.agentChanged, 0));
+      await emit(event(.agentChanged, 0));
       delayed.snapshotGate!.complete(snapshotOf(sequence: 1));
       await pumpEventQueue();
       expect(state.thread.items.value.single.text.value, 'newer');
@@ -555,7 +549,7 @@ void main() {
       session.sessionTitle = 'New name';
       var published = 0;
       state.thread.requests.addListener(() => published++);
-      await emit(event(BridgeEventKind.fellBehind, 1));
+      await emit(event(.fellBehind, 1));
       expect(state.thread.sessionTitle.value, 'New name');
       expect(state.thread.requests.value.single.id, 'a1');
       expect(published, 1);
@@ -635,9 +629,9 @@ void main() {
 
     test('a permission change waits for the next message, also across threads, '
         'and a refused change sends nothing', () async {
-      session.mode = BridgePermissions.supervised;
+      session.mode = .supervised;
       await open();
-      await state.thread.setPermissions(BridgePermissions.fullAccess);
+      await state.thread.setPermissions(.fullAccess);
       await leave();
       await open();
       expect(state.thread.permissions.value, BridgePermissions.fullAccess);
@@ -697,21 +691,18 @@ void main() {
         ),
       ];
       final (composer, chat) = await composerWith(
-        ChatSettings(
-          newThreadPermissions: BridgePermissions.fullAccess,
-          newThreadModel: _haiku,
-        ),
+        ChatSettings(newThreadPermissions: .fullAccess, newThreadModel: _haiku),
       );
       final thread = composer.thread;
       expect(thread.permissions.value, BridgePermissions.fullAccess);
-      await thread.setPermissions(BridgePermissions.supervised);
+      await thread.setPermissions(.supervised);
       await thread.setModel(_opus);
-      chat.value = chat.value.copyWith(toolCalls: ToolCallVisibility.hideAll);
+      chat.value = chat.value.copyWith(toolCalls: .hideAll);
       expect(thread.permissions.value, BridgePermissions.supervised);
       expect(thread.model.value, _opus);
 
       chat.value = chat.value.copyWith(
-        newThreadPermissions: () => BridgePermissions.auto,
+        newThreadPermissions: () => .auto,
         newThreadModel: () => choiceOf('claude-sonnet'),
       );
       expect(thread.permissions.value, BridgePermissions.auto);
@@ -893,8 +884,8 @@ void main() {
 
   test('clearing the notices empties the status bar at once', () async {
     state
-      ..notify(NoticeLevel.error, 'first')
-      ..notify(NoticeLevel.warning, 'second')
+      ..notify(.error, 'first')
+      ..notify(.warning, 'second')
       ..clearNotices();
     expect(state.notice.value, isNull);
     expect(state.notices.value, isEmpty);
@@ -1021,7 +1012,7 @@ void main() {
     final listing = studio.gates['threads'] = Completer<void>();
     final opening = bare.openHandoffTarget(
       const BridgeHandoff(
-        state: BridgeHandoffState.departed,
+        state: .departed,
         handoffId: 'handoff-1',
         environmentId: 'studio-env',
         label: 'Studio',

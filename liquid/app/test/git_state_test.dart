@@ -37,7 +37,7 @@ BridgeGitStatus checkout({
   pullRequest: pullRequest,
 );
 
-class SteppedGit extends FakeGit {
+class SteppedGit() extends FakeGit {
   final progress = StreamController<BridgeGitProgress>();
 
   @override

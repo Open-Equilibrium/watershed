@@ -1,6 +1,4 @@
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
@@ -32,7 +30,7 @@ void main() {
     BridgeView view,
     String action,
   ) async {
-    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    final mouse = await tester.createGesture(kind: .mouse);
     await mouse.addPointer(
       location: tester.getCenter(find.byKey(ValueKey(view.id))),
     );
@@ -47,9 +45,9 @@ void main() {
   Future<void> pasteIn(WidgetTester tester, int index) async {
     await tester.tap(section(index));
     await tester.pump();
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-    await key(tester, LogicalKeyboardKey.keyV);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyDownEvent(.metaLeft);
+    await key(tester, .keyV);
+    await tester.sendKeyUpEvent(.metaLeft);
     await tester.pumpAndSettle();
   }
 
@@ -63,7 +61,7 @@ void main() {
     ]);
     final code = views()[1];
     await blockAction(tester, code, 'Duplicate');
-    final duplicated = kit.applied(BridgeMutationKind.copyBlock).single;
+    final duplicated = kit.applied(.copyBlock).single;
     expect(
       (duplicated.after, duplicated.source, duplicated.view),
       (code.id, kit.page, code.id),
@@ -91,7 +89,7 @@ void main() {
 
   List<BridgeView> tables() => [
     for (final view in views())
-      if (view.kind == BridgeBlockKind.database) view,
+      if (view.kind == .database) view,
   ];
 
   Future<void> viewAction(WidgetTester tester, String action) async {
@@ -105,7 +103,7 @@ void main() {
     await kit.show(tester, [TablePart(expenses), const TextPart('Below')]);
     final original = tables().single;
     await viewAction(tester, 'Duplicate');
-    final duplicated = kit.applied(BridgeMutationKind.duplicateTable).single;
+    final duplicated = kit.applied(.duplicateTable).single;
     expect(
       (duplicated.after, duplicated.block, duplicated.text),
       (original.id, original.block, 'Expenses copy'),
@@ -126,14 +124,14 @@ void main() {
     await viewAction(tester, 'Copy');
     expect(copied, 'Expenses');
     await pasteIn(tester, 0);
-    final pasted = kit.applied(BridgeMutationKind.duplicateTable).single;
+    final pasted = kit.applied(.duplicateTable).single;
     expect(pasted.block, original.block);
     expectOne(find.text('Pasted as a copy'));
     final copy = tables().last.block;
     await tap(tester, find.text('Paste as View'));
-    final added = kit.applied(BridgeMutationKind.addTableView).single;
+    final added = kit.applied(.addTableView).single;
     expect((added.block, added.text), (original.block, original.title));
-    expect(kit.applied(BridgeMutationKind.deleteTable).single.block, copy);
+    expect(kit.applied(.deleteTable).single.block, copy);
     expect(tables().map((view) => view.block), [
       original.block,
       original.block,

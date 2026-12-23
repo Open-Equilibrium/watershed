@@ -18,9 +18,9 @@ const _size = 200;
 
 Future<Uint8List> _white() async {
   final recorder = ui.PictureRecorder();
-  Canvas(recorder).drawColor(const Color(0xffffffff), BlendMode.src);
+  Canvas(recorder).drawColor(const Color(0xffffffff), .src);
   final image = await recorder.endRecording().toImage(_size, _size);
-  final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+  final bytes = await image.toByteData(format: .png);
   return bytes!.buffer.asUint8List();
 }
 
@@ -28,7 +28,7 @@ Future<Color> _pixel(Uint8List png, int x, int y) async {
   final image = await decodeImageFromList(png);
   final bytes = (await image.toByteData())!;
   final at = (y * image.width + x) * 4;
-  return Color.fromARGB(
+  return .fromARGB(
     bytes.getUint8(at + 3),
     bytes.getUint8(at),
     bytes.getUint8(at + 1),
@@ -36,12 +36,12 @@ Future<Color> _pixel(Uint8List png, int x, int y) async {
   );
 }
 
-class _Frames extends ImageProvider<_Frames> {
+class _Frames() extends ImageProvider<_Frames> {
   final _stream = _FrameStream();
 
   Future<void> show(WidgetTester tester, Color color) async {
     final recorder = ui.PictureRecorder();
-    Canvas(recorder).drawColor(color, BlendMode.src);
+    Canvas(recorder).drawColor(color, .src);
     final picture = recorder.endRecording();
     final image = (await tester.runAsync(() => picture.toImage(_size, _size)))!;
     _stream.add(ImageInfo(image: image));
@@ -57,7 +57,7 @@ class _Frames extends ImageProvider<_Frames> {
       _stream;
 }
 
-class _FrameStream extends ImageStreamCompleter {
+class _FrameStream() extends ImageStreamCompleter {
   void add(ImageInfo frame) => setImage(frame);
 }
 
@@ -79,7 +79,7 @@ void main() {
     final image = (await tester.runAsync(_white))!;
     final pickFiles = MediaPlatform.pickFiles;
     MediaPlatform.pickFiles = () async => [
-      for (final name in names) MediaSource.bytes(name, image),
+      for (final name in names) .bytes(name, image),
     ];
     addTearDown(() => MediaPlatform.pickFiles = pickFiles);
     final chat = await showChat(tester);
@@ -122,15 +122,15 @@ void main() {
     expectNone(find.byTooltip('Preview notes.txt'));
     await open(tester, 'one.png');
     expectOne(find.text('one.png (1/2)'));
-    await key(tester, LogicalKeyboardKey.arrowRight);
+    await key(tester, .arrowRight);
     expectOne(find.text('two.png (2/2)'));
     await until(
       tester,
       () => button(tester, 'Draw on image').onPressed != null,
     );
-    await key(tester, LogicalKeyboardKey.arrowRight);
+    await key(tester, .arrowRight);
     expectOne(find.text('one.png (1/2)'));
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .escape);
     expectNone(viewer);
   });
 
@@ -174,7 +174,7 @@ void main() {
     expect(button(tester, 'Undo').onPressed, isNotNull);
     expect(frame(), same(second));
 
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .escape);
     expectNone(surface);
     await frames.show(tester, const Color(0xffff0000));
     expect(frame(), isNot(same(second)));
@@ -197,7 +197,7 @@ void main() {
     await tap(tester, find.text('Done'));
     await closed(tester);
     expectOne(find.byTooltip('Draw on image'));
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .escape);
 
     final item = chat.state.composerDrafts.attachments.items.single;
     expect(item.name, 'shot.png');
@@ -220,7 +220,7 @@ void main() {
     await open(tester, 'shot.png');
     await drawStroke(tester);
     expect(button(tester, 'Undo').onPressed, isNotNull);
-    await chat.press(LogicalKeyboardKey.keyZ);
+    await chat.press(.keyZ);
     expect(button(tester, 'Undo').onPressed, isNull);
 
     for (final (letter, tool) in [
@@ -233,17 +233,17 @@ void main() {
       expect(button(tester, tool).on, isTrue);
     }
 
-    await key(tester, LogicalKeyboardKey.keyT);
+    await key(tester, .keyT);
     await tester.tapAt(tester.getCenter(surface));
     await tester.pumpAndSettle();
     final label = find.byKey(const Key('drawing label'));
-    await key(tester, LogicalKeyboardKey.keyD);
+    await key(tester, .keyD);
     expectOne(label);
     await tester.enterText(label, 'Here');
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .escape);
     expectNone(label);
 
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .escape);
     expectNone(surface);
     expectOne(viewer);
     expect(chat.state.composerDrafts.attachments.items.single.id, 'att-1');
@@ -276,7 +276,7 @@ void main() {
     await tap(tester, find.text('Done'));
     await storing(tester, chat);
     expect(button(tester, 'Cancel drawing').onPressed, isNull);
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .escape);
     expectOne(surface);
 
     stored.complete();
@@ -305,10 +305,10 @@ void main() {
 
   test('erase hits a label or stroke by its box and an arrow by its line', () {
     const color = Color(0xff000000);
-    const arrow = DrawnArrow(color, 4, Offset.zero, Offset(100, 100));
+    const arrow = DrawnArrow(color, 4, .zero, Offset(100, 100));
     expect(arrow.covers(const Offset(50, 52)), isTrue);
     expect(arrow.covers(const Offset(90, 10)), isFalse);
-    const line = DrawnLine(color, 4, [Offset.zero, Offset(100, 100)]);
+    const line = DrawnLine(color, 4, [.zero, Offset(100, 100)]);
     expect(line.covers(const Offset(90, 10)), isTrue);
   });
 

@@ -8,19 +8,16 @@ typedef _Opened = ({
   BridgePermissions? mode,
 });
 
-class ThreadSession {
-  ThreadSession._(
-    this._state,
-    this.key,
-    this.address,
-    this.root, {
-    this.host,
-    this.draft = false,
-  }) : permissions = ValueNotifier(_state.defaultPermissionsFor(null));
+class ThreadSession._(
+  final SessionState _state,
+  var ThreadKey key,
+  var String? address,
+  var String? root, {
+  var HostBackend? host,
+  var bool draft = false,
+}) {
+  this : permissions = ValueNotifier(_state.defaultPermissionsFor(null));
 
-  final SessionState _state;
-  ThreadKey key;
-  bool draft;
   bool startAttempted = false;
   int _issuePicks = 0;
   final _retryingSetup = <int>{};
@@ -33,10 +30,6 @@ class ThreadSession {
   final startingSideChat = ValueNotifier(false);
   final sending = ValueNotifier(0);
   final openFailed = ValueNotifier(false);
-  HostBackend? host;
-  String? address;
-  String? root;
-
   late final diff = DiffState(
     comments: _state.composerDrafts.reviewsOf(draftOfThread(key)),
     hideWhitespace: _state.hideWhitespace,
@@ -98,7 +91,7 @@ class ThreadSession {
   final providers = ValueNotifier<List<BridgeProvider>>(const []);
   final favorites = ValueNotifier<List<BridgeModelFavorite>>(const []);
   final lastVisit = ValueNotifier<int?>(null);
-  late final git = ValueNotifier<GitState>(_gitFor(GitBackend.unanswered()));
+  late final git = ValueNotifier<GitState>(_gitFor(.unanswered()));
   final changes = ValueNotifier<List<BridgeAgentChange>>(const []);
   final mentions = ValueNotifier<List<BridgeMention>>(const []);
   late final tools = ThreadTools(this);
@@ -149,7 +142,7 @@ class ThreadSession {
   void _failOpen(Object error) {
     if (_left) return;
     openFailed.value = true;
-    _state.notify(NoticeLevel.error, '$openFailure: $error');
+    _state.notify(.error, '$openFailure: $error');
   }
 
   void _end(Object error) {
@@ -172,7 +165,7 @@ class ThreadSession {
       unawaited(follow.cancel());
     }
     _follows.clear();
-    _setGit(GitBackend.unanswered());
+    _setGit(.unanswered());
     _session?.close();
     _session = null;
   }
@@ -255,7 +248,7 @@ class ThreadSession {
     try {
       changes.value = await hosted.host.agentChanges(hosted.agent.id);
     } on Object catch (error) {
-      _state.notify(NoticeLevel.warning, 'Could not read the agent: $error');
+      _state.notify(.warning, 'Could not read the agent: $error');
     }
   }
 
@@ -321,7 +314,7 @@ class ThreadSession {
   });
 
   void _warn(String text) {
-    if (!_left) _state.notify(NoticeLevel.warning, text);
+    if (!_left) _state.notify(.warning, text);
   }
 
   Future<void> _fill<T>(
@@ -352,8 +345,7 @@ class ThreadSession {
   GitState _gitFor(GitBackend backend) {
     final state = GitState(
       backend,
-      onError: (title, message) =>
-          _state.notify(NoticeLevel.error, '$title: $message'),
+      onError: (title, message) => _state.notify(.error, '$title: $message'),
     );
     state.status.addListener(() {
       final scope = diff.scope.value;

@@ -16,18 +16,12 @@ import 'usage_access.dart';
 bool showsLimits(BridgeUsageLimits limits) =>
     limits.windows.isNotEmpty || limits.notice != null;
 
-class UsageSection extends StatelessWidget {
-  const UsageSection({
-    super.key,
-    required this.state,
-    required this.limits,
-    required this.divided,
-  });
-
-  final SessionState state;
-  final BridgeUsageLimits limits;
-  final bool divided;
-
+class const UsageSection({
+  super.key,
+  required final SessionState state,
+  required final BridgeUsageLimits limits,
+  required final bool divided,
+}) extends StatelessWidget {
   void _setUp(BuildContext context) {
     final thread = state.thread;
     final instance = thread.model.value?.instance;
@@ -50,7 +44,7 @@ class UsageSection extends StatelessWidget {
             .liveHost(prompt.host, prompt.environment)
             .usageLimits(fresh: true);
       } on Object catch (error) {
-        state.notify(NoticeLevel.warning, 'Could not read limits: $error');
+        state.notify(.warning, 'Could not read limits: $error');
       }
       await thread.readUsage();
     }
@@ -85,11 +79,8 @@ class UsageSection extends StatelessWidget {
   );
 }
 
-class _WindowRow extends StatelessWidget {
-  const _WindowRow({required this.window});
-
-  final BridgeUsageWindow window;
-
+class const _WindowRow({required final BridgeUsageWindow window})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -124,8 +115,8 @@ class _WindowRow extends StatelessWidget {
   }
 
   static String _paceLabel(BridgePace pace) => switch (pace) {
-    BridgePace.ahead => 'Ahead of pace',
-    BridgePace.on_ => 'On pace',
-    BridgePace.under => 'Under pace',
+    .ahead => 'Ahead of pace',
+    .on_ => 'On pace',
+    .under => 'Under pace',
   };
 }

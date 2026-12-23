@@ -374,6 +374,16 @@ impl Thread {
         record::turn_files(&self.state().projection)
     }
 
+    pub(crate) fn idle(&self) -> bool {
+        self.state().projection.runs.iter().all(|run| {
+            run["status"] == "rolled_back"
+                || !matches!(
+                    record::turn_status(run),
+                    TurnStatus::Queued | TurnStatus::Running
+                )
+        })
+    }
+
     pub async fn handoff_start(
         &self,
         environment_id: &str,

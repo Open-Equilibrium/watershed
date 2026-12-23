@@ -8,9 +8,8 @@ typedef Bound = ({BridgeAnchor anchor, Offset at});
 
 bool bindable(BridgeElement element) =>
     isStored(element) &&
-    element.kind == BridgeElementKind.shape &&
-    (element.shape == BridgeShape.rectangle ||
-        element.shape == BridgeShape.ellipse);
+    element.kind == .shape &&
+    (element.shape == .rectangle || element.shape == .ellipse);
 
 Offset anchorPoint(BridgeElement target, BridgeAnchor anchor) {
   final frame = frameOf(target);
@@ -26,7 +25,7 @@ Bound? _boundAt(BridgeElement target, Offset at, double reach) {
   if (!bindable(target) || frame.width == 0 || frame.height == 0) return null;
   final local = unturned(target, at) - frame.center;
   final u = local.dx / (frame.width / 2), v = local.dy / (frame.height / 2);
-  final norm = target.shape == BridgeShape.ellipse
+  final norm = target.shape == .ellipse
       ? math.sqrt(u * u + v * v)
       : math.max(u.abs(), v.abs());
   if (norm == 0) return null;
@@ -89,7 +88,7 @@ List<BridgeElement> settled(List<BridgeElement> elements) {
 
 BridgeElement _settled(BridgeElement element, Map<String, BridgeElement> byId) {
   final binding = element.binding;
-  if (element.kind == BridgeElementKind.text) {
+  if (element.kind == .text) {
     final box = binding.centredIn == null ? null : byId[binding.centredIn];
     if (box == null) return element;
     final center = frameOf(box).center;
@@ -101,8 +100,8 @@ BridgeElement _settled(BridgeElement element, Map<String, BridgeElement> byId) {
     );
   }
   final bound =
-      element.kind == BridgeElementKind.shape &&
-      element.shape == BridgeShape.line &&
+      element.kind == .shape &&
+      element.shape == .line &&
       (binding.start != null || binding.end != null);
   if (!bound) return element;
   final start = _endAt(

@@ -12,7 +12,7 @@ import 'file_clipboard.dart';
 
 BridgeBrowserViewItem message(Map<String, Object?> json) =>
     BridgeBrowserViewItem(
-      kind: BridgeBrowserViewKind.message,
+      kind: .message,
       frame: Uint8List(0),
       message: jsonEncode(json),
       code: 0,
@@ -20,15 +20,15 @@ BridgeBrowserViewItem message(Map<String, Object?> json) =>
 
 BridgeBrowserViewItem closed(int code, [String reason = '']) =>
     BridgeBrowserViewItem(
-      kind: BridgeBrowserViewKind.closed,
+      kind: .closed,
       frame: Uint8List(0),
       message: reason,
       code: code,
     );
 
 BridgeBrowserViewItem frame(int byte) => BridgeBrowserViewItem(
-  kind: BridgeBrowserViewKind.frame,
-  frame: Uint8List.fromList([byte]),
+  kind: .frame,
+  frame: .fromList([byte]),
   message: '',
   code: 0,
 );

@@ -346,7 +346,6 @@ async fn live_changes_become_the_agent_events_liquid_shows() {
     assert_eq!(
         seen,
         json!([
-            {"TurnsChanged":{"turns":[2]}},
             {"TurnsChanged":{"turns":[1]}},
             {"TurnCompleted":{"turn":1,"checkpoint":"1"}},
             {"TurnsChanged":{"turns":[2]}},

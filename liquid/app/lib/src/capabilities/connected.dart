@@ -22,15 +22,15 @@ import 'tide_fix.dart';
 import 'value_chips.dart';
 import 'versions.dart';
 
-class ConnectedCapabilities {
-  ConnectedCapabilities({
-    required this.workspace,
-    LiquidWorkspace? api,
-    required this.hosts,
-    required String folder,
-    this.openAgentHosts,
-    String Function(String? address)? machineOf,
-  }) : api = api ?? workspace.workspace {
+class ConnectedCapabilities({
+  required final WorkspaceState workspace,
+  LiquidWorkspace? api,
+  required final AgentHostsController hosts,
+  required String folder,
+  final VoidCallback? openAgentHosts,
+  String Function(String? address)? machineOf,
+}) {
+  this : api = api ?? workspace.workspace {
     unkept = UnkeptCode(workspace);
     checks = CodeChecks(hosts: _checkHosts, unkept: unkept);
     sync = CapabilitiesSync(
@@ -89,7 +89,7 @@ class ConnectedCapabilities {
         ],
         hostOnly: () => sync.hostOnly,
         tools: tools,
-        changes: Listenable.merge([sync, versions, tools, unkept]),
+        changes: .merge([sync, versions, tools, unkept]),
       ),
     );
     sync.addListener(_valuesChanged);
@@ -100,11 +100,7 @@ class ConnectedCapabilities {
     unawaited(sync.start().catchError(_failed));
   }
 
-  final WorkspaceState workspace;
   final LiquidWorkspace api;
-  final AgentHostsController hosts;
-  final VoidCallback? openAgentHosts;
-
   late final UnkeptCode unkept;
   late final CodeChecks checks;
   late final CapabilitiesSync sync;
@@ -166,7 +162,7 @@ class ConnectedCapabilities {
     checks: checks,
     code: code,
     fileName: fileName,
-    mcpServer: state.find(code)?.kind == BridgeCapabilityKind.mcpServer,
+    mcpServer: state.find(code)?.kind == .mcpServer,
     values: values,
     statusNotice: state.statusNotice,
     workspace: workspace,
@@ -191,19 +187,12 @@ class ConnectedCapabilities {
   }
 }
 
-class _HostSide extends StatelessWidget {
-  const _HostSide({
-    required this.checks,
-    required this.sync,
-    required this.itemId,
-    required this.part,
-  });
-
-  final CodeChecks checks;
-  final CapabilitiesSync sync;
-  final String itemId;
-  final Widget part;
-
+class const _HostSide({
+  required final CodeChecks checks,
+  required final CapabilitiesSync sync,
+  required final String itemId,
+  required final Widget part,
+}) extends StatelessWidget {
   String? _reason() {
     if (checks.holdReason(itemId) case final own?) return own;
     final holder = sync.holdingFileOf(itemId);
@@ -216,7 +205,7 @@ class _HostSide extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([checks, sync]),
+    listenable: .merge([checks, sync]),
     builder: (context, _) {
       final reason = _reason();
       if (reason == null) return part;
@@ -227,11 +216,11 @@ class _HostSide extends StatelessWidget {
         height: WsMetrics.lhCompact / WsMetrics.fsCompact,
       );
       return Row(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: .min,
         children: [
           ExcludeSemantics(
             child: Padding(
-              padding: const EdgeInsets.only(right: WsMetrics.space2),
+              padding: const .only(right: WsMetrics.space2),
               child: Text('·', style: style.copyWith(color: ws.textFaint)),
             ),
           ),

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../menu.dart';
 import '../rust/api/database.dart';
@@ -7,31 +6,24 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'field_panel.dart' show fieldKindIcon;
 
-class TaskField extends StatefulWidget {
-  const TaskField({
-    super.key,
-    required this.controller,
-    required this.fields,
-    required this.onFocus,
-  });
-
-  final TextEditingController controller;
-  final List<BridgeField> fields;
-  final ValueChanged<bool> onFocus;
-
+class const TaskField({
+  super.key,
+  required final TextEditingController controller,
+  required final List<BridgeField> fields,
+  required final ValueChanged<bool> onFocus,
+}) extends StatefulWidget {
   @override
   State<TaskField> createState() => _TaskFieldState();
 }
 
-class _TaskFieldState extends State<TaskField> {
+class _TaskFieldState() extends State<TaskField> {
   static final _open = RegExp(r'\{([^{}\n]*)$');
   static const _most = 8;
 
   final _menu = OverlayPortalController();
   late final _focus = FocusNode(
     debugLabel: 'Task',
-    onKeyEvent: (_, event) =>
-        _offered.isEmpty ? KeyEventResult.ignored : _picker.key(event),
+    onKeyEvent: (_, event) => _offered.isEmpty ? .ignored : _picker.key(event),
   );
   List<BridgeField> _offered = const [];
   int _chosen = 0;
@@ -100,7 +92,7 @@ class _TaskFieldState extends State<TaskField> {
     final name = '{${_offered[index].name}}';
     widget.controller.value = TextEditingValue(
       text: text.replaceRange(start, selection.start, name),
-      selection: TextSelection.collapsed(offset: start + name.length),
+      selection: .collapsed(offset: start + name.length),
     );
     _offer(const []);
     _focus.requestFocus();
@@ -131,7 +123,7 @@ class _TaskFieldState extends State<TaskField> {
         framed: true,
       ),
       child: Container(
-        padding: const EdgeInsets.all(WsMetrics.space3),
+        padding: const .all(WsMetrics.space3),
         decoration: roundedBox(ws.subtle, border: ws.border),
         child: TextField(
           controller: widget.controller,
@@ -139,9 +131,9 @@ class _TaskFieldState extends State<TaskField> {
           minLines: 3,
           maxLines: 10,
           maxLength: 3_800,
-          maxLengthEnforcement: MaxLengthEnforcement.enforced,
+          maxLengthEnforcement: .enforced,
           style: uiStyle(ws.text),
-          decoration: InputDecoration.collapsed(
+          decoration: .collapsed(
             hintText: 'What should the agent do with the row?',
             hintStyle: TextStyle(color: ws.textFaint),
           ).copyWith(counterText: ''),

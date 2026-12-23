@@ -28,8 +28,8 @@ import '../rust/api/workflows.dart';
 import 'live.dart';
 import 'project_handles.dart';
 
-const defaultSet = BridgeSetChoice(kind: BridgeSetChoiceKind.defaultSet);
-const noSet = BridgeSetChoice(kind: BridgeSetChoiceKind.noSet);
+const defaultSet = BridgeSetChoice(kind: .defaultSet);
+const noSet = BridgeSetChoice(kind: .noSet);
 const noToolChanges = BridgeToolChanges(skills: [], servers: []);
 
 typedef HostOpener = Future<HostBackend> Function(String? address);
@@ -41,8 +41,8 @@ typedef RepositoryCheckout = ({
   String root,
 });
 
-class HostBackend {
-  HostBackend(AgentHost host)
+class HostBackend(AgentHost host) {
+  this
     : _live = Live((
         host: host,
         projects: ProjectHandles<AgentProject>(
@@ -488,12 +488,9 @@ class HostBackend {
         root,
         (project) => project.snoozeThread(id: id, untilMs: untilMs),
       );
-  GitBackend git(String root) => GitBackend._(
-    _projects.use(root, (project) => project.git()),
-    within: _live,
-  );
-  GitBackend listedGit(String root) =>
-      GitBackend._(_host.git(root: root), within: _live);
+  GitBackend git(String root) =>
+      ._(_projects.use(root, (project) => project.git()), within: _live);
+  GitBackend listedGit(String root) => ._(_host.git(root: root), within: _live);
   Future<List<BridgeProvider>> providers() => _host.providers();
   Future<List<BridgeProviderStatus>> providerStatuses() =>
       _host.providerStatuses();
@@ -591,26 +588,20 @@ class HostBackend {
   }
 }
 
-class ConfigurationChanges {
-  ConfigurationChanges(this._plan, this.changes);
+class ConfigurationChanges(
+  final handoff.BridgeConfigChanges _plan,
+  final List<handoff.BridgeConfigChange> changes,
+);
 
-  final handoff.BridgeConfigChanges _plan;
-  final List<handoff.BridgeConfigChange> changes;
-}
-
-class SessionBackend with HeldOpen {
-  SessionBackend._(this._live, this.id);
-
+class SessionBackend._(final Live<AgentSession> _live, final String id)
+    with HeldOpen {
   static Future<SessionBackend> _of(
     Live<Object> host,
     AgentSession session,
-  ) async => SessionBackend._(
+  ) async => ._(
     Live(session, 'This thread is no longer open.', within: host),
     await session.id(),
   );
-
-  final Live<AgentSession> _live;
-  final String id;
 
   AgentSession get _session => _live.use;
 
@@ -706,11 +697,9 @@ class SessionBackend with HeldOpen {
   Future<String> title() => _session.title();
   Future<bool> builtIn() => _session.builtIn();
   Future<String?> worktree() => _session.worktree();
-  GitBackend git() => GitBackend._(_session.git(), within: _live);
-  GitBackend repositoryGit(String repository) => GitBackend._(
-    _session.repositoryGit(repository: repository),
-    within: _live,
-  );
+  GitBackend git() => ._(_session.git(), within: _live);
+  GitBackend repositoryGit(String repository) =>
+      ._(_session.repositoryGit(repository: repository), within: _live);
   Future<void> setBranch(String branch, {String? worktree}) =>
       _session.setBranch(branch: branch, worktree: worktree);
   Future<String> exportRecord({required String host, required String day}) =>
@@ -882,9 +871,8 @@ class SessionBackend with HeldOpen {
   void end() => _live.close()?.dispose();
 }
 
-class GitBackend {
-  GitBackend._(Future<GitCheckout> git, {Live<Object>? within})
-    : _live = Live(git, 'This checkout is no longer open.', within: within);
+class GitBackend._(Future<GitCheckout> git, {Live<Object>? within}) {
+  this : _live = Live(git, 'This checkout is no longer open.', within: within);
 
   GitBackend.unanswered()
     : this._(

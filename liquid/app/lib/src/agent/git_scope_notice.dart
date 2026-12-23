@@ -3,9 +3,11 @@ import 'package:flutter/material.dart';
 import '../session/session_state.dart';
 import 'page_notice.dart';
 
-class GitScopeNotice extends StatelessWidget {
-  const GitScopeNotice({super.key, required this.title, required this.detail});
-
+class const GitScopeNotice({
+  super.key,
+  required final String title,
+  required final String detail,
+}) extends StatelessWidget {
   factory GitScopeNotice.unscoped(
     SessionState state, {
     required String title,
@@ -20,9 +22,6 @@ class GitScopeNotice extends StatelessWidget {
             detail: problem,
           );
   }
-
-  final String title;
-  final String detail;
 
   @override
   Widget build(BuildContext context) =>

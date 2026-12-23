@@ -215,8 +215,8 @@ void expectNothingClipped(WidgetTester tester) {
     for (final element in inPicker(kind).evaluate()) {
       final box = element.renderObject! as RenderBox;
       final rect = Rect.fromPoints(
-        box.localToGlobal(Offset.zero),
-        box.localToGlobal(box.size.bottomRight(Offset.zero)),
+        box.localToGlobal(.zero),
+        box.localToGlobal(box.size.bottomRight(.zero)),
       );
       expect(rect.left, greaterThanOrEqualTo(bounds.left), reason: '$element');
       expect(rect.right, lessThanOrEqualTo(bounds.right), reason: '$element');
@@ -263,7 +263,7 @@ void main() {
         host
           ..providerList = providers ?? [codex, claude, acp, plain, offline]
           ..favoriteList = favorites;
-        host.session.mode = BridgePermissions.fullAccess;
+        host.session.mode = .fullAccess;
       },
     );
     host = bench.host;
@@ -434,9 +434,9 @@ void main() {
       expectOne(panel);
 
       await tabTo(tester, permissions);
-      await press(tester, LogicalKeyboardKey.enter);
-      await press(tester, LogicalKeyboardKey.arrowDown);
-      await press(tester, LogicalKeyboardKey.enter);
+      await press(tester, .enter);
+      await press(tester, .arrowDown);
+      await press(tester, .enter);
       expect(state.thread.permissions.value, BridgePermissions.autoAcceptEdits);
       expectOne(panel);
     });
@@ -445,16 +445,16 @@ void main() {
         'keyboard', (tester) async {
       await show(tester);
       await openPicker(tester);
-      await press(tester, LogicalKeyboardKey.enter);
+      await press(tester, .enter);
       expect(focusedOn(level('medium')), isTrue);
-      await press(tester, LogicalKeyboardKey.arrowDown);
-      await press(tester, LogicalKeyboardKey.enter);
+      await press(tester, .arrowDown);
+      await press(tester, .enter);
       expect(state.thread.model.value?.values, ['high']);
-      await press(tester, LogicalKeyboardKey.keyP);
+      await press(tester, .keyP);
       expect(focusedOn(level('persistent')), isTrue);
-      await press(tester, LogicalKeyboardKey.arrowLeft);
+      await press(tester, .arrowLeft);
       expect(focusedOn(find.byKey(const Key('model search'))), isTrue);
-      await press(tester, LogicalKeyboardKey.escape);
+      await press(tester, .escape);
       expectNone(panel);
     });
 
@@ -512,7 +512,7 @@ void main() {
     testWidgets('leads with Attach and ends with the model, the permissions '
         'and Send, as T3’s does', (tester) async {
       await show(tester, turns: [turnOf(1)]);
-      await state.thread.setPermissions(BridgePermissions.supervised);
+      await state.thread.setPermissions(.supervised);
       await tester.pumpAndSettle();
       final attach = tester.getRect(ChatBench.attach);
       final model = tester.getRect(modelChip);
@@ -546,7 +546,7 @@ void main() {
       await show(tester, turns: [turnOf(1)]);
       expectNone(chip);
       expectNone(strip);
-      await state.thread.setPermissions(BridgePermissions.supervised);
+      await state.thread.setPermissions(.supervised);
       await tester.pumpAndSettle();
       expectOne(chip);
     });
@@ -554,7 +554,7 @@ void main() {
     testWidgets('keeps its picker inside the smallest window beside the '
         'permissions', (tester) async {
       await show(tester, turns: [turnOf(1)], size: smallestWindow);
-      await state.thread.setPermissions(BridgePermissions.autoAcceptEdits);
+      await state.thread.setPermissions(.autoAcceptEdits);
       await tester.pumpAndSettle();
       await openPicker(tester);
       expectNothingClipped(tester);
@@ -644,12 +644,12 @@ void main() {
         expect(chat.submitButton.label, plain.$2);
         expectOne(find.byTooltip(tooltip));
 
-        await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+        await tester.sendKeyDownEvent(.metaLeft);
         await tester.pump();
         expect(chat.submitButton.icon, other.$1);
         expect(chat.submitButton.label, other.$2);
         await tester.tap(find.byType(SendButton));
-        await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+        await tester.sendKeyUpEvent(.metaLeft);
         await tester.pumpAndSettle();
         expect(sent(), [other.$3]);
 
@@ -658,7 +658,7 @@ void main() {
         await tap(tester, find.byType(SendButton));
         expect(sent(), [other.$3, plain.$3]);
       }
-    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+    }, variant: TargetPlatformVariant.only(.macOS));
 
     testWidgets('is a check while a queued message is edited', (tester) async {
       final chat = await show(

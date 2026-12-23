@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
-use futures_util::{SinkExt, StreamExt};
+use futures_util::StreamExt;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use tokio::io::{AsyncRead, AsyncWrite};
@@ -31,11 +31,11 @@ macro_rules! calls {
 mod calls;
 mod handles;
 pub(crate) mod preview;
-mod traffic;
+pub(crate) mod traffic;
 
 pub use handles::{Git, Project, Thread};
 pub use preview::Preview;
-use traffic::{Counted, Probes, Traffic};
+use traffic::{Counted, Heard, Line};
 
 pub struct LineageChanges(crate::Watch<()>);
 
@@ -165,8 +165,7 @@ fn attend<S>(socket: WebSocketStream<Counted<S>>) -> Arc<Link>
 where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
-    let mut probes = Probes::new(socket.get_ref().traffic.clone());
-    let (mut sink, mut frames) = socket.split();
+    let (mut sink, mut line) = Line::split(socket);
     let (out, mut outgoing) = mpsc::unbounded_channel::<Message>();
     let waiters: Arc<Mutex<Option<HashMap<u64, Waiter>>>> =
         Arc::new(Mutex::new(Some(HashMap::new())));
@@ -184,31 +183,28 @@ where
     let probed = probe.clone();
     tokio::spawn(async move {
         loop {
-            let frame = tokio::select! {
+            let heard = tokio::select! {
                 biased;
-                frame = frames.next() => frame,
+                heard = line.next() => heard,
                 () = probed.notified() => {
                     if let Some(out) = cancel.upgrade() {
-                        let _ = out.send(Message::Ping(probes.ask().into()));
-                    }
-                    continue;
-                }
-                () = tokio::time::sleep_until(probes.given_up_at()) => {
-                    if probes.given_up_at() <= tokio::time::Instant::now() {
-                        break;
+                        let _ = out.send(line.probe());
                     }
                     continue;
                 }
             };
-            match frame {
-                Some(Ok(Message::Text(text))) => {
+            match heard {
+                Some(Heard::Text(text)) => {
                     if let Ok(reply) = serde_json::from_str::<Reply>(&text) {
                         deliver(&read, &cancel, reply);
                     }
                 }
-                Some(Ok(Message::Pong(payload))) => probes.answered(&payload),
-                Some(Ok(_)) => {}
-                _ => break,
+                Some(Heard::Beat) => {
+                    if let Some(out) = cancel.upgrade() {
+                        let _ = out.send(Message::Pong(Vec::new().into()));
+                    }
+                }
+                None => break,
             }
         }
         writer.abort();
@@ -460,8 +456,7 @@ async fn upgrade<S: AsyncRead + AsyncWrite + Unpin>(
     request: Request,
     stream: S,
 ) -> tokio_tungstenite::tungstenite::Result<WebSocketStream<Counted<S>>> {
-    let traffic = Traffic::new();
-    let stream = Counted { stream, traffic };
+    let stream = Counted::new(stream);
     let config = Some(api::socket_config());
     let (socket, _) = tokio_tungstenite::client_async_with_config(request, stream, config).await?;
     Ok(socket)

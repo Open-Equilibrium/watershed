@@ -11,7 +11,7 @@ void main() {
         ..moveTo(0, 0)
         ..arcToPoint(
           const Offset(10, 10),
-          radius: const Radius.elliptical(20, 10),
+          radius: const .elliptical(20, 10),
           rotation: 90,
         );
       expect(

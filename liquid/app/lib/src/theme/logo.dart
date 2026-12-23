@@ -1,31 +1,26 @@
 import 'package:flutter/widgets.dart';
 
-class LiquidMark extends StatelessWidget {
-  const LiquidMark({super.key, this.size = 18});
-
-  final double size;
-
+class const LiquidMark({super.key, final double size = 18})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
-      CustomPaint(size: Size.square(size), painter: const _MarkPainter());
+      CustomPaint(size: .square(size), painter: const _MarkPainter());
 }
 
-class _MarkPainter extends CustomPainter {
-  const _MarkPainter();
-
+class const _MarkPainter() extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     canvas.scale(size.width / 100, size.height / 100);
     const square = Rect.fromLTWH(0, 0, 100, 100);
     canvas
       ..save()
-      ..clipRRect(RRect.fromRectAndRadius(square, const Radius.circular(23)))
+      ..clipRRect(.fromRectAndRadius(square, const .circular(23)))
       ..drawRect(
         square,
         Paint()
           ..shader = const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
+            begin: .topLeft,
+            end: .bottomRight,
             colors: [Color(0xFF0B1A3A), Color(0xFF050914)],
           ).createShader(square),
       );
@@ -38,19 +33,19 @@ class _MarkPainter extends CustomPainter {
         24,
         Paint()
           ..color = color
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8),
+          ..maskFilter = const .blur(.normal, 8),
       );
     }
     canvas.restore();
     const tile = Rect.fromLTWH(18, 18, 64, 64);
-    final glass = RRect.fromRectAndRadius(tile, const Radius.circular(18));
+    final glass = RRect.fromRectAndRadius(tile, const .circular(18));
     canvas
       ..drawRRect(
         glass,
         Paint()
           ..shader = const LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
+            begin: .topCenter,
+            end: .bottomCenter,
             colors: [Color(0x59FFFFFF), Color(0x0FFFFFFF)],
           ).createShader(tile),
       )
@@ -58,7 +53,7 @@ class _MarkPainter extends CustomPainter {
         glass,
         Paint()
           ..color = const Color(0x59FFFFFF)
-          ..style = PaintingStyle.stroke
+          ..style = .stroke
           ..strokeWidth = 1.5,
       )
       ..drawPath(
@@ -68,10 +63,10 @@ class _MarkPainter extends CustomPainter {
           ..lineTo(62, 66),
         Paint()
           ..color = const Color(0xFFFFFFFF)
-          ..style = PaintingStyle.stroke
+          ..style = .stroke
           ..strokeWidth = 9
-          ..strokeCap = StrokeCap.round
-          ..strokeJoin = StrokeJoin.round,
+          ..strokeCap = .round
+          ..strokeJoin = .round,
       );
   }
 

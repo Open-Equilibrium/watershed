@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/session.dart';
 
 import 'chat_kit.dart';
@@ -25,9 +24,7 @@ void main() {
     tester,
     open: null,
     size: const Size(1200, 800),
-    transcript: [
-      chatItem(item(1, BridgeItemKind.userMessage), 1, 'the retry should wait'),
-    ],
+    transcript: [chatItem(item(1, .userMessage), 1, 'the retry should wait')],
     threads: [
       threadOf('one', title: 'Fix login', branch: 'auth/session'),
       threadOf('two', title: 'Café menu'),
@@ -75,7 +72,7 @@ void main() {
     expectOne(find.text('No threads found'));
 
     await tap(tester, find.byTooltip('Clear thread search'));
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .escape);
     expectOne(_row('one'));
     expectOne(_row('three'));
   });
@@ -140,15 +137,15 @@ void main() {
   ) async {
     final bench = await showThreads(tester);
     await search(tester, 'acme');
-    await key(tester, LogicalKeyboardKey.arrowDown);
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await key(tester, .arrowDown);
+    await tester.testTextInput.receiveAction(.done);
     await tester.pumpAndSettle();
     expect(bench.host.calls, contains('open two'));
 
     await tester.tap(_field);
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .escape);
     expect(tester.widget<TextField>(_field).controller!.text, isEmpty);
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .escape);
     expectOne(_row('one'));
   });
 
@@ -156,28 +153,28 @@ void main() {
       'too, and keeps them out of the saved settings', (tester) async {
     final bench = await showThreads(tester);
     await search(tester, 'login');
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .escape);
     expectOne(find.text('login'));
     expect('${bench.state.sidebar.value.toJson()}', isNot(contains('login')));
     await tap(tester, find.text('login'));
     expectOne(_row('one'));
     expect(_row('two'), findsNothing);
 
-    await key(tester, LogicalKeyboardKey.escape);
-    await key(tester, LogicalKeyboardKey.arrowDown);
-    await key(tester, LogicalKeyboardKey.arrowDown);
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await key(tester, .escape);
+    await key(tester, .arrowDown);
+    await key(tester, .arrowDown);
+    await tester.testTextInput.receiveAction(.done);
     await tester.pumpAndSettle();
     expect(find.text('login'), findsNothing);
     expect(find.text('Clear search history'), findsNothing);
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .escape);
     expectOne(_row('two'));
   });
 
   testWidgets('a click clears the search history', (tester) async {
     await showThreads(tester);
     await search(tester, 'login');
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .escape);
     await tap(tester, find.text('Clear search history'));
     expect(find.text('login'), findsNothing);
   });

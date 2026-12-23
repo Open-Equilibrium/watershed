@@ -145,7 +145,7 @@ pub(super) fn turns(projection: &Projection) -> Vec<Turn> {
     let mut turns: Vec<_> = projection
         .runs
         .iter()
-        .filter(|run| run["status"] != "rolled_back")
+        .filter(|run| run["status"] != "rolled_back" && !super::queue::unwritten(&messages, run))
         .map(|run| {
             let number = run["ordinal"].as_u64().unwrap_or_default();
             let checkpoint = ready.get(&number);

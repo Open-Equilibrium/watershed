@@ -12,15 +12,13 @@ import 'fake_backend.dart';
 import 'fake_workspace.dart';
 import 'row_agents_kit.dart';
 
-class _Bench {
-  _Bench(this.host, this.fake, this.session, this.workspace, this.agents);
-
-  final FakeAgentHost host;
-  final FakeWorkspace fake;
-  final SessionState session;
-  final WorkspaceState workspace;
-  final RowAgents agents;
-
+class _Bench(
+  final FakeAgentHost host,
+  final FakeWorkspace fake,
+  final SessionState session,
+  final WorkspaceState workspace,
+  final RowAgents agents,
+) {
   Iterable<String> get started =>
       host.calls.where((call) => call.startsWith('start '));
 
@@ -95,10 +93,8 @@ void main() {
     final bench = await _bench(tester);
     bench.host
       ..threadList = [threadOf('sent', running: true)]
-      ..session.turnList = [_turn(1, BridgeTurnStatus.running, 'm-r1')];
-    bench.fake.ask([
-      startOf('r1', thread: 'sent', state: BridgeStartState.sending),
-    ]);
+      ..session.turnList = [_turn(1, .running, 'm-r1')];
+    bench.fake.ask([startOf('r1', thread: 'sent', state: .sending)]);
     await _settle(tester);
     expect(bench.started, isEmpty);
     expect(bench.fake.startCalls, ['accept m-r1']);
@@ -107,9 +103,7 @@ void main() {
   testWidgets('a start the host never got is sent again under its first '
       'thread', (tester) async {
     final bench = await _bench(tester);
-    bench.fake.ask([
-      startOf('r1', thread: 'sent', state: BridgeStartState.sending),
-    ]);
+    bench.fake.ask([startOf('r1', thread: 'sent', state: .sending)]);
     await _settle(tester);
     expect(bench.host.startThreads, ['sent']);
     expect(bench.fake.startCalls.last, 'accept m-r1');
@@ -147,10 +141,8 @@ void main() {
     expect(bench.fake.startCalls, ['drop m-r1']);
     expect(bench.notice.text, 'An agent is already working on “Ticket r1”.');
 
-    bench.host.threadList = [
-      threadOf('earlier', state: BridgeThreadState.completed),
-    ];
-    bench.host.session.mode = BridgePermissions.fullAccess;
+    bench.host.threadList = [threadOf('earlier', state: .completed)];
+    bench.host.session.mode = .fullAccess;
     bench.fake.ask([startOf('r1')]);
     await _settle(tester);
     expect(bench.started, isEmpty);
@@ -197,9 +189,9 @@ void main() {
     bench.host
       ..threadList = [threadOf('home', running: true)]
       ..session.turnList = [
-        _turn(1, BridgeTurnStatus.completed, 'm-r1'),
-        _turn(2, BridgeTurnStatus.running, 'm-r2'),
-        _turn(3, BridgeTurnStatus.queued, 'm-r3'),
+        _turn(1, .completed, 'm-r1'),
+        _turn(2, .running, 'm-r2'),
+        _turn(3, .queued, 'm-r3'),
       ];
     await bench.session.loadThreads();
     RowWork work(String row) =>
@@ -222,7 +214,7 @@ void main() {
     final bench = await _bench(tester);
     bench.host
       ..threadList = [threadOf('home', running: true)]
-      ..session.turnList = [_turn(1, BridgeTurnStatus.running, 'm-r1')];
+      ..session.turnList = [_turn(1, .running, 'm-r1')];
     await bench.session.loadThreads();
     final worker = workerOf('home', agent: true);
     bench.agents.of('t', 'r1', worker);
@@ -230,8 +222,8 @@ void main() {
     expect(bench.agents.of('t', 'r1', worker)!.stage, RowStage.working);
 
     bench.host.session.turnList = [
-      _turn(1, BridgeTurnStatus.completed, 'm-r1'),
-      _turn(2, BridgeTurnStatus.running, 'm-r2'),
+      _turn(1, .completed, 'm-r1'),
+      _turn(2, .running, 'm-r2'),
     ];
     await bench.agents.stop(worker);
     expect(bench.host.session.calls, isNot(contains('stop')));
@@ -315,7 +307,7 @@ void main() {
         threadOf(
           'earlier',
           state: state,
-          running: state == BridgeThreadState.working,
+          running: state == .working,
           updatedMs: updatedMs,
         ),
       ];
@@ -324,7 +316,7 @@ void main() {
     }
 
     bench.fake.previousWorker = workerOf('earlier', row: 'before');
-    await goes(BridgeThreadState.completed, 1);
+    await goes(.completed, 1);
     bench.fake.ask([startOf('r1')]);
     await _settle(tester);
     expect(bench.fake.startCalls.last, 'accept m-r1');
@@ -332,9 +324,9 @@ void main() {
     RowWork work() => bench.agents.of('t', 'r1', workerOf('earlier'))!;
     expect((work().stage, work().busy), (RowStage.starting, true));
 
-    await goes(BridgeThreadState.working, 2);
+    await goes(.working, 2);
     expect(work().stage, RowStage.working);
-    await goes(BridgeThreadState.completed, 3);
+    await goes(.completed, 3);
     expect(said, ['“Ticket r1”: Completed']);
   });
 
@@ -379,7 +371,7 @@ void main() {
 
     bench.host
       ..threadList = [threadOf(bench.host.startThreads.single, running: true)]
-      ..session.turnList = [_turn(1, BridgeTurnStatus.running, 'm-r1')];
+      ..session.turnList = [_turn(1, .running, 'm-r1')];
     gate.complete();
     await _settle(tester);
     expect(bench.host.session.calls, contains('stop'));
@@ -395,9 +387,7 @@ void main() {
   testWidgets('a start canceled before a restart is settled once its host '
       'answers', (tester) async {
     final bench = await _bench(tester, connected: false);
-    bench.fake.ask([
-      startOf('r1', thread: 'sent', state: BridgeStartState.canceled),
-    ]);
+    bench.fake.ask([startOf('r1', thread: 'sent', state: .canceled)]);
     await _settle(tester);
     expect(bench.agents.of('t', 'r1', null)!.stage, RowStage.canceling);
     await bench.session.addHost(null, bench.host);
@@ -414,19 +404,15 @@ void main() {
     bench.agents.announce = said.add;
     Future<void> goes(BridgeThreadState state) async {
       bench.host.threadList = [
-        threadOf(
-          'sent',
-          state: state,
-          running: state == BridgeThreadState.working,
-        ),
-        threadOf('old', state: BridgeThreadState.completed),
+        threadOf('sent', state: state, running: state == .working),
+        threadOf('old', state: .completed),
       ];
       await bench.session.loadThreads();
       await tester.pumpAndSettle();
       bench.agents.follow('t', 'r0', workerOf('old', row: 'r0'), 'Ticket r0');
     }
 
-    await goes(BridgeThreadState.working);
+    await goes(.working);
     bench.agents.follow(
       't',
       'r1',
@@ -434,14 +420,14 @@ void main() {
       'Ticket r1',
     );
     expect(said, isEmpty);
-    await goes(BridgeThreadState.pendingApproval);
-    await goes(BridgeThreadState.pendingApproval);
+    await goes(.pendingApproval);
+    await goes(.pendingApproval);
     expect(said, ['“Ticket r1”: Pending Approval']);
-    await goes(BridgeThreadState.working);
-    await goes(BridgeThreadState.awaitingInput);
-    await goes(BridgeThreadState.failed);
-    await goes(BridgeThreadState.working);
-    await goes(BridgeThreadState.completed);
+    await goes(.working);
+    await goes(.awaitingInput);
+    await goes(.failed);
+    await goes(.working);
+    await goes(.completed);
     expect(said.skip(1), [
       '“Ticket r1”: Awaiting Input',
       '“Ticket r1”: Failed',
@@ -483,7 +469,7 @@ void main() {
     bench.host.threadList = [
       threadOf(bench.host.startThreads.single, running: true),
     ];
-    bench.host.session.turnList = [_turn(1, BridgeTurnStatus.running, 'm-r1')];
+    bench.host.session.turnList = [_turn(1, .running, 'm-r1')];
     await bench.session.loadThreads();
     bench.agents.reverted(['run m-r1']);
     expect(bench.notice.openLabel, 'Stop');

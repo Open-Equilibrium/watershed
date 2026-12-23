@@ -69,24 +69,17 @@ typedef _Parts = Widget Function(
   List<Widget> actions,
 );
 
-class _UsageAccessChoices extends StatefulWidget {
-  const _UsageAccessChoices({
-    required this.state,
-    required this.prompts,
-    required this.onSaved,
-    required this.builder,
-  });
-
-  final SessionState state;
-  final List<UsageAccessPrompt> prompts;
-  final void Function(List<UsageAccessPrompt> saved) onSaved;
-  final _Parts builder;
-
+class const _UsageAccessChoices({
+  required final SessionState state,
+  required final List<UsageAccessPrompt> prompts,
+  required final void Function(List<UsageAccessPrompt> saved) onSaved,
+  required final _Parts builder,
+}) extends StatefulWidget {
   @override
   State<_UsageAccessChoices> createState() => _UsageAccessChoicesState();
 }
 
-class _UsageAccessChoicesState extends State<_UsageAccessChoices> {
+class _UsageAccessChoicesState() extends State<_UsageAccessChoices> {
   final _declined = <(String?, String)>{};
   var _saving = false;
 
@@ -121,16 +114,13 @@ class _UsageAccessChoicesState extends State<_UsageAccessChoices> {
     ]);
     if (kept.isNotEmpty) {
       widget.state.notify(
-        NoticeLevel.warning,
+        .warning,
         'Usage access was already answered for ${kept.join(', ')} and stays '
         'as it was. Settings › Providers changes it.',
       );
     }
     if (failure case final failure?) {
-      widget.state.notify(
-        NoticeLevel.error,
-        'Could not save usage access: $failure',
-      );
+      widget.state.notify(.error, 'Could not save usage access: $failure');
     }
     if (mounted) setState(() => _saving = false);
     if (saved.isNotEmpty) widget.onSaved(saved);
@@ -142,7 +132,7 @@ class _UsageAccessChoicesState extends State<_UsageAccessChoices> {
     return [
       for (final host in hosts)
         Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: .stretch,
           spacing: WsMetrics.space2,
           children: [
             if (hosts.length > 1)
@@ -168,7 +158,7 @@ class _UsageAccessChoicesState extends State<_UsageAccessChoices> {
     final ws = context.ws;
     final reads = usageAccessReads(prompt.driver);
     return Padding(
-      padding: const EdgeInsets.all(WsMetrics.space3),
+      padding: const .all(WsMetrics.space3),
       child: Row(
         spacing: WsMetrics.space3,
         children: [
@@ -176,7 +166,7 @@ class _UsageAccessChoicesState extends State<_UsageAccessChoices> {
           Expanded(
             child: ExcludeSemantics(
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: .start,
                 children: [
                   Text(
                     prompt.name,
@@ -240,22 +230,16 @@ const _intro =
     'The agent host reads these from each agent, system-wide. Pick which '
     'agents to allow.';
 
-class UsageAccessQuestion extends StatelessWidget {
-  const UsageAccessQuestion({
-    super.key,
-    required this.state,
-    required this.prompts,
-    required this.onSaved,
-  });
-
-  final SessionState state;
-  final List<UsageAccessPrompt> prompts;
-  final void Function(List<UsageAccessPrompt> saved) onSaved;
-
+class const UsageAccessQuestion({
+  super.key,
+  required final SessionState state,
+  required final List<UsageAccessPrompt> prompts,
+  required final void Function(List<UsageAccessPrompt> saved) onSaved,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Center(
     child: SingleChildScrollView(
-      padding: const EdgeInsets.all(WsMetrics.space4),
+      padding: const .all(WsMetrics.space4),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 384),
         child: _UsageAccessChoices(
@@ -263,11 +247,11 @@ class UsageAccessQuestion extends StatelessWidget {
           prompts: prompts,
           onSaved: onSaved,
           builder: (context, rows, actions) => Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: .stretch,
             spacing: WsMetrics.space5,
             children: [
               Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+                crossAxisAlignment: .stretch,
                 spacing: WsMetrics.space1,
                 children: [
                   Text(
@@ -280,7 +264,7 @@ class UsageAccessQuestion extends StatelessWidget {
               ),
               ...rows,
               Row(
-                mainAxisAlignment: MainAxisAlignment.end,
+                mainAxisAlignment: .end,
                 spacing: WsMetrics.space2,
                 children: actions.reversed.toList(),
               ),

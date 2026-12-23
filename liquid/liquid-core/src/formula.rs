@@ -652,17 +652,25 @@ impl Eval<'_> {
         {
             return None;
         }
+        let conditional = name.ends_with("IF");
+        let mut read: Vec<(usize, &Expr)> = args.iter().enumerate().collect();
+        if name == "COUNTIF" {
+            read.reverse();
+        }
         let mut key = name.to_string();
-        for arg in args {
+        for (at, arg) in read {
+            let criterion = conditional && at == 1;
             let part = match arg {
                 Expr::Value(value) => format!(" ={value:?}"),
+                Expr::Ref(_) if criterion && settled(arg) => return None,
                 Expr::Ref(index) if settled(arg) => {
                     format!(" {:?}", self.references[*index].ids())
                 }
-                Expr::Ref(index) if self.references[*index].ids().len() == 1 => {
+                Expr::Ref(index) if self.references[*index].ids().len() != 2 => {
                     let operand = self.operand(arg);
                     self.read.borrow_mut().insert(*index, operand.clone());
                     match operand {
+                        Operand::Value(Value::Error(_)) if criterion => return None,
                         Operand::Value(value) => format!(" {value:?}"),
                         Operand::Range(_) => return None,
                     }

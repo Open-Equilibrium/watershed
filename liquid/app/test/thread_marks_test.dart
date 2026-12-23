@@ -99,7 +99,7 @@ void main() {
       threadOf(
         'failed',
         title: 'Failed since',
-        state: BridgeThreadState.failed,
+        state: .failed,
         placement: placementOf(snoozedUntilMs: _nowMs - 1000),
       ),
     ]);
@@ -118,7 +118,7 @@ void main() {
     (tester) async {
       BridgeThreadSummary running(BridgeThreadState state) =>
           threadOf('one', title: 'Fix login', running: true, state: state);
-      final bench = await show(tester, [running(BridgeThreadState.working)]);
+      final bench = await show(tester, [running(.working)]);
       final turns = [runningTurn(1)];
       bench.host.session = FakeSession(id: 'one')
         ..current = snapshotOf(turns: turns)
@@ -141,17 +141,8 @@ void main() {
   testWidgets('threads of a lost agent host stay listed and those at work say '
       'whether it is tried again', (tester) async {
     final bench = await show(tester, [
-      threadOf(
-        'busy',
-        title: 'Build the page',
-        state: BridgeThreadState.working,
-        running: true,
-      ),
-      threadOf(
-        'asks',
-        title: 'Fix login',
-        state: BridgeThreadState.pendingApproval,
-      ),
+      threadOf('busy', title: 'Build the page', state: .working, running: true),
+      threadOf('asks', title: 'Fix login', state: .pendingApproval),
       threadOf('idle', title: 'Plan the week'),
     ]);
     bench.state.onHostLost = (_) => true;

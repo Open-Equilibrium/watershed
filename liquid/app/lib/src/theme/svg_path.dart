@@ -81,7 +81,7 @@ Path svgPath(String data) {
         y = baseY + scan.number();
         path.arcToPoint(
           Offset(x, y),
-          radius: Radius.elliptical(radiusX, radiusY),
+          radius: .elliptical(radiusX, radiusY),
           rotation: rotation,
           largeArc: largeArc,
           clockwise: clockwise,
@@ -98,10 +98,7 @@ Path svgPath(String data) {
   return path;
 }
 
-class _Scan {
-  _Scan(this._data);
-
-  final String _data;
+class _Scan(final String _data) {
   var _at = 0;
 
   bool skipSeparators() {

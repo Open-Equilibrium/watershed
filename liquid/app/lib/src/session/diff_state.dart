@@ -10,11 +10,10 @@ import '../rust/api/session.dart';
 
 String sectionKey(BridgeDiffSection section) => section.repositoryPath ?? '.';
 
-class DiffState {
-  DiffState({required this.comments, required this.hideWhitespace});
-
-  final ValueNotifier<List<BridgeReviewComment>> comments;
-
+class DiffState({
+  required final ValueNotifier<List<BridgeReviewComment>> comments,
+  required final ValueNotifier<bool> hideWhitespace,
+}) {
   final scope = ValueNotifier<DiffScope>(const LatestTurn());
   final shown = ValueNotifier<Compared?>(null);
   final shownScope = ValueNotifier<DiffScope>(const LatestTurn());
@@ -23,8 +22,6 @@ class DiffState {
   final section = ValueNotifier<String?>(null);
   final incomplete = ValueNotifier(false);
   final changesProblem = ValueNotifier<({String title, String text})?>(null);
-  final ValueNotifier<bool> hideWhitespace;
-
   final baseRef = ValueNotifier<String?>(null);
   final repository = ValueNotifier<BridgeRepository?>(null);
   final reading = ValueNotifier(false);

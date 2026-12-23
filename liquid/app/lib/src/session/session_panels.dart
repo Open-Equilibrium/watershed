@@ -202,7 +202,7 @@ extension ThreadPanels on ThreadSession {
       if (_left) return;
       final text = 'Could not read the statistics: $error';
       statisticsProblem.value = (title: 'No statistics shown', text: text);
-      _state.notify(NoticeLevel.warning, text);
+      _state.notify(.warning, text);
     }
   }
 }

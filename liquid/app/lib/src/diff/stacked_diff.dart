@@ -60,35 +60,19 @@ void scrollToFile(
   });
 }
 
-class DiffComments {
-  const DiffComments({
-    required this.comments,
-    required this.draft,
-    required this.section,
-    required this.onSelect,
-    required this.onCancel,
-    required this.onSubmit,
-    required this.onDelete,
-    this.submitLabel = 'Comment',
-    this.note,
-    this.text,
-  });
-
-  final TextEditingController? text;
-
-  final String submitLabel;
-  final String? note;
-
-  final List<BridgeReviewComment> comments;
-  final ReviewDraft? draft;
-
-  final ReviewSection section;
-
-  final void Function(String path, int index, {required bool extend}) onSelect;
-  final VoidCallback onCancel;
-  final ValueChanged<BridgeReviewComment> onSubmit;
-  final ValueChanged<BridgeReviewComment> onDelete;
-
+class const DiffComments({
+  required final List<BridgeReviewComment> comments,
+  required final ReviewDraft? draft,
+  required final ReviewSection section,
+  required final void Function(String path, int index, {required bool extend})
+  onSelect,
+  required final VoidCallback onCancel,
+  required final ValueChanged<BridgeReviewComment> onSubmit,
+  required final ValueChanged<BridgeReviewComment> onDelete,
+  final String submitLabel = 'Comment',
+  final String? note,
+  final TextEditingController? text,
+}) {
   Iterable<BridgeReviewComment> endingAt(String path, int index) =>
       comments.where(
         (comment) =>
@@ -104,48 +88,27 @@ class DiffComments {
   };
 }
 
-class StackedDiff extends StatefulWidget {
-  const StackedDiff({
-    super.key,
-    required this.files,
-    required this.generation,
-    required this.load,
-    required this.settings,
-    required this.collapsed,
-    required this.onToggle,
-    required this.keys,
-    required this.controller,
-    this.comments,
-    this.headerTrailing,
-    this.below,
-    this.footer,
-  });
-
-  final Widget? Function(BridgeFileChange change)? headerTrailing;
+class const StackedDiff({
+  super.key,
+  required final List<BridgeFileChange> files,
+  required final int generation,
+  required final Future<FilePatch> Function(BridgeFileChange change) load,
+  required final DiffSettings settings,
+  required final Set<String> collapsed,
+  required final ValueChanged<String> onToggle,
+  required final Map<String, GlobalKey> keys,
+  required final ScrollController controller,
+  final DiffComments? comments,
+  final Widget? Function(BridgeFileChange change)? headerTrailing,
   final Iterable<Widget> Function(BridgeFileChange change, DiffLine line)?
-  below;
-  final Widget? footer;
-
-  final List<BridgeFileChange> files;
-  final int generation;
-  final Future<FilePatch> Function(BridgeFileChange change) load;
-  final DiffSettings settings;
-  final Set<String> collapsed;
-  final ValueChanged<String> onToggle;
-
-  final Map<String, GlobalKey> keys;
-  final ScrollController controller;
-  final DiffComments? comments;
-
+  below,
+  final Widget? footer,
+}) extends StatefulWidget {
   @override
   State<StackedDiff> createState() => _StackedDiffState();
 }
 
-class _Patch {
-  _Patch(this.generation, this.result);
-
-  final int generation;
-  final FilePatch result;
+class _Patch(final int generation, final FilePatch result) {
   late final split = splitRows(result.lines);
   late final indexes = {
     for (final (index, line) in result.lines.indexed) line: index,
@@ -153,7 +116,7 @@ class _Patch {
   late final widest = widestLines(result.lines);
 }
 
-class _StackedDiffState extends State<StackedDiff> {
+class _StackedDiffState() extends State<StackedDiff> {
   final _requested = <String, int>{};
   final _loaded = <String, _Patch>{};
 
@@ -188,7 +151,7 @@ class _StackedDiffState extends State<StackedDiff> {
         itemBuilder: _rowAt,
       );
       return SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
+        scrollDirection: .horizontal,
         physics: wrap ? const NeverScrollableScrollPhysics() : null,
         child: SizedBox(
           width: wrap
@@ -215,7 +178,7 @@ class _StackedDiffState extends State<StackedDiff> {
     return _lineCount(patch) + (patch.result.note == null ? 0 : 1);
   }
 
-  int _lineCount(_Patch patch) => widget.settings.layout == DiffLayout.split
+  int _lineCount(_Patch patch) => widget.settings.layout == .split
       ? patch.split.length
       : patch.result.lines.length;
 
@@ -248,7 +211,7 @@ class _StackedDiffState extends State<StackedDiff> {
     if (at == _lineCount(patch)) {
       final open = patch.result.open;
       return Padding(
-        padding: const EdgeInsets.all(WsMetrics.space3),
+        padding: const .all(WsMetrics.space3),
         child: Row(
           spacing: WsMetrics.space3,
           children: [
@@ -278,7 +241,7 @@ class _StackedDiffState extends State<StackedDiff> {
     final style = DefaultTextStyle.of(context).style.merge(monoStyle(context));
     final scaler = MediaQuery.textScalerOf(context);
     final digit = measureText('0', style, scaler).width;
-    final split = widget.settings.layout == DiffLayout.split;
+    final split = widget.settings.layout == .split;
     var widest = 0.0;
     for (final change in widget.files) {
       final patch = _current(change);
@@ -298,24 +261,15 @@ class _StackedDiffState extends State<StackedDiff> {
   }
 }
 
-class _Row extends StatelessWidget {
-  const _Row({
-    required this.change,
-    required this.patch,
-    required this.at,
-    required this.settings,
-    this.comments,
-    this.below,
-  });
-
-  final BridgeFileChange change;
-  final _Patch patch;
-  final int at;
-  final DiffSettings settings;
-  final DiffComments? comments;
+class const _Row({
+  required final BridgeFileChange change,
+  required final _Patch patch,
+  required final int at,
+  required final DiffSettings settings,
+  final DiffComments? comments,
   final Iterable<Widget> Function(BridgeFileChange change, DiffLine line)?
-  below;
-
+  below,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final language = languageOf(change.shown);
@@ -324,10 +278,10 @@ class _Row extends StatelessWidget {
     Widget sized(Widget row) =>
         wrap ? row : SizedBox(height: rowHeight, child: row);
     final shared = comments;
-    if (settings.layout == DiffLayout.split) {
+    if (settings.layout == .split) {
       final row = patch.split[at];
       return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         children: [
           sized(
             SplitLineRow(
@@ -352,7 +306,7 @@ class _Row extends StatelessWidget {
     return Semantics(
       explicitChildNodes: true,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         children: [
           sized(
             UnifiedLineRow(
@@ -360,7 +314,7 @@ class _Row extends StatelessWidget {
               language: language,
               wrap: wrap,
               selected: _selected(at),
-              onComment: shared != null && line.kind != DiffKind.hunk
+              onComment: shared != null && line.kind != .hunk
                   ? () => _select(at)
                   : null,
             ),
@@ -392,7 +346,7 @@ class _Row extends StatelessWidget {
     final lines = patch.result.lines;
     for (final comment in shared.endingAt(change.path, index)) {
       yield Padding(
-        padding: const EdgeInsets.all(WsMetrics.space3),
+        padding: const .all(WsMetrics.space3),
         child: ReviewCommentBlock(
           comment: comment,
           note: shared.note,
@@ -403,7 +357,7 @@ class _Row extends StatelessWidget {
     final range = shared.draftOn(change.path);
     if (range == null || range.end != index) return;
     yield Padding(
-      padding: const EdgeInsets.all(WsMetrics.space3),
+      padding: const .all(WsMetrics.space3),
       child: ReviewCommentBox(
         rangeLabel: reviewCommentOf(
           section: shared.section,
@@ -431,20 +385,13 @@ class _Row extends StatelessWidget {
   }
 }
 
-class _Header extends StatelessWidget {
-  const _Header({
-    super.key,
-    required this.change,
-    required this.collapsed,
-    required this.onTap,
-    this.trailing,
-  });
-
-  final BridgeFileChange change;
-  final bool collapsed;
-  final VoidCallback onTap;
-  final Widget? trailing;
-
+class const _Header({
+  super.key,
+  required final BridgeFileChange change,
+  required final bool collapsed,
+  required final VoidCallback onTap,
+  final Widget? trailing,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -456,7 +403,7 @@ class _Header extends StatelessWidget {
         onTap: onTap,
         child: Container(
           height: 36,
-          padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space4),
+          padding: const .symmetric(horizontal: WsMetrics.space4),
           decoration: BoxDecoration(
             color: ws.subtle,
             border: Border(top: BorderSide(color: ws.border)),
@@ -472,7 +419,7 @@ class _Header extends StatelessWidget {
               Expanded(
                 child: Text(
                   change.shown,
-                  overflow: TextOverflow.ellipsis,
+                  overflow: .ellipsis,
                   style: monoStyle(context),
                 ),
               ),
@@ -489,21 +436,13 @@ class _Header extends StatelessWidget {
   }
 }
 
-class DiffToggle extends StatelessWidget {
-  const DiffToggle({
-    super.key,
-    required this.label,
-    required this.on,
-    required this.onTap,
-    this.action = false,
-  });
-
-  final String label;
-  final bool on;
-  final VoidCallback onTap;
-
-  final bool action;
-
+class const DiffToggle({
+  super.key,
+  required final String label,
+  required final bool on,
+  required final VoidCallback onTap,
+  final bool action = false,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -511,17 +450,17 @@ class DiffToggle extends StatelessWidget {
       button: action,
       toggled: action ? null : on,
       child: Material(
-        type: MaterialType.transparency,
+        type: .transparency,
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
+          borderRadius: .circular(WsMetrics.radius),
           child: Ink(
             height: 28,
-            padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space4),
+            padding: const .symmetric(horizontal: WsMetrics.space4),
             decoration: BoxDecoration(
               color: on ? ws.accentSubtle : null,
-              border: on ? null : Border.all(color: ws.borderStrong),
-              borderRadius: BorderRadius.circular(WsMetrics.radius),
+              border: on ? null : .all(color: ws.borderStrong),
+              borderRadius: .circular(WsMetrics.radius),
             ),
             child: Center(
               widthFactor: 1,

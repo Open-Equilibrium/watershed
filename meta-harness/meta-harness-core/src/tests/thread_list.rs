@@ -40,19 +40,23 @@ fn a_client_told_only_the_news_holds_the_same_list_as_the_host() {
     }
     let news = host.news(now.clone(), client.revision().as_deref());
     assert_eq!((news.threads.len(), news.removed.len()), (0, 0));
-    client.take(news);
-    for change in [listed(7_000, 9_000), listed(7_001, 9_001)] {
-        now.push(change);
-        now.remove(0);
-        in_order(&mut now);
-        let lost = host.news(now.clone(), client.revision().as_deref());
-        drop(lost);
+    assert_eq!(client.take(sent(&news)), now);
+    for (lost, first) in [(1, 7_000), (2, 8_000)] {
+        for id in first..=first + lost {
+            now.push(listed(id, 2_000 + id as u64));
+            now.remove(0);
+            in_order(&mut now);
+            let news = host.news(now.clone(), client.revision().as_deref());
+            if id == first + lost {
+                assert!(news.partial, "{lost} lost answers cost only their news");
+                assert_eq!(news.threads.len(), 1, "what came and went is not told");
+                assert_eq!(client.take(sent(&news)), now, "{lost}");
+            }
+        }
     }
-    for known in [&mut client, &mut away] {
-        let news = host.news(now.clone(), known.revision().as_deref());
-        assert!(news.partial, "a lost answer costs only its news");
-        assert_eq!(known.take(sent(&news)), now);
-    }
+    let news = host.news(now.clone(), away.revision().as_deref());
+    assert!(news.partial, "every client has its own place in one list");
+    assert_eq!(away.take(sent(&news)), now);
     let restarted = ThreadLedger::default().news(now.clone(), client.revision().as_deref());
     assert!(!restarted.partial, "another host's revision says nothing");
     assert_eq!(client.take(restarted), now);

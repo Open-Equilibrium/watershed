@@ -12,49 +12,39 @@ import '../theme/tokens.g.dart';
 const stopPendingLimit = Duration(seconds: 10);
 const stopLandedGuard = Duration(milliseconds: 500);
 
-enum _Stop { pending, timedOut, landed }
+enum _Stop() {
+  pending,
+  timedOut,
+  landed,
+}
 
-class PrimaryAction extends StatefulWidget {
-  const PrimaryAction({
-    super.key,
-    required this.thread,
-    required this.running,
-    required this.turn,
-    required this.sendable,
-    required this.editing,
-    required this.sending,
-    required this.steerFirst,
-    required this.blocked,
-    this.compacts,
-    required this.onSend,
-    required this.onStop,
-  });
-
-  final Object thread;
-  final bool running;
-  final int? turn;
-  final bool sendable;
-  final bool editing;
-  final bool sending;
-  final bool steerFirst;
-  final String blocked;
-  final String? compacts;
-  final void Function({required bool steer}) onSend;
-  final VoidCallback onStop;
-
+class const PrimaryAction({
+  super.key,
+  required final Object thread,
+  required final bool running,
+  required final int? turn,
+  required final bool sendable,
+  required final bool editing,
+  required final bool sending,
+  required final bool steerFirst,
+  required final String blocked,
+  final String? compacts,
+  required final void Function({required bool steer}) onSend,
+  required final VoidCallback onStop,
+}) extends StatefulWidget {
   @override
   State<PrimaryAction> createState() => PrimaryActionState();
 }
 
-class PrimaryActionState extends State<PrimaryAction> {
-  static bool get _onMac => defaultTargetPlatform == TargetPlatform.macOS;
+class PrimaryActionState() extends State<PrimaryAction> {
+  static bool get _onMac => defaultTargetPlatform == .macOS;
 
   _Stop? _stop;
   var _clicked = false;
   Timer? _timer;
   var _alternate = false;
 
-  bool get _stopping => _stop == _Stop.pending || _stop == _Stop.timedOut;
+  bool get _stopping => _stop == .pending || _stop == .timedOut;
 
   @override
   void initState() {
@@ -72,8 +62,8 @@ class PrimaryActionState extends State<PrimaryAction> {
     if (next) {
       _enter(null);
     } else if (_stopping && !widget.running) {
-      _enter(_clicked ? _Stop.landed : null);
-    } else if (_stop == _Stop.landed && widget.running) {
+      _enter(_clicked ? .landed : null);
+    } else if (_stop == .landed && widget.running) {
       _enter(null);
     }
   }
@@ -96,29 +86,26 @@ class PrimaryActionState extends State<PrimaryAction> {
     _timer?.cancel();
     _stop = phase;
     _timer = switch (phase) {
-      _Stop.pending => Timer(
+      .pending => Timer(
         stopPendingLimit,
-        () => setState(() => _enter(_Stop.timedOut)),
+        () => setState(() => _enter(.timedOut)),
       ),
-      _Stop.landed => Timer(
-        stopLandedGuard,
-        () => setState(() => _enter(null)),
-      ),
+      .landed => Timer(stopLandedGuard, () => setState(() => _enter(null))),
       _ => null,
     };
   }
 
   void requestStop({bool clicked = false}) {
-    if (_stop == _Stop.pending) return;
+    if (_stop == .pending) return;
     setState(() {
       _clicked = clicked;
-      _enter(_Stop.pending);
+      _enter(.pending);
     });
     widget.onStop();
   }
 
   void _send() {
-    if (_stop == _Stop.landed) return;
+    if (_stop == .landed) return;
     widget.onSend(steer: widget.running && widget.steerFirst != _alternate);
   }
 
@@ -126,10 +113,8 @@ class PrimaryActionState extends State<PrimaryAction> {
   Widget build(BuildContext context) {
     final keys = Keymap.of(context);
     final stop = StopButton(
-      shortcut: keys.label(Command.stop),
-      onPressed: _stop == _Stop.pending
-          ? null
-          : () => requestStop(clicked: true),
+      shortcut: keys.label(.stop),
+      onPressed: _stop == .pending ? null : () => requestStop(clicked: true),
     );
     if ((widget.running || _stopping) && !widget.sendable && !widget.editing) {
       return stop;
@@ -138,8 +123,7 @@ class PrimaryActionState extends State<PrimaryAction> {
     final steers = widget.steerFirst != _alternate;
     final other = [
       '${_onMac ? '⌘' : 'Ctrl'}-click',
-      if (keys.label(Command.queue) case final label when label.isNotEmpty)
-        label,
+      if (keys.label(.queue) case final label when label.isNotEmpty) label,
     ].join(' or ');
     final send = SendButton(
       label: widget.editing
@@ -166,15 +150,13 @@ class PrimaryActionState extends State<PrimaryAction> {
           ? 'Click to steer, $other to queue'
           : 'Click to queue, $other to steer',
       busy: widget.sending,
-      shortcut: keys.label(
-        dispatches && _alternate ? Command.queue : Command.send,
-      ),
+      shortcut: keys.label(dispatches && _alternate ? .queue : .send),
       onPressed: widget.sendable && !widget.sending ? _send : null,
       disabledReason: widget.blocked,
     );
     return _stopping
         ? Row(
-            mainAxisSize: MainAxisSize.min,
+            mainAxisSize: .min,
             spacing: WsMetrics.space3,
             children: [send, stop],
           )

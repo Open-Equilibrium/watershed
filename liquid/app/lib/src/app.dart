@@ -24,48 +24,27 @@ final _languages = kMaterialSupportedLanguages.intersection(
   kCupertinoSupportedLanguages,
 );
 
-class LiquidApp extends StatefulWidget {
-  const LiquidApp({
-    super.key,
-    required this.launch,
-    this.shortcuts,
-    this.diffSettings,
-    this.chatSettings,
-    this.notifications,
-    this.cardSettings,
-    this.layout,
-    this.otherSettings = const [],
-    this.appearance,
-    this.agentHosts,
-    this.workspace,
-    this.workspaceProblem,
-    this.workspaces,
-  });
-
-  final Workspaces? workspaces;
-
-  final ValueListenable<Launch> launch;
-
-  final WorkspaceState? workspace;
-  final String? workspaceProblem;
-  final ShortcutController? shortcuts;
-  final DiffSettingsController? diffSettings;
-
-  final ChatSettingsController? chatSettings;
-  final NotificationSettingsController? notifications;
-  final SessionCardSettingsController? cardSettings;
-  final LayoutSettingsController? layout;
-  final List<SavedSettings<Object?>> otherSettings;
-
-  final AppearanceController? appearance;
-
-  final AgentHostsController? agentHosts;
-
+class const LiquidApp({
+  super.key,
+  required final ValueListenable<Launch> launch,
+  final ShortcutController? shortcuts,
+  final DiffSettingsController? diffSettings,
+  final ChatSettingsController? chatSettings,
+  final NotificationSettingsController? notifications,
+  final SessionCardSettingsController? cardSettings,
+  final LayoutSettingsController? layout,
+  final List<SavedSettings<Object?>> otherSettings = const [],
+  final AppearanceController? appearance,
+  final AgentHostsController? agentHosts,
+  final WorkspaceState? workspace,
+  final String? workspaceProblem,
+  final Workspaces? workspaces,
+}) extends StatefulWidget {
   @override
   State<LiquidApp> createState() => _LiquidAppState();
 }
 
-class _LiquidAppState extends State<LiquidApp> {
+class _LiquidAppState() extends State<LiquidApp> {
   final _settings = ValueNotifier<SettingsSection?>(null);
 
   @override
@@ -84,8 +63,8 @@ class _LiquidAppState extends State<LiquidApp> {
         builder: (context, current, _) => MaterialApp(
           title: 'Liquid',
           debugShowCheckedModeBanner: false,
-          theme: liquidTheme(Brightness.light, chosen.look),
-          darkTheme: liquidTheme(Brightness.dark, chosen.look),
+          theme: liquidTheme(.light, chosen.look),
+          darkTheme: liquidTheme(.dark, chosen.look),
           themeMode: chosen.theme.mode,
           localizationsDelegates: GlobalMaterialLocalizations.delegates,
           supportedLocales: [
@@ -103,7 +82,7 @@ class _LiquidAppState extends State<LiquidApp> {
             child: UiScale(scale: chosen.textSize.scale, child: child!),
           ),
           home: ListenableBuilder(
-            listenable: Listenable.merge([widget.workspaces]),
+            listenable: .merge([widget.workspaces]),
             builder: (context, _) => widget.workspaces?.switching ?? false
                 ? const SizedBox.shrink()
                 : _WorkspaceCapabilities(
@@ -115,8 +94,7 @@ class _LiquidAppState extends State<LiquidApp> {
                         workspaces.entries[workspaces.at].dir,
                       null => 'Workspace',
                     },
-                    openAgentHosts: () =>
-                        _settings.value = SettingsSection.agentHosts,
+                    openAgentHosts: () => _settings.value = .agentHosts,
                     machineOf: (address) =>
                         current.state.machineOf(address) ?? 'server',
                     builder: (capabilities) => AgentShell(
@@ -146,29 +124,20 @@ class _LiquidAppState extends State<LiquidApp> {
   }
 }
 
-class _WorkspaceCapabilities extends StatefulWidget {
-  const _WorkspaceCapabilities({
-    super.key,
-    required this.workspace,
-    required this.hosts,
-    required this.folder,
-    required this.openAgentHosts,
-    required this.machineOf,
-    required this.builder,
-  });
-
-  final WorkspaceState? workspace;
-  final AgentHostsController? hosts;
-  final String folder;
-  final VoidCallback openAgentHosts;
-  final String Function(String? address) machineOf;
-  final Widget Function(CapabilitiesState? capabilities) builder;
-
+class const _WorkspaceCapabilities({
+  super.key,
+  required final WorkspaceState? workspace,
+  required final AgentHostsController? hosts,
+  required final String folder,
+  required final VoidCallback openAgentHosts,
+  required final String Function(String? address) machineOf,
+  required final Widget Function(CapabilitiesState? capabilities) builder,
+}) extends StatefulWidget {
   @override
   State<_WorkspaceCapabilities> createState() => _WorkspaceCapabilitiesState();
 }
 
-class _WorkspaceCapabilitiesState extends State<_WorkspaceCapabilities> {
+class _WorkspaceCapabilitiesState() extends State<_WorkspaceCapabilities> {
   late final _connected = switch ((widget.workspace, widget.hosts)) {
     (final workspace?, final hosts?) => ConnectedCapabilities(
       workspace: workspace,

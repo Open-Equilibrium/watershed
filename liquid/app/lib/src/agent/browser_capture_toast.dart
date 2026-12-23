@@ -8,25 +8,18 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
-class BrowserCaptureToast extends StatefulWidget {
-  const BrowserCaptureToast({
-    super.key,
-    required this.path,
-    required this.onAttach,
-    required this.onReveal,
-    required this.onClose,
-  });
-
-  final String path;
-  final VoidCallback? onAttach;
-  final VoidCallback? onReveal;
-  final VoidCallback onClose;
-
+class const BrowserCaptureToast({
+  super.key,
+  required final String path,
+  required final VoidCallback? onAttach,
+  required final VoidCallback? onReveal,
+  required final VoidCallback onClose,
+}) extends StatefulWidget {
   @override
   State<BrowserCaptureToast> createState() => _BrowserCaptureToastState();
 }
 
-class _BrowserCaptureToastState extends State<BrowserCaptureToast> {
+class _BrowserCaptureToastState() extends State<BrowserCaptureToast> {
   var _copied = false;
 
   Future<void> _copy() async {
@@ -38,9 +31,9 @@ class _BrowserCaptureToastState extends State<BrowserCaptureToast> {
   Widget build(BuildContext context) {
     final ws = context.ws;
     return InputCard(
-      padding: const EdgeInsets.all(WsMetrics.space3),
+      padding: const .all(WsMetrics.space3),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: .min,
         spacing: WsMetrics.space2,
         children: [
           Icon(LucideIcons.check, size: 16, color: ws.success),

@@ -16,16 +16,13 @@ Widget unavailableFilePreview(BuildContext context) => Center(
   ),
 );
 
-class PdfPreview extends StatefulWidget {
-  const PdfPreview({super.key, required this.bytes});
-
-  final Uint8List bytes;
-
+class const PdfPreview({super.key, required final Uint8List bytes})
+    extends StatefulWidget {
   @override
   State<PdfPreview> createState() => _PdfPreviewState();
 }
 
-class _PdfPreviewState extends State<PdfPreview> {
+class _PdfPreviewState() extends State<PdfPreview> {
   late final Future<PdfPages> _pages = PdfPages.open(widget.bytes);
 
   @override
@@ -42,7 +39,7 @@ class _PdfPreviewState extends State<PdfPreview> {
       final pages = snapshot.data;
       if (pages == null) return const Center(child: LoadingRow());
       return ListView.builder(
-        padding: const EdgeInsets.all(WsMetrics.space3),
+        padding: const .all(WsMetrics.space3),
         itemCount: pages.sizes.length,
         itemBuilder: (context, index) =>
             _PdfPageImage(pages: pages, index: index),
@@ -51,17 +48,15 @@ class _PdfPreviewState extends State<PdfPreview> {
   );
 }
 
-class _PdfPageImage extends StatefulWidget {
-  const _PdfPageImage({required this.pages, required this.index});
-
-  final PdfPages pages;
-  final int index;
-
+class const _PdfPageImage({
+  required final PdfPages pages,
+  required final int index,
+}) extends StatefulWidget {
   @override
   State<_PdfPageImage> createState() => _PdfPageImageState();
 }
 
-class _PdfPageImageState extends State<_PdfPageImage> {
+class _PdfPageImageState() extends State<_PdfPageImage> {
   static const _renderWidth = 900;
 
   late final Future<ui.Image> _image = widget.pages.render(
@@ -71,7 +66,7 @@ class _PdfPageImageState extends State<_PdfPageImage> {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: WsMetrics.space3),
+    padding: const .only(bottom: WsMetrics.space3),
     child: FutureBuilder<ui.Image>(
       future: _image,
       builder: (context, snapshot) {
@@ -84,11 +79,11 @@ class _PdfPageImageState extends State<_PdfPageImage> {
           );
         }
         return SizedBox(
-          width: double.infinity,
+          width: .infinity,
           child: RawImage(
             key: const Key('file pdf page'),
             image: image,
-            fit: BoxFit.contain,
+            fit: .contain,
           ),
         );
       },

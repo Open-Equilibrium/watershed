@@ -7,7 +7,7 @@ void main() {
   test('a capture is named after its site and time, as T3 names it', () {
     final name = browserCaptureName(
       Uri.parse('http://localhost:5173/app'),
-      DateTime.fromMillisecondsSinceEpoch(1765296000000),
+      .fromMillisecondsSinceEpoch(1765296000000),
       Random(1),
     );
     expect(

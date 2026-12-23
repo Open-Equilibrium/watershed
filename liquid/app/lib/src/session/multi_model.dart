@@ -3,13 +3,11 @@ part of 'session_state.dart';
 typedef _StartHost = ({String? address, String? environment});
 typedef _Tried = ({String thread, _StartHost at, List<Object?> sent});
 
-class _AlreadyStarted implements Exception {
-  _AlreadyStarted(this.thread, this.at, this.root);
-
-  final String thread;
-  final _StartHost at;
-  final String root;
-}
+class _AlreadyStarted(
+  final String thread,
+  final _StartHost at,
+  final String root,
+) implements Exception;
 
 extension MultiModelSend on ThreadSession {
   void chooseModels(List<BridgeModelChoice>? next) {
@@ -45,7 +43,7 @@ extension MultiModelSend on ThreadSession {
     final from = base.value;
     if (root == null || from == null) {
       _state.notify(
-        NoticeLevel.warning,
+        .warning,
         'Choose models and a base branch. Multiple models need a new thread '
         'in a Git project. Each gets its own worktree.',
       );
@@ -56,7 +54,7 @@ extension MultiModelSend on ThreadSession {
         (provider) => provider.instance == model.instance && provider.available,
       )) {
         _state.notify(
-          NoticeLevel.error,
+          .error,
           'Provider for ${modelNameOf(providers.value, model)} is unavailable.',
         );
         return false;
@@ -140,7 +138,7 @@ extension MultiModelSend on ThreadSession {
     ];
     if (started.isNotEmpty) {
       _state.notify(
-        NoticeLevel.info,
+        .info,
         'Started ${plural(started.length, 'thread')} in background',
       );
       unawaited(_state.loadStart());
@@ -151,7 +149,7 @@ extension MultiModelSend on ThreadSession {
     }
     final earlier = failed.values.whereType<_AlreadyStarted>();
     _state.notify(
-      earlier.length == failed.length ? NoticeLevel.info : NoticeLevel.error,
+      earlier.length == failed.length ? .info : .error,
       [
         for (final MapEntry(key: model, value: error) in failed.entries)
           if (modelNameOf(providers.value, model) case final name)

@@ -12,35 +12,24 @@ import 'lookup.dart';
 import 'tab_name.dart';
 import 'table_query.dart';
 
-class RepositoryTabStrip extends StatefulWidget {
-  const RepositoryTabStrip({
-    super.key,
-    required this.tabs,
-    required this.selected,
-    required this.savedViews,
-    required this.onSelect,
-    required this.onRename,
-    required this.onCopyLink,
-    required this.onDelete,
-    required this.onMove,
-    required this.onAddView,
-  });
-
-  final List<BridgeSourceTab> tabs;
-  final BridgeSourceTab? selected;
-  final List<IssueView> savedViews;
-  final ValueChanged<BridgeSourceTab> onSelect;
-  final void Function(BridgeSourceTab tab, String name) onRename;
-  final ValueChanged<BridgeSourceTab> onCopyLink;
-  final ValueChanged<BridgeSourceTab> onDelete;
-  final void Function(String moved, String? after) onMove;
-  final ValueChanged<IssueView> onAddView;
-
+class const RepositoryTabStrip({
+  super.key,
+  required final List<BridgeSourceTab> tabs,
+  required final BridgeSourceTab? selected,
+  required final List<IssueView> savedViews,
+  required final ValueChanged<BridgeSourceTab> onSelect,
+  required final void Function(BridgeSourceTab tab, String name) onRename,
+  required final ValueChanged<BridgeSourceTab> onCopyLink,
+  required final ValueChanged<BridgeSourceTab> onDelete,
+  required final void Function(String moved, String? after) onMove,
+  required final ValueChanged<IssueView> onAddView,
+}) extends StatefulWidget {
   @override
   State<RepositoryTabStrip> createState() => _RepositoryTabStripState();
 }
 
-class _RepositoryTabStripState extends State<RepositoryTabStrip>
+class _RepositoryTabStripState()
+    extends State<RepositoryTabStrip>
     with TabName<RepositoryTabStrip> {
   @override
   String get focusLabel => 'View tab name';
@@ -60,8 +49,8 @@ class _RepositoryTabStripState extends State<RepositoryTabStrip>
         void activate() =>
             press(tab.id, on, () => widget.onSelect(tab), toggle);
         final shown = Container(
-          alignment: Alignment.center,
-          padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+          alignment: .center,
+          padding: const .symmetric(horizontal: WsMetrics.space3),
           decoration: BoxDecoration(
             color: open ? ws.hover : null,
             border: Border(
@@ -138,10 +127,10 @@ class _RepositoryTabStripState extends State<RepositoryTabStrip>
     final ws = context.ws;
     return Container(
       height: 34,
-      padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space4),
+      padding: const .symmetric(horizontal: WsMetrics.space4),
       decoration: ruledBox(ws),
       child: ListView(
-        scrollDirection: Axis.horizontal,
+        scrollDirection: .horizontal,
         children: [
           for (final (index, tab) in widget.tabs.indexed)
             _viewTab(ws, index, tab),

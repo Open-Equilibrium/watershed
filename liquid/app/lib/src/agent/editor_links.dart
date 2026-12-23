@@ -99,7 +99,7 @@ Future<EditorLinks?> threadEditors(SessionState state) async {
       place: address == null ? null : state.hostLabel?.call(address),
     );
   } on Object catch (error) {
-    state.notify(NoticeLevel.warning, 'Could not list the editors: $error');
+    state.notify(.warning, 'Could not list the editors: $error');
     return null;
   }
 }
@@ -113,10 +113,7 @@ Future<void> openInFavorite(
   if (links == null) return;
   final editor = links.preferred(favorite, file: path != null);
   if (editor == null) {
-    state.notify(
-      NoticeLevel.warning,
-      links.unavailable ?? 'No installed editors found',
-    );
+    state.notify(.warning, links.unavailable ?? 'No installed editors found');
     return;
   }
   await links.openWith(state, editor, path: path);
@@ -142,19 +139,15 @@ class EditorLinks {
     HostBackend? computer,
     String? place,
   }) async {
-    if (local) return EditorLinks._(session, await session.editors());
+    if (local) return ._(session, await session.editors());
     final where = place ?? 'this machine';
     final shell = await session.fileShell();
     final target = shell.remoteTargets.firstOrNull;
     if (target == null) {
-      return EditorLinks._(
-        session,
-        const [],
-        unavailable: 'No SSH route to $where',
-      );
+      return ._(session, const [], unavailable: 'No SSH route to $where');
     }
     final editors = await computer?.editors() ?? const <String>[];
-    return EditorLinks._remote(
+    return ._remote(
       session,
       [...editors.where(_remoteCapable)],
       (target: target, folder: shell.folder, place: where),
@@ -174,10 +167,10 @@ class EditorLinks {
     String? path,
   }) async {
     try {
-      state.notify(NoticeLevel.info, await open(editor, path: path));
+      state.notify(.info, await open(editor, path: path));
     } on Object catch (error) {
       state.notify(
-        NoticeLevel.error,
+        .error,
         'Could not open ${path ?? 'the folder'} in ${editorName(editor)}: '
         '$error',
       );

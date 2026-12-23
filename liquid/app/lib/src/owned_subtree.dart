@@ -4,12 +4,11 @@ import 'package:flutter/material.dart';
 
 import 'listening.dart';
 
-class OwnedSubtree<T extends Object> extends StatelessWidget {
-  const OwnedSubtree({super.key, required this.owner, required this.builder});
-
-  final ValueListenable<T> owner;
-  final Widget Function(T owner) builder;
-
+class const OwnedSubtree<T extends Object>({
+  super.key,
+  required final ValueListenable<T> owner,
+  required final Widget Function(T owner) builder,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
     valueListenable: owner,
@@ -47,23 +46,17 @@ void ownTopRoute(BuildContext context) {
   });
 }
 
-class _Owned extends StatefulWidget {
-  const _Owned({
-    super.key,
-    required this.shown,
-    required this.owner,
-    required this.child,
-  });
-
-  final Object shown;
-  final ValueListenable<Object> owner;
-  final Widget child;
-
+class const _Owned({
+  super.key,
+  required final Object shown,
+  required final ValueListenable<Object> owner,
+  required final Widget child,
+}) extends StatefulWidget {
   @override
   State<_Owned> createState() => _OwnedState();
 }
 
-class _OwnedState extends State<_Owned> with Listening {
+class _OwnedState() extends State<_Owned> with Listening {
   final _focus = FocusNode(canRequestFocus: false, skipTraversal: true);
   final _pointers = <int>{};
   final _routes = <Route<Object?>>{};
@@ -92,8 +85,7 @@ class _OwnedState extends State<_Owned> with Listening {
     }
   }
 
-  KeyEventResult _swallow(KeyEvent _) =>
-      _focus.hasFocus ? KeyEventResult.handled : KeyEventResult.ignored;
+  KeyEventResult _swallow(KeyEvent _) => _focus.hasFocus ? .handled : .ignored;
 
   void _leave() {
     if (_left) return;

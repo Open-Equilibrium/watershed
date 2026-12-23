@@ -5,12 +5,11 @@ import 'dart:ui';
 import 'package:flutter/services.dart';
 
 import '../rust/api/drawing.dart';
-import '../theme/tokens.g.dart';
 import 'board.dart';
 import 'board_controller.dart';
 import 'board_painter.dart';
 
-abstract final class InkPlatform {
+abstract final class InkPlatform() {
   static bool macOS = Platform.isMacOS;
 
   static Future<String?> Function(Uint8List png) recognize = (png) =>
@@ -35,8 +34,8 @@ Future<Uint8List> _render(
     ..translate(-box.left, -box.top);
   final painter = BoardPainter(
     board: board,
-    ws: WsPalette.light,
-    draft: Draft.none,
+    ws: .light,
+    draft: .none,
     hidden: const {},
     editing: null,
   );
@@ -48,7 +47,7 @@ Future<Uint8List> _render(
     (box.width * scale).ceil(),
     (box.height * scale).ceil(),
   );
-  final bytes = await image.toByteData(format: ImageByteFormat.png);
+  final bytes = await image.toByteData(format: .png);
   picture.dispose();
   image.dispose();
   return bytes!.buffer.asUint8List();
@@ -76,10 +75,10 @@ Future<void> convertInkToText(
   await board.edit(
     add: [
       newElement(
-        BridgeElementKind.text,
+        .text,
         frame: bounds,
         color: InkName.text,
-        width: boardTools.widthOf(BoardTool.text),
+        width: boardTools.widthOf(.text),
         text: words,
       ),
     ],
