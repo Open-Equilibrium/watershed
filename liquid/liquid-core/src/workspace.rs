@@ -49,7 +49,7 @@ pub struct Workspace<S: Store> {
     pub(crate) pending: Vec<Write>,
     pub(crate) reviewed: Reviewed,
     resting_bytes: usize,
-    uses: u64,
+    pub(crate) uses: u64,
 }
 
 pub(crate) struct Loaded {

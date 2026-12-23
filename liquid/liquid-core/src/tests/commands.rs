@@ -131,6 +131,43 @@ fn describing_a_table_reads_only_the_pages_that_show_it() {
 }
 
 #[test]
+fn describing_a_table_asks_once_for_the_rights_to_a_page_that_shows_it_often() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+    let (_, page) = new_page(&mut workspace);
+    let (_, hidden) = new_page(&mut workspace);
+    let table = table_on(&mut workspace, &page, "Costs");
+    let only = role(&mut workspace, vec![Target::Table(table.clone())]);
+    let scribe = agent(&mut workspace, only);
+    let asked = |workspace: &mut Workspace<Flaky>| {
+        let views = workspace.table_views(&table).unwrap().len();
+        let before = workspace.uses;
+        workspace.table_views(&table).unwrap();
+        let listing = workspace.uses - before;
+        let before = workspace.uses;
+        let named = json!({"table": table.to_string()});
+        let (answer, _) = workspace.cli(scribe.clone(), "table read", named).unwrap();
+        assert_eq!(answer["views"], json!([]));
+        (views, workspace.uses - before - listing)
+    };
+    let show = |workspace: &mut Workspace<Flaky>| {
+        let show = Mutation::AddTableView {
+            page: hidden.clone(),
+            after: None,
+            table: table.clone(),
+            title: String::new(),
+            tabs: Vec::new(),
+        };
+        created(workspace, show);
+    };
+    show(&mut workspace);
+    let (_, once) = asked(&mut workspace);
+    for _ in 0..30 {
+        show(&mut workspace);
+    }
+    assert_eq!(asked(&mut workspace), (32, once));
+}
+
+#[test]
 fn reading_a_page_by_its_id_reads_neither_other_areas_nor_tables() {
     let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
     let (area, page) = new_page(&mut workspace);
