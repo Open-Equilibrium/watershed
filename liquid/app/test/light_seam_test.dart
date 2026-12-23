@@ -36,6 +36,13 @@ Widget _seam(SeamLights lights, SeamChange? change, {Key? key}) => Padding(
   ),
 );
 
+Widget _sideways(ScrollController scroll, List<Widget> children) =>
+    SingleChildScrollView(
+      controller: scroll,
+      scrollDirection: .horizontal,
+      child: Row(children: children),
+    );
+
 Future<void> _show(
   WidgetTester tester,
   List<Widget> seams, {
@@ -122,6 +129,98 @@ void main() {
     expect(lit(tester), 0);
     expect(tester.binding.hasScheduledFrame, isFalse);
     scroll.jumpTo(150);
+    await tester.pump();
+    await tester.pump();
+    expect(lit(tester), 1);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a place scrolled into view in a sideways scroller is lit', (
+    tester,
+  ) async {
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    final lights = await _Device().open();
+    await _show(tester, [
+      _sideways(scroll, [
+        const SizedBox(width: 310),
+        _seam(lights, (id: 'a', at: 10)),
+        const SizedBox(width: 400),
+      ]),
+    ]);
+    await tester.pump();
+    expect(lit(tester), 0);
+    scroll.jumpTo(150);
+    await tester.pump();
+    await tester.pump();
+    expect(lit(tester), 1);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a place scrolled out to the left is not lit until it is back', (
+    tester,
+  ) async {
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    final lights = await _Device().open();
+    Future<void> show(SeamChange? change) => tester.pumpWidget(
+      MaterialApp(
+        theme: _theme,
+        home: Padding(
+          padding: const .only(left: 200),
+          child: _sideways(scroll, [
+            _seam(lights, change),
+            const SizedBox(width: 1200),
+          ]),
+        ),
+      ),
+    );
+    await show(null);
+    scroll.jumpTo(180);
+    await tester.pump();
+    await show((id: 'a', at: 10));
+    await tester.pump();
+    expect(lit(tester), 0);
+    scroll.jumpTo(0);
+    await tester.pump();
+    await tester.pump();
+    expect(lit(tester), 1);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a place below the view in a sliver further down is not lit', (
+    tester,
+  ) async {
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    final lights = await _Device().open();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: _theme,
+        home: Align(
+          alignment: .topLeft,
+          child: SizedBox(
+            width: 300,
+            height: 200,
+            child: CustomScrollView(
+              controller: scroll,
+              slivers: [
+                const SliverToBoxAdapter(child: SizedBox(height: 150)),
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const .only(top: 80, bottom: 400),
+                    child: _seam(lights, (id: 'a', at: 10)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(lit(tester), 0);
+    scroll.jumpTo(120);
     await tester.pump();
     await tester.pump();
     expect(lit(tester), 1);
