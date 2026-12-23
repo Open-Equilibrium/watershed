@@ -266,3 +266,39 @@ fn a_role_another_device_deleted_sends_nothing() {
     assert_eq!((order.title.as_str(), order.message.as_str()), ("", ""));
     assert!(order.stale.unwrap().contains("deleted"));
 }
+
+#[test]
+fn a_start_kept_before_comments_could_start_agents_is_still_read() {
+    let mut shop = Shop::sending();
+    let known = shop.w.starts().unwrap();
+    let id = |digit: &str| digit.repeat(32);
+    let kept = serde_json::json!({
+        "id": id("7"),
+        "automation": shop.automation,
+        "role": shop.role,
+        "name": "Assign",
+        "setup": "as it was",
+        "test": false,
+        "table": shop.table,
+        "row": id("8"),
+        "to": assign(),
+        "thread": null,
+        "cause": null,
+        "state": "Ready",
+    });
+    let keep = crate::Write::Keep {
+        kind: crate::KeptKind::Start,
+        id: format!("{} {}", shop.table, id("8")),
+        value: Some(kept.to_string()),
+    };
+    shop.w.store.migrate(&[keep]).unwrap();
+    let starts = shop.w.starts().unwrap();
+    assert_eq!(starts.len(), 2);
+    assert!(starts.contains(&known[0]));
+    let old = starts.iter().find(|start| start.id == id("7")).unwrap();
+    assert_eq!((&old.to, &old.state), (&assign(), &StartState::Ready));
+    let crate::StartFor::Row { name, table, .. } = &old.what else {
+        panic!("a row, got {:?}", old.what)
+    };
+    assert_eq!((name.as_str(), table), ("Assign", &shop.table));
+}

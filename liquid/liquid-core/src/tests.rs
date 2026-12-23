@@ -74,6 +74,7 @@ fn text_of<S: Store>(
     Some(lines.join("\n"))
 }
 
+mod mention;
 mod start;
 
 #[derive(Default)]

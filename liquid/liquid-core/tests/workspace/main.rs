@@ -8,6 +8,7 @@ mod history;
 mod joined;
 mod joined_changes;
 mod markdown;
+mod mentions;
 mod pages;
 mod purged_links;
 mod revert;

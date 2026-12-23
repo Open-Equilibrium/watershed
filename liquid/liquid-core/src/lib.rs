@@ -49,6 +49,7 @@ mod joined_query;
 mod link_index;
 mod markdown;
 mod mcp_value;
+mod mention;
 mod model;
 mod mutation;
 mod numbering;
@@ -169,6 +170,7 @@ pub use markdown::{
     copy as markdown_of, images as markdown_images, parse as parse_markdown,
     paste as pasted_markdown,
 };
+pub use mention::{MAX_MENTIONS, Mentioned};
 pub use model::{
     Area, BlockKind, Code, GRID_COLUMNS, MAX_TILE_ROWS, PageEntry, TableEntry, Tile, View,
 };
@@ -202,7 +204,7 @@ pub use source_file::{
 };
 pub use source_repository::Repository;
 pub use source_tab::{SourceFilter, SourceList, SourceTab, SourceTabSetup};
-pub use start::{AssignedRow, Order, Start, StartState};
+pub use start::{AssignedRow, Order, Start, StartFor, StartState};
 pub use store::{
     Commit, KeptKind, MAX_ARMED, MAX_KEPT_ROWS, MemoryStore, Store, Write, check_kept,
 };

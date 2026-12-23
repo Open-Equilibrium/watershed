@@ -573,6 +573,11 @@ impl<S: Store> Workspace<S> {
         for table in tables {
             recorded.writes.extend(self.forget_starts(table, removed)?);
         }
+        for document in &under {
+            if let Document::Comments(page) = document {
+                recorded.writes.extend(self.forget_mentions(page)?);
+            }
+        }
         let mut marks = match target {
             Purge::Table(table) if removed => Marks {
                 anywhere: vec![table.as_str()],
