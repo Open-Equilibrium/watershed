@@ -29,14 +29,12 @@ impl Others {
     }
 
     fn added(&self, copies: &Copies, id: &ObjId) -> bool {
-        copies.line(id.clone()).any(|id| {
-            let ObjId::Id(counter, by, _) = &id else {
-                return false;
-            };
-            let made = self.0.get(by);
-            let made = made.and_then(|made| made.range(..=counter).next_back());
-            made.is_some_and(|(_, last)| counter <= last)
-        })
+        let ObjId::Id(counter, by, _) = copies.origin(id) else {
+            return false;
+        };
+        let made = self.0.get(&by);
+        let made = made.and_then(|made| made.range(..=counter).next_back());
+        made.is_some_and(|(_, last)| counter <= *last)
     }
 }
 

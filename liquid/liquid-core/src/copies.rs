@@ -287,7 +287,7 @@ impl Copies {
         self.line(id.clone()).any(|id| id == *older)
     }
 
-    fn origin(&self, id: &ObjId) -> ObjId {
+    pub(crate) fn origin(&self, id: &ObjId) -> ObjId {
         self.line(id.clone()).last().unwrap_or_else(|| id.clone())
     }
 

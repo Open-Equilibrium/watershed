@@ -358,3 +358,25 @@ fn a_refused_revert_names_what_others_wrote_into_a_section_it_would_hide() {
     let later = beside.workspace.later_change(&back).unwrap();
     assert_eq!(later.map(|(id, _)| id), Some(typed));
 }
+
+#[test]
+fn text_that_an_undo_brought_back_still_belongs_to_who_wrote_it() {
+    let mut beside = Beside::new();
+    let page = beside.page.clone();
+    let step = beside.section(None, "Rome");
+    let (block, _) = block_of(beside.agent(step).unwrap());
+    let made = beside.workspace.history(None, 1).unwrap().remove(0).id;
+    let cut = Mutation::EditSection {
+        page,
+        block,
+        edits: vec![liquid_core::SectionEdit::Splice {
+            at: 1,
+            delete: 4,
+            insert: String::new(),
+        }],
+    };
+    apply(&mut beside.workspace, cut).unwrap();
+    beside.workspace.undo(&owner()).unwrap().unwrap();
+    let reverted = beside.workspace.revert(&owner(), &[made]).unwrap();
+    assert_eq!((reverted.left.blocks, beside.views().len()), (0, 0));
+}
