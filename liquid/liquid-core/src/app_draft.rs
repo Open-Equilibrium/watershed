@@ -321,7 +321,8 @@ impl<S: Store> Workspace<S> {
         let mut stored = stored_versions(doc, &ROOT);
         let ids: Vec<_> = stored.iter().map(|(id, _)| id.clone()).collect();
         let mut known: HashMap<_, _> = self
-            .reaching(&ids)?
+            .store
+            .actions(&ids)?
             .into_iter()
             .map(|action| (action.id, (action.at, action.actor)))
             .collect();

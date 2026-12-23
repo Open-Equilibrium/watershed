@@ -9,6 +9,7 @@ mod config;
 mod context;
 mod context_record;
 mod device_threads;
+mod diff;
 mod event;
 mod git;
 mod handoff;
@@ -49,6 +50,7 @@ pub use config::{
     diff_blocks, fixed_version,
 };
 pub use context::Context;
+pub use diff::{DiffFile, DiffFiles, DiffSection, DiffSource, FileChange, FilePatch, TurnDiff};
 pub use event::{
     AgentEvent, ApprovalOption, Attached, ChatEvent, ChatEventKind, ChatEventState, FileOperation,
     HandoffRequest, HtmlRender, ItemDetail, ItemId, ItemKind, ItemStatus, McpSignIn, MediaSize,
@@ -147,11 +149,12 @@ pub use thread::{
     CompactFirst, Delivery, EarlierTurns, FileShell, Group, HostResources, LimitPause, Lineage,
     LineageRow, LinkedThreadFailure, LinkedThreadFrame, LinkedThreadProblem, LinkedThreadView,
     LocalServer, MAX_BROWSER_FILE_BYTES, MAX_BROWSER_FILES, McpSignInPage, Pace, ProjectScript,
-    PromptSuggestion, QueuedMessage, QueuedSource, Relation, RemoteOpenTarget, Repository,
-    RepositoryDiff, RunPhase, RunStatus, Schedule, ScheduleKind, ServerBrowserTab,
+    PromptSuggestion, QueuedMessage, QueuedSource, Relation, RemoteOpenTarget, Repository, Resumed,
+    Revertible, RunPhase, RunStatus, Schedule, ScheduleKind, ServerBrowserTab,
     ServerBrowserTabState, SetupPhase, SetupScript, SetupStage, SetupStageKind, SetupStatus,
-    Snapshot, SubagentAsk, SubagentRow, SubagentState, TerminalEvent, ThreadActivity, ThreadEvent,
-    ThreadFailure, Turn, TurnDiff, TurnFile, TurnStatus, UsageLimits, UsageWindow, WorktreeSetup,
+    Snapshot, StreamPoint, SubagentAsk, SubagentRow, SubagentState, TerminalEvent, ThreadActivity,
+    ThreadEvent, ThreadFailure, Turn, TurnFile, TurnStatus, UsageLimits, UsageWindow,
+    WorktreeSetup,
 };
 pub use thread_placement::Placement;
 pub use thread_reference::ThreadReference;

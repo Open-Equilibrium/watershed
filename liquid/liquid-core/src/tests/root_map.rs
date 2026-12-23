@@ -4,11 +4,11 @@ use automerge::transaction::Transactable;
 use automerge::{ActorId, AutoCommit, ObjType, ROOT, ReadDoc};
 
 use super::before::from_before;
-use super::{Chance, apply, linked_table, new_page, new_table};
+use super::{Chance, Flaky, apply, linked_table, new_page, new_table};
 use crate::{
     Action, ActionId, Actor, BlockId, Document, Error, Joined, MemoryStore, Mutation, Operation,
-    Origin, PageId, Permission, PersonId, RoleSetup, SourceId, Store, Workspace, copies::Copies,
-    database, entry_map, inverse, joined, model, root_map,
+    Origin, PageId, Permission, PersonId, Place, RoleSetup, SourceId, Store, Workspace,
+    copies::Copies, database, entry_map, inverse, joined, model, root_map,
 };
 
 fn device() -> ActorId {
@@ -232,6 +232,44 @@ fn a_fixed_change_is_no_step_of_the_history_and_reading_writes_nothing() {
     assert!(!root_map::is_fixed(made));
     let doc = workspace.doc(&Document::Workspace).unwrap();
     assert_eq!(doc.get_heads(), [*made]);
+}
+
+#[test]
+fn maps_added_on_loading_leave_what_rests_in_memory() {
+    let base = everything(true);
+    let (page, table) = (base[2].0.clone(), base[3].0.clone());
+    let Document::Table(id) = table.clone() else {
+        panic!("a Table: {table:?}")
+    };
+    let store = Flaky {
+        inner: MemoryStore::holding(base),
+        ..Flaky::default()
+    };
+    let mut workspace = Workspace::open(store).unwrap();
+    let read = |workspace: &mut Workspace<Flaky>| {
+        workspace.store.chunk_reads = 0;
+        workspace.doc(&page).unwrap();
+        let stamp = workspace.table_index(&id).unwrap().1.stamp;
+        workspace.rest_unkept(|_| false);
+        (workspace.store.chunk_reads, stamp)
+    };
+    let (_, stamp) = read(&mut workspace);
+    for document in [&page, &table] {
+        assert!(!workspace.docs[document].added.is_empty(), "{document:?}");
+    }
+    assert_eq!(read(&mut workspace), (0, stamp));
+
+    let add = Mutation::AddRow {
+        block: id.clone(),
+        place: Place::Last,
+        cells: Vec::new(),
+    };
+    apply(&mut workspace, add).unwrap();
+    assert!(workspace.docs[&table].added.is_empty());
+    let (loads, changed) = read(&mut workspace);
+    assert_eq!(loads, 0);
+    assert_ne!(changed, stamp);
+    assert_eq!(read(&mut workspace), (0, changed));
 }
 
 #[test]

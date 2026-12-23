@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:math' show min;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -10,13 +12,13 @@ import '../highlight.dart';
 import '../session/assistant_citation.dart';
 import '../rust/api/markdown.dart';
 import '../rust/api/section.dart';
-import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../controls.dart';
 import 'chat_code.dart';
 import 'chat_table.dart';
+import 'same_content.dart';
 import 'section/section_editor.dart';
 import 'section/section_links.dart';
 import 'section/section_paragraph.dart';
@@ -26,6 +28,7 @@ abstract final class ChatMarkdown() {
       chatMarkdown(text: text);
   static List<int> Function(String text) tasks = (text) =>
       chatMarkdownTasks(text: text);
+  static BridgeGrowingMarkdown Function() grow = BridgeGrowingMarkdown.new;
 }
 
 List<List<String>> _tableRows(String text) => [
@@ -108,8 +111,31 @@ class const MarkdownView({
   State<MarkdownView> createState() => _MarkdownViewState();
 }
 
+const _sheet = 32;
+
+class _Block(final BridgePasted item) {
+  var marker = '';
+  var numbers = const <int>[];
+  var task = 0;
+  var tasks = 0;
+  var pictures = 0;
+  final taps = <TapGestureRecognizer>[];
+  Widget? widget;
+
+  void forget() {
+    widget = null;
+    for (final tap in taps) {
+      tap.dispose();
+    }
+    taps.clear();
+  }
+}
+
 class _MarkdownViewState() extends State<MarkdownView> {
-  final _taps = <TapGestureRecognizer>[];
+  final _blocks = <_Block>[];
+  final _pictures = <MarkdownPicture>[];
+  final _sheets = <_Sheet>[];
+  BridgeGrowingMarkdown? _growing;
   final _body = GlobalKey();
   final _citeFocus = FocusNode(debugLabel: 'Cite toolbar');
   OverlayEntry? _toolbar;
@@ -119,11 +145,123 @@ class _MarkdownViewState() extends State<MarkdownView> {
   late FoundMarks _marks;
 
   @override
+  void initState() {
+    super.initState();
+    _readWhole();
+  }
+
+  @override
+  void didUpdateWidget(MarkdownView old) {
+    super.didUpdateWidget(old);
+    final MarkdownView(:text, :chat, :runnable) = widget;
+    if (chat != old.chat || (widget.onTask == null) != (old.onTask == null)) {
+      _forget();
+    }
+    final grew = text.length > old.text.length && text.startsWith(old.text);
+    if (chat && old.chat && grew && !runnable) {
+      _readGrown(old.text.length);
+    } else if (text != old.text ||
+        chat != old.chat ||
+        runnable != old.runnable) {
+      _readWhole();
+    }
+    if (runnable != old.runnable) {
+      for (final block in _blocks) {
+        if (block.item.kind == .code) block.forget();
+      }
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _forget();
+  }
+
+  @override
   void dispose() {
     _dismissToolbar();
     _citeFocus.dispose();
-    _drop();
+    _forget();
+    _growing?.dispose();
     super.dispose();
+  }
+
+  void _forget() {
+    for (final block in _blocks) {
+      block.forget();
+    }
+  }
+
+  void _readWhole() {
+    _growing?.dispose();
+    _growing = null;
+    final items = widget.chat
+        ? ChatMarkdown.read(widget.text)
+        : SectionMarkdown.read(widget.text, true);
+    _show(items);
+  }
+
+  void _show(List<BridgePasted> items) {
+    var same = 0;
+    while (same < items.length &&
+        same < _blocks.length &&
+        sameContent(items[same], _blocks[same].item)) {
+      same++;
+    }
+    _replace(same, _blocks.length - same, items.sublist(same));
+    _place(same);
+  }
+
+  void _readGrown(int from) {
+    var growing = _growing;
+    if (growing == null) {
+      growing = _growing = ChatMarkdown.grow();
+      from = 0;
+    }
+    final patches = growing.add(piece: widget.text.substring(from));
+    if (from == 0) {
+      return _show([for (final patch in patches) ...patch.blocks]);
+    }
+    var first = _blocks.length;
+    for (final BridgeMarkdownPatch(:at, :removed, :blocks) in patches) {
+      _replace(at, removed, blocks);
+      first = min(first, at);
+    }
+    _place(first);
+  }
+
+  void _replace(int at, int removed, List<BridgePasted> items) {
+    for (final block in _blocks.getRange(at, at + removed)) {
+      block.forget();
+    }
+    _blocks.replaceRange(at, at + removed, items.map(_Block.new));
+  }
+
+  void _place(int from) {
+    final before = from == 0 ? null : _blocks[from - 1];
+    final numbers = [...?before?.numbers];
+    var tasks = before?.tasks ?? 0;
+    _pictures.length = before?.pictures ?? 0;
+    for (final block in _blocks.skip(from)) {
+      final BridgePasted(:kind, :paragraph, :source, :text) = block.item;
+      final line = kind == .paragraph;
+      final marker = line ? _markerOf(paragraph, numbers) : '';
+      if (block.marker != marker || block.task != tasks) block.forget();
+      block
+        ..marker = marker
+        ..task = tasks;
+      if (line && (paragraph.style == .todo || paragraph.style == .done)) {
+        tasks++;
+      }
+      if (kind == .image && !_onWeb(source ?? '')) {
+        _pictures.add((source: source ?? '', name: text));
+      }
+      block
+        ..numbers = [...numbers]
+        ..tasks = tasks
+        ..pictures = _pictures.length;
+    }
   }
 
   void _dismissToolbar() {
@@ -169,23 +307,14 @@ class _MarkdownViewState() extends State<MarkdownView> {
     act?.call(selected);
   }
 
-  void _drop() {
-    for (final tap in _taps) {
-      tap.dispose();
-    }
-    _taps.clear();
-  }
-
-  TapGestureRecognizer? _open(String? url) {
+  TapGestureRecognizer? _open(_Block block, String? url) {
     if (url == null) return null;
     final page = liquidReference(url)?.page;
     final code = codeReference(url);
     final source = sourceReference(url);
-    final openPage = widget.openPage;
-    final openCode = widget.openCode;
-    final openSource = widget.openSource;
     final tap = TapGestureRecognizer()
       ..onTap = () {
+        final MarkdownView(:openPage, :openCode, :openSource) = widget;
         if (page != null && openPage != null) return openPage(page);
         if (code != null && openCode != null) return openCode(code);
         if (source != null && openSource != null) {
@@ -193,7 +322,7 @@ class _MarkdownViewState() extends State<MarkdownView> {
         }
         unawaited(Links.open(url));
       };
-    _taps.add(tap);
+    block.taps.add(tap);
     return tap;
   }
 
@@ -219,21 +348,8 @@ class _MarkdownViewState() extends State<MarkdownView> {
 
   @override
   Widget build(BuildContext context) {
-    _drop();
     _marks = FoundMarks(context);
-    final ws = context.ws;
-    final items = widget.chat
-        ? ChatMarkdown.read(widget.text)
-        : SectionMarkdown.read(widget.text, true);
-    final markers = _listMarkers(items);
-    final pictures = <MarkdownPicture>[
-      for (final item in items)
-        if (item.kind == BridgePastedKind.image && !_onWeb(item.source ?? ''))
-          (source: item.source ?? '', name: item.text),
-    ];
-
-    var task = 0;
-    var picture = 0;
+    if (_marks.finding) _forget();
     return Focus(
       canRequestFocus: false,
       skipTraversal: true,
@@ -259,70 +375,81 @@ class _MarkdownViewState() extends State<MarkdownView> {
         child: Column(
           key: _body,
           crossAxisAlignment: .stretch,
-          children: [
-            for (final (index, item) in items.indexed)
-              switch (item.kind) {
-                BridgePastedKind.paragraph => _embedOr(
-                  item.paragraph,
-                  _line(
-                    context,
-                    item.paragraph,
-                    markers[index],
-                    switch (item.paragraph.style) {
-                      BridgeTextStyle.todo || BridgeTextStyle.done => task++,
-                      _ => task,
-                    },
-                  ),
-                ),
-                BridgePastedKind.code => _framed(
-                  ws,
-                  _code(
-                    item,
-                    runnable:
-                        widget.runnable &&
-                        (index < items.length - 1 || endsInFence(widget.text)),
-                  ),
-                ),
-                BridgePastedKind.image when _onWeb(item.source ?? '') =>
-                  _pictureText(ws, item.source!, item.text, web: true),
-                BridgePastedKind.image => _picture(ws, pictures, picture++),
-                BridgePastedKind.table => _table(ws, item.text),
-                BridgePastedKind.math => _framed(
-                  ws,
-                  Math.tex(item.text, onErrorFallback: (_) => Text(item.text)),
-                ),
-              },
-          ],
+          children: _shown(context),
         ),
       ),
     );
   }
 
-  Widget _picture(WsPalette ws, List<MarkdownPicture> pictures, int index) {
+  List<Widget> _shown(BuildContext context) {
+    final count = (_blocks.length / _sheet).ceil();
+    if (_sheets.length > count) _sheets.length = count;
+    for (var index = 0; index < count; index++) {
+      final blocks = [
+        for (final block in _blocks.skip(index * _sheet).take(_sheet))
+          block.widget ?? _built(context, block),
+      ];
+      if (index == _sheets.length) {
+        _sheets.add(_Sheet(blocks));
+      } else if (!listEquals(_sheets[index].blocks, blocks)) {
+        _sheets[index] = _Sheet(blocks);
+      }
+    }
+    return [..._sheets];
+  }
+
+  Widget _built(BuildContext context, _Block block) {
+    block.forget();
+    final item = block.item;
+    final ws = context.ws;
+    Widget line() => _line(context, block);
+    if (item.kind == .image && !_onWeb(item.source ?? '')) {
+      return _picture(ws, block);
+    }
+    final embed = item.kind == .paragraph ? _embedOf(item.paragraph) : null;
+    if (embed != null) return embed(line());
+    return block.widget = switch (item.kind) {
+      .paragraph => line(),
+      .code => _framed(ws, _code(item, runnable: _runs(block))),
+      .image => _pictureText(ws, block, web: true),
+      .table => _table(ws, item.text),
+      .math => _framed(
+        ws,
+        Math.tex(item.text, onErrorFallback: (_) => Text(item.text)),
+      ),
+    };
+  }
+
+  bool _runs(_Block block) =>
+      widget.runnable &&
+      (!identical(block, _blocks.last) || endsInFence(widget.text));
+
+  Widget _picture(WsPalette ws, _Block block) {
     final build = widget.picture;
-    final (:source, :name) = pictures[index];
-    if (build == null) return _pictureText(ws, source, name, web: false);
+    if (build == null) return _pictureText(ws, block, web: false);
     return Padding(
       padding: const .symmetric(vertical: WsMetrics.space2),
-      child: Align(alignment: .centerLeft, child: build(pictures, index)),
+      child: Align(
+        alignment: .centerLeft,
+        child: build(_pictures, block.pictures - 1),
+      ),
     );
   }
 
-  Widget _pictureText(
-    WsPalette ws,
-    String source,
-    String name, {
-    required bool web,
-  }) => Padding(
-    padding: const .symmetric(vertical: WsMetrics.space2),
-    child: _marks.text(
-      TextSpan(
-        text: name.isEmpty ? source : name,
-        style: TextStyle(color: web ? ws.accent : ws.text),
-        recognizer: web ? _open(source) : null,
+  Widget _pictureText(WsPalette ws, _Block block, {required bool web}) {
+    final BridgePasted(:text, source: from) = block.item;
+    final source = from ?? '';
+    return Padding(
+      padding: const .symmetric(vertical: WsMetrics.space2),
+      child: _marks.text(
+        TextSpan(
+          text: text.isEmpty ? source : text,
+          style: TextStyle(color: web ? ws.accent : ws.text),
+          recognizer: web ? _open(block, source) : null,
+        ),
       ),
-    ),
-  );
+    );
+  }
 
   Widget _table(WsPalette ws, String text) {
     final rows = _tableRows(text);
@@ -382,12 +509,8 @@ class _MarkdownViewState() extends State<MarkdownView> {
     child: child,
   );
 
-  Widget _line(
-    BuildContext context,
-    BridgeParagraph paragraph,
-    String label,
-    int task,
-  ) {
+  Widget _line(BuildContext context, _Block block) {
+    final paragraph = block.item.paragraph;
     final ws = context.ws;
     final (_, _, top) = paragraphMetrics(paragraph.style);
     final done = paragraph.style == .done;
@@ -405,7 +528,7 @@ class _MarkdownViewState() extends State<MarkdownView> {
                 ws,
                 context.look,
               ),
-              recognizer: _open(_url(run)),
+              recognizer: _open(block, _url(run)),
             ),
         ],
       ),
@@ -415,7 +538,7 @@ class _MarkdownViewState() extends State<MarkdownView> {
       .bullet || .numbered => Row(
         crossAxisAlignment: .start,
         children: [
-          marker(Text(label, style: base)),
+          marker(Text(block.marker, style: base)),
           Expanded(child: text),
         ],
       ),
@@ -429,7 +552,7 @@ class _MarkdownViewState() extends State<MarkdownView> {
                 size: 16,
                 color: done ? ws.accent : ws.textMuted,
               ),
-              task,
+              block.task,
               done,
             ),
           ),
@@ -456,7 +579,9 @@ class _MarkdownViewState() extends State<MarkdownView> {
   }
 
   Widget _box(Widget icon, int task, bool done) {
-    final onTask = widget.onTask;
+    final onTask = widget.onTask == null
+        ? null
+        : (int task, bool done) => widget.onTask?.call(task, done);
     return Semantics(
       checked: done,
       enabled: onTask != null,
@@ -470,22 +595,45 @@ class _MarkdownViewState() extends State<MarkdownView> {
     );
   }
 
-  Widget _embedOr(BridgeParagraph paragraph, Widget link) {
+  Widget Function(Widget link)? _embedOf(BridgeParagraph paragraph) {
     final embed = widget.embed;
     if (embed == null ||
         paragraph.style != .paragraph ||
         paragraph.runs.length != 1) {
-      return link;
+      return null;
     }
     final url = _url(paragraph.runs.single);
     final reference = url == null ? null : liquidReference(url);
     final block = reference?.block;
-    if (reference == null || block == null) return link;
-    return embed(reference.page, block, link);
+    if (reference == null || block == null) return null;
+    return (link) => embed(reference.page, block, link);
   }
 
   static String? _url(BridgeRun run) =>
       run.marks.where((mark) => mark.kind == .link).firstOrNull?.url;
+}
+
+class const _Sheet(final List<Widget> blocks) extends StatefulWidget {
+  @override
+  State<_Sheet> createState() => _SheetState();
+}
+
+class _SheetState() extends State<_Sheet> {
+  final _selected = StaticSelectionContainerDelegate();
+
+  @override
+  void dispose() {
+    _selected.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => RepaintBoundary(
+    child: SelectionContainer(
+      delegate: _selected,
+      child: Column(crossAxisAlignment: .stretch, children: widget.blocks),
+    ),
+  );
 }
 
 class const _CiteToolbar({

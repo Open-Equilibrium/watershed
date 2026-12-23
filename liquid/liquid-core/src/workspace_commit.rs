@@ -3,6 +3,7 @@ use automerge::{AutoCommit, ChangeHash, ReadDoc};
 
 use crate::agent::Gate;
 use crate::clock;
+use crate::review::Reviewed;
 use crate::store::{Commit, Store, Write};
 use crate::workspace::{Loaded, Recorded, Workspace, Written, header};
 use crate::{
@@ -302,6 +303,9 @@ impl<S: Store> Workspace<S> {
                 append_unwritten(loaded, &document, hash, &mut writes);
                 loaded.chunks += 1;
                 loaded.bytes += chunk.len();
+                if let Some(change) = loaded.doc.get_change_by_hash(&hash) {
+                    loaded.grew(&change);
+                }
                 oversized |= is_oversized(&document, loaded, cap);
             }
             merged.push(document.clone());
@@ -331,6 +335,9 @@ impl<S: Store> Workspace<S> {
             let document = document.clone();
             append_unwritten(loaded, &document, hash, &mut writes);
             let change = loaded.doc.get_change_by_hash(&hash);
+            if let Some(change) = &change {
+                loaded.grew(change);
+            }
             let large = change.as_ref().is_some_and(|it| it.len() >= COMPACT_CHANGE);
             if large || loaded.chunks >= COMPACT_AFTER {
                 let snapshot = loaded.doc.save();
@@ -358,6 +365,7 @@ impl<S: Store> Workspace<S> {
                 action.heads.push((document, loaded.doc.get_heads()));
             }
         }
+        let redacts = !recorded.redact.is_empty();
         let commit = Commit {
             action: &action,
             writes,
@@ -374,6 +382,9 @@ impl<S: Store> Workspace<S> {
                 self.docs.remove(document);
             }
             return Err(error);
+        }
+        if redacts {
+            self.reviewed = Reviewed::default();
         }
         Ok(())
     }

@@ -605,17 +605,12 @@ impl<S: Store> Workspace<S> {
         Ok((self.held_index(table), target))
     }
 
-    pub(crate) fn asks_for_gone_links<'a>(
+    pub(crate) fn gone_links<'a>(
         &mut self,
         table: &BlockId,
-        database: &database::Database,
-        filters: impl IntoIterator<Item = &'a crate::Filter>,
+        fields: impl IntoIterator<Item = &'a database::Field>,
     ) -> Result<bool, Error> {
-        for filter in filters {
-            if !crate::database_query::asks_for_links(database, filter) {
-                continue;
-            }
-            let field = database.field(&filter.field)?;
+        for field in fields {
             let (Some(own), target) = self.linking(table, field)? else {
                 continue;
             };

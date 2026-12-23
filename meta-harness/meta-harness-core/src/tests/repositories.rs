@@ -110,12 +110,10 @@ async fn a_turn_diff_of_a_plain_folder_reaches_the_repositories_the_turn_changed
         [(false, false), (false, true)]
     );
     let diff = thread.diff(2, 2, true).await.unwrap();
-    assert_eq!(diff.diff, "");
-    assert_eq!(diff.repositories.len(), 1);
-    assert_eq!(diff.repositories[0].name, "api");
-    assert_eq!(diff.repositories[0].repository_path, "/p/api");
-    assert_eq!(diff.repositories[0].relative_path, "api");
-    assert!(diff.repositories[0].diff.contains("a.rs"));
+    assert_eq!(diff.sections.len(), 1);
+    let api = &diff.sections[0];
+    assert_eq!(api.repository_path.as_deref(), Some("/p/api"));
+    assert_eq!((&*api.name, &*api.files[0].path), ("api", "api/a.rs"));
     let asked = &fake.payloads("orchestration.getTurnDiff")[0];
     assert_eq!(
         (&asked["fromTurnCount"], &asked["toTurnCount"]),

@@ -4,12 +4,12 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use serde_json::{Value, json};
 
 use super::fake_t3::{Fake, chunk, fail, ok};
-use super::within;
+use super::{until, within};
 use crate::Secret;
 use crate::api::HostCall;
 use crate::host::provider_setup::{
     InstallPhase, PastedBack, ProviderSetup, SetupClient, SignInCode, SignInPhase, SignInStep,
-    SignIns, accept, cancel, cancel_install, finish, follow, install, sign_out, start,
+    SignIns, accept, cancel, cancel_install, finish, follow, install, replace, sign_out, start,
 };
 
 const INSTALL: &str = "provider.install.subscribe";
@@ -631,4 +631,60 @@ async fn a_sign_out_waits_for_the_sign_in_of_another_client() {
             [json!({"instanceId": "codex"})]
         );
     }
+}
+
+fn loading() -> Value {
+    json!({"instanceId": "codex", "phase": "idle"})
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_home_is_not_replaced_when_a_sign_in_starts_while_its_ways_to_sign_in_load() {
+    let fake = host_showing(loading()).await;
+    let (t3, signs) = (fake.client().await, SignIns::default());
+    let saved = AtomicBool::new(false);
+    let save = async {
+        saved.store(true, Ordering::SeqCst);
+        Ok(())
+    };
+    let begun = async {
+        until("the sign-in is read".to_owned(), || {
+            !fake.payloads(AUTH).is_empty()
+        })
+        .await;
+        fake.push(AUTH, vec![auth("starting", Value::Null)]);
+    };
+    let (replaced, ()) = within("the refusal", async {
+        tokio::join!(replace(&t3, &signs, "codex", save), begun)
+    })
+    .await;
+    let why = replaced.unwrap_err();
+    assert!(why.contains("sign-in of codex is running"), "{why}");
+    assert!(!saved.load(Ordering::SeqCst));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_sign_in_starts_only_after_the_home_that_is_being_replaced() {
+    let fake = host_showing(auth("idle", Value::Null)).await;
+    let (t3, signs) = (fake.client().await, SignIns::default());
+    let started = || fake.payloads("provider.auth.start").len();
+    let save = async {
+        until("the sign-in is read".to_owned(), || {
+            !fake.payloads(AUTH).is_empty()
+        })
+        .await;
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        assert_eq!(started(), 0, "the home is not replaced yet");
+        fake.push(AUTH, vec![auth("idle", Value::Null)]);
+        Ok(())
+    };
+    let client = here("Liquid");
+    let (replaced, begun) = within("both", async {
+        tokio::join!(
+            replace(&t3, &signs, "codex", save),
+            start(&t3, &signs, "codex", None, &client),
+        )
+    })
+    .await;
+    assert_eq!((replaced, begun), (Ok(()), Ok(())));
+    assert_eq!(started(), 1);
 }

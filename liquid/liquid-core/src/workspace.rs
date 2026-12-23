@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use automerge::transaction::Transactable;
-use automerge::{ActorId, AutoCommit, ChangeHash, ROOT};
+use automerge::{ActorId, AutoCommit, ChangeHash, ROOT, ReadDoc};
 
 use crate::app::{AppRuntime, AppRuntimeSource, Hosted};
 use crate::capability::CapabilityRef;
@@ -11,6 +11,7 @@ use crate::id::{random_bytes, taken};
 use crate::link_index;
 use crate::model::{self, NAME, OWNER, PAGES, TABLES};
 use crate::order::Order;
+use crate::review::Reviewed;
 use crate::root_map;
 use crate::store::{Store, Write};
 use crate::{
@@ -24,6 +25,16 @@ pub const MAX_DEVICE_VALUE: usize = 4_096;
 
 pub const MAX_DEVICE_VALUES: usize = 10_000;
 
+pub const RESTING_BYTES: usize = 128 * 1024 * 1024;
+
+const BYTES_PER_DOCUMENT: usize = 150_000;
+
+const BYTES_PER_CHANGE: usize = 300;
+
+const BYTES_PER_OPERATION: usize = 12;
+
+const BYTES_PER_INDEXED_OPERATION: usize = 100;
+
 pub struct Workspace<S: Store> {
     pub(crate) store: S,
     pub(crate) device: ActorId,
@@ -34,19 +45,25 @@ pub struct Workspace<S: Store> {
     pub(crate) reading_cut: bool,
     pub(crate) app_runtime: Option<AppRuntimeSource>,
     pub(crate) app_hosts: HashMap<BlockId, Hosted>,
-    pub(crate) host_epoch: u64,
+    pub(crate) app_leases: HashMap<BlockId, u64>,
+    pub(crate) leased: u64,
     pub(crate) checks: HashMap<(String, BlockId), crate::app_check::AppCheck>,
     pub(crate) page_bytes: usize,
     pub(crate) row_pages: HashMap<PageId, (BlockId, RowId)>,
     pub(crate) told: HashSet<ActionId>,
     pub(crate) pending: Vec<Write>,
+    pub(crate) reviewed: Reviewed,
+    resting_bytes: usize,
+    pub(crate) uses: u64,
     pub(crate) joined: Vec<crate::joined_query::Held>,
 }
 
 pub(crate) struct Loaded {
     pub doc: AutoCommit,
+    pub(crate) used: u64,
     pub(crate) chunks: usize,
     pub(crate) bytes: usize,
+    pub(crate) uncompressed: usize,
     pub(crate) order: Option<Order>,
     pub(crate) databases: HashMap<BlockId, database::Index>,
     pub(crate) fields: Option<(Vec<ChangeHash>, Arc<database::Database>)>,
@@ -57,13 +74,36 @@ impl Loaded {
     pub(crate) fn new(doc: AutoCommit, chunks: usize) -> Self {
         Self {
             doc,
+            used: 0,
             chunks,
             bytes: 0,
+            uncompressed: 0,
             order: None,
             databases: HashMap::new(),
             fields: None,
             added: Vec::new(),
         }
+    }
+
+    fn rests(&self) -> bool {
+        self.chunks > 0 && self.doc.pending_ops() == 0
+    }
+
+    pub(crate) fn grew(&mut self, change: &automerge::Change) {
+        self.uncompressed += change.raw_bytes().len();
+    }
+
+    fn memory(&self) -> usize {
+        let held = self.doc.stats();
+        let (operation, copies) = if self.databases.is_empty() {
+            (BYTES_PER_OPERATION, 1)
+        } else {
+            (BYTES_PER_INDEXED_OPERATION, 2)
+        };
+        BYTES_PER_DOCUMENT
+            + held.num_ops as usize * operation
+            + held.num_changes as usize * BYTES_PER_CHANGE
+            + self.uncompressed * copies
     }
 
     pub(crate) fn unwritten(&mut self, made: ChangeHash) -> Vec<u8> {
@@ -159,6 +199,13 @@ pub(crate) fn header(action: &Action) -> String {
     serde_json::to_string(&Header::of(action)).expect("a serializable header")
 }
 
+fn table_of(document: &Document) -> Option<&BlockId> {
+    match document {
+        Document::Table(table) => Some(table),
+        _ => None,
+    }
+}
+
 impl<S: Store> Workspace<S> {
     pub fn create(owner: PersonId, mut store: S) -> Result<Self, Error> {
         if !store.chunks(&Document::Workspace)?.is_empty() {
@@ -200,12 +247,16 @@ impl<S: Store> Workspace<S> {
             reading_cut: false,
             app_runtime: None,
             app_hosts: HashMap::new(),
-            host_epoch: 0,
+            app_leases: HashMap::new(),
+            leased: 0,
             checks: HashMap::new(),
             page_bytes: crate::MAX_PAGE_BYTES,
             row_pages: HashMap::new(),
             told: HashSet::new(),
             pending: Vec::new(),
+            reviewed: Reviewed::default(),
+            resting_bytes: RESTING_BYTES,
+            uses: 0,
             joined: Vec::new(),
         })
     }
@@ -245,6 +296,9 @@ impl<S: Store> Workspace<S> {
     }
 
     pub fn replace_store(&mut self, store: S) -> S {
+        self.docs.clear();
+        self.joined.clear();
+        self.reviewed = Reviewed::default();
         std::mem::replace(&mut self.store, store)
     }
 
@@ -285,45 +339,77 @@ impl<S: Store> Workspace<S> {
         self.docs.remove(&Document::Page(page.clone()));
     }
 
-    pub fn retain_loaded(&mut self, mut keep: impl FnMut(&Document) -> bool) {
-        let mut kept: HashSet<BlockId> = HashSet::new();
-        let mut others: Vec<BlockId> = Vec::new();
-        self.docs.retain(|document, _| {
-            let keeps =
-                matches!(document, Document::Workspace | Document::Area(_)) || keep(document);
-            match document {
-                Document::Table(table) if keeps => kept.insert(table.clone()),
-                Document::Table(table) => {
-                    others.push(table.clone());
-                    return true;
-                }
-                _ => false,
-            };
-            keeps
+    pub fn retain_loaded(&mut self, keep: impl FnMut(&Document) -> bool) {
+        for document in self.unkept(keep) {
+            self.docs.remove(&document);
+        }
+        self.keep_joined();
+    }
+
+    fn keep_joined(&mut self) {
+        let docs = &self.docs;
+        self.joined.retain(|held| {
+            let mut members = held.plan.members.iter();
+            members.all(|member| docs.contains_key(&Document::Table(member.id.clone())))
         });
+    }
+
+    pub fn rest_unkept(&mut self, keep: impl FnMut(&Document) -> bool) {
+        let mut resting = Vec::new();
+        for document in self.unkept(keep) {
+            let rests = matches!(document, Document::Page(_) | Document::Table(_));
+            match self
+                .docs
+                .get(&document)
+                .filter(|loaded| rests && loaded.rests())
+            {
+                Some(loaded) => resting.push((loaded.used, document)),
+                None => drop(self.docs.remove(&document)),
+            }
+        }
+        resting.sort_unstable_by_key(|(used, _)| *used);
+        let mut held = self.loaded_bytes();
+        for (_, document) in resting {
+            if held <= self.resting_bytes {
+                break;
+            }
+            held -= self.docs.remove(&document).map_or(0, |gone| gone.memory());
+        }
+        self.keep_joined();
+    }
+
+    pub fn loaded_bytes(&self) -> usize {
+        self.docs.values().map(Loaded::memory).sum()
+    }
+
+    pub fn set_resting_bytes(&mut self, bytes: usize) {
+        self.resting_bytes = bytes;
+    }
+
+    fn unkept(&self, mut keep: impl FnMut(&Document) -> bool) -> Vec<Document> {
+        let (kept, mut others): (Vec<&Document>, Vec<&Document>) =
+            self.docs.keys().partition(|document| {
+                matches!(document, Document::Workspace | Document::Area(_)) || keep(document)
+            });
+        let kept: HashSet<&BlockId> = kept.into_iter().filter_map(table_of).collect();
         if !kept.is_empty()
-            && !others.is_empty()
+            && others.iter().any(|document| table_of(document).is_some())
             && let Some(workspace) = self.docs.get(&Document::Workspace)
         {
             let linking: HashSet<BlockId> = kept
                 .iter()
                 .flat_map(|table| link_index::linkers(&workspace.doc, table))
                 .collect();
-            others.retain(|table| {
-                !linking.contains(table)
-                    && !link_index::linkers(&workspace.doc, table)
-                        .iter()
-                        .any(|linker| kept.contains(linker))
+            others.retain(|document| {
+                table_of(document).is_none_or(|table| {
+                    !linking.contains(table)
+                        && !link_index::linkers(&workspace.doc, table)
+                            .iter()
+                            .any(|linker| kept.contains(linker))
+                })
             });
         }
-        for table in others {
-            self.docs.remove(&Document::Table(table));
-        }
-        let docs = &self.docs;
-        self.joined.retain(|held| {
-            let mut members = held.plan.members.iter();
-            members.all(|member| docs.contains_key(&Document::Table(member.id.clone())))
-        });
+        others.into_iter().cloned().collect()
     }
 
     pub(crate) fn visiting<T, E>(
@@ -376,17 +462,24 @@ impl<S: Store> Workspace<S> {
         if !self.docs.contains_key(document) {
             let chunks = self.store.chunks(document)?;
             let mut loaded = match document {
-                _ if !chunks.is_empty() => Loaded {
-                    bytes: chunks.iter().map(Vec::len).sum(),
-                    ..Loaded::new(model::load(&chunks.concat(), &self.device)?, chunks.len())
-                },
+                _ if !chunks.is_empty() => {
+                    let mut doc = model::load(&chunks.concat(), &self.device)?;
+                    Loaded {
+                        bytes: chunks.iter().map(Vec::len).sum(),
+                        uncompressed: doc.save_nocompress().len(),
+                        ..Loaded::new(doc, chunks.len())
+                    }
+                }
                 Document::Page(page) => self.unwritten_row_page(page)?,
                 _ => return Err(Error::NotFound),
             };
             loaded.added = root_map::complete(&mut loaded.doc, root_map::names(document))?;
             self.docs.insert(document.clone(), loaded);
         }
-        Ok(&mut self.docs.get_mut(document).expect("loaded above").doc)
+        self.uses += 1;
+        let loaded = self.docs.get_mut(document).expect("loaded above");
+        loaded.used = self.uses;
+        Ok(&mut loaded.doc)
     }
 
     pub(crate) fn permit(&self, actor: &Actor) -> Result<Permission, Error> {

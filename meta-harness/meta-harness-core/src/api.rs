@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::config::{
     Block, Blocks, Change, Follows, McpServer, ServerTools, SetChoice, Sets, ToolChanges, ValueKind,
 };
+use crate::diff::{DiffFile, DiffSource};
 use crate::files::ContentQuery;
 use crate::hosts::{Access, ClientKind};
 use crate::{
@@ -382,12 +383,14 @@ pub(crate) enum ThreadCall {
     Worktree,
     Ended,
     Snapshot,
+    Requests,
     Turns,
     Statistics,
     Context,
     Model,
     Permissions,
     Record,
+    TurnFiles,
     Send {
         text: String,
         steer: bool,
@@ -399,6 +402,12 @@ pub(crate) enum ThreadCall {
         from: u64,
         to: u64,
         ignore_whitespace: bool,
+    },
+    FilePatch {
+        from: u64,
+        to: u64,
+        ignore_whitespace: bool,
+        path: String,
     },
     Revert {
         turn: u64,
@@ -619,10 +628,16 @@ pub(crate) enum GitCall {
     CreateBranch(String),
     Init,
     Pull,
-    BranchDiff(bool, Option<String>),
-    UncommittedDiff(bool),
+    DiffFiles {
+        source: DiffSource,
+        ignore_whitespace: bool,
+    },
+    FilePatch {
+        source: DiffSource,
+        file: DiffFile,
+        ignore_whitespace: bool,
+    },
     BranchCommits(Option<String>),
-    CommitDiff(bool, String),
     ResolvePullRequest(String),
     CheckOutPullRequest {
         reference: String,
@@ -814,6 +829,11 @@ pub(crate) enum Stream {
         root: String,
         id: String,
     },
+    Resume {
+        root: String,
+        id: String,
+        since: crate::StreamPoint,
+    },
     AgentAnnouncements,
     ThreadChanges,
     HostNotices,
@@ -882,10 +902,22 @@ pub(crate) enum Stream {
 #[derive(Serialize, Deserialize, Debug)]
 #[serde(untagged)]
 pub(crate) enum Request {
-    Call { id: u64, call: Box<Call> },
-    Stream { id: u64, stream: Stream },
-    Cancel { cancel: u64 },
-    Credit { credit: u64 },
+    Call {
+        id: u64,
+        call: Box<Call>,
+    },
+    Stream {
+        id: u64,
+        stream: Stream,
+    },
+    Cancel {
+        cancel: u64,
+        #[serde(default)]
+        behind: bool,
+    },
+    Credit {
+        credit: u64,
+    },
 }
 
 #[derive(Serialize, Deserialize, Debug)]

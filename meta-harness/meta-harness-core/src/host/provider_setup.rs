@@ -19,6 +19,7 @@ const REBUILT: &str = "This provider instance is no longer available.";
 const REBUILD_TRIES: usize = 8;
 const REBUILD_PAUSE: Duration = Duration::from_millis(250);
 const LONG_REBUILD_PAUSE: Duration = Duration::from_secs(1);
+const REPLACED_WAIT: Duration = Duration::from_secs(10);
 const CODE_FIELD: &str = "code";
 const PASTED_LENGTH: usize = 16_384;
 
@@ -406,6 +407,56 @@ pub(crate) async fn sign_out(
     t3.call("provider.auth.logout", json!({"instanceId": instance}))
         .await
         .map(|_| ())
+}
+
+pub(crate) async fn replace(
+    t3: &Client,
+    signs: &SignIns,
+    instance: &str,
+    save: impl Future<Output = Result<(), String>>,
+) -> Result<(), String> {
+    let _start = signs.starting.lock().await;
+    let mut running = match opened(t3, AUTH, instance).await {
+        Ok((state, mut stream)) => {
+            if signing_in(&state) || (!offers(&state) && offered(&mut stream).await) {
+                return Err(format!(
+                    "The sign-in of {instance} is running, so its home is set up after it."
+                ));
+            }
+            Some(stream)
+        }
+        Err(Failure::Refused(..)) => None,
+        Err(lost) => return Err(why(lost)),
+    };
+    save.await?;
+    if let Some(stream) = &mut running {
+        offered(stream).await;
+    }
+    Ok(())
+}
+
+fn signing_in(state: &Value) -> bool {
+    sign_in_of(state).phase.active()
+}
+
+fn offers(state: &Value) -> bool {
+    state["methods"].is_array()
+}
+
+async fn offered(stream: &mut Subscription) -> bool {
+    let offer = async {
+        let mut signed_in = false;
+        while let Some(state) = stream.recv().await {
+            signed_in = signing_in(&state);
+            if signed_in || offers(&state) {
+                break;
+            }
+        }
+        signed_in
+    };
+    tokio::time::timeout(REPLACED_WAIT, offer)
+        .await
+        .unwrap_or_default()
 }
 
 async fn opened(t3: &Client, tag: &str, instance: &str) -> Result<(Value, Subscription), Failure> {

@@ -502,6 +502,7 @@ impl<S: Store> Workspace<S> {
             };
             let snapshot = fresh.save();
             let bytes = snapshot.len();
+            let uncompressed = fresh.save_nocompress().len();
             action.changes.push((kept.clone(), made));
             recorded.writes.push(Write::Replace {
                 document: kept.clone(),
@@ -512,6 +513,7 @@ impl<S: Store> Workspace<S> {
                 loaded.doc = fresh;
                 loaded.chunks = 1;
                 loaded.bytes = bytes;
+                loaded.uncompressed = uncompressed;
                 loaded.order = None;
                 loaded.databases.clear();
             }

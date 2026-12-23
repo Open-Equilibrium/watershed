@@ -260,10 +260,39 @@ pub(crate) fn live_in(doc: &AutoCommit, map: &ObjId, id: &str) -> Option<ObjId> 
 
 pub(crate) struct Entry {
     pub id: String,
+    live: bool,
     fields: Vec<(String, String)>,
 }
 
 impl Entry {
+    pub(crate) fn new(id: &str) -> Self {
+        Self {
+            id: id.to_string(),
+            live: false,
+            fields: Vec::new(),
+        }
+    }
+
+    pub(crate) fn take(&mut self, key: &str, value: &ValueRef<'_>) {
+        match value {
+            ValueRef::Scalar(ScalarValueRef::Str(value)) => {
+                self.fields.push((key.to_string(), value.to_string()));
+            }
+            ValueRef::Scalar(ScalarValueRef::Boolean(false)) if key == DELETED => self.live = true,
+            ValueRef::Scalar(ScalarValueRef::Boolean(value)) => {
+                self.fields.push((key.to_string(), value.to_string()));
+            }
+            ValueRef::Scalar(ScalarValueRef::Uint(value)) => {
+                self.fields.push((key.to_string(), value.to_string()));
+            }
+            _ => {}
+        }
+    }
+
+    pub(crate) fn is_live(&self) -> bool {
+        self.live
+    }
+
     pub(crate) fn get(&self, key: &str) -> Option<&str> {
         self.fields
             .iter()
@@ -289,29 +318,11 @@ pub(crate) fn entry(doc: &AutoCommit, map: &str, id: &str) -> Option<Entry> {
 }
 
 pub(crate) fn entry_of(doc: &AutoCommit, id: &str, obj: &ObjId) -> Option<Entry> {
-    let mut live = false;
-    let mut fields = Vec::new();
+    let mut entry = Entry::new(id);
     for field in doc.map_range(obj, ..) {
-        match field.value {
-            ValueRef::Scalar(ScalarValueRef::Str(value)) => {
-                fields.push((field.key.to_string(), value.to_string()));
-            }
-            ValueRef::Scalar(ScalarValueRef::Boolean(false)) if field.key == DELETED => {
-                live = true;
-            }
-            ValueRef::Scalar(ScalarValueRef::Boolean(value)) => {
-                fields.push((field.key.to_string(), value.to_string()));
-            }
-            ValueRef::Scalar(ScalarValueRef::Uint(value)) => {
-                fields.push((field.key.to_string(), value.to_string()));
-            }
-            _ => {}
-        }
+        entry.take(&field.key, &field.value);
     }
-    live.then(|| Entry {
-        id: id.to_string(),
-        fields,
-    })
+    entry.live.then_some(entry)
 }
 
 pub(crate) fn entry_in(doc: &AutoCommit, map: &ObjId, id: &str) -> Option<Entry> {

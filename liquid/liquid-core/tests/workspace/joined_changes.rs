@@ -1,6 +1,6 @@
 use liquid_core::{
     Actor, BlockId, Cell, Created, Dependent, Error, FieldId, FieldKind, Filter, Match, Mutation,
-    Origin, Permission, Place, Request, RowId, TabSetup, ViewId, ViewRow,
+    Origin, Permission, Place, Request, RowId, TabSetup, Template, ViewId, ViewRow,
 };
 
 use crate::common::*;
@@ -717,4 +717,30 @@ fn moved_rows_of_several_tables_keep_their_order_when_a_filter_hides_a_row_betwe
         ..all()
     };
     assert_eq!(desk.names(&filtered), ["Someday", "Dark mode", "Refund"]);
+}
+
+#[test]
+fn an_agents_change_in_any_table_of_a_view_is_marked_on_its_page() {
+    let mut desk = Desk::new();
+    let agent = scribe(&mut desk.w, Template::CanManage);
+    let (page, requests) = (desk.page.clone(), desk.requests.id.clone());
+    let change = Mutation::SetCell {
+        block: requests.clone(),
+        row: desk.requests.rows[1].clone(),
+        field: desk.requests.title.clone(),
+        value: Cell::Text("Refund now".into()),
+    };
+    act(&mut desk, &agent, change).unwrap();
+    let [pending] = desk.w.to_review().unwrap().try_into().unwrap();
+    assert_eq!(pending.pages, std::slice::from_ref(&page));
+    let marks = desk.w.review_marks(&page).unwrap();
+    assert_eq!(
+        marks.cells,
+        [(
+            requests,
+            desk.requests.rows[1].clone(),
+            desk.requests.title.clone(),
+            pending.action
+        )]
+    );
 }

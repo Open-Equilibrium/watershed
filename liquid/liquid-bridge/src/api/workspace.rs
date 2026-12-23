@@ -283,6 +283,7 @@ pub enum BridgeQueryKind {
     Proposals,
     AgentRoles,
     AgentGrants,
+    AppDraft,
     IdAtEnd,
     IdOffer,
 }

@@ -124,6 +124,7 @@ pub(crate) struct Subscriptions {
     closed: HashSet<i64>,
     ended: HashSet<i64>,
     seqs: HashMap<BridgeResource, i64>,
+    changes: u64,
 }
 
 impl Subscriptions {
@@ -173,6 +174,7 @@ impl Subscriptions {
     }
 
     pub(crate) fn notify(&mut self, resource: BridgeResource) -> Vec<BridgeResource> {
+        self.changes += 1;
         let tree = resource.tree();
         let seq = self.seqs.entry(tree.clone()).or_default();
         *seq += 1;
@@ -193,6 +195,10 @@ impl Subscriptions {
                 Some(resource)
             })
             .collect()
+    }
+
+    pub(crate) fn changes(&self) -> u64 {
+        self.changes
     }
 
     pub(crate) fn is_open(&self, subscription: i64) -> bool {

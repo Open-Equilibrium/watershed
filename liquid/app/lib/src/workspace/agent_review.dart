@@ -45,7 +45,7 @@ class PageReview(
   BridgeReviewMarks marks = const BridgeReviewMarks(created: null, marks: []);
   String? _shown;
   int _at = 0;
-  int _reads = 0;
+  late final _read = Reread(_readMarks);
   bool _disposed = false;
 
   var _pendings = const <String, BridgePending>{};
@@ -122,12 +122,11 @@ class PageReview(
     unawaited(_read());
   }
 
-  Future<void> _read() async {
+  Future<void> _readMarks() async {
     if (state.unsaved.holds(page)) return;
-    final read = ++_reads;
     try {
       final found = await readMarks();
-      if (_disposed || read != _reads) return;
+      if (_disposed) return;
       marks = found;
       _sort();
       notifyListeners();
@@ -285,7 +284,9 @@ Widget reviewedCell(
   final mark = cell ?? review.row(table, row);
   if (mark == null) return child;
   final empty =
-      !fills && kind != .checkbox && (value == null || value.kind == .empty);
+      !fills &&
+      kind != .checkbox &&
+      (value == null || value.kind == .empty || value.text == '');
   final tag = kind == .select && !empty;
   return Tooltip(
     key: ValueKey('review cell $row $field'),
