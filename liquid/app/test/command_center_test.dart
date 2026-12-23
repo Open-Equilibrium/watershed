@@ -15,9 +15,9 @@ import 'package:liquid/src/workspace/section/section_editor.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_backend.dart';
-import 'fake_workspace.dart';
 import 'focus_kit.dart';
-import 'page_kit.dart';
+import 'core_kit.dart';
+import 'core_workspace.dart';
 
 const _pullRequest = BridgeBranchPullRequest(
   number: 7,
@@ -48,7 +48,7 @@ void _actions() {
     List<BridgeHostProject> gitProjects = const [acmeGitProject],
     BridgeGitStatus? status,
   }) async {
-    final kit = PageKit();
+    final kit = CoreKit();
     final host = FakeAgentHost()
       ..threadList = [threadOf('thread-1', title: 'Plan')]
       ..gitProjectList = gitProjects;
@@ -56,14 +56,7 @@ void _actions() {
     final session = SessionState(host);
     await session.loadStart();
     await session.openThread('thread-1', root: acmeRoot);
-    await kit.show(
-      tester,
-      const [],
-      fresh: true,
-      session: session,
-      before: () =>
-          kit.fake.areas.add(const BridgeArea(id: 'a1', name: 'Home')),
-    );
+    await kit.show(tester, const [], fresh: true, session: session);
     await tester.pumpAndSettle();
     return (session, host);
   }
@@ -131,12 +124,12 @@ void _actions() {
       tester,
       status: gitStatusOf(repository: false),
     );
-    state.thread.status.value = RunStatus.running;
+    state.thread.status.value = .running;
     await actions(tester, 'git');
     await tap(tester, inBar('Initialize Git'));
     expect(host.session.gitBackend.calls, isNot(contains('init')));
 
-    state.thread.status.value = RunStatus.idle;
+    state.thread.status.value = .idle;
     await key(tester, .escape);
     await actions(tester, 'git');
     await tap(tester, inBar('Initialize Git'));
@@ -167,8 +160,8 @@ void _actions() {
 }
 
 void _search() {
-  final kit = PageKit();
-  final withRail = PageKit(statusBar: true);
+  final kit = CoreKit();
+  final withRail = CoreKit(statusBar: true);
 
   Future<void> type(WidgetTester tester, String text) async {
     await tester.enterText(inside(bar(), find.byType(TextField)), text);
@@ -254,7 +247,8 @@ void _search() {
         ..threadList = [threadOf('one', title: 'Fix login')];
       final state = SessionState(host);
       await state.loadStart();
-      final workspace = WorkspaceState(FakeWorkspace());
+      final core = CoreWorkspace();
+      final workspace = WorkspaceState(core.bridge);
       addTearDown(workspace.dispose);
       workspace.open.value = await workspace.start(show: true);
       await pumpApp(tester, AgentShell(state: state, workspace: workspace));
@@ -313,10 +307,11 @@ void _search() {
   Future<void> releaseReads(WidgetTester tester) async {
     for (var round = 0; round < 4; round++) {
       await tester.pump();
-      for (final read in [...kit.fake.deferred!]) {
+      for (final read in [...kit.core.deferred!]) {
         if (!read.isCompleted) read.complete();
       }
     }
+    kit.core.deferredKinds = {};
     await tester.pumpAndSettle();
   }
 
@@ -334,14 +329,14 @@ void _search() {
     'a Table row is found as a Row in its Table; ⏎ opens the Table on it',
     (tester) async {
       await kit.show(tester, [TablePart(expenses)]);
-      final table = kit.fake.tables.single.id;
+      final table = kit.core.tables.single.id;
       await open(tester);
       await type(tester, 'electric');
       expectOne(inBar('Row in Expenses'));
       await enter(tester);
       expectNone(bar());
       expect(kit.workspace.open.value?.table, table);
-      expect(kit.workspace.open.value?.row, 'r2');
+      expect(kit.workspace.open.value?.row, kit.id('r2'));
     },
   );
 
@@ -353,9 +348,9 @@ void _search() {
         const MediaPart('Rental agreement.pdf', [1, 2, 3]),
       ]);
       final page = kit.workspace.open.value!.page;
-      final media = kit.fake.views[page]!.singleWhere(
-        (view) => view.kind == .media,
-      );
+      final media = kit.core
+          .viewsOf(page)
+          .singleWhere((view) => view.kind == .media);
       await open(tester);
       await type(tester, 'rental');
       expectOne(inBar('Media'));
@@ -385,7 +380,7 @@ void _search() {
     final added = kit.applied(.addWhiteboardBlock).single;
     expect(
       (added.page, added.after),
-      (kit.page, kit.fake.views[kit.page]!.first.id),
+      (kit.page, kit.core.viewsOf(kit.page).first.id),
     );
   });
 
@@ -403,7 +398,7 @@ void _search() {
       expectOne(find.byKey(const Key('app picker')));
       await enter(tester);
       final added = kit.applied(.addAppView).single;
-      expect((added.page, added.block), (kit.page, kit.fake.apps.single.id));
+      expect((added.page, added.block), (kit.page, kit.core.apps.single.id));
     },
   );
 
@@ -474,7 +469,7 @@ void _search() {
 
   Future<String> textHitStillOpening(WidgetTester tester) async {
     final (_, other) = await pageWithTextHit(tester);
-    kit.fake.deferReads(.views);
+    kit.core.deferReads(.views);
     await open(tester);
     await type(tester, 'alfa');
     await tester.sendKeyEvent(.enter);
@@ -488,7 +483,7 @@ void _search() {
       await textHitStillOpening(tester);
       await tester.tap(find.byKey(const Key('page-title')));
       await tester.pump();
-      for (final release in [...kit.fake.deferred!]) {
+      for (final release in [...kit.core.deferred!]) {
         release.complete();
       }
       await tester.pumpAndSettle();
@@ -525,7 +520,7 @@ void _search() {
     'a click on the name of a Table opened by a row hit keeps the focus while its rows load',
     (tester) async {
       await kit.show(tester, [TablePart(expenses)]);
-      kit.fake.deferReads(.rows);
+      kit.core.deferReads(.rows);
       await open(tester);
       await type(tester, 'electric');
       await enter(tester);
@@ -548,7 +543,7 @@ void _search() {
       'reselecting a row hit ${delayed ? "during" : "after"} loading selects the cell without editing it',
       (tester) async {
         await kit.show(tester, [TablePart(expenses)]);
-        if (delayed) kit.fake.deferReads(.rows);
+        if (delayed) kit.core.deferReads(.rows);
         for (var attempt = 0; attempt < 2; attempt++) {
           await open(tester);
           await type(tester, 'electric');

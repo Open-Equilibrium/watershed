@@ -124,7 +124,34 @@ class _AgentHostsPaneState() extends State<AgentHostsPane> {
     }
   }
 
-  List<Widget> _versions(BuildContext context, List<SavedAgentHost> hosts) => [
+  AgentHostsSettings get _settings => widget.hosts.value;
+
+  List<String?> get _ordered =>
+      pinnedFirst(widget.hosts.addresses, _settings.pinned);
+
+  SavedAgentHost? _saved(String? address) =>
+      _settings.hosts.where((host) => host.address == address).firstOrNull;
+
+  (String?, String, IconData) _named(String? address) => (
+    address,
+    _saved(address)?.name ?? thisMacName,
+    address == null ? LucideIcons.laptop : LucideIcons.server,
+  );
+
+  Future<void> _pin(String? address, {required bool pinned}) async {
+    try {
+      await widget.hosts.pin(address, pinned: pinned);
+      if (mounted) widget.saveOutcome(null);
+    } on Object catch (error) {
+      if (!mounted) return;
+      final (_, name, _) = _named(address);
+      widget.saveOutcome(
+        'Could not ${pinned ? 'pin' : 'unpin'} $name: ${messageOf(error)}',
+      );
+    }
+  }
+
+  List<Widget> _versions(BuildContext context) => [
     Padding(
       padding: const .only(top: WsMetrics.space3),
       child: Semantics(
@@ -143,9 +170,7 @@ class _AgentHostsPaneState() extends State<AgentHostsPane> {
     Column(
       children: [
         for (final (address, name, icon) in [
-          (null, thisMacName, LucideIcons.laptop),
-          for (final host in hosts)
-            (host.address, host.name, LucideIcons.server),
+          for (final address in _ordered) _named(address),
         ])
           if (_versionChecks[address] case (environment: _, :final on)?)
             EntrySwitch(
@@ -263,6 +288,7 @@ class _AgentHostsPaneState() extends State<AgentHostsPane> {
   }) {
     final ws = context.ws;
     final failed = _checks[address]?.error != null;
+    final pinned = _settings.pinned.contains(address);
     return RowMenu(
       key: ValueKey<String?>(address),
       actions: [
@@ -270,6 +296,10 @@ class _AgentHostsPaneState() extends State<AgentHostsPane> {
           'Use for threads',
           () => unawaited(_use(address)),
           enabled: !active && !widget.hosts.changing,
+        ),
+        RowAction(
+          pinned ? 'Unpin' : 'Pin',
+          () => unawaited(_pin(address, pinned: !pinned)),
         ),
         if (host case final host?) ...[
           null,
@@ -292,7 +322,7 @@ class _AgentHostsPaneState() extends State<AgentHostsPane> {
                 crossAxisAlignment: .start,
                 children: [
                   Text(name, style: compactStyle(ws.text, WsMetrics.fwMedium)),
-                  _statusLine(context, address, failed),
+                  _statusLine(context, address, name, failed),
                 ],
               ),
             ),
@@ -309,6 +339,13 @@ class _AgentHostsPaneState() extends State<AgentHostsPane> {
             ?_next(address, name),
             ?_follows(address, name),
             const SizedBox(width: WsMetrics.space2),
+            LiquidIconButton(
+              icon: pinned ? LucideIcons.pinOff : LucideIcons.pin,
+              tooltip: pinned ? 'Unpin' : 'Pin',
+              semanticsLabel: pinned ? 'Unpin $name' : 'Pin $name',
+              on: pinned,
+              onPressed: () => unawaited(_pin(address, pinned: !pinned)),
+            ),
             menu,
           ],
         ),
@@ -316,7 +353,24 @@ class _AgentHostsPaneState() extends State<AgentHostsPane> {
     );
   }
 
-  Widget _statusLine(BuildContext context, String? address, bool failed) {
+  Widget _hostRow(BuildContext context, String? address, String? active) {
+    final (_, name, icon) = _named(address);
+    return _row(
+      context,
+      address: address,
+      name: name,
+      active: address == active,
+      icon: icon,
+      host: _saved(address),
+    );
+  }
+
+  Widget _statusLine(
+    BuildContext context,
+    String? address,
+    String name,
+    bool failed,
+  ) {
     final ws = context.ws;
     final result = widget.hosts.capabilitiesResults.value[address];
     final style = smallStyle(failed ? ws.danger : ws.textMuted);
@@ -341,6 +395,23 @@ class _AgentHostsPaneState() extends State<AgentHostsPane> {
             message,
             style: smallStyle(result!.failed ? ws.danger : ws.warning),
           ),
+        if (result?.addSets case final add?)
+          Transform.translate(
+            offset: const Offset(-buttonPadding, 0),
+            child: Wrap(
+              spacing: WsMetrics.space2,
+              children: [
+                SecondaryButton(
+                  label: 'Add its sets to this Workspace',
+                  semanticsLabel:
+                      'Add the capability sets of $name to this Workspace',
+                  color: ws.text,
+                  onPressed: add,
+                ),
+                _apply(context, name, result!.apply),
+              ],
+            ),
+          ),
       ],
     );
   }
@@ -348,19 +419,28 @@ class _AgentHostsPaneState() extends State<AgentHostsPane> {
   Widget? _next(String? address, String name) {
     final result = widget.hosts.capabilitiesResults.value[address];
     final apply = result?.apply;
-    final act = apply ?? result?.retry;
-    if (act == null) return null;
+    final retry = result?.retry;
+    if (result?.addSets != null || (apply ?? retry) == null) return null;
     return Padding(
       padding: const .only(right: WsMetrics.space3),
-      child: SecondaryButton(
-        label: apply == null ? 'Retry' : 'Apply',
-        semanticsLabel: apply == null ? null : 'Apply Capabilities to $name',
-        icon: apply == null ? LucideIcons.rotateCcw : null,
-        color: context.ws.text,
-        onPressed: act,
-      ),
+      child: apply != null
+          ? _apply(context, name, apply)
+          : SecondaryButton(
+              label: 'Retry',
+              icon: LucideIcons.rotateCcw,
+              color: context.ws.text,
+              onPressed: retry,
+            ),
     );
   }
+
+  Widget _apply(BuildContext context, String name, VoidCallback? apply) =>
+      SecondaryButton(
+        label: 'Apply',
+        semanticsLabel: 'Apply Capabilities to $name',
+        color: context.ws.text,
+        onPressed: apply,
+      );
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -368,6 +448,8 @@ class _AgentHostsPaneState() extends State<AgentHostsPane> {
     builder: (context, _) {
       final settings = widget.hosts.value;
       final active = settings.activeAddress;
+      final ordered = _ordered;
+      final pinned = ordered.where(settings.pinned.contains).length;
       return SingleChildScrollView(
         padding: const .fromLTRB(
           WsMetrics.space6,
@@ -399,24 +481,14 @@ class _AgentHostsPaneState() extends State<AgentHostsPane> {
               'Each agent host follows one Workspace’s Capabilities: its instructions, skills and MCP servers. The host keeps this choice, so every device sees the same.',
               style: DangerDialog.text(context),
             ),
-            _row(
-              context,
-              address: null,
-              name: thisMacName,
-              active: active == null,
-              icon: LucideIcons.laptop,
-            ),
-            for (final host in settings.hosts)
-              _row(
-                context,
-                address: host.address,
-                name: host.name,
-                active: host.active,
-                icon: LucideIcons.server,
-                host: host,
-              ),
-            if (_versionChecks.isNotEmpty)
-              ..._versions(context, settings.hosts),
+            for (final (index, address) in ordered.indexed) ...[
+              if (pinned > 0 && index == 0)
+                const SettingsSectionTitle('Pinned'),
+              if (pinned > 0 && index == pinned)
+                const SettingsSectionTitle('Other agent hosts'),
+              _hostRow(context, address, active),
+            ],
+            if (_versionChecks.isNotEmpty) ..._versions(context),
           ],
         ),
       );

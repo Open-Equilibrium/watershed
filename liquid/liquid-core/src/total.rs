@@ -1,7 +1,8 @@
 use serde::{Deserialize, Serialize};
 
+use crate::database_query::QueryRow;
 use crate::{
-    Cell, Failure, Field, FieldId, FieldKind, Formula, Operand, Reference, Resolve, Row, Value,
+    Cell, Failure, Field, FieldId, FieldKind, Formula, Operand, Reference, Resolve, Value,
     calculation,
 };
 
@@ -29,8 +30,26 @@ pub struct FieldTotal {
     pub total: Total,
 }
 
-pub(crate) fn compute(
-    rows: &[Row],
+pub(crate) fn fields(totals: &[FieldTotal]) -> Vec<FieldId> {
+    let mut fields = Vec::new();
+    for FieldTotal { field, total } in totals {
+        match total {
+            Total::Formula(formula) => {
+                if let Ok(formula) = Formula::parse(formula) {
+                    fields.extend(formula.references().filter_map(|found| match found.ids() {
+                        [id] => Some(FieldId::stored(id)),
+                        _ => None,
+                    }));
+                }
+            }
+            _ => fields.push(field.clone()),
+        }
+    }
+    fields
+}
+
+pub(crate) fn compute<R: QueryRow>(
+    rows: &[R],
     fields: &[Field],
     totals: &[FieldTotal],
 ) -> Vec<(FieldId, Value)> {
@@ -42,24 +61,24 @@ pub(crate) fn compute(
                     Ok(parsed) => parsed.evaluate(&mut Column { rows, fields }),
                     Err(_) => Value::Error(Failure::Name),
                 },
-                total => summary(rows, field, total),
+                total => summary(rows, fields.iter().find(|known| known.id == *field), total),
             };
             (field.clone(), shown)
         })
         .collect()
 }
 
-fn summary(rows: &[Row], field: &FieldId, total: &Total) -> Value {
-    let numbers = rows.iter().filter_map(|row| row.number(field));
+fn summary<R: QueryRow>(rows: &[R], field: Option<&Field>, total: &Total) -> Value {
+    let numbers = rows.iter().filter_map(|row| row.number(&field?.id));
     let n = match total {
         Total::Count => rows.len() as f64,
         Total::Empty | Total::Filled => rows
             .iter()
             .filter(|row| {
-                let empty = match row.cell(field) {
+                let empty = field.is_none_or(|field| match row.stored(&field.id) {
                     Some(cell) => matches!(cell, Cell::Empty),
-                    None => matches!(row.computed(field), None | Some(Value::Blank)),
-                };
+                    None => matches!(row.computed(&field.id), None | Some(Value::Blank)),
+                });
                 empty == matches!(total, Total::Empty)
             })
             .count() as f64,
@@ -80,12 +99,12 @@ fn summary(rows: &[Row], field: &FieldId, total: &Total) -> Value {
     }
 }
 
-struct Column<'a> {
-    rows: &'a [Row],
+struct Column<'a, R> {
+    rows: &'a [R],
     fields: &'a [Field],
 }
 
-impl Resolve for Column<'_> {
+impl<R: QueryRow> Resolve for Column<'_, R> {
     fn resolve(&mut self, reference: &Reference) -> Operand {
         let [id] = reference.ids() else {
             return Operand::Value(Value::Error(Failure::Ref));
@@ -98,7 +117,7 @@ impl Resolve for Column<'_> {
                         FieldKind::Formula => {
                             row.computed(&field.id).cloned().unwrap_or(Value::Blank)
                         }
-                        _ => calculation::value_of(row.cell(&field.id), field),
+                        _ => calculation::value_of(row.stored(&field.id), field),
                     })
                     .collect(),
             ),

@@ -85,6 +85,14 @@ pub struct BridgeItem {
     pub sent: Option<String>,
     pub steer: Option<BridgeSteer>,
     pub warning: bool,
+    pub mcp_sign_in: Option<BridgeMcpSignIn>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeMcpSignIn {
+    pub server: String,
+    pub requested: bool,
+    pub at_ms: Option<i64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

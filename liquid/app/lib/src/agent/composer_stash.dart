@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import '../controls.dart';
 import '../format.dart';
 import '../menu.dart';
+import '../pasted_keys/pasted_keys.dart';
 import '../rust/api/thread.dart';
 import '../session/assistant_citation.dart';
 import '../session/prompt_stash.dart';
@@ -24,7 +25,7 @@ String stashSnippet(StashedPrompt entry) {
   for (final cite in assistantCitationsIn(text).reversed) {
     text = text.replaceRange(cite.start, cite.end, cite.citation.text);
   }
-  text = text.trim().replaceAll(RegExp(r'\s+'), ' ');
+  text = withSecuredKeyNames(text).trim().replaceAll(RegExp(r'\s+'), ' ');
   if (text.isNotEmpty) {
     final letters = text.characters;
     return letters.length <= _snippetLength
@@ -135,9 +136,27 @@ class ComposerStash(
     }
   }
 
+  bool _keysWait() {
+    final waits = _state.composerDrafts.keys.isNotEmpty;
+    if (waits) _refuse('Secure or remove pending keys before stashing.');
+    return waits;
+  }
+
+  Set<String?>? _keyHosts(String prompt) {
+    final hosts = _state.composerDrafts.hostsOfKeys(
+      prompt,
+      _state.composerEnvironment,
+    );
+    if (hosts.length < 2) return hosts;
+    _refuse(keysOnAnotherHost);
+    return null;
+  }
+
   Future<bool> stashQueued(BridgeTurn turn) async {
     final queued = turn.queued;
-    if (_working || queued == null || queued.hasContext) return false;
+    if (_working || queued == null || queued.hasContext || _keysWait()) {
+      return false;
+    }
     final thread = _state.thread;
     final session = thread.session;
     if (session == null) return false;
@@ -148,6 +167,8 @@ class ComposerStash(
         identical(_state.composerDrafts.composer, composer) &&
         composer.text.trimRight() == prompt;
     if (prompt.isEmpty && queued.files.isEmpty) return false;
+    final hosts = _keyHosts(prompt);
+    if (hosts == null) return false;
     _working = true;
     try {
       if (!await _opened() || !same()) return false;
@@ -162,6 +183,7 @@ class ComposerStash(
       final entry = StashedPrompt(
         stashedMs: _state.clock().millisecondsSinceEpoch,
         prompt: prompt,
+        environment: hosts.firstOrNull,
         files: [
           for (final file in queued.files)
             (
@@ -202,7 +224,7 @@ class ComposerStash(
   }
 
   Future<void> stash() async {
-    if (_working) return;
+    if (_working || _keysWait()) return;
     final drafts = _state.composerDrafts;
     final key = drafts.key;
     final attachments = drafts.attachments;
@@ -213,15 +235,20 @@ class ComposerStash(
     final comments = thread.diff.comments;
     final reviews = comments.value;
     final threads = thread.intent.threads.value;
-    final annotations = [
+    annotated() => [
       for (final annotation in _state.annotations.value)
         (annotation: annotation, screenshot: _state.screenshotOf(annotation)),
     ];
+    final annotations = annotated();
     final shots = annotations.map((entry) => entry.screenshot).nonNulls;
     bool same() =>
         drafts.key == key &&
         drafts.composer.text.trimRight() == prompt &&
-        listEquals(attachments.unsent, items);
+        identical(drafts.reply, reply) &&
+        listEquals(attachments.unsent, items) &&
+        listEquals(comments.value, reviews) &&
+        listEquals(thread.intent.threads.value, threads) &&
+        listEquals(annotated(), annotations);
     _working = true;
     final opened = await _opened();
     _working = false;
@@ -234,6 +261,8 @@ class ComposerStash(
       if (entries.length == 1) return restore(entries.single);
       return toggle();
     }
+    final hosts = _keyHosts(prompt);
+    if (hosts == null) return;
     if (attachments.failed) {
       return _refuse(
         'Retry or remove failed file uploads before stashing this prompt',
@@ -261,6 +290,7 @@ class ComposerStash(
       final entry = StashedPrompt(
         stashedMs: _state.clock().millisecondsSinceEpoch,
         prompt: prompt,
+        environment: hosts.firstOrNull,
         files: files,
         reply: reply,
         reviews: reviews,
@@ -274,16 +304,9 @@ class ComposerStash(
       for (final item in items) {
         unawaited(attachments.remove(item.key));
       }
-      if (identical(drafts.reply, reply)) drafts.replyTo(null);
-      comments.value = [
-        for (final comment in comments.value)
-          if (!reviews.any((taken) => identical(taken, comment))) comment,
-      ];
-      final references = thread.intent.threads;
-      references.value = [
-        for (final reference in references.value)
-          if (!threads.contains(reference)) reference,
-      ];
+      drafts.replyTo(null);
+      comments.value = const [];
+      thread.intent.threads.value = const [];
       thread.takeAnnotations([
         for (final entry in annotations) entry.annotation,
       ]);
@@ -298,6 +321,15 @@ class ComposerStash(
   void restore(StashedPrompt entry) {
     if (_working) return;
     final drafts = _state.composerDrafts;
+    if (entry.environment case final home?) {
+      if (home != _state.composerEnvironment) {
+        return _refuse(
+          'The keys in this prompt are saved on another agent host. '
+          'Restore it in a thread there.',
+        );
+      }
+      drafts.keepsKeys(entry.prompt, home);
+    }
     final refused = drafts.attachments.addAllOrNone([
       for (final file in entry.files) (name: file.name, bytes: file.bytes),
     ], _state.composerEnvironment);

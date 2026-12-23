@@ -769,4 +769,39 @@ void main() {
       expect(';'.allMatches(label).length, separators, reason: label);
     });
   }
+
+  testWidgets('an HTTP quota source is a section of its own', (tester) async {
+    await pumpPage(
+      tester,
+      limits: [
+        limitsOf(name: 'Shared key', windows: [_window()], source: quotaOf()),
+      ],
+    );
+    expectOne(find.text('Quota page'));
+    expectOne(find.text('Shared key'));
+    expectOne(find.text('60% left · resets in 1h 30m'));
+    expectNone(find.text('Claude Code'));
+  });
+
+  testWidgets('a reset credit of a hub account is spent through its hub', (
+    tester,
+  ) async {
+    final host = await pumpPage(
+      tester,
+      limits: [
+        limitsOf(
+          instance: 'one',
+          email: 'a@b.c',
+          windows: [_window()],
+          credits: creditsOf(available: 2, next: 'credit-1'),
+          source: hubOf(),
+        ),
+      ],
+    );
+    await spend(tester);
+    expect(limitCalls(host).skip(1), [
+      'use reset one credit-1 via team',
+      'limits true',
+    ]);
+  });
 }

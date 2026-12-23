@@ -8,11 +8,15 @@ use serde_json::{Value, json};
 
 mod attachments;
 pub(crate) mod github_accounts;
+pub(crate) mod limit_sources;
 pub(crate) mod model_fallback;
 pub(crate) mod notices;
+pub(crate) mod pasted_key;
 pub(crate) mod project_settings;
 pub(crate) mod projects;
+pub(crate) mod provider_instances;
 pub(crate) mod provider_labels;
+pub(crate) mod provider_setup;
 pub(crate) mod provider_status;
 pub(crate) mod provider_update;
 pub(crate) mod scheduled_tasks;
@@ -48,7 +52,9 @@ pub struct Host {
     server: tokio::sync::Mutex<Server>,
     pub(crate) client: Client,
     origin: String,
-    account_edits: tokio::sync::Mutex<()>,
+    settings_edits: tokio::sync::Mutex<()>,
+    provider_edits: tokio::sync::Mutex<()>,
+    sign_ins: provider_setup::SignIns,
 }
 
 pub(crate) fn each(value: &Value) -> impl Iterator<Item = &Value> {
@@ -66,7 +72,9 @@ impl Host {
             origin: server.origin.clone(),
             server: tokio::sync::Mutex::new(server),
             client,
-            account_edits: tokio::sync::Mutex::default(),
+            settings_edits: tokio::sync::Mutex::default(),
+            provider_edits: tokio::sync::Mutex::default(),
+            sign_ins: provider_setup::SignIns::default(),
         })
     }
 
@@ -284,6 +292,10 @@ impl Host {
             );
         }
         self.update_settings(written).await
+    }
+
+    pub(crate) async fn provider_edits(&self) -> tokio::sync::MutexGuard<'_, ()> {
+        self.provider_edits.lock().await
     }
 
     pub(crate) async fn provider_instances(&self) -> Result<Value, String> {
@@ -833,6 +845,10 @@ pub enum ThreadChange {
         url: String,
     },
     UnlinkPullRequest(crate::PullRequestKey),
+    WatchPullRequest {
+        key: crate::PullRequestKey,
+        watching: bool,
+    },
     Undo {
         action: Undoable,
         before: Placement,
@@ -1277,6 +1293,13 @@ impl Project {
                 let mut command = key.link_fields();
                 command["type"] = json!("thread.pull-request.unlink");
                 command["threadId"] = json!(thread);
+                command
+            }
+            ThreadChange::WatchPullRequest { key, watching } => {
+                let mut command = key.link_fields();
+                command["type"] = json!("thread.pull-request.watch");
+                command["threadId"] = json!(thread);
+                command["watching"] = json!(watching);
                 command
             }
         };

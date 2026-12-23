@@ -26,7 +26,7 @@ class PageReview(
   BridgeReviewMarks marks = const BridgeReviewMarks(created: null, marks: []);
   String? _shown;
   int _at = 0;
-  int _reads = 0;
+  late final _read = Reread(_readMarks);
   bool _disposed = false;
 
   List<BridgePending> get steps => [
@@ -68,11 +68,10 @@ class PageReview(
 
   void _changed() => unawaited(_read());
 
-  Future<void> _read() async {
-    final read = ++_reads;
+  Future<void> _readMarks() async {
     try {
       final found = await readMarks();
-      if (_disposed || read != _reads) return;
+      if (_disposed) return;
       marks = found;
       notifyListeners();
     } on Object catch (error) {

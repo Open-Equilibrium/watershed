@@ -181,17 +181,10 @@ impl<S: Store> Workspace<S> {
             })
             .collect();
         let mut views = Vec::new();
-        let mut pages: Vec<PageId> = self
-            .readable_pages(call)?
-            .into_iter()
-            .map(|(_, page)| page.id)
-            .collect();
-        let mut known: HashSet<PageId> = pages.iter().cloned().collect();
+        let mut seen: HashSet<PageId> = HashSet::new();
+        let mut pages: Vec<PageId> = Vec::new();
         for (page, _) in self.table_views(&table)? {
-            if known.insert(page.clone())
-                && self.live_row_page(&page)?.is_some()
-                && self.may_read(call, &Scope::Page(page.clone()))?
-            {
+            if seen.insert(page.clone()) && self.readable_page(call, &page)? {
                 pages.push(page);
             }
         }

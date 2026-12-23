@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::config::{
@@ -18,7 +20,7 @@ pub const API_HEADER: &str = "meta-harness-api";
 
 pub const PAIRING_HEADER: &str = "meta-harness-pairing";
 
-pub const API_VERSION: u32 = 47;
+pub const API_VERSION: u32 = 50;
 
 pub const UNKNOWN_REQUEST: &str = "Meta-Harness does not understand this request";
 
@@ -156,6 +158,33 @@ pub(crate) enum HostCall {
     },
     ProviderStatuses,
     UpdateProvider(String),
+    ChangeProvider {
+        instance: String,
+        change: crate::InstanceChange,
+    },
+    InstallProvider(String),
+    CancelInstall {
+        instance: String,
+        operation: String,
+    },
+    StartSignIn {
+        instance: String,
+        method: Option<String>,
+    },
+    AcceptSignIn {
+        instance: String,
+        flow: String,
+        step: String,
+    },
+    FinishSignIn {
+        instance: String,
+        code: crate::SignInCode,
+    },
+    CancelSignIn {
+        instance: String,
+        flow: String,
+    },
+    SignOut(String),
     ForceStop(String),
     ChangeTask {
         id: String,
@@ -193,7 +222,12 @@ pub(crate) enum HostCall {
         instance: String,
         #[serde(default)]
         credit_id: Option<String>,
+        #[serde(default)]
+        source: Option<String>,
     },
+    LimitSources,
+    AddLimitSource(crate::NewLimitSource),
+    RemoveLimitSource(String),
     Workflows,
     WorkflowRun(String),
     AnswerWorkflow {
@@ -248,6 +282,10 @@ pub(crate) enum HostCall {
         data: String,
     },
     DiscardAttachment(String),
+    StorePastedKey {
+        thread: String,
+        value: Secret,
+    },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -365,6 +403,8 @@ pub(crate) enum ThreadCall {
     SetTools {
         set: SetChoice,
         changes: ToolChanges,
+        #[serde(default)]
+        turned: BTreeMap<String, bool>,
     },
     SendQueuedNow(u64),
     EditQueued {
@@ -386,9 +426,24 @@ pub(crate) enum ThreadCall {
         values: Vec<(String, Secret)>,
     },
     DeclineSecret(String),
+    StartMcpSignIn(String),
+    FinishMcpSignIn {
+        server: String,
+        provider_thread: String,
+        address: Secret,
+    },
     SetBranch {
         branch: String,
         worktree: Option<String>,
+    },
+    LinkedThreadEarlier {
+        environment: String,
+        thread: String,
+    },
+    LinkedCommandOutput {
+        environment: String,
+        thread: String,
+        item: crate::event::ItemId,
     },
     StopServer {
         pid: u32,
@@ -420,6 +475,8 @@ pub(crate) enum ThreadCall {
     BrowserOpen {
         url: Option<String>,
         viewport: Option<crate::BrowserViewport>,
+        #[serde(default)]
+        look: crate::BrowserLook,
     },
     BrowserClose(String),
     BrowserAdjust {
@@ -460,6 +517,11 @@ pub(crate) enum ThreadCall {
         reveal: bool,
     },
     ReadAsset(String),
+    ReadAssetPart {
+        path: String,
+        offset: u64,
+        length: u32,
+    },
     ReadMedia(crate::Media),
     RecoverFromLimit {
         resume: Option<bool>,
@@ -478,6 +540,7 @@ pub(crate) enum ThreadCall {
     Visit,
     RestartSession,
     UsageLimits,
+    SourceLimits,
     Editors,
     OpenInEditor(String),
     HostResources,
@@ -753,6 +816,7 @@ pub(crate) enum Stream {
     AgentAnnouncements,
     ThreadChanges,
     HostNotices,
+    ProviderSetup(String),
     ScheduledTasks,
     Servers {
         root: String,
@@ -782,6 +846,14 @@ pub(crate) enum Stream {
         root: String,
         id: String,
         item: crate::event::ItemId,
+    },
+    LinkedThread {
+        root: String,
+        id: String,
+        environment: String,
+        thread: String,
+        #[serde(default)]
+        through: Option<String>,
     },
     Preview {
         root: String,

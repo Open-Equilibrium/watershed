@@ -27,6 +27,9 @@ mod chart;
 mod cli;
 mod cli_page;
 mod cli_table;
+mod clock;
+#[cfg(feature = "test-clock")]
+pub use clock::passed;
 mod connection;
 mod conversation;
 mod database;
@@ -37,6 +40,7 @@ mod history;
 mod id;
 mod link_index;
 mod markdown;
+mod markdown_growing;
 mod mcp_value;
 mod model;
 mod mutation;
@@ -110,7 +114,7 @@ pub use capability::{
 pub use capability_folder::{CapabilityFolder, CliEntry, FolderItem, FolderKind};
 pub use capability_sent::{CapabilityKind, CapabilityName, ForHost, SentCapabilities};
 pub use capability_set::{CapabilitySet, ExportedSet};
-pub use capability_taken::{TakenSet, TakenSets, cut_name, unlike};
+pub use capability_taken::{TakenOver, TakenSet, TakenSets, cut_name, unlike};
 pub use capability_tools::{MAX_TOOLS, ToolChoice};
 pub use capability_transfer::CapabilityExport;
 pub use chart::{
@@ -145,6 +149,7 @@ pub use markdown::{
     copy as markdown_of, images as markdown_images, parse as parse_markdown,
     paste as pasted_markdown,
 };
+pub use markdown_growing::{GrowingMarkdown, MarkdownPatch};
 pub use model::{
     Area, BlockKind, Code, GRID_COLUMNS, MAX_TILE_ROWS, PageEntry, TableEntry, Tile, View,
 };
@@ -157,6 +162,7 @@ pub use proposal::Proposal;
 pub use repository_link::{GithubView, github_view};
 pub use review::{
     CodeReview, Pending, ReviewMarks, ReviewState, by_agent, reverting, reviewable, settled,
+    targets,
 };
 pub use revision::{Entry, EntryQuery, SAVE_POINT_GAP_MS, TYPING_PAUSE_MS, Version};
 pub use revision_changes::{ObjectChange, VersionMarks};
@@ -177,7 +183,9 @@ pub use source_file::{
 pub use source_repository::Repository;
 pub use source_tab::{SourceFilter, SourceList, SourceTab, SourceTabSetup};
 pub use start::{AssignedRow, Order, Start, StartState};
-pub use store::{Commit, MemoryStore, Store, Write};
+pub use store::{
+    Commit, KeptKind, MAX_ARMED, MAX_KEPT_ROWS, MemoryStore, Store, Write, check_kept,
+};
 pub use tab::{Layout, MAX_TABS, Tab, TabSetup};
 pub use total::{FieldTotal, Total};
 pub use workspace::{MAX_DEVICE_KEY, MAX_DEVICE_VALUE, MAX_DEVICE_VALUES, Workspace};

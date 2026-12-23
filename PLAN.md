@@ -12,19 +12,22 @@ Validate orchestration with technical teams first, then adopt the [integrated wo
 
 Follow ADR-0350 for Liquid's agent surface.
 
-- **Browser.** For screen recording, choose between WebKit snapshots and ScreenCaptureKit with macOS Screen Recording permission. Browser profiles are a potential feature, not scheduled: they need a WebKit data store per profile, which `webview_flutter` does not offer, so an own or forked plugin.
-- **Right panel.** The Devices tab. T3's read-only view of a subagent on an agent host that Liquid itself is not connected to.
-- **Voice and files.** Add T3's microphone and speech models to composer and annotation editor. Resolve [Office previews](docs/decisions/open-decisions.html#d-123). EPUB, archive and SQLite previews are potential features, not scheduled: each needs a dependency the maintainer approves.
-- **File editor.** Lay a file out line by line. Today every key colors the whole file and lays it out twice as one paragraph: 118 ms per key at 5,000 lines (158 kB).
+- **Browser.** For screen recording, choose between WebKit snapshots and ScreenCaptureKit with macOS Screen Recording permission. Decide whether pages may load over plain http: macOS App Transport Security refuses it for host names other than `localhost` and `.local` ones, so `http://app.localhost:5173` does not open.
+- **Right panel.** The Devices tab.
+- **Voice and files.** Add T3's microphone and speech models to composer and annotation editor. Database previews off macOS wait for that system's [Confinement](GLOSSARY.md#apps-and-extensions).
 - **Workflows.** Live updates, a feed with references and linked threads, Needs you shortcuts, external edit warning and remaining Labs settings.
 - **Scheduled tasks.** Filters and a signature while adding a routine, an existing thread as destination, and T3's age limit, duplicate and coalescing keys, gate script and task templates.
 - **Long threads.** Open a thread as a window of its newest part and load older parts on demand. Then measure remote transfer again before deciding on compression: today it would cut a typical hour from 1.28 MB to 0.34 MB, but 94 % of those bytes are opening one long thread and the first thread list, and it needs a dependency and leaves message sizes as a signal.
 - **Link requests.** Answer an agent's request once the host it named is linked, instead of the person telling the agent.
-- **Chat.** Provider setup banners need installation, authentication and setup fields through service and bridge. Tools other than commands need their output through `orchestration.getTurnItem`, which T3 omits from the thread stream. HTML renders need links, images and `htmlPreviewWidth`. Defer Markdown Mermaid while HTML renders suffice and merman requires unmaintained fonts.
+- **Provider setup.** Pick a saved ChatGPT account, add agents of the ACP registry, remove or reinstall a CLI T3 manages, and reset a built-in provider. Edit an instance's binary path, launch arguments and environment variables, and a custom model's name and options. Offer T3's Turn off and Don't ask again beside an MCP server's sign-in in the Chat.
+- **Import of an own `.codex` or `.claude` folder.** Take over copies only what Meta-Harness already holds. A real import needs a reader for instructions, skills and MCP servers (`config.toml`, `.claude.json`) with size and name checks that makes a proposal the person reviews and keeps secret environment and header values on the host. Until then the notice about an unused home names no MCP servers from `.claude.json`, which nothing reads.
+- **Linear and Jira.** Connecting them from Liquid is a potential feature, not scheduled: Liquid already shows their issues once the agent host has access, for example set up through T3, and connecting needs typed tokens and a test account.
+- **Chat.** Tools other than commands need their output through `orchestration.getTurnItem`, which T3 omits from the thread stream. HTML renders need links, images and `htmlPreviewWidth`. Defer Markdown Mermaid while HTML renders suffice and merman requires unmaintained fonts.
 
 ## Review follow-ups
 
 - **Agent moves.** Retry a refused move without a restart.
+- **Launch while a home moves.** T3 rebuilds a provider whose instance moves to its managed home and has none to launch with for some milliseconds, so a thread started right then fails. Its list shows the old entry meanwhile, so the wait `change_provider` uses cannot tell when it is done.
 
 ## Milestones
 
@@ -50,19 +53,19 @@ Keep Liquid useful offline without agents or a hosted service. Prove reversible 
 - [Git](docs/design/mockups/liquid-git-where-it-applies.html) review requests and assignments need the Inbox. Branch display after git init awaits T3 (0.1.17 contract). Scope threads and profiles by Workspace (ADR-0366).
 - **Left from GitHub Sources (ADR-0363).** Ask T3 for what its 0.1.17 lists lack: PR assignees, reviewers, milestone, comments, changed files, merge time, sort and head repository (to skip fork PRs in Branches); issue milestones and linked PRs; branch date, author and ahead/behind (Updated, By, Behind | Ahead; Yours, Active, Stale tabs); rate-limit reset time; repository visibility. Then: clone-folder browsing on the host, column-header keys (⏎ sorts, ⌥↓ menu), “Refreshing…” without a spinner under Reduce motion, Charts and formulas over Source lists, `@` in Page text listing Pages and View tabs, and keeping View tab links live when a host edit of the instruction or skill is taken over (today they become GitHub addresses).
 - **Capabilities.** Show scripts and MCP servers on Pages only through synced Views. Add memory Pages, `{{name}}` parameters (with GitHub Sources' `repository` and `default_branch` values), MCP secrets, held agent Page edits as for code, non-ASCII instructions once titles allow and per-host live requests for offscreen and cross-device status.
-- **Left from Capability sets.** Say beside a host's warning how many of its threads lose their own changes at Apply, also on a host without sets; its answer about sets does not tell yet. Import prompts from Codex and Claude Code, showing “from Codex” or “from Claude Code” on the skill. CLIs and environment in a set, single tools of servers that sign in with OAuth (T3 would have to filter them), and catalog entries for providers beyond Claude Code and Codex; T3 has no thread override for CLIs, environment or a scheduled task without a thread. List unused CLIs linking to Sources or Files. Check Claude Code's user-level AGENTS.md support before replacing CLAUDE.md. Override system instructions only where supported.
+- **Left from Capability sets.** Say beside a host without sets how many of its threads lose their own changes at its first Apply; its answer about sets does not tell yet. Import prompts from Codex and Claude Code, showing “from Codex” or “from Claude Code” on the skill. CLIs and environment in a set, single tools of servers that sign in with OAuth (T3 would have to filter them), and catalog entries for providers beyond Claude Code and Codex; T3 has no thread override for CLIs, environment or a scheduled task without a thread. List unused CLIs linking to Sources or Files. Check Claude Code's user-level AGENTS.md support before replacing CLAUDE.md. Override system instructions only where supported.
 - **Left from the Conversation Block.** Conversations among people; Templates with a Conversation and Save as Template ([mockup](docs/design/mockups/liquid-app-concept.html)).
 - Measure typing to settle in a 256 KiB Capabilities Code Block, SetCodeText, tree reload, host check and apply per following host ([report only](PERFORMANCE.md#liquid)).
 
 #### M3a — Local Workspace foundation
-
-Repeat the Section typing spike on a real Mac, including previously passing cases, Return after Space conversion, Shift-arrow selection, Up into an empty Paragraph and full caret height.
 
 **Done when** offline users can create and navigate Pages and Sources, act on a blank Page, edit, connect and reuse Blocks in synchronized Views, arrange responsively, assign Roles, run an Automation and recover deletion cascades through History.
 
 #### After M3a
 
 - Bring Linux, Windows and Android clients with native keystores, Windows and Android Automerge CI, desktop folder selection, link clipboard readers, the `liquid` link scheme and native PDF rendering (Windows.Data.Pdf, Android PdfRenderer, Linux choice pending).
+- Before Linux, Windows or Android builds, name the serif face that draws Chinese in slides and sheets there; macOS uses its own Songti.
+- Before Linux or Windows Liquid clients ship, handle compositions started over a selection: their Flutter engines report a plain insertion, so the selected text would stay.
 - **Left from tabs (ADR-0368).** Mock up and sequence side-by-side splits, Tide's tab and the Inbox rail entry. Until Inbox, offscreen agent questions show Waiting. Decide wall time versus zoned instant for tasks. Calls and meetings follow core functionality.
 - Localize Liquid text. Remove pre-release Block/database migration and its tests before release.
 - Add Automation notifications using Source column formulas. Decide cross-Page storage for synchronized Chart and Calculation Views and [one View over several Tables](docs/decisions/open-decisions.html#d-115).
@@ -84,7 +87,7 @@ After M3b add agent annotations and image versions as Media Blocks without chang
 - Implement [resumable sync](docs/concept/V-Spec_Liquid.html#sync), human Roles and server retention and legal holds for purge. Show both concurrent field values after mockup approval. Decide how to keep concurrently applied App versions intact before sync.
 - Enforce read limits across concurrent additions (500 fields/options or paged/async reads, drawing element and point caps per page and overall). Initialize pre-tab Views once across devices. Recalculate affected Section values on Table/Page merges through the shared mutation and History path.
 - After a merge, two Capabilities with the same name must not silently drop one from the export to hosts or let a set switch on the wrong one. Proposal: send neither, apply the rest and show it on both.
-- Add phone annotation, Phone preview, long-press handles and focused editing.
+- Add phone annotation, Phone preview, long-press handles, focused editing, and touch selection handles, magnifier and iOS cursor dragging in the [line field](GLOSSARY.md#pages-and-navigation).
 
 **Done when** full laptop, phone and explicitly opted-in headless replicas converge through the Sync Server, work independently offline and resume without silent loss. Server agents stay within Workspace and Role. Co-location preserves the [separate responsibilities](VISION.md#topology-and-ownership-invariants).
 

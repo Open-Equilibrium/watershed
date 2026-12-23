@@ -3,12 +3,12 @@ use meta_harness_core::{
     BranchPullRequest, ChangedFile, ChatEvent, ChatEventKind, CompactFirst, Context, DiffFile,
     DiffSection, FileAsset, FileChange, FileOperation, GitStatus, GuideAttention, GuideExcerpt,
     GuideFile, GuideNote, GuideRun, GuideStop, HandoffRequest, HtmlRender, ItemDetail, ItemId,
-    ItemKind, ItemStatus, LineCount, ModelChoice, ModelUsage, OptionValue, PendingRequest,
-    PromptSuggestion, PullRequestArtifact, PullRequestCheck, PullRequestDetail, PullRequestFile,
-    PullRequestLabel, PullRequestSummary, Question, Reaction, Request, RequestId, ReviewGuide,
-    ReviewGuideState, ReviewPosition, ReviewThread, SecretField, SecretRequest, SetupPhase,
-    SetupScript, SetupStage, SetupStageKind, SetupStatus, Statistics, StepStatus, TaskStep,
-    ThreadActivity, ThreadComment, ThreadEvent, ThreadFailure, TimelineEvent, ToolAction,
+    ItemKind, ItemStatus, LineCount, McpSignIn, ModelChoice, ModelUsage, OptionValue,
+    PendingRequest, PromptSuggestion, PullRequestArtifact, PullRequestCheck, PullRequestDetail,
+    PullRequestFile, PullRequestLabel, PullRequestSummary, Question, Reaction, Request, RequestId,
+    ReviewGuide, ReviewGuideState, ReviewPosition, ReviewThread, SecretField, SecretRequest,
+    SetupPhase, SetupScript, SetupStage, SetupStageKind, SetupStatus, Statistics, StepStatus,
+    TaskStep, ThreadActivity, ThreadComment, ThreadEvent, ThreadFailure, TimelineEvent, ToolAction,
     ToolCalls, ToolUse, TurnDiff, TurnId, TurnStatistics, Usage, WorktreeSetup,
 };
 
@@ -952,9 +952,23 @@ fn a_started_item_crosses_with_the_request_warning_or_message_id_it_names() {
     );
     assert_eq!(approval.kind, BridgeItemKind::ApprovalRequest);
     assert_eq!(approval.request_id.as_deref(), Some("req-5"));
-    let notice = started(ItemKind::SystemNotice, ItemDetail::Notice { warning: true });
+    let notice = started(
+        ItemKind::SystemNotice,
+        ItemDetail::Notice {
+            warning: true,
+            sign_in: Some(McpSignIn {
+                server: "lin\u{202E}ear".to_owned(),
+                requested: true,
+                at_ms: Some(7),
+            }),
+        },
+    );
     assert_eq!(notice.kind, BridgeItemKind::SystemNotice);
     assert!(notice.warning);
+    let sign_in = notice.mcp_sign_in.expect("a sign-in");
+    assert_eq!(sign_in.server, "lin<U+202E>ear");
+    assert!(sign_in.requested);
+    assert_eq!(sign_in.at_ms, Some(7));
     let message = started(
         ItemKind::AssistantMessage,
         ItemDetail::Message {
@@ -1102,4 +1116,27 @@ fn a_changed_file_shows_a_safe_name_and_is_asked_for_by_its_own() {
         (BridgeChangeStatus::Renamed, 3, 1)
     );
     assert_eq!(convert::asked_file(shown.clone()), file);
+}
+
+#[test]
+fn a_linked_thread_crosses_with_its_names_and_failures_made_visible() {
+    use crate::api::linked_thread::{BridgeLinkedThreadFrame, BridgeLinkedThreadProblem};
+    use meta_harness_core::{LinkedThreadFailure, LinkedThreadFrame, LinkedThreadProblem};
+    let crossed = crate::api::linked_thread::linked_frame;
+    let title = crossed(LinkedThreadFrame::Title("Port\u{202e}o".to_owned()));
+    assert!(!title.title.unwrap().contains('\u{202e}'));
+    let failure = LinkedThreadFailure {
+        problem: LinkedThreadProblem::Expired,
+        label: Some("Office\u{202e} Mac".to_owned()),
+        message: "Its pairing\u{202e} ended.".to_owned(),
+    };
+    let failed = crossed(LinkedThreadFrame::Failure(Some(failure)))
+        .failure
+        .unwrap();
+    assert_eq!(failed.problem, BridgeLinkedThreadProblem::Expired);
+    assert!(!format!("{}{}", failed.label.unwrap(), failed.message).contains('\u{202e}'));
+    assert_eq!(
+        crossed(LinkedThreadFrame::Failure(None)),
+        BridgeLinkedThreadFrame::default()
+    );
 }

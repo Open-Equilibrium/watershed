@@ -6,9 +6,9 @@ use std::collections::BTreeMap;
 
 use common::*;
 use liquid_core::{
-    Actor, AgentProfileId, Allows, AppCall, AutomationSetup, BlockId, Created, Document, Error,
-    FieldKind, Grant, Mutation, Origin, PageId, Permission, PersonId, Purge, Sensitive, Step,
-    Store, Target, Trigger,
+    Actor, AgentProfileId, Allows, AppCall, Assign, Assignee, AutomationSetup, BlockId, Cell,
+    Created, Document, Error, FieldKind, Grant, Mutation, NamedAgent, Origin, PageId, Permission,
+    PersonId, Purge, Sensitive, Step, Store, Target, Trigger,
 };
 use serde_json::{Value, json};
 
@@ -360,6 +360,78 @@ fn a_draft_that_drops_stored_data_is_refused_until_confirmed() {
     assert!(table_id_of(&mut w, "Habits").is_none());
 }
 
+#[test]
+fn a_draft_leaves_the_agent_field_of_an_assigning_automation() {
+    let (mut w, _, page) = app_workspace();
+    let (app, _) = create_app(&mut w, &page, NAMES_ONLY);
+    let habits = table_id(&mut w, "Habits");
+    let assign = Assign {
+        host: "desk".into(),
+        host_name: "This Mac".into(),
+        to: Assignee::Agent(NamedAgent {
+            id: "builder".into(),
+            name: "Builder".into(),
+        }),
+        task: "Do it.".into(),
+        field: None,
+    };
+    let setup = Box::new(AutomationSetup {
+        name: "Hand over".into(),
+        trigger: Some(Trigger::RowAdded(habits.clone())),
+        conditions: Vec::new(),
+        steps: vec![Step::Assign(Box::new(assign))],
+    });
+    let Created::Automation(automation) = created(&mut w, Mutation::CreateAutomation { setup })
+    else {
+        panic!("an Automation")
+    };
+    let on = true;
+    apply(&mut w, Mutation::SetAutomationOn { automation, on }).unwrap();
+    let agent = |w: &mut Workspace| {
+        let fields = w.database(&habits).unwrap().unwrap().fields;
+        let mut agents = fields.into_iter();
+        agents.find(|field| field.kind == FieldKind::Agent)
+    };
+    let before = agent(&mut w).unwrap();
+    let worker = |w: &mut Workspace, thread: &str| {
+        row(w, &habits);
+        let start = w.starts().unwrap().remove(0).id;
+        w.confirm_starts(std::slice::from_ref(&start), &[]).unwrap();
+        w.send_start(&start, thread).unwrap();
+        let ran = w.accept_start(&start, None).unwrap().unwrap();
+        ran.outcome.unwrap().unwrap();
+        let rows = w.rows(&habits, &all()).unwrap().rows;
+        rows.last().unwrap().cell(&before.id).cloned()
+    };
+
+    let quieter = NAMES_ONLY.replace("Object.keys(row.fields)", "row.fields.name");
+    draft_file(&mut w, &page, &app, "app.ts", &quieter);
+    apply_draft(&mut w, &page, &app, 2, "Only names", false).unwrap();
+    assert_eq!(agent(&mut w).as_ref(), Some(&before));
+    assert!(w.automations().unwrap()[0].on);
+    assert!(matches!(worker(&mut w, "t1"), Some(Cell::Agent(_))));
+
+    let own = NAMES_ONLY
+        .replace("name: text()", "name: text(), Agent: text()")
+        .replace("Object.keys(row.fields)", "row.fields.Agent");
+    draft_file(&mut w, &page, &app, "app.ts", &own);
+    apply_draft(&mut w, &page, &app, 3, "Its own Agent", false).unwrap();
+    assert_eq!(agent(&mut w).unwrap().id, before.id);
+    let fields = w.database(&habits).unwrap().unwrap().fields;
+    let declared = fields.iter().find(|field| field.name == "Agent").unwrap();
+    assert_eq!(declared.kind, FieldKind::Text);
+    let first = w.rows(&habits, &all()).unwrap().rows[0].id.clone();
+    set_cell(
+        &mut w,
+        &habits,
+        &first,
+        &declared.id,
+        Cell::Text("Mia".into()),
+    );
+    assert_eq!(query_value(&mut w, &page, &app, "names"), json!(["Mia"]));
+    assert!(matches!(worker(&mut w, "t2"), Some(Cell::Agent(_))));
+}
+
 const LIST: &str = r#"import { action, app, query, table, text } from "liquid:app";
 
 const items = table("Items", { name: text() });
@@ -626,6 +698,23 @@ fn leased_queries_cannot_write_or_read_undeclared_tables_or_revive_released_host
         .unwrap();
     assert!(liquid_core::read_set_touched(&run.reads, &applied.changed));
     assert_eq!(query_value(&mut w, &p, &app, "open"), json!(["walk"]));
+}
+
+#[test]
+fn an_app_left_out_while_its_query_runs_stays_out_and_the_others_keep_their_worker() {
+    let (mut w, _, p) = app_workspace();
+    let [left_out, kept] = ["One", "Two"].map(|_| create_app(&mut w, &p, HABITS).0);
+    let mut leases = [&left_out, &kept].map(|app| {
+        w.lease_query(&p, app, &owner_call(), "open", Value::Null)
+            .unwrap()
+    });
+    let workers = leases.each_mut().map(|lease| lease.prepare().unwrap());
+    w.retain_apps(|app| *app == kept);
+    for (lease, worker) in leases.into_iter().zip(workers) {
+        w.finish_query(lease, Some(worker), Ok(json!([]))).unwrap();
+    }
+    assert!(!w.app_hosted(&left_out));
+    assert!(w.app_hosted(&kept));
 }
 
 #[test]

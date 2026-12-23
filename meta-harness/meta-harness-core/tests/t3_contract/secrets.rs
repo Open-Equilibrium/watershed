@@ -101,3 +101,34 @@ async fn a_secret_an_agent_asks_for_is_answered_or_declined() {
         .unwrap();
     assert_eq!(reply(&wait(&thread, completed(3)).await), "saved");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pasted_key_is_kept_in_a_file_of_its_own_for_its_owner_alone() {
+    let dir = tempdir::Dir::new();
+    let (_, host) = &start_service(dir.path()).await;
+    let value = "fake-pasted-key";
+    let store = async || {
+        host.store_pasted_key("thread-not-started", Secret::from(format!("{value}\n")))
+            .await
+            .unwrap()
+            .expect("the pinned T3 keeps pasted keys")
+    };
+    let file = store().await;
+    let (folder, name) = file.rsplit_once(['/', '\\']).unwrap();
+    assert!(
+        folder.replace('\\', "/").ends_with("/secrets/files"),
+        "{file}"
+    );
+    assert!(
+        name.len() == 32 && name.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')),
+        "{file}"
+    );
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), value);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&file).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+    }
+    assert_ne!(store().await, file);
+}

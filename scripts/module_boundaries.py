@@ -22,7 +22,10 @@ FORBIDDEN_CRATE_EDGES = (
 EXCLUSIVE_DEPENDENCIES = {
     "flutter_rust_bridge": ({"liquid_bridge"}, "ADR-0216"),
     "rquickjs": ({"liquid-app-runtime"}, "App code runs only in the App worker"),
-    "rusqlite": ({"liquid-storage", "meta-harness-core"}, "SQL stays in the storage crates"),
+    "rusqlite": (
+        {"liquid-app-runtime", "liquid-storage", "meta-harness-core"},
+        "SQL stays in the storage crates and the confined worker",
+    ),
 }
 DART_GRAPH = ("liquid-app", "liquid/app/lib/src")
 DART_GENERATED = re.compile(r"^rust/|\.g\.dart$")

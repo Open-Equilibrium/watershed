@@ -18,6 +18,7 @@ class ThreadSession._(
 }) {
   this : permissions = ValueNotifier(_state.defaultPermissionsFor(null));
 
+  LinkedThread? linked;
   bool startAttempted = false;
   int _issuePicks = 0;
   final _retryingSetup = <int>{};
@@ -36,7 +37,7 @@ class ThreadSession._(
   );
   late final intent = _state.composerDrafts.intentOf(draftOfThread(key));
   final status = ValueNotifier(RunStatus.idle);
-  final items = ValueNotifier<List<ItemView>>(const []);
+  final items = ValueNotifier(Joined<ItemView>(const []));
   final readingChat = ValueNotifier(false);
   final request = ValueNotifier<BridgeRequest?>(null);
   final requests = ValueNotifier<List<BridgeRequest>>(const []);
@@ -61,6 +62,7 @@ class ThreadSession._(
   final automations = ValueNotifier<List<BridgeAutomation>>(const []);
   final lineage = ValueNotifier<BridgeLineage?>(null);
   final limits = ValueNotifier<BridgeUsageLimits?>(null);
+  final sourceLimits = ValueNotifier<List<BridgeProviderLimits>?>(null);
   final hostName = ValueNotifier<String?>(null);
   final totals = ValueNotifier(const SessionTotals());
   final handoff = ValueNotifier<BridgeHandoff?>(null);
@@ -95,6 +97,7 @@ class ThreadSession._(
   final changes = ValueNotifier<List<BridgeAgentChange>>(const []);
   final mentions = ValueNotifier<List<BridgeMention>>(const []);
   late final tools = ThreadTools(this);
+  final secretFields = <bool Function(String value)>[];
 
   SessionBackend? _session;
   bool _left = false;
@@ -102,12 +105,13 @@ class ThreadSession._(
   final _follows = <StreamSubscription<dynamic>>[];
   Timer? _mentionPoll;
   final _byId = <int, ItemView>{};
+  var _log = ChatLog();
   final _requestsById = <String, BridgeRequest>{};
   List<BridgeEvent>? _held;
   int _sequence = 0;
-  int _applied = 0;
-  int _confirmed = 0;
-  bool _confirming = false;
+  late final _confirmations = Confirmations(
+    (applied) => _left ? null : _session?.confirmApplied(applied),
+  );
   bool _changesOwed = false;
   late final _statisticsRead = OwedRead(_readStatistics, owed: true);
   late final _usageRead = OwedRead(_readUsage);
@@ -116,6 +120,8 @@ class ThreadSession._(
   int _titleReads = 0;
 
   SessionBackend? get session => _session;
+
+  bool get readOnly => linked != null;
 
   HostThread? get listed =>
       _session == null ? null : _state.listedThread(key.thread, host);
@@ -270,7 +276,7 @@ class ThreadSession._(
   }
 
   void _clear() {
-    items.value = const [];
+    items.value = Joined(const []);
     requests.value = const [];
     request.value = null;
     secretRequest.value = null;

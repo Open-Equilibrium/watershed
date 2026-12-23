@@ -740,7 +740,7 @@ impl<S: Store> Workspace<S> {
             page: false,
             linked: Vec::new(),
         };
-        fill(self, table, std::slice::from_mut(&mut shown))?;
+        fill(self, table, std::slice::from_mut(&mut shown), None)?;
         Ok(shown)
     }
 }
@@ -749,24 +749,22 @@ pub(crate) fn fill<S: Store>(
     workspace: &mut Workspace<S>,
     table: &BlockId,
     rows: &mut [crate::Row],
+    only: Option<&[FieldId]>,
 ) -> Result<Vec<Used>, Error> {
     let Some(database) = workspace.database(table)? else {
         return Ok(Vec::new());
     };
-    if !database
-        .fields
-        .iter()
-        .any(|field| field.kind == FieldKind::Formula)
-    {
-        return Ok(Vec::new());
-    }
-    let mut values = Values::new(workspace);
     let fields: Vec<_> = database.fields.into_iter().map(Rc::new).collect();
     let formulas: Vec<_> = fields
         .iter()
         .filter(|field| field.kind == FieldKind::Formula)
+        .filter(|field| only.is_none_or(|only| only.contains(&field.id)))
         .cloned()
         .collect();
+    if formulas.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut values = Values::new(workspace);
     values.cache.fields.insert(table.clone(), fields);
     for row in rows {
         row.computed = formulas

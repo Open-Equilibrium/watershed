@@ -1,3 +1,4 @@
+use std::collections::VecDeque;
 use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -28,6 +29,8 @@ pub(crate) fn push(batch: &mut Vec<BridgeEvent>, event: BridgeEvent, merge_point
 const STREAM_WINDOW: std::time::Duration = std::time::Duration::from_millis(50);
 
 pub(crate) const WINDOW: usize = 256;
+
+const WINDOW_BYTES: usize = 8 * 1024 * 1024;
 
 pub(crate) const PENDING_LIMIT: usize = 256;
 
@@ -219,6 +222,12 @@ impl Generation {
     }
 }
 
+#[derive(Default)]
+pub(crate) struct View {
+    pub(crate) generation: Generation,
+    pub(crate) credit: Arc<Credit>,
+}
+
 pub(crate) async fn until_ended<S, T>(
     ended: &mut watch::Receiver<S>,
     next: impl Future<Output = T>,
@@ -260,6 +269,51 @@ pub(crate) async fn reconnect<S, T, Fut: Future<Output = Result<T, String>>>(
 
 pub(crate) trait Items<T> {
     fn next(&mut self) -> impl Future<Output = Result<Option<T>, String>> + Send;
+}
+
+pub(crate) struct Unread {
+    credit: Arc<Credit>,
+    confirmed: u64,
+    sizes: VecDeque<usize>,
+}
+
+impl Unread {
+    pub(crate) fn of(credit: Arc<Credit>) -> Arc<tokio::sync::Mutex<Self>> {
+        Arc::new(tokio::sync::Mutex::new(Self {
+            credit,
+            confirmed: 0,
+            sizes: VecDeque::new(),
+        }))
+    }
+
+    async fn room(&mut self) {
+        loop {
+            let applied = self.credit.applied();
+            while self.confirmed < applied && self.sizes.pop_front().is_some() {
+                self.confirmed += 1;
+            }
+            if self.sizes.len() < WINDOW && self.sizes.iter().sum::<usize>() < WINDOW_BYTES {
+                return;
+            }
+            self.credit.wait().await;
+        }
+    }
+}
+
+pub(crate) struct Acknowledged<T, I> {
+    pub(crate) items: I,
+    pub(crate) size: fn(&T) -> usize,
+    pub(crate) unread: Arc<tokio::sync::Mutex<Unread>>,
+}
+
+impl<T: Send, I: Items<T> + Send> Items<T> for Acknowledged<T, I> {
+    async fn next(&mut self) -> Result<Option<T>, String> {
+        let mut unread = self.unread.lock().await;
+        unread.room().await;
+        let item = self.items.next().await?;
+        unread.sizes.extend(item.as_ref().map(self.size));
+        Ok(item)
+    }
 }
 
 pub(crate) async fn follow_items<S, T, I: Items<T>, Fut: Future<Output = Result<I, String>>>(

@@ -1,57 +1,64 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
 import '../agent/chat_settings.dart';
-import '../format.dart';
-import '../random_hex.dart';
 import '../agent_hosts/agent_hosts.dart';
-import 'turn_scope.dart';
+import '../format.dart';
+import '../pasted_keys/pasted_keys.dart';
+import '../random_hex.dart';
 import '../rust/api/agents.dart';
 import '../rust/api/attachments.dart';
 import '../rust/api/command_output.dart';
-import '../rust/api/host_settings.dart';
 import '../rust/api/details.dart';
 import '../rust/api/events.dart';
 import '../rust/api/git.dart';
 import '../rust/api/github.dart';
 import '../rust/api/handoff.dart';
-import 'host_link.dart';
-import 'host_notices.dart';
+import '../rust/api/linked_thread.dart';
 import '../rust/api/host_notices.dart';
+import '../rust/api/host_settings.dart';
 import '../rust/api/session.dart';
 import '../rust/api/source.dart';
 import '../rust/api/thread.dart';
 import '../rust/api/thread_tools.dart';
+import '../rust/api/usage.dart';
 import 'agent_host_set.dart';
-import 'assistant_citation.dart';
-import 'composer_drafts.dart';
-import 'composer_menu.dart';
-import 'model_favorites.dart';
-import 'model_names.dart';
 import 'agents_state.dart';
-import 'projects.dart';
-import 'private_text.dart';
-import 'panel_memory.dart';
-import 'prompt_stash.dart';
-import 'thread_folders.dart';
-import 'thread_undo.dart';
+import 'assistant_citation.dart';
 import 'backend.dart';
 import 'chat_items.dart';
+import 'chat_log.dart';
+import 'composer_drafts.dart';
+import 'composer_menu.dart';
 import 'diff_state.dart';
-import 'other_git_hosts.dart';
 import 'git_state.dart';
 import 'github_remote.dart';
+import 'host_link.dart';
+import 'host_notices.dart';
+import 'host_pins.dart';
 import 'issue_branch.dart';
+import 'model_favorites.dart';
+import 'model_names.dart';
+import 'other_git_hosts.dart';
+import 'panel_memory.dart';
+import 'private_text.dart';
+import 'projects.dart';
+import 'prompt_stash.dart';
 import 'recent_searches.dart';
 import 'reads.dart';
 import 'review_drafts.dart';
 import 'sidebar_settings.dart';
+import 'thread_folders.dart';
+import 'thread_undo.dart';
+import 'turn_scope.dart';
 
 export 'chat_items.dart';
 export 'git_state.dart';
 export 'sidebar_settings.dart' show ProjectPlace;
 
+part 'linked_thread.dart';
 part 'multi_model.dart';
 part 'session_actions.dart';
 part 'session_events.dart';
@@ -59,6 +66,7 @@ part 'session_handoff.dart';
 part 'session_hosts.dart';
 part 'session_lifecycle.dart';
 part 'session_panels.dart';
+part 'session_pasted_keys.dart';
 part 'session_thread.dart';
 part 'session_tools.dart';
 part 'side_chats.dart';
@@ -169,6 +177,7 @@ class SessionState {
       sidebar = shown.sidebar,
       openHost = shown.openHost,
       hostLabel = shown.hostLabel,
+      openProvider = shown.openProvider,
       clock = shown.clock {
     final root = shown.startRoot.value;
     _current = _newDraft(
@@ -270,9 +279,21 @@ class SessionState {
 
   String Function(String? address)? hostLabel;
 
+  void Function(String? address, String instance)? openProvider;
+
+  late final ValueNotifier<int> providerChanges =
+      main?.providerChanges ?? ValueNotifier(0);
+
+  void providersChanged() {
+    providerChanges.value++;
+    unawaited((main ?? this)._readStart());
+  }
+
   ValueNotifier<Map<String?, String>> get hostProblems => _agents.problems;
 
   HostNotices get hostNotices => _agents.notices;
+
+  HostPins get hostPins => _agents.pins;
 
   final sessionProblem = ValueNotifier<String?>(null);
 
@@ -413,6 +434,9 @@ class SessionState {
   void tellUsageAccess(UsageAccessChange change) => _usageAccess.add(change);
   late final ValueNotifier<List<BridgeSnoozePreset>?> snoozePresets =
       main?.snoozePresets ?? ValueNotifier(null);
+
+  late final ValueNotifier<Map<(ThreadKey, String), int>> mcpSignedIn =
+      main?.mcpSignedIn ?? ValueNotifier(const {});
 
   int _listings = 0;
   int _threadReads = 0;

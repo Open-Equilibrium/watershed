@@ -3,7 +3,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::Host;
+use super::provider_instances::{custom_models, removable, takes_models};
+use super::provider_setup::safe_address;
 use super::provider_update::{ProviderUpdate, update_of};
+use crate::config::UnusedHome;
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -32,6 +35,35 @@ pub struct ProviderStatus {
     pub update: Option<ProviderUpdate>,
     #[serde(default)]
     pub problem: Option<ProviderProblem>,
+    #[serde(default)]
+    pub setup: Option<SetupOffer>,
+    #[serde(default)]
+    pub custom_models: Option<Vec<String>>,
+    #[serde(default)]
+    pub removable: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unused_home: Option<UnusedHome>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum SetupNeed {
+    Install,
+    SignIn,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct SetupOffer {
+    pub installed: bool,
+    pub signed_in: bool,
+    pub can_install: bool,
+    pub can_sign_in: bool,
+    pub missing: Option<SetupNeed>,
+    pub install_command: Option<String>,
+    pub sign_in_command: Option<String>,
+    pub docs: Option<String>,
+    #[serde(default)]
+    pub can_sign_out: bool,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -42,11 +74,22 @@ pub struct ProviderProblem {
 }
 
 impl Host {
-    pub async fn provider_statuses(&self) -> Result<Vec<ProviderStatus>, String> {
+    pub async fn provider_statuses(
+        &self,
+        own_login: impl Fn(&str) -> Option<bool>,
+    ) -> Result<Vec<ProviderStatus>, String> {
         let config = self.config().await?;
         let instances = &config["settings"]["providerInstances"];
+        let system = &config["environment"]["platform"]["os"];
         Ok(each(&config["providers"])
-            .map(|provider| status_of(provider, instances))
+            .map(|provider| {
+                let instance = provider["instanceId"].as_str().unwrap_or_default();
+                let stored = &instances[instance];
+                ProviderStatus {
+                    setup: offer_of(provider, stored, system, own_login(instance)),
+                    ..status_of(provider, instances)
+                }
+            })
             .collect())
     }
 
@@ -59,6 +102,83 @@ impl Host {
             .await
             .map(|_| ())
     }
+}
+
+fn offer_of(
+    provider: &Value,
+    stored: &Value,
+    system: &Value,
+    own_login: Option<bool>,
+) -> Option<SetupOffer> {
+    let setup = provider.get("setup").filter(|setup| setup.is_object())?;
+    let auth = &provider["auth"]["status"];
+    let installed = provider["installed"] == true;
+    let can_install = setup["canInstall"] == true;
+    let can_sign_in = setup["canAuthenticate"] == true;
+    let checking = !installed && provider["status"] == "warning" && *auth == "unknown";
+    let missing = if switched_off(provider) || checking {
+        None
+    } else if !installed {
+        can_install.then_some(SetupNeed::Install)
+    } else {
+        (*auth == "unauthenticated" && can_sign_in).then_some(SetupNeed::SignIn)
+    };
+    let docs = setup["documentationUrl"].as_str();
+    Some(SetupOffer {
+        installed,
+        signed_in: *auth == "authenticated",
+        can_install,
+        can_sign_in,
+        missing,
+        install_command: install_command(provider, stored, *system == "windows")
+            .filter(|_| can_install)
+            .map(str::to_owned),
+        sign_in_command: sign_in_command(provider, stored, own_login).map(str::to_owned),
+        docs: docs.and_then(safe_address),
+        can_sign_out: provider["auth"]["canLogout"]
+            .as_bool()
+            .unwrap_or(can_sign_in),
+    })
+}
+
+fn install_command(provider: &Value, stored: &Value, windows: bool) -> Option<&'static str> {
+    let (posix, on_windows) = match provider["driver"].as_str()? {
+        "claudeAgent" => (
+            "curl -fsSL https://claude.ai/install.sh | bash",
+            "irm https://claude.ai/install.ps1 | iex",
+        ),
+        "codex" if stored["config"]["setupMode"] != "managed" => (
+            "curl -fsSL https://chatgpt.com/codex/install.sh | CODEX_NON_INTERACTIVE=1 sh",
+            "$env:CODEX_NON_INTERACTIVE='1'; irm https://chatgpt.com/codex/install.ps1 | iex",
+        ),
+        "antigravity" => (
+            "curl -fsSL https://antigravity.google/cli/install.sh | bash",
+            "irm https://antigravity.google/cli/install.ps1 | iex",
+        ),
+        _ => return None,
+    };
+    Some(if windows { on_windows } else { posix })
+}
+
+fn sign_in_command(
+    provider: &Value,
+    stored: &Value,
+    own_login: Option<bool>,
+) -> Option<&'static str> {
+    let own = |key: &str| {
+        let value = stored["config"][key].as_str().unwrap_or_default().trim();
+        (!value.is_empty()).then_some(value)
+    };
+    let driver = provider["driver"].as_str()?;
+    let (binary, command) = match driver {
+        "claudeAgent" => ("claude", "claude auth login"),
+        "codex" => ("codex", "codex login"),
+        _ => return None,
+    };
+    let named = own("homePath").or(own("shadowHomePath")).is_some();
+    let elsewhere = own_login.unwrap_or(named && provider["instanceId"] != driver);
+    let custom = own("binaryPath").is_some_and(|path| path != binary);
+    (!custom && !elsewhere).then_some(command)
 }
 
 fn sign_in_unchecked(provider: &Value) -> bool {
@@ -170,9 +290,13 @@ fn driver_label(driver: &str) -> String {
     label
 }
 
+fn switched_off(provider: &Value) -> bool {
+    provider["status"] == "disabled" || provider["enabled"] == false
+}
+
 fn problem(provider: &Value) -> Option<ProviderProblem> {
     let status = provider["status"].as_str().unwrap_or_default();
-    if status == "disabled" || provider["enabled"] == false {
+    if switched_off(provider) {
         return None;
     }
     let text = |value: &Value| {
@@ -220,8 +344,17 @@ fn words(provider: &Value, name: &str) -> String {
     if let Some(message) = provider["message"].as_str().filter(|text| !text.is_empty()) {
         return message.to_owned();
     }
+    let offers = |key: &str| provider["setup"][key] == true;
+    if provider["installed"] == false && offers("canInstall") {
+        return format!("Open provider setup to install {name} on this environment.");
+    }
     if provider["auth"]["status"] == "unauthenticated" {
-        return "Sign in via the CLI to authenticate again.".to_owned();
+        return if offers("canAuthenticate") {
+            "Open provider setup to sign in."
+        } else {
+            "Sign in via the CLI to authenticate again."
+        }
+        .to_owned();
     }
     match provider["status"].as_str() {
         Some("ready") => "No models are available for this provider.".to_owned(),
@@ -263,6 +396,14 @@ fn status_of(provider: &Value, instances: &Value) -> ProviderStatus {
         },
         update: update_of(provider),
         problem: problem(provider),
+        setup: None,
+        custom_models: takes_models(&provider["driver"]).then(|| {
+            custom_models(&instances[instance])
+                .map(str::to_owned)
+                .collect()
+        }),
+        removable: removable(&instances[instance], instance),
+        unused_home: None,
     }
 }
 
@@ -270,7 +411,100 @@ fn status_of(provider: &Value, instances: &Value) -> ProviderStatus {
 mod tests {
     use serde_json::json;
 
-    use super::{ProviderStatusKey, status_of};
+    use super::{ProviderStatusKey, SetupNeed, offer_of, status_of};
+
+    #[test]
+    fn a_provider_names_what_its_setup_lacks_and_what_the_buttons_run() {
+        let setup = |installed: bool, status: &str, auth: &str| {
+            json!({"instanceId": "codex", "driver": "codex", "installed": installed,
+                "status": status, "auth": {"status": auth},
+                "setup": {"canInstall": true, "canAuthenticate": true,
+                    "documentationUrl": "http://docs.example"}})
+        };
+        let mac = json!("darwin");
+        let none = json!(null);
+        for (provider, missing) in [
+            (setup(false, "error", "unknown"), Some(SetupNeed::Install)),
+            (setup(false, "warning", "unknown"), None),
+            (
+                setup(true, "error", "unauthenticated"),
+                Some(SetupNeed::SignIn),
+            ),
+            (setup(true, "ready", "authenticated"), None),
+        ] {
+            let offer = offer_of(&provider, &none, &mac, None).unwrap();
+            assert_eq!(offer.missing, missing, "{provider}");
+            assert_eq!(offer.docs, None);
+        }
+        let mut provider = setup(false, "error", "unknown");
+        let commands = |provider: &serde_json::Value, stored, system: &str| {
+            let offer = offer_of(provider, &stored, &json!(system), None).unwrap();
+            (offer.install_command, offer.sign_in_command)
+        };
+        let (install, sign_in) =
+            commands(&provider, json!({"config": {"homePath": "/m"}}), "linux");
+        assert!(
+            install
+                .unwrap()
+                .starts_with("curl -fsSL https://chatgpt.com/")
+        );
+        assert_eq!(sign_in.as_deref(), Some("codex login"));
+        let (install, _) = commands(&provider, none.clone(), "windows");
+        assert!(install.unwrap().contains("irm https://chatgpt.com/"));
+        let managed = json!({"config": {"setupMode": "managed", "binaryPath": "/own/codex"}});
+        assert_eq!(commands(&provider, managed, "darwin"), (None, None));
+        provider["instanceId"] = json!("codex_work");
+        let (_, elsewhere) = commands(&provider, json!({"config": {"homePath": "/w"}}), "darwin");
+        assert_eq!(elsewhere, None);
+        for (own_login, command) in [(true, None), (false, Some("codex login"))] {
+            let stored = json!({"config": {"homePath": "/managed"}});
+            let offer = offer_of(&provider, &stored, &mac, Some(own_login)).unwrap();
+            assert_eq!(offer.sign_in_command.as_deref(), command);
+        }
+        provider["enabled"] = json!(false);
+        assert_eq!(
+            offer_of(&provider, &none, &mac, None).unwrap().missing,
+            None
+        );
+        let mut off = setup(true, "disabled", "unauthenticated");
+        assert_eq!(offer_of(&off, &none, &mac, None).unwrap().missing, None);
+        off["status"] = json!("ready");
+        off["auth"]["canLogout"] = json!(false);
+        for (can_authenticate, can_logout, offered) in [
+            (true, json!(null), true),
+            (true, json!(false), false),
+            (false, json!(null), false),
+            (false, json!(true), true),
+        ] {
+            off["setup"]["canAuthenticate"] = json!(can_authenticate);
+            off["auth"]["canLogout"] = can_logout;
+            let offer = offer_of(&off, &none, &mac, None).unwrap();
+            assert_eq!(offer.can_sign_out, offered, "{off}");
+        }
+        assert_eq!(offer_of(&json!({"driver": "pi"}), &none, &mac, None), None);
+    }
+
+    #[test]
+    fn a_provider_lists_its_custom_models_and_whether_it_can_be_removed() {
+        let instances = json!({
+            "work": {"driver": "codex", "config": {"customModels": ["a", {"slug": "b"}]}},
+            "agent": {"driver": "acpRegistry"}, "codex": {"driver": "codex"},
+        });
+        for (instance, driver, models, removable) in [
+            ("work", "codex", Some(vec!["a", "b"]), true),
+            ("codex", "codex", Some(vec![]), false),
+            ("agent", "acpRegistry", Some(vec![]), false),
+            ("antigravity", "antigravity", None, false),
+        ] {
+            let provider = json!({"instanceId": instance, "driver": driver});
+            let status = status_of(&provider, &instances);
+            let models = models.map(|all| all.into_iter().map(str::to_owned).collect());
+            assert_eq!(
+                (status.custom_models, status.removable),
+                (models, removable)
+            );
+        }
+    }
 
     #[test]
     fn a_provider_problem_reads_as_t3_says_it() {
@@ -279,6 +513,18 @@ mod tests {
                 json!({"driver": "claudeAgent", "installed": true, "status": "error", "auth": {"status": "unauthenticated"}}),
                 "Claude Agent is unauthenticated",
                 "Sign in via the CLI to authenticate again.",
+                false,
+            ),
+            (
+                json!({"driver": "codex", "installed": true, "status": "error", "auth": {"status": "unauthenticated"}, "setup": {"canAuthenticate": true}}),
+                "Codex is unauthenticated",
+                "Open provider setup to sign in.",
+                false,
+            ),
+            (
+                json!({"driver": "codex", "installed": false, "status": "error", "setup": {"canInstall": true}}),
+                "Codex provider status",
+                "Open provider setup to install Codex on this environment.",
                 false,
             ),
             (

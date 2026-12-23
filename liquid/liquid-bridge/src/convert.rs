@@ -20,7 +20,7 @@ use crate::api::details::{
 use crate::api::events::{
     BridgeApproval, BridgeApprovalOption, BridgeChangeStatus, BridgeDiffKind, BridgeDiffSection,
     BridgeDiffSource, BridgeEvent, BridgeEventKind, BridgeFileChange, BridgeFilePatch,
-    BridgeHtmlRender, BridgeItem, BridgeItemKind, BridgeOpening, BridgeQuestion,
+    BridgeHtmlRender, BridgeItem, BridgeItemKind, BridgeMcpSignIn, BridgeOpening, BridgeQuestion,
     BridgeRenderHeight, BridgeRequest, BridgeSecretField, BridgeSecretRequest, BridgeSteer,
     BridgeStepStatus, BridgeTaskStep, BridgeTurnDiff, BridgeUsage,
 };
@@ -43,7 +43,7 @@ use crate::api::thread::{
 };
 use crate::mirror::Mirror;
 
-fn int(value: impl TryInto<i64>) -> i64 {
+pub(crate) fn int(value: impl TryInto<i64>) -> i64 {
     value.try_into().unwrap_or(i64::MAX)
 }
 
@@ -165,7 +165,18 @@ fn item(
             ItemDetail::Message { message_id } => Some(message_id.clone()),
             _ => None,
         },
-        warning: matches!(detail, ItemDetail::Notice { warning: true }),
+        warning: matches!(detail, ItemDetail::Notice { warning: true, .. }),
+        mcp_sign_in: match detail {
+            ItemDetail::Notice {
+                sign_in: Some(sign_in),
+                ..
+            } => Some(BridgeMcpSignIn {
+                server: visible_name(&sign_in.server),
+                requested: sign_in.requested,
+                at_ms: sign_in.at_ms.map(int),
+            }),
+            _ => None,
+        },
         steer: match detail {
             ItemDetail::Steer { waiting, promoted } => Some(BridgeSteer {
                 waiting: *waiting,

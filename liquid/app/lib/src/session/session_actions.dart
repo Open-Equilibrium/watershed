@@ -136,6 +136,20 @@ extension SessionActions on SessionState {
     return (address: null, root: await folders.create());
   }
 
+  Future<bool> watchPullRequest(
+    HostThread listed,
+    BridgeLinkedPullRequest link, {
+    required bool watching,
+  }) => act(() async {
+    await listed.host.watchPullRequest(
+      listed.root,
+      listed.thread.id,
+      link.key,
+      watching: watching,
+    );
+    await loadStart();
+  }, watching ? 'watch the pull request' : 'stop watching the pull request');
+
   Future<bool> onlySessionInWorktree(HostThread listed) =>
       listed.host.onlySessionInWorktree(listed.root, listed.thread.id);
 
@@ -479,7 +493,9 @@ extension ThreadActions on ThreadSession {
   }
 
   Stream<BridgeCommandOutput> commandOutput(int item) =>
-      _session?.commandOutput(item) ?? const Stream.empty();
+      linked?.output(item) ??
+      _session?.commandOutput(item) ??
+      const Stream.empty();
 
   Future<void> openRelated(String id, {SideThreadIntent? intent}) async {
     if (_refuses('open the related thread')) return;
@@ -912,6 +928,34 @@ extension ThreadActions on ThreadSession {
 
   Future<bool> declineSecret(BridgeRequest request) =>
       _quietly(() => _asking(request).declineSecret(request.id));
+
+  bool mcpSignedIn(BridgeMcpSignIn asked) {
+    final signedIn = _state.mcpSignedIn.value[(key, asked.server)];
+    return signedIn != null && signedIn >= (asked.atMs ?? 0);
+  }
+
+  Future<BridgeMcpSignInPage> startMcpSignIn(BridgeMcpSignIn asked) async {
+    final page = await _open.startMcpSignIn(asked.server);
+    if (page.signedInMs case final at? when page.url == null) {
+      _signedInTo(asked, at);
+    }
+    return page;
+  }
+
+  Future<void> finishMcpSignIn(
+    BridgeMcpSignIn asked,
+    BridgeMcpSignInPage page,
+    String address,
+  ) async => _signedInTo(
+    asked,
+    await _open.finishMcpSignIn(asked.server, page.providerThread, address),
+  );
+
+  void _signedInTo(BridgeMcpSignIn asked, int atMs) =>
+      _state.mcpSignedIn.value = {
+        ..._state.mcpSignedIn.value,
+        (key, asked.server): max(atMs, asked.atMs ?? 0),
+      };
 
   Future<bool> _quietly(Future<void> Function() action) async {
     try {

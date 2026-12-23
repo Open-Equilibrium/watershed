@@ -5,11 +5,12 @@ import 'package:flutter/services.dart';
 
 import '../browser/browser_pick.dart';
 import '../controls.dart';
+import '../pasted_keys/key_pastes.dart';
 import '../rust/api/session.dart';
-import 'browser_style_panel.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'browser_style_panel.dart';
 
 const _boxWidth = 352.0;
 const browserAnnotationArmDelay = Duration(milliseconds: 300);
@@ -162,17 +163,23 @@ class _BrowserAnnotationBoxState() extends State<BrowserAnnotationBox> {
     );
   }
 
-  Widget _commentField() => TextField(
-    key: const Key('browser annotation comment'),
-    controller: _comment,
-    focusNode: _commentFocus,
-    minLines: 1,
-    maxLines: 4,
-    inputFormatters: [LengthLimitingTextInputFormatter(browserCommentMax)],
-    decoration: const InputDecoration(
-      hintText: 'Describe the change…',
-      isDense: true,
-      border: .none,
+  Widget _commentField() => WithoutKeys(
+    builder: (keys) => TextField(
+      key: const Key('browser annotation comment'),
+      controller: _comment,
+      focusNode: _commentFocus,
+      minLines: 1,
+      maxLines: 4,
+      contextMenuBuilder: keys.menu,
+      inputFormatters: [
+        keys,
+        LengthLimitingTextInputFormatter(browserCommentMax),
+      ],
+      decoration: const InputDecoration(
+        hintText: 'Describe the change…',
+        isDense: true,
+        border: .none,
+      ),
     ),
   );
 }

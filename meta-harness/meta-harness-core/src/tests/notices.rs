@@ -1,11 +1,11 @@
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use serde_json::{Value, json};
-use tokio::sync::mpsc::Receiver;
 
 use super::fake_t3::{Fake, chunk, fail, ok};
 use super::thread::{SUBSCRIBE, event, follow, follow_answering, projection, run};
 use super::{until, within};
+use crate::backlog::Receiver;
 use crate::thread::Thread;
 use crate::{
     AgentEvent, CompactFirst, Outgoing, PromptSuggestion, SetupPhase, SetupStageKind, SetupStatus,
@@ -612,21 +612,4 @@ async fn a_thread_tells_the_error_its_session_or_its_latest_turn_ended_with() {
     let mut limited = records(failed(), session(Value::Null));
     limited["turnItems"][0]["failure"]["class"] = json!("usage_limit");
     assert_eq!(told(limited).await, None);
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_requested_server_sign_in_reads_as_t3_says_it_without_the_right_to_sign_in() {
-    let (_fake, thread) = follow(
-        projection(json!({"turnItems": [
-            {"id": "n", "type": "system_notice", "status": "completed", "level": "info",
-                "message": "Sign in to Linear to finish setting it up.",
-                "mcpSignIn": {"server": "Linear", "requested": true}},
-        ]})),
-        0,
-    )
-    .await;
-    assert_eq!(
-        thread.snapshot().transcript[0].text,
-        "Linear needs a sign-in in T3 Code"
-    );
 }

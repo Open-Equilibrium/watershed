@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../browser/browser_defaults.dart';
+import '../browser/browser_profiles.dart';
 import '../rust/api/session.dart';
 import '../settings_file.dart';
 
@@ -37,6 +38,7 @@ class const ChatSettings({
   final BridgePermissions? newThreadPermissions,
   final String? lastMergeMethod,
   final bool openAtLastMessage = false,
+  final bool richTextComposer = true,
   final SideThreadPlace sideThreads = .panel,
   final bool resizeImages = true,
   final bool confirmArchive = false,
@@ -55,6 +57,7 @@ class const ChatSettings({
       _ => null,
     },
     openAtLastMessage: json['openAtLastMessage'] == true,
+    richTextComposer: json['richTextComposer'] != false,
     sideThreads: .values.asNameMap()[json['sideThreads']] ?? .panel,
     resizeImages: json['resizeImages'] != false,
     confirmArchive: json['confirmArchive'] == true,
@@ -71,6 +74,7 @@ class const ChatSettings({
     ValueGetter<BridgePermissions?>? newThreadPermissions,
     String? lastMergeMethod,
     bool? openAtLastMessage,
+    bool? richTextComposer,
     SideThreadPlace? sideThreads,
     bool? resizeImages,
     bool? confirmArchive,
@@ -90,6 +94,7 @@ class const ChatSettings({
         : newThreadPermissions(),
     lastMergeMethod: lastMergeMethod ?? this.lastMergeMethod,
     openAtLastMessage: openAtLastMessage ?? this.openAtLastMessage,
+    richTextComposer: richTextComposer ?? this.richTextComposer,
     sideThreads: sideThreads ?? this.sideThreads,
     resizeImages: resizeImages ?? this.resizeImages,
     confirmArchive: confirmArchive ?? this.confirmArchive,
@@ -114,6 +119,7 @@ class const ChatSettings({
       'newThreadPermissions': mode.name,
     'lastMergeMethod': ?lastMergeMethod,
     'openAtLastMessage': openAtLastMessage,
+    'richTextComposer': richTextComposer,
     'sideThreads': sideThreads.name,
     'resizeImages': resizeImages,
     'confirmArchive': confirmArchive,
@@ -170,6 +176,17 @@ class ChatSettingsController([
         file == null ? null : (settings) => file.save(settings.toJson()),
         'the Chat settings',
       );
+
+  void changeBrowserProfiles(
+    BrowserProfiles Function(BrowserProfiles profiles) edit,
+  ) {
+    final browser = value.browser;
+    change(
+      value.copyWith(
+        browser: browser.copyWith(profiles: edit(browser.profiles)),
+      ),
+    );
+  }
 
   static Future<ChatSettingsController> load(SettingsFile file) async {
     final json = await file.load();

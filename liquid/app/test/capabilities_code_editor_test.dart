@@ -5,11 +5,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/capabilities/check.dart';
 import 'package:liquid/src/capabilities/code_editor.dart';
 import 'package:liquid/src/capabilities/value_chips.dart';
+import 'package:liquid/src/pasted_keys/key_pastes.dart';
 import 'package:liquid/src/rust/api/capabilities.dart';
 import 'package:liquid/src/workspace/formula_text.dart' show chipMark;
 import 'package:liquid/src/workspace/paste.dart';
 
 import 'focus_kit.dart';
+import 'pasted_keys_kit.dart';
 
 class FakeDocuments(var String text) implements CodeDocuments {
   final writes = <String>[];
@@ -45,8 +47,7 @@ const github =
 
 void main() {
   final code = find.byKey(const Key('capability code'));
-  TextEditingController controller(WidgetTester tester) =>
-      tester.widget<TextField>(code).controller!;
+  TextEditingController controller(WidgetTester tester) => codeIn(tester, code);
 
   late FakeDocuments documents;
   late List<String> checked;
@@ -117,6 +118,15 @@ void main() {
     ],
   );
 
+  testWidgets('key lines pasted into an instruction are left out and said so', (
+    tester,
+  ) async {
+    await show(tester, text: '', fileName: 'AGENTS.md');
+    await pasteInto(tester, code, 'A=${fakeKey()}\nGo on');
+    expect(controller(tester).text, 'Go on');
+    expect(notices, [keyLeftOut]);
+  }, variant: TargetPlatformVariant.only(.macOS));
+
   testWidgets('checks on open and after a typing pause, keyed to the text', (
     tester,
   ) async {
@@ -143,16 +153,17 @@ void main() {
     final marker = find.bySemanticsLabel("Syntax error, line 6: expected ':'");
     expect(marker, findsOneWidget);
 
-    final spans = <TextSpan>[];
-    controller(tester)
-        .buildTextSpan(context: tester.element(code), withComposing: false)
-        .visitChildren((span) {
-          if (span is TextSpan && span.style?.decorationStyle == .wavy) {
-            spans.add(span);
-          }
-          return true;
-        });
-    expect([for (final span in spans) span.text], ['RESERVE']);
+    final marks = linesIn(tester, code).widget.marks;
+    expect(
+      [for (final mark in marks) (mark.range.textInside(script), mark.wave)],
+      [('RESERVE', true)],
+    );
+    final semantics = tester.ensureSemantics();
+    expect(
+      find.semantics.byHint("Line 6: expected ':'"),
+      isSemantics(isTextField: true, value: script),
+    );
+    semantics.dispose();
 
     await tester.tap(marker);
     await tester.pumpAndSettle();

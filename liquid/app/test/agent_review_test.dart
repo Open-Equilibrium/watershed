@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/history.dart';
@@ -6,7 +8,8 @@ import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
 import 'package:liquid/src/workspace/windowed_list.dart' show windowItems;
 
-import 'history_test.dart' show entry, inHistory, you;
+import 'fake_entries.dart';
+import 'history_test.dart' show inHistory;
 import 'page_kit.dart';
 
 BridgeActor liquidAi(PageKit kit) =>
@@ -92,6 +95,22 @@ Future<(PageKit, BridgeView)> reviewedPage(
 }
 
 void main() {
+  testWidgets('a burst of changes to review reads the marks once more', (
+    tester,
+  ) async {
+    final (kit, _) = await reviewedPage(tester);
+    final held = kit.fake.holdReviewMarks = Completer();
+    kit.fake.reviewMarksRead = 0;
+    for (var at = 0; at < 6; at++) {
+      kit.fake.pending.add(pendingOf(kit, 'b$at', 'Added a row'));
+      await announce(tester, kit);
+    }
+    expect(kit.fake.reviewMarksRead, 1);
+    held.complete();
+    await tester.pumpAndSettle();
+    expect(kit.fake.reviewMarksRead, 2);
+  });
+
   testWidgets('an agent’s changes are marked on the Page, stepped through on '
       'the review bar and kept', (tester) async {
     final (kit, view) = await reviewedPage(tester, removed: true);

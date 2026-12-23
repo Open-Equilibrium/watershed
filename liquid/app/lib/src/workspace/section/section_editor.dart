@@ -1,29 +1,20 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart';
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
+import '../../editing/line_field.dart';
+import '../../editing/line_history.dart';
+import '../../editing/lines.dart';
+import '../../menu.dart';
 import '../../rust/api/markdown.dart';
 import '../../rust/api/section.dart';
 import '../../rust/api/workspace.dart';
-import '../../menu.dart';
-import '../../theme/tokens.g.dart';
 import '../paste.dart' show writeClipboard;
-import '../text_edit.dart' show rebased;
 import 'section_links.dart';
 import 'section_model.dart';
 import 'section_paragraph.dart';
-
-const delimiters = {
-  BridgeMarkKind.bold: '**',
-  BridgeMarkKind.italic: '*',
-  BridgeMarkKind.strike: '~~',
-  BridgeMarkKind.code: '`',
-};
 
 const shortcuts = {
   '# ': BridgeTextStyle.heading1,
@@ -41,8 +32,6 @@ const sectionBreak = '---';
 const codeShortcut = '```';
 const mathShortcut = r'$$';
 
-typedef Selection = ({Pos base, Pos extent});
-typedef Composing = ({int para, int at, String text});
 typedef _Anchor = ({Para from, int fromAt, Para to, int toAt, String text});
 
 abstract final class SectionMarkdown() {
@@ -64,7 +53,7 @@ class const SectionEditor({
   super.key,
   required final SectionModel model,
   final FocusNode? focusNode,
-  final void Function(int by, double? x)? onLeave,
+  final void Function(int by)? onLeave,
   final bool Function()? onJoinAbove,
   final void Function(int para)? onBreak,
   final void Function(int para)? onSlash,
@@ -83,276 +72,246 @@ class const SectionEditor({
   State<SectionEditor> createState() => SectionEditorState();
 }
 
-class SectionEditorState()
-    extends State<SectionEditor>
-    with TextInputClient
-    implements DeltaTextInputClient {
-  SectionModel get model => widget.model;
+class SectionEditorState() extends State<SectionEditor> {
+  late final model = widget.model;
   late final FocusNode focus = widget.focusNode ?? FocusNode();
-  final selection = ValueNotifier<Selection>((
-    base: (para: 0, offset: 0),
-    extent: (para: 0, offset: 0),
-  ));
-  final inside = ValueNotifier(true);
-  final repaint = ValueNotifier(0);
-  Map<BridgeMarkKind, BridgeMark>? pending;
-  Composing? composing;
-  final views = <int, ParagraphViewState>{};
-  TextInputConnection? _connection;
-  TextEditingValue _ime = .empty;
-  double? _goalX;
-  final hovered = ValueNotifier<(LinkRun, Rect)?>(null);
+  final _view = GlobalKey<LineFieldState>();
+  final _history = NoLineHistory();
   final _card = OverlayPortalController();
+  late final _look = SectionLook(
+    model,
+    caret: () => focus.hasFocus && collapsed ? caret : null,
+    onDone: _toggleDone,
+    onFold: toggleFold,
+  );
+  late TextEditingValue _last = model.field.value;
+  var _inside = true;
+  var _pointing = false;
+  Marks? _pending;
+  (LinkRun, Rect)? _hovered;
   Timer? _unhover;
-  (Offset, LinkRun?)? _press;
-  ValueRun? _pressedValue;
-  static const _margin = 600.0;
-  ScrollPosition? _scrolled;
-  Set<int>? _window;
-  var _built = <int>{};
 
-  Pos get caret => selection.value.extent;
-  bool get collapsed =>
-      compare(selection.value.base, selection.value.extent) == 0;
+  late final _actions = {
+    for (final action in <_Before<Intent>>[
+      _Before<ExtendSelectionByCharacterIntent>(_byCharacter, _landed),
+      _Before<ExtendSelectionToNextWordBoundaryIntent>(_leaves),
+      _Before<ExtendSelectionVerticallyToAdjacentLineIntent>(_leavesLine),
+      _Before<DeleteCharacterIntent>(_joins),
+      _Before<DeleteToNextWordBoundaryIntent>(_joins),
+      _Before<DeleteToLineBreakIntent>(_joins),
+      _Before<CopySelectionTextIntent>((intent) {
+        unawaited(_copy(cut: intent.collapseSelection));
+        return true;
+      }),
+      _Before<PasteTextIntent>((_) {
+        unawaited(_pastePlain());
+        return true;
+      }),
+    ])
+      action.intentType: action,
+  };
+
+  TextEditingController get _text => model.field;
+  LineFieldState? get _field => _view.currentState;
+
+  Selection get selection =>
+      (base: model.at(math.max(0, _text.selection.baseOffset)), extent: caret);
+  Pos get caret => model.at(math.max(0, _text.selection.extentOffset));
+  bool get collapsed => _text.selection.isCollapsed;
+  bool get _composing =>
+      _text.value.composing.isValid && !_text.value.composing.isCollapsed;
+
   (Pos, Pos) get ordered {
-    final s = selection.value;
-    return compare(s.base, s.extent) <= 0
-        ? (s.base, s.extent)
-        : (s.extent, s.base);
+    final (:base, :extent) = selection;
+    return compare(base, extent) <= 0 ? (base, extent) : (extent, base);
   }
 
   @override
   void initState() {
     super.initState();
-    focus.addListener(_onFocus);
-    model.addListener(_onModel);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _update());
+    model.addListener(_redraw);
+    model.addListener(_relink);
+    _text.addListener(_moved);
+    focus.addListener(_redraw);
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final position = Scrollable.maybeOf(context)?.position;
-    if (position == _scrolled) return;
-    _scrolled?.removeListener(_update);
-    _scrolled = position;
-    position?.addListener(_update);
-    _window ??= {for (var index = 0; index < 40; index++) index};
-  }
-
-  @override
-  void didUpdateWidget(SectionEditor oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.model != model) {
-      oldWidget.model.removeListener(_onModel);
-      model.addListener(_onModel);
-      _onModel();
-    }
+    _look.restyled();
   }
 
   @override
   void dispose() {
-    _scrolled?.removeListener(_update);
-    model.removeListener(_onModel);
-    focus.removeListener(_onFocus);
-    _connection?.close();
+    model
+      ..removeListener(_redraw)
+      ..removeListener(_relink)
+      ..settle();
+    _text.removeListener(_moved);
+    focus.removeListener(_redraw);
     _unhover?.cancel();
-    hovered.dispose();
     if (widget.focusNode == null) focus.dispose();
     super.dispose();
   }
 
-  void _onModel() {
-    Pos clamp(Pos at) {
-      final para = at.para.clamp(0, model.paras.length - 1);
-      return (
-        para: para,
-        offset: at.offset.clamp(0, model.paras[para].text.length),
-      );
-    }
-
-    final s = selection.value;
-    final base = clamp(s.base);
-    final extent = clamp(s.extent);
-    if (base != s.base || extent != s.extent) {
-      selection.value = (base: base, extent: extent);
-    }
-    _rebaseComposing();
-    setState(() {});
-    WidgetsBinding.instance.addPostFrameCallback((_) => _update());
+  void _redraw() {
+    if (mounted) setState(() {});
   }
 
-  double _estimate(Para para) {
-    final (_, line, top) = paragraphMetrics(para.style);
-    final lines = math.max(1, (para.text.length / 60).ceil());
-    return top + line * lines + WsMetrics.space1;
-  }
-
-  Set<int>? _visible() {
-    final box = context.findRenderObject() as RenderBox?;
-    if (box == null || !box.attached) return null;
-    final viewport = RenderAbstractViewport.maybeOf(box) as RenderBox?;
-    if (viewport == null || !viewport.attached) return null;
-    final top = box.localToGlobal(.zero, ancestor: viewport).dy;
-    final from = -top - _margin;
-    final to = viewport.size.height - top + _margin;
-    final shown = <int>{};
-    var y = 0.0;
-    for (var index = 0; index < model.paras.length && y <= to; index++) {
-      final para = model.paras[index];
-      final height = para.height ?? _estimate(para);
-      if (y + height >= from) shown.add(index);
-      y += height;
-    }
-    return shown;
-  }
-
-  void _update() {
-    if (!mounted || _scrolled == null) return;
-    final shown = _visible();
-    if (shown == null || setEquals(shown, _window)) return;
-    setState(() => _window = shown);
-  }
-
-  void _rebaseComposing() {
-    final composed = composing;
-    if (composed == null || composed.para >= model.paras.length) return;
-    final text = model.paras[composed.para].text;
-    final end = composed.at + composed.text.length;
-    final before = _ime.text.replaceRange(composed.at, end, '');
-    if (before == text) return;
-    final at = rebased(composed.at, before, text);
-    composing = (para: composed.para, at: at, text: composed.text);
-    final shown = at + composed.text.length;
-    _ime = TextEditingValue(
-      text: text.replaceRange(at, at, composed.text),
-      selection: .collapsed(offset: shown),
-      composing: TextRange(start: at, end: shown),
+  void select(Pos base, [Pos? extent]) {
+    final selection = TextSelection(
+      baseOffset: _offsetOf(base),
+      extentOffset: _offsetOf(extent ?? base),
     );
-    _connection?.setEditingState(_ime);
-    _placeIme();
-  }
-
-  void _onFocus() {
-    if (focus.hasFocus) {
-      _connection ??= TextInput.attach(
-        this,
-        const TextInputConfiguration(
-          enableDeltaModel: true,
-          inputType: .multiline,
-          inputAction: .newline,
-          enableSuggestions: false,
-          autocorrect: false,
-        ),
-      );
-      _connection!.show();
-      _syncIme();
+    if (_field case final field?) {
+      field.select(selection, null);
     } else {
-      composing = null;
-      _connection?.close();
-      _connection = null;
+      model.field.selection = selection;
     }
-    repaint.value++;
-  }
-
-  Pos _snap(Pos at) {
-    final para = at.para.clamp(0, model.paras.length - 1);
-    final text = model.paras[para].text;
-    final offset = at.offset.clamp(0, text.length);
-    return offset > 0 &&
-            offset < text.length &&
-            _isLow(text.codeUnitAt(offset)) &&
-            _isHigh(text.codeUnitAt(offset - 1))
-        ? (para: para, offset: offset - 1)
-        : (para: para, offset: offset);
-  }
-
-  Object? _landing;
-
-  void select(Pos base, [Pos? extent, bool keepGoal = false]) {
-    _landing = null;
-    _select(base, extent, keepGoal);
-  }
-
-  void _select(Pos base, Pos? extent, bool keepGoal) {
+    _settle();
     widget.onMove?.call();
-    selection.value = (base: _snap(base), extent: _snap(extent ?? base));
-    pending = null;
-    inside.value = true;
-    if (!keepGoal) _goalX = null;
-    if (!_built.contains(caret.para)) setState(() {});
-    _syncIme();
+  }
+
+  int _offsetOf(Pos at) {
+    final para = at.para.clamp(0, model.paras.length - 1);
+    return model.marker(para) +
+        at.offset.clamp(0, model.paras[para].text.length);
   }
 
   void place(Pos at) => select(at);
 
-  bool get _atEndEdge {
-    final para = model.paras[caret.para];
-    final offset = caret.offset;
-    if (offset == 0) return false;
-    final before = para.marksAt(offset - 1);
-    final after = para.marksAt(offset);
-    return before.keys.any(
-      (kind) => growing.contains(kind) && !after.containsKey(kind),
+  void selectAll() =>
+      select((para: 0, offset: 0), model.end(model.paras.length - 1));
+
+  Rect? caretRect() => _field?.caretRect;
+
+  void _settle({bool inside = true}) {
+    final changed = _inside != inside || _pending != null;
+    _inside = inside;
+    _pending = null;
+    if (changed) _redraw();
+  }
+
+  void _moved() {
+    final before = _last;
+    final now = _text.value;
+    if (now.text != before.text) return;
+    _last = now;
+    if (model.holding && !_composing) {
+      model.settle();
+      _shortcut();
+      return;
+    }
+    if (now.selection == before.selection) return;
+    final drawn = before.selection.isCollapsed && focus.hasFocus
+        ? before.selection.extentOffset
+        : -1;
+    _settle(
+      inside:
+          !(_pointing &&
+              now.selection.affinity == .downstream &&
+              _closes(caret, drawn)),
+    );
+    widget.onMove?.call();
+  }
+
+  bool _closes(Pos at, int seenFrom) {
+    final start = model.marker(at.para);
+    final seen = seenFrom - start;
+    return delimiters.keys.any(
+      (kind) => model.paras[at.para]
+          .spansOf(kind)
+          .any(
+            (span) =>
+                span.end == at.offset && span.start <= seen && seen <= span.end,
+          ),
     );
   }
 
-  Map<BridgeMarkKind, BridgeMark> typingMarks() {
-    if (pending != null) return pending!;
-    final para = model.paras[caret.para];
-    final offset = caret.offset;
-    final before = offset > 0
-        ? para.marksAt(offset - 1)
-        : const <BridgeMarkKind, BridgeMark>{};
-    final after = para.marksAt(offset);
+  bool get _atEndEdge {
+    final Pos(:para, :offset) = caret;
+    if (offset == 0) return false;
+    final after = model.paras[para].marksAt(offset);
+    return model.paras[para]
+        .marksAt(offset - 1)
+        .keys
+        .any((kind) => growing.contains(kind) && !after.containsKey(kind));
+  }
+
+  Marks _marks(Pos left, Pos right) {
+    if (_pending case final pending?) return pending;
+    if (left.offset == 0) return const {};
+    final after = model.paras[right.para].marksAt(right.offset);
     return {
-      for (final entry in before.entries)
-        if (entry.key != .value &&
-            (growing.contains(entry.key)
-                ? (inside.value || after.containsKey(entry.key))
-                : after[entry.key] == entry.value))
-          entry.key: entry.value,
+      for (final MapEntry(key: kind, value: mark)
+          in model.paras[left.para].marksAt(left.offset - 1).entries)
+        if (kind != .value &&
+            (growing.contains(kind)
+                ? _inside || after.containsKey(kind)
+                : after[kind] == mark))
+          kind: mark,
     };
   }
 
-  void typeText(String text) {
-    if (text == '=' &&
-        collapsed &&
-        widget.onFormula != null &&
-        _startsWord(caret)) {
-      return widget.onFormula!(_outside(caret), _caretRect(caret));
+  void _edited(TextChange change, TextEditingValue before) {
+    if (model.writing) {
+      _last = _text.value;
+      return;
     }
-    var at = caret;
-    final marks = typingMarks();
-    if (!collapsed) {
-      final (a, b) = ordered;
-      at = model.delete(a, b);
+    final (:start, :removed, :inserted) = change;
+    final formula = widget.onFormula;
+    if (!_composing && removed.isEmpty) {
+      final at = model.at(start);
+      if (inserted == '=' && formula != null && _startsWord(at)) {
+        final rect = _field?.rectAt(start) ?? .zero;
+        model.show();
+        select(at);
+        return formula(at, rect);
+      }
     }
-    at = _outside(at);
-    model.insert(at, text, marks);
-    select((para: at.para, offset: at.offset + text.length));
-    _shortcut();
+    if (!_composing && inserted == '\n') {
+      model.show();
+      select(model.at(start), model.at(start + removed.length));
+      return enter();
+    }
+    final end = model.at(start + removed.length);
+    final replaces = before.selection.isValid && !before.selection.isCollapsed;
+    model.typed(
+      change,
+      _marks(replaces ? model.at(start) : end, end),
+      composing: _composing,
+    );
+    _last = _text.value;
+    _settle();
+    widget.onMove?.call();
+    if (inserted.isNotEmpty && !_composing) _shortcut();
   }
+
+  void typeText(String text) =>
+      _field?.replace(_text.selection, text, .keyboard);
 
   bool _startsWord(Pos at) =>
       at.offset == 0 || model.paras[at.para].text[at.offset - 1].trim().isEmpty;
 
   void _shortcut() {
-    final c = caret;
-    final para = model.paras[c.para];
-    final before = para.text.substring(0, c.offset);
-    if (para.style == .paragraph && c.offset == before.length) {
-      final style = shortcuts[before];
-      if (style != null) {
-        model.delete((para: c.para, offset: 0), c);
-        model.restyle(c.para, style);
-        select((para: c.para, offset: 0));
-        return;
+    if (!collapsed) return;
+    final at = caret;
+    final Pos(para: index, :offset) = at;
+    final para = model.paras[index];
+    final before = para.text.substring(0, offset);
+    final start = (para: index, offset: 0);
+    if (para.style == .paragraph) {
+      if (shortcuts[before] case final style?) {
+        model.change(() {
+          model
+            ..delete(start, at)
+            ..restyle(index, style);
+        });
+        return select(start);
       }
     }
     if (before == '/' && para.text == '/' && widget.onSlash != null) {
-      widget.onSlash!(c.para);
-      return;
+      return widget.onSlash!(index);
     }
     final turn = widget.onTurnInto;
     if (turn != null && para.style == .paragraph) {
@@ -362,115 +321,63 @@ class SectionEditorState()
           ? BridgeBlockKind.math
           : null;
       if (kind != null) {
-        model.delete((para: c.para, offset: 0), c);
-        select((para: c.para, offset: 0));
-        return turn(c.para, kind);
+        select(model.delete(start, at));
+        return turn(index, kind);
       }
     }
     for (final MapEntry(key: kind, value: mark) in delimiters.entries) {
       if (!before.endsWith(mark)) continue;
-      final open = before.lastIndexOf(mark, before.length - mark.length - 1);
-      if (open < 0) continue;
-      final inner = before.substring(
-        open + mark.length,
-        before.length - mark.length,
-      );
+      final close = offset - mark.length;
+      if (close < 1) continue;
+      final open = before.lastIndexOf(mark, close - 1);
+      if (open < 0 || open + mark.length > close) continue;
+      final inner = before.substring(open + mark.length, close);
       if (inner.isEmpty || inner.trim() != inner) continue;
       if (kind == BridgeMarkKind.italic &&
           (before.endsWith('**') || (open > 0 && before[open - 1] == '*'))) {
         continue;
       }
-      final line = c.para;
-      model.delete((para: line, offset: before.length - mark.length), c);
-      model.delete(
-        (para: line, offset: open),
-        (para: line, offset: open + mark.length),
-      );
-      final start = (para: line, offset: open);
-      final end = (para: line, offset: open + inner.length);
-      model.mark(start, end, BridgeMark(kind: kind), on: true);
-      select(end);
-      inside.value = false;
-      return;
+      final from = (para: index, offset: open);
+      final to = (para: index, offset: open + inner.length);
+      model.change(() {
+        model
+          ..delete((para: index, offset: close), at)
+          ..delete(from, (para: index, offset: open + mark.length))
+          ..mark(from, to, BridgeMark(kind: kind), on: true);
+      });
+      select(to);
+      return _settle(inside: false);
     }
   }
 
-  void enter({bool soft = false}) {
-    if (soft) return typeText('\n');
-    var at = caret;
-    if (!collapsed) {
-      final (a, b) = ordered;
-      at = model.delete(a, b);
+  void enter() {
+    final (a, b) = ordered;
+    final para = model.paras[a.para];
+    final left =
+        para.text.substring(0, a.offset) +
+        model.paras[b.para].text.substring(b.offset);
+    if (left == sectionBreak && a.para > 0 && widget.onBreak != null) {
+      select(model.delete(a, b));
+      return widget.onBreak!(a.para);
     }
-    final para = model.paras[at.para];
-    if (para.text == sectionBreak && at.para > 0 && widget.onBreak != null) {
-      return widget.onBreak!(at.para);
-    }
-    if (para.text.isEmpty && para.style != .paragraph) {
-      model.restyle(at.para, .paragraph);
-      return select(at);
-    }
-    select(model.split(at));
-  }
-
-  void backspace() {
-    if (!collapsed) {
-      final (a, b) = ordered;
-      return select(model.delete(a, b));
-    }
-    final c = caret;
-    final para = model.paras[c.para];
-    if (c.offset > 0) {
-      final value = model.valueAt((para: c.para, offset: c.offset - 1));
-      if (value != null) {
-        return select(
-          model.delete(
-            (para: value.para, offset: value.start),
-            (para: value.para, offset: value.end),
-          ),
-        );
-      }
-      final from = _previous(para.text, c.offset);
-      return select(model.delete((para: c.para, offset: from), c));
-    }
-    if (c.para == 0 && (widget.onJoinAbove?.call() ?? false)) return;
-    if (para.style != .paragraph) {
-      model.restyle(c.para, .paragraph);
-      return select(c);
-    }
-    if (c.para == 0) return;
-    select(model.delete(model.end(c.para - 1), c));
-  }
-
-  void deleteForward() {
-    if (!collapsed) return backspace();
-    final c = caret;
-    final para = model.paras[c.para];
-    if (c.offset < para.text.length) {
-      final value = model.valueAt(c);
-      if (value != null) {
-        return select(
-          model.delete(
-            (para: value.para, offset: value.start),
-            (para: value.para, offset: value.end),
-          ),
-        );
-      }
-      select(
-        model.delete(c, (para: c.para, offset: _next(para.text, c.offset))),
-      );
-    } else if (c.para + 1 < model.paras.length) {
-      select(model.delete(c, (para: c.para + 1, offset: 0)));
-    }
+    select(
+      model.change(() {
+        final at = model.delete(a, b);
+        if (left.isNotEmpty || para.style == .paragraph) {
+          return model.split(at);
+        }
+        model.restyle(at.para, .paragraph);
+        return at;
+      }),
+    );
   }
 
   void toggle(BridgeMarkKind kind) {
     if (collapsed) {
-      final marks = Map.of(typingMarks());
+      final marks = {..._marks(caret, caret)};
       if (marks.remove(kind) == null) marks[kind] = BridgeMark(kind: kind);
-      pending = marks;
-      repaint.value++;
-      return;
+      _pending = marks;
+      return _redraw();
     }
     final (a, b) = ordered;
     model.mark(a, b, BridgeMark(kind: kind), on: !model.covered(a, b, kind));
@@ -478,15 +385,14 @@ class SectionEditorState()
 
   void clearMarks() {
     if (collapsed) {
-      pending = {};
-      repaint.value++;
-      return;
+      _pending = {};
+      return _redraw();
     }
     final (a, b) = ordered;
     model.clear(a, b);
   }
 
-  List<BridgeParagraph> get selectedParagraphs {
+  List<BridgeParagraph> get _selected {
     final (a, b) = ordered;
     return [
       for (var i = a.para; i <= b.para; i++)
@@ -497,54 +403,44 @@ class SectionEditorState()
     ];
   }
 
-  LinkRun? linkAt(Pos at) {
-    final para = model.paras[at.para];
-    if (at.offset < 0 || at.offset >= para.text.length) return null;
-    final url = para.marksAt(at.offset)[BridgeMarkKind.link]?.url;
-    if (url == null) return null;
-    bool same(int offset) =>
-        para.marksAt(offset)[BridgeMarkKind.link]?.url == url;
-    var start = at.offset;
-    while (start > 0 && same(start - 1)) {
-      start--;
-    }
-    var end = at.offset + 1;
-    while (end < para.text.length && same(end)) {
-      end++;
-    }
-    return (para: at.para, start: start, end: end, url: url);
+  LinkRun? get _link {
+    final (a, _) = ordered;
+    return model.linkAt(a) ??
+        (collapsed && a.offset > 0
+            ? model.linkAt((para: a.para, offset: a.offset - 1))
+            : null);
   }
 
-  void pasteLink(String url, {String? title}) {
+  static String _oneLine(String text) =>
+      text.replaceAll('\n', ' ').replaceAll(softBreak, ' ');
+
+  void _pasteLink(String url, {String? title}) {
     final mark = BridgeMark(kind: .link, url: url);
+    final (a, b) = ordered;
     if (!collapsed) {
-      final (a, b) = ordered;
       model.mark(a, b, mark, on: true);
       return select(b);
     }
     final text = title == null || title.trim().isEmpty
         ? linkHost(url)
-        : title.trim().replaceAll('\n', ' ');
-    final at = caret;
-    model.insert(at, text, {...typingMarks(), .link: mark});
-    select((para: at.para, offset: at.offset + text.length));
+        : _oneLine(title.trim());
+    select(model.insert(a, text, {..._marks(a, a), .link: mark}));
   }
 
-  void setLink(LinkRun run, LinkChoice choice) {
-    final a = (para: run.para, offset: run.start);
-    final b = (para: run.para, offset: run.end);
-    final old = BridgeMark(kind: .link, url: run.url);
-    if (choice.url.isEmpty) return model.mark(a, b, old, on: false);
+  void _setLink(Pos a, Pos b, String old, LinkChoice choice) {
+    if (choice.url.isEmpty) {
+      return model.mark(a, b, BridgeMark(kind: .link, url: old), on: false);
+    }
     final mark = BridgeMark(kind: .link, url: choice.url);
-    final para = model.paras[run.para];
-    final title = choice.title.replaceAll('\n', ' ');
-    if (title.isEmpty || title == para.text.substring(run.start, run.end)) {
+    final title = _oneLine(choice.title);
+    if (title.isEmpty || title == _between(a, b)) {
       return model.mark(a, b, mark, on: true);
     }
-    final marks = {...para.marksAt(run.start), BridgeMarkKind.link: mark};
-    model.delete(a, b);
-    model.insert(a, title, marks);
-    select((para: run.para, offset: run.start + title.length));
+    final marks = {
+      ...model.paras[a.para].marksAt(a.offset),
+      BridgeMarkKind.link: mark,
+    };
+    select(model.change(() => model.insert(model.delete(a, b), title, marks)));
   }
 
   _Anchor _anchor(Pos a, Pos b) => (
@@ -555,97 +451,105 @@ class SectionEditorState()
     text: _between(a, b),
   );
 
-  String _between(Pos a, Pos b) => a.para == b.para
-      ? model.paras[a.para].text.substring(a.offset, b.offset)
-      : [
-          model.paras[a.para].text.substring(a.offset),
-          for (var i = a.para + 1; i < b.para; i++) model.paras[i].text,
-          model.paras[b.para].text.substring(0, b.offset),
-        ].join('\n');
+  String _between(Pos a, Pos b) => [
+    for (var i = a.para; i <= b.para; i++)
+      model.paras[i].text.substring(
+        i == a.para ? a.offset : 0,
+        i == b.para ? b.offset : null,
+      ),
+  ].join('\n');
 
-  int _placeOf(Para kept) {
-    final at = model.paras.indexOf(kept);
-    return at >= 0 || kept.id.isEmpty
-        ? at
-        : model.paras.indexWhere((para) => para.id == kept.id);
-  }
+  int _placeOf(Para para) => model.paras.indexWhere(
+    (now) => identical(now, para) || now.id.isNotEmpty && now.id == para.id,
+  );
 
   (Pos, Pos)? _resolve(_Anchor anchor) {
-    final from = _placeOf(anchor.from);
-    final to = _placeOf(anchor.to);
-    if (from < 0 || to < 0) return null;
-    final a = (para: from, offset: anchor.fromAt);
-    final b = (para: to, offset: anchor.toAt);
-    if (compare(a, b) > 0 ||
-        a.offset > model.paras[from].text.length ||
-        b.offset > model.paras[to].text.length) {
+    final a = (para: _placeOf(anchor.from), offset: anchor.fromAt);
+    final b = (para: _placeOf(anchor.to), offset: anchor.toAt);
+    if (a.para < 0 ||
+        b.para < 0 ||
+        compare(a, b) > 0 ||
+        a.offset > model.paras[a.para].text.length ||
+        b.offset > model.paras[b.para].text.length) {
       return null;
     }
     return _between(a, b) == anchor.text ? (a, b) : null;
   }
 
   Future<void> editLink([LinkRun? run]) async {
-    hovered.value = null;
-    run ??= collapsed
-        ? linkAt(caret) ??
-              (caret.offset > 0
-                  ? linkAt((para: caret.para, offset: caret.offset - 1))
-                  : null)
-        : null;
-    final para = run == null ? null : model.paras[run.para];
-    final (a, b) = ordered;
-    final _Anchor? kept = run != null
-        ? _anchor(
+    _hover(null);
+    run ??= _link;
+    final (a, b) = run == null
+        ? ordered
+        : (
             (para: run.para, offset: run.start),
             (para: run.para, offset: run.end),
-          )
-        : collapsed
-        ? null
-        : _anchor(a, b);
+          );
+    final kept = _anchor(a, b);
     final choice = await pickLink(
       context,
-      title: run == null ? null : para!.text.substring(run.start, run.end),
+      title: run == null ? null : kept.text,
       url: run?.url ?? '',
     );
     if (choice == null || !mounted) return;
-    final span = kept == null ? null : _resolve(kept);
-    if (kept != null && span == null) {
+    final span = _resolve(kept);
+    if (span == null) {
       return widget.onReport?.call(
         'The text changed while the dialog was open; the link was not set.',
       );
     }
-    if (run != null && span != null) {
-      setLink((
-        para: span.$1.para,
-        start: span.$1.offset,
-        end: span.$2.offset,
-        url: run.url,
-      ), choice);
+    if (run == null) {
+      select(span.$1, span.$2);
+      _pasteLink(choice.url);
     } else {
-      select(span?.$1 ?? a, span?.$2 ?? b);
-      pasteLink(choice.url);
+      _setLink(span.$1, span.$2, run.url, choice);
     }
     focus.requestFocus();
   }
 
-  void hoverLink(LinkRun run, Rect rect) {
+  Rect? _rectOf(int para, int start, int end) => _field?.rectOf(
+    TextRange(start: model.marker(para) + start, end: model.marker(para) + end),
+  );
+
+  void _hover((LinkRun, Rect)? link) {
     _unhover?.cancel();
-    hovered.value = (run, rect);
-    _card.show();
+    if (link != null) _card.show();
+    setState(() => _hovered = link);
   }
 
-  void leaveLink() {
+  void _pointed(Object? tag) {
+    if (tag is! LinkRun) return _leaveLink();
+    if (_rectOf(tag.para, tag.start, tag.end) case final rect?) {
+      _hover((tag, rect));
+    }
+  }
+
+  void _relink() {
+    final run = _hovered?.$1;
+    if (run != null &&
+        (run.para >= model.paras.length ||
+            !model.linksOf(run.para).contains(run))) {
+      _hover(null);
+    }
+  }
+
+  void _leaveLink() {
     _unhover?.cancel();
-    _unhover = Timer(const Duration(milliseconds: 300), () {
-      if (mounted) hovered.value = null;
-    });
+    if (!mounted) return;
+    _unhover = Timer(const Duration(milliseconds: 300), () => _hover(null));
+  }
+
+  void _tapped(Object tag) {
+    if (tag is LinkRun) return widget.onLink?.call(tag.url);
+    if (tag is! ValueRun) return;
+    if (_rectOf(tag.para, tag.start, tag.end) case final rect?) {
+      widget.onValue?.call(tag, rect);
+    }
   }
 
   Future<void> _menu(Offset at) async {
-    final hit = this.hit(at);
-    if (hit != null && collapsed) select(hit.$1);
     final selected = !collapsed;
-    final run = linkAt(caret);
+    final run = _link;
     const none = 'Select some text first';
     final chosen = await showContextMenu<VoidCallback>(
       context,
@@ -686,75 +590,68 @@ class SectionEditorState()
 
   void paste(String text, {String? linkTitle}) {
     if (pastedAddress(text) case final url?) {
-      return pasteLink(url, title: linkTitle);
+      return _pasteLink(url, title: linkTitle);
     }
     final plain = text.replaceAll('\r\n', '\n');
+    final (a, b) = ordered;
     final style = model.paras[caret.para].style;
-    pasteParagraphs(SectionMarkdown.pasted(plain));
-    if (plain.endsWith('\n')) {
-      select(model.split(caret));
-      model.restyle(caret.para, style);
-    }
+    final items = SectionMarkdown.pasted(plain);
+    select(
+      model.change(() {
+        var at = _insertPasted(model.delete(a, b), items);
+        if (!plain.endsWith('\n')) return at;
+        at = model.split(at);
+        model.restyle(at.para, style);
+        return at;
+      }),
+    );
   }
 
-  void pasteParagraphs(List<BridgePasted> items) {
-    if (!collapsed) {
-      final (a, b) = ordered;
-      select(model.delete(a, b));
-    }
-    final lines = <(BridgeTextStyle, int, List<BridgeRun>)>[
-      for (final item in items)
-        ...switch (item.kind) {
-          .paragraph => [
-            (item.paragraph.style, item.paragraph.indent, item.paragraph.runs),
-          ],
+  Pos _insertPasted(Pos at, List<BridgePasted> items) {
+    BridgeParagraph plain(String text) => BridgeParagraph(
+      id: '',
+      style: .paragraph,
+      indent: 0,
+      runs: [BridgeRun(text: text, marks: const [])],
+    );
+    final lines = [
+      for (final BridgePasted(:kind, :paragraph, :text, :language) in items)
+        ...switch (kind) {
+          .paragraph => [paragraph],
           .table => [
-            for (final row in item.text.split('\n'))
-              (
-                .paragraph,
-                0,
-                [BridgeRun(text: row.replaceAll('\t', ' | '), marks: [])],
-              ),
+            for (final row in text.split('\n'))
+              plain(row.replaceAll('\t', ' | ')),
           ],
           .code => [
-            for (final line in [
-              '```${item.language}',
-              ...item.text.split('\n'),
-              '```',
-            ])
-              (.paragraph, 0, [BridgeRun(text: line, marks: [])]),
+            for (final line in ['```$language', ...text.split('\n'), '```'])
+              plain(line),
           ],
-          .image => const [],
+          .image => const <BridgeParagraph>[],
           .math => [
-            for (final line in [r'$$', ...item.text.split('\n'), r'$$'])
-              (.paragraph, 0, [BridgeRun(text: line, marks: [])]),
+            for (final line in [r'$$', ...text.split('\n'), r'$$']) plain(line),
           ],
         },
     ];
-    for (final (index, (style, indent, runs)) in lines.indexed) {
-      if (index > 0) select(model.split(caret));
-      if (index > 0 || caret.offset == 0) {
-        model.restyle(caret.para, style);
-        if (indent > 0) model.indentTo(caret.para, indent);
+    for (final (index, line) in lines.indexed) {
+      if (index > 0) at = model.split(at);
+      if (index > 0 || at.offset == 0) {
+        model.restyle(at.para, line.style);
+        if (line.indent > 0) model.indentTo(at.para, line.indent);
       }
-      for (final run in runs) {
-        if (run.text.isEmpty) continue;
-        final at = caret;
-        model.insert(at, run.text, {
+      for (final run in line.runs) {
+        at = model.insert(at, run.text, {
           for (final mark in run.marks) mark.kind: mark,
         });
-        select((para: at.para, offset: at.offset + run.text.length));
       }
     }
+    return at;
   }
 
   Future<void> _copy({bool cut = false}) async {
     if (collapsed) return;
-    final markdown = SectionMarkdown.copied = SectionMarkdown.write(
-      selectedParagraphs,
-    );
+    final markdown = SectionMarkdown.copied = SectionMarkdown.write(_selected);
     await writeClipboard(markdown);
-    if (cut && mounted) backspace();
+    if (cut && mounted && !collapsed) typeText('');
   }
 
   Future<void> _pastePlain() async {
@@ -763,172 +660,110 @@ class SectionEditorState()
     if (text != null && text.isNotEmpty && mounted) paste(text);
   }
 
-  void selectAll() {
-    select((para: 0, offset: 0), model.end(model.paras.length - 1));
-  }
-
-  static int _previous(String text, int offset) =>
-      offset - text.substring(0, offset).characters.last.length;
-  static int _next(String text, int offset) =>
-      offset + text.substring(offset).characters.first.length;
-  static bool _isHigh(int unit) => unit >= 0xD800 && unit <= 0xDBFF;
-  static bool _isLow(int unit) => unit >= 0xDC00 && unit <= 0xDFFF;
-
-  Pos _step(Pos at, int by) {
-    final text = model.paras[at.para].text;
-    if (by < 0) {
-      if (at.offset > 0) {
-        return (para: at.para, offset: _previous(text, at.offset));
-      }
-      if (at.para > 0) return model.end(at.para - 1);
-      return at;
-    }
-    if (at.offset < text.length) {
-      return (para: at.para, offset: _next(text, at.offset));
-    }
-    if (at.para + 1 < model.paras.length) return (para: at.para + 1, offset: 0);
-    return at;
-  }
-
-  void move(int by, {bool extend = false}) {
-    if (!extend && collapsed) {
-      final value = by > 0
-          ? model.valueAt(caret)
-          : caret.offset > 0
-          ? model.valueAt((para: caret.para, offset: caret.offset - 1))
-          : null;
-      if (value != null) {
-        return select((
-          para: value.para,
-          offset: by > 0 ? value.end : value.start,
-        ));
-      }
-    }
-    if (!extend && collapsed && _atEndEdge) {
-      if (by > 0 && inside.value) {
-        inside.value = false;
-        return _syncIme();
-      }
-      if (by < 0 && !inside.value) {
-        inside.value = true;
-        return _syncIme();
-      }
-    }
-    if (!extend && !collapsed) {
-      final (a, b) = ordered;
-      return select(by < 0 ? a : b);
-    }
-    final next = _step(caret, by);
-    if (!extend && next == caret) return widget.onLeave?.call(by, null);
-    if (extend) {
-      if (next == caret) return widget.onExtend?.call(by);
-      select(selection.value.base, next);
-    } else {
-      select(next);
-      if (by < 0 && _atEndEdge) inside.value = false;
-    }
-  }
-
-  int? _offsetAtX(int index, double x, bool fromTop) {
-    final view = views[index];
-    final paragraph = view?.renderParagraph;
-    if (view == null || paragraph == null) return null;
-    final y = fromTop ? 1.0 : paragraph.size.height - 1;
-    return view.toModel(paragraph.getPositionForOffset(Offset(x, y)).offset).$1;
-  }
-
   bool indentLines(int by) {
     final (a, b) = ordered;
     final lines = [
       for (var index = a.para; index <= b.para; index++)
         if (listed(model.paras[index].style)) index,
     ];
-    for (final index in lines) {
-      model.indentTo(
-        index,
-        (model.paras[index].indent + by).clamp(0, maxIndent),
-      );
-    }
+    model.change(() {
+      for (final index in lines) {
+        model.indentTo(
+          index,
+          (model.paras[index].indent + by).clamp(0, maxIndent),
+        );
+      }
+    });
     return lines.isNotEmpty;
   }
 
   void toggleFold(int index) {
     final folded = model.paras[index].style == .folded;
     model.restyle(index, folded ? .toggle : .folded);
-    if (model.folded()[caret.para]) {
-      select((para: index, offset: model.paras[index].text.length));
+    if (model.hidden[caret.para]) select(model.end(index));
+  }
+
+  void _toggleDone(int index) =>
+      model.restyle(index, model.paras[index].style == .done ? .todo : .done);
+
+  bool _ends(Pos at) =>
+      at.offset == model.paras[at.para].text.length &&
+      model.hidden.skip(at.para + 1).every((hidden) => hidden);
+
+  bool _leaves(DirectionalCaretMovementIntent intent) {
+    if (intent.collapseSelection && !collapsed) return false;
+    final at = caret;
+    if (intent.forward ? !_ends(at) : model.flat(at) > 1) return false;
+    return _leave(intent);
+  }
+
+  bool _leavesLine(DirectionalCaretMovementIntent intent) =>
+      (_field?.extentOnEdgeLine(first: !intent.forward) ?? false) &&
+      _leave(intent);
+
+  bool _leave(DirectionalCaretMovementIntent intent) {
+    final by = intent.forward ? 1 : -1;
+    (intent.collapseSelection ? widget.onLeave : widget.onExtend)?.call(by);
+    return true;
+  }
+
+  bool _byCharacter(ExtendSelectionByCharacterIntent intent) {
+    if (intent.collapseSelection &&
+        collapsed &&
+        _inside == intent.forward &&
+        _atEndEdge) {
+      _settle(inside: !intent.forward);
+      return true;
+    }
+    return _leaves(intent);
+  }
+
+  void _landed(ExtendSelectionByCharacterIntent intent) {
+    if (intent.collapseSelection && !intent.forward && _atEndEdge) {
+      _settle(inside: false);
     }
   }
 
-  void moveLine(int by, {bool extend = false}) {
-    final view = views[caret.para];
-    final paragraph = view?.renderParagraph;
-    if (view == null || paragraph == null) return;
-    final rendered = view.toRendered(caret.offset, inside.value);
-    final position = TextPosition(offset: rendered);
-    final line = paragraph.getFullHeightForCaret(position);
-    final rect = paragraph.getOffsetForCaret(position, .zero);
-    _goalX ??= rect.dx;
-    final y = rect.dy + line / 2 + by * line;
-    Pos? target;
-    if (y >= 0 && y < paragraph.size.height) {
-      final offset = view.toModel(
-        paragraph.getPositionForOffset(Offset(_goalX!, y)).offset,
-      );
-      target = (para: caret.para, offset: offset.$1);
-    } else {
-      final hidden = model.folded();
-      var index = caret.para + by;
-      while (index >= 0 && index < hidden.length && hidden[index]) {
-        index += by;
-      }
-      if (index < 0 || index >= model.paras.length) {
-        if (extend) {
-          widget.onExtend?.call(by);
-        } else {
-          widget.onLeave?.call(by, _goalX);
-        }
-        return;
-      }
-      final goal = _goalX!;
-      final offset = _offsetAtX(index, goal, by > 0);
-      if (offset == null) {
-        final landing = _landing = Object();
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          final landed = _offsetAtX(index, goal, by > 0);
-          if (!mounted ||
-              landed == null ||
-              caret.para != index ||
-              !identical(_landing, landing)) {
-            return;
-          }
-          select(
-            extend ? selection.value.base : (para: index, offset: landed),
-            extend ? (para: index, offset: landed) : null,
-            true,
-          );
-        });
-      }
-      target = (
-        para: index,
-        offset: offset ?? (by < 0 ? model.paras[index].text.length : 0),
-      );
+  bool _joins(DirectionalTextEditingIntent intent) {
+    if (!collapsed) return false;
+    final at = caret;
+    final para = model.paras[at.para];
+    if (intent.forward) {
+      if (at.offset < para.text.length) return false;
+      if (at.para + 1 < model.paras.length) _join(at.para + 1);
+      return true;
     }
-    extend
-        ? _select(selection.value.base, target, true)
-        : _select(target, null, true);
+    if (at.offset > 0) return false;
+    if (at.para == 0 && (widget.onJoinAbove?.call() ?? false)) return true;
+    if (para.style != .paragraph) {
+      model.restyle(at.para, .paragraph);
+    } else if (at.para > 0) {
+      _join(at.para);
+    }
+    return true;
   }
+
+  void _join(int para) => select(
+    model.change(() {
+      for (final index in [para - 1, para]) {
+        while (model.hidden[index]) {
+          model.restyle(model.hidden.lastIndexOf(false, index), .toggle);
+        }
+      }
+      return model.delete(model.end(para - 1), (para: para, offset: 0));
+    }),
+  );
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
-    if (event is KeyUpEvent || composing != null) return .ignored;
+    if (event is KeyUpEvent || _composing) return .ignored;
     if (widget.onKey?.call(event) == .handled) {
       return .handled;
     }
     final keys = HardwareKeyboard.instance;
-    final meta = keys.isMetaPressed || keys.isControlPressed;
     final shift = keys.isShiftPressed;
     final key = event.logicalKey;
-    if (meta && !keys.isAltPressed) {
+    if (keys.isAltPressed) return .ignored;
+    if (keys.isMetaPressed || keys.isControlPressed) {
       switch (key) {
         case .keyA when !shift:
           selectAll();
@@ -938,42 +773,24 @@ class SectionEditorState()
           toggle(.italic);
         case .keyE when !shift:
           toggle(.code);
-        case .keyK when !shift:
-          final (a, b) = ordered;
-          final linked =
-              linkAt(caret) != null ||
-              (caret.offset > 0 &&
-                  linkAt((para: caret.para, offset: caret.offset - 1)) != null);
-          if (compare(a, b) == 0 && !linked) return .ignored;
-          editLink();
+        case .keyK when !shift && (!collapsed || _link != null):
+          unawaited(editLink());
         case .backslash:
           clearMarks();
         case .keyC:
-          _copy();
+          unawaited(_copy());
         case .keyX when !shift:
-          _copy(cut: true);
+          unawaited(_copy(cut: true));
         case .keyV:
-          _pastePlain();
+          unawaited(_pastePlain());
         default:
           return .ignored;
       }
       return .handled;
     }
     switch (key) {
-      case .arrowLeft:
-        move(-1, extend: shift);
-      case .arrowRight:
-        move(1, extend: shift);
-      case .arrowUp:
-        moveLine(-1, extend: shift);
-      case .arrowDown:
-        moveLine(1, extend: shift);
-      case .backspace:
-        backspace();
-      case .delete:
-        deleteForward();
       case .enter || .numpadEnter:
-        enter(soft: shift);
+        shift ? typeText(softBreak) : enter();
       case .tab:
         if (!indentLines(shift ? -1 : 1)) return .ignored;
       default:
@@ -982,353 +799,67 @@ class SectionEditorState()
     return .handled;
   }
 
-  (Pos, bool)? hit(Offset global) {
-    ParagraphViewState? nearest;
-    var distance = double.infinity;
-    for (final view in views.values) {
-      final box = view.context.findRenderObject() as RenderBox?;
-      if (box == null || !box.attached) continue;
-      final local = box.globalToLocal(global);
-      final d = local.dy < 0
-          ? -local.dy
-          : (local.dy > box.size.height ? local.dy - box.size.height : 0.0);
-      if (d < distance) {
-        distance = d;
-        nearest = view;
-      }
-    }
-    final paragraph = nearest?.renderParagraph;
-    if (nearest == null || paragraph == null) return null;
-    final (offset, inner) = nearest.toModel(
-      paragraph.getPositionForOffset(paragraph.globalToLocal(global)).offset,
-    );
-    return ((para: nearest.widget.index, offset: offset), inner);
-  }
-
-  void down(PointerDownEvent event, LinkRun? link) {
-    if (event.buttons == kSecondaryMouseButton) {
-      _press = null;
-      _menu(event.position);
-      return;
-    }
-    _press = (event.position, link);
-    focus.requestFocus();
-    final at = hit(event.position);
-    _pressedValue = at == null ? null : _valueUnder(event.position, at.$1);
-    if (at == null) return;
-    HardwareKeyboard.instance.isShiftPressed
-        ? select(selection.value.base, at.$1)
-        : select(at.$1);
-    inside.value = at.$2;
-  }
-
-  void up(PointerUpEvent event) {
-    final press = _press;
-    _press = null;
-    final value = _pressedValue;
-    _pressedValue = null;
-    if (press == null || (event.position - press.$1).distance > 4) return;
-    final link = press.$2;
-    if (link != null) {
-      if (collapsed) widget.onLink?.call(link.url);
-      return;
-    }
-    if (value != null) _editValue(value);
-  }
-
-  ValueRun? _valueUnder(Offset global, Pos at) {
-    for (final offset in [at.offset, at.offset - 1]) {
-      final value = model.valueAt((para: at.para, offset: offset));
-      if (value == null) continue;
-      final rect = _runRect(value.para, value.start, value.end);
-      if (rect != null && rect.contains(global)) return value;
-    }
-    return null;
-  }
-
-  void _editValue(ValueRun run) {
-    final rect = _runRect(run.para, run.start, run.end);
-    if (rect != null) widget.onValue?.call(run, rect);
-  }
-
-  Pos _outside(Pos at) {
-    final value = model.valueAt(at);
-    return value != null && value.start < at.offset
-        ? (para: at.para, offset: value.end)
-        : at;
-  }
-
-  Rect? caretRect() =>
-      views[caret.para]?.renderParagraph == null ? null : _caretRect(caret);
-
-  Rect _caretRect(Pos at) {
-    final view = views[at.para];
-    final paragraph = view?.renderParagraph;
-    if (view == null || paragraph == null) return .zero;
-    final local = view.caretRect(view.toRendered(at.offset, false));
-    return .fromPoints(
-      paragraph.localToGlobal(local.topLeft),
-      paragraph.localToGlobal(local.bottomRight),
-    );
-  }
-
-  Rect? _runRect(int para, int start, int end) {
-    final view = views[para];
-    final paragraph = view?.renderParagraph;
-    if (view == null || paragraph == null) return null;
-    final boxes = paragraph.getBoxesForSelection(
-      TextSelection(
-        baseOffset: view.toRendered(start, true),
-        extentOffset: view.toRendered(end, true),
-      ),
-    );
-    if (boxes.isEmpty) return null;
-    final rect = boxes
-        .map((box) => box.toRect())
-        .reduce((a, b) => a.expandToInclude(b));
-    return .fromPoints(
-      paragraph.localToGlobal(rect.topLeft),
-      paragraph.localToGlobal(rect.bottomRight),
-    );
-  }
-
-  void drag(PointerMoveEvent event) {
-    if (widget.onDragOut?.call(event.position) ?? false) return;
-    final at = hit(event.position);
-    if (at != null) select(selection.value.base, at.$1);
-  }
-
-  void _reveal() {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final view = views[caret.para];
-      final paragraph = view?.renderParagraph;
-      if (!mounted || !focus.hasFocus || view == null || paragraph == null) {
-        return;
-      }
-      paragraph.showOnScreen(
-        rect: view.caretRect(view.toRendered(caret.offset, inside.value)),
-      );
-    });
-  }
-
-  void _syncIme() {
-    _reveal();
-    final c = caret;
-    final text = model.paras[c.para].text;
-    final s = selection.value;
-    final within = s.base.para == c.para;
-    _ime = TextEditingValue(
-      text: text,
-      selection: TextSelection(
-        baseOffset: within ? s.base.offset : c.offset,
-        extentOffset: c.offset,
-      ),
-    );
-    _connection?.setEditingState(_ime);
-    repaint.value++;
-    _placeIme();
-  }
-
-  void _placeIme() {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final connection = _connection;
-      final view = views[caret.para];
-      final paragraph = view?.renderParagraph;
-      if (connection == null ||
-          !connection.attached ||
-          view == null ||
-          paragraph == null ||
-          !paragraph.attached) {
-        return;
-      }
-      connection.setEditableSizeAndTransform(
-        paragraph.size,
-        paragraph.getTransformTo(null),
-      );
-      final c = composing;
-      final offset = c != null
-          ? c.at + c.text.length
-          : view.toRendered(caret.offset, inside.value);
-      connection.setCaretRect(view.caretRect(offset));
-      if (c != null) {
-        final boxes = paragraph.getBoxesForSelection(
-          TextSelection(baseOffset: c.at, extentOffset: c.at + c.text.length),
-        );
-        if (boxes.isNotEmpty) {
-          connection.setComposingRect(
-            boxes
-                .map((box) => box.toRect())
-                .reduce((a, b) => a.expandToInclude(b)),
-          );
-        }
-      }
-    });
-  }
-
   @override
-  TextEditingValue? get currentTextEditingValue => _ime;
-
-  @override
-  AutofillScope? get currentAutofillScope => null;
-
-  @override
-  void updateEditingValue(TextEditingValue value) => _take(value);
-
-  @override
-  void updateEditingValueWithDeltas(List<TextEditingDelta> deltas) {
-    var value = _ime;
-    for (final delta in deltas) {
-      value = delta.apply(value);
-    }
-    _take(value);
-  }
-
-  void _take(TextEditingValue value) {
-    final index = caret.para;
-    final text = model.paras[index].text;
-    final composed = value.composing.isValid && !value.composing.isCollapsed;
-    final outside = composed
-        ? value.composing.textBefore(value.text) +
-              value.composing.textAfter(value.text)
-        : value.text;
-    if (outside != text) {
-      if (composing == null && !collapsed) {
-        final (a, b) = ordered;
-        select(model.delete(a, b));
-      }
-      _apply(model.paras[caret.para].text, outside, value);
-    }
-    if (composed) {
-      composing = (
-        para: caret.para,
-        at: value.composing.start,
-        text: value.composing.textInside(value.text),
-      );
-      _ime = value;
-      repaint.value++;
-      _placeIme();
-      return;
-    }
-    final ended = composing != null;
-    composing = null;
-    if (outside == text && !ended) {
-      _ime = value;
-      return;
-    }
-    _syncIme();
-  }
-
-  void _apply(String before, String after, TextEditingValue value) {
-    var start = 0;
-    while (start < before.length &&
-        start < after.length &&
-        before.codeUnitAt(start) == after.codeUnitAt(start)) {
-      start++;
-    }
-    var end = 0;
-    while (end < before.length - start &&
-        end < after.length - start &&
-        before.codeUnitAt(before.length - 1 - end) ==
-            after.codeUnitAt(after.length - 1 - end)) {
-      end++;
-    }
-    final index = caret.para;
-    final removed = (para: index, offset: before.length - end);
-    final inserted = after.substring(start, after.length - end);
-    if (removed.offset > start) {
-      select((para: index, offset: start), removed);
-      if (inserted.isEmpty) return backspace();
-    } else if (!collapsed || caret != (para: index, offset: start)) {
-      select((para: index, offset: start));
-    }
-    if (inserted.isNotEmpty) typeText(inserted);
-  }
-
-  @override
-  void performAction(TextInputAction action) {
-    if (action == .newline) enter();
-  }
-
-  @override
-  void performSelector(String selectorName) {
-    switch (selectorName) {
-      case 'insertNewline:':
-        enter();
-      case 'insertLineBreak:':
-        enter(soft: true);
-      case 'deleteBackward:':
-        backspace();
-    }
-  }
-
-  @override
-  void performPrivateCommand(String action, Map<String, dynamic> data) {}
-
-  @override
-  void updateFloatingCursor(RawFloatingCursorPoint point) {}
-
-  @override
-  void showAutocorrectionPromptRect(int start, int end) {}
-
-  @override
-  void connectionClosed() => _connection = null;
-
-  @override
-  Widget build(BuildContext context) => OverlayPortal(
-    controller: _card,
-    overlayChildBuilder: (context) => ValueListenableBuilder(
-      valueListenable: hovered,
-      builder: (context, shown, _) {
-        if (shown == null) return const SizedBox.shrink();
-        final (run, rect) = shown;
-        return Positioned(
+  Widget build(BuildContext context) {
+    _look.prepare(context, inside: _inside, placeholder: widget.placeholder);
+    return OverlayPortal(
+      controller: _card,
+      overlayChildBuilder: (context) => switch (_hovered) {
+        null => const SizedBox.shrink(),
+        (final run, final rect) => Positioned(
           left: rect.left,
           top: rect.bottom + 4,
           child: LinkCard(
             url: run.url,
-            onEdit: () => editLink(run),
-            onEnter: () => hoverLink(run, rect),
-            onExit: leaveLink,
+            onEdit: () => unawaited(editLink(run)),
+            onEnter: () => _hover((run, rect)),
+            onExit: _leaveLink,
           ),
-        );
+        ),
       },
-    ),
-    child: _editor(),
-  );
-
-  Widget _editor() {
-    final hidden = model.folded();
-    final window = _window;
-    final pinned = {selection.value.base.para, selection.value.extent.para};
-    _built = {
-      for (var index = 0; index < model.paras.length; index++)
-        if (window == null || window.contains(index) || pinned.contains(index))
-          index,
-    };
-    return Focus(
-      focusNode: focus,
-      onKeyEvent: _onKey,
-      child: Column(
-        crossAxisAlignment: .stretch,
-        children: [
-          for (var index = 0; index < model.paras.length; index++)
-            if (hidden[index])
-              SizedBox.shrink(key: ObjectKey(model.paras[index]))
-            else if (_built.contains(index))
-              ParagraphView(
-                key: ObjectKey(model.paras[index]),
-                index: index,
-                para: model.paras[index],
-                editor: this,
-              )
-            else
-              SizedBox(
-                key: ObjectKey(model.paras[index]),
-                height:
-                    model.paras[index].height ?? _estimate(model.paras[index]),
-              ),
-        ],
+      child: Listener(
+        onPointerDown: (_) => _pointing = true,
+        onPointerUp: (_) => scheduleMicrotask(() => _pointing = false),
+        onPointerCancel: (_) => _pointing = false,
+        child: Focus(
+          canRequestFocus: false,
+          skipTraversal: true,
+          onKeyEvent: _onKey,
+          child: Actions(
+            actions: _actions,
+            child: LineField(
+              key: _view,
+              controller: _text,
+              focusNode: focus,
+              style: Theme.of(context).textTheme.bodyLarge!,
+              prose: true,
+              height: .whole,
+              history: _history,
+              look: _look.of,
+              box: _look.box,
+              onEdit: _edited,
+              onHover: _pointed,
+              onTag: _tapped,
+              onDrag: widget.onDragOut,
+              onMenu: (at) => unawaited(_menu(at)),
+              semanticHint: _text.text.isEmpty ? widget.placeholder : null,
+            ),
+          ),
+        ),
       ),
     );
+  }
+}
+
+class _Before<T extends Intent>(
+  final bool Function(T intent) take, [
+  final void Function(T intent)? after,
+]) extends Action<T> {
+  @override
+  Object? invoke(T intent) {
+    if (take(intent)) return null;
+    final result = callingAction?.invoke(intent);
+    after?.call(intent);
+    return result;
   }
 }

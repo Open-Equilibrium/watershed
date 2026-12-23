@@ -5,10 +5,10 @@ import 'package:liquid/src/agent/sidebar.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'focus_kit.dart';
-import 'page_kit.dart';
+import 'core_kit.dart';
 
 void main() {
-  final kit = PageKit(statusBar: true);
+  final kit = CoreKit(statusBar: true);
 
   Finder inSidebar(String text) =>
       inside(find.byType(Sidebar), find.text(text));
@@ -24,7 +24,7 @@ void main() {
 
   Future<String> titled(WidgetTester tester, String title) async {
     await kit.show(tester, const [TextPart('Wins')]);
-    kit.fake.applied.clear();
+    kit.core.applied.clear();
     final area = kit.workspace.areaOfPage(kit.page)!;
     await kit.workspace.rename(kit.page, title);
     await tester.pumpAndSettle();
@@ -35,7 +35,7 @@ void main() {
       'new Pages from the area’s + and its own header', (tester) async {
     final area = await titled(tester, 'Weekly review');
     await rowMenu(tester, 'Weekly review', 'Save as template');
-    final template = kit.fake.pages[area]!.last;
+    final template = kit.core.pagesOf(area).last;
     expect(template.template, isTrue);
     expectOne(find.byKey(const Key('fold Templates')));
     expect(
@@ -52,16 +52,16 @@ void main() {
     expect(find.text('Template'), findsWidgets);
 
     await tap(tester, find.byKey(const Key('use template')));
-    final made = kit.fake.pages[area]!.last;
+    final made = kit.core.pagesOf(area).last;
     expect((made.title, made.template), ('Weekly review', false));
     expect(kit.workspace.open.value?.page, made.id);
 
     await tap(tester, find.byTooltip('New Page or Source').first);
     await tap(tester, find.byKey(ValueKey('new from ${template.id}')));
-    final again = kit.fake.pages[area]!.last;
+    final again = kit.core.pagesOf(area).last;
     expect(again.id, isNot(made.id));
     expect(
-      kit.fake.applied
+      kit.core.applied
           .where((m) => m.kind == .createPageFrom)
           .map((m) => (m.area, m.template)),
       [(area, template.id), (area, template.id)],
@@ -74,7 +74,7 @@ void main() {
     final area = await titled(tester, 'Weekly review');
     final page = kit.page;
     await rowMenu(tester, 'Weekly review', 'Save as template');
-    final template = kit.fake.pages[area]!.last;
+    final template = kit.core.pagesOf(area).last;
     kit.workspace.open.value = OpenPage(area, page);
     await tester.pumpAndSettle();
     await place(tester, 0, (para: 0, offset: 4));
@@ -84,7 +84,7 @@ void main() {
     expect(find.text('Template'), findsWidgets);
     await key(tester, .enter);
     await tester.pumpAndSettle();
-    expect(kit.fake.inserted.single.$1, page);
-    expect(kit.fake.inserted.single.$3, template.id);
+    final inserted = kit.applied(.insertTemplate).single;
+    expect((inserted.page, inserted.template), (page, template.id));
   });
 }

@@ -3,8 +3,8 @@ use std::fmt::Write as _;
 use std::path::Path;
 
 use liquid_core::{
-    Action, ActionId, AttachmentId, Commit, Document, Error, Found, Hit, IndexWrite,
-    MAX_DEVICE_VALUES, PageId, SourceId, Store, Write, is_chunk_of,
+    Action, ActionId, AttachmentId, Commit, Document, Error, Found, Hit, IndexWrite, KeptKind,
+    MAX_DEVICE_VALUES, PageId, SourceId, Store, Write, check_kept, is_chunk_of,
 };
 use rusqlite::{
     Connection, ErrorCode, OpenFlags, OptionalExtension, Params, params, params_from_iter,
@@ -14,7 +14,7 @@ use rusqlite::{
 mod search;
 use search::write_index;
 
-const VERSION: i64 = 5;
+const VERSION: i64 = 6;
 
 const MIGRATIONS: [&str; VERSION as usize] = [
     "CREATE TABLE chunks (seq INTEGER PRIMARY KEY, document TEXT NOT NULL, bytes BLOB NOT NULL);
@@ -28,10 +28,16 @@ const MIGRATIONS: [&str; VERSION as usize] = [
     "CREATE INDEX IF NOT EXISTS action_documents_by_seq ON action_documents (seq);",
     "CREATE TABLE IF NOT EXISTS reviews (seq INTEGER PRIMARY KEY, action TEXT NOT NULL UNIQUE,
                                          hidden INTEGER NOT NULL DEFAULT 0);",
+    "CREATE TABLE IF NOT EXISTS action_targets (target INTEGER NOT NULL, seq INTEGER NOT NULL,
+                                                PRIMARY KEY (target, seq)) WITHOUT ROWID;
+     CREATE INDEX IF NOT EXISTS action_targets_by_seq ON action_targets (seq);",
 ];
 
 const DEVICE: &str = "
     CREATE TABLE IF NOT EXISTS device (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS kept (
+        kind TEXT NOT NULL, id TEXT NOT NULL, value TEXT NOT NULL, UNIQUE (kind, id)
+    );
     CREATE TABLE IF NOT EXISTS source_paths (source TEXT PRIMARY KEY, path TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS source_hosts (source TEXT PRIMARY KEY, host TEXT NOT NULL);
     CREATE VIRTUAL TABLE IF NOT EXISTS search USING fts5(
@@ -119,13 +125,24 @@ impl Sqlite {
             tx.execute_batch(sql).map_err(failed)?;
         }
         tx.execute_batch(DEVICE).map_err(failed)?;
-        if (1..VERSION).contains(&version) {
+        if (1..5).contains(&version) {
             rebuild(&tx, version <= 2)?;
+        }
+        if (1..6).contains(&version) {
+            target_known(&tx)?;
         }
         tx.pragma_update(None, "user_version", VERSION)
             .map_err(failed)?;
         tx.commit().map_err(failed)?;
         Ok(Self { connection })
+    }
+
+    #[cfg(feature = "test-unsynced")]
+    pub fn unsynced(self) -> Result<Self, Error> {
+        self.connection
+            .execute_batch("PRAGMA synchronous = OFF;")
+            .map_err(failed)?;
+        Ok(self)
     }
 
     pub fn snapshot(source: &Path, key: &[u8; 32], target: &Path) -> Result<(), Error> {
@@ -175,6 +192,12 @@ fn discard(db: &Connection, upload: &str) -> Result<(), Error> {
 fn write_chunks(db: &Connection, writes: &[Write]) -> Result<(), Error> {
     let delete = "DELETE FROM chunks WHERE document = ?1";
     let remove = |document: &Document| execute(db, delete, [document.key()]);
+    let count = |kind: KeptKind| {
+        let sql = "SELECT COUNT(*) FROM kept WHERE kind = ?1";
+        let count: i64 = scalar(db, sql, [kind.key()]).map_err(failed)?;
+        usize::try_from(count).map_err(failed)
+    };
+    check_kept(writes, count, |kind, id| Ok(kept(db, kind, id)?.is_some()))?;
     for write in writes {
         let (document, bytes) = match write {
             Write::Append { document, chunk } => (document, chunk),
@@ -200,6 +223,10 @@ fn write_chunks(db: &Connection, writes: &[Write]) -> Result<(), Error> {
                 remember(db, key, value.as_deref(), MAX_DEVICE_VALUES)?;
                 continue;
             }
+            Write::Keep { kind, id, value } => {
+                keep(db, *kind, id, value.as_deref())?;
+                continue;
+            }
         };
         execute(
             db,
@@ -208,6 +235,21 @@ fn write_chunks(db: &Connection, writes: &[Write]) -> Result<(), Error> {
         )?;
     }
     Ok(())
+}
+
+fn kept(db: &Connection, kind: KeptKind, id: &str) -> Result<Option<String>, Error> {
+    let sql = "SELECT value FROM kept WHERE kind = ?1 AND id = ?2";
+    lookup(db, sql, [kind.key(), id])
+}
+
+fn keep(db: &Connection, kind: KeptKind, id: &str, value: Option<&str>) -> Result<(), Error> {
+    let Some(value) = value else {
+        let sql = "DELETE FROM kept WHERE kind = ?1 AND id = ?2";
+        return execute(db, sql, [kind.key(), id]).map(drop);
+    };
+    let sql = "INSERT INTO kept (kind, id, value) VALUES (?1, ?2, ?3)
+               ON CONFLICT (kind, id) DO UPDATE SET value = excluded.value";
+    execute(db, sql, [kind.key(), id, value]).map(drop)
 }
 
 fn remember(db: &Connection, key: &str, value: Option<&str>, most: usize) -> Result<(), Error> {
@@ -256,6 +298,30 @@ fn rebuild(db: &Connection, documents: bool) -> Result<(), Error> {
     Ok(())
 }
 
+fn target_known(db: &Connection) -> Result<(), Error> {
+    execute(db, "DELETE FROM action_targets", [])?;
+    let mut query = db
+        .prepare("SELECT seq, record FROM actions ORDER BY seq")
+        .map_err(failed)?;
+    let mut rows = query.query([]).map_err(failed)?;
+    while let Some(row) = rows.next().map_err(failed)? {
+        let record: String = row.get(1).map_err(failed)?;
+        if let Ok(action) = serde_json::from_str(&record) {
+            index_targets(db, row.get(0).map_err(failed)?, &action)?;
+        }
+    }
+    Ok(())
+}
+
+fn index_targets(db: &Connection, seq: i64, action: &Action) -> Result<(), Error> {
+    let insert = "INSERT OR IGNORE INTO action_targets (target, seq)
+                  SELECT seq, ?2 FROM actions WHERE id = ?1";
+    for target in liquid_core::targets(action) {
+        execute(db, insert, params![target.as_str(), seq])?;
+    }
+    Ok(())
+}
+
 fn review(db: &Connection, seq: i64, action: &Action, redact: &[Action]) -> Result<(), Error> {
     for id in redact
         .iter()
@@ -280,6 +346,10 @@ fn action_of(db: &Connection, id: &ActionId) -> Result<Option<Action>, Error> {
     let sql = "SELECT record FROM actions WHERE id = ?1";
     let record: Option<String> = lookup(db, sql, [id.as_str()])?;
     Ok(record.and_then(|record| serde_json::from_str(&record).ok()))
+}
+
+fn listed<T: Into<serde_json::Value>>(values: impl Iterator<Item = T>) -> String {
+    serde_json::Value::from_iter(values).to_string()
 }
 
 fn actions(
@@ -341,8 +411,7 @@ fn history_page(
             return Err(failed("an unindexed action is unreadable"));
         }
     }
-    let keys: Vec<String> = documents.iter().map(Document::key).collect();
-    let keys = serde_json::to_string(&keys).map_err(failed)?;
+    let keys = listed(documents.iter().map(Document::key));
     let sql = "SELECT record FROM actions WHERE seq IN (SELECT seq FROM action_documents
                         WHERE seq < ?1 AND document IN (SELECT value FROM json_each(?2)))
                         ORDER BY seq DESC";
@@ -375,6 +444,8 @@ impl Store for Sqlite {
                 scalar(&tx, update, params![record, redacted.id.as_str()]).map_err(failed)?;
             execute(&tx, "DELETE FROM action_documents WHERE seq = ?1", [seq])?;
             index_documents(&tx, seq, redacted)?;
+            execute(&tx, "DELETE FROM action_targets WHERE seq = ?1", [seq])?;
+            index_targets(&tx, seq, redacted)?;
         }
         write_index(&tx, &commit.index)?;
         execute(
@@ -384,6 +455,7 @@ impl Store for Sqlite {
         )?;
         let seq = tx.last_insert_rowid();
         index_documents(&tx, seq, commit.action)?;
+        index_targets(&tx, seq, commit.action)?;
         review(&tx, seq, commit.action, &commit.redact)?;
         let erased = !commit.redact.is_empty()
             || commit
@@ -432,15 +504,32 @@ impl Store for Sqlite {
         action_of(&self.connection, id)
     }
 
-    fn reviews(&mut self) -> Result<Vec<Action>, Error> {
-        actions(
-            &self.connection,
-            "SELECT actions.record FROM reviews JOIN actions ON actions.seq = reviews.seq
-             WHERE reviews.hidden = 0 ORDER BY reviews.seq DESC",
-            [],
-            usize::MAX,
-            false,
-        )
+    fn actions(&mut self, ids: &[ActionId]) -> Result<Vec<Action>, Error> {
+        let sql = "SELECT record FROM actions WHERE id IN (SELECT value FROM json_each(?1))
+                   ORDER BY seq DESC";
+        let ids = listed(ids.iter().map(ActionId::as_str));
+        actions(&self.connection, sql, [ids], usize::MAX, false)
+    }
+
+    fn targeting(&mut self, ids: &[ActionId]) -> Result<Vec<Action>, Error> {
+        let sql = "WITH RECURSIVE found (seq) AS (
+                       SELECT action_targets.seq FROM action_targets
+                       JOIN actions ON actions.seq = action_targets.target
+                       WHERE actions.id IN (SELECT value FROM json_each(?1))
+                       UNION
+                       SELECT action_targets.seq FROM action_targets
+                       JOIN found ON found.seq = action_targets.target
+                   )
+                   SELECT record FROM actions WHERE seq IN (SELECT seq FROM found)
+                   ORDER BY seq DESC";
+        let ids = listed(ids.iter().map(ActionId::as_str));
+        actions(&self.connection, sql, [ids], usize::MAX, false)
+    }
+
+    fn review_ids(&mut self) -> Result<Vec<ActionId>, Error> {
+        let sql = "SELECT action FROM reviews WHERE hidden = 0 ORDER BY seq DESC";
+        let ids: Vec<String> = collect(&self.connection, sql, [], |row| row.get(0))?;
+        Ok(ids.iter().filter_map(|id| ActionId::parse(id)).collect())
     }
 
     fn history_strict(
@@ -557,6 +646,18 @@ impl Store for Sqlite {
         let tx = self.connection.transaction().map_err(failed)?;
         remember(&tx, key, value, most)?;
         tx.commit().map_err(failed)
+    }
+
+    fn kept(&mut self, kind: KeptKind, id: &str) -> Result<Option<String>, Error> {
+        kept(&self.connection, kind, id)
+    }
+
+    fn kept_under(&mut self, kind: KeptKind, prefix: &str) -> Result<Vec<(String, String)>, Error> {
+        let sql = "SELECT id, value FROM kept
+                   WHERE kind = ?1 AND (?2 = '' OR instr(id, ?2) = 1) ORDER BY rowid";
+        collect(&self.connection, sql, [kind.key(), prefix], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })
     }
 
     fn source_path(&mut self, source: &SourceId) -> Result<Option<String>, Error> {

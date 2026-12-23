@@ -14,8 +14,8 @@ const RULES = [
   [/^(meta-harness\/meta-harness-core|shared\/visible-text)\//, [...LIQUID, "meta_harness"]],
   [/^meta-harness\/t3\.lock$/, [...LIQUID, "meta_harness", "installer"]],
   [/^(meta-harness\/install\.sh|scripts\/package[-_]meta[-_]harness\.(mjs|py)|tests\/test_meta_harness_install\.py)$/, ["installer"]],
-  [/^(tests\/test_macos_app_worker\.py|scripts\/build-macos-app-worker\.sh)$/, ["macos_app"]],
-  [/^scripts\/check-dart-coverage\.mjs$/, ["flutter"]],
+  [/^(liquid\/office\.lock|tests\/(test_(macos_app_worker|office_viewer)\.py|office_worker\.mjs)|scripts\/(build-macos-app-worker\.sh|install-office-viewer\.mjs|check_release_bundle\.py))$/, ["macos_app"]],
+  [/^scripts\/(check|merge)-dart-coverage\.mjs$/, ["flutter"]],
   [/\.(md|html)$|^(docs|tests)\/|^\.github\/(?!workflows\/)/, []],
   [/^scripts\/(code_comments\.py|design_tokens\.py|module_boundaries\.py|module_cycles\.txt|check-html-render\.mjs|check-decision-page\.mjs|list-tracked-files\.mjs|ci-runtime-summary\.mjs)$/, []],
 ];
@@ -78,8 +78,10 @@ async function main() {
         rust: env.RUST_HASH, native: env.NATIVE_HASH });
     }
   }
-  if (env.GITHUB_EVENT_NAME === "workflow_dispatch") scope = { ...scope, macos_app: false, installer: false };
-  const outputs = { base: sha, ...scope };
+  const macos = env.GITHUB_EVENT_NAME !== "workflow_dispatch";
+  if (!macos) scope = { ...scope, macos_app: false, installer: false };
+  const outputs = { base: sha, ...scope, macos_rust: macos && (scope.rust || scope.installer),
+    macos_liquid: macos && (scope.flutter || scope.macos_app) };
   outputs.product = JOBS.some((job) => outputs[job]);
   appendFileSync(
     process.env.GITHUB_OUTPUT,

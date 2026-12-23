@@ -2,11 +2,11 @@ use std::sync::Arc;
 
 use crate::api::ThreadCall;
 use serde_json::{Value, json};
-use tokio::sync::mpsc;
 use tokio_tungstenite::tungstenite::Message;
 
 use super::fake_t3::{Fake, chunk, fail, ok};
 use super::within;
+use crate::backlog::Receiver;
 use crate::event::{AgentEvent, ItemDetail, ItemKind, ItemStatus, RequestId};
 use crate::thread::{Leaving, Resumed, StreamPoint, Thread, ThreadEvent};
 use crate::{ModelChoice, Permissions};
@@ -73,7 +73,7 @@ pub(super) fn event(sequence: u64, kind: &str, payload: Value) -> Value {
 
 pub(super) async fn until_sequence(
     fake: &Fake,
-    events: &mut mpsc::Receiver<ThreadEvent>,
+    events: &mut Receiver<ThreadEvent>,
     sequence: u64,
 ) -> Vec<AgentEvent> {
     fake.push(
@@ -94,6 +94,29 @@ pub(super) async fn until_sequence(
         }
         seen.push(next.event);
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_viewer_that_does_not_read_is_cut_off_and_starts_again_from_the_current_state() {
+    let item = |text: &str| {
+        json!({"id": "a", "runId": "r", "type": "assistant_message",
+        "status": "running", "ordinal": 1, "text": text})
+    };
+    let (fake, thread) = follow(projection(json!({"turnItems": [item("")]})), 1).await;
+    let (_, mut slow) = thread.subscribe();
+    let (_, mut quick) = thread.subscribe();
+    let mut text = String::new();
+    for at in 1..=4 {
+        text += &"x".repeat(3 * 1024 * 1024);
+        fake.push(
+            SUBSCRIBE,
+            vec![event(2 * at, "turn-item.updated", item(&text))],
+        );
+        until_sequence(&fake, &mut quick, 2 * at + 1).await;
+    }
+    assert!(slow.recv().await.is_none(), "what waited is dropped");
+    let (now, _) = thread.subscribe();
+    assert_eq!(now.transcript[0].text.len(), text.len());
 }
 
 pub(super) fn command(fake: &Fake) -> Value {
@@ -689,7 +712,11 @@ async fn stopped_commands_steers_and_notices_match_their_live_updates() {
     };
     assert_eq!(initial[0].status, Some(ItemStatus::Stopped));
     assert_eq!(initial[1].detail, steer(true));
-    assert_eq!(initial[2].detail, ItemDetail::Notice { warning: true });
+    let notice = ItemDetail::Notice {
+        warning: true,
+        sign_in: None,
+    };
+    assert_eq!(initial[2].detail, notice);
     assert_eq!(initial[2].text, "Rate limit");
     fake.push(SUBSCRIBE,vec![
         event(1,"turn-item.updated",json!({"id":"c","runId":"r","type":"command_execution","status":"cancelled","input":"npm test"})),
@@ -903,7 +930,7 @@ async fn a_reply_whose_run_was_reverted_is_ended_and_a_running_one_is_not() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn server_tab_commands_keep_the_tab_identity_and_a_failed_refresh_retries() {
-    use crate::{BrowserAdjust, BrowserViewport};
+    use crate::{BrowserAdjust, BrowserLook, BrowserViewport};
     let lists = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let counted = lists.clone();
     let (fake, thread) = follow_answering(projection(json!({})), 1, move |tag, _, id| match tag {
@@ -922,7 +949,14 @@ async fn server_tab_commands_keep_the_tab_identity_and_a_failed_refresh_retries(
         height: 600,
     };
     let tab = thread
-        .browser_open(Some("http://localhost/"), Some(&viewport))
+        .browser_open(
+            Some("http://localhost/"),
+            Some(&viewport),
+            &BrowserLook {
+                color_scheme: Some("dark".to_owned()),
+                zoom_factor: Some(1.25),
+            },
+        )
         .await
         .unwrap()
         .tab;
@@ -951,7 +985,8 @@ async fn server_tab_commands_keep_the_tab_identity_and_a_failed_refresh_retries(
         (
             "preview.open",
             json!({"threadId":"thread-1","runtime":"server","url":"http://localhost/",
-            "viewport":{"_tag":"freeform","width":800,"height":600}}),
+            "viewport":{"_tag":"freeform","width":800,"height":600},
+            "colorScheme":"dark","zoomFactor":1.25}),
         ),
         (
             "preview.adjust",

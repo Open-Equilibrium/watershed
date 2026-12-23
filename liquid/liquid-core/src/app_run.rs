@@ -104,6 +104,8 @@ impl<S: Store> Workspace<S> {
         } else {
             None
         };
+        self.leased += 1;
+        self.app_leases.insert(block.clone(), self.leased);
         Ok(QueryLease {
             block: block.clone(),
             query: query.to_owned(),
@@ -115,7 +117,7 @@ impl<S: Store> Workspace<S> {
             cached,
             declaration: None,
             reads: Vec::new(),
-            epoch: self.host_epoch,
+            number: self.leased,
         })
     }
 
@@ -154,8 +156,8 @@ impl<S: Store> Workspace<S> {
         worker: Option<AppWorker>,
         outcome: Result<Value, AppError>,
     ) -> Result<QueryRun, Error> {
-        if let (Some(worker), Some(declaration)) = (worker, lease.declaration.take())
-            && lease.epoch == self.host_epoch
+        if self.app_leases.get(&lease.block) == Some(&lease.number)
+            && let (Some(worker), Some(declaration)) = (worker, lease.declaration.take())
             && crate::app::app_live(&self.docs, &lease.block)
         {
             self.app_hosts.insert(
@@ -342,7 +344,7 @@ impl<S: Store> Workspace<S> {
             approver,
             quiet: self.stays_quiet(&call.actor, &fired),
         };
-        if crate::reviewable(&record) {
+        if crate::review::awaits_review(&record) {
             changed.push(crate::Changed::Reviews);
         }
         self.record(record, &touched, Vec::new(), index)?;
@@ -367,7 +369,7 @@ pub struct QueryLease {
     cached: Option<Hosted>,
     declaration: Option<Declaration>,
     reads: Vec<BlockId>,
-    epoch: u64,
+    number: u64,
 }
 
 impl QueryLease {

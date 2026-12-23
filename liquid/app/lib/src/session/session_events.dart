@@ -1,5 +1,29 @@
 part of 'session_state.dart';
 
+class Confirmations(final Future<void>? Function(int applied) _confirm) {
+  var _applied = 0;
+  var _confirmed = 0;
+  var _confirming = false;
+
+  Future<void> add() async {
+    _applied++;
+    if (_confirming) return;
+    _confirming = true;
+    try {
+      while (_confirmed < _applied) {
+        final applied = _applied;
+        final told = _confirm(applied);
+        if (told == null) return;
+        await told;
+        _confirmed = applied;
+      }
+    } on Object catch (_) {
+    } finally {
+      _confirming = false;
+    }
+  }
+}
+
 extension ThreadEvents on ThreadSession {
   void _restore(BridgeSnapshot snapshot) {
     readingChat.value = false;
@@ -18,6 +42,7 @@ extension ThreadEvents on ThreadSession {
       ..clear()
       ..addEntries(snapshot.requests.map((r) => MapEntry(r.id, r)));
     requests.value = _asked;
+    _log = ChatLog(_byId.values, snapshot.turns);
     _setTurns(snapshot.turns);
     _status();
   }
@@ -39,30 +64,8 @@ extension ThreadEvents on ThreadSession {
       for (final turn in read)
         if (turn.status == .queued && turn.queued?.source != .completion) turn,
     ];
-    final ends = {
-      for (final turn in read)
-        if (turn.checkpoint) turn.number: turn,
-    };
-    final rows = <ItemView>[];
-    final views = _byId.values.toList();
-    for (var index = 0; index < views.length; index++) {
-      final view = views[index];
-      rows.add(view);
-      final last =
-          index == views.length - 1 || views[index + 1].turn != view.turn;
-      final end = ends[view.turn];
-      if (last && end != null) {
-        rows.add(
-          ItemView(
-            id: -end.number,
-            kind: .assistantMessage,
-            turn: end.number,
-            turnEnd: end,
-          ),
-        );
-      }
-    }
-    items.value = rows;
+    _log.showTurns(read);
+    items.value = _log.items;
   }
 
   List<BridgeRequest> get _asked => [
@@ -101,25 +104,7 @@ extension ThreadEvents on ThreadSession {
     try {
       _apply(event);
     } finally {
-      _applied++;
-      if (!_confirming) unawaited(_confirm());
-    }
-  }
-
-  Future<void> _confirm() async {
-    final session = _session;
-    if (session == null) return;
-    _confirming = true;
-    try {
-      while (!_left && _confirmed < _applied) {
-        final applied = _applied;
-        await session.confirmApplied(applied);
-        if (_left) return;
-        _confirmed = applied;
-      }
-    } on Object catch (_) {
-    } finally {
-      _confirming = false;
+      unawaited(_confirmations.add());
     }
   }
 
@@ -159,8 +144,14 @@ extension ThreadEvents on ThreadSession {
         unawaited(_turnEndRead());
       case .itemStarted:
         final view = _view(event.item!, event.turn ?? 0);
+        final known = _byId.containsKey(view.id);
         _byId[view.id] = view;
-        _setTurns(turns.value);
+        if (known) {
+          _log = ChatLog(_byId.values, turns.value);
+        } else {
+          _log.add(view);
+        }
+        items.value = _log.items;
       case .contentDelta:
         final view = _byId[event.item!.id];
         if (view != null) view.text.value += event.text ?? '';
@@ -168,7 +159,8 @@ extension ThreadEvents on ThreadSession {
         final view = _byId[event.item!.id];
         if (view != null) {
           view.update(event.item!);
-          items.value = [...items.value];
+          _log.touch(view);
+          items.value = _log.items;
         }
       case .agentChanged || .threadsChanged:
         return;
@@ -181,7 +173,8 @@ extension ThreadEvents on ThreadSession {
           view
             ..end(event.item!)
             ..text.value = event.text ?? view.text.value;
-          items.value = [...items.value];
+          _log.touch(view);
+          items.value = _log.items;
         }
       case .modelRequestCompleted:
         totals.value = totals.value.add(event.usage!);

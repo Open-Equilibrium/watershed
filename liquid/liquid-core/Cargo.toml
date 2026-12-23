@@ -11,6 +11,9 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+test-clock = []
+
 [dependencies]
 automerge.workspace = true
 aws-lc-rs.workspace = true

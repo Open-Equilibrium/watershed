@@ -514,6 +514,27 @@ void main() {
       expect(state.agents.list.value.single.agent.title, 'Avalon');
     });
 
+    test('change only the turn they belong to', () async {
+      session
+        ..turnList = [turnOf(1), turnOf(2, status: .running, checkpoint: false)]
+        ..current = snapshotOf(
+          transcript: [userMessage(1, 'One'), reply(1, 'Two')],
+          turns: session.turnList,
+        );
+      await open();
+      final first = state.thread.items.value.parts.first;
+      BridgeItem call({bool ended = false}) =>
+          item(90, .commandExecution, ended: ended);
+      await emit(event(.itemStarted, 1, turn: 2, item: call()));
+      final started = state.thread.items.value;
+      expect([for (final item in started) item.id], [11, 12, -1, 90]);
+      await emit(event(.itemCompleted, 2, item: call(ended: true)));
+      final ended = state.thread.items.value;
+      expect(ended.parts.first, same(first));
+      expect(ended.parts.last, isNot(same(started.parts.last)));
+      expect(ended.last.state, StepStatus.completed);
+    });
+
     test('that come with a snapshot start the Chat over from it, without '
         'another read', () async {
       final delayed = _DelayedReads()..snapshotGate = Completer();

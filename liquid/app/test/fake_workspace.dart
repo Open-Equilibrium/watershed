@@ -21,6 +21,8 @@ import 'package:liquid/src/workspace/workspace_state.dart' show mutation;
 import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 
+import 'fake_reader.dart';
+
 part 'fake_workspace_blocks.dart';
 part 'fake_workspace_pages.dart';
 part 'fake_workspace_queries.dart';
@@ -71,7 +73,7 @@ BridgeAllows _allowing({bool apply = false}) => BridgeAllows(
   manage: false,
 );
 
-class FakeWorkspace() implements LiquidWorkspace {
+class FakeWorkspace() with WholeReaders implements LiquidWorkspace {
   @override
   bool isDisposed = false;
 
@@ -320,7 +322,23 @@ class FakeWorkspace() implements LiquidWorkspace {
     required String thread,
   }) async {
     startCalls.add('send $start');
-    return _setStart(start, {.ready, .sending}, .sending, thread: thread);
+    final other = _startOf(start)?.thread != thread;
+    return _setStart(
+      start,
+      {.ready, if (!other) .sending},
+      .sending,
+      thread: thread,
+    );
+  }
+
+  @override
+  Future<bool> unsendStart({
+    required String start,
+    required String thread,
+  }) async {
+    startCalls.add('unsend $start');
+    if (_startOf(start)?.thread != thread) return false;
+    return _setStart(start, {.sending}, .ready);
   }
 
   @override
@@ -545,9 +563,16 @@ class FakeWorkspace() implements LiquidWorkspace {
   @override
   Future<List<BridgePending>> toReview() async => .of(pending);
 
+  Completer<void>? holdReviewMarks;
+  int reviewMarksRead = 0;
+
   @override
-  Future<BridgeReviewMarks> reviewMarks({required String page}) async =>
-      reviewMarksOf[page] ?? const BridgeReviewMarks(created: null, marks: []);
+  Future<BridgeReviewMarks> reviewMarks({required String page}) async {
+    reviewMarksRead++;
+    await holdReviewMarks?.future;
+    return reviewMarksOf[page] ??
+        const BridgeReviewMarks(created: null, marks: []);
+  }
 
   @override
   Future<void> keep({required List<String> actions}) async {

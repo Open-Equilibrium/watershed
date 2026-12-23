@@ -51,9 +51,13 @@ pub fn frame(message: &impl Serialize, max: usize) -> Result<Vec<u8>, AppError> 
     if payload.len() > max {
         return Err(too_big(max));
     }
+    Ok(frame_bytes(&payload))
+}
+
+pub fn frame_bytes(payload: &[u8]) -> Vec<u8> {
     let mut frame = (payload.len() as u32).to_be_bytes().to_vec();
     frame.extend(payload);
-    Ok(frame)
+    frame
 }
 
 pub fn read_frame(input: &mut impl Read, max: usize) -> Result<Option<Vec<u8>>, AppError> {

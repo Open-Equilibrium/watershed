@@ -12,14 +12,17 @@ import 'package:liquid/src/rust/api/host_settings.dart';
 import 'package:liquid/src/rust/api/attachments.dart';
 import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/events.dart';
+import 'package:liquid/src/rust/api/file_database.dart';
 import 'package:liquid/src/rust/api/files.dart';
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/github.dart';
 import 'package:liquid/src/rust/api/github_accounts.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/host_notices.dart';
+import 'package:liquid/src/rust/api/linked_thread.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
 import 'package:liquid/src/rust/api/project_settings.dart';
+import 'package:liquid/src/rust/api/provider_setup.dart';
 import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/rust/api/scheduled_tasks.dart';
 import 'package:liquid/src/rust/api/session.dart';
@@ -125,6 +128,9 @@ BridgeHostSettings fakeHostSettings({
   continueAfterRestarts: true,
   keepAwake: true,
 );
+
+String keyFile(int stored) =>
+    '/home/me/.t3/userdata/secrets/files/${'$stored'.padLeft(32, '0')}';
 
 class FakeAgentHost({FakeSession? session, FakeGit? git})
     with CallHooks
@@ -251,6 +257,16 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
 
   @override
   Future<void> discardAttachment(String id) async => discarded.add(id);
+
+  final keysStored = <({String thread, String value})>[];
+  var storesKeys = true;
+
+  @override
+  Future<String?> storePastedKey(String thread, String value) async {
+    keysStored.add((thread: thread, value: value));
+    await hook('store key');
+    return storesKeys ? keyFile(keysStored.length) : null;
+  }
 
   @override
   Future<SessionBackend> open(String root, String id) async {
@@ -511,6 +527,17 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
   }
 
   @override
+  Future<void> watchPullRequest(
+    String root,
+    String id,
+    BridgePullRequestKey key, {
+    required bool watching,
+  }) async => calls.add(
+    '${watching ? 'watch' : 'unwatch'} $id '
+    '${key.host}/${key.repository}#${key.number}',
+  );
+
+  @override
   Future<void> moveThread(String root, String id, String? target) async {
     calls.add('move $id $target');
     if (target != null) threadRoots[id] = target;
@@ -610,11 +637,49 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
   @override
   Future<BridgeResetCreditUse> useResetCredit(
     String instance,
-    String? creditId,
-  ) async {
-    calls.add('use reset $instance $creditId');
+    String? creditId, {
+    String? source,
+  }) async {
+    calls.add(
+      'use reset $instance $creditId${source == null ? '' : ' via $source'}',
+    );
     await hook('useResetCredit');
     return resetCreditUse;
+  }
+
+  final savedLimitSources = <BridgeSavedLimitSource>[];
+
+  @override
+  Future<List<BridgeSavedLimitSource>> limitSources() async {
+    await hook('limitSources');
+    return [...savedLimitSources];
+  }
+
+  @override
+  Future<void> addLimitSource({
+    required BridgeLimitSourceKind kind,
+    required String? label,
+    required String url,
+    required String key,
+  }) async {
+    calls.add('add source ${kind.name} $label $url $key');
+    await hook('addLimitSource');
+    savedLimitSources.add(
+      BridgeSavedLimitSource(
+        id: url,
+        kind: kind,
+        label: label,
+        url: url,
+        enabled: true,
+      ),
+    );
+  }
+
+  @override
+  Future<void> removeLimitSource(String id) async {
+    calls.add('remove source $id');
+    await hook('removeLimitSource');
+    savedLimitSources.removeWhere((source) => source.id == id);
   }
 
   List<BridgeProviderLimits> limitsList = [];
@@ -783,7 +848,10 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
   }
 
   @override
-  Future<BridgeModelChoice?> fallbackModel() async => fallback;
+  Future<BridgeModelChoice?> fallbackModel() async {
+    await hook('fallbackModel');
+    return fallback;
+  }
 
   @override
   Future<void> setFallbackModel(BridgeModelChoice? model) async {
@@ -933,6 +1001,93 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
     calls.add('update provider $instance');
     await hook('updateProvider');
   }
+
+  final _setups = <String, BridgeProviderSetup>{};
+  final _setupNews = StreamController<String>.broadcast(sync: true);
+
+  void setUpNow(String instance, BridgeProviderSetup setup) {
+    _setups[instance] = setup;
+    _setupNews.add(instance);
+  }
+
+  @override
+  Stream<BridgeProviderSetup> providerSetup(String instance) async* {
+    calls.add('follow setup $instance');
+    await hook('providerSetup');
+    if (_setups[instance] case final setup?) yield setup;
+    yield* _setupNews.stream
+        .where((changed) => changed == instance)
+        .map((_) => _setups[instance]!);
+  }
+
+  Future<void> _asked(String name, String call) async {
+    calls.add(call);
+    await hook(name);
+  }
+
+  @override
+  Future<void> installProvider(String instance) =>
+      _asked('installProvider', 'install $instance');
+
+  @override
+  Future<void> cancelInstall(String instance, String operation) =>
+      _asked('cancelInstall', 'cancel install $instance $operation');
+
+  @override
+  Future<void> startSignIn(String instance, String? method) => _asked(
+    'startSignIn',
+    'sign in $instance${method == null ? '' : ' $method'}',
+  );
+
+  @override
+  Future<void> acceptSignIn(String instance, String flow, String step) =>
+      _asked('acceptSignIn', 'accept sign-in $instance $flow $step');
+
+  @override
+  Future<void> finishSignIn(String instance, BridgeSignInCode code) => _asked(
+    'finishSignIn',
+    'finish sign-in $instance ${code.flow} ${code.step} ${code.asked.name} '
+        '${code.pasted}',
+  );
+
+  @override
+  Future<void> cancelSignIn(String instance, String flow) =>
+      _asked('cancelSignIn', 'cancel sign-in $instance $flow');
+
+  @override
+  Future<void> signOut(String instance) =>
+      _asked('signOut', 'sign out $instance');
+
+  final addedProviders = <BridgeNewProvider>[];
+
+  @override
+  Future<void> addProvider(BridgeNewProvider provider) async {
+    await hook('addProvider');
+    addedProviders.add(provider);
+  }
+
+  @override
+  Future<void> removeProvider(String instance) =>
+      _asked('removeProvider', 'remove provider $instance');
+
+  @override
+  Future<void> setProviderEnabled(String instance, {required bool enabled}) =>
+      _asked(
+        'setProviderEnabled',
+        '${enabled ? 'enable' : 'disable'} provider $instance',
+      );
+
+  @override
+  Future<void> addProviderModel(String instance, String model) =>
+      _asked('addProviderModel', 'add model $instance $model');
+
+  @override
+  Future<void> removeProviderModel(String instance, String model) =>
+      _asked('removeProviderModel', 'remove model $instance $model');
+
+  @override
+  Future<void> unusedHomeRead(String instance) =>
+      _asked('unusedHomeRead', 'read unused home $instance');
 
   BridgeForceStop forceStopped = const BridgeForceStop(
     end: .stopped,
@@ -1320,6 +1475,7 @@ class FakeSession({@override var String id = 'thread-1'})
   Set<String> cut = {};
   Map<String, String> patches = {};
   BridgeThreadTools? tools;
+  final turned = <Map<String, bool>>[];
   List<BridgeInstructionSource> instructionSources = const [];
   BridgeStatistics stats = statisticsOf();
   BridgeContext? contextWindow;
@@ -1560,6 +1716,30 @@ class FakeSession({@override var String id = 'thread-1'})
     await hook('answerSecret $request');
   }
 
+  BridgeMcpSignInPage mcpSignInPage = const BridgeMcpSignInPage(
+    providerThread: 'started',
+    url: 'https://mcp.example/authorize?state=s1',
+  );
+  int mcpSignedInMs = 0;
+
+  @override
+  Future<BridgeMcpSignInPage> startMcpSignIn(String server) async {
+    calls.add('startMcpSignIn $server');
+    await hook('startMcpSignIn $server');
+    return mcpSignInPage;
+  }
+
+  @override
+  Future<int> finishMcpSignIn(
+    String server,
+    String providerThread,
+    String address,
+  ) async {
+    calls.add('finishMcpSignIn $server $providerThread $address');
+    await hook('finishMcpSignIn $server');
+    return mcpSignedInMs;
+  }
+
   @override
   Future<void> declineSecret(String request) async {
     calls.add('declineSecret $request');
@@ -1601,7 +1781,9 @@ class FakeSession({@override var String id = 'thread-1'})
   Future<void> setTools(
     BridgeSetChoice choice,
     BridgeToolChanges changes,
+    List<BridgeToolSwitch> turned,
   ) async {
+    this.turned.add({for (final tool in turned) tool.name: tool.enabled});
     await hook('setTools');
     calls.add('tools ${choice.id ?? choice.kind.name}');
     tools = BridgeThreadTools(
@@ -1736,9 +1918,13 @@ class FakeSession({@override var String id = 'thread-1'})
   Future<BridgeServerBrowserTab> browserOpen({
     String? url,
     BridgeBrowserViewport? viewport,
+    String? colorScheme,
+    double? zoomFactor,
   }) async {
     calls.add(
-      'browser open ${url ?? ''}${viewport == null ? '' : ' ${viewport.kind.name} ${viewport.width}x${viewport.height}'}',
+      'browser open ${url ?? ''}${viewport == null ? '' : ' ${viewport.kind.name} ${viewport.width}x${viewport.height}'}'
+      '${colorScheme == null ? '' : ' $colorScheme'}'
+      '${zoomFactor == null ? '' : ' at $zoomFactor'}',
     );
     if (browserError case final error?) throw error;
     return onBrowserOpen?.call(url, viewport) ??
@@ -1883,6 +2069,11 @@ class FakeSession({@override var String id = 'thread-1'})
   @override
   Future<BridgeUsageLimits?> usageLimits() async => limits;
 
+  List<BridgeProviderLimits> sources = const [];
+
+  @override
+  Future<List<BridgeProviderLimits>> sourceLimits() async => sources;
+
   @override
   Future<List<String>> editors() async => editorList;
 
@@ -1915,6 +2106,49 @@ class FakeSession({@override var String id = 'thread-1'})
         )
         .stream;
   }
+
+  final linkedThreads = <String, StreamController<BridgeLinkedThreadFrame>>{};
+  final linkedOutputs = <int, BridgeCommandOutput>{};
+  final linkedApplied = <int, List<int>>{};
+
+  @override
+  Future<void> linkedThreadApplied(int view, int applied) async {
+    await hook('linkedThreadApplied');
+    (linkedApplied[view] ??= []).add(applied);
+  }
+
+  @override
+  Stream<BridgeLinkedThreadFrame> linkedThread(
+    int view,
+    String environment,
+    String thread, {
+    String? through,
+  }) {
+    calls.add('linked ${[environment, thread, ?through].join(' ')}');
+    return linkedThreads
+        .putIfAbsent(
+          thread,
+          () => StreamController<BridgeLinkedThreadFrame>.broadcast(
+            onCancel: () => _stopStream('linked stop $thread'),
+          ),
+        )
+        .stream;
+  }
+
+  @override
+  Future<void> linkedThreadEarlier(String environment, String thread) async {
+    calls.add('linked earlier $thread');
+    if (refuses) throw StateError('Not now.');
+  }
+
+  @override
+  Future<BridgeCommandOutput> linkedCommandOutput(
+    String environment,
+    String thread,
+    int item,
+  ) async =>
+      linkedOutputs[item] ??
+      (throw StateError('Output is no longer available.'));
 
   final terminalOutput = <String, StreamController<BridgeTerminalEvent>>{};
 
@@ -2022,6 +2256,32 @@ class FakeSession({@override var String id = 'thread-1'})
     final asset = assets[path];
     if (asset == null) throw Exception('$path is not in the checkout');
     return asset;
+  }
+
+  var refusesParts = false;
+
+  @override
+  Future<BridgeFilePart> readAssetPart(
+    String path,
+    int offset,
+    int length,
+  ) async {
+    calls.add('read part $path $offset+$length');
+    final bytes = assets[path]?.bytes;
+    if (bytes == null || refusesParts) throw 'no parts';
+    return BridgeFilePart(
+      size: bytes.length,
+      bytes: .sublistView(bytes, offset, offset + length),
+    );
+  }
+
+  final databases = <String, FakeDatabase>{};
+
+  @override
+  Future<FileDatabase> openDatabase(String path) async {
+    calls.add('open database $path');
+    await hook('database');
+    return databases[path] ?? (throw 'Could not preview this file.');
   }
 
   @override
@@ -3061,6 +3321,7 @@ BridgeItem item(
   List<BridgeAttachment> files = const [],
   List<BridgeMediaSize> sizes = const [],
   bool freshSession = false,
+  BridgeMcpSignIn? mcpSignIn,
 }) => BridgeItem(
   id: id,
   kind: kind,
@@ -3086,6 +3347,7 @@ BridgeItem item(
   files: files,
   sizes: sizes,
   freshSession: freshSession,
+  mcpSignIn: mcpSignIn,
 );
 
 BridgeTaskStep step(String text, BridgeStepStatus status) =>
@@ -3633,3 +3895,43 @@ BridgeGitHubAccountHost accountHostOf({
   overrides: overrides,
   candidates: candidates,
 );
+
+class FakeDatabase(
+  final Map<String, List<List<String>>> tables, {
+  final bool separateLog = false,
+}) implements FileDatabase {
+  final asked = <(int, int)>[];
+  final gates = <(int, int), Completer<void>>{};
+  var disposed = false;
+
+  @override
+  BridgeDatabaseContents contents() => BridgeDatabaseContents(
+    tables: [
+      for (final MapEntry(:key, :value) in tables.entries)
+        BridgeDatabaseTable(name: key, rows: value.length - 1),
+    ],
+    separateLog: separateLog,
+    size: 8192,
+  );
+
+  @override
+  Future<BridgeDatabaseRows> page({
+    required int table,
+    required int page,
+  }) async {
+    asked.add((table, page));
+    await gates[(table, page)]?.future;
+    final [columns, ...rows] = tables.values.elementAt(table);
+    if (columns.isEmpty) throw 'Could not preview this file.';
+    return BridgeDatabaseRows(
+      columns: columns,
+      rows: rows.skip(page * 50).take(50).toList(),
+    );
+  }
+
+  @override
+  void dispose() => disposed = true;
+
+  @override
+  bool get isDisposed => disposed;
+}

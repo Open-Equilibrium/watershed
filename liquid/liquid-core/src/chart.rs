@@ -11,8 +11,8 @@ use crate::model::{self, BLOCKS, KIND};
 use crate::store::Store;
 use crate::workspace::Written;
 use crate::{
-    BlockId, BlockKind, Cell, Document, Error, Failure, FieldId, FieldKind, Formula, LineStyle,
-    PageId, RowQuery, SourceId, SourceTable, Used, Value, Workspace,
+    BlockId, BlockKind, Cell, Changed, Document, Error, Failure, FieldId, FieldKind, Formula,
+    LineStyle, PageId, SourceId, SourceTable, Used, Value, Workspace,
 };
 
 const SETUP: &str = "chart";
@@ -278,9 +278,10 @@ pub(crate) fn readers<S: Store>(
     reader: &Used,
     formulas: &[String],
     add: bool,
-) -> Result<Vec<Document>, Error> {
+) -> Result<(Vec<Document>, Vec<Changed>), Error> {
     let key = reader_key(reader);
     let mut touched = Vec::new();
+    let mut changed = Vec::new();
     for (page, chart) in formulas
         .iter()
         .flat_map(|formula| chart_references(formula))
@@ -298,9 +299,21 @@ pub(crate) fn readers<S: Store>(
         } else {
             continue;
         }
-        touched.push(Document::Page(page));
+        touched.push(Document::Page(page.clone()));
+        changed.push(Changed::Block(page, chart));
     }
-    Ok(touched)
+    Ok((touched, changed))
+}
+
+pub(crate) fn read_by<S: Store>(
+    workspace: &mut Workspace<S>,
+    reader: &Used,
+    formula: &String,
+    mut written: Written,
+) -> Result<Written, Error> {
+    let (touched, changed) = readers(workspace, reader, std::slice::from_ref(formula), true)?;
+    written.changed.extend(changed);
+    Ok(written.also(touched))
 }
 
 pub(crate) fn users<S: Store>(
@@ -349,19 +362,16 @@ fn table_points<S: Store>(
     setup: &ChartSetup,
     uses: &mut Vec<Used>,
 ) -> Result<Vec<ChartPoint>, Error> {
-    let all = RowQuery {
-        sorts: Vec::new(),
-        filters: Vec::new(),
-        unit: crate::GroupUnit::default(),
-        within: None,
-        start: 0,
-        limit: usize::MAX,
-        search: None,
-        totals: Vec::new(),
-    };
-    let read = workspace.rows(table, &all)?;
-    uses.extend(read.uses);
-    let rows = read.rows;
+    let read: Vec<FieldId> = match &setup.value {
+        ChartValue::Count => None,
+        ChartValue::Sum(field) | ChartValue::Average(field) => Some(field),
+    }
+    .into_iter()
+    .chain(&setup.group)
+    .cloned()
+    .collect();
+    let (rows, used) = workspace.columns(table, &read)?;
+    uses.extend(used);
     let group = setup
         .group
         .as_ref()

@@ -1,9 +1,9 @@
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use automerge::transaction::{CommitOptions, Transactable};
 use automerge::{AutoCommit, ReadDoc};
 
 use crate::agent::Gate;
+use crate::clock;
+use crate::review::Reviewed;
 use crate::store::{Commit, Store, Write};
 use crate::workspace::{Loaded, Recorded, Workspace, Written, header};
 use crate::{
@@ -161,6 +161,10 @@ impl<S: Store> Workspace<S> {
         if unchanged {
             return Err(Error::NoChange);
         }
+        if let Err(error) = self.stamp_take_overs(&written.taken, &id) {
+            self.rollback();
+            return Err(error);
+        }
         let index = match self.index_writes(&mutation, &written, leaving) {
             Ok(index) => index,
             Err(error) => {
@@ -181,7 +185,7 @@ impl<S: Store> Workspace<S> {
             approver,
             quiet,
         };
-        if crate::reviewable(&action) {
+        if crate::review::awaits_review(&action) {
             written.changed.push(crate::Changed::Reviews);
         }
         if let Some((automation, on)) = arming
@@ -229,9 +233,7 @@ impl<S: Store> Workspace<S> {
         index: Vec<IndexWrite>,
         recorded: Recorded,
     ) -> Result<(), Error> {
-        let elapsed = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default();
+        let elapsed = clock::since_epoch();
         action.at = elapsed.as_millis() as i64;
         for (document, doc) in new {
             self.docs.insert(document, Loaded::new(doc, 0));
@@ -249,6 +251,9 @@ impl<S: Store> Workspace<S> {
             if let Some(loaded) = self.docs.get_mut(&document) {
                 loaded.chunks += 1;
                 loaded.bytes += chunk.len();
+                if let Some(change) = loaded.doc.get_change_by_hash(&hash) {
+                    loaded.grew(&change);
+                }
                 oversized |= is_oversized(&document, loaded, cap);
             }
             merged.push(document.clone());
@@ -274,13 +279,17 @@ impl<S: Store> Workspace<S> {
                     chunk,
                 });
             }
+            let change = loaded.doc.get_change_by_hash(&hash);
+            if let Some(change) = &change {
+                loaded.grew(change);
+            }
             if loaded.chunks >= COMPACT_AFTER {
                 let snapshot = loaded.doc.save();
                 loaded.bytes = snapshot.len();
                 loaded.chunks = 1;
                 oversized |= is_oversized(&document, loaded, cap);
                 writes.push(Write::Replace { document, snapshot });
-            } else if let Some(mut change) = loaded.doc.get_change_by_hash(&hash) {
+            } else if let Some(mut change) = change {
                 let chunk = change.bytes().into_owned();
                 loaded.bytes += chunk.len();
                 loaded.chunks += 1;
@@ -300,6 +309,7 @@ impl<S: Store> Workspace<S> {
                 action.heads.push((document, loaded.doc.get_heads()));
             }
         }
+        let redacts = !recorded.redact.is_empty();
         let commit = Commit {
             action: &action,
             writes,
@@ -316,6 +326,9 @@ impl<S: Store> Workspace<S> {
                 self.docs.remove(document);
             }
             return Err(error);
+        }
+        if redacts {
+            self.reviewed = Reviewed::default();
         }
         Ok(())
     }

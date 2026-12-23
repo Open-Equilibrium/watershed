@@ -3,8 +3,9 @@ mod common;
 
 use common::{KEY, Replica, apply, create, edit, owner, page, section};
 use liquid_core::{
-    AgentProfileId, AttachmentId, Created, Document, Error, Found, Mutation, Operation, Origin,
-    PageId, Purge, Request, SourceId, Store, Template, Write,
+    ActionId, Actor, AgentProfileId, AttachmentId, BlockId, Created, Document, EntryQuery, Error,
+    Found, KeptKind, MAX_KEPT_ROWS, MemoryStore, Mutation, Operation, Origin, PageId, Purge,
+    Request, ReviewState, SourceId, Store, Template, Write,
 };
 use liquid_storage::Sqlite;
 use rusqlite::Connection;
@@ -115,6 +116,72 @@ fn encrypted_replica_is_searchable_after_compaction() {
         db.search("lisb", Found::Page, 10).unwrap()[0].text,
         "Lisbon"
     );
+}
+
+fn keep(kind: KeptKind, id: impl ToString, value: Option<&str>) -> Write {
+    Write::Keep {
+        kind,
+        id: id.to_string(),
+        value: value.map(str::to_owned),
+    }
+}
+
+fn what_is_kept_is_refused_at_the_limit_and_never_dropped(store: &mut impl Store) {
+    let (start, assigned) = (KeptKind::Start, KeptKind::Assigned);
+    let first = ["b", "a"].map(|id| keep(start, id, Some("asked")));
+    store.migrate(&first).unwrap();
+    store.migrate(&[keep(start, "b", Some("sent"))]).unwrap();
+    let pair = |id: &str, value: &str| (id.to_owned(), value.to_owned());
+    let waiting = [pair("b", "sent"), pair("a", "asked")];
+    assert_eq!(store.kept_under(start, "").unwrap(), waiting);
+    assert_eq!(store.kept(start, "b").unwrap().as_deref(), Some("sent"));
+    assert_eq!(store.kept(assigned, "b").unwrap(), None);
+    assert_eq!(store.kept_under(start, "a").unwrap(), waiting[1..]);
+
+    let fill: Vec<Write> = (2..MAX_KEPT_ROWS)
+        .map(|n| keep(assigned, n, Some("done")))
+        .collect();
+    store.migrate(&fill).unwrap();
+    let document = Document::Table(BlockId::new().unwrap());
+    let chunk = b"changed".to_vec();
+    let with_a_document = [
+        Write::Append {
+            document: document.clone(),
+            chunk,
+        },
+        keep(start, "c", Some("asked")),
+        keep(KeptKind::Armed, "c", Some("print")),
+    ];
+    let refused = store.migrate(&with_a_document);
+    assert!(matches!(refused, Err(Error::Refused(_))), "{refused:?}");
+    assert!(store.chunks(&document).unwrap().is_empty());
+    assert_eq!(store.kept_under(start, "").unwrap(), waiting);
+
+    assert_eq!(store.kept(KeptKind::Armed, "c").unwrap(), None);
+    let apart = keep(KeptKind::Armed, "a", Some("print"));
+    store.migrate(&[apart]).unwrap();
+
+    let settled = [keep(assigned, "b", Some("done")), keep(start, "b", None)];
+    store.migrate(&settled).unwrap();
+    assert_eq!(store.kept_under(start, "").unwrap(), waiting[1..]);
+    assert_eq!(
+        store.kept_under(assigned, "").unwrap().len(),
+        MAX_KEPT_ROWS - 1
+    );
+    store.migrate(&[keep(start, "a", None)]).unwrap();
+    store.migrate(&with_a_document).unwrap();
+    assert_eq!(store.chunks(&document).unwrap().len(), 1);
+    store.remember("draft", Some("held"), 1).unwrap();
+    store.remember("tab", Some("held"), 1).unwrap();
+    assert_eq!(store.remembered_under("").unwrap().len(), 1);
+    assert_eq!(store.kept_under(start, "").unwrap(), [pair("c", "asked")]);
+}
+
+#[test]
+fn both_stores_refuse_to_keep_more_than_the_limit_and_drop_nothing() {
+    what_is_kept_is_refused_at_the_limit_and_never_dropped(&mut MemoryStore::default());
+    what_is_kept_is_refused_at_the_limit_and_never_dropped(&mut store());
+    assert_eq!(store().kept_under(KeptKind::Start, "").unwrap().len(), 1);
 }
 
 #[test]
@@ -245,10 +312,7 @@ fn upgrade_skips_unknown_actions_but_destructive_operations_refuse() {
     );
 }
 
-#[test]
-fn pending_reviews_survive_reopen_and_migration() {
-    let mut db = create(&path());
-    let p = page(&mut db);
+fn scribe(db: &mut Replica) -> Actor {
     let thread = "thread-scribe";
     let profile = AgentProfileId::new("scribe");
     let grant = Mutation::AllowAgentGrant {
@@ -259,10 +323,16 @@ fn pending_reviews_survive_reopen_and_migration() {
         area: None,
         expires: None,
     };
-    apply(&mut db, grant);
-    let actor = db
-        .agent_actor("desk", thread, Some(&profile), &mut Vec::new())
-        .unwrap();
+    apply(db, grant);
+    db.agent_actor("desk", thread, Some(&profile), &mut Vec::new())
+        .unwrap()
+}
+
+#[test]
+fn pending_reviews_survive_reopen_and_migration() {
+    let mut db = create(&path());
+    let p = page(&mut db);
+    let actor = scribe(&mut db);
     let [kept, left, reverted, restored] = ["A", "B", "C", "D"].map(|text| {
         let block = section(&mut db, &p);
         db.apply(Request {
@@ -289,6 +359,50 @@ fn pending_reviews_survive_reopen_and_migration() {
         assert_eq!(pending.len(), 2);
         assert_eq!(pending[0].action, restored);
         assert_eq!(pending[1].action, left);
+    }
+}
+
+#[test]
+fn the_history_tells_what_was_undone_and_kept_after_a_reopen_and_an_upgrade() {
+    let mut db = create(&path());
+    let p = page(&mut db);
+    let b = section(&mut db, &p);
+    let [first, second] = ["A", "B"].map(|text| apply(&mut db, edit(&p, &b, 1, 0, text)).action);
+    db.revert(&owner(), std::slice::from_ref(&second)).unwrap();
+    db.revert(&owner(), std::slice::from_ref(&first)).unwrap();
+    db.undo(&owner()).unwrap().unwrap();
+    let scribe = scribe(&mut db);
+    let edited = Request {
+        actor: scribe,
+        origin: Origin::Cli,
+        mutation: edit(&p, &b, 1, 0, "C"),
+    };
+    let edited = db.apply(edited).unwrap().action;
+    db.keep(&owner(), std::slice::from_ref(&edited)).unwrap();
+    let query = EntryQuery {
+        page: Some(p),
+        actor: None,
+        origin: None,
+        before: None,
+        block: None,
+        agents: false,
+        to_review: false,
+        limit: 100,
+    };
+    let told = db.entries(&query).unwrap();
+    let entry = |id: &ActionId| {
+        let entry = told.entries.iter().find(|entry| entry.actions.contains(id));
+        entry.unwrap()
+    };
+    assert_eq!([&first, &second].map(|id| entry(id).undone), [false, true]);
+    assert_eq!(entry(&edited).review, Some(ReviewState::Kept(owner())));
+    drop(db);
+    let spaced = "UPDATE actions SET record = replace(replace(record,
+                      '\"Revert\":', '\"Revert\" :'), '\"Keep\":', '\"Keep\" :');";
+    let before = "DROP TABLE action_targets; PRAGMA user_version=5";
+    for upgrade in ["", before, &format!("{spaced} {before}")] {
+        keyed().execute_batch(upgrade).unwrap();
+        assert_eq!(reopen().entries(&query).unwrap(), told, "{upgrade}");
     }
 }
 

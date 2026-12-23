@@ -239,6 +239,12 @@ extension _FakeQueries on FakeWorkspace {
       .agentRoles => answer(agentRoles: [...agentRoles]),
       .agentGrants => answer(agentGrants: [...agentGrants]),
       .app => answer(app: appSummaries[query.block]),
+      .appDraft => answer(
+        app: switch (appSummaries[query.block]) {
+          final summary? when summary.draft?.thread != null => summary,
+          _ => null,
+        },
+      ),
       .allows => answer(
         allows: [
           for (final role in roles)

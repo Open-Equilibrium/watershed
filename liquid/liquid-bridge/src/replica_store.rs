@@ -1,6 +1,6 @@
 use liquid_core::{
-    Action, ActionId, AttachmentId, Commit, Document, Error, Found, Hit, IndexWrite, MemoryStore,
-    PageId, SourceId, Store, Write,
+    Action, ActionId, AttachmentId, Commit, Document, Error, Found, Hit, IndexWrite, KeptKind,
+    MemoryStore, PageId, SourceId, Store, Write,
 };
 use liquid_storage::Sqlite;
 
@@ -57,8 +57,16 @@ impl Store for Replica {
         each!(self, store => store.action(id))
     }
 
-    fn reviews(&mut self) -> Result<Vec<Action>, Error> {
-        each!(self, store => store.reviews())
+    fn actions(&mut self, ids: &[ActionId]) -> Result<Vec<Action>, Error> {
+        each!(self, store => store.actions(ids))
+    }
+
+    fn targeting(&mut self, ids: &[ActionId]) -> Result<Vec<Action>, Error> {
+        each!(self, store => store.targeting(ids))
+    }
+
+    fn review_ids(&mut self) -> Result<Vec<ActionId>, Error> {
+        each!(self, store => store.review_ids())
     }
 
     fn history_of(
@@ -123,6 +131,14 @@ impl Store for Replica {
 
     fn remember(&mut self, key: &str, value: Option<&str>, most: usize) -> Result<(), Error> {
         each!(self, store => store.remember(key, value, most))
+    }
+
+    fn kept(&mut self, kind: KeptKind, id: &str) -> Result<Option<String>, Error> {
+        each!(self, store => store.kept(kind, id))
+    }
+
+    fn kept_under(&mut self, kind: KeptKind, prefix: &str) -> Result<Vec<(String, String)>, Error> {
+        each!(self, store => store.kept_under(kind, prefix))
     }
 
     fn source_path(&mut self, source: &SourceId) -> Result<Option<String>, Error> {

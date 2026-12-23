@@ -4,8 +4,8 @@ mod common;
 
 use common::*;
 use liquid_core::{
-    BlockId, Cell, ChartSetup, ChartSource, ChartValue, Created, Error, FieldId, FieldKind, LineId,
-    LineSetup,
+    BlockId, Cell, Changed, ChartSetup, ChartSource, ChartValue, Created, Error, FieldId,
+    FieldKind, LineId, LineSetup,
     LineStyle::{self, *},
     MAX_DEPTH, MAX_FORMULA, MAX_NESTING,
     Mutation::{self, *},
@@ -395,15 +395,13 @@ fn charts_group_table_values_and_plot_plain_lines_and_track_formula_readers() {
         ]
     );
     let doubled = field(&mut w, &table, "Doubled", FieldKind::Formula);
-    apply(
-        &mut w,
-        SetFieldFormula {
-            block: table.clone(),
-            field: doubled,
-            formula: reference,
-        },
-    )
-    .unwrap();
+    let formula = SetFieldFormula {
+        block: table.clone(),
+        field: doubled,
+        formula: reference,
+    };
+    let told = apply(&mut w, formula).unwrap().changed;
+    assert!(told.contains(&Changed::Block(page.clone(), chart.clone())));
     let mut expected = vec![Used::Table(table), Used::Block(other, reader.block)];
     expected.sort();
     assert_eq!(read(&mut w).used_by, expected);

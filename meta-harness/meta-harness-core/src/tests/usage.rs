@@ -4,6 +4,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use serde_json::{Value, json};
 
 use super::fake_t3::{Fake, fail, ok};
+use super::until;
 use crate::host::usage::{
     ModelAlias, ModelPrice, ResetCreditUse, UsageAccessRequest, UsageAnswer, UsagePeriod,
     UsagePriceChange, UsageRead, period, read, read_limits, read_prices, use_reset_credit,
@@ -296,7 +297,7 @@ async fn a_reset_credit_is_spent_once_and_a_lost_answer_is_not_sent_again() {
     })
     .await;
     let client = fake.client().await;
-    let used = use_reset_credit(&client, "codex", Some("c2"))
+    let used = use_reset_credit(&client, "codex", Some("c2"), None)
         .await
         .unwrap();
     assert_eq!(
@@ -307,19 +308,25 @@ async fn a_reset_credit_is_spent_once_and_a_lost_answer_is_not_sent_again() {
         }
     );
     assert_eq!(
-        use_reset_credit(&client, "codex", None)
+        use_reset_credit(&client, "codex", None, None)
             .await
             .unwrap()
             .outcome,
         "nothingToReset"
     );
-    let (lost, ()) = tokio::join!(use_reset_credit(&client, "codex", Some("lost")), async {
-        fake.received("provider.consumeResetCredit", 3).await;
-        fake.drop_connection();
-    });
+    let (lost, ()) = tokio::join!(
+        use_reset_credit(&client, "codex", Some("lost"), None),
+        async {
+            fake.received("provider.consumeResetCredit", 3).await;
+            fake.drop_connection();
+        }
+    );
     lost.unwrap_err();
     fake.accepted(2).await;
-    use_reset_credit(&client, "codex", None).await.unwrap();
+    until("the client reconnects".to_owned(), || client.connected()).await;
+    use_reset_credit(&client, "codex", None, None)
+        .await
+        .unwrap();
     assert_eq!(
         fake.payloads("provider.consumeResetCredit"),
         [

@@ -30,7 +30,7 @@ pub(crate) struct Known<'a> {
 }
 
 impl<'a> Known<'a> {
-    fn of(actions: &'a HashMap<ActionId, Action>) -> Self {
+    pub(crate) fn of(actions: &'a HashMap<ActionId, Action>) -> Self {
         Self {
             actions: Some(actions),
             older: HashMap::new(),
@@ -198,12 +198,7 @@ impl<S: Store> Workspace<S> {
             }
             None => (None, None),
         };
-        let pending: HashSet<ActionId> = self
-            .store
-            .reviews()?
-            .into_iter()
-            .map(|action| action.id)
-            .collect();
+        let pending: HashSet<ActionId> = self.store.review_ids()?.into_iter().collect();
         let mut listed: Vec<Action> = Vec::new();
         let mut before = query.before.clone();
         let mut starts = 0;
@@ -251,14 +246,10 @@ impl<S: Store> Workspace<S> {
                 break;
             }
         }
-        let oldest: Vec<ActionId> = listed
-            .last()
-            .map(|action| action.id.clone())
-            .into_iter()
-            .collect();
-        let recent = self.reaching(&oldest)?;
-        let undone = undone(&recent);
-        let known: HashMap<ActionId, Action> = recent
+        let ids: Vec<ActionId> = listed.iter().map(|action| action.id.clone()).collect();
+        let targeting = self.store.targeting(&ids)?;
+        let undone = undone(&targeting);
+        let known: HashMap<ActionId, Action> = targeting
             .into_iter()
             .chain(listed.iter().cloned())
             .map(|action| (action.id.clone(), action))
@@ -357,6 +348,31 @@ impl<S: Store> Workspace<S> {
             last = Some(action);
         }
         Ok(Entries { entries, more })
+    }
+
+    pub fn page_holding(&mut self, ids: &[ActionId]) -> Result<Option<PageId>, Error> {
+        let actions = self.actions(ids)?;
+        if let Some(page) = actions.iter().find_map(page_of) {
+            return Ok(Some(page));
+        }
+        let mut changes = actions.iter().flat_map(|action| &action.changes);
+        let Some(table) = changes.find_map(|(document, _)| match document {
+            Document::Table(table) => Some(table),
+            _ => None,
+        }) else {
+            return Ok(None);
+        };
+        let shown = match self.table_views(table) {
+            Err(Error::NotFound) => return Ok(None),
+            shown => shown?,
+        };
+        for (page, _) in shown {
+            match self.area_of(&page) {
+                Err(Error::NotFound) => {}
+                area => return area.map(|_| Some(page)),
+            }
+        }
+        Ok(None)
     }
 
     pub fn later_change(&mut self, ids: &[ActionId]) -> Result<Option<(ActionId, String)>, Error> {
@@ -784,6 +800,7 @@ impl<S: Store> Workspace<S> {
                 | Mutation::DeleteFolder { .. }
                 | Mutation::MoveToFolder { .. }
                 | Mutation::SkipVersion { .. }
+                | Mutation::StartCapabilities
                 | Mutation::TakeOver { .. } => self.capability_title(mutation),
             },
         }
@@ -925,11 +942,7 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn actions(&mut self, ids: &[ActionId]) -> Result<Vec<Action>, Error> {
-        let recent = self.reaching(ids)?;
-        let mut found: Vec<Action> = recent
-            .into_iter()
-            .filter(|action| ids.contains(&action.id))
-            .collect();
+        let mut found = self.store.actions(ids)?;
         if found.len() != ids.len() {
             return Err(Error::NotFound);
         }

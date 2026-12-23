@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/layout_settings.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/app.dart';
+import 'package:liquid/src/editing/line_field.dart';
 import 'package:liquid/src/launch.dart';
 import 'package:liquid/src/media_type.dart';
 import 'package:liquid/src/rust/api/automation.dart';
@@ -11,6 +12,7 @@ import 'package:liquid/src/rust/api/chart.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/drawing.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
+import 'package:liquid/src/rust/api/replica.dart';
 import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/notifications/notification_settings.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
@@ -26,7 +28,9 @@ import 'package:liquid/src/workspace/section/section_model.dart';
 import 'package:liquid/src/workspace/whiteboard_block.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
+import 'focus_kit.dart';
 import 'fake_workspace.dart';
+import 'mac_input.dart';
 
 export 'focus_kit.dart' show key;
 
@@ -40,6 +44,8 @@ class const TextPart(
 class const TablePart(
   final List<BridgeRow> rows, {
   final List<BridgeField> fields = expenseFields,
+  final String name = 'Expenses',
+  final String? hidden,
 }) extends Part;
 
 class const CodePart(final String code) extends Part;
@@ -193,20 +199,15 @@ class PageKit({final bool statusBar = false}) {
       PdfPages.opener = (_) async => throw const PdfUnreadable();
       PdfPages.rangedOpener = (_, _) async => throw const PdfUnreadable();
     }
-    SectionMarkdown.read = (text, _) => fakeMarkdown(text);
-    SectionMarkdown.write = (paragraphs) => [
-      for (final paragraph in paragraphs)
-        paragraph.runs.map((run) => run.text).join(),
-    ].join('\n');
-    fake = FakeWorkspace()..device.addAll(device);
+    final bridge = connect(device);
     before?.call();
-    workspace = WorkspaceState(fake);
+    workspace = WorkspaceState(bridge);
     workspace.open.value = await workspace.start(
       show: session == null || parts.isNotEmpty,
     );
     if (session == null || parts.isNotEmpty) {
       page = workspace.open.value!.page;
-      await _add(parts);
+      await add(parts);
       if (!fresh) {
         workspace.open.value = OpenPage(workspace.open.value!.area, page);
       }
@@ -236,6 +237,16 @@ class PageKit({final bool statusBar = false}) {
     addTearDown(workspace.dispose);
   }
 
+  static Rect _caretOf(WidgetTester tester, Finder block) {
+    final field = tester.state<EditableTextState>(
+      find.descendant(of: block, matching: find.byType(EditableText)),
+    );
+    final caret = field.renderEditable.getLocalRectForCaret(
+      TextPosition(offset: field.widget.controller.selection.extentOffset),
+    );
+    return caret.shift(field.renderEditable.localToGlobal(.zero));
+  }
+
   Future<void> expectCaretInViewAtBothEnds(
     WidgetTester tester,
     Finder block,
@@ -246,29 +257,28 @@ class PageKit({final bool statusBar = false}) {
     for (final offset in [caretEnd, 0]) {
       views.moveCaret(Caret(view, offset, kind: kind));
       await tester.pumpAndSettle();
-      final field = find.descendant(
-        of: block,
-        matching: find.byType(EditableText),
-      );
-      final editable = tester.state<EditableTextState>(field).renderEditable;
-      final at = tester
-          .widget<EditableText>(field)
-          .controller
-          .selection
-          .extentOffset;
-      final local = editable.getLocalRectForCaret(TextPosition(offset: at));
-      final top = editable.localToGlobal(local.topLeft).dy;
-      final bottom = editable.localToGlobal(local.bottomRight).dy;
+      final caret = kind == .code
+          ? linesIn(tester, block).caretRect!
+          : _caretOf(tester, block);
       final bounds = tester.getRect(
         find.byWidgetPredicate(
           (widget) => widget is CustomScrollView && widget.controller != null,
         ),
       );
-      expect(top >= bounds.top && bottom <= bounds.bottom, isTrue);
+      expect(caret.top >= bounds.top && caret.bottom <= bounds.bottom, isTrue);
     }
   }
 
-  Future<void> _add(List<Part> parts) async {
+  LiquidWorkspace connect(Map<String, String> device) {
+    SectionMarkdown.read = (text, _) => fakeMarkdown(text);
+    SectionMarkdown.write = (paragraphs) => [
+      for (final paragraph in paragraphs)
+        paragraph.runs.map((run) => run.text).join(),
+    ].join('\n');
+    return fake = FakeWorkspace()..device.addAll(device);
+  }
+
+  Future<void> add(List<Part> parts) async {
     String? after;
     Future<BridgeApplied> add(
       BridgeMutationKind kind, {
@@ -427,6 +437,10 @@ Finder sectionText(String text) => find.byWidgetPredicate(
 SectionEditorState editorOf(WidgetTester tester, int index) =>
     tester.state<SectionEditorState>(section(index));
 
+LineFieldState fieldOf(WidgetTester tester, int index) => tester.state(
+  find.descendant(of: section(index), matching: find.byType(LineField)),
+);
+
 Future<void> place(WidgetTester tester, int index, Pos at) async {
   final editor = editorOf(tester, index);
   editor.place(at);
@@ -435,15 +449,7 @@ Future<void> place(WidgetTester tester, int index, Pos at) async {
 }
 
 Future<void> typeIn(WidgetTester tester, String typed) async {
-  final value = tester.testTextInput.editingState!;
-  final text = value['text']! as String;
-  final at = value['selectionBase']! as int;
-  tester.testTextInput.updateEditingValue(
-    TextEditingValue(
-      text: text.replaceRange(at, value['selectionExtent']! as int, typed),
-      selection: .collapsed(offset: at + typed.length),
-    ),
-  );
+  await (macOf(tester)..hear()).type(typed);
   await tester.pumpAndSettle();
 }
 

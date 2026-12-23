@@ -15,14 +15,15 @@ from test_ci_toolchain_contract import ROOT, jobs, step_run, workflow_text
 SCRIPT = ROOT / "scripts" / "ci-product-scope.mjs"
 JOBS = ("tooling", "rust", "meta_harness", "flutter", "macos_app", "installer")
 EVERY, LIQUID = set(JOBS), {"tooling", "rust", "flutter", "macos_app"}
-JOB_SCOPES = {"checks": "tooling", "test": "rust", "liquid": "flutter", "macos-app": "macos_app",
-              "windows": "meta_harness", "installer": "installer"}
+JOB_SCOPES = {"checks": "tooling", "test": "rust", "test-coverage": "rust", "liquid": "flutter", "liquid-coverage": "flutter",
+              "liquid-checks": "flutter", "macos-rust": "macos_rust", "macos-liquid": "macos_liquid", "windows": "meta_harness"}
+MACOS = {"macos_rust": {"rust", "installer"}, "macos_liquid": {"flutter", "macos_app"}}
 CASES = (
     (set(), "AGENTS.md .agents/skills/git/SKILL.md .codex/agents/worker.toml"),
     ({"tooling"}, "README.md docs/AGENTS.md docs/design/tokens.css docs/page.md.rs liquid/README.md tests/test_fixture.py "
                   "scripts/check-html-render.mjs scripts/design_tokens.py scripts/module_boundaries.py scripts/module_cycles.txt .github/dependabot.yml"),
     ({"tooling", "flutter"}, "liquid/app/test/main_test.dart liquid/app/integration_test/app_test.dart"),
-    ({"tooling", "macos_app"}, "liquid/app/macos/Runner/AppDelegate.swift tests/test_macos_app_worker.py"),
+    ({"tooling", "macos_app"}, "liquid/app/macos/Runner/AppDelegate.swift tests/test_macos_app_worker.py scripts/check_release_bundle.py"),
     ({"tooling", "flutter", "macos_app"}, "liquid/app/lib/main.dart liquid/app/pubspec.lock liquid/app/hook/build.dart"),
     ({"tooling", "installer"}, "meta-harness/install.sh scripts/package-meta-harness.mjs scripts/package_meta_harness.py "
                                "tests/test_meta_harness_install.py"),
@@ -103,6 +104,8 @@ class CiProductScopeTest(unittest.TestCase):
                 outputs = dict(line.split("=", 1) for line in (root / "output").read_text().splitlines())
                 selected = {job for job in JOBS if outputs[job] == "true"}
                 self.assertEqual(outputs["product"], str(bool(selected - {"tooling"})).lower())
+                for job, scopes in MACOS.items():
+                    self.assertEqual(outputs[job] == "true", event_name != "workflow_dispatch" and bool(selected & scopes))
                 return outputs["base"], selected
 
             (root / "repo").mkdir()
@@ -171,19 +174,20 @@ class CiGateVerdictTest(unittest.TestCase):
         command = step_run(workflow, "Require every selected job")
 
         def passes(results: dict[str, str], selected: set[str], scope: str = "success") -> bool:
-            needs = {"scope": {"result": scope, "outputs": {key: str(key in selected).lower() for key in JOBS}}}
+            needs = {"scope": {"result": scope, "outputs": {key: str(key in selected).lower() for key in (*JOBS, *MACOS)}}}
             needs.update((job, {"result": results.get(job, "success")}) for job in JOB_SCOPES)
             return subprocess.run([sys.executable, "-c", command], capture_output=True, timeout=10,
                                   env={**os.environ, "NEEDS": json.dumps(needs)}).returncode == 0
 
-        self.assertTrue(passes({}, EVERY))
+        every = EVERY | set(MACOS)
+        self.assertTrue(passes({}, every))
         self.assertTrue(passes(dict.fromkeys(JOB_SCOPES, "skipped"), set()))
-        self.assertFalse(passes({}, EVERY, scope="failure"))
+        self.assertFalse(passes({}, every, scope="failure"))
         for job, scope in JOB_SCOPES.items():
             with self.subTest(job=job):
-                self.assertTrue(passes({job: "skipped"}, EVERY - {scope}))
+                self.assertTrue(passes({job: "skipped"}, every - {scope}))
                 for result in ("skipped", "failure", "cancelled"):
-                    self.assertFalse(passes({job: result}, EVERY))
+                    self.assertFalse(passes({job: result}, every))
 
 
 if __name__ == "__main__":

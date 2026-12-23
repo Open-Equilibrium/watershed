@@ -8,109 +8,55 @@ import 'browser_device_handles.dart';
 const browserToolbarHeight = 38.0;
 const _frameInset = deviceHandleRail;
 
-DeviceViewport responsiveDeviceViewport(Size panel) => (
-  width: clampDeviceDimension(panel.width - 2 * _frameInset),
+DeviceViewport responsiveDeviceViewport(Size panel, {double zoom = 1}) => (
+  width: clampDeviceDimension((panel.width - 2 * _frameInset) / zoom),
   height: clampDeviceDimension(
-    panel.height - browserToolbarHeight - _frameInset,
+    (panel.height - browserToolbarHeight - _frameInset) / zoom,
   ),
   preset: null,
   aspectRatio: null,
 );
 
-Size _frameArea(Size panel) => Size(
-  math.max(0.0, panel.width - 2 * _frameInset),
-  math.max(0.0, panel.height - _frameInset),
-);
-
-Offset deviceFrameOrigin(DeviceViewport viewport, Size panel, double slack) {
-  final area = _frameArea(panel);
-  return Offset(
-    _frameInset +
-        (viewport.width > area.width
-            ? slack
-            : math.max(0.0, (area.width - viewport.width) / 2)),
-    math.max(0.0, (area.height - viewport.height) / 2),
-  );
-}
-
 class const DeviceViewportFrame({
   super.key,
   required final DeviceViewport viewport,
+  required final double zoom,
   required final ValueChanged<DeviceViewport> onChanged,
-  required final DeviceScroll scroll,
   required final Widget child,
 }) extends StatelessWidget {
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: scroll,
-    builder: (context, _) => LayoutBuilder(
-      builder: (context, box) {
-        final panel = box.biggest;
-        final room = scroll.roomFor(viewport);
-        final area = _frameArea(panel);
-        final origin = deviceFrameOrigin(viewport, panel, room.left);
-        final width = viewport.width.toDouble();
-        final height = viewport.height.toDouble();
-        final contentWidth = math.max(
-          panel.width,
-          origin.dx +
-              width +
-              deviceHandleRail +
-              (width > area.width ? room.right : 0.0),
-        );
-        final contentHeight = math.max(
-          panel.height,
-          origin.dy +
-              height +
-              deviceHandleRail +
-              (height > area.height ? room.bottom : 0.0),
-        );
-        return Stack(
-          children: [
-            SingleChildScrollView(
-              controller: scroll.vertical,
-              child: SizedBox(
-                height: contentHeight,
-                child: SingleChildScrollView(
-                  controller: scroll.horizontal,
-                  scrollDirection: .horizontal,
-                  child: SizedBox(
-                    width: contentWidth,
-                    height: contentHeight,
-                    child: Stack(
-                      children: [
-                        Positioned(
-                          left: origin.dx,
-                          top: origin.dy,
-                          child: SizedBox(
-                            width: width,
-                            height: height,
-                            child: child,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final area = Size(
+        math.max(1, box.maxWidth - 2 * _frameInset),
+        math.max(1, box.maxHeight - _frameInset),
+      );
+      final page = Size(viewport.width * zoom, viewport.height * zoom);
+      final fit = math.min(
+        1.0,
+        math.min(area.width / page.width, area.height / page.height),
+      );
+      final size = page * fit;
+      final drawn =
+          Offset(
+            _frameInset + (area.width - size.width) / 2,
+            (area.height - size.height) / 2,
+          ) &
+          size;
+      return Stack(
+        children: [
+          Positioned.fromRect(rect: drawn, child: child),
+          Positioned.fill(
+            child: DeviceResizeHandles(
+              viewport: viewport,
+              drawn: drawn,
+              scale: zoom * fit,
+              area: area,
+              onChanged: onChanged,
             ),
-            Positioned.fill(
-              child: DeviceResizeHandles(
-                viewport: viewport,
-                drawn: .fromLTWH(
-                  origin.dx - scroll.offset.dx,
-                  origin.dy - scroll.offset.dy,
-                  width,
-                  height,
-                ),
-                scroll: scroll,
-                area: area,
-                onChanged: onChanged,
-              ),
-            ),
-          ],
-        );
-      },
-    ),
+          ),
+        ],
+      );
+    },
   );
 }

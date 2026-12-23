@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::{
     Action, ActionId, AttachmentId, Document, Error, Found, Hit, IndexEntry, IndexWrite, PageId,
@@ -31,6 +31,89 @@ pub enum Write {
         key: String,
         value: Option<String>,
     },
+    Keep {
+        kind: KeptKind,
+        id: String,
+        value: Option<String>,
+    },
+}
+
+pub const MAX_KEPT_ROWS: usize = 100_000;
+pub const MAX_ARMED: usize = 10_000;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum KeptKind {
+    Start,
+    Assigned,
+    Armed,
+}
+
+impl KeptKind {
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Start => "start",
+            Self::Assigned => "assigned",
+            Self::Armed => "armed",
+        }
+    }
+
+    fn room(self) -> Room {
+        match self {
+            Self::Start | Self::Assigned => Room {
+                kinds: &[Self::Start, Self::Assigned],
+                most: MAX_KEPT_ROWS,
+                of: "waiting or assigned rows",
+            },
+            Self::Armed => Room {
+                kinds: &[Self::Armed],
+                most: MAX_ARMED,
+                of: "Automations that start agents",
+            },
+        }
+    }
+}
+
+struct Room {
+    kinds: &'static [KeptKind],
+    most: usize,
+    of: &'static str,
+}
+
+pub fn check_kept(
+    writes: &[Write],
+    mut count: impl FnMut(KeptKind) -> Result<usize, Error>,
+    mut held: impl FnMut(KeptKind, &str) -> Result<bool, Error>,
+) -> Result<(), Error> {
+    let mut left = HashMap::new();
+    for write in writes {
+        if let Write::Keep { kind, id, value } = write {
+            left.insert((*kind, id.as_str()), value.is_some());
+        }
+    }
+    let mut change: HashMap<KeptKind, (usize, usize)> = HashMap::new();
+    for ((kind, id), stays) in left {
+        let (added, removed) = change.entry(kind.room().kinds[0]).or_default();
+        match (held(kind, id)?, stays) {
+            (false, true) => *added += 1,
+            (true, false) => *removed += 1,
+            _ => {}
+        }
+    }
+    for (kind, (added, removed)) in change {
+        if added <= removed {
+            continue;
+        }
+        let room = kind.room();
+        let mut total = added - removed;
+        for kind in room.kinds {
+            total += count(*kind)?;
+        }
+        if total > room.most {
+            let full = format!("this device has no room for more {}", room.of);
+            return Err(Error::Refused(full));
+        }
+    }
+    Ok(())
 }
 
 pub trait Store {
@@ -40,7 +123,9 @@ pub trait Store {
     fn migrate(&mut self, writes: &[Write]) -> Result<(), Error>;
     fn history(&mut self, before: Option<&ActionId>, limit: usize) -> Result<Vec<Action>, Error>;
     fn action(&mut self, id: &ActionId) -> Result<Option<Action>, Error>;
-    fn reviews(&mut self) -> Result<Vec<Action>, Error>;
+    fn actions(&mut self, ids: &[ActionId]) -> Result<Vec<Action>, Error>;
+    fn targeting(&mut self, ids: &[ActionId]) -> Result<Vec<Action>, Error>;
+    fn review_ids(&mut self) -> Result<Vec<ActionId>, Error>;
     fn history_of(
         &mut self,
         documents: &[Document],
@@ -69,6 +154,8 @@ pub trait Store {
     fn remembered(&mut self, key: &str) -> Result<Option<String>, Error>;
     fn remembered_under(&mut self, prefix: &str) -> Result<Vec<(String, String)>, Error>;
     fn remember(&mut self, key: &str, value: Option<&str>, most: usize) -> Result<(), Error>;
+    fn kept(&mut self, kind: KeptKind, id: &str) -> Result<Option<String>, Error>;
+    fn kept_under(&mut self, kind: KeptKind, prefix: &str) -> Result<Vec<(String, String)>, Error>;
     fn source_path(&mut self, source: &SourceId) -> Result<Option<String>, Error>;
     fn locate(&mut self, source: &SourceId, path: &str) -> Result<(), Error>;
     fn read_through(&mut self, source: &SourceId) -> Result<Option<String>, Error>;
@@ -88,6 +175,8 @@ pub struct MemoryStore {
     uploads: HashMap<String, Vec<Vec<u8>>>,
     attachments: HashMap<AttachmentId, (u64, Vec<Vec<u8>>)>,
     device: Vec<(String, String)>,
+    kept: HashMap<(KeptKind, String), (usize, String)>,
+    kept_last: usize,
     sources: HashMap<SourceId, String>,
     hosts: HashMap<SourceId, String>,
     search: Vec<(Found, String, IndexEntry)>,
@@ -129,6 +218,11 @@ impl MemoryStore {
     }
 
     fn write_chunks(&mut self, writes: &[Write]) -> Result<(), Error> {
+        check_kept(
+            writes,
+            |kind| Ok(self.kept.keys().filter(|(known, _)| *known == kind).count()),
+            |kind, id| Ok(self.kept.contains_key(&(kind, id.to_string()))),
+        )?;
         for write in writes {
             match write {
                 Write::Append { document, chunk } => {
@@ -152,6 +246,16 @@ impl MemoryStore {
                 }
                 Write::Remember { key, value } => {
                     self.remember(key, value.as_deref(), crate::MAX_DEVICE_VALUES)?;
+                }
+                Write::Keep { kind, id, value } => {
+                    let place = (*kind, id.clone());
+                    if let Some(value) = value {
+                        self.kept_last += 1;
+                        let fresh = (self.kept_last, String::new());
+                        self.kept.entry(place).or_insert(fresh).1 = value.clone();
+                    } else {
+                        self.kept.remove(&place);
+                    }
                 }
             }
         }
@@ -237,14 +341,31 @@ impl Store for MemoryStore {
         self.write_chunks(writes)
     }
 
-    fn reviews(&mut self) -> Result<Vec<Action>, Error> {
+    fn review_ids(&mut self) -> Result<Vec<ActionId>, Error> {
         Ok(self
-            .actions
+            .reviews
             .iter()
             .rev()
-            .filter(|action| self.reviews.contains(&(action.id.clone(), false)))
-            .cloned()
+            .filter(|(_, hidden)| !hidden)
+            .map(|(id, _)| id.clone())
             .collect())
+    }
+
+    fn actions(&mut self, ids: &[ActionId]) -> Result<Vec<Action>, Error> {
+        self.older(None, usize::MAX, |action| ids.contains(&action.id))
+    }
+
+    fn targeting(&mut self, ids: &[ActionId]) -> Result<Vec<Action>, Error> {
+        let mut reached: HashSet<&ActionId> = ids.iter().collect();
+        let mut found = Vec::new();
+        for action in &self.actions {
+            if crate::targets(action).iter().any(|id| reached.contains(id)) {
+                reached.insert(&action.id);
+                found.push(action.clone());
+            }
+        }
+        found.reverse();
+        Ok(found)
     }
 
     fn action(&mut self, id: &ActionId) -> Result<Option<Action>, Error> {
@@ -361,6 +482,21 @@ impl Store for MemoryStore {
             }
         }
         Ok(())
+    }
+
+    fn kept(&mut self, kind: KeptKind, id: &str) -> Result<Option<String>, Error> {
+        let kept = self.kept.get(&(kind, id.to_string()));
+        Ok(kept.map(|(_, value)| value.clone()))
+    }
+
+    fn kept_under(&mut self, kind: KeptKind, prefix: &str) -> Result<Vec<(String, String)>, Error> {
+        let under = |(known, id): &(KeptKind, String)| *known == kind && id.starts_with(prefix);
+        let mut found: Vec<_> = self.kept.iter().filter(|(key, _)| under(key)).collect();
+        found.sort_by_key(|(_, (at, _))| *at);
+        let pairs = found.into_iter();
+        Ok(pairs
+            .map(|((_, id), (_, value))| (id.clone(), value.clone()))
+            .collect())
     }
 
     fn source_path(&mut self, source: &SourceId) -> Result<Option<String>, Error> {

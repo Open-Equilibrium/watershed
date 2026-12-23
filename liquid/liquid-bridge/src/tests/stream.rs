@@ -7,7 +7,8 @@ use meta_harness_core::{
 
 use crate::api::events::{BridgeEvent, BridgeEventKind};
 use crate::stream::{
-    Credit, Items, Missed, Opened, Outbox, Sink, WINDOW, attach, follow_items, forward,
+    Acknowledged, Credit, Generation, Items, Missed, Opened, Outbox, Sink, Unread, WINDOW, attach,
+    follow_items, forward,
 };
 
 fn ev(event: AgentEvent) -> ThreadEvent {
@@ -407,6 +408,54 @@ impl Items<u8> for Script {
             Some(item) => item,
             None => std::future::pending().await,
         }
+    }
+}
+
+struct Breaking(String, usize);
+
+impl Items<String> for Breaking {
+    async fn next(&mut self) -> Result<Option<String>, String> {
+        self.1 = self
+            .1
+            .checked_sub(1)
+            .ok_or("T3 closed the connection.".to_owned())?;
+        Ok(Some(self.0.clone()))
+    }
+}
+
+#[test]
+fn a_reader_that_stalls_gets_no_more_than_its_window_also_from_a_stream_opened_again() {
+    for (bytes, window) in [(10, WINDOW), (1 << 20, 8)] {
+        paused_runtime().block_on(async {
+            let credit = Arc::new(Credit::default());
+            let unread = Unread::of(credit.clone());
+            let (delivered, mut deliveries) = tokio::sync::mpsc::unbounded_channel();
+            let view = Generation::default();
+            let mut ended = view.replace();
+            let following = tokio::spawn(async move {
+                let open = || {
+                    std::future::ready(Ok(Acknowledged {
+                        items: Breaking("a".repeat(bytes), 5),
+                        size: String::len,
+                        unread: unread.clone(),
+                    }))
+                };
+                follow_items(&mut ended, open, |item| {
+                    item.is_err() || delivered.send(()).is_ok()
+                })
+                .await;
+            });
+            let mut arrived = async || {
+                tokio::time::sleep(Duration::from_secs(600)).await;
+                std::iter::from_fn(|| deliveries.try_recv().ok()).count()
+            };
+            assert_eq!(arrived().await, window);
+            assert_eq!(arrived().await, 0);
+            credit.confirm(3);
+            assert_eq!(arrived().await, 3);
+            view.stop();
+            within(following).await.unwrap();
+        });
     }
 }
 

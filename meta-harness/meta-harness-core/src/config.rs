@@ -11,9 +11,12 @@ macro_rules! for_kinds {
 }
 
 mod by_name;
+mod by_products;
 mod check;
+mod claude_state;
 pub(crate) mod desired;
 mod homes;
+pub(crate) mod instance_homes;
 mod keys;
 pub(crate) mod server_tools;
 pub(crate) mod sets;
@@ -26,9 +29,13 @@ pub(crate) mod versions;
 pub(crate) use check::Checker;
 pub use check::{Diagnostic, SyntaxCheck};
 pub use desired::{ApplyReport, Block, BlockKind, BlockReport, BlockState, Follows};
-pub(crate) use homes::{Homes, provider_instances};
+pub(crate) use homes::{Homes, provider_instances, sign_out_codex};
+pub(crate) use instance_homes::Person;
+pub use instance_homes::UnusedHome;
 pub use server_tools::{ServerTool, ServerTools, ToolChoice};
-pub use sets::{CapabilitySet, HostSets, Sent, SentBlock, SetChoice, Sets, ToolChanges};
+pub use sets::{
+    CapabilitySet, HostSets, Sent, SentBlock, SetChoice, Sets, TakenBlock, ToolChanges,
+};
 pub(crate) use tools::{Catalog, Managed};
 pub(crate) use values::HostValues;
 pub use values::{ValueKeys, ValueKind};
