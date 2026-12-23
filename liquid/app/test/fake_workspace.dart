@@ -667,21 +667,30 @@ class FakeWorkspace() implements LiquidWorkspace {
     return revertOutcome;
   }
 
+  static const nothingLeft = BridgeLeft(
+    cells: 0,
+    texts: 0,
+    blocks: 0,
+    hidden: 0,
+    views: 0,
+    appViews: 0,
+    purged: 0,
+  );
   int undos = 0;
   int redos = 0;
   void Function()? takeBack;
 
   @override
-  Future<bool> undo() async {
+  Future<BridgeLeft?> undo() async {
     undos++;
     takeBack?.call();
-    return true;
+    return nothingLeft;
   }
 
   @override
-  Future<bool> redo() async {
+  Future<BridgeLeft?> redo() async {
     redos++;
-    return true;
+    return nothingLeft;
   }
 
   final versionsOf = <String, List<BridgeVersion>>{};
@@ -713,8 +722,13 @@ class FakeWorkspace() implements LiquidWorkspace {
   final restored = <(String, String)>[];
 
   @override
-  Future<void> restore({required String page, required String to}) async =>
-      restored.add((page, to));
+  Future<BridgeLeft?> restore({
+    required String page,
+    required String to,
+  }) async {
+    restored.add((page, to));
+    return nothingLeft;
+  }
 
   final purged = <(String?, String?, String?)>[];
 

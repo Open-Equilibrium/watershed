@@ -30,6 +30,7 @@ import 'pending_setup.dart';
 import 'repository_rows.dart';
 import 'row_agents.dart';
 import 'row_pages.dart';
+import 'undo_notice.dart';
 import 'unsaved_pages.dart';
 import 'workspace_templates.dart';
 
@@ -548,8 +549,14 @@ class WorkspaceState(
       reportConflict(reverted);
     } else if (!reverted.conflict) {
       rowAgents?.reverted(actions);
+      tellLeft(reverted.left);
     }
     return reverted;
+  }
+
+  void tellLeft(BridgeLeft? left) {
+    if (left == null) return;
+    if (undoNotice(left) case final told?) _notify(.info, told);
   }
 
   void reportConflict(BridgeReverted reverted) => report(
@@ -593,10 +600,13 @@ class WorkspaceState(
 
   Future<void> redo() => track(_revise(() => edited(workspace.redo()), 'redo'));
 
-  Future<void> _revise(Future<bool> Function() revise, String what) async {
+  Future<void> _revise(
+    Future<BridgeLeft?> Function() revise,
+    String what,
+  ) async {
     await settled;
     try {
-      await revise();
+      tellLeft(await revise());
     } on Object catch (error) {
       report('Liquid did not $what this: $error');
     }
