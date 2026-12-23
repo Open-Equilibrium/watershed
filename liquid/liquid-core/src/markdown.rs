@@ -2,7 +2,7 @@ use std::ops::Range;
 
 use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 
-use crate::markdown_escape::escape;
+use crate::markdown_escape::{escape, escape_entities};
 use crate::section::{MAX_INDENT, VALUE};
 use crate::value_link::{VALUE_LINK, id_in};
 use crate::{TextMark, TextStyle};
@@ -725,7 +725,12 @@ fn dollars(text: &str) -> usize {
     text.bytes().filter(|byte| *byte == b'$').count()
 }
 
-fn wrapped(runs: &[(String, Vec<TextMark>)], mut line_start: bool, left: &mut usize) -> String {
+fn wrapped(
+    runs: &[(String, Vec<TextMark>)],
+    mut line_start: bool,
+    blank: &mut bool,
+    left: &mut usize,
+) -> String {
     let mut out = String::new();
     let mut open: Vec<&str> = Vec::new();
     let mut pending = String::new();
@@ -757,12 +762,10 @@ fn wrapped(runs: &[(String, Vec<TextMark>)], mut line_start: bool, left: &mut us
         if marks.contains(&TextMark::Code) {
             out.push_str(&code_span(core));
         } else {
-            out.push_str(&escape(
-                core,
-                line_start && out.is_empty() || out.ends_with('\n'),
-                *left > 0,
-            ));
+            let line_start = line_start && out.is_empty() || out.ends_with('\n');
+            out.push_str(&escape(core, line_start, *blank, *left > 0));
         }
+        *blank &= core.trim().is_empty();
         line_start = false;
         open = want;
         pending = trail.to_string();
@@ -784,6 +787,7 @@ fn link_of(marks: &[TextMark]) -> Option<&str> {
 pub fn inline(runs: &[(String, Vec<TextMark>)], link: &dyn Fn(&str) -> String) -> String {
     let mut out = String::new();
     let mut index = 0;
+    let mut blank = true;
     let shown = |(text, marks): &(String, Vec<TextMark>)| {
         let url = link_of(marks).map_or(0, dollars);
         dollars(&crate::section::shown_text(text, marks)) + url
@@ -796,14 +800,20 @@ pub fn inline(runs: &[(String, Vec<TextMark>)], link: &dyn Fn(&str) -> String) -
             end += 1;
         }
         let first = out.is_empty() || out.ends_with('\n');
-        let inner = wrapped(&runs[index..end], first && url.is_none(), &mut left);
+        let inner = wrapped(
+            &runs[index..end],
+            first && url.is_none(),
+            &mut blank,
+            &mut left,
+        );
         left -= url.map_or(0, dollars) * (end - index);
         match url {
             Some(url) => {
                 if out.ends_with('!') {
                     out.insert(out.len() - 1, '\\');
                 }
-                out.push_str(&format!("[{inner}]({})", link(url).replace(' ', "%20")));
+                let url = escape_entities(&link(url).replace(' ', "%20"));
+                out.push_str(&format!("[{inner}]({url})"));
             }
             None => out.push_str(&inner),
         }
@@ -884,7 +894,7 @@ fn table(rows: &[Vec<String>]) -> String {
 
 pub fn write(title: Option<&str>, items: &[Item], link: &dyn Fn(&str) -> String) -> String {
     let mut out = title.map_or_else(String::new, |title| {
-        format!("# {}", escape(title, false, false))
+        format!("# {}", escape(title, false, true, false))
     });
     let mut previous: Option<(TextStyle, u8)> = None;
     let mut levels: Vec<Level> = Vec::new();
@@ -992,6 +1002,8 @@ mod tests {
             "$a\\$b_[1]$",
             "$$ $a_[1]$",
             "$$$a_[1]$$$",
+            "$$\n$$",
+            "$\n[1]$&lt;",
             "`$`a_[1]$ `",
         ] {
             written(&[(text, &[])]);
@@ -1001,6 +1013,20 @@ mod tests {
             let marked = [marks];
             written(&[("$a_[1]", &[]), ("b$ c$", &marked), (" $d_[1]$", &[])]);
             written(&[("$a_[1]", &marked), (" b_$", &[])]);
+        }
+    }
+
+    #[test]
+    fn math_with_no_text_before_it_is_read_as_a_block_of_its_own() {
+        for text in [
+            "$$x$$",
+            "**$$x$$**",
+            "~~$$x$$~~",
+            "[$$x$$](https://a.example)",
+            "\\\n$$x$$",
+            "## $$x$$",
+        ] {
+            assert_eq!(parse(text)[0], Item::Math("x".into()), "{text}");
         }
     }
 

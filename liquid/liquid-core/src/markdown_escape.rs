@@ -12,7 +12,7 @@ fn math_read(text: &str) -> Vec<Range<usize>> {
     math.map(|(_, at)| at.start - 1..at.end - 1).collect()
 }
 
-fn math_in(text: &str, line_start: bool) -> Vec<Range<usize>> {
+fn math_in(text: &str, blank: bool) -> Vec<Range<usize>> {
     let mut found = Vec::new();
     let mut start = 0;
     for line in text.split('\n') {
@@ -23,10 +23,9 @@ fn math_in(text: &str, line_start: bool) -> Vec<Range<usize>> {
             };
             let plain: String = line.chars().map(plain).collect();
             let shown_alone = |at: &Range<usize>| {
-                line_start
-                    && start == 0
+                blank
                     && line[at.clone()].starts_with("$$")
-                    && line[..at.start].trim().is_empty()
+                    && text[..start + at.start].trim().is_empty()
             };
             let math = math_read(&plain).into_iter();
             let math = math.filter(|at| !shown_alone(at));
@@ -37,8 +36,26 @@ fn math_in(text: &str, line_start: bool) -> Vec<Range<usize>> {
     found
 }
 
-pub(crate) fn escape(text: &str, line_start: bool, more_dollars: bool) -> String {
-    let math = math_in(text, line_start);
+fn spells_entity(text: &str) -> bool {
+    let name = text.strip_prefix('&').unwrap_or_default();
+    let name = name.strip_prefix('#').unwrap_or(name);
+    let end = name.find(|ch: char| !ch.is_ascii_alphanumeric());
+    end.is_some_and(|end| end > 0 && name[end..].starts_with(';'))
+}
+
+pub(crate) fn escape_entities(url: &str) -> String {
+    let mut out = String::with_capacity(url.len());
+    for (at, ch) in url.char_indices() {
+        if ch == '&' && spells_entity(&url[at..]) {
+            out.push('\\');
+        }
+        out.push(ch);
+    }
+    out
+}
+
+pub(crate) fn escape(text: &str, line_start: bool, blank: bool, more_dollars: bool) -> String {
+    let math = math_in(text, blank);
     let (out, written) = escaped(text, line_start, more_dollars, &math);
     if math.is_empty() || math_read(&out) == written {
         return out;
@@ -82,10 +99,11 @@ fn escaped(
             _ => false,
         };
         let opens = ch == '$'
-            && !after.is_some_and(|after| after.is_ascii_whitespace())
+            && !after.is_some_and(|after| after != '\n' && after.is_ascii_whitespace())
             && (more_dollars || last.is_some_and(|last| last >= index));
         if emphasis
             || opens
+            || ch == '&' && spells_entity(&text[here..])
             || matches!(ch, '\\' | '`' | '[' | ']' | '<')
             || (first && matches!(ch, '#' | '>' | '-' | '+' | '=' | '|' | '*' | '_'))
             || (number && matches!(ch, '.' | ')'))

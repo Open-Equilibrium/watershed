@@ -1223,7 +1223,7 @@ fn a_value_with_signs_of_its_own_stays_when_its_paragraph_changes() {
         ("CONCAT(\"$$x\", \"$$\")", "[$$x$$]"),
         ("CONCAT(\"`\", \"\\\\\")", "[\\`\\\\\\\\]"),
         ("CONCAT(\" \", \" \")", "[–]"),
-        ("CONCAT(\"&am\", \"p;\")", "[&amp;]"),
+        ("CONCAT(\"&am\", \"p;\")", "[\\&amp;]"),
     ] {
         let mut desk = Desk::new("It took @ hours, $5.", Template::CanEdit);
         desk.calculates('@', formula);
