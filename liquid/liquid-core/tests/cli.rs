@@ -5,8 +5,8 @@ mod common;
 use common::*;
 use liquid_core::{
     ActionId, Actor, AgentProfileId, Allows, AreaId, BlockId, Cell, Created, Error, FieldKind,
-    Found, Grant, MarkdownFile, Mutation, Origin, PageId, Permission, Place, Repository, Request,
-    RowId, Target, Template,
+    Found, Grant, MAX_MOVED_ROWS, MarkdownFile, Mutation, Origin, PageId, Permission, Place,
+    ProposalId, Repository, Request, RowId, Target, Template,
 };
 use serde_json::{Value, json};
 
@@ -378,9 +378,9 @@ fn an_agent_proposes_a_move_and_learns_nothing_of_a_table_it_may_not_open() {
     let tickets = table_in_area(&mut w, &area, "Tickets");
     let requests = table_in_area(&mut w, &area, "Requests");
     let points = field(&mut w, &tickets, "Points", FieldKind::Number);
-    field(&mut w, &tickets, "Notes", FieldKind::Text);
-    field(&mut w, &tickets, "Internal", FieldKind::Text);
-    field(&mut w, &requests, "Weight", FieldKind::Number);
+    let notes = field(&mut w, &tickets, "Notes", FieldKind::Text);
+    let internal = field(&mut w, &tickets, "Internal", FieldKind::Text);
+    let weight = field(&mut w, &requests, "Weight", FieldKind::Number);
     let ids = Mutation::AddIdField {
         block: tickets.clone(),
         place: Place::Last,
@@ -393,7 +393,10 @@ fn an_agent_proposes_a_move_and_learns_nothing_of_a_table_it_may_not_open() {
     let title = title.title().unwrap().id.clone();
     let id = row(&mut w, &tickets);
     set_cell(&mut w, &tickets, &id, &title, Cell::Text("Exports".into()));
+    let text = |text: &str| Cell::Text(text.into());
     set_cell(&mut w, &tickets, &id, &points, Cell::Number(5.0));
+    set_cell(&mut w, &tickets, &id, &notes, text("Since June"));
+    set_cell(&mut w, &tickets, &id, &internal, text("Third time"));
     let own = w.row_page(&tickets, &id).unwrap();
     section(&mut w, &own, None, "Steps");
     let (epics, _) = table(&mut w, &page, "Epics");
@@ -416,17 +419,28 @@ fn an_agent_proposes_a_move_and_learns_nothing_of_a_table_it_may_not_open() {
     assert_eq!(
         planned["fields"],
         json!([
+            {"field": "Name", "goes": "field", "to": "Name"},
             {"field": "Points", "goes": "field", "to": "Weight"},
             {"field": "Notes", "goes": "page"},
             {"field": "Internal", "goes": "left_out"},
         ])
     );
     assert_eq!(planned["another_area"], json!(false));
+    let steps = w.history(None, 100).unwrap().len();
+    assert!(w.proposals().unwrap().is_empty());
+    assert_eq!(w.rows(&tickets, &all()).unwrap().count, 1);
+    assert_eq!(w.rows(&requests, &all()).unwrap().count, 0);
+    w.cli(actor.clone(), "row move", moving(true)).unwrap();
+    assert_eq!(w.history(None, 100).unwrap().len(), steps);
     let asked = w.cli(actor.clone(), "row move", moving(false)).unwrap().0;
-    assert!(asked["proposal"].is_string());
-    let proposal = w.proposals().unwrap().remove(0).id;
-    let moved = w.approve(&owner(), &Permission::Owner, &proposal);
+    let proposal = asked["proposal"].as_str().and_then(ProposalId::parse);
+    let moved = w.approve(&owner(), &Permission::Owner, &proposal.unwrap());
     let moved = moved.unwrap().action;
+    let there = w.rows(&requests, &all()).unwrap().rows;
+    assert_eq!(there[0].cell(&weight), Some(&Cell::Number(5.0)));
+    let read = w.cli(actor.clone(), "page read", json!({"page": "APP-1"}));
+    let read = read.unwrap().0["markdown"].to_string();
+    assert!(read.contains("Notes: Since June") && !read.contains("Third time"));
     for named in ["APP-1", id.as_str(), own.as_str()] {
         let read = w.cli(actor.clone(), "page read", json!({"page": named}));
         assert_eq!(read.unwrap().0["page"], own.to_string(), "{named}");
@@ -489,6 +503,69 @@ fn an_agent_proposes_a_move_and_learns_nothing_of_a_table_it_may_not_open() {
     w.revert(&owner(), &[moved]).unwrap();
     assert!(listed(&mut w).contains("Exports"));
     assert_eq!(found(&mut w), 1);
+    let back = w.rows(&tickets, &all()).unwrap().rows.remove(0);
+    let held = [&points, &notes, &internal].map(|field| back.cell(field).cloned());
+    let before = [Cell::Number(5.0), text("Since June"), text("Third time")];
+    assert_eq!(held, before.map(Some));
+}
+
+#[test]
+fn a_move_is_refused_in_its_dry_run_for_what_would_refuse_it() {
+    let (mut w, area, _) = private_page("Support");
+    let tickets = table_in_area(&mut w, &area, "Tickets");
+    let requests = table_in_area(&mut w, &area, "Requests");
+    let [low, _] = ["Low", "High"].map(|name| field(&mut w, &tickets, name, FieldKind::Text));
+    field(&mut w, &requests, "Weight", FieldKind::Number);
+    field(&mut w, &requests, "Why", FieldKind::Text);
+    let rows = [0, 1].map(|_| row(&mut w, &tickets).to_string());
+    let soon = Cell::Text("soon".into());
+    set_cell(
+        &mut w,
+        &tickets,
+        &RowId::parse(&rows[0]).unwrap(),
+        &low,
+        soon,
+    );
+    let convert = Mutation::SetFieldKind {
+        block: tickets,
+        field: low,
+        kind: FieldKind::Number,
+        several: false,
+    };
+    apply(&mut w, convert).unwrap();
+    let actor = scribe(&mut w, Template::CanEdit);
+    let mut say = |given: Value, dry: bool| {
+        let mut asked = json!({"row": rows, "to": "Requests", "dry-run": dry});
+        for (key, value) in given.as_object().unwrap() {
+            asked[key] = value.clone();
+        }
+        w.cli(actor.clone(), "row move", asked).map(|it| it.0)
+    };
+    let many: Vec<String> = (0..=MAX_MOVED_ROWS)
+        .map(|at| format!("{at:032x}"))
+        .collect();
+    let refused = [
+        (json!({"row": [rows[0], rows[0]]}), "named twice"),
+        (json!({"row": many}), "at most 1000 rows"),
+        (
+            json!({"map": ["Low=Weight"], "leave-out": ["Low"]}),
+            "two ways",
+        ),
+        (json!({"page": ["High"], "add": ["High"]}), "two ways"),
+        (json!({"map": ["High=Why", "Low=Why"]}), "go into Why"),
+        (json!({"map": ["High=Weight"]}), "does not fit"),
+    ];
+    for (given, told) in refused {
+        for dry in [true, false] {
+            let failure = say(given.clone(), dry).unwrap_err();
+            assert!(failure.error.contains(told), "{given} {}", failure.error);
+        }
+    }
+    let planned = say(json!({"map": ["Low=Weight"]}), true).unwrap();
+    assert_eq!(
+        planned["fields"][1],
+        json!({"field": "Low", "goes": "field", "to": "Weight", "rows_into_page": 1})
+    );
 }
 
 fn below(w: &mut Workspace, area: &AreaId, parent: &PageId, title: &str) -> PageId {

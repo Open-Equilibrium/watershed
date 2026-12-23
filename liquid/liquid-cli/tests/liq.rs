@@ -304,6 +304,22 @@ fn command_payloads_and_import_boundaries() -> std::io::Result<()> {
 }
 
 #[test]
+fn an_option_without_its_value_takes_no_other_option_for_one() {
+    let home = Home::new();
+    for (args, option) in [
+        ("row move --row R --to U --leave-out --dry-run", "leave-out"),
+        ("row move --row R --to --dry-run", "to"),
+        ("table rows T --search --limit 3", "search"),
+        ("history --limit --mine", "limit"),
+    ] {
+        let error = home.call(args, "", false);
+        assert_eq!(error["code"], "usage", "{args}");
+        let told = error["error"].as_str().unwrap();
+        assert!(told.contains(&format!("--{option}")), "{told}");
+    }
+}
+
+#[test]
 fn granted_mutations_are_attributed_reviewable_and_revocable() {
     let home = Home::new();
     let host = Host::open(&home.0, &home.0.join("replica")).unwrap();

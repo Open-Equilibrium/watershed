@@ -90,8 +90,15 @@ fn parse(words: &[String], thread: String) -> Result<(Request, Vec<&str>), Failu
         if command.switches.contains(&flag) {
             args[flag] = true.into();
         } else if command.valued.contains(&flag) {
+            let option = |word: &&String| {
+                let named = word.strip_prefix("--");
+                named.is_some_and(|name| {
+                    command.valued.contains(&name) || command.switches.contains(&name)
+                })
+            };
             let value = rest
                 .next()
+                .filter(|word| !option(word))
                 .ok_or_else(|| usage(&format!("--{flag} takes a value")))?;
             values.entry(flag).or_default().push(value);
         } else {

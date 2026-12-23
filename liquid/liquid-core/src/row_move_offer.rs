@@ -6,8 +6,8 @@ use crate::row_move::{self, carried, fits, leaves_nothing};
 use crate::store::Store;
 use crate::workspace::Workspace;
 use crate::{
-    BlockId, Cell, Document, Error, Field, FieldId, FieldKind, FieldMove, MAX_MOVED_ROWS, OptionId,
-    Permission, RowId, Worker,
+    BlockId, Cell, Document, Error, Field, FieldId, FieldKind, FieldMove, OptionId, Permission,
+    RowId, Worker,
 };
 
 type Matching = Vec<(FieldId, FieldMove)>;
@@ -180,6 +180,54 @@ impl<S: Store> Workspace<S> {
         Ok(held)
     }
 
+    fn title_left(
+        &mut self,
+        source: &Database,
+        target: &Database,
+        rows: &[crate::Row],
+    ) -> Result<(String, usize), Error> {
+        Ok(match source.title() {
+            Some(first) if !leaves_nothing(first.kind) => {
+                let held = self.held_values(first, rows)?;
+                match target.title().filter(|into| fits(first, into)) {
+                    Some(into) => {
+                        let landing = landing((first, &held), (into, &[]));
+                        (landing.left, landing.lost)
+                    }
+                    None => {
+                        let first = held.first().map(|(_, text)| text.clone());
+                        (first.unwrap_or_default(), held.len())
+                    }
+                }
+            }
+            _ => (String::new(), 0),
+        })
+    }
+
+    pub(crate) fn left_by_move(
+        &mut self,
+        (from, rows): (&BlockId, &[RowId]),
+        (source, target): (&Database, &Database),
+        fields: &[(FieldId, FieldMove)],
+    ) -> Result<(usize, Vec<usize>), Error> {
+        let shown = self.stored_rows(from, rows)?;
+        let mut left = Vec::new();
+        for (id, how) in fields {
+            let field = source.field(id)?;
+            let into = match how {
+                FieldMove::Into { field, options } => (target.field(field)?, &options[..]),
+                FieldMove::Add => (field, &[][..]),
+                FieldMove::Page | FieldMove::LeaveOut => {
+                    left.push(0);
+                    continue;
+                }
+            };
+            let held = self.held_values(field, &shown)?;
+            left.push(landing((field, &held), into).lost);
+        }
+        Ok((self.title_left(source, target, &shown)?.1, left))
+    }
+
     fn came_back(
         &mut self,
         from: &BlockId,
@@ -249,35 +297,13 @@ impl<S: Store> Workspace<S> {
         rows: &[RowId],
         to: &BlockId,
     ) -> Result<MoveOffer, Error> {
-        if rows.is_empty() || from == to {
-            return Err(Error::NoChange);
-        }
-        if rows.len() > MAX_MOVED_ROWS {
-            return Err(Error::TooMany);
-        }
-        row_move::each_once(rows)?;
-        self.stay_in_template(from, to)?;
+        self.check_move((from, rows), to)?;
         let matching = self.move_matching(from, rows, to)?;
         let source = self.database(from)?.ok_or(Error::NotFound)?;
         let target = self.database(to)?.ok_or(Error::NotFound)?;
         let shown = self.stored_rows(from, rows)?;
         let named = |database: &Database| database.title().map(|title| title.name.clone());
-        let (left, lost) = match source.title() {
-            Some(first) if !leaves_nothing(first.kind) => {
-                let held = self.held_values(first, &shown)?;
-                match target.title().filter(|into| fits(first, into)) {
-                    Some(into) => {
-                        let landing = landing((first, &held), (into, &[]));
-                        (landing.left, landing.lost)
-                    }
-                    None => {
-                        let first = held.first().map(|(_, text)| text.clone());
-                        (first.unwrap_or_default(), held.len())
-                    }
-                }
-            }
-            _ => (String::new(), 0),
-        };
+        let (left, lost) = self.title_left(&source, &target, &shown)?;
         let title = OfferedTitle {
             name: named(&source).unwrap_or_default(),
             shown: self.shown_title(&Permission::Owner, from, &rows[0])?,

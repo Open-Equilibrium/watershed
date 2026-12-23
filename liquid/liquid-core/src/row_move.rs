@@ -250,14 +250,6 @@ fn take_in(
     Ok(row)
 }
 
-pub(crate) fn each_once(rows: &[RowId]) -> Result<(), Error> {
-    let mut seen = HashSet::new();
-    match rows.iter().all(|row| seen.insert(row)) {
-        true => Ok(()),
-        false => Err(Error::NotFound),
-    }
-}
-
 pub(crate) struct Carried {
     pub(crate) taken: Option<Cell>,
     pub(crate) left: Option<Cell>,
@@ -383,6 +375,29 @@ pub(crate) fn linking(field: &Field, places: &[RowAt]) -> Option<Match> {
 
 pub(crate) fn leaves_nothing(kind: FieldKind) -> bool {
     matches!(kind, FieldKind::Id | FieldKind::Formula | FieldKind::Button)
+}
+
+pub(crate) fn check_matching(
+    source: &Database,
+    target: &Database,
+    fields: &[(FieldId, FieldMove)],
+) -> Result<(), Error> {
+    let (mut known, mut taken) = (HashSet::new(), HashSet::new());
+    let first = |database: &Database, field: &FieldId| {
+        database.title().is_some_and(|title| title.id == *field)
+    };
+    for (from, how) in fields {
+        let field = source.field(from)?;
+        if first(source, from) || leaves_nothing(field.kind) || !known.insert(from) {
+            return Err(Error::WrongKind);
+        }
+        if let FieldMove::Into { field: into, .. } = how
+            && (first(target, into) || !fits(field, target.field(into)?) || !taken.insert(into))
+        {
+            return Err(Error::WrongKind);
+        }
+    }
+    Ok(())
 }
 
 struct Over<'a> {
@@ -522,28 +537,14 @@ impl<S: Store> Workspace<S> {
     fn matched(
         &mut self,
         to: &BlockId,
-        (source, target): (&Database, &Database),
+        source: &Database,
         fields: &[(FieldId, FieldMove)],
     ) -> Result<Matching, Error> {
-        let mut taken = HashSet::new();
         let mut matched = Vec::new();
         for (from, how) in fields {
-            let field = source.field(from)?;
-            if source.title().is_some_and(|title| title.id == *from) || leaves_nothing(field.kind) {
-                return Err(Error::WrongKind);
-            }
-            if matched.iter().any(|(known, _)| known == from) {
-                return Err(Error::WrongKind);
-            }
             let how = match how {
-                FieldMove::Into { field: into, .. } => {
-                    let title = target.title().is_some_and(|title| title.id == *into);
-                    if title || !fits(field, target.field(into)?) || !taken.insert(into.clone()) {
-                        return Err(Error::WrongKind);
-                    }
-                    how.clone()
-                }
                 FieldMove::Add => {
+                    let field = source.field(from)?;
                     let added = self.add_like(to, field)?;
                     let known = field.options.iter().map(|option| option.id.clone());
                     let made = added.options.iter().map(|option| option.id.clone());
@@ -552,7 +553,7 @@ impl<S: Store> Workspace<S> {
                         options: known.zip(made).collect(),
                     }
                 }
-                FieldMove::Page | FieldMove::LeaveOut => how.clone(),
+                how => how.clone(),
             };
             matched.push((from.clone(), how));
         }
@@ -630,6 +631,24 @@ impl<S: Store> Workspace<S> {
         Ok(parts)
     }
 
+    pub(crate) fn check_move(
+        &mut self,
+        (from, rows): (&BlockId, &[RowId]),
+        to: &BlockId,
+    ) -> Result<(), Error> {
+        if rows.is_empty() || from == to {
+            return Err(Error::NoChange);
+        }
+        if rows.len() > MAX_MOVED_ROWS {
+            return Err(Error::TooMany);
+        }
+        let mut seen = HashSet::new();
+        if !rows.iter().all(|row| seen.insert(row)) {
+            return Err(Error::NotFound);
+        }
+        self.stay_in_template(from, to)
+    }
+
     pub(crate) fn write_move_rows(
         &mut self,
         (from, rows): (&BlockId, &[RowId]),
@@ -637,19 +656,13 @@ impl<S: Store> Workspace<S> {
         fields: &[(FieldId, FieldMove)],
         apart: bool,
     ) -> Result<Written, Error> {
-        if rows.is_empty() || from == to {
-            return Err(Error::NoChange);
-        }
-        if rows.len() > MAX_MOVED_ROWS {
-            return Err(Error::TooMany);
-        }
-        each_once(rows)?;
-        self.stay_in_template(from, to)?;
+        self.check_move((from, rows), to)?;
         let source = self.database(from)?.ok_or(Error::NotFound)?;
         let target = self.database(to)?.ok_or(Error::NotFound)?;
         let apart = apart && self.live_table_area(from)? != self.live_table_area(to)?;
         self.refuse_starting(from, rows, apart)?;
-        let fields = self.matched(to, (&source, &target), fields)?;
+        check_matching(&source, &target, fields)?;
+        let fields = self.matched(to, &source, fields)?;
         let target = self.database(to)?.ok_or(Error::NotFound)?;
         let mut written = table_changed(from, None);
         written.absorb(table_changed(to, None));
