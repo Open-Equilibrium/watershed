@@ -3350,3 +3350,22 @@ fn a_view_on_a_page_is_found_without_reading_the_pages_of_rows() {
     let (rows, _) = shown.workspace.cli(owner, "view rows", read).unwrap();
     assert_eq!(rows["count"], 0);
 }
+
+impl Shown {
+    fn live(&mut self) -> Vec<BlockId> {
+        let live = self.workspace.tables().unwrap();
+        live.into_iter().map(|table| table.id).collect()
+    }
+}
+
+#[test]
+fn a_new_table_is_undone_and_comes_back() {
+    let mut shown = view_over(2);
+    let owner = Actor::Person(PersonId::new("benni"));
+    let tables = shown.live();
+    apply_undo(&mut shown.workspace);
+    apply_undo(&mut shown.workspace);
+    assert_eq!(shown.live(), shown.tables[..1]);
+    shown.workspace.redo(&owner).unwrap();
+    assert_eq!(shown.live(), tables);
+}
