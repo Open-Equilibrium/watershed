@@ -1,8 +1,8 @@
 use meta_harness_core::{
     AgentEvent, Attached, Automation, ChatItem, ChecksState, Context, DiffFile, DiffSource,
-    FileAsset, FilePatch, GitStatus, Group, GuideRun, GuideStop, HostResources, ItemDetail,
-    ItemKind, ItemStatus, Lineage, LineageRow, LocalServer, ModelChoice, OptionValue, Pace,
-    PendingRequest, Placement, ProjectScript, Provider, PullRequestCheck, PullRequestDetail,
+    EarlierItems, FileAsset, FilePatch, GitStatus, Group, GuideRun, GuideStop, HostResources,
+    ItemDetail, ItemKind, ItemStatus, Lineage, LineageRow, LocalServer, ModelChoice, OptionValue,
+    Pace, PendingRequest, Placement, ProjectScript, Provider, PullRequestCheck, PullRequestDetail,
     PullRequestFile, PullRequestState, PullRequestSummary, Question, QueuedMessage, QueuedSource,
     Relation, Repository, Request, ReviewGuideState, ReviewThread, RunStatus, ScheduleKind,
     Signals, Snapshot, Statistics, StepStatus, SubagentAsk, SubagentRow, SubagentState,
@@ -37,9 +37,9 @@ use crate::api::session::{
     BridgeThreadSignals, BridgeThreadState, BridgeThreadSummary, BridgeThreadUndo,
 };
 use crate::api::thread::{
-    BridgeContext, BridgeModelUsage, BridgeQueuedMessage, BridgeQueuedSource, BridgeSnapshot,
-    BridgeStatistics, BridgeToolCalls, BridgeTranscriptItem, BridgeTurn, BridgeTurnStatistics,
-    BridgeTurnStatus,
+    BridgeContext, BridgeEarlierItems, BridgeModelUsage, BridgeQueuedMessage, BridgeQueuedSource,
+    BridgeSnapshot, BridgeStatistics, BridgeToolCalls, BridgeTranscriptItem, BridgeTurn,
+    BridgeTurnStatistics, BridgeTurnStatus,
 };
 use crate::mirror::Mirror;
 
@@ -439,6 +439,15 @@ pub(crate) fn snapshot(snapshot: Snapshot) -> BridgeSnapshot {
         tools: snapshot.tools.mirror(),
         instructions: snapshot.instructions.mirror(),
         activity: snapshot.activity.mirror(),
+        earlier: snapshot.earlier,
+    }
+}
+
+pub(crate) fn earlier_items(page: EarlierItems) -> BridgeEarlierItems {
+    BridgeEarlierItems {
+        transcript: page.items.into_iter().map(transcript_item).collect(),
+        earlier: page.cursor,
+        sequence: int(page.sequence),
     }
 }
 
