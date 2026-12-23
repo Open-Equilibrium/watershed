@@ -35,7 +35,16 @@ Typing in a file, on 2026-12-22, one run each, profile build, load average 12 to
 
 Taking the text took a median 67.8 ms before and 1.5 ms after at 50,000 lines.
 
-Typing in the app, on 2026-12-22 at `1f8b5f172`, one run of 300 keystrokes, profile build, display off, load average about 15: a keystroke's frame was built after a median 2.1 ms, p99 18.2 ms and max 19.6 ms; frames waited a median 0.21 ms after their vsync, p95 0.65 ms; rasterizing took a median 0.41 ms, p99 0.62 ms and max 1.3 ms over 849 frames.
+Typing in the app, on 2026-12-23, runs of 300 keystrokes in one session, profile build, load average 13 to 20, two at `4265f761b` alternating with two on `main` at `3626cb718`; key to built frame and raster, in ms:
+
+| Commit | Median | p99 | Max | Raster median / p99 |
+| --- | --- | --- | --- | --- |
+| `4265f761b` | 16.8 / 16.8 | 17.7 / 18.3 | 18.1 / 19.4 | 0.32 / 0.51 and 0.35 / 0.64 |
+| `3626cb718` | 16.9 / 16.8 | 17.6 / 17.7 | 17.7 / 18.1 | 0.27 / 0.46 and 0.30 / 0.67 |
+
+The median of 2.1 ms below was measured with the display off, so compare it with neither. That the display explains the difference is likely but not tested; p99 and maximum agree.
+
+Typing in the app, on 2026-12-22 at `1f8b5f172`, **display off**, one run of 300 keystrokes, profile build, load average about 15: a keystroke's frame was built after a median 2.1 ms, p99 18.2 ms and max 19.6 ms; frames waited a median 0.21 ms after their vsync, p95 0.65 ms; rasterizing took a median 0.41 ms, p99 0.62 ms and max 1.3 ms over 849 frames.
 
 Before the workload used Sections and held off App Nap, on 2026-11-23 at `0d373b92`, one run of 300 keystrokes, profile build (Flutter 3.47.9): a keystroke's frame was built after a median 17.1 ms, p99 33.5 ms and max 33.8 ms, which includes waiting for the next 60 Hz vsync, so the text showed in the next or the second frame; rasterizing a frame took a median 0.27 ms, p99 0.81 ms and max 4.6 ms over 1,076 frames.
 
