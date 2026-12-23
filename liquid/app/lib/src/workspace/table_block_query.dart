@@ -239,6 +239,9 @@ extension _TableBlockQuery on _TableBlockState {
       return '${field.name}, ${sortDirection(field, sort).toLowerCase()}';
     }
 
+    Widget room(bool set, Widget control) =>
+        Flexible(flex: set ? 2 : 1, child: control);
+
     final filterable = [
       for (final field in database.fields)
         if (field.kind != .button && field.kind != .agent) field,
@@ -252,16 +255,23 @@ extension _TableBlockQuery on _TableBlockState {
             Expanded(
               child: Row(
                 children: [
-                  Flexible(child: _groupControl(database)),
+                  room(
+                    _tab.layout == .calendar || _groupOf(database) != null,
+                    _groupControl(database),
+                  ),
                   if (_tab.layout != .calendar)
                     if (_groupOf(database) case final group?) ...[
                       const SizedBox(width: WsMetrics.space2),
-                      Flexible(child: _subGroupControl(database, group)),
+                      room(
+                        _subGroupOf(database) != null,
+                        _subGroupControl(database, group),
+                      ),
                     ],
                   const SizedBox(width: WsMetrics.space2),
                   if (_tab.layout != .calendar)
-                    Flexible(
-                      child: QueryAnchor(
+                    room(
+                      sorts.isNotEmpty,
+                      QueryAnchor(
                         anchor: (toggle, _) => SetupControl(
                           key: const Key('table sort'),
                           icon: LucideIcons.arrowDownUp,
@@ -282,8 +292,9 @@ extension _TableBlockQuery on _TableBlockState {
                       ),
                     ),
                   const SizedBox(width: WsMetrics.space2),
-                  Flexible(
-                    child: QueryAnchor(
+                  room(
+                    filters.isNotEmpty,
+                    QueryAnchor(
                       anchor: (toggle, _) => SetupControl(
                         key: const Key('table filter'),
                         icon: LucideIcons.filter,
