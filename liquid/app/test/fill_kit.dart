@@ -68,6 +68,7 @@ BridgeAiMark markOf(
   String field = 'category',
   int at = 0,
   String? computer,
+  bool here = false,
   List<(String, int)> chances = const [('food', 71), ('home', 29)],
 }) => BridgeAiMark(
   id: 'mark $field $at',
@@ -76,6 +77,7 @@ BridgeAiMark markOf(
   automation: 'a1',
   state: state,
   computer: computer,
+  here: here,
   chances: [
     for (final (option, percent) in chances)
       BridgeChance(option: option, checked: false, percent: percent),

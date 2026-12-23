@@ -6,6 +6,7 @@ import '../rust/api/database.dart';
 import '../theme/light_seam.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'local_model.dart' show thisComputer;
 import 'table_cells.dart';
 import 'workspace_state.dart';
 
@@ -24,12 +25,18 @@ bool isOpen(BridgeRow row, String field) => switch (markOn(row, field)?.state) {
   _ => false,
 };
 
-String openText(BridgeAiMark mark) =>
-    mark.state == .waits ? 'Waits for ${computerNamed(mark.computer)}' : 'Not sure';
+String openText(BridgeAiMark mark) => mark.state != .waits
+    ? 'Not sure'
+    : mark.here
+    ? 'Waits for AI'
+    : 'Waits for ${computerNamed(mark.computer)}';
 
 String markText(BridgeAiMark mark) => switch (mark.state) {
   .filled => 'by AI, ${dayAndClock(.fromMillisecondsSinceEpoch(mark.at))}',
   .unsure => 'AI was not sure enough',
+  .waits when mark.here =>
+    '${capitalized(thisComputer)} fills this in when its turn comes. You can '
+        'also choose now.',
   .waits =>
     '${capitalized(computerNamed(mark.computer))} fills this in once Liquid is open there. You can also '
         'choose now.',

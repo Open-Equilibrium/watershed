@@ -87,6 +87,7 @@ void main() {
       _row('r2', option: 'food'),
       _row('r3', mark: markOf(.unsure)),
       _row('r4', mark: markOf(.waits, computer: 'Office Mac')),
+      _row('r5', mark: markOf(.waits, computer: 'Office Mac', here: true)),
     ]);
     expect(_seam(tester, 'r1')!.change, (id: 'mark category 7', at: 7));
     expect(_in(_cellOf('r1'), find.byTooltip(filledByAi)), findsOneWidget);
@@ -96,6 +97,12 @@ void main() {
       _in(_cellOf('r4'), find.text('Waits for Office Mac')),
       findsOneWidget,
     );
+    expect(_in(_cellOf('r5'), find.text('Waits for AI')), findsOneWidget);
+    await tap(tester, _cellOf('r5'));
+    await tap(tester, _cellOf('r5'));
+    expect(find.textContaining('fills this in when its turn'), findsOneWidget);
+    await key(tester, .escape);
+
     expect(find.textContaining('waits for Office'), findsNothing);
     expect(kit.fake.waitingAsked, 0, reason: 'no step fills in this Table');
     kit.fake
@@ -340,9 +347,10 @@ void main() {
                   for (final mark in [
                     markOf(.filled),
                     markOf(.waits, computer: 'The computer in the office'),
+                    markOf(.waits, here: true),
                   ])
                     SizedBox(
-                      height: 260,
+                      height: 180,
                       child: SelectPicker(
                         field: category,
                         text: text,
