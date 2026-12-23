@@ -275,6 +275,20 @@ void main() {
     expect(any.value!.options, ['customer', 'safari']);
     expect(cellOf('t3', 'name'), findsNothing);
     expectOne(find.text('Labels contains any of Customer, Safari'));
+    for (final option in ['customer', 'safari']) {
+      await kit.workspace.apply(
+        mutation(
+          .removeOption,
+          block: view().block,
+          field: 'labels',
+          option: option,
+        ),
+      );
+    }
+    await tester.pumpAndSettle();
+    expectOne(
+      find.text('Labels contains any of a removed option, a removed option'),
+    );
   });
 
   testWidgets('a field starts to hold several values without a question', (
