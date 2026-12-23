@@ -189,7 +189,9 @@ pub use source_file::{
 pub use source_repository::Repository;
 pub use source_tab::{SourceFilter, SourceList, SourceTab, SourceTabSetup};
 pub use start::{AssignedRow, Order, Start, StartState};
-pub use store::{Commit, MemoryStore, Store, Write};
+pub use store::{
+    Commit, KeptKind, MAX_ARMED, MAX_KEPT_ROWS, MemoryStore, Store, Write, check_kept,
+};
 pub use tab::{Layout, MAX_TABS, Tab, TabSetup};
 pub use template::{Copied, CopiedPart};
 pub use total::{FieldTotal, Total};

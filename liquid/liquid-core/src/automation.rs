@@ -275,6 +275,26 @@ fn token_at(text: &str, at: usize) -> Option<&str> {
     (text.get(at + 33..at + 34) == Some("}") && FieldId::parse(id).is_some()).then_some(id)
 }
 
+pub(crate) fn fill(text: &str, value: impl Fn(&str) -> String) -> String {
+    let mut filled = String::new();
+    let mut rest = text;
+    while let Some(at) = rest.find('{') {
+        filled.push_str(&rest[..at]);
+        match token_at(rest, at) {
+            Some(token) => {
+                filled.push_str(&value(token));
+                rest = &rest[at + 34..];
+            }
+            None => {
+                filled.push('{');
+                rest = &rest[at + 1..];
+            }
+        }
+    }
+    filled.push_str(rest);
+    filled
+}
+
 pub(crate) fn tokens(message: &str) -> impl Iterator<Item = &str> {
     message
         .match_indices('{')
@@ -519,11 +539,13 @@ impl<S: Store> Workspace<S> {
             assign.field = match crate::assign::agent_field(&database) {
                 Some(field) => Some(field),
                 None => {
+                    let names = database.fields.iter().map(|field| field.name.as_str());
+                    let name = crate::assign::agent_name(names);
                     let doc = self.table_doc(table)?;
                     let kind = FieldKind::Agent;
                     written.touched.push(Document::Table(table.clone()));
                     written.changed.push(Changed::Table(table.clone()));
-                    Some(database::add_field(doc, table, Place::Last, "Agent", kind)?)
+                    Some(database::add_field(doc, table, Place::Last, &name, kind)?)
                 }
             };
         }
@@ -566,10 +588,14 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Written, Error> {
         self.check(setup)?;
         let mut written = written();
+        let off = !self.automation(automation)?.on && setup.assigns().is_none();
         let setup = encode(&self.with_agent_field(setup, &mut written)?)?;
         let doc = self.doc(&Document::Workspace)?;
         let entry = entry(doc, automation)?;
         doc.put(&entry, SETUP, setup)?;
+        if off {
+            doc.put(&entry, ON, false)?;
+        }
         if doc.get(&entry, ATTENTION)?.is_some() {
             doc.delete(&entry, ATTENTION)?;
         }
@@ -1126,9 +1152,10 @@ impl<S: Store> Workspace<S> {
                     let Some(Assigned { grant, worker }) = assigned else {
                         continue;
                     };
-                    let field = assign.field.as_ref().ok_or(Error::NotFound)?;
+                    let database = self.database(&table)?.ok_or(Error::NotFound)?;
+                    let field = crate::assign::agent_field(&database).ok_or(Error::NotFound)?;
                     let (doc, index) = self.database_index(&table)?;
-                    database::set_worker(doc, index, &table, row, field, worker)?;
+                    database::set_worker(doc, index, &table, row, &field, worker)?;
                     touched.push(Document::Table(table.clone()));
                     changed.push(Changed::Table(table.clone()));
                     if let (Some(profile), Some(access)) = (grant, assign.access()) {
@@ -1219,23 +1246,9 @@ impl<S: Store> Workspace<S> {
                 false => field_text(field, &shown),
             };
         }
-        let mut text = String::new();
-        let mut rest = message;
-        while let Some(at) = rest.find('{') {
-            text.push_str(&rest[..at]);
-            match token_at(rest, at) {
-                Some(token) => {
-                    text.push_str(values.get(token).map_or("", String::as_str));
-                    rest = &rest[at + 34..];
-                }
-                None => {
-                    text.push('{');
-                    rest = &rest[at + 1..];
-                }
-            }
-        }
-        text.push_str(rest);
-        Ok(text)
+        Ok(fill(message, |id| {
+            values.get(id).cloned().unwrap_or_default()
+        }))
     }
 }
 

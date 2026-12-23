@@ -110,7 +110,7 @@ impl Shop {
             role,
             start: String::new(),
         };
-        shop.switch_on().unwrap();
+        shop.switch(true).unwrap();
         assert!(shop.on() && shop.armed());
         let owner = crate::Actor::Person(PersonId::new("benni"));
         let ran = shop.w.press(&owner, &shop.table, &shop.row, &button);
@@ -121,9 +121,8 @@ impl Shop {
         shop
     }
 
-    fn switch_on(&mut self) -> Result<crate::Applied, Error> {
+    fn switch(&mut self, on: bool) -> Result<crate::Applied, Error> {
         let automation = self.automation.clone();
-        let on = true;
         apply(&mut self.w, Mutation::SetAutomationOn { automation, on })
     }
 
@@ -132,7 +131,12 @@ impl Shop {
     }
 
     fn armed(&mut self) -> bool {
-        let armed = self.w.store.inner.remembered_under("armed ").unwrap();
+        let armed = self
+            .w
+            .store
+            .inner
+            .kept_under(crate::KeptKind::Armed, "")
+            .unwrap();
         armed.len() == 1
     }
 
@@ -203,29 +207,23 @@ fn steps_that_could_not_be_read_once_run_with_the_next_try() {
 #[test]
 fn switching_on_is_saved_and_armed_whole_or_not_at_all() {
     let mut shop = Shop::sending();
-    let mut whole = false;
-    for writes in 0..9 {
-        if !shop.on() {
-            shop.switch_on().unwrap();
-        }
-        for on in [false, true] {
-            let automation = shop.automation.clone();
-            let switch = Mutation::SetAutomationOn { automation, on };
-            let before = shop.armed();
+    for on in [false, true] {
+        let whole = (0..9).any(|writes| {
+            if shop.on() == on {
+                shop.switch(!on).unwrap();
+            }
+            assert_eq!((shop.on(), shop.armed()), (!on, !on));
             let mut saved = false;
-            whole = shop.cut_short(writes, |shop| {
-                saved = apply(&mut shop.w, switch).is_ok();
+            let whole = shop.cut_short(writes, |shop| {
+                saved = shop.switch(on).is_ok();
                 saved
             });
-            let expected = if saved { on } else { before };
             let now = (shop.on(), shop.armed());
-            assert_eq!(now, (expected, expected), "after {writes} writes");
-        }
-        if whole {
-            break;
-        }
+            assert_eq!(now, (saved == on, saved == on), "after {writes} writes");
+            whole
+        });
+        assert!(whole, "switched to {on}");
     }
-    assert!(whole);
 }
 
 #[test]
