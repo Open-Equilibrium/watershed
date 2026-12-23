@@ -68,7 +68,17 @@ pub(crate) fn agents(home: &Path) -> Vec<AcpAgent> {
     }]
 }
 
+pub(crate) fn without_own_providers(t3_home: &Path) {
+    let settings = t3_home.join("userdata/settings.json");
+    if settings.exists() {
+        return;
+    }
+    std::fs::create_dir_all(settings.parent().unwrap()).unwrap();
+    std::fs::write(settings, include_str!("../fixtures/t3_settings.json")).unwrap();
+}
+
 pub(crate) fn service_config(home: &Path) -> ServiceConfig {
+    without_own_providers(&home.join("t3"));
     ServiceConfig {
         home: home.to_owned(),
         t3: t3(),

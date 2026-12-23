@@ -161,6 +161,10 @@ impl<S: Store> Workspace<S> {
             .filter(|grant| self::key(&grant.host, &grant.thread) == key))
     }
 
+    pub(crate) fn granted(&mut self, host: &str, thread: &str) -> Result<bool, Error> {
+        Ok(self.live_agent_grant(&key(host, thread))?.is_some())
+    }
+
     pub(crate) fn live_agent_grant(&mut self, key: &str) -> Result<Option<AgentGrant>, Error> {
         let now = now_ms();
         Ok(self.agent_grant(key)?.filter(|grant| {

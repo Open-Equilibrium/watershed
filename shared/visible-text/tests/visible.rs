@@ -1,4 +1,4 @@
-use crate::visible::{from_visible, visible, visible_lines, visible_name};
+use visible_text::{from_visible, visible, visible_lines, visible_name};
 
 #[test]
 fn keeps_windows_line_ends_and_writes_out_other_carriage_returns() {
