@@ -111,6 +111,7 @@ struct Flaky {
     actions_read: usize,
     actions_found: Vec<ActionId>,
     chunk_reads: usize,
+    kept_asked: Vec<String>,
     texts_read: usize,
     crowd: Option<(usize, BlockId)>,
 }
@@ -299,6 +300,9 @@ impl Store for Flaky {
         kind: crate::KeptKind,
         prefix: &str,
     ) -> Result<Vec<(String, String)>, Error> {
+        if kind == crate::KeptKind::Run {
+            self.kept_asked.push(prefix.to_owned());
+        }
         if self.device_failing {
             return Err(Error::Storage("disk full".into()));
         }

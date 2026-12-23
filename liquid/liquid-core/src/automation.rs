@@ -33,7 +33,7 @@ pub(crate) const AUTOMATIONS: &str = "automations";
 pub(crate) const SETUP: &str = "setup";
 pub(crate) const ON: &str = "on";
 const ATTENTION: &str = "attention";
-const LAST: &str = "last";
+pub(crate) const LAST: &str = "last";
 pub(crate) const ROLE: &str = "role";
 pub(crate) const CAME_WITH: &str = "came_with";
 const SWITCHED: &str = "switched";
@@ -1157,9 +1157,8 @@ impl<S: Store> Workspace<S> {
         let mut ran = Vec::new();
         let person = starts_automations(actor);
         let missed = match person {
-            true => self.go_on(fired, &mut ran).map(|()| false),
-            false if fired.is_empty() => Ok(false),
-            false => self.anything_waits(),
+            true => self.go_on(fired, &mut ran),
+            false => self.fired_runs(fired).map(|runs| !runs.is_empty()),
         };
         if missed.unwrap_or(true) {
             changed.push(Changed::Asks);

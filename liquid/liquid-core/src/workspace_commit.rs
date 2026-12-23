@@ -101,6 +101,21 @@ pub(crate) fn trigger(
     }
 }
 
+fn runs_reached(mutation: &Mutation) -> Vec<String> {
+    match mutation {
+        Mutation::RemoveRow { block, row } => vec![format!("{block} {row} ")],
+        Mutation::RemoveRows { block, rows } => {
+            let rows = rows.iter();
+            rows.map(|row| format!("{block} {row} ")).collect()
+        }
+        Mutation::SetFieldKind { block, .. }
+        | Mutation::SetFieldSeveral { block, .. }
+        | Mutation::RemoveField { block, .. }
+        | Mutation::RemoveOption { block, .. } => vec![format!("{block} ")],
+        _ => Vec::new(),
+    }
+}
+
 fn is_oversized(document: &Document, loaded: &Loaded, cap: usize) -> bool {
     matches!(document, Document::Page(_)) && loaded.bytes > cap
 }
@@ -174,6 +189,7 @@ impl<S: Store> Workspace<S> {
         let arming = self.arming(&actor, approver.as_ref(), &mutation)?;
         let id = ActionId::new()?;
         let leaving = self.leaving(&mutation);
+        let reached = runs_reached(&mutation);
         let mut written = match self.write(&mutation, by_person) {
             Ok(written) => written,
             Err(error) => {
@@ -254,7 +270,7 @@ impl<S: Store> Workspace<S> {
         }
         self.record(action, &written.touched, Vec::new(), index)?;
         let ran = self.run_fired(&actor, &fired, &id, &mut written.changed);
-        self.tell_woken(&mut written.changed);
+        self.tell_woken(&reached, &written.touched, &mut written.changed);
         Ok(Applied {
             action: id,
             created: written.created,

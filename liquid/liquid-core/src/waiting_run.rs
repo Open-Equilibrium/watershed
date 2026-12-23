@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -284,28 +284,59 @@ impl<S: Store> Workspace<S> {
             .collect())
     }
 
-    pub(crate) fn tell_woken(&mut self, changed: &mut Vec<Changed>) {
-        if !changed.contains(&Changed::Asks) && self.wakes_runs(changed).unwrap_or(true) {
+    pub(crate) fn tell_woken(
+        &mut self,
+        reached: &[String],
+        touched: &[Document],
+        changed: &mut Vec<Changed>,
+    ) {
+        if !changed.contains(&Changed::Asks)
+            && self.wakes_runs(reached, touched, changed).unwrap_or(true)
+        {
             changed.push(Changed::Asks);
         }
     }
 
-    fn wakes_runs(&mut self, changed: &[Changed]) -> Result<bool, Error> {
+    fn wakes_runs(
+        &mut self,
+        reached: &[String],
+        touched: &[Document],
+        changed: &[Changed],
+    ) -> Result<bool, Error> {
+        for prefix in reached {
+            if !self.store.kept_under(KeptKind::Run, prefix)?.is_empty() {
+                return Ok(true);
+            }
+        }
+        if !touched.contains(&Document::Workspace) {
+            return Ok(false);
+        }
         let kept = self.store.kept_under(KeptKind::Run, "")?;
         if !kept.is_empty() && changed.contains(&Changed::Automations) {
             return Ok(true);
         }
-        for (table, row, _) in kept.iter().filter_map(|(key, _)| place_of(key)) {
-            let found = known(self.table_index(&table))?;
-            if found.is_none_or(|(_, index)| index.cells(&row).is_none()) {
+        let tables = kept.iter().filter_map(|(key, _)| key.split(' ').next());
+        for table in tables.collect::<BTreeSet<_>>() {
+            if known(self.table_doc(&BlockId::stored(table)))?.is_none() {
                 return Ok(true);
             }
         }
         Ok(false)
     }
 
-    pub(crate) fn anything_waits(&mut self) -> Result<bool, Error> {
-        Ok(!self.store.kept_under(KeptKind::Run, "")?.is_empty())
+    pub(crate) fn anything_waits(&mut self, touched: &[Document]) -> Result<bool, Error> {
+        if touched.contains(&Document::Workspace) {
+            return Ok(!self.store.kept_under(KeptKind::Run, "")?.is_empty());
+        }
+        for document in touched {
+            if let Document::Table(table) = document {
+                let prefix = format!("{table} ");
+                if !self.store.kept_under(KeptKind::Run, &prefix)?.is_empty() {
+                    return Ok(true);
+                }
+            }
+        }
+        Ok(false)
     }
 
     pub(crate) fn run_on(
@@ -549,18 +580,25 @@ impl<S: Store> Workspace<S> {
             self.pending.extend(starts);
             changed.push(Changed::Starts);
         }
-        for run in self.waiting_runs("")? {
-            if !runs.contains(&&run.first) {
-                continue;
-            }
-            self.pending.push(run.removal());
-            if self.clear_waits(&run.automation, run.place(), None)? {
-                touched.push(Document::Table(run.table.clone()));
-                changed.push(Changed::Table(run.table));
-            }
+        let mut ended = self.waiting_runs("")?;
+        ended.retain(|run| runs.contains(&&run.first));
+        if !ended.is_empty() {
             changed.push(Changed::Asks);
         }
-        changed.dedup();
+        let gone: HashSet<&str> = ended.iter().map(|run| run.id.as_str()).collect();
+        for run in &ended {
+            self.pending.push(run.removal());
+            let fields = self.drop_waits(&run.automation, run.place(), None)?;
+            if fields.is_empty() {
+                continue;
+            }
+            self.mark_others((&run.automation, &gone), run.place(), &fields)?;
+            let table = Changed::Table(run.table.clone());
+            if !changed.contains(&table) {
+                touched.push(Document::Table(run.table.clone()));
+                changed.push(table);
+            }
+        }
         Ok(changed)
     }
 
@@ -570,6 +608,19 @@ impl<S: Store> Workspace<S> {
         (table, row): (&BlockId, &RowId),
         only: Option<&[FieldId]>,
     ) -> Result<bool, Error> {
+        let fields = self.drop_waits(automation, (table, row), only)?;
+        if !fields.is_empty() {
+            self.mark_others((automation, &HashSet::new()), (table, row), &fields)?;
+        }
+        Ok(!fields.is_empty())
+    }
+
+    fn drop_waits(
+        &mut self,
+        automation: &AutomationId,
+        (table, row): (&BlockId, &RowId),
+        only: Option<&[FieldId]>,
+    ) -> Result<Vec<FieldId>, Error> {
         let own = self.known_replica()?;
         let found = known(self.table_index(table))?;
         let marks = found.and_then(|(_, index)| index.marks(row));
@@ -584,20 +635,17 @@ impl<S: Store> Workspace<S> {
             let (doc, index) = self.database_index(table)?;
             crate::database::clear_mark(doc, index, table, row, field)?;
         }
-        if !fields.is_empty() {
-            self.mark_others(automation, (table, row), &fields)?;
-        }
-        Ok(!fields.is_empty())
+        Ok(fields)
     }
 
     fn mark_others(
         &mut self,
-        ended: &AutomationId,
+        (ended, gone): (&AutomationId, &HashSet<&str>),
         (table, row): (&BlockId, &RowId),
         cleared: &[FieldId],
     ) -> Result<(), Error> {
         for run in self.waiting_runs(&format!("{table} {row} "))? {
-            if run.automation == *ended || !run.needs.is_empty() {
+            if run.automation == *ended || gone.contains(run.id.as_str()) || !run.needs.is_empty() {
                 continue;
             }
             let approved = self.approved(&run.automation)?;

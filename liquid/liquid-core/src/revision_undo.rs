@@ -379,7 +379,7 @@ impl<S: Store> Workspace<S> {
         touched.dedup();
         let id = action.id.clone();
         self.record(action, &touched, Vec::new(), index)?;
-        if self.anything_waits().unwrap_or(true) {
+        if self.anything_waits(&touched).unwrap_or(true) {
             changed.push(crate::Changed::Asks);
         }
         Ok(Applied {

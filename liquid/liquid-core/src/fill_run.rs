@@ -248,42 +248,51 @@ impl<S: Store> Workspace<S> {
         Ok(ran)
     }
 
-    pub(crate) fn go_on(
+    pub(crate) fn fired_runs(
         &mut self,
         fired: &[(Trigger, RowId)],
-        ran: &mut Vec<Ran>,
-    ) -> Result<(), Error> {
+    ) -> Result<Vec<WaitingRun>, Error> {
         let mut rows: HashMap<&BlockId, HashSet<&RowId>> = HashMap::new();
         for (trigger, row) in fired {
             if matches!(trigger, Trigger::FieldChanged(..)) {
                 rows.entry(trigger.table()).or_default().insert(row);
             }
         }
+        let mut found = Vec::new();
         for (table, rows) in rows {
             let prefix = match rows.iter().next() {
                 Some(row) if rows.len() == 1 => format!("{table} {row} "),
                 _ => format!("{table} "),
             };
-            for known in self.waiting_runs(&prefix)? {
-                if !rows.contains(&known.row) {
-                    continue;
-                }
-                let now = self.run_on(&known.automation, known.place())?;
-                let Some(mut run) = now else {
-                    continue;
-                };
-                if run.tries_again() {
-                    self.store.migrate(&[run.write()?])?;
-                }
-                let approved = self.approved(&run.automation)?;
-                if matches!(self.stage(&run, approved.as_ref())?, Stage::GoesOn)
-                    && let Asking::Ran(more) = self.take_up(&run)?
-                {
-                    ran.push(*more);
-                }
+            let known = self.waiting_runs(&prefix)?.into_iter();
+            found.extend(known.filter(|run| rows.contains(&run.row)));
+        }
+        Ok(found)
+    }
+
+    pub(crate) fn go_on(
+        &mut self,
+        fired: &[(Trigger, RowId)],
+        ran: &mut Vec<Ran>,
+    ) -> Result<bool, Error> {
+        let runs = self.fired_runs(fired)?;
+        let reached = !runs.is_empty();
+        for known in runs {
+            let now = self.run_on(&known.automation, known.place())?;
+            let Some(mut run) = now else {
+                continue;
+            };
+            if run.tries_again() {
+                self.store.migrate(&[run.write()?])?;
+            }
+            let approved = self.approved(&run.automation)?;
+            if matches!(self.stage(&run, approved.as_ref())?, Stage::GoesOn)
+                && let Asking::Ran(more) = self.take_up(&run)?
+            {
+                ran.push(*more);
             }
         }
-        Ok(())
+        Ok(reached)
     }
 
     fn way(&mut self, automation: &Automation, row: &RowId) -> Result<Way, Error> {
