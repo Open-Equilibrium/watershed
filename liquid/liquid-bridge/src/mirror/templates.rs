@@ -32,7 +32,7 @@ mirrors! {
     }
     (choice: TemplateChoice) -> BridgeTemplateChoice {
         id: choice.part.mirror(),
-        name, icon, app, rows, own, elsewhere, under,
+        name, icon, app, rows, own, always, elsewhere, under,
     }
     (choices: TemplateChoices) -> BridgeTemplateChoices { pages, parts }
     (automation: (String, Option<Stays>)) -> BridgeTemplateAutomation {

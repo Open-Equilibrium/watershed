@@ -65,6 +65,7 @@ pub struct BridgeTemplateChoice {
     pub app: bool,
     pub rows: i64,
     pub own: bool,
+    pub always: bool,
     pub elsewhere: i64,
     pub under: Option<String>,
 }
@@ -115,10 +116,12 @@ impl LiquidWorkspace {
 
     pub fn template_automations(
         &self,
+        page: String,
         copied: BridgeCopied,
     ) -> Result<Vec<BridgeTemplateAutomation>, String> {
+        let page = given(&page, "page")?;
         let copied = copied.to_core()?;
-        self.ask(|workspace| workspace.template_automations(&copied))
+        self.ask(|workspace| workspace.template_automations(&page, &copied))
             .map(Mirror::mirror)
     }
 }

@@ -1,4 +1,5 @@
-use super::space::{Space, all_of, mutation, query};
+use super::space::{Space, all_of, mutation, query, written};
+use crate::api::database::BridgeCellKind;
 use crate::api::templates::{BridgeCopied, BridgeCopiedPart, BridgeMissing};
 use crate::api::workspace::BridgeResourceKind;
 
@@ -35,7 +36,11 @@ fn a_template_of_liquid_shows_what_it_brings_and_says_what_came_along() {
         [BridgeMissing::Project, BridgeMissing::Access]
     );
     space.make(mutation!(LeaveAutomationsOff, page = &page));
-    assert_eq!(automations().pop().unwrap().came_with, None);
+    let left = automations().pop().unwrap();
+    assert_eq!(
+        (left.id, left.came_with, left.on),
+        (brought.id, None, false)
+    );
 
     let heard = changes.lock().unwrap().len();
     space.make(mutation!(
@@ -51,6 +56,11 @@ fn a_template_of_liquid_shows_what_it_brings_and_says_what_came_along() {
 fn saving_a_page_as_a_template_copies_what_was_chosen() {
     let space = Space::new("saving a template");
     let table = space.table("Expenses");
+    let database = space.find(query!(Database, block = &table)).database;
+    let title = database.unwrap().fields.remove(0).id;
+    let row = space.row(&table);
+    let lunch = written(BridgeCellKind::Text, "A distinctive lunch");
+    space.fill(&table, &row, &title, lunch.clone());
     space.make(mutation!(
         AddTableView,
         page = &space.page,
@@ -59,36 +69,35 @@ fn saving_a_page_as_a_template_copies_what_was_chosen() {
     ));
     let choices = space.template_choices(space.page.clone()).unwrap();
     let choice = choices.parts.iter().find(|part| part.id == table);
-    assert!(choice.unwrap().own);
-    let copied = BridgeCopied {
-        pages: false,
-        parts: vec![BridgeCopiedPart {
-            id: table,
-            app: false,
-            rows: false,
-        }],
-    };
-    assert!(
-        space
-            .template_automations(copied.clone())
-            .unwrap()
-            .is_empty()
-    );
-    let save = mutation!(
-        DuplicatePage,
-        page = &space.page,
-        on = true,
-        copied = copied
-    );
-    let template = space.make(save).page.unwrap();
-    let tables = space.find(query!(Tables)).tables;
-    let own: Vec<_> = tables
-        .iter()
-        .filter(|known| known.template.is_some())
-        .collect();
-    assert_eq!(own.len(), 1);
-    assert_eq!(
-        (own[0].name.as_str(), own[0].template.as_ref()),
-        ("Expenses", Some(&template))
-    );
+    let choice = choice.unwrap();
+    assert_eq!((choice.own, choice.always, choice.rows), (true, false, 1));
+    for rows in [false, true] {
+        let copied = BridgeCopied {
+            pages: false,
+            parts: vec![BridgeCopiedPart {
+                id: table.clone(),
+                app: false,
+                rows,
+            }],
+        };
+        let brought = space.template_automations(space.page.clone(), copied.clone());
+        assert!(brought.unwrap().is_empty());
+        let save = mutation!(
+            DuplicatePage,
+            page = &space.page,
+            on = true,
+            copied = copied
+        );
+        let template = space.make(save).page.unwrap();
+        let tables = space.find(query!(Tables)).tables;
+        let own: Vec<_> = tables
+            .iter()
+            .filter(|known| known.template.as_ref() == Some(&template))
+            .collect();
+        assert_eq!(own.len(), 1);
+        assert_eq!(own[0].name, "Expenses");
+        let kept = space.find(query!(Rows, block = &own[0].id)).rows;
+        let kept: Vec<_> = kept.iter().map(|row| &row.cells[0].value).collect();
+        assert_eq!(kept, vec![&lunch; usize::from(rows)]);
+    }
 }
