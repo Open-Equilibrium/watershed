@@ -504,3 +504,42 @@ fn a_used_shape_takes_the_look_of_its_place_and_stays_within_the_view() {
         assert!(problem.contains(place), "{problem}");
     }
 }
+
+#[test]
+fn a_dialog_gives_the_keyboard_back_to_what_opened_it() {
+    let seen = acts(
+        LAYERS,
+        &[
+            ("onClick", "open", json!({})),
+            ("onClick", "yes", json!({})),
+        ],
+    );
+    let asks = |at: usize| css(&seen[at])["asks"].as_array().unwrap().clone();
+    let id = |name: &str| state(&seen[2], name)["ref"].clone();
+    let focus = |at: usize, name: &str| {
+        let last = asks(at).last().unwrap().clone();
+        assert_eq!(last.as_array().unwrap()[1..], [id(name), json!("focus")]);
+    };
+    focus(1, "yes");
+    focus(2, "open");
+}
+
+#[test]
+fn a_form_that_left_with_the_click_is_not_sent() {
+    for kind in ["submit", "reset"] {
+        let ui = r#"import { useState } from "liquid:app";
+export default function View() {
+  const [open, setOpen] = useState(true);
+  const [log, say] = useState("");
+  const add = (word) => say((all) => all + word);
+  return <main><p id="said">{log}</p>
+    {open && <form onSubmit={() => add("sent")} onReset={() => add("reset")}>
+      <button id="go" type="KIND" onClick={() => { setOpen(false); add("left "); }}>Go</button>
+    </form>}
+  </main>;
+}"#
+        .replace("KIND", kind);
+        let said = says(&ui, &[("onClick", "go", json!({}))]);
+        assert_eq!(said, ["", "left "], "{kind}");
+    }
+}

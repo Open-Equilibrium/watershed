@@ -133,8 +133,8 @@ function activate(node) {
     if (!HANDLED.has(at.type)) continue;
     if (isOff(at)) return;
     const form = formOf(at);
-    if (form && sends(at)) return void view.queue.push(() => submit(form, at));
-    if (form && resets(at)) return void view.queue.push(() => reset(form));
+    if (form && sends(at)) return void view.queue.push(() => form.order >= 0 && submit(form, at));
+    if (form && resets(at)) return void view.queue.push(() => form.order >= 0 && reset(form));
     return;
   }
 }

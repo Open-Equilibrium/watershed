@@ -156,6 +156,7 @@ function unmount(node) {
   if (node.ref) refer(node, null);
   for (const observer of view.observers) observer.forget(node);
   view.layers = view.layers.filter((layer) => layer !== node);
+  if (view.focused === node) view.focused = null;
   node.order = -1;
   node.box = null;
   for (const kid of node.kids?.values() ?? []) unmount(kid);
@@ -193,6 +194,13 @@ function flush(turn, rank = LATE) {
 
 function commit() {
   for (const node of view.gone.splice(0)) unmount(node);
+  view.orders = [...view.orders, [view.turn, view.order]].slice(-ORDERS);
+  if (view.placed) enact();
+  else view.waits = true;
+}
+
+function enact() {
+  view.waits = false;
   const kept = new Set(view.refs.map(([node]) => node));
   for (const node of view.referred) if (node.ref && !kept.has(node)) refer(node, null);
   view.referred = kept;
@@ -204,7 +212,6 @@ function commit() {
   view.pending.sort((one, other) => one.turn - other.turn || one.held.rank - other.held.rank);
   if (view.first) ask(view.first, "focus");
   view.first = null;
-  view.orders = [...view.orders, [view.turn, view.order]].slice(-ORDERS);
   flush(view.turn, view.follows === 0 ? LATE : HANDLES);
 }
 
@@ -235,10 +242,10 @@ globalThis.__liquid_view = {
     if (typeof component !== "function") throw new Error("ui.tsx exports its view as the default function");
     view = {
       component, top: new Node(null, null), turn: view?.turn ?? 0, dirty: true, fault: null, moved: true, handlers: view?.handlers ?? 0, tracked: 0, follows: 0,
-      cells: 0, first: null, look: false, tree: null, themes: [], asks: [], gone: [], pending: [], orders: [], spare: [],
+      cells: 0, placed: false, waits: false, first: null, look: false, tree: null, themes: [], asks: [], gone: [], pending: [], orders: [], spare: [],
       host: null, last: null, stale: false, told: false, restore: new Set(), queue: [], layers: [],
       canvases: [], order: [], refs: [], effects: [], referred: new Set(), listeners: new Map(), slots: new Map(),
-      coded: false, reads: [], readings: view?.readings ?? 0, timers: new Map(), frames: new Map(), window: new Map(), muted: false, pens: new Set(), observers: new Set(),
+      coded: false, reads: [], readings: view?.readings ?? 0, timers: new Map(), frames: new Map(), window: new Map(), muted: false, focused: null, pens: new Set(), observers: new Set(),
     };
   },
   notify() {
@@ -246,9 +253,11 @@ globalThis.__liquid_view = {
     if (due) notify();
     return due;
   },
+  place() { view.placed = true; },
   settle() {
     if (view.fault && !view.dirty) throw view.fault.error;
-    if (!view.dirty) {
+    const due = view.placed && view.waits;
+    if (!view.dirty && !due) {
       restore();
       const next = view.queue.shift();
       if (next) {
@@ -262,10 +271,12 @@ globalThis.__liquid_view = {
     }
     owner = null;
     try {
-      view.tree = view.last = render();
-      view.restore.clear();
-      view.told = false;
-      view.fault = null;
+      if (view.dirty) {
+        view.tree = view.last = render();
+        view.restore.clear();
+        view.told = false;
+        view.fault = null;
+      } else enact();
     } catch (error) {
       view.fault = { error };
       throw error;

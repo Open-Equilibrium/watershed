@@ -99,6 +99,14 @@ const DEFAULTS = {
   onEscape: (node) => void dismiss(node),
 };
 
+const ACTS = words("onFocus onClick onDoubleClick onKeyDown onKeyUp onInput onStep onEnter");
+
+function focusedBy(on, node) {
+  if (on === "onBlur" && view.focused === node) view.focused = null;
+  if (!ACTS.has(on)) return;
+  for (let up = node; up; up = up.host) if (takesFocus(up)) return void (view.focused = up);
+}
+
 function happen({ on, path, value, boxes }, target) {
   if (boxes) laid(boxes);
   if (on === "onFiles") return picked(value) === true;
@@ -108,6 +116,7 @@ function happen({ on, path, value, boxes }, target) {
   if (typeof value.from === "number" && source.own) Object.assign(source.own, { from: value.from, to: value.to });
   if (typeof value.clientX === "number") Object.assign(value, { clientX: value.clientX - page.x, clientY: value.clientY - page.y });
   if (on in MOUSE) return pointed(on, source, value, heard);
+  focusedBy(on, source);
   const act = DEFAULTS[on];
   return act ? act(source, value, heard) === true : emit(on, source, value, heard).defaultPrevented;
 }

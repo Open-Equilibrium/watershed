@@ -1,5 +1,6 @@
 use crate::{
-    AppError, AppErrorKind, MAX_CSS_NOTES, MAX_FILE_BYTES, MAX_VIEW_ASKS, MAX_VIEW_NODES,
+    AppError, AppErrorKind, MAX_CSS_NOTES, MAX_FILE_BYTES, MAX_VIEW_NODES,
+    asks::Asks,
     canvas::Canvas,
     contrast,
     css::parts::is_part,
@@ -42,8 +43,7 @@ pub struct View {
     wait: bool,
     timers: Value,
     notes: Vec<Value>,
-    asks: VecDeque<Value>,
-    asked: u64,
+    asks: Asks,
     themes: Value,
     animate: Value,
     window: Value,
@@ -54,6 +54,7 @@ pub struct View {
     heard: Value,
     held: VecDeque<Value>,
     read: Value,
+    placed: bool,
 }
 
 fn places(node: &Value, drawn: bool, next: &mut u32, made: &mut Vec<Option<u32>>) {
@@ -86,8 +87,7 @@ impl View {
             wait: false,
             timers: json!([]),
             notes: Vec::new(),
-            asks: VecDeque::new(),
-            asked: 0,
+            asks: Asks::default(),
             themes: json!([[], []]),
             animate: json!(false),
             window: json!([]),
@@ -98,6 +98,7 @@ impl View {
             heard: Value::Null,
             held: VecDeque::new(),
             read: Value::Null,
+            placed: false,
         };
         view.engine.mount()?;
         let tree = view.settled(false)?;
@@ -111,6 +112,9 @@ impl View {
         }
         if method == "dispatch" && args[1]["sent"].is_object() {
             return self.event(&args[0], &args[1]);
+        }
+        if method == "dispatch" {
+            self.place()?;
         }
         let outcome = self.engine.act(method, &args);
         self.survive(outcome)?;
@@ -149,7 +153,8 @@ impl View {
             Err(error) if error.kind() == AppErrorKind::Run => {
                 let message = error.message().to_owned();
                 if self.noted.as_ref() != Some(&message) {
-                    self.ask(json!([0, "failed", message]));
+                    self.asks
+                        .push(vec![json!(0), json!("failed"), json!(message)]);
                     self.noted = Some(message);
                     self.news = true;
                 }
@@ -159,18 +164,15 @@ impl View {
         }
     }
 
-    fn ask(&mut self, mut ask: Value) {
-        self.asked += 1;
-        if let Some(ask) = ask.as_array_mut() {
-            ask.insert(0, json!(self.asked));
+    fn place(&mut self) -> Result<(), AppError> {
+        if std::mem::replace(&mut self.placed, true) {
+            return Ok(());
         }
-        self.asks.push_back(ask);
-        if self.asks.len() > MAX_VIEW_ASKS {
-            self.asks.pop_front();
-        }
+        self.engine.ask("place", &json!([]))?;
+        self.rest()
     }
 
-    fn settle(&mut self) -> Result<Option<Value>, AppError> {
+    fn rest(&mut self) -> Result<(), AppError> {
         let nothing = json!([]);
         let mut turns = 0;
         loop {
@@ -192,7 +194,12 @@ impl View {
                 return Err(run("the App sets state again after every render"));
             }
         }
-        let mut news = self.engine.ask("take", &nothing)?;
+        Ok(())
+    }
+
+    fn settle(&mut self) -> Result<Option<Value>, AppError> {
+        self.rest()?;
+        let mut news = self.engine.ask("take", &json!([]))?;
         self.rendered = news["turn"].as_u64().unwrap_or(0);
         self.wait = news["wait"] == true;
         self.moved |= news["moved"] == true;
@@ -209,16 +216,21 @@ impl View {
             self.news = true;
         }
         for ask in news["asks"].as_array_mut().into_iter().flatten() {
-            if ask[1] == "draw" {
+            let Value::Array(mut ask) = ask.take() else {
+                continue;
+            };
+            if ask.get(1).is_some_and(|what| what == "draw") {
                 self.canvas.theme(self.around.dark);
-                let look = &self.look;
-                let checked = self.canvas.check(&mut ask[4], look);
-                if let Err(error) = checked {
-                    self.survive(Err(error))?;
-                    continue;
+                match self.canvas.check(&mut ask[4], &self.look) {
+                    Ok(weight) => self.asks.draw(ask, weight)?,
+                    Err(error) => {
+                        self.survive(Err(error))?;
+                        continue;
+                    }
                 }
+            } else {
+                self.asks.push(ask);
             }
-            self.ask(ask.take());
             self.news = true;
         }
         Ok(Some(news["tree"].take()).filter(Value::is_object))
@@ -241,9 +253,9 @@ impl View {
         }
     }
 
-    fn state(&self) -> Value {
+    fn state(&mut self) -> Value {
         json!({
-            "timers": self.timers, "asks": self.asks, "heard": self.heard, "held": self.held,
+            "timers": self.timers, "asks": self.asks.send(), "heard": self.heard, "held": self.held,
             "render": self.rendered, "wait": self.wait, "animate": self.animate, "window": self.window, "beat": self.beat,
             "read": self.read, "notes": self.notes,
         })
@@ -358,13 +370,13 @@ impl View {
 
     fn control(&mut self, message: &Value) -> Result<Value, AppError> {
         if let Some(ran) = message["ran"].as_u64() {
-            self.asks
-                .retain(|ask| ask[0].as_u64().is_some_and(|ask| ask > ran));
+            self.asks.ran(ran);
         }
         match message["op"].as_str() {
             Some("style") => self.surround(message),
             Some("frame") => self.frame(message),
             Some("animate") => {
+                self.place()?;
                 self.beat = message["beat"].clone();
                 let ran = self.engine.act("animate", &json!([]));
                 self.survive(ran)?;
@@ -428,6 +440,9 @@ impl View {
         if self.survive(seen)? == json!(true) {
             self.engine.mount()?;
         }
+        if !std::mem::replace(&mut self.placed, true) {
+            self.engine.ask("place", &json!([]))?;
+        }
         match (self.settle()?, &self.broken) {
             (Some(tree), _) => self.accept(tree),
             (None, Some(error)) => Err(error.clone()),
@@ -469,6 +484,7 @@ impl View {
     }
 
     fn event(&mut self, handler: &Value, value: &Value) -> Result<Value, AppError> {
+        self.place()?;
         let sent = &value["sent"];
         self.heard = sent["seq"].clone();
         self.noted = None;

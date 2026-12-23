@@ -1,6 +1,6 @@
 use crate::{
     AppError, MAX_CSS_BLUR, MAX_CSS_LIST, MAX_CSS_STOPS, MAX_DRAW_COMMANDS, MAX_DRAW_PIXEL_BYTES,
-    MAX_DRAW_PIXELS, css,
+    MAX_DRAW_PIXELS, MAX_PENDING_DRAW_COMMANDS, css,
     error::{limit, run},
     look::Look,
 };
@@ -12,6 +12,25 @@ use std::{collections::HashMap, io::Write as _};
 const KNOWN_COLOURS: usize = 4_096;
 const KNOWN_FONTS: usize = 256;
 const NOT_A_NUMBER: &str = "a <canvas> command got a value that is not a finite number";
+
+#[derive(Clone, Copy, Default)]
+pub struct Weight {
+    commands: usize,
+    bytes: usize,
+}
+
+impl Weight {
+    pub fn and(self, other: Self) -> Self {
+        Self {
+            commands: self.commands + other.commands,
+            bytes: self.bytes + other.bytes,
+        }
+    }
+
+    pub fn heavy(self) -> bool {
+        self.commands > MAX_PENDING_DRAW_COMMANDS || self.bytes > MAX_DRAW_PIXEL_BYTES
+    }
+}
 
 #[derive(Default)]
 pub struct Canvas {
@@ -28,7 +47,7 @@ impl Canvas {
         }
     }
 
-    pub fn check(&mut self, draw: &mut Value, look: &Look) -> Result<(), AppError> {
+    pub fn check(&mut self, draw: &mut Value, look: &Look) -> Result<Weight, AppError> {
         let Some(list) = draw.as_array_mut() else {
             return Err(run("a <canvas> draw function draws on its first argument"));
         };
@@ -61,7 +80,11 @@ impl Canvas {
                 }
                 45 | 46 => numbers(&args[1..])?,
                 47 => {
-                    args[0] = json!(look.file(args[0].as_str().unwrap_or(""))?);
+                    let name = args[0].as_str().unwrap_or("");
+                    if name.to_ascii_lowercase().ends_with(".svg") {
+                        return Err(run("drawImage takes no SVG file; show it in <img>"));
+                    }
+                    args[0] = json!(look.file(name)?);
                     numbers(&args[1..])?;
                 }
                 48 => {
@@ -89,7 +112,7 @@ impl Canvas {
             }
             at += 1 + count;
         }
-        Ok(())
+        Ok(Weight { commands, bytes })
     }
 
     fn font(&mut self, value: &mut Value, look: &Look) {

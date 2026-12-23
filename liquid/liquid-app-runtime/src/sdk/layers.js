@@ -12,7 +12,7 @@ function show(node, modal) {
   view.stale = true;
   const first = view.order.find((other) => other !== node && inside(other, node) && takesFocus(other));
   const chosen = view.order.find((other) => inside(other, node) && other.props.autoFocus) ?? first;
-  ask(chosen ?? node, "focus", true);
+  ask(chosen ?? node, "focus");
 }
 
 const takesFocus = (node) => !isOff(node) && kindOf(node) !== "hidden" && (HANDLED.has(node.type) || node.props.tabIndex >= 0);
@@ -24,7 +24,7 @@ function shut(node, value) {
   Object.assign(own, { open: false, modal: false });
   view.layers = view.layers.filter((held) => held !== node);
   view.stale = true;
-  if (own.back?.order >= 0) ask(own.back, "focus", true);
+  if (own.back?.order >= 0) ask(own.back, "focus");
   own.back = null;
   view.queue.push(() => emit("onClose", node));
 }

@@ -78,7 +78,7 @@ impl AppCheck {
         let heard = std::mem::take(&mut self.heard);
         let opened = worker.open_view(REHEARSAL, self);
         self.render(opened);
-        self.lay_out(&mut worker, REHEARSAL);
+        self.show(&mut worker, REHEARSAL);
         for timer in timers {
             let handler = timer[0].as_u64().unwrap_or(0);
             let fired = worker.view_event(REHEARSAL, handler, Value::Null, self);
@@ -88,6 +88,14 @@ impl AppCheck {
         worker.close_view(REHEARSAL);
         (self.tree, self.heard, self.copy.actions) = (shown, heard, actions);
         self.worker = Some(worker);
+    }
+
+    fn show(&mut self, worker: &mut AppWorker, view: u64) {
+        let version = &self.tree["css"]["version"];
+        let message = json!({"op": "style", "version": version, "around": {}});
+        let shown = worker.view_event(view, 0, message, self);
+        self.render(shown);
+        self.lay_out(worker, view);
     }
 
     fn lay_out(&mut self, worker: &mut AppWorker, view: u64) {
@@ -118,7 +126,7 @@ impl AppCheck {
         let Some(mut worker) = self.worker.take() else {
             return;
         };
-        self.lay_out(&mut worker, VIEW);
+        self.show(&mut worker, VIEW);
         let nodes: Vec<usize> = (0..count_nodes(&self.tree)).collect();
         let version = self.tree["css"]["version"].clone();
         let around = |changed: Value| json!({"op": "style", "version": version, "around": changed});

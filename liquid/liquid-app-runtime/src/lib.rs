@@ -1,4 +1,6 @@
 #[cfg(feature = "worker")]
+mod asks;
+#[cfg(feature = "worker")]
 mod bridge;
 #[cfg(feature = "worker")]
 mod cache;

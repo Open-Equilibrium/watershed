@@ -30,6 +30,7 @@ pub const MAX_KEYFRAME_STEPS: usize = 256;
 pub const MAX_GRID_LINES: usize = 500;
 pub const MAX_IMAGE_PIXELS: u64 = 16_777_216;
 pub const MAX_DRAW_COMMANDS: usize = 20_000;
+pub const MAX_PENDING_DRAW_COMMANDS: usize = 40_000;
 pub const MAX_DRAW_PIXELS: u64 = 1_048_576;
 pub const MAX_DRAW_PIXEL_BYTES: usize = 640 * 1024;
 pub const MAX_APP_FONTS: usize = 16;

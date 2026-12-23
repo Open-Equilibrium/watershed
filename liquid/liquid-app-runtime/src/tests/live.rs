@@ -31,10 +31,14 @@ pub fn event(first: &Value, then: &[Value]) -> Value {
 
 pub fn run(ui: &str, messages: &[Value]) -> Vec<Value> {
     let mut requests = opened(ui);
+    let styles = |message: &Value| message["args"][1]["op"] == "style";
+    let own = messages.first().is_some_and(styles);
+    if !own {
+        requests.push(control(json!({"op": "style", "around": {}})));
+    }
     requests.extend_from_slice(messages);
-    let mut seen = exchange_values(&requests);
-    seen.remove(0);
-    seen
+    let seen = exchange_values(&requests);
+    seen[if own { 1 } else { 2 }..].to_vec()
 }
 
 fn words(node: &Value) -> String {

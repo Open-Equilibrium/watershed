@@ -16,7 +16,9 @@ const rect = ([x, y, width, height]) => ({ x, y, width, height, left: x, top: y,
 const onPage = ([x, y, ...size]) => rect([x - page.x, y - page.y, ...size]);
 
 function ask(node, what, ...given) {
-  if (node.order >= 0) view.asks.push([track(node).id, what, ...given]);
+  if (node.order < 0) return;
+  view.asks.push([track(node).id, what, ...given]);
+  if (what === "focus") view.focused = node;
 }
 
 function smoothly(behavior = "auto") {

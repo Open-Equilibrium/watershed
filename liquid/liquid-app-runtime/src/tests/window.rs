@@ -134,6 +134,33 @@ fn animation_frames_run_once_for_each_beat_until_they_are_cancelled() {
     assert!(seen[2].to_string().contains("at most 100 animation frames"));
 }
 
+const WRITES: &str = r##"import { useEffect, useLayoutEffect, useState } from "liquid:app";
+let ran = "";
+export default function View() {
+  const [wide] = useState(() => window.innerWidth);
+  const [log, say] = useState("nothing");
+  useLayoutEffect(() => { ran += `layout${wide} `; }, []);
+  useEffect(() => { ran += `effect${wide} `; say(ran); }, []);
+  return <main ref={(node) => { if (node) ran += "ref "; }}><p>{log}</p></main>;
+}"##;
+
+#[test]
+fn a_view_starts_its_effects_once_and_with_the_size_it_really_has() {
+    let seen = run(WRITES, &[styled(500, 300), styled(600, 300)]);
+    assert_eq!(shown(&seen[0]), "nothing", "{seen:?}");
+    let measured = control(json!({"op": "measure", "render": 1, "boxes": []}));
+    let early = run(WRITES, std::slice::from_ref(&measured));
+    assert!(shown(&early[1]).starts_with("ref layout800"), "{early:?}");
+    let again = control(json!({"op": "measure", "render": 2, "boxes": []}));
+    let last = run(WRITES, &[styled(500, 300), measured, again]);
+    let said: Vec<String> = last.iter().map(shown).collect();
+    assert!(
+        said.contains(&"ref layout500 effect500 ".into()),
+        "{said:?}"
+    );
+    assert!(!said.iter().any(|said| said.contains("800")), "{said:?}");
+}
+
 const LISTENS: &str = r##"import { useEffect, useState } from "liquid:app";
 export default function View() {
   const [log, say] = useState("");
@@ -377,4 +404,50 @@ fn pixels_reach_the_canvas_packed_and_once() {
         sent[6],
         json!(crate::canvas::packed(&[255, 0, 0, 255, 1, 2, 3, 4]))
     );
+}
+
+fn painted(count: usize, body: &str) -> String {
+    format!(
+        r#"import {{ useEffect, useRef }} from "liquid:app";
+const paint = (pen, turn) => {{ {body} }};
+export default function View() {{
+  const held = useRef([]);
+  const all = (turn) => held.current.forEach((canvas) => paint(canvas.getContext("2d"), turn));
+  useEffect(() => {{ all(1); }}, []);
+  return <main onClick={{() => all(2)}} onDoubleClick={{() => all(3)}}>
+    {{Array.from({{ length: {count} }}, (_, at) => <canvas key={{at}} ref={{(node) => {{ if (node) held.current[at] = node; }}}} />)}}
+  </main>;
+}}"#
+    )
+}
+
+#[test]
+fn every_canvas_gets_its_drawing_and_what_was_not_sent_yet_is_joined() {
+    let ui = painted(100, "pen.fillRect(turn, 0, 1, 1);");
+    let twice = json!({"on": "onDoubleClick", "target": 1, "path": [[2]], "value": {}});
+    let both = event(&step("onClick", 1, json!([[1]])), &[twice]);
+    let seen = run(&ui, &[styled(400, 300), measured(), both]);
+    assert_eq!(drawn(&seen[2]).len(), 100, "{:?}", seen[2]);
+    let all = drawn(&seen[3]);
+    assert_eq!(all.len(), 200);
+    assert_eq!(all[199][5], json!([25, 2, 0, 1, 1, 25, 3, 0, 1, 1]));
+}
+
+#[test]
+fn drawings_an_app_gives_at_once_have_a_limit() {
+    let ui = painted(
+        3,
+        "for (let i = 0; i < 19000; i++) pen.fillRect(turn, 0, 1, 1);",
+    );
+    let seen = run(&ui, &[styled(400, 300), measured()]);
+    let said = shown(&seen[2]);
+    assert!(said.contains("more than 40000 commands"), "{said}");
+}
+
+#[test]
+fn a_drawing_written_by_hand_brings_no_svg_file() {
+    let ui = painted(1, "pen.out.push(47, \"a.SVG\", 0, 0, 1, 1);");
+    let seen = run(&ui, &[styled(400, 300), measured()]);
+    let said = css(&seen[2])["asks"].to_string();
+    assert!(said.contains("no SVG file"), "{said}");
 }
