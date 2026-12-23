@@ -22,21 +22,25 @@ pub(super) async fn rollover(service: Service, host: &remote::Host, home: &Path)
     let mut announcements = host.agent_announcements().await.unwrap();
 
     tell(&first, "fill").await;
-    let moved = tokio::time::timeout(Duration::from_secs(60), async {
+    tokio::time::timeout(Duration::from_secs(60), async {
         loop {
             announcements
                 .recv()
                 .await
                 .expect("the announcement stream stays open");
-            let agents = host.agents().await.unwrap();
-            if agents[0].generation == 1 {
-                return agents[0].clone();
+            if host.agents().await.unwrap()[0].generation == 1 {
+                return;
             }
         }
     })
     .await
-    .expect("the rollover is announced once the agent has its fresh thread");
-    assert!(moved.previous.is_none());
+    .expect("the rollover is announced");
+    let moved = settle("the routines are on the fresh thread", async || {
+        let agent = host.agents().await.unwrap().remove(0);
+        agent.previous.is_none().then_some(agent)
+    })
+    .await;
+    assert_eq!(moved.generation, 1);
     let rollover = settle("the rollover thread is listed", async || {
         project
             .threads()
