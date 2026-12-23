@@ -5,16 +5,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/agents.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread.dart';
-import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/document_find.dart';
 import 'package:liquid/src/workspace/explorer.dart' show untitled;
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
-import 'page_kit.dart';
+import 'core_kit.dart';
 
 void main() {
+  final habits = newId();
+
   Finder bar() => find.byKey(const Key('command center'));
 
   Finder inBar(String text) => inside(bar(), find.text(text));
@@ -22,13 +23,13 @@ void main() {
   String composerText(WidgetTester tester) =>
       textIn(tester, find.byKey(const Key('composer'))).controller.text;
 
-  Future<(PageKit, SessionState, FakeAgentHost)> show(
+  Future<(CoreKit, SessionState, FakeAgentHost)> show(
     WidgetTester tester, {
     List<BridgeTranscriptItem> transcript = const [],
     List<BridgeAgent>? agents,
     String title = 'Habits',
   }) async {
-    final kit = PageKit();
+    final kit = CoreKit();
     final host = FakeAgentHost()
       ..threadList = [threadOf('thread-1', title: 'Plan')]
       ..agentList = agents ?? [agentOf('Muse', thread: 'thread-muse')];
@@ -43,23 +44,15 @@ void main() {
       fresh: true,
       session: session,
       before: () {
-        kit.fake.areas.add(const BridgeArea(id: 'a1', name: 'Home'));
-        kit.fake.pages['a1'] = [
-          BridgePage(
-            id: 'p1',
-            title: title,
-            icon: '',
-            template: false,
-            protected: false,
-          ),
-        ];
+        final area = kit.change(mutation(.createArea, text: 'Home')).area;
+        kit.change(mutation(.createPage, area: area, text: title, id: habits));
       },
     );
     return (kit, session, host);
   }
 
-  Future<void> ask(WidgetTester tester, PageKit kit, String typed) async {
-    kit.workspace.openPageById('p1');
+  Future<void> ask(WidgetTester tester, CoreKit kit, String typed) async {
+    kit.workspace.openPageById(habits);
     await tester.pumpAndSettle();
     await chord(tester, .metaLeft, .keyK);
     await typeInto(tester, inside(bar(), find.byType(TextField)), typed);
@@ -78,7 +71,10 @@ void main() {
 
     expect(session.thread.builtIn, isTrue);
     expect(session.thread.session, isNull);
-    expect(composerText(tester), '[Habits](liquid://page/p1) what is overdue');
+    expect(
+      composerText(tester),
+      '[Habits](liquid://page/$habits) what is overdue',
+    );
   });
 
   testWidgets('Ask with a persistent agent opens its thread with the Page '
@@ -91,7 +87,7 @@ void main() {
     await key(tester, .enter);
 
     expect(host.calls.last, 'open thread-muse');
-    expect(composerText(tester), '[Habits](liquid://page/p1) ');
+    expect(composerText(tester), '[Habits](liquid://page/$habits) ');
     expectNone(bar());
   });
 
@@ -119,12 +115,15 @@ void main() {
 
     expectNone(bar());
     expect(session.open.value.thread, 'thread-muse');
-    expect(session.composerDrafts.composer.text, '[Habits](liquid://page/p1) ');
+    expect(
+      session.composerDrafts.composer.text,
+      '[Habits](liquid://page/$habits) ',
+    );
 
     host.hold!.complete();
     await tester.pumpAndSettle();
     expect(session.thread.session?.id, 'thread-muse');
-    expect(composerText(tester), '[Habits](liquid://page/p1) ');
+    expect(composerText(tester), '[Habits](liquid://page/$habits) ');
   });
 
   testWidgets(
@@ -164,7 +163,7 @@ void main() {
 
       expect(
         composerText(tester),
-        '[Habits](liquid://page/p1) \n\nDraft for Muse.',
+        '[Habits](liquid://page/$habits) \n\nDraft for Muse.',
       );
     },
   );
@@ -218,7 +217,7 @@ void main() {
     host.openError = null;
     await session.openThread('thread-muse', root: acmeRoot);
     await tester.pumpAndSettle();
-    expect(composerText(tester), '[Habits](liquid://page/p1) ');
+    expect(composerText(tester), '[Habits](liquid://page/$habits) ');
   });
 
   testWidgets(
@@ -311,7 +310,7 @@ void main() {
     final (kit, _, _) = await show(
       tester,
       transcript: [
-        userMessage(1, '[Habits](liquid://page/p1) what is overdue'),
+        userMessage(1, '[Habits](liquid://page/$habits) what is overdue'),
       ],
     );
 
@@ -321,7 +320,7 @@ void main() {
     await tester.tapAt(tester.getTopLeft(message) + const Offset(4, 8));
     await tester.pumpAndSettle();
 
-    expect(kit.workspace.open.value?.page, 'p1');
+    expect(kit.workspace.open.value?.page, habits);
   });
 
   testWidgets('New App… in the App picker starts a Tide thread with the '
@@ -335,7 +334,7 @@ void main() {
     expect(session.thread.builtIn, isTrue);
     expect(
       composerText(tester),
-      '[Habits](liquid://page/p1) Build an App here: ',
+      '[Habits](liquid://page/$habits) Build an App here: ',
     );
   });
 
@@ -351,7 +350,7 @@ void main() {
 
       expect(
         composerText(tester),
-        '[$untitled](liquid://page/p1) Build an App here: ',
+        '[$untitled](liquid://page/$habits) Build an App here: ',
       );
     },
   );
@@ -359,18 +358,16 @@ void main() {
   testWidgets('⏎ on a search that matches Apps adds the first matching App, '
       'not New App…', (tester) async {
     final (kit, session, _) = await show(tester);
-    kit.fake.apps.addAll(const [
-      BridgeAppEntry(id: 'app-notes', page: 'p1', name: 'Notes'),
-      BridgeAppEntry(id: 'app-notebook', page: 'p1', name: 'Notebook'),
-    ]);
-    kit.fake.announce(const BridgeResource(kind: .apps));
+    kit.core
+      ..addApp(habits, 'Notes')
+      ..addApp(habits, 'Notebook');
     await ask(tester, kit, '/app');
     await key(tester, .enter);
     await typeInto(tester, find.byKey(const Key('app search')), 'note');
     await key(tester, .enter);
 
     expect(session.thread.builtIn, isFalse);
-    expect(kit.applied(.addAppView).single.block, 'app-notes');
+    expect(kit.applied(.addAppView).single.block, kit.core.apps.first.id);
   });
 
   testWidgets('words written in a thread find it under In messages and open it '

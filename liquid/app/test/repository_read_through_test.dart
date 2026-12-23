@@ -46,10 +46,10 @@ void main() {
     addTearDown(session.dispose);
     await session.addHost('ws://build.local:3774', build);
 
-    final fake = repositoryWorkspace(readThrough: 'env-build');
-    final workspace = WorkspaceState(fake);
+    final core = CoreRepository(readThrough: 'env-build');
+    final workspace = WorkspaceState(core.bridge);
     addTearDown(workspace.dispose);
-    await mountRepositoryList(tester, workspace, session: session);
+    await mountRepositoryList(tester, workspace, core.page(), session: session);
 
     expectOne(find.text('Build pull request'));
     expectNone(find.text('Mac pull request'));
@@ -81,9 +81,10 @@ void main() {
       ..threadRoots = {'other': '/work/api', 'same': '/work/watershed-two'};
     final session = SessionState(mac);
     addTearDown(session.dispose);
-    final workspace = WorkspaceState(repositoryWorkspace());
+    final core = CoreRepository();
+    final workspace = WorkspaceState(core.bridge);
     addTearDown(workspace.dispose);
-    await mountRepositoryList(tester, workspace, session: session);
+    await mountRepositoryList(tester, workspace, core.page(), session: session);
 
     expectOne(find.text('A second checkout'));
     expectNone(find.text('Another repository'));
@@ -101,16 +102,16 @@ void main() {
     final session = SessionState(mac);
     addTearDown(session.dispose);
     await session.addHost('ws://build.local:3774', build);
-    final fake = repositoryWorkspace(readThrough: 'env-build');
-    final workspace = WorkspaceState(fake);
+    final core = CoreRepository(readThrough: 'env-build');
+    final workspace = WorkspaceState(core.bridge);
     addTearDown(workspace.dispose);
-    await mountRepositoryList(tester, workspace, session: session);
+    await mountRepositoryList(tester, workspace, core.page(), session: session);
 
     expectOne(find.textContaining('No checkout here'));
     expectOne(find.text('Retry'));
     await tap(tester, find.text('Read through This Mac'));
 
-    expect(fake.readThroughs[repositorySource], 'env-fake');
+    expect(core.readThroughOf(core.source), 'env-fake');
     expectOne(find.text('Mac pull request'));
     expectNone(find.textContaining('No checkout here'));
   });
