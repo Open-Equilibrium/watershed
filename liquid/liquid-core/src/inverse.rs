@@ -158,7 +158,8 @@ fn runs(changes: &[Change]) -> Vec<&[Change]> {
     let mut hashes: HashSet<ChangeHash> = HashSet::new();
     for (at, change) in changes.iter().enumerate() {
         let known = |dep| hashes.contains(dep) || changes[first].deps().contains(dep);
-        if at > first && !change.deps().iter().all(known) {
+        let follows = |before: &Change| change.deps().contains(&before.hash());
+        if at > first && !(follows(&changes[at - 1]) && change.deps().iter().all(known)) {
             runs.push(&changes[first..at]);
             first = at;
             hashes.clear();

@@ -163,7 +163,7 @@ impl Wander {
     }
 
     fn merge(&mut self) {
-        let mut base = self.here.store.inner.clone();
+        let base = self.here.store.inner.clone();
         let mut there = Workspace::open(Flaky {
             inner: base.clone(),
             ..Flaky::default()
@@ -181,32 +181,40 @@ impl Wander {
             .tables
             .retain(|table| !known.tables.contains(table));
         known.tables.append(&mut elsewhere.tables);
-        let mut sent = std::collections::HashSet::new();
-        let mut new = there.store.inner.history(None, usize::MAX).unwrap();
-        new.retain(|action| base.action(&action.id).unwrap().is_none());
-        for action in new.iter().rev() {
-            let mut writes = Vec::new();
-            for (document, _) in &action.changes {
-                if !sent.insert(document) {
-                    continue;
-                }
-                let had = base.chunks(document).unwrap().len();
-                let has = there.store.inner.chunks(document).unwrap();
-                writes.extend(has.into_iter().skip(had).map(|chunk| crate::Write::Append {
-                    document: document.clone(),
-                    chunk,
-                }));
-            }
-            let commit = Commit {
-                action,
-                writes,
-                index: Vec::new(),
-                redact: Vec::new(),
-            };
-            self.here.store.commit(&commit).unwrap();
-        }
-        self.here.docs.clear();
+        joined_by(&mut self.here, &mut there, base);
     }
+}
+
+pub(super) fn joined_by(
+    here: &mut Workspace<Flaky>,
+    there: &mut Workspace<Flaky>,
+    mut base: MemoryStore,
+) {
+    let mut sent = std::collections::HashSet::new();
+    let mut new = there.store.inner.history(None, usize::MAX).unwrap();
+    new.retain(|action| base.action(&action.id).unwrap().is_none());
+    for action in new.iter().rev() {
+        let mut writes = Vec::new();
+        for (document, _) in &action.changes {
+            if !sent.insert(document) {
+                continue;
+            }
+            let had = base.chunks(document).unwrap().len();
+            let has = there.store.inner.chunks(document).unwrap();
+            writes.extend(has.into_iter().skip(had).map(|chunk| crate::Write::Append {
+                document: document.clone(),
+                chunk,
+            }));
+        }
+        let commit = Commit {
+            action,
+            writes,
+            index: Vec::new(),
+            redact: Vec::new(),
+        };
+        here.store.commit(&commit).unwrap();
+    }
+    here.docs.clear();
 }
 
 impl Known {
@@ -356,4 +364,37 @@ fn change(workspace: &mut Workspace<Flaky>, dice: &mut Dice, known: &Known) -> O
             _ => return None,
         },
     })
+}
+
+#[test]
+fn undo_takes_back_what_a_person_typed_on_two_devices_at_once() {
+    let mut here = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+    let (_, page) = new_page(&mut here);
+    let (block, _) = add_text(&mut here, &page, None, "Beds");
+    let base = here.store.inner.clone();
+    let mut there = Workspace::open(Flaky {
+        inner: base.clone(),
+        ..Flaky::default()
+    })
+    .unwrap();
+    let types = |workspace: &mut Workspace<Flaky>, insert: &str| {
+        let splice = SectionEdit::Splice {
+            at: 1,
+            delete: 0,
+            insert: insert.into(),
+        };
+        let edit = Mutation::EditSection {
+            page: page.clone(),
+            block: block.clone(),
+            edits: vec![splice],
+        };
+        apply(workspace, edit).unwrap();
+    };
+    types(&mut here, "two ");
+    types(&mut there, "new ");
+    joined_by(&mut here, &mut there, base);
+    let typed = text_of(&mut here, &page, &block).unwrap();
+    assert!(typed.contains("two ") && typed.contains("new "));
+    here.undo(&Actor::Person(PersonId::new("benni"))).unwrap();
+    assert_eq!(text_of(&mut here, &page, &block).unwrap(), "Beds");
 }
