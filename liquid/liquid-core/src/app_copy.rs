@@ -5,7 +5,9 @@ use serde_json::{Value, json};
 
 use crate::app::Declaration;
 use crate::workspace::Workspace;
-use crate::{AppBlock, AppCall, AppRuntime, BlockId, Error, MemoryStore, PageId};
+use crate::{AppBlock, AppCall, AppRuntime, BlockId, Document, Error, MemoryStore, PageId};
+
+pub(crate) const ON_COPY: &str = "the draft's copy, no real data";
 
 pub(crate) struct AppCopy {
     fork: Workspace<MemoryStore>,
@@ -24,23 +26,30 @@ fn refusal(error: Error) -> AppError {
     AppError::new(AppErrorKind::Run, error_text(error))
 }
 
-impl AppCopy {
-    pub(crate) fn new(
-        fork: Workspace<MemoryStore>,
-        page: PageId,
-        block: BlockId,
-        call: AppCall,
-    ) -> Self {
-        Self {
+pub(crate) struct CopySource {
+    pub(crate) documents: Vec<(Document, Vec<u8>)>,
+    pub(crate) runtime: AppRuntime,
+    pub(crate) page: PageId,
+    pub(crate) block: BlockId,
+    pub(crate) call: AppCall,
+}
+
+impl CopySource {
+    pub(crate) fn open(self) -> Result<AppCopy, Error> {
+        let mut fork = Workspace::open(MemoryStore::holding(self.documents))?;
+        fork.set_app_runtime(self.runtime);
+        Ok(AppCopy {
             fork,
-            page,
-            block,
-            call,
+            page: self.page,
+            block: self.block,
+            call: self.call,
             watched: BTreeMap::new(),
             actions: 0,
-        }
+        })
     }
+}
 
+impl AppCopy {
     pub(crate) fn runtime_and_app(&mut self) -> Result<(AppRuntime, AppBlock), Error> {
         let runtime = self.fork.app_runtime()?;
         Ok((runtime, self.fork.app(&self.page, &self.block)?))

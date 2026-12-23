@@ -6,7 +6,10 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use common::*;
 use liquid_channel::Failure;
-use liquid_core::{Actor, Allows, BlockId, Grant, Mutation, PageId, Sensitive, Target, Template};
+use liquid_core::{
+    Actor, Allows, AutomationSetup, BlockId, Grant, Mutation, PageId, Sensitive, Step, Target,
+    Template, Trigger,
+};
 use serde_json::{Value, json};
 
 struct Session {
@@ -508,4 +511,103 @@ fn a_draft_keeps_its_new_tables_after_a_refused_action_and_a_deletion() {
     let (ui, errors) = press("#3");
     assert!(ui.contains("0 notes"), "{ui} {errors}");
     assert!(!errors.contains("not connected"), "{errors}");
+}
+
+const TIDY: &str = r#"
+import {action, app, connection, query} from "liquid:app";
+const all = (db, name) => db.table(name).list();
+export default app({
+  connections: {tasks: connection(), log: connection()},
+  queries: {left: query((db) => `${all(db, "tasks").length} tasks, ${all(db, "log").length} logged`)},
+  actions: {
+    add: action({description: "Add"}, (db) => { db.table("tasks").insert({Name: "new"}); }),
+    clear: action({description: "Clear"}, (db) => {
+      for (const row of all(db, "tasks")) db.table("tasks").remove(row.id);
+    }),
+  },
+});"#;
+const TIDY_UI: &str = r#"
+import {useAction, useQuery} from "liquid:app";
+export default () => {
+  const [add, clear] = [useAction("add"), useAction("clear")];
+  return <main>
+    <p>{useQuery("left")}</p>
+    <button onClick={() => add()}>Add</button>
+    <button onClick={() => clear()}>Clear</button>
+  </main>;
+};"#;
+
+#[test]
+fn what_a_draft_does_on_its_copy_reaches_no_real_row_automation_or_notification() {
+    let mut s = Session::new();
+    let tasks = table(&mut s.w, &s.page, "Tasks").0;
+    let log = table(&mut s.w, &s.page, "Log").0;
+    row(&mut s.w, &tasks);
+    let setup = AutomationSetup {
+        name: "Log".into(),
+        trigger: Some(Trigger::RowAdded(tasks.clone())),
+        conditions: Vec::new(),
+        steps: vec![
+            Step::AddRow {
+                table: log.clone(),
+                cells: Vec::new(),
+            },
+            Step::Notify {
+                message: "Added".into(),
+            },
+        ],
+    };
+    let setup = Box::new(setup);
+    apply(&mut s.w, Mutation::CreateAutomation { setup }).unwrap();
+    s.write("app.ts", TIDY).unwrap();
+    s.write("ui.tsx", TIDY_UI).unwrap();
+    for (alias, table) in [("tasks", "Tasks"), ("log", "Log")] {
+        s.run("app draft connect", json!({"alias": alias, "table": table}))
+            .unwrap();
+    }
+    let real = |s: &mut Session| {
+        let rows = [&tasks, &log].map(|table| s.w.rows(table, &all()).unwrap().rows);
+        let automations = s.w.automations().unwrap();
+        let waiting = s.run("proposals", json!({})).unwrap();
+        (rows, automations, waiting, entries(&mut s.w).len())
+    };
+    let before = real(&mut s);
+
+    let mut steps = vec![("app check", json!({}), "1 tasks, 0 logged")];
+    steps.push(("app press", json!({"element": "#1"}), "2 tasks, 1 logged"));
+    steps.push(("app press", json!({"element": "#2"}), "0 tasks, 1 logged"));
+    for (command, mut args, shown) in steps {
+        args["app"] = json!(s.app.to_string());
+        let (report, changed) = s.w.cli(s.actor.clone(), command, args).unwrap();
+        assert!(report["ui"].as_str().unwrap().contains(shown), "{report}");
+        assert_eq!(report["errors"], json!([]));
+        assert_eq!(report["on"], "the draft's copy, no real data");
+        assert!(changed.is_empty(), "{changed:?}");
+        assert_eq!(real(&mut s), before);
+    }
+
+    let render = s.w.app_render(&s.actor, &s.app.to_string()).unwrap();
+    let lines = ["[1,null]", "[2,null]", "{}"].map(|line| Ok(line.into()));
+    let mut last = String::new();
+    let drawn = render.open().unwrap().serve(lines.into_iter(), |_, text| {
+        last = text.to_owned();
+        Ok(())
+    });
+    assert_eq!(
+        drawn.unwrap().unwrap()["on"],
+        "the draft's copy, no real data"
+    );
+    assert!(last.contains("0 tasks, 1 logged"), "{last}");
+    assert_eq!(real(&mut s), before);
+
+    s.run("app check", json!({"done": true})).unwrap();
+    let entry = Mutation::ApplyAppDraft {
+        page: s.page.clone(),
+        block: s.app.clone(),
+        number: 2,
+        confirm: true,
+    };
+    apply(&mut s.w, entry).unwrap();
+    let held = s.run("app run", json!({"action": "clear"})).unwrap();
+    assert!(held["proposal"].is_string(), "{held}");
 }

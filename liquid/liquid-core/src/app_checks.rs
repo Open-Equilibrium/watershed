@@ -1,0 +1,202 @@
+use std::collections::{BTreeMap, HashMap};
+
+use automerge::ROOT;
+use automerge::transaction::Transactable;
+use liquid_channel::Failure;
+use serde_json::Value;
+
+use crate::app::{ENTRY, put_connections, put_files};
+use crate::app_check::AppCheck;
+use crate::app_copy::CopySource;
+use crate::store::Store;
+use crate::workspace::Workspace;
+use crate::{BlockId, Document, Error, PageId};
+
+pub const MAX_CHECK_SESSIONS: usize = 8;
+
+type Key = (String, BlockId);
+
+struct Held {
+    turn: u64,
+    session: Option<AppCheck>,
+}
+
+#[derive(Default)]
+pub(crate) struct Checks {
+    held: HashMap<Key, Held>,
+    turns: u64,
+}
+
+pub(crate) fn no_check() -> Failure {
+    Failure::new(
+        "no_check",
+        "Run app check first; a draft edit or a grant decision ends a check.",
+    )
+}
+
+fn busy() -> Failure {
+    Failure::new("busy", "The App's check still runs. Try again.")
+}
+
+impl Checks {
+    fn begin(&mut self, key: &Key) -> u64 {
+        self.held.remove(key);
+        while self.held.len() >= MAX_CHECK_SESSIONS {
+            let oldest = self.held.iter().min_by_key(|(_, held)| held.turn);
+            let Some(oldest) = oldest.map(|(key, _)| key.clone()) else {
+                break;
+            };
+            self.held.remove(&oldest);
+        }
+        self.turns += 1;
+        let held = Held {
+            turn: self.turns,
+            session: None,
+        };
+        self.held.insert(key.clone(), held);
+        self.turns
+    }
+
+    pub(crate) fn ready(&self, key: &Key) -> Result<&AppCheck, Failure> {
+        let held = self.held.get(key).ok_or_else(no_check)?;
+        held.session.as_ref().ok_or_else(busy)
+    }
+
+    fn take(&mut self, key: &Key) -> Result<(u64, AppCheck), Failure> {
+        let held = self.held.get_mut(key).ok_or_else(no_check)?;
+        Ok((held.turn, held.session.take().ok_or_else(busy)?))
+    }
+
+    fn put_back(&mut self, key: &Key, turn: u64, session: AppCheck) -> Result<(), Failure> {
+        let held = self.held.get_mut(key).filter(|held| held.turn == turn);
+        held.ok_or_else(no_check)?.session = Some(session);
+        Ok(())
+    }
+}
+
+enum Work {
+    Open(Box<CopySource>),
+    Press(Box<AppCheck>, u64, Option<String>),
+}
+
+pub struct CheckRun {
+    key: Key,
+    turn: u64,
+    work: Work,
+}
+
+pub struct CheckDone {
+    key: Key,
+    turn: u64,
+    session: Result<AppCheck, Error>,
+    pressed: Result<(), Error>,
+}
+
+impl CheckRun {
+    pub fn run(self) -> CheckDone {
+        let (session, pressed) = match self.work {
+            Work::Open(copy) => (copy.open().map(AppCheck::open), Ok(())),
+            Work::Press(mut session, handler, value) => {
+                let pressed = session.press(handler, value);
+                (Ok(*session), pressed)
+            }
+        };
+        CheckDone {
+            key: self.key,
+            turn: self.turn,
+            session,
+            pressed,
+        }
+    }
+}
+
+impl<S: Store> Workspace<S> {
+    pub(crate) fn begin_check(&mut self, key: Key, copy: CopySource) -> CheckRun {
+        self.end_unlive_checks();
+        CheckRun {
+            turn: self.checks.begin(&key),
+            key,
+            work: Work::Open(Box::new(copy)),
+        }
+    }
+
+    pub(crate) fn begin_press(
+        &mut self,
+        key: Key,
+        handler: u64,
+        value: Option<String>,
+    ) -> Result<CheckRun, Failure> {
+        let (turn, session) = self.checks.take(&key)?;
+        Ok(CheckRun {
+            key,
+            turn,
+            work: Work::Press(Box::new(session), handler, value),
+        })
+    }
+
+    pub fn end_check(&mut self, done: CheckDone) -> Result<Value, Failure> {
+        self.end_unlive_checks();
+        let session = match done.session {
+            Ok(session) => session,
+            Err(error) => {
+                self.checks.held.retain(|_, held| held.turn != done.turn);
+                return Err(error.into());
+            }
+        };
+        let report = session.report();
+        self.checks.put_back(&done.key, done.turn, session)?;
+        done.pressed?;
+        Ok(report)
+    }
+
+    pub(crate) fn end_checks(&mut self, block: &BlockId) {
+        self.checks.held.retain(|(_, known), _| known != block);
+    }
+
+    pub(crate) fn end_thread_checks(&mut self, thread: &str) {
+        self.checks.held.retain(|(known, _), _| known != thread);
+    }
+
+    pub(crate) fn end_unlive_checks(&mut self) {
+        let keys: Vec<Key> = self.checks.held.keys().cloned().collect();
+        for key in keys {
+            if !matches!(self.live_agent_grant(&key.0), Ok(Some(_))) {
+                self.checks.held.remove(&key);
+            }
+        }
+    }
+}
+
+impl<S: Store> Workspace<S> {
+    pub(crate) fn check_fork(
+        &mut self,
+        page: &PageId,
+        block: &BlockId,
+        entry: &str,
+        files: &BTreeMap<String, String>,
+        bindings: &BTreeMap<String, BlockId>,
+    ) -> Result<Vec<(Document, Vec<u8>)>, Error> {
+        let app = Document::App(block.clone());
+        let mut copy = self.app_doc(block)?.fork();
+        copy.put(ROOT, ENTRY, entry)?;
+        put_files(&mut copy, &ROOT, files)?;
+        put_connections(&mut copy, &ROOT, bindings)?;
+        let mut documents = vec![(app, copy.save())];
+        let area = self.area_of(page)?;
+        let tables = self
+            .app_tables(block)?
+            .into_iter()
+            .chain(bindings.values().cloned());
+        let mut shown = vec![
+            Document::Workspace,
+            Document::Page(page.clone()),
+            Document::Area(area),
+        ];
+        shown.extend(tables.map(Document::Table));
+        for document in shown {
+            let bytes = self.doc(&document)?.save();
+            documents.push((document, bytes));
+        }
+        Ok(documents)
+    }
+}

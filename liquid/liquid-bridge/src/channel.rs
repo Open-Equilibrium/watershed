@@ -221,9 +221,20 @@ fn call(
         return workspace.import_for(actor, &request.args, &mut reader, &mut out);
     }
     if request.command == "app render" {
-        return workspace.render_for(&actor, &request.args, stop);
+        return workspace.render_for(&actor, &request.args, &mut reader, stop);
     }
     let mut inner = state_of(&workspace.inner).map_err(|error| Failure::new("stopped", error))?;
+    let check = inner
+        .workspace
+        .start_check(&actor, &request.command, &request.args)?;
+    if let Some(check) = check {
+        inner.release_unfollowed();
+        drop(inner);
+        let done = check.run();
+        let mut inner =
+            state_of(&workspace.inner).map_err(|error| Failure::new("stopped", error))?;
+        return inner.workspace.end_check(done);
+    }
     let (value, changed) = inner.workspace.cli(actor, &request.command, request.args)?;
     inner.notify(&changed);
     inner.release_unfollowed();

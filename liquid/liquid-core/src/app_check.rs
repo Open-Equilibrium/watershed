@@ -1,25 +1,15 @@
-use std::collections::BTreeMap;
-
-use automerge::ROOT;
-use automerge::transaction::Transactable;
 use liquid_app_runtime::{AppError, AppWorker, Host};
 use serde_json::{Value, json};
 
-use crate::app::{ENTRY, put_connections, put_files};
-use crate::app_copy::{AppCopy, error_text};
-use crate::store::Store;
-use crate::workspace::Workspace;
-use crate::{BlockId, Document, Error, MemoryStore, PageId};
+use crate::Error;
+use crate::app_copy::{AppCopy, ON_COPY, error_text};
 
 const VIEW: u64 = 1;
 const REHEARSAL: u64 = 2;
 const MAX_LAYOUTS: usize = 8;
 
-pub const MAX_CHECK_SESSIONS: usize = 8;
-
 pub(crate) struct AppCheck {
     copy: AppCopy,
-    opened: u64,
     worker: Option<AppWorker>,
     built: bool,
     declaration: Value,
@@ -35,7 +25,6 @@ impl AppCheck {
     pub(crate) fn open(copy: AppCopy) -> Self {
         let mut check = Self {
             copy,
-            opened: 0,
             worker: None,
             built: false,
             declaration: Value::Null,
@@ -193,6 +182,7 @@ impl AppCheck {
             "ui": text_list(&self.tree),
             "presses": self.presses,
             "actions": self.copy.actions,
+            "on": ON_COPY,
         })
     }
 
@@ -444,81 +434,5 @@ fn element_lines(node: &Value, kind: &str, depth: usize, lines: &mut Vec<String>
             let often = if timer[2].is_null() { "every" } else { "after" };
             format!("timer #{} {often} {} ms", timer[0], timer[1])
         }));
-    }
-}
-
-impl<S: Store> Workspace<S> {
-    pub(crate) fn check_fork(
-        &mut self,
-        page: &PageId,
-        block: &BlockId,
-        entry: &str,
-        files: &BTreeMap<String, String>,
-        bindings: &BTreeMap<String, BlockId>,
-    ) -> Result<Workspace<MemoryStore>, Error> {
-        let app = Document::App(block.clone());
-        let mut copy = self.app_doc(block)?.fork();
-        copy.put(ROOT, ENTRY, entry)?;
-        put_files(&mut copy, &ROOT, files)?;
-        put_connections(&mut copy, &ROOT, bindings)?;
-        let mut documents = vec![(app, copy.save())];
-        let area = self.area_of(page)?;
-        let tables = self
-            .app_tables(block)?
-            .into_iter()
-            .chain(bindings.values().cloned());
-        let mut shown = vec![
-            Document::Workspace,
-            Document::Page(page.clone()),
-            Document::Area(area),
-        ];
-        shown.extend(tables.map(Document::Table));
-        for document in shown {
-            let bytes = self.doc(&document)?.save();
-            documents.push((document, bytes));
-        }
-        let mut fork = Workspace::open(MemoryStore::holding(documents))?;
-        fork.set_app_runtime(self.app_runtime()?);
-        Ok(fork)
-    }
-
-    pub(crate) fn end_checks(&mut self, block: &BlockId) {
-        self.checks.retain(|(_, known), _| known != block);
-    }
-
-    pub(crate) fn end_thread_checks(&mut self, thread: &str) {
-        self.checks.retain(|(known, _), _| known != thread);
-    }
-
-    pub(crate) fn admit_check(&mut self, key: (String, BlockId), mut session: AppCheck) {
-        self.end_unlive_checks();
-        self.checks.remove(&key);
-        while self.checks.len() >= MAX_CHECK_SESSIONS {
-            let Some(oldest) = self
-                .checks
-                .iter()
-                .min_by_key(|(_, check)| check.opened)
-                .map(|(key, _)| key.clone())
-            else {
-                break;
-            };
-            self.checks.remove(&oldest);
-        }
-        session.opened = self
-            .checks
-            .values()
-            .map(|check| check.opened)
-            .max()
-            .map_or(0, |last| last + 1);
-        self.checks.insert(key, session);
-    }
-
-    pub(crate) fn end_unlive_checks(&mut self) {
-        let keys: Vec<(String, BlockId)> = self.checks.keys().cloned().collect();
-        for key in keys {
-            if !matches!(self.live_agent_grant(&key.0), Ok(Some(_))) {
-                self.checks.remove(&key);
-            }
-        }
     }
 }
