@@ -16,6 +16,7 @@ pub(super) fn step(kind: BridgeStepKind) -> BridgeStep {
         kind,
         field: None,
         value: None,
+        remove: None,
         table: None,
         cells: Vec::new(),
         message: None,

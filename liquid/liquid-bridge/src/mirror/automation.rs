@@ -80,6 +80,7 @@ impl Mirror<BridgeStep> for Step {
             kind,
             field: None,
             value: None,
+            remove: None,
             table: None,
             cells: Vec::new(),
             message: None,
@@ -93,6 +94,12 @@ impl Mirror<BridgeStep> for Step {
                 field: Some(field.mirror()),
                 value: Some(value.mirror()),
                 ..empty(BridgeStepKind::Set)
+            },
+            Self::Change { field, add, remove } => BridgeStep {
+                field: Some(field.mirror()),
+                value: Some(add.mirror()),
+                remove: Some(remove.mirror()),
+                ..empty(BridgeStepKind::Change)
             },
             Self::AddRow { table, cells } => BridgeStep {
                 table: Some(table.mirror()),
@@ -127,6 +134,11 @@ impl BridgeStep {
             BridgeStepKind::Set => Step::Set {
                 field: given(&self.field, "field")?,
                 value: needed(&self.value, "value")?.to_core()?,
+            },
+            BridgeStepKind::Change => Step::Change {
+                field: given(&self.field, "field")?,
+                add: needed(&self.value, "value")?.to_core()?,
+                remove: needed(&self.remove, "remove")?.to_core()?,
             },
             BridgeStepKind::AddRow => Step::AddRow {
                 table: given(&self.table, "table")?,

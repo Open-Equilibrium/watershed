@@ -1,8 +1,10 @@
-use liquid_core::{Cell, FieldId, FieldKind, Mutation, Place, RowId, TabSetup, ViewRow};
+use liquid_core::{
+    Cell, FieldId, FieldKind, Mutation, Place, RowId, TabSetup, ValueChange, ViewRow,
+};
 
 use super::Mirror;
 use super::database::{filters, optional_fields, sorts};
-use crate::api::database::BridgeTab;
+use crate::api::database::{BridgeCell, BridgeTab};
 use crate::api::section::BridgeSectionEdit;
 use crate::api::workspace::{BridgeMutation, BridgeMutationKind};
 use crate::given::{after_or, each, each_given, given, needed, place, units};
@@ -40,6 +42,9 @@ impl BridgeMutation {
             Ok(needed(&self.field_kind, "field kind")?.mirror())
         };
         let cell = || -> Result<Cell, String> { needed(&self.cell, "cell")?.to_core() };
+        let from = || -> Result<Option<Cell>, String> {
+            self.from.as_ref().map(BridgeCell::to_core).transpose()
+        };
         let line = || needed(&self.line_setup, "line_setup").map(|setup| setup.clone().mirror());
         let automation = || needed(&self.automation_setup, "automation_setup")?.to_core();
         let role = || needed(&self.role_setup, "role_setup")?.to_core();
@@ -154,7 +159,7 @@ impl BridgeMutation {
                 })?
             }
             MoveViewRow {
-                page, view, block, row, place: view_place()?, group: group()?
+                page, view, block, row, place: view_place()?, group: group()?, from: from()?
             }
             DeleteTable { block }
             RenameDatabase { block, name = text }
@@ -163,7 +168,8 @@ impl BridgeMutation {
                 block, place: place(self.last, &self.after)?, name = text, kind: kind()?
             }
             RenameField { block, field, name = text }
-            SetFieldKind { block, field, kind: kind()? }
+            SetFieldKind { block, field, kind: kind()?, several: self.on }
+            SetFieldSeveral { block, field, several: self.on, rest: self.text.clone() }
             SetFieldFormat {
                 block, field, format: needed(&self.format, "the number format")?.clone().mirror()
             }
@@ -177,9 +183,16 @@ impl BridgeMutation {
             RemoveRow { block, row }
             MoveRow {
                 block, row, place: place(self.last, &self.after)?,
-                group: group()?
+                group: group()?, from: from()?
             }
             SetCell { block, row, field, value: cell()? }
+            ChangeValues {
+                block, row, cells: Vec::new(), values: vec![ValueChange {
+                    field: given(&self.field, "field")?,
+                    add: cell()?,
+                    remove: from()?.unwrap_or(Cell::Empty),
+                }]
+            }
             SetFirstCell { block, row, field, kind: kind()?, value: cell()? }
             CreateAutomation { setup: Box::new(automation()?) }
             SetAutomation { automation, setup: Box::new(automation()?) }

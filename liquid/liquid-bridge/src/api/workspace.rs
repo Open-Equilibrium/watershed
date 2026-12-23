@@ -93,6 +93,7 @@ pub enum BridgeMutationKind {
     RenameField,
     SetFieldFormula,
     SetFieldKind,
+    SetFieldSeveral,
     SetFieldFormat,
     RemoveField,
     SetFieldLink,
@@ -103,6 +104,7 @@ pub enum BridgeMutationKind {
     RemoveRow,
     MoveRow,
     SetCell,
+    ChangeValues,
     LinkRow,
     SetFirstCell,
     CreateAutomation,
@@ -180,6 +182,7 @@ pub struct BridgeMutation {
     pub color: i64,
     pub option: Option<String>,
     pub cell: Option<BridgeCell>,
+    pub from: Option<BridgeCell>,
     pub sorts: Vec<BridgeSort>,
     pub filters: Vec<BridgeFilter>,
     pub tab: Option<String>,
@@ -253,6 +256,7 @@ pub enum BridgeQueryKind {
     Database,
     JoinedTables,
     Conversion,
+    Surplus,
     Rows,
     Groups,
     Search,
@@ -308,6 +312,8 @@ pub struct BridgeQuery {
     #[frb(default = "const []")]
     pub tables: Vec<String>,
     pub field_kind: Option<BridgeFieldKind>,
+    #[frb(default = false)]
+    pub several: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -25,6 +25,7 @@ mod record;
 mod row_pages;
 mod scheduled_tasks;
 mod service;
+mod several_values;
 mod skills;
 mod source;
 mod space;
