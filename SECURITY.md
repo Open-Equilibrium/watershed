@@ -80,6 +80,15 @@ Only local bearer clients and paired devices may run agents through the Meta-Har
 - Local listeners require Liquid's account on macOS (`lsof`) and Linux (`/proc`), refusing unknown accounts. Other platforms omit that check. Same-account processes and browser pages can reach the listener. Watershed does not authenticate the development server.
 - Relays end on disconnect, five minutes without bytes in either direction, Browser tab close or departure from the thread, or session drop. Neither Liquid nor Meta-Harness logs relay bytes, paths or addresses.
 
+### Device calls
+
+A device call passes what a program on the host writes, today only `liq`, to the paired device that started the thread, and the device's answer back. Liquid does not ask for device calls yet and does not answer them.
+
+- **Off unless asked for.** Only a paired device can ask for the calls of a thread, when it starts it. Meta-Harness ties the thread to that device's pairing. Another device that starts the same thread is refused these calls and never takes them over. The tie ends when the thread is deleted, moves to another host or is started again without them, and when the pairing is revoked.
+- **Who may do what.** Only programs of the host's own account can make a call, over the loopback connection, and only the tied device can take and answer it. Linked hosts can do neither. The host gets no key, address or copy of the device: it only passes bytes, and the device alone decides what a call may do.
+- **Limits.** Meta-Harness opens at most 8 calls at once per device, takes 64 KiB per write and holds 16 writes per direction, then makes the sender wait. It refuses a call the device does not take within 10 s, and `meta` ends one after 30 s without bytes. It queues no call for later, sends none again and neither logs nor stores contents. `liq` tells the agent when it cannot know whether a change was made.
+- **Accepted risk — the host's account is the boundary.** Any process of that account that knows a thread's ID can make calls in its name, and whoever controls the host can read and change calls and answers. T3 gives a thread no secret of its own, and a Full access agent could read one.
+
 ### Host moves and persistent agents
 
 T3 owns thread handoff, refusal and recovery. Departed threads are read-only at source. [Persistent agent transfer](meta-harness/meta-harness-core/src/service/carry.rs) follows T3 departure over the host link.
