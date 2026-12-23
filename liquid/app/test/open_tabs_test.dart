@@ -9,6 +9,7 @@ import 'package:liquid/src/session/thread_folders.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_backend.dart';
+import 'focus_kit.dart';
 import 'core_workspace.dart';
 
 class _Folders() extends ThreadFolders {
@@ -62,9 +63,9 @@ void main() {
 
   Future<void> quit(WidgetTester tester) async {
     tabs.dispose();
-    workspace.dispose().ignore();
-    await tester.runAsync(() => Future<void>.delayed(.zero));
-    await tester.pump();
+    var closed = false;
+    workspace.dispose().whenComplete(() => closed = true).ignore();
+    await answer(tester, 'The end of the Workspace', () => closed);
   }
 
   BridgeApplied change(BridgeMutation mutation) =>

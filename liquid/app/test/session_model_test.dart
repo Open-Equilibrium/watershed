@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -15,7 +16,8 @@ class _Host(final Random dice) extends FakeSession {
   var connected = true;
   var sequence = 0;
   var written = 0;
-  final texts = <int, String>{};
+  final texts = SplayTreeMap<int, String>();
+  int? readFrom;
   final missed = <BridgeEvent>[];
   final pending = <Completer<void>>[];
   final failing = <Completer<void>>[];
@@ -30,14 +32,59 @@ class _Host(final Random dice) extends FakeSession {
     await answer.future;
   }
 
-  BridgeSnapshot get now => snapshotOf(
-    sequence: sequence,
-    turns: [...turnList],
-    transcript: [
-      for (final MapEntry(key: id, value: text) in texts.entries)
-        chatItem(item(id, .assistantMessage), id ~/ 100, text),
-    ],
-  );
+  List<BridgeTranscriptItem> _read(Iterable<int> ids) => [
+    for (final id in ids)
+      chatItem(item(id, .assistantMessage), id ~/ 1000, texts[id]!, place: id),
+  ];
+
+  Iterable<int> _lastOf(List<int> ids) => ids.skip(max(0, ids.length - 3));
+
+  String? _before(Iterable<int> shown) =>
+      shown.isEmpty || shown.first == texts.keys.first
+      ? null
+      : '${shown.first}';
+
+  int? _start(Iterable<int> shown) =>
+      _before(shown) == null ? null : shown.first;
+
+  BridgeSnapshot get now {
+    final ids = [...texts.keys];
+    final window = _lastOf(ids).firstOrNull ?? 0;
+    final from = min(window, readFrom ?? window);
+    final shown = ids.where((id) => id >= from);
+    return snapshotOf(
+      sequence: sequence,
+      turns: [...turnList],
+      transcript: _read(shown),
+      earlier: _before(shown),
+      start: _start(shown),
+    );
+  }
+
+  BridgeEarlierItems _page(String cursor) {
+    final shown = _lastOf([
+      ...texts.keys.where((id) => id < int.parse(cursor)),
+    ]);
+    return BridgeEarlierItems(
+      transcript: _read(shown),
+      earlier: _before(shown),
+      start: _start(shown),
+      sequence: sequence,
+    );
+  }
+
+  @override
+  Future<BridgeEarlierItems> earlier(String cursor) async {
+    final early = dice.nextBool() ? _page(cursor) : null;
+    await hook('earlier');
+    final page = early ?? _page(cursor);
+    final oldest = page.transcript.firstOrNull?.item.id;
+    if (oldest != null) readFrom = min(readFrom ?? oldest, oldest);
+    return page;
+  }
+
+  @override
+  void dropEarlier() => readFrom = null;
 
   @override
   Future<BridgeSnapshot> snapshot() async {
@@ -58,24 +105,32 @@ class _Host(final Random dice) extends FakeSession {
 
   void say(BridgeEvent event) => connected ? tell(event) : missed.add(event);
 
-  void write() {
-    final turn = turnList.length;
-    final id = turn * 100 + ++written;
+  void write([int? before]) {
+    final turn = before ?? turnList.length;
+    final id = turn * 1000 + ++written;
     texts[id] = '';
     say(
       event(
         .itemStarted,
         ++sequence,
         turn: turn,
+        place: id,
         item: item(id, .assistantMessage),
       ),
     );
-    grow();
+    grow(id: id);
   }
 
-  void grow({bool heard = true}) {
+  void writeBefore() => write(1 + dice.nextInt(turnList.length));
+
+  void growBefore() {
     if (texts.isEmpty) return;
-    final id = texts.keys.last;
+    grow(id: texts.keys.elementAt(dice.nextInt(texts.length)));
+  }
+
+  void grow({int? id, bool heard = true}) {
+    if (texts.isEmpty) return;
+    id ??= texts.keys.last;
     final more = '${dice.nextInt(1000)} ';
     texts[id] = '${texts[id]}$more';
     sequence++;
@@ -198,6 +253,10 @@ void main() {
       final changes = [
         host.write,
         host.grow,
+        host.writeBefore,
+        host.growBefore,
+        () => unawaited(thread.loadEarlier()),
+        () => unawaited(thread.dropEarlier()),
         () => host.grow(heard: false),
         host.sayOverlooked,
         host.endTurn,
@@ -224,20 +283,24 @@ void main() {
         await pumpEventQueue();
         for (
           var calls = 0;
-          host.pending.length + host.failing.length > 0;
+          host.pending.length + host.failing.length > 0 || !thread.isWhole;
           calls++
         ) {
-          expect(calls, lessThan(200), reason: 'reads without end, seed $seed');
+          expect(calls, lessThan(400), reason: 'reads without end, seed $seed');
+          unawaited(thread.loadEarlier());
           host.answerOne();
           await pumpEventQueue();
         }
         final reason = 'seed $seed, round $round';
         expect(
-          {
+          [
             for (final row in thread.items.value)
-              if (row.turnEnd == null) row.id: row.text.value,
-          },
-          host.texts,
+              if (row.turnEnd == null) (row.id, row.text.value),
+          ],
+          [
+            for (final MapEntry(:key, :value) in host.texts.entries)
+              (key, value),
+          ],
           reason: reason,
         );
         expect(thread.turns.value, host.turnList, reason: reason);

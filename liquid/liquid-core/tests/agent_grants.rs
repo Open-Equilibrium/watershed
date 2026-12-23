@@ -109,7 +109,7 @@ fn only_live_grants_write_within_both_roles_and_the_granted_area() {
         "not_allowed"
     );
     assert_eq!(w.agent_grants().unwrap(), before);
-    let pages = call(&mut w, "pages", json!({})).unwrap();
+    let pages = call(&mut w, "pages", json!({})).unwrap()["pages"].take();
     assert_eq!(pages.as_array().unwrap().len(), 1);
     assert_eq!(pages[0]["title"], "Budget");
     assert_eq!(add(&mut w, "Office").unwrap_err().code, "not_found");
@@ -124,13 +124,13 @@ fn only_live_grants_write_within_both_roles_and_the_granted_area() {
 }
 
 #[test]
-fn cli_dispatches_listed_commands_except_channel_import_and_excludes_history_changes() {
+fn cli_dispatches_listed_commands_except_those_of_the_channel_and_excludes_history_changes() {
     let (mut w, _, _) = private_page("Budget");
     allow_grant(&mut w, "t", CanManage, None, None);
     let mut unknown =
         |name| call(&mut w, name, json!({})).is_err_and(|e| e.code == "unknown_command");
     for command in COMMANDS {
-        if command.name != "page import" {
+        if !["page import", "app render"].contains(&command.name) {
             assert!(!unknown(command.name), "{}", command.name);
         }
     }

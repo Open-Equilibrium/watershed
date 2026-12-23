@@ -3,6 +3,11 @@ import FlutterMacOS
 
 @main
 class AppDelegate: FlutterAppDelegate {
+  override func applicationWillFinishLaunching(_ notification: Notification) {
+    if drawsOneApp { NSApp.setActivationPolicy(.prohibited) }
+    super.applicationWillFinishLaunching(notification)
+  }
+
   override func application(_ application: NSApplication, open urls: [URL]) {
     incomingLinks.receive(urls)
     guard let window = mainFlutterWindow else { return }
@@ -15,7 +20,7 @@ class AppDelegate: FlutterAppDelegate {
   }
 
   override func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool {
-    return true
+    return !drawsOneApp
   }
 }
 

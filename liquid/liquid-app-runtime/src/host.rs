@@ -4,6 +4,7 @@ use crate::{
     error::{limit, run, worker},
     protocol::{Request, Response, frame, read_frame},
     sandbox::{self, Confinement},
+    usage::Usage,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -24,10 +25,17 @@ const UNEXPECTED: &str = "the App worker sent an unexpected response";
 #[derive(Debug, Clone, PartialEq)]
 pub struct LoadReport {
     pub declaration: Value,
+    pub notes: Vec<String>,
 }
 
 pub trait Host {
     fn request(&mut self, request: &Value) -> Result<Value, AppError>;
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub struct Review {
+    pub errors: Vec<String>,
+    pub notes: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -74,7 +82,7 @@ impl Process {
         flag: Option<&str>,
         max_response: usize,
     ) -> Result<Self, AppError> {
-        let program = resolved(program)?;
+        let program = sandbox::worker_file(program)?;
         let mut child = sandbox::command(&program, confinement)?
             .args(flag)
             .env_clear()
@@ -131,7 +139,7 @@ impl Drop for Process {
 impl AppWorker {
     pub fn spawn(program: &Path, confinement: Confinement) -> Result<Self, AppError> {
         let mut this = Self {
-            program: resolved(program)?,
+            program: sandbox::worker_file(program)?,
             confinement,
             process: None,
             app: None,
@@ -207,6 +215,13 @@ impl AppWorker {
         self.render(view, "fail", json!([slot, message]), host)
     }
 
+    pub fn review(&mut self, view: u64, host: &mut dyn Host) -> Result<Review, AppError> {
+        let app = self.app.as_ref();
+        let files = app.map(|(_, files)| files.clone()).unwrap_or_default();
+        let found = self.request(Request::Review { view, files }, host)?;
+        serde_json::from_value(found).map_err(|_| worker(UNEXPECTED))
+    }
+
     pub fn close_view(&mut self, view: u64) {
         self.views.remove(&view);
         if self.views.is_empty() {
@@ -237,12 +252,12 @@ impl AppWorker {
             self.reload(deadline)?;
         }
         let is_call = matches!(request, Request::Call { .. });
-        let mut refused = None;
+        let (mut refused, mut usage) = (None, Usage::default());
         let mut reply = self.exchange(&request, deadline)?;
         loop {
             reply = match reply {
                 Response::Ask { request } => {
-                    let answer = match host.request(&request) {
+                    let answer = match usage.answer(&request, host) {
                         Ok(value) => Request::Answer { value },
                         Err(error) => {
                             if is_call {
@@ -258,7 +273,7 @@ impl AppWorker {
                     return Err(refused.unwrap_or(self.failed(error)));
                 }
                 Response::Error(error) => return Err(error),
-                Response::Loaded { .. } => return Err(self.unexpected()),
+                Response::Loaded { .. } | Response::Ended(_) => return Err(self.unexpected()),
             }
         }
     }
@@ -269,9 +284,9 @@ impl AppWorker {
             self.start()?;
         }
         match self.exchange(&Request::Load { entry, files }, deadline)? {
-            Response::Loaded { declaration } => {
+            Response::Loaded { declaration, notes } => {
                 self.ready = true;
-                Ok(LoadReport { declaration })
+                Ok(LoadReport { declaration, notes })
             }
             Response::Error(error) => Err(self.failed(error)),
             _ => Err(self.unexpected()),
@@ -295,8 +310,16 @@ impl AppWorker {
     }
 
     fn exchange(&mut self, request: &Request, deadline: Instant) -> Result<Response, AppError> {
-        self.try_exchange(request, deadline)
-            .inspect_err(|_| self.stop())
+        let reply = self
+            .try_exchange(request, deadline)
+            .inspect_err(|_| self.stop())?;
+        Ok(match reply {
+            Response::Ended(error) => {
+                self.stop();
+                Response::Error(error)
+            }
+            reply => reply,
+        })
     }
 
     fn try_exchange(&self, request: &Request, deadline: Instant) -> Result<Response, AppError> {
@@ -343,12 +366,6 @@ pub fn worker_program(executable: &Path) -> Result<PathBuf, AppError> {
     }
     let profile = directory.parent().filter(|_| directory.ends_with("deps"));
     Ok(profile.unwrap_or(directory).join(WORKER))
-}
-
-fn resolved(program: &Path) -> Result<PathBuf, AppError> {
-    program
-        .canonicalize()
-        .map_err(|error| worker(format!("the App worker is unavailable: {error}")))
 }
 
 fn wall_clock_deadline() -> Instant {

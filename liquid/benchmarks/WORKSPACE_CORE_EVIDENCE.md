@@ -17,6 +17,7 @@ Observational evidence for `liquid-core`'s mutation pipeline, `liquid-storage`'s
 | Opening a Table | `/usr/bin/time -l target/release/examples/pipeline_observe --table` | A Table of 10,000 rows with a text and a select field, opened 21 times in a newly opened Workspace with the in-memory store: its first 100 rows, the same window again, then its Board; then the same with 1,000 rows that have a Page, checking that none of the shown rows' Pages is loaded (ADR-0376) | Reading the encrypted replica, bridge and UI |
 | Labels | `/usr/bin/time -l target/release/examples/pipeline_observe --labels` | A Table of 10,000 rows whose select field holds several of its 12 options, one per row and then three: opened 21 times as above, then one label added and one removed in each of 100 rows, each as its own request with a read of the Board after it (ADR-0388) | the same |
 | A View over several Tables | `target/release/examples/joined_observe` after `cargo build --release -p liquid-core --example joined_observe` | 50,000 rows shown three ways: as one Table, as ten Tables of 5,000 and as one large Table with nine of 100; 200 rounds each of a changed cell and the reads that follow it, and of scrolling, with the in-memory store; processor time (ADR-0382) | Loading, bridge and UI |
+| A Chart over time | `target/release/examples/past_observe` after `cargo build --release -p liquid-core --features test-clock --example past_observe` | A Table of 50,000 rows and 200,000 changes over 380 days, charted as the sum of a number of all rows not yet done, one point per day, with the in-memory store: the first read, the size of its index, then 200 changed cells, each with the Chart drawn again, and the first tip of a day once the Workspace was opened anew; with `--versions` one cell set 10,000 times instead, read as written and once more after the Table was packed and opened again (ADR-0395) | Loading, bridge and UI |
 | Row IDs | `/usr/bin/time -l target/release/examples/pipeline_observe --ids` | A Table of 50,000 rows with the in-memory store: opened 21 times, 21 rows added, an ID field added, 21 more rows added, then opened 21 times again, each time with one row searched by its ID and filtered by it (ADR-0386) | Reading and writing the encrypted replica, bridge and UI |
 | Markdown import | `/usr/bin/time -l target/release/examples/pipeline_observe --markdown` | 200 Markdown files of 527 KiB together, each with two headings, 40 to-dos with bold, italic and a link to the next file, a thematic break, a table and a code block, imported into one folder as one Action with the in-memory store; then the folder's Page exported again with its subpages | Reading files, attachments, bridge and UI |
 | Durable typing | `/usr/bin/time -l target/release/examples/replica_observe` after `cargo build --release -p liquid-storage --example replica_observe` | 2,000 keystrokes appended to one Section in an encrypted replica, each its own Action and durable commit; then 1,000 Sections on that Page | Bridge and UI |
@@ -46,7 +47,18 @@ Typing in a file, on 2026-12-22, one run each, profile build, load average 12 to
 
 Taking the text took a median 67.8 ms before and 1.5 ms after at 50,000 lines.
 
-Typing in the app, on 2026-12-22 at `1f8b5f172`, one run of 300 keystrokes, profile build, display off, load average about 15: a keystroke's frame was built after a median 2.1 ms, p99 18.2 ms and max 19.6 ms; frames waited a median 0.21 ms after their vsync, p95 0.65 ms; rasterizing took a median 0.41 ms, p99 0.62 ms and max 1.3 ms over 849 frames.
+Typing in the app, on 2026-12-23, runs of 300 keystrokes in one session, profile build, load average 13 to 20, two at `4265f761b` alternating with two on `main` at `3626cb718`; key to built frame and raster, in ms:
+
+| Commit | Median | p99 | Max | Raster median / p99 |
+| --- | --- | --- | --- | --- |
+| `4265f761b` | 16.8 / 16.8 | 17.7 / 18.3 | 18.1 / 19.4 | 0.32 / 0.51 and 0.35 / 0.64 |
+| `3626cb718` | 16.9 / 16.8 | 17.6 / 17.7 | 17.7 / 18.1 | 0.27 / 0.46 and 0.30 / 0.67 |
+
+After the merge of its base `0c744b659`, one run each that day, load average 8 to 10: median, p95 and max 16.8, 17.6 and 18.1 ms at `290379adc`; 16.9, 17.6 and 18.8 ms at `0c744b659`.
+
+The median of 2.1 ms below was measured with the display off, so compare it with neither. That the display explains the difference is likely but not tested; p99 and maximum agree.
+
+Typing in the app, on 2026-12-22 at `1f8b5f172`, **display off**, one run of 300 keystrokes, profile build, load average about 15: a keystroke's frame was built after a median 2.1 ms, p99 18.2 ms and max 19.6 ms; frames waited a median 0.21 ms after their vsync, p95 0.65 ms; rasterizing took a median 0.41 ms, p99 0.62 ms and max 1.3 ms over 849 frames.
 
 Before the workload used Sections and held off App Nap, on 2026-11-23 at `0d373b92`, one run of 300 keystrokes, profile build (Flutter 3.47.9): a keystroke's frame was built after a median 17.1 ms, p99 33.5 ms and max 33.8 ms, which includes waiting for the next 60 Hz vsync, so the text showed in the next or the second frame; rasterizing a frame took a median 0.27 ms, p99 0.81 ms and max 4.6 ms over 1,076 frames.
 
@@ -77,11 +89,21 @@ Before the workload used Sections and held off App Nap, on 2026-11-23 at `0d373b
 | … its Board, first 100 of each group | median 1.02 / 1.77 ms | median 1.16 / 1.51 ms | median 0.70 / 1.51 ms |
 | … changing one label, and the Board after that | median 290 / 343 µs, 0.94 / 1.45 ms | median 250 / 304 µs, 0.71 / 1.21 ms | median 243 / 352 µs, 0.68 / 1.46 ms |
 | … peak memory footprint of that process | 199.5 MB | 196.4 MB | 200.4 MB |
+| … that Board after a changed label (2026-12-23, `9925d70c9`; load average 28–32 for these two rows, so compare only within them) | median 1.30 / 1.98 ms | median 1.27 / 1.95 ms | median 1.65 / 1.69 ms |
+| … a Board of 4 stages split by the 12 labels, 10 cards per cell, after a changed label | median 1.72 / 1.92 ms | median 1.64 / 2.30 ms | median 1.71 / 2.00 ms |
+| A filter by empty cells of a Select / Link field over 10,000 rows (2026-12-23, `122034ace`; load average 15–17) | median 294 / 304 µs | median 319 / 317 µs | median 249 / 297 µs |
 | A View over several Tables, one run (2026-12-22, `aa697948c`), medians for one Table / ten equal / one large and nine small: a changed cell and the window of 100 | 1.57 / 0.84 / 0.74 ms | — | — |
 | … and its Board | 8.6 / 1.5 / 0.9 ms | — | — |
 | … and the window, sorted | 76 / 3.0 / 1.0 ms | — | — |
 | … scrolling: unsorted / sorted / the Board | 0.12 / 53 / 7.1 ms for one Table, 0.16 / 0.4 / 0.24 ms for ten | — | — |
 | … a window with a sum | 30 / 11.5 / 9.5 ms | — | — |
+| A Chart over time, 50,000 rows and 200,000 changes (2026-12-23, `ec66b06c7`; load average 20–25 on 12 cores for these four rows): first read, Workspace held / on a worker | 8.9 / 1,019 ms | 10.4 / 1,805 ms | 10.9 / 1,233 ms |
+| … after a changed cell, Workspace held | median 0.10 ms, p95 0.18 ms, max 14.8 ms | median 0.10 ms, p95 0.24 ms, max 7.7 ms | median 0.12 ms, p95 0.21 ms, max 0.4 ms |
+| … after a changed cell, on a worker | median 41.1 ms, p95 47.5 ms, max 89.7 ms | median 46.5 ms, p95 103 ms, max 160 ms | median 40.2 ms, p95 48.3 ms, max 62.2 ms |
+| … its index in memory | 62.2 MB | 62.2 MB | 62.2 MB |
+| … one cell set 10,000 times, 381 points, on a worker, five runs each in turns at the same load (17–26): before / with predecessors found by binary search (`197deb9ab` / `cc983c7b7`) | median 113 / 29 ms, fastest 55 / 23 ms, slowest 346 / 87 ms | — | — |
+| … the same cell with the replica's packs, five runs (2026-12-23, merge of `0c744b659`; load average 18): as written / packed and opened again | median 23 / 20 ms on a worker; Workspace held 0.24 / 13.2 ms, the second with opening the Table | — | — |
+| … first tip after opening, Workspace held, in turns at the same load (15–23): with the index of the whole Table / reading the named rows only (`6bb998aef` / `cc983c7b7`) | 899 / 0.29 ms | 792 / 0.63 ms | 822 / 0.52 ms |
 | Opening a Table of 50,000 rows, first 100: before / with its IDs (2026-12-23, `381b104a9`; load average 13–25 for these rows, so compare only within them) | median 1.18 / 1.41 s | median 1.22 / 1.53 s | median 1.96 / 1.72 s |
 | Adding a row to it: before / with its number | median 665 / 445 µs | median 249 / 449 µs | median 344 / 394 µs |
 | Numbering its 50,000 rows when the ID field is added | 2.58 s | 2.07 s | 3.22 s |

@@ -6,6 +6,7 @@ import { classify } from "./ci-product-scope.mjs";
 
 const root = join(import.meta.dirname, "..");
 const app = "liquid/app/";
+const impeller = ["css_conformance_paint", "css_conformance_replaced", "css_glass"].map(name => `test/${name}_test.dart`);
 const hostUse = /\bPlatform\.\w|\bProcess\.(run|start)|\bsystemTemp\b|\b(File|Directory|Link)\((?!'[^$'])|@TestOn\b|\btestOn:/;
 const bridgeTest = "test/core_workspace_test.dart";
 const slow = { "test/host_separation_test.dart": 20 };
@@ -38,7 +39,7 @@ export function select(paths) {
       for (const pkg of packages) if (pkg.dependencies.some(dep => dep.name === name)) selected.add(pkg.name);
     }
   }
-  const flutter = selected.has("liquid_bridge") || code.some(p => /^scripts\/(check|merge)-dart-coverage\.mjs$/.test(p))
+  const flutter = selected.has("liquid_bridge") || code.some(p => /^scripts\/(check-dart-coverage|merge-dart-coverage|css-reference)\.mjs$/.test(p))
     ? ["test"] : dartTests(code.filter(p => p.startsWith(app)));
   return { rust: [...selected].sort(), flutter, python: classify(paths).tooling };
 }
@@ -96,8 +97,13 @@ export function platformTests(sources) {
   return Object.keys(sources).filter(path => path === bridgeTest || hostUse.test(sources[path])).sort();
 }
 
-const hostTests = () => platformTests(Object.fromEntries(testFiles()
-  .map(path => [path, readFileSync(join(root, app, path), "utf8")])));
+const drawnTests = paths => paths.filter(path => impeller.includes(path));
+
+function hostTests() {
+  const files = testFiles();
+  const platform = platformTests(Object.fromEntries(files.map(path => [path, readFileSync(join(root, app, path), "utf8")])));
+  return [...new Set([...platform, ...drawnTests(files)])].sort();
+}
 
 function flutterTest(paths, runElsewhere, ...args) {
   const report = join(root, app, "coverage/report.json");
@@ -219,10 +225,17 @@ async function main([mode, arg, extra]) {
     run("flutter", "pub", "get", "--enforce-lockfile");
     run("flutter", "analyze");
   }
-  if (suite === "flutter-platform") return flutterTest(plan.flutter, []);
+  if (suite === "flutter-platform") {
+    const drawn = drawnTests(plan.flutter);
+    flutterTest(plan.flutter, drawn);
+    if (drawn.length) flutterTest(drawn, [], "--enable-impeller");
+    return;
+  }
   if (!ci && plan.flutter.length) {
     run(...appWorker);
     await test("flutter", "test", "--concurrency=3", ...plan.flutter);
+    const drawn = plan.flutter.includes("test") ? impeller : drawnTests(plan.flutter);
+    if (drawn.length && process.platform === "darwin") await test("flutter", "test", "--enable-impeller", ...drawn);
   }
 }
 

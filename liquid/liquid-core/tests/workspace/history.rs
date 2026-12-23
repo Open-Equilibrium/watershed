@@ -906,7 +906,7 @@ fn an_agent_does_not_learn_the_title_of_a_linked_row_its_role_hides() {
     let table = json!({"table": tickets.to_string()});
     let rows = read("table rows", table.clone()).unwrap();
     let row = &rows["rows"][0]["id"];
-    let set = json!({"table": tickets.to_string(), "row": row, "set": ["Name=Fix it"]});
+    let set = json!({"table": tickets.to_string(), "rows": [row], "set": ["Name=Fix it"]});
     read("row set", set).unwrap();
     let own = read("history", json!({"mine": true})).unwrap();
     assert_eq!(own.as_array().unwrap().len(), 1);

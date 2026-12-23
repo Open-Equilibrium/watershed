@@ -1,12 +1,12 @@
 use std::collections::BTreeMap;
 use std::fs::{self, File};
-use std::io::{self, Read, Write};
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use liquid_channel::{Failure, MAX_IMPORT_FILES, MAX_IMPORT_TEXT, Response};
 use serde_json::{Value, json};
 
-use crate::protocol::{Connection, failed, usage};
+use crate::protocol::{Connection, copied, failed, usage};
 
 pub(super) struct Source {
     path: String,
@@ -165,16 +165,5 @@ fn write_record(
     let kind = if from.is_some() { "image" } else { "markdown" };
     let header = json!({"kind": kind, "from": from, "path": path, "bytes": bytes});
     writeln!(writer, "{header}").map_err(io_error)?;
-    let file = File::open(disk).map_err(io_error)?;
-    let meta = file.metadata().map_err(io_error)?;
-    if !meta.is_file()
-        || meta.len() != bytes
-        || io::copy(&mut file.take(bytes), writer).map_err(io_error)? != bytes
-    {
-        return Err(failed(format!(
-            "{} changed while it was read",
-            disk.display()
-        )));
-    }
-    Ok(())
+    copied(writer, File::open(disk).map_err(io_error)?, disk, bytes)
 }

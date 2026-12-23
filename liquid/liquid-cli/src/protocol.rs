@@ -1,7 +1,10 @@
 use liquid_channel::{
     Failure, MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES, Request, Response, usage_line,
 };
-use std::io::{BufRead, Read, Write};
+use std::fs::File;
+use std::io::{self, BufRead, Read, Write};
+use std::path::Path;
+use std::time::Duration;
 
 use crate::{local, relayed};
 
@@ -20,13 +23,22 @@ pub(super) fn failed(error: impl std::fmt::Display) -> Failure {
     Failure::new("failed", error.to_string())
 }
 
+fn silent(error: io::Error) -> Failure {
+    match error.kind() {
+        io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut => failed(
+            "Liquid did not answer in time. It may still be at work: look before you repeat a change, and give a check less data.",
+        ),
+        _ => failed(error),
+    }
+}
+
 impl Connection {
     pub(super) fn answer(&mut self) -> Result<String, Failure> {
         let mut line = Vec::new();
         (&mut self.reader)
             .take(MAX_RESPONSE_BYTES as u64 + 1)
             .read_until(b'\n', &mut line)
-            .map_err(failed)?;
+            .map_err(silent)?;
         if line.len() > MAX_RESPONSE_BYTES {
             return Err(too_large("An answer", MAX_RESPONSE_BYTES));
         }
@@ -41,7 +53,7 @@ impl Connection {
     }
 }
 
-pub(super) fn send(request: Request) -> Result<Connection, Failure> {
+pub(super) fn send(request: Request, wait: Duration) -> Result<Connection, Failure> {
     let mut line = serde_json::to_vec(&request).map_err(failed)?;
     if line.len() > MAX_REQUEST_BYTES {
         return Err(too_large("A request", MAX_REQUEST_BYTES));
@@ -49,11 +61,31 @@ pub(super) fn send(request: Request) -> Result<Connection, Failure> {
     line.push(b'\n');
     let mut connection = match relayed::open(&request.thread)? {
         Some(connection) => connection,
-        None => local::open()?,
+        None => local::open(wait)?,
     };
     connection.writer.write_all(&line).map_err(failed)?;
     connection.writer.flush().map_err(failed)?;
     Ok(connection)
+}
+
+pub(super) fn copied(
+    writer: &mut impl Write,
+    file: File,
+    disk: &Path,
+    bytes: u64,
+) -> Result<(), Failure> {
+    let io_error = |error: io::Error| failed(format!("{}: {error}", disk.display()));
+    let meta = file.metadata().map_err(io_error)?;
+    if !meta.is_file()
+        || meta.len() != bytes
+        || io::copy(&mut file.take(bytes), writer).map_err(io_error)? != bytes
+    {
+        return Err(failed(format!(
+            "{} changed while it was read",
+            disk.display()
+        )));
+    }
+    Ok(())
 }
 
 pub(super) fn too_large(subject: &str, limit: usize) -> Failure {
@@ -63,4 +95,31 @@ pub(super) fn too_large(subject: &str, limit: usize) -> Failure {
         limit,
         None,
     )
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use std::io::{BufReader, sink};
+    use std::os::unix::net::UnixStream;
+
+    use super::*;
+
+    #[test]
+    fn a_silent_liquid_is_named_as_the_cause() {
+        let (ours, _theirs) = UnixStream::pair().unwrap();
+        ours.set_read_timeout(Some(Duration::from_millis(20)))
+            .unwrap();
+        let mut connection = Connection {
+            writer: Box::new(sink()),
+            reader: Box::new(BufReader::new(ours)),
+            unanswered: || failed("closed"),
+            _ends: None,
+        };
+        let error = connection.answer().unwrap_err();
+        assert!(
+            error.error.contains("did not answer in time"),
+            "{}",
+            error.error
+        );
+    }
 }

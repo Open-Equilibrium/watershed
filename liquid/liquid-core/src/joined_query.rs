@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::database::{Database, Index, NumberStyle};
-use crate::database_query::{self, Bucket, QueryRow, matches};
+use crate::database_query::{self, Gone, QueryRow, fulfils, matches};
 use crate::joined::{self, Joined, JoinedTables, Member, Rank, table_column};
 use crate::{
     BlockId, Cell, FieldId, FieldKind, Filter, Match, OptionId, Row, RowId, RowQuery, Sort,
@@ -26,22 +26,6 @@ pub struct JoinedRows {
     pub totals: Vec<(FieldId, crate::Value)>,
     pub partial: Vec<FieldId>,
     pub incomplete: bool,
-    pub uses: Vec<crate::Used>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct JoinedGroup {
-    pub value: Cell,
-    pub count: usize,
-    pub again: usize,
-    pub spread: usize,
-    pub rows: Vec<JoinedRow>,
-    pub totals: Vec<(FieldId, crate::Value)>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct JoinedGroups {
-    pub groups: Vec<JoinedGroup>,
     pub uses: Vec<crate::Used>,
 }
 
@@ -74,7 +58,7 @@ pub(crate) struct Asked {
     filters: Vec<Filter>,
     sorts: Vec<Sort>,
     search: Option<String>,
-    group: Option<FieldId>,
+    groups: Vec<FieldId>,
     this_row: Option<(BlockId, RowId)>,
 }
 
@@ -92,7 +76,7 @@ enum Key {
 #[derive(Default)]
 pub(crate) struct Matched {
     pub(crate) rows: Vec<usize>,
-    pub(crate) groups: Vec<Option<Cell>>,
+    pub(crate) groups: Vec<Vec<Option<Cell>>>,
     keys: Vec<Key>,
     descending: Vec<bool>,
 }
@@ -100,15 +84,15 @@ pub(crate) struct Matched {
 pub(crate) struct Held {
     pub(crate) plan: Arc<Plan>,
     pub(crate) asked: Asked,
-    pub(crate) stamps: Vec<Option<u64>>,
+    pub(crate) stamps: Vec<Option<(u64, Gone)>>,
     pub(crate) lists: Vec<Arc<Matched>>,
     pub(crate) merged: Vec<(usize, usize)>,
     pub(crate) uses: Vec<crate::Used>,
 }
 
-enum Test {
+enum Test<'a> {
     Always(bool),
-    Cell(Option<FieldId>, Match),
+    Cell(FieldId, Match, Option<&'a HashSet<RowId>>),
     Option(FieldId, HashSet<OptionId>, bool),
     Every(FieldId, Vec<HashSet<OptionId>>),
 }
@@ -180,7 +164,7 @@ impl Plan {
     pub(crate) fn asked(
         &self,
         query: &RowQuery,
-        group: Option<&FieldId>,
+        groups: &[&FieldId],
         this_row: Option<(BlockId, RowId)>,
     ) -> Asked {
         let query = query.clone();
@@ -200,17 +184,41 @@ impl Plan {
                 .search
                 .filter(|text| !text.is_empty())
                 .map(|text| text.to_lowercase()),
-            group: group.cloned(),
+            groups: groups.iter().copied().cloned().collect(),
             this_row,
         }
     }
 
     pub(crate) fn leaves_out(&self, query: &RowQuery) -> bool {
-        query.filters.iter().chain(&query.within).any(|filter| {
+        query.asked().any(|filter| {
             self.members
                 .iter()
                 .any(|member| member.withholds(&filter.field))
         })
+    }
+
+    pub(crate) fn withholding(&self, column: &FieldId) -> (usize, usize) {
+        let members = self.members.iter();
+        let held = members.filter(|member| member.native(column).is_some());
+        held.fold((0, 0), |(closed, all), member| {
+            (closed + usize::from(member.withholds(column)), all + 1)
+        })
+    }
+
+    pub(crate) fn linked(&self, column: &FieldId) -> Vec<&BlockId> {
+        let mut targets: Vec<&BlockId> = Vec::new();
+        for member in self.members.iter().filter(|m| !m.withholds(column)) {
+            let native = member
+                .native(column)
+                .map(|native| member.database.field(native));
+            if let Some(Ok(field)) = native
+                && let Some(target) = &field.link
+                && !targets.contains(&target)
+            {
+                targets.push(target);
+            }
+        }
+        targets
     }
 
     pub(crate) fn currencies(&self, column: &FieldId) -> usize {
@@ -258,7 +266,7 @@ impl Source {
             .iter()
             .map(|filter| &filter.field)
             .chain(asked.sorts.iter().map(|sort| &sort.field))
-            .chain(&asked.group)
+            .chain(&asked.groups)
             .any(|column| self.computes(column) && !self.withholds(column))
     }
 
@@ -298,7 +306,12 @@ impl Source {
         }
     }
 
-    fn test(&self, filter: &Filter, this_row: Option<&(BlockId, RowId)>) -> Test {
+    fn test<'a>(
+        &self,
+        filter: &Filter,
+        gone: &'a Gone,
+        this_row: Option<&(BlockId, RowId)>,
+    ) -> Test<'a> {
         if self.withholds(&filter.field) {
             return Test::Always(false);
         }
@@ -312,7 +325,7 @@ impl Source {
         match &filter.matches {
             Match::ThisRow => match this_row {
                 Some((table, row)) if field.is_some_and(|f| f.link.as_ref() == Some(table)) => {
-                    Test::Cell(Some(native), Match::Is(Cell::Links(vec![row.clone()])))
+                    Test::Cell(native, Match::Is(Cell::Links(vec![row.clone()])), None)
                 }
                 _ => Test::Always(false),
             },
@@ -360,12 +373,18 @@ impl Source {
                 match database_query::numbered(&self.database, std::slice::from_mut(&mut own)) {
                     Ok(()) => {
                         database_query::whole_id(&self.database, &mut own);
-                        Test::Cell(Some(native), own.matches)
+                        Test::Cell(native, own.matches, None)
                     }
                     Err(_) => Test::Always(matches!(found, Match::IsNot(_))),
                 }
             }
-            found => Test::Cell(Some(native), found.clone()),
+            found => {
+                let own = Filter {
+                    field: native.clone(),
+                    matches: found.clone(),
+                };
+                Test::Cell(native, found.clone(), gone.of(&self.database, &own))
+            }
         }
     }
 
@@ -373,17 +392,15 @@ impl Source {
         &self,
         plan: &Plan,
         asked: &Asked,
+        gone: &Gone,
         rows: impl Iterator<Item = R>,
     ) -> Matched {
         let tests: Vec<Test> = asked
             .filters
             .iter()
-            .map(|filter| self.test(filter, asked.this_row.as_ref()))
+            .map(|filter| self.test(filter, gone, asked.this_row.as_ref()))
             .collect();
-        let withheld = asked
-            .group
-            .as_ref()
-            .is_some_and(|group| self.withholds(group));
+        let withheld = asked.groups.iter().any(|group| self.withholds(group));
         if withheld || tests.iter().any(|test| matches!(test, Test::Always(false))) {
             return Matched::default();
         }
@@ -395,6 +412,7 @@ impl Source {
             .collect();
         let mut kept = Matched {
             descending: asked.sorts.iter().map(|sort| sort.descending).collect(),
+            groups: vec![Vec::new(); asked.groups.len()],
             ..Matched::default()
         };
         for (at, row) in rows.enumerate() {
@@ -410,9 +428,8 @@ impl Source {
                     key(self.cell(&sort.field, &row).as_deref(), positions)
                 });
             }
-            if let Some(group) = &asked.group {
-                kept.groups
-                    .push(self.cell(group, &row).map(Cow::into_owned));
+            for (group, cells) in asked.groups.iter().zip(&mut kept.groups) {
+                cells.push(self.cell(group, &row).map(Cow::into_owned));
             }
             kept.rows.push(at);
         }
@@ -466,13 +483,10 @@ impl Source {
     }
 }
 
-fn passes(test: &Test, row: &impl QueryRow) -> bool {
+fn passes(test: &Test<'_>, row: &impl QueryRow) -> bool {
     match test {
         Test::Always(passes) => *passes,
-        Test::Cell(field, found) => matches(
-            field.as_ref().and_then(|field| row.value(field)).as_deref(),
-            found,
-        ),
+        Test::Cell(field, found, gone) => fulfils(row, field, found, *gone),
         Test::Option(field, among, wanted) => {
             let among = match row.value(field).as_deref() {
                 Some(Cell::Select(option)) => among.contains(option),
@@ -576,8 +590,8 @@ impl Matched {
         let mut order: Vec<usize> = (0..self.rows.len()).collect();
         order.sort_by(|a, b| compare(self.keys(*a), self.keys(*b), &self.descending));
         self.rows = order.iter().map(|at| self.rows[*at]).collect();
-        if !self.groups.is_empty() {
-            self.groups = order.iter().map(|at| self.groups[*at].take()).collect();
+        for cells in &mut self.groups {
+            *cells = order.iter().map(|at| cells[*at].take()).collect();
         }
         let mut keys = std::mem::take(&mut self.keys);
         for at in order {
@@ -663,20 +677,19 @@ pub(crate) fn ranked(
     placed
 }
 
-pub(crate) fn buckets(
-    grouped: &crate::Field,
-    query: &RowQuery,
-    held: &Held,
-) -> Result<Vec<Bucket<(usize, usize)>>, crate::Error> {
-    database_query::buckets(
-        grouped,
-        query,
-        held.merged.iter().map(|&(table, at)| {
-            let list = &held.lists[table];
-            (
-                list.groups[at].as_ref().map(Cow::Borrowed),
-                (table, list.rows[at]),
-            )
-        }),
-    )
+impl Held {
+    pub(crate) fn picks(&self) -> impl Iterator<Item = (usize, usize)> {
+        let merged = self.merged.iter();
+        merged.map(|&(table, at)| (table, self.lists[table].rows[at]))
+    }
+
+    pub(crate) fn grouped<const N: usize>(
+        &self,
+    ) -> impl Iterator<Item = ([Option<Cow<'_, Cell>>; N], (usize, usize))> {
+        self.merged.iter().map(|&(table, at)| {
+            let list = &self.lists[table];
+            let cells = std::array::from_fn(|nth| list.groups[nth][at].as_ref().map(Cow::Borrowed));
+            (cells, (table, list.rows[at]))
+        })
+    }
 }

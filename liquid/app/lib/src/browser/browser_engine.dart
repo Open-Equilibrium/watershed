@@ -186,6 +186,7 @@ enum BrowserDialogKind() {
   confirm,
   prompt,
   leave,
+  unencrypted,
 }
 
 typedef BrowserDialogAnswer = ({
@@ -203,6 +204,9 @@ class BrowserDialog({
   final bool again = false,
   var bool silence = false,
   final bool focused = false,
+  final String? title,
+  final String? action,
+  final Uri? url,
 }) extends BrowserRequest {
   final _answer = Completer<BrowserDialogAnswer>.sync();
 
@@ -248,7 +252,7 @@ abstract interface class BrowserEngine() {
 
   Future<void> focus();
 
-  Future<void> load(Uri url, {required bool person});
+  Future<void> load(Uri url, {required bool person, bool guessed = false});
 
   Future<void> limit(BrowserReach reach);
 
@@ -343,6 +347,7 @@ class BrowserPage(
   var _shots = 0;
   BrowserPickSelection? _selection;
   Uri? _unloaded;
+  Uri? _guessed;
   int? _relayPort;
   var _disposed = false;
 
@@ -373,6 +378,8 @@ class BrowserPage(
   List<BrowserOffer> get offers => .unmodifiable(_offers);
 
   BrowserDialog? get dialog => _dialog;
+
+  bool guesses(Uri url) => url == _guessed;
 
   void _ask(BrowserDialog dialog) {
     _dialog?.answer(accept: false);
@@ -535,8 +542,9 @@ class BrowserPage(
 
   Widget get view => _engine.view;
 
-  Future<void> load(Uri url, {required bool person}) {
+  Future<void> load(Uri url, {required bool person, bool guessed = false}) {
     _unloaded = null;
+    _guessed = guessed ? url : null;
     _report(
       BrowserStatus(
         url: _status.url,
@@ -550,7 +558,10 @@ class BrowserPage(
             : _status.addressReach,
       ),
     );
-    return _call('load the page', () => _engine.load(url, person: person));
+    return _call(
+      'load the page',
+      () => _engine.load(url, person: person, guessed: guessed),
+    );
   }
 
   Future<void> reload() => _call('reload the page', _engine.reload);
@@ -813,6 +824,7 @@ class BrowserPage(
     );
     notifyListeners();
     if (finished) {
+      if (status.failure == null) _guessed = null;
       unawaited(_call('zoom the page', () => _engine.zoom(_zoom)));
       if (_query.isNotEmpty) unawaited(_find(.fresh));
     }

@@ -135,6 +135,17 @@ extension _TableBlockLayouts on _TableBlockState {
             : null);
   }
 
+  BridgeField? _subGroupOf(BridgeDatabase database) {
+    final group = _tab.layout == .calendar ? null : _groupOf(database);
+    final sub = database.fields.byId(_tab.subGroup);
+    return group == null ||
+            sub == null ||
+            sub.id == group.id ||
+            !groupable.contains(sub.kind)
+        ? null
+        : sub;
+  }
+
   BridgeField? _dateOf(BridgeDatabase database) {
     final dates = database.fields.where((field) => field.kind == .date);
     return dates.byId(_tab.date) ?? dates.firstOrNull;

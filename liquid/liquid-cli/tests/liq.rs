@@ -2,20 +2,20 @@
 
 use liquid_bridge::harness::{AGENT_HOST, Host};
 use liquid_channel::{
-    COMMANDS, MAX_IMPORT_FILES, MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES, TOPICS, off_path,
-    socket_path_in, topic_reference,
+    COMMANDS, MAX_IMPORT_FILES, MAX_RENDER_FILE_BYTES, MAX_RENDER_FILES, MAX_REQUEST_BYTES,
+    MAX_RESPONSE_BYTES, TOPICS, off_path, socket_path_in, topic_reference,
 };
 use liquid_core::{
     AgentProfileId, Created, FieldKind, Mutation, Place, Repository, SourceKind, Template,
 };
 use serde_json::{Value, json};
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::{fs::PermissionsExt, net::UnixListener};
 use std::time::{Duration, Instant};
 use std::{
     fs,
     path::PathBuf,
-    process::{Command, Stdio},
+    process::{Command, Output, Stdio},
 };
 
 struct Home(PathBuf);
@@ -51,11 +51,39 @@ impl Home {
             fs::write(&path, input).unwrap();
             cmd.stdin(fs::File::open(path).unwrap());
         }
-        let out = cmd.env("T3CODE_THREAD_ID", "thread").output().unwrap();
+        let out = bounded(cmd.env("T3CODE_THREAD_ID", "thread"), args);
         let value: Value = serde_json::from_slice(&out.stdout).unwrap();
         assert_eq!(out.status.success(), ok, "{args}: {value}");
         assert_eq!(value["ok"], ok);
         value[if ok { "result" } else { "error" }].clone()
+    }
+}
+
+fn bounded(cmd: &mut Command, args: &str) -> Output {
+    let mut child = cmd.stdout(Stdio::piped()).spawn().unwrap();
+    let mut stdout = child.stdout.take().unwrap();
+    let reading = std::thread::spawn(move || {
+        let mut held = Vec::new();
+        stdout.read_to_end(&mut held).map(|_| held)
+    });
+    let start = Instant::now();
+    let status = loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            break status;
+        }
+        if start.elapsed() >= Duration::from_secs(20) {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!("blocked on {args}");
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    };
+    let stdout = reading.join().unwrap().unwrap();
+    let stderr = Vec::new();
+    Output {
+        status,
+        stdout,
+        stderr,
     }
 }
 
@@ -128,7 +156,7 @@ fn refusals_and_limits() -> std::io::Result<()> {
         "help",
         "help unknown",
         "status now",
-        "row rm T id id",
+        "row rm",
         "row rm T id --set x=1",
         "history --limit x",
         "app run A add --args []",
@@ -163,27 +191,16 @@ fn refusals_and_limits() -> std::io::Result<()> {
     assert_eq!(many["command"], "page import");
     assert_eq!(many["limit"], MAX_IMPORT_FILES);
     assert!(many["error"].as_str().unwrap().contains("MAX_IMPORT_FILES"));
+    fs::write(home.0.join("old.png"), "old")?;
+    for target in ["shot.jpg", "none/shot.png"] {
+        assert_eq!(err(&format!("app render A {target}"))["code"], "usage");
+    }
+    assert_eq!(err("app render A old.png")["code"], "channel_off");
+    assert_eq!(fs::read(home.0.join("old.png"))?, b"old");
     let pipe = home.0.join("pipe.md");
     assert!(Command::new("mkfifo").arg(pipe).status()?.success());
     for path in ["pipe.md", "."] {
-        let mut child = home
-            .liq(&format!("page import {path}"))
-            .env("T3CODE_THREAD_ID", "thread")
-            .stdout(Stdio::piped())
-            .spawn()?;
-        let start = Instant::now();
-        while child.try_wait()?.is_none() {
-            if start.elapsed() >= Duration::from_secs(5) {
-                let _ = child.kill();
-                child.wait()?;
-                panic!("blocked on {path}");
-            }
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        let output = child.wait_with_output()?;
-        assert!(!output.status.success());
-        let reply: Value = serde_json::from_slice(&output.stdout)?;
-        assert_eq!(reply["error"]["code"], "usage");
+        assert_eq!(err(&format!("page import {path}"))["code"], "usage");
     }
     Ok(())
 }
@@ -234,6 +251,10 @@ fn command_payloads_and_import_boundaries() -> std::io::Result<()> {
                 let image = json!({"kind":"image","path":"trip/a.png","from":from,"bytes":3});
                 check_record(&mut reader, image, b"png")?;
             }
+            let mut request = request;
+            if request["command"] == "app render" {
+                request["picture"] = json!("cG5n");
+            }
             writeln!(stream, "{}", json!({"ok":true,"result":request}))?;
         }
         let (mut stream, _) = listener.accept()?;
@@ -243,24 +264,26 @@ fn command_payloads_and_import_boundaries() -> std::io::Result<()> {
     });
     let cases = json!({
         "status": ["", {}],
-        "pages": ["", {}],
+        "pages": ["--search budget --under P --limit 3 --cursor 3",
+            {"search":"budget","under":"P","limit":3,"cursor":"3"}],
         "page read": ["P", {"page":"P"}],
         "page new": ["Trip --template T", {"title":"Trip","template":"T","under":null}],
         "page import": ["trip --under P", {"under":"P"}],
+        "chart read": ["P C", {"page":"P","chart":"C"}],
         "templates": ["", {}],
         "code read": ["C", {"code":"C"}],
         "code set": ["C", {"code":"C","text":"stdin"}],
         "tables": ["", {}],
         "sources": ["", {}],
         "table read": ["T", {"table":"T"}],
-        "table rows": ["T --where x=1 --sort y:desc --limit 3 --cursor c",
-            {"table":"T","where":["x=1"],"sort":["y:desc"],"limit":3,"cursor":"c"}],
+        "table rows": ["T --field x --field y --where x=1 --search z --sort y:desc --total x:sum --limit 3 --cursor c",
+            {"table":"T","field":["x","y"],"where":["x=1"],"search":"z","sort":["y:desc"],"total":["x:sum"],"limit":3,"cursor":"c"}],
         "view rows": ["V --tab Board --where x=1 --sort y:desc --limit 3 --cursor c",
             {"view":"V","tab":"Board","where":["x=1"],"sort":["y:desc"],"limit":3,"cursor":"c"}],
-        "row add": ["T --set x=1 --set y=2", {"table":"T","set":["x=1","y=2"]}],
-        "row set": ["T R --set x=1 --add y=2 --add y=3 --remove z=4",
-            {"table":"T","row":"R","set":["x=1"],"add":["y=2","y=3"],"remove":["z=4"]}],
-        "row rm": ["T R", {"table":"T","row":"R"}],
+        "row add": ["T --set x=1 --set y=2", {"table":"T","set":["x=1","y=2"],"text":null}],
+        "row set": ["T R S --set x=1 --add y=2 --add y=3 --remove z=4",
+            {"table":"T","rows":["R","S"],"set":["x=1"],"add":["y=2","y=3"],"remove":["z=4"],"text":null}],
+        "row rm": ["T R", {"table":"T","rows":["R"]}],
         "proposals": ["", {}],
         "history": ["--mine --limit 2", {"mine":true,"limit":2}],
         "apps": ["", {}],
@@ -273,6 +296,8 @@ fn command_payloads_and_import_boundaries() -> std::io::Result<()> {
         "app draft disconnect": ["A cost", {"app":"A","alias":"cost"}],
         "app check": ["A --done", {"app":"A","done":true}],
         "app press": ["A #1 --value v", {"app":"A","element":"#1","value":"v"}],
+        "app render": ["A shot.png --width 340 --dark --do click:Add --do key:Tab",
+            {"app":"A","width":"340","wait":null,"dark":true,"reduced":false,"do":["click:Add","key:Tab"]}],
         "app run": [r#"A add --args {"n":1}"#, {"app":"A","action":"add","args":{"n":1}}]
     });
     assert_eq!(cases.as_object().unwrap().len(), COMMANDS.len());
@@ -280,14 +305,16 @@ fn command_payloads_and_import_boundaries() -> std::io::Result<()> {
         let name = command.name;
         let case = &cases[name];
         let args = format!("{name} {}", case[0].as_str().unwrap());
-        assert_eq!(
-            home.call(&args, "stdin", true),
-            json!({"thread":"thread","command":name,"args":case[1]})
-        );
+        let mut expected = json!({"thread":"thread","command":name,"args":case[1]});
+        if name == "app render" {
+            expected["file"] = json!("shot.png");
+        }
+        assert_eq!(home.call(&args, "stdin", true), expected);
     }
+    assert_eq!(fs::read(home.0.join("shot.png"))?, b"png");
     assert_eq!(
         home.call("row set T R --set x=1", "", true)["args"],
-        json!({"table":"T","row":"R","set":["x=1"],"add":[],"remove":[]})
+        json!({"table":"T","rows":["R"],"set":["x=1"],"add":[],"remove":[],"text":null})
     );
     let error = home.call("status", "", false);
     assert_eq!(error["code"], "too_large");
@@ -598,4 +625,72 @@ fn sources_lists_repository_sources_and_their_view_tabs_and_never_rows() {
     assert_eq!(open["partly"], false);
     assert_eq!(open.as_object().unwrap().len(), 6);
     assert_eq!(tab("branches", "Without")["partly"], true);
+}
+
+#[test]
+fn a_render_step_gives_a_plain_file_by_its_name_and_never_its_path() -> std::io::Result<()> {
+    let home = Home::new();
+    fs::create_dir(home.0.join("in"))?;
+    fs::write(home.0.join("in/march.csv"), "a,b")?;
+    fs::write(home.0.join("in/april.csv"), "c")?;
+    std::os::unix::fs::symlink("march.csv", home.0.join("in/link.csv"))?;
+    let pipe = home.0.join("in/pipe.csv");
+    assert!(Command::new("mkfifo").arg(pipe).status()?.success());
+    let large = fs::File::create(home.0.join("in/large.csv"))?;
+    large.set_len(MAX_RENDER_FILE_BYTES + 1)?;
+    let path = socket_path_in(&home.0);
+    fs::create_dir_all(path.parent().unwrap())?;
+    let listener = UnixListener::bind(path)?;
+
+    let render = "app render A a.png --do";
+    let many = format!("file:Bill{}", ">in/april.csv".repeat(MAX_RENDER_FILES + 1));
+    for (step, code, said) in [
+        ("file:Bill>in", "usage", "in is not a plain file"),
+        ("file:Bill>in/link.csv", "usage", "is not a plain file"),
+        ("file:Bill>in/pipe.csv", "usage", "is not a plain file"),
+        ("file:Bill>/dev/zero", "usage", "is not a plain file"),
+        ("file:Bill>in/none.csv", "usage", "in/none.csv"),
+        ("file:Bill>..", "usage", ".. is not a plain file"),
+        ("file:Bill", "usage", "file:Label>path"),
+        ("file:Bill>in/large.csv", "limit", "MAX_RENDER_FILE_BYTES"),
+        (&many, "limit", "MAX_RENDER_FILES"),
+    ] {
+        let refused = home.call(&format!("{render} {step}"), "", false);
+        assert_eq!(refused["code"], code, "{step}: {refused}");
+        assert!(
+            refused["error"].as_str().unwrap().contains(said),
+            "{refused}"
+        );
+    }
+
+    let peer = std::thread::spawn(move || -> std::io::Result<Value> {
+        let (mut stream, _) = listener.accept()?;
+        let mut reader = BufReader::new(&stream);
+        let request = read_json(&mut reader)?;
+        let mut data = [0; 7];
+        reader.read_exact(&mut data)?;
+        assert_eq!(&data, b"a,bca,b");
+        writeln!(stream, r#"{{"ok":true,"result":{{"picture":"cG5n"}}}}"#)?;
+        let (busy, _) = listener.accept()?;
+        read_json(&mut BufReader::new(&busy))?;
+        writeln!(
+            &busy,
+            r#"{{"ok":false,"error":{{"code":"busy","error":"b"}}}}"#
+        )?;
+        Ok(request)
+    });
+    let steps = "click:Go --do file:Bill>in/march.csv>in/april.csv --do file:Bill>in/march.csv";
+    home.call(&format!("{render} {steps}"), "", true);
+    let refused = home.call(&format!("{render} file:Bill>in/march.csv"), "", false);
+    assert_eq!(refused["code"], "busy");
+    let request = peer.join().unwrap()?;
+    let sent = [
+        "click:Go",
+        "file:Bill>march.csv>april.csv",
+        "file:Bill>march.csv",
+    ];
+    assert_eq!(request["args"]["do"], json!(sent));
+    assert_eq!(request["args"]["files"], json!([3, 1, 3]));
+    assert!(!request.to_string().contains("in/"));
+    Ok(())
 }

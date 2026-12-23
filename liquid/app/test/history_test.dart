@@ -207,7 +207,7 @@ void main() {
       ..allowAgent()
       ..agent('row set', {
         'table': table,
-        'row': kit.id(expenses.first.id),
+        'rows': [kit.id(expenses.first.id)],
         'set': ['Amount=600'],
       });
     await tap(tester, find.byKey(const Key('sidebar history')));
@@ -494,6 +494,117 @@ void main() {
     await askToPurge(tester, menu);
     await tap(tester, find.text('Delete earlier versions'));
     expect(kit.purged.single, (kit.page, null, null));
+  });
+
+  Future<void> open(WidgetTester tester) async {
+    await tap(tester, find.byTooltip('Page history'));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+  }
+
+  Future<CoreKit> manyVersions(WidgetTester tester) async {
+    final kit = CoreKit();
+    await kit.show(tester, const [TextPart('May')]);
+    for (var day = 0; day < 520; day++) {
+      kit
+        ..later(const Duration(minutes: 10))
+        ..write(edit(.insert, at: 1, text: 'x'));
+    }
+    return kit;
+  }
+
+  testWidgets('the versions of a Page are read on at the end of their list '
+      'and all counted before they are deleted', (tester) async {
+    final kit = await manyVersions(tester);
+    int reads() => kit.core.called('versions').length;
+    final list = find.byKey(const Key('page versions'));
+    await open(tester);
+    expect(reads(), 1);
+    await tester.drag(list, const Offset(0, -2000));
+    await tester.pumpAndSettle();
+    expect(reads(), 1);
+    await tester.drag(list, const Offset(0, -20000));
+    await tester.pumpAndSettle();
+    expect(reads(), 2);
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+
+    kit.core.calls.clear();
+    await open(tester);
+    expect(reads(), 1);
+    await askToPurge(tester, find.byKey(const Key('page history actions')));
+    expect(reads(), 4);
+    expectOne(find.textContaining('Its 521 versions'));
+  });
+
+  testWidgets('the count before deleting versions waits for a restore and '
+      'includes it', (tester) async {
+    final kit = await manyVersions(tester);
+    await open(tester);
+    await tester.tap(find.text('Save point').first);
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    kit.later(const Duration(minutes: 10));
+
+    final restore = kit.core.holds['restore'] = Completer<void>();
+    final versions = kit.core.holds['versions'] = Completer<void>();
+    await tester.tap(find.text('Restore version'));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('page history actions')));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.text('Delete earlier versions…'));
+    await tester.pump(const Duration(seconds: 1));
+    restore.complete();
+    await tester.pump(const Duration(seconds: 1));
+    expectOne(find.textContaining('Delete the earlier versions'));
+    expectNone(find.textContaining('leave this device'));
+    versions.complete();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expectOne(find.textContaining('Its 522 versions'));
+  });
+
+  testWidgets('versions are not counted on once the dialog is closed', (
+    tester,
+  ) async {
+    final kit = await manyVersions(tester);
+    int reads() => kit.core.called('versions').length;
+    await open(tester);
+    final versions = kit.core.holds['versions'] = Completer<void>();
+    await tester.tap(find.byKey(const Key('page history actions')));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.text('Delete earlier versions…'));
+    await tester.pump(const Duration(seconds: 1));
+    expect(reads(), 2);
+
+    await tester.tap(find.text('Cancel'));
+    versions.complete();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 20));
+    expectNone(find.textContaining('leave this device'));
+    await tester.pumpAndSettle();
+    expectNone(find.textContaining('Delete the earlier versions'));
+    expect(reads(), 2);
+  });
+
+  testWidgets('a list of versions that arrives after a newer one is dropped', (
+    tester,
+  ) async {
+    final kit = CoreKit();
+    await kit.twoVersions(tester);
+    final late = kit.core.holds['versions'] = Completer<void>();
+    await open(tester);
+    kit.core.holds.remove('versions');
+    await askToPurge(tester, find.byKey(const Key('page history actions')));
+    await tap(tester, find.text('Delete earlier versions'));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    expect(kit.core.called('preview'), hasLength(1));
+
+    late.complete();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    expect(kit.core.called('preview'), hasLength(1));
   });
 
   testWidgets('a closed shell stops following Workspace History', (

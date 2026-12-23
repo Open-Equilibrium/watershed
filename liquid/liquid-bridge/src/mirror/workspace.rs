@@ -1,17 +1,18 @@
 use liquid_core::{
-    Actor, AgentGrant, AgentProfileId, AppAction, AppConnection, AppDraft, AppEntry, AppSummary,
-    AppVersion, Applied, Area, BlockKind, ChangeKind, Created, Dependent, DraftChange, GrantState,
-    IdOffer, PageEntry, Proposal, RoleId, RowPlace, TableEntry, TextStyle, Tile, View,
+    Actor, AgentGrant, AgentProfileId, AppAction, AppConnection, AppDraft, AppEntry, AppFontFamily,
+    AppSummary, AppVersion, Applied, Area, BlockKind, ChangeKind, Created, Dependent, DraftChange,
+    GrantState, IdOffer, PageEntry, Proposal, RoleId, RowPlace, TableEntry, TextStyle, Tile, View,
 };
 
 use super::{Mirror, mirrors, same_fields, same_kinds};
 use crate::api::role::BridgeAgentRole;
 use crate::api::workspace::{
     BridgeAgentGrant, BridgeApp, BridgeAppAction, BridgeAppChange, BridgeAppChangeKind,
-    BridgeAppConnection, BridgeAppDraft, BridgeAppEntry, BridgeAppFile, BridgeAppVersion,
-    BridgeAppView, BridgeAppViewKind, BridgeApplied, BridgeArea, BridgeBlockKind, BridgeDependent,
-    BridgeDependentKind, BridgeDraftConnection, BridgeGrantState, BridgeIdOffer, BridgePage,
-    BridgeProposal, BridgeRowPage, BridgeTable, BridgeTextStyle, BridgeTile, BridgeView,
+    BridgeAppConnection, BridgeAppDraft, BridgeAppEntry, BridgeAppFile, BridgeAppFonts,
+    BridgeAppVersion, BridgeAppView, BridgeAppViewKind, BridgeApplied, BridgeArea, BridgeBlockKind,
+    BridgeDependent, BridgeDependentKind, BridgeDraftConnection, BridgeGrantState, BridgeIdOffer,
+    BridgePage, BridgeProposal, BridgeRowPage, BridgeTable, BridgeTextStyle, BridgeTile,
+    BridgeView,
 };
 use crate::subscriptions::ViewOutcome;
 
@@ -75,6 +76,7 @@ mirrors! {
     (offer: IdOffer) -> BridgeIdOffer { prefix, numbered, column, from_column, new_numbers }
     (place: RowPlace) -> BridgeRowPage { page, area, table, row, title, written }
     (app: AppEntry) -> BridgeAppEntry { id, page, name }
+    (family: AppFontFamily) -> BridgeAppFonts { key, fonts }
     (summary: AppSummary) -> BridgeApp { actions, connections, draft, versions }
     (action: AppAction) -> BridgeAppAction { name, description }
     (connection: AppConnection) -> BridgeAppConnection { alias, table }
@@ -222,7 +224,8 @@ impl Mirror<BridgeApplied> for Applied {
             Some(Created::Role(role)) => answer.role = Some(role.mirror()),
             Some(Created::Elements(elements)) => answer.elements = elements.mirror(),
             Some(
-                Created::Source(_)
+                Created::Rows(_)
+                | Created::Source(_)
                 | Created::Sources(_)
                 | Created::SourceTab(_)
                 | Created::Proposal(_)

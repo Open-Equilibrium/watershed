@@ -18,6 +18,12 @@ Watershed-authored files remain licensed under `AGPL-3.0-only` unless otherwise 
 - Copyright notice: `Copyright (c) 2026 Lucide Icons and Contributors`; `Copyright (c) 2013-present Cole Bemis`.
 - Upstream/source: `lucide-icons/lucide`.
 
+## Ahem
+
+- Purpose: test font with simple metrics that Liquid and Chromium lay out alike (`liquid/app/test/css_conformance/Ahem.ttf`); used by tests only, never shipped.
+- License: public domain; CC0 1.0 where that is not recognized.
+- Upstream/source: `www.w3.org/Style/CSS/Test/Fonts/Ahem`; this copy is version 1.1 from the Flutter SDK.
+
 ## Excalifont
 
 - Purpose: the hand-drawn typeface of Liquid's Whiteboard Blocks (ADR-0306); the 2024 release's `Excalifont-Regular.woff2`, converted to TrueType unchanged.
@@ -90,10 +96,10 @@ Watershed-authored files remain licensed under `AGPL-3.0-only` unless otherwise 
 
 ## BetterOffice
 
-- Purpose: the engines of Liquid's Office previews (ADR-0379): files of `@betteroffice/docx`, `xlsx` and `pptx` 0.6.1 and `@betteroffice/fonts` 0.5.0, unchanged, repacked by `scripts/install-office-viewer.mjs`.
+- Purpose: the engines of Liquid's Office previews (ADR-0379): files of `@betteroffice/docx`, `xlsx` and `pptx` 0.6.1 and `@betteroffice/fonts` 0.5.0, unchanged, repacked by `scripts/install-viewers.mjs`.
 - License: Apache-2.0; the WebAssembly includes ruzstd, twox-hash and wuff (MIT), lol_alloc (MIT) and Zstandard (BSD-3-Clause).
 - License text: `liquid/app/assets/office/engine/LICENSE`, shipped as an app asset and shown in Settings → General → Licenses.
-- Upstream/source: `openooxml/betteroffice`, the versions that `liquid/office.lock` pins.
+- Upstream/source: `openooxml/betteroffice`, the versions that `liquid/viewers.lock` pins.
 
 ## Office fonts
 
@@ -101,6 +107,14 @@ Watershed-authored files remain licensed under `AGPL-3.0-only` unless otherwise 
 - License: SIL Open Font License 1.1; several with Reserved Font Names.
 - License text and every copyright notice: `liquid/app/assets/office/fonts/LICENSE`, shipped as an app asset and shown in Settings → General → Licenses.
 - Upstream/source: `openooxml/betteroffice`; each font's own project is named in that file.
+
+## pele
+
+- Purpose: draws Mermaid diagrams (ADR-0384): `dist/pele.global.js` of `pele` 1.8.0, unchanged, installed by `scripts/install-viewers.mjs`.
+- License: MIT; one icon ISC.
+- License text: `liquid/app/assets/licenses/LICENSE-pele`, shipped as an app asset and shown in Settings → General → Licenses.
+- Copyright notice: `Copyright (c) 2026 kepano`; `Copyright (c) 2026 Lucide Icons and Contributors`
+- Upstream/source: `obsidianmd/pele`, the version that `liquid/viewers.lock` pins.
 
 ## T3 Code and opencode preview code
 

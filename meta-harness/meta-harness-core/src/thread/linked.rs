@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::Instant;
 
+use super::earlier::Edge;
 use super::record::{ended, turns};
 use super::requests::pending;
 use super::stream::{apply, item_id, restore, snapshot};
@@ -471,7 +472,8 @@ impl Reader {
     }
 
     fn restore(&mut self, message: &mut Value) -> News {
-        restore(&mut self.state, message);
+        restore(&mut self.state, message, Value::Null);
+        self.state.edge = Edge::default();
         self.state.projection.arrange();
         self.changes = attended(&mut self.state);
         let partial = message["hasMoreHistory"] == true || message["historyCursor"].is_string();
@@ -523,6 +525,8 @@ impl Reader {
             }
             return News::NONE;
         }
+        let own = &self.state.projection.turn_items;
+        let is_new = kind == ITEM && !own.iter().any(|held| held["id"] == id);
         let before = self.state.projection.weight_at(&kind, &id);
         apply(&mut self.state, message);
         self.records = self.records + self.state.projection.weight_at(&kind, &id) - before;
@@ -532,7 +536,9 @@ impl Reader {
                 page.kept.remove(name);
             }
             item_id(&mut self.state.items, self.state.forgotten, &id);
-            moved = self.state.projection.arrange();
+            let projection = &mut self.state.projection;
+            let is_last = projection.turn_items.last().map(|last| &last["id"]) == Some(&id);
+            moved = projection.arrange() || is_new && !is_last;
         }
         self.changed(moved)
     }

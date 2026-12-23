@@ -382,7 +382,10 @@ pub(crate) enum ThreadCall {
     Title,
     Worktree,
     Ended,
-    Snapshot,
+    Snapshot {
+        reach: crate::Reach,
+    },
+    Earlier(String),
     Requests,
     Turns,
     Statistics,
@@ -828,11 +831,13 @@ pub(crate) enum Stream {
     Subscribe {
         root: String,
         id: String,
+        reach: crate::Reach,
     },
     Resume {
         root: String,
         id: String,
         since: crate::StreamPoint,
+        reach: crate::Reach,
     },
     AgentAnnouncements,
     ThreadChanges,

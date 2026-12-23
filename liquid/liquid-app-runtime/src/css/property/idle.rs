@@ -1,0 +1,147 @@
+const ANY: &str = "-webkit-font-smoothing -webkit-tap-highlight-color -webkit-overflow-scrolling -webkit-locale -webkit-rtl-ordering -webkit-user-drag -webkit-user-modify -webkit-app-region app-region text-size-adjust print-color-adjust color-rendering buffered-rendering page page-orientation page-margin-safety speak dynamic-range-limit forced-color-adjust view-transition-name view-transition-class view-transition-group view-transition-scope overlay math-depth math-shift math-style interest-delay interest-delay-start interest-delay-end scroll-target-group scroll-initial-target scroll-axis-lock reading-flow reading-order hyphenate-limit-chars anchor-name anchor-scope position-anchor position-visibility position-try position-try-order position-try-fallbacks timeline-scope trigger-scope scroll-timeline scroll-timeline-name scroll-timeline-axis view-timeline view-timeline-name view-timeline-axis view-timeline-inset pointer-timeline scrollbar-gutter overflow-anchor overscroll-behavior overscroll-behavior-x overscroll-behavior-y overscroll-behavior-inline overscroll-behavior-block window-drag lighting-color frame-sizing ruby-align ruby-overhang ruby-position shape-margin shape-image-threshold offset-distance offset-rotate offset-anchor offset-position text-emphasis-color text-emphasis-position animation-range animation-range-start animation-range-end animation-trigger text-box-edge -webkit-backdrop-filter";
+
+const ONLY: &[(&str, &str, &str)] = &[
+    (
+        "text-combine-upright",
+        "none",
+        "give the digits an inline-block with writing-mode: horizontal-tb",
+    ),
+    (
+        "row-rule",
+        "none",
+        "use border-top on every element but the first",
+    ),
+    (
+        "row-rule-style",
+        "none",
+        "use border-top on every element but the first",
+    ),
+    ("rule", "none", "use borders on the elements"),
+    ("rule-style", "none", "use borders on the elements"),
+    ("border-shape", "none", "use border-radius or clip-path"),
+    ("text-fit", "none", "set font-size"),
+    ("shape-outside", "none", "place the text in its own box"),
+    (
+        "object-view-box",
+        "none",
+        "use object-fit and object-position",
+    ),
+    ("offset", "none auto", "use @keyframes with transform"),
+    ("offset-path", "none", "use @keyframes with transform"),
+    ("initial-letter", "normal", "wrap the letter in a span"),
+    (
+        "box-decoration-break",
+        "slice",
+        "give each line its own element",
+    ),
+    ("text-emphasis", "none", "draw the marks yourself"),
+    ("text-emphasis-style", "none", "draw the marks yourself"),
+    ("text-decoration-inset", "0 auto", "leave it out"),
+    ("font-size-adjust", "none", "set font-size"),
+    (
+        "animation-composition",
+        "replace",
+        "put one of the animations on a wrapper",
+    ),
+    ("transition-behavior", "normal", "leave it out"),
+    (
+        "animation-timeline",
+        "auto",
+        "use @keyframes with a duration",
+    ),
+    ("scroll-marker-group", "none", "leave it out"),
+    (
+        "position-area",
+        "none",
+        "place the element with top, right, bottom or left",
+    ),
+    ("text-spacing-trim", "normal space-first", "leave it out"),
+    ("text-autospace", "no-autospace", "leave it out"),
+    ("text-justify", "auto", "leave it out"),
+    (
+        "text-underline-position",
+        "auto from-font",
+        "use text-underline-offset",
+    ),
+    ("text-box", "normal", "use line-height"),
+    ("text-box-trim", "none", "use line-height"),
+    ("font-palette", "normal", "leave it out"),
+    (
+        "font-variant-alternates",
+        "normal",
+        "use font-feature-settings",
+    ),
+    (
+        "font-variant-position",
+        "normal",
+        "use vertical-align and font-size",
+    ),
+    ("font-variant-emoji", "normal", "leave it out"),
+    ("font-language-override", "normal", "leave it out"),
+    ("hyphenate-character", "auto", "leave it out"),
+    ("caret-animation", "auto", "leave it out"),
+    ("caret-shape", "auto", "leave it out"),
+    (
+        "image-orientation",
+        "from-image",
+        "turn the image with transform",
+    ),
+    (
+        "interpolate-size",
+        "numeric-only",
+        "animate between lengths",
+    ),
+    ("color-interpolation", "auto srgb", "leave it out"),
+    (
+        "alignment-baseline",
+        "auto baseline alphabetic",
+        "use dominant-baseline",
+    ),
+    (
+        "baseline-shift",
+        "0 baseline",
+        "use a tspan-free text with its own y",
+    ),
+    ("baseline-source", "auto", "use align-items: baseline"),
+    ("corner-shape", "round", "use border-radius"),
+    ("corner-top-left-shape", "round", "use border-radius"),
+    ("corner-top-right-shape", "round", "use border-radius"),
+    ("corner-bottom-left-shape", "round", "use border-radius"),
+    ("corner-bottom-right-shape", "round", "use border-radius"),
+    (
+        "-webkit-text-security",
+        "none",
+        "use an input of type password",
+    ),
+    (
+        "-webkit-box-reflect",
+        "none",
+        "draw the reflection as its own element",
+    ),
+    ("-webkit-mask-box-image", "none", "use mask-image"),
+    ("-webkit-line-grid", "none", "leave it out"),
+    ("-webkit-box-flex", "0", "use display: flex with flex"),
+    (
+        "-webkit-box-ordinal-group",
+        "1",
+        "use display: flex with order",
+    ),
+    (
+        "list-style-image",
+        "none",
+        "use list-style: none and give li::before a background-image",
+    ),
+];
+
+pub fn is_ignored(name: &str) -> bool {
+    ANY.split(' ').any(|known| known == name)
+}
+
+pub fn only(name: &str) -> Option<(&'static str, &'static str)> {
+    let found = ONLY.iter().find(|(known, ..)| *known == name)?;
+    Some((found.1, found.2))
+}
+
+pub fn is_idle(name: &str) -> bool {
+    is_ignored(name) || only(name).is_some()
+}

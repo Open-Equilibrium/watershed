@@ -2,8 +2,8 @@ use std::collections::{HashMap, HashSet};
 
 use automerge::transaction::Transactable;
 use automerge::{
-    ActorId, AutoCommit, AutomergeError, LoadOptions, ObjId, ObjType, ROOT, ReadDoc, ScalarValue,
-    ScalarValueRef, TextEncoding, Value, ValueRef,
+    ActorId, AutoCommit, AutomergeError, ChangeHash, LoadOptions, ObjId, ObjType, ROOT, ReadDoc,
+    ScalarValue, ScalarValueRef, TextEncoding, Value, ValueRef,
 };
 
 use crate::{AreaId, AttachmentId, BlockId, Error, Media, PageId, Place, TextStyle, ViewId};
@@ -184,10 +184,20 @@ pub(crate) fn load(bytes: &[u8], device: &ActorId) -> Result<AutoCommit, Error> 
     Ok(written_by(device, doc)?)
 }
 
-pub(crate) fn has_all(doc: &AutoCommit, heads: &[automerge::ChangeHash]) -> bool {
+pub(crate) fn has_all(doc: &AutoCommit, heads: &[ChangeHash]) -> bool {
     heads
         .iter()
         .all(|hash| doc.get_change_by_hash(hash).is_some())
+}
+
+pub(crate) fn as_of(doc: &mut AutoCommit, heads: &[ChangeHash]) -> Result<AutoCommit, Error> {
+    let now = crate::root_map::heads(doc);
+    let newest = now.iter().all(|hash| heads.contains(hash)) && has_all(doc, heads);
+    Ok(if newest {
+        doc.fork()
+    } else {
+        doc.fork_at(heads)?
+    })
 }
 
 pub(crate) fn insert(
@@ -298,6 +308,11 @@ impl Entry {
             .iter()
             .find(|(field, _)| field == key)
             .map(|(_, value)| value.as_str())
+    }
+
+    pub(crate) fn fields(&self) -> impl Iterator<Item = (&str, &str)> {
+        let fields = self.fields.iter();
+        fields.map(|(field, value)| (field.as_str(), value.as_str()))
     }
 
     pub(crate) fn sort(&self) -> Option<&str> {

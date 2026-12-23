@@ -6,96 +6,72 @@ import '../controls.dart';
 import '../rust/api/host_notices.dart';
 import '../rust/api/host_settings.dart';
 import '../session/backend.dart';
+import '../session/host_notices.dart';
+import '../session/update_rows.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'host_settings_pane.dart';
 
 class const ProviderUpdateLine({
   super.key,
+  required final HostNotices notices,
+  required final String? address,
   required final HostBackend host,
   required final BridgeProviderUpdate update,
   required final Future<void> Function() onDone,
-}) extends StatefulWidget {
-  @override
-  State<ProviderUpdateLine> createState() => _ProviderUpdateLineState();
-}
-
-class _ProviderUpdateLineState() extends State<ProviderUpdateLine> {
-  var _asked = false;
-  String? _problem;
-
+}) extends StatelessWidget {
   Future<void> _update() async {
-    setState(() {
-      _asked = true;
-      _problem = null;
-    });
-    try {
-      await widget.host.updateProvider(widget.update.instance);
-      if (mounted) await widget.onDone();
-    } on Object catch (error) {
-      if (mounted) {
-        setState(
-          () => _problem = 'Could not update ${widget.update.name}: $error',
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _asked = false);
-    }
+    await notices.update(address, host, update.instance);
+    await onDone();
   }
 
   @override
-  void didUpdateWidget(ProviderUpdateLine oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    final before = oldWidget.update;
-    final BridgeProviderUpdate(:state, :finishedMs) = widget.update;
-    if (state != before.state || finishedMs != before.finishedMs) {
-      _problem = null;
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    final update = widget.update;
-    final updating =
-        _asked || update.state == .queued || update.state == .running;
-    final problem =
-        _problem ??
-        switch (update.state) {
-          .failed || .unchanged => update.message,
-          _ => null,
-        };
-    return Column(
-      crossAxisAlignment: .start,
-      spacing: WsMetrics.space2,
-      children: [
-        if (update.canUpdate || updating)
-          Row(
-            spacing: WsMetrics.space3,
-            children: [
-              Expanded(
-                child: Text(switch (update.latest) {
-                  final latest? =>
-                    'Update available: install ${versionLabel(latest)}.',
-                  null =>
-                    'Update available: install the latest provider '
-                        'version.',
-                }, style: smallStyle(ws.textMuted)),
-              ),
-              SecondaryButton(
-                label: updating ? 'Updating' : 'Update now',
-                semanticsLabel: updating
-                    ? 'Updating ${update.name}'
-                    : 'Update ${update.name} now',
-                onPressed: updating ? null : () => unawaited(_update()),
-                disabledReason: 'Wait until ${update.name} is updated',
-              ),
-            ],
-          ),
-        if (problem != null && !updating) WarningNotice(problem),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: notices.asked,
+    builder: (context, asked, _) {
+      final ws = context.ws;
+      final key = (address: address, instance: update.instance);
+      final refusal = asked[key];
+      final updating =
+          updateActive(update) || asked.containsKey(key) && refusal == null;
+      final problem = refusal == null
+          ? switch (update.state) {
+              .failed || .unchanged => update.message,
+              _ => null,
+            }
+          : 'Could not update ${update.name}: $refusal';
+      return Column(
+        crossAxisAlignment: .start,
+        spacing: WsMetrics.space2,
+        children: [
+          if (update.canUpdate || updating)
+            Row(
+              spacing: WsMetrics.space3,
+              children: [
+                Expanded(
+                  child: Text(switch (update.latest) {
+                    final latest? =>
+                      'Update available: install ${versionLabel(latest)}.',
+                    null =>
+                      'Update available: install the latest provider '
+                          'version.',
+                  }, style: smallStyle(ws.textMuted)),
+                ),
+                SecondaryButton(
+                  label: updating ? 'Updating' : 'Update now',
+                  semanticsLabel: updating
+                      ? 'Updating ${update.name}'
+                      : 'Update ${update.name} now',
+                  onPressed: updating ? null : () => unawaited(_update()),
+                  disabledReason: 'Wait until ${update.name} is updated',
+                ),
+              ],
+            ),
+          if (problem != null && !updating) WarningNotice(problem),
+        ],
+      );
+    },
+  );
 }
 
 String versionLabel(String version) =>
@@ -131,7 +107,8 @@ class _ProviderUpdatesFoldState()
     crossAxisAlignment: .stretch,
     children: [
       if (settings case final current?)
-        AdvancedFold(
+        SettingsFold(
+          title: 'Advanced',
           children: [
             switchSetting(
               autoUpdateProvidersText,

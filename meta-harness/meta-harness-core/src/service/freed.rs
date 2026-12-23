@@ -123,12 +123,12 @@ pub(super) async fn may_move(
         return Ok(());
     };
     let name = linked.name;
-    Err(match remote::spoken_version(&error) {
-        Some(version) if version > crate::api::API_VERSION => format!(
+    Err(match remote::older_side(&error) {
+        Some(remote::OlderSide::Client) => format!(
             "This thread was not moved: {name} has a newer Meta-Harness. Update Meta-Harness on \
              this host, then move the thread again."
         ),
-        Some(_) => format!(
+        Some(remote::OlderSide::Host) => format!(
             "This thread was not moved: {name} has an older Meta-Harness. Update Meta-Harness on \
              {name}, then move the thread again."
         ),

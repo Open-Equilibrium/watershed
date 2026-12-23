@@ -196,12 +196,14 @@ impl LiquidWorkspace {
         };
         let mut workspace = opened.map_err(message)?;
         workspace.set_app_runtime_source(runtime);
-        Ok(Self::around(Inner::new(workspace, Some(lock)), false))
+        let opened = Self::around(Inner::new(workspace, Some(lock)), false);
+        crate::tidy::start(&opened.inner).ok();
+        Ok(opened)
     }
 
     pub(crate) fn version(documents: Vec<(Document, Vec<u8>)>) -> Result<LiquidWorkspace, String> {
         let store = Replica::Version(Box::new(MemoryStore::holding(documents)));
-        let mut workspace = Workspace::open(store).map_err(message)?;
+        let mut workspace = Workspace::open_unsearched(store).map_err(message)?;
         workspace.set_app_runtime_source(installed_app_runtime);
         Ok(Self::around(Inner::new(workspace, None), true))
     }

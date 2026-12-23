@@ -132,8 +132,6 @@ pub struct BridgeThreadActivity {
     pub compact_first: Option<BridgeCompactFirst>,
     pub setup: Option<BridgeWorktreeSetup>,
     pub failure: Option<BridgeThreadFailure>,
-    #[frb(default = 0)]
-    pub revision: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

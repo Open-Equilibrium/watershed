@@ -40,6 +40,34 @@ Future<void> tabTo(WidgetTester tester, Finder target) async {
   fail('Tab never reached $target');
 }
 
+Future<void> _pass(
+  bool Function() came,
+  Duration longest, [
+  Future<void> Function()? between,
+]) async {
+  final waited = Stopwatch()..start();
+  while (!came() && waited.elapsed < longest) {
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    await between?.call();
+  }
+}
+
+Future<void> answer(
+  WidgetTester tester,
+  String what,
+  bool Function() came,
+) async {
+  await tester.runAsync(
+    () => _pass(came, const Duration(minutes: 1), tester.pump),
+  );
+  expect(came(), isTrue, reason: '$what did not come within a minute');
+}
+
+Future<void> answerOutside(String what, bool Function() came) async {
+  await _pass(came, const Duration(seconds: 20));
+  expect(came(), isTrue, reason: '$what did not come within 20 seconds');
+}
+
 void runIdleTasksDuringAnimations(WidgetTester tester) {
   final strategy = tester.binding.schedulingStrategy;
   tester.binding.schedulingStrategy = ({

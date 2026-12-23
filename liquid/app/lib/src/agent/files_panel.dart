@@ -16,6 +16,7 @@ import 'archive_preview.dart';
 import 'bounded_picture.dart';
 import 'database_preview.dart';
 import 'delimited_text.dart';
+import 'diagram_file.dart';
 import 'document_preview.dart';
 import 'editor_links.dart';
 import 'epub_preview.dart';
@@ -515,11 +516,15 @@ class _FilesPanelState() extends State<FilesPanel> {
       renderTable.value &&
       widget.files.line == null;
 
+  bool _showsDiagram(String path) =>
+      isMermaid(path) && renderMermaid.value && widget.files.line == null;
+
   bool get _wraps => _wrap ?? widget.wrap;
 
   Widget _under(Widget child, {BridgeFileContents? file, bool saves = true}) {
     final path = widget.files.path!;
     final markdown = _isMarkdown(path);
+    final diagram = _showsDiagram(path);
     final table = _showsTable(path);
     return Column(
       crossAxisAlignment: .stretch,
@@ -580,7 +585,10 @@ class _FilesPanelState() extends State<FilesPanel> {
                   );
                 },
               ),
-              if (file != null && !table && !(markdown && renderMarkdown.value))
+              if (file != null &&
+                  !table &&
+                  !(markdown && renderMarkdown.value) &&
+                  !diagram)
                 LiquidIconButton(
                   icon: LucideIcons.textWrap,
                   tooltip: _wraps ? 'Disable word wrap' : 'Enable word wrap',
@@ -597,6 +605,18 @@ class _FilesPanelState() extends State<FilesPanel> {
                       : 'Show rendered markdown',
                   onPressed: () {
                     renderMarkdown.value = !renderMarkdown.value;
+                    _opened();
+                  },
+                ),
+              if (file != null && isMermaid(path))
+                LiquidIconButton(
+                  icon: diagram ? LucideIcons.code : LucideIcons.workflow,
+                  tooltip: diagram
+                      ? 'Show Mermaid source'
+                      : 'Show rendered diagram',
+                  onPressed: () {
+                    renderMermaid.value = !diagram;
+                    widget.files.line = null;
                     _opened();
                   },
                 ),
@@ -655,6 +675,9 @@ class _FilesPanelState() extends State<FilesPanel> {
             ? null
             : (task, done) => unawaited(_tick(from, file, task, done)),
       );
+    }
+    if (_showsDiagram(file.path)) {
+      return DiagramFile(text: file.text);
     }
     if (_showsTable(file.path)) {
       return FileTable(

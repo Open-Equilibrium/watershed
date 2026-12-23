@@ -41,7 +41,7 @@ class AppWorker(unittest.TestCase):
         project = root / "repo/liquid/app"
         project.mkdir(parents=True)
         (root / "out").mkdir()
-        files = {"../../../office.lock": "lock\n", "../../../../scripts/install-office-viewer.mjs": "install\n",
+        files = {"../../../viewers.lock": "lock\n", "../../../../scripts/install-viewers.mjs": "install\n",
                  "engine/docx.pack": "engine", "fonts/a.zst": "font"}
         office = root / "liquid/app/assets/office"
         office.mkdir(parents=True)
@@ -82,7 +82,7 @@ chmod +x "$out/$bin"
                 installed.write_text(stale)
             refused = run(*command, env=using)
             self.assertNotEqual(refused.returncode, 0)
-            self.assertIn("run node scripts/install-office-viewer.mjs", refused.stderr)
+            self.assertIn("run node scripts/install-viewers.mjs", refused.stderr)
         installed.write_text(inventory())
         for target in ({}, {"CARGO_TARGET_DIR": str(root / "custom")}):
             run(*command, env=env | target, check=True)

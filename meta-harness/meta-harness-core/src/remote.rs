@@ -84,26 +84,42 @@ pub fn may_pass(error: &str) -> bool {
             .any(|start| error.starts_with(start))
 }
 
-const SPEAKS: &str = "Meta-Harness speaks API version ";
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OlderSide {
+    Host,
+    Client,
+}
 
-pub(crate) fn spoken_version(error: &str) -> Option<u32> {
-    let version = error.strip_prefix(SPEAKS)?.split(';').next()?;
-    version.parse().ok()
+const HOST_OLDER: &str = "Meta-Harness on this agent host is older than this client";
+const CLIENT_OLDER: &str = "This client is older than Meta-Harness on this agent host";
+
+pub fn older_side(error: &str) -> Option<OlderSide> {
+    if error.starts_with(HOST_OLDER) {
+        Some(OlderSide::Host)
+    } else if error.starts_with(CLIENT_OLDER) {
+        Some(OlderSide::Client)
+    } else {
+        None
+    }
 }
 
 fn refused_version(response: &Response<Option<Vec<u8>>>) -> String {
-    let speaks = match response
+    let needs = api::API_VERSION;
+    let speaks = response
         .headers()
         .get(api::API_HEADER)
-        .and_then(|v| v.to_str().ok())
-    {
-        Some(version) => format!("{SPEAKS}{version}"),
-        None => "Meta-Harness speaks another API version".to_owned(),
-    };
-    format!(
-        "{speaks}; this client needs {}. Restart Meta-Harness, or update whichever side is older.",
-        api::API_VERSION
-    )
+        .and_then(|version| version.to_str().ok()?.parse::<u32>().ok());
+    match speaks {
+        Some(speaks) if speaks < needs => format!(
+            "{HOST_OLDER}: it speaks API version {speaks}, this client needs {needs}. Update Meta-Harness there, or restart it if it was just updated."
+        ),
+        Some(speaks) if speaks > needs => format!(
+            "{CLIENT_OLDER}, which speaks API version {speaks}; this client needs {needs}. Update this client."
+        ),
+        _ => format!(
+            "Meta-Harness speaks another API version; this client needs {needs}. Restart Meta-Harness, or update whichever side is older."
+        ),
+    }
 }
 
 #[derive(Clone)]

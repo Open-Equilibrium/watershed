@@ -7,10 +7,14 @@ import ServiceManagement
 import Vision
 
 class MainFlutterWindow: NSWindow {
+  static let hostsTests = ProcessInfo.processInfo.environment["LIQUID_TESTS"] == "1"
+
   private var notifications: ThreadNotifications?
   private var networkMonitor: NWPathMonitor?
 
   override func awakeFromNib() {
+    guard !Self.hostsTests else { return super.awakeFromNib() }
+    if drawsOneApp { return drawHidden() }
     let flutterViewController = FlutterViewController()
     let windowFrame = self.frame
     self.contentViewController = flutterViewController
@@ -78,6 +82,20 @@ class MainFlutterWindow: NSWindow {
     }
   }
 
+  override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
+    drawsOneApp ? frameRect : super.constrainFrameRect(frameRect, to: screen)
+  }
+
+  private func drawHidden() {
+    contentViewController = FlutterViewController()
+    alphaValue = 0
+    ignoresMouseEvents = true
+    isRestorable = false
+    isExcludedFromWindowsMenu = true
+    setFrame(NSRect(x: 0, y: 0, width: 2100, height: 1000), display: true)
+    super.awakeFromNib()
+  }
+
   @objc func windowShouldClose(_ sender: NSWindow) -> Bool {
     NSApp.terminate(sender)
     return false
@@ -116,6 +134,8 @@ class MainFlutterWindow: NSWindow {
     }
   }
 }
+
+let drawsOneApp = CommandLine.arguments.contains("--render-app")
 
 private let topRowHeight: CGFloat = 44
 

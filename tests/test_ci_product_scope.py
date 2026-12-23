@@ -21,7 +21,7 @@ MACOS = {"macos_rust": {"rust", "installer"}, "macos_liquid": {"flutter", "macos
 CASES = (
     (set(), "AGENTS.md .agents/skills/git/SKILL.md .codex/agents/worker.toml"),
     ({"tooling"}, "README.md docs/AGENTS.md docs/design/tokens.css docs/page.md.rs liquid/README.md tests/test_fixture.py "
-                  "scripts/check-html-render.mjs scripts/design_tokens.py scripts/module_boundaries.py scripts/module_cycles.txt .github/dependabot.yml"),
+                  "scripts/check-html-render.mjs scripts/design_tokens.py scripts/module_boundaries.py scripts/module_cycles.txt scripts/mac_check.py scripts/native_test_failures.py .github/dependabot.yml"),
     ({"tooling", "flutter"}, "liquid/app/test/main_test.dart liquid/app/integration_test/app_test.dart"),
     ({"tooling", "macos_app"}, "liquid/app/macos/Runner/AppDelegate.swift tests/test_macos_app_worker.py scripts/check_release_bundle.py"),
     ({"tooling", "flutter", "macos_app"}, "liquid/app/lib/main.dart liquid/app/pubspec.lock liquid/app/hook/build.dart"),
@@ -32,7 +32,7 @@ CASES = (
     ({"tooling", "rust", "macos_app", "meta_harness"}, "liquid/liquid-cli/src/main.rs"),
     ({"tooling", "rust", "meta_harness"}, "meta-harness/meta-harness-cli/src/main.rs"),
     (LIQUID | {"meta_harness"}, "meta-harness/meta-harness-core/src/lib.rs shared/visible-text/src/lib.rs "
-                               "liquid/liquid-channel/src/lib.rs liquid/liquid-app-runtime/src/sdk.js"),
+                               "liquid/liquid-channel/src/lib.rs liquid/liquid-app-runtime/src/sdk/view.js"),
     (EVERY, "meta-harness/t3.lock Cargo.lock rust-toolchain.toml package.json .github/workflows/ci.yml "
             "scripts/run-python.mjs scripts/ci-product-scope.mjs scripts/gate.mjs scripts/new.py scripts/check-new.mjs "
             "AGENTS.md.old .codex-tools/helper.mjs src/page.md.rs liquid-tools/helper.mjs"),
@@ -95,12 +95,12 @@ class CiProductScopeTest(unittest.TestCase):
                     "commit", "--quiet", "-m", name)
                 return git("rev-parse", "HEAD")
 
-            def scope(event_name: str, event: dict, **extra) -> tuple[str, set[str]] | None:
+            def scope(event_name: str, event: dict, *given: str, **extra) -> tuple[str, set[str]] | None:
                 (root / "event.json").write_text(json.dumps(event))
                 (root / "output").write_text("")
                 env = {**git_environment(), "GITHUB_EVENT_NAME": event_name,
                        "GITHUB_EVENT_PATH": str(root / "event.json"), "GITHUB_OUTPUT": str(root / "output"), **extra}
-                if subprocess.run(["node", str(SCRIPT)], cwd=root / "repo", capture_output=True, env=env).returncode:
+                if subprocess.run(["node", str(SCRIPT), *given], cwd=root / "repo", capture_output=True, env=env).returncode:
                     return None
                 outputs = dict(line.split("=", 1) for line in (root / "output").read_text().splitlines())
                 selected = {job for job in JOBS if outputs[job] == "true"}
@@ -136,6 +136,8 @@ class CiProductScopeTest(unittest.TestCase):
             git("-c", "user.name=Scope", "-c", "user.email=scope@example.invalid", "merge", "--quiet", "--no-ff",
                 "-m", "Merge", "pr")
             self.assertEqual(scope("pull_request", {"pull_request": {"base": {"sha": moved}}}), (tip, {"tooling"}))
+            self.assertEqual(scope("pull_request", {"pull_request": {"base": {"sha": moved}}}, moved)[0], moved)
+            self.assertIn("rust", scope("pull_request", {}, moved)[1])
 
             before = git("rev-parse", "HEAD")
             push = commit("Cargo.toml")

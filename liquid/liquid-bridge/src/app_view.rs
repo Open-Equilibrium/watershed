@@ -328,6 +328,8 @@ impl Driver {
             return;
         };
         let outcome = match outcome {
+            Ok(tree) if tree["type"] == "same" => return,
+            Ok(frame) if frame["type"] == "frame" => joined(frame, state.latest.waiting()),
             Ok(tree) => ViewOutcome::Tree(tree.to_string()),
             Err(failure) => failure,
         };
@@ -369,6 +371,30 @@ impl Driver {
             self.worker = None;
         }
     }
+}
+
+pub(crate) fn joined(frame: Value, waiting: Option<ViewOutcome>) -> ViewOutcome {
+    match waiting {
+        Some(ViewOutcome::Tree(held)) => {
+            let held = serde_json::from_str(&held).unwrap_or(Value::Null);
+            ViewOutcome::Tree(merged(frame, held).to_string())
+        }
+        Some(failure) if frame["tree"].is_null() => failure,
+        _ => ViewOutcome::Tree(frame.to_string()),
+    }
+}
+
+pub(crate) fn merged(mut frame: Value, mut held: Value) -> Value {
+    let framed = held["type"] == "frame";
+    if framed && frame["canvas"].is_null() {
+        for name in ["canvas", "draw", "turn"] {
+            frame[name] = held[name].take();
+        }
+    }
+    if frame["tree"].is_null() {
+        frame["tree"] = if framed { held["tree"].take() } else { held };
+    }
+    frame
 }
 
 fn checked_app(

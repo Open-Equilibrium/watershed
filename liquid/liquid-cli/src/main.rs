@@ -3,13 +3,14 @@ use std::fs::File;
 use std::io::{self, Read};
 
 use liquid_channel::{
-    COMMANDS, Failure, MAX_REQUEST_BYTES, Request, Response, TOPICS, agent_reference,
-    topic_reference,
+    CLIENT_WAIT, COMMANDS, Failure, MAX_REQUEST_BYTES, RENDER_WAIT, Request, Response, TOPICS,
+    agent_reference, topic_reference,
 };
 use serde_json::{Value, json};
 
 mod import;
 mod local;
+mod picture;
 mod protocol;
 mod relayed;
 use protocol::{too_large, usage};
@@ -49,9 +50,30 @@ fn run(words: &[String]) -> Result<Response, Failure> {
                 "liq runs inside a T3 Code agent thread; T3CODE_THREAD_ID is not set.",
             )
         })?;
-    let (request, paths) = parse(words, thread)?;
+    let (mut request, paths) = parse(words, thread)?;
+    let picture = match request.command.as_str() {
+        "app render" => Some((
+            picture::target(&mut request.args)?,
+            picture::given(&mut request.args)?,
+        )),
+        _ => None,
+    };
+    let wait = match request.command.as_str() {
+        "app check" | "app press" | "app render" => RENDER_WAIT + CLIENT_WAIT,
+        _ => CLIENT_WAIT,
+    };
     let sources = import::gather(&paths)?;
-    let mut connection = protocol::send(request)?;
+    let mut connection = protocol::send(request, wait)?;
+    if let Some((file, given)) = picture {
+        if let Err(error) = picture::send(&mut connection.writer, given) {
+            return Err(connection
+                .response()
+                .ok()
+                .and_then(|refused| refused.error)
+                .unwrap_or(error));
+        }
+        return picture::keep(connection.response()?, &file);
+    }
     if !sources.is_empty() {
         match import::exchange(&mut connection, &sources) {
             Ok(Some(reply)) => return Ok(reply),
@@ -100,8 +122,9 @@ fn parse(words: &[String], thread: String) -> Result<(Request, Vec<&str>), Failu
     }
     let import = command.name == "page import";
     let count = command.fields.len();
-    if fields.len() < count || (!import && fields.len() != count) {
-        let expected = if import { "at least" } else { "exactly" };
+    let open = import || command.many.is_some();
+    if fields.len() < count || (!open && fields.len() != count) {
+        let expected = if open { "at least" } else { "exactly" };
         return Err(usage(&format!(
             "liq {} takes {expected} {count} argument(s)",
             command.name
@@ -111,16 +134,23 @@ fn parse(words: &[String], thread: String) -> Result<(Request, Vec<&str>), Failu
         for (key, value) in command.fields.iter().zip(&fields) {
             args[*key] = json!(value);
         }
+        if let Some(key) = command.many {
+            args[key] = json!(fields[count..]);
+        }
     }
     for &flag in command.valued {
         let all = values.remove(flag).unwrap_or_default();
         let last = all.last().copied();
         args[flag] = match flag {
+            "file" if last.is_none() && command.name != "app draft write" => {
+                args["text"] = Value::Null;
+                continue;
+            }
             "file" => {
                 args["text"] = text_input(last)?.into();
                 continue;
             }
-            "set" | "add" | "remove" | "where" | "sort" => json!(all),
+            "set" | "add" | "remove" | "where" | "sort" | "field" | "total" | "do" => json!(all),
             "limit" => json!(
                 last.map(str::parse::<u64>)
                     .transpose()

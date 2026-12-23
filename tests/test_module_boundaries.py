@@ -253,6 +253,30 @@ class ModuleBoundariesTest(unittest.TestCase):
             source.write_text("".join(f"import '{uri}';\n" for uri in EXTERNAL), encoding="utf-8")
             self.assertEqual(module_boundaries.dart_area_edges(root), (set(), []))
 
+    def test_only_the_limited_reader_reaches_the_formula_parser(self) -> None:
+        only = "only src/latex.dart uses flutter_math_fork: its parser has no limits of its own"
+        passed_on = "src/latex.dart passes on flutter_math_fork: its parser has no limits of its own"
+        parser = "'package:flutter_math_fork/tex.dart';\n"
+        for path, directive, problems in (
+            ("src/latex.dart", "import", []),
+            ("src/latex.dart", "export", [passed_on]),
+            ("src/workspace/math_block.dart", "import", [only]),
+            ("src/workspace/latex.dart", "import", [only]),
+            ("src/rust/frb_generated.dart", "import", []),
+            ("formulas.dart", "import", [only]),
+            ("formulas.dart", "export", [only]),
+            ("latex.dart", "import", [only]),
+            ("tools/formulas.dart", "import", [only]),
+        ):
+            with self.subTest(path=path, directive=directive), tempfile.TemporaryDirectory() as directory:
+                file = Path(directory) / "liquid/app/lib" / path
+                file.parent.mkdir(parents=True)
+                file.write_text(f"import 'package:flutter/widgets.dart';\n{directive} {parser}", encoding="utf-8")
+                self.assertEqual(
+                    module_boundaries.dart_area_edges(Path(directory)),
+                    (set(), [f"liquid/app/lib/{path}:2: {problem}" for problem in problems]),
+                )
+
     def test_the_directive_grammar_consumes_every_uri_or_names_the_error(self) -> None:
         for text, expected in GRAMMAR:
             with self.subTest(text):

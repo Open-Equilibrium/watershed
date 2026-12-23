@@ -33,7 +33,10 @@ const _canvasScript = '''
 Future<void> loadRenderedPage(
   WebViewController controller,
   HtmlRenderPage page,
-) => controller.loadHtmlString(page.html);
+) async {
+  await keepEncrypted(controller);
+  await controller.loadHtmlString(page.html);
+}
 
 Widget webKitHtmlRenderView(HtmlRenderPage page) =>
     _WebKitHtmlRenderView(page: page);

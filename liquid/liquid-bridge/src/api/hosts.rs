@@ -15,6 +15,8 @@ pub struct BridgePairing {
 pub enum BridgeReach {
     Connected,
     Offline,
+    HostOlder,
+    HostNewer,
 }
 
 pub fn pair_agent_host(address: String, code: String) -> Result<BridgePairing, String> {
@@ -72,7 +74,11 @@ fn reach(connected: Result<(), String>) -> Result<BridgeReach, String> {
     match connected {
         Ok(()) => Ok(BridgeReach::Connected),
         Err(error) if remote::connection_lost(&error) => Ok(BridgeReach::Offline),
-        Err(error) => Err(error),
+        Err(error) => match remote::older_side(&error) {
+            Some(remote::OlderSide::Host) => Ok(BridgeReach::HostOlder),
+            Some(remote::OlderSide::Client) => Ok(BridgeReach::HostNewer),
+            None => Err(error),
+        },
     }
 }
 

@@ -2,7 +2,7 @@ use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::thread::JoinHandle;
 use std::time::Duration;
@@ -11,7 +11,7 @@ use liquid_channel::{
     CLIENT_WAIT, Failure, MAX_CLIENTS, MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES, Request, Response,
     off_path,
 };
-use liquid_core::{Actor, Changed};
+use liquid_core::{Actor, Changed, PageSearch};
 use rustix::event::{PollFd, PollFlags, poll};
 use serde_json::Value;
 
@@ -20,6 +20,7 @@ use crate::state::{Inner, state_of};
 use crate::threads;
 
 const FAILED_WAIT: Duration = Duration::from_millis(20);
+const BETWEEN_ROUNDS: Duration = Duration::from_millis(1);
 
 pub(crate) fn link_liq(link: &Path, bundled: &Path) -> Option<String> {
     liquid_channel::point_liq_link(link, bundled)
@@ -106,6 +107,7 @@ fn accept_loop(
     folder: PathBuf,
 ) {
     let clients = Arc::new(AtomicUsize::new(0));
+    let stop = Arc::new(AtomicBool::new(false));
     let mut serving: Vec<(UnixStream, JoinHandle<()>)> = Vec::new();
     while runs_on(&stopped, || until_ready(&listener, &stopped)) {
         match listener.accept() {
@@ -129,8 +131,9 @@ fn accept_loop(
                 let state = state.clone();
                 let clients = Arc::clone(&clients);
                 let folder = folder.clone();
+                let stop = Arc::clone(&stop);
                 let thread = std::thread::spawn(move || {
-                    serve(&stream, &state, &folder);
+                    serve(&stream, &state, &folder, &stop);
                     clients.fetch_sub(1, Ordering::SeqCst);
                 });
                 serving.retain(|(_, thread)| !thread.is_finished());
@@ -140,17 +143,18 @@ fn accept_loop(
             Err(_) => std::thread::sleep(FAILED_WAIT),
         }
     }
+    stop.store(true, Ordering::SeqCst);
     for (handle, thread) in serving {
         let _ = handle.shutdown(std::net::Shutdown::Both);
         let _ = thread.join();
     }
 }
 
-fn serve(stream: &UnixStream, state: &Weak<Mutex<Inner>>, folder: &Path) {
+fn serve(stream: &UnixStream, state: &Weak<Mutex<Inner>>, folder: &Path, stop: &AtomicBool) {
     let _ = stream.set_nonblocking(false);
     let _ = stream.set_read_timeout(Some(CLIENT_WAIT));
     let outcome = if owner_only(stream) {
-        call(stream, state, folder)
+        call(stream, state, folder, stop)
     } else {
         Err(Failure::new(
             "forbidden",
@@ -194,7 +198,12 @@ fn peer_uid(stream: &UnixStream) -> Option<u32> {
     (result == 0).then_some(uid)
 }
 
-fn call(stream: &UnixStream, state: &Weak<Mutex<Inner>>, folder: &Path) -> Result<Value, Failure> {
+fn call(
+    stream: &UnixStream,
+    state: &Weak<Mutex<Inner>>,
+    folder: &Path,
+    stop: &AtomicBool,
+) -> Result<Value, Failure> {
     let mut reader = BufReader::new(stream);
     let line = read_line(&mut reader)?;
     let request: Request = serde_json::from_slice(&line).map_err(|error| {
@@ -236,11 +245,52 @@ fn call(stream: &UnixStream, state: &Weak<Mutex<Inner>>, folder: &Path) -> Resul
         let mut out = stream;
         return workspace.import_for(actor, &request.args, &mut reader, &mut out);
     }
+    if request.command == "app render" {
+        return workspace.render_for(&actor, &request.args, &mut reader, stop);
+    }
+    if request.command == "chart read" {
+        let read = workspace.drawn(|inner| {
+            let asked = inner.workspace.asked_chart(&actor, &request.args);
+            asked.map(Some)
+        });
+        return Ok(read?.map_or(Value::Null, |(named, chart)| named.answer(&chart)));
+    }
     let mut inner = state_of(&workspace.inner).map_err(|error| Failure::new("stopped", error))?;
+    let check = inner
+        .workspace
+        .start_check(&actor, &request.command, &request.args)?;
+    if let Some(check) = check {
+        inner.release_unfollowed();
+        drop(inner);
+        let done = check.run();
+        let mut inner =
+            state_of(&workspace.inner).map_err(|error| Failure::new("stopped", error))?;
+        return inner.workspace.end_check(done);
+    }
+    if request.command == "pages"
+        && let Some(search) = inner.workspace.page_search(&actor, &request.args)?
+    {
+        drop(inner);
+        return pages_found(&workspace, search);
+    }
     let (value, changed) = inner.workspace.cli(actor, &request.command, request.args)?;
     inner.notify(&changed);
     inner.release_unfollowed();
     Ok(value)
+}
+
+fn pages_found(workspace: &LiquidWorkspace, mut search: PageSearch) -> Result<Value, Failure> {
+    loop {
+        let mut inner =
+            state_of(&workspace.inner).map_err(|error| Failure::new("stopped", error))?;
+        let round = inner.workspace.search_on(&mut search);
+        inner.release_unfollowed();
+        drop(inner);
+        if let Some(found) = round? {
+            return Ok(found);
+        }
+        std::thread::sleep(BETWEEN_ROUNDS);
+    }
 }
 
 pub(crate) fn read_line(reader: &mut dyn BufRead) -> Result<Vec<u8>, Failure> {

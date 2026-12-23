@@ -1,0 +1,379 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/theme/theme.dart';
+import 'package:liquid/src/workspace/css/css_limits.dart';
+import 'package:liquid/src/workspace/css/css_render.dart';
+import 'package:liquid/src/workspace/css/css_view.dart';
+
+import 'css_kit.dart';
+
+const _block = {'display': 'block', 'width': 100, 'height': 40};
+const _listens = {
+  'window': ['onKeyDown', 'onKeyUp'],
+};
+
+Map<String, Object?> _field(int id) =>
+    el('div', id, 0, [], {'tabIndex': 0, 'title': 'field'});
+
+void main() {
+  testWidgets('window keys come only from inside the App, after Liquid', (
+    tester,
+  ) async {
+    final (listening, other) = (CssKit(tester), CssKit(tester));
+    final shortcut = <String>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: liquidTheme(.light),
+        home: Scaffold(
+          body: CallbackShortcuts(
+            bindings: {
+              const SingleActivator(.keyK, meta: true): () => shortcut.add('k'),
+            },
+            child: Column(
+              children: [
+                const TextField(key: Key('name')),
+                const TextField(key: Key('secret'), obscureText: true),
+                for (final (name, kit) in [
+                  ('listening', listening),
+                  ('other', other),
+                ])
+                  ListenableBuilder(
+                    key: Key(name),
+                    listenable: kit.app,
+                    builder: (_, _) => CssView(app: kit.app),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    listening.answer(el('main', 0, 0, [_field(1)]), [_block], state: _listens);
+    other.answer(el('main', 0, 0, [_field(1)]), [_block]);
+    await tester.pump();
+    await tester.pump();
+    Future<List<Object?>> heard(
+      String name,
+      List<LogicalKeyboardKey> keys,
+    ) async {
+      final before = listening.events('onKeyDown').length;
+      await tester.tapAt(
+        tester.getTopLeft(find.byKey(Key(name))) + const Offset(20, 20),
+      );
+      await tester.pump();
+      for (final key in keys) {
+        await tester.sendKeyEvent(key);
+      }
+      return [
+        for (final event in listening.events('onKeyDown').skip(before))
+          event['key'],
+      ];
+    }
+
+    const keys = [LogicalKeyboardKey.keyA, LogicalKeyboardKey.arrowUp];
+    expect(await heard('name', keys), isEmpty);
+    expect(await heard('secret', keys), isEmpty);
+    expect(await heard('other', keys), isEmpty);
+    expect(await heard('listening', keys), ['a', 'ArrowUp']);
+    await tester.sendKeyDownEvent(.metaLeft);
+    await tester.sendKeyEvent(.keyK);
+    await tester.sendKeyUpEvent(.metaLeft);
+    expect(shortcut, ['k']);
+    expect(await heard('secret', keys), isEmpty);
+    expect(other.events('onKeyDown'), isEmpty);
+  });
+
+  testWidgets('animation frames wait for the answer and stop off the screen', (
+    tester,
+  ) async {
+    final kit = CssKit(tester);
+    await kit.show(el('html', 0, 0), [_block], state: {'animate': true});
+    List<Object?> beats() => [
+      for (final asked in kit.asked('animate')) asked['beat'],
+    ];
+    await tester.pump(const Duration(milliseconds: 16));
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(beats(), [1]);
+    kit.tell({'animate': true, 'beat': 1});
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(beats(), [1, 2]);
+    kit.tell({'animate': false, 'beat': 2});
+    await tester.pumpAndSettle();
+    expect(beats(), [1, 2]);
+  });
+
+  testWidgets('a frame loop rests while its App is scrolled out of view', (
+    tester,
+  ) async {
+    final kit = CssKit(tester);
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: liquidTheme(.light),
+        home: Material(
+          child: SingleChildScrollView(
+            controller: scroll,
+            child: Column(
+              children: [
+                CssView(app: kit.app),
+                const SizedBox(height: 3000),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    kit.answer(el('html', 0, 0), [_block], state: {'animate': true});
+    Future<void> frames() async {
+      for (var turn = 0; turn < 4; turn++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        final beat = kit.asked('animate').lastOrNull?['beat'];
+        kit.tell({'animate': true, 'beat': beat});
+      }
+    }
+
+    int beats() => kit.asked('animate').length;
+    await frames();
+    expect(beats(), greaterThan(1));
+    scroll.jumpTo(2000);
+    await frames();
+    final before = beats();
+    await frames();
+    expect(beats(), before);
+    scroll.jumpTo(0);
+    await frames();
+    expect(beats(), greaterThan(before));
+  });
+
+  testWidgets('a refused mouse press moves no focus', (tester) async {
+    final kit = CssKit(tester);
+    await kit.show(
+      el('main', 0, 0, [
+        el('div', 1, 0, [], {
+          'tabIndex': 0,
+          'onMouseDown': {'handler': 4},
+        }),
+      ]),
+      [_block],
+    );
+    final at = tester.getTopLeft(find.byType(CssView)) + const Offset(20, 20);
+    Future<bool> pressed({required bool refused}) async {
+      await tester.tapAt(at, kind: .mouse);
+      await tester.pump();
+      final sent = kit.events('onPointerDown').last['sent']! as Map;
+      kit.tell({
+        'heard': sent['seq'],
+        'held': [if (refused) sent['seq']],
+      });
+      await tester.pump();
+      return kit.state.scene.root!.all.any(
+        (box) =>
+            box.tag == 'div' &&
+            tester
+                .widget<SceneView>(find.byType(SceneView))
+                .input
+                .focusOf(box)
+                .hasFocus,
+      );
+    }
+
+    expect(await pressed(refused: true), isFalse);
+    expect(await pressed(refused: false), isTrue);
+  });
+
+  testWidgets('scrolling and the end of a transition are heard', (
+    tester,
+  ) async {
+    final kit = CssKit(tester);
+    final inner = el('div', 2, 2);
+    Map<String, Object?> page(int style) => el('main', 0, 0, [
+      el(
+        'section',
+        1,
+        1,
+        [inner],
+        {
+          'onScroll': {'handler': 4},
+        },
+      ),
+      el('p', 3, style, [], {
+        'onTransitionEnd': {'handler': 5},
+      }),
+    ]);
+    final fading = {
+      'display': 'block',
+      'height': 10,
+      'transition-property': [
+        ['opacity'],
+      ],
+      'transition-duration': [0.1],
+      'transition-timing-function': [
+        ['cb', 0, 0, 1, 1],
+      ],
+      'transition-delay': [0],
+    };
+    final styles = [
+      {'display': 'block'},
+      {'display': 'block', 'height': 40, 'overflow-y': 'auto'},
+      {'display': 'block', 'height': 400},
+      {...fading, 'opacity': 1},
+      {...fading, 'opacity': 0.5},
+    ];
+    await kit.show(page(3), styles);
+    await tester.sendEventToBinding(
+      PointerScrollEvent(
+        position:
+            tester.getTopLeft(find.byType(CssView)) + const Offset(20, 20),
+        scrollDelta: const Offset(0, 30),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(kit.events('onScroll'), hasLength(1));
+    kit.answer(page(4), styles);
+    for (var turn = 0; turn < 12; turn++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    final ended = kit.events('onTransitionEnd').single;
+    expect((ended['propertyName'], ended['elapsedTime']), ('opacity', 0.1));
+  });
+
+  testWidgets('a canvas shows what was drawn on it, once for each number', (
+    tester,
+  ) async {
+    final kit = CssKit(tester);
+    Map<String, Object?> drawn(int turn, int x) => {
+      'asks': [
+        [
+          turn,
+          7,
+          'draw',
+          100,
+          40,
+          [1, 0xffff0000, 4, 0.5, 25, x, 0, 20, 40],
+        ],
+      ],
+    };
+    final canvas = el('canvas', 1, 0, [], {'ref': 7});
+    await kit.show(el('html', 0, 0, [canvas]), [_block], state: drawn(1, 0));
+    kit
+      ..tell(drawn(1, 0))
+      ..tell(drawn(2, 40));
+    await tester.pump();
+    await tester.pump();
+    final once = await kit.pixel(10, 60);
+    expect((once.a * 255).round(), closeTo(128, 1));
+    expect(await kit.pixel(50, 60), once);
+    expect((await kit.pixel(30, 60)).a, 0);
+  });
+
+  String packed(List<int> pixels) => base64.encode(zlib.encode(pixels));
+
+  testWidgets('pixels replace what the canvas showed, whatever its state', (
+    tester,
+  ) async {
+    final kit = CssKit(tester);
+    final canvas = el('canvas', 1, 0, [], {'ref': 7});
+    final pixels = [
+      for (var at = 0; at < 200; at++) ...[0, 0, 255, at.isEven ? 255 : 0],
+    ];
+    await kit.show(
+      el('html', 0, 0, [canvas]),
+      [_block],
+      state: {
+        'asks': [
+          [
+            1,
+            7,
+            'draw',
+            100,
+            40,
+            [
+              ...[1, 0xffff0000, 25, 0, 0, 100, 40, 4, 0.1],
+              ...[51, 10, 5, 20, 10, packed(pixels)],
+              ...[4, 1, 25, 50, 0, 1, 40],
+            ],
+          ],
+        ],
+      },
+    );
+    await tester.pump();
+    await tester.pump();
+    final [red, blue, none] = [
+      for (final x in [5, 10, 11]) await kit.pixel(x, 46),
+    ];
+    expect((red.r, red.a), (1, 1));
+    expect((blue.b, blue.a), (1, 1));
+    expect(none.a, 0);
+  });
+
+  for (final (name, put) in [
+    (
+      'too many pixels',
+      [
+        51,
+        0,
+        0,
+        2048,
+        1024,
+        packed([0]),
+      ],
+    ),
+    ('no width', [51, 0, 0, 0, 1, packed([])]),
+    (
+      'too few bytes',
+      [
+        51,
+        0,
+        0,
+        2,
+        2,
+        packed([1, 2, 3]),
+      ],
+    ),
+    ('too many bytes', [51, 0, 0, 1, 1, packed(.filled(100000, 0))]),
+    ('broken bytes', [51, 0, 0, 1, 1, 'AAAA']),
+    ('no base64', [51, 0, 0, 1, 1, '%']),
+  ]) {
+    testWidgets('a canvas put with $name is refused', (tester) async {
+      final kit = CssKit(tester);
+      final canvas = el('canvas', 1, 0, [], {'ref': 7});
+      await kit.show(el('html', 0, 0, [canvas]), [_block]);
+      kit.tell({
+        'asks': [
+          [1, 7, 'draw', 100, 40, put],
+        ],
+      });
+      await tester.pump();
+      await tester.pump();
+      expect(find.byKey(const Key('refused')), findsOneWidget);
+    });
+  }
+
+  for (final (name, width, height) in [
+    ('wide', maxCanvasSide + 1, 1),
+    ('large', 8192, 4096),
+    ('negative', -1, 10),
+  ]) {
+    testWidgets('a $name canvas is refused', (tester) async {
+      final kit = CssKit(tester);
+      final canvas = el('canvas', 1, 0, [], {'ref': 7});
+      await kit.show(el('html', 0, 0, [canvas]), [_block]);
+      kit.tell({
+        'asks': [
+          [1, 7, 'draw', width, height, <Object?>[]],
+        ],
+      });
+      await tester.pump();
+      await tester.pump();
+      expect(find.byKey(const Key('refused')), findsOneWidget);
+    });
+  }
+}
