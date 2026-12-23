@@ -9,7 +9,15 @@ pub(crate) enum Replica {
     Version(Box<MemoryStore>),
     Closed,
     #[cfg(test)]
-    Failing(Sqlite, std::sync::Arc<std::sync::atomic::AtomicBool>),
+    Failing(Sqlite, std::sync::Arc<std::sync::Mutex<Fails>>),
+}
+
+#[cfg(test)]
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Fails {
+    Nothing,
+    PageWrites,
+    EveryWrite,
 }
 
 fn closed() -> Error {
@@ -17,11 +25,22 @@ fn closed() -> Error {
 }
 
 #[cfg(test)]
-fn full_or<T>(
-    full: &std::sync::atomic::AtomicBool,
-    write: impl FnOnce() -> Result<T, Error>,
-) -> Result<T, Error> {
-    if full.load(std::sync::atomic::Ordering::SeqCst) {
+fn unless(
+    fails: &std::sync::Mutex<Fails>,
+    writes: &[Write],
+    write: impl FnOnce() -> Result<(), Error>,
+) -> Result<(), Error> {
+    let of_a_page = |write: &Write| {
+        matches!(
+            write,
+            Write::Append {
+                document: Document::Page(_),
+                ..
+            }
+        )
+    };
+    let fails = *fails.lock().unwrap();
+    if fails == Fails::EveryWrite || (fails == Fails::PageWrites && writes.iter().any(of_a_page)) {
         return Err(Error::Storage("the disk is full".into()));
     }
     write()
@@ -48,7 +67,7 @@ impl Store for Replica {
         match self {
             Self::Disk(store) => store.commit(commit),
             #[cfg(test)]
-            Self::Failing(store, full) => full_or(full, || store.commit(commit)),
+            Self::Failing(store, fails) => unless(fails, &commit.writes, || store.commit(commit)),
             Self::Version(_) => Err(Error::NotAllowed),
             Self::Closed => Err(closed()),
         }
@@ -62,7 +81,7 @@ impl Store for Replica {
         match self {
             Self::Disk(store) => store.migrate(writes),
             #[cfg(test)]
-            Self::Failing(store, full) => full_or(full, || store.migrate(writes)),
+            Self::Failing(store, fails) => unless(fails, writes, || store.migrate(writes)),
             Self::Version(_) => Err(Error::NotAllowed),
             Self::Closed => Err(closed()),
         }

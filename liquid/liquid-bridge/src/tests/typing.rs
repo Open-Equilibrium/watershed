@@ -1,16 +1,17 @@
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use liquid_core::{Action, Operation, PersonId, Workspace};
+use liquid_core::{
+    Action, Document, Mutation, Operation, Origin, PageId, PersonId, Store, Workspace,
+};
 
 use super::opening::Memory;
 use super::space::{Space, all_of, every_entry, mutation, query};
 use super::workspace::{Folder, typed};
 use crate::api::replica::LiquidWorkspace;
 use crate::api::workspace::{BridgeChange, BridgeResource, BridgeResourceKind};
-use crate::replica_store::Replica;
+use crate::replica_store::{Fails, Replica};
 use crate::state::{Inner, locked};
 use crate::tidy::tidy;
 use crate::typing::rest;
@@ -165,7 +166,8 @@ fn closing_keeps_what_was_typed_as_an_action() {
 
 struct Failing {
     workspace: LiquidWorkspace,
-    full: Arc<AtomicBool>,
+    fails: Arc<Mutex<Fails>>,
+    area: String,
     page: String,
     block: String,
     other: String,
@@ -177,13 +179,14 @@ impl Failing {
         let folder = Folder::new(name);
         std::fs::create_dir_all(&folder.0).unwrap();
         let store = liquid_storage::Sqlite::open(&folder.0.join("liquid.db"), &[7; 32]).unwrap();
-        let full = Arc::new(AtomicBool::new(false));
-        let store = Replica::Failing(store, full.clone());
+        let fails = Arc::new(Mutex::new(Fails::Nothing));
+        let store = Replica::Failing(store, fails.clone());
         let core = Workspace::create(PersonId::new("owner"), store).unwrap();
         let workspace = LiquidWorkspace::around(Inner::new(core, None), false);
-        let area = workspace.make(mutation!(CreateArea, text = "Trips")).area;
+        let area = workspace.make(mutation!(CreateArea, text = "Trips"));
+        let area = area.area.unwrap();
         let page = || {
-            let made = workspace.make(mutation!(CreatePage, area = area.clone(), text = "Lisbon"));
+            let made = workspace.make(mutation!(CreatePage, area = &area, text = "Lisbon"));
             made.page.unwrap()
         };
         let (page, other) = (page(), page());
@@ -191,15 +194,16 @@ impl Failing {
         Self {
             block: block.block.unwrap(),
             workspace,
-            full,
+            area,
+            fails,
             page,
             other,
             _folder: folder,
         }
     }
 
-    fn fill(&self, full: bool) {
-        self.full.store(full, Ordering::SeqCst);
+    fn fail(&self, fails: Fails) {
+        *self.fails.lock().unwrap() = fails;
     }
 
     fn text(&self) -> String {
@@ -211,15 +215,15 @@ impl Failing {
         self.workspace.find(query!(Workspace)).unsaved
     }
 
-    fn hear(&self) -> Arc<Mutex<Vec<BridgeChange>>> {
+    fn hear(&self, resource: BridgeResource) -> Arc<Mutex<Vec<BridgeChange>>> {
         let heard: Arc<Mutex<Vec<BridgeChange>>> = Arc::default();
         let sink = heard.clone();
-        let all = all_of(BridgeResourceKind::Workspace);
         let deliver = move |change| {
             sink.lock().unwrap().push(change);
             true
         };
-        self.workspace.watch(1, all, deliver).unwrap();
+        self.workspace.watch(1, resource, deliver).unwrap();
+        heard.lock().unwrap().clear();
         heard
     }
 
@@ -233,10 +237,9 @@ impl Failing {
 #[test]
 fn a_full_disk_is_told_once_and_every_read_works() {
     let failing = Failing::new("typing-full");
-    let heard = failing.hear();
+    let heard = failing.hear(all_of(BridgeResourceKind::Workspace));
     failing.open_a_draft();
-    heard.lock().unwrap().clear();
-    failing.fill(true);
+    failing.fail(Fails::EveryWrite);
     assert_eq!(failing.text(), "a", "the draft shows");
     let areas = failing.workspace.find(query!(Areas));
     assert_eq!(areas.count, 1);
@@ -252,17 +255,83 @@ fn a_full_disk_is_told_once_and_every_read_works() {
         .apply(typed(&failing.page, &failing.block, 1, "b"));
     assert_eq!(refused.unwrap_err(), "the disk is full");
     assert_eq!(failing.told(), None, "the refused change says it itself");
-    failing.fill(false);
+    failing.fail(Fails::Nothing);
     failing.workspace.make(page);
     assert_eq!((failing.text().as_str(), failing.told()), ("a", None));
     assert_eq!(stored_actions(&failing.workspace), 1);
 }
 
 #[test]
+fn other_places_are_written_while_a_draft_waits_and_its_failure_is_told_once() {
+    let failing = Failing::new("typing-waits");
+    let heard = failing.hear(all_of(BridgeResourceKind::Workspace));
+    failing.open_a_draft();
+    failing.fail(Fails::PageWrites);
+    for _ in 0..3 {
+        locked(&failing.workspace.inner)
+            .finish_typing()
+            .unwrap_err();
+    }
+    assert_eq!(heard.lock().unwrap().len(), 1);
+    let rename = |page: &str, title: &str| Mutation::RenamePage {
+        page: PageId::parse(page).unwrap(),
+        title: title.into(),
+    };
+    let owner = locked(&failing.workspace.inner).owner();
+    let applied = failing
+        .workspace
+        .apply_as(owner, Origin::Ui, rename(&failing.other, "Braga"));
+    applied.unwrap();
+    assert_eq!(failing.told().as_deref(), Some("the disk is full"));
+    assert_eq!(failing.told(), None);
+    assert_eq!(stored_actions(&failing.workspace), 0);
+}
+
+#[test]
+fn a_change_that_is_refused_with_the_draft_says_it_alone() {
+    let failing = Failing::new("typing-alone-told");
+    failing.open_a_draft();
+    failing.fail(Fails::EveryWrite);
+    let page = mutation!(RenamePage, page = &failing.other, text = "Braga");
+    let refused = failing.workspace.apply(page).unwrap_err();
+    assert_eq!(refused, "the disk is full");
+    assert_eq!(failing.told(), None);
+}
+
+#[test]
+fn a_text_that_comes_back_with_another_change_is_announced() {
+    let failing = Failing::new("typing-announced");
+    failing.open_a_draft();
+    let page = Document::Page(PageId::parse(&failing.page).unwrap());
+    let mut store = {
+        let mut inner = locked(&failing.workspace.inner);
+        inner.workspace.replace_store(Replica::Closed)
+    };
+    let chunks = store.chunks(&page).unwrap();
+    assert!(store.replace(&page, &chunks, b"spoiled".into()).unwrap());
+    failing.fail(Fails::EveryWrite);
+    let core = Workspace::open(store).unwrap();
+    let failing = Failing {
+        workspace: LiquidWorkspace::around(Inner::new(core, None), false),
+        ..failing
+    };
+    locked(&failing.workspace.inner).typing = Some(channel().0);
+    let heard = failing.hear(BridgeResource {
+        area: Some(failing.area.clone()),
+        ..all_of(BridgeResourceKind::Pages)
+    });
+    failing.fail(Fails::Nothing);
+    failing
+        .workspace
+        .make(mutation!(RenameWorkspace, text = "Home"));
+    assert!(!heard.lock().unwrap().is_empty());
+}
+
+#[test]
 fn a_failed_end_of_typing_is_tried_again_after_growing_pauses() {
     let failing = Failing::new("typing-again");
     failing.open_a_draft();
-    failing.fill(true);
+    failing.fail(Fails::EveryWrite);
     let shared = Arc::downgrade(&failing.workspace.inner);
     let mut pause = Duration::from_secs(1);
     while rest(&shared, &mut pause).is_some_and(|left| !left.is_zero())
@@ -274,7 +343,7 @@ fn a_failed_end_of_typing_is_tried_again_after_growing_pauses() {
         .map(|_| rest(&shared, &mut pause).unwrap().as_secs())
         .collect();
     assert_eq!(pauses, [2, 4, 8, 16, 32, 60, 60]);
-    failing.fill(false);
+    failing.fail(Fails::Nothing);
     assert_eq!(rest(&shared, &mut pause), None);
     assert_eq!(stored_actions(&failing.workspace), 1);
     failing.open_a_draft();
@@ -287,11 +356,11 @@ fn a_failed_end_of_typing_is_tried_again_after_growing_pauses() {
 fn a_disk_that_works_again_gets_the_draft_without_another_call() {
     let failing = Failing::new("typing-back");
     crate::typing::start(&failing.workspace.inner).unwrap();
-    let heard = failing.hear();
+    let heard = failing.hear(all_of(BridgeResourceKind::Workspace));
+    failing.fail(Fails::PageWrites);
     failing
         .workspace
         .make(typed(&failing.page, &failing.block, 1, "a"));
-    failing.fill(true);
     let until = Instant::now() + Duration::from_secs(30);
     let wait = |done: &dyn Fn() -> bool| {
         while !done() {
@@ -299,8 +368,9 @@ fn a_disk_that_works_again_gets_the_draft_without_another_call() {
             std::thread::sleep(Duration::from_millis(20));
         }
     };
-    wait(&|| heard.lock().unwrap().len() > 1 || stored_actions(&failing.workspace) > 0);
-    failing.fill(false);
+    wait(&|| !heard.lock().unwrap().is_empty());
+    assert_eq!(stored_actions(&failing.workspace), 0);
+    failing.fail(Fails::Nothing);
     wait(&|| stored_actions(&failing.workspace) == 1);
 }
 
