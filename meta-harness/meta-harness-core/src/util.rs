@@ -43,6 +43,14 @@ pub(crate) fn clamp(text: &str, max: usize) -> String {
     truncated(text, max, "…")
 }
 
+pub(crate) fn without_echo(error: String, secrets: &[&str], instead: &str) -> String {
+    let echoed = secrets.iter().any(|secret| {
+        let quoted = serde_json::json!(secret).to_string();
+        error.contains(secret) || error.contains(&quoted[1..quoted.len() - 1])
+    });
+    if echoed { instead.to_owned() } else { error }
+}
+
 pub(crate) const TRUNCATED: &str = "\n… truncated …";
 
 pub(crate) fn truncated(text: &str, max: usize, marker: &str) -> String {

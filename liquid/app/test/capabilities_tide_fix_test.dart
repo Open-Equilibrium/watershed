@@ -91,23 +91,22 @@ const passing = BridgeCheck(checked: true, diagnostics: []);
 
 void main() {
   final code = find.byKey(const Key('capability code'));
-  String shown(WidgetTester tester) =>
-      tester.widget<TextField>(code).controller!.text;
+  String shown(WidgetTester tester) => codeIn(tester, code).text;
   String markedForTide(WidgetTester tester) {
     final context = tester.element(code);
     final marked = StringBuffer();
-    tester
-        .widget<TextField>(code)
-        .controller!
-        .buildTextSpan(context: context, withComposing: false)
-        .visitChildren((span) {
-          if (span is TextSpan &&
-              span.text != null &&
-              span.style?.decorationColor == context.ws.tide) {
-            marked.write(span.text);
-          }
-          return true;
-        });
+    for (final line in tester.widgetList<RichText>(
+      find.descendant(of: code, matching: find.bySubtype<RichText>()),
+    )) {
+      line.text.visitChildren((span) {
+        if (span is TextSpan &&
+            span.text != null &&
+            span.style?.decorationColor == context.ws.tide) {
+          marked.write(span.text);
+        }
+        return true;
+      });
+    }
     return marked.toString();
   }
 

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/controls.dart';
+import 'package:liquid/src/editing/lines.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/agent/file_selection.dart';
 import 'package:liquid/src/agent/shell.dart';
@@ -377,7 +378,10 @@ void main() {
     );
     final state = tester.widget<AgentShell>(find.byType(AgentShell)).state!;
     state.thread.diff.comments.value = [
-      fileReviewComment('README.md', 'a\nb\nc', (start: 1, end: 3), 'In file.'),
+      fileReviewComment('README.md', Lines('a\nb\nc'), (
+        start: 1,
+        end: 3,
+      ), 'In file.'),
     ];
     await tester.pumpAndSettle();
     expectNone(find.text('In file.'));
@@ -512,7 +516,7 @@ void main() {
       reason: 'the composer chip',
     );
 
-    await tester.enterText(find.byKey(const Key('composer')), 'Please fix it');
+    await writeIn(tester, find.byKey(const Key('composer')), 'Please fix it');
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Submit message'));
     await tester.pumpAndSettle();
@@ -565,7 +569,7 @@ void main() {
 
     final sending = project.session.gates['send'] = Completer<void>();
     project.session.sendError = StateError('offline');
-    await tester.enterText(find.byKey(const Key('composer')), 'Fix it');
+    await writeIn(tester, find.byKey(const Key('composer')), 'Fix it');
     await tester.pumpAndSettle();
     await tap(tester, find.byTooltip('Submit message'));
     expectNone(chip);
