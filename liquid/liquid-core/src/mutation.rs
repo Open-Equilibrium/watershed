@@ -916,6 +916,9 @@ pub enum Mutation {
         cells: Vec<(FieldId, Cell)>,
         values: Vec<ValueChange>,
     },
+    ChangeTables {
+        tables: Vec<crate::TableChange>,
+    },
     SetFirstCell {
         block: BlockId,
         row: RowId,
@@ -1258,13 +1261,12 @@ impl Mutation {
         }
     }
 
-    pub(crate) fn writes_through_view(&self) -> &[BlockId] {
+    pub(crate) fn also_writes(&self) -> Vec<&BlockId> {
         match self {
-            Self::AddColumn { tables, .. } => tables,
-            Self::AddViewRow { block, .. } | Self::MoveViewRow { block, .. } => {
-                std::slice::from_ref(block)
-            }
-            _ => &[],
+            Self::AddColumn { tables, .. } => tables.iter().collect(),
+            Self::AddViewRow { block, .. } | Self::MoveViewRow { block, .. } => vec![block],
+            Self::ChangeTables { tables } => tables.iter().map(|it| &it.table).collect(),
+            _ => Vec::new(),
         }
     }
 
@@ -1283,6 +1285,12 @@ impl Mutation {
 
     pub(crate) fn recorded(self) -> Self {
         match self {
+            Self::ChangeTables { tables } => Self::ChangeTables {
+                tables: tables
+                    .into_iter()
+                    .map(crate::TableChange::recorded)
+                    .collect(),
+            },
             Self::ImportMarkdown {
                 area,
                 parent,

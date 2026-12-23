@@ -711,6 +711,7 @@ fn table_field(joined: &Joined, tables: &[Member]) -> JoinedColumn {
             prefix: String::new(),
             former: Vec::new(),
             several: false,
+            found: false,
         },
         members: Vec::new(),
         values: Vec::new(),
@@ -772,6 +773,7 @@ pub(crate) fn resolve(joined: &Joined, tables: &[Member], incomplete: bool) -> J
                 prefix: String::new(),
                 former: Vec::new(),
                 several: members.iter().any(|(_, field)| field.several),
+                found: false,
             },
             members: members
                 .iter()

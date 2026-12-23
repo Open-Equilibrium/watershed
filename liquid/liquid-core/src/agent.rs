@@ -12,7 +12,7 @@ use crate::workspace::Written;
 use crate::{
     Actor, AgentProfileId, AreaId, BlockId, Capability, Changed, ChartSetup, ChartSource,
     ChartValue, Document, Error, FieldId, FieldKind, Mutation, PageId, Permission, RoleId,
-    Sensitive, SourceId, Template, Workspace, agent_grant, calculation, chart,
+    Sensitive, SourceId, TableChange, Template, Workspace, agent_grant, calculation, chart,
 };
 
 const AGENTS: &str = "agents";
@@ -86,6 +86,7 @@ pub(crate) fn scope_of(mutation: &Mutation) -> Option<Scope> {
         | Mutation::SetFirstCell { block: table, .. }
         | Mutation::ProtectTable { table, .. }
         | Mutation::UnprotectTable { table } => Scope::Table(table.clone()),
+        Mutation::ChangeTables { tables } => Scope::Table(tables.first()?.table.clone()),
         Mutation::CreateApp { .. }
         | Mutation::SetAppDraftFile { .. }
         | Mutation::RemoveAppDraftFile { .. }
@@ -114,6 +115,9 @@ pub(crate) fn copied_scope(mutation: &Mutation) -> Option<Scope> {
 
 pub fn sensitive_kind(mutation: &Mutation) -> Option<Sensitive> {
     Some(match mutation {
+        Mutation::ChangeTables { tables } if tables.iter().any(|it| !it.removed.is_empty()) => {
+            Sensitive::Deletion
+        }
         Mutation::DeletePage { .. }
         | Mutation::RemoveView { .. }
         | Mutation::RemoveViews { .. }
@@ -205,6 +209,7 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn derived_reads(&mut self, mutation: &Mutation) -> Result<Vec<Scope>, Error> {
         let root = match mutation {
+            Mutation::ChangeTables { tables } => return self.change_reads(tables),
             Mutation::SetViewTables { page, view, tables } => {
                 let known = self
                     .view(page, view)?
@@ -257,6 +262,20 @@ impl<S: Store> Workspace<S> {
             _ => return Ok(Vec::new()),
         };
         self.reads(root)
+    }
+
+    fn change_reads(&mut self, tables: &[TableChange]) -> Result<Vec<Scope>, Error> {
+        let mut found = Vec::new();
+        for change in tables {
+            for field in &change.fields {
+                if let Some(target) = &field.link {
+                    found.push(Scope::Table(target.clone()));
+                }
+                let context = Context::Row(change.table.clone());
+                found.extend(self.reads(Root::Formula(context, field.formula.clone()))?);
+            }
+        }
+        Ok(found)
     }
 
     fn reads(&mut self, root: Root) -> Result<Vec<Scope>, Error> {
@@ -592,7 +611,7 @@ impl<S: Store> Workspace<S> {
             return Ok(gate);
         };
         let mut gate = self.scope_gate(permission, &scope)?;
-        for table in mutation.writes_through_view() {
+        for table in mutation.also_writes() {
             if self.scope_gate(permission, &Scope::Table(table.clone()))? == Gate::Propose {
                 gate = Gate::Propose;
             }

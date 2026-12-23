@@ -24,6 +24,7 @@ const FORMAT: &str = "format";
 const LINK: &str = "link";
 const SEVERAL: &str = "several";
 const FROM_APP: &str = "from_app";
+const FOUND: &str = "found";
 
 pub use liquid_channel::MAX_FIELDS;
 pub const MAX_OPTIONS: usize = 500;
@@ -94,6 +95,7 @@ pub struct Field {
     pub prefix: String,
     pub former: Vec<String>,
     pub several: bool,
+    pub found: bool,
 }
 
 impl Field {
@@ -430,7 +432,7 @@ impl Index {
         }
     }
 
-    fn set(&mut self, row: &RowId, field: &FieldId, cell: &Cell) {
+    pub(crate) fn set(&mut self, row: &RowId, field: &FieldId, cell: &Cell) {
         self.stamp = stamp();
         if let Some(&index) = self.positions.get(row) {
             if matches!(cell, Cell::Links(_)) {
@@ -637,7 +639,7 @@ fn add_field_to(
         return Err(Error::TooMany);
     }
     let sort = model::sort_at(&siblings, place.map(|after| after.as_str()))?;
-    let entry = model::insert_in(
+    let entry = insert_new(
         doc,
         fields,
         field.as_str(),
@@ -658,6 +660,80 @@ pub(crate) fn add_field(
     let field = FieldId::new()?;
     add_field_to(doc, &fields, &field, place, name, kind)?;
     Ok(field)
+}
+
+pub(crate) fn change_field(
+    doc: &mut AutoCommit,
+    index: &mut Index,
+    block: &BlockId,
+    change: &crate::FieldChange,
+) -> Result<(), Error> {
+    let id = &change.field;
+    let formula = change.kind == FieldKind::Formula;
+    let given =
+        convertible(change.kind) || matches!(change.kind, FieldKind::File | FieldKind::Link);
+    if !given && (!formula || change.added) {
+        return Err(Error::WrongKind);
+    }
+    if change.added {
+        let fields = map(doc, &entry(doc, block)?, FIELDS)?;
+        add_field_to(doc, &fields, id, Place::Last, &change.name, change.kind)?;
+        if values::holds_values(change.kind) {
+            let (entry, _) = field(doc, block, id)?;
+            doc.put(&entry, SEVERAL, change.several)?;
+        }
+    } else {
+        let to = (change.kind, change.several);
+        if formula {
+            into_formula(doc, index, block, id)?;
+        } else if holds(doc, block, id)? != to {
+            set_kind(doc, index, block, id, to)?;
+        }
+        rename_field(doc, block, id, &change.name)?;
+    }
+    if change.kind == FieldKind::Number {
+        set_format(doc, block, id, &change.format)?;
+    }
+    if change.found {
+        let (entry, _) = field(doc, block, id)?;
+        return Ok(doc.put(&entry, FOUND, true)?);
+    }
+    choose_kind(doc, block, id).map(drop)
+}
+
+pub(crate) fn choose_kind(
+    doc: &mut AutoCommit,
+    block: &BlockId,
+    id: &FieldId,
+) -> Result<bool, Error> {
+    let (entry, _) = field(doc, block, id)?;
+    let found = doc.get(&entry, FOUND)?.is_some();
+    if found {
+        doc.delete(&entry, FOUND)?;
+    }
+    Ok(found)
+}
+
+fn into_formula(
+    doc: &mut AutoCommit,
+    index: &mut Index,
+    block: &BlockId,
+    id: &FieldId,
+) -> Result<(), Error> {
+    let (field_entry, kind) = field(doc, block, id)?;
+    if !convertible(kind) || doc.get(&field_entry, FOUND)?.is_none() {
+        return Err(Error::WrongKind);
+    }
+    let rows = map(doc, &entry(doc, block)?, ROWS)?;
+    index.stamp = stamp();
+    for row in &mut index.rows {
+        if row.cells.contains_key(id.as_str()) {
+            let entry = model::child(doc, &rows, row.id.as_str()).ok_or(Error::NotFound)?;
+            put_cell(doc, &map(doc, &entry, CELLS)?, id.as_str(), &Cell::Empty)?;
+            row.set(id, Cell::Empty);
+        }
+    }
+    Ok(doc.put(&field_entry, KIND, kind_name(FieldKind::Formula))?)
 }
 
 pub(crate) fn mark_from_app(
@@ -1092,20 +1168,40 @@ pub(crate) fn add_option(
     name: &str,
     color: u8,
 ) -> Result<OptionId, Error> {
+    let option = OptionId::new()?;
+    add_option_as(doc, block, field_id, &option, name, color)?;
+    Ok(option)
+}
+
+pub(crate) fn add_option_as(
+    doc: &mut AutoCommit,
+    block: &BlockId,
+    field_id: &FieldId,
+    option: &OptionId,
+    name: &str,
+    color: u8,
+) -> Result<(), Error> {
     let options = select_options(doc, block, field_id)?;
     let siblings = model::sorted_in(doc, &options);
     if siblings.len() >= MAX_OPTIONS {
         return Err(Error::TooMany);
     }
     let sort = model::sort_at(&siblings, Place::Last)?;
-    let option = OptionId::new()?;
-    model::insert_in(
-        doc,
-        &options,
-        option.as_str(),
-        &[(NAME, name), (COLOR, &color.to_string()), (SORT, &sort)],
-    )?;
-    Ok(option)
+    let fields = [(NAME, name), (COLOR, &color.to_string()), (SORT, &sort)];
+    insert_new(doc, &options, option.as_str(), &fields)?;
+    Ok(())
+}
+
+fn insert_new(
+    doc: &mut AutoCommit,
+    map: &ObjId,
+    id: &str,
+    fields: &[(&str, &str)],
+) -> Result<ObjId, Error> {
+    if model::child(doc, map, id).is_some() {
+        return Err(crate::id::taken());
+    }
+    model::insert_in(doc, map, id, fields)
 }
 
 pub(crate) fn set_option(
@@ -1151,21 +1247,32 @@ pub(crate) fn add_row(
     block: &BlockId,
     place: Place<&RowId>,
 ) -> Result<RowId, Error> {
+    let row = RowId::new()?;
+    add_row_as(doc, index, block, place, &row)?;
+    Ok(row)
+}
+
+pub(crate) fn add_row_as(
+    doc: &mut AutoCommit,
+    index: &mut Index,
+    block: &BlockId,
+    place: Place<&RowId>,
+    row: &RowId,
+) -> Result<(), Error> {
     if index.awaits_numbers() {
         numbering::number_rows(doc, index, block, None)?;
     }
     let table = entry(doc, block)?;
     let rows = map(doc, &table, ROWS)?;
     let sort = index.key_at(place)?;
-    let row = RowId::new()?;
-    let entry = model::insert_in(doc, &rows, row.as_str(), &[(SORT, &sort)])?;
+    let entry = insert_new(doc, &rows, row.as_str(), &[(SORT, &sort)])?;
     doc.put_object(&entry, CELLS, ObjType::Map)?;
     let number = match index.ids.is_empty() {
         true => None,
         false => numbering::number_row(doc, &table, &entry)?,
     };
     index.insert(sort, row.clone(), number);
-    Ok(row)
+    Ok(())
 }
 
 pub(crate) fn link_target(
@@ -1478,6 +1585,15 @@ fn put_cell(doc: &mut AutoCommit, cells: &ObjId, field: &str, value: &Cell) -> R
         return values::put(doc, cells, field, value, &[]);
     }
     values::clear(doc, cells, field)?;
+    put_plain(doc, cells, field, value)
+}
+
+pub(crate) fn put_plain(
+    doc: &mut AutoCommit,
+    cells: &ObjId,
+    field: &str,
+    value: &Cell,
+) -> Result<(), Error> {
     let scalar = match value {
         Cell::Options(_) | Cell::Links(_) => return Ok(()),
         Cell::Empty => {
@@ -1666,6 +1782,7 @@ fn read_field(doc: &AutoCommit, fields: &ObjId, field: model::Entry) -> Option<F
             FieldKind::Select => field.get(SEVERAL) == Some("true"),
             _ => false,
         },
+        found: field.get(FOUND).is_some(),
     })
 }
 

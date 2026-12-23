@@ -48,6 +48,21 @@ pub(crate) fn trigger(
             fired
         }
         (Mutation::SetCells { block, row, cells }, _) => changed(block, row, cells),
+        (Mutation::ChangeTables { tables }, _) => {
+            let rows = |change: &crate::TableChange| {
+                let rows = change.rows.iter().flat_map(|row| {
+                    let added = (
+                        crate::Trigger::RowAdded(change.table.clone()),
+                        row.row.clone(),
+                    );
+                    let mut fired = changed(&change.table, &row.row, &row.cells);
+                    fired.splice(0..0, row.added.then_some(added));
+                    fired
+                });
+                rows.collect::<Vec<_>>()
+            };
+            tables.iter().flat_map(rows).collect()
+        }
         (
             Mutation::ChangeValues {
                 block,

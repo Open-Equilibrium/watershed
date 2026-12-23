@@ -24,6 +24,7 @@ mod capability_text;
 mod capability_title;
 mod capability_tools;
 mod capability_transfer;
+mod cell_writer;
 mod chart;
 mod cli;
 mod cli_page;
@@ -85,6 +86,7 @@ mod start;
 mod step_condition;
 mod store;
 mod tab;
+mod table_change;
 mod template;
 mod template_automation;
 mod template_file;
@@ -228,6 +230,7 @@ pub use store::{
     Commit, KeptKind, MAX_ARMED, MAX_KEPT_ROWS, MemoryStore, Store, Write, check_kept,
 };
 pub use tab::{GroupLimit, Layout, MAX_TABS, Tab, TabSetup};
+pub use table_change::{FieldChange, NewOption, RowChange, RowCount, TableChange};
 pub use template::{Copied, CopiedPart};
 pub use total::{FieldTotal, Total};
 pub use typed_text::{Given, Region};

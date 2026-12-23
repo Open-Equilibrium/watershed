@@ -1,0 +1,106 @@
+use std::collections::{HashMap, HashSet};
+
+use automerge::{AutoCommit, ObjId, ReadDoc};
+
+use crate::database::{self, CELLS, FIELDS, Index, OPTIONS, ROWS};
+use crate::{BlockId, Cell, Error, FieldId, FieldKind, RowId, model, values};
+
+struct Column {
+    kind: FieldKind,
+    several: bool,
+    options: HashSet<String>,
+}
+
+pub(crate) struct CellWriter {
+    rows: ObjId,
+    columns: HashMap<String, Column>,
+}
+
+pub(crate) struct RowCells<'a> {
+    row: &'a RowId,
+    cells: ObjId,
+    keyed: HashSet<String>,
+}
+
+impl CellWriter {
+    pub(crate) fn new(doc: &AutoCommit, table: &BlockId) -> Result<Self, Error> {
+        let entry = database::entry(doc, table)?;
+        let fields = database::map(doc, &entry, FIELDS)?;
+        let mut columns = HashMap::new();
+        for field in model::sorted_in(doc, &fields) {
+            let id = FieldId::stored(&field.id);
+            let (entry, kind) = database::field(doc, table, &id)?;
+            let options = match kind {
+                FieldKind::Select => model::sorted_in(doc, &database::map(doc, &entry, OPTIONS)?),
+                _ => Vec::new(),
+            };
+            let column = Column {
+                kind,
+                several: database::holds(doc, table, &id)?.1,
+                options: options.into_iter().map(|option| option.id).collect(),
+            };
+            columns.insert(field.id, column);
+        }
+        Ok(Self {
+            rows: database::map(doc, &entry, ROWS)?,
+            columns,
+        })
+    }
+
+    pub(crate) fn row<'a>(
+        &self,
+        doc: &AutoCommit,
+        index: &Index,
+        row: &'a RowId,
+    ) -> Result<RowCells<'a>, Error> {
+        index.cells(row).ok_or(Error::NotFound)?;
+        let entry = model::live_in(doc, &self.rows, row.as_str()).ok_or(Error::NotFound)?;
+        let cells = database::map(doc, &entry, CELLS)?;
+        let keys = doc.keys(&cells);
+        let keyed = keys.filter_map(|key| Some(key.split_once('/')?.0.to_owned()));
+        Ok(RowCells {
+            row,
+            keyed: keyed.collect(),
+            cells,
+        })
+    }
+
+    pub(crate) fn set(
+        &self,
+        doc: &mut AutoCommit,
+        index: &mut Index,
+        row: &RowCells,
+        field: &FieldId,
+        value: &Cell,
+    ) -> Result<bool, Error> {
+        let key = field.as_str();
+        let column = self.columns.get(key).ok_or(Error::NotFound)?;
+        let stored = match (column.kind, value) {
+            (FieldKind::Link | FieldKind::File, _) => return Ok(false),
+            (FieldKind::Select, Cell::Select(_) | Cell::Options(_)) if column.several => {
+                return Ok(false);
+            }
+            (FieldKind::Id, _) => return Err(Error::WrongKind),
+            (_, Cell::Empty)
+            | (FieldKind::Text, Cell::Text(_))
+            | (FieldKind::Checkbox, Cell::Checkbox(_)) => value.clone(),
+            (FieldKind::Number, Cell::Number(number)) if number.is_finite() => {
+                Cell::Number(number + 0.0)
+            }
+            (FieldKind::Date, Cell::Date(day)) if database::valid_date(day) => value.clone(),
+            (FieldKind::Select, Cell::Select(option)) => {
+                if !column.options.contains(option.as_str()) {
+                    return Err(Error::NotFound);
+                }
+                value.clone()
+            }
+            _ => return Err(Error::WrongKind),
+        };
+        if row.keyed.contains(key) {
+            values::clear(doc, &row.cells, key)?;
+        }
+        database::put_plain(doc, &row.cells, key, &stored)?;
+        index.set(row.row, field, &stored);
+        Ok(true)
+    }
+}
