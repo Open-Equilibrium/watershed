@@ -84,7 +84,31 @@ fn reverter<'a>(recent: &'a [Action], id: &ActionId) -> Option<&'a Action> {
     })
 }
 
-fn carrier(recent: &[Action], id: &ActionId) -> ActionId {
+fn undone_by<'a>(recent: &'a [Action], id: &ActionId) -> Option<&'a Vec<ActionId>> {
+    let action = recent.iter().find(|action| action.id == *id)?;
+    match &action.operation {
+        Operation::Revert { reverted, .. } => Some(reverted),
+        _ => None,
+    }
+}
+
+fn brought_back<'a>(recent: &'a [Action], id: &'a ActionId) -> HashSet<&'a ActionId> {
+    let mut found = HashSet::new();
+    let mut open = vec![id];
+    while let Some(id) = open.pop() {
+        let undone = undone_by(recent, id).into_iter().flatten();
+        let undone: Option<Vec<_>> = undone.map(|undo| undone_by(recent, undo)).collect();
+        match undone.filter(|undone| !undone.is_empty()) {
+            Some(undone) => open.extend(undone.into_iter().flatten()),
+            None => {
+                found.insert(id);
+            }
+        }
+    }
+    found
+}
+
+fn carrier(recent: &[Action], id: &ActionId, wanted: &HashSet<&ActionId>) -> ActionId {
     let mut current = id.clone();
     for _ in 0..recent.len() {
         let Some(undo) = reverter(recent, &current) else {
@@ -93,6 +117,9 @@ fn carrier(recent: &[Action], id: &ActionId) -> ActionId {
         let Some(redo) = reverter(recent, &undo.id) else {
             break;
         };
+        if !brought_back(recent, &redo.id).is_subset(wanted) {
+            break;
+        }
         current = redo.id.clone();
     }
     current
@@ -116,17 +143,37 @@ fn loaded_changes(doc: &mut AutoCommit, hashes: &[ChangeHash]) -> Result<Vec<Cha
         .collect()
 }
 
-pub(crate) fn left_standing<'a>(later: impl Iterator<Item = &'a Action>) -> HashSet<&'a ActionId> {
-    let mut standing = HashSet::new();
-    for action in later {
-        if let Operation::Revert { reverted, .. } = &action.operation
-            && reverted.iter().all(|id| standing.contains(id))
-        {
-            for id in reverted {
-                standing.remove(id);
+pub(crate) fn left_standing<'a>(
+    actions: impl Iterator<Item = &'a Action> + Clone,
+) -> HashSet<&'a ActionId> {
+    let reverted = |action: &'a Action| match &action.operation {
+        Operation::Revert { reverted, .. } => Some(reverted),
+        _ => None,
+    };
+    let reverts = actions
+        .clone()
+        .filter_map(|action| Some((&action.id, reverted(action)?)));
+    let reverts: HashMap<&ActionId, &Vec<ActionId>> = reverts.collect();
+    let mut standing: HashSet<&ActionId> = actions.clone().map(|action| &action.id).collect();
+    for action in actions.clone() {
+        let Some(targets) = reverted(action).filter(|_| standing.contains(&action.id)) else {
+            continue;
+        };
+        let mut open: Vec<(&ActionId, bool)> = targets.iter().map(|id| (id, false)).collect();
+        while let Some((id, stands)) = open.pop() {
+            let changed = match stands {
+                true => standing.insert(id),
+                false => standing.remove(id),
+            };
+            if let Some(targets) = reverts.get(id).filter(|_| changed) {
+                open.extend(targets.iter().map(|id| (id, !stands)));
             }
-        } else {
-            standing.insert(&action.id);
+        }
+    }
+    let known: HashSet<&ActionId> = actions.clone().map(|action| &action.id).collect();
+    for action in actions {
+        if reverted(action).is_some_and(|targets| targets.iter().all(|id| known.contains(id))) {
+            standing.remove(&action.id);
         }
     }
     standing
@@ -175,8 +222,10 @@ impl<S: Store> Workspace<S> {
         let mut past = Past::default();
         self.reach(&mut past, ids)?;
         let mut carriers: Vec<ActionId> = Vec::new();
+        let wanted = ids.iter().flat_map(|id| brought_back(&past.actions, id));
+        let wanted: HashSet<&ActionId> = wanted.collect();
         for id in ids {
-            let carried = carrier(&past.actions, id);
+            let carried = carrier(&past.actions, id, &wanted);
             if !carriers.contains(&carried) {
                 carriers.push(carried);
             }
