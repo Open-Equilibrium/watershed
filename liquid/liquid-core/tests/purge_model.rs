@@ -135,6 +135,7 @@ struct Act {
     id: ActionId,
     own: bool,
     kind: Kind,
+    passed: Vec<usize>,
     delta: Delta,
     documents: BTreeSet<String>,
     touched: BTreeSet<String>,
@@ -176,6 +177,7 @@ struct Model {
     tokens: Vec<(String, String)>,
     dead: Vec<String>,
     acts: Vec<Act>,
+    told: BTreeSet<usize>,
     made: usize,
     counts: BTreeMap<&'static str, usize>,
     trail: Vec<String>,
@@ -286,6 +288,7 @@ impl Model {
             tokens: Vec::new(),
             dead: Vec::new(),
             acts: Vec::new(),
+            told: BTreeSet::new(),
             made: 0,
             counts: BTreeMap::new(),
             trail: Vec::new(),
@@ -441,6 +444,16 @@ impl Model {
         undone
     }
 
+    fn done_with(&self) -> HashSet<usize> {
+        let mut done = HashSet::new();
+        for (at, act) in self.acts.iter().enumerate().rev() {
+            if !done.contains(&at) {
+                done.extend(act.kind.reverted().iter().chain(&act.passed).copied());
+            }
+        }
+        done
+    }
+
     fn position(&self, id: &ActionId) -> usize {
         self.acts.iter().position(|act| act.id == *id).unwrap()
     }
@@ -474,6 +487,7 @@ impl Model {
             id: action.id.clone(),
             own: is_owner(action),
             kind,
+            passed: Vec::new(),
             delta,
             documents,
             touched: touched.collect(),
@@ -604,7 +618,14 @@ impl Model {
                     || self.goes_with(&made, key));
             let missing =
                 before.is_none() && key.lives() && state.get(key).is_none_or(|held| held.gone);
-            let known = [before.as_ref(), after.as_ref()].contains(&state.get(key));
+            let shown = state.get(key).filter(|held| held.lost).map(|held| Held {
+                gone: false,
+                lost: false,
+                ..held.clone()
+            });
+            let known = [before.as_ref(), after.as_ref()]
+                .iter()
+                .any(|then| *then == state.get(key) || shown.is_some() && *then == shown.as_ref());
             if !hidden && !missing && !key.merges() && !known {
                 return Err(key.clone());
             }
@@ -735,11 +756,12 @@ impl Model {
             .filter(|act| !act.own || act.stripped)
             .any(|act| act.delta.iter().any(|(touched, ..)| touched == key));
         assert!(reason, "undo is blocked at {key:?}");
+        self.told.extend(group);
         *self.counts.entry("conflict").or_default() += 1;
     }
 
     fn next_undo(&self, passed: &BTreeSet<usize>) -> Vec<usize> {
-        let undone = self.undone();
+        let undone = self.done_with();
         let mut group: Vec<usize> = Vec::new();
         let mut foreign: BTreeSet<&String> = BTreeSet::new();
         for (at, act) in self.acts.iter().enumerate().rev() {
@@ -789,9 +811,7 @@ impl Model {
             }
             let expected = self.taken_back(&group);
             passed.extend(group.iter().copied());
-            let nothing = expected
-                .as_ref()
-                .is_ok_and(|state| self.nothing(&group, state));
+            let nothing = self.passes(&group, &expected);
             candidates.push((group, expected));
             if !nothing {
                 break;
@@ -799,18 +819,24 @@ impl Model {
             group = self.next_undo(&passed);
         }
         let last = candidates.last().unwrap();
-        let ends = last
-            .1
-            .as_ref()
-            .is_ok_and(|state| self.nothing(&last.0, state));
+        let ends = self.passes(&last.0, &last.1);
         match self.w.undo(&owner()) {
             Ok(Some(_)) => {
                 let took = self.took();
-                let found = candidates.into_iter().find(|(group, _)| *group == took);
-                let (group, state) =
-                    found.unwrap_or_else(|| panic!("took {took:?}, not the next group"));
+                let mut candidates = candidates.into_iter();
+                let mut passed = Vec::new();
+                let state = loop {
+                    let (group, state) = candidates
+                        .next()
+                        .unwrap_or_else(|| panic!("took {took:?}, not the next group"));
+                    if group == took {
+                        break state;
+                    }
+                    passed.extend(group);
+                };
                 let state = state.unwrap_or_else(|key| panic!("a conflict at {key:?}"));
-                self.settle(Kind::Undo(group), state);
+                self.settle(Kind::Undo(took), state);
+                self.acts.last_mut().unwrap().passed = passed;
             }
             Ok(None) => assert!(ends, "undo stopped before {:?}", last.0),
             Err(Error::Conflict) => {
@@ -829,6 +855,13 @@ impl Model {
         reverted.iter().map(|id| self.position(id)).collect()
     }
 
+    fn passes(&self, group: &[usize], expected: &Result<State, Key>) -> bool {
+        match expected {
+            Ok(state) => self.nothing(group, state),
+            Err(_) => group.iter().all(|at| self.told.contains(at)),
+        }
+    }
+
     fn nothing(&self, group: &[usize], state: &State) -> bool {
         let seen = self.seen(&self.state);
         self.same(&self.written_again(group, state.clone(), &seen))
@@ -839,7 +872,7 @@ impl Model {
     }
 
     fn redo(&mut self) {
-        let undone = self.undone();
+        let undone = self.done_with();
         let mut candidates = Vec::new();
         let mut ends = true;
         for (at, act) in self.acts.iter().enumerate().rev() {
@@ -851,9 +884,7 @@ impl Model {
                 Kind::Redo(_) => {}
                 Kind::Undo(_) => {
                     let expected = self.taken_back(&[at]);
-                    ends = expected
-                        .as_ref()
-                        .is_ok_and(|state| self.nothing(&[at], state));
+                    ends = self.passes(&[at], &expected);
                     candidates.push((at, expected));
                     if !ends {
                         break;
@@ -866,10 +897,12 @@ impl Model {
         match self.w.redo(&owner()) {
             Ok(Some(_)) => {
                 let took = self.took();
-                let found = candidates.into_iter().find(|(at, _)| took == [*at]);
-                let (at, state) = found.expect("one of the next undos");
+                let found = candidates.iter().position(|(at, _)| took == [*at]);
+                let (at, state) = candidates.remove(found.expect("one of the next undos"));
                 let state = state.unwrap_or_else(|key| panic!("a conflict at {key:?}"));
                 self.settle(Kind::Redo(vec![at]), state);
+                let passed = candidates.into_iter().map(|(passed, _)| passed);
+                self.acts.last_mut().unwrap().passed = passed.filter(|other| *other > at).collect();
             }
             Ok(None) => {
                 assert!(ends, "redo stopped");
@@ -1853,6 +1886,7 @@ impl Model {
             assert!(store.chunks(document).unwrap().is_empty(), "{document:?}");
         }
         self.w = Workspace::open(store).unwrap();
+        self.told.clear();
         self.w.set_app_runtime(Self::runtime());
         let seen = self.observe();
         assert_same(&self.seen(&self.state.clone()), &seen);
