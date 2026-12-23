@@ -11,6 +11,9 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`
 
+List<String> mentionedNames({required String text}) =>
+    RustLib.instance.api.crateApiCommentMentionedNames(text: text);
+
 class BridgeComment {
   final String id;
   final BridgeActor author;
@@ -90,26 +93,26 @@ class BridgeComments {
           comments == other.comments;
 }
 
-class BridgeMentioned {
+class BridgeKnownAgents {
   final String host;
   final String hostName;
-  final BridgeNamedAgent agent;
+  final List<BridgeNamedAgent> agents;
 
-  const BridgeMentioned({
+  const BridgeKnownAgents({
     required this.host,
     required this.hostName,
-    required this.agent,
+    required this.agents,
   });
 
   @override
-  int get hashCode => host.hashCode ^ hostName.hashCode ^ agent.hashCode;
+  int get hashCode => host.hashCode ^ hostName.hashCode ^ agents.hashCode;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is BridgeMentioned &&
+      other is BridgeKnownAgents &&
           runtimeType == other.runtimeType &&
           host == other.host &&
           hostName == other.hostName &&
-          agent == other.agent;
+          agents == other.agents;
 }

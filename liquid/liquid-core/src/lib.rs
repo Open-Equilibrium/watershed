@@ -201,7 +201,7 @@ pub use markdown::{
     paste as pasted_markdown,
 };
 pub use markdown_growing::{GrowingMarkdown, MarkdownPatch};
-pub use mention::{MAX_MENTIONS, Mentioned};
+pub use mention::{KnownAgents, MAX_MENTIONS, Mentioned, mentioned_names};
 pub use model::{
     Area, BlockKind, Code, GRID_COLUMNS, MAX_TILE_ROWS, PageEntry, TableEntry, Tile, View,
 };

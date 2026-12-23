@@ -245,7 +245,7 @@ fn an_agent_step_forgets_where_and_as_whom_it_ran_and_asks_again() {
     let template = r.b.save(r.b.whole());
     let page = r.b.from(&template);
     let assigns = r.of(&page).remove(0);
-    assert_eq!(assigns.role, Template::CanEdit.id());
+    assert_eq!(assigns.role, Template::CanView.id());
     let made = thread(&assigns);
     assert_eq!(made.permissions, ThreadPermissions::Supervised);
     assert_eq!((made.access, made.ask_access), (None, true));
@@ -282,14 +282,16 @@ fn an_automation_comes_along_as_can_edit_at_most() {
     let mut r = Ready::new();
     let adds = r.b.w.automations().unwrap().pop().unwrap().id;
     let expected = [
-        (Template::CanManage, Template::CanEdit),
-        (Template::CanEdit, Template::CanEdit),
-        (Template::CanView, Template::CanView),
+        (Template::CanManage.id(), Template::CanEdit),
+        (Template::CanEdit.id(), Template::CanEdit),
+        (Template::CanComment.id(), Template::CanComment),
+        (Template::CanView.id(), Template::CanView),
+        (r.role.clone(), Template::CanView),
     ];
     for (given, brought) in expected {
         let role = SetAutomationRole {
             automation: adds.clone(),
-            role: given.id(),
+            role: given,
         };
         let _ = apply(&mut r.b.w, role);
         let template = r.b.save(r.b.whole());

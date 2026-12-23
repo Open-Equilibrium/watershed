@@ -1,32 +1,39 @@
 use super::{Flaky, new_page};
-use crate::{Actor, Mentioned, NamedAgent, PersonId, StartState, Store, Workspace};
+use crate::{Actor, Assignee, Mentioned, NamedAgent, PersonId, StartState, Store, Workspace};
+
+fn named(name: &str) -> Mentioned {
+    Mentioned {
+        host: "desk".into(),
+        host_name: "This Mac".into(),
+        agent: NamedAgent {
+            id: name.to_lowercase(),
+            name: name.into(),
+        },
+    }
+}
 
 #[test]
 fn a_comment_and_the_agents_it_names_are_saved_together_or_not_at_all() {
     let owner = Actor::Person(PersonId::new("benni"));
-    let builder = Mentioned {
-        host: "desk".into(),
-        host_name: "This Mac".into(),
-        agent: NamedAgent {
-            id: "builder".into(),
-            name: "Builder".into(),
-        },
-    };
+    let to = ["Builder", "Reviewer"].map(named);
     let mut whole = false;
-    for writes in 0..9 {
+    for writes in 0..12 {
         let mut w = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
         let (_, page) = new_page(&mut w);
-        let to = std::slice::from_ref(&builder);
         w.store.writes_left = Some(writes);
         let saved = w
-            .mention(&owner, &page, "@Builder fix it", None, to)
+            .mention(&owner, &page, "@Builder fix it, @Reviewer look", None, &to)
             .is_ok();
         whole = saved && w.store.writes_left.take() != Some(0);
         w.store.writes_left = None;
         w.docs.clear();
         assert_eq!(w.comments(&page).unwrap().len(), usize::from(saved));
         let starts = w.starts().unwrap();
-        assert_eq!(starts.len(), usize::from(saved), "after {writes} writes");
+        let mut asked: Vec<Assignee> = starts.iter().map(|start| start.to.to.clone()).collect();
+        asked.sort_by_key(|to| format!("{to:?}"));
+        let meant = to.each_ref().map(|to| Assignee::Agent(to.agent.clone()));
+        let meant: &[Assignee] = if saved { &meant } else { &[] };
+        assert_eq!(asked, meant, "after {writes} writes");
         assert!(starts.iter().all(|start| start.state == StartState::Ready));
         if !saved {
             w.mention(&owner, &page, "Nobody is asked", None, &[])
@@ -45,14 +52,7 @@ fn an_order_that_cannot_be_read_never_counts_as_a_deleted_comment() {
     let owner = Actor::Person(PersonId::new("benni"));
     let mut w = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
     let (_, page) = new_page(&mut w);
-    let to = [Mentioned {
-        host: "desk".into(),
-        host_name: "This Mac".into(),
-        agent: NamedAgent {
-            id: "builder".into(),
-            name: "Builder".into(),
-        },
-    }];
+    let to = [named("Builder")];
     w.mention(&owner, &page, "@Builder fix it", None, &to)
         .unwrap();
     let start = w.starts().unwrap().remove(0).id;

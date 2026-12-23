@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use automerge::legacy::{Key, ObjectId, OpId, OpType};
 use automerge::{ActorId, AutoCommit, ROOT};
@@ -39,19 +39,13 @@ fn begin(device: &ActorId, table: &BlockId, row: &RowId) -> Result<Loaded, Error
     Ok(Loaded::new(model::written_by(device, doc)?, 0))
 }
 
-fn ever_added(doc: &mut AutoCommit) -> HashSet<RowId> {
-    let mut added = HashSet::new();
-    for change in doc.get_changes(&[]) {
-        for op in change.decode().operations {
-            if let (OpType::Make(_), Key::Map(key)) = (op.action, op.key) {
-                added.extend(RowId::parse(&key));
-            }
-        }
-    }
-    added
+#[derive(Default)]
+struct EverRows {
+    added: BTreeSet<RowId>,
+    written: BTreeSet<RowId>,
 }
 
-fn ever_written(doc: &mut AutoCommit) -> HashSet<RowId> {
+fn ever_rows(doc: &mut AutoCommit) -> EverRows {
     let mut entries: HashMap<OpId, String> = HashMap::new();
     let mut written = Vec::new();
     for change in doc.get_changes(&[]) {
@@ -69,11 +63,14 @@ fn ever_written(doc: &mut AutoCommit) -> HashSet<RowId> {
             }
         }
     }
-    written
-        .iter()
-        .filter_map(|entry| entries.get(entry))
-        .map(|row| RowId::stored(row))
-        .collect()
+    let written = written.iter().filter_map(|entry| entries.get(entry));
+    EverRows {
+        written: written.map(|row| RowId::stored(row)).collect(),
+        added: entries
+            .values()
+            .filter_map(|row| RowId::parse(row))
+            .collect(),
+    }
 }
 
 pub(crate) fn page_of(doc: &AutoCommit, table: &BlockId, row: &RowId) -> PageId {
@@ -616,9 +613,8 @@ impl<S: Store> Workspace<S> {
     fn pages_belonging(
         &mut self,
         table: &BlockId,
-        mut rows: Vec<RowId>,
+        rows: BTreeSet<RowId>,
     ) -> Result<Vec<PageId>, Error> {
-        rows.sort();
         let mut pages = Vec::new();
         for row in rows {
             let doc = self.doc(&Document::Table(table.clone()))?;
@@ -638,13 +634,16 @@ impl<S: Store> Workspace<S> {
         Ok(pages)
     }
 
+    fn ever_rows(&mut self, table: &BlockId) -> Result<EverRows, Error> {
+        match self.doc(&Document::Table(table.clone())) {
+            Ok(doc) => Ok(ever_rows(doc)),
+            Err(Error::NotFound) => Ok(EverRows::default()),
+            Err(error) => Err(error),
+        }
+    }
+
     pub(crate) fn all_row_pages(&mut self, table: &BlockId) -> Result<Vec<PageId>, Error> {
-        let doc = match self.doc(&Document::Table(table.clone())) {
-            Ok(doc) => doc,
-            Err(Error::NotFound) => return Ok(Vec::new()),
-            Err(error) => return Err(error),
-        };
-        let rows = ever_written(doc).into_iter().collect();
+        let rows = self.ever_rows(table)?.written;
         self.pages_belonging(table, rows)
     }
 
@@ -652,15 +651,11 @@ impl<S: Store> Workspace<S> {
         &mut self,
         table: &BlockId,
     ) -> Result<Vec<Document>, Error> {
-        let pages = self.all_row_pages(table)?.into_iter().map(Document::Page);
-        let mut documents: Vec<Document> = pages.collect();
-        let added = match self.doc(&Document::Table(table.clone())) {
-            Ok(doc) => ever_added(doc),
-            Err(Error::NotFound) => HashSet::new(),
-            Err(error) => return Err(error),
-        };
-        let added = self.pages_belonging(table, added.into_iter().collect())?;
-        documents.extend(added.into_iter().map(Document::Comments));
+        let EverRows { added, written } = self.ever_rows(table)?;
+        let pages = self.pages_belonging(table, written)?.into_iter();
+        let mut documents: Vec<Document> = pages.map(Document::Page).collect();
+        let added = self.pages_belonging(table, added)?.into_iter();
+        documents.extend(added.map(Document::Comments));
         if self.table_name(table)?.is_some() {
             let live: HashSet<PageId> = self.table_index(table)?.1.pages(table).collect();
             documents.retain(|document| match document {

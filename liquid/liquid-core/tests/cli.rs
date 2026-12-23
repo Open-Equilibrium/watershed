@@ -59,6 +59,10 @@ fn liq_refuses_with_a_code_an_agent_can_act_on_and_changes_nothing() {
         ("table rows", costs("limit", json!(0)), "usage"),
         ("table rows", costs("limit", json!(1_000_000)), "limit"),
         ("table rows", costs("cursor", json!("next")), "usage"),
+        ("table rows", costs("limit", json!(-1)), "usage"),
+        ("table rows", costs("limit", json!("2")), "usage"),
+        ("table rows", costs("limit", json!(1.5)), "usage"),
+        ("table rows", costs("cursor", json!(1)), "usage"),
         (
             "table rows",
             costs("sort", json!(["Nope:desc"])),
@@ -69,6 +73,7 @@ fn liq_refuses_with_a_code_an_agent_can_act_on_and_changes_nothing() {
         ("page read", json!({"page": "Nope"}), "not_found"),
         ("page new", json!({}), "usage"),
         ("history", json!({"limit": 1_000_000}), "limit"),
+        ("history", json!({"limit": -1}), "usage"),
         ("page burn", json!({}), "unknown_command"),
     ];
     for (command, args, code) in cases {
@@ -259,7 +264,7 @@ fn an_agent_that_can_comment_reads_answers_and_resolves_and_changes_nothing_else
     let reply = json!({"comment": comment, "text": "The CSV one."});
     let answer = say("comment reply", reply).unwrap();
     let added = json!({"row": row, "text": "Fixed in 2.1"});
-    assert!(say("comment add", added).unwrap()["comment"].is_string());
+    let added = say("comment add", added).unwrap()["comment"].clone();
     let listed = say("comment list", json!({"row": row})).unwrap();
     let read: Vec<(&Value, &Value, &Value, &Value)> = listed["comments"]
         .as_array()
@@ -302,16 +307,23 @@ fn an_agent_that_can_comment_reads_answers_and_resolves_and_changes_nothing_else
     );
     let rest = json!({"row": row, "limit": 2, "cursor": first["cursor"]});
     let rest = say("comment list", rest).unwrap();
-    assert_eq!(rest["comments"][0]["text"], "Fixed in 2.1");
+    let ids = |listed: &Value| -> Vec<Value> {
+        let all = listed["comments"].as_array().unwrap().iter();
+        all.map(|it| it["id"].clone()).collect()
+    };
+    assert_eq!(ids(&first), [json!(comment), answer["comment"].clone()]);
+    assert_eq!(ids(&rest), std::slice::from_ref(&added));
     assert_eq!(rest["cursor"], Value::Null);
 
     say("comment resolve", json!({"comment": answer["comment"]})).unwrap();
     let open = say("comment list", json!({"row": row, "open": true})).unwrap();
-    assert_eq!(open["count"], 1);
+    assert_eq!((&open["count"], ids(&open)), (&json!(1), vec![added]));
     for (command, args, code) in [
         ("comment list", json!({}), "usage"),
         ("comment list", json!({"row": row, "page": "Trip"}), "usage"),
         ("comment list", json!({"row": row, "limit": 0}), "usage"),
+        ("comment list", json!({"row": row, "limit": -1}), "usage"),
+        ("comment list", json!({"row": row, "cursor": 1}), "usage"),
         ("comment list", json!({"row": "Nope"}), "not_found"),
         ("comment add", json!({"page": "Trip"}), "usage"),
         (

@@ -423,6 +423,41 @@ fn history_names_what_happened_to_the_comments_of_a_page() {
     assert_eq!(shown.len(), 1);
     assert_eq!(shown[0].kind, "Comment");
     assert_eq!(shown[0].after.as_deref(), Some("hunter2"));
+    for (at, before, after) in [
+        (2, "hunter2", "hunter2 (resolved)"),
+        (1, "hunter2 (resolved)", "hunter2"),
+    ] {
+        let shown = b.w.changes(std::slice::from_ref(&listed[at].id)).unwrap();
+        assert_eq!(shown.len(), 1);
+        assert_eq!(shown[0].before.as_deref(), Some(before));
+        assert_eq!(shown[0].after.as_deref(), Some(after));
+    }
+}
+
+#[test]
+fn a_comment_id_in_use_on_another_page_is_refused() {
+    let mut b = board();
+    let first = say(&mut b.w, &b.page, "Which export?", None);
+    let again = |page: &PageId| Mutation::AddComment {
+        page: page.clone(),
+        text: "Another".into(),
+        answers: None,
+        id: Some(first.clone()),
+    };
+    for resolved in [false, true] {
+        if resolved {
+            apply(&mut b.w, resolve(&b.page, &first, true)).unwrap();
+        }
+        for page in [&b.page, &b.ticket] {
+            let refused = apply(&mut b.w, again(page));
+            assert!(matches!(refused, Err(Error::Refused(_))));
+        }
+        assert_eq!(said(&mut b.w, &b.page), ["Which export?"]);
+        assert!(said(&mut b.w, &b.ticket).is_empty());
+        let open = usize::from(!resolved);
+        assert_eq!(b.w.open_comments(&b.page).unwrap(), open);
+        assert_eq!(found(&mut b.w, "export"), [Some(b.page.clone())]);
+    }
 }
 
 #[test]

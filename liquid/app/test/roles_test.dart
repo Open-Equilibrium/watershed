@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/role.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/explorer.dart' show untitled;
@@ -9,6 +10,7 @@ import 'automations_test.dart' show addAutomation, buttonFields;
 import 'core_kit.dart';
 import 'core_workspace.dart' show canEdit, canView;
 import 'focus_kit.dart';
+import 'row_agents_kit.dart' show assignOf;
 
 Future<String> showBudget(WidgetTester tester, CoreKit kit) async {
   await kit.show(tester, [TablePart(expenses, fields: buttonFields)]);
@@ -190,6 +192,57 @@ void main() {
     final assigned = kit.applied(.setAutomationRole).single;
     expect((assigned.automation, assigned.role), (flagged, elsewhere));
     expectOne(find.text('allows no Read on Expenses'));
+    expectOne(
+      find.text(
+        'This Automation cannot read “Expenses” until you choose a Role that '
+        'can under “Runs as”.',
+      ),
+    );
+  });
+
+  testWidgets('an Automation that changes rows says that its Role does not '
+      'let it until another is chosen', (tester) async {
+    final kit = CoreKit();
+    final table = await showBudget(tester, kit);
+    kit.change(
+      mutation(.addField, block: table, text: 'Agent', fieldKind: .agent),
+    );
+    for (final (name, step) in [
+      (
+        'Sets',
+        BridgeStep(
+          kind: .set_,
+          field: kit.id('amount'),
+          value: cell(.number, number: 1),
+          cells: const [],
+        ),
+      ),
+      (
+        'Assigns',
+        BridgeStep(kind: .assign, assign: assignOf(), cells: const []),
+      ),
+    ]) {
+      final made = addAutomation(kit, name, steps: [step]);
+      kit.change(mutation(.setAutomationRole, automation: made, role: canView));
+    }
+    await tester.pumpAndSettle();
+    await tap(tester, find.byKey(const Key('sidebar automations')));
+    final told = find.text(
+      'This Automation cannot change rows in “Expenses” until you choose a '
+      'Role that can under “Runs as”.',
+    );
+    for (final name in ['Sets', 'Assigns']) {
+      await tap(tester, find.text(name));
+      expectOne(told);
+      final runsAs = find.byKey(const Key('token runs as'));
+      await tester.ensureVisible(runsAs);
+      await tester.pumpAndSettle();
+      await tap(tester, runsAs);
+      await tap(tester, find.text('Can edit').last);
+      expectNone(told);
+      expectOne(find.text('allows every step'));
+      await tap(tester, find.byTooltip('All Automations'));
+    }
   });
 
   testWidgets('Pages and Sources are Role targets, and a Source takes only '

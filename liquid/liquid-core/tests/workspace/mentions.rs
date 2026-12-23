@@ -1,7 +1,7 @@
 use liquid_core::{
-    Actor, AgentProfileId, AreaId, CommentId, Created, Error, KeptKind, MAX_MENTIONS, MemoryStore,
-    Mentioned, Mutation, NamedAgent, Origin, PageId, PersonId, Purge, Request, RoleId, StartFor,
-    StartState, Store, Template,
+    Actor, AgentProfileId, AreaId, CommentId, Created, Error, KeptKind, KnownAgents, MAX_MENTIONS,
+    MemoryStore, Mentioned, Mutation, NamedAgent, Origin, PageId, PersonId, Purge, Request, RoleId,
+    StartFor, StartState, Store, Template, mentioned_names,
 };
 
 use crate::common::*;
@@ -195,20 +195,31 @@ fn only_a_person_starts_agents_and_only_those_the_comment_names() {
         asked.w.mention(actor, &page, text, None, to).err()
     };
     assert!(by(&agent("Reviewer"), "@Builder fix it", &builder).is_some());
-    for text in [
+    let names: Vec<String> = (0..=MAX_MENTIONS).map(|at| format!("B{at}")).collect();
+    let many: Vec<Mentioned> = names.iter().map(|name| named(name)).collect();
+    let all: String = names.iter().map(|name| format!("@{name} ")).collect();
+    assert_eq!(by(&owner(), &all, &many), Some(Error::TooMany));
+    assert!(asked.w.comments(&page).unwrap().is_empty());
+    let texts = [
         "fix it",
         "me@Builder",
         "@Builders",
         "@Builder-2",
         "@builder",
-    ] {
-        let refused = by(&owner(), text, &builder);
-        assert!(matches!(refused, Some(Error::Refused(_))), "{text}");
+        "josé@Builder",
+        "jose\u{301}@Builder",
+        "जी@Builder देखो",
+        "नमस्@Builder",
+        "привет@Builder",
+        "도와줘@Builder",
+        "@Builderé",
+        "@Builderदेखो",
+    ];
+    for text in texts {
+        asked.say(text, &builder);
     }
-    let many = vec![named("Builder"); MAX_MENTIONS + 1];
-    assert_eq!(by(&owner(), "@Builder", &many), Some(Error::TooMany));
     assert!(asked.w.starts().unwrap().is_empty());
-    assert!(asked.w.comments(&page).unwrap().is_empty());
+    assert_eq!(asked.w.comments(&page).unwrap().len(), texts.len());
 
     for actor in [owner(), agent("Reviewer")] {
         let add = Mutation::AddComment {
@@ -229,9 +240,61 @@ fn only_a_person_starts_agents_and_only_those_the_comment_names() {
         asked.w.starts().unwrap().is_empty(),
         "text alone starts nobody"
     );
-    let twice = [named("Builder"), named("Builder"), named("Reviewer")];
-    asked.say("@Builder and @Reviewer, please", &twice);
+    let mut offered = vec![named("Builder"); MAX_MENTIONS];
+    offered.extend([named("Reviewer"), named("Writer")]);
+    asked.say("สวัสดี @Builder ช่วยแก้ and @Reviewer, please", &offered);
     assert_eq!(asked.w.starts().unwrap().len(), 2);
+}
+
+#[test]
+fn the_last_known_agents_of_this_computer_outlive_a_restart() {
+    let mut w = Asked::new().w;
+    assert_eq!(w.known_agents().unwrap(), None);
+    let of = |names: &[&str]| KnownAgents {
+        host: HOST.into(),
+        host_name: "This Mac".into(),
+        agents: names.iter().map(|name| named(name).agent).collect(),
+    };
+    for names in [&["Builder", "Reviewer"][..], &["Builder"], &[]] {
+        w.know_agents(&of(names)).unwrap();
+        w = Workspace::open(w.into_store()).unwrap();
+        assert_eq!(w.known_agents().unwrap(), Some(of(names)));
+    }
+}
+
+#[test]
+fn a_script_without_spaces_names_an_agent_without_them() {
+    for text in [
+        "请@Builder看一下",
+        "これは@Builderに聞いて",
+        "テスト@Builderテスト",
+        "สวัสดี@Builderช่วยแก้",
+        "ດີ@Builderຊ່ວຍ",
+        "សូម@Builderជួយ",
+        "ကူညီ@Builderပါ",
+        "(@Builder)",
+        "שלום \u{200f}@Builder\u{200f}",
+        "😀@Builder😀",
+    ] {
+        let mut asked = Asked::new();
+        asked.say(text, &[named("Builder")]);
+        assert_eq!(asked.w.starts().unwrap().len(), 1, "{text}");
+    }
+}
+
+#[test]
+fn each_name_after_an_at_sign_is_found_once_as_an_agent_is() {
+    let found: [(&str, &[&str]); 6] = [
+        ("fix it, me@builder, a @ b", &[]),
+        ("@builder-2, fix it", &["builder-2"]),
+        ("me@home or (@builder)", &["builder"]),
+        ("@writer, @builder and @writer", &["writer", "builder"]),
+        ("请@builder看@writer", &["builder", "writer"]),
+        ("ask @josé", &["josé"]),
+    ];
+    for (text, names) in found {
+        assert_eq!(mentioned_names(text), names, "{text}");
+    }
 }
 
 #[test]

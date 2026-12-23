@@ -6,35 +6,12 @@ import '../agent/mention_menu.dart';
 import '../menu.dart';
 import '../rust/api/automation.dart';
 import '../rust/api/comment.dart';
+import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'agent_cell.dart';
-import 'assign_choices.dart';
+import 'known_agents.dart';
 import 'row_agents.dart';
 import 'workspace_state.dart';
-
-const _part = r'[\p{L}\p{N}_-]';
-
-bool _names(String text, String agent) => RegExp(
-  '(?<!$_part)@${RegExp.escape(agent)}(?!$_part)',
-  unicode: true,
-).hasMatch(text);
-
-extension CommentMentions on RowAgents {
-  List<BridgeMentioned> get mentionable => [
-    for (final (host, agent) in persistent)
-      if (host.local && agent.named)
-        BridgeMentioned(
-          host: host.environment,
-          hostName: host.name,
-          agent: BridgeNamedAgent(id: agent.id, name: agent.name),
-        ),
-  ];
-
-  List<BridgeMentioned> mentionedIn(String text) => [
-    for (final to in mentionable)
-      if (_names(text, to.agent.name)) to,
-  ];
-}
 
 class const MentionField({
   super.key,
@@ -84,8 +61,8 @@ class _MentionFieldState() extends State<MentionField> {
     final wanted = trigger?.query.toLowerCase();
     final offered = [
       if (wanted != null)
-        for (final BridgeMentioned(:agent)
-            in widget.agents?.mentionable ?? const <BridgeMentioned>[])
+        for (final agent
+            in widget.agents?.known.value?.agents ?? const <BridgeNamedAgent>[])
           if (agent.name.toLowerCase().contains(wanted))
             (
               name: agent.name,
@@ -149,6 +126,30 @@ class _MentionFieldState() extends State<MentionField> {
       ),
       child: widget.child,
     ),
+  );
+}
+
+class const UnknownAgent({
+  super.key,
+  required final KnownAgents known,
+  required final TextEditingController text,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: .merge([known, text]),
+    builder: (context, _) {
+      final names = [for (final name in known.unknownIn(text.value)) '@$name'];
+      if (names.isEmpty) return const SizedBox.shrink();
+      final last = names.removeLast();
+      final all = [if (names.isNotEmpty) names.join(', '), last].join(' or ');
+      return Padding(
+        padding: const .only(top: WsMetrics.space1),
+        child: Text(
+          'No agent called $all is known on this computer',
+          style: smallStyle(context.ws.textFaint),
+        ),
+      );
+    },
   );
 }
 

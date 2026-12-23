@@ -67,6 +67,7 @@ BridgeStep _filled(CoreKit kit, BridgeStep step) => BridgeStep(
   template: step.template,
   area: step.area,
   parent: step.parent,
+  assign: step.assign,
   onlyIf: step.onlyIf,
 );
 

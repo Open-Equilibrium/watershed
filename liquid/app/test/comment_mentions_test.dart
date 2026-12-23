@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/agents_section.dart';
 import 'package:liquid/src/agent/mention_menu.dart';
 import 'package:liquid/src/rust/api/automation.dart';
+import 'package:liquid/src/rust/api/comment.dart';
+import 'package:liquid/src/rust/api/replica.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/icons.dart';
@@ -33,12 +35,34 @@ class _Asking() extends CommentKit {
 
   late final ticket = pageOf('t1');
 
-  Future<void> open(WidgetTester tester) async {
-    session = SessionState(host);
+  List<String> known = [];
+
+  @override
+  LiquidWorkspace connect(Map<String, String> device) {
+    final bridge = super.connect(device);
+    core.onHost(desk);
+    if (known.isNotEmpty) {
+      core.now(
+        (bridge) => bridge.knowAgents(
+          agents: BridgeKnownAgents(
+            host: desk,
+            hostName: 'This Mac',
+            agents: [
+              for (final name in known)
+                BridgeNamedAgent(id: 'agent-$name', name: name),
+            ],
+          ),
+        ),
+      );
+    }
+    return bridge;
+  }
+
+  Future<void> open(WidgetTester tester, {bool away = false}) async {
+    session = SessionState(away ? null : host);
     addTearDown(session.dispose);
     await showTickets(tester, session: session);
-    core.onHost(desk);
-    await session.agents.load();
+    if (!away) await session.agents.load();
     await openRow(tester, 't1');
   }
 
@@ -99,6 +123,108 @@ void main() {
     expect(kit.startCalls, ['send_start', 'accept_mention']);
     expect(_asked('builder'), findsOneWidget);
     expect(_asked('reviewer'), findsNothing);
+  });
+
+  testWidgets('a comment written while the agent host of this computer is '
+      'away waits for it', (tester) async {
+    final kit = _Asking()..known = ['builder'];
+    await kit.open(tester, away: true);
+    await tester.enterText(_box, '@');
+    await tester.pumpAndSettle();
+    expect(find.byType(MentionMenu), findsOneWidget);
+    await kit.say(tester, '@builder fix the export');
+    expect(_stateOf('builder', 'Waiting for This Mac'), findsOneWidget);
+    expect(kit.sent, isEmpty);
+
+    await kit.session.addHost(null, kit.host);
+    await tester.pumpAndSettle();
+    expect(kit.sent, hasLength(1));
+    expect(kit.starts(), isEmpty);
+  });
+
+  testWidgets('a comment asks its agent after a list of agents that failed', (
+    tester,
+  ) async {
+    final kit = _Asking();
+    await kit.open(tester);
+    kit.host.failures['agents'] = 'busy';
+    await kit.session.agents.load();
+    await tester.pumpAndSettle();
+    expect(kit.session.agents.list.value, hasLength(3));
+    await kit.say(tester, '@builder fix the export');
+    expect(kit.sent, hasLength(1));
+  });
+
+  testWidgets('the agents of this computer are kept for the next start and '
+      'follow its list', (tester) async {
+    final kit = _Asking();
+    await kit.open(tester);
+    await tester.pumpAndSettle();
+    List<String>? kept() => [
+      ...?kit.core
+          .now((bridge) => bridge.knownAgents())
+          ?.agents
+          .map((agent) => agent.name),
+    ];
+    expect(kept(), ['builder', 'reviewer']);
+    kit.host.agentList = [agentOf('reviewer', thread: 'home-2')];
+    await kit.session.agents.load();
+    await tester.pumpAndSettle();
+    expect(kept(), ['reviewer']);
+  });
+
+  testWidgets('the names nobody here has are said below the box, and the '
+      'comment is sent all the same', (tester) async {
+    final kit = _Asking();
+    await kit.open(tester, away: true);
+    Future<void> says(String written, String? names) async {
+      await tester.enterText(_box, written);
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('No agent called'),
+        names == null ? findsNothing : findsOneWidget,
+        reason: written,
+      );
+      if (names == null) return;
+      final told = 'No agent called $names is known on this computer';
+      expect(find.text(told), findsOneWidget, reason: written);
+    }
+
+    await says('mail me@builder', null);
+    await says('fix it, @builder', '@builder');
+    await kit.say(tester, '@builder fix the export');
+    expect(kit.commentsOn(kit.ticket), hasLength(1));
+    expect(find.textContaining('No agent called'), findsNothing);
+
+    await kit.session.addHost(null, kit.host);
+    await tester.pumpAndSettle();
+    await says('fix it, @builder', null);
+    await says('ask @bui', null);
+    await says('ask @bui now', '@bui');
+    await says('ask @bulider', '@bulider');
+    await says('@media and @media', '@media');
+    await says(
+      '@media, @builder, @bulider or @josé',
+      '@media, @bulider or @josé',
+    );
+    await kit.say(tester, '@bulider fix the export');
+    expect(kit.commentsOn(kit.ticket), hasLength(2));
+    expect(kit.sent, isEmpty);
+  });
+
+  testWidgets('a comment in any script is sent and asks the agent it names', (
+    tester,
+  ) async {
+    final kit = _Asking();
+    await kit.open(tester);
+    await kit.say(tester, 'जी@builder देखो');
+    expect(kit.commentsOn(kit.ticket), hasLength(1));
+    expect(kit.sent, isEmpty);
+    for (final text in ['สวัสดี@builderช่วยแก้', '请@builder看']) {
+      kit.host.session.calls.clear();
+      await kit.say(tester, text);
+      expect(kit.sent, hasLength(1), reason: text);
+    }
   });
 
   testWidgets('a comment that names nobody, and an edited one, start nobody', (

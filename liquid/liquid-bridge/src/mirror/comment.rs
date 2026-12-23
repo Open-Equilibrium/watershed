@@ -1,7 +1,7 @@
-use liquid_core::{Actor, Comment, Mentioned};
+use liquid_core::{Actor, Comment, KnownAgents};
 
 use super::{Mirror, mirrors, same_fields};
-use crate::api::comment::{BridgeComment, BridgeComments, BridgeMentioned};
+use crate::api::comment::{BridgeComment, BridgeComments, BridgeKnownAgents};
 
 mirrors! {
     (comment: Comment) -> BridgeComment {
@@ -14,7 +14,7 @@ mirrors! {
 }
 
 same_fields! {
-    BridgeMentioned = Mentioned { host, host_name, agent }
+    BridgeKnownAgents = KnownAgents { host, host_name, agents }
 }
 
 fn thread(author: &Actor) -> Option<(&str, &str)> {

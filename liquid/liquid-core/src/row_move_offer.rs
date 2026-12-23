@@ -273,7 +273,7 @@ impl<S: Store> Workspace<S> {
         let mut comments = 0;
         for row in rows {
             let page = self.row_page(from, row)?;
-            comments += self.commented()?.on(&page).len();
+            comments += self.commented()?.on(&page).count();
         }
         let mut linking = 0;
         let leaving = rows.iter().cloned().collect();

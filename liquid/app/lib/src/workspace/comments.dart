@@ -129,23 +129,15 @@ class PageComments(
     return true;
   }
 
-  Future<bool> add(String text, {String? to}) {
-    final asked = state.rowAgents?.mentionedIn(text) ?? const [];
-    if (asked.isEmpty) {
-      return write(mutation(.addComment, page: page, text: text, comment: to));
+  Future<bool> add(String text, {String? to}) => _write(() async {
+    if (mentionedNames(text: text).isNotEmpty) {
+      await state.rowAgents?.known.save();
     }
-    return _write(() async {
-      if (state.unsaved.holds(page)) await state.unsaved.store(page);
-      return state.edited(
-        state.workspace.mention(
-          page: page,
-          text: text,
-          answers: to,
-          agents: asked,
-        ),
-      );
-    });
-  }
+    if (state.unsaved.holds(page)) await state.unsaved.store(page);
+    return state.edited(
+      state.workspace.mention(page: page, text: text, answers: to),
+    );
+  });
 
   bool answeredBy(String agent, BridgeComment comment) {
     final top = comment.answers ?? comment.id;
@@ -704,61 +696,70 @@ class _CommentBoxState() extends State<CommentBox> {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
+    final agents = widget.asks ? widget.state.rowAgents : null;
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(.enter, meta: true): _send,
         const SingleActivator(.enter, control: true): _send,
         if (widget.onCancel != null) const SingleActivator(.escape): _cancel,
       },
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 40),
-        padding: const EdgeInsetsDirectional.only(
-          start: WsMetrics.space3,
-          end: WsMetrics.space2,
-        ),
-        decoration: BoxDecoration(
-          color: ws.surface,
-          borderRadius: .circular(WsMetrics.radius),
-          border: .all(color: _focus.hasFocus ? ws.focus : ws.borderStrong),
-        ),
-        child: Row(
-          crossAxisAlignment: .end,
-          children: [
-            Expanded(
-              child: Padding(
-                padding: const .symmetric(vertical: 9),
-                child: MentionField(
-                  agents: widget.asks ? widget.state.rowAgents : null,
-                  text: _text,
-                  child: TextField(
-                    controller: _text,
-                    focusNode: _focus,
-                    autofocus: widget.autofocus,
-                    minLines: 1,
-                    maxLines: 12,
-                    readOnly: _sending,
-                    style: uiStyle(ws.text)
-                        .copyWith(height: WsMetrics.lhUi / WsMetrics.fsUi),
-                    decoration: .collapsed(
-                      hintText: widget.hint,
-                      hintStyle: TextStyle(color: ws.textFaint),
+      child: Column(
+        crossAxisAlignment: .stretch,
+        children: [
+          Container(
+            constraints: const BoxConstraints(minHeight: 40),
+            padding: const EdgeInsetsDirectional.only(
+              start: WsMetrics.space3,
+              end: WsMetrics.space2,
+            ),
+            decoration: BoxDecoration(
+              color: ws.surface,
+              borderRadius: .circular(WsMetrics.radius),
+              border: .all(color: _focus.hasFocus ? ws.focus : ws.borderStrong),
+            ),
+            child: Row(
+              crossAxisAlignment: .end,
+              children: [
+                Expanded(
+                  child: Padding(
+                    padding: const .symmetric(vertical: 9),
+                    child: MentionField(
+                      agents: agents,
+                      text: _text,
+                      child: TextField(
+                        controller: _text,
+                        focusNode: _focus,
+                        autofocus: widget.autofocus,
+                        minLines: 1,
+                        maxLines: 12,
+                        readOnly: _sending,
+                        style: uiStyle(ws.text)
+                            .copyWith(height: WsMetrics.lhUi / WsMetrics.fsUi),
+                        decoration: .collapsed(
+                          hintText: widget.hint,
+                          hintStyle: TextStyle(color: ws.textFaint),
+                        ),
+                      ),
                     ),
                   ),
                 ),
-              ),
+                const SizedBox(width: WsMetrics.space2),
+                Padding(
+                  padding: const .symmetric(vertical: 6),
+                  child: SendButton(
+                    label: widget.send,
+                    busy: _sending,
+                    onPressed: _said.isEmpty || _sending ? null : _send,
+                    disabledReason: _sending
+                        ? 'Sending'
+                        : 'Write something first',
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(width: WsMetrics.space2),
-            Padding(
-              padding: const .symmetric(vertical: 6),
-              child: SendButton(
-                label: widget.send,
-                busy: _sending,
-                onPressed: _said.isEmpty || _sending ? null : _send,
-                disabledReason: _sending ? 'Sending' : 'Write something first',
-              ),
-            ),
-          ],
-        ),
+          ),
+          if (agents != null) UnknownAgent(known: agents.known, text: _text),
+        ],
       ),
     );
   }

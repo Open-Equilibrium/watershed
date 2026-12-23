@@ -574,12 +574,52 @@ impl Model {
             origin: if agent { Origin::Cli } else { Origin::Ui },
             mutation,
         };
+        let ended = self.ended(&request.mutation);
         let applied = self.w.apply(request).unwrap();
-        self.absorb(what, &applied);
+        self.absorb(what, &applied, &ended);
         applied
     }
 
-    fn absorb(&mut self, what: &'static str, applied: &Applied) {
+    fn ended(&self, mutation: &Mutation) -> BTreeSet<Key> {
+        let closed = |page: &PageId, comment: &CommentId| {
+            let id = comment.to_string();
+            let top = self.known.said[&id].1.clone();
+            Key::Closed(page.to_string(), top.unwrap_or(id))
+        };
+        match mutation {
+            Mutation::ResolveComment {
+                page,
+                comment,
+                resolved: false,
+            } => BTreeSet::from([closed(page, comment)]),
+            Mutation::AddComment {
+                page,
+                answers: Some(comment),
+                ..
+            } => BTreeSet::from([closed(page, comment)]),
+            Mutation::DeleteComment { page, comment } => {
+                let (page, comment) = (page.to_string(), comment.to_string());
+                let below = |(_, (_, top)): &(&String, &(Actor, Option<String>))| {
+                    top.as_ref() == Some(&comment)
+                };
+                let below = self.known.said.iter().filter(below).map(|(id, _)| id);
+                below
+                    .chain([&comment])
+                    .flat_map(|id| {
+                        let (page, id) = (page.clone(), id.clone());
+                        [
+                            Key::Comment(page.clone(), id.clone()),
+                            Key::Said(page.clone(), id.clone()),
+                            Key::Closed(page, id),
+                        ]
+                    })
+                    .collect()
+            }
+            _ => BTreeSet::new(),
+        }
+    }
+
+    fn absorb(&mut self, what: &'static str, applied: &Applied, ended: &BTreeSet<Key>) {
         match &applied.created {
             Some(Created::Page(page)) => self.known.pages.push(page.clone()),
             Some(Created::Table(table)) => self.table_made(table),
@@ -591,23 +631,16 @@ impl Model {
         let delta = differences(&self.state, &state);
         let removes = matches!(
             what,
-            "delete page"
-                | "delete table"
-                | "remove view"
-                | "remove row"
-                | "remove source"
-                | "delete comment"
+            "delete page" | "delete table" | "remove view" | "remove row" | "remove source"
         );
         for (key, before, after) in &delta {
             let lost = before.as_ref().is_some_and(|held| !held.gone)
                 && after.as_ref().is_none_or(|held| held.gone);
-            assert!(
-                removes
-                    || !lost
-                    || (key.merges() && what == "delete word")
-                    || (matches!(key, Key::Closed(..)) && what != "resolve comment"),
-                "{what} lost {key:?}"
-            );
+            let meant = match key {
+                Key::Comment(..) | Key::Said(..) | Key::Closed(..) => ended.contains(key),
+                _ => removes || key.merges() && what == "delete word",
+            };
+            assert!(meant || !lost, "{what} lost {key:?}");
         }
         let action = self.newest();
         assert_eq!(action.id, applied.action);
@@ -1530,7 +1563,7 @@ impl Model {
             .w
             .add_source(&owner(), &area, parent.as_ref(), path)
             .unwrap();
-        self.absorb("add source", &applied);
+        self.absorb("add source", &applied, &BTreeSet::new());
         let source = self.known.sources.last().unwrap().to_string();
         self.tokens.last_mut().unwrap().1 = source;
     }
@@ -1555,7 +1588,8 @@ impl Model {
             let run = self
                 .w
                 .run_action(&page, &app, &call, "add", json!({"name": name}));
-            self.absorb("run app", &run.unwrap().applied.unwrap());
+            let applied = run.unwrap().applied.unwrap();
+            self.absorb("run app", &applied, &BTreeSet::new());
             return;
         }
         let pages = self.pages();

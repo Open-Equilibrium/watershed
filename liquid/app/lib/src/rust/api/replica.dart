@@ -287,6 +287,10 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<void> keep({required List<String> actions});
 
+  Future<void> knowAgents({required BridgeKnownAgents agents});
+
+  Future<BridgeKnownAgents?> knownAgents();
+
   Future<String?> liqNotice();
 
   Future<void> locateSource({required String sourceId, required String path});
@@ -301,7 +305,6 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required String page,
     required String text,
     String? answers,
-    required List<BridgeMentioned> agents,
   });
 
   static Future<String?> missingFile({required String dir}) =>

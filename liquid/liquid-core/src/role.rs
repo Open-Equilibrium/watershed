@@ -174,10 +174,12 @@ impl Template {
     }
 
     pub(crate) fn kept(role: &RoleId) -> RoleId {
-        match Self::of(role) {
-            Some(Self::CanView) => Self::CanView.id(),
-            _ => Self::CanEdit.id(),
-        }
+        let kept = match Self::of(role) {
+            Some(Self::CanManage | Self::CanEdit) => Self::CanEdit,
+            Some(Self::CanComment) => Self::CanComment,
+            Some(Self::CanView) | None => Self::CanView,
+        };
+        kept.id()
     }
 
     fn of(role: &RoleId) -> Option<Self> {

@@ -142,6 +142,48 @@ fn a_role_keeps_its_grants_and_protection_refuses_the_run_of_an_automation() {
 }
 
 #[test]
+fn a_role_that_reads_and_comments_adds_a_comment_and_changes_nothing_else() {
+    let space = Space::new("commenter");
+    let table = space.table("Tickets");
+    let comments = BridgeAllows {
+        comment: true,
+        ..READ
+    };
+    let given = setup(
+        vec![],
+        vec![grant(BridgeTargetKind::Area, &space.area, comments)],
+    );
+    let role = space.make(mutation!(CreateRole, role_setup = given.clone()));
+    let role = role.role.unwrap();
+    let mut roles = space.find(query!(Roles)).roles.into_iter();
+    assert_eq!(roles.find(|kept| kept.id == role).unwrap().setup, given);
+    let mut allows = space
+        .find(query!(Allows, block = &table))
+        .allows
+        .into_iter();
+    let allowed = allows.find(|kept| kept.role == role).unwrap();
+    assert_eq!(allowed.allows, comments);
+
+    space.make(mutation!(SetAgentRole, agent = "scribe", role = &role));
+    space.as_scribe(Mutation::AddComment {
+        page: space.page_id(),
+        text: "Which zebra?".into(),
+        answers: None,
+        id: None,
+    });
+    let said = space.find(query!(Comments, page = &space.page));
+    assert_eq!(said.comments.unwrap().comments[0].text, "Which zebra?");
+    let row = Mutation::AddRow {
+        block: liquid_core::BlockId::parse(&table).unwrap(),
+        place: Place::Last,
+        cells: Vec::new(),
+    };
+    assert!(space.scribe_tries(row).is_err());
+    assert_eq!(space.find(query!(Rows, block = &table)).count, 0);
+    assert!(proposals(&space).is_empty());
+}
+
+#[test]
 fn an_agent_change_waits_as_a_proposal_until_a_person_decides() {
     let space = Space::new("proposals");
     let edit = template(&space, BridgeTemplate::CanEdit);

@@ -20,6 +20,8 @@ class const HostAgent({
   String get title => agent.title;
 }
 
+typedef _Listed = ({List<BridgeAgent> agents, Set<String> threads});
+
 const mentionPoll = Duration(seconds: 2);
 
 class AgentsState(final SessionState _state) {
@@ -40,10 +42,15 @@ class AgentsState(final SessionState _state) {
     return agent != null && _state.thread.key.thread != agent.thread;
   }
 
-  final _threads = <String, Set<String>>{};
+  final _listed = <String, _Listed>{};
 
   bool ownsThread(HostThread listed) =>
-      _threads[listed.environment]?.contains(listed.thread.id) ?? false;
+      _listed[listed.environment]?.threads.contains(listed.thread.id) ?? false;
+
+  List<BridgeAgent>? listedOn(String environment) => switch (_state.main) {
+    final main? => main.agents.listedOn(environment),
+    null => _listed[environment]?.agents,
+  };
 
   HostAgent? on(HostBackend? host, bool Function(BridgeAgent agent) match) =>
       list.value
@@ -63,21 +70,25 @@ class AgentsState(final SessionState _state) {
     if (_state.main case final main?) return main.agents.load();
     final loading = ++_loads;
     final found = <HostAgent>[];
-    final threads = <String, Set<String>>{};
+    final listed = <String, _Listed>{};
     for (final address in _state.hostAddresses) {
       final host = _state.hostOf(address);
       if (host == null) continue;
+      final environment = _state.environmentOf(address)!;
       try {
-        final environment = _state.environmentOf(address)!;
         final agents = await host.agents();
-        threads[environment] = {for (final agent in agents) ...agent.threads};
-        for (final agent in agents) {
-          found.add(HostAgent(host: host, address: address, agent: agent));
-        }
+        listed[environment] = (
+          agents: agents,
+          threads: {for (final agent in agents) ...agent.threads},
+        );
       } on Object catch (_) {}
+      final agents = (listed[environment] ?? _listed[environment])?.agents;
+      for (final agent in agents ?? const <BridgeAgent>[]) {
+        found.add(HostAgent(host: host, address: address, agent: agent));
+      }
     }
     if (loading != _loads) return;
-    _threads.addAll(threads);
+    _listed.addAll(listed);
     list.value = found;
   }
 
