@@ -14,6 +14,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'add_agent_host_dialog.dart';
 import 'agent_hosts.dart';
+import '../text.dart';
 
 typedef _Check = ({BridgeReach? reach, String? error});
 typedef _VersionCheck = ({String? environment, bool on});

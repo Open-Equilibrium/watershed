@@ -11,6 +11,8 @@ import 'package:liquid/src/rust/api/thread_tools.dart';
 
 import 'capabilities_host_fake.dart';
 
+import 'package:liquid/src/text.dart';
+
 BridgeHostSets _sets({
   String name = 'Hiring',
   String? defaultSet,

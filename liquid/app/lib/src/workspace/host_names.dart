@@ -1,4 +1,4 @@
-import '../agent_hosts/agent_hosts.dart' show thisMacName;
+import '../text.dart' show thisMacName;
 import 'workspace_state.dart';
 
 typedef _Named = ({String id, String name, String address, bool linked});

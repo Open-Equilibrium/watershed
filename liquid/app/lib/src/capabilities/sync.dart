@@ -14,6 +14,7 @@ import '../rust/api/thread_tools.dart';
 import 'check.dart';
 import 'set_changes.dart';
 import 'sync_report.dart';
+import '../text.dart';
 
 export 'sync_report.dart';
 

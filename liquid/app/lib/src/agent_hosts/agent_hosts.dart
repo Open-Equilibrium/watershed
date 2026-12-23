@@ -13,8 +13,6 @@ import '../workspace/workspaces.dart';
 
 export '../text.dart' show messageOf;
 
-const thisMacName = 'This Mac';
-
 @immutable
 class const SavedAgentHost({
   required final String name,
