@@ -49,6 +49,23 @@ pub(crate) fn trigger(
         }
         (Mutation::SetCells { block, row, cells }, _) => changed(block, row, cells),
         (
+            Mutation::ChangeValues {
+                block,
+                row,
+                cells,
+                values,
+            },
+            _,
+        ) => {
+            let mut fired = changed(block, row, cells);
+            fired.extend(values.iter().map(|change| {
+                let field = change.field.clone();
+                let fired = crate::Trigger::FieldChanged(block.clone(), field);
+                (fired, row.clone())
+            }));
+            fired
+        }
+        (
             Mutation::SetCell {
                 block, row, field, ..
             }

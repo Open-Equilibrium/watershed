@@ -58,6 +58,10 @@ class PageComments(final WorkspaceState state, final String page)
 
   Future<void> read() async {
     final read = ++_reads;
+    if (state.unsaved.holds(page)) {
+      loaded = true;
+      return;
+    }
     try {
       final all = <BridgeComment>[];
       BridgeComments? part;
@@ -127,16 +131,17 @@ class PageComments(final WorkspaceState state, final String page)
     if (asked.isEmpty) {
       return write(mutation(.addComment, page: page, text: text, comment: to));
     }
-    return _write(
-      () => state.edited(
+    return _write(() async {
+      if (state.unsaved.holds(page)) await state.unsaved.store(page);
+      return state.edited(
         state.workspace.mention(
           page: page,
           text: text,
           answers: to,
           agents: asked,
         ),
-      ),
-    );
+      );
+    });
   }
 
   bool answeredBy(String agent, BridgeComment comment) {

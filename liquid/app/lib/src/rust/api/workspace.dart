@@ -21,6 +21,7 @@ import 'role.dart';
 import 'section.dart';
 import 'session.dart';
 import 'source.dart';
+import 'templates.dart';
 
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `hash`, `hash`
 
@@ -746,6 +747,7 @@ class BridgeMutation {
   final PlatformInt64 color;
   final String? option;
   final BridgeCell? cell;
+  final BridgeCell? from;
   final List<BridgeSort> sorts;
   final List<BridgeFilter> filters;
   final String? tab;
@@ -773,6 +775,7 @@ class BridgeMutation {
   final BridgeRoleSetup? roleSetup;
   final List<String> roles;
   final String? template;
+  final BridgeCopied? copied;
   final String? source;
   final String? table;
   final String? agent;
@@ -809,6 +812,7 @@ class BridgeMutation {
     required this.color,
     this.option,
     this.cell,
+    this.from,
     required this.sorts,
     required this.filters,
     this.tab,
@@ -836,6 +840,7 @@ class BridgeMutation {
     this.roleSetup,
     required this.roles,
     this.template,
+    this.copied,
     this.source,
     this.table,
     this.agent,
@@ -874,6 +879,7 @@ class BridgeMutation {
       color.hashCode ^
       option.hashCode ^
       cell.hashCode ^
+      from.hashCode ^
       sorts.hashCode ^
       filters.hashCode ^
       tab.hashCode ^
@@ -901,6 +907,7 @@ class BridgeMutation {
       roleSetup.hashCode ^
       roles.hashCode ^
       template.hashCode ^
+      copied.hashCode ^
       source.hashCode ^
       table.hashCode ^
       agent.hashCode ^
@@ -941,6 +948,7 @@ class BridgeMutation {
           color == other.color &&
           option == other.option &&
           cell == other.cell &&
+          from == other.from &&
           sorts == other.sorts &&
           filters == other.filters &&
           tab == other.tab &&
@@ -968,6 +976,7 @@ class BridgeMutation {
           roleSetup == other.roleSetup &&
           roles == other.roles &&
           template == other.template &&
+          copied == other.copied &&
           source == other.source &&
           table == other.table &&
           agent == other.agent &&
@@ -1055,6 +1064,7 @@ enum BridgeMutationKind {
   renameField,
   setFieldFormula,
   setFieldKind,
+  setFieldSeveral,
   setFieldFormat,
   removeField,
   setFieldLink,
@@ -1065,6 +1075,7 @@ enum BridgeMutationKind {
   removeRow,
   moveRow,
   setCell,
+  changeValues,
   linkRow,
   setFirstCell,
   createAutomation,
@@ -1086,6 +1097,10 @@ enum BridgeMutationKind {
   duplicatePage,
   createPageFrom,
   insertTemplate,
+  editTemplate,
+  setTemplateTables,
+  setTemplateRemoved,
+  leaveAutomationsOff,
   deletePage,
   movePage,
   copyBlock,
@@ -1153,6 +1168,11 @@ class BridgeProposal {
   final BridgeSensitive? sensitive;
   final PlatformInt64 at;
   final String description;
+  final String? template;
+  final String? title;
+  final String? area;
+  final String? under;
+  final String? joins;
 
   const BridgeProposal({
     required this.id,
@@ -1162,6 +1182,11 @@ class BridgeProposal {
     this.sensitive,
     required this.at,
     required this.description,
+    this.template,
+    this.title,
+    this.area,
+    this.under,
+    this.joins,
   });
 
   @override
@@ -1172,7 +1197,12 @@ class BridgeProposal {
       thread.hashCode ^
       sensitive.hashCode ^
       at.hashCode ^
-      description.hashCode;
+      description.hashCode ^
+      template.hashCode ^
+      title.hashCode ^
+      area.hashCode ^
+      under.hashCode ^
+      joins.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1185,7 +1215,12 @@ class BridgeProposal {
           thread == other.thread &&
           sensitive == other.sensitive &&
           at == other.at &&
-          description == other.description;
+          description == other.description &&
+          template == other.template &&
+          title == other.title &&
+          area == other.area &&
+          under == other.under &&
+          joins == other.joins;
 }
 
 class BridgeQuery {
@@ -1206,6 +1241,7 @@ class BridgeQuery {
   final String? view;
   final List<String> tables;
   final BridgeFieldKind? fieldKind;
+  final bool several;
 
   const BridgeQuery({
     required this.kind,
@@ -1225,6 +1261,7 @@ class BridgeQuery {
     this.view,
     this.tables = const [],
     this.fieldKind,
+    this.several = false,
   });
 
   @override
@@ -1245,7 +1282,8 @@ class BridgeQuery {
       totals.hashCode ^
       view.hashCode ^
       tables.hashCode ^
-      fieldKind.hashCode;
+      fieldKind.hashCode ^
+      several.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1268,7 +1306,8 @@ class BridgeQuery {
           totals == other.totals &&
           view == other.view &&
           tables == other.tables &&
-          fieldKind == other.fieldKind;
+          fieldKind == other.fieldKind &&
+          several == other.several;
 }
 
 enum BridgeQueryKind {
@@ -1287,6 +1326,7 @@ enum BridgeQueryKind {
   database,
   joinedTables,
   conversion,
+  surplus,
   rows,
   groups,
   search,
@@ -1346,6 +1386,7 @@ enum BridgeResourceKind {
   starts,
   roles,
   proposals,
+  templates,
   reviews,
   capabilities,
   comments,
@@ -1424,6 +1465,7 @@ class BridgeTable {
   final String name;
   final String icon;
   final bool protected;
+  final String? template;
 
   const BridgeTable({
     required this.id,
@@ -1431,6 +1473,7 @@ class BridgeTable {
     required this.name,
     required this.icon,
     required this.protected,
+    this.template,
   });
 
   @override
@@ -1439,7 +1482,8 @@ class BridgeTable {
       area.hashCode ^
       name.hashCode ^
       icon.hashCode ^
-      protected.hashCode;
+      protected.hashCode ^
+      template.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1450,7 +1494,8 @@ class BridgeTable {
           area == other.area &&
           name == other.name &&
           icon == other.icon &&
-          protected == other.protected;
+          protected == other.protected &&
+          template == other.template;
 }
 
 enum BridgeTextStyle {

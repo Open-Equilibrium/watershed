@@ -373,6 +373,7 @@ fn a_moved_page_keeps_its_comments_and_a_copy_starts_without() {
         page: under.clone(),
         template: false,
         id: None,
+        with: Default::default(),
     };
     let Created::Page(copied) = created(&mut b.w, copy) else {
         panic!("a Page")

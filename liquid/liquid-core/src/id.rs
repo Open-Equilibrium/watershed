@@ -21,10 +21,12 @@ pub(crate) fn taken() -> Error {
 }
 
 macro_rules! ids {
-    ($($(#[$doc:meta])* $name:ident),* $(,)?) => {$(
+    ($($(#[$doc:meta])* $name:ident),* $(,)?) => {
+        pub(crate) const KINDS: &[&str] = &[$(stringify!($name)),*];
+
+    $(
         $(#[$doc])*
         #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-        #[serde(transparent)]
         pub struct $name(String);
 
         impl $name {

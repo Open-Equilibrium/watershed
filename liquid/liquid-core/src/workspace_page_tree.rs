@@ -1,8 +1,11 @@
 use automerge::ROOT;
 
 use crate::connection;
+use crate::liquid_template::FROM_LIQUID;
 use crate::model::{self, PAGES, TITLE, VIEWS};
 use crate::store::Store;
+use crate::template::Copied;
+use crate::template_read::Threads;
 use crate::workspace::{Workspace, Written};
 use crate::workspace_index::removed;
 use crate::{
@@ -15,6 +18,7 @@ impl<S: Store> Workspace<S> {
         let pages = self.branch(&area, page)?;
         let mut written = Written::new(Document::Area(area.clone()), Changed::Pages(area.clone()));
         let mut templates = Vec::new();
+        let mut from_liquid = Vec::new();
         let doc = self.doc(&Document::Area(area.clone()))?;
         for id in &pages {
             let entry = model::live(doc, PAGES, id.as_str()).ok_or(Error::NotFound)?;
@@ -22,6 +26,7 @@ impl<S: Store> Workspace<S> {
                 id.clone(),
                 model::string(doc, &entry, TITLE).unwrap_or_default(),
             ));
+            from_liquid.extend(model::string(doc, &entry, FROM_LIQUID));
             model::mark_deleted(doc, &entry)?;
         }
         let sources = crate::source::delete_under(doc, &pages)?;
@@ -41,7 +46,19 @@ impl<S: Store> Workspace<S> {
             self.leave_page(id, &mut written)?;
             written.index.extend(self.uncommented(id)?);
         }
+        self.delete_template_automations(&pages, &mut written)?;
+        for table in self.every_table()? {
+            let own = table.template.is_some_and(|own| pages.contains(&own));
+            if own && self.table_name(&table.id)?.is_some() {
+                written.absorb(self.write_delete_table(&table.id)?);
+            }
+        }
         self.template_deleted(&templates, &mut written)?;
+        for key in from_liquid {
+            if self.changed_template(&key)?.is_none() {
+                written.absorb(self.keep_removed(&key, true)?);
+            }
+        }
         Ok(written)
     }
 
@@ -91,6 +108,30 @@ impl<S: Store> Workspace<S> {
                 return Err(Error::Nested);
             }
         }
+        let from = self.template_of(page)?;
+        let to = match parent {
+            Some(parent) => self.template_of(parent)?,
+            None => None,
+        };
+        if from.as_ref() == Some(page) {
+            if parent.is_some() {
+                return Err(Error::NotAllowed);
+            }
+        } else if from.is_some() && from != to {
+            let below = Copied {
+                pages: true,
+                ..Copied::default()
+            };
+            let parts = self.read_definition(page, &below, Threads::Kept, PageId::new()?)?;
+            if self
+                .all_stay_in_template(&parts.outside, to.as_ref())
+                .is_err()
+            {
+                return Err(Error::Refused(
+                    "this Page or one below it uses a Table of its template".into(),
+                ));
+            }
+        }
         let doc = self.doc(&Document::Area(area.clone()))?;
         let map = model::top(doc, PAGES)?;
         let parent = parent.map(PageId::as_str);
@@ -112,7 +153,10 @@ impl<S: Store> Workspace<S> {
         None
     }
 
-    fn branch(&mut self, area: &AreaId, root: &PageId) -> Result<Vec<PageId>, Error> {
+    pub(crate) fn branch(&mut self, area: &AreaId, root: &PageId) -> Result<Vec<PageId>, Error> {
+        if self.table_of_row_page(root)?.is_some() {
+            return Ok(vec![root.clone()]);
+        }
         let doc = self.doc(&Document::Area(area.clone()))?;
         model::live(doc, PAGES, root.as_str()).ok_or(Error::NotFound)?;
         let entries = model::pages(doc);

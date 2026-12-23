@@ -9,7 +9,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use crate::model::{self, BLOCKS, DELETED, KIND, SORT, STYLE};
 use crate::{BlockId, BlockKind, ElementId, Error, Media, Place};
 
-const ELEMENTS: &str = "elements";
+pub(crate) const ELEMENTS: &str = "elements";
 const X: &str = "x";
 const Y: &str = "y";
 const W: &str = "w";

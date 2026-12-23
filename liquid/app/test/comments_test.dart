@@ -161,6 +161,20 @@ void main() {
     expect(find.text('Theirs'), findsNothing);
   });
 
+  testWidgets('a comment on a new Page stores the Page first', (tester) async {
+    final kit = CommentKit();
+    await kit.showTickets(tester);
+    kit.workspace.newPage(kit.core.areas.first.id);
+    await tester.pumpAndSettle();
+    final page = kit.workspace.open.value!.page;
+    expect(kit.workspace.unsaved.holds(page), isTrue);
+    await _say(tester, _write, 'A first thought');
+    expect(kit.workspace.unsaved.holds(page), isFalse);
+    expect(kit.commentsOn(page).single.text, 'A first thought');
+    expect(find.text('A first thought'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('an unsent comment waits on its Page', (tester) async {
     final kit = CommentKit();
     await kit.showTickets(tester);

@@ -212,7 +212,7 @@ impl<S: Store> Workspace<S> {
 
     fn row_named(&mut self, page: &PageId) -> Result<Option<(BlockId, RowId)>, Error> {
         let mut unread = None;
-        for table in self.tables()? {
+        for table in self.every_table()? {
             let found = self.visiting(Document::Table(table.id.clone()), |w| {
                 let (_, index) = w.table_index(&table.id)?;
                 let mut rows = index.entries().map(|(row, _)| row);
@@ -504,24 +504,6 @@ impl<S: Store> Workspace<S> {
             }
         }
         Ok(kept)
-    }
-
-    pub(crate) fn copy_row_pages(
-        &mut self,
-        from: &BlockId,
-        to: &BlockId,
-        written: &mut Written,
-    ) -> Result<(), Error> {
-        let rows: Vec<RowId> = self.table_index(from)?.1.written_rows().cloned().collect();
-        for (document, doc) in written.new.drain(..) {
-            self.docs.insert(document, Loaded::new(doc, 0));
-        }
-        for row in rows {
-            let source = self.row_page(from, &row)?;
-            let target = self.row_page(to, &row)?;
-            self.copy_views(&source, &target, None, written)?;
-        }
-        Ok(())
     }
 
     pub(crate) fn live_table_area(&mut self, table: &BlockId) -> Result<AreaId, Error> {

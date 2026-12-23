@@ -29,7 +29,7 @@ List<_Target> _targets(WorkspaceState state) {
     for (final area in areas)
       for (final source in state.sources(area.id).value)
         target(.source, source.id, source.name, source.protected),
-    for (final table in state.tables.value)
+    for (final table in state.templates.offered(state.tables.value))
       target(.table, table.id, table.name, table.protected),
     for (final app in state.apps.value) target(.app, app.id, app.name),
   ];

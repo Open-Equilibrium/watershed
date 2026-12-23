@@ -39,6 +39,7 @@ pub mod section;
 pub mod session;
 pub mod skills;
 pub mod source;
+pub mod templates;
 pub mod terminal;
 pub mod thread;
 pub mod thread_tools;

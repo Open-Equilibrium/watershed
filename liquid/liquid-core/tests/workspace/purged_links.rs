@@ -15,6 +15,7 @@ fn made_page(w: &mut Workspace, area: &AreaId, parent: &PageId, title: &str) -> 
         area: area.clone(),
         parent: Some(parent.clone()),
         title: title.into(),
+        table: None,
     };
     let Created::Page(page) = created(w, create) else {
         panic!("a Page")
