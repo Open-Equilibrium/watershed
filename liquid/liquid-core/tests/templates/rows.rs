@@ -138,7 +138,7 @@ fn a_step_that_makes_a_page_marks_the_rows_that_have_one() {
         name: "Next board".into(),
         trigger: Some(Trigger::RowAdded(b.epics.clone())),
         conditions: Vec::new(),
-        steps: vec![step],
+        steps: vec![step.into()],
     });
     created(&mut b.w, CreateAutomation { setup });
     let on = b.w.automations().unwrap()[0].id.clone();

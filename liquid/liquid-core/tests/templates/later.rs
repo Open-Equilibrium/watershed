@@ -155,7 +155,7 @@ impl World {
                 name: name.into(),
                 trigger: Some(Trigger::RowAdded(table.clone())),
                 conditions: Vec::new(),
-                steps: vec![step],
+                steps: vec![step.into()],
             };
             let setup = Box::new(setup);
             created(&mut w, CreateAutomation { setup });

@@ -125,7 +125,7 @@ fn desk() -> Desk {
         name: "Assign a ticket".into(),
         trigger: Some(Trigger::Clicked(table.clone(), button)),
         conditions: Vec::new(),
-        steps: vec![Step::Assign(Box::new(assign))],
+        steps: vec![Step::Assign(Box::new(assign)).into()],
     };
     let setup = Box::new(setup);
     let Created::Automation(automation) =

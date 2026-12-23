@@ -1748,6 +1748,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgePermissions dco_decode_bridge_permissions(dynamic raw);
 
   @protected
+  BridgePlannedStep dco_decode_bridge_planned_step(dynamic raw);
+
+  @protected
   BridgePressureAgent dco_decode_bridge_pressure_agent(dynamic raw);
 
   @protected
@@ -2161,6 +2164,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeSkillEntry dco_decode_bridge_skill_entry(dynamic raw);
 
   @protected
+  BridgeSkippedStep dco_decode_bridge_skipped_step(dynamic raw);
+
+  @protected
   BridgeSlashCommand dco_decode_bridge_slash_command(dynamic raw);
 
   @protected
@@ -2312,6 +2318,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeTestMessage dco_decode_bridge_test_message(dynamic raw);
+
+  @protected
+  BridgeTestPlan dco_decode_bridge_test_plan(dynamic raw);
 
   @protected
   BridgeTextSpan dco_decode_bridge_text_span(dynamic raw);
@@ -2911,6 +2920,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BridgePending> dco_decode_list_bridge_pending(dynamic raw);
 
   @protected
+  List<BridgePlannedStep> dco_decode_list_bridge_planned_step(dynamic raw);
+
+  @protected
   List<BridgePressureAgent> dco_decode_list_bridge_pressure_agent(dynamic raw);
 
   @protected
@@ -3134,6 +3146,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeSkillEntry> dco_decode_list_bridge_skill_entry(dynamic raw);
+
+  @protected
+  List<BridgeSkippedStep> dco_decode_list_bridge_skipped_step(dynamic raw);
 
   @protected
   List<BridgeSlashCommand> dco_decode_list_bridge_slash_command(dynamic raw);
@@ -6073,6 +6088,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgePermissions sse_decode_bridge_permissions(SseDeserializer deserializer);
 
   @protected
+  BridgePlannedStep sse_decode_bridge_planned_step(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgePressureAgent sse_decode_bridge_pressure_agent(
     SseDeserializer deserializer,
   );
@@ -6648,6 +6668,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeSkillEntry sse_decode_bridge_skill_entry(SseDeserializer deserializer);
 
   @protected
+  BridgeSkippedStep sse_decode_bridge_skipped_step(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeSlashCommand sse_decode_bridge_slash_command(
     SseDeserializer deserializer,
   );
@@ -6839,6 +6864,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeTestMessage sse_decode_bridge_test_message(
     SseDeserializer deserializer,
   );
+
+  @protected
+  BridgeTestPlan sse_decode_bridge_test_plan(SseDeserializer deserializer);
 
   @protected
   BridgeTextSpan sse_decode_bridge_text_span(SseDeserializer deserializer);
@@ -7704,6 +7732,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<BridgePlannedStep> sse_decode_list_bridge_planned_step(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<BridgePressureAgent> sse_decode_list_bridge_pressure_agent(
     SseDeserializer deserializer,
   );
@@ -8001,6 +8034,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeSkillEntry> sse_decode_list_bridge_skill_entry(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<BridgeSkippedStep> sse_decode_list_bridge_skipped_step(
     SseDeserializer deserializer,
   );
 
@@ -11808,6 +11846,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_bridge_planned_step(
+    BridgePlannedStep self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bridge_pressure_agent(
     BridgePressureAgent self,
     SseSerializer serializer,
@@ -12558,6 +12602,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_bridge_skipped_step(
+    BridgeSkippedStep self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bridge_slash_command(
     BridgeSlashCommand self,
     SseSerializer serializer,
@@ -12839,6 +12889,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_bridge_test_message(
     BridgeTestMessage self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_test_plan(
+    BridgeTestPlan self,
     SseSerializer serializer,
   );
 
@@ -13941,6 +13997,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_bridge_planned_step(
+    List<BridgePlannedStep> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_bridge_pressure_agent(
     List<BridgePressureAgent> self,
     SseSerializer serializer,
@@ -14315,6 +14377,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_skill_entry(
     List<BridgeSkillEntry> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_skipped_step(
+    List<BridgeSkippedStep> self,
     SseSerializer serializer,
   );
 

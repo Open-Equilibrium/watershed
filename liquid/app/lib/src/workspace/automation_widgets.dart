@@ -19,10 +19,16 @@ String lastRun(BridgeLastRun? last) {
       'left ${last.kept} ${last.kept == 1 ? 'Page' : 'Pages'} with text as it was',
     if (last.notified > 0)
       '${last.notified} ${last.notified == 1 ? 'notification' : 'notifications'}',
+    if (last.skipped > 0) skippedSteps(last.skipped.toInt()),
   ];
   return [
     '$day ${formatClock(at)}',
-    if (did.isEmpty) 'changed nothing' else did.join(' · '),
+    if (last.stopped case final reason?)
+      'stopped: $reason'
+    else if (did.isEmpty)
+      'changed nothing'
+    else
+      did.join(' · '),
   ].join(' · ');
 }
 
@@ -85,6 +91,8 @@ class const _Line({
   final VoidCallback? onRemove,
   final String? removeKey,
 }) extends StatelessWidget {
+  static const keywordWidth = 64.0;
+
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -94,7 +102,7 @@ class const _Line({
         crossAxisAlignment: .start,
         children: [
           SizedBox(
-            width: 64,
+            width: keywordWidth,
             height: 30,
             child: Align(
               alignment: .centerLeft,

@@ -471,10 +471,13 @@ fn an_automation_runs_for_a_row_added_and_moved_through_a_view() {
             name: text.into(),
             trigger: Some(trigger),
             conditions: vec![],
-            steps: vec![liquid_core::Step::Set {
-                field: customer.clone(),
-                value: Cell::Text(text.into()),
-            }],
+            steps: vec![
+                liquid_core::Step::Set {
+                    field: customer.clone(),
+                    value: Cell::Text(text.into()),
+                }
+                .into(),
+            ],
         };
         let on = Mutation::CreateAutomation {
             setup: Box::new(setup),

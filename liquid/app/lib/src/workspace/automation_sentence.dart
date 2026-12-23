@@ -113,9 +113,11 @@ extension _SentenceEditing on _AutomationEditorState {
   }
 
   _Edit<BridgeStep> _editStep(int index) {
-    final of = _setup.steps.length;
-    return (change) => _write(
-      (now) => _with(now, steps: changed(now.steps, of, index, change)),
+    final edit = _editWholeStep(index);
+    return (change) => edit(
+      change == null
+          ? null
+          : (now) => _onlyIf(change(now), now?.onlyIf ?? const []),
     );
   }
 
@@ -238,7 +240,12 @@ extension _SentenceEditing on _AutomationEditorState {
     );
   }
 
-  Widget _condition(int index, BridgeFilter condition) {
+  Widget _condition(
+    BridgeFilter condition,
+    _Edit<BridgeFilter> edit, {
+    required String keyword,
+    required String at,
+  }) {
     final field = _fieldOf(condition.field);
     final comparable = _comparable(field, _lastResults[condition.field]);
     final matches = comparable == null
@@ -258,17 +265,16 @@ extension _SentenceEditing on _AutomationEditorState {
             .firstOrNull
             ?.$1 ??
         'is';
-    final edit = _editCondition(index);
     void set(BridgeMatch matches, BridgeCell? value) => edit(
       (now) => BridgeFilter(field: now!.field, matches: matches, value: value),
     );
     return _Line(
-      keyword: index == 0 ? 'If' : 'and',
+      keyword: keyword,
       onRemove: () => edit(null),
-      removeKey: 'remove condition $index',
+      removeKey: 'remove condition $at',
       children: [
         _fieldToken(
-          'condition field $index',
+          'condition field $at',
           condition.field,
           field,
           _fieldChoices(
@@ -282,7 +288,7 @@ extension _SentenceEditing on _AutomationEditorState {
           ),
         ),
         Token(
-          name: 'test $index',
+          name: 'test $at',
           label: shown,
           choices: [
             for (final (label, match, checked) in tests)
@@ -309,7 +315,7 @@ extension _SentenceEditing on _AutomationEditorState {
           ],
         ),
         if (several && comparable != null)
-          _values('value $index', comparable, condition.value, 'an option', (
+          _values('value $at', comparable, condition.value, 'an option', (
             value,
           ) {
             if (value.kind != .empty) set(matches, value);
@@ -317,7 +323,7 @@ extension _SentenceEditing on _AutomationEditorState {
         else if (_needsValue(condition.matches) &&
             comparable?.kind != .checkbox)
           _value(
-            'value $index',
+            'value $at',
             condition.matches == .contains
                 ? BridgeField(
                     id: condition.field,
@@ -409,7 +415,10 @@ extension _SentenceEditing on _AutomationEditorState {
       keyword: index == 0 ? 'Then' : 'and',
       onRemove: () => edit(null),
       removeKey: 'remove step $index',
-      children: children,
+      children: [
+        ...children,
+        if (step.onlyIf.isEmpty) _addOnlyIf(index, 0, 'only if'),
+      ],
     );
     switch (step.kind) {
       case .set_:

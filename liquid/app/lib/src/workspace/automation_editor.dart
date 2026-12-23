@@ -33,11 +33,13 @@ import 'row_agents.dart';
 import 'table_view_parts.dart' show MoreMenu;
 import 'template_parts.dart' show missingText;
 import 'task_field.dart';
+import 'test_plan.dart';
 import 'workspace_state.dart';
 import '../format.dart';
 
 part 'automation_assign.dart';
 part 'automation_cells.dart';
+part 'automation_only_if.dart';
 part 'automation_sentence.dart';
 part 'automation_values.dart';
 part 'automation_widgets.dart';
@@ -360,7 +362,12 @@ class _AutomationEditorState() extends State<AutomationEditor> {
                 _when(),
                 if (setup.trigger != null) ...[
                   for (final (index, condition) in setup.conditions.indexed)
-                    _condition(index, condition),
+                    _condition(
+                      condition,
+                      _editCondition(index),
+                      keyword: index == 0 ? 'If' : 'and',
+                      at: '$index',
+                    ),
                   _Line(
                     keyword: setup.conditions.isEmpty ? 'If' : 'and',
                     children: [
@@ -378,8 +385,10 @@ class _AutomationEditorState() extends State<AutomationEditor> {
                       ),
                     ],
                   ),
-                  for (final (index, step) in setup.steps.indexed)
+                  for (final (index, step) in setup.steps.indexed) ...[
                     _step(index, step),
+                    if (step.onlyIf.isNotEmpty) _onlyIfLines(index, step),
+                  ],
                   _Line(
                     keyword: setup.steps.isEmpty ? 'Then' : 'and',
                     children: [

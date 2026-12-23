@@ -8,10 +8,10 @@ use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjType, ROOT, ReadDoc};
 use common::*;
 use liquid_core::{
-    ActionId, AutomationSetup, BlockId, Cell, ChartKind, ChartSetup, ChartSource, ChartValue,
-    Created, Document, Error, FieldId, FieldKind, FieldTotal, Filter, JoinedColumn, Match,
-    MemoryStore, Mutation, OptionId, PageId, Permission, Place, RowId, Sort, Step, Store, Template,
-    Total, Trigger, ValueChange, ViewId, Write,
+    ActionId, AutomationSetup, AutomationStep, BlockId, Cell, ChartKind, ChartSetup, ChartSource,
+    ChartValue, Created, Document, Error, FieldId, FieldKind, FieldTotal, Filter, JoinedColumn,
+    Match, MemoryStore, Mutation, OptionId, PageId, Permission, Place, RowId, Sort, Step, Store,
+    Template, Total, Trigger, ValueChange, ViewId, Write,
 };
 use serde_json::{Value, json};
 
@@ -838,10 +838,17 @@ fn an_automation_adds_and_removes_one_value_and_forgets_a_removed_one() {
     let table = t.table.clone();
     let done = field(&mut t.w, &table, "Done", FieldKind::Checkbox);
     let (export, both) = (t.of(&[0]), t.of(&[1, 2]));
-    let step = |add: Cell, remove: Cell| Step::Change {
-        field: t.labels.clone(),
-        add,
-        remove,
+    let labels = t.labels.clone();
+    let step = |add: Cell, remove: Cell, but: Cell| AutomationStep {
+        act: Step::Change {
+            field: labels.clone(),
+            add,
+            remove,
+        },
+        only_if: vec![Filter {
+            field: labels.clone(),
+            matches: Match::NoneOf(but),
+        }],
     };
     let mut setup = AutomationSetup {
         name: "Label".into(),
@@ -850,7 +857,7 @@ fn an_automation_adds_and_removes_one_value_and_forgets_a_removed_one() {
             field: t.labels.clone(),
             matches: Match::NoneOf(both.clone()),
         }],
-        steps: vec![step(both, export)],
+        steps: vec![step(both.clone(), export.clone(), both)],
     };
     let made = created(
         &mut t.w,
@@ -875,11 +882,7 @@ fn an_automation_adds_and_removes_one_value_and_forgets_a_removed_one() {
     let known = t.w.automations().unwrap();
     let known = known.iter().find(|known| known.id == automation).unwrap();
     setup.conditions[0].matches = Match::NoneOf(t.of(&[2]));
-    setup.steps = vec![Step::Change {
-        field: t.labels.clone(),
-        add: t.of(&[2]),
-        remove: t.of(&[0]),
-    }];
+    setup.steps = vec![step(t.of(&[2]), export, t.of(&[2]))];
     assert_eq!(known.setup, setup);
 }
 
@@ -1547,10 +1550,13 @@ fn an_automation_whose_condition_no_longer_fits_reports_it_and_does_not_run() {
             field: t.labels.clone(),
             matches: Match::NoneOf(t.of(&[1])),
         }],
-        steps: vec![Step::Set {
-            field: note.clone(),
-            value: Text("ran".into()),
-        }],
+        steps: vec![
+            Step::Set {
+                field: note.clone(),
+                value: Text("ran".into()),
+            }
+            .into(),
+        ],
     };
     let create = Mutation::CreateAutomation {
         setup: Box::new(setup),
@@ -1571,7 +1577,8 @@ fn an_automation_whose_condition_no_longer_fits_reports_it_and_does_not_run() {
     };
     let ran = apply(&mut t.w, tick).unwrap().ran;
     assert_eq!(ran.len(), 1);
-    assert_eq!(ran[0].outcome, Err(Error::WrongKind));
+    let reason = "its condition uses “Labels”, whose type was changed";
+    assert_eq!(ran[0].outcome, Err(Error::Refused(reason.into())));
     assert_eq!(t.cells(&note), [Empty]);
 }
 

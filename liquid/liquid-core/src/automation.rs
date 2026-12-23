@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::ops::Range;
 
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjId, ReadDoc};
@@ -11,13 +12,14 @@ use crate::database_query;
 use crate::liquid_template::Shipped;
 use crate::model;
 use crate::role::Scope;
+use crate::step_condition::holds;
 use crate::store::Store;
 use crate::values::{ids, without};
 use crate::workspace::Written;
 use crate::{
-    Action, ActionId, Actor, AreaId, AutomationId, BlockId, Cell, Changed, Created, Document,
-    Error, FieldId, FieldKind, Filter, Match, Mutation, Operation, OptionId, Origin, PageId,
-    Permission, Place, RowId, Value, ValueChange, Workspace, database,
+    Action, ActionId, Actor, AreaId, AutomationId, AutomationStep, BlockId, Broken, Cell, Changed,
+    Created, Document, Error, FieldId, FieldKind, Filter, Match, Mutation, Operation, OptionId,
+    Origin, PageId, Permission, Place, RowId, Skipped, StepKind, ValueChange, Workspace, database,
 };
 
 pub(crate) const AUTOMATIONS: &str = "automations";
@@ -90,7 +92,7 @@ pub struct AutomationSetup {
     pub name: String,
     pub trigger: Option<Trigger>,
     pub conditions: Vec<Filter>,
-    pub steps: Vec<Step>,
+    pub steps: Vec<AutomationStep>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -124,11 +126,59 @@ pub struct LastRun {
     pub kept: usize,
     #[serde(default)]
     pub assigned: usize,
+    #[serde(default)]
+    pub skipped: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stopped: Option<Broken>,
+}
+
+#[derive(Default)]
+pub(crate) struct Told {
+    pub(crate) skipped: Vec<Skipped>,
+    pub(crate) stopped: Option<Broken>,
 }
 
 pub(crate) struct Assigned {
     pub(crate) grant: Option<crate::AgentProfileId>,
     pub(crate) worker: crate::Worker,
+}
+
+pub(crate) struct Run<'a> {
+    automation: &'a Automation,
+    table: BlockId,
+    row: &'a RowId,
+    assigned: Option<&'a Assigned>,
+    notices: Vec<String>,
+    changed: Vec<Changed>,
+    touched: Vec<Document>,
+    made: Vec<(Mutation, Written)>,
+    last: LastRun,
+    pub(crate) skipped: Vec<Skipped>,
+}
+
+impl<'a> Run<'a> {
+    pub(crate) fn new(
+        automation: &'a Automation,
+        table: BlockId,
+        row: &'a RowId,
+        assigned: Option<&'a Assigned>,
+    ) -> Self {
+        Self {
+            automation,
+            table,
+            row,
+            assigned,
+            notices: Vec::new(),
+            changed: Vec::new(),
+            touched: vec![Document::Workspace],
+            made: Vec::new(),
+            last: LastRun {
+                at: clock::now_ms() / 1000,
+                ..LastRun::default()
+            },
+            skipped: Vec::new(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -169,7 +219,7 @@ impl AutomationSetup {
         self.trigger
             .iter()
             .map(Trigger::table)
-            .chain(self.steps.iter().filter_map(|step| match step {
+            .chain(self.steps.iter().filter_map(|step| match &step.act {
                 Step::AddRow { table, .. } => Some(table),
                 _ => None,
             }))
@@ -196,26 +246,14 @@ impl AutomationSetup {
                 Some(Trigger::FieldChanged(_, f) | Trigger::Clicked(_, f)) if f == field
             );
         if own {
-            let count = self.conditions.len();
-            self.conditions.retain_mut(|c| {
-                if c.field != *field {
-                    return true;
-                }
-                let (Some(option), Some(asked)) = (option, c.matches.values()) else {
-                    return !option.is_none_or(|o| names(&c.matches, o));
-                };
-                let left = without(asked, option);
-                if left != *asked {
-                    used = true;
-                    c.matches = c.matches.with_values(|_| left.clone());
-                }
-                left != Cell::Empty
-            });
-            used |= self.conditions.len() != count;
+            used |= drop_asked(&mut self.conditions, field, option);
         }
         let count = self.steps.len();
         self.steps.retain_mut(|step| {
-            match step {
+            if own {
+                used |= drop_asked(&mut step.only_if, field, option);
+            }
+            match &mut step.act {
                 Step::Set { field: set, value } => {
                     if !own || set != field {
                         return true;
@@ -278,7 +316,7 @@ impl AutomationSetup {
     fn label_removed_field(&mut self, table: &BlockId, field: &FieldId, name: &str) {
         if self.trigger.as_ref().is_some_and(|t| t.table() == table) {
             for step in &mut self.steps {
-                let text = match step {
+                let text = match &mut step.act {
                     Step::Notify { message } => message,
                     Step::Assign(assign) => &mut assign.task,
                     _ => continue,
@@ -287,6 +325,26 @@ impl AutomationSetup {
             }
         }
     }
+}
+
+fn drop_asked(conditions: &mut Vec<Filter>, field: &FieldId, option: Option<&OptionId>) -> bool {
+    let count = conditions.len();
+    let mut used = false;
+    conditions.retain_mut(|c| {
+        if c.field != *field {
+            return true;
+        }
+        let (Some(option), Some(asked)) = (option, c.matches.values()) else {
+            return !option.is_none_or(|o| names(&c.matches, o));
+        };
+        let left = without(asked, option);
+        if left != *asked {
+            used = true;
+            c.matches = c.matches.with_values(|_| left.clone());
+        }
+        left != Cell::Empty
+    });
+    used || conditions.len() != count
 }
 
 fn chose(value: &Cell, option: &OptionId) -> bool {
@@ -398,11 +456,16 @@ fn from_entry(doc: &AutoCommit, listed: model::Entry) -> Option<Automation> {
 
 fn check_size(setup: &AutomationSetup) -> Result<(), Error> {
     let long = |text: &str| text.chars().count() > MAX_AUTOMATION_TEXT;
-    let long_message = |step: &Step| matches!(step, Step::Notify { message } if long(message));
+    let long_message =
+        |step: &AutomationStep| matches!(&step.act, Step::Notify { message } if long(message));
     if long(&setup.name) {
         return Err(Error::TooLong);
     }
-    if setup.conditions.len() > MAX_CONDITIONS || setup.steps.len() > MAX_STEPS {
+    let crowded = |step: &AutomationStep| step.only_if.len() > MAX_CONDITIONS;
+    if setup.conditions.len() > MAX_CONDITIONS
+        || setup.steps.len() > MAX_STEPS
+        || setup.steps.iter().any(crowded)
+    {
         return Err(Error::TooMany);
     }
     if setup.steps.iter().any(long_message) {
@@ -411,7 +474,7 @@ fn check_size(setup: &AutomationSetup) -> Result<(), Error> {
     Ok(())
 }
 
-fn check_condition(database: &Database, condition: &Filter) -> Result<(), Error> {
+pub(crate) fn check_condition(database: &Database, condition: &Filter) -> Result<(), Error> {
     if matches!(condition.matches, Match::Between(..) | Match::ThisRow) {
         return Err(Error::WrongKind);
     }
@@ -466,113 +529,117 @@ impl<S: Store> Workspace<S> {
                 ));
             }
         }
-        let kind = |workspace: &mut Self, table: &BlockId, field: &FieldId| {
-            database::field_kind(workspace.table_doc(table)?, table, field)
-        };
         match trigger {
             Trigger::RowAdded(table) => {
                 self.table_doc(table)?;
             }
             Trigger::FieldChanged(table, field) => {
                 if matches!(
-                    kind(self, table, field)?,
+                    self.kind_of(table, field)?,
                     FieldKind::Formula | FieldKind::Button | FieldKind::Agent | FieldKind::Id
                 ) {
                     return Err(Error::WrongKind);
                 }
             }
             Trigger::Clicked(table, field) => {
-                if kind(self, table, field)? != FieldKind::Button {
+                if self.kind_of(table, field)? != FieldKind::Button {
                     return Err(Error::WrongKind);
                 }
             }
         }
         let database = database::live(self.table_doc(table)?, table)?;
-        for condition in &setup.conditions {
+        for condition in setup.filters() {
             check_condition(&database, condition)?;
         }
-        let assigning = |step: &&Step| matches!(step, Step::Assign(_));
+        let assigning = |step: &&AutomationStep| matches!(step.act, Step::Assign(_));
         if setup.steps.iter().filter(assigning).count() > 1 {
             return Err(Error::TooMany);
         }
         for step in &setup.steps {
-            match step {
-                Step::Set { field, value } => self.check_value(table, field, value)?,
-                Step::Change { field, add, remove } => {
-                    let (kind, several) = database::holds(self.table_doc(table)?, table, field)?;
-                    let chosen = !ids(add).is_empty() || !ids(remove).is_empty();
-                    if kind != FieldKind::Select || !several || !chosen {
-                        return Err(Error::WrongKind);
-                    }
-                    self.check_value(table, field, add)?;
-                    self.check_value(table, field, remove)?;
+            self.check_act(table, &step.act)?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn check_act(&mut self, table: &BlockId, act: &Step) -> Result<(), Error> {
+        match act {
+            Step::Set { field, value } => self.check_value(table, field, value)?,
+            Step::Change { field, add, remove } => {
+                let (kind, several) = database::holds(self.table_doc(table)?, table, field)?;
+                let chosen = !ids(add).is_empty() || !ids(remove).is_empty();
+                if kind != FieldKind::Select || !several || !chosen {
+                    return Err(Error::WrongKind);
                 }
-                Step::AddRow { table: to, cells } => {
-                    self.table_doc(to)?;
-                    if cells.len() > crate::MAX_FIELDS {
-                        return Err(Error::TooMany);
-                    }
-                    for (field, input) in cells {
-                        match input {
-                            CellInput::Value(value) => self.check_value(to, field, value)?,
-                            CellInput::Trigger(from) => {
-                                let source = kind(self, table, from)?;
-                                let target = kind(self, to, field)?;
-                                if source != target || !copyable(target) {
-                                    return Err(Error::WrongKind);
-                                }
+                self.check_value(table, field, add)?;
+                self.check_value(table, field, remove)?;
+            }
+            Step::AddRow { table: to, cells } => {
+                self.table_doc(to)?;
+                if cells.len() > crate::MAX_FIELDS {
+                    return Err(Error::TooMany);
+                }
+                for (field, input) in cells {
+                    match input {
+                        CellInput::Value(value) => self.check_value(to, field, value)?,
+                        CellInput::Trigger(from) => {
+                            let source = self.kind_of(table, from)?;
+                            let target = self.kind_of(to, field)?;
+                            if source != target || !copyable(target) {
+                                return Err(Error::WrongKind);
                             }
-                            CellInput::TriggerRow => self.check_links(to, field, table)?,
                         }
+                        CellInput::TriggerRow => self.check_links(to, field, table)?,
                     }
                 }
-                Step::CreatePage {
-                    template,
-                    row: true,
-                    ..
-                } => {
-                    self.area_of(template)?;
+            }
+            Step::CreatePage {
+                template,
+                row: true,
+                ..
+            } => {
+                self.area_of(template)?;
+            }
+            Step::CreatePage {
+                template,
+                area,
+                parent,
+                title,
+                row: false,
+            } => {
+                self.template_origin(template)?;
+                if !self.areas()?.iter().any(|known| known.id == *area) {
+                    return Err(Error::NotFound);
                 }
-                Step::CreatePage {
-                    template,
-                    area,
-                    parent,
-                    title,
-                    row: false,
-                } => {
-                    self.template_origin(template)?;
-                    if !self.areas()?.iter().any(|known| known.id == *area) {
-                        return Err(Error::NotFound);
-                    }
-                    if let Some(parent) = parent
-                        && self.area_of(parent)? != *area
+                if let Some(parent) = parent
+                    && self.area_of(parent)? != *area
+                {
+                    return Err(Error::NotFound);
+                }
+                if let Some(field) = title
+                    && self.kind_of(table, field)? != FieldKind::Text
+                {
+                    return Err(Error::WrongKind);
+                }
+            }
+            Step::Notify { message } => self.check_tokens(table, message)?,
+            Step::Assign(assign) => {
+                assign.check()?;
+                self.check_tokens(table, &assign.task)?;
+                if let Some(access) = assign.access() {
+                    self.role(&access.role)?;
+                    if let Some(area) = &access.area
+                        && !self.areas()?.iter().any(|known| known.id == *area)
                     {
                         return Err(Error::NotFound);
-                    }
-                    if let Some(field) = title
-                        && kind(self, table, field)? != FieldKind::Text
-                    {
-                        return Err(Error::WrongKind);
-                    }
-                }
-                Step::Notify { message } => {
-                    self.check_tokens(table, message)?;
-                }
-                Step::Assign(assign) => {
-                    assign.check()?;
-                    self.check_tokens(table, &assign.task)?;
-                    if let Some(access) = assign.access() {
-                        self.role(&access.role)?;
-                        if let Some(area) = &access.area
-                            && !self.areas()?.iter().any(|known| known.id == *area)
-                        {
-                            return Err(Error::NotFound);
-                        }
                     }
                 }
             }
         }
         Ok(())
+    }
+
+    fn kind_of(&mut self, table: &BlockId, field: &FieldId) -> Result<FieldKind, Error> {
+        database::field_kind(self.table_doc(table)?, table, field)
     }
 
     fn check_tokens(&mut self, table: &BlockId, text: &str) -> Result<(), Error> {
@@ -598,7 +665,7 @@ impl<S: Store> Workspace<S> {
             .as_ref()
             .map(|trigger| trigger.table().clone());
         for step in &mut setup.steps {
-            let (Step::Assign(assign), Some(table)) = (step, &table) else {
+            let (Step::Assign(assign), Some(table)) = (&mut step.act, &table) else {
                 continue;
             };
             let database = self.database(table)?.ok_or(Error::NotFound)?;
@@ -647,6 +714,9 @@ impl<S: Store> Workspace<S> {
             && let Some(database) = self.database(trigger.table())?
         {
             database_query::numbered(&database, &mut setup.conditions)?;
+            for step in &mut setup.steps {
+                database_query::numbered(&database, &mut step.only_if)?;
+            }
         }
         self.check(&setup)?;
         Ok(setup)
@@ -758,7 +828,7 @@ impl<S: Store> Workspace<S> {
     ) -> Result<(), Error> {
         let mut needs = vec![(Read, table.clone())];
         for step in &automation.setup.steps {
-            match step {
+            match &step.act {
                 Step::Set { .. } | Step::Change { .. } => needs.push((Apply, table.clone())),
                 Step::AddRow { table: to, .. } => {
                     needs.push((Apply, to.clone()));
@@ -903,9 +973,9 @@ impl<S: Store> Workspace<S> {
                         setup.label_removed_field(table, &field.id, &field.name);
                     }
                 }
-                setup
-                    .steps
-                    .retain(|step| !matches!(step, Step::AddRow { table: to, .. } if to == table));
+                setup.steps.retain(
+                    |step| !matches!(&step.act, Step::AddRow { table: to, .. } if to == table),
+                );
                 doc.put(&entry, SETUP, encode(&setup)?)?;
                 turn_off(doc, &entry, &attention)?;
             }
@@ -925,13 +995,17 @@ impl<S: Store> Workspace<S> {
         let doc = self.doc(&Document::Workspace)?;
         let mut touched = false;
         for automation in read(doc) {
-            let gone = automation.setup.steps.iter().find_map(|step| match step {
-                Step::CreatePage { template, .. } => deleted
-                    .iter()
-                    .find(|(page, _)| page == template)
-                    .map(|(_, name)| name.clone()),
-                _ => None,
-            });
+            let gone = automation
+                .setup
+                .steps
+                .iter()
+                .find_map(|step| match &step.act {
+                    Step::CreatePage { template, .. } => deleted
+                        .iter()
+                        .find(|(page, _)| page == template)
+                        .map(|(_, name)| name.clone()),
+                    _ => None,
+                });
             let Some(name) = gone else { continue };
             let entry = entry(doc, &automation.id)?;
             turn_off(doc, &entry, &Attention::TemplateDeleted { name })?;
@@ -957,9 +1031,10 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn stays_quiet(&mut self, actor: &Actor, fired: &[(Trigger, RowId)]) -> bool {
         !starts_automations(actor)
             && fired.iter().any(|(trigger, row)| {
-                self.triggered(trigger)
-                    .iter()
-                    .any(|automation| self.meets(&automation.setup, row) == Ok(true))
+                self.triggered(trigger).iter().any(|automation| {
+                    self.broken_condition(automation) == Ok(None)
+                        && self.meets(&automation.setup, row) == Ok(true)
+                })
             })
     }
 
@@ -986,19 +1061,80 @@ impl<S: Store> Workspace<S> {
     ) -> Vec<Ran> {
         let mut ran = Vec::new();
         for automation in self.triggered(trigger) {
+            let top = self.broken_condition(&automation);
+            if let Some(stopped) = self.stopped(&automation, cause, top) {
+                ran.push(stopped);
+                continue;
+            }
             match self.meets(&automation.setup, row) {
-                Ok(true) => ran.push(self.run(&automation, row, cause.cloned())),
+                Ok(true) => ran.push(self.run(&automation, row, cause.cloned(), false)),
                 Ok(false) => {}
-                Err(error) => ran.push(Ran {
-                    automation: automation.id,
-                    name: automation.setup.name,
-                    notices: Vec::new(),
-                    changed: Vec::new(),
-                    outcome: Err(error),
-                }),
+                Err(error) => ran.push(failed(&automation, error)),
             }
         }
         ran
+    }
+
+    fn stopped(
+        &mut self,
+        automation: &Automation,
+        cause: Option<&ActionId>,
+        broken: Result<Option<Broken>, Error>,
+    ) -> Option<Ran> {
+        let recorded = match broken {
+            Ok(None) => return None,
+            Ok(Some(broken)) => self.record_stop(automation, cause, &broken),
+            Err(error) => Err(error),
+        };
+        Some(match recorded {
+            Ok(reason) => Ran {
+                changed: vec![Changed::Automations],
+                ..failed(automation, Error::Refused(reason))
+            },
+            Err(error) => {
+                self.rollback();
+                failed(automation, error)
+            }
+        })
+    }
+
+    fn record_stop(
+        &mut self,
+        automation: &Automation,
+        cause: Option<&ActionId>,
+        broken: &Broken,
+    ) -> Result<String, Error> {
+        let told = self.note_stop(automation, broken)?;
+        let role = Permission::Role(automation.role.clone());
+        let touched = vec![Document::Workspace];
+        self.record_run(
+            &automation.id,
+            role,
+            cause.cloned(),
+            touched,
+            Vec::new(),
+            told,
+        )?;
+        self.broken_text(broken)
+    }
+
+    pub(crate) fn note_stop(
+        &mut self,
+        automation: &Automation,
+        broken: &Broken,
+    ) -> Result<Told, Error> {
+        let doc = self.doc(&Document::Workspace)?;
+        let entry = entry(doc, &automation.id)?;
+        let last = LastRun {
+            at: clock::now_ms() / 1000,
+            stopped: Some(broken.clone()),
+            ..LastRun::default()
+        };
+        doc.put(&entry, LAST, encode(&last)?)?;
+        Ok(Told {
+            stopped: Some(broken.clone()),
+            ..Told::default()
+        })
     }
 
     pub(crate) fn meets(&mut self, setup: &AutomationSetup, row: &RowId) -> Result<bool, Error> {
@@ -1012,26 +1148,11 @@ impl<S: Store> Workspace<S> {
         if setup.conditions.is_empty() {
             return Ok(true);
         }
-        let database = self.database(trigger.table())?.ok_or(Error::NotFound)?;
-        for condition in &setup.conditions {
-            database.field(&condition.field)?;
-            match check_condition(&database, &database_query::trimmed(&database, condition)) {
-                Ok(()) | Err(Error::NotFound) => {}
-                Err(error) => return Err(error),
-            }
-        }
         let shown = self.calculated_row(trigger.table(), row)?;
         Ok(setup
             .conditions
             .iter()
-            .all(|condition| match shown.computed(&condition.field) {
-                Some(Value::Error(_)) => false,
-                Some(value) => database_query::matches(
-                    database_query::value_cell(value).as_ref(),
-                    &condition.matches,
-                ),
-                None => database_query::matches(shown.cell(&condition.field), &condition.matches),
-            }))
+            .all(|condition| holds(&shown, condition)))
     }
 
     pub fn press(
@@ -1057,10 +1178,9 @@ impl<S: Store> Workspace<S> {
         automation.check_runs()?;
         automation.setup.check_complete()?;
         let (_, row) = self.test_row(&automation)?;
-        if automation.setup.assigns().is_some() {
-            return Ok(self.run_start(&automation, &row, None, true));
-        }
-        Ok(self.run_steps(&automation, &row, None, None))
+        let top = self.broken_condition(&automation);
+        let stopped = self.stopped(&automation, None, top);
+        Ok(stopped.unwrap_or_else(|| self.run(&automation, &row, None, true)))
     }
 
     pub fn test_without_agent(
@@ -1071,7 +1191,9 @@ impl<S: Store> Workspace<S> {
         self.permit(actor)?;
         let automation = self.automation(automation)?;
         let (_, row) = self.test_row(&automation)?;
-        Ok(self.run_steps(&automation, &row, None, None))
+        let broken = self.broken(&automation);
+        let stopped = self.stopped(&automation, None, broken);
+        Ok(stopped.unwrap_or_else(|| self.run_steps(&automation, &row, None, None)))
     }
 
     pub(crate) fn test_row(&mut self, automation: &Automation) -> Result<(BlockId, RowId), Error> {
@@ -1084,10 +1206,21 @@ impl<S: Store> Workspace<S> {
         Ok((table, row))
     }
 
-    fn run(&mut self, automation: &Automation, row: &RowId, cause: Option<ActionId>) -> Ran {
-        match automation.setup.assigns() {
-            Some(_) => self.run_start(automation, row, cause, false),
-            None => self.run_steps(automation, row, cause, None),
+    fn run(
+        &mut self,
+        automation: &Automation,
+        row: &RowId,
+        cause: Option<ActionId>,
+        test: bool,
+    ) -> Ran {
+        let steps = self.broken_step(automation);
+        if let Some(stopped) = self.stopped(automation, cause.as_ref(), steps) {
+            return stopped;
+        }
+        match self.starts_agent(automation, row) {
+            Ok(true) => self.run_start(automation, row, cause, test),
+            Ok(false) => self.run_steps(automation, row, cause, None),
+            Err(error) => failed(automation, error),
         }
     }
 
@@ -1123,55 +1256,69 @@ impl<S: Store> Workspace<S> {
         cause: Option<ActionId>,
         assigned: Option<&Assigned>,
     ) -> Ran {
-        let mut notices = Vec::new();
-        let mut changed = Vec::new();
-        let outcome = self.steps(automation, row, cause, assigned, &mut notices, &mut changed);
-        if outcome.is_err() {
-            self.rollback();
-            notices.clear();
-            changed.clear();
-        }
+        let (notices, changed, outcome) = match self.whole_run(automation, row, cause, assigned) {
+            Ok((action, notices, changed)) => (notices, changed, Ok(Some(action))),
+            Err(error) => {
+                self.rollback();
+                (Vec::new(), Vec::new(), Err(error))
+            }
+        };
         Ran {
             automation: automation.id.clone(),
             name: automation.setup.name.clone(),
             notices,
             changed,
-            outcome: outcome.map(Some),
+            outcome,
         }
     }
 
-    fn steps(
+    fn whole_run(
         &mut self,
         automation: &Automation,
         row: &RowId,
         cause: Option<ActionId>,
         assigned: Option<&Assigned>,
-        notices: &mut Vec<String>,
-        changed: &mut Vec<Changed>,
-    ) -> Result<ActionId, Error> {
-        let table = automation
-            .setup
-            .trigger
-            .as_ref()
-            .ok_or(Error::NotFound)?
-            .table()
-            .clone();
+    ) -> Result<(ActionId, Vec<String>, Vec<Changed>), Error> {
+        let trigger = automation.setup.trigger.as_ref();
+        let table = trigger.ok_or(Error::NotFound)?.table().clone();
         self.permitted(automation, &table)?;
-        let mut touched = vec![Document::Workspace];
-        let mut last = LastRun {
-            at: clock::now_ms() / 1000,
-            ..LastRun::default()
-        };
-        let triggering = self
-            .database_index(&table)?
-            .1
-            .cells(row)
-            .cloned()
-            .unwrap_or_default();
-        let mut made: Vec<(Mutation, Written)> = Vec::new();
+        let mut run = Run::new(automation, table, row, assigned);
+        self.take_steps(&mut run, 0..automation.setup.steps.len())?;
+        self.finish_run(run, cause)
+    }
+
+    pub(crate) fn take_steps(&mut self, run: &mut Run, part: Range<usize>) -> Result<(), Error> {
+        let Run {
+            automation,
+            table,
+            row,
+            assigned,
+            notices,
+            changed,
+            touched,
+            made,
+            last,
+            skipped,
+        } = run;
+        let (table, row) = (table.clone(), *row);
         let role = Permission::Role(automation.role.clone());
-        for step in &automation.setup.steps {
-            match step {
+        for at in part {
+            let step = &automation.setup.steps[at];
+            let triggering = self.database_index(&table)?.1.cells(row).cloned();
+            let triggering =
+                triggering.ok_or_else(|| Error::Refused("its row was deleted".into()))?;
+            let started = matches!(step.act, Step::Assign(_)) && assigned.is_some();
+            if !started && let Some(reason) = self.unmet(&table, row, &step.only_if)? {
+                last.skipped += 1;
+                skipped.push(Skipped {
+                    table: table.clone(),
+                    step: at + 1,
+                    kind: StepKind::of(&step.act),
+                    reason,
+                });
+                continue;
+            }
+            match &step.act {
                 Step::Set { field, value } => {
                     self.write_set_cell(&table, row, field, value)?;
                     last.set += 1;
@@ -1313,17 +1460,33 @@ impl<S: Store> Workspace<S> {
                 }
             }
         }
+        Ok(())
+    }
+
+    fn finish_run(
+        &mut self,
+        mut run: Run,
+        cause: Option<ActionId>,
+    ) -> Result<(ActionId, Vec<String>, Vec<Changed>), Error> {
         let mut writes = Vec::new();
-        for (mutation, written) in &made {
+        for (mutation, written) in &run.made {
             writes.extend(self.index_writes(mutation, written, None)?);
         }
-        self.refresh_shown_values(&mut touched, changed, &mut writes)?;
+        self.refresh_shown_values(&mut run.touched, &mut run.changed, &mut writes)?;
         let doc = self.doc(&Document::Workspace)?;
-        let entry = entry(doc, &automation.id)?;
-        doc.put(&entry, LAST, encode(&last)?)?;
+        let entry = entry(doc, &run.automation.id)?;
+        doc.put(&entry, LAST, encode(&run.last)?)?;
+        let mut changed = run.changed;
         changed.push(Changed::Automations);
         changed.dedup();
-        self.record_run(&automation.id, role, cause, touched, writes)
+        let role = Permission::Role(run.automation.role.clone());
+        let id = &run.automation.id;
+        let told = Told {
+            skipped: run.skipped,
+            stopped: None,
+        };
+        let action = self.record_run(id, role, cause, run.touched, writes, told)?;
+        Ok((action, run.notices, changed))
     }
 
     pub(crate) fn record_run(
@@ -1333,6 +1496,7 @@ impl<S: Store> Workspace<S> {
         cause: Option<ActionId>,
         mut touched: Vec<Document>,
         writes: Vec<crate::IndexWrite>,
+        told: Told,
     ) -> Result<ActionId, Error> {
         touched.sort_by_key(Document::key);
         touched.dedup();
@@ -1346,6 +1510,8 @@ impl<S: Store> Workspace<S> {
             operation: Operation::Run {
                 automation: automation.clone(),
                 cause,
+                skipped: told.skipped,
+                stopped: told.stopped,
             },
             changes: Vec::new(),
             heads: Vec::new(),
@@ -1400,6 +1566,16 @@ pub(crate) fn field_text(field: &crate::Field, shown: &crate::Row) -> String {
             .map(ToString::to_string)
             .unwrap_or_default(),
         _ => crate::calculation::value_of(shown.cell(&field.id), field).to_string(),
+    }
+}
+
+fn failed(automation: &Automation, error: Error) -> Ran {
+    Ran {
+        automation: automation.id.clone(),
+        name: automation.setup.name.clone(),
+        notices: Vec::new(),
+        changed: Vec::new(),
+        outcome: Err(error),
     }
 }
 

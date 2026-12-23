@@ -461,3 +461,20 @@ pub fn texts(workspace: &mut Workspace, page: &PageId) -> Vec<Vec<String>> {
         })
         .collect()
 }
+
+pub fn give_ids(w: &mut Workspace, table: &BlockId, prefix: &str) -> FieldId {
+    let Created::Field(field) = created(w, id_field(table, prefix)) else {
+        panic!("a field")
+    };
+    field
+}
+
+pub fn id_field(table: &BlockId, prefix: &str) -> Mutation {
+    Mutation::AddIdField {
+        block: table.clone(),
+        place: Place::First,
+        name: "ID".into(),
+        prefix: prefix.into(),
+        numbers: None,
+    }
+}

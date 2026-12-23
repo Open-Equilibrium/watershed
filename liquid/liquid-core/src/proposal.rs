@@ -254,7 +254,8 @@ impl<S: Store> Workspace<S> {
                 &step.mutation
                 && let Some(assign) = setup.assigns()
             {
-                summary = format!("{summary}; it {}", self.assign_summary(assign)?);
+                let when = self.assign_condition(setup)?;
+                summary = format!("{summary}; it {}{when}", self.assign_summary(assign)?);
             }
             if let Mutation::CreatePageFrom { template, .. }
             | Mutation::InsertTemplate { template, .. } = &step.mutation

@@ -452,6 +452,16 @@ extension _AssignEditing on _AutomationEditorState {
     }
   }
 
+  Future<BridgeTestPlan?> _testPlan() async {
+    await _state.settled;
+    try {
+      return await _state.workspace.testPlan(automation: widget.automation);
+    } on Object catch (error) {
+      _state.report('Liquid did not test this Automation: $error');
+      return null;
+    }
+  }
+
   Future<void> _showMessage(VoidCallback save) async {
     save();
     final shown = await _testMessage();
@@ -460,15 +470,29 @@ extension _AssignEditing on _AutomationEditorState {
 
   Future<void> _test() async {
     final id = widget.automation;
-    final assign = _setup.steps.map((step) => step.assign).nonNulls.firstOrNull;
-    if (assign == null) return _state.testAutomation(id);
+    final steps = _setup.steps;
+    final at = steps.indexWhere((step) => step.assign != null);
+    final conditional = steps.any((step) => step.onlyIf.isNotEmpty);
+    final plan = conditional ? await _testPlan() : null;
+    if ((conditional && plan == null) || !mounted) return;
+    if (at < 0) {
+      if (plan != null && !await askTest(context, plan)) return;
+      return _state.testAutomation(id);
+    }
     final shown = await _testMessage();
     if (shown == null || !mounted) return;
     final test = await askAssignTest(
       context,
       shown,
-      assign,
-      others: _setup.steps.length > 1,
+      steps[at].assign!,
+      others: steps.length > 1,
+      plan: plan,
+      notStarted: switch (plan) {
+        BridgeTestPlan(failure: _?) => 'This run would stop.',
+        final plan? when plan.steps[at].skipped != null =>
+          'The step that starts it would be skipped.',
+        _ => null,
+      },
     );
     await switch (test) {
       .withAgent => _state.testAutomation(id),

@@ -10,6 +10,7 @@ mod app_tables;
 mod assign;
 mod attachment;
 mod automation;
+mod broken_reference;
 mod calculation;
 mod capability;
 mod capability_edit;
@@ -70,12 +71,14 @@ mod section;
 mod section_value;
 mod shown_id;
 mod skill_file;
+mod skipped_step;
 mod sort_key;
 mod source;
 mod source_file;
 mod source_repository;
 mod source_tab;
 mod start;
+mod step_condition;
 mod store;
 mod tab;
 mod template;
@@ -126,6 +129,7 @@ pub use automation::{
     Attention, Automation, AutomationSetup, CellInput, LastRun, MAX_AUTOMATION_TEXT,
     MAX_AUTOMATIONS, MAX_CONDITIONS, MAX_STEPS, Ran, Step, Trigger,
 };
+pub use broken_reference::{Broken, Part, Problem};
 pub use calculation::{
     Calculation, Line, LineSetup, LineStyle, MAX_DEPTH, MAX_LABEL, MAX_LINES, Used,
 };
@@ -205,6 +209,7 @@ pub use search::{
 };
 pub use section::{Paragraph, Run, SectionEdit, TextMark};
 pub use shown_id::{MAX_PREFIX, NumberedId};
+pub use skipped_step::{SkipReason, Skipped, SkippedStep, StepKind};
 pub use source::{SourceEntry, SourceKind, SourceUser};
 pub use source_file::{
     Column, FileEntry, MAX_SOURCE_FILE, Shown, SourceFile, SourceTable, list_source, read_source,
@@ -212,6 +217,7 @@ pub use source_file::{
 pub use source_repository::Repository;
 pub use source_tab::{SourceFilter, SourceList, SourceTab, SourceTabSetup};
 pub use start::{AssignedRow, Order, Start, StartState};
+pub use step_condition::{AutomationStep, PlannedStep, TestPlan};
 pub use store::{
     Commit, KeptKind, MAX_ARMED, MAX_KEPT_ROWS, MemoryStore, Store, Write, check_kept,
 };

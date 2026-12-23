@@ -457,6 +457,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<BridgeTestMessage> testMessage({required String automation});
 
+  Future<BridgeTestPlan> testPlan({required String automation});
+
   Future<BridgeRan> testWithoutAgent({required String automation});
 
   Future<List<BridgePending>> toReview();

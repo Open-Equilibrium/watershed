@@ -99,7 +99,7 @@ impl AutomationSetup {
             return Vec::new();
         };
         let mut cells = Vec::new();
-        for condition in &self.conditions {
+        for condition in self.filters() {
             if let Match::Is(cell)
             | Match::IsNot(cell)
             | Match::Above(cell)
@@ -112,7 +112,7 @@ impl AutomationSetup {
             }
         }
         for step in &self.steps {
-            match step {
+            match &step.act {
                 Step::Set { field, value } => cells.push((table, field, value)),
                 Step::Change { field, add, remove } => {
                     cells.extend([(table, field, add), (table, field, remove)]);
@@ -132,7 +132,7 @@ impl AutomationSetup {
 
     fn renamed(mut self, names: &Names) -> Result<Self, Error> {
         for step in &mut self.steps {
-            match step {
+            match &mut step.act {
                 Step::Assign(assign) => **assign = assign.without_place(),
                 Step::CreatePage { parent, .. } => {
                     if parent
@@ -153,7 +153,7 @@ impl AutomationSetup {
 
     fn moved(&mut self, from: &AreaId, to: &AreaId) {
         for step in &mut self.steps {
-            if let Step::CreatePage { area, .. } = step
+            if let Step::CreatePage { area, .. } = &mut step.act
                 && area == from
             {
                 *area = to.clone();

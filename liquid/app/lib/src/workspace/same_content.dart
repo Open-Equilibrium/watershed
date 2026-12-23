@@ -19,6 +19,7 @@ List<Object?>? _parts(Object? of) => switch (of) {
     of.remove,
     of.cells,
     of.assign,
+    of.onlyIf,
   ],
   BridgeAssign() => [(of.host, of.hostName, of.agent, of.task), of.thread],
   BridgeNewThread() => [

@@ -73,13 +73,19 @@ BridgeAutomationSetup _setup(
   String table, {
   BridgeAssign? assign,
   bool other = false,
+  List<BridgeFilter> onlyIf = const [],
 }) => BridgeAutomationSetup(
   name: 'Assign a ticket',
   trigger: BridgeTrigger(kind: .clicked, table: table, field: 'assign'),
   conditions: const [],
   steps: [
     if (assign != null)
-      BridgeStep(kind: .assign, cells: const [], assign: assign),
+      BridgeStep(
+        kind: .assign,
+        cells: const [],
+        assign: assign,
+        onlyIf: onlyIf,
+      ),
     if (other) const BridgeStep(kind: .notify, cells: [], message: 'Assigned'),
   ],
 );
@@ -92,6 +98,7 @@ Future<_Desk> _desk(
   BridgeAssign? assign,
   bool other = false,
   bool cameAlong = false,
+  List<BridgeFilter> onlyIf = const [],
 }) async {
   final host = FakeAgentHost()
     ..environment = desk
@@ -109,7 +116,7 @@ Future<_Desk> _desk(
   kit.fake.automations.add(
     BridgeWorkspaceAutomation(
       id: 'a1',
-      setup: _setup(table, assign: assign, other: other),
+      setup: _setup(table, assign: assign, other: other, onlyIf: onlyIf),
       on_: !cameAlong,
       owner: table,
       role: canEdit,
@@ -239,6 +246,38 @@ void main() {
     await tap(tester, find.text('Test'));
     await key(tester, .escape);
     expect(desk.fake.tested, ['a1']);
+  });
+
+  testWidgets('Test starts no agent whose step would be skipped', (
+    tester,
+  ) async {
+    final desk = await _desk(
+      tester,
+      assign: assignOf(),
+      other: true,
+      onlyIf: const [BridgeFilter(field: 'name', matches: .empty)],
+    );
+    desk.fake.testPlanValue = const BridgeTestPlan(
+      title: 'CSV export breaks',
+      steps: [
+        BridgePlannedStep(
+          what: 'assign to a new thread',
+          skipped: 'only if “Name” is empty',
+        ),
+        BridgePlannedStep(what: 'show a notification'),
+      ],
+    );
+    await _openEditor(tester);
+    await _choose(tester, 'assign permissions 0', 'Full access');
+    expect(desk.setup.steps.first.onlyIf.single.field, 'name');
+    await tap(tester, find.text('Test'));
+    expectOne(
+      find.text('Step 1, assign to a new thread: only if “Name” is empty'),
+    );
+    await tap(tester, find.text('Start agent'));
+    expect(desk.fake.tested, isEmpty);
+    await tap(tester, find.text('Test without agent'));
+    expect(desk.fake.testedWithoutAgent, ['a1']);
   });
 
   testWidgets('a row at work shows its thread’s state in place of its Assign '

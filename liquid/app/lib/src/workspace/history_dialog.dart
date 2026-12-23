@@ -16,6 +16,7 @@ import '../session/agents_state.dart' show HostAgent;
 import 'confirm_danger.dart';
 import 'lookup.dart';
 import 'page_icon.dart';
+import 'test_plan.dart' show skippedSteps;
 import 'workspace_state.dart';
 import '../format.dart';
 
@@ -429,6 +430,7 @@ class _HistoryDialogState() extends State<HistoryDialog> {
           by: [
             byLine(_state, entry, widget.agents),
             if (entry.quiet) 'started no Automation',
+            if (entry.skipped.isNotEmpty) skippedSteps(entry.skipped.length),
           ].join(' · '),
           review: _review(entry),
           onTap: () => _choose(entry),
@@ -503,6 +505,16 @@ class _HistoryDialogState() extends State<HistoryDialog> {
         (
           'Automations',
           'It started none. Only a person’s own change or click does.',
+        ),
+      if (entry.stopped case final reason?)
+        ('Stopped', 'Its steps changed nothing: $reason'),
+      if (entry.skipped.isNotEmpty)
+        (
+          'Skipped',
+          [
+            for (final skip in entry.skipped)
+              'Step ${skip.step}, ${skip.what}: ${skip.reason}',
+          ].join('\n'),
         ),
       if (_review(entry) case final review?) ('Review', review),
     ];

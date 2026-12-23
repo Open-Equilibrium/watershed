@@ -1,8 +1,8 @@
 use super::*;
 use liquid_core::{
     Access, Actor, AgentProfileId, Assign, Assignee, Automation, AutomationId, AutomationSetup,
-    Missing, ModelPick, NewThread, Origin, Permission, Request, RoleId, Sensitive, Step, Template,
-    ThreadPermissions,
+    AutomationStep, Filter, Match, Missing, ModelPick, NewThread, Origin, Permission, Request,
+    RoleId, Sensitive, Step, Template, ThreadPermissions,
 };
 
 struct Ready {
@@ -56,12 +56,17 @@ impl Ready {
         ready
     }
 
-    fn add(&mut self, name: &str, trigger: Trigger, steps: Vec<Step>) -> AutomationId {
+    fn add(
+        &mut self,
+        name: &str,
+        trigger: Trigger,
+        steps: Vec<impl Into<AutomationStep>>,
+    ) -> AutomationId {
         let setup = AutomationSetup {
             name: name.into(),
             trigger: Some(trigger),
             conditions: Vec::new(),
-            steps,
+            steps: steps.into_iter().map(Into::into).collect(),
         };
         let create = CreateAutomation {
             setup: Box::new(setup),
@@ -155,10 +160,20 @@ fn an_automation_that_uses_a_table_that_stays_stays_too() {
     let row = Cell::Links(vec![r.b.first_epic.clone()]);
     let link = Step::Set {
         field: r.b.epic.clone(),
-        value: row,
+        value: row.clone(),
     };
     let added = Trigger::RowAdded(r.b.tickets.clone());
-    r.add("Link the first epic", added, vec![link]);
+    r.add("Link the first epic", added.clone(), vec![link]);
+    let only_first = AutomationStep {
+        act: Step::Notify {
+            message: "Part of the first epic".into(),
+        },
+        only_if: vec![Filter {
+            field: r.b.epic.clone(),
+            matches: Match::AnyOf(row),
+        }],
+    };
+    r.add("Tell about the first epic", added, vec![only_first.clone()]);
     let without = copied(&[(&r.b.tickets, false), (&r.b.epics, false)], false);
     let template = r.b.save(without);
     assert_eq!(
@@ -168,7 +183,9 @@ fn an_automation_that_uses_a_table_that_stays_stays_too() {
     );
     let with = copied(&[(&r.b.tickets, false), (&r.b.epics, true)], false);
     let template = r.b.save(with);
-    assert_eq!(r.of(&template).len(), 3);
+    let brought = r.of(&template);
+    assert_eq!(brought.len(), 4);
+    assert_eq!(brought[3].setup.steps, [only_first]);
 }
 
 #[test]
@@ -199,10 +216,13 @@ fn an_automation_of_a_template_never_runs() {
     assert_eq!(r.b.w.rows(&epics, &all()).unwrap().count, rows);
 
     let mixed = AutomationSetup {
-        steps: vec![Step::AddRow {
-            table: r.b.epics.clone(),
-            cells: Vec::new(),
-        }],
+        steps: vec![
+            Step::AddRow {
+                table: r.b.epics.clone(),
+                cells: Vec::new(),
+            }
+            .into(),
+        ],
         ..own[1].setup.clone()
     };
     let mixed = SetAutomation {
@@ -239,7 +259,7 @@ fn an_agent_step_forgets_where_and_as_whom_it_ran_and_asks_again() {
     assert!(matches!(refused, Error::Refused(_)), "{refused:?}");
 
     let mut setup = assigns.setup.clone();
-    let Step::Assign(step) = &mut setup.steps[0] else {
+    let Step::Assign(step) = &mut setup.steps[0].act else {
         panic!("an agent step")
     };
     step.host = "desk".into();
@@ -367,7 +387,8 @@ fn a_page_step_makes_its_pages_where_the_new_page_is() {
             parent: guide.map(|entry| entry.id),
             title: Some(r.b.title.clone()),
             row: false,
-        }]
+        }
+        .into()]
     );
 }
 
