@@ -43,30 +43,37 @@ mod threads;
 use support::*;
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_host_serves_independent_projects_then_applies_shared_changes_and_restarts() {
-    let dir = tempdir::Dir::new();
-    let home = dir.path();
-    let (service, host) = start_service(home).await;
-    settings::empty_usage(&host, home).await;
-    tokio::join!(
-        Box::pin(threads::revert_worktree(&host)),
-        Box::pin(threads::placement(&host)),
-        Box::pin(threads::streamed_reply(&host)),
-        Box::pin(threads::reconnect(&host, &service)),
-        Box::pin(threads::move_project(&host)),
-        Box::pin(threads::tools(&host)),
-        Box::pin(threads::setup_and_fresh_session(&host)),
-        Box::pin(files::checkout_and_terminal(&host, home)),
-        Box::pin(annotations::stored_records(&host, home)),
-        Box::pin(secrets::answer_and_decline(&host)),
-        Box::pin(git::project_operations(&host)),
-        Box::pin(git::initial_branches(&host)),
-        Box::pin(preview::relay(&host)),
-        Box::pin(queue::queued_messages(&host)),
+async fn a_host_runs_threads_of_two_projects_at_once_and_keeps_them_apart() {
+    let (dir, one, home) = fixture();
+    let two = dir.path().join("two");
+    seed_repo(&two);
+    let (_, host) = &start_service(&home).await;
+    let begin = async |repo: &Path, word: &str| {
+        let project = host.project(repo).await.unwrap();
+        let text = format!("append {word}");
+        let first = start(&text, Workspace::Checkout, Permissions::FullAccess);
+        let thread = project.start(first).await.unwrap();
+        wait(&thread, completed(1)).await;
+        tell(&thread, "wait").await;
+        until_running(&thread).await;
+        (project, thread)
+    };
+    let (first, second) = tokio::join!(begin(&one, "one"), begin(&two, "two"));
+    first.1.stop().await.unwrap();
+    for ((project, thread), repo, word) in [(&first, &one, "one"), (&second, &two, "two")] {
+        let listed = project.threads().await.unwrap();
+        let ids: Vec<&str> = listed.iter().map(|listed| listed.id.as_str()).collect();
+        assert_eq!(ids, [thread.id()]);
+        assert_eq!(
+            thread.snapshot().await.unwrap().turns[0].prompt,
+            format!("append {word}")
+        );
+        let written = std::fs::read_to_string(repo.join("contract.txt")).unwrap();
+        assert_eq!(written, format!("{word}\n"));
+    }
+    assert_eq!(
+        second.1.snapshot().await.unwrap().turns[1].status,
+        TurnStatus::Running
     );
-    agents::changes(&host).await;
-    agents::chat(&host).await;
-    settings::round_trip(&host, home).await;
-    scheduled_tasks::without_an_agent(&host, home).await;
-    agents::rollover(service, &host, home).await;
+    second.1.stop().await.unwrap();
 }

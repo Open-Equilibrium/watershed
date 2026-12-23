@@ -1,8 +1,10 @@
 use super::*;
 use meta_harness_core::{AttachmentKind, Outgoing, QueuedSource};
 
-pub(super) async fn queued_messages(host: &remote::Host) {
-    let (_dir, repo, _) = fixture();
+#[tokio::test(flavor = "multi_thread")]
+async fn queued_messages_show_their_files_and_can_be_reordered() {
+    let (_dir, repo, home) = fixture();
+    let (_, host) = &start_service(&home).await;
     let project = host.project(&repo).await.unwrap();
     let waiting = start("wait", Workspace::Checkout, Permissions::FullAccess);
     let thread = project.start(waiting).await.unwrap();

@@ -27,8 +27,10 @@ fn field(name: &str, label: &str, placeholder: Option<&str>, secret: bool) -> Se
     }
 }
 
-pub(super) async fn answer_and_decline(host: &remote::Host) {
-    let (_dir, repo, _) = fixture();
+#[tokio::test(flavor = "multi_thread")]
+async fn a_secret_an_agent_asks_for_is_answered_or_declined() {
+    let (_dir, repo, home) = fixture();
+    let (_, host) = &start_service(&home).await;
     let project = host.project(&repo).await.unwrap();
     let thread = project
         .start(start("secret", worktree(), Permissions::FullAccess))

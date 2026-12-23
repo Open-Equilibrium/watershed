@@ -4,8 +4,10 @@ use meta_harness_core::{
     SetupPhase, SetupStageKind, SetupStatus, StepStatus, TaskStep, ThreadEvent, Undoable,
 };
 
-pub(super) async fn streamed_reply(host: &remote::Host) {
-    let (_dir, repo, _) = fixture();
+#[tokio::test(flavor = "multi_thread")]
+async fn a_reply_arrives_in_pieces_and_whole_at_its_end() {
+    let (_dir, repo, home) = fixture();
+    let (_, host) = &start_service(&home).await;
     let project = host.project(&repo).await.unwrap();
     let first = start("hello", Workspace::Checkout, Permissions::FullAccess);
     let thread = project.start(first).await.unwrap();
@@ -42,8 +44,10 @@ pub(super) async fn streamed_reply(host: &remote::Host) {
     assert!(changes < pieces.len(), "{changes} changes, {pieces:?}");
 }
 
-pub(super) async fn revert_worktree(host: &remote::Host) {
-    let (_dir, repo, _) = fixture();
+#[tokio::test(flavor = "multi_thread")]
+async fn reverting_a_turn_restores_its_files_and_deleting_a_thread_removes_its_worktree() {
+    let (_dir, repo, home) = fixture();
+    let (_, host) = &start_service(&home).await;
     let project = host.project(&repo).await.unwrap();
     let thread = project
         .start(start("append first", worktree(), Permissions::FullAccess))
@@ -142,8 +146,10 @@ pub(super) async fn revert_worktree(host: &remote::Host) {
     );
 }
 
-pub(super) async fn setup_and_fresh_session(host: &remote::Host) {
-    let (_dir, repo, _) = fixture();
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failed_setup_still_starts_the_turn_and_a_message_can_begin_a_fresh_session() {
+    let (_dir, repo, home) = fixture();
+    let (_, host) = &start_service(&home).await;
     let project = host.project(&repo).await.unwrap();
     let scripts = Some(vec![ProjectScriptConfig {
         name: "Install".into(),
@@ -235,8 +241,10 @@ pub(super) async fn setup_and_fresh_session(host: &remote::Host) {
     );
 }
 
-pub(super) async fn placement(host: &remote::Host) {
-    let (_dir, repo, _) = fixture();
+#[tokio::test(flavor = "multi_thread")]
+async fn a_thread_keeps_its_place_links_and_read_mark_through_every_change() {
+    let (_dir, repo, home) = fixture();
+    let (_, host) = &start_service(&home).await;
     let project = host.project(&repo).await.unwrap();
     let thread = issue_thread(&project).await;
     let id = thread.id().to_owned();
@@ -404,8 +412,10 @@ pub(super) async fn placement(host: &remote::Host) {
     assert!(Path::new(&moved.root).ends_with("t3/scratch"), "{moved:?}");
 }
 
-pub(super) async fn move_project(host: &remote::Host) {
-    let (dir, repo, _) = fixture();
+#[tokio::test(flavor = "multi_thread")]
+async fn a_thread_moves_to_another_project_and_works_in_its_folder() {
+    let (dir, repo, home) = fixture();
+    let (_, host) = &start_service(&home).await;
     let other = dir.path().join("other");
     seed_repo(&other);
     let other = other.canonicalize().unwrap();
@@ -514,8 +524,11 @@ pub(super) fn servers(switches: &[(&str, bool)]) -> ToolChanges {
     }
 }
 
-pub(super) async fn tools(host: &remote::Host) {
+#[tokio::test(flavor = "multi_thread")]
+async fn a_thread_has_its_tools_in_every_workspace_and_changes_them_between_turns() {
     let dir = tempdir::Dir::new();
+    let home = dir.path().join("t3");
+    let (_, host) = &start_service(&home).await;
     let (origin, url) = shared_remote(dir.path());
     let repo = clone_project(dir.path(), &origin, &url, "repo");
     std::fs::write(repo.join("AGENTS.md"), "Be brief.\n").unwrap();
@@ -625,8 +638,10 @@ fn said(events: &[ThreadEvent], text: &str) -> bool {
     })
 }
 
-pub(super) async fn reconnect(host: &remote::Host, service: &Service) {
-    let (_dir, repo, _) = fixture();
+#[tokio::test(flavor = "multi_thread")]
+async fn a_client_that_lost_its_connection_gets_only_what_it_missed() {
+    let (_dir, repo, home) = fixture();
+    let (service, host) = &start_service(&home).await;
     let way = Way::to(&service.url).await;
     let away = remote::Host::connect_to(&way.url, &service.token, "traveller")
         .await
