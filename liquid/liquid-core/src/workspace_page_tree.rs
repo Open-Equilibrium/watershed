@@ -4,6 +4,8 @@ use crate::connection;
 use crate::liquid_template::FROM_LIQUID;
 use crate::model::{self, PAGES, TITLE, VIEWS};
 use crate::store::Store;
+use crate::template::Copied;
+use crate::template_read::Threads;
 use crate::workspace::{Workspace, Written};
 use crate::workspace_index::removed;
 use crate::{
@@ -108,13 +110,24 @@ impl<S: Store> Workspace<S> {
             Some(parent) => self.template_of(parent)?,
             None => None,
         };
-        let stays = match &from {
-            Some(from) if from == page => parent.is_none(),
-            Some(from) => to.as_ref() == Some(from),
-            None => true,
-        };
-        if !stays {
-            return Err(Error::NotAllowed);
+        if from.as_ref() == Some(page) {
+            if parent.is_some() {
+                return Err(Error::NotAllowed);
+            }
+        } else if from.is_some() && from != to {
+            let below = Copied {
+                pages: true,
+                ..Copied::default()
+            };
+            let parts = self.read_definition(page, &below, Threads::Kept, PageId::new()?)?;
+            if self
+                .all_stay_in_template(&parts.outside, to.as_ref())
+                .is_err()
+            {
+                return Err(Error::Refused(
+                    "this Page or one below it uses a Table of its template".into(),
+                ));
+            }
         }
         let doc = self.doc(&Document::Area(area.clone()))?;
         let map = model::top(doc, PAGES)?;

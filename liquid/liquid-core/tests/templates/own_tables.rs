@@ -62,15 +62,12 @@ fn the_tables_of_a_template_cannot_leave_it() {
         ChartValue::Count,
     );
     assert_eq!(apply(&mut b.w, draw).unwrap_err(), Error::NotAllowed);
-    let guide = b.children(&template).remove(0).0;
-    for (page, parent) in [(guide, None), (template.clone(), Some(notes.clone()))] {
-        let to = MovePage {
-            page,
-            parent,
-            place: Place::Last,
-        };
-        assert_eq!(apply(&mut b.w, to).unwrap_err(), Error::NotAllowed);
-    }
+    let to = MovePage {
+        page: template.clone(),
+        parent: Some(notes.clone()),
+        place: Place::Last,
+    };
+    assert_eq!(apply(&mut b.w, to).unwrap_err(), Error::NotAllowed);
 }
 
 #[test]

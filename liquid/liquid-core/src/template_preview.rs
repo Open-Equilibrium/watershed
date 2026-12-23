@@ -1,7 +1,9 @@
+use std::collections::BTreeSet;
+
 use crate::database::{self, Index};
 use crate::order::Order;
 use crate::store::Store;
-use crate::template::{Copied, Definition};
+use crate::template::{Copied, CopiedPart, Definition};
 use crate::workspace::Workspace;
 use crate::{
     BlockId, BlockKind, Cell, ChartValue, Database, Document, Error, FieldId, FieldKind, Layout,
@@ -50,6 +52,7 @@ pub struct TemplateChoice {
     pub app: bool,
     pub rows: usize,
     pub own: bool,
+    pub always: bool,
     pub elsewhere: usize,
     pub under: Option<BlockId>,
 }
@@ -191,7 +194,8 @@ impl<S: Store> Workspace<S> {
 
     pub fn template_choices(&mut self, page: &PageId) -> Result<TemplateChoices, Error> {
         let area = self.area_of(page)?;
-        let in_template = self.template_of(page)?.is_some();
+        let template = self.template_of(page)?;
+        let change = template.as_ref() == Some(page);
         let pages = self.branch(&area, page)?;
         let doc = self.doc(&Document::Area(area))?;
         let titles = pages[1..]
@@ -209,21 +213,37 @@ impl<S: Store> Workspace<S> {
                 }
             }
         }
-        let tables: Vec<BlockId> = shown.iter().map(|(table, ..)| table.clone()).collect();
-        let mut parts: Vec<TemplateChoice> = Vec::new();
+        let mut always = Copied {
+            pages: true,
+            ..Copied::default()
+        };
+        if template.is_some() && !change {
+            always = self.with_template_parts(page, &always)?;
+        }
+        let ids = |parts: Vec<CopiedPart>| parts.into_iter().map(|part| part.part);
+        let mut found = Found {
+            pages,
+            shown: shown.iter().map(|(block, ..)| block.clone()).collect(),
+            always: ids(always.apps).chain(ids(always.tables)).collect(),
+            parts: Vec::new(),
+        };
         for (block, title, app) in &shown {
             if *app {
-                let choice = self.app_choice(block, title, &pages)?;
-                if !in_template || !choice.own {
-                    parts.push(choice);
+                let choice = self.app_choice(block, title, &found)?;
+                if !change || !choice.own {
+                    found.parts.push(choice);
                 }
             } else {
-                self.table_choice(block, None, &pages, &tables, &mut parts)?;
+                self.table_choice(block, None, &mut found)?;
             }
         }
+        for table in found.always.clone() {
+            self.table_choice(&table, None, &mut found)?;
+        }
+        self.share_linked(&mut found)?;
         Ok(TemplateChoices {
             pages: titles,
-            parts,
+            parts: found.parts,
         })
     }
 
@@ -231,26 +251,24 @@ impl<S: Store> Workspace<S> {
         &mut self,
         app: &BlockId,
         title: &str,
-        pages: &[PageId],
+        found: &Found,
     ) -> Result<TemplateChoice, Error> {
-        let mut elsewhere: Vec<PageId> = Vec::new();
-        for (_, page) in self.app_views(app)? {
-            if !pages.contains(&page) && !elsewhere.contains(&page) {
-                elsewhere.push(page);
-            }
-        }
+        let shown = self.app_views(app)?.into_iter().map(|(_, page)| page);
+        let elsewhere = found.elsewhere(shown);
         let mut rows = 0;
         for (table, _) in self.owned_tables(app)? {
             rows += self.database_index(&table)?.1.rows.len();
         }
+        let always = found.always.contains(app);
         Ok(TemplateChoice {
             part: app.clone(),
             name: title.to_owned(),
             icon: String::new(),
             app: true,
             rows,
-            own: elsewhere.is_empty(),
-            elsewhere: elsewhere.len(),
+            own: always || elsewhere == 0,
+            always,
+            elsewhere,
             under: None,
         })
     }
@@ -258,60 +276,89 @@ impl<S: Store> Workspace<S> {
     fn table_choice(
         &mut self,
         table: &BlockId,
-        under: Option<&TemplateChoice>,
-        pages: &[PageId],
-        shown: &[BlockId],
-        parts: &mut Vec<TemplateChoice>,
+        under: Option<&BlockId>,
+        found: &mut Found,
     ) -> Result<(), Error> {
         let doc = self.doc(&Document::Workspace)?;
         let Some(entry) = model::entry(doc, model::TABLES, table.as_str()) else {
             return Ok(());
         };
+        let always = found.always.contains(table);
         if entry.get(crate::app::OWNING_APP).is_some()
-            || entry.get(model::TEMPLATE).is_some()
-            || parts.iter().any(|part| part.part == *table)
+            || (entry.get(model::TEMPLATE).is_some() && !always)
+            || found.parts.iter().any(|part| part.part == *table)
         {
             return Ok(());
         }
-        let linked_by = link_index::linkers(doc, table);
-        let mut elsewhere: Vec<PageId> = Vec::new();
-        for (page, _) in self.table_views(table)? {
-            if !pages.contains(&page) && !elsewhere.contains(&page) {
-                elsewhere.push(page);
-            }
-        }
-        let known = |id: &BlockId| id == table || parts.iter().any(|part| part.part == *id);
-        let own = elsewhere.is_empty()
-            && under.is_none_or(|under| under.own && linked_by.iter().all(known));
-        let choice = TemplateChoice {
+        let shown = self.table_views(table)?.into_iter().map(|(page, _)| page);
+        let elsewhere = found.elsewhere(shown);
+        found.parts.push(TemplateChoice {
             part: table.clone(),
             name: entry.get(model::NAME).unwrap_or_default().to_owned(),
             icon: entry.get(model::ICON).unwrap_or_default().to_owned(),
             app: false,
             rows: self.database_index(table)?.1.rows.len(),
-            own,
-            elsewhere: elsewhere.len(),
-            under: under.map(|under| under.part.clone()),
-        };
-        parts.push(choice.clone());
-        let links = database::link_targets(self.table_doc(table)?, table)?;
-        for link in links.iter().filter(|link| !shown.contains(link)) {
-            self.table_choice(link, Some(&choice), pages, shown, parts)?;
+            own: always || elsewhere == 0,
+            always,
+            elsewhere,
+            under: under.cloned(),
+        });
+        for link in database::link_targets(self.table_doc(table)?, table)? {
+            if !found.shown.contains(&link) {
+                self.table_choice(&link, Some(table), found)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn share_linked(&mut self, found: &mut Found) -> Result<(), Error> {
+        let doc = self.doc(&Document::Workspace)?;
+        while let Some(at) = found.parts.iter().position(|part| {
+            let linked = part.own && !part.always && part.under.is_some();
+            linked
+                && !link_index::linkers(doc, &part.part)
+                    .iter()
+                    .all(|linker| found.parts.iter().any(|by| by.own && by.part == *linker))
+        }) {
+            found.parts[at].own = false;
         }
         Ok(())
     }
 
     pub fn template_automations(
         &mut self,
+        page: &PageId,
         with: &Copied,
     ) -> Result<Vec<(String, Option<Stays>)>, Error> {
-        let copied = self.copied_tables(with)?;
+        let mut all = Copied::default();
+        if self.template_of(page)?.as_ref() == Some(page) {
+            all = self.brought(page)?;
+        }
+        all.add(with);
+        let chosen = self.chosen(page, &all)?;
+        let new = self.copied_tables(with)?;
         let mut listed = Vec::new();
-        for automation in self.automations_on(&copied)? {
-            let stays = self.stays(&automation.setup, &copied)?;
-            listed.push((automation.setup.name, stays));
+        for (automation, stays) in self.automations_copied(&chosen)? {
+            let uses = |(table, _): &_| automation.setup.tables().any(|used| used == table);
+            if stays.is_some() || new.iter().any(uses) {
+                listed.push((automation.setup.name, stays));
+            }
         }
         Ok(listed)
+    }
+}
+
+struct Found {
+    pages: Vec<PageId>,
+    shown: Vec<BlockId>,
+    always: Vec<BlockId>,
+    parts: Vec<TemplateChoice>,
+}
+
+impl Found {
+    fn elsewhere(&self, shown: impl Iterator<Item = PageId>) -> usize {
+        let elsewhere: BTreeSet<PageId> = shown.filter(|page| !self.pages.contains(page)).collect();
+        elsewhere.len()
     }
 }
 

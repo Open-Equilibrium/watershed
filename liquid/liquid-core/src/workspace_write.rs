@@ -269,7 +269,8 @@ impl<S: Store> Workspace<S> {
             ),
             Mutation::SetChart { page, block, setup } => {
                 if let Some(ChartSource::Table(table)) = &setup.source {
-                    self.stays_in_template(table, page)?;
+                    let template = self.template_of(page)?;
+                    self.stays_in_template(table, template.as_ref())?;
                 }
                 let linked = chart::set(self, page, block, setup)?;
                 let mut written = block_changed(page, block, None);
@@ -333,6 +334,8 @@ impl<S: Store> Workspace<S> {
                 line,
                 setup,
             } => {
+                let template = self.template_of(page)?;
+                self.formula_stays_in_template(&setup.formula, template.as_ref())?;
                 let doc = self.page_doc(page)?;
                 calculation::set_line(doc, block, line, setup)?;
                 let touched = chart::readers(
@@ -425,6 +428,8 @@ impl<S: Store> Workspace<S> {
                 field,
                 formula,
             } => {
+                let template = self.table_template(block)?;
+                self.formula_stays_in_template(formula, template.as_ref())?;
                 database::set_formula(self.table_doc(block)?, block, field, formula)?;
                 let touched = chart::readers(
                     self,

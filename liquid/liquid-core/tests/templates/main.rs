@@ -7,6 +7,8 @@ mod choices;
 mod common;
 mod copies;
 mod from_liquid;
+mod later;
+mod leaving;
 mod own_tables;
 
 use common::*;
@@ -52,7 +54,11 @@ fn copied(tables: &[(&BlockId, bool)], pages: bool) -> Copied {
 
 impl Board {
     fn new() -> Self {
-        let (mut w, area, page) = private_page("Ticket board");
+        let (w, area, page) = private_page("Ticket board");
+        Self::on(w, area, page)
+    }
+
+    fn on(mut w: Workspace, area: AreaId, page: PageId) -> Self {
         let guide = page_of(created(
             &mut w,
             CreatePage {

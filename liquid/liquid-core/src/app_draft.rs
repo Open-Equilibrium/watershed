@@ -16,7 +16,7 @@ use crate::{ActionId, Actor, BlockId, Created, Document, Error, Mutation, PageId
 
 pub use liquid_channel::MAX_SUMMARY_BYTES;
 
-const DRAFT: &str = "draft";
+pub(crate) const DRAFT: &str = "draft";
 const CHECK: &str = "check";
 const AUTHOR: &str = "author";
 const THREAD: &str = "thread";
@@ -352,10 +352,10 @@ impl<S: Store> Workspace<S> {
         alias: &str,
         table: &BlockId,
     ) -> Result<Written, Error> {
-        self.end_checks(block);
         self.app_on(page, block)?;
         self.table_doc(table)?;
-        self.stays_in_template(table, page)?;
+        let template = self.app_template(block)?;
+        self.stays_in_template(table, template.as_ref())?;
         let (entry, files) = {
             let doc = self.app_doc(block)?;
             let draft = draft_of(doc, &ROOT)?;
@@ -363,6 +363,7 @@ impl<S: Store> Workspace<S> {
         };
         let declaration = self.open_app(&entry, files)?;
         declaration.require_connection(alias)?;
+        self.end_checks(block);
         let doc = self.app_doc(block)?;
         let draft = model::child(doc, &ROOT, DRAFT).ok_or(Error::NotFound)?;
         let map = draft_connections(doc, &draft)?;

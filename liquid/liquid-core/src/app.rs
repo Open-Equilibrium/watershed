@@ -661,6 +661,10 @@ impl<S: Store> Workspace<S> {
         app: &BlockId,
         title: &str,
     ) -> Result<Written, Error> {
+        let template = self.template_of(page)?;
+        for table in self.app_uses(app)? {
+            self.stays_in_template(&table, template.as_ref())?;
+        }
         let view = ViewId::new()?;
         let doc = self.app_doc(app)?;
         model::insert(doc, VIEWS, view.as_str(), &[(PAGE, page.as_str())])?;
@@ -679,8 +683,9 @@ impl<S: Store> Workspace<S> {
         table: &BlockId,
     ) -> Result<Written, Error> {
         self.table_doc(table)?;
-        self.stays_in_template(table, page)?;
         let app = self.app(page, block)?;
+        let template = self.app_template(block)?;
+        self.stays_in_template(table, template.as_ref())?;
         self.hosting(block, &app, |_, hosted| {
             hosted.declaration.require_connection(alias)
         })?;

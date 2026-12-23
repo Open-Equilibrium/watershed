@@ -1,10 +1,10 @@
 use std::cell::RefCell;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use automerge::AutoCommit;
 use serde::{Deserialize, Serialize};
 
-use crate::{AreaId, AutomationSetup, BlockId, Error, PageId, RoleId};
+use crate::{AreaId, AutomationSetup, BlockId, Error, PageId, RoleId, RowId};
 
 const ID: usize = 32;
 
@@ -22,6 +22,42 @@ pub struct CopiedPart {
     pub rows: bool,
 }
 
+impl Copied {
+    pub(crate) fn add(&mut self, more: &Self) {
+        self.pages |= more.pages;
+        self.tables.extend(more.tables.iter().cloned());
+        self.apps.extend(more.apps.iter().cloned());
+    }
+}
+
+#[derive(Clone)]
+pub(crate) enum Kept {
+    All,
+    None,
+    Rows(HashSet<RowId>),
+}
+
+impl Kept {
+    pub(crate) fn keeps(&self, row: &RowId) -> bool {
+        match self {
+            Self::All => true,
+            Self::None => false,
+            Self::Rows(rows) => rows.contains(row),
+        }
+    }
+
+    pub(crate) fn of<'a>(kept: &'a [(BlockId, Self)], table: &BlockId) -> Option<&'a Self> {
+        let found = kept.iter().find(|(known, _)| known == table);
+        found.map(|(_, kept)| kept)
+    }
+}
+
+pub(crate) struct Renamed {
+    pub(crate) origin: String,
+    pub(crate) old: String,
+    pub(crate) new: String,
+}
+
 pub(crate) struct Definition {
     pub(crate) area: AreaId,
     pub(crate) pages: Vec<PagePart>,
@@ -29,6 +65,7 @@ pub(crate) struct Definition {
     pub(crate) apps: Vec<AppPart>,
     pub(crate) automations: Vec<AutomationPart>,
     pub(crate) outside: BTreeSet<String>,
+    pub(crate) renamed: Vec<Renamed>,
 }
 
 pub(crate) struct PagePart {
@@ -108,6 +145,19 @@ impl Names {
         }
         out.push_str(&text[kept..]);
         out
+    }
+
+    pub(crate) fn with_origins(&self, held: &BTreeMap<String, String>) -> Self {
+        let mut fresh = self.fresh.clone();
+        for (origin, copy) in held {
+            if let Some(id) = self.fresh.get(copy) {
+                fresh.entry(origin.clone()).or_insert_with(|| id.clone());
+            }
+        }
+        Self {
+            fresh,
+            outside: RefCell::default(),
+        }
     }
 
     pub(crate) fn outside(self) -> BTreeSet<String> {

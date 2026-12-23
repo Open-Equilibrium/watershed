@@ -8,13 +8,12 @@ use crate::model::{
 use crate::store::Store;
 use crate::template::{Names, TablePart};
 use crate::workspace::{Workspace, Written};
-use crate::workspace_index::{removed, row_key};
+use crate::workspace_index::removed;
 use crate::workspace_page::fresh_view;
 use crate::{
     Actor, Applied, AreaId, BlockId, BlockKind, Cell, Changed, ChartSource, Created, Document,
-    Error, FieldId, FieldKind, Formula, Found, Layout, Media, Mutation, Origin, PageId, Place,
-    Request, RowId, TabSetup, Target, ViewId, calculation, chart, connection, database, link_index,
-    tab,
+    Error, FieldId, FieldKind, Formula, Layout, Media, Mutation, Origin, PageId, Place, Request,
+    RowId, TabSetup, Target, ViewId, calculation, chart, connection, database, link_index, tab,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -175,7 +174,7 @@ impl<S: Store> Workspace<S> {
         tabs: &[TabSetup],
         id: Option<&ViewId>,
     ) -> Result<Written, Error> {
-        let part = self.read_table(source, name)?;
+        let (part, outside) = self.read_table(source, name)?;
         let doc = self.table_doc(source)?;
         let tabs: Vec<TabSetup> = tabs
             .iter()
@@ -186,6 +185,7 @@ impl<S: Store> Workspace<S> {
         }
         let area = self.area_of(page)?;
         let template = self.template_of(page)?;
+        self.all_stay_in_template(&outside, template.as_ref())?;
         let (table, written) = self.write_new_table(&area, part, template.as_ref())?;
         self.show_new_table(written, page, after, &table, name, &tabs, id)
     }
@@ -224,7 +224,7 @@ impl<S: Store> Workspace<S> {
         for (table, name) in blocks {
             let mut doc = model::document(&self.device);
             model::create_maps(&mut doc, &[BLOCKS, VIEWS])?;
-            let kept = database::Rows::Without(&[]);
+            let kept = Some(&[][..]);
             let same = Names::default();
             database::copy(self.page_doc(page)?, &table, &mut doc, &table, kept, &same)?;
             for (view, _, _) in legacy.iter().filter(|(_, block, _)| *block == table) {
@@ -356,17 +356,16 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn write_delete_table(&mut self, table: &BlockId) -> Result<Written, Error> {
         let shown = self.table_views(table)?;
         let database = self.database(table)?.ok_or(Error::NotFound)?;
-        let rows = self.table_index(table)?.1.row_ids();
+        let rows = self.row_keys(table)?;
         let workspace = self.doc(&Document::Workspace)?;
         let entry = model::live(workspace, TABLES, table.as_str()).ok_or(Error::NotFound)?;
         model::mark_deleted(workspace, &entry)?;
         link_index::relink(workspace, table, &[])?;
         let mut written = Written::new(Document::Workspace, Changed::Tables);
         written.changed.push(Changed::Table(table.clone()));
-        written.index.extend(
-            rows.iter()
-                .map(|row| removed(Found::Row, &row_key(table, row))),
-        );
+        written
+            .index
+            .extend(rows.iter().map(|(found, key)| removed(*found, key)));
         self.table_deleted(table, &database, &mut written)?;
         self.grants_left(&[Target::Table(table.clone())], &mut written)?;
         let (touched, changed) =
@@ -489,10 +488,8 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Written, Error> {
         if let Some(target) = table {
             self.table_doc(target)?;
-            let template = self.table_template(target)?;
-            if template.is_some() && template != self.table_template(block)? {
-                return Err(Error::NotAllowed);
-            }
+            let template = self.table_template(block)?;
+            self.stays_in_template(target, template.as_ref())?;
         }
         database::set_link(self.table_doc(block)?, block, field, table)?;
         self.relink_table(block)?;

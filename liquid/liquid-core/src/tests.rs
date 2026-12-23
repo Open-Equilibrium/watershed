@@ -1348,7 +1348,7 @@ fn a_database_block_from_before_tables_opens_as_a_table_view_with_its_rows() {
     let old = BlockId::stored("old-trips");
     let mut names = crate::template::Names::default();
     names.set(table.as_str(), old.as_str());
-    let kept = crate::database::Rows::Without(&[]);
+    let kept = Some(&[][..]);
     crate::database::copy(&table_doc, &table, &mut doc, &old, kept, &names).unwrap();
     let entry = model::live(&doc, BLOCKS, old.as_str()).unwrap();
     doc.put(&entry, NAME, "Trips").unwrap();
@@ -1436,7 +1436,7 @@ fn copy_database(
         &automerge::ActorId::random(),
     )
     .unwrap();
-    let kept = crate::database::Rows::Without(&[]);
+    let kept = Some(&[][..]);
     let same = crate::template::Names::default();
     crate::database::copy(&table_doc, table, page, table, kept, &same).unwrap();
     let entry = model::live(page, BLOCKS, table.as_str()).unwrap();

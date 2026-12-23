@@ -217,6 +217,7 @@ impl TemplateFile {
             apps: Vec::new(),
             automations,
             outside: Default::default(),
+            renamed: Vec::new(),
         })
     }
 

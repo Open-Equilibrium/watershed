@@ -5,13 +5,14 @@ use crate::automation::{AUTOMATIONS, CAME_WITH, MAX_AUTOMATIONS, ON, ROLE, SETUP
 use crate::liquid_template::Shipped;
 use crate::model;
 use crate::store::Store;
-use crate::template::{AutomationPart, Copied, Names};
+use crate::template::{AutomationPart, Copied, Kept, Names};
 use crate::template_file::TemplateFile;
+use crate::template_read::Chosen;
 use crate::workspace::{Workspace, Written};
 use crate::{
-    AreaId, Assign, Assignee, AutomationId, AutomationSetup, BlockId, Cell, CellInput, Changed,
-    Document, Error, FieldId, Match, ModelPick, Mutation, NamedAgent, NewThread, PageId, Place,
-    Step, Template, ThreadPermissions,
+    AreaId, Assign, Assignee, Automation, AutomationId, AutomationSetup, BlockId, Cell, CellInput,
+    Changed, Document, Error, FieldId, Match, ModelPick, Mutation, NamedAgent, NewThread, PageId,
+    Place, Step, Template, ThreadPermissions,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -150,6 +151,15 @@ impl AutomationSetup {
     }
 }
 
+impl Automation {
+    pub(crate) fn part(self, names: &Names) -> Result<AutomationPart, Error> {
+        Ok(AutomationPart {
+            setup: self.setup.renamed(names)?,
+            role: Template::kept(&self.role),
+        })
+    }
+}
+
 pub(crate) fn insert(
     doc: &mut AutoCommit,
     setup: &AutomationSetup,
@@ -172,57 +182,49 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn stays(
         &mut self,
         setup: &AutomationSetup,
-        copied: &[(BlockId, bool)],
+        copied: &[(BlockId, Kept)],
     ) -> Result<Option<Stays>, Error> {
-        let of = |table: &BlockId| copied.iter().find(|(known, _)| known == table);
         for table in setup.tables() {
-            if of(table).is_none() {
+            if Kept::of(copied, table).is_none() {
                 let name = self.table_name(table)?.unwrap_or_default();
                 return Ok(Some(Stays::TableStays(name)));
             }
         }
         for (table, field, cell) in setup.cells() {
-            if !matches!(cell, Cell::Links(rows) if !rows.is_empty()) {
-                continue;
-            }
+            let Cell::Links(rows) = cell else { continue };
             let database = self.database(table)?.ok_or(Error::NotFound)?;
             let known = database.fields.into_iter().find(|known| known.id == *field);
-            if let Some((target, false)) = known.and_then(|known| known.link).as_ref().and_then(of)
+            let Some(target) = known.and_then(|known| known.link) else {
+                continue;
+            };
+            if Kept::of(copied, &target).is_some_and(|kept| !rows.iter().all(|row| kept.keeps(row)))
             {
-                let name = self.table_name(target)?.unwrap_or_default();
+                let name = self.table_name(&target)?.unwrap_or_default();
                 return Ok(Some(Stays::RowsStay(name)));
             }
         }
         Ok(None)
     }
 
-    pub(crate) fn automations_on(
+    pub(crate) fn automations_copied(
         &mut self,
-        tables: &[(BlockId, bool)],
-    ) -> Result<Vec<crate::Automation>, Error> {
-        let mut found = read(self.doc(&Document::Workspace)?);
-        found.retain(|automation| {
-            let trigger = automation.setup.trigger.as_ref();
-            trigger.is_some_and(|on| tables.iter().any(|(table, _)| table == on.table()))
-        });
-        Ok(found)
-    }
-
-    pub(crate) fn automation_parts(
-        &mut self,
-        copied: &[(BlockId, bool)],
-        names: &Names,
-    ) -> Result<Vec<AutomationPart>, Error> {
-        let mut parts = Vec::new();
-        for automation in self.automations_on(copied)? {
-            if self.stays(&automation.setup, copied)?.is_none() {
-                parts.push(AutomationPart {
-                    setup: automation.setup.renamed(names)?,
-                    role: Template::kept(&automation.role),
-                });
+        chosen: &Chosen,
+    ) -> Result<Vec<(Automation, Option<Stays>)>, Error> {
+        let mut found = Vec::new();
+        for automation in read(self.doc(&Document::Workspace)?) {
+            let copied = match automation.template {
+                Some(_) => &chosen.own,
+                None => &chosen.all,
+            };
+            let trigger = automation.setup.trigger.as_ref().map(crate::Trigger::table);
+            let starts = trigger.is_some_and(|table| Kept::of(copied, table).is_some());
+            let uses = |(table, _): &_| automation.setup.tables().any(|used| used == table);
+            if starts && chosen.tables.iter().any(uses) {
+                let stays = self.stays(&automation.setup, copied)?;
+                found.push((automation, stays));
             }
         }
-        Ok(parts)
+        Ok(found)
     }
 
     pub(crate) fn write_automations(
@@ -290,15 +292,19 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn copies(&mut self, mutation: &Mutation) -> Result<Option<Copying>, Error> {
         Ok(match mutation {
-            Mutation::DuplicatePage { page, with, .. } => {
-                let with = match self.template_of(page)?.as_ref() == Some(page) {
-                    true => self.brought(page)?,
-                    false => with.clone(),
-                };
+            Mutation::DuplicatePage {
+                page,
+                template,
+                with,
+                ..
+            } => {
+                let with = self.all_copied(page, *template, with)?;
                 Some(Copying::Page(page.clone(), with))
             }
             Mutation::SetTemplateTables { page, with } => {
-                Some(Copying::Page(page.clone(), with.clone()))
+                let mut all = self.brought(page)?;
+                all.add(with);
+                Some(Copying::Page(page.clone(), all))
             }
             Mutation::CreatePageFrom { template, .. }
             | Mutation::InsertTemplate { template, .. } => {

@@ -38,6 +38,59 @@ fn a_table_only_this_page_shows_starts_as_its_own_copy() {
 }
 
 #[test]
+fn a_linked_table_is_its_own_copy_whatever_links_to_it_first() {
+    for swapped in [false, true] {
+        let (mut w, area, page) = private_page("Plan");
+        let (first, _) = table(&mut w, &page, "First");
+        let mut names = ["Left", "Right"];
+        if swapped {
+            names.reverse();
+        }
+        for name in names {
+            table_in_area(&mut w, &area, name);
+        }
+        let (left, right) = (table_id(&mut w, "Left"), table_id(&mut w, "Right"));
+        let mut links = [(&first, &left), (&first, &right), (&right, &left)];
+        if swapped {
+            links.reverse();
+        }
+        for (at, (from, to)) in links.into_iter().enumerate() {
+            let made = field(&mut w, from, &format!("Link {at}"), Kind::Link);
+            let set = SetFieldLink {
+                block: from.clone(),
+                field: made,
+                table: Some(to.clone()),
+            };
+            apply(&mut w, set).unwrap();
+        }
+        let own = |w: &mut Workspace| {
+            let parts = w.template_choices(&page).unwrap().parts;
+            let mut own: Vec<_> = parts
+                .into_iter()
+                .map(|part| (part.name, part.own))
+                .collect();
+            own.sort();
+            own
+        };
+        let all = |left, right| {
+            [("First", true), ("Left", left), ("Right", right)]
+                .map(|(name, own)| (name.into(), own))
+        };
+        assert_eq!(own(&mut w), all(true, true), "{swapped}");
+        let notes = common::page(&mut w, &area, "Notes");
+        let show = AddTableView {
+            page: notes,
+            after: None,
+            table: right,
+            title: String::new(),
+            tabs: Vec::new(),
+        };
+        apply(&mut w, show).unwrap();
+        assert_eq!(own(&mut w), all(false, false), "{swapped}");
+    }
+}
+
+#[test]
 fn a_template_from_before_gets_its_own_tables_in_place() {
     let mut b = Board::new();
     let template = b.save(Copied::default());

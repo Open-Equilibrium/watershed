@@ -617,11 +617,8 @@ impl<S: Store> Workspace<S> {
             let area = self.area_of(&page)?;
             scopes.extend(self.branch(&area, &page)?.into_iter().map(Scope::Page));
         }
-        scopes.extend(
-            with.tables
-                .iter()
-                .map(|part| Scope::Table(part.part.clone())),
-        );
+        let tables = self.copied_tables(&with)?;
+        scopes.extend(tables.into_iter().map(|(table, _)| Scope::Table(table)));
         let parts = self.read_definition(
             &page,
             &with,

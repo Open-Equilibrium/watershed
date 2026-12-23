@@ -6,6 +6,7 @@ use crate::model::{self, AREA, BLOCKS, ICON, PAGE, SORT, TEMPLATE, TITLE, VIEWS}
 use crate::order::Order;
 use crate::store::Store;
 use crate::template::{AppPart, Definition, Names, PagePart};
+use crate::template_read::keep_origins;
 use crate::workspace::{Loaded, Workspace, Written};
 use crate::workspace_index::page_entry;
 use crate::{
@@ -36,7 +37,7 @@ impl<S: Store> Workspace<S> {
         spot: Spot,
     ) -> Result<Written, Error> {
         let mut pages = parts.pages.into_iter();
-        let root = pages.next().ok_or(Error::NotFound)?;
+        let mut root = pages.next().ok_or(Error::NotFound)?;
         let mut placed: Vec<(PageId, Vec<View>)> = Vec::new();
         let (area, owner, mut written) = match spot {
             Spot::Page {
@@ -50,6 +51,9 @@ impl<S: Store> Workspace<S> {
                     (false, Some(parent)) => self.template_of(parent)?,
                     (false, None) => None,
                 };
+                if template {
+                    keep_origins(&mut root.doc, &parts.renamed)?;
+                }
                 let id = root.id.clone();
                 let written = self.hold_page(area, parent, after, root, template)?;
                 placed.push((id.clone(), self.views(&id, 0, usize::MAX)?));
@@ -66,10 +70,12 @@ impl<S: Store> Workspace<S> {
                 (self.area_of(page)?, self.template_of(page)?, written)
             }
             Spot::InPlace { template } => {
+                keep_origins(self.page_doc(template)?, &parts.renamed)?;
                 let written = self.replace_views(root, &mut placed)?;
                 (self.area_of(template)?, Some(template.clone()), written)
             }
         };
+        self.all_stay_in_template(&parts.outside, owner.as_ref())?;
         for part in pages {
             if let Spot::InPlace { .. } = spot {
                 written.absorb(self.replace_views(part, &mut placed)?);

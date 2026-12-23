@@ -5,7 +5,7 @@ use automerge::{AutoCommit, ObjId, ObjType, ReadDoc, ScalarValue, Value};
 use serde::{Deserialize, Serialize};
 
 use crate::model::{self, BLOCKS, KIND, NAME, SORT};
-use crate::template::Names;
+use crate::template::{Kept, Names};
 use crate::{BlockId, Cell, Error, FieldId, FieldKind, OptionId, Place, RowId};
 
 const DATABASE: &str = "database";
@@ -848,18 +848,12 @@ fn put_cell(doc: &mut AutoCommit, cells: &ObjId, field: &str, value: &Cell) -> R
     Ok(())
 }
 
-#[derive(Clone, Copy)]
-pub(crate) enum Rows<'a> {
-    None,
-    Without(&'a [BlockId]),
-}
-
 pub(crate) fn copy(
     from: &AutoCommit,
     from_block: &BlockId,
     to: &mut AutoCommit,
     to_block: &BlockId,
-    kept: Rows,
+    rows_with: Option<&[(BlockId, Kept)]>,
     names: &Names,
 ) -> Result<(), Error> {
     let source = entry(from, from_block)?;
@@ -867,6 +861,7 @@ pub(crate) fn copy(
     let fields = to.put_object(&copied, FIELDS, ObjType::Map)?;
     let rows = to.put_object(&copied, ROWS, ObjType::Map)?;
     let mut kinds = HashMap::new();
+    let mut linked = HashMap::new();
     for field in model::sorted_in(from, &map(from, &source, FIELDS)?) {
         let Some(kind) = kind(field.get(KIND)) else {
             continue;
@@ -901,14 +896,16 @@ pub(crate) fn copy(
                 &[(NAME, text(NAME)), (COLOR, text(COLOR)), (SORT, text(SORT))],
             )?;
         }
-        let left_out = kind == FieldKind::Agent
-            || matches!(kept, Rows::Without(tables)
-                if tables.iter().any(|table| Some(table.as_str()) == link));
-        if !left_out {
+        if kind != FieldKind::Agent {
             kinds.insert(field.id.clone(), kind);
         }
+        if let (Some(link), Some(tables)) = (link, rows_with)
+            && let Some(kept) = Kept::of(tables, &BlockId::stored(link))
+        {
+            linked.insert(field.id.clone(), kept);
+        }
     }
-    if matches!(kept, Rows::None) {
+    if rows_with.is_none() {
         return Ok(());
     }
     let source_rows = map(from, &source, ROWS)?;
@@ -916,7 +913,13 @@ pub(crate) fn copy(
         let sort = row.get(SORT).unwrap_or_default();
         let entry = model::insert_in(to, &rows, &row.id, &[(SORT, sort)])?;
         let cells_map = to.put_object(&entry, CELLS, ObjType::Map)?;
-        for (field, cell) in cells(from, &source_rows, &row.id, &kinds) {
+        for (field, mut cell) in cells(from, &source_rows, &row.id, &kinds) {
+            if let (Cell::Links(rows), Some(kept)) = (&mut cell, linked.get(&field)) {
+                rows.retain(|row| kept.keeps(row));
+                if rows.is_empty() {
+                    continue;
+                }
+            }
             put_cell(to, &cells_map, &field, &cell)?;
         }
     }

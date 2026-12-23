@@ -3,10 +3,11 @@ use automerge::AutoSerde;
 use super::{apply, created, new_page};
 use crate::template::{Copied, CopiedPart, Definition};
 use crate::template_read::Threads;
+use crate::workspace::Written;
 use crate::{
-    Access, Assign, Assignee, AutomationSetup, BlockId, ConversationThread, Created, Document,
-    FieldId, FieldKind, MemoryStore, ModelPick, Mutation, NewThread, PageId, PersonId, Place,
-    RoleSetup, RowId, Step, ThreadPermissions, Trigger, Worker, Workspace,
+    Access, Assign, Assignee, AutomationSetup, BlockId, BlockKind, ConversationThread, Created,
+    Document, FieldId, FieldKind, Found, MemoryStore, ModelPick, Mutation, NewThread, PageId,
+    PersonId, Place, RoleSetup, RowId, Step, ThreadPermissions, Trigger, Worker, Workspace,
 };
 
 const PRIVATE: &str = "private-";
@@ -143,6 +144,12 @@ fn desk() -> Desk {
             id: None,
             conversation: Some(thread),
         },
+        Mutation::AddSection {
+            page: page.clone(),
+            after: None,
+            text: "Read this first.".into(),
+            id: None,
+        },
         Mutation::ProtectTable {
             table: table.clone(),
             roles: vec![role.clone()],
@@ -190,6 +197,14 @@ fn a_definition_takes_nothing_private_along() {
     assert!(kept.contains(&private("thread")), "a plain copy keeps it");
     let parts = desk.definition(Threads::LeftOut);
     assert_eq!((parts.tables.len(), parts.automations.len()), (1, 1));
+    let [page] = &parts.pages[..] else {
+        panic!("the Page")
+    };
+    let views = crate::order::Order::read(&page.doc).window(0, usize::MAX);
+    let kinds: Vec<_> = views.iter().map(|view| view.kind.clone()).collect();
+    assert_eq!(kinds.len(), 3);
+    assert!(kinds.contains(&BlockKind::Database) && kinds.contains(&BlockKind::Conversation));
+    assert!(written(&parts).contains("Read this first."));
     let written = written(&parts);
     assert!(written.contains("Assign a ticket") && written.contains("Work on it."));
     assert!(!written.contains(PRIVATE), "{written}");
@@ -197,4 +212,32 @@ fn a_definition_takes_nothing_private_along() {
     let source = desk.w.doc(&Document::Table(desk.table.clone())).unwrap();
     let source = serde_json::to_string(&AutoSerde::from(&*source)).unwrap();
     assert!(source.contains(&private("worker-thread")));
+}
+
+#[test]
+fn deleting_a_template_takes_only_what_search_holds_out_of_it() {
+    let mut desk = desk();
+    let with = Copied {
+        pages: true,
+        tables: vec![CopiedPart {
+            part: desk.table.clone(),
+            rows: true,
+        }],
+        apps: Vec::new(),
+    };
+    let save = Mutation::DuplicatePage {
+        page: desk.page.clone(),
+        template: true,
+        with,
+        id: None,
+    };
+    let Created::Page(template) = created(&mut desk.w, save) else {
+        panic!("a template")
+    };
+    let rows = |written: Written| {
+        let gone = written.index.into_iter();
+        gone.filter(|write| write.found == Found::Row).count()
+    };
+    assert_eq!(rows(desk.w.write_delete_page(&template).unwrap()), 0);
+    assert_eq!(rows(desk.w.write_delete_table(&desk.table).unwrap()), 1);
 }

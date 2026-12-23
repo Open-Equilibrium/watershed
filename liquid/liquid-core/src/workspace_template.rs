@@ -1,13 +1,18 @@
+use std::collections::BTreeSet;
+
+use automerge::ROOT;
 use automerge::transaction::Transactable;
 
-use crate::model::{self, TABLES, TEMPLATE, TITLE, VIEWS};
+use crate::app::read_connections;
+use crate::app_draft::{DRAFT, draft_bindings};
+use crate::model::{self, APPS, TABLES, TEMPLATE, TITLE, VIEWS};
 use crate::order::Order;
 use crate::store::Store;
 use crate::template::{Copied, CopiedPart};
 use crate::template_read::Threads;
 use crate::template_write::Spot;
 use crate::workspace::{Workspace, Written};
-use crate::{AreaId, BlockId, BlockKind, Document, Error, PageId, ViewId};
+use crate::{AreaId, BlockId, BlockKind, Document, Error, Formula, PageId, ViewId};
 
 impl<S: Store> Workspace<S> {
     pub(crate) fn template_of(&mut self, page: &PageId) -> Result<Option<PageId>, Error> {
@@ -29,10 +34,31 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn app_template(&mut self, app: &BlockId) -> Result<Option<PageId>, Error> {
-        match self.app_views(app)?.first() {
-            Some((_, page)) => self.template_of(page),
-            None => Ok(None),
+        let mut shared: Option<PageId> = None;
+        for (_, page) in self.app_views(app)? {
+            match self.template_of(&page)? {
+                Some(template) if shared.as_ref().is_none_or(|known| *known == template) => {
+                    shared = Some(template);
+                }
+                _ => return Ok(None),
+            }
         }
+        Ok(shared)
+    }
+
+    pub(crate) fn is_app(&mut self, id: &str) -> Result<bool, Error> {
+        Ok(model::live(self.doc(&Document::Workspace)?, APPS, id).is_some())
+    }
+
+    pub(crate) fn app_uses(&mut self, app: &BlockId) -> Result<Vec<BlockId>, Error> {
+        let owned = self.owned_tables(app)?.into_iter().map(|(table, _)| table);
+        let mut tables: Vec<BlockId> = owned.collect();
+        let doc = self.app_doc(app)?;
+        tables.extend(read_connections(doc, &ROOT).into_values());
+        if let Some(draft) = model::child(doc, &ROOT, DRAFT) {
+            tables.extend(draft_bindings(doc, &draft).into_values());
+        }
+        Ok(tables)
     }
 
     pub(crate) fn table_template(&mut self, table: &BlockId) -> Result<Option<PageId>, Error> {
@@ -43,13 +69,83 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn stays_in_template(
         &mut self,
         table: &BlockId,
-        page: &PageId,
+        owner: Option<&PageId>,
     ) -> Result<(), Error> {
         match self.table_template(table)? {
-            Some(template) if self.template_of(page)?.as_ref() != Some(&template) => {
-                Err(Error::NotAllowed)
-            }
+            Some(template) if owner != Some(&template) => Err(Error::NotAllowed),
             _ => Ok(()),
+        }
+    }
+
+    pub(crate) fn all_stay_in_template(
+        &mut self,
+        used: &BTreeSet<String>,
+        owner: Option<&PageId>,
+    ) -> Result<(), Error> {
+        for id in used {
+            let block = BlockId::stored(id);
+            let tables = match self.is_app(id)? {
+                true => self.app_uses(&block)?,
+                false => vec![block],
+            };
+            for table in tables {
+                self.stays_in_template(&table, owner)?;
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn formula_stays_in_template(
+        &mut self,
+        formula: &str,
+        owner: Option<&PageId>,
+    ) -> Result<(), Error> {
+        let Ok(parsed) = Formula::parse(formula) else {
+            return Ok(());
+        };
+        let used = parsed.references().flat_map(|known| known.ids()).cloned();
+        self.all_stay_in_template(&used.collect(), owner)
+    }
+
+    pub(crate) fn all_copied(
+        &mut self,
+        page: &PageId,
+        template: bool,
+        with: &Copied,
+    ) -> Result<Copied, Error> {
+        match self.template_of(page)? {
+            Some(own) if own == *page => self.brought(page),
+            Some(_) if template => self.with_template_parts(page, with),
+            _ => Ok(with.clone()),
+        }
+    }
+
+    pub(crate) fn with_template_parts(
+        &mut self,
+        page: &PageId,
+        with: &Copied,
+    ) -> Result<Copied, Error> {
+        let mut with = with.clone();
+        loop {
+            let parts = self.read_definition(page, &with, Threads::LeftOut, PageId::new()?)?;
+            let mut more = Copied::default();
+            for id in &parts.outside {
+                let part = CopiedPart {
+                    part: BlockId::stored(id),
+                    rows: false,
+                };
+                if self.is_app(id)? {
+                    if self.app_template(&part.part)?.is_some() {
+                        more.apps.push(part);
+                    }
+                } else if self.table_template(&part.part)?.is_some() {
+                    more.tables.push(part);
+                }
+            }
+            if more == Copied::default() {
+                return Ok(with);
+            }
+            with.add(&more);
         }
     }
 
@@ -102,10 +198,7 @@ impl<S: Store> Workspace<S> {
         let area = self.area_of(page)?;
         let id = id.map_or_else(PageId::new, |id| Ok(id.clone()))?;
         let doubled = self.template_of(page)?.as_ref() == Some(page);
-        let own = match doubled {
-            true => self.brought(page)?,
-            false => with.clone(),
-        };
+        let own = self.all_copied(page, template, with)?;
         let template = template || doubled;
         let threads = match template {
             true => Threads::LeftOut,
@@ -165,10 +258,37 @@ impl<S: Store> Workspace<S> {
                 return Err(Error::NotAllowed);
             }
         }
+        let mut all = self.brought(template)?;
+        if with
+            .apps
+            .iter()
+            .any(|app| all.apps.iter().any(|own| own.part == app.part))
+        {
+            return Err(Error::NotAllowed);
+        }
+        let old: Vec<BlockId> = all.tables.iter().map(|own| own.part.clone()).collect();
+        all.add(with);
         let area = self.area_of(template)?;
         let pages = self.branch(&area, template)?;
-        let parts = self.read_pages(&area, &pages, with, Threads::LeftOut, &pages)?;
-        self.write_definition(parts, Spot::InPlace { template })
+        let parts = self.read_pages(&area, &pages, &all, Threads::LeftOut, &pages)?;
+        let mut protected = Vec::new();
+        for part in &parts.renamed {
+            let table = BlockId::stored(&part.old);
+            if self.table_template(&table)?.is_some() {
+                let held = self.table_protection(&table)?;
+                protected.push((BlockId::stored(&part.new), held));
+            }
+        }
+        let mut written = Written::default();
+        self.delete_template_automations(std::slice::from_ref(template), &mut written)?;
+        written.absorb(self.write_definition(parts, Spot::InPlace { template })?);
+        for table in &old {
+            written.absorb(self.write_delete_table(table)?);
+        }
+        for (table, held) in &protected {
+            written.absorb(self.protect_as(table, held)?);
+        }
+        Ok(written)
     }
 
     pub(crate) fn write_insert_template(
