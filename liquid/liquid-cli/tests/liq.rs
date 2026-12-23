@@ -294,6 +294,86 @@ fn command_payloads_and_import_boundaries() -> std::io::Result<()> {
     peer.join().unwrap()
 }
 
+fn beside_meta(home: &Home, script: &str) -> impl Fn(&str) -> Value {
+    let bin = home.0.join("bin");
+    let _ = fs::remove_dir_all(&bin);
+    fs::create_dir(&bin).unwrap();
+    fs::copy(env!("CARGO_BIN_EXE_liq"), bin.join("liq")).unwrap();
+    fs::write(bin.join("meta"), format!("#!/bin/sh\n{script}\n")).unwrap();
+    fs::set_permissions(bin.join("meta"), fs::Permissions::from_mode(0o755)).unwrap();
+    let folder = home.0.clone();
+    move |args: &str| {
+        let output = Command::new(bin.join("liq"))
+            .env("HOME", &folder)
+            .env("T3CODE_THREAD_ID", "thread")
+            .args(args.split_ascii_whitespace())
+            .output()
+            .unwrap();
+        serde_json::from_slice(&output.stdout).unwrap()
+    }
+}
+
+#[test]
+fn beside_meta_a_call_goes_to_the_device_that_started_the_thread() {
+    let home = Home::new();
+    let reply = beside_meta(
+        &home,
+        r#"[ "$*" = "device-call thread" ] || exit 1
+echo '{"state":"open"}'
+read -r asked
+printf '{"ok":true,"result":%s}\n' "$asked""#,
+    )("page read P");
+    let asked = json!({"thread":"thread","command":"page read","args":{"page":"P"}});
+    assert_eq!(reply, json!({"ok":true,"result":asked}));
+
+    fs::write(home.0.join("a.md"), "# A").unwrap();
+    let import = beside_meta(
+        &home,
+        r#"echo '{"state":"open"}'
+read -r asked; read -r record; read -r text
+echo '{"wants":[]}'
+read -r end
+[ "$text$end" = '# A{"kind":"end"}{"kind":"end"}' ] && echo '{"ok":true,"result":"imported"}'"#,
+    )(&format!("page import {}/a.md", home.0.display()));
+    assert_eq!(import["result"], "imported", "{import}");
+
+    let socket = socket_path_in(&home.0);
+    fs::create_dir_all(socket.parent().unwrap()).unwrap();
+    let local = UnixListener::bind(socket).unwrap();
+    local.set_nonblocking(true).unwrap();
+    for (script, code) in [
+        (r#"echo '{"state":"away"}'"#, "not_running"),
+        (r#"echo '{"state":"busy"}'"#, "busy"),
+        (
+            r#"echo '{"state":"failed","error":"No token"}'; exit 1"#,
+            "failed",
+        ),
+        ("echo open", "failed"),
+        ("exit 1", "failed"),
+        (r#"echo '{"state":"open"}'; read -r asked"#, "unanswered"),
+        (
+            r#"echo '{"state":"open"}'; read -r asked; printf '{"ok":true}'"#,
+            "unanswered",
+        ),
+    ] {
+        let refused = beside_meta(&home, script)("row rm T R");
+        assert_eq!(refused["error"]["code"], code, "{script}: {refused}");
+        assert!(
+            local.accept().is_err(),
+            "{script}: no call reaches the Liquid of this computer"
+        );
+    }
+    local.set_nonblocking(false).unwrap();
+    let peer = std::thread::spawn(move || {
+        let (mut stream, _) = local.accept().unwrap();
+        read_json(&mut BufReader::new(&stream)).unwrap();
+        writeln!(stream, "{{\"ok\":true,\"result\":\"here\"}}").unwrap();
+    });
+    let here = beside_meta(&home, r#"echo '{"state":"not_passed"}'"#)("status");
+    assert_eq!(here["result"], "here");
+    peer.join().unwrap();
+}
+
 #[test]
 fn granted_mutations_are_attributed_reviewable_and_revocable() {
     let home = Home::new();

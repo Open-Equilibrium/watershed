@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 use std::fs::File;
-use std::io::{self, BufReader, Read};
+use std::io::{self, Read};
 
 use liquid_channel::{
     COMMANDS, Failure, MAX_REQUEST_BYTES, Request, Response, TOPICS, agent_reference,
@@ -9,8 +9,10 @@ use liquid_channel::{
 use serde_json::{Value, json};
 
 mod import;
+mod local;
 mod protocol;
-use protocol::{failed, read_response, too_large, usage};
+mod relayed;
+use protocol::{too_large, usage};
 
 fn main() {
     let args: Vec<_> = std::env::args().skip(1).collect();
@@ -48,21 +50,19 @@ fn run(words: &[String]) -> Result<Response, Failure> {
             )
         })?;
     let (request, paths) = parse(words, thread)?;
-    let path = liquid_channel::socket_path().map_err(failed)?;
     let sources = import::gather(&paths)?;
-    let stream = protocol::send(&path, request)?;
-    let mut reader = BufReader::new(&stream);
+    let mut connection = protocol::send(request)?;
     if !sources.is_empty() {
-        match import::exchange(&stream, &mut reader, &sources) {
+        match import::exchange(&mut connection, &sources) {
             Ok(Some(reply)) => return Ok(reply),
             Ok(None) => (),
             Err(error) if error.code == "failed" => {
-                return read_response(&mut reader).map_err(|_| error);
+                return connection.response().map_err(|_| error);
             }
             Err(error) => return Err(error),
         }
     }
-    read_response(&mut reader)
+    connection.response()
 }
 
 fn parse(words: &[String], thread: String) -> Result<(Request, Vec<&str>), Failure> {
