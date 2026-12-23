@@ -108,6 +108,10 @@ pub(crate) struct Node {
 }
 
 impl Node {
+    pub(crate) fn keeps(&self) -> bool {
+        self.ratio.is_some() || self.natural.is_some()
+    }
+
     fn dressed(index: usize, given: &Map<String, Value>) -> Self {
         let (style, mut calcs) = style::read(index, given);
         let natural = Natural::read(given);

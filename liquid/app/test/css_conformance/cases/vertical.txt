@@ -155,3 +155,14 @@ ul { display: flex; flex-direction: row-reverse; gap: 8px; padding: 0; list-styl
 <div className="page">
 <div className="b"><section className="c"><p>One two</p><p>Three</p></section></div><div className="d"><section className="c"><p>One two</p><p>Three</p></section></div><div className="g"><section className="c"><p>One two</p><p>Three</p></section></div>
 </div>
+
+=== standing-card-with-a-ratio-in-a-grid
+.page { display: grid; gap: 10px; width: 358px; font: 10px/1.4 Ahem; }
+.pair { display: flex; flex-wrap: wrap; gap: 12px; }
+.card { width: 100%; aspect-ratio: 91 / 55; box-sizing: border-box; padding: 10px; background: #cde; writing-mode: vertical-rl; display: flex; flex-direction: column; justify-content: space-between; }
+.half { width: 50%; } .plain { display: block; }
+---
+<div className="page">
+  <div className="pair"><div className="card"><div>name one</div><div>work</div></div><div className="card half"><div>name</div><div>work</div></div></div>
+  <div className="pair"><div className="card plain">some words</div></div>
+</div>
