@@ -5,10 +5,11 @@ mod common;
 use automerge::AutoCommit;
 use common::*;
 use liquid_core::{
-    BlockId, Cell, Document, Error, FieldId, FieldKind, Filter, Group, GroupLimit, Layout, Match,
-    MemoryStore, Mutation, OptionId, PageId, Permission, Place, Regroup, RowId, Store, SubGrouping,
-    SubGroups, TabId, TabSetup, ViewId, Write,
+    Actor, AgentProfileId, Allows, BlockId, Cell, Document, Error, FieldId, FieldKind, Filter,
+    Grant, Group, GroupLimit, Layout, Match, MemoryStore, Mutation, OptionId, PageId, Permission,
+    Place, Regroup, RowId, Store, SubGrouping, SubGroups, TabId, TabSetup, Target, ViewId, Write,
 };
+use serde_json::{Value, json};
 
 use Cell::{Empty, Links, Options, Select};
 
@@ -633,4 +634,64 @@ fn a_card_dropped_in_another_sub_group_changes_both_fields_in_one_step() {
     let refused = b.drop(&row, b.state(2), none);
     assert!(matches!(refused, Err(Error::Refused(_))));
     assert_eq!(both(&mut b), before);
+}
+
+#[test]
+fn liq_tells_what_each_column_of_a_board_holds_and_its_limit() {
+    let mut b = board();
+    b.add(Some(1), &[0], &[]);
+    b.add(Some(1), &[0], &[]);
+    b.add(Some(2), &[], &[]);
+    let (epic, doing) = (b.epic.clone(), b.state(1));
+    b.limit(&doing, Some(1)).unwrap();
+    b.sub_group(&epic).unwrap();
+    let read = |b: &mut Board, actor: Actor| {
+        let asked = json!({"table": b.table.to_string()});
+        b.w.cli(actor, "table read", asked).unwrap().0["boards"].clone()
+    };
+    let shown = |b: &Board, name: &str, sub: Value, groups: Value| {
+        json!([{
+            "name": "Tickets",
+            "view": b.view.to_string(),
+            "tab": "Table",
+            "group": name,
+            "subGroup": sub,
+            "groups": groups,
+            "groupsLeft": 0,
+            "incomplete": false,
+        }])
+    };
+    let states = json!([
+        {"value": "Backlog", "rows": 0},
+        {"value": "In progress", "rows": 2, "limit": 1},
+        {"value": "Done", "rows": 1},
+    ]);
+    let whole = shown(&b, "Status", json!("Epic"), states.clone());
+    assert_eq!(read(&mut b, owner()), whole);
+    let listed = json!({"view": b.view.to_string(), "tab": "Table", "limit": 1});
+    let listed = b.w.cli(owner(), "view rows", listed).unwrap().0;
+    let theme_id = b.themes[0].to_string();
+    assert_eq!(listed["rows"][0]["group"], json!("In progress"));
+    assert_eq!(listed["rows"][0]["subGroup"], json!([theme_id]));
+    let grants = [Target::Page(b.page.clone()), Target::Table(b.table.clone())];
+    let grants = grants.map(|target| Grant {
+        target,
+        allows: Allows {
+            read: true,
+            ..Allows::default()
+        },
+    });
+    let narrow = role(&mut b.w, grants.into(), Vec::new());
+    allow_role(&mut b.w, narrow);
+    let scribe = AgentProfileId::new("scribe");
+    let scribe =
+        b.w.agent_actor("desk", "t", Some(&scribe), &mut Vec::new())
+            .unwrap();
+    let narrowed = shown(&b, "Status", Value::Null, states);
+    assert_eq!(read(&mut b, scribe.clone()), narrowed);
+    b.group(&epic).unwrap();
+    let epics = json!([{"value": null, "rows": 1}, {"value": theme_id, "rows": 2}]);
+    let whole = shown(&b, "Epic", Value::Null, epics);
+    assert_eq!(read(&mut b, owner()), whole);
+    assert_eq!(read(&mut b, scribe), json!([]));
 }

@@ -197,6 +197,14 @@ impl Plan {
         })
     }
 
+    pub(crate) fn withholding(&self, column: &FieldId) -> (usize, usize) {
+        let members = self.members.iter();
+        let held = members.filter(|member| member.native(column).is_some());
+        held.fold((0, 0), |(closed, all), member| {
+            (closed + usize::from(member.withholds(column)), all + 1)
+        })
+    }
+
     pub(crate) fn linked(&self, column: &FieldId) -> Vec<&BlockId> {
         let mut targets: Vec<&BlockId> = Vec::new();
         for member in self.members.iter().filter(|m| !m.withholds(column)) {

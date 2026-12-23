@@ -524,7 +524,7 @@ impl<S: Store> Workspace<S> {
             sorts: Vec::new(),
             filters: Vec::new(),
             unit: crate::GroupUnit::default(),
-            within: None,
+            within: Vec::new(),
             start: 0,
             limit: 0,
             search: None,

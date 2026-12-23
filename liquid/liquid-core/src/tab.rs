@@ -2,9 +2,11 @@ use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjId, ObjType, ReadDoc};
 use serde::{Deserialize, Serialize};
 
+use crate::joined::table_column;
 use crate::model::{self, NAME, ROW_FILTER, ROW_SORT, SORT};
 use crate::{
-    Cell, Database, Error, FieldId, FieldKind, Filter, GroupUnit, MAX_OPTIONS, Place, Sort, TabId,
+    Cell, Database, Error, Field, FieldId, FieldKind, Filter, GroupUnit, MAX_OPTIONS, Place, Sort,
+    TabId,
 };
 
 pub const MAX_TABS: usize = 50;
@@ -295,6 +297,14 @@ pub(crate) fn live(database: &Database, setup: &TabSetup) -> TabSetup {
             .collect(),
         ..setup.clone()
     }
+}
+
+pub(crate) fn board_group<'a>(database: &'a Database, setup: &TabSetup) -> Option<&'a Field> {
+    let chosen = |field: &&Field| Some(&field.id) == setup.group.as_ref();
+    let first = |field: &&Field| field.kind == FieldKind::Select && field.id != table_column();
+    let mut fields = database.fields.iter();
+    let chosen = fields.find(chosen);
+    chosen.or_else(|| database.fields.iter().find(first))
 }
 
 pub(crate) fn check(

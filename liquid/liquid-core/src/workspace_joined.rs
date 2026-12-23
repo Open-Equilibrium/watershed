@@ -95,10 +95,20 @@ impl<S: Store> Workspace<S> {
         field: &FieldId,
     ) -> Result<Groups<JoinedRow>, Error> {
         let plan = self.joined_plan(reader, page, view)?;
+        self.planned_groups(&plan, page, query, field)
+    }
+
+    pub(crate) fn planned_groups(
+        &mut self,
+        plan: &Arc<Plan>,
+        page: &PageId,
+        query: &RowQuery,
+        field: &FieldId,
+    ) -> Result<Groups<JoinedRow>, Error> {
         let query = &database_query::usable(&plan.database, query.clone());
-        let at = self.held_answer(&plan, page, query, &[field])?;
+        let at = self.held_answer(plan, page, query, &[field])?;
         let held = &self.joined[at];
-        let places = self.joined_places(&plan, field, query.unit)?;
+        let places = self.joined_places(plan, field, query.unit)?;
         let cells = held.grouped().map(|([cell], pick)| (cell, pick));
         let buckets = grouping::groups(places, query, cells);
         let read = held.uses.clone();
@@ -107,7 +117,7 @@ impl<S: Store> Workspace<S> {
         } else {
             buckets.iter().map(|bucket| bucket.rows.clone()).collect()
         };
-        let (totals, summed) = self.joined_totals(&plan, &query.totals, &every)?;
+        let (totals, summed) = self.joined_totals(plan, &query.totals, &every)?;
         let skipped = if query.totals.is_empty() {
             0
         } else {
@@ -120,7 +130,7 @@ impl<S: Store> Workspace<S> {
             windows.extend(bucket.rows.iter().skip(skipped).take(query.limit));
             sizes.push(windows.len() - before);
         }
-        let (rows, mut uses) = self.picked(&plan, &windows)?;
+        let (rows, mut uses) = self.picked(plan, &windows)?;
         uses.extend(read.into_iter().chain(summed));
         uses.sort();
         uses.dedup();
@@ -134,7 +144,7 @@ impl<S: Store> Workspace<S> {
                 ..bucket.filled(rows.by_ref().take(size).collect())
             });
         let mut groups: Vec<_> = groups.collect();
-        self.name_joined(&plan, &[field], groups.iter_mut())?;
+        self.name_joined(plan, &[field], groups.iter_mut())?;
         Ok(Groups { groups, uses })
     }
 
@@ -417,7 +427,7 @@ impl<S: Store> Workspace<S> {
             sorts: Vec::new(),
             filters: Vec::new(),
             unit: database_query::GroupUnit::default(),
-            within: None,
+            within: Vec::new(),
             start: 0,
             limit: usize::MAX,
             search: None,

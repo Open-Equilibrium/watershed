@@ -332,6 +332,7 @@ impl<S: Store> Workspace<S> {
             })
             .collect();
         let mut views = Vec::new();
+        let mut boards = Vec::new();
         let mut pages: Vec<PageId> = self
             .readable_pages(call)?
             .into_iter()
@@ -371,6 +372,7 @@ impl<S: Store> Workspace<S> {
                     listed["incomplete"] = json!(plan.shown.incomplete);
                 }
                 views.push(listed);
+                boards.extend(self.boards_described(call, &page, &view)?);
             }
         }
         Ok(json!({
@@ -378,6 +380,7 @@ impl<S: Store> Workspace<S> {
             "name": database.name,
             "fields": fields,
             "views": views,
+            "boards": boards,
         }))
     }
 
@@ -411,7 +414,7 @@ impl<S: Store> Workspace<S> {
             sorts,
             filters,
             unit: GroupUnit::default(),
-            within: None,
+            within: Vec::new(),
             start,
             limit,
             search: None,

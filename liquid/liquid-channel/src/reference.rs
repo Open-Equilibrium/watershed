@@ -109,7 +109,7 @@ A Table can give its rows IDs such as APP-142 (a field of the kind id, which can
 A Table's fields are named by their name or id in --set field=value and --where field=value.
 A select or link field holds one value or several; table read tells which (\"several\"). Set several as a list: --set 'Labels=[\"Export\",\"Safari\"]'; an empty list clears it. row set --add Labels=Export and --remove Labels=Export change one value and leave the others. A link takes a row's id, or its title when only one row has it.
 --where Labels=Export finds the rows that have the value, also among others; a list finds those with any of its values.
-table read <table> returns its fields (name, kind, the prefix of an id, the option names of a select, the table a link leads to, and the formula text where there is one) and the Views that show it.
+table read <table> returns its fields (name, kind, the prefix of an id, the option names of a select, the table a link leads to, and the formula text where there is one), the Views that show it, and its boards: for every Board its group, its subGroup and its groups with the rows each holds and its limit where a person set one. A limit is no lock: a group may hold more rows, so read it before you move a row there.
 A View can show the rows of several Tables. view rows <view> reads them as its tab does, also for a View of one Table: each row names its table and its cells by column. Change a row with row set in its own table. incomplete is true when the View has Tables you may not read: their rows, counts and names are left out.
 ";
 

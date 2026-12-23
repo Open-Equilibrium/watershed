@@ -195,7 +195,7 @@ impl<S: Store> Workspace<S> {
             sorts: Vec::new(),
             filters: Vec::new(),
             unit: database_query::GroupUnit::default(),
-            within: None,
+            within: Vec::new(),
             start: 0,
             limit: usize::MAX,
             search: None,
@@ -466,6 +466,7 @@ impl<S: Store> Workspace<S> {
         let rows = database_query::search_rows(index, &live, only).into_iter();
         let named = rows.map(|row| {
             let linked = LinkedRow {
+                table: table.clone(),
                 name: shown(&row, title).unwrap_or_default(),
                 shown_id: shown(&row, numbered),
                 page: row.page,

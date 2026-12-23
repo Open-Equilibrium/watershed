@@ -147,6 +147,7 @@ pub struct Row {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LinkedRow {
+    pub table: BlockId,
     pub id: RowId,
     pub name: String,
     pub shown_id: Option<String>,

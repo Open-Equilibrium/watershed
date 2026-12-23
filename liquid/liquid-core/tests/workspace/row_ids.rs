@@ -1095,10 +1095,10 @@ fn an_id_narrows_a_group_under_any_way_to_write_it() {
     set_prefix(&mut t.w, &t.table, &field, "APP");
     let mut within = |matches: Match| {
         let query = liquid_core::RowQuery {
-            within: Some(Filter {
+            within: vec![Filter {
                 field: field.clone(),
                 matches,
-            }),
+            }],
             ..all()
         };
         let rows = t.w.rows(&t.table, &query).unwrap().rows;

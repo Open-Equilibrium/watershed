@@ -17,7 +17,7 @@ pub struct RowQuery {
     pub sorts: Vec<Sort>,
     pub filters: Vec<Filter>,
     pub unit: GroupUnit,
-    pub within: Option<Filter>,
+    pub within: Vec<Filter>,
     pub start: usize,
     pub limit: usize,
     pub search: Option<String>,
@@ -184,7 +184,7 @@ pub(crate) fn rows(
 ) -> Result<Rows, Error> {
     let live: Vec<&FieldId> = database.fields.iter().map(|field| &field.id).collect();
     let plain = query.filters.is_empty()
-        && query.within.is_none()
+        && query.within.is_empty()
         && query.sorts.is_empty()
         && query.search.as_deref().is_none_or(str::is_empty);
     if plain {
@@ -419,7 +419,7 @@ pub(crate) fn checked(database: &Database, query: &RowQuery) -> Result<RowQuery,
 }
 
 fn spell(database: &Database, query: &mut RowQuery) {
-    if let Some(within) = &mut query.within {
+    for within in &mut query.within {
         let _ = numbered(database, std::slice::from_mut(within));
     }
     for filter in query.filters.iter_mut().chain(&mut query.within) {
