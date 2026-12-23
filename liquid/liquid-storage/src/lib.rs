@@ -57,6 +57,7 @@ const DEVICE: &str = "
 
 pub struct Sqlite {
     connection: Connection,
+    logged: bool,
 }
 
 fn failed(error: impl std::fmt::Display) -> Error {
@@ -143,7 +144,10 @@ impl Sqlite {
         tx.pragma_update(None, "user_version", VERSION)
             .map_err(failed)?;
         tx.commit().map_err(failed)?;
-        Ok(Self { connection })
+        Ok(Self {
+            connection,
+            logged: false,
+        })
     }
 
     fn flushed_later<T>(
@@ -171,7 +175,7 @@ impl Sqlite {
     }
 }
 
-const FLUSHED: &str = "PRAGMA synchronous = FULL";
+const FLUSHED: &str = "PRAGMA synchronous = FULL; PRAGMA wal_autocheckpoint = 1000;";
 
 fn keyed(connection: &Connection, key: &[u8; 32]) -> Result<(), Error> {
     let mut hex = String::with_capacity(64);
@@ -538,12 +542,20 @@ impl Store for Sqlite {
     }
 
     fn tidy(&mut self) -> Result<bool, Error> {
-        self.flushed_later(|db| {
+        if std::mem::take(&mut self.logged) {
+            let merge = "PRAGMA wal_checkpoint(PASSIVE)";
+            let _: i64 = scalar(&self.connection, merge, []).map_err(failed)?;
+            return Ok(true);
+        }
+        self.logged = self.flushed_later(|db| {
+            db.execute_batch("PRAGMA wal_autocheckpoint = 0")
+                .map_err(failed)?;
             let tx = db.transaction().map_err(failed)?;
             let packed = pack_next(&tx)?;
             tx.commit().map_err(failed)?;
             Ok(packed || give_back(db)?)
-        })
+        })?;
+        Ok(self.logged)
     }
 
     fn replace(
@@ -865,15 +877,16 @@ mod tests {
     fn commits_reach_the_disk_again_after_a_step_that_fails() {
         let home = std::path::PathBuf::from(std::env::var_os("WATERSHED_TEST_USER_HOME").unwrap());
         let mut store = Sqlite::open(&home.join("flushed.db"), &[7; 32]).unwrap();
-        let full = |store: &Sqlite| -> i64 {
+        let full = |store: &Sqlite| -> [i64; 2] {
             let db = &store.connection;
-            scalar(db, "PRAGMA synchronous", []).unwrap()
+            ["synchronous", "wal_autocheckpoint"]
+                .map(|name| scalar(db, &format!("PRAGMA {name}"), []).unwrap())
         };
-        assert_eq!(full(&store), 2);
+        assert_eq!(full(&store), [2, 1000]);
         store.tidy().unwrap();
-        assert_eq!(full(&store), 2);
+        assert_eq!(full(&store), [2, 1000]);
         store.connection.execute_batch("DROP TABLE packs").unwrap();
         store.tidy().unwrap_err();
-        assert_eq!(full(&store), 2);
+        assert_eq!(full(&store), [2, 1000]);
     }
 }
