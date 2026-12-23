@@ -173,3 +173,8 @@
 .page { font: 16px Near, Gap; } p { margin: 0 0 9px; } .t { font-family: Near, Tall; } .g { font-family: Gap; }
 ---
 <div className="page"><p>a <ruby>abc<rt>xyz</rt></ruby> b</p><p>a <ruby>abc<rt>abc</rt></ruby> b</p><p className="t">a <ruby>abc<rt>xyz</rt></ruby> b</p><p className="g">a <ruby>abc<rt>xyz</rt></ruby> b</p></div>
+
+=== readings-in-a-button
+.page { font: 16px/1.8 Ahem; } button { font: inherit; border: 0; padding: 3px; background: #cde; display: block; margin-bottom: 9px; } .v { writing-mode: vertical-rl; display: flex; flex-direction: column; align-items: flex-start; } .n { line-height: normal; } .z { padding: 0; } .d { background: #eec; }
+---
+<div className="page"><button><ruby>abc<rt>xy</rt></ruby> b</button><button className="n"><ruby>abc<rt>xy</rt></ruby> b</button><button className="n z"><ruby>abc<rt>xy</rt></ruby> b</button><div className="v"><button><ruby>abc<rt>xy</rt></ruby> b</button><button className="n"><ruby>abc<rt>xy</rt></ruby> b</button><p className="d"><ruby>abc<rt>xy</rt></ruby> b</p></div></div>

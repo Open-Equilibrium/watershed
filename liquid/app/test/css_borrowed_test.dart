@@ -36,6 +36,14 @@ void main() {
     expect(lent('№ ℓ'), isFalse);
     expect(lent('∆ №'), isFalse);
     expect(lent('a ℓ ก №'), isFalse);
+    final shaper = TextShaper(
+      AppInk(fonts: const CssFonts(), images: (_) => null),
+    );
+    final style = CssStyle(const {
+      'font-size': 40,
+      'font-faces': ['Cochin', 'Menlo'],
+    });
+    expect(shaper.reach('‥', style), (up: 29, down: 8));
   });
 
   testWidgets('a borrowed sign brings its own line, not the raised one', (

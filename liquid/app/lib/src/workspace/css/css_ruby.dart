@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/painting.dart';
 
 import 'css_box.dart';
+import 'css_control.dart';
 import 'css_inline.dart';
 import 'css_lines.dart';
 import 'css_shape.dart';
@@ -128,6 +129,7 @@ double _spareUnder(Box text, TextShaper shaper) {
 
 bool _plain(Box? box) =>
     box != null &&
+    controlOf(box) == null &&
     const {'block', 'list-item'}.contains(box.style.display) &&
     !box.style.loose &&
     !box.style.floats &&

@@ -494,11 +494,14 @@ final class TextShaper(final AppInk ink) {
     final fonts = ink.fonts.lending(style.faces, text);
     final strangers = _strangers(text, style, fonts);
     var (up, down) = (0.0, 0.0);
+    String first(int code) => fonts.pick(style.faces, code).families.first;
+    final home = first(0x20);
     void hold(int code, Metrics font, double scale) {
-      final family = ink.fonts.pick(style.faces, code).families.first;
+      final family = first(code);
+      final borrowed = strangers.containsKey(code) && family == home;
       final share = style.vertical
           ? 0.5
-          : CssFonts.topOf(family) ??
+          : (borrowed ? null : CssFonts.topOf(family)) ??
                 font.ascent / (font.ascent + font.descent);
       final size = style.fontSize * scale;
       double whole(double part) => (size * part - 1e-3).ceilToDouble();
