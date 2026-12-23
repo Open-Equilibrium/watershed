@@ -8,6 +8,7 @@ import 'package:liquid/src/agent/bounded_picture.dart';
 import 'package:liquid/src/rust/api/files.dart';
 
 import 'fake_backend.dart';
+import 'focus_kit.dart';
 import 'preview_kit.dart';
 
 int _checksum(List<int> bytes) {
@@ -44,11 +45,13 @@ const _refusal =
     'Image previews are limited to 32 megapixels and 16,384 pixels per side.';
 
 void main() {
-  Future<void> decoded(WidgetTester tester) async {
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+  Future<void> says(WidgetTester tester, String text) async {
+    await answer(
+      tester,
+      '“$text”',
+      () => find.text(text).evaluate().isNotEmpty,
     );
-    await tester.pumpAndSettle();
+    expect(find.text(text), findsOneWidget);
   }
 
   testWidgets('a picture is measured before any of it is decoded', (
@@ -112,14 +115,11 @@ void main() {
           }),
         );
       final files = await openFile(tester, session, 'huge.png');
-      await decoded(tester);
-      expect(find.text(_refusal), findsOneWidget);
+      await says(tester, _refusal);
       files.open('broken.png');
-      await decoded(tester);
-      expect(find.text('Unable to load file preview.'), findsOneWidget);
+      await says(tester, 'Unable to load file preview.');
       files.open('plot.ipynb');
-      await decoded(tester);
-      expect(find.text(_refusal), findsOneWidget);
+      await says(tester, _refusal);
     },
   );
 }

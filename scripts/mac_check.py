@@ -262,7 +262,7 @@ SETUP = {
     "Install pinned T3 Code": ("2a822aabc878ef13", t3),
     "Install test tools": ("taiki-e/install-action tool", test_tools),
     "Install pinned Flutter": ("ce7acf611e68da1c", flutter),
-    "Install pinned Zig and Ghostty source": ("fbc15fb75921d7b7", zig),
+    "Install pinned Zig and Ghostty source": ("3454b3d67129ff48", zig),
     "Finish the setup": ("wait-all", None),
     "Restore Rust build": ("actions/cache/restore key path restore-keys", None),
     "Save Rust build": ("actions/cache/save key path", None),

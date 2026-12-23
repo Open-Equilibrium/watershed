@@ -10,6 +10,7 @@ import 'package:liquid/src/agent/image_viewer.dart';
 import 'package:liquid/src/browser/browser_engine.dart';
 import 'package:liquid/src/browser/keep_download.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
+import 'package:liquid/src/workspace/markdown_view.dart';
 import 'package:liquid/src/workspace/paste.dart';
 
 import 'chat_kit.dart';
@@ -82,21 +83,6 @@ void main() {
     ],
     turns: [if (streaming) runningTurn(1) else turnOf(1)],
   );
-
-  Future<void> answer(
-    WidgetTester tester,
-    String what,
-    bool Function() came,
-  ) async {
-    await tester.runAsync(() async {
-      final waited = Stopwatch()..start();
-      while (!came() && waited.elapsed < const Duration(minutes: 1)) {
-        await Future<void>.delayed(const Duration(milliseconds: 10));
-        await tester.pump();
-      }
-    });
-    expect(came(), isTrue, reason: '$what did not come within a minute');
-  }
 
   testDiagrams('a mermaid block shows its code while the agent writes it and '
       'its diagram once the fence closes', (tester) async {
@@ -272,8 +258,15 @@ void main() {
   testDiagrams('a diagram nobody waits for any more is not drawn', (
     tester,
   ) async {
-    await show(tester, '${_fenced('${_flow}1')}\n\n${_fenced('${_flow}2')}');
-    await show(tester, _fenced('${_flow}3'));
+    for (final text in [
+      '${_fenced('${_flow}1')}\n\n${_fenced('${_flow}2')}',
+      _fenced('${_flow}3'),
+    ]) {
+      await pumpApp(
+        tester,
+        Scaffold(body: MarkdownView(text: text, chat: true)),
+      );
+    }
     final page = pages.single;
     await say(tester, page, _drawn());
     await say(tester, page, _drawn());
@@ -281,6 +274,18 @@ void main() {
       [for (final wish in page.asked) wish['source']],
       ['${_flow}1', '${_flow}3'],
     );
+    expectOne(_diagram);
+  });
+
+  testDiagrams('a drawing nobody waits for any more ends with its page and is '
+      'asked for anew where it is shown again', (tester) async {
+    await show(tester, _fenced(_flow));
+    expect(pages.single.asked, hasLength(1));
+    await show(tester, 'No diagram');
+    expect(pages.single.closed, isTrue);
+    await show(tester, _fenced(_flow));
+    await say(tester, pages.last, _drawn());
+    expect(pages, hasLength(2));
     expectOne(_diagram);
   });
 

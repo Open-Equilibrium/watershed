@@ -224,6 +224,14 @@ impl Twins {
             .unwrap();
         self.both(|store| store.history_strict(Some(&documents), before, limit))
             .unwrap();
+        if let Some(before) = before {
+            self.both(|store| {
+                let mut newest = store.newest_of(&documents, before)?;
+                newest.sort_by_key(|(document, _)| document.key());
+                Ok(newest)
+            })
+            .unwrap();
+        }
         self.both(|store| store.actions(&named)).unwrap();
         self.both(|store| store.action(&named[0])).unwrap();
         self.both(|store| store.targeting(&named)).unwrap();

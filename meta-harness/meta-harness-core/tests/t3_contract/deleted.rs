@@ -58,6 +58,23 @@ fn remove_project_in_t3(home: &Path, repo: &Path) {
     assert!(removed.status.success(), "{removed:?}");
 }
 
+async fn in_a_project(host: &remote::Host, home: &Path) -> Agent {
+    settle("the agent has a thread in a project", async || {
+        let agent = host.agents().await.unwrap().remove(0);
+        let there = t3_call(home, "orchestration.subscribeShell", json!({})).await;
+        let there = &there["snapshot"];
+        let threads = there["threads"].as_array()?;
+        let projects = there["projects"].as_array()?;
+        let settled = agent.previous.is_none()
+            && threads.len() == 1
+            && threads[0]["id"] == agent.thread.as_str()
+            && projects.len() == 1
+            && threads[0]["projectId"] == projects[0]["id"];
+        settled.then_some(agent)
+    })
+    .await
+}
+
 async fn states(host: &remote::Host) -> Vec<(String, bool)> {
     let routines = host.agent_routines("news-bot").await.unwrap();
     let mut states: Vec<_> = routines
@@ -175,7 +192,7 @@ async fn an_agent_whose_thread_is_deleted_goes_on_in_a_new_one_with_all_it_had()
     .await;
 
     remove_project_in_t3(home, &repo);
-    let fourth = replaced(&host, &third).await;
+    let fourth = in_a_project(&host, home).await;
     assert!(fourth.threads.ends_with(&third.threads));
     assert_eq!(
         (fourth.title.as_str(), fourth.set.as_deref()),
@@ -221,20 +238,7 @@ async fn an_agent_goes_on_when_its_project_is_deleted_after_its_new_thread_began
     add(&host, "Morning").await;
 
     remove_project_in_t3(home, &repo);
-    let agent = settle("the agent has a thread in a project", async || {
-        let agent = host.agents().await.unwrap().remove(0);
-        let there = t3_call(home, "orchestration.subscribeShell", json!({})).await;
-        let there = &there["snapshot"];
-        let threads = there["threads"].as_array()?;
-        let projects = there["projects"].as_array()?;
-        let settled = agent.previous.is_none()
-            && threads.len() == 1
-            && threads[0]["id"] == agent.thread.as_str()
-            && projects.len() == 1
-            && threads[0]["projectId"] == projects[0]["id"];
-        settled.then_some(agent)
-    })
-    .await;
+    let agent = in_a_project(&host, home).await;
     assert_eq!(agent.threads.last(), Some(&created.thread));
     assert_eq!(
         agent.threads.len(),
