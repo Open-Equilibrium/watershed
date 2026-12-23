@@ -1,5 +1,6 @@
 'use strict';
 const MAX_ENTRIES = 2048;
+const MAX_STRAY = 1024;
 const MAX_ENTRY_BYTES = 10 * 1024 * 1024;
 const MAX_EXPANDED_BYTES = 50 * 1024 * 1024;
 const MAX_RATIO = 200;
@@ -235,13 +236,24 @@ function wide(view, at) {
   return Number(value);
 }
 
-function zipDirectory(bytes, most, excess) {
+function withoutStrayBytes(bytes) {
   const view = viewOf(bytes);
-  let end = bytes.length - 22;
-  const first = Math.max(0, bytes.length - 65557);
-  while (end >= first && !(view.getUint32(end, true) === 0x06054b50 &&
-    end + 22 + view.getUint16(end + 20, true) === bytes.length)) end--;
-  if (end < first) refuse('zip-unreadable');
+  const { length } = bytes;
+  const ends = [];
+  const endsAt = (at) => view.getUint32(at, true) === 0x06054b50;
+  for (let at = length - 22; at >= Math.max(0, length - 65557 - MAX_STRAY); at--) {
+    if (!endsAt(at)) continue;
+    const past = at + 22 + view.getUint16(at + 20, true);
+    if (past === length) return { bytes, end: at };
+    if (past < length && length - past <= MAX_STRAY) ends.push({ bytes: bytes.subarray(0, past), end: at });
+  }
+  if (ends.length !== 1) refuse('zip-unreadable');
+  for (let at = ends[0].bytes.length - 3; at <= length - 4; at++) if (endsAt(at)) refuse('zip-unreadable');
+  return ends[0];
+}
+
+function zipDirectory(bytes, end, most, excess) {
+  const view = viewOf(bytes);
   let count = view.getUint16(end + 10, true);
   let size = view.getUint32(end + 12, true);
   let start = view.getUint32(end + 16, true);
@@ -256,7 +268,7 @@ function zipDirectory(bytes, most, excess) {
     end = record;
   }
   if (count > most) refuse(excess);
-  if (start + size > end) refuse('zip-directory-damaged');
+  if (start + size > end || (count === 0 && end > 0)) refuse('zip-directory-damaged');
   return { at: end - size, end, shift: end - size - start };
 }
 
@@ -268,9 +280,10 @@ function dosTime(date, time) {
   return modified.toISOString().slice(0, -1);
 }
 
-function readZip(bytes, most = MAX_ENTRIES, excess = 'archive-too-many-entries') {
+function readZip(file, most = MAX_ENTRIES, excess = 'archive-too-many-entries') {
+  const { bytes, end: record } = withoutStrayBytes(file);
   const view = viewOf(bytes);
-  const { at: start, end, shift } = zipDirectory(bytes, most, excess);
+  const { at: start, end, shift } = zipDirectory(bytes, record, most, excess);
   const entries = new Map();
   let count = 0;
   for (let at = start; at < end;) {

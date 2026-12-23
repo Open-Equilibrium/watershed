@@ -170,6 +170,14 @@ class OfficePreviewTests(unittest.TestCase):
             b"plain", rb"{\rtf1 open", b"{\\rtf1 " + b"{" * 200, b"{\\rtf1 " + rb"\page" * 600 + b"}", rb"{\rtf1 \bin99999999 x}"))),
             ["rtf-invalid", "rtf-damaged", "rtf-too-deep", "rtf-too-many-pages", "rtf-binary-data"])
 
+    def test_a_document_with_a_stray_byte_behind_it_opens_as_the_document_alone(self):
+        clean = word("<w:p/>")
+        stray, two_ends = ({**clean, "data": clean["data"] + tail} for tail in (b"\n", clean["data"][-22:] + b"\n"))
+        whole, opens, refused = opened(clean, stray, two_ends)
+        self.assertEqual(opens, whole)
+        self.assertIn("word/document.xml", opens["parts"])
+        self.assertEqual(refused, "zip-unreadable")
+
     def test_locked_files_open_only_with_their_password(self):
         cases = [{"kind": name[-4:].strip("."), "data": (LOCKED / name).read_bytes(), "password": password}
                  for name in ("locked.docx", "standard.docx", "locked.odt") for password in (None, "wrong", "open me")]

@@ -146,6 +146,22 @@ class ArchivePreview(unittest.TestCase):
         for result in preview({"name": "a.zip", "data": packed(files)}, {"name": "a.tar", "data": tarred(files)}):
             self.assertEqual(sorted(listed(result)), ["b", "etc/passwd", "root/x"])
 
+    def test_a_few_bytes_behind_an_archive_are_cut_off_unless_they_hold_another_end(self):
+        whole = packed([("a.txt", b"plain")])
+        noted = whole[:-2] + struct.pack("<H", 4) + b"note"
+        end = whole[-22:]
+        tails = {b"\n": True, b"x" * 1024: True, b"x" * 1025: False, b"PK\5\6": False, b"xx" + end + b"x": False,
+                 end[:21] + b"\1": False}
+        cases = [(archive + tail, opens) for archive in (whole, noted) for tail, opens in tails.items()]
+        cases += [(noted, True), (noted[:-1], False), (whole[:-1], False), (whole[:-2] + b"\1\0P" + b"K\5\6", False)]
+        results = preview(*({"name": "a.zip", "data": data} for data, _ in cases))
+        for (data, opens), result in zip(cases, results, strict=True):
+            with self.subTest(data[-30:]):
+                self.assertEqual(result.get("failed"), None if opens else "zip-unreadable")
+                self.assertEqual(read(result) if opens else {}, {"a.txt": b"plain"} if opens else {})
+        for data in (whole + end, whole + b"PK\5\6" + bytes(18)):
+            self.assertEqual(preview({"name": "a.zip", "data": data})[0]["failed"], "zip-directory-damaged")
+
     def test_bombs_and_oversized_archives_are_refused(self):
         zeros = bytes(11 * 1024 * 1024)
         lying = bytearray(packed([("small.txt", zeros[:9_000_000])]))
