@@ -4,7 +4,7 @@ use automerge::legacy::{Key, ObjectId, OpId, OpType};
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, Change, ChangeHash, ObjId, Prop, ROOT, ReadDoc};
 
-use crate::copies::{Copies, Heads, Held, Made, Open, Units, alike, pair_copies, places};
+use crate::copies::{Copies, Heads, Held, Made, Open, Units, alike, fields, pair_copies, places};
 use crate::inverse_sequence::{Aligned, Rewrite, put};
 use crate::patch::{self, object};
 use crate::{BlockId, CopiedRun, Document, Error, FieldId, database, model, section_value, values};
@@ -513,10 +513,14 @@ impl Inverse {
     fn write(self, doc: &mut AutoCommit) -> Result<Made, Error> {
         let mut copies = Made::default();
         for (map, key, value) in self.maps {
+            let shared = by_key(doc, &map, &key, None).filter(|_| stays(&map, &key));
             match value {
+                Some(Held::Object(_, from)) if let Some(shared) = shared => {
+                    refill(doc, &shared, from, &self.before, &mut copies)?;
+                }
                 Some(value) => put(doc, &map, &key, value, &self.before, &mut copies)?,
-                None => match by_key(doc, &map, &key, None) {
-                    Some(shared) if stays(&map, &key) => {
+                None => match shared {
+                    Some(shared) => {
                         for entry in doc.keys(&shared).collect::<Vec<_>>() {
                             doc.delete(&shared, entry)?;
                         }
@@ -533,6 +537,31 @@ impl Inverse {
         }
         Ok(copies)
     }
+}
+
+fn refill(
+    doc: &mut AutoCommit,
+    map: &ObjId,
+    from: ObjId,
+    before: &[ChangeHash],
+    copies: &mut Made,
+) -> Result<(), Error> {
+    let was: BTreeMap<String, Held> = fields(doc, &from, Some(before)).into_iter().collect();
+    for gone in doc.keys(map).collect::<Vec<_>>() {
+        if !was.contains_key(&gone) {
+            doc.delete(map, gone)?;
+        }
+    }
+    for (key, value) in was {
+        let now = held(doc, map, &key, None);
+        if !alike(doc, (Some(&value), Some(before)), (now.as_ref(), None))? {
+            put(doc, map, &key, value, before, copies)?;
+        }
+    }
+    if from != *map {
+        copies.0.push((from, map.clone()));
+    }
+    Ok(())
 }
 
 fn walk(

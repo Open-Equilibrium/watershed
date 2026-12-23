@@ -7,7 +7,7 @@ use liquid_app_runtime::{AppError, AppWorker, Confinement};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::app_draft::{AppDraft, AppVersion};
+use crate::app_draft::{AppDraft, AppVersion, connect};
 use crate::model::{self, APP, APPS, AREA, NAME, PAGE, SORT, TABLES, TITLE, VIEWS};
 use crate::order::Order;
 use crate::root_map;
@@ -735,9 +735,9 @@ impl<S: Store> Workspace<S> {
         })?;
         self.end_checks(block);
         let doc = self.app_doc(block)?;
-        crate::app_draft::mirror_connection(doc, alias, Some(table))?;
-        let map = model::top(doc, CONNECTIONS)?;
-        doc.put(&map, alias, table.as_str())?;
+        let mut connections = read_connections(doc, &ROOT);
+        connections.insert(alias.to_owned(), table.clone());
+        connect(doc, &connections)?;
         Ok(Written::app(block))
     }
 
@@ -749,14 +749,13 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Written, Error> {
         self.app_on(page, block)?;
         let doc = self.app_doc(block)?;
-        let map = model::child(doc, &ROOT, CONNECTIONS).ok_or(Error::NoChange)?;
-        if model::string(doc, &map, alias).is_none() {
+        let mut connections = read_connections(doc, &ROOT);
+        if connections.remove(alias).is_none() {
             return Err(Error::NoChange);
         }
         self.end_checks(block);
         let doc = self.app_doc(block)?;
-        crate::app_draft::mirror_connection(doc, alias, None)?;
-        doc.delete(&map, alias)?;
+        connect(doc, &connections)?;
         Ok(Written::app(block))
     }
 
