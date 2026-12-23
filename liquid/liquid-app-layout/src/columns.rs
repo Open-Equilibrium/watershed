@@ -1,6 +1,8 @@
 use crate::parts;
 use crate::units::cut;
 
+pub const WIDEST: f32 = 1_000_000.0;
+
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Column {
     pub least: f32,
@@ -49,10 +51,10 @@ pub fn widest(columns: &[Column]) -> f32 {
             wide = wide.max(column.most / share);
         }
     }
-    match share < 1.0 {
-        true if share > 0.0 => wide.max(others / (1.0 - share)),
-        _ => wide,
+    if share > 0.0 && share < 1.0 {
+        wide = wide.max(others / (1.0 - share));
     }
+    wide.min(most.max(WIDEST))
 }
 
 fn spread(widths: &mut [f32], extra: f32, weights: &[f32]) -> bool {

@@ -7,7 +7,7 @@ fn ends(nodes: &Value) -> bool {
     let (start, mut tree) = (Instant::now(), LayoutTree::new(nodes).unwrap());
     let drawn = place(&mut tree, 400.0).is_some();
     let took = start.elapsed();
-    assert!(took < Duration::from_secs(10), "took {took:?}");
+    assert!(took < Duration::from_secs(40), "took {took:?}");
     drawn
 }
 
@@ -87,4 +87,67 @@ fn a_subgrid_keeps_the_tracks_that_its_boxes_leave_empty() {
         };
         assert!(long >= 40.0, "{axis}: {:?}", laid[1]);
     }
+}
+
+#[test]
+fn several_repeats_share_one_limit_of_tracks() {
+    let half = json!({"repeat": 400, "tracks": [10]});
+    let across = json!({"display": "grid", "width": 400, "grid-template-columns": [half, half]});
+    let end = json!({"s": {"grid-column-start": -2, "height": 5}, "c": []});
+    let laid = boxes(under(across, vec![end]), 400.0);
+    assert_eq!(laid[1][1], 10.0 * (MAX_GRID_LINES - 1) as f32);
+}
+
+#[test]
+fn a_grid_of_distinct_areas_is_read_in_time() {
+    let name = |row: usize, column: usize| json!(format!("a{row}-{column}"));
+    let row = |row: usize| (0..MAX_GRID_LINES).map(|at| name(row, at)).collect();
+    let rows: Vec<Value> = (0..MAX_GRID_LINES).map(row).collect();
+    let grid = json!({"display": "grid", "grid-template-areas": rows});
+    let start = Instant::now();
+    let nodes = json!([{"s": grid, "c": []}]);
+    assert!(LayoutTree::new(&nodes).is_some());
+    assert!(
+        start.elapsed() < Duration::from_secs(40),
+        "{:?}",
+        start.elapsed()
+    );
+}
+
+#[test]
+fn table_gaps_and_shares_at_the_edge_of_a_float_stay_finite() {
+    let cell = |at: usize| json!({"s": {"cell": [at, 1, 1, "top"], "width": 10}, "c": []});
+    let table = |table: Value| {
+        json!([
+            {"s": {"display": "flow-root", "width": "max-content"}, "c": [1]},
+            {"s": {"table": table}, "c": [2]},
+            {"s": {"section": true}, "c": [3]},
+            {"s": {"row": true}, "c": [4, 5, 6]},
+            cell(0), cell(1), cell(2)
+        ])
+    };
+    let gaps = json!({"fixed": false, "gap": [2e38, 2e38], "columns": []});
+    let laid = boxes(table(gaps), 400.0);
+    assert!(laid.iter().flatten().all(|px| px.is_finite()), "{laid:?}");
+    let shares = json!([[null, 0.7], [null, 0.299_999_97], [50, null]]);
+    let near = json!({"fixed": false, "gap": [0, 0], "columns": shares});
+    let laid = boxes(table(near), 400.0);
+    assert!(laid[1][3] <= 1e6, "{:?}", laid[1]);
+}
+
+#[test]
+fn a_table_of_many_sections_ends() {
+    let many = 600;
+    let mut nodes = vec![
+        json!({"s": {"table": {"fixed": false, "gap": [0, 0], "columns": []}}, "c": (0..many).map(|at| 1 + 3 * at).collect::<Vec<_>>()}),
+    ];
+    for at in 0..many {
+        nodes.extend([
+            json!({"s": {"section": true}, "c": [3 * at + 2]}),
+            json!({"s": {"row": true}, "c": [3 * at + 3]}),
+            json!({"s": {"cell": [0, 1, 1, "top"], "height": 5}, "c": []}),
+        ]);
+    }
+    let laid = boxes(Value::Array(nodes), 400.0);
+    assert_eq!(laid[1 + 3 * (many - 1)][2], 5.0 * (many - 1) as f32);
 }

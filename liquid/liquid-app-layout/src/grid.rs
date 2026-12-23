@@ -1,6 +1,7 @@
 use crate::MAX_GRID_LINES;
 use crate::length::{Calcs, number};
 use serde_json::{Map, Value};
+use std::collections::HashMap;
 use taffy::prelude::*;
 use taffy::{
     GridTemplateArea, GridTemplateAreas, GridTemplateRepetition, MaxTrackSizingFunction, MinMax,
@@ -59,14 +60,21 @@ fn repetition(
     count: &Value,
     value: Option<&Value>,
     lines: Option<&Value>,
+    left: &mut usize,
 ) -> GridTemplateComponent<String> {
-    let tracks = tracks(calcs, value);
-    let most = MAX_GRID_LINES / tracks.len().max(1);
+    let mut tracks = tracks(calcs, value);
+    tracks.truncate(*left);
+    let most = *left / tracks.len().max(1);
     let count = match count.as_str() {
         Some("auto-fit") => RepetitionCount::AutoFit,
         Some(_) => RepetitionCount::AutoFill,
         None => RepetitionCount::Count(count.as_u64().unwrap_or(1).min(most as u64) as u16),
     };
+    *left -= tracks.len()
+        * match count {
+            RepetitionCount::Count(count) => usize::from(count),
+            _ => 1,
+        };
     let names = |entry| {
         list(Some(entry))
             .filter_map(Value::as_str)
@@ -84,6 +92,7 @@ fn repetition(
 
 pub fn template(calcs: &mut Calcs, value: Option<&Value>) -> Template {
     let (mut components, mut names) = (Vec::new(), vec![Vec::new()]);
+    let mut left = MAX_GRID_LINES;
     for entry in list(value) {
         if let Some(name) = entry["line"].as_str() {
             names
@@ -92,9 +101,18 @@ pub fn template(calcs: &mut Calcs, value: Option<&Value>) -> Template {
                 .for_each(|last| last.push(name.to_owned()));
             continue;
         }
+        if left == 0 {
+            break;
+        }
         components.push(match entry.get("repeat") {
-            Some(count) => repetition(calcs, count, entry.get("tracks"), entry.get("lines")),
-            None => GridTemplateComponent::Single(track(calcs, entry)),
+            Some(count) => {
+                let (tracks, lines) = (entry.get("tracks"), entry.get("lines"));
+                repetition(calcs, count, tracks, lines, &mut left)
+            }
+            None => {
+                left -= 1;
+                GridTemplateComponent::Single(track(calcs, entry))
+            }
         });
         names.push(Vec::new());
     }
@@ -126,6 +144,7 @@ pub fn placement(style: &Map<String, Value>, name: &str) -> GridPlacement<String
 
 pub fn areas(value: Option<&Value>) -> Option<GridTemplateAreas<String>> {
     let mut areas: Vec<GridTemplateArea<String>> = Vec::new();
+    let mut known: HashMap<&str, usize> = HashMap::new();
     let (mut row_count, mut column_count) = (0, 0);
     for (row, cells) in (1..).zip(list(Some(value?))) {
         row_count = row;
@@ -135,18 +154,22 @@ pub fn areas(value: Option<&Value>) -> Option<GridTemplateAreas<String>> {
             if name == "." {
                 continue;
             }
-            match areas.iter_mut().find(|area| area.name == name) {
-                Some(area) => {
+            match known.get(name) {
+                Some(at) => {
+                    let area = &mut areas[*at];
                     area.row_end = area.row_end.max(row + 1);
                     area.column_end = area.column_end.max(column + 1);
                 }
-                None => areas.push(GridTemplateArea {
-                    name: name.to_owned(),
-                    row_start: row,
-                    row_end: row + 1,
-                    column_start: column,
-                    column_end: column + 1,
-                }),
+                None => {
+                    known.insert(name, areas.len());
+                    areas.push(GridTemplateArea {
+                        name: name.to_owned(),
+                        row_start: row,
+                        row_end: row + 1,
+                        column_start: column,
+                        column_end: column + 1,
+                    });
+                }
             }
         }
     }

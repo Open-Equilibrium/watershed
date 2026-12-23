@@ -1,4 +1,4 @@
-use crate::columns::{Column, capped, even, shared, spanned, widest};
+use crate::columns::{Column, WIDEST, capped, even, shared, spanned, widest};
 use crate::tree::Pass;
 use serde_json::{Map, Value};
 use taffy::prelude::*;
@@ -44,7 +44,11 @@ enum Align {
 
 fn px(value: &Value) -> f32 {
     let px = value.as_f64().unwrap_or(0.0) as f32;
-    if px.is_finite() { px.max(0.0) } else { 0.0 }
+    if px.is_finite() {
+        px.clamp(0.0, WIDEST)
+    } else {
+        0.0
+    }
 }
 
 fn count(value: &Value) -> usize {
@@ -486,15 +490,19 @@ impl Pass<'_, '_, '_> {
         let mut loose = self.cells(built, widths, gap);
         let mut all = OofCandidates::new();
         let mut top = from.y;
+        let mut next = 0;
         for (index, section) in built.sections.iter().enumerate() {
-            let rows = built.rows.iter().enumerate();
-            let rows: Vec<_> = rows.filter(|(_, row)| row.section == index).collect();
-            if let Some((_, first)) = rows.first() {
+            let start = next;
+            let rows = built.rows[start..].iter();
+            let rows = rows.take_while(|row| row.section == index);
+            next += rows.count();
+            let rows = &built.rows[start..next];
+            if let Some(first) = rows.first() {
                 top = from.y + first.top;
             }
             let mut held = OofCandidates::new();
             let mut bottom = top;
-            for (at, row) in rows {
+            for (at, row) in (start..).zip(rows) {
                 let mut output = flat(across, row.tall);
                 output.oof_candidates = loose[at].take();
                 compute_oof_layout(self, row.id, &mut output);
