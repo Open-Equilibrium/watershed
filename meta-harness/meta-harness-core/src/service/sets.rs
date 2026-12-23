@@ -61,8 +61,7 @@ impl ThreadSets {
         turned: &BTreeMap<String, bool>,
     ) -> Result<(), String> {
         let mut threads = self.threads.lock().await;
-        let offered = store.offered()?;
-        let earlier = thread_sets::bound(&store.db(), thread.id())?;
+        let (offered, earlier) = store.offered_to(thread.id())?;
         let binding = offered.switched(earlier.as_ref(), choice, changes, turned);
         let tools = offered.tools(&binding.clone().unwrap_or_default());
         let sequence = thread.set_tools(&tools).await?;
@@ -561,11 +560,10 @@ async fn instructions(shared: &Shared, thread: &Thread, id: &str) -> Result<Vec<
 }
 
 pub(super) fn carried(shared: &Shared, thread: &str) -> Result<Option<CarriedTools>, String> {
-    let offered = offered(shared)?;
+    let (offered, bound) = shared.store.offered_to(thread)?;
     let (Some(follows), Some(_)) = (shared.store.follows()?, &offered.sets) else {
         return Ok(None);
     };
-    let bound = thread_sets::bound(&shared.store.db(), thread)?;
     Ok(bound.map(|bound| CarriedTools {
         workspace: follows.workspace,
         set: offered.set(&bound).map(|set| set.id.clone()),
@@ -623,8 +621,8 @@ pub(super) fn chosen(
 }
 
 pub(super) fn tools(shared: &Shared, thread: &str) -> Result<ToolChanges, String> {
-    let bound = thread_sets::bound(&shared.store.db(), thread)?.unwrap_or_default();
-    Ok(offered(shared)?.tools(&bound))
+    let (offered, bound) = shared.store.offered_to(thread)?;
+    Ok(offered.tools(&bound.unwrap_or_default()))
 }
 
 pub(super) async fn earlier(
@@ -692,8 +690,8 @@ pub(super) async fn described(
     thread: &Thread,
     mut snapshot: Snapshot,
 ) -> Result<Value, String> {
-    let bound = thread_sets::bound(&shared.store.db(), thread.id())?;
-    snapshot.tools = offered(shared)?.shown(bound.as_ref(), &thread.tools());
+    let (offered, bound) = shared.store.offered_to(thread.id())?;
+    snapshot.tools = offered.shown(bound.as_ref(), &thread.tools());
     if let Some(turn) = thread_sets::notice(&shared.store.db(), thread.id())? {
         let before = |item: &ChatItem| item.turn.0 <= turn;
         let at = snapshot.transcript.iter().rposition(before);

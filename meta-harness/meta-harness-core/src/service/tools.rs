@@ -22,18 +22,15 @@ pub(super) async fn choice(
     server: &str,
     thread: &str,
 ) -> Result<Option<ToolChoice>, String> {
-    let known = thread_sets::bound(&shared.store.db(), thread)?;
-    let bound = match known {
-        Some(bound) => Some(bound),
-        None => {
-            let made = inherited(&shared.host.client, &shared.store, thread, TIMEOUT).await?;
-            if made.is_some() {
-                shared.thread_sets.wake();
-            }
-            made
-        }
-    };
-    let offered = shared.store.offered()?;
+    let (mut offered, mut bound) = shared.store.offered_to(thread)?;
+    if bound.is_none()
+        && inherited(&shared.host.client, &shared.store, thread, TIMEOUT)
+            .await?
+            .is_some()
+    {
+        shared.thread_sets.wake();
+        (offered, bound) = shared.store.offered_to(thread)?;
+    }
     Ok(bound.and_then(|bound| offered.choice(&bound, server)))
 }
 

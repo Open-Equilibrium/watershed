@@ -29,9 +29,14 @@ const VERSION: i64 = 2;
 
 const TABLES: [&str; 4] = ["revision", "proposal", "log", "stored_block"];
 
+#[cfg(test)]
+pub(crate) type Meanwhile = Box<dyn FnMut(&Connection) + Send>;
+
 pub(crate) struct Store {
     db: Mutex<Connection>,
     reconciled: AtomicBool,
+    #[cfg(test)]
+    pub(crate) meanwhile: Mutex<Option<Meanwhile>>,
 }
 
 impl Store {
@@ -84,6 +89,8 @@ impl Store {
         Ok(Self {
             db: Mutex::new(db),
             reconciled: AtomicBool::new(true),
+            #[cfg(test)]
+            meanwhile: Mutex::default(),
         })
     }
 
@@ -96,7 +103,12 @@ impl Store {
     }
 
     pub(crate) fn db(&self) -> std::sync::MutexGuard<'_, Connection> {
-        crate::util::lock(&self.db)
+        let db = crate::util::lock(&self.db);
+        #[cfg(test)]
+        if let Some(meanwhile) = &mut *crate::util::lock(&self.meanwhile) {
+            meanwhile(&db);
+        }
+        db
     }
 
     pub fn current(&self) -> Result<Current, String> {
@@ -141,6 +153,11 @@ impl Store {
 
     pub fn offered(&self) -> Result<Offered, String> {
         offered(&self.db())
+    }
+
+    pub(crate) fn offered_to(&self, thread: &str) -> Result<(Offered, Option<Binding>), String> {
+        let db = self.db();
+        Ok((offered(&db)?, thread_sets::bound(&db, thread)?))
     }
 
     pub(crate) fn rebind(
