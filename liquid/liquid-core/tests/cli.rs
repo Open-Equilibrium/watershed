@@ -4,8 +4,9 @@ mod common;
 
 use common::*;
 use liquid_core::{
-    ActionId, Actor, AgentProfileId, AreaId, BlockId, Cell, Created, FieldKind, Found, Grant,
-    Mutation, PageId, Permission, Repository, RowId, Target, Template,
+    ActionId, Actor, AgentProfileId, AreaId, BlockId, Cell, Created, Error, FieldKind, Found,
+    Grant, MarkdownFile, Mutation, Origin, PageId, Permission, Repository, Request, RowId, Target,
+    Template,
 };
 use serde_json::{Value, json};
 
@@ -398,6 +399,43 @@ fn a_command_is_limited_by_what_it_writes_into_all_its_rows() {
     assert!(stored.len() < 2 * 9_000, "the value is stored once");
     let written = w.rows(&table, &all()).unwrap().rows;
     assert!(written.iter().all(|row| row.cells.len() == 1));
+}
+
+#[test]
+fn an_import_that_waits_for_approval_is_limited_and_one_that_need_not_wait_is_not() {
+    let (mut w, area, _) = private_page("Trip");
+    let import = |size: usize| Mutation::ImportMarkdown {
+        area: area.clone(),
+        parent: None,
+        files: ["One.md", "Two.md"]
+            .map(|path| MarkdownFile {
+                path: path.into(),
+                text: "words ".repeat(size / 12),
+            })
+            .to_vec(),
+        images: Vec::new(),
+    };
+    let actor = scribe(&mut w, Template::CanView);
+    let grant = Grant {
+        target: Target::Area(area.clone()),
+        allows: SUGGEST,
+    };
+    let suggests = role(&mut w, vec![grant], Vec::new());
+    allow_role(&mut w, suggests);
+    let ask = |w: &mut Workspace, size| {
+        let actor = actor.clone();
+        w.apply(Request {
+            actor,
+            origin: Origin::Cli,
+            mutation: import(size),
+        })
+    };
+    let refused = ask(&mut w, 2 << 20).unwrap_err();
+    assert!(matches!(refused, Error::Limit(limit) if limit.value == 1 << 20));
+    assert!(w.proposals().unwrap().is_empty());
+    ask(&mut w, 1 << 19).unwrap();
+    assert_eq!(w.proposals().unwrap().len(), 1);
+    apply(&mut w, import(2 << 20)).unwrap();
 }
 
 #[test]
