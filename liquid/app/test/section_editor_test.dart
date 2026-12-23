@@ -70,13 +70,8 @@ class Section(List<BridgeParagraph> paragraphs) {
   }
 }
 
-final _keyboards = Expando<MacInput>();
-
-Future<void> type(WidgetTester tester, String text) {
-  final system = _keyboards[tester] ??= MacInput(tester);
-  system.hear();
-  return system.type(text);
-}
+Future<void> type(WidgetTester tester, String text) =>
+    (macOf(tester)..hear()).type(text);
 
 void main() {
   test('a Section read back is the same only with equal text and marks, '

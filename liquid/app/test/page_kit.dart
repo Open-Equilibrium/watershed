@@ -3,9 +3,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/layout_settings.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/app.dart';
+import 'package:liquid/src/editing/line_field.dart';
 import 'package:liquid/src/launch.dart';
 import 'package:liquid/src/media_type.dart';
-import 'package:liquid/src/editing/line_field.dart';
 import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/calculation.dart';
 import 'package:liquid/src/rust/api/chart.dart';
@@ -28,6 +28,7 @@ import 'package:liquid/src/workspace/whiteboard_block.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_workspace.dart';
+import 'mac_input.dart';
 
 export 'focus_kit.dart' show key;
 
@@ -440,15 +441,7 @@ Future<void> place(WidgetTester tester, int index, Pos at) async {
 }
 
 Future<void> typeIn(WidgetTester tester, String typed) async {
-  final value = tester.testTextInput.editingState!;
-  final text = value['text']! as String;
-  final at = value['selectionBase']! as int;
-  tester.testTextInput.updateEditingValue(
-    TextEditingValue(
-      text: text.replaceRange(at, value['selectionExtent']! as int, typed),
-      selection: .collapsed(offset: at + typed.length),
-    ),
-  );
+  await (macOf(tester)..hear()).type(typed);
   await tester.pumpAndSettle();
 }
 

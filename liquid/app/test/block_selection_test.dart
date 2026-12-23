@@ -76,7 +76,7 @@ void main() {
       final views = kit.workspace.currentPage.value!;
       final ids = blocks();
       final start = tester.getCenter(find.text('Plan', findRichText: true));
-      final drag = await tester.startGesture(start);
+      final drag = await tester.startGesture(start, kind: .mouse);
       await drag.moveBy(const Offset(0, 4));
       await tester.pump();
       await drag.moveTo(
