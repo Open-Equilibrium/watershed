@@ -7,6 +7,7 @@ import '../frb_generated.dart';
 import 'automation.dart';
 import 'calculation.dart';
 import 'chart.dart';
+import 'comment.dart';
 import 'conversation.dart';
 import 'database.dart';
 import 'drawing.dart';
@@ -104,6 +105,7 @@ class BridgeAnswer {
   final List<BridgeAgentRole> agentRoles;
   final List<BridgeAgentGrant> agentGrants;
   final BridgeIdOffer? idOffer;
+  final BridgeComments? comments;
 
   const BridgeAnswer({
     required this.formulas,
@@ -143,6 +145,7 @@ class BridgeAnswer {
     required this.agentRoles,
     required this.agentGrants,
     this.idOffer,
+    this.comments,
   });
 
   @override
@@ -183,7 +186,8 @@ class BridgeAnswer {
       proposals.hashCode ^
       agentRoles.hashCode ^
       agentGrants.hashCode ^
-      idOffer.hashCode;
+      idOffer.hashCode ^
+      comments.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -226,7 +230,8 @@ class BridgeAnswer {
           proposals == other.proposals &&
           agentRoles == other.agentRoles &&
           agentGrants == other.agentGrants &&
-          idOffer == other.idOffer;
+          idOffer == other.idOffer &&
+          comments == other.comments;
 }
 
 class BridgeApp {
@@ -480,6 +485,7 @@ class BridgeApplied {
   final String? line;
   final String? automation;
   final String? role;
+  final String? comment;
   final List<BridgeRan> ran;
 
   const BridgeApplied({
@@ -496,6 +502,7 @@ class BridgeApplied {
     this.line,
     this.automation,
     this.role,
+    this.comment,
     required this.ran,
   });
 
@@ -514,6 +521,7 @@ class BridgeApplied {
       line.hashCode ^
       automation.hashCode ^
       role.hashCode ^
+      comment.hashCode ^
       ran.hashCode;
 
   @override
@@ -534,6 +542,7 @@ class BridgeApplied {
           line == other.line &&
           automation == other.automation &&
           role == other.role &&
+          comment == other.comment &&
           ran == other.ran;
 }
 
@@ -631,7 +640,7 @@ class BridgeDraftConnection {
           table == other.table;
 }
 
-enum BridgeFound { page, table, text, source, row, media }
+enum BridgeFound { page, table, text, source, row, media, comment }
 
 enum BridgeGrantState { requested, allowed, denied, revoked }
 
@@ -640,6 +649,7 @@ class BridgeHit {
   final String id;
   final String? page;
   final BridgeRowPage? rowPage;
+  final BridgeActor? author;
   final String text;
   final String? shownId;
 
@@ -648,6 +658,7 @@ class BridgeHit {
     required this.id,
     this.page,
     this.rowPage,
+    this.author,
     required this.text,
     this.shownId,
   });
@@ -658,6 +669,7 @@ class BridgeHit {
       id.hashCode ^
       page.hashCode ^
       rowPage.hashCode ^
+      author.hashCode ^
       text.hashCode ^
       shownId.hashCode;
 
@@ -670,6 +682,7 @@ class BridgeHit {
           id == other.id &&
           page == other.page &&
           rowPage == other.rowPage &&
+          author == other.author &&
           text == other.text &&
           shownId == other.shownId;
 }
@@ -770,6 +783,7 @@ class BridgeMutation {
   final String? afterTable;
   final List<BridgeFieldCell> cells;
   final String? prefix;
+  final String? comment;
 
   const BridgeMutation({
     required this.kind,
@@ -832,6 +846,7 @@ class BridgeMutation {
     this.afterTable,
     required this.cells,
     this.prefix,
+    this.comment,
   });
 
   @override
@@ -895,7 +910,8 @@ class BridgeMutation {
       values.hashCode ^
       afterTable.hashCode ^
       cells.hashCode ^
-      prefix.hashCode;
+      prefix.hashCode ^
+      comment.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -961,7 +977,8 @@ class BridgeMutation {
           values == other.values &&
           afterTable == other.afterTable &&
           cells == other.cells &&
-          prefix == other.prefix;
+          prefix == other.prefix &&
+          comment == other.comment;
 }
 
 enum BridgeMutationKind {
@@ -1083,6 +1100,10 @@ enum BridgeMutationKind {
   discardAppDraft,
   applyAppDraft,
   restoreAppVersion,
+  addComment,
+  editComment,
+  resolveComment,
+  deleteComment,
 }
 
 class BridgePage {
@@ -1285,6 +1306,7 @@ enum BridgeQueryKind {
   agentGrants,
   idAtEnd,
   idOffer,
+  comments,
 }
 
 class BridgeResource {
@@ -1326,6 +1348,7 @@ enum BridgeResourceKind {
   proposals,
   reviews,
   capabilities,
+  comments,
 }
 
 class BridgeRowPage {

@@ -13,6 +13,7 @@ import 'api/capabilities_area.dart';
 import 'api/capability_sets.dart';
 import 'api/chart.dart';
 import 'api/command_output.dart';
+import 'api/comment.dart';
 import 'api/conversation.dart';
 import 'api/database.dart';
 import 'api/details.dart';
@@ -417,6 +418,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeChatEvent dco_decode_box_autoadd_bridge_chat_event(dynamic raw);
+
+  @protected
+  BridgeComments dco_decode_box_autoadd_bridge_comments(dynamic raw);
 
   @protected
   BridgeCompactFirst dco_decode_box_autoadd_bridge_compact_first(dynamic raw);
@@ -1146,6 +1150,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeCommandOutput dco_decode_bridge_command_output(dynamic raw);
+
+  @protected
+  BridgeComment dco_decode_bridge_comment(dynamic raw);
+
+  @protected
+  BridgeComments dco_decode_bridge_comments(dynamic raw);
 
   @protected
   BridgeCompactFirst dco_decode_bridge_compact_first(dynamic raw);
@@ -2632,6 +2642,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BridgeColumnMember> dco_decode_list_bridge_column_member(dynamic raw);
 
   @protected
+  List<BridgeComment> dco_decode_list_bridge_comment(dynamic raw);
+
+  @protected
   List<BridgeComputed> dco_decode_list_bridge_computed(dynamic raw);
 
   @protected
@@ -3359,6 +3372,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeChatEvent? dco_decode_opt_box_autoadd_bridge_chat_event(dynamic raw);
+
+  @protected
+  BridgeComments? dco_decode_opt_box_autoadd_bridge_comments(dynamic raw);
 
   @protected
   BridgeCompactFirst? dco_decode_opt_box_autoadd_bridge_compact_first(
@@ -4223,6 +4239,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeChatEvent sse_decode_box_autoadd_bridge_chat_event(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeComments sse_decode_box_autoadd_bridge_comments(
     SseDeserializer deserializer,
   );
 
@@ -5222,6 +5243,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeCommandOutput sse_decode_bridge_command_output(
     SseDeserializer deserializer,
   );
+
+  @protected
+  BridgeComment sse_decode_bridge_comment(SseDeserializer deserializer);
+
+  @protected
+  BridgeComments sse_decode_bridge_comments(SseDeserializer deserializer);
 
   @protected
   BridgeCompactFirst sse_decode_bridge_compact_first(
@@ -7202,6 +7229,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<BridgeComment> sse_decode_list_bridge_comment(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<BridgeComputed> sse_decode_list_bridge_computed(
     SseDeserializer deserializer,
   );
@@ -8209,6 +8241,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeChatEvent? sse_decode_opt_box_autoadd_bridge_chat_event(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeComments? sse_decode_opt_box_autoadd_bridge_comments(
     SseDeserializer deserializer,
   );
 
@@ -9284,6 +9321,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_bridge_chat_event(
     BridgeChatEvent self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_bridge_comments(
+    BridgeComments self,
     SseSerializer serializer,
   );
 
@@ -10553,6 +10596,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_bridge_command_output(
     BridgeCommandOutput self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_comment(BridgeComment self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_bridge_comments(
+    BridgeComments self,
     SseSerializer serializer,
   );
 
@@ -13212,6 +13264,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_bridge_comment(
+    List<BridgeComment> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_bridge_computed(
     List<BridgeComputed> self,
     SseSerializer serializer,
@@ -14486,6 +14544,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_bridge_chat_event(
     BridgeChatEvent? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_bridge_comments(
+    BridgeComments? self,
     SseSerializer serializer,
   );
 
