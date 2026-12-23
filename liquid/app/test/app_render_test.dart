@@ -4,7 +4,9 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/workspace/app_view.dart';
+import 'package:liquid/src/workspace/css/css_ink.dart';
 import 'package:liquid/src/workspace/render/render_acts.dart';
+import 'package:liquid/src/workspace/render/render_app.dart';
 import 'package:liquid/src/workspace/render/render_link.dart';
 import 'package:liquid/src/workspace/render/render_stage.dart';
 
@@ -167,6 +169,19 @@ final class _Rendered(final WidgetTester tester) {
 }
 
 void main() {
+  test('a render names the limit a drawing ends at', () {
+    expect(
+      [noted(boxesCut), noted(canvasCut), noted('Other.')],
+      [
+        'This App draws more than Liquid can show. Some of its boxes are '
+            'missing. The limit is 200000 drawing steps at once.',
+        'A canvas in this App draws more than Liquid can show. Part of it is '
+            'missing. The limit is 200000 drawing steps at once.',
+        'Other.',
+      ],
+    );
+  });
+
   testWidgets('steps click, type, press keys, drag and scroll by name', (
     tester,
   ) async {

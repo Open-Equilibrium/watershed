@@ -200,20 +200,20 @@ void main() {
     ]);
     const styles = [_block, _block, wall];
     await kit.show(heavy, styles);
-    expect(kit.reported, [contains('boxes')]);
+    expect(kit.reported, [boxesCut]);
     for (var turn = 1; turn < 4; turn++) {
       kit.answer(heavy, styles, state: _painted([(turn, 1, 400)]));
       await tester.pump();
       await tester.pump();
     }
-    expect(kit.reported, [contains('boxes'), contains('canvas')]);
+    expect(kit.reported, [boxesCut, canvasCut]);
     kit.answer(heavy, styles, state: {'turn': null});
     await tester.pump();
     kit.answer(heavy, styles);
     await tester.pump();
     await tester.pump();
     expect(kit.reported, hasLength(3));
-    expect(kit.reported.last, contains('boxes'));
+    expect(kit.reported.last, boxesCut);
   });
 
   testWidgets('a canvas that stays the same costs an answer nothing', (

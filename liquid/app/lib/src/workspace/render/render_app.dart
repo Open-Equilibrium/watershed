@@ -6,11 +6,19 @@ import 'package:flutter/widgets.dart';
 
 import '../app_view.dart';
 import '../css/css_files.dart';
+import '../css/css_ink.dart';
+import '../css/css_limits.dart';
 import 'render_acts.dart';
 import 'render_link.dart';
 import 'render_stage.dart';
 
 const renderFlag = '--render-app';
+
+String noted(String notice) => switch (notice) {
+  boxesCut ||
+  canvasCut => '$notice The limit is $maxWork drawing steps at once.',
+  _ => notice,
+};
 
 Future<void> renderApp() async {
   AwakeBinding();
@@ -39,7 +47,12 @@ Future<Map<String, Object?>> _drawn(
   Map<String, Object?> options,
 ) async {
   final notes = <String>[];
-  final app = AppView(link, page: '', block: '', refused: notes.add)..open();
+  final app = AppView(
+    link,
+    page: '',
+    block: '',
+    refused: (notice) => notes.add(noted(notice)),
+  )..open();
   final stage = RenderStage(
     app: app,
     dark: options['dark'] == true,

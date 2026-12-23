@@ -40,10 +40,10 @@ Rect snapped(Rect rect, Offset away) {
 }
 
 const _tail = 0.25;
-const _boxesCut =
-    'This App draws too much at once. Liquid leaves out the rest of its boxes.';
-const _canvasCut =
-    'A canvas of this App draws too much at once. Liquid leaves out the rest of it.';
+const boxesCut =
+    'This App draws more than Liquid can show. Some of its boxes are missing.';
+const canvasCut =
+    'A canvas in this App draws more than Liquid can show. Part of it is missing.';
 
 final class AppInk({
   required var CssFonts fonts,
@@ -65,7 +65,7 @@ final class AppInk({
 
   var _canvas = false;
 
-  late final _work = Work(() => cut?.call(_canvas ? _canvasCut : _boxesCut));
+  late final _work = Work(() => cut?.call(_canvas ? canvasCut : boxesCut));
   final _passing = <ui.Picture>[];
 
   static bool _always(String name) => true;
