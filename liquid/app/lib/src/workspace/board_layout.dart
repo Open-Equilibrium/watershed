@@ -653,7 +653,11 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
       crossAxisAlignment: .start,
       mainAxisSize: .min,
       children: [
-        for (final lane in shown.lanes) _lane(split, lane),
+        for (final lane in shown.lanes)
+          KeyedSubtree(
+            key: ValueKey(groupKey(lane.sub!.value)),
+            child: _lane(split, lane),
+          ),
         if (shown.left > 0)
           _stuck(
             TextButton(
@@ -676,14 +680,17 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
           Row(
             children: [
               for (final group in groups)
-                Container(
-                  key: const Key('column header'),
-                  width: boardColumnWidth,
-                  height: 34,
-                  margin: const .only(right: WsMetrics.space2),
-                  padding: const .symmetric(horizontal: WsMetrics.space3),
-                  decoration: roundedBox(ws.subtle),
-                  child: _head(group),
+                Padding(
+                  key: ValueKey(groupKey(group.value)),
+                  padding: const .only(right: WsMetrics.space2),
+                  child: Container(
+                    key: const Key('column header'),
+                    width: boardColumnWidth,
+                    height: 34,
+                    padding: const .symmetric(horizontal: WsMetrics.space3),
+                    decoration: roundedBox(ws.subtle),
+                    child: _head(group),
+                  ),
                 ),
             ],
           ),
