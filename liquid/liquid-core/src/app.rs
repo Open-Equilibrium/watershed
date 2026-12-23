@@ -436,11 +436,12 @@ impl<S: Store> Workspace<S> {
 
     pub fn retain_apps(&mut self, keep: impl Fn(&BlockId) -> bool) {
         self.app_hosts.retain(|block, _| keep(block));
+        self.app_leases.retain(|block, _| keep(block));
     }
 
     pub fn release_app(&mut self, block: &BlockId) {
-        self.host_epoch += 1;
         self.app_hosts.remove(block);
+        self.app_leases.remove(block);
     }
 
     pub fn apps(&mut self) -> Result<Vec<AppEntry>, Error> {
