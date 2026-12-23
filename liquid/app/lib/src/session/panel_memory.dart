@@ -6,7 +6,7 @@ import 'session_state.dart' show ThreadKey;
 
 typedef SavedPanel = Map<String, Object?>;
 
-class PanelMemory extends ChangeNotifier {
+class PanelMemory() extends ChangeNotifier {
   final _panels = <ThreadKey, SavedPanel>{};
   final _unread = <ThreadKey>{};
   final _listed = <String, Set<String>>{};

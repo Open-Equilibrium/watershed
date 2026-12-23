@@ -72,14 +72,13 @@ const shortcutScript = r'''(function () {
 
 NavigationDecision browserNavigation(NavigationRequest request) {
   final uri = Uri.tryParse(request.url);
-  return uri != null && browserMayShow(uri)
-      ? NavigationDecision.navigate
-      : NavigationDecision.prevent;
+  return uri != null && browserMayShow(uri) ? .navigate : .prevent;
 }
 
-class WebKitBrowserEngine implements BrowserEngine {
-  WebKitBrowserEngine(this._report) {
-    unawaited(_controller.setJavaScriptMode(JavaScriptMode.unrestricted));
+class WebKitBrowserEngine(final BrowserReport _report)
+    implements BrowserEngine {
+  this {
+    unawaited(_controller.setJavaScriptMode(.unrestricted));
     _guarded = _controller
         .setNavigationDelegate(
           NavigationDelegate(
@@ -131,7 +130,6 @@ class WebKitBrowserEngine implements BrowserEngine {
     );
   }
 
-  final BrowserReport _report;
   late final Future<void> _guarded;
   final _requests = StreamController<BrowserRequest>.broadcast();
   final _controller = WebViewController();

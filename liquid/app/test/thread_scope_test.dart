@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
@@ -58,11 +57,11 @@ void main() {
     expectOne(find.byTooltip('Projects: web'));
 
     await tap(tester, _button);
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyDownEvent(.shiftLeft);
     await tap(tester, _inMenu('acme-api'));
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyUpEvent(.shiftLeft);
     expectThreads(['Fix login', 'Build the page']);
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.sendKeyEvent(.escape);
     await tester.pumpAndSettle();
 
     await scope(tester, 'ops');
@@ -96,7 +95,7 @@ void main() {
     final bench = await showProjects(tester);
     await tap(tester, _button);
     expectNone(find.text('All agent hosts'));
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.sendKeyEvent(.escape);
     await bench.state.addHost(
       'build-box',
       FakeAgentHost()
@@ -111,7 +110,7 @@ void main() {
     await tap(tester, _inMenu('Build box').last);
     expect(find.text('Nightly build'), findsNothing);
     expectThreads(['Fix login', 'Build the page']);
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.sendKeyEvent(.escape);
     await tester.pumpAndSettle();
     expectOne(find.byTooltip('Projects · This Mac'));
 

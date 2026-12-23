@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/tabs/tab_strip.dart';
 import 'package:liquid/src/capabilities/first_open.dart';
@@ -15,7 +14,7 @@ import 'fake_backend.dart';
 import 'focus_kit.dart';
 
 Future<void> _commandCenter(WidgetTester tester, [String typed = '']) async {
-  await chord(tester, LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.keyK);
+  await chord(tester, .metaLeft, .keyK);
   if (typed.isNotEmpty) await searchCommandCenter(tester, typed);
 }
 
@@ -48,7 +47,7 @@ void main() {
     expect(find.byType(CapabilitiesSidebar), findsOneWidget);
     await _commandCenter(tester, 'gith');
     expect(inCommandCenter(find.text('github')), findsOneWidget);
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(.enter);
     await tester.pumpAndSettle();
     expect(find.byType(CapabilitiesSidebar), findsOneWidget);
     expect(
@@ -61,7 +60,7 @@ void main() {
 
     await _commandCenter(tester, 'budget');
     expect(inCommandCenter(find.text('budget-check')), findsOneWidget);
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.sendKeyEvent(.escape);
     await tester.pumpAndSettle();
     await _commandCenter(tester, 'writing');
     expect(inCommandCenter(find.text('Writing style')), findsOneWidget);
@@ -84,7 +83,7 @@ void main() {
     await tester.tap(inCommandCenter(find.text('Capabilities')));
     await tester.pumpAndSettle();
     expect(selected(), 0);
-    await chord(tester, LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.keyW);
+    await chord(tester, .metaLeft, .keyW);
     expect(find.byType(CapabilitiesSidebar), findsNothing);
     expect(selected(), 1);
   });

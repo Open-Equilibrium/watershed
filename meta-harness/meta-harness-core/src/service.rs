@@ -34,7 +34,7 @@ use crate::config::{Homes, provider_instances};
 use crate::hosts::{self, Access, Links};
 use crate::store::{Store, now_ms};
 
-use crate::util::IDLE;
+use crate::remote::traffic::{Counted, Heard, Line};
 use crate::{AcpAgent, AgentEvent, Host, HostConfig, Project, Thread, ThreadEvent, Watch};
 use admit::{Admission, Caller, Listener, admit, header, revoked};
 
@@ -319,7 +319,11 @@ async fn serve(
     };
     let Ok(Ok(mut socket)) = tokio::time::timeout(
         HANDSHAKE,
-        tokio_tungstenite::accept_hdr_async_with_config(socket, check, Some(api::socket_config())),
+        tokio_tungstenite::accept_hdr_async_with_config(
+            Counted::new(socket),
+            check,
+            Some(api::socket_config()),
+        ),
     )
     .await
     else {
@@ -355,13 +359,13 @@ async fn serve(
 }
 
 async fn converse(
-    socket: tokio_tungstenite::WebSocketStream<TcpStream>,
+    socket: tokio_tungstenite::WebSocketStream<Counted<TcpStream>>,
     session: Arc<Session>,
     owner: Option<String>,
     mut stopping: tokio::sync::watch::Receiver<bool>,
     mut revocations: tokio::sync::broadcast::Receiver<String>,
 ) {
-    let (mut sink, mut frames) = socket.split();
+    let (mut sink, mut line) = Line::split(socket);
     let (out, mut outgoing) = mpsc::channel::<Message>(OUTGOING);
     let mut tasks = tokio::task::JoinSet::new();
     let stopped = stopping.clone();
@@ -375,26 +379,21 @@ async fn converse(
     let mut streams: HashMap<u64, AbortHandle> = HashMap::new();
     let mut credits: HashMap<u64, Arc<Credit>> = HashMap::new();
     let requests = Arc::new(tokio::sync::Semaphore::new(REQUESTS));
-    let mut ping = crate::util::pings();
-    let mut heard = tokio::time::Instant::now();
     loop {
-        let frame = tokio::select! {
-            frame = frames.next() => Some(frame),
+        let heard = tokio::select! {
+            heard = line.next() => heard,
             _ = stopping.wait_for(|stopped| *stopped) => break,
             () = revoked(&mut revocations, owner.as_deref()) => break,
             Some(_) = tasks.join_next() => continue,
-            _ = ping.tick() => None,
         };
-        let Some(frame) = frame else {
-            if heard.elapsed() > IDLE {
-                break;
+        let text = match heard {
+            Some(Heard::Text(text)) => text,
+            Some(Heard::Beat) => {
+                let _ = out.try_send(Message::Ping(Vec::new().into()));
+                continue;
             }
-            let _ = out.try_send(Message::Ping(Vec::new().into()));
-            continue;
+            None => break,
         };
-        let Some(Ok(frame)) = frame else { break };
-        heard = tokio::time::Instant::now();
-        let Message::Text(text) = frame else { continue };
         let request = match serde_json::from_str::<api::Request>(&text) {
             Ok(request) => request,
             Err(error) => {

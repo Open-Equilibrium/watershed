@@ -12,8 +12,8 @@ typedef RepositoryFind = ({
 final _numbered = RegExp(r'^#(\d+)$');
 
 BridgeSourceList? _listOf(RepositoryRow row) => switch (row) {
-  PullRequestRow() => BridgeSourceList.pullRequests,
-  IssueRow() => BridgeSourceList.issues,
+  PullRequestRow() => .pullRequests,
+  IssueRow() => .issues,
   _ => null,
 };
 

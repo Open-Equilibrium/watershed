@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/capabilities/server_config.dart';
-import 'package:liquid/src/capabilities/value_slots.dart';
 
 const _own = '''
 {
@@ -44,10 +43,10 @@ void main() {
       _own.replaceFirst(RegExp(r'\[[\s\S]*?\]'), '["docs"]'),
     );
     expect(
-      withValue(_own, ValueSection.env, 'PORT'),
+      withValue(_own, .env, 'PORT'),
       _own.replaceFirst('null}', 'null, "PORT": null}'),
     );
-    expect(withValue(_own, ValueSection.env, 'TOKEN'), _own);
+    expect(withValue(_own, .env, 'TOKEN'), _own);
   });
 
   test(
@@ -76,11 +75,7 @@ void main() {
         '{\n  "url": "https://a.example/"\n}',
       );
       expect(
-        withValue(
-          '{"url": "https://a.example/"}',
-          ValueSection.headers,
-          'X-Key',
-        ),
+        withValue('{"url": "https://a.example/"}', .headers, 'X-Key'),
         '{"url": "https://a.example/", "headers": {"X-Key": null}}',
       );
     },

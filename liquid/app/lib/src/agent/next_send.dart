@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../format.dart';
-import '../rust/api/events.dart';
 import '../rust/api/timeline.dart';
 import '../session/send_intent.dart';
 import '../session/session_state.dart';
@@ -14,17 +13,16 @@ import '../theme/tokens.g.dart';
 import 'composer_commands.dart';
 import 'notice_box.dart';
 
-class NextSend extends ChangeNotifier {
-  NextSend(this.state) {
+class NextSend(final SessionState state) extends ChangeNotifier {
+  this {
     _sources.addListener(notifyListeners);
     thread.activity.addListener(_awaitCompaction);
     _awaitCompaction();
   }
 
-  final SessionState state;
   late final ThreadSession thread = state.thread;
   Timer? _cold;
-  late final Listenable _sources = Listenable.merge([
+  late final Listenable _sources = .merge([
     intent,
     thread.items,
     thread.activity,
@@ -41,7 +39,7 @@ class NextSend extends ChangeNotifier {
       thread.request.value != null || thread.secretRequest.value != null;
 
   bool get _hasMessages =>
-      thread.items.value.any((item) => item.kind == BridgeItemKind.userMessage);
+      thread.items.value.any((item) => item.kind == .userMessage);
 
   bool get offersClear => _hasMessages && !_asked;
 
@@ -93,17 +91,14 @@ class NextSend extends ChangeNotifier {
   }
 }
 
-class FreshSessionBanner extends StatelessWidget {
-  const FreshSessionBanner({super.key, required this.next});
-
-  final NextSend next;
-
+class const FreshSessionBanner({super.key, required final NextSend next})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: next,
     builder: (context, _) => next.startsFresh
         ? Padding(
-            padding: const EdgeInsets.only(bottom: WsMetrics.space2),
+            padding: const .only(bottom: WsMetrics.space2),
             child: NoticeBox(
               icon: LucideIcons.eraser,
               title: 'Your next message starts a fresh session',
@@ -122,18 +117,12 @@ class FreshSessionBanner extends StatelessWidget {
   );
 }
 
-class CompactToggle extends StatelessWidget {
-  const CompactToggle({
-    super.key,
-    required this.intent,
-    required this.tokens,
-    required this.narrow,
-  });
-
-  final SendIntent intent;
-  final int tokens;
-  final bool narrow;
-
+class const CompactToggle({
+  super.key,
+  required final SendIntent intent,
+  required final int tokens,
+  required final bool narrow,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final count = formatTokens(tokens);
@@ -169,11 +158,8 @@ class CompactToggle extends StatelessWidget {
   }
 }
 
-class SuggestionHint extends StatelessWidget {
-  const SuggestionHint({super.key, required this.onUse});
-
-  final VoidCallback onUse;
-
+class const SuggestionHint({super.key, required final VoidCallback onUse})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     container: true,
@@ -186,7 +172,7 @@ class SuggestionHint extends StatelessWidget {
       child: GestureDetector(
         onTap: onUse,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
+          padding: const .symmetric(horizontal: WsMetrics.space2),
           decoration: roundedBox(null, border: context.ws.border),
           child: Text('⇥ Tab', style: smallStyle(context.ws.textMuted)),
         ),

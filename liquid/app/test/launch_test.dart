@@ -47,11 +47,7 @@ Iterable<String> sessionIds(Launch launch) => [
   for (final listed in launch.state.recent.value) listed.thread.id,
 ];
 
-class FixedRandom implements Random {
-  FixedRandom(this.value);
-
-  final double value;
-
+class FixedRandom(final double value) implements Random {
   @override
   double nextDouble() => value;
 
@@ -62,7 +58,7 @@ class FixedRandom implements Random {
   bool nextBool() => value >= 0.5;
 }
 
-class _AnswersOnce extends FakeAgentHost {
+class _AnswersOnce() extends FakeAgentHost {
   var _reads = 0;
 
   @override

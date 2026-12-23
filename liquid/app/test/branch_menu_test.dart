@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/branch_menu.dart';
 import 'package:liquid/src/controls.dart';
@@ -40,7 +39,7 @@ void main() {
       tester,
       Scaffold(
         body: Align(
-          alignment: Alignment.topLeft,
+          alignment: .topLeft,
           child: SizedBox(width: 280, child: BranchRow(state: state)),
         ),
       ),
@@ -67,7 +66,7 @@ void main() {
     expectOne(find.text('Create new ref “fea”'));
 
     await search(tester, 'main');
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(.enter);
     await tester.pumpAndSettle();
     expect(git.calls, ['switch main']);
   });
@@ -123,7 +122,7 @@ void main() {
       );
       await openPicker(tester);
       await search(tester, query);
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyEvent(.enter);
       await tester.pumpAndSettle();
       expectOne(find.text('Switch to $query?'));
       state.thread.status.value = RunStatus.running;

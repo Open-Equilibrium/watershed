@@ -5,24 +5,14 @@ import '../rust/api/handoff.dart';
 import '../rust/api/timeline.dart';
 import 'backend.dart';
 
-class HandoffModel extends ChangeNotifier {
-  HandoffModel({
-    required this.source,
-    required this.root,
-    required this.threadId,
-    required this.sourceName,
-    required this.targetHost,
-    this.request,
-  });
-
-  final HostBackend source;
-  final String root;
-  final String threadId;
-  final String sourceName;
-  final BridgeHandoffRequest? request;
-
-  final Future<HostBackend> Function(String environment) targetHost;
-
+class HandoffModel({
+  required final HostBackend source,
+  required final String root,
+  required final String threadId,
+  required final String sourceName,
+  required final Future<HostBackend> Function(String environment) targetHost,
+  final BridgeHandoffRequest? request,
+}) extends ChangeNotifier {
   List<BridgeHandoffOption> _options = const [];
   String? _problem;
   bool _loaded = false;

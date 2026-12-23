@@ -62,9 +62,17 @@ part 'session_thread.dart';
 part 'session_tools.dart';
 part 'side_chats.dart';
 
-enum RunStatus { idle, running, waitingForYou }
+enum RunStatus() {
+  idle,
+  running,
+  waitingForYou,
+}
 
-enum NoticeLevel { info, warning, error }
+enum NoticeLevel() {
+  info,
+  warning,
+  error,
+}
 
 typedef ThreadKey = ({String? environment, String thread});
 
@@ -88,23 +96,14 @@ const openFailure = 'Could not open the thread';
 String newThreadId() => 'thread-${randomHex(12)}';
 
 @immutable
-class Notice {
-  const Notice(
-    this.level,
-    this.text,
-    this.at, {
-    this.undo,
-    this.open,
-    this.openLabel,
-  });
-
-  final NoticeLevel level;
-  final String text;
-  final DateTime at;
-  final VoidCallback? undo;
-  final VoidCallback? open;
-  final String? openLabel;
-}
+class const Notice(
+  final NoticeLevel level,
+  final String text,
+  final DateTime at, {
+  final VoidCallback? undo,
+  final VoidCallback? open,
+  final String? openLabel,
+});
 
 typedef UsageAccessChange = ({
   String? host,
@@ -113,39 +112,23 @@ typedef UsageAccessChange = ({
 });
 
 @immutable
-class ModelStandIn {
-  const ModelStandIn({
-    required this.wanted,
-    required this.provider,
-    this.resetsMs,
-  });
-
-  final BridgeModelChoice wanted;
-  final String provider;
-  final int? resetsMs;
-}
+class const ModelStandIn({
+  required final BridgeModelChoice wanted,
+  required final String provider,
+  final int? resetsMs,
+});
 
 const noticeLimit = 50;
 
 @immutable
-class HostThread {
-  const HostThread({
-    required this.host,
-    required this.address,
-    required this.environment,
-    required this.root,
-    required this.thread,
-    this.machine,
-  });
-
-  final HostBackend host;
-  final String? address;
-  final String environment;
-  final String root;
-  final BridgeThreadSummary thread;
-
-  final String? machine;
-}
+class const HostThread({
+  required final HostBackend host,
+  required final String? address,
+  required final String environment,
+  required final String root,
+  required final BridgeThreadSummary thread,
+  final String? machine,
+});
 
 class SessionState {
   SessionState(
@@ -300,9 +283,7 @@ class SessionState {
 
   BridgePermissions defaultPermissionsFor(String? root) =>
       chatSettings?.value.newThreadPermissions ??
-      (root == null
-          ? BridgePermissions.supervised
-          : BridgePermissions.fullAccess);
+      (root == null ? .supervised : .fullAccess);
 
   BridgeModelChoice? get defaultModel => chatSettings?.value.newThreadModel;
 
@@ -447,7 +428,7 @@ class SessionState {
     final next = Notice(
       level,
       text,
-      DateTime.now(),
+      .now(),
       undo: undo,
       open: open,
       openLabel: openLabel,

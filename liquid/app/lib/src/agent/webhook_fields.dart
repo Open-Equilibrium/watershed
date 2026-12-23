@@ -26,12 +26,11 @@ String webhookReach(String address) =>
     : 'Works wherever this agent host can be reached, for example over '
           'Tailscale or your own proxy.';
 
-class WebhookAddress extends StatelessWidget {
-  const WebhookAddress(this.address, {super.key, this.onRotate});
-
-  final String address;
-  final VoidCallback? onRotate;
-
+class const WebhookAddress(
+  final String address, {
+  super.key,
+  final VoidCallback? onRotate,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => DialogField(
     'URL',
@@ -57,21 +56,16 @@ class WebhookAddress extends StatelessWidget {
   );
 }
 
-class SavedWebhookAddress extends StatefulWidget {
-  const SavedWebhookAddress({
-    super.key,
-    required this.read,
-    required this.rotate,
-  });
-
-  final Future<String> Function() read;
-  final Future<String?> Function() rotate;
-
+class const SavedWebhookAddress({
+  super.key,
+  required final Future<String> Function() read,
+  required final Future<String?> Function() rotate,
+}) extends StatefulWidget {
   @override
   State<SavedWebhookAddress> createState() => _SavedWebhookAddressState();
 }
 
-class _SavedWebhookAddressState extends State<SavedWebhookAddress> {
+class _SavedWebhookAddressState() extends State<SavedWebhookAddress> {
   late var _address = widget.read();
 
   Future<String> _renewed() async =>
@@ -94,8 +88,7 @@ class _SavedWebhookAddressState extends State<SavedWebhookAddress> {
   Widget build(BuildContext context) => FutureBuilder(
     future: _address,
     builder: (context, read) => switch (read) {
-      AsyncSnapshot(connectionState: ConnectionState.waiting) =>
-        const LoadingRow(),
+      AsyncSnapshot(connectionState: .waiting) => const LoadingRow(),
       AsyncSnapshot(:final error?) => WarningNotice(
         'Could not read the webhook URL: ${messageOf(error)}',
         danger: true,
@@ -119,24 +112,20 @@ const _tests = [
 
 const _mostFilters = 16;
 
-class _FilterRow {
-  _FilterRow([this._saved]) : test = _saved?.test ?? BridgeFilterTest.equals {
+class _FilterRow([final BridgeWebhookFilter? _saved]) {
+  this : test = _saved?.test ?? .equals {
     path.text = _saved?.path ?? '';
     value.text = _saved?.values.join(', ') ?? '';
     _shown = entered;
   }
 
-  final BridgeWebhookFilter? _saved;
   late final String _shown;
   final path = TextEditingController();
   final value = TextEditingController();
   BridgeFilterTest test;
 
-  String get entered => [
-    path.text,
-    test.name,
-    if (test != BridgeFilterTest.exists) value.text,
-  ].join('\n');
+  String get entered =>
+      [path.text, test.name, if (test != .exists) value.text].join('\n');
 
   BridgeWebhookFilter? get unchanged => entered == _shown ? _saved : null;
 
@@ -146,9 +135,9 @@ class _FilterRow {
   }
 }
 
-class WebhookFilterDraft extends ChangeNotifier {
-  WebhookFilterDraft(List<BridgeWebhookFilter> saved)
-    : _rows = [for (final filter in saved) _FilterRow(filter)] {
+class WebhookFilterDraft(List<BridgeWebhookFilter> saved)
+    extends ChangeNotifier {
+  this : _rows = [for (final filter in saved) _FilterRow(filter)] {
     _shown = _entered;
   }
 
@@ -180,12 +169,12 @@ class WebhookFilterDraft extends ChangeNotifier {
       if (row.unchanged != null) continue;
       final known = RegExp(r'^(body|headers|query)(\.|$)')
           .hasMatch(row.path.text.trim());
-      final empty = row.test == BridgeFilterTest.in_ && _values(row).isEmpty;
+      final empty = row.test == .in_ && _values(row).isEmpty;
       if (known && !empty) continue;
       return 'Filter ${index + 1} needs a path under body, headers or query'
           '${switch (row.test) {
-            BridgeFilterTest.exists => '.',
-            BridgeFilterTest.in_ => ', and at least one value.',
+            .exists => '.',
+            .in_ => ', and at least one value.',
             _ => ', and a value.',
           }}';
     }
@@ -193,8 +182,8 @@ class WebhookFilterDraft extends ChangeNotifier {
   }
 
   static List<String> _values(_FilterRow row) => switch (row.test) {
-    BridgeFilterTest.exists => const [],
-    BridgeFilterTest.in_ => [
+    .exists => const [],
+    .in_ => [
       for (final value in row.value.text.split(','))
         if (value.trim() case final value when value.isNotEmpty) value,
     ],
@@ -220,11 +209,8 @@ class WebhookFilterDraft extends ChangeNotifier {
   }
 }
 
-class WebhookFilterFields extends StatelessWidget {
-  const WebhookFilterFields(this.draft, {super.key});
-
-  final WebhookFilterDraft draft;
-
+class const WebhookFilterFields(final WebhookFilterDraft draft, {super.key})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: draft,
@@ -236,7 +222,7 @@ class WebhookFilterFields extends StatelessWidget {
             'contain a comma.',
       ],
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: .start,
         spacing: WsMetrics.space2,
         children: [
           for (final (index, row) in draft._rows.indexed) _row(index, row),
@@ -276,10 +262,10 @@ class WebhookFilterFields extends StatelessWidget {
               ),
           ],
         ),
-        if (row.test != BridgeFilterTest.exists)
+        if (row.test != .exists)
           entry(
             'value',
-            row.test == BridgeFilterTest.in_ ? 'opened, reopened' : 'opened',
+            row.test == .in_ ? 'opened, reopened' : 'opened',
             row.value,
           ),
         LiquidIconButton(

@@ -7,18 +7,12 @@ import 'sealed_navigation.dart';
 
 const sealedPageFailure = 'LiquidPageFailure';
 
-class SealedPage extends StatefulWidget {
-  const SealedPage({
-    super.key,
-    required this.document,
-    required this.label,
-    required this.onFailure,
-  });
-
-  final String document;
-  final String label;
-  final VoidCallback onFailure;
-
+class const SealedPage({
+  super.key,
+  required final String document,
+  required final String label,
+  required final VoidCallback onFailure,
+}) extends StatefulWidget {
   static Widget Function(String document, String label, VoidCallback onFailure)
   view = (document, label, onFailure) =>
       SealedPage(document: document, label: label, onFailure: onFailure);
@@ -27,10 +21,10 @@ class SealedPage extends StatefulWidget {
   State<SealedPage> createState() => _SealedPageState();
 }
 
-class _SealedPageState extends State<SealedPage> {
+class _SealedPageState() extends State<SealedPage> {
   var _loaded = false;
   late final _controller = WebViewController()
-    ..setJavaScriptMode(JavaScriptMode.unrestricted)
+    ..setJavaScriptMode(.unrestricted)
     ..addJavaScriptChannel(
       sealedPageFailure,
       onMessageReceived: (_) {

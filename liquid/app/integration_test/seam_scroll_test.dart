@@ -23,7 +23,7 @@ const levels = 60;
 
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
-  binding.framePolicy = LiveTestWidgetsFlutterBindingFramePolicy.fullyLive;
+  binding.framePolicy = .fullyLive;
   final reports = <String, Object>{};
   final afterFrame = <double>[];
   setUpAll(() {
@@ -36,8 +36,7 @@ void main() {
 
   Future<void> measure(WidgetTester tester, String name) async {
     final list = find.byWidgetPredicate(
-      (widget) =>
-          widget is Scrollable && widget.axisDirection == AxisDirection.down,
+      (widget) => widget is Scrollable && widget.axisDirection == .down,
     );
     final scrollable = [
       for (final element in list.evaluate())
@@ -57,7 +56,7 @@ void main() {
         PointerScrollEvent(
           position: at,
           scrollDelta: Offset(0, wheel),
-          kind: PointerDeviceKind.mouse,
+          kind: .mouse,
         ),
       );
       await SchedulerBinding.instance.endOfFrame;
@@ -145,7 +144,7 @@ void main() {
             SizedBox(height: 28, child: Text('Line $line')),
           for (var at = 1; at <= things; at++)
             Padding(
-              padding: const EdgeInsets.all(8),
+              padding: const .all(8),
               child: LightSeam(
                 lights: lights,
                 change: (id: '$at', at: at),
@@ -155,11 +154,11 @@ void main() {
         ],
       );
       for (var level = 0; level < levels; level++) {
-        content = Padding(padding: EdgeInsets.zero, child: content);
+        content = Padding(padding: .zero, child: content);
       }
       await tester.pumpWidget(
         MaterialApp(
-          theme: liquidTheme(Brightness.light),
+          theme: liquidTheme(.light),
           home: Scaffold(body: SingleChildScrollView(child: content)),
         ),
       );

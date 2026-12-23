@@ -2,8 +2,7 @@ part of 'board_surface.dart';
 
 extension _BoardErase on BoardSurfaceState {
   double get _eraserRadius =>
-      const [6.0, 12.0, 24.0][tools.widthOf(BoardTool.eraser).clamp(0, 2)] /
-      board.zoom;
+      const [6.0, 12.0, 24.0][tools.widthOf(.eraser).clamp(0, 2)] / board.zoom;
 
   bool _sweep(Offset at) {
     final radius = _eraserRadius;
@@ -21,8 +20,7 @@ extension _BoardErase on BoardSurfaceState {
       }
       final partial =
           !tools.wholeEraser &&
-          (element.kind == BridgeElementKind.stroke ||
-              element.kind == BridgeElementKind.shape);
+          (element.kind == .stroke || element.kind == .shape);
       final ink = partial ? _inked(element, at, radius) : element;
       if (ink == null) {
         kept.add(element);
@@ -64,8 +62,8 @@ extension _BoardErase on BoardSurfaceState {
           bounds.height * sy,
         );
         final made = newElement(
-          BridgeElementKind.stroke,
-          frame: Rect.fromCenter(
+          .stroke,
+          frame: .fromCenter(
             center: turned(ink, unturnedFrame.center),
             width: unturnedFrame.width,
             height: unturnedFrame.height,
@@ -95,7 +93,7 @@ extension _BoardErase on BoardSurfaceState {
   }
 
   BridgeElement? _inked(BridgeElement element, Offset at, double radius) {
-    if (element.kind == BridgeElementKind.stroke) return element;
+    if (element.kind == .stroke) return element;
     final origin = Offset(element.x, element.y);
     final points = <InkPoint>[];
     for (final metric in shapePath(element, board.handDrawn).computeMetrics()) {
@@ -111,7 +109,7 @@ extension _BoardErase on BoardSurfaceState {
     }
     if (points.isEmpty) return null;
     final ink = newElement(
-      BridgeElementKind.stroke,
+      .stroke,
       frame: pointsBounds(points),
       color: element.color,
       width: element.width,

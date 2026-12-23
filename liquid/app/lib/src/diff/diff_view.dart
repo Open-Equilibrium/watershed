@@ -33,28 +33,18 @@ String diffKeys() =>
     '${Fixed.foldFolder.display} folder · ${Fixed.previousOrNextHunk.display} change · '
     '${Fixed.unifiedOrSplit.display} stacked/split · ${Fixed.hideWhitespace.display} whitespace';
 
-class DiffView extends StatefulWidget {
-  const DiffView({
-    super.key,
-    required this.state,
-    required this.settings,
-    required this.onOpenUrl,
-    this.parse = parsePatchInBackground,
-  });
-
-  final SessionState state;
-
-  final DiffSettingsController settings;
-
-  final ValueChanged<String> onOpenUrl;
-
-  final PatchParser parse;
-
+class const DiffView({
+  super.key,
+  required final SessionState state,
+  required final DiffSettingsController settings,
+  required final ValueChanged<String> onOpenUrl,
+  final PatchParser parse = parsePatchInBackground,
+}) extends StatefulWidget {
   @override
   State<DiffView> createState() => _DiffViewState();
 }
 
-class _DiffViewState extends State<DiffView> with Listening {
+class _DiffViewState() extends State<DiffView> with Listening {
   late final _thread = widget.state.thread;
   List<BridgeFileChange> _changes = const [];
   BridgeFileChange? _selected;
@@ -239,9 +229,7 @@ class _DiffViewState extends State<DiffView> with Listening {
   void _showLayout(DiffLayout layout) =>
       _change(widget.settings.value.copyWith(layout: layout));
 
-  void _switchLayout() => _showLayout(
-    _layout == DiffLayout.stacked ? DiffLayout.split : DiffLayout.stacked,
-  );
+  void _switchLayout() => _showLayout(_layout == .stacked ? .split : .stacked);
 
   DiffLayout get _layout => widget.settings.value.layout;
 
@@ -266,7 +254,7 @@ class _DiffViewState extends State<DiffView> with Listening {
       child: ValueListenableBuilder(
         valueListenable: _thread.git,
         builder: (context, git, _) => ListenableBuilder(
-          listenable: Listenable.merge([
+          listenable: .merge([
             git.status,
             _thread.diff.changesProblem,
             _thread.diff.baseRef,
@@ -398,10 +386,7 @@ class _DiffViewState extends State<DiffView> with Listening {
         _ => null,
       },
       onOpenUrl: widget.onOpenUrl,
-      listenable: Listenable.merge([
-        _thread.diff.commits,
-        _thread.diff.commitsProblem,
-      ]),
+      listenable: .merge([_thread.diff.commits, _thread.diff.commitsProblem]),
       onMenu: () {
         if (repository) unawaited(_thread.readCommits());
       },
@@ -422,18 +407,18 @@ class _DiffViewState extends State<DiffView> with Listening {
   ) {
     final header = _header(repository);
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         if (header != null)
           Padding(
-            padding: const EdgeInsets.fromLTRB(
+            padding: const .fromLTRB(
               WsMetrics.space7,
               WsMetrics.space5,
               WsMetrics.space7,
               0,
             ),
             child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: .start,
               children: [
                 Expanded(child: header),
                 if (_ofGit(_thread.diff.shownScope.value)) _refresh(),
@@ -445,7 +430,7 @@ class _DiffViewState extends State<DiffView> with Listening {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 420),
               child: Column(
-                mainAxisSize: MainAxisSize.min,
+                mainAxisSize: .min,
                 children: [
                   Text(
                     title,
@@ -455,7 +440,7 @@ class _DiffViewState extends State<DiffView> with Listening {
                   const SizedBox(height: WsMetrics.space2),
                   Text(
                     text,
-                    textAlign: TextAlign.center,
+                    textAlign: .center,
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ],
@@ -483,8 +468,8 @@ class _DiffViewState extends State<DiffView> with Listening {
     final allCollapsed =
         _changes.isNotEmpty && _collapsed.length == _changes.length;
     return Wrap(
-      crossAxisAlignment: WrapCrossAlignment.center,
-      alignment: WrapAlignment.end,
+      crossAxisAlignment: .center,
+      alignment: .end,
       spacing: WsMetrics.space3,
       runSpacing: WsMetrics.space2,
       children: [
@@ -569,17 +554,17 @@ class _DiffViewState extends State<DiffView> with Listening {
     final settings = widget.settings.value;
     final visible = _visible;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(
+          padding: const .fromLTRB(
             WsMetrics.space7,
             WsMetrics.space5,
             WsMetrics.space7,
             WsMetrics.space3,
           ),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: .stretch,
             children: [
               ?_header(repository),
               const SizedBox(height: WsMetrics.space3),

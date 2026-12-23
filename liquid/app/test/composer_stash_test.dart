@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/composer_stash.dart';
 import 'package:liquid/src/rust/api/session.dart';
@@ -18,19 +17,17 @@ import 'fake_backend.dart';
 import 'fake_private_text.dart';
 import 'focus_kit.dart';
 
-class _SlowFile extends Fake implements File {
-  _SlowFile(this.reading);
-
-  final Future<void>? Function() reading;
-
+class _SlowFile(final Future<void>? Function() reading)
+    extends Fake
+    implements File {
   @override
   Future<Uint8List> readAsBytes() async {
     await reading();
-    return Uint8List.fromList([1, 2, 3]);
+    return .fromList([1, 2, 3]);
   }
 }
 
-final class _SlowFiles extends IOOverrides {
+final class _SlowFiles() extends IOOverrides {
   Completer<void>? reading;
 
   @override
@@ -46,14 +43,13 @@ void main() {
 
   Future<void> stash(ChatBench chat, [String? prompt]) async {
     if (prompt != null) await chat.type(prompt);
-    await chat.press(LogicalKeyboardKey.keyS);
+    await chat.press(.keyS);
   }
 
   void pick(List<String> names) {
     final pickFiles = MediaPlatform.pickFiles;
     MediaPlatform.pickFiles = () async => [
-      for (final name in names)
-        MediaSource.bytes(name, Uint8List.fromList([1, 2, 3])),
+      for (final name in names) .bytes(name, .fromList([1, 2, 3])),
     ];
     addTearDown(() => MediaPlatform.pickFiles = pickFiles);
   }
@@ -97,7 +93,7 @@ void main() {
     await tap(tester, chat.composer);
     await stash(chat);
     expectOne(find.text('Nothing stashed yet.'));
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .escape);
     expectNone(find.text('Nothing stashed yet.'));
 
     for (final prompt in ['First', 'Second', 'Third']) {
@@ -109,10 +105,10 @@ void main() {
       'Second',
       'First',
     ]);
-    await key(tester, LogicalKeyboardKey.arrowDown);
-    await chat.press(LogicalKeyboardKey.backspace);
+    await key(tester, .arrowDown);
+    await chat.press(.backspace);
     expectNone(find.text('Second'));
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
     expect(chat.draft.text, 'First');
     expectNone(find.text('Third'));
 
@@ -172,7 +168,7 @@ void main() {
     final first = chat.session.gates['send'] = Completer<void>();
     await chat.submit('Plan the release');
     expect(chat.submitButton.onPressed, isNull);
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
     await chat.submit('Then the tests');
     expect(chat.actions, [
       'send Plan the release attachments=att-1',
@@ -196,7 +192,7 @@ void main() {
     await chat.attachFiles();
     final starting = chat.host.gates['start'] = Completer<void>();
     await chat.enter('Plan the release');
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
     await stash(chat);
     expect(chat.state.stash.value, isEmpty);
     expect(attached(chat), ['notes.txt']);
@@ -221,7 +217,7 @@ void main() {
     final pickFiles = MediaPlatform.pickFiles;
     addTearDown(() => MediaPlatform.pickFiles = pickFiles);
     MediaPlatform.pickFiles = () async => const [
-      MediaSource.file('notes.txt', '/work/notes.txt', 3),
+      .file('notes.txt', '/work/notes.txt', 3),
     ];
     final chat = await showChat(tester);
     await chat.attachFiles();
@@ -406,11 +402,7 @@ void main() {
     chat.state.composerDrafts.replyTo(quote);
     thread.diff.comments.value = [comment];
     thread.intent.threads.value = [other];
-    thread.annotate(
-      annotation,
-      send: false,
-      screenshot: Uint8List.fromList([7, 8]),
-    );
+    thread.annotate(annotation, send: false, screenshot: .fromList([7, 8]));
   }
 
   testWidgets('⌘S takes the pending reply, review comments and Browser '
@@ -454,7 +446,7 @@ void main() {
     await tap(tester, chat.composer);
     drafts.replyTo(quote);
     await tap(tester, find.byKey(const Key('stash badge')));
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(.enter);
     await tester.pumpAndSettle();
     expect(chat.state.stash.value, hasLength(1));
     expectOne(
@@ -472,7 +464,7 @@ void main() {
     chat.state.thread.diff.comments.value = [comment];
     await stash(chat);
     expectOne(find.text('Nothing stashed yet.'));
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .escape);
     addContext(chat);
     final references = chat.state.thread.intent.threads..value = [];
     await stash(chat);
@@ -488,13 +480,13 @@ void main() {
       stashedMs: 5,
       prompt: 'Plan',
       files: [
-        (name: 'a.txt', image: false, bytes: Uint8List.fromList([1])),
+        (name: 'a.txt', image: false, bytes: .fromList([1])),
       ],
       reply: quote,
       reviews: const [comment],
       threads: const [other],
       annotations: [
-        (annotation: annotation, screenshot: Uint8List.fromList([7, 8])),
+        (annotation: annotation, screenshot: .fromList([7, 8])),
         (annotation: annotation, screenshot: null),
       ],
     );
@@ -515,7 +507,7 @@ void main() {
       '[{"name":"a.txt","image":false,"size":1}]}',
     );
     final old = StashedPrompt.decode(
-      Uint8List.fromList([0, 0, 0, head.length, ...head, 9]),
+      .fromList([0, 0, 0, head.length, ...head, 9]),
     )!;
     expect((old.prompt, old.files.single.bytes.single), ('Old', 9));
     expect(old.reply, isNull);

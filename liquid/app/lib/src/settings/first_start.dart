@@ -11,29 +11,27 @@ Future<Profile?> askProfile(BuildContext context) => showDialog<Profile>(
   builder: (context) => const _FirstStart(),
 );
 
-class _FirstStart extends StatelessWidget {
-  const _FirstStart();
-
+class const _FirstStart() extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     void choose(Profile profile) => Navigator.of(context).pop(profile);
     return CallbackShortcuts(
-      bindings: {escapeKey: () => choose(Profile.standard)},
+      bindings: {escapeKey: () => choose(.standard)},
       child: Focus(
         autofocus: true,
         child: Dialog(
           backgroundColor: ws.card,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(WsMetrics.radius),
+            borderRadius: .circular(WsMetrics.radius),
           ),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 620),
             child: Padding(
-              padding: const EdgeInsets.all(WsMetrics.space6),
+              padding: const .all(WsMetrics.space6),
               child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: .min,
+                crossAxisAlignment: .stretch,
                 children: [
                   Text(
                     'How do you want to use the keyboard?',
@@ -48,7 +46,7 @@ class _FirstStart extends StatelessWidget {
                   const SizedBox(height: WsMetrics.space5),
                   IntrinsicHeight(
                     child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      crossAxisAlignment: .stretch,
                       children: [
                         Expanded(
                           child: _Choice(
@@ -65,7 +63,7 @@ class _FirstStart extends StatelessWidget {
                                 'Adds a small background item, so the key also opens Liquid when '
                                 'it isn’t running. macOS lists it under Login Items.',
                             action: 'Use ${Profile.liquidKey.label}',
-                            onChoose: () => choose(Profile.liquidKey),
+                            onChoose: () => choose(.liquidKey),
                           ),
                         ),
                         const SizedBox(width: WsMetrics.space4),
@@ -79,7 +77,7 @@ class _FirstStart extends StatelessWidget {
                               'Hold ⌘ to see shortcuts.',
                             ],
                             action: 'Use Standard',
-                            onChoose: () => choose(Profile.standard),
+                            onChoose: () => choose(.standard),
                           ),
                         ),
                       ],
@@ -95,46 +93,37 @@ class _FirstStart extends StatelessWidget {
   }
 }
 
-class _Choice extends StatelessWidget {
-  const _Choice({
-    required this.cap,
-    required this.name,
-    required this.points,
-    required this.action,
-    required this.onChoose,
-    this.note,
-  });
-
-  final String cap;
-  final String name;
-  final List<String> points;
-  final String? note;
-  final String action;
-  final VoidCallback onChoose;
-
+class const _Choice({
+  required final String cap,
+  required final String name,
+  required final List<String> points,
+  required final String action,
+  required final VoidCallback onChoose,
+  final String? note,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Material(
       color: Colors.transparent,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
+        borderRadius: .circular(WsMetrics.radius),
         side: BorderSide(color: ws.borderStrong),
       ),
       child: InkWell(
         onTap: onChoose,
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
+        borderRadius: .circular(WsMetrics.radius),
         child: Padding(
-          padding: const EdgeInsets.all(WsMetrics.space4),
+          padding: const .all(WsMetrics.space4),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: .stretch,
             children: [
               Row(
                 children: [
                   Container(
                     width: 26,
                     height: 26,
-                    alignment: Alignment.center,
+                    alignment: .center,
                     decoration: roundedBox(ws.subtle, border: ws.borderStrong),
                     child: Text(cap),
                   ),
@@ -148,9 +137,9 @@ class _Choice extends StatelessWidget {
               const SizedBox(height: WsMetrics.space3),
               for (final point in points)
                 Padding(
-                  padding: const EdgeInsets.only(bottom: WsMetrics.space1),
+                  padding: const .only(bottom: WsMetrics.space1),
                   child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    crossAxisAlignment: .start,
                     children: [
                       const Text('•  '),
                       Expanded(child: Text(point)),

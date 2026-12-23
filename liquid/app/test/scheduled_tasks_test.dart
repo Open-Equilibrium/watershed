@@ -19,14 +19,14 @@ import 'focus_kit.dart';
 import 'scheduled_tasks_kit.dart';
 
 BridgeTaskSetup _setup({
-  BridgeTaskDestination destination = BridgeTaskDestination.newThread,
+  BridgeTaskDestination destination = .newThread,
   BridgeTaskWorkspace workspace = const BridgeTaskWorkspace(fromOrigin: false),
 }) => BridgeTaskSetup(
   project: 'acme',
   destination: destination,
   workspace: workspace,
   model: choiceOf('claude-opus-5-5'),
-  permissions: BridgePermissions.supervised,
+  permissions: .supervised,
 );
 
 const _acme = BridgeTaskProject(
@@ -42,10 +42,7 @@ const _site = BridgeTaskProject(
   switchedOff: ['claudeAgent'],
 );
 
-final _onWebhook = BridgeSchedule(
-  kind: BridgeScheduleKind.webhook,
-  weekdays: Int64List(0),
-);
+final _onWebhook = BridgeSchedule(kind: .webhook, weekdays: Int64List(0));
 
 final _triage = scheduledTaskOf(
   'a',
@@ -62,7 +59,7 @@ final _triage = scheduledTaskOf(
     filters: [
       BridgeWebhookFilter(
         path: 'body.action',
-        test: BridgeFilterTest.in_,
+        test: .in_,
         values: ['opened', 'edited'],
       ),
     ],
@@ -121,14 +118,7 @@ void main() {
     await show(
       tester,
       [scheduledTaskOf('a', 'Morning', thread: 'thread-1')],
-      [
-        scheduledTaskOf(
-          'b',
-          'Digest',
-          lastRun: BridgeRunStatus.failed,
-          failure: 'No model',
-        ),
-      ],
+      [scheduledTaskOf('b', 'Digest', lastRun: .failed, failure: 'No model')],
     );
     expectOne(find.text(state.hostNameOf('mini.local')));
     expectOne(find.text('Read the feeds of Morning.'));
@@ -144,9 +134,7 @@ void main() {
     );
     expect(mac.calls.where((call) => call.endsWith(' a')), isEmpty);
 
-    mini.taskNews.add([
-      scheduledTaskOf('b', 'Digest', lastRun: BridgeRunStatus.queued),
-    ]);
+    mini.taskNews.add([scheduledTaskOf('b', 'Digest', lastRun: .queued)]);
     await tester.pumpAndSettle();
     expectOne(find.text('Queued'));
     expectNone(find.text('No model'));
@@ -165,7 +153,7 @@ void main() {
   testWidgets('editing starts from what the task holds and sends only what the '
       'person touched, also when the task changed meanwhile', (tester) async {
     final once = BridgeSchedule(
-      kind: BridgeScheduleKind.once,
+      kind: .once,
       runAt: '2026-12-24T09:00:30Z',
       weekdays: Int64List(0),
     );
@@ -368,7 +356,7 @@ void main() {
         'b',
         'Digest',
         thread: 'thread-1',
-        setup: _setup(destination: BridgeTaskDestination.continue_),
+        setup: _setup(destination: .continue_),
       ),
     ]);
     await choose(tester, 'Morning', 'Edit');
@@ -378,10 +366,7 @@ void main() {
     await tap(tester, find.byKey(const Key('permissions')));
     await tap(tester, find.text('Auto').last);
     await tap(tester, find.text('Save'));
-    expect(
-      mac.taskEdits.single,
-      const BridgeTaskEdit(permissions: BridgePermissions.auto),
-    );
+    expect(mac.taskEdits.single, const BridgeTaskEdit(permissions: .auto));
 
     await choose(tester, 'Digest', 'Edit');
     expectOne(find.textContaining('Each run continues this conversation'));
@@ -392,7 +377,7 @@ void main() {
     expect(
       mac.taskEdits.last,
       const BridgeTaskEdit(
-        destination: BridgeTaskDestination.newThread,
+        destination: .newThread,
         workspace: BridgeTaskWorkspace(base: 'main', fromOrigin: true),
       ),
     );
@@ -483,7 +468,7 @@ void main() {
   ) async {
     const names = BridgeWebhookFilter(
       path: 'body.author',
-      test: BridgeFilterTest.in_,
+      test: .in_,
       values: ['Smith, Jane', ' Lee'],
     );
     await show(tester, [
@@ -737,7 +722,7 @@ void main() {
         'a',
         'Moved',
         enabled: false,
-        lastRun: BridgeRunStatus.failed,
+        lastRun: .failed,
         failure: 'Its thread moved to another host.',
       ),
       scheduledTaskOf('b', 'Blocked', policy: 'Webhooks are off here.'),

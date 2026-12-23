@@ -55,17 +55,15 @@ Future<String?> pickProjectFolder(SessionState state) async {
   return root;
 }
 
-class _ProjectPicker extends StatefulWidget {
-  const _ProjectPicker({required this.state, required this.choose});
-
-  final SessionState state;
-  final void Function(({bool add, String? root}) chosen) choose;
-
+class const _ProjectPicker({
+  required final SessionState state,
+  required final void Function(({bool add, String? root}) chosen) choose,
+}) extends StatefulWidget {
   @override
   State<_ProjectPicker> createState() => _ProjectPickerState();
 }
 
-class _ProjectPickerState extends State<_ProjectPicker> {
+class _ProjectPickerState() extends State<_ProjectPicker> {
   var _query = '';
 
   @override
@@ -86,15 +84,15 @@ class _ProjectPickerState extends State<_ProjectPicker> {
         key: const Key('project picker'),
         backgroundColor: ws.surface,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
+          borderRadius: .circular(WsMetrics.radius),
         ),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 360),
           child: Padding(
-            padding: const EdgeInsets.all(WsMetrics.space2),
+            padding: const .all(WsMetrics.space2),
             child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: .min,
+              crossAxisAlignment: .stretch,
               children: [
                 Flexible(
                   child: SingleChildScrollView(
@@ -102,9 +100,7 @@ class _ProjectPickerState extends State<_ProjectPicker> {
                       count: count,
                       headings: {if (found.isNotEmpty) 1: 'Projects'},
                       header: Padding(
-                        padding: const EdgeInsets.only(
-                          bottom: WsMetrics.space2,
-                        ),
+                        padding: const .only(bottom: WsMetrics.space2),
                         child: TextField(
                           key: const Key('project search'),
                           autofocus: true,
@@ -122,9 +118,7 @@ class _ProjectPickerState extends State<_ProjectPicker> {
                               minWidth: 28,
                             ),
                             border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(
-                                WsMetrics.radius,
-                              ),
+                              borderRadius: .circular(WsMetrics.radius),
                             ),
                           ),
                         ),
@@ -182,7 +176,7 @@ class _ProjectPickerState extends State<_ProjectPicker> {
                 ),
                 if (typed.isNotEmpty && found.isEmpty)
                   Padding(
-                    padding: const EdgeInsets.all(WsMetrics.space2),
+                    padding: const .all(WsMetrics.space2),
                     child: Text('No results', style: smallStyle(ws.textFaint)),
                   ),
               ],
@@ -194,22 +188,14 @@ class _ProjectPickerState extends State<_ProjectPicker> {
   }
 }
 
-class _Row extends StatelessWidget {
-  const _Row({
-    super.key,
-    required this.icon,
-    required this.label,
-    this.detail,
-    this.current = false,
-    this.trailing,
-  });
-
-  final IconData icon;
-  final String label;
-  final String? detail;
-  final bool current;
-  final Widget? trailing;
-
+class const _Row({
+  super.key,
+  required final IconData icon,
+  required final String label,
+  final String? detail,
+  final bool current = false,
+  final Widget? trailing,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -220,7 +206,7 @@ class _Row extends StatelessWidget {
         selected: current,
         child: Container(
           height: WsMetrics.rowMenu,
-          padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
+          padding: const .symmetric(horizontal: WsMetrics.space2),
           child: Row(
             children: [
               Icon(icon, size: WsMetrics.iconMd, color: ws.textFaint),
@@ -229,7 +215,7 @@ class _Row extends StatelessWidget {
                 child: Text(
                   label,
                   maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  overflow: .ellipsis,
                   style: uiStyle(ws.text),
                 ),
               ),
@@ -239,7 +225,7 @@ class _Row extends StatelessWidget {
                   child: Text(
                     detail,
                     maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                    overflow: .ellipsis,
                     style: smallStyle(ws.textFaint),
                   ),
                 ),

@@ -62,17 +62,15 @@ void showEditInstructions(
   ),
 );
 
-class _InstructionsDialog extends StatefulWidget {
-  const _InstructionsDialog({required this.agents, required this.hosted});
-
-  final AgentsState agents;
-  final HostAgent hosted;
-
+class const _InstructionsDialog({
+  required final AgentsState agents,
+  required final HostAgent hosted,
+}) extends StatefulWidget {
   @override
   State<_InstructionsDialog> createState() => _InstructionsDialogState();
 }
 
-class _InstructionsDialogState extends State<_InstructionsDialog> {
+class _InstructionsDialogState() extends State<_InstructionsDialog> {
   late final _read = widget.agents.instructions(widget.hosted);
 
   @override
@@ -102,28 +100,19 @@ class _InstructionsDialogState extends State<_InstructionsDialog> {
   );
 }
 
-class _TextDialog extends StatefulWidget {
-  const _TextDialog({
-    required this.title,
-    required this.action,
-    required this.initial,
-    required this.hint,
-    this.lines = 1,
-    this.onSave,
-  });
-
-  final String title;
-  final String action;
-  final String initial;
-  final String hint;
-  final int lines;
-  final void Function(String text)? onSave;
-
+class const _TextDialog({
+  required final String title,
+  required final String action,
+  required final String initial,
+  required final String hint,
+  final int lines = 1,
+  final void Function(String text)? onSave,
+}) extends StatefulWidget {
   @override
   State<_TextDialog> createState() => _TextDialogState();
 }
 
-class _TextDialogState extends State<_TextDialog> {
+class _TextDialogState() extends State<_TextDialog> {
   late final _text = TextEditingController(text: widget.initial);
 
   @override

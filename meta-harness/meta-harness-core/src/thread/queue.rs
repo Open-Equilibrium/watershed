@@ -40,6 +40,13 @@ pub(super) fn messages(projection: &Projection) -> HashMap<&str, &Value> {
         .collect()
 }
 
+pub(super) fn unwritten(messages: &HashMap<&str, &Value>, run: &Value) -> bool {
+    run["status"] == "queued"
+        && !run["userMessageId"]
+            .as_str()
+            .is_some_and(|id| messages.contains_key(id))
+}
+
 pub(super) fn queued_message(
     messages: &HashMap<&str, &Value>,
     run: &Value,

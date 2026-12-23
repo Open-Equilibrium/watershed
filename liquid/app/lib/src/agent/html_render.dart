@@ -43,19 +43,12 @@ int htmlRenderFrameHeight(
 }
 
 @immutable
-class HtmlRenderPage {
-  const HtmlRenderPage({
-    required this.html,
-    required this.theme,
-    required this.zoom,
-    required this.onHeight,
-  });
-
-  final String html;
-  final Map<String, Object> theme;
-  final double zoom;
-  final ValueChanged<double> onHeight;
-}
+class const HtmlRenderPage({
+  required final String html,
+  required final Map<String, Object> theme,
+  required final double zoom,
+  required final ValueChanged<double> onHeight,
+});
 
 typedef HtmlRenderView = Widget Function(HtmlRenderPage page);
 
@@ -64,7 +57,7 @@ String cssHex(Color color) =>
 
 Map<String, Object> htmlRenderTheme(BuildContext context) {
   final ws = context.ws;
-  final dark = Theme.of(context).brightness == Brightness.dark;
+  final dark = Theme.of(context).brightness == .dark;
   final chart = dark
       ? ['#2dd4bf', '#fbbf24', '#c084fc', '#fb7185', '#a3e635']
       : ['#0d9488', '#d97706', '#9333ea', '#e11d48', '#65a30d'];
@@ -111,23 +104,17 @@ Map<String, Object> htmlRenderTheme(BuildContext context) {
   };
 }
 
-class HtmlRenderRow extends StatefulWidget {
-  const HtmlRenderRow({
-    super.key,
-    required this.render,
-    required this.load,
-    required this.view,
-  });
-
-  final BridgeHtmlRender render;
-  final Future<String> Function() load;
-  final HtmlRenderView view;
-
+class const HtmlRenderRow({
+  super.key,
+  required final BridgeHtmlRender render,
+  required final Future<String> Function() load,
+  required final HtmlRenderView view,
+}) extends StatefulWidget {
   @override
   State<HtmlRenderRow> createState() => _HtmlRenderRowState();
 }
 
-class _HtmlRenderRowState extends State<HtmlRenderRow> {
+class _HtmlRenderRowState() extends State<HtmlRenderRow> {
   late final Future<String> _page = widget.load();
   late double? _content = _measured[widget.render.attachmentId];
 
@@ -175,7 +162,7 @@ class _HtmlRenderRowState extends State<HtmlRenderRow> {
                     children: [
                       Positioned.fill(
                         child: ClipRRect(
-                          borderRadius: BorderRadius.circular(WsMetrics.radius),
+                          borderRadius: .circular(WsMetrics.radius),
                           child: widget.view(
                             HtmlRenderPage(
                               html: html,
@@ -204,22 +191,16 @@ class _HtmlRenderRowState extends State<HtmlRenderRow> {
   }
 }
 
-class _HtmlRenderDialog extends StatefulWidget {
-  const _HtmlRenderDialog({
-    required this.render,
-    required this.html,
-    required this.view,
-  });
-
-  final BridgeHtmlRender render;
-  final String html;
-  final HtmlRenderView view;
-
+class const _HtmlRenderDialog({
+  required final BridgeHtmlRender render,
+  required final String html,
+  required final HtmlRenderView view,
+}) extends StatefulWidget {
   @override
   State<_HtmlRenderDialog> createState() => _HtmlRenderDialogState();
 }
 
-class _HtmlRenderDialogState extends State<_HtmlRenderDialog> {
+class _HtmlRenderDialogState() extends State<_HtmlRenderDialog> {
   var _zoom = 1.0;
   double? _content;
 
@@ -239,11 +220,11 @@ class _HtmlRenderDialogState extends State<_HtmlRenderDialog> {
         child: SizedBox(
           width: width,
           child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: .min,
+            crossAxisAlignment: .stretch,
             children: [
               Align(
-                alignment: Alignment.centerRight,
+                alignment: .centerRight,
                 child: LiquidIconButton(
                   icon: LucideIcons.x,
                   tooltip: 'Close',
@@ -266,14 +247,14 @@ class _HtmlRenderDialogState extends State<_HtmlRenderDialog> {
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.all(WsMetrics.space3),
+                padding: const .all(WsMetrics.space3),
                 child: Row(
                   spacing: WsMetrics.space2,
                   children: [
                     Expanded(
                       child: Text(
                         widget.render.title,
-                        overflow: TextOverflow.ellipsis,
+                        overflow: .ellipsis,
                         style: TextStyle(
                           fontWeight: WsMetrics.fwMedium,
                           color: ws.text,

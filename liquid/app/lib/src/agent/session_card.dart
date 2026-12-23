@@ -33,40 +33,23 @@ import 'session_card_rows.dart';
 import 'session_card_settings.dart';
 import 'session_card_statistics.dart';
 
-class SessionCard extends StatefulWidget {
-  const SessionCard({
-    super.key,
-    required this.state,
-    required this.settings,
-    required this.onChanges,
-    required this.onRunScript,
-    required this.onPullRequest,
-    required this.beside,
-    required this.onOutsidePress,
-    this.workspace,
-    this.sourceOpener,
-  });
-
-  final SessionState state;
-  final SessionCardSettingsController settings;
-  final WorkspaceState? workspace;
-  final SourceOpener? sourceOpener;
-
-  final ValueChanged<DiffScope> onChanges;
-
-  final ValueChanged<BridgeProjectScript> onRunScript;
-
-  final VoidCallback onPullRequest;
-
-  final bool beside;
-
-  final VoidCallback onOutsidePress;
-
+class const SessionCard({
+  super.key,
+  required final SessionState state,
+  required final SessionCardSettingsController settings,
+  required final ValueChanged<DiffScope> onChanges,
+  required final ValueChanged<BridgeProjectScript> onRunScript,
+  required final VoidCallback onPullRequest,
+  required final bool beside,
+  required final VoidCallback onOutsidePress,
+  final WorkspaceState? workspace,
+  final SourceOpener? sourceOpener,
+}) extends StatefulWidget {
   @override
   State<SessionCard> createState() => _SessionCardState();
 }
 
-class _SessionCardState extends State<SessionCard> {
+class _SessionCardState() extends State<SessionCard> {
   final _contentKey = GlobalKey(debugLabel: 'session card content');
 
   Map<CardDensity, double> _heights = const {};
@@ -95,18 +78,18 @@ class _SessionCardState extends State<SessionCard> {
         child: DecoratedBox(
           key: const Key('session-card-frame'),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(WsMetrics.radius),
+            borderRadius: .circular(WsMetrics.radius),
             boxShadow: ws.shadow,
           ),
           child: Material(
             color: ws.surface,
-            borderRadius: BorderRadius.circular(WsMetrics.radius),
-            clipBehavior: Clip.antiAlias,
+            borderRadius: .circular(WsMetrics.radius),
+            clipBehavior: .antiAlias,
             child: LayoutBuilder(
               builder: (context, box) => GitStatusBuilder(
                 state: widget.state,
                 builder: (git) => ListenableBuilder(
-                  listenable: Listenable.merge([
+                  listenable: .merge([
                     widget.settings,
                     widget.state.recent,
                     widget.state.thread.turns,
@@ -144,28 +127,27 @@ class _SessionCardState extends State<SessionCard> {
     final listed = state.thread.listed;
     final host = state.thread.hostName.value;
     final hasWorkspace =
-        shown.shows(CardItem.workspace) &&
+        shown.shows(.workspace) &&
         state.thread.session != null &&
         host != null &&
         host.isNotEmpty;
     final hasBranch =
-        shown.shows(CardItem.branch) &&
+        shown.shows(.branch) &&
         (repository || (problem != null && listed?.thread.branch != null));
-    final hasPull = shown.shows(CardItem.branch) && repository;
+    final hasPull = shown.shows(.branch) && repository;
     final hasGit =
-        shown.shows(CardItem.gitActions) &&
-        (repository || git.running.value != null);
-    final hasChanges = shown.shows(CardItem.changes) && repository;
-    final servers = shown.shows(CardItem.servers)
+        shown.shows(.gitActions) && (repository || git.running.value != null);
+    final hasChanges = shown.shows(.changes) && repository;
+    final servers = shown.shows(.servers)
         ? state.thread.servers.value
         : const <BridgeLocalServer>[];
-    final repositories = shown.shows(CardItem.gitActions) && repository
+    final repositories = shown.shows(.gitActions) && repository
         ? state.thread.repositories.value
         : const <BridgeRepository>[];
-    final scripts = shown.shows(CardItem.scripts)
+    final scripts = shown.shows(.scripts)
         ? state.thread.projectScripts.value
         : const <BridgeProjectScript>[];
-    final showAutomations = shown.shows(CardItem.automations);
+    final showAutomations = shown.shows(.automations);
     final automations = showAutomations
         ? state.thread.automations.value
         : const <BridgeAutomation>[];
@@ -173,23 +155,16 @@ class _SessionCardState extends State<SessionCard> {
     final instructions = state.thread.tools.instructions.isNotEmpty;
     final lineage = state.thread.lineage.value;
     final hasLineage =
-        shown.shows(CardItem.lineage) &&
-        lineage != null &&
-        showsLineage(lineage);
+        shown.shows(.lineage) && lineage != null && showsLineage(lineage);
     final hasSideChats =
-        shown.shows(CardItem.sideChats) &&
-        lineage != null &&
-        showsSideChats(lineage);
-    final hasStatistics = shown.shows(CardItem.statistics);
-    final hasOpenIn =
-        shown.shows(CardItem.openIn) && state.thread.session != null;
+        shown.shows(.sideChats) && lineage != null && showsSideChats(lineage);
+    final hasStatistics = shown.shows(.statistics);
+    final hasOpenIn = shown.shows(.openIn) && state.thread.session != null;
     final hasMachineLoad =
-        shown.shows(CardItem.machineLoad) && state.thread.session != null;
-    final limits = shown.shows(CardItem.usage)
-        ? state.thread.limits.value
-        : null;
+        shown.shows(.machineLoad) && state.thread.session != null;
+    final limits = shown.shows(.usage) ? state.thread.limits.value : null;
     final hasUsage = limits != null && showsLimits(limits);
-    final window = shown.shows(CardItem.context)
+    final window = shown.shows(.context)
         ? state.thread.contextWindow.value
         : null;
     final signature = [
@@ -222,7 +197,7 @@ class _SessionCardState extends State<SessionCard> {
       compact: measured[CardDensity.compact] ?? 0,
     );
     _measure(density, signature);
-    final full = density == CardDensity.full;
+    final full = density == .full;
     final showGit = hasGit && (full || git.running.value != null);
     final anyRow =
         hasWorkspace ||
@@ -368,12 +343,12 @@ class _SessionCardState extends State<SessionCard> {
       child: _ScrollFade(
         child: ListView(
           shrinkWrap: true,
-          padding: EdgeInsets.zero,
+          padding: .zero,
           children: [
             Column(
               key: _contentKey,
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: .min,
+              crossAxisAlignment: .stretch,
               children: [
                 if (widget.workspace case final workspace?)
                   RowSection(workspace: workspace, state: state),
@@ -387,7 +362,7 @@ class _SessionCardState extends State<SessionCard> {
   }
 
   void _measure(CardDensity density, String signature) {
-    if (density == CardDensity.essential) return;
+    if (density == .essential) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final height = _contentKey.currentContext?.size?.height;
       if (!mounted || height == null) return;
@@ -432,11 +407,8 @@ class _SessionCardState extends State<SessionCard> {
   );
 }
 
-class _ChooseRow extends StatelessWidget {
-  const _ChooseRow({required this.onOpen});
-
-  final VoidCallback? onOpen;
-
+class const _ChooseRow({required final VoidCallback? onOpen})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) => CardRow(
     key: const Key('choose-rows'),
@@ -447,23 +419,17 @@ class _ChooseRow extends StatelessWidget {
         size: 16,
         color: context.ws.textFaint,
       ),
-      const Flexible(
-        child: Text('Choose what to show', overflow: TextOverflow.ellipsis),
-      ),
+      const Flexible(child: Text('Choose what to show', overflow: .ellipsis)),
     ],
   );
 }
 
-class _ScrollFade extends StatefulWidget {
-  const _ScrollFade({required this.child});
-
-  final Widget child;
-
+class const _ScrollFade({required final Widget child}) extends StatefulWidget {
   @override
   State<_ScrollFade> createState() => _ScrollFadeState();
 }
 
-class _ScrollFadeState extends State<_ScrollFade> {
+class _ScrollFadeState() extends State<_ScrollFade> {
   static const _depth = 24.0;
 
   bool _above = false;
@@ -494,12 +460,12 @@ class _ScrollFadeState extends State<_ScrollFade> {
     );
     if (!_above && !_below) return child;
     return ShaderMask(
-      blendMode: BlendMode.dstIn,
+      blendMode: .dstIn,
       shaderCallback: (bounds) {
         final depth = (_depth / bounds.height).clamp(0.0, 0.5);
         return LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
+          begin: .topCenter,
+          end: .bottomCenter,
           colors: [
             _above ? Colors.transparent : Colors.black,
             Colors.black,
@@ -514,12 +480,10 @@ class _ScrollFadeState extends State<_ScrollFade> {
   }
 }
 
-class _StatisticsSection extends StatelessWidget {
-  const _StatisticsSection({required this.state, required this.divided});
-
-  final SessionState state;
-  final bool divided;
-
+class const _StatisticsSection({
+  required final SessionState state,
+  required final bool divided,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => CardSection(
     divided: divided,

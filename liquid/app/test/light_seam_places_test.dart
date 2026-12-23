@@ -35,7 +35,7 @@ Future<PageKit> _table(WidgetTester tester) async {
         cells: [
           BridgeFieldCell(
             field: 'name',
-            value: cell(BridgeCellKind.text, text: 'Insurance'),
+            value: cell(.text, text: 'Insurance'),
           ),
         ],
         computed: const [],
@@ -59,15 +59,13 @@ Future<TicketKit> _tickets(
       const BridgeField(
         id: 'agent',
         name: 'Agent',
-        kind: BridgeFieldKind.agent,
+        kind: .agent,
         options: [],
         formula: '',
       ),
     ],
   );
-  kit.fake.announce(
-    BridgeResource(kind: BridgeResourceKind.table, block: kit.tickets),
-  );
+  kit.fake.announce(BridgeResource(kind: .table, block: kit.tickets));
   await tester.pumpAndSettle();
   return kit;
 }
@@ -101,7 +99,7 @@ void _change(PageKit kit, String action, List<BridgeReviewMark> marks) {
 }
 
 Future<void> _tell(WidgetTester tester, PageKit kit) async {
-  kit.fake.announce(const BridgeResource(kind: BridgeResourceKind.reviews));
+  kit.fake.announce(const BridgeResource(kind: .reviews));
   for (var frame = 0; frame < 4; frame++) {
     await tester.pump();
   }
@@ -173,7 +171,7 @@ void main() {
       final view = kit.fake.views[kit.page]!.first;
       await kit.workspace.apply(
         mutation(
-          BridgeMutationKind.setTabLayout,
+          .setTabLayout,
           page: kit.page,
           view: view.id,
           tab: view.tabs.first.id,

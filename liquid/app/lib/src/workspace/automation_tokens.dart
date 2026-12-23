@@ -5,26 +5,16 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'choice_anchor.dart';
 
-class Token extends StatelessWidget {
-  const Token({
-    super.key,
-    required this.name,
-    required this.label,
-    required this.choices,
-    this.reference = false,
-    this.danger = false,
-    this.add = false,
-    this.icon,
-  });
-
-  final String name;
-  final String label;
-  final List<Choice> choices;
-  final bool reference;
-  final bool danger;
-  final bool add;
-  final IconData? icon;
-
+class const Token({
+  super.key,
+  required final String name,
+  required final String label,
+  required final List<Choice> choices,
+  final bool reference = false,
+  final bool danger = false,
+  final bool add = false,
+  final IconData? icon,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -42,14 +32,14 @@ class Token extends StatelessWidget {
         button: true,
         child: InkWell(
           key: Key('token $name'),
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
+          borderRadius: .circular(WsMetrics.radius),
           onTap: choices.isEmpty ? null : toggle,
           child: Container(
             height: 30,
-            padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space4),
+            padding: const .symmetric(horizontal: WsMetrics.space4),
             decoration: roundedBox(fill, border: border),
             child: Row(
-              mainAxisSize: MainAxisSize.min,
+              mainAxisSize: .min,
               children: [
                 if (add) ...[
                   Icon(LucideIcons.plus, size: 14, color: color),
@@ -63,12 +53,12 @@ class Token extends StatelessWidget {
                   child: Text(
                     label,
                     maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                    overflow: .ellipsis,
                     style: TextStyle(
                       fontSize: WsMetrics.fsUi,
                       color: color,
                       fontWeight: reference ? WsMetrics.fwMedium : null,
-                      decoration: danger ? TextDecoration.lineThrough : null,
+                      decoration: danger ? .lineThrough : null,
                     ),
                   ),
                 ),
@@ -81,30 +71,22 @@ class Token extends StatelessWidget {
   }
 }
 
-class TokenField extends StatelessWidget {
-  const TokenField({
-    super.key,
-    required this.controller,
-    required this.hint,
-    required this.onFocus,
-    required this.onSubmitted,
-    required this.width,
-  });
-
-  final TextEditingController controller;
-  final String hint;
-  final ValueChanged<bool> onFocus;
-  final ValueChanged<String> onSubmitted;
-  final double width;
-
+class const TokenField({
+  super.key,
+  required final TextEditingController controller,
+  required final String hint,
+  required final ValueChanged<bool> onFocus,
+  required final ValueChanged<String> onSubmitted,
+  required final double width,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Container(
       width: width,
       height: 30,
-      padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
-      alignment: Alignment.centerLeft,
+      padding: const .symmetric(horizontal: WsMetrics.space3),
+      alignment: .centerLeft,
       decoration: roundedBox(ws.subtle, border: ws.border),
       child: Focus(
         onFocusChange: onFocus,
@@ -112,7 +94,7 @@ class TokenField extends StatelessWidget {
           controller: controller,
           onSubmitted: onSubmitted,
           style: uiStyle(ws.text),
-          decoration: InputDecoration.collapsed(
+          decoration: .collapsed(
             hintText: hint,
             hintStyle: TextStyle(color: ws.textFaint),
           ),

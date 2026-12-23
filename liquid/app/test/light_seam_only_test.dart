@@ -32,7 +32,7 @@ const _edges = {
   'roundedBox',
 };
 
-class _Uses extends RecursiveAstVisitor<void> {
+class _Uses() extends RecursiveAstVisitor<void> {
   final found = <({String name, bool edge})>[];
 
   void _use(String? owner, SimpleIdentifier name, AstNode node) {

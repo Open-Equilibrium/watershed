@@ -10,10 +10,7 @@ import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/terminal.dart';
 import 'package:liquid/src/session/backend.dart';
 
-class _Host implements AgentHost {
-  _Host(this.reached);
-
-  final List<Symbol> reached;
+class _Host(final List<Symbol> reached) implements AgentHost {
   late final session = _Session(reached);
 
   @override
@@ -27,11 +24,7 @@ class _Host implements AgentHost {
       reached.add(invocation.memberName);
 }
 
-class _Project implements AgentProject {
-  _Project(this._host);
-
-  final _Host _host;
-
+class _Project(final _Host _host) implements AgentProject {
   @override
   Future<AgentSession> open({required String id}) async => _host.session;
 
@@ -45,11 +38,7 @@ class _Project implements AgentProject {
   dynamic noSuchMethod(Invocation invocation) => _host.noSuchMethod(invocation);
 }
 
-class _Checkout implements GitCheckout {
-  _Checkout(this.reached);
-
-  final List<Symbol> reached;
-
+class _Checkout(final List<Symbol> reached) implements GitCheckout {
   @override
   void dispose() {}
 
@@ -58,10 +47,7 @@ class _Checkout implements GitCheckout {
       reached.add(invocation.memberName);
 }
 
-class _Session implements AgentSession {
-  _Session(this.reached);
-
-  final List<Symbol> reached;
+class _Session(final List<Symbol> reached) implements AgentSession {
   final _tabs = StreamController<List<BridgeServerBrowserTab>>();
   var stops = 0;
   var _disposed = false;
@@ -210,6 +196,9 @@ void main() {
     final handle = RegExp(
       r'\b(AgentHost|AgentProject|AgentSession|GitCheckout)\b(?!\.connect)',
     );
+    final declared = RegExp(
+      r'^(?:  |.*\bclass [^(]*\()(?:required )?((?:late )?(?:final|var) .*)',
+    );
     final held = [
       for (final file in Directory('lib').listSync(recursive: true))
         if (file is File &&
@@ -218,8 +207,8 @@ void main() {
           for (final line in file.readAsLinesSync())
             if (handle.hasMatch(line) &&
                 (!file.path.endsWith('session/backend.dart') ||
-                    RegExp(r'^  (late )?(final|var) ').hasMatch(line)))
-              line.trim(),
+                    declared.hasMatch(line)))
+              declared.firstMatch(line)?.group(1) ?? line.trim(),
     ];
     expect(held, hasLength(3));
     expect(held, everyElement(startsWith('final Live<')));

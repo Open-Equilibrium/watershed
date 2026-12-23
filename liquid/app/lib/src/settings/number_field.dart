@@ -2,25 +2,18 @@ import 'package:flutter/material.dart';
 
 import '../theme/theme.dart';
 
-class NumberField extends StatefulWidget {
-  const NumberField({
-    super.key,
-    required this.value,
-    this.min = 0,
-    required this.max,
-    required this.onCommit,
-  });
-
-  final int value;
-  final int min;
-  final int max;
-  final ValueChanged<int> onCommit;
-
+class const NumberField({
+  super.key,
+  required final int value,
+  final int min = 0,
+  required final int max,
+  required final ValueChanged<int> onCommit,
+}) extends StatefulWidget {
   @override
   State<NumberField> createState() => _NumberFieldState();
 }
 
-class _NumberFieldState extends State<NumberField> {
+class _NumberFieldState() extends State<NumberField> {
   late final _text = TextEditingController(text: '${widget.value}');
   String? _problem;
 
@@ -49,14 +42,14 @@ class _NumberFieldState extends State<NumberField> {
 
   @override
   Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.end,
+    crossAxisAlignment: .end,
     children: [
       SizedBox(
         width: 72,
         child: TextField(
           controller: _text,
-          keyboardType: TextInputType.number,
-          textAlign: TextAlign.end,
+          keyboardType: .number,
+          textAlign: .end,
           onSubmitted: _commit,
         ),
       ),

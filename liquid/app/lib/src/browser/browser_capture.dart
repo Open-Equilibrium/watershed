@@ -19,9 +19,7 @@ Future<String> saveBrowserCapture(Uint8List png, Uri url) async {
   final dir = browserArtifactsDir;
   if (dir == null) throw StateError('Liquid has no folder for captures.');
   await Directory(dir).create(recursive: true);
-  final file = File(
-    '$dir/${browserCaptureName(url, DateTime.now(), Random.secure())}',
-  );
+  final file = File('$dir/${browserCaptureName(url, .now(), .secure())}');
   await file.writeAsBytes(png, flush: true);
   return file.path;
 }

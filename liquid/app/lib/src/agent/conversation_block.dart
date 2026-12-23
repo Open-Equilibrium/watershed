@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../after_build.dart';
 import '../controls.dart';
@@ -31,21 +30,18 @@ const minConversationHeight = 360.0;
 const maxConversationHeight = 2000.0;
 const _heightStep = 40.0;
 
-class ConversationBlock extends PageBlock {
-  const ConversationBlock({
-    super.key,
-    required super.views,
-    required super.view,
-    required this.conversations,
-  });
-
-  final ConversationBlocks conversations;
-
+class const ConversationBlock({
+  super.key,
+  required super.views,
+  required super.view,
+  required final ConversationBlocks conversations,
+}) extends PageBlock {
   @override
   State<ConversationBlock> createState() => _ConversationBlockState();
 }
 
-class _ConversationBlockState extends State<ConversationBlock>
+class _ConversationBlockState()
+    extends State<ConversationBlock>
     with Listening
     implements CellDrop {
   late final ConversationBlockSession _held;
@@ -184,7 +180,7 @@ class _ConversationBlockState extends State<ConversationBlock>
     final box = context.findRenderObject();
     return box is RenderBox &&
         box.hasSize &&
-        (box.localToGlobal(Offset.zero) & box.size).contains(global);
+        (box.localToGlobal(.zero) & box.size).contains(global);
   }
 
   @override
@@ -206,7 +202,7 @@ class _ConversationBlockState extends State<ConversationBlock>
       _views
           .write(
             mutation(
-              BridgeMutationKind.setConversationHeight,
+              .setConversationHeight,
               page: _views.page,
               block: _view.block,
               height: next.round(),
@@ -220,15 +216,14 @@ class _ConversationBlockState extends State<ConversationBlock>
     );
   }
 
-  bool get _live =>
-      _held.place == ConversationPlace.shown && _held.session != null;
+  bool get _live => _held.place == .shown && _held.session != null;
 
   bool _chains(Offset global) {
     if (!_scrolls) return true;
     final box = _input.currentContext?.findRenderObject();
     return box is RenderBox &&
         box.hasSize &&
-        (box.localToGlobal(Offset.zero) & box.size).contains(global);
+        (box.localToGlobal(.zero) & box.size).contains(global);
   }
 
   bool _measured(ScrollMetricsNotification changed) {
@@ -284,19 +279,15 @@ class _ConversationBlockState extends State<ConversationBlock>
 
   Widget _state(String text, [List<Widget> actions = const []]) => Center(
     child: Padding(
-      padding: const EdgeInsets.all(WsMetrics.space6),
+      padding: const .all(WsMetrics.space6),
       child: Column(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: .min,
         spacing: WsMetrics.space3,
         children: [
-          Text(
-            text,
-            textAlign: TextAlign.center,
-            style: uiStyle(context.ws.textMuted),
-          ),
+          Text(text, textAlign: .center, style: uiStyle(context.ws.textMuted)),
           if (actions.isNotEmpty)
             Wrap(
-              alignment: WrapAlignment.center,
+              alignment: .center,
               spacing: WsMetrics.space2,
               runSpacing: WsMetrics.space2,
               children: actions,
@@ -317,13 +308,13 @@ class _ConversationBlockState extends State<ConversationBlock>
       null => 'another device',
     };
     return switch (_held.place) {
-      ConversationPlace.loading => const Center(child: LoadingRow()),
-      ConversationPlace.shown => _conversation(),
-      ConversationPlace.failed => _state('Liquid could not open this thread.', [
+      .loading => const Center(child: LoadingRow()),
+      .shown => _conversation(),
+      .failed => _state('Liquid could not open this thread.', [
         SecondaryButton(label: 'Try again', onPressed: _held.retry),
         _another,
       ]),
-      ConversationPlace.archived => _state('This thread is archived.', [
+      .archived => _state('This thread is archived.', [
         SecondaryButton(
           label: 'Unarchive',
           onPressed: () =>
@@ -331,11 +322,11 @@ class _ConversationBlockState extends State<ConversationBlock>
         ),
         _another,
       ]),
-      ConversationPlace.deleted => _state('This thread was deleted.', [
+      .deleted => _state('This thread was deleted.', [
         _another,
         SecondaryButton(label: 'Delete Block', onPressed: _remove),
       ]),
-      ConversationPlace.offline => _state(
+      .offline => _state(
         'Liquid cannot reach the agent host of this conversation. '
         '${_held.hostProblem ?? ''}',
         [
@@ -345,7 +336,7 @@ class _ConversationBlockState extends State<ConversationBlock>
           ),
         ],
       ),
-      ConversationPlace.unlinked => _state(
+      .unlinked => _state(
         'This conversation runs on $host, which is not linked on this device.',
         [
           SecondaryButton(
@@ -414,21 +405,15 @@ class _ConversationBlockState extends State<ConversationBlock>
         bindings: {
           if (_live)
             ...Keymap.of(context)
-                .bind({Command.findInThread: () => _finding.value = true}),
+                .bind({.findInThread: () => _finding.value = true}),
           if (_tile.hasPrimaryFocus) ...{
-            if (_live)
-              const SingleActivator(LogicalKeyboardKey.enter):
-                  _composer.requestFocus,
-            const SingleActivator(LogicalKeyboardKey.arrowUp, alt: true): () =>
+            if (_live) const SingleActivator(.enter): _composer.requestFocus,
+            const SingleActivator(.arrowUp, alt: true): () =>
                 _resize(_height - _heightStep),
-            const SingleActivator(
-              LogicalKeyboardKey.arrowDown,
-              alt: true,
-            ): () =>
+            const SingleActivator(.arrowDown, alt: true): () =>
                 _resize(_height + _heightStep),
           } else
-            const SingleActivator(LogicalKeyboardKey.escape):
-                _tile.requestFocus,
+            const SingleActivator(.escape): _tile.requestFocus,
         },
         child: Focus(
           focusNode: _tile,
@@ -440,14 +425,14 @@ class _ConversationBlockState extends State<ConversationBlock>
             child: Container(
               key: Key('conversation ${_view.id}'),
               height: _height,
-              margin: const EdgeInsets.symmetric(vertical: WsMetrics.space1),
+              margin: const .symmetric(vertical: WsMetrics.space1),
               decoration: roundedBox(ws.card, border: ws.border),
               foregroundDecoration: _tile.hasPrimaryFocus
                   ? roundedBox(null, border: ws.accent, width: 2)
                   : null,
-              clipBehavior: Clip.antiAlias,
+              clipBehavior: .antiAlias,
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+                crossAxisAlignment: .stretch,
                 children: [
                   _header(),
                   Expanded(child: _body()),

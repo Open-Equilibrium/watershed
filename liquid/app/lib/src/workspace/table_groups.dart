@@ -37,13 +37,12 @@ List<BridgeField> cardFieldsOf(
   return [for (final id in chosen) ?fields.byId(id)];
 }
 
-BridgeGroupUnit groupUnitOf(BridgeTab tab) =>
-    tab.groupUnit ?? BridgeGroupUnit.month;
+BridgeGroupUnit groupUnitOf(BridgeTab tab) => tab.groupUnit ?? .month;
 
 String groupUnitName(BridgeGroupUnit unit) => switch (unit) {
-  BridgeGroupUnit.day => 'Day',
-  BridgeGroupUnit.week => 'Week',
-  BridgeGroupUnit.month => 'Month',
+  .day => 'Day',
+  .week => 'Week',
+  .month => 'Month',
 };
 
 BridgeFilter groupFilter(
@@ -51,25 +50,21 @@ BridgeFilter groupFilter(
   BridgeCell value,
   BridgeGroupUnit unit,
 ) {
-  if (value.kind == BridgeCellKind.empty) {
-    return BridgeFilter(field: field.id, matches: BridgeMatch.empty);
+  if (value.kind == .empty) {
+    return BridgeFilter(field: field.id, matches: .empty);
   }
-  final start = value.kind == BridgeCellKind.date
+  final start = value.kind == .date
       ? DateTime.tryParse(value.text ?? '')
       : null;
-  if (start == null || unit == BridgeGroupUnit.day) {
-    return BridgeFilter(
-      field: field.id,
-      matches: BridgeMatch.is_,
-      value: value,
-    );
+  if (start == null || unit == .day) {
+    return BridgeFilter(field: field.id, matches: .is_, value: value);
   }
-  final end = unit == BridgeGroupUnit.week
+  final end = unit == .week
       ? DateTime(start.year, start.month, start.day + 6)
       : DateTime(start.year, start.month + 1, 0);
   return BridgeFilter(
     field: field.id,
-    matches: BridgeMatch.between,
+    matches: .between,
     value: value,
     until: isoDay(end),
   );
@@ -86,12 +81,12 @@ List<BridgeCell> foldedToggled(BridgeTab tab, BridgeCell value) =>
       ]
     : [...tab.folded, value];
 
-class GroupLines {
-  GroupLines(
-    this.groups,
-    bool Function(BridgeCell value) folded, {
-    this.subtotals = false,
-  }) {
+class GroupLines(
+  final List<BridgeGroup> groups,
+  bool Function(BridgeCell value) folded, {
+  final bool subtotals = false,
+}) {
+  this {
     var row = 0;
     var line = 0;
     for (final (index, group) in groups.indexed) {
@@ -113,8 +108,6 @@ class GroupLines {
     rowCount = row;
   }
 
-  final List<BridgeGroup> groups;
-  final bool subtotals;
   final _segments =
       <({int group, int line, int row, int count, bool subtotal})>[];
   late final int lineCount;
@@ -162,29 +155,21 @@ class GroupLines {
   }
 }
 
-class GroupLabel extends StatelessWidget {
-  const GroupLabel({
-    super.key,
-    required this.field,
-    required this.value,
-    required this.days,
-    required this.numbers,
-    required this.unit,
-  });
-
-  final BridgeField field;
-  final BridgeCell value;
-  final DateFormat days;
-  final NumberFormat numbers;
-  final BridgeGroupUnit unit;
-
+class const GroupLabel({
+  super.key,
+  required final BridgeField field,
+  required final BridgeCell value,
+  required final DateFormat days,
+  required final NumberFormat numbers,
+  required final BridgeGroupUnit unit,
+}) extends StatelessWidget {
   String _dateLabel(String text) {
     final day = DateTime.tryParse(text);
     if (day == null) return text;
     return switch (unit) {
-      BridgeGroupUnit.day => days.format(day),
-      BridgeGroupUnit.week => 'Week of ${days.format(day)}',
-      BridgeGroupUnit.month => DateFormat.yMMMM(days.locale).format(day),
+      .day => days.format(day),
+      .week => 'Week of ${days.format(day)}',
+      .month => DateFormat.yMMMM(days.locale).format(day),
     };
   }
 
@@ -192,12 +177,9 @@ class GroupLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     final ws = context.ws;
     return switch (value.kind) {
-      BridgeCellKind.empty => Text(
-        'No ${field.name}',
-        style: compactStyle(ws.textFaint),
-      ),
-      BridgeCellKind.checkbox => Row(
-        mainAxisSize: MainAxisSize.min,
+      .empty => Text('No ${field.name}', style: compactStyle(ws.textFaint)),
+      .checkbox => Row(
+        mainAxisSize: .min,
         children: [
           CellView(
             cell: value,
@@ -210,10 +192,7 @@ class GroupLabel extends StatelessWidget {
           Text(field.name, style: compactStyle(ws.textMuted)),
         ],
       ),
-      BridgeCellKind.date => Text(
-        _dateLabel(value.text ?? ''),
-        style: compactStyle(ws.text),
-      ),
+      .date => Text(_dateLabel(value.text ?? ''), style: compactStyle(ws.text)),
       _ => CellView(
         cell: value,
         kind: field.kind,
@@ -225,29 +204,21 @@ class GroupLabel extends StatelessWidget {
   }
 }
 
-class GroupHeader extends StatelessWidget {
-  const GroupHeader({
-    super.key,
-    required this.label,
-    required this.count,
-    required this.folded,
-    required this.onToggle,
-    required this.numbers,
-  });
-
-  final Widget label;
-  final int count;
-  final bool folded;
-  final VoidCallback onToggle;
-  final NumberFormat numbers;
-
+class const GroupHeader({
+  super.key,
+  required final Widget label,
+  required final int count,
+  required final bool folded,
+  required final VoidCallback onToggle,
+  required final NumberFormat numbers,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Container(
       key: const Key('group header'),
       height: WsMetrics.rowTable,
-      padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
+      padding: const .symmetric(horizontal: WsMetrics.space2),
       decoration: ruledBox(ws, ws.card),
       child: Row(
         children: [
@@ -256,10 +227,10 @@ class GroupHeader extends StatelessWidget {
             label: folded ? 'Unfold the group' : 'Fold the group',
             child: GestureDetector(
               key: const Key('fold group'),
-              behavior: HitTestBehavior.opaque,
+              behavior: .opaque,
               onTap: onToggle,
               child: Padding(
-                padding: const EdgeInsets.all(WsMetrics.space1),
+                padding: const .all(WsMetrics.space1),
                 child: Icon(
                   folded ? LucideIcons.chevronRight : LucideIcons.chevronDown,
                   size: 14,

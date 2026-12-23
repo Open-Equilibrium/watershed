@@ -26,7 +26,7 @@ class const LightSeam({
   State<LightSeam> createState() => _LightSeamState();
 }
 
-class _LightSeamState extends State<LightSeam> implements SeamPlace {
+class _LightSeamState() extends State<LightSeam> implements SeamPlace {
   SeamRun? _run;
   var _shown = false;
 
@@ -116,7 +116,7 @@ typedef _Box = ({EdgeInsets room, double radius});
 
 RRect _outline(_Box box, Size size) {
   final rect = box.room.inflateRect(Offset.zero & size).inflate(_edge);
-  return RRect.fromRectAndRadius(
+  return .fromRectAndRadius(
     rect,
     .circular(
       math.min(
@@ -194,7 +194,7 @@ class const _Drawn(final ui.Image image, final Rect middle) {
     final pixels = (2 * (reach + radius + _straight) * dpr).ceil();
     final side = pixels / dpr;
     final outline = RRect.fromRectAndRadius(
-      Rect.fromLTWH(0, 0, side, side).deflate(reach),
+      .fromLTWH(0, 0, side, side).deflate(reach),
       .circular(radius),
     );
     final recorder = ui.PictureRecorder();
@@ -223,12 +223,9 @@ class const _Drawn(final ui.Image image, final Rect middle) {
   }
 }
 
-class _Light extends CustomPainter {
-  _Light(this.box, this.ws, this.run) : super(repaint: run);
-
-  final _Box box;
-  final WsPalette ws;
-  final SeamRun run;
+class _Light(final _Box box, final WsPalette ws, final SeamRun run)
+    extends CustomPainter {
+  this : super(repaint: run);
 
   static final _shown = TweenSequence([
     TweenSequenceItem(tween: Tween(begin: 0.0, end: 1.0), weight: 12),
@@ -247,7 +244,7 @@ class _Light extends CustomPainter {
       Paint()
         ..style = .stroke
         ..strokeWidth = WsMetrics.seamLight
-        ..color = Color.fromRGBO(0, 0, 0, _shown.transform(run.value))
+        ..color = .fromRGBO(0, 0, 0, _shown.transform(run.value))
         ..shader = SweepGradient(
           colors: [
             tide.withValues(alpha: 0),

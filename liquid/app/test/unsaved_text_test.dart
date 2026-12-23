@@ -48,7 +48,7 @@ void main() {
       open: (tester) async {
         await kit.workspace.apply(
           mutation(
-            BridgeMutationKind.turnIntoMath,
+            .turnIntoMath,
             page: kit.page,
             view: kit.fake.views[kit.page]!.first.id,
           ),
@@ -66,15 +66,7 @@ void main() {
       stored: () => titleOf(0),
     ),
     'a Chart title': (
-      parts: const [
-        ChartPart(
-          BridgeChartSetup(
-            kind: BridgeChartKind.bar,
-            value: BridgeChartValue.count,
-          ),
-          [],
-        ),
-      ],
+      parts: const [ChartPart(BridgeChartSetup(kind: .bar, value: .count), [])],
       open: nothing,
       field: titleIn(ChartBlock),
       stored: () => titleOf(0),
@@ -95,8 +87,7 @@ void main() {
     ),
     'a Table name': (
       parts: const [TablePart([])],
-      open: (tester) =>
-          openPage(tester, OpenPage.table(kit.fake.tables.single.id)),
+      open: (tester) => openPage(tester, .table(kit.fake.tables.single.id)),
       field: find.byKey(const Key('table page name')),
       stored: () => kit.fake.tables.single.name,
     ),
@@ -105,7 +96,7 @@ void main() {
       open: (tester) async {
         final area = kit.fake.areas.single.id;
         final source = await kit.fake.addSource(area: area, path: '/docs');
-        await openPage(tester, OpenPage.source(area, source));
+        await openPage(tester, .source(area, source));
       },
       field: find.byKey(const Key('source name')),
       stored: () => kit.fake.sourceList.values.first.single.name,
@@ -139,7 +130,7 @@ void main() {
     tester.testTextInput.updateEditingValue(
       TextEditingValue(
         text: text,
-        selection: TextSelection.collapsed(offset: text.length),
+        selection: .collapsed(offset: text.length),
         composing: TextRange(start: from, end: text.length),
       ),
     );
@@ -182,7 +173,7 @@ void main() {
     ]) {
       final whole = TextEditingValue(
         text: mine,
-        selection: TextSelection.collapsed(offset: mine.length),
+        selection: .collapsed(offset: mine.length),
         composing: TextRange(start: 0, end: mine.length),
       );
       final shown = joined(from, whole, theirs);
@@ -205,7 +196,7 @@ void main() {
         from,
         TextEditingValue(
           text: mine,
-          selection: TextSelection.collapsed(offset: mine.length),
+          selection: .collapsed(offset: mine.length),
           composing: TextRange(start: 0, end: mine.length),
         ),
         theirs,
@@ -232,7 +223,7 @@ void main() {
         'x',
         const TextEditingValue(
           text: 'x+1',
-          selection: TextSelection.collapsed(offset: 3),
+          selection: .collapsed(offset: 3),
           composing: TextRange(start: 0, end: 3),
         ),
         theirs,
@@ -293,13 +284,9 @@ void main() {
     tester,
   ) async {
     await kit.show(tester, const [CodePart('x')]);
-    kit.fake.deferReads(BridgeQueryKind.code);
+    kit.fake.deferReads(.code);
     kit.fake.announce(
-      BridgeResource(
-        kind: BridgeResourceKind.block,
-        page: kit.page,
-        block: kit.blockAt(0),
-      ),
+      BridgeResource(kind: .block, page: kit.page, block: kit.blockAt(0)),
     );
     await tester.pump();
     expect(kit.fake.deferred, isNotEmpty);
@@ -368,7 +355,7 @@ void main() {
     await compose(tester, chart);
     await kit.workspace.apply(
       mutation(
-        BridgeMutationKind.renameView,
+        .renameView,
         page: kit.page,
         view: kit.fake.views[kit.page]!.first.id,
         text: 'Elsewhere',

@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/entry_switch.dart';
@@ -176,7 +175,7 @@ void main() {
     ).requestFocus();
     await tester.pump();
     for (final tools in [findsNothing, findsOneWidget, findsNothing]) {
-      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.sendKeyEvent(.space);
       await settle(tester);
       expect(find.text('all tools'), tools);
     }
@@ -231,7 +230,7 @@ void main() {
     await open(tester, seen: _seen([_read, _write, _list, _delete]));
     Focus.of(tester.element(find.text('all tools'))).requestFocus();
     await tester.pump();
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.sendKeyEvent(.arrowRight);
     await settle(tester);
     expectOne(find.text('delete_file'));
     await tester.enterText(find.byKey(const Key('find a tool')), 'REPOSITORY');
@@ -245,7 +244,7 @@ void main() {
 
     Focus.of(tester.element(find.text('all tools'))).requestFocus();
     await tester.pump();
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.sendKeyEvent(.arrowLeft);
     await settle(tester);
     expectNone(find.text('No tool matches'));
   });

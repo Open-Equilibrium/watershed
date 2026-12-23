@@ -84,15 +84,13 @@ void main() {
       browserAddressOf('two words'),
       Uri.parse('https://duckduckgo.com/?q=two%20words'),
     );
-    const kagi = BrowserDefaults(search: SearchEngine.kagi);
+    const kagi = BrowserDefaults(search: .kagi);
     expect(
       browserAddressOf('a&b', search: kagi.searchTemplate),
       Uri.parse('https://kagi.com/search?q=a%26b'),
     );
-    String custom(String template) => BrowserDefaults(
-      search: SearchEngine.custom,
-      customSearch: template,
-    ).searchTemplate;
+    String custom(String template) =>
+        BrowserDefaults(search: .custom, customSearch: template).searchTemplate;
     const own = 'https://find.example/%s?l=en';
     expect(custom(own), own);
     for (final unusable in [
@@ -115,7 +113,7 @@ void main() {
         aspectRatio: null,
       ),
       zoom: 1.25,
-      search: SearchEngine.custom,
+      search: .custom,
       customSearch: 'https://find.example/%s',
       openLinksInApp: true,
     );

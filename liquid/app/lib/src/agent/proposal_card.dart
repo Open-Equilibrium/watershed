@@ -2,26 +2,18 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../owned_subtree.dart';
-import '../rust/api/role.dart';
 import '../rust/api/workspace.dart';
 import '../session/session_state.dart';
 import 'agent_card_frame.dart';
 import 'agent_cards.dart';
 
-class ProposalCard extends StatelessWidget {
-  const ProposalCard({
-    super.key,
-    required this.cards,
-    required this.thread,
-    required this.proposal,
-    required this.name,
-  });
-
-  final AgentCards cards;
-  final ThreadKey thread;
-  final BridgeProposal proposal;
-  final String name;
-
+class const ProposalCard({
+  super.key,
+  required final AgentCards cards,
+  required final ThreadKey thread,
+  required final BridgeProposal proposal,
+  required final String name,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => AgentCardFrame(
     title: '$name proposes a change',
@@ -37,12 +29,11 @@ class ProposalCard extends StatelessWidget {
 
   Future<void> _allow(BuildContext context) async {
     final kind = proposal.sensitive;
-    if (kind == BridgeSensitive.deletion ||
-        kind == BridgeSensitive.permission) {
+    if (kind == .deletion || kind == .permission) {
       final allow = await showOwnedDialog<bool>(
         context: context,
         builder: (context) => DangerDialog(
-          title: kind == BridgeSensitive.deletion
+          title: kind == .deletion
               ? 'Allow this deletion?'
               : 'Allow this permission change?',
           action: 'Allow',

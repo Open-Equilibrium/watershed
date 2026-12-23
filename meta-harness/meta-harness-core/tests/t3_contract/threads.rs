@@ -198,16 +198,11 @@ pub(super) async fn setup_and_fresh_session(host: &remote::Host) {
         .send_with("append three", false, compact)
         .await
         .unwrap();
-    let snapshot = wait(&thread, |s| s.turns.len() == 4).await;
-    let prompts: Vec<&str> = snapshot
-        .turns
-        .iter()
-        .map(|turn| turn.prompt.as_str())
-        .collect();
-    assert_eq!(
-        prompts,
-        ["append one", "append two", "/compact", "append three"]
-    );
+    wait(&thread, |s| {
+        let prompts = s.turns.iter().map(|turn| turn.prompt.as_str());
+        prompts.eq(["append one", "append two", "/compact", "append three"])
+    })
+    .await;
 
     let (_dir, repo, _) = fixture();
     let project = host.project(&repo).await.unwrap();

@@ -11,18 +11,12 @@ import '../theme/tokens.g.dart';
 import 'session_card_rows.dart';
 import 'session_menus.dart';
 
-class ServersSection extends StatelessWidget {
-  const ServersSection({
-    super.key,
-    required this.state,
-    required this.servers,
-    required this.divided,
-  });
-
-  final SessionState state;
-  final List<BridgeLocalServer> servers;
-  final bool divided;
-
+class const ServersSection({
+  super.key,
+  required final SessionState state,
+  required final List<BridgeLocalServer> servers,
+  required final bool divided,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => CardSection(
     divided: divided,
@@ -40,12 +34,10 @@ class ServersSection extends StatelessWidget {
   );
 }
 
-class _ServerRow extends StatelessWidget {
-  const _ServerRow({required this.state, required this.server});
-
-  final SessionState state;
-  final BridgeLocalServer server;
-
+class const _ServerRow({
+  required final SessionState state,
+  required final BridgeLocalServer server,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -61,19 +53,19 @@ class _ServerRow extends StatelessWidget {
           Icon(LucideIcons.globe, size: 16, color: ws.textFaint),
           Flexible(
             child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: .min,
+              crossAxisAlignment: .start,
               children: [
                 Text(
                   '${server.host}:${server.port}',
                   maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  overflow: .ellipsis,
                   style: const TextStyle(height: 1.2),
                 ),
                 Text(
                   process == null ? who : '$who · $process',
                   maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  overflow: .ellipsis,
                   style: TextStyle(
                     fontSize: WsMetrics.fsCaption,
                     fontWeight: WsMetrics.fwRegular,

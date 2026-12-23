@@ -19,61 +19,35 @@ import 'side_pages.dart';
 import 'threads_panel.dart';
 import 'side_row.dart';
 
-class Sidebar extends StatelessWidget {
-  const Sidebar({
-    super.key,
-    this.section = RailItem.messages,
-    this.state,
-    this.workspace,
-    this.workspaceProblem,
-    this.workspaces,
-    this.agentProblem,
-    this.capabilities,
-    required this.onPage,
-    required this.onAutomations,
-    required this.onNewSession,
-    required this.onNewBuiltInThread,
-    required this.onShowSession,
-    required this.onProviders,
-    this.onMove,
-    this.onProjectSettings,
-  });
-
-  final RailItem section;
-
-  final SessionState? state;
-
-  final WorkspaceState? workspace;
-  final String? workspaceProblem;
-
-  final Workspaces? workspaces;
-
-  final String? agentProblem;
-
-  final Widget? capabilities;
-
-  final ValueChanged<AgentPage> onPage;
-  final VoidCallback onAutomations;
-  final VoidCallback onNewSession;
-  final VoidCallback onNewBuiltInThread;
-  final VoidCallback onShowSession;
-  final ValueChanged<String?> onProviders;
-
-  final void Function(HostThread listed)? onMove;
-
-  final void Function(ProjectPlace project)? onProjectSettings;
-
+class const Sidebar({
+  super.key,
+  final RailItem section = .messages,
+  final SessionState? state,
+  final WorkspaceState? workspace,
+  final String? workspaceProblem,
+  final Workspaces? workspaces,
+  final String? agentProblem,
+  final Widget? capabilities,
+  required final ValueChanged<AgentPage> onPage,
+  required final VoidCallback onAutomations,
+  required final VoidCallback onNewSession,
+  required final VoidCallback onNewBuiltInThread,
+  required final VoidCallback onShowSession,
+  required final ValueChanged<String?> onProviders,
+  final void Function(HostThread listed)? onMove,
+  final void Function(ProjectPlace project)? onProjectSettings,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     width: WsMetrics.widthSide,
-    padding: const EdgeInsetsDirectional.fromSTEB(
+    padding: const .fromSTEB(
       WsMetrics.space1,
       WsMetrics.rowHeader,
       WsMetrics.space4,
       WsMetrics.space4,
     ),
     child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         if (workspace != null || workspaces != null)
           WorkspaceSwitcher(
@@ -84,8 +58,8 @@ class Sidebar extends StatelessWidget {
         Expanded(
           child: IndexedStack(
             index: section.index,
-            sizing: StackFit.expand,
-            clipBehavior: Clip.none,
+            sizing: .expand,
+            clipBehavior: .none,
             children: [
               _library(context),
               _messages(context),
@@ -98,14 +72,14 @@ class Sidebar extends StatelessWidget {
   );
 
   Widget _list(List<Widget> slivers, List<Widget> foot) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
+    crossAxisAlignment: .stretch,
     children: [
       Expanded(
         child: ClipRect(
           clipper: const SideReach(),
           child: Material(
-            type: MaterialType.transparency,
-            child: CustomScrollView(clipBehavior: Clip.none, slivers: slivers),
+            type: .transparency,
+            child: CustomScrollView(clipBehavior: .none, slivers: slivers),
           ),
         ),
       ),
@@ -114,7 +88,7 @@ class Sidebar extends StatelessWidget {
   );
 
   static Widget _warning(String problem, {bool danger = false}) => Padding(
-    padding: const EdgeInsets.only(top: WsMetrics.space3),
+    padding: const .only(top: WsMetrics.space3),
     child: WarningNotice(problem, danger: danger),
   );
 
@@ -127,14 +101,11 @@ class Sidebar extends StatelessWidget {
         Explorer(state: workspace, underRow: true, sessions: state),
         SliverToBoxAdapter(
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: .stretch,
             children: [
               if (workspaceProblem case final problem?) _warning(problem),
               ListenableBuilder(
-                listenable: Listenable.merge([
-                  workspace.problem,
-                  workspace.open,
-                ]),
+                listenable: .merge([workspace.problem, workspace.open]),
                 builder: (context, _) =>
                     switch ((workspace.problem.value, workspace.open.value)) {
                       (final problem?, null) => _warning(problem, danger: true),
@@ -153,13 +124,14 @@ class Sidebar extends StatelessWidget {
                 .where((automation) => automation.attention != null)
                 .length;
             return _FootRow(
+              key: const Key('sidebar automations'),
               LucideIcons.zap,
               'Automations',
               onTap: onAutomations,
               trailing: attention == 0
                   ? null
                   : Row(
-                      mainAxisSize: MainAxisSize.min,
+                      mainAxisSize: .min,
                       spacing: WsMetrics.space1,
                       children: [
                         Icon(
@@ -174,6 +146,7 @@ class Sidebar extends StatelessWidget {
           },
         ),
         _FootRow(
+          key: const Key('sidebar history'),
           LucideIcons.clock,
           'History',
           onTap: () =>
@@ -186,19 +159,23 @@ class Sidebar extends StatelessWidget {
   Widget _messages(BuildContext context) {
     final state = this.state;
     if (state == null) return const SizedBox.shrink();
-    Widget page(IconData icon, String label, AgentPage page) =>
-        _FootRow(icon, label, onTap: () => onPage(page));
+    Widget page(IconData icon, String label, AgentPage page) => _FootRow(
+      key: Key('sidebar ${label.toLowerCase()}'),
+      icon,
+      label,
+      onTap: () => onPage(page),
+    );
     final list = _list(
       [
         SliverToBoxAdapter(
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: .stretch,
             children: [
               if (agentProblem case final problem?) _warning(problem),
               ListenableBuilder(
                 listenable: state.hostProblems,
                 builder: (context, _) => Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  crossAxisAlignment: .stretch,
                   children: [
                     for (final problem in state.hostProblems.value.values)
                       _warning(problem),
@@ -230,21 +207,21 @@ class Sidebar extends StatelessWidget {
         ValueListenableBuilder(
           valueListenable: state.otherGitHosts,
           builder: (context, _, _) => Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: .stretch,
             children: [
               if (state.otherGitHosts.any) ...[
                 page(
                   LucideIcons.gitPullRequest,
                   'Pull requests',
-                  AgentPage.pullRequests,
+                  .pullRequests,
                 ),
-                page(LucideIcons.circleDot, 'Issues', AgentPage.issues),
+                page(LucideIcons.circleDot, 'Issues', .issues),
               ],
             ],
           ),
         ),
-        page(LucideIcons.barChart3, 'Usage', AgentPage.usage),
-        page(LucideIcons.gitBranch, 'Workflows', AgentPage.workflows),
+        page(LucideIcons.barChart3, 'Usage', .usage),
+        page(LucideIcons.gitBranch, 'Workflows', .workflows),
         HostPressureRow(state: state, onShow: onShowSession, onMove: onMove),
         ProviderUpdatePill(state: state, onProviders: onProviders),
       ],
@@ -253,20 +230,18 @@ class Sidebar extends StatelessWidget {
   }
 }
 
-class _FootRow extends StatelessWidget {
-  _FootRow(this.icon, this.label, {required this.onTap, this.trailing})
-    : super(key: Key('sidebar ${label.toLowerCase()}'));
-
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-  final Widget? trailing;
-
+class const _FootRow(
+  final IconData icon,
+  final String label, {
+  super.key,
+  required final VoidCallback onTap,
+  final Widget? trailing,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Material(
-      type: MaterialType.transparency,
+      type: .transparency,
       child: Tooltip(
         message: label,
         child: SideLine(
@@ -285,12 +260,10 @@ class _FootRow extends StatelessWidget {
   }
 }
 
-class _NewThreadButton extends StatelessWidget {
-  const _NewThreadButton({required this.onNew, required this.onBuiltIn});
-
-  final VoidCallback onNew;
-  final VoidCallback onBuiltIn;
-
+class const _NewThreadButton({
+  required final VoidCallback onNew,
+  required final VoidCallback onBuiltIn,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MenuButton<bool>(
     key: const Key('new-thread'),

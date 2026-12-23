@@ -27,31 +27,21 @@ import 'workspace_state.dart';
 
 const _offeredTemplates = 3;
 
-class RowPage extends StatefulWidget {
-  const RowPage({
-    super.key,
-    required this.state,
-    required this.open,
-    this.version = false,
-    this.marks,
-    this.shownElsewhere = const {},
-    this.agents = const [],
-    this.conversation,
-  });
-
-  final WorkspaceState state;
-  final OpenPage open;
-  final bool version;
-  final BridgeVersionMarks? marks;
-  final Map<String, int> shownElsewhere;
-  final List<HostAgent> agents;
-  final Widget Function(PageViews views, BridgeView view)? conversation;
-
+class const RowPage({
+  super.key,
+  required final WorkspaceState state,
+  required final OpenPage open,
+  final bool version = false,
+  final BridgeVersionMarks? marks,
+  final Map<String, int> shownElsewhere = const {},
+  final List<HostAgent> agents = const [],
+  final Widget Function(PageViews views, BridgeView view)? conversation,
+}) extends StatefulWidget {
   @override
   State<RowPage> createState() => _RowPageState();
 }
 
-class _RowPageState extends State<RowPage> {
+class _RowPageState() extends State<RowPage> {
   late final _writer = PageViews(_state, '');
   final _group = Object();
   late final _follows = FollowedSources(
@@ -75,7 +65,7 @@ class _RowPageState extends State<RowPage> {
     _state.rowPages.addListener(_changed);
     _followed = follow(
       _state.workspace,
-      BridgeResource(kind: BridgeResourceKind.table, block: _table),
+      BridgeResource(kind: .table, block: _table),
     ).listen((_) => unawaited(_read()), onError: _state.readFailed);
   }
 
@@ -100,11 +90,10 @@ class _RowPageState extends State<RowPage> {
         if (mounted) setState(() => _gone = true);
         return;
       }
-      final database = (await _state.read(
-        query(BridgeQueryKind.database, block: _table),
-      )).database;
+      final database = (await _state.read(query(.database, block: _table)))
+          .database;
       final answer = await _state.read(
-        query(BridgeQueryKind.rows, block: _table, row: _rowId),
+        query(.rows, block: _table, row: _rowId),
       );
       if (!mounted || read != _reads) return;
       _follows.sync(answer.follows);
@@ -120,10 +109,10 @@ class _RowPageState extends State<RowPage> {
 
   Future<void> _rename(BridgeField first, String title) => _writer.write(
     TableWriter(_writer, _table).change(
-      BridgeMutationKind.setCell,
+      .setCell,
       row: _rowId,
       field: first.id,
-      cell: title.isEmpty ? emptyValue : textValue(BridgeCellKind.text, title),
+      cell: title.isEmpty ? emptyValue : textValue(.text, title),
     ),
     const [],
   );
@@ -136,7 +125,7 @@ class _RowPageState extends State<RowPage> {
   ) {
     final locale = Localizations.localeOf(context);
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         const SizedBox(height: WsMetrics.space3),
         if (database.fields.length > 1)
@@ -147,7 +136,7 @@ class _RowPageState extends State<RowPage> {
                 _writer,
                 _table,
                 database: database,
-                numbers: NumberFormat.decimalPattern(
+                numbers: .decimalPattern(
                   intlLocale(locale, NumberFormat.localeExists),
                 ),
                 days: intlLocale(locale, DateFormat.localeExists),
@@ -171,11 +160,11 @@ class _RowPageState extends State<RowPage> {
         final templates = _state.templates.take(_offeredTemplates).toList();
         if (templates.isEmpty) return const SizedBox.shrink();
         return Padding(
-          padding: const EdgeInsets.only(top: WsMetrics.space2),
+          padding: const .only(top: WsMetrics.space2),
           child: Wrap(
             spacing: WsMetrics.space2,
             runSpacing: WsMetrics.space2,
-            crossAxisAlignment: WrapCrossAlignment.center,
+            crossAxisAlignment: .center,
             children: [
               Text('Start from', style: compactStyle(context.ws.textMuted)),
               for (final (_, template) in templates)
@@ -197,9 +186,9 @@ class _RowPageState extends State<RowPage> {
   Widget build(BuildContext context) {
     if (_gone) {
       return const Padding(
-        padding: EdgeInsets.all(WsMetrics.space7),
+        padding: .all(WsMetrics.space7),
         child: Align(
-          alignment: Alignment.topCenter,
+          alignment: .topCenter,
           child: TablePlaceholder('This row was deleted.'),
         ),
       );
@@ -220,7 +209,7 @@ class _RowPageState extends State<RowPage> {
       agents: widget.agents,
       conversation: widget.conversation,
       rename: switch (first?.kind) {
-        BridgeFieldKind.text => (title) => _rename(first!, title),
+        .text => (title) => _rename(first!, title),
         _ => null,
       },
       row: (

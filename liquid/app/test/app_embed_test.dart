@@ -14,7 +14,7 @@ import 'seam_kit.dart';
 const _draft = BridgeAppDraft(
   files: [BridgeAppFile(path: 'ui.tsx', text: 'New line\n')],
   check: 'built, 2 clicks passed on test data',
-  author: BridgeActor(kind: BridgeActorKind.agent, id: 'liquid-ai'),
+  author: BridgeActor(kind: .agent, id: 'liquid-ai'),
   changes: [],
   connections: [],
 );
@@ -65,7 +65,7 @@ void main() {
           BridgeSource(
             id: 's1',
             name: 'watershed',
-            kind: BridgeSourceKind.repository,
+            kind: .repository,
             repository: BridgeSourceRepository(
               owner: 'Open-Equilibrium',
               name: 'watershed',
@@ -133,9 +133,7 @@ void main() {
       draft: null,
       versions: [],
     );
-    kit.fake.announce(
-      const BridgeResource(kind: BridgeResourceKind.app, block: 'app1'),
-    );
+    kit.fake.announce(const BridgeResource(kind: .app, block: 'app1'));
     await tester.pumpAndSettle();
     expect(seamOver(embed), findsNothing);
     expect(frame(), tester.element(embed).ws.border);
@@ -151,12 +149,12 @@ void main() {
     kit.fake.apps.add(
       const BridgeAppEntry(id: 'app2', page: 'p1', name: 'Budget'),
     );
-    kit.fake.announce(const BridgeResource(kind: BridgeResourceKind.apps));
+    kit.fake.announce(const BridgeResource(kind: .apps));
     await tester.pumpAndSettle();
     expect(embed, findsOneWidget);
 
     kit.fake.apps.removeWhere((app) => app.id == 'app2');
-    kit.fake.announce(const BridgeResource(kind: BridgeResourceKind.apps));
+    kit.fake.announce(const BridgeResource(kind: .apps));
     await tester.pumpAndSettle();
     expect(embed, findsNothing);
     expect(find.text('Budget', findRichText: true), findsOneWidget);

@@ -41,27 +41,16 @@ void openCard(SessionState state, HostThread listed, VoidCallback? onShow) {
   onShow?.call();
 }
 
-class ThreadMenu {
-  const ThreadMenu({
-    required this.context,
-    required this.state,
-    required this.listed,
-    required this.now,
-    required this.shown,
-    required this.onShow,
-    this.onMove,
-    this.onSelect,
-  });
-
-  final BuildContext context;
-  final SessionState state;
-  final HostThread listed;
-  final DateTime now;
-  final bool shown;
-  final VoidCallback? onShow;
-  final void Function(HostThread listed)? onMove;
-  final VoidCallback? onSelect;
-
+class const ThreadMenu({
+  required final BuildContext context,
+  required final SessionState state,
+  required final HostThread listed,
+  required final DateTime now,
+  required final bool shown,
+  required final VoidCallback? onShow,
+  final void Function(HostThread listed)? onMove,
+  final VoidCallback? onSelect,
+}) {
   BridgeThreadSummary get thread => listed.thread;
 
   BridgeThreadPlacement get placement => thread.placement;
@@ -100,7 +89,7 @@ class ThreadMenu {
       LiquidIconButton(
         icon: LucideIcons.alarmClock,
         tooltip: 'Wake thread',
-        onPressed: () => _change(BridgeThreadChange.unsnooze),
+        onPressed: () => _change(.unsnooze),
       )
     else if (!placement.settled && !waitsOnYou(thread))
       MenuButton<RowAction>(
@@ -112,32 +101,22 @@ class ThreadMenu {
     LiquidIconButton(
       icon: placement.settled ? LucideIcons.undo2 : LucideIcons.check,
       tooltip: placement.settled ? 'Un-settle thread' : 'Settle thread',
-      onPressed: () => _change(
-        placement.settled
-            ? BridgeThreadChange.unsettle
-            : BridgeThreadChange.settle,
-      ),
+      onPressed: () => _change(placement.settled ? .unsettle : .settle),
     ),
   ];
 
   RowAction get _pin => RowAction(
     placement.pinned ? 'Unpin thread' : 'Pin thread',
-    () => _change(
-      placement.pinned ? BridgeThreadChange.unpin : BridgeThreadChange.pin,
-    ),
+    () => _change(placement.pinned ? .unpin : .pin),
   );
 
   RowAction get _settle => RowAction(
     placement.settled ? 'Un-settle thread' : 'Settle thread',
-    () => _change(
-      placement.settled
-          ? BridgeThreadChange.unsettle
-          : BridgeThreadChange.settle,
-    ),
+    () => _change(placement.settled ? .unsettle : .settle),
   );
 
   RowAction get _snooze => _snoozed
-      ? RowAction('Wake thread', () => _change(BridgeThreadChange.unsnooze))
+      ? RowAction('Wake thread', () => _change(.unsnooze))
       : waitsOnYou(thread)
       ? const RowAction(
           'Snooze',
@@ -145,18 +124,18 @@ class ThreadMenu {
           enabled: false,
           disabledReason: 'This thread is waiting on you. Respond to the pending request before snoozing it.',
         )
-      : RowAction.submenu('Snooze', _snoozes);
+      : .submenu('Snooze', _snoozes);
 
   List<RowAction> get _edits => [
     RowAction('Rename thread', _rename),
     RowAction(
       thread.regeneratingTitle ? 'Regenerating…' : 'Regenerate title',
-      () => _change(BridgeThreadChange.regenerateTitle),
+      () => _change(.regenerateTitle),
       enabled: !thread.regeneratingTitle,
       disabledReason: 'T3 is writing a new title for this thread.',
     ),
     if (canMarkUnread(thread))
-      RowAction('Mark unread', () => _change(BridgeThreadChange.markUnread)),
+      RowAction('Mark unread', () => _change(.markUnread)),
   ];
 
   RowAction get _toProject => RowAction(
@@ -188,7 +167,7 @@ class ThreadMenu {
     null => null,
   };
 
-  RowAction get _copies => RowAction.submenu('Copy other', [
+  RowAction get _copies => .submenu('Copy other', [
     RowAction('Path', () => _copy(thread.worktree ?? listed.root)),
     if (thread.branch case final branch?)
       RowAction('Branch', () => _copy(branch)),
@@ -226,7 +205,7 @@ class ThreadMenu {
     null,
     ..._edits,
     if (_intoProject case final intoProject?)
-      RowAction.submenu('Organize', [_toProject, intoProject])
+      .submenu('Organize', [_toProject, intoProject])
     else
       _toProject,
     _elsewhere,
@@ -263,15 +242,15 @@ class ThreadMenu {
       _toProject,
       _elsewhere,
       ?_intoProject,
-      RowAction.submenu('Auto-settle behavior', [
+      .submenu('Auto-settle behavior', [
         RowAction(
           'Follow settings',
-          () => _change(BridgeThreadChange.autoSettle),
+          () => _change(.autoSettle),
           checked: autoSettle,
         ),
         RowAction(
           'Never',
-          () => _change(BridgeThreadChange.neverAutoSettle),
+          () => _change(.neverAutoSettle),
           checked: !autoSettle,
         ),
       ]),

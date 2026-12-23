@@ -1,6 +1,4 @@
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/history.dart';
@@ -27,7 +25,7 @@ void _opening() {
       'the first character makes its Page', (tester) async {
     final kit = TicketKit();
     await kit.showTickets(tester);
-    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    final mouse = await tester.createGesture(kind: .mouse);
     await mouse.addPointer(location: const Offset(1300, 850));
     addTearDown(mouse.removePointer);
     expectNone(find.byKey(const Key('open row')));
@@ -58,18 +56,14 @@ void _opening() {
     final kit = TicketKit();
     await kit.showTickets(tester);
     await tap(tester, kit.gridCell('t2', 'title'));
-    await key(tester, LogicalKeyboardKey.space);
+    await key(tester, .space);
     expect(kit.titleShown(tester), 'Quotes are lost');
 
-    await chord(
-      tester,
-      LogicalKeyboardKey.metaLeft,
-      LogicalKeyboardKey.bracketLeft,
-    );
+    await chord(tester, .metaLeft, .bracketLeft);
     expect(kit.workspace.open.value?.page, kit.page);
-    await chord(tester, LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.enter);
+    await chord(tester, .metaLeft, .enter);
     expect(kit.workspace.open.value?.row, 't2');
-    await chord(tester, LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.keyW);
+    await chord(tester, .metaLeft, .keyW);
     expect(kit.workspace.open.value?.page, kit.page);
   });
 
@@ -98,7 +92,7 @@ void _opening() {
     final kit = PageKit();
     await kit.show(tester, [TablePart(expenses)]);
     await tap(tester, find.byKey(const ValueKey('cell r2 paid')));
-    await key(tester, LogicalKeyboardKey.space);
+    await key(tester, .space);
     expect(kit.workspace.open.value?.rowOf, isNull);
   });
 
@@ -107,7 +101,7 @@ void _opening() {
   ) async {
     final kit = TicketKit();
     await kit.showTickets(tester);
-    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    final mouse = await tester.createGesture(kind: .mouse);
     await mouse.addPointer(location: const Offset(1300, 850));
     addTearDown(mouse.removePointer);
     await mouse.moveTo(tester.getCenter(kit.gridCell('t1', 'title')));
@@ -130,9 +124,9 @@ void _onThePage() {
     await tester.enterText(title, 'CSV');
     await tester.enterText(title, 'CSV export fails');
     await tester.pumpAndSettle();
-    expect(kit.applied(BridgeMutationKind.setCell), isEmpty);
-    await key(tester, LogicalKeyboardKey.enter);
-    final set = kit.applied(BridgeMutationKind.setCell).single;
+    expect(kit.applied(.setCell), isEmpty);
+    await key(tester, .enter);
+    final set = kit.applied(.setCell).single;
     expect(
       (set.block, set.row, set.field, set.cell?.text),
       (kit.tickets, 't1', 'title', 'CSV export fails'),
@@ -147,7 +141,7 @@ void _onThePage() {
     await kit.showTickets(tester);
     await kit.openRow(tester, kit.epics, 'e1');
     await tabTo(tester, find.byType(RowFields));
-    await key(tester, LogicalKeyboardKey.arrowDown);
+    await key(tester, .arrowDown);
     await typeIn(tester, 'Every export opens');
     expect(kit.fake.textsOf(kit.pageOf('e1')), ['Every export opens']);
   });
@@ -174,7 +168,7 @@ void _onThePage() {
     expectNone(find.byKey(const Key('delete page')));
     await tap(tester, find.byKey(const Key('delete row')));
     expect(kit.workspace.open.value?.table, kit.tickets);
-    expect(kit.applied(BridgeMutationKind.removeRow).single.row, 't1');
+    expect(kit.applied(.removeRow).single.row, 't1');
     expectOne(find.textContaining('Deleted “CSV export breaks” with its Page'));
     await tap(tester, find.byKey(const Key('status undo')));
     expect(kit.fake.undos, 1);
@@ -185,18 +179,15 @@ void _onThePage() {
     final kit = TicketKit();
     await kit.showTickets(tester, written: {'t1': 'Steps to see it'});
     kit.fake.dependents['t1'] = [
-      const BridgeDependent(
-        kind: BridgeDependentKind.calculation,
-        name: 'Costs',
-      ),
+      const BridgeDependent(kind: .calculation, name: 'Costs'),
     ];
     await kit.openRow(tester, kit.tickets, 't1');
     await tap(tester, find.byKey(const Key('page menu')));
     await tap(tester, find.byKey(const Key('delete row')));
     expectOne(find.textContaining('Costs'));
-    expect(kit.applied(BridgeMutationKind.removeRow), isEmpty);
+    expect(kit.applied(.removeRow), isEmpty);
     await tap(tester, find.text('Delete row').last);
-    expect(kit.applied(BridgeMutationKind.removeRow).single.row, 't1');
+    expect(kit.applied(.removeRow).single.row, 't1');
   });
 
   testWidgets('a row deleted elsewhere closes its Page, which then says so', (
@@ -206,16 +197,12 @@ void _onThePage() {
     await kit.showTickets(tester);
     await kit.openRow(tester, kit.tickets, 't1');
     await kit.fake.apply(
-      mutation: mutation(
-        BridgeMutationKind.removeRow,
-        block: kit.tickets,
-        row: 't1',
-      ),
+      mutation: mutation(.removeRow, block: kit.tickets, row: 't1'),
     );
     await tester.pumpAndSettle();
     expect(kit.workspace.open.value, isNull);
 
-    kit.workspace.open.value = OpenPage.rowPage(
+    kit.workspace.open.value = .rowPage(
       kit.fake.areas.first.id,
       kit.pageOf('t1'),
       table: kit.tickets,
@@ -243,21 +230,17 @@ void _onThePage() {
     await tester.pumpAndSettle();
     await kit.fake.apply(
       mutation: mutation(
-        BridgeMutationKind.setCell,
+        .setCell,
         block: kit.tickets,
         row: 't1',
         field: 'title',
-        cell: cell(BridgeCellKind.text, text: 'CSV export fails'),
+        cell: cell(.text, text: 'CSV export fails'),
       ),
     );
     await tester.pumpAndSettle();
     expect(kit.workspace.rowPages[page]?.title, 'CSV export fails');
     await kit.fake.apply(
-      mutation: mutation(
-        BridgeMutationKind.removeRow,
-        block: kit.tickets,
-        row: 't1',
-      ),
+      mutation: mutation(.removeRow, block: kit.tickets, row: 't1'),
     );
     await tester.pumpAndSettle();
     expect(kit.workspace.rowPages.gone(page), isTrue);
@@ -285,7 +268,7 @@ void _onThePage() {
     await kit.showTickets(tester, written: {'t1': 'Steps to see it'});
     final page = kit.pageOf('t1');
     final now = DateTime.now().millisecondsSinceEpoch;
-    const you = BridgeActor(kind: BridgeActorKind.person, id: 'you');
+    const you = BridgeActor(kind: .person, id: 'you');
     kit.fake.versionsOf[page] = [
       BridgeVersion(after: 'v3', at: now, actor: you, savePoint: false),
       BridgeVersion(after: 'v2', at: now - 1000, actor: you, savePoint: false),
@@ -329,7 +312,7 @@ void _cards() {
     final kit = TicketKit();
     await kit.showTickets(
       tester,
-      layout: BridgeLayout.board,
+      layout: .board,
       written: {'t1': 'Steps to see it'},
     );
     final card = find.byKey(const Key('board card'));
@@ -354,17 +337,17 @@ void _cards() {
     final kit = TicketKit();
     await kit.showTickets(
       tester,
-      layout: BridgeLayout.board,
+      layout: .board,
       written: {'t2': 'Seen on import'},
     );
     expectOne(find.bySemanticsLabel(RegExp('^Quotes are lost, has a Page')));
     final card = find.byKey(const Key('board card')).at(1);
     await tabTo(tester, card);
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
     expectOne(popover);
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .escape);
     expectNone(popover);
-    await chord(tester, LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.enter);
+    await chord(tester, .metaLeft, .enter);
     expect(kit.titleShown(tester), 'Quotes are lost');
     semantics.dispose();
   });
@@ -373,13 +356,13 @@ void _cards() {
     final kit = TicketKit();
     await kit.showTickets(
       tester,
-      layout: BridgeLayout.calendar,
+      layout: .calendar,
       written: {'t1': 'Steps to see it'},
     );
     final view = kit.fake.views[kit.page]!.first;
     await kit.workspace.apply(
       mutation(
-        BridgeMutationKind.setTabDate,
+        .setTabDate,
         page: kit.page,
         view: view.id,
         tab: view.tabs.first.id,
@@ -416,7 +399,7 @@ void _elsewhere() {
     final page = kit.pageOf('e1');
     await kit.workspace.apply(
       mutation(
-        BridgeMutationKind.addTableView,
+        .addTableView,
         page: page,
         block: kit.tickets,
         text: 'Tickets of this epic',
@@ -432,13 +415,13 @@ void _elsewhere() {
       kit.fake.views[page]!.single.tabs.first.filters.single.matches,
       BridgeMatch.thisRow,
     );
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .escape);
     expectOne(find.text('Epic is this row'));
     expectNone(find.text('Quotes are lost'));
     expectOne(find.text('CSV export breaks'));
 
     await tap(tester, find.text('New').last);
-    final link = kit.applied(BridgeMutationKind.linkRow).single;
+    final link = kit.applied(.linkRow).single;
     expect((link.block, link.field, link.link), (kit.tickets, 'epic', 'e1'));
   });
 
@@ -451,13 +434,13 @@ void _elsewhere() {
       BridgePending(
         action: 'a1',
         at: DateTime.now().millisecondsSinceEpoch,
-        actor: const BridgeActor(kind: BridgeActorKind.agent, id: 'writer'),
+        actor: const BridgeActor(kind: .agent, id: 'writer'),
         title: 'Added a Text Block',
         pages: const [],
         tables: [kit.tickets],
       ),
     );
-    kit.fake.announce(const BridgeResource(kind: BridgeResourceKind.reviews));
+    kit.fake.announce(const BridgeResource(kind: .reviews));
     await tester.pumpAndSettle();
     final explorer = find.byType(Explorer);
     expectOne(
@@ -471,7 +454,7 @@ void _elsewhere() {
   ) async {
     final kit = TicketKit();
     await kit.showTickets(tester, written: {'t1': 'Semicolon separated'});
-    await chord(tester, LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.keyK);
+    await chord(tester, .metaLeft, .keyK);
     final bar = find.byKey(const Key('command center'));
     await tester.enterText(
       inside(bar, find.byType(TextField)).first,

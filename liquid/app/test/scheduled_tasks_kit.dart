@@ -1,5 +1,3 @@
-import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
-    show Int64List;
 import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/scheduled_tasks.dart';
 
@@ -9,8 +7,8 @@ BridgeScheduledTask scheduledTaskOf(
   bool enabled = true,
   String? thread,
   String? failure,
-  BridgeDelivery? delivery = BridgeDelivery.queue,
-  BridgeRunStatus lastRun = BridgeRunStatus.never,
+  BridgeDelivery? delivery = .queue,
+  BridgeRunStatus lastRun = .never,
   BridgeSchedule? schedule,
   String? policy,
   BridgeTaskSetup? setup,
@@ -33,7 +31,7 @@ BridgeScheduledTask scheduledTaskOf(
 );
 
 BridgeSchedule scheduleAt(String time, List<int> days) => BridgeSchedule(
-  kind: BridgeScheduleKind.fixedTime,
+  kind: .fixedTime,
   timeOfDay: time,
-  weekdays: Int64List.fromList(days),
+  weekdays: .fromList(days),
 );

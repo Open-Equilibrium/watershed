@@ -1,4 +1,3 @@
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/history.dart';
@@ -12,11 +11,11 @@ import 'seam_kit.dart';
 const _draft = BridgeAppDraft(
   files: [BridgeAppFile(path: 'ui.tsx', text: 'New line\n')],
   check: 'built, 3 actions and 5 clicks passed on test data',
-  author: BridgeActor(kind: BridgeActorKind.person, id: 'benedikt'),
+  author: BridgeActor(kind: .person, id: 'benedikt'),
   changes: [
     BridgeAppChange(
       path: 'ui.tsx',
-      kind: BridgeAppChangeKind.changed,
+      kind: .changed,
       patch: '@@ -1,1 +1,1 @@\n-Old line\n+New line\n',
     ),
   ],
@@ -37,7 +36,7 @@ const _versions = [
     number: 1,
     action: 'first',
     at: 0,
-    author: BridgeActor(kind: BridgeActorKind.person, id: 'benedikt'),
+    author: BridgeActor(kind: .person, id: 'benedikt'),
     summary: 'First version',
     inUse: false,
   ),
@@ -45,7 +44,7 @@ const _versions = [
     number: 2,
     action: 'second',
     at: 0,
-    author: BridgeActor(kind: BridgeActorKind.person, id: 'benedikt'),
+    author: BridgeActor(kind: .person, id: 'benedikt'),
     summary: 'Adds a swim filter',
     inUse: true,
   ),
@@ -79,8 +78,8 @@ Future<void> _openVersions(WidgetTester tester) async {
 }
 
 Future<void> _hover(WidgetTester tester, String text) async {
-  final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-  await mouse.addPointer(location: Offset.zero);
+  final mouse = await tester.createGesture(kind: .mouse);
+  await mouse.addPointer(location: .zero);
   addTearDown(mouse.removePointer);
   await mouse.moveTo(tester.getCenter(find.text(text)));
   await tester.pumpAndSettle();

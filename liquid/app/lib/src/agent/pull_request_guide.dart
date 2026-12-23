@@ -21,30 +21,23 @@ const _attention = {
   'accessibility': 'An accessibility call',
 };
 
-class PullRequestGuide extends StatefulWidget {
-  const PullRequestGuide({
-    super.key,
-    required this.guide,
-    required this.files,
-    required this.onWrite,
-    required this.onOpenCode,
-  });
-
-  final BridgeReviewGuide? guide;
-  final List<BridgePullRequestFile>? files;
-  final VoidCallback onWrite;
-  final ValueChanged<String?> onOpenCode;
-
+class const PullRequestGuide({
+  super.key,
+  required final BridgeReviewGuide? guide,
+  required final List<BridgePullRequestFile>? files,
+  required final VoidCallback onWrite,
+  required final ValueChanged<String?> onOpenCode,
+}) extends StatefulWidget {
   @override
   State<PullRequestGuide> createState() => _PullRequestGuideState();
 }
 
-class _PullRequestGuideState extends State<PullRequestGuide> {
+class _PullRequestGuideState() extends State<PullRequestGuide> {
   var _stop = 0;
   var _details = false;
 
   Widget _technical(String? detail, TextStyle muted) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
+    crossAxisAlignment: .start,
     children: [
       if (detail != null && detail.isNotEmpty)
         GhostButton(
@@ -67,12 +60,11 @@ class _PullRequestGuideState extends State<PullRequestGuide> {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: readingWidth),
         child: Column(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisSize: .min,
           spacing: WsMetrics.space2,
           children: [
             Text(title, style: compactStyle(ws.text, WsMetrics.fwMedium)),
-            if (text.isNotEmpty)
-              Text(text, textAlign: TextAlign.center, style: muted),
+            if (text.isNotEmpty) Text(text, textAlign: .center, style: muted),
             if (action case (final label, final run))
               SecondaryButton(label: label, onPressed: run),
             _technical(detail, muted),
@@ -131,9 +123,9 @@ class _PullRequestGuideState extends State<PullRequestGuide> {
     final next = index + 1 < guide.stops.length ? guide.stops[index + 1] : null;
     void go(int to) => setState(() => _stop = to);
     return SingleChildScrollView(
-      padding: const EdgeInsets.only(bottom: WsMetrics.space4),
+      padding: const .only(bottom: WsMetrics.space4),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         spacing: WsMetrics.space3,
         children: [
           if (running)
@@ -182,10 +174,10 @@ class _PullRequestGuideState extends State<PullRequestGuide> {
           MarkdownView(text: stop.summary, chat: true),
           if (stop.attentionKind case final kind?)
             Container(
-              padding: const EdgeInsets.all(WsMetrics.space2),
+              padding: const .all(WsMetrics.space2),
               decoration: roundedBox(ws.warningSubtle),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: .start,
                 spacing: WsMetrics.space1,
                 children: [
                   Text(
@@ -210,7 +202,7 @@ class _PullRequestGuideState extends State<PullRequestGuide> {
             _Heading('Notes on this stop'),
             for (final note in stop.notes)
               Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: .start,
                 children: [
                   Text(
                     '${note.path}:${note.line} · ${note.title}',
@@ -234,7 +226,7 @@ class _PullRequestGuideState extends State<PullRequestGuide> {
               MarkdownView(text: question, chat: true),
           ],
           Align(
-            alignment: Alignment.centerLeft,
+            alignment: .centerLeft,
             child: next == null
                 ? PrimaryButton(
                     label: 'Finish review',
@@ -252,21 +244,19 @@ class _PullRequestGuideState extends State<PullRequestGuide> {
   }
 }
 
-class _Banner extends StatelessWidget {
-  const _Banner({required this.text, required this.onRewrite, this.details});
-
-  final String text;
-  final VoidCallback onRewrite;
-  final Widget? details;
-
+class const _Banner({
+  required final String text,
+  required final VoidCallback onRewrite,
+  final Widget? details,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Container(
-      padding: const EdgeInsets.all(WsMetrics.space2),
+      padding: const .all(WsMetrics.space2),
       decoration: roundedBox(ws.subtle, border: ws.border),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         children: [
           Row(
             children: [
@@ -281,27 +271,17 @@ class _Banner extends StatelessWidget {
   }
 }
 
-class _Heading extends StatelessWidget {
-  const _Heading(this.text);
-
-  final String text;
-
+class const _Heading(final String text) extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       Text(text, style: smallStyle(context.ws.textMuted, WsMetrics.fwMedium));
 }
 
-class _Excerpt extends StatelessWidget {
-  const _Excerpt({
-    required this.excerpt,
-    required this.file,
-    required this.onOpenCode,
-  });
-
-  final BridgeGuideExcerpt excerpt;
-  final BridgePullRequestFile? file;
-  final ValueChanged<String?> onOpenCode;
-
+class const _Excerpt({
+  required final BridgeGuideExcerpt excerpt,
+  required final BridgePullRequestFile? file,
+  required final ValueChanged<String?> onOpenCode,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -310,16 +290,16 @@ class _Excerpt extends StatelessWidget {
     final old = excerpt.side == 'old';
     final lines = [
       for (final line in parsePatch(file?.patch ?? ''))
-        if (line.kind != DiffKind.hunk)
+        if (line.kind != .hunk)
           if ((old ? line.oldNumber : line.newNumber) case final number?)
             if (number >= excerpt.start && number <= excerpt.end) line,
     ];
     final shown = lines.take(_excerptMax).toList();
     return Container(
       decoration: roundedBox(null, border: ws.border),
-      padding: const EdgeInsets.all(WsMetrics.space2),
+      padding: const .all(WsMetrics.space2),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         spacing: WsMetrics.space1,
         children: [
           if (excerpt.caption.isNotEmpty)
@@ -339,8 +319,8 @@ class _Excerpt extends StatelessWidget {
             for (final line in shown)
               Container(
                 color: switch (line.kind) {
-                  DiffKind.added => ws.diffAdd,
-                  DiffKind.removed => ws.diffDel,
+                  .added => ws.diffAdd,
+                  .removed => ws.diffDel,
                   _ => null,
                 },
                 child: Text(line.text, style: mono),

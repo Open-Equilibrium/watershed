@@ -281,7 +281,10 @@ impl<S: Store> Workspace<S> {
             };
             keeps
         });
-        if let Some(workspace) = self.docs.get(&Document::Workspace) {
+        if !kept.is_empty()
+            && !others.is_empty()
+            && let Some(workspace) = self.docs.get(&Document::Workspace)
+        {
             let linking: HashSet<BlockId> = kept
                 .iter()
                 .flat_map(|table| link_index::linkers(&workspace.doc, table))
