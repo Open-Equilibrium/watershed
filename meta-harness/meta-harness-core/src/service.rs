@@ -1179,11 +1179,9 @@ impl Session {
                 thread: linked,
                 through,
             } => {
-                let frames = self.thread(&root, &thread).await?.linked_thread(
-                    &environment,
-                    &linked,
-                    through,
-                )?;
+                let (followed, _watching) = self.watch(&root, &thread, leaving).await?;
+                let frames = followed.linked_thread(&environment, &linked, through)?;
+                drop(followed);
                 let items = unfold(Some(frames), |frames| async move {
                     let mut frames = frames?;
                     match frames.recv().await {
