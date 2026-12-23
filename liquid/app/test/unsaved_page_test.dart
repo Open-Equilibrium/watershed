@@ -106,7 +106,8 @@ void main() {
   test('a Page that could not be stored stays unsaved, says so once and keeps '
       'the title for the next try', () async {
     final sent = <(NoticeLevel, String)>[];
-    state.notify = (level, text, {undo, open, openLabel}) => sent.add((level, text));
+    state.notify = (level, text, {undo, open, openLabel}) =>
+        sent.add((level, text));
     final page = start();
     fake.refuseKinds = {.createPage, .addSection};
     await expectLater(
