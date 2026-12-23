@@ -7,7 +7,9 @@ use write_fonts::{
 
 const MAX_POINTS: usize = 20_000;
 const MAX_COMPONENTS: usize = 256;
+const MAX_PARTS: usize = 1_024;
 const MAX_DEPTH: u16 = 8;
+const NESTED: &str = "a letter is built from parts nested too deeply";
 
 pub fn glyphs(font: &FontRef, count: u16) -> Outcome<Vec<Glyph>> {
     let glyf = font.glyf().map_err(damaged("glyf"))?;
@@ -60,6 +62,7 @@ pub struct Most {
 struct Size {
     points: usize,
     contours: usize,
+    parts: usize,
     depth: u16,
 }
 
@@ -84,7 +87,7 @@ pub fn limits(glyphs: &[Glyph]) -> Outcome<Most> {
 
 fn measured(glyphs: &[Glyph], known: &mut [Option<Size>], gid: usize, depth: u16) -> Outcome<Size> {
     if depth > MAX_DEPTH {
-        return Err("a letter is built from parts nested too deeply".into());
+        return Err(NESTED.into());
     }
     if let Some(size) = known[gid] {
         return Ok(size);
@@ -94,12 +97,20 @@ fn measured(glyphs: &[Glyph], known: &mut [Option<Size>], gid: usize, depth: u16
         Glyph::Simple(simple) => Size {
             points: simple.contours.iter().map(|contour| contour.len()).sum(),
             contours: simple.contours.len(),
-            depth: 0,
+            ..Size::default()
         },
         Glyph::Composite(composite) => parts(glyphs, known, composite, depth)?,
     };
+    if size.depth > MAX_DEPTH {
+        return Err(NESTED.into());
+    }
     if size.points > MAX_POINTS {
         return Err(format!("a letter has more than {MAX_POINTS} points"));
+    }
+    if size.parts > MAX_PARTS {
+        return Err(format!(
+            "a letter is drawn from more than {MAX_PARTS} parts"
+        ));
     }
     known[gid] = Some(size);
     Ok(size)
@@ -130,6 +141,7 @@ fn parts(
         }
         total.points += size.points;
         total.contours += size.contours;
+        total.parts += size.parts + 1;
         total.depth = total.depth.max(size.depth + 1);
     }
     Ok(total)
