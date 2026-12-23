@@ -126,6 +126,7 @@ pub enum BridgeMutationKind {
     DiscardAppDraft,
     ApplyAppDraft,
     RestoreAppVersion,
+    SetOutsideRow,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -536,6 +537,8 @@ pub enum BridgeResourceKind {
     Proposals,
     Reviews,
     Capabilities,
+    Asks,
+    LocalModel,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

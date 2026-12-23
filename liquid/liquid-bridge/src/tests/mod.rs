@@ -16,6 +16,7 @@ mod database;
 mod following;
 mod host;
 mod hosts;
+mod local_model;
 mod markdown;
 mod opening;
 mod private_text;

@@ -1,15 +1,17 @@
 use liquid_core::{
-    Cell, Database, Field, FieldId, FieldKind, FieldTotal, Filter, Group, GroupUnit, Layout, Match,
-    NumberFormat, NumberStyle, Row, RowId, SelectOption, Sort, Tab, TabSetup, Total, Value,
+    AiMark, Cell, Chance, Choice, Database, Field, FieldId, FieldKind, FieldTotal, Filter, Group,
+    GroupUnit, Layout, MarkState, Match, NumberFormat, NumberStyle, OutsideState, Row, RowId,
+    SelectOption, Sort, Tab, TabSetup, Total, Value,
 };
 
 use super::{Mirror, mirrors, same_kinds};
 use crate::api::calculation::BridgeValueKind;
 use crate::api::database::{
-    BridgeCell, BridgeCellKind, BridgeComputed, BridgeDatabase, BridgeField, BridgeFieldCell,
-    BridgeFieldKind, BridgeFieldTotal, BridgeFilter, BridgeGroup, BridgeGroupUnit, BridgeLayout,
-    BridgeLinkedRow, BridgeMatch, BridgeNumberFormat, BridgeNumberStyle, BridgeOption, BridgeRow,
-    BridgeSort, BridgeTab, BridgeTotal,
+    BridgeAiMark, BridgeCell, BridgeCellKind, BridgeChance, BridgeComputed, BridgeDatabase,
+    BridgeField, BridgeFieldCell, BridgeFieldKind, BridgeFieldTotal, BridgeFilter, BridgeGroup,
+    BridgeGroupUnit, BridgeLayout, BridgeLinkedRow, BridgeMarkState, BridgeMatch,
+    BridgeNumberFormat, BridgeNumberStyle, BridgeOption, BridgeOutside, BridgeRow, BridgeSort,
+    BridgeTab, BridgeTotal,
 };
 use crate::api::media::BridgeMedia;
 use crate::given::{each, each_given, given, needed};
@@ -20,6 +22,7 @@ same_kinds! {
     }
     BridgeGroupUnit = GroupUnit { Day, Week, Month }
     BridgeLayout = Layout { Table, Board, Calendar }
+    BridgeOutside = OutsideState { Unchecked, Held, Passed, LetThrough }
 }
 
 mirrors! {
@@ -46,7 +49,32 @@ mirrors! {
                 field: field.to_string(),
             })
             .collect(),
-        id, computed,
+        id, computed, marks, outside,
+    }
+    (chance: Chance) -> BridgeChance {
+        option: match &chance.choice {
+            Choice::Option(option) => Some(option.to_string()),
+            Choice::Checked(_) => None,
+        },
+        checked: chance.choice == Choice::Checked(true),
+        percent,
+    }
+    (mark: (FieldId, AiMark)) -> BridgeAiMark {
+        field: mark.0.to_string(),
+        id: mark.1.id,
+        at: mark.1.at,
+        automation: mark.1.automation.to_string(),
+        state: match &mark.1.state {
+            MarkState::Filled(_) => BridgeMarkState::Filled,
+            MarkState::Unsure => BridgeMarkState::Unsure,
+            MarkState::Waits { .. } => BridgeMarkState::Waits,
+        },
+        computer: match mark.1.state {
+            MarkState::Waits { computer } => Some(computer),
+            _ => None,
+        },
+        chances: mark.1.chances.mirror(),
+        unsure: mark.1.unsure,
     }
     (tab: Tab) -> BridgeTab {
         id,

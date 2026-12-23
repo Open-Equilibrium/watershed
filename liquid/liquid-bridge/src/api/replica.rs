@@ -2,7 +2,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use liquid_core::{
-    AgentProfileId, AppCall, Applied, BlockId, Mutation, Origin, PageId, Permission, ProposalId,
+    AgentProfileId, AppCall, Applied, BlockId, LocalModel, Mutation, Origin, PageId, Permission,
+    ProposalId,
 };
 use serde_json::{Value, json};
 
@@ -19,6 +20,8 @@ use crate::stream::attach_results;
 use crate::threads;
 
 use super::automation::BridgeRan;
+use super::hosts::computer_name;
+use super::local_model::built_in_model;
 use super::workspace::{
     BridgeAnswer, BridgeAppView, BridgeApplied, BridgeChange, BridgeMutation, BridgeMutationKind,
     BridgeQuery, BridgeResource,
@@ -33,6 +36,7 @@ pub struct LiquidWorkspace {
     pub(crate) liq_notice: Option<String>,
     pub(crate) registry: Option<PathBuf>,
     pub(crate) owns_threads: bool,
+    pub(crate) model: Option<Arc<dyn LocalModel>>,
 }
 
 impl LiquidWorkspace {
@@ -42,6 +46,9 @@ impl LiquidWorkspace {
         let mut workspace = Self::open_with(dir, &REPLICA_KEYS)?;
         workspace.serve_or_note(liquid_channel::socket_path());
         workspace.point_liq();
+        if let Some(model) = built_in_model() {
+            workspace.attach_model(model, &computer_name());
+        }
         Ok(workspace)
     }
 

@@ -1,4 +1,4 @@
-use liquid_core::{Cell, FieldKind, Mutation, Place, TabSetup};
+use liquid_core::{Cell, FieldKind, Mutation, OutsideState, Place, TabSetup};
 
 use super::Mirror;
 use super::database::{filters, optional_fields, sorts};
@@ -167,6 +167,13 @@ impl BridgeMutation {
             DiscardAppDraft { page, block }
             ApplyAppDraft { page, block, number: number()?, confirm: self.confirm }
             RestoreAppVersion { page, block, number: number()?, confirm: self.confirm }
+            SetOutsideRow {
+                block, row,
+                state: match self.on {
+                    true => OutsideState::LetThrough,
+                    false => OutsideState::Held,
+                }
+            }
             CreateRole { setup: role()? }
             SetRole { role, setup: role()? }
             RemoveRole { role }

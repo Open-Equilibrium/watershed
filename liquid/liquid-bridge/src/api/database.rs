@@ -168,11 +168,49 @@ pub struct BridgeOption {
     pub color: i64,
 }
 
+#[flutter_rust_bridge::frb]
 #[derive(Debug, Clone, PartialEq)]
 pub struct BridgeRow {
     pub id: String,
     pub cells: Vec<BridgeFieldCell>,
     pub computed: Vec<BridgeComputed>,
+    #[frb(default = "const []")]
+    pub marks: Vec<BridgeAiMark>,
+    pub outside: Option<BridgeOutside>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeOutside {
+    Unchecked,
+    Held,
+    Passed,
+    LetThrough,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeMarkState {
+    Filled,
+    Unsure,
+    Waits,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeChance {
+    pub option: Option<String>,
+    pub checked: bool,
+    pub percent: u8,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeAiMark {
+    pub id: String,
+    pub field: String,
+    pub at: i64,
+    pub automation: String,
+    pub state: BridgeMarkState,
+    pub computer: Option<String>,
+    pub chances: Vec<BridgeChance>,
+    pub unsure: Option<u8>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
