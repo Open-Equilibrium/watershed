@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../browser/browser_defaults.dart';
@@ -177,15 +179,20 @@ class ChatSettingsController([
         'the Chat settings',
       );
 
+  StreamSubscription<BrowserAllowed> keepBrowserPermissions() =>
+      BrowserProfileData.allowed.listen(
+        (told) => changeBrowserProfiles(
+          (profiles) => profiles.withPlain(told.profile, told.host),
+        ),
+      );
+
   void changeBrowserProfiles(
     BrowserProfiles Function(BrowserProfiles profiles) edit,
   ) {
     final browser = value.browser;
-    change(
-      value.copyWith(
-        browser: browser.copyWith(profiles: edit(browser.profiles)),
-      ),
-    );
+    final profiles = edit(browser.profiles);
+    change(value.copyWith(browser: browser.copyWith(profiles: profiles)));
+    BrowserProfileData.tell(profiles);
   }
 
   static Future<ChatSettingsController> load(SettingsFile file) async {
