@@ -4,6 +4,7 @@ import os
 import re
 import shutil
 import subprocess
+import tarfile
 import tempfile
 import tomllib
 import unittest
@@ -36,6 +37,7 @@ case "$*" in
   *"$STUB_FAIL"*) [ -n "$STUB_FAIL" ] && exit 1 ;;
 esac
 case "$*" in
+  "llvm-cov clean"*) grep -qs "^Signature: 8a477f597d28d172789f06886806bc55" target/CACHEDIR.TAG && rm -rf target/debug ;;
   *--partition*) mkdir -p target/debug/deps; echo object > target/debug/deps/tests-1; chmod +x target/debug/deps/tests-1; echo "$SHARD" > target/run.profraw ;;
   "llvm-cov report"*) cat target/debug/deps/tests-1 target/*.profraw >> "$STUB_LOG" ;;
 esac
@@ -358,11 +360,17 @@ class CiWorkflowContractTest(unittest.TestCase):
             shards, build = root / "target/shards", "build -p liquid-app-runtime --features worker,unconfined-for-tests --locked"
             kept = {}
             for index in "12":
+                shutil.rmtree(root / "target", ignore_errors=True)
+                (root / "target/debug/deps").mkdir(parents=True)
+                (root / "target/debug/deps/restored-1").touch(mode=0o755)
                 self.assertEqual(gate("rust-shard", SHARD=f"{index}/2"), (0, [
                     "|llvm-cov show-env --sh", "1|llvm-cov clean --workspace", f"1|{build}",
                     f"1|{nextest} --workspace --all-features --partition slice:{index}/2"]))
                 kept |= {path.name: path.read_bytes() for path in shards.iterdir()}
             self.assertEqual(set(kept), {"objects.tar.zst", "1-of-2.profraw", "2-of-2.profraw"})
+            with tarfile.open(shards / "objects.tar.zst") as objects:
+                self.assertIn("target/debug/deps/tests-1", objects.getnames())
+                self.assertNotIn("target/debug/deps/restored-1", objects.getnames())
 
             def rust_coverage(*missing: str, **env: str) -> tuple[int, list[str]]:
                 shutil.rmtree(root / "target")
