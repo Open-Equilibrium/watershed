@@ -229,5 +229,4 @@ void main() {
       'Could not change auto-resume: offline',
     );
   });
-
 }

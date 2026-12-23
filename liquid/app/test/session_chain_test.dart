@@ -72,10 +72,7 @@ Future<ThreadSession> _open(_Stage stage) async {
   final client = stage.client();
   final state = SessionState(FakeAgentHost(session: client));
   await pumpEventQueue();
-  await _within(
-    'The thread',
-    state.openThread(client.id, root: acmeRoot),
-  );
+  await _within('The thread', state.openThread(client.id, root: acmeRoot));
   return state.thread;
 }
 

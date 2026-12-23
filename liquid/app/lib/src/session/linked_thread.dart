@@ -88,8 +88,8 @@ class LinkedThread(
 
   Future<void> readEarlier() async {
     final source = _source;
-    if (source == null || earlier.value == BridgeEarlierTurns.loading) return;
-    earlier.value = BridgeEarlierTurns.loading;
+    if (source == null || earlier.value == .loading) return;
+    earlier.value = .loading;
     try {
       await source.linkedThreadEarlier(environment, thread);
     } on Object catch (_) {
