@@ -81,6 +81,12 @@ function emptyFolder(path) {
   mkdirSync(path, { recursive: true });
 }
 
+function markTarget() {
+  const target = join(root, "target");
+  mkdirSync(target, { recursive: true });
+  writeFileSync(join(target, "CACHEDIR.TAG"), "Signature: 8a477f597d28d172789f06886806bc55\n");
+}
+
 const appWorker = ["cargo", "build", "--locked", "-p", "liquid-app-runtime", "--features", "worker,unconfined-for-tests"];
 
 function dartShard() {
@@ -125,6 +131,7 @@ async function main([mode, arg, extra]) {
       "$@"`;
     const report = 'cargo llvm-cov report --fail-under-lines 85 --ignore-filename-regex "$COVERAGE_EXCLUSIONS" --show-missing-lines';
     const suiteTests = [...nextest, "--workspace", "--all-features"];
+    if (suite !== "rust-coverage") markTarget();
     if (suite === "coverage") return run("bash", "-ec", `${tests}\n${report}`, suite, ...suiteTests);
     const shards = join(root, "target/shards");
     if (suite === "rust-coverage") {
